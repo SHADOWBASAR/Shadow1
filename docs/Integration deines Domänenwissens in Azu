@@ -1,0 +1,101 @@
+ Integration deines Domänenwissens in Azure erfolgt über eine zentrale Wissensschicht, die von allen Modellen (auch GPT-4o-mini) genutzt werden kann. Die entscheidende Komponente ist Foundry IQ, das als einheitliches Wissens-Backend fungiert und alle Quellen parallel abfragt.
+
+🧠 Foundry IQ: Das einheitliche Wissens-Backend
+Foundry IQ ist Microsofts verwaltete Wissensschicht für agentische Retrieval. Es fungiert als "einheitliches Wissens-Backbone", das alle Informationen für Agenten zugänglich macht, unabhängig vom Format oder Speicherort. Eine Foundry IQ Knowledge Base (KB) umschließt eine oder mehrere Knowledge Sources (KS) mit einem LLM, das Subqueries plant, parallel ausführt, die Ergebnisse neu bewertet und eine zitierte Antwort synthetisiert.
+
+Die entscheidende Eigenschaft für dein System: Jede Knowledge Source erhält eine eigene Identität mit definierten Sicherheitsrichtlinien und Berechtigungen. Dadurch werden Datenlecks und Prompt-Injection verhindert und Compliance by Design gewährleistet.
+
+🔌 Verfügbare Konnektoren für Foundry IQ
+Foundry IQ unterstützt bereits eine breite Palette von Quellen, die direkt eingebunden werden können:
+
+Quelle	Typ	Für dein Domänenwissen
+Azure AI Search Index	Indexiert	move-auditor Patterns, Skry, DxD Audit Kit (als Dokumente)
+Cosmos DB	Föderiert (Live)	Dual-Graph (Protokolle, Assets, Oracle-Abhängigkeiten)
+Fabric Data Agents	Föderiert (Live)	Analytische Abfragen über OneLake
+Bing (Public Web)	Föderiert	Aktuelle CVE-Daten, Audit-Berichte
+SharePoint	Indexiert	Interne Dokumente
+PostgreSQL, Redis, MongoDB, Pinecone	Föderiert	Weitere Wissensquellen
+Zukünftig: Benutzerdefinierte MCP-Server können als Knowledge Source angebunden werden, wodurch jedes System zur Wissensquelle werden kann.
+
+🗺️ Wo dein Domänenwissen konkret hingehört
+Wissensquelle	Empfohlener Azure-Dienst	Begründung
+move-auditor Patterns (220+)	Azure AI Search Index	Strukturierte Dokumente, Volltext- und Vektorsuche
+Skry (Cross-Module Taint)	Azure AI Search Index	Analyse-Ergebnisse als Dokumente
+DxD Audit Kit (YAML-Vuln-DB)	Azure AI Search Index	Strukturierte YAML-Daten
+DeFiHackLabs (688 Exploits)	Azure AI Search Index	Historische Fälle als Dokumente
+Neo4j Dual-Graph	Cosmos DB Gremlin API	Graph-Traversals, Oracle-Abhängigkeiten
+Findings / Reports	Cosmos DB (NoSQL)	Persistenz, Thread-Speicherung
+Echtzeit-Daten	Fabric Data Agent	Analytische Abfragen über Live-Daten
+Cosmos DB Gremlin wird über einen Gremlin-Indexer (Preview) in Azure AI Search importiert. Standardmäßig werden Vertices als Dokumente indexiert, Edges ignoriert – für Edges ist ein separater Indexer-Pfad mit g.E() erforderlich.
+
+🤖 GPT-4o-mini: Zugriff über Foundry Agent Service
+GPT-4o-mini kann über den Foundry Agent Service auf die Foundry IQ Knowledge Base zugreifen. Die empfohlene Architektur für RAG-Anwendungen ist:
+
+text
+Web-App → Foundry Agent Service → Foundry IQ Knowledge Base → Enterprise Knowledge Sources
+Der Agent hostet das Knowledge Tool, sodass die Anwendung nicht direkt Azure AI Search abfragen oder als MCP-Client fungieren muss. Die Anwendung ruft den Agenten über ihren Foundry-Client auf und erhält die Antworten mit Zitationsanmerkungen.
+
+Für GPT-4o-mini ist dies bereits validiert: Azure AI Search Quickstarts unterstützen gpt-4o-mini als Chat-Completion-Modell, und RAG-Deployments erreichen 85–95 % Antwortgenauigkeit bei domänenspezifischen Fragen.
+
+🧩 Cosmos DB MCP Toolkit: Direkte Agenten-Interaktion
+Für die direkte Interaktion von Agenten mit Cosmos DB (nicht nur als Knowledge Source) gibt es das Azure Cosmos DB MCP Toolkit. Es bietet sieben Kern-Tools für Agenten:
+
+Tool	Funktion
+list_databases	Datenbanken auflisten
+list_collections	Container auflisten
+get_recent_documents	Neueste Dokumente abrufen
+find_document_by_id	Dokument per ID finden
+text_search	Volltextsuche
+vector_search	Semantische Suche
+get_approximate_schema	Schema-Analyse
+Das Toolkit nutzt Entra ID Authentication mit rollenbasierter Zugriffskontrolle und Managed Identity – keine Credential-Verwaltung in der Produktion.
+
+🏗️ Microsoft Fabric Data Agent: Die analytische Schicht
+Fabric Data Agents verbinden sich mit OneLake als RAG-Datenquelle und ermöglichen analytische Abfragen in natürlicher Sprache. Eine Fabric Data Agent Knowledge Source verbindet den Fabric Data Agent mit einer agentischen Retrieval-Pipeline in Azure AI Search – keine Indexierungspipeline erforderlich, da die Abfragen direkt zur Laufzeit auf den Daten ausgeführt werden.
+
+🎯 Die vollständige Integrationsarchitektur
+text
+┌─────────────────────────────────────────────────────────────────┐
+│  FOUNDRY IQ (Managed Knowledge Layer)                          │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │  Knowledge Base: "SuiSwarm-Domain"                        │  │
+│  │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐         │  │
+│  │  │ AI Search   │ │ Cosmos DB   │ │ Fabric Data │         │  │
+│  │  │ Index       │ │ Gremlin     │ │ Agent       │         │  │
+│  │  │ (move-auditor│ │ (Dual-Graph)│ │ (Analytics) │         │  │
+│  │  │  Skry, DxD) │ │             │ │             │         │  │
+│  │  └─────────────┘ └─────────────┘ └─────────────┘         │  │
+│  └───────────────────────────────────────────────────────────┘  │
+│                              ↓ (MCP)                            │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │  FOUNDRY AGENT SERVICE (GPT-4o-mini, GPT-5.6, GLM-5.3)   │  │
+│  │  → knowledge_base_retrieve (MCP Tool)                     │  │
+│  └───────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘
+Datenfluss:
+
+Domänenwissen wird in Azure AI Search als Index gespeichert (move-auditor, Skry, DxD, DeFiHackLabs)
+
+Neo4j Dual-Graph wird über den Gremlin-Indexer in Azure AI Search importiert (oder als Cosmos DB Knowledge Source direkt angebunden)
+
+Fabric Data Agent wird als zusätzliche Knowledge Source für analytische Abfragen registriert
+
+Foundry IQ bündelt alle Quellen in einer Knowledge Base
+
+GPT-4o-mini (oder jedes andere Modell) greift über den Foundry Agent Service auf die KB zu
+
+📋 Nächste Schritte
+Azure AI Search Index erstellen und mit move-auditor, Skry, DxD, DeFiHackLabs befüllen
+
+Cosmos DB Gremlin als Knowledge Source registrieren (oder über den Gremlin-Indexer importieren)
+
+Fabric Data Agent als Knowledge Source hinzufügen (optional, für Live-Analysen)
+
+Foundry IQ Knowledge Base über alle Quellen erstellen
+
+GPT-4o-mini im Foundry Agent Service als Agent deployen
+
+KB als MCP-Tool (knowledge_base_retrieve) an den Agenten anbinden
+
+Sobald diese Schritte abgeschlossen sind, kann jedes Modell (GPT-4o-mini, GPT-5.6, GLM-5.3) über den Foundry Agent Service auf das gesamte Domänenwissen zugreifen – ohne dass die Wissensquellen einzeln abgefragt werden müssen.
+

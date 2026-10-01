@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-TESTING-FORMAL-001",
+  "record_id": "KNOW-SUI-TESTING-FORMAL-001",
+  "kind": "glossary",
+  "title": "Use synthetic tests and proofs as complementary gates",
+  "summary": "Move unit tests, property tests, and formal specifications complement each other. Tests explore executable behavior while proofs express intended invariants; neither one alone proves target safety.",
+  "domains": ["testing_methodology", "move_language", "object_model"],
+  "defensive_guidance": "Use synthetic state for regression tests, pin toolchain versions, and separate test expectations from proof obligations. Keep proofs narrow and explicit, and treat any failed proof or test as evidence for further review rather than a standalone exploit claim.",
+  "sources": [
+    {
+      "source_id": "SRC-DXD-PROVER-EXAMPLES",
+      "publisher": "DXD Labs",
+      "canonical_url": "https://github.com/DXD-LABS/dxd-audit-kit-smartcontract",
+      "revision": "d47f66fc967153fb9f9d6dd6312122db40ee2d61",
+      "content_sha256": "pending",
+      "license": "MIT",
+      "license_status": "verified",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

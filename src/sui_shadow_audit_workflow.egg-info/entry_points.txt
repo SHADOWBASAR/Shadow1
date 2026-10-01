@@ -1,0 +1,2 @@
+[console_scripts]
+sui-audit-workflow = sui_audit_workflow.cli:main

@@ -1,0 +1,1 @@
+-e .[cosmos-checkpoints,mcp,test]

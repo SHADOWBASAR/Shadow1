@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-ACCOUNTING-ARITHMETIC-001",
+  "record_id": "KNOW-SUI-ACCOUNTING-ARITHMETIC-001",
+  "kind": "invariant",
+  "title": "Keep arithmetic units and rounding explicit",
+  "summary": "Accounting logic should define the unit of every value, the direction of every rounding step, and the conservation rule that must hold after each state transition. Ambiguous conversions are a common source of hidden loss or drift.",
+  "domains": ["accounting_arithmetic", "defi_accounting"],
+  "defensive_guidance": "State the unit and scale for each amount, verify conversion boundaries with synthetic low/high values, and test that supply, reserves, or balance deltas reconcile after each operation. Prefer exact integer representations where possible and document any permitted remainder handling.",
+  "sources": [
+    {
+      "source_id": "SRC-SUI-CONCEPTS-ARITHMETIC",
+      "publisher": "Sui Docs",
+      "canonical_url": "https://docs.sui.io/concepts/sui-move-concepts",
+      "revision": "pending",
+      "content_sha256": "pending",
+      "license": "pending",
+      "license_status": "pending",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

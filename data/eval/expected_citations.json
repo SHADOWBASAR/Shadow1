@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "citations": [
+    {
+      "query_id": "Q-001",
+      "citations": ["KNOW-SUI-SHARED-AUTH-001", "KNOW-SUI-CAPABILITY-PROVENANCE-001"]
+    },
+    {
+      "query_id": "Q-002",
+      "citations": ["KNOW-SUI-PTB-INVARIANT-001"]
+    },
+    {
+      "query_id": "Q-003",
+      "citations": ["KNOW-SUI-ORACLE-INTEGRITY-001"]
+    },
+    {
+      "query_id": "Q-004",
+      "citations": ["KNOW-SUI-ACCOUNTING-ARITHMETIC-001"]
+    },
+    {
+      "query_id": "Q-005",
+      "citations": ["KNOW-SUI-INDEXING-CONSISTENCY-001"]
+    },
+    {
+      "query_id": "Q-006",
+      "citations": ["KNOW-SUI-BRIDGE-MESSAGING-001"]
+    },
+    {
+      "query_id": "Q-007",
+      "citations": ["KNOW-SUI-PROTOCOL-LIMITS-001"]
+    },
+    {
+      "query_id": "Q-008",
+      "citations": ["KNOW-SUI-DEFI-ACCOUNTING-001"]
+    }
+  ]
+}

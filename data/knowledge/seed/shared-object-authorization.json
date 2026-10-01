@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-SHARED-AUTH-001",
+  "record_id": "KNOW-SUI-SHARED-AUTH-001",
+  "kind": "invariant",
+  "title": "Authorize shared-object mutations",
+  "summary": "A shared-object reference does not by itself express protocol-specific authority. Sensitive mutations must enforce the intended capability or role at the mutation boundary.",
+  "domains": ["access_control", "object_model"],
+  "defensive_guidance": "For each public mutation of shared state, document the authorized caller and verify the required capability or permission before changing state. Test rejected unauthorized calls with synthetic objects.",
+  "sources": [
+    {
+      "source_id": "SRC-PANTHER-SUI-PATTERNS",
+      "publisher": "Panther Audits",
+      "canonical_url": "https://github.com/pantheraudits/move-auditor/blob/21610f0db7982dc991b356e09d38e06e149f7331/sui-patterns.md",
+      "revision": "21610f0db7982dc991b356e09d38e06e149f7331",
+      "content_sha256": "42ee5490f4affc64d3d0eaf35064951c19fa83fc69c728791d5e4f11feb145fc",
+      "license": "MIT (repository README claim; license file not independently located at this revision)",
+      "license_status": "pending",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

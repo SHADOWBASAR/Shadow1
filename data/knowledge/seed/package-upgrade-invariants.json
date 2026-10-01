@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-UPGRADE-INVARIANT-001",
+  "record_id": "KNOW-SUI-UPGRADE-INVARIANT-001",
+  "kind": "defensive_root_cause",
+  "title": "Make package and dependency upgrades explicit",
+  "summary": "Upgrade and dependency changes can affect object compatibility and old callable package surfaces. Upgrade authority, object-version transitions, and migration behavior should be specified and reviewed together.",
+  "domains": ["package_upgrades", "object_model"],
+  "defensive_guidance": "Document who controls upgrades, the minimum required upgrade policy, supported dependency versions, and the migration invariant. Verify version checks and migration reachability against the pinned package revision; use synthetic local tests for upgrade-state transitions.",
+  "sources": [
+    {
+      "source_id": "SRC-PANTHER-SUI-PATTERNS",
+      "publisher": "Panther Audits",
+      "canonical_url": "https://github.com/pantheraudits/move-auditor/blob/21610f0db7982dc991b356e09d38e06e149f7331/sui-patterns.md",
+      "revision": "21610f0db7982dc991b356e09d38e06e149f7331",
+      "content_sha256": "42ee5490f4affc64d3d0eaf35064951c19fa83fc69c728791d5e4f11feb145fc",
+      "license": "MIT (repository README claim; license file not independently located at this revision)",
+      "license_status": "pending",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

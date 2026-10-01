@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "description": "Synthetic local query set for defensive corpus retrieval",
+  "queries": [
+    {
+      "id": "Q-001",
+      "query": "What should be checked when a capability controls privileged mutation?",
+      "expected_record_ids": ["KNOW-SUI-SHARED-AUTH-001", "KNOW-SUI-CAPABILITY-PROVENANCE-001"],
+      "expected_domains": ["access_control", "object_model"]
+    },
+    {
+      "id": "Q-002",
+      "query": "How do programmable transaction blocks affect state invariants?",
+      "expected_record_ids": ["KNOW-SUI-PTB-INVARIANT-001"],
+      "expected_domains": ["ptb_composability", "defi_accounting"]
+    },
+    {
+      "id": "Q-003",
+      "query": "What is the defensive approach for oracle freshness and unit normalization?",
+      "expected_record_ids": ["KNOW-SUI-ORACLE-INTEGRITY-001"],
+      "expected_domains": ["oracle_integrity", "accounting_arithmetic", "defi_accounting"]
+    },
+    {
+      "id": "Q-004",
+      "query": "Which checks keep arithmetic and rounding explicit in accounting logic?",
+      "expected_record_ids": ["KNOW-SUI-ACCOUNTING-ARITHMETIC-001"],
+      "expected_domains": ["accounting_arithmetic", "defi_accounting"]
+    },
+    {
+      "id": "Q-005",
+      "query": "When should indexer results be treated as derived rather than authoritative?",
+      "expected_record_ids": ["KNOW-SUI-INDEXING-CONSISTENCY-001"],
+      "expected_domains": ["indexing_consistency", "testing_methodology"]
+    },
+    {
+      "id": "Q-006",
+      "query": "What should be tested for bridge or message replay safety?",
+      "expected_record_ids": ["KNOW-SUI-BRIDGE-MESSAGING-001"],
+      "expected_domains": ["bridge_messaging", "indexing_consistency"]
+    },
+    {
+      "id": "Q-007",
+      "query": "What are the key dimensions of protocol-version-specific limits?",
+      "expected_record_ids": ["KNOW-SUI-PROTOCOL-LIMITS-001"],
+      "expected_domains": ["move_language", "object_model", "testing_methodology"]
+    },
+    {
+      "id": "Q-008",
+      "query": "How should DeFi accounting be treated across different protocols?",
+      "expected_record_ids": ["KNOW-SUI-DEFI-ACCOUNTING-001"],
+      "expected_domains": ["defi_accounting", "accounting_arithmetic", "object_model"]
+    }
+  ]
+}

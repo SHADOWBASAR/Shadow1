@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haki-sui-shadow.local/schemas/audit-run.schema.json",
+  "title": "Authorized Sui audit run manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "scope", "execution", "data_policy", "approvals"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "run_id": { "type": "string", "pattern": "^RUN-[A-Z0-9-]{1,48}$" },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["program", "repository", "package_path", "commit", "permitted_methods"],
+      "properties": {
+        "program": { "type": "string", "minLength": 1 },
+        "repository": { "type": "string", "minLength": 1 },
+        "package_path": { "type": "string", "minLength": 1 },
+        "commit": { "type": "string", "pattern": "^[a-fA-F0-9]{40,64}$" },
+        "permitted_methods": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["source_review", "official_build", "move_unit_tests", "synthetic_regression_test", "static_tool_review", "offline_snapshot_review"]
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "network_egress", "live_chain_access"],
+      "properties": {
+        "mode": { "enum": ["local_offline", "isolated_azure_vm"] },
+        "network_egress": { "const": false },
+        "live_chain_access": { "const": false },
+        "snapshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["checkpoint", "sha256", "imported_offline"],
+          "properties": {
+            "checkpoint": { "type": "string", "minLength": 1 },
+            "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+            "imported_offline": { "const": true }
+          }
+        }
+      }
+    },
+    "data_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cloud_excerpt_mode", "corpus_permissions_reviewed", "secrets_in_context"],
+      "properties": {
+        "cloud_excerpt_mode": { "enum": ["none", "minimum_approved_excerpt"] },
+        "corpus_permissions_reviewed": { "const": true },
+        "secrets_in_context": { "const": false },
+        "approved_sources": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope_verified", "data_flow_approved", "operator"],
+      "properties": {
+        "scope_verified": { "const": true },
+        "data_flow_approved": { "const": true },
+        "operator": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

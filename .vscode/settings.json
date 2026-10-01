@@ -1,0 +1,20 @@
+{
+  "azureMcp.enabledServices": [
+    "cosmos",
+    "documentation",
+    "foundry",
+    "foundryextensions",
+    "search"
+  ],
+  "azureMcp.readOnly": true,
+"azureMcp.serverMode": "all",
+"chat.hookFilesLocations": {
+    ".github/hooks": true,
+    ".claude/settings.local.json": true,
+    ".claude/settings.json": true,
+    "~/.copilot/hooks": true,
+    "~/.claude/settings.json": true,
+    "~/.agents/hooks": true,
+    ".agents/hooks": true
+}
+}

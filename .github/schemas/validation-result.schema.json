@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haki-sui-shadow.local/schemas/validation-result.schema.json",
+  "title": "Local Sui Move validation result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "candidate_id", "target_commit", "check", "outcome", "exit_status", "synthetic_objects_only", "network_egress_blocked", "evidence_sha256", "review_status"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "run_id": { "type": "string", "pattern": "^RUN-[A-Z0-9-]{1,48}$" },
+    "candidate_id": { "type": "string", "pattern": "^C-[A-Z0-9-]{1,48}$" },
+    "target_commit": { "type": "string", "pattern": "^[a-fA-F0-9]{40,64}$" },
+    "check": { "enum": ["official_build", "move_unit_tests", "synthetic_regression_test", "specified_invariant_check"] },
+    "outcome": { "enum": ["passed", "failed", "not_run"] },
+    "exit_status": { "type": ["integer", "null"] },
+    "test_id": { "type": "string" },
+    "synthetic_objects_only": { "const": true },
+    "network_egress_blocked": { "const": true },
+    "evidence_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "review_status": { "enum": ["pending", "accepted", "rejected"] },
+    "reviewer": { "type": "string" },
+    "redacted_summary": { "type": "string", "maxLength": 1000 }
+  }
+}
