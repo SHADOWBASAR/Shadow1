@@ -25,3 +25,6 @@ localnet-data/
 reports/private/
 artifacts/private/
 *.signed-tx
+
+# Local archives and ad-hoc notes
+*.zip
