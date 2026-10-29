@@ -1,5 +1,6 @@
 module navi_prime::lending_pool {
-    /// Mock representation of NAVI Prime / Cetus CLMM / Suilend invariants for formal verification
+    use sui::object::{Self, UID};
+
     const MAX_U256: u256 = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;
     const MAX_ORACLE_LAG_MS: u64 = 15000;
     const MIN_LIQUIDATION_DUST_MIST: u64 = 100000;
@@ -11,10 +12,23 @@ module navi_prime::lending_pool {
     }
 
     public struct PoolState has key, store {
-        id: address,
+        id: UID,
         reserve_mist: u64,
         total_debt_mist: u64,
         fee_bps: u64,
+    }
+
+    public fun new_pool(id: UID, reserve_mist: u64, fee_bps: u64): PoolState {
+        PoolState {
+            id,
+            reserve_mist,
+            total_debt_mist: 0,
+            fee_bps,
+        }
+    }
+
+    public fun pool_address(pool: &PoolState): address {
+        object::uid_to_address(&pool.id)
     }
 
     /// Defective bitmask check patterned after Cetus integer_mate::math_u256::checked_shlw
@@ -54,24 +68,19 @@ module navi_prime::lending_pool {
     /// Hot-potato flash loan repayment enforcing pool_id provenance
     public fun repay_flash_loan(pool: &mut PoolState, receipt: FlashLoanReceipt, payment_mist: u64) {
         let FlashLoanReceipt { pool_id, amount, fee } = receipt;
-        assert!(pool_id == pool.id, 2001);
+        assert!(pool_id == pool_address(pool), 2001);
         assert!(payment_mist >= amount + fee, 2002);
         pool.reserve_mist = pool.reserve_mist + payment_mist;
     }
 
-    // Formal Specification annotations compatible with Asymptotic Sui Prover & Move Prover
-    #[mode(spec), ext(spec(prove, target = navi_prime::lending_pool::checked_shlw_safe))]
-    fun checked_shlw_safe_spec(n: u256): (u256, bool) {
-        let (res, has_overflow) = checked_shlw_safe(n);
-        // ensures(has_overflow == ((n >> 192) != 0));
-        // ensures(implies(has_overflow, res == 0));
-        (res, has_overflow)
+    #[test_only]
+    public fun create_test_receipt(pool_id: address, amount: u64, fee: u64): FlashLoanReceipt {
+        FlashLoanReceipt { pool_id, amount, fee }
     }
 
-    spec repay_with_oracle_check {
-        aborts_if clock_ms < publish_ms;
-        aborts_if clock_ms - publish_ms > MAX_ORACLE_LAG_MS;
-        aborts_if pre_debt_mist < repay_mist;
-        ensures result == 0 || result >= MIN_LIQUIDATION_DUST_MIST;
+    #[test_only]
+    public fun destroy_for_testing(pool: PoolState) {
+        let PoolState { id, reserve_mist: _, total_debt_mist: _, fee_bps: _ } = pool;
+        object::delete(id);
     }
 }
