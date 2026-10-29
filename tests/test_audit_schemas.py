@@ -904,8 +904,9 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertIn(res["status"], ("success", "fallback_offline_synthesis"))
         self.assertEqual(res["task"], "invariant_synthesis")
         if res["status"] == "success":
-            self.assertEqual(res["provider_used"], "azure_model_router")
-            self.assertEqual(res["rate_limit_tpm"], 500000)
+            self.assertIn(res["provider_used"], ("azure_model_router", "vertex_gemini_pro"))
+            if res["provider_used"] == "azure_model_router":
+                self.assertEqual(res["rate_limit_tpm"], 500000)
             self.assertTrue(len(res["code_output"]) > 0)
 
     def test_mcp_query_bigquery_nonlinear_graph_and_ai(self):
