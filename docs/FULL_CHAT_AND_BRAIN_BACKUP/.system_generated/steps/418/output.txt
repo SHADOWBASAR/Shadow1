@@ -1,0 +1,4 @@
+Command exited with code 0.
+
+Command output:
+VERIFIED: [('ec48a08d-8e53-48bc-b11d-496b91ef39ff', 'SHADOW - Sui Move Multi-Protocol Bug Bounty & ASI-Arch Swarm', 'shadow1', '["file:///c:/Users/User/Desktop/Shadow1"]')]

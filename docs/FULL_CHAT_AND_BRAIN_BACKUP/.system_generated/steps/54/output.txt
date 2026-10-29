@@ -1,0 +1,89 @@
+Command exited with code 0.
+
+Command output:
+Total items in SHADOWBASAR/shadow (main): 1117
+
+path                                                        type    size
+----                                                        ----    ----
+.dockerignore                                               blob     178
+.env.ankr.example                                           blob     906
+.env.quicknode.example                                      blob     715
+.env.testnet.example                                        blob    1153
+.gitignore                                                  blob     872
+.node_modules.lock                                          blob       0
+.prettierrc                                                 blob      90
+.repair-quarantine                                          tree        
+.repair-quarantine/jetson-live-bin                          tree        
+.repair-quarantine/jetson-live-bin/cetus_evidence.rs        blob    3878
+.repair-quarantine/jetson-live-bin/lib.rs                   blob     641
+.vscode                                                     tree        
+.vscode/mcp.json                                            blob      19
+.vscode/settings.json                                       blob    2503
+00-CURRENT-RESEARCH-STATE.md                                blob   31151
+AGENTS.md                                                   blob   18904
+AzuriteConfig                                               blob      53
+Cargo.lock                                                  blob   91310
+Cargo.toml                                                  blob    7088
+DASHBOARD SYTEM .zip                                        blob  746897
+Dockerfile.research                                         blob     939
+FHoWE2YxUE7ltcbP-grok-workspace.zip                         blob 3434576
+JCeRw3rQs83Nikc9-grok-workspace.zip                         blob 3434576
+README.md                                                   blob    1665
+Read cetus_pool_projection.rs                               blob   11499
+Scope: source-level audit only; no files.rs                 blob   40456
+__azurite_db_blob__.json                                    blob    4009
+__azurite_db_blob_extent__.json                             blob    1331
+__azurite_db_queue__.json                                   blob    3072
+__azurite_db_queue_extent__.json                            blob    1332
+__azurite_db_table__.json                                   blob    2110
+agent-sessi2ons.code-workspace                              blob     350
+apps                                                        tree        
+apps/haki-hypervisor                                        tree        
+apps/haki-hypervisor/Cargo.toml                             blob    1093
+apps/haki-hypervisor/src                                    tree        
+apps/haki-hypervisor/src/gas_sponsor.rs                     blob     809
+apps/haki-hypervisor/src/hermes_listener.rs                 blob   14790
+apps/haki-hypervisor/src/lib.rs                             blob     322
+apps/haki-hypervisor/src/main.rs                            blob    8835
+apps/haki-hypervisor/src/oev_router.rs                      blob   14264
+apps/haki-hypervisor/src/state_tracker.rs                   blob    1271
+apps/jetson-live                                            tree        
+apps/jetson-live/.env.template                              blob     417
+apps/jetson-live/Cargo.toml                                 blob    1634
+apps/jetson-live/haki-deepbook-shadow.rs                    blob    6267
+apps/jetson-live/src                                        tree        
+apps/jetson-live/src/bin                                    tree        
+apps/jetson-live/src/bin/haki-batch-health-factor.rs        blob    5093
+apps/jetson-live/src/bin/haki-binance-public.rs             blob     968
+apps/jetson-live/src/bin/haki-book-rebuild-profile.rs       blob    4496
+apps/jetson-live/src/bin/haki-cascade-live-book.rs          blob    8042
+apps/jetson-live/src/bin/haki-cascade-reach.rs              blob    4367
+apps/jetson-live/src/bin/haki-cetus-ato-b-diagnostic.rs     blob    2630
+apps/jetson-live/src/bin/haki-cetus-batch-chain.rs          blob    1947
+apps/jetson-live/src/bin/haki-cetus-discovered-pool.rs      blob    1076
+apps/jetson-live/src/bin/haki-cetus-dynamic-evidence.rs     blob    1269
+apps/jetson-live/src/bin/haki-cetus-economics.rs            blob    2899
+apps/jetson-live/src/bin/haki-cetus-int-schema.rs           blob     854
+apps/jetson-live/src/bin/haki-cetus-liquid-chain.rs         blob    1803
+apps/jetson-live/src/bin/haki-cetus-live-multiquote.rs      blob    2191
+apps/jetson-live/src/bin/haki-cetus-pool-binding.rs         blob    1121
+apps/jetson-live/src/bin/haki-cetus-pool-decode.rs          blob    1236
+apps/jetson-live/src/bin/haki-cetus-pool-evidence.rs        blob    1291
+apps/jetson-live/src/bin/haki-cetus-registry-evidence.rs    blob    1567
+apps/jetson-live/src/bin/haki-cetus-registry-fields.rs      blob     716
+apps/jetson-live/src/bin/haki-cetus-shadow-quote.rs         blob    2316
+apps/jetson-live/src/bin/haki-cetus-stage-profile.rs        blob    1918
+apps/jetson-live/src/bin/haki-cetus-tick-decode.rs          blob    1405
+apps/jetson-live/src/bin/haki-cetus-tick-discovery.rs       blob    2819
+apps/jetson-live/src/bin/haki-cetus-wrapper-schema.rs       blob    1025
+apps/jetson-live/src/bin/haki-checkpoint-graph-ingest.rs    blob   15986
+apps/jetson-live/src/bin/haki-checkpoint-stream.rs          blob    6348
+apps/jetson-live/src/bin/haki-clob-amm-bidirectional.rs     blob    5263
+apps/jetson-live/src/bin/haki-clob-amm-notional-ledger.rs   blob    4567
+apps/jetson-live/src/bin/haki-clob-amm-shadow-route.rs      blob    2967
+apps/jetson-live/src/bin/haki-container-schema.rs           blob    1353
+apps/jetson-live/src/bin/haki-datatype-evidence.rs          blob    2560
+apps/jetson-live/src/bin/haki-deepbook-depth-quote.rs       blob    1222
+apps/jetson-live/src/bin/haki-deepbook-direct-l2-latency.rs blob    4603
+
+

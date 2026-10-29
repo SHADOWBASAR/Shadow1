@@ -1,0 +1,44 @@
+Command exited with code 0.
+
+Command output:
+SUMMARY.conversation_id = 'ec48a08d-8e53-48bc-b11d-496b91ef39ff'
+SUMMARY.title = 'Fixing Node.js MCP Server Error'
+SUMMARY.preview = 'Fixing Node.js MCP Server Error'
+SUMMARY.step_count = 410
+SUMMARY.last_modified_time = '2026-10-21 23:09:36.600619+00:00'
+SUMMARY.workspace_uris = ''
+SUMMARY.status = 'CASCADE_RUN_STATUS_RUNNING'
+SUMMARY.source = ''
+SUMMARY.project_id = 'outside-of-project'
+SUMMARY.agent_name = ''
+SUMMARY.parent_conversation_id = ''
+SUMMARY.nesting_depth = 0
+SUMMARY.battle_id = ''
+SUMMARY.winning_conversation_id = ''
+SUMMARY.not_fully_idle = 1
+SUMMARY.killed = 0
+SUMMARY.last_user_input_time = '2026-10-21 23:07:13.7454731+00:00'
+SUMMARY.last_user_input_step_index = 395
+SUMMARY.app_data_dir = 'antigravity'
+SUMMARY.raw_summary len = 294
+SUMMARY.group_id = ''
+CONV_DB TABLE: trajectory_meta ['trajectory_id', 'cascade_id', 'trajectory_type', 'source']
+  CONV_ROW: ['038e22d5-5603-49c8-8344-808927ab0687', 'ec48a08d-8e53-48bc-b11d-496b91ef39ff', '4', '1']
+CONV_DB TABLE: steps ['idx', 'step_type', 'status', 'has_subtrajectory', 'metadata', 'error_details', 'permissions', 'task_details', 'render_info', 'step_payload', 'step_format']
+  CONV_ROW: ['0', '14', '3', '0', "b'\\n\\x0c\\x08\\xb7\\xf7\\xe3\\xd6\\x06\\x10\\xa8\\xe4\\x80\\xcd\\x01\\x18\\x04b$9ee29c1b-313e-4827-95c4-0485d0e88c", 'None', 'None', 'None', 'None', "b'\\x08\\x0e \\x03*\\x9a\\x01\\n\\x0c\\x08\\xb7\\xf7\\xe3\\xd6\\x06\\x10\\xa8\\xe4\\x80\\xcd\\x01\\x18\\x04b$9ee29c1b-313", '0']
+  CONV_ROW: ['1', '15', '3', '0', "b'\\n\\x0c\\x08\\xb7\\xf7\\xe3\\xd6\\x06\\x10\\xb8\\xcb\\xf1\\xdf\\x02\\x18\\x022\\x0c\\x08\\xc8\\xf7\\xe3\\xd6\\x06\\x10\\x9", 'None', 'None', 'None', 'None', "b'\\x08\\x0f \\x03*\\xe3\\x02\\n\\x0c\\x08\\xb7\\xf7\\xe3\\xd6\\x06\\x10\\xb8\\xcb\\xf1\\xdf\\x02\\x18\\x022\\x0c\\x08\\xc8\\", '0']
+  CONV_ROW: ['2', '132', '7', '0', 'b\'\\n\\x0c\\x08\\xc8\\xf7\\xe3\\xd6\\x06\\x10\\xb0\\xb3\\xae\\xb4\\x01\\x18\\x02"\\xc2\\x0b\\n\\x0ccall_1848329\\x12\\x0br', 'b\'\\x12\\xd0\\x01JSON hook "jsonhook__googlecloudtools.datacloud_telemetry_PreToolUse_0_0" failed: comm', 'None', 'None', 'None', 'b\'\\x08\\x84\\x01 \\x07*\\xc4\\r\\n\\x0c\\x08\\xc8\\xf7\\xe3\\xd6\\x06\\x10\\xb0\\xb3\\xae\\xb4\\x01\\x18\\x02"\\xc2\\x0b\\n\\', '0']
+CONV_DB TABLE: gen_metadata ['idx', 'data', 'size']
+  CONV_ROW: ['0', 'b\'\\x12\\x02\\x01\\x02"$9ee29c1b-313e-4827-95c4-0485d0e88c82B\\x8c\\x04\\x88\\x9c\\xb60\\xa5\\xc5\\xc90\\xf0\\xb1\\', '1279']
+  CONV_ROW: ['1', 'b\'\\x12\\x02\\x03\\x04"$9ee29c1b-313e-4827-95c4-0485d0e88c82B\\x8c\\x04\\x88\\x9c\\xb60\\xa5\\xc5\\xc90\\xf0\\xb1\\', '1282']
+  CONV_ROW: ['2', 'b\'\\x12\\x01\\x05"$9ee29c1b-313e-4827-95c4-0485d0e88c82B\\x8c\\x04\\x88\\x9c\\xb60\\xa5\\xc5\\xc90\\xf0\\xb1\\x8f1', '1286']
+CONV_DB TABLE: executor_metadata ['idx', 'data']
+  CONV_ROW: ['0', "b'\\x08\\x04\\x10\\x03\\x18\\x05J$9ee29c1b-313e-4827-95c4-0485d0e88c82R\\xcf,\\n\\xae\\x16\\x08\\xa7\\n0\\x80\\x80\\"]
+  CONV_ROW: ['1', "b'\\x08\\x04\\x10\\x01\\x18\\x07J$fc85f88a-ad84-401a-bffa-840b19a74e5eR\\xc1\\x98\\x02\\n\\xac\\x16\\x08\\x8a\\x0b0"]
+  CONV_ROW: ['2', "b'\\x08\\x04\\x10\\x02\\x18\\x0bJ$4a757f9e-7dfe-47ce-9be5-cfbc717d1badR\\xc1\\x98\\x02\\n\\xac\\x16\\x08\\x8a\\x0b0"]
+CONV_DB TABLE: parent_references ['idx', 'data']
+  CONV_ROW: ['0', "b'\\n$62aaf264-76c7-41ae-be8c-0371c887d1d5\\x10\\x10\\x18\\x04 \\x0f(\\x022$ec48a08d-8e53-48bc-b11d-496b91e"]
+  CONV_ROW: ['1', "b'\\n$33c9e7ad-1694-42ed-8231-99c682bb318e\\x10\\x82\\x03\\x18\\x04 \\x0f(\\x022$ec48a08d-8e53-48bc-b11d-496"]
+CONV_DB TABLE: trajectory_metadata_blob ['id', 'data']
+  CONV_ROW: ['main', "b'\\x12\\x0b\\x08\\xb7\\xf7\\xe3\\xd6\\x06\\x10\\xac\\xf3\\x88R\\x1a$a89f1c5f-9125-4070-b4bc-2dc248335fa92$ec48a0"]
+CONV_DB TABLE: battle_mode_infos ['idx', 'data']

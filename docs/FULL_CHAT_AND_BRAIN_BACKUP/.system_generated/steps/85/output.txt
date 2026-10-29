@@ -1,0 +1,26 @@
+Command exited with code 0.
+
+Command output:
+=== Check for any extra/untracked files in Desktop\shadow ===
+=== List all docs in Shadow1\docs ===
+
+Name                                     Length
+----                                     ------
+AZURE_APPROVAL_MATRIX.md                    719
+AZURE_PLATFORM_TODO.md                    23648
+DOMAIN_KNOWLEDGE_CATALOG.md               11147
+FOUNDRY_IQ_TARGET_STATE.md                  939
+FREE_TIER_RESEARCH.md                      1056
+IMPLEMENTATION_NEXT_STEPS.md               1626
+IMPLEMENTATION_STATUS.md                    808
+IMPLEMENTATION_TODO.md                    45092
+INSTTRUCTIONEN.md                         13292
+Integration deines Dom�nenwissens in Azu   8132
+LOCAL_IMPLEMENTATION_CHECKLIST.md           697
+LOCAL_RUNBOOK.md                            653
+OFFICIAL_SUI_SOURCE_REGISTRY.md            1140
+PROVENANCE_GAPS.md                          867
+RESEARCH_AND_ARCHITECTURE.md              23789
+SYNTHETIC_EVAL_PROTOCOL.md                 1044
+
+

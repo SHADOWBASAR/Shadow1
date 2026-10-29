@@ -1,0 +1,6 @@
+Command exited with code 0.
+
+Command output:
+AZ_VER: azure-cli                         2.91.0
+AZD_VER: azd version 1.37.0 (commit c95f408b403d02231cc26fa0723eb139736c1277) (stable)
+SAVED_FILES_IN_SHADOW1: 13

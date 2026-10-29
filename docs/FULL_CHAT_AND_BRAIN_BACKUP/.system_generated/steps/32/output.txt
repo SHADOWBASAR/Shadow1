@@ -1,0 +1,154 @@
+Command exited with code 0.
+
+Command output:
+=== 1. Check MCP Configs in .gemini ===
+
+FullName                                                                                                    
+--------                                                                                                    
+C:\Users\User\.gemini\config\mcp_config.json                                                                
+C:\Users\User\.gemini\config\plugins\data-agent-kit-plugin\mcp_config.json                                  
+C:\Users\User\.gemini\config\plugins\gemini-api\mcp_config.json                                             
+C:\Users\User\.gemini\config\plugins\google-developer-knowledge\mcp_config.json                             
+C:\Users\User\.gemini\antigravity\annotations                                                               
+C:\Users\User\.gemini\antigravity\bin                                                                       
+C:\Users\User\.gemini\antigravity\brain                                                                     
+C:\Users\User\.gemini\antigravity\builtin                                                                   
+C:\Users\User\.gemini\antigravity\cache                                                                     
+C:\Users\User\.gemini\antigravity\conversations                                                             
+C:\Users\User\.gemini\antigravity\crashes                                                                   
+C:\Users\User\.gemini\antigravity\lib                                                                       
+C:\Users\User\.gemini\antigravity\mcp                                                                       
+C:\Users\User\.gemini\antigravity\plugin_data                                                               
+C:\Users\User\.gemini\antigravity\presence                                                                  
+C:\Users\User\.gemini\antigravity\scratch                                                                   
+C:\Users\User\.gemini\antigravity\sidecar_data                                                              
+C:\Users\User\.gemini\antigravity\agyhub_summaries_proto.pb                                                 
+C:\Users\User\.gemini\antigravity\antigravity_state.pbtxt                                                   
+C:\Users\User\.gemini\antigravity\conversation_summaries.db                                                 
+C:\Users\User\.gemini\antigravity\conversation_summaries.db-shm                                             
+C:\Users\User\.gemini\antigravity\conversation_summaries.db-wal                                             
+C:\Users\User\.gemini\antigravity\installation_id                                                           
+C:\Users\User\.gemini\antigravity\annotations\ec48a08d-8e53-48bc-b11d-496b91ef39ff.pbtxt                    
+C:\Users\User\.gemini\antigravity\bin\agentapi.bat                                                          
+C:\Users\User\.gemini\antigravity\bin\webm_encoder.exe                                                      
+C:\Users\User\.gemini\antigravity\brain\ec48a08d-8e53-48bc-b11d-496b91ef39ff                                
+C:\Users\User\.gemini\antigravity\brain\ec48a08d-8e53-48bc-b11d-496b91ef39ff\.system_generated              
+C:\Users\User\.gemini\antigravity\brain\ec48a08d-8e53-48bc-b11d-496b91ef39ff\.user_uploaded                 
+C:\Users\User\.gemini\antigravity\brain\ec48a08d-8e53-48bc-b11d-496b91ef39ff\scratch                        
+C:\Users\User\.gemini\antigravity\builtin\skills                                                            
+C:\Users\User\.gemini\antigravity\builtin\.checksum                                                         
+C:\Users\User\.gemini\antigravity\builtin\keep.txt                                                          
+C:\Users\User\.gemini\antigravity\builtin\skills\agy-customizations                                         
+C:\Users\User\.gemini\antigravity\builtin\skills\antigravity_guide                                          
+C:\Users\User\.gemini\antigravity\builtin\skills\automation                                                 
+C:\Users\User\.gemini\antigravity\builtin\skills\generative_ui                                              
+C:\Users\User\.gemini\antigravity\builtin\skills\migrate-workflows                                          
+C:\Users\User\.gemini\antigravity\builtin\skills\permissioned-github                                        
+C:\Users\User\.gemini\antigravity\builtin\skills\plugin                                                     
+C:\Users\User\.gemini\antigravity\builtin\skills\run-workflow                                               
+C:\Users\User\.gemini\antigravity\builtin\skills\ui-plugin-navigation                                       
+C:\Users\User\.gemini\antigravity\cache\marketplaces                                                        
+C:\Users\User\.gemini\antigravity\cache\marketplaces\antigravity-plugins-official                           
+C:\Users\User\.gemini\antigravity\conversations\ec48a08d-8e53-48bc-b11d-496b91ef39ff.db                     
+C:\Users\User\.gemini\antigravity\conversations\ec48a08d-8e53-48bc-b11d-496b91ef39ff.db-shm                 
+C:\Users\User\.gemini\antigravity\conversations\ec48a08d-8e53-48bc-b11d-496b91ef39ff.db-wal                 
+C:\Users\User\.gemini\antigravity\crashes\crash_2104_228afafe-06a1-4095-940e-f5b4e7ff0a9b.log               
+C:\Users\User\.gemini\antigravity\lib\node_modules                                                          
+C:\Users\User\.gemini\antigravity\lib\node_modules\sidecar_sdk                                              
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit                                                        
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook                                    
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-viz                                         
+C:\Users\User\.gemini\antigravity\mcp\gemini-api_gemini-api-docs                                            
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server                                                     
+C:\Users\User\.gemini\antigravity\mcp\google-home-developer                                                 
+C:\Users\User\.gemini\antigravity\mcp\notebooks                                                             
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp                             
+C:\Users\User\.gemini\antigravity\mcp\visualization                                                         
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit\get_active_editor_context.json                         
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit\get_active_gcp_connection.json                         
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit\list_resource_templates.json                           
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit\read_resource.json                                     
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\create_notebook.json               
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\delete_cell.json                   
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\get_cell_outputs.json              
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\get_notebook_info.json             
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\insert_cell.json                   
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\list_cells.json                    
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\read_cell.json                     
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\replace_cell.json                  
+C:\Users\User\.gemini\antigravity\mcp\data-agent-kit-plugin_dak-notebook\search_cells.json                  
+C:\Users\User\.gemini\antigravity\mcp\gemini-api_gemini-api-docs\gemini_get_doc.json                        
+C:\Users\User\.gemini\antigravity\mcp\gemini-api_gemini-api-docs\gemini_search_docs.json                    
+C:\Users\User\.gemini\antigravity\mcp\gemini-api_gemini-api-docs\instructions.md                            
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\get_trace.json                                      
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\get_usage_guide.json                                
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\kill_runtime.json                                   
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\list_flows.json                                     
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\lookup_genkit_docs.json                             
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\restart_runtime.json                                
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\run_flow.json                                       
+C:\Users\User\.gemini\antigravity\mcp\genkit-mcp-server\start_runtime.json                                  
+C:\Users\User\.gemini\antigravity\mcp\google-home-developer\batch_fetch_user_feedback_sample_issue_logs.json
+C:\Users\User\.gemini\antigravity\mcp\google-home-developer\fetch_user_feedback_sample_issues.json          
+C:\Users\User\.gemini\antigravity\mcp\google-home-developer\query_user_feedback_anomaly_distribution.json   
+C:\Users\User\.gemini\antigravity\mcp\google-home-developer\query_user_feedback_symptom_trend.json          
+C:\Users\User\.gemini\antigravity\mcp\google-home-developer\search_documents.json                           
+C:\Users\User\.gemini\antigravity\mcp\notebooks\create_notebook.json                                        
+C:\Users\User\.gemini\antigravity\mcp\notebooks\delete_cell.json                                            
+C:\Users\User\.gemini\antigravity\mcp\notebooks\execute_cell.json                                           
+C:\Users\User\.gemini\antigravity\mcp\notebooks\get_cell_outputs.json                                       
+C:\Users\User\.gemini\antigravity\mcp\notebooks\get_cell_range.json                                         
+C:\Users\User\.gemini\antigravity\mcp\notebooks\get_notebook_info.json                                      
+C:\Users\User\.gemini\antigravity\mcp\notebooks\insert_code_cell.json                                       
+C:\Users\User\.gemini\antigravity\mcp\notebooks\insert_markdown_cell.json                                   
+C:\Users\User\.gemini\antigravity\mcp\notebooks\list_cells.json                                             
+C:\Users\User\.gemini\antigravity\mcp\notebooks\read_cell.json                                              
+C:\Users\User\.gemini\antigravity\mcp\notebooks\replace_cell.json                                           
+C:\Users\User\.gemini\antigravity\mcp\notebooks\search_cells.json                                           
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\annotate_region.json        
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\clear_annotations.json      
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\clear_highlights.json       
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\get_state.json              
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\highlight_region.json       
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\load_structure.json         
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\remove_annotation.json      
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\set_overlays.json           
+C:\Users\User\.gemini\antigravity\mcp\science_biomolecular_structure_viewer_mcp\set_representation.json     
+C:\Users\User\.gemini\antigravity\mcp\visualization\render_chart.json                                       
+C:\Users\User\.gemini\antigravity\plugin_data\data-agent-kit-plugin                                         
+C:\Users\User\.gemini\antigravity\plugin_data\gemini-api                                                    
+C:\Users\User\.gemini\antigravity\plugin_data\google-antigravity-sdk                                        
+C:\Users\User\.gemini\antigravity\plugin_data\google-developer-knowledge                                    
+C:\Users\User\.gemini\antigravity\plugin_data\googlecloudtools.datacloud_telemetry                          
+C:\Users\User\.gemini\antigravity\presence\ec48a08d-8e53-48bc-b11d-496b91ef39ff.lock                        
+C:\Users\User\.gemini\antigravity\sidecar_data\science                                                      
+C:\Users\User\.gemini\antigravity\sidecar_data\science\biomolecular_structure_viewer                        
+=== 2. Check Installed Dev Tools & Cloud CLIs ===
+[FOUND] npm -> C:\Program Files\nodejs\npm.ps1
+[FOUND] npx -> C:\Program Files\nodejs\npx.ps1
+[MISSING] py
+[FOUND] python -> C:\Users\User\AppData\Local\Microsoft\WindowsApps\python.exe
+[MISSING] uv
+[MISSING] pip
+[FOUND] gcloud -> C:\Users\User\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.ps1
+[FOUND] bq -> C:\Users\User\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\bq.cmd
+[MISSING] az
+[MISSING] gh
+[MISSING] cargo
+[MISSING] rustc
+[MISSING] sui
+[FOUND] docker -> C:\Program Files\Docker\Docker\resources\bin\docker.exe
+[FOUND] winget -> C:\Users\User\AppData\Local\Microsoft\WindowsApps\winget.exe
+=== 3. Search for Local Project Folders ===
+                                                                                                            
+                                                                                                            
+                                                                                                            
+                                                                                                            
+                                                                                                            
+                                                                                                            
+                                                                                                            
+                                                                                                            
+                                                                                                            
+                                                                                                            
+
+

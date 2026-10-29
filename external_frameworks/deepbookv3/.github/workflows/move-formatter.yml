@@ -1,0 +1,31 @@
+name: Check Move formatting
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - "packages/**"
+  push:
+    branches:
+      - main
+
+jobs:
+  prettier-move:
+    name: Check Move files formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Do a global PNPM install
+        run: npm install -g pnpm
+      # Install the formatter pinned by the lockfile, so a new plugin release can
+      # never silently change what CI enforces on unrelated PRs.
+      - name: Install the pinned toolchain
+        run: pnpm install --frozen-lockfile
+      # Same script contributors run (`pnpm format:move`), so the file set and the
+      # plugin version have exactly one definition and CI cannot drift from local.
+      - name: Check Move formatting
+        run: pnpm run format:move:check

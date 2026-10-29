@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1362.2394999999997 1433.5" width="1362.2394999999997" height="1433.5" style="--bg:#1F1F1F;--fg:#CCCCCC;--line:#CCCCCC;--accent:#0078D4;--muted:#CCCCCCCC;--surface:#181818;--border:#CCCCCC;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<g class="subgraph" data-id="L1_3" data-label="Ebene 1–3: Wahrnehmung, Kartografie &amp; 4D-Suchraum-Reduktion (Lokal + GCP Cloud Run/BigQuery)">
+  <rect x="51.04000000000002" y="554.4000000000001" width="728.9205" height="368.1" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="51.04000000000002" y="554.4000000000001" width="728.9205" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="63.04000000000002" y="568.4000000000001" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">Ebene 1–3: Wahrnehmung, Kartografie &amp; 4D-Suchraum-Reduktion (Lokal + GCP Cloud Run/BigQuery)</text>
+</g>
+<g class="subgraph" data-id="L4_6" data-label="Ebene 4–6: Orakel-Synthese, Framework-Ausführung &amp; PARALLAX Superposition">
+  <rect x="217.89925000000005" y="982.5" width="737.6272499999998" height="385" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="217.89925000000005" y="982.5" width="737.6272499999998" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="229.89925000000005" y="996.5" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">Ebene 4–6: Orakel-Synthese, Framework-Ausführung &amp; PARALLAX Superposition</text>
+</g>
+<g class="subgraph" data-id="L7_9" data-label="Ebene 7–9: Gedächtnis, Bandit-Scheduler, ASI-Arch-Schwarm &amp; Adjudikation">
+  <rect x="476.42599999999993" y="58" width="845.8134999999997" height="368.1" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="476.42599999999993" y="58" width="845.8134999999997" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="488.42599999999993" y="72" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">Ebene 7–9: Gedächtnis, Bandit-Scheduler, ASI-Arch-Schwarm &amp; Adjudikation</text>
+</g>
+<polyline class="edge" data-from="S3" data-to="S4" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="449.179,906.5000000000001 449.179,964.5000000000002 510.14874999999995,964.5000000000002 510.14874999999995,1026.5" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S6" data-to="S7" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="653.2734999999999,1351.5 653.2734999999999,1385.5 40.04000000000002,1385.5 40.04000000000002,40 784.9774999999998,40 784.9774999999998,102" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S7" data-to="S3" data-style="dotted" data-arrow-start="false" data-arrow-end="true" data-label="Bandit verschiebt Gewichte &amp; Sophia III blockiert Loops" points="687.4603333333332,172.7 687.4603333333332,184.7 650.8004999999998,184.7 650.8004999999998,468.1 579.8919999999999,468.1 579.8919999999999,799.8000000000001 554.1061666666666,799.8000000000001 554.1061666666666,835.8000000000001" fill="none" stroke="var(--_line)" stroke-width="1" stroke-dasharray="4 4" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S8" data-to="S5" data-style="dotted" data-arrow-start="false" data-arrow-end="true" data-label="Neue Invarianten &amp; Varianten-Transfer über Protokolle" points="833.3698333333332,291.4 833.3698333333332,303.4 786.4594999999998,303.4 786.4594999999998,468.1 857.3679999999998,468.1 857.3679999999998,964.5 796.3982499999998,964.5 796.3982499999998,1109.2 730.0426666666666,1109.2 730.0426666666666,1145.2" fill="none" stroke="var(--_line)" stroke-width="1" stroke-dasharray="4 4" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S1" data-to="S2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="318.46599999999995,669.1000000000001 318.46599999999995,717.1000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S2" data-to="S3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="318.46599999999995,787.8000000000001 318.46599999999995,799.8000000000001 344.2518333333333,799.8000000000001 344.2518333333333,835.8000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S4" data-to="S5" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="510.14874999999995,1097.2 510.14874999999995,1109.2 576.5043333333332,1109.2 576.5043333333332,1145.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S5" data-to="S6" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="653.2734999999999,1215.9 653.2734999999999,1263.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S7" data-to="S8" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="882.4946666666665,172.7 882.4946666666665,184.7 919.1544999999999,184.7 919.1544999999999,220.7" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="S8" data-to="S9" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="1004.9391666666664,291.4 1004.9391666666664,303.4 1051.8494999999998,303.4 1051.8494999999998,339.4" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="S7" data-to="S3" data-label="Bandit verschiebt Gewichte &amp; Sophia III blockiert Loops">
+  <rect x="443.39199999999994" y="475.1" width="272.47599999999994" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="579.6299999999999" y="490.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Bandit verschiebt Gewichte &amp; Sophia III blockiert Loops</text>
+</g>
+<g class="edge-label" data-from="S8" data-to="S5" data-label="Neue Invarianten &amp; Varianten-Transfer über Protokolle">
+  <rect x="719.8679999999998" y="475.1" width="274.258" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="856.9969999999998" y="490.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Neue Invarianten &amp; Varianten-Transfer über Protokolle</text>
+</g>
+<g class="node" data-id="S1" data-label="Schicht 1: Kanal- &amp; Domänenmodell
+6 Kanäle: Betrag | Zeit | Position | Objekt | Berechtigung | Nachricht
++ NAVI Prime / Cetus / DeepBook / Suilend / Pyth Ontologie" data-shape="rectangle">
+  <rect x="108.53600000000006" y="598.4000000000001" width="419.85999999999984" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="318.466" y="633.7500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="318.466" dy="-12.350000000000001">Schicht 1: Kanal- &amp; Domänenmodell</tspan><tspan x="318.466" dy="16.900000000000002">6 Kanäle: Betrag | Zeit | Position | Objekt | Berechtigung | Nachricht</tspan><tspan x="318.466" dy="16.900000000000002">+ NAVI Prime / Cetus / DeepBook / Suilend / Pyth Ontologie</tspan></text>
+</g>
+<g class="node" data-id="S2" data-label="Schicht 2: 4-Map Kartografie &amp; Versions-/Integrations-Diff
+tree-sitter-move + Revela Decompiler -&gt; Program, State, Economic &amp; Causal Map
+Diffing: Alte Shared Objects (v17) gegen neue Package-Logik (v18)" data-shape="rectangle">
+  <rect x="67.04000000000002" y="717.1000000000001" width="502.8519999999999" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="318.466" y="752.4500000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="318.466" dy="-12.350000000000001">Schicht 2: 4-Map Kartografie &amp; Versions-/Integrations-Diff</tspan><tspan x="318.466" dy="16.900000000000002">tree-sitter-move + Revela Decompiler -&gt; Program, State, Economic &amp; Causal Map</tspan><tspan x="318.466" dy="16.900000000000002">Diffing: Alte Shared Objects (v17) gegen neue Package-Logik (v18)</tspan></text>
+</g>
+<g class="node" data-id="S3" data-label="Schicht 3: 4D-Tripel-Generator
+4.060 Roh-Tripel -&gt; 96 Tier-1 (Same-Channel) + ~300 Tier-2 (Produzent→Propagierer→Monetarisierer)
++ ~400 Tier-3 (Cross-Channel) × 4. Dimension (Upgrade/Integration Diff)" data-shape="rectangle">
+  <rect x="134.3975" y="835.8000000000001" width="629.5629999999999" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="449.179" y="871.1500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="449.179" dy="-12.350000000000001">Schicht 3: 4D-Tripel-Generator</tspan><tspan x="449.179" dy="16.900000000000002">4.060 Roh-Tripel -&gt; 96 Tier-1 (Same-Channel) + ~300 Tier-2 (Produzent→Propagierer→Monetarisierer)</tspan><tspan x="449.179" dy="16.900000000000002">+ ~400 Tier-3 (Cross-Channel) × 4. Dimension (Upgrade/Integration Diff)</tspan></text>
+</g>
+<g class="node" data-id="S4" data-label="Schicht 4: Framework Capability &amp; Reliability Registry
+Katalog aller Tools (Belobog, Move/Sui Prover, Certora, Analyzer, Z3/cvc5, cargo-fuzz)
+inkl. Orakel-Loch, Versions-Stabilität und False-Positive-Rate pro Kanal" data-shape="rectangle">
+  <rect x="233.89925000000005" y="1026.5" width="552.4989999999998" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="510.14874999999995" y="1061.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="510.14874999999995" dy="-12.350000000000001">Schicht 4: Framework Capability &amp; Reliability Registry</tspan><tspan x="510.14874999999995" dy="16.900000000000002">Katalog aller Tools (Belobog, Move/Sui Prover, Certora, Analyzer, Z3/cvc5, cargo-fuzz)</tspan><tspan x="510.14874999999995" dy="16.900000000000002">inkl. Orakel-Loch, Versions-Stabilität und False-Positive-Rate pro Kanal</tspan></text>
+</g>
+<g class="node" data-id="S5" data-label="Schicht 5: Oracle / Invariant Compiler (Der Kernbeitrag des Schwarms!)
+Übersetzt 4D-Tripel + Kausalkanten in ausführbare Belobog-Orakel,
+Move-Prover-Specs (`spec`), Certora-Regeln und Z3-SMT-Gleichungen" data-shape="rectangle">
+  <rect x="422.9659999999999" y="1145.2" width="460.61499999999995" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="653.2734999999999" y="1180.55" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="653.2734999999999" dy="-12.350000000000001">Schicht 5: Oracle / Invariant Compiler (Der Kernbeitrag des Schwarms!)</tspan><tspan x="653.2734999999999" dy="16.900000000000002">Übersetzt 4D-Tripel + Kausalkanten in ausführbare Belobog-Orakel,</tspan><tspan x="653.2734999999999" dy="16.900000000000002">Move-Prover-Specs (`spec`), Certora-Regeln und Z3-SMT-Gleichungen</tspan></text>
+</g>
+<g class="node" data-id="S6" data-label="Schicht 6: PARALLAX Superpositions- &amp; Fork-Engine (Lokal + Cloud Fork-Farm)
+• Stufe A: Parallele Dry-Runs (SimulateTransaction) auf Snapshot
+• Stufe B: Isolierte Sui-Forks für zustandsabhängige Multi-Step-PTBs
+• Stufe C: Multi-Window Akkumulations-Tracker (10 Metriken für Micro-Drain &amp; State-Priming)" data-shape="rectangle">
+  <rect x="367.02049999999997" y="1263.9" width="572.5059999999999" height="87.60000000000001" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="653.2734999999999" y="1307.7" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="653.2734999999999" dy="-20.8">Schicht 6: PARALLAX Superpositions- &amp; Fork-Engine (Lokal + Cloud Fork-Farm)</tspan><tspan x="653.2734999999999" dy="16.900000000000002">• Stufe A: Parallele Dry-Runs (SimulateTransaction) auf Snapshot</tspan><tspan x="653.2734999999999" dy="16.900000000000002">• Stufe B: Isolierte Sui-Forks für zustandsabhängige Multi-Step-PTBs</tspan><tspan x="653.2734999999999" dy="16.900000000000002">• Stufe C: Multi-Window Akkumulations-Tracker (10 Metriken für Micro-Drain &amp; State-Priming)</tspan></text>
+</g>
+<g class="node" data-id="S7" data-label="Schicht 7: Meta-Scheduler (Contextual Bandit UCB1/Thompson + 10 Trigger + 3-Tier Search)
+• Lernen ab Tag 1 ohne Fine-Tuning über echtes Reward-Signal aus Schicht 6
+• 4-Schichten-Memory: Kùzu/Graphnosis + Sophia III + PUMA + Cognee/Foundry IQ/BigQuery" data-shape="rectangle">
+  <rect x="492.42599999999993" y="102" width="585.1029999999998" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="784.9774999999998" y="137.35" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="784.9774999999998" dy="-12.350000000000001">Schicht 7: Meta-Scheduler (Contextual Bandit UCB1/Thompson + 10 Trigger + 3-Tier Search)</tspan><tspan x="784.9774999999998" dy="16.900000000000002">• Lernen ab Tag 1 ohne Fine-Tuning über echtes Reward-Signal aus Schicht 6</tspan><tspan x="784.9774999999998" dy="16.900000000000002">• 4-Schichten-Memory: Kùzu/Graphnosis + Sophia III + PUMA + Cognee/Foundry IQ/BigQuery</tspan></text>
+</g>
+<g class="node" data-id="S8" data-label="Schicht 8: Spezialisierte Agentenschicht (Nur bei Trigger-Eskalation!)
+• Math Agent (DeepSeek/Nemotron) • Code Cartographer • Protocol Economist
+• Tool Engineer • Hypothesen-Worker • Skeptic • Chief Scientist (Gemini 4 Argon)" data-shape="rectangle">
+  <rect x="661.8004999999998" y="220.7" width="514.7079999999999" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="919.1544999999998" y="256.05" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="919.1544999999998" dy="-12.350000000000001">Schicht 8: Spezialisierte Agentenschicht (Nur bei Trigger-Eskalation!)</tspan><tspan x="919.1544999999998" dy="16.900000000000002">• Math Agent (DeepSeek/Nemotron) • Code Cartographer • Protocol Economist</tspan><tspan x="919.1544999999998" dy="16.900000000000002">• Tool Engineer • Hypothesen-Worker • Skeptic • Chief Scientist (Gemini 4 Argon)</tspan></text>
+</g>
+<g class="node" data-id="S9" data-label="Schicht 9: Adjudication &amp; 7-Faktor Bounty-Gate
+Zweiter unabhängiger Framework-Beweis + 7-Faktor-Score (Validität, Ökonomie,
+Reproduzierbarkeit, Mainnet-Nähe, Reichweite, Kapitalhebel, Patch-Resistenz)" data-shape="rectangle">
+  <rect x="797.4594999999998" y="339.4" width="508.7799999999998" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1051.8494999999998" y="374.75" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1051.8494999999998" dy="-12.350000000000001">Schicht 9: Adjudication &amp; 7-Faktor Bounty-Gate</tspan><tspan x="1051.8494999999998" dy="16.900000000000002">Zweiter unabhängiger Framework-Beweis + 7-Faktor-Score (Validität, Ökonomie,</tspan><tspan x="1051.8494999999998" dy="16.900000000000002">Reproduzierbarkeit, Mainnet-Nähe, Reichweite, Kapitalhebel, Patch-Resistenz)</tspan></text>
+</g>
+</svg>

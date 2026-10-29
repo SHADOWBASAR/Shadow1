@@ -1,0 +1,5 @@
+[package]
+name = "usdc"
+edition = "2024.beta"
+
+[dependencies]

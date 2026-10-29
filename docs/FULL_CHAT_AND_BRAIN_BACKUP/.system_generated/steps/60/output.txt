@@ -1,0 +1,26 @@
+Command exited with code 0.
+
+Command output:
+Removing colon path from index: Die entscheidende Trennung: Zwei Welten,.md
+
+Name                                        LastWriteTime      
+----                                        -------------      
+.agents                                     21.10.2026 21:04:18
+.azure                                      21.10.2026 21:04:19
+.devcontainer                               21.10.2026 21:04:19
+.git                                        21.10.2026 21:04:18
+.github                                     21.10.2026 21:04:19
+.vscode                                     21.10.2026 21:04:19
+data                                        21.10.2026 21:04:19
+docs                                        21.10.2026 21:04:19
+src                                         21.10.2026 21:04:19
+tests                                       21.10.2026 21:04:19
+.gitignore                                  21.10.2026 21:04:19
+Die entscheidende Trennung - Zwei Welten.md 21.10.2026 21:03:04
+pyproject.toml                              21.10.2026 21:04:19
+README.md                                   21.10.2026 21:04:19
+requirements-dev.txt                        21.10.2026 21:04:19
+requirements-jetson.txt                     21.10.2026 21:04:19
+skills-lock.json                            21.10.2026 21:04:19
+
+

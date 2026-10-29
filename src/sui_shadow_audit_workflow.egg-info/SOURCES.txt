@@ -2,7 +2,9 @@ README.md
 pyproject.toml
 src/sui_audit_workflow/__init__.py
 src/sui_audit_workflow/cli.py
+src/sui_audit_workflow/knowledge_store.py
 src/sui_audit_workflow/mcp_server.py
+src/sui_audit_workflow/search_pipeline.py
 src/sui_shadow_audit_workflow.egg-info/PKG-INFO
 src/sui_shadow_audit_workflow.egg-info/SOURCES.txt
 src/sui_shadow_audit_workflow.egg-info/dependency_links.txt

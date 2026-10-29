@@ -1,0 +1,41 @@
+{
+    "schema_version": 2,
+    "source": {
+        "settlement_price": "73380034988828"
+    },
+    "capital": {
+        "manager_seed": "500000000000",
+        "vault_seed": "500000000000"
+    },
+    "generation": {
+        "rows": 20,
+        "min_mint_spend": "500000000",
+        "max_mint_spend": "2000000000",
+        "supply_amount": "10000000000",
+        "withdraw_shares": "2500000000"
+    },
+    "market": {
+        "cadence_id": 0,
+        "cadence_period_ms": "60000",
+        "cadence_window_size": "1",
+        "tick_size": "1000000000",
+        "admission_tick_size": "1000000000",
+        "max_expiry_allocation": "250000000000",
+        "initial_expiry_cash": "50000000000"
+    },
+    "protocol": {
+        "base_fee": "20000000",
+        "min_fee": "5000000",
+        "min_entry_probability": "10000000",
+        "max_entry_probability": "990000000",
+        "protocol_reserve_profit_share": "400000000",
+        "expiry_fee_window_ms": "86400000",
+        "expiry_fee_max_multiplier": "2000000000",
+        "backing_buffer_lambda": "250000000",
+        "inventory_impact_max_rate": "50000000",
+        "plp_supply_fee_rate": "1000000",
+        "plp_withdraw_fee_rate": "2000000",
+        "lp_request_limit_flush_attempts": "1",
+        "max_lp_pool_value": "18446744073709551615"
+    }
+}

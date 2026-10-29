@@ -1,0 +1,215 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SHADOW ADK Swarm & Formal Verification API",
+    "description": "Apigee-governed OpenAPI 3.0 specification for Project SHADOW Cloud Run ADK Swarm, 6-Agent Canonical Verification Pipeline, BigQuery 12-Node Context Graph, and Azure Heavy Compute VM Bridge.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Project SHADOW Security Architecture Team",
+      "email": "Ersin-basar@gmx.de"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://shadow-adk-swarm-303598591671.europe-west3.run.app",
+      "description": "Production Cloud Run Service (europe-west3)"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Health and capability probe for Cloud Run ADK Swarm",
+        "responses": {
+          "200": {
+            "description": "Service health and active capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/frameworks/status": {
+      "get": {
+        "operationId": "getFrameworksStatus",
+        "summary": "Returns status, memory allocation, and zero-GCE-VM cost telemetry across all 7 verification frameworks",
+        "responses": {
+          "200": {
+            "description": "Status of all 7 heavy verification frameworks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworksStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp/tools": {
+      "get": {
+        "operationId": "getMcpTools",
+        "summary": "Exposes remote Model Context Protocol (MCP) tool schemas",
+        "responses": {
+          "200": {
+            "description": "Remote MCP tools manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpToolsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audit": {
+      "post": {
+        "operationId": "runAudit",
+        "summary": "Executes multi-protocol Z3 SMT formal proofs and 4-Map nonlinear graph verification",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Z3 SMT formal proof witnesses and composite findings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/canonical/verify": {
+      "post": {
+        "operationId": "runCanonicalVerify",
+        "summary": "Executes the 5-Phase, 6-Agent Canonical ADK + Belobog + Move Prover pipeline and persists ProofResult to BigQuery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanonicalVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical ProofResult and BigQuery consolidation status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanonicalVerifyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "service": { "type": "string" },
+          "region": { "type": "string" },
+          "project": { "type": "string" },
+          "z3_installed": { "type": "boolean" },
+          "capabilities": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      },
+      "FrameworksStatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "cost_and_location_allocation": { "type": "object" },
+          "frameworks": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        }
+      },
+      "McpToolsResponse": {
+        "type": "object",
+        "properties": {
+          "mcp_version": { "type": "string" },
+          "server_name": { "type": "string" },
+          "tools": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        }
+      },
+      "AuditRequest": {
+        "type": "object",
+        "properties": {
+          "task": { "type": "string" },
+          "target_protocols": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "defect_classes": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "run_z3_prover": { "type": "boolean" }
+        }
+      },
+      "AuditResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "run_id": { "type": "string" },
+          "z3_smt_formal_proofs": { "type": "object" },
+          "composite_finding": { "type": "object" },
+          "duration_ms": { "type": "number" }
+        }
+      },
+      "CanonicalVerifyRequest": {
+        "type": "object",
+        "required": ["protocol_name", "module_name"],
+        "properties": {
+          "protocol_name": { "type": "string" },
+          "module_name": { "type": "string" },
+          "solver_timeout_ms": { "type": "integer", "default": 30000 }
+        }
+      },
+      "CanonicalVerifyResponse": {
+        "type": "object",
+        "properties": {
+          "result_id": { "type": "string" },
+          "property_holds": { "type": "boolean" },
+          "counterexample_found": { "type": "boolean" },
+          "proof_timeout": { "type": "boolean" },
+          "spec_coverage": { "type": "number" },
+          "solver_engine": { "type": "string" }
+        }
+      }
+    }
+  }
+}

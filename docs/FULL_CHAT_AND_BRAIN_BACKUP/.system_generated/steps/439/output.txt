@@ -1,0 +1,10 @@
+Command exited with code 0.
+
+Command output:
+GCLOUD AUTH LIST:
+       Credentialed Accounts
+ACTIVE  ACCOUNT
+        Ersin-basar@gmx.de
+*       silaeren2018@protonmail.com
+
+ADC EXISTS: True

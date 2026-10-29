@@ -1,0 +1,4 @@
+Command exited with code 0.
+
+Command output:
+Restored colon-named files with Windows-safe names in haki-sui-shadow!

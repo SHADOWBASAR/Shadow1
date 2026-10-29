@@ -1,0 +1,81 @@
+Command exited with code 1.
+
+Command output:
+=== GCLOUD STATUS ===
+[accessibility]
+screen_reader = False
+[core]
+account = silaeren2018@protonmail.com
+disable_usage_reporting = True
+project = shadow-9cd16
+
+Your active configuration is: [default]
+PROJECT_ID                      NAME              PROJECT_NUMBER  ENVIRONMENT
+manifest-emblem-511722-p8       My Project 6464   305448988218
+project-2e44ace6-ebfc-4c4e-bdf  My First Project  1090721539992
+project-5e3f501c-9030-4ef2-bd5  My First Project  152269088661
+project-83fb99e1-2f8f-40ba-888  My First Project  859510471208
+project-b1db26e2-b174-4ec7-847  My First Project  523461811556
+project-c04049b8-60ff-4cb1-8c4  My First Project  185669336177
+project-cc2bf62b-ad49-40c5-a2c  My First Project  1006013004261
+project-d4922e70-c7de-4486-840  My First Project  730767280095
+project-da4cd88a-b3bf-44ef-844  My First Project  1011479400486
+shadow-511912                   Shadow            303598591671
+ADC_MISSING
+=== USER FOLDERS & DRIVES ===
+
+Name                 Root         Used         Free
+----                 ----         ----         ----
+C                    C:\  131804680192 379009114112
+.antigravity-ide                                   
+.cache                                             
+.config                                            
+.docker                                            
+.gemini                                            
+.genkit                                            
+.pplx                                              
+Anwendungsdaten                                    
+AppData                                            
+Contacts                                           
+Cookies                                            
+Desktop                                            
+Documents                                          
+Downloads                                          
+Druckumgebung                                      
+Eigene Dateien                                     
+Favorites                                          
+Links                                              
+Lokale Einstellungen                               
+Music                                              
+Netzwerkumgebung                                   
+Pictures                                           
+Recent                                             
+Saved Games                                        
+Searches                                           
+SendTo                                             
+Startmen�                                          
+Videos                                             
+Vorlagen                                           
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+                                                   
+
+

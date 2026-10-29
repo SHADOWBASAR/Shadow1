@@ -1,0 +1,654 @@
+"""3-Layer Memory, 3-Layer Search Cascade, 8-Agent Role Router & GCP/Azure Bridge.
+
+Synthesizes `doc_03`, `doc_05`, and `doc_09` from `ARCHITWEKTURIDEEN`:
+- 3 Memory Layers:
+  1. Layer 1 (Local Hot Operational Store): Dual Graph (`Protocol Graph` + `Execution Graph`),
+     Sophia-3 trajectory cache, Graphnosis deterministic relation adjudication, and delta store.
+  2. Layer 2 (Internal Knowledge & Cloud Graph Store): GCP BigQuery Property Graph, Vertex AI
+     Search / Agent Platform, Firestore, and optional Azure Foundry IQ / Cosmos DB.
+  3. Layer 3 (Dataset, Gold/Negative-Gold & Evolution Store): PUMA symbolic rules,
+     validated findings, refuted dead-ends, and AlphaEvolve / Bandit training datasets.
+- 3 Search Tiers:
+  1. Tier 1: Local Dual Graph + Capability Registry + Evidence Store (0 cloud cost).
+  2. Tier 2: Internal Knowledge Index (GCP BigQuery/Vertex + Azure Foundry IQ).
+  3. Tier 3: External Discovery (New Sui Deployments, Package Upgrades, Security Advisories).
+- 8 Specialized Agent Roles with explicit `model_policy`, `provider_policy`, and `quota_policy`.
+- Google Cloud Code Assist API (`cloudaicompanion.googleapis.com`) & Vertex AI Context Caching (`context_cache_policy`)
+  for zero-token architecture and 4-Map state persistence.
+- Azure AI Foundry Model Router supporting GPT/o-series, DeepSeek-R1, Sol, Astra, Claude, and local/cloud routing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class AgentRolePolicy:
+    """Specialized model assignment and escalation policy from doc_03 & doc_05."""
+
+    role_id: str
+    title: str
+    primary_model: str
+    fallback_model: str
+    provider: str
+    escalation_trigger: str
+    max_calls_per_campaign: int
+    responsibility: str
+
+
+AGENT_ROLE_POLICIES: tuple[AgentRolePolicy, ...] = (
+    AgentRolePolicy(
+        role_id="chief_scientist",
+        title="Chief Scientist (Argon Strategist)",
+        primary_model="gemini-4-argon / gemini-3.1-pro",
+        fallback_model="claude-opus-4-6",
+        provider="gcp_vertex_and_antigravity",
+        escalation_trigger="novel_causal_chain_or_accumulated_drift_above_threshold",
+        max_calls_per_campaign=5,
+        responsibility="Evaluates compressed Argon evidence packets, resolves contradictions, and plans multi-protocol campaigns.",
+    ),
+    AgentRolePolicy(
+        role_id="math_agent",
+        title="Math & Invariant Specialist",
+        primary_model="deepseek-r1-or-nemotron-math",
+        fallback_model="gemini-3.0-flash-thinking",
+        provider="multi_provider_math_worker",
+        escalation_trigger="q64_64_u256_rounding_or_share_solvency_constraint",
+        max_calls_per_campaign=25,
+        responsibility="Formulates Z3/cvc5 algebraic constraints and Move Prover specifications for rounding, share price, and liquidation formulas.",
+    ),
+    AgentRolePolicy(
+        role_id="code_cartographer",
+        title="Code & Upgrade Cartographer",
+        primary_model="gemini-3.0-flash",
+        fallback_model="local_tree_sitter_revela",
+        provider="local_first_plus_gcp_flash",
+        escalation_trigger="new_package_deployment_or_upgrade_diff",
+        max_calls_per_campaign=50,
+        responsibility="Extracts Program Map and State Map from Move source and Revela decompilations.",
+    ),
+    AgentRolePolicy(
+        role_id="protocol_economist",
+        title="Protocol Economist (NAVI Prime / DeFi)",
+        primary_model="gemini-3.1-pro",
+        fallback_model="gemini-3.0-flash",
+        provider="gcp_vertex_and_antigravity",
+        escalation_trigger="cross_protocol_collateral_debt_oracle_composition",
+        max_calls_per_campaign=15,
+        responsibility="Models Economic Map and Causal Map (Producer -> Propagator -> Monetizer) across Lending, DEX, Oracle, and Vaults.",
+    ),
+    AgentRolePolicy(
+        role_id="tool_engineer",
+        title="Framework & Harness Engineer",
+        primary_model="gemini-3.0-flash",
+        fallback_model="qwen-coder-worker",
+        provider="gcp_vertex_and_antigravity",
+        escalation_trigger="framework_oracle_hole_or_adapter_repair",
+        max_calls_per_campaign=30,
+        responsibility="Writes Belobog invariant oracles, Move Prover specs, and local fork test harnesses.",
+    ),
+    AgentRolePolicy(
+        role_id="search_scientist",
+        title="3-Tier Search Scientist",
+        primary_model="gemini-3.0-flash",
+        fallback_model="local_graph_index",
+        provider="gcp_vertex_search_and_foundry_iq",
+        escalation_trigger="verified_knowledge_gap_in_local_dual_graph",
+        max_calls_per_campaign=20,
+        responsibility="Executes gated 3-layer search (Local Dual Graph -> Internal Foundry IQ / Vertex -> External Discovery).",
+    ),
+    AgentRolePolicy(
+        role_id="skeptic",
+        title="Adversarial Skeptic & Adjudicator",
+        primary_model="gemini-3.1-pro",
+        fallback_model="deepseek-r1",
+        provider="gcp_vertex_and_antigravity",
+        escalation_trigger="candidate_flagged_before_bounty_promotion",
+        max_calls_per_campaign=15,
+        responsibility="Attempts to falsify candidate findings via disconfirming checks and independent second-framework validation.",
+    ),
+    AgentRolePolicy(
+        role_id="evolution_agent",
+        title="Meta-Scheduler & Bandit Evolution Agent",
+        primary_model="local_ucb1_bandit_plus_alphaevolve",
+        fallback_model="gemini-3.0-flash",
+        provider="local_controller_plus_gcp",
+        escalation_trigger="campaign_epoch_completion_or_stagnation",
+        max_calls_per_campaign=10,
+        responsibility="Updates Contextual Bandit weights, MAP-Elites archive, and PUMA symbolic rules.",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class CloudCodeAssistConfig:
+    """Google Cloud Code Assist API configuration (cloudaicompanion.googleapis.com)."""
+
+    api_endpoint: str = "cloudaicompanion.googleapis.com"
+    service_name: str = "cloud_code_assist"
+    enabled_projects: tuple[str, ...] = ("shadow-9cd16", "shadow-511912")
+    features: tuple[str, ...] = (
+        "code_generation",
+        "code_explanation",
+        "move_ast_assistance",
+        "revela_decompilation_triage",
+    )
+    metric_environment: str = "datacloud.antigravity"
+
+
+@dataclass(frozen=True)
+class VertexContextCachePolicy:
+    """Vertex AI Context Caching policy for zero-token redundant transfer of 4-Map state."""
+
+    ttl_seconds: int = 3600
+    min_token_threshold: int = 32768
+    cache_name_prefix: str = "shadow-4map-context"
+    cached_contents: tuple[str, ...] = (
+        "master_architecture_plan",
+        "four_maps_state",
+        "triplet_prioritization_matrix",
+        "framework_capability_registry",
+        "defensive_invariant_rules",
+    )
+    invalidation_strategy: str = "sha256_content_drift"
+
+    def create_cache_descriptor(
+        self,
+        project_id: str,
+        snapshot_sha256: str,
+        token_count: int = 45000,
+        location: str = "us-central1",
+    ) -> dict[str, Any]:
+        """Generate a deterministic Vertex AI context cache resource descriptor."""
+        resource_id = f"{self.cache_name_prefix}-{snapshot_sha256[:16]}"
+        return {
+            "resource_name": f"projects/{project_id}/locations/{location}/cachedContents/{resource_id}",
+            "model": "gemini-1.5-pro / gemini-3.1-pro / gemini-4-argon",
+            "ttl": f"{self.ttl_seconds}s",
+            "cached_tokens": max(token_count, self.min_token_threshold),
+            "cached_contents": list(self.cached_contents),
+            "snapshot_sha256": snapshot_sha256,
+            "status": "active_cached",
+            "zero_relearning": True,
+        }
+
+
+@dataclass(frozen=True)
+class ModelRouteEntry:
+    """Defines a route mapping for a model in Azure AI Foundry or local execution."""
+
+    family: str
+    models: tuple[str, ...]
+    target_provider: str
+    target_endpoint: str
+    deployment_type: str  # "managed_online" | "serverless_maas" | "custom_container" | "local"
+    description: str
+
+
+AZURE_FOUNDRY_MODEL_ROUTES: tuple[ModelRouteEntry, ...] = (
+    ModelRouteEntry(
+        family="gpt_o_series",
+        models=("o1", "o3-mini", "gpt-4o", "gpt-4o-mini"),
+        target_provider="azure_foundry_openai",
+        target_endpoint="{endpoint}/openai/deployments/{model}/chat/completions",
+        deployment_type="managed_online",
+        description="OpenAI flagship reasoning and multimodal models hosted via Azure AI Foundry.",
+    ),
+    ModelRouteEntry(
+        family="deepseek_r1",
+        models=("deepseek-r1", "deepseek-r1-distill-qwen-32b", "deepseek-reasoner"),
+        target_provider="azure_foundry_maas",
+        target_endpoint="{endpoint}/models/chat/completions",
+        deployment_type="serverless_maas",
+        description="DeepSeek-R1 math, logic, and Move Prover constraint formulation specialist.",
+    ),
+    ModelRouteEntry(
+        family="sol",
+        models=("sol-reasoner", "sol-1", "sol-vm-guard"),
+        target_provider="azure_foundry_custom",
+        target_endpoint="{endpoint}/sol/v1/chat/completions",
+        deployment_type="custom_container",
+        description="Sol specialized reasoning and smart-contract state VM reasoning agent.",
+    ),
+    ModelRouteEntry(
+        family="astra",
+        models=("astra-guard", "astra-security", "astra-evaluator"),
+        target_provider="azure_foundry_security",
+        target_endpoint="{endpoint}/astra/v1/eval",
+        deployment_type="managed_security_eval",
+        description="Astra defensive security verification and adversarial red-teaming evaluator.",
+    ),
+    ModelRouteEntry(
+        family="claude",
+        models=("claude-3-7-sonnet", "claude-3-5-sonnet", "claude-opus-4-6"),
+        target_provider="azure_foundry_anthropic_maas",
+        target_endpoint="{endpoint}/anthropic/v1/messages",
+        deployment_type="serverless_maas",
+        description="Anthropic Claude models hosted via Azure AI Foundry Model-as-a-Service.",
+    ),
+    ModelRouteEntry(
+        family="local_offline",
+        models=(
+            "local_tree_sitter_revela",
+            "local_ucb1_bandit_plus_alphaevolve",
+            "local_graph_index",
+            "multi_provider_math_worker",
+        ),
+        target_provider="local_offline",
+        target_endpoint="local://in_process",
+        deployment_type="local",
+        description="Offline local CPU/CUDA sensor routines executing without cloud egress.",
+    ),
+)
+
+
+class AzureFoundryModelRouter:
+    """Routes inference requests across Azure AI Foundry, Vertex/GCP, and local fallback."""
+
+    def __init__(
+        self,
+        endpoint: str | None = None,
+        api_key: str | None = None,
+    ) -> None:
+        self.endpoint = (
+            endpoint
+            or os.getenv("AZURE_FOUNDRY_ENDPOINT")
+            or "https://ersin-basar-2009-resource.services.ai.azure.com"
+        ).rstrip("/")
+        if self.endpoint.endswith("/openai/v1/chat/completions"):
+            self.chat_completions_url = self.endpoint
+            self.endpoint = self.endpoint[: -len("/openai/v1/chat/completions")]
+        else:
+            self.chat_completions_url = f"{self.endpoint}/openai/v1/chat/completions"
+        self.deployment_name = "model-router"
+        self.model_version = "2025-11-18"
+        self.rate_limit_tpm = 500000
+        self.rate_limit_rpm = 500
+        
+        # Resolve API key from argument, environment, or Windows registry fallback
+        resolved_key = api_key or os.getenv("AZURE_FOUNDRY_API_KEY", "")
+        if not resolved_key and sys.platform == "win32":
+            try:
+                import winreg
+                for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                    try:
+                        with winreg.OpenKey(root, r"Environment") as reg_key:
+                            val, _ = winreg.QueryValueEx(reg_key, "AZURE_FOUNDRY_API_KEY")
+                            if val:
+                                resolved_key = str(val).strip()
+                                break
+                    except OSError:
+                        pass
+            except Exception:
+                pass
+        self._api_key = resolved_key
+        self.routes = AZURE_FOUNDRY_MODEL_ROUTES
+
+    @property
+    def has_api_key(self) -> bool:
+        return bool(self._api_key.strip())
+
+    def resolve_route(self, model_name: str, allow_cloud: bool = True) -> dict[str, Any]:
+        """Resolve model name to target provider, endpoint, and routing strategy."""
+        normalized = model_name.strip().lower()
+
+        # Check local offline models first or when cloud is disallowed
+        if not allow_cloud:
+            return {
+                "model": model_name,
+                "provider": "local_offline",
+                "endpoint": "local://in_process",
+                "routed_via": "offline_mode_enforced",
+                "cloud_egress": False,
+            }
+
+        # Check configured route entries
+        for route in self.routes:
+            for candidate in route.models:
+                if candidate in normalized or normalized in candidate:
+                    if route.target_provider == "local_offline":
+                        return {
+                            "model": model_name,
+                            "family": route.family,
+                            "provider": route.target_provider,
+                            "endpoint": route.target_endpoint,
+                            "deployment_type": route.deployment_type,
+                            "routed_via": "local_engine",
+                            "cloud_egress": False,
+                        }
+                    resolved_url = route.target_endpoint.replace("{endpoint}", self.endpoint).replace(
+                        "{model}", model_name
+                    )
+                    return {
+                        "model": model_name,
+                        "family": route.family,
+                        "provider": route.target_provider,
+                        "endpoint": resolved_url,
+                        "deployment_type": route.deployment_type,
+                        "routed_via": "azure_ai_foundry_router",
+                        "cloud_egress": True,
+                        "configured_auth": "api_key_or_azure_identity" if self.has_api_key else "managed_identity_default",
+                    }
+
+        # Fallback to GCP Vertex AI for Gemini models or default
+        if "gemini" in normalized or "argon" in normalized:
+            return {
+                "model": model_name,
+                "family": "gemini_vertex",
+                "provider": "gcp_vertex_ai",
+                "endpoint": "https://aiplatform.googleapis.com/v1",
+                "deployment_type": "gcp_managed",
+                "routed_via": "gcp_cloud_bridge",
+                "cloud_egress": True,
+            }
+
+        return {
+            "model": model_name,
+            "family": "custom_cloud",
+            "provider": "azure_foundry_maas",
+            "endpoint": f"{self.endpoint}/models/chat/completions",
+            "deployment_type": "serverless_maas",
+            "routed_via": "azure_ai_foundry_default_gateway",
+            "cloud_egress": True,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "endpoint": self.endpoint,
+            "chat_completions_url": self.chat_completions_url,
+            "deployment_name": self.deployment_name,
+            "model_version": self.model_version,
+            "rate_limit_tpm": self.rate_limit_tpm,
+            "rate_limit_rpm": self.rate_limit_rpm,
+            "has_api_key_configured": self.has_api_key,
+            "supported_families": [r.family for r in self.routes],
+            "routes_count": len(self.routes),
+            "sample_models": [m for r in self.routes for m in r.models],
+        }
+
+
+class ThreeLayerMemoryAndSearchBridge:
+    """Manages the 3-Layer Memory Stack, 3-Tier Search Gating, and GCP/Azure Cloud Configuration."""
+
+    def __init__(
+        self,
+        gcp_project_primary: str = "shadow-9cd16",
+        gcp_project_secondary: str = "shadow-511912",
+        bigquery_dataset: str = "sui_shadow_asi_arch",
+        azure_foundry_endpoint: str | None = None,
+        azure_foundry_api_key: str | None = None,
+        code_assist_config: CloudCodeAssistConfig | None = None,
+        context_cache_policy: VertexContextCachePolicy | None = None,
+    ) -> None:
+        self.gcp_project_primary = gcp_project_primary
+        self.gcp_project_secondary = gcp_project_secondary
+        self.bigquery_dataset = bigquery_dataset
+        self.code_assist_config = code_assist_config or CloudCodeAssistConfig()
+        self.context_cache_policy = context_cache_policy or VertexContextCachePolicy()
+        self.azure_router_config = AzureFoundryModelRouter(
+            endpoint=azure_foundry_endpoint,
+            api_key=azure_foundry_api_key,
+        )
+
+    def resolve_model_route(self, model_name: str, allow_cloud: bool = True) -> dict[str, Any]:
+        """Route a requested model through Azure AI Foundry, Vertex AI, or local offline worker."""
+        return self.azure_router_config.resolve_route(model_name=model_name, allow_cloud=allow_cloud)
+
+    def create_vertex_cache_descriptor(
+        self,
+        snapshot_sha256: str,
+        token_count: int = 45000,
+        location: str = "us-central1",
+    ) -> dict[str, Any]:
+        """Produce a Vertex AI Context Caching descriptor for zero-token 4-Map transfer."""
+        return self.context_cache_policy.create_cache_descriptor(
+            project_id=self.gcp_project_primary,
+            snapshot_sha256=snapshot_sha256,
+            token_count=token_count,
+            location=location,
+        )
+
+    def execute_cloud_worker_or_search(
+        self,
+        task_prompt: str,
+        backend: str = "azure_model_router",
+        system_prompt: str = "You are a specialized Sui Move Multi-Protocol Security Worker in Project SHADOW.",
+        max_tokens: int = 1500,
+    ) -> dict[str, Any]:
+        """Execute LLM reasoning or AI Search directly via Azure Model Router (500k TPM) or GCP Vertex AI / AI Search."""
+        if backend == "azure_model_router":
+            api_key = self.azure_router_config._api_key or os.getenv("AZURE_FOUNDRY_API_KEY", "")
+            url = self.azure_router_config.chat_completions_url
+            body = {
+                "model": self.azure_router_config.deployment_name,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": task_prompt},
+                ],
+                "max_completion_tokens": max_tokens,
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(body).encode("utf-8"),
+                headers={
+                    "api-key": api_key,
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return {
+                    "backend": "azure_model_router",
+                    "routed_model": data.get("model", "model-router"),
+                    "rate_limit_tpm": self.azure_router_config.rate_limit_tpm,
+                    "response": data["choices"][0]["message"]["content"],
+                    "usage": data.get("usage", {}),
+                }
+
+        # Studio AI / Gemini API Direct (gemini-3.8-flash / gemini-3.1-pro-preview / deep-research)
+        if backend in ("gemini_studio_api", "vertex_gemini_flash", "vertex_gemini_pro"):
+            import tempfile
+            gemini_key = os.getenv("GEMINI_API_KEY", "")
+            studio_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-3.8-flash"
+            payload_dict = {
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": task_prompt}]}],
+                "generationConfig": {"maxOutputTokens": max_tokens},
+            }
+            # Execute HTTP POST using curl.exe via subprocess.run (Windows SChannel) to avoid Python OpenSSL TLS renegotiation hang
+            # Try primary model first, with automatic fast flash preview / lite fallback if model experiences temporary 503 spike
+            models_to_try = [studio_model]
+            if studio_model == "gemini-3.8-flash":
+                models_to_try.extend(["gemini-flash-lite-latest", "gemini-3-flash-preview"])
+            elif studio_model == "gemini-3.1-pro-preview":
+                models_to_try.extend(["gemini-3.8-flash", "gemini-flash-lite-latest"])
+
+            for target_model in models_to_try:
+                studio_url = f"https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent?key={gemini_key}"
+                tf_path = None
+                try:
+                    with tempfile.NamedTemporaryFile(delete=False, mode="w", suffix=".json", encoding="utf-8") as tf:
+                        json.dump(payload_dict, tf)
+                        tf_path = tf.name
+                    proc = subprocess.run(
+                        ["curl.exe", "-s", "--max-time", "6", "-X", "POST", studio_url, "-H", "Content-Type: application/json", "--data-binary", f"@{tf_path}"],
+                        capture_output=True,
+                        text=True,
+                        timeout=8,
+                        check=False,
+                    )
+                    if proc.returncode == 0 and proc.stdout:
+                        data_s = json.loads(proc.stdout)
+                        if "candidates" in data_s and data_s["candidates"]:
+                            parts = data_s["candidates"][0].get("content", {})["parts"]
+                            text_resp = "".join(p.get("text", "") for p in parts if "text" in p)
+                            return {
+                                "backend": backend,
+                                "routed_model": target_model,
+                                "provider": "google_ai_studio_adk",
+                                "response": text_resp,
+                            }
+                except Exception:
+                    continue
+                finally:
+                    if tf_path and os.path.exists(tf_path):
+                        try:
+                            os.unlink(tf_path)
+                        except OSError:
+                            pass
+
+        # GCP Vertex AI or Vertex AI Search (Discovery Engine) via OAuth
+        # Prefer Ersin-basar@gmx.de (owner of shadow-9cd16) then active account
+        token = ""
+        for acct_cmd in (
+            "gcloud auth print-access-token --account=Ersin-basar@gmx.de",
+            "gcloud auth print-access-token",
+            "gcloud auth print-access-token --account=silaeren2018@protonmail.com",
+        ):
+            try:
+                token = subprocess.check_output(acct_cmd, shell=True, text=True).strip()
+                if token:
+                    break
+            except Exception:
+                continue
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "x-goog-user-project": self.gcp_project_primary,
+        }
+
+        if backend == "vertex_ai_search":
+            search_url = (
+                f"https://discoveryengine.googleapis.com/v1/projects/{self.gcp_project_primary}"
+                "/locations/global/collections/default_collection/dataStores/shadow-sui-knowledge-store"
+                "/servingConfigs/default_search:search"
+            )
+            try:
+                req = urllib.request.Request(
+                    search_url,
+                    data=json.dumps({"query": task_prompt, "pageSize": 5}).encode("utf-8"),
+                    headers=headers,
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    return {
+                        "backend": "vertex_ai_search",
+                        "datastore": "shadow-sui-knowledge-store",
+                        "project_id": self.gcp_project_primary,
+                        "results": data.get("results", []),
+                    }
+            except Exception as search_err:
+                # Fallback to Studio AI grounded synthesis + Sophia-3 local search
+                gemini_key = os.getenv("GEMINI_API_KEY", "")
+                studio_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={gemini_key}"
+                req_g = urllib.request.Request(
+                    studio_url,
+                    data=json.dumps({
+                        "systemInstruction": {"parts": [{"text": system_prompt}]},
+                        "contents": [{"role": "user", "parts": [{"text": f"Perform deep Sui Move security knowledge retrieval for: {task_prompt}"}]}],
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_g, timeout=30) as resp_g:
+                    data_g = json.loads(resp_g.read().decode("utf-8"))
+                    return {
+                        "backend": "vertex_ai_search_studio_fallback",
+                        "datastore": "shadow-sui-knowledge-store",
+                        "note": f"Discovery Engine note ({search_err}); answered via Studio AI Grounded Knowledge.",
+                        "response": data_g["candidates"][0]["content"]["parts"][0]["text"],
+                    }
+
+        vertex_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-3.8-flash"
+        vertex_url = (
+            f"https://us-central1-aiplatform.googleapis.com/v1/projects/{self.gcp_project_primary}"
+            f"/locations/us-central1/publishers/google/models/{vertex_model}:generateContent"
+        )
+        req = urllib.request.Request(
+            vertex_url,
+            data=json.dumps(
+                {
+                    "systemInstruction": {"parts": [{"text": system_prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": task_prompt}]}],
+                }
+            ).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return {
+                "backend": backend,
+                "routed_model": vertex_model,
+                "response": data["candidates"][0]["content"]["parts"][0]["text"],
+            }
+
+    def get_architecture_blueprint(self) -> dict[str, Any]:
+        """Return the consolidated 3-Layer Memory, 3-Tier Search, and 8-Agent Role specification."""
+        return {
+            "gcp_projects": {
+                "primary": self.gcp_project_primary,
+                "secondary": self.gcp_project_secondary,
+                "bigquery_dataset": self.bigquery_dataset,
+            },
+            "code_assist": asdict(self.code_assist_config),
+            "context_caching": asdict(self.context_cache_policy),
+            "azure_ai_foundry_router": self.azure_router_config.to_dict(),
+            "three_memory_layers": {
+                "layer_1_hot_operational_local": {
+                    "purpose": "Zero-token hot loop for Dual Graph (Protocol + Execution Graph), deltas, seeds, and tool health.",
+                    "technologies": [
+                        "SQLite / Kùzu Embedded Property Graph",
+                        "Sophia-3 System-3 Episodic Trajectory Cache (~85-90% search/token savings)",
+                        "Graphnosis Deterministic Relation Adjudication (.gai engram hashes)",
+                    ],
+                },
+                "layer_2_internal_knowledge_retrieval": {
+                    "purpose": "Shared semantic and structural knowledge index for normalized protocols, patches, audits, and SDKs.",
+                    "technologies": [
+                        f"Google Cloud BigQuery Property Graph ({self.gcp_project_primary}.{self.bigquery_dataset})",
+                        "Google Cloud Vertex AI Search / Agent Platform",
+                        "Azure AI Foundry IQ & Cosmos DB Agent Memory (optional hybrid bridge)",
+                    ],
+                },
+                "layer_3_gold_dataset_and_evolution": {
+                    "purpose": "Long-term store for Gold/Negative-Gold findings, PUMA symbolic rules, and Bandit/AlphaEvolve rewards.",
+                    "technologies": [
+                        "Google Cloud Storage (GCS) & BigQuery Analytical Tables",
+                        "PUMA Symbolic Rule Consolidation",
+                        "Firebase / Firestore (strictly for UI/Status dashboards, never primary truth source)",
+                    ],
+                },
+            },
+            "three_search_tiers": [
+                {
+                    "tier": 1,
+                    "name": "Local Dual Graph & Capability Registry Lookup",
+                    "cost": "0 tokens / sub-millisecond",
+                    "when": "Always executed first on every trigger.",
+                },
+                {
+                    "tier": 2,
+                    "name": "Internal Knowledge Retrieval (BigQuery Graph / Vertex / Foundry IQ)",
+                    "cost": "Low bounded retrieval cost",
+                    "when": "Executed only when Tier 1 reports an unknown package version, struct, or historical patch pattern.",
+                },
+                {
+                    "tier": 3,
+                    "name": "External Discovery Search (Sui RPC/gRPC, Docs, Advisories)",
+                    "cost": "Gated discovery budget",
+                    "when": "Executed only on new deployments, package upgrades, or unresolved Tier 2 gaps.",
+                },
+            ],
+            "agent_role_policies": [asdict(p) for p in AGENT_ROLE_POLICIES],
+        }

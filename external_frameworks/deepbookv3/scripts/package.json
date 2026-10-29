@@ -1,0 +1,19 @@
+{
+  "name": "scripts",
+  "version": "1.0.0",
+  "description": "DeepBook protocol package-upgrade transactions and SDK examples.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@mysten/deepbook-v3": "^1.4.0",
+    "@mysten/sui": "^2.17.0",
+    "esbuild": "^0.27.2",
+    "tsx": "^4.21.0"
+  }
+}

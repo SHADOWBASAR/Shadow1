@@ -21,3 +21,4 @@ Provides-Extra: cosmos-checkpoints
 Requires-Dist: agent-framework-azure-cosmos==1.0.0b260918; extra == "cosmos-checkpoints"
 Provides-Extra: test
 Requires-Dist: pytest<9,>=8; extra == "test"
+Requires-Dist: mcp==1.28.1; extra == "test"

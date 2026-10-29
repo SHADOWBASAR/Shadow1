@@ -1,48 +1,157 @@
-# HAKI Sui Shadow Audit
+# Project SHADOW: Sui Move Autonomous Formal Verification & Bug Bounty Engine
+**Offizielles Hauptverzeichnis & System-Index**  
+**GCP Projekte:** `shadow-9cd16` (Primary Active) / `shadow-511912` (Secondary Fallback)  
+**Azure AI Foundry:** Subscription `056f0c00-cda9-4805-8226-ac436a76af0c` (`ersi-resource/ersi`, Sweden Central / Central US)  
+**Lokaler Workspace:** `C:\Users\User\Desktop\Shadow1`  
+**Letzte Aktualisierung:** 2026-10-29
 
-A separate, defensive workspace for reviewing Sui Move code that is explicitly in scope for a bug-bounty program or owned by the operator. It is derived from the read-only principles of `haki-sui-shadow`, but it is not a copy of the arbitrage runtime and contains no transaction executor.
+---
 
-## Safety contract
+## 1. Über Project SHADOW
 
-- Audit only a local checkout of an explicitly authorized target. Record the program scope, repository URL, pinned commit, and permitted testing methods before analysis.
-- Keep target analysis local and offline by default. Do not access live networks, submit transactions, sign/sponsor, move assets, or create liquidation sequences. A bounded parallel read-only review may run only after a human approves a manifest for an explicitly authorized, pinned local revision. Importing a pinned, checksummed snapshot is separate from fetching it; any fetch needs separate explicit approval and read-only credentials.
-- Reproduce a suspected defect only with synthetic test objects in the local Sui test framework or a locally controlled sandbox. Never produce a drain script or a reusable exploit against a deployed target.
-- Stop when authorization or scope is unclear. Human reviewers own severity, report submission, and disclosure.
-- Never place credentials, private keys, API keys, signed transactions, or user secrets in source, prompts, findings, or Foundry requests.
+**Project SHADOW** ist eine hybride, autonome Sicherheits-, Analyse- und Verifikations-Engine für Sui Move Smart Contracts und DeFi-Protokolle (u.a. NAVI Prime, Cetus CLMM, Suilend, DeepBook v3, Bucket Protocol, Scallop). 
 
-## Workflow
+Das System verbindet modernste KI-Agenten mit 10 mathematisch exakten Analyse- und Verifikationsframeworks:
+- **Strategische Schwarm-Führung**: Antigravity Chief Scientist (*Argon* / Gemini 3.1 Pro / GPT-6.1 Sol).
+- **24/7 Monitoring & Gateway**: OpenClaw Node.js Daemon (Omnichannel Telegram/Discord, Cron-Triggers, MCP-Server).
+- **Chirurgischer In-Repo Code-Worker**: OpenAI Codex CLI (`@openai/codex`) in isolierten Git-Worktrees.
+- **Deterministischer High-Performance Ausführungskern**: `rust_controller` (Z3 SMT FFI, Belobog Runner, Parallax Sui-Fork Replayer).
+- **Serverlose Cloud-Fuzzing- & Solver-Cluster**: Google Cloud Run & Cloud Build (`europe-west3`) zur vollständigen Entlastung des lokalen 16 GB Laptops.
+- **Enterprise Reasoning & Memory**: Azure AI Foundry (500k TPM Tier für GPT-6.1 Sol / Astra) + Google Vertex AI Context Caching (32k+ Token, 85% Ersparnis).
 
-1. **Scope:** identify the authorized package and pin the exact source revision.
-2. **Build and baseline:** use the Sui toolchain documented for that project; run `sui move build` and `sui move test` from the package directory. This workspace itself is a harness, not a Move package.
-3. **Review:** use the read-only `Sui Audit Planner` and `Sui Move Reviewer` agents. After scope approval, independent review branches may inspect only the same pinned local revision. Treat Skry and Move Auditor as candidate generators/checklists, not proof systems.
-4. **Validate locally:** ask `Sui Local Validator` to run only local tests/builds. Add a minimal regression test with synthetic assets for a confirmed issue. The validator never fetches snapshots or makes network calls.
-5. **Report:** document affected code, preconditions, evidence, bounded impact, fix, regression-test result, confidence, and the bounty program's disclosure rules. A human reviews and submits; the workspace never submits automatically.
+---
 
-## AI and compute
+## 2. Zentrale Einstiegspunkte & Navigation
 
-Select an approved Microsoft Foundry model in the VS Code model picker. The custom agents below leave `model` unset so the operator chooses the model; no API key or endpoint is checked into this repository. Keep model context small and send only the minimum authorized code needed for a review.
+> [!IMPORTANT]
+> **VIP / PRIMÄRE TECHNISCHE REFERENZEN FÜR ALLE AGENTEN & ENTWICKLER:**
+> - **[docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)**: Vollständige technische Spezifikation aller 10 Frameworks (Belobog, Movy, Sui Prover, Z3/cvc5, Certora cvlm, Revela, PARALLAX, Skry, Sui gRPC EDSS, Multi-Protocol Engine) inkl. CLI-Flags, Tuning-Matrizen und IPC-Schemas.
+> - **[docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)**: Reale Sui & Move Vulnerability-Datenbanken (v2.0 Master): Alle realen Exploits (Cetus $223M, Nemo $2M, Sui Bridge, NAVI Prime, Typus, Bucket, DeepBook), 9 Sui-Sicherheitsklassen, 30 Move-Defektklassen, 6 Kanäle, Triplet-Matrix ($E \times F \times C$), UCB1 Bandit, 68 Domänen-Muster & 6-Stage BigQuery Cyber Lake.
 
-The operator reports an approved 8xA100 allocation and budget. The endpoint, region, quota, model license, network policy, and serving cost still need environment verification. If enabled, use it only for separately evaluated model inference or batch evaluation, not Sui Move build/test execution. It is not configured or provisioned by this workspace. Benchmark one approved model path before adding parallel model calls.
+| Datei | Beschreibung & Zweck |
+| :--- | :--- |
+| **[00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md)** | **Der primäre Einstiegspunkt für alle KIs und Menschen.** Enthält vollständige Quellcode-Links, Sequenzdiagramme und Arbeitsabläufe. |
+| **[docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)** | **Technische 10-Framework-Bibel & Rust-Controller-Spezifikation**: Exakte CLI-Syntax, AST/Bytecode-Pfade, JSON-Schemas & 5 Wissensspeicher. |
+| **[docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)** | **Reale Schwachstellen- & Invarianten-Bibel**: 68 Domänenmuster, 30 Move-Defektklassen, Triplet-Matrix ($E \times F \times C$), 9 Taxonomieklassen & 6-Stage Cyber Lake. |
+| **[WORKTREE_INDEX.json](file:///C:/Users/User/Desktop/Shadow1/WORKTREE_INDEX.json)** | **Maschinenlesbarer AST- & Modulbaum** des gesamten Repositories mit Status (`DONE`/`PARTIAL`/`PLANNED`) und Datenfluss-Zielen. |
+| **[00-MASTER-ARCHITECTURE-PLAN.md](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md)** | Der 23 Kapitel umfassende Master-Architekturplan (inkl. Sektion 22 für alle 10 Frameworks und Sektion 23 für Unified Storage & Memory). |
+| **[docs/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md](file:///C:/Users/User/Desktop/Shadow1/docs/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md)** | Lückenloser Übergabe- und Fortschritts-Ledger aus der Lead-Architekt-Sitzung. |
+| **[GEMINI.md](file:///C:/Users/User/Desktop/Shadow1/GEMINI.md)** | Direkte Direktiven & Kontext für Gemini CLI und Antigravity IDE beim Workspace-Start. |
+| **[.agents/rules/00-shadow-workspace-brain.md](file:///C:/Users/User/Desktop/Shadow1/.agents/rules/00-shadow-workspace-brain.md)** | Automatisch geladene Workspace-Rule für Antigravity IDE mit den 4 Goldenen Regeln. |
 
-## Implementation contracts
+---
 
-- Approved run manifests, candidate findings, and local validation results use the closed JSON Schemas in [`.github/schemas/`](.github/schemas/).
-- Azure orchestration and retrieval are optional control-plane services. They receive only minimum, permission-approved excerpts; they never receive secrets or an unredacted full target repository by default.
-- A Sui state snapshot must be pinned and checksummed before offline import. A command that fetches `latest` from a network is not offline.
-- Offline execution does not itself establish bounty authorization or legal compliance. Scope, program rules, and disclosure remain human responsibilities.
+## 3. Vollständiges Dokumentations-Verzeichnis (`docs/`)
 
-## Current setup facts
+### 3.1 Technische Kern-Spezifikationen
+- **[01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)**: Spezifikation aller 10 Frameworks (Belobog, Movy, Sui Prover, Z3/cvc5, Certora cvlm, Revela, PARALLAX, Skry, Sui gRPC EDSS, Multi-Protocol Aggregator) und Rust-IPC.
+- **[02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md](file:///C:/Users/User/Desktop/Shadow1/docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md)**: Duale persistente Memory-Architektur (Google ADK RAG, Vertex Context Cache, Azure Foundry IQ, Cosmos DB Memory Store).
+- **[03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)**: Reale Schwachstellendatenbanken (v2.0 Master): Alle realen Exploits, 9 Sui-Sicherheitsklassen, 30 Move-Defektklassen, 6 Kanäle, Triplet-Matrix ($E \times F \times C$), UCB1 Bandit, 68 Domänen-Muster, Solodit API, Sui Foundation Audits, HackenProof $500k Bug Bounty & 6-Stage BigQuery Cyber Lake.
+- **[04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md](file:///C:/Users/User/Desktop/Shadow1/docs/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md)**: Tunneling- & Remote-Control-Architektur (`agy remote-control`, VS Code `code-tunnel`, Sidecars).
+- **[OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md](file:///C:/Users/User/Desktop/Shadow1/docs/OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md)**: Vergleich & Hybrid-Setup (OpenClaw als 24/7 Gateway + Codex CLI als isolierter Git-Worktree Code-Worker).
 
-- The source HAKI Shadow repository has no `Move.toml` package; it is a Rust/TypeScript read-only Shadow system. This new workspace therefore does not claim to audit HAKI's own Move contracts.
-- The current host is a Jetson Orin Nano (aarch64) with Python 3.12.3, Node.js 26.8.1, Rust/Cargo, Azure CLI 2.90.0, and azd 1.34.0.
-- The project `.venv` has MAF, Foundry hosting, Cosmos checkpoint, Azure SDK, MCP SDK 1.28.1, and test dependencies installed. `pip check`, MAF/Azure imports, ten schema/MCP tests, the local MCP in-memory test, and an actual stdio handshake pass.
-- Sui CLI `1.80.1-671ba71e69c7` is installed at `/home/or/.local/share/sui/mainnet-v1.80.1/sui` from the official Ubuntu-aarch64 release archive after SHA-256 verification. Only the `sui` binary was extracted; no client, wallet, network, or active environment was configured. No target `Move.toml` is present, so no Move build/test was run. Docker and Podman remain absent.
-- The Azure CLI exposes four subscriptions across the `ersin-basar@gmx.de` and `ich@ersin1985.onmicrosoft.com` tenants. The documented gmx.de subscription was queried explicitly with its matching tenant; the original ich default context was restored afterward. See [`docs/AZURE_PLATFORM_TODO.md`](docs/AZURE_PLATFORM_TODO.md) for the quota/resource snapshot and unresolved model-usage discrepancy.
-- Read-only Azure CLI inventory found Cosmos account `ers` in resource group `shadow`, Sweden Central, API kind `GlobalDocumentDB` with `EnableServerless` and no Gremlin capability. Its account metadata reports public network access enabled, no IP/VNet rules, and local auth enabled. The empty serverless `security-knowledge` database and `defensive-records` container are now provisioned; no role assignments, account keys, or document data were changed/read.
-- The same subscription contains one Standard Azure AI Search service in Central US and five Foundry/AIServices projects. The Search service is public-network enabled and has no system-assigned identity. Region, network, data-residency, and identity review are required before ingestion. No Search indexer, Foundry IQ knowledge base, or Foundry agent connection was configured.
-- The Jetson profile excludes the optional `agent-dev-cli` debug extra because it requires `agent-framework-core<1.3`, conflicting with the required MAF 1.19 stack. Azure MCP is configured read-only but its server/tools were not available in the active Copilot session; Azure CLI was used for the metadata-only inventory.
-- Framework evidence and integration choices are in [`docs/RESEARCH_AND_ARCHITECTURE.md`](docs/RESEARCH_AND_ARCHITECTURE.md).
+### 3.2 Cloud-, Azure- & Wissens-Dokumentation
+- **[AZURE_APPROVAL_MATRIX.md](file:///C:/Users/User/Desktop/Shadow1/docs/AZURE_APPROVAL_MATRIX.md)**: Gating- und Sicherheitsmatrix für Azure-Ressourcen.
+- **[AZURE_PLATFORM_TODO.md](file:///C:/Users/User/Desktop/Shadow1/docs/AZURE_PLATFORM_TODO.md)**: Azure-First Backlog, Quota-Snapshots und Tenant-Kontexte.
+- **[CANONICAL_BQ_GRAPH_ADK_V1.md](file:///C:/Users/User/Desktop/Shadow1/docs/CANONICAL_BQ_GRAPH_ADK_V1.md)**: BigQuery Canonical 12-Node Context Graph DDL & ISO GQL Queries.
+- **[DOMAIN_KNOWLEDGE_CATALOG.md](file:///C:/Users/User/Desktop/Shadow1/docs/DOMAIN_KNOWLEDGE_CATALOG.md)**: 54 Elite Sui Move Sicherheits- und Invarianten-Muster (DOM-001 bis DOM-054).
+- **[FOUNDRY_IQ_TARGET_STATE.md](file:///C:/Users/User/Desktop/Shadow1/docs/FOUNDRY_IQ_TARGET_STATE.md)**: Zielzustand der Foundry IQ Integration in Azure AI Search.
+- **[FREE_TIER_RESEARCH.md](file:///C:/Users/User/Desktop/Shadow1/docs/FREE_TIER_RESEARCH.md)**: Kosten-Optimierung & Free-Tier Strategien für Spanner, BigQuery und Cosmos DB.
+- **[GCLOUD_STUDIO_UND_ADK_PROMPTS.md](file:///C:/Users/User/Desktop/Shadow1/docs/GCLOUD_STUDIO_UND_ADK_PROMPTS.md)**: System-Prompts für Google AI Studio und ADK Swarm.
+- **[GEMINI_ENTERPRISE_CLOUD_CODE_FIX_UND_TERRAFORM.md](file:///C:/Users/User/Desktop/Shadow1/docs/GEMINI_ENTERPRISE_CLOUD_CODE_FIX_UND_TERRAFORM.md)**: Cloud Code Companion & Terraform Setup.
+- **[RESEARCH_AND_ARCHITECTURE.md](file:///C:/Users/User/Desktop/Shadow1/docs/RESEARCH_AND_ARCHITECTURE.md)**: Fundamentale Forschungsdokumentation und mathematische Grundlagen.
+- **[VM_TOPOLOGIE_BELOBOG_AZURE_GCP_SSH_VPC.md](file:///C:/Users/User/Desktop/Shadow1/docs/VM_TOPOLOGIE_BELOBOG_AZURE_GCP_SSH_VPC.md)**: Hardware-, Netzwerk- und VM-Topologie.
 
-## VS Code
+### 3.3 Ablauf- & Implementierungs-Pläne
+- **[ANLEITUNG_UND_MASTER_ROADMAP.md](file:///C:/Users/User/Desktop/Shadow1/docs/ANLEITUNG_UND_MASTER_ROADMAP.md)**: Stufen-Roadmap von L0 bis L6.
+- **[IMPLEMENTATION_TODO.md](file:///C:/Users/User/Desktop/Shadow1/docs/IMPLEMENTATION_TODO.md)**: Detaillierte Implementierungs-Checklisten.
+- **[IMPLEMENTATION_STATUS.md](file:///C:/Users/User/Desktop/Shadow1/docs/IMPLEMENTATION_STATUS.md)** & **[IMPLEMENTATION_NEXT_STEPS.md](file:///C:/Users/User/Desktop/Shadow1/docs/IMPLEMENTATION_NEXT_STEPS.md)**: Meilensteine und Statusberichte.
+- **[OFFICIAL_SUI_SOURCE_REGISTRY.md](file:///C:/Users/User/Desktop/Shadow1/docs/OFFICIAL_SUI_SOURCE_REGISTRY.md)**: Verzeichnis aller offiziellen Sui Protokoll-Repositories.
+- **[SYNTHETIC_EVAL_PROTOCOL.md](file:///C:/Users/User/Desktop/Shadow1/docs/SYNTHETIC_EVAL_PROTOCOL.md)** & **[SYNTHETIC_EVAL_REPORT.md](file:///C:/Users/User/Desktop/Shadow1/docs/SYNTHETIC_EVAL_REPORT.md)**: Synthetische Evaluierungsprotokolle für Invarianztests.
 
-Recommended extensions are listed in `.vscode/extensions.json`. Use Copilot Chat Agent mode and invoke the narrowest relevant custom agent. `.vscode/mcp.json` contains a sandboxed, no-network local validator MCP; `.vscode/settings.json` limits Azure MCP to read-only Search/Cosmos/documentation/Foundry namespaces. No Foundry project or cloud connection was configured; secrets stay in VS Code secret storage.
+---
+
+## 4. Quellcode-Verzeichnisstruktur
+
+```
+C:\Users\User\Desktop\Shadow1
+├── rust_controller/              # High-Performance Rust Kernel
+│   ├── Cargo.toml                # Dependencies (z3, tonic, serde, tokio)
+│   └── src/
+│       ├── main.rs               # CLI Orchestrator
+│       ├── lib.rs                # Public Crate API
+│       ├── generated_invariants.rs # Auto-synthetisierte E1xF2xF1 Invarianten
+│       ├── belobog_runner.rs     # Belobog / Movy Concolic Fuzzing Runner
+│       ├── prover_smt.rs         # Z3 / cvc5 SMT-LIB2 BitVector Treiber
+│       ├── parallax_fork.rs      # Sui Mainnet Checkpoint Simulator
+│       ├── multi_protocol_aggregator.rs # Multi-Hop DeFi State Aggregator
+│       └── cloud_sync.rs         # Telemetrie- & Artifact-Uploader
+│
+├── src/sui_audit_workflow/       # Python ADK Workflow & Swarm Engine
+│   ├── adk_canonical_pipeline.py # 10-Stufen Haupt-Workflow
+│   ├── asi_arch_swarm.py         # 8-Rollen Multi-Agenten Controller
+│   ├── cartography_and_4maps.py  # 4-Karten Graph (Program, State, Economic, Causal)
+│   ├── combinatorics_engine.py   # Kombinatorischer Triplet Generator
+│   ├── framework_execution_matrix.py # Capability Dispatcher
+│   ├── gcp_cloud_bridge.py       # ADC, Vertex Cache & Azure Foundry Router
+│   ├── knowledge_store.py        # 5 Getrennte Wissensspeicher
+│   ├── mcp_server.py             # FastMCP Server (12 defensive Tools)
+│   ├── memory_graph.py           # Kùzu Graphnosis Engine
+│   ├── z3_formal_prover.py       # Python Z3 Solver Interface
+│   └── anti_false_positive_validator.py # Falsifikator & Skeptiker
+│
+├── cloud_platform/               # Cloud Run, Microservices & Ingest Pipelines
+│   ├── adk_openclaw_swarm_config.yaml # Master Swarm & Hardware Konfiguration
+│   ├── adk_rust_coding_swarm.py  # Autonomer Rust & Move Invariant Synthesizer
+│   ├── adk_swarm_app/            # FastAPI Cloud Run Microservice
+│   │   └── main.py               # Live /adk/research-and-verify Endpunkt
+│   ├── deploy_canonical_12node_graph.py # BigQuery Property Graph Deployer
+│   ├── bulk_corpus_bigquery_and_vertex_ingest.py # Multi-Source RAG Ingest
+│   ├── live_online_cyber_lake_ingest.py # Live Sui Mainnet Harvester
+│   └── vuln_intelligence_lake_ingest.py # Cyber Lake Schwachstellen Ingest
+│
+├── packages/                     # Move Pakete & Test Targets
+│   ├── navi_prime_defensive_audit/ # Live NAVI Prime Lending Audit Suite
+│   └── navi_prime_mock/          # Lokales Test Mocking Paket
+│
+├── external_frameworks/          # Integrierte Externe Frameworks
+│   ├── sui-prover/               # Asymptotic Sui Move Prover mit Boogie & Z3
+│   └── sui-lending-protocol/     # Suilend Smart Contracts & Testnet Harness
+│
+└── data/                         # Lokale Caches & Wissensdatenbanken
+    ├── knowledge/                # 54 Domain Patterns & Framework Capabilities
+    └── memory/                   # Sophia III SQLite Trajektorien
+```
+
+---
+
+## 5. Schnellstart & Wichtigste Befehle
+
+### 5.1 Lokale Invarianten-Prüfung ausführen
+```powershell
+cargo run --manifest-path rust_controller/Cargo.toml -- --check-invariants
+```
+
+### 5.2 Autonome Code-Synthese in Git-Worktree (Codex CLI)
+```powershell
+git worktree add -b feat/invariants ..\Shadow1-worktree
+cd ..\Shadow1-worktree
+codex exec --sandbox workspace-write --approval-mode auto "Synthetisiere E1-F2-F1 Invarianten in generated_invariants.rs"
+cargo check --manifest-path rust_controller/Cargo.toml
+```
+
+### 5.3 OpenClaw 24/7 Gateway steuern
+```powershell
+openclaw gateway start
+openclaw gateway status
+openclaw mcp serve --port 18790
+```
+
+### 5.4 Cloud Run Swarm Verifikation starten
+```powershell
+gcloud run jobs execute shadow-adk-verifier --project=shadow-9cd16 --region=europe-west3
+```
+
+---
+
+*Für alle weiteren Details und operative Workflows konsultiere stets den [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md).*

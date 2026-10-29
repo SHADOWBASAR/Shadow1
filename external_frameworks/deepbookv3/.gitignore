@@ -1,0 +1,70 @@
+# IDE
+**/.history/
+**/.vscode/
+**/.idea/
+**/target/
+
+# OSX
+.DS_Store
+
+# Move build directory
+build
+Pub.*.toml
+
+# Deliberately untracked: a local toolchain regenerates it against a different
+# framework rev than CI's pinned one (.claude/rules/move.md), and it has been
+# committed by accident twice.
+packages/sessions/Move.lock
+
+# Node.js
+node_modules
+package-lock.json
+!packages/predict/package-lock.json
+**/pnpm-lock.yaml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Sui replay
+.replay/
+
+# Python
+__pycache__/
+
+# Predict simulation local artifacts
+# Private deployment journals and atomic-write temporaries
+packages/predict/deployment/deployment.*.state.json
+packages/predict/deployment/deployment.*.json.tmp
+# The v4 upgrade workflow's unsigned transactions for the multisig.
+packages/predict/deployment/deployment.*.upgrade-v4/
+packages/predict/simulations/runs/
+packages/predict/parallel_pool_implementation_plan.md
+
+# Predict deployment operator state and atomic-write temporaries
+packages/predict/deployment/deployment.testnet.state.json
+packages/predict/deployment/deployment.testnet.state.json.tmp
+packages/predict/deployment/deployment.testnet.json.tmp
+
+# Research
+predict_research/
+
+# Local agent artifacts
+/docs/
+/docs/superpowers/
+/web
+.worktrees/
+
+# misc
+.env
+.envrc
+**/benchmark_data/
+tx-data.txt
+example.ts
+/data
+/handoff
+
+# Internal AI design/review working notes (kept local, not for public)
+.claude/predict-design/
+.claude/predict-review/
+.claude/scheduled_tasks.lock
+.redesign/

@@ -1,4 +1,10 @@
 {
+  "geminicodeassist.project": "shadow-511912",
+  "cloudcode.project": "shadow-511912",
+  "geminicodeassist.enable": true,
+  "geminicodeassist.agentYoloMode": true,
+  "google.cloud.project": "shadow-511912",
+  "google.cloud.region": "us-central1",
   "azureMcp.enabledServices": [
     "cosmos",
     "documentation",
@@ -7,8 +13,8 @@
     "search"
   ],
   "azureMcp.readOnly": true,
-"azureMcp.serverMode": "all",
-"chat.hookFilesLocations": {
+  "azureMcp.serverMode": "all",
+  "chat.hookFilesLocations": {
     ".github/hooks": true,
     ".claude/settings.local.json": true,
     ".claude/settings.json": true,
@@ -16,5 +22,7 @@
     "~/.claude/settings.json": true,
     "~/.agents/hooks": true,
     ".agents/hooks": true
-}
+  },
+  "editor.experimental.preferTreeSitter.regex": true,
+  "editor.experimental.treeSitterTelemetry": true
 }

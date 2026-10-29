@@ -1,0 +1,152 @@
+# 00-NAVIGATION-HUB: Zentraler Einstiegspunkt für Project SHADOW
+**Sui Blockchain Autonomous Bug Bounty & Formal Verification Engine**  
+**Projekt-IDs:** GCP `shadow-9cd16` (Primary) / `shadow-511912` (Fallback) | Azure `056f0c00-cda9-4805-8226-ac436a76af0c` (`ersi-resource/ersi`)  
+**Lokaler Arbeitsbereich:** `C:\Users\User\Desktop\Shadow1`  
+**Letzte Aktualisierung:** 2026-10-29
+
+---
+
+## 1. Zweck dieses Hubs
+
+Dieses Dokument ist die **kanonische Single-Source-of-Truth und der zentrale Einstiegspunkt** für alle interagierenden KIs, Agenten und menschlichen Entwickler:
+- **Antigravity IDE & Chief Scientist (Argon / Gemini 3.1 Pro)**
+- **Azure AI Foundry Agents (GPT-6.1 Sol / Astra / DeepSeek-R1)**
+- **OpenClaw 24/7 Gateway & Daemon**
+- **OpenAI Codex CLI (`@openai/codex`)**
+- **Google ADK Swarm Microservices**
+- **Menschliche Security Engineers & Operatoren**
+
+> [!IMPORTANT]
+> **VIP / PRIMÄRE TECHNISCHE REFERENZDOKUMENTE (UNBEDINGT ZUERST KONSULTIEREN):**
+> 1. **[01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)**: Vollständige technische Spezifikation aller 10 Analyse-Frameworks (Belobog, Movy, Sui Prover, Z3/cvc5, Certora cvlm, Revela, PARALLAX, Skry, Sui gRPC EDSS, Multi-Protocol Aggregator) inkl. exakter CLI-Flags, Tuning-Matrizen, AST/Bytecode-Transformationen, IPC-Schemas und Mapping auf die 5 Wissensspeicher.
+> 2. **[03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)**: Reale Sui & Move Vulnerability-Datenbanken (v2.0 Master): Alle realen Exploits (Cetus $223M, Nemo $2M, Sui Bridge Replay, NAVI Prime Oracle Drift, Typus $3.44M, Bucket Dust, DeepBook Orphan DOF), die 9 kanonischen Sui-Sicherheits-Taxonomieklassen, 30 Move-Defektklassen, 6 Touch Channels, Triplet-Matrix ($E \times F \times C$, Rank #1 $E1 \times F2 \times F1$), UCB1 Contextual Bandit, vollständiger Katalog aller 68 Domänen-Muster und die 6-Stage BigQuery Cyber Lake Ingestion Pipeline.
+>
+> Jede KI, die eine Aufgabe in diesem Repository beginnt, MUSS diese beiden Dokumente und den maschinenlesbaren [WORKTREE_INDEX.json](file:///C:/Users/User/Desktop/Shadow1/WORKTREE_INDEX.json) konsultieren, bevor Code analysiert oder generiert wird!
+
+---
+
+## 2. Maschinenlesbarer Modul- & Worktree-Index
+
+Der gesamte Projektzustand (Dateipfade, Rollen, Sprachen, Implementierungsstatus `DONE`/`PARTIAL`/`PLANNED` und Datenfluss-Ziele) ist direkt in folgender JSON-Datei erfasst:
+- [WORKTREE_INDEX.json](file:///C:/Users/User/Desktop/Shadow1/WORKTREE_INDEX.json) *(Automatischer AST- & Abhängigkeitsbaum)*
+
+---
+
+## 3. Architektur- & Detail-Spezifikationen (Master-Dokumente)
+
+| Dokument | Kerninhalt | Primäre Zielgruppe |
+| :--- | :--- | :--- |
+| **[01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)** | Technische Spezifikation aller 10 Frameworks (Belobog, Movy, Sui Prover, Z3/cvc5, Certora, Revela, PARALLAX, Skry, Sui gRPC, Multi-Protocol Engine) inkl. CLI/IPC-Aufrufen für `rust_controller`. | Rust Engineers, Codex CLI, Fuzzing Cluster |
+| **[02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md](file:///C:/Users/User/Desktop/Shadow1/docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md)** | Persistente RAG- & Memory-Architektur: Google ADK `VertexAiRagMemoryService`, Vertex Context Cache (`shadow-4map-context`) & Azure Foundry IQ Knowledge Base (`sui-move-security`) mit Cosmos DB. 85% Token-Ersparnis. | ADK Swarm, Antigravity Chief Scientist |
+| **[03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)** | Reale Sui & Move Vulnerability-Datenbanken (v2.0 Master): Alle realen Exploits (Cetus $223M, Nemo, Sui Bridge, NAVI Prime, Typus, Bucket, DeepBook), 9 Sui-Sicherheitsklassen, 30 Move-Defektklassen, 6 Kanäle, Triplet-Matrix ($E \times F \times C$), UCB1 Bandit, 68 Domänen-Muster & 6-Stage BigQuery Cyber Lake. | Security Researchers, Formal Prover, Bandit |
+| **[OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md](file:///C:/Users/User/Desktop/Shadow1/docs/OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md)** | Direktvergleich & Hybrid-Architektur: OpenClaw als 24/7 Omnichannel-/Daemon-Gateway vs. OpenAI Codex CLI als isolierter Git-Worktree-Code-Worker. | Orchestrator, Antigravity IDE |
+| **[04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md](file:///C:/Users/User/Desktop/Shadow1/docs/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md)** | Verifizierte Tunneling-Mechanismen (`agy remote-control`, `code-tunnel.exe`, Sidecar `agentapi`), Cloud Code Assist (`cloudaicompanion.googleapis.com` auf `shadow-9cd16`) & direkte MCP-Aktivierung (`agy mcp enable`). | Antigravity Desktop, Antigravity IDE, CLI |
+| **[05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md](file:///C:/Users/User/Desktop/Shadow1/docs/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md)** | Lückenloser Übergabe- & Fortschritts-Ledger aus der Lead-Architekt-Sitzung mit exaktem DONE / PARTIAL / NEXT Status für IDE, ADK, OpenClaw und Foundry. | Alle KIs, Lead Architect, DevOps |
+| **[README.md](file:///C:/Users/User/Desktop/Shadow1/README.md)** | Offizielles Hauptverzeichnis und semantisch vollständiger System-Index des gesamten Projekts. | Alle KIs und menschliche Entwickler |
+| **[GEMINI.md](file:///C:/Users/User/Desktop/Shadow1/GEMINI.md)** | Globale Workspace-Direktiven und Kontext für Gemini CLI & Antigravity IDE beim Start. | Gemini CLI, Antigravity IDE |
+| **[.agents/rules/00-shadow-workspace-brain.md](file:///C:/Users/User/Desktop/Shadow1/.agents/rules/00-shadow-workspace-brain.md)** | Automatisch geladene Workspace-Rule für Antigravity IDE mit den 4 Goldenen Regeln (Zero-Crash, Token-Disziplin, 3 Pfeiler). | Antigravity IDE Agenten |
+| **[00-MASTER-ARCHITECTURE-PLAN.md](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md)** | Der übergeordnete Master-Architekturplan von Project SHADOW (23 Sektionen inkl. 10 Frameworks Spezifikation & Unified Storage Memory). | Alle KIs |
+| **[AZURE_APPROVAL_MATRIX.md](file:///C:/Users/User/Desktop/Shadow1/docs/AZURE_APPROVAL_MATRIX.md)** | Gating- und Sicherheitsmatrix für Azure-Ressourcen (Cosmos DB `ers`, Search `12333`, Foundry). | DevOps, Security Auditor |
+| **[ANLEITUNG_UND_MASTER_ROADMAP.md](file:///C:/Users/User/Desktop/Shadow1/docs/ANLEITUNG_UND_MASTER_ROADMAP.md)** | Schritt-für-Schritt Roadmap von L0 bis L6. | Projektleitung |
+| **[DOMAIN_KNOWLEDGE_CATALOG.md](file:///C:/Users/User/Desktop/Shadow1/docs/DOMAIN_KNOWLEDGE_CATALOG.md)** | 54 Elite Sui Move Sicherheits- und Invarianten-Muster (DOM-001 bis DOM-054). | Formal Prover, Skeptic |
+| **[CANONICAL_BQ_GRAPH_ADK_V1.md](file:///C:/Users/User/Desktop/Shadow1/docs/CANONICAL_BQ_GRAPH_ADK_V1.md)** | BigQuery Canonical 12-Node Context Graph DDL & Query-Schnittstelle. | Graph Engineer, Cartographer |
+| **[VM_TOPOLOGIE_BELOBOG_AZURE_GCP_SSH_VPC.md](file:///C:/Users/User/Desktop/Shadow1/docs/VM_TOPOLOGIE_BELOBOG_AZURE_GCP_SSH_VPC.md)** | Hardware-, Netzwerk- und VM-Topologie (Laptop -> Jetson -> Cloud Run). | Infrastructure Agent |
+
+---
+
+## 4. Quellcode- & Modul-Verzeichnis
+
+### 4.1 Hochleistungs-Rust-Controller (`rust_controller/`)
+- [rust_controller/Cargo.toml](file:///C:/Users/User/Desktop/Shadow1/rust_controller/Cargo.toml): Rust-Dependencies (`z3`, `tonic`, `serde`, `tokio`).
+- [rust_controller/src/main.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/main.rs): CLI-Einstiegspunkt für lokale FFI- & IPC-Tests.
+- [rust_controller/src/lib.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/lib.rs): Core Crate API.
+- [rust_controller/src/generated_invariants.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/generated_invariants.rs): Auto-synthetisierte Invarianten für Rank #1 $E1 \times F2 \times F1$ (Oracle-Lag, Dust-Bypass, Flash-Loan).
+- [rust_controller/src/belobog_runner.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/belobog_runner.rs): Subprozess-Manager für Belobog/Movy Concolic Fuzzing.
+- [rust_controller/src/prover_smt.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/prover_smt.rs): Z3/cvc5 SMT-LIB2 Treiber für BitVector 256 und Q64.64 Arithmetik.
+- [rust_controller/src/parallax_fork.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/parallax_fork.rs): Sui Local Fork & Checkpoint Replayer.
+- [rust_controller/src/multi_protocol_aggregator.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/multi_protocol_aggregator.rs): Aggregator für NAVI Prime, Cetus, Suilend und DeepBook.
+
+### 4.2 Python ADK Workflow Engine (`src/sui_audit_workflow/`)
+- [adk_canonical_pipeline.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/adk_canonical_pipeline.py): Kanonischer 10-Stufen-Workflow.
+- [asi_arch_swarm.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/asi_arch_swarm.py): 8-Rollen Multi-Agenten-Swarm.
+- [cartography_and_4maps.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/cartography_and_4maps.py): 4-Karten-Verwaltung (Program, State, Economic, Causal).
+- [combinatorics_engine.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/combinatorics_engine.py): Kombinatorische Triplet-Generierung ($E \times F \times C$).
+- [framework_execution_matrix.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/framework_execution_matrix.py): Capability-Matrix für alle 7 Heavy Frameworks.
+- [gcp_cloud_bridge.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/gcp_cloud_bridge.py): ADC, Vertex Context Caching & Azure Foundry Router.
+- [knowledge_store.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/knowledge_store.py): 5 getrennte Wissensspeicher (Doku, Code, Laufzeit, Verifikation, Graph).
+- [mcp_server.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/mcp_server.py): FastMCP Server mit 12 defensiven Tools.
+- [memory_graph.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/memory_graph.py): Kùzu Graphnosis Speicher.
+- [anti_false_positive_validator.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/anti_false_positive_validator.py): Adversarial Skeptic & Falsifizierer.
+
+### 4.3 Cloud Platform & Microservices (`cloud_platform/`)
+- [adk_openclaw_swarm_config.yaml](file:///C:/Users/User/Desktop/Shadow1/cloud_platform/adk_openclaw_swarm_config.yaml): Zentrale Konfiguration für Topologie, Memory-Layer, Search-Kaskade und Rollen.
+- [adk_rust_coding_swarm.py](file:///C:/Users/User/Desktop/Shadow1/cloud_platform/adk_rust_coding_swarm.py): Autonome Invarianten-Synthese mit Cloud Code Assist.
+- [adk_swarm_app/main.py](file:///C:/Users/User/Desktop/Shadow1/cloud_platform/adk_swarm_app/main.py): FastAPI Cloud Run Microservice.
+- [deploy_canonical_12node_graph.py](file:///C:/Users/User/Desktop/Shadow1/cloud_platform/deploy_canonical_12node_graph.py): BigQuery Property Graph Deployer.
+- [bulk_corpus_bigquery_and_vertex_ingest.py](file:///C:/Users/User/Desktop/Shadow1/cloud_platform/bulk_corpus_bigquery_and_vertex_ingest.py): Multi-Source RAG Ingestion.
+- [live_online_cyber_lake_ingest.py](file:///C:/Users/User/Desktop/Shadow1/cloud_platform/live_online_cyber_lake_ingest.py): Live Sui Mainnet Harvester.
+
+---
+
+## 5. Arbeitsabläufe für Agenten (Operational Runbooks)
+
+```mermaid
+sequenceDiagram
+    participant User as Benutzer / Chat Channel
+    participant OpenClaw as OpenClaw Gateway (24/7)
+    participant Argon as Antigravity Chief Scientist
+    participant Codex as Codex CLI (Worktree Worker)
+    participant Cloud as Cloud Run (Belobog / Z3)
+    participant BQ as BigQuery / Foundry Memory
+
+    User->>OpenClaw: Neue Protokoll-Aktualisierung / Audit-Auftrag
+    OpenClaw->>Argon: Push Event & Kontext-Triplets
+    Argon->>BQ: Hole 4-Map Snapshot (Vertex Cache 0 Token)
+    Argon->>Codex: Starte isolierten Worktree-Task
+    Codex->>Codex: Synthetisiere Rust-Invariante & spec Blöcke
+    Codex-->>Argon: PR & syntaktisch geprüfter Code
+    Argon->>Cloud: Starte schweren Belobog Fuzzing & Z3 Run
+    Cloud-->>BQ: Schreibe Beweiszertifikat & Metriken
+    Argon->>OpenClaw: Bestätigte Schwachstelle / Audit-Report
+    OpenClaw->>User: Benachrichtigung via Telegram / Dashboard
+```
+
+### Workflow A: Code-Generierung & Invarianten-Synthese
+1. Öffne einen dedizierten Git-Worktree: `git worktree add -b feat/invariants ..\Shadow1-worktree`
+2. Führe Codex CLI non-interaktiv aus:
+   ```powershell
+   codex exec --sandbox workspace-write --approval-mode auto "Synthetisiere Invariante X in generated_invariants.rs"
+   ```
+3. Führe lokalen Compiler-Check aus: `cargo check --manifest-path rust_controller/Cargo.toml`
+4. Reiche den Commit an Argon zur Freigabe ein und lösche den temporären Worktree.
+
+### Workflow B: 24/7 Monitoring & Alerting
+1. OpenClaw Gateway läuft kontinuierlich: `openclaw gateway status`
+2. Eingehende gRPC-Checkpoints vom Jetson oder Sui RPC triggern bei Paket-Upgrades automatisch den Re-Audit-Workflow.
+3. Alarme werden an den konfigurierten Telegram-Kanal übermittelt.
+
+### Workflow C: Formale Verifikation & Fuzzing in der Cloud
+1. Niemals schwere Fuzzer (Belobog/Movy) oder massive Z3-Läufe lokal auf dem 16 GB Laptop starten.
+2. Dispatch erfolgt immer als GCP Cloud Run Job:
+   ```powershell
+   gcloud run jobs execute belobog-heavy-fuzzer --project=shadow-9cd16 --region=europe-west3
+   ```
+
+---
+
+## 6. Aktueller Systemstatus
+
+| Komponente | Umgebung | Status | Notizen |
+| :--- | :--- | :--- | :--- |
+| **Git Repository** | `C:\Users\User\Desktop\Shadow1` | `main` | Git 2.55.0 aktiv; Remote `origin/main` verbunden. |
+| **Python Virtual Environment** | `.venv` | **Bereit** | `google-antigravity` (0.1.22), `google-adk` (2.13.0), `google-genai` (2.32.0), `anthropic` (1.17.0) installiert. |
+| **Rust Controller** | `rust_controller/` | **Kompiliert** | L0 Invarianten generiert; FFI für Z3 und Belobog Runner angelegt. |
+| **GCP Projekt** | `shadow-9cd16` (Primary) | **Aktiv** | BigQuery `shadow_asi_arch`, Cloud Run & Artifact Bucket einsatzbereit. |
+| **GCP Projekt (Fallback)** | `shadow-511912` | **Inaktiv** | Billing deaktiviert (`BILLING_DISABLED`). |
+| **Azure AI Foundry** | Subscription `056f0c00...` | **Konfiguriert** | Cosmos `ers` (Sweden Central), Search `12333` (Central US), Foundry `ersi-resource/ersi`. |
+| **OpenClaw Gateway** | Port 18789 | **Spezifiziert** | Vollständiges Setup & Fallback-Ketten in `OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md`. |
+| **Codex CLI** | `@openai/codex` | **Spezifiziert** | Worktree-Isolation & Azure AI Foundry Provider-Mapping dokumentiert. |
+
+---
+
+*Für Fragen oder Modulerweiterungen: Konsultiere den [WORKTREE_INDEX.json](file:///C:/Users/User/Desktop/Shadow1/WORKTREE_INDEX.json) oder wende dich an den Chief Scientist (Argon).*

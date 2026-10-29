@@ -1,4 +1,4 @@
-"""Offline validation commands for audit workflow artifacts."""
+"""Offline validation commands for audit workflow artifacts and ASI-Arch Swarm evaluation."""
 
 from __future__ import annotations
 
@@ -85,6 +85,12 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--database", default="security-knowledge")
     search.add_argument("--container", default="defensive-records")
     search.add_argument("--apply", action="store_true", help="Create or update Azure AI Search objects.")
+
+    eval_cmd = commands.add_parser(
+        "eval-corpus",
+        help="Initialize persistent ASI-Arch Sophia-3/Cognee graph and run synthetic evaluation.",
+    )
+    eval_cmd.add_argument("--project-id", default="shadow-9cd16")
     return parser
 
 
@@ -141,7 +147,53 @@ def main(argv: list[str] | None = None) -> int:
         return _upload_knowledge(args)
     if args.command == "setup-search":
         return _setup_search(args)
+    if args.command == "eval-corpus":
+        return _eval_corpus(args)
     return _validate_artifact(args.artifact, args.path)
+
+
+def _eval_corpus(args: argparse.Namespace) -> int:
+    from .asi_arch_swarm import ASIArchSwarmCoordinator, DEFAULT_DB_PATH
+
+    swarm = ASIArchSwarmCoordinator(db_path=DEFAULT_DB_PATH)
+    try:
+        eval_report = swarm.run_synthetic_evaluation()
+        ddl = swarm.graph.export_bigquery_property_graph_ddl(
+            project_id=args.project_id, dataset_id="sui_security_graph"
+        )
+        ddl_path = DEFAULT_DB_PATH.parent / "bigquery_property_graph.sql"
+        ddl_path.write_text(ddl, encoding="utf-8")
+
+        eval_path = SCHEMA_DIR.parents[1] / "docs" / "SYNTHETIC_EVAL_REPORT.md"
+        telemetry = swarm.memory.get_memory_telemetry()
+        lines = [
+            "# Synthetic Evaluation & ASI-Arch Readiness Report",
+            "",
+            f"- **Total Queries**: {eval_report['total_queries']}",
+            f"- **Passed Queries**: {eval_report['passed_queries']}",
+            f"- **Citation Recall**: {eval_report['recall'] * 100:.1f}%",
+            f"- **ASI-Arch Composite Fitness Score F(c)**: {eval_report['asi_arch_fitness']['composite_score']}",
+            f"- **Persistent Graph Nodes**: {telemetry['graph_nodes']}",
+            f"- **Persistent Graph Edges**: {telemetry['graph_edges']}",
+            "",
+            "## Per-Query Citation Verification",
+            "",
+            "| Query ID | Query | Expected Citations | Retrieved Citations | Status |",
+            "|---|---|---|---|---|",
+        ]
+        for r in eval_report["results"]:
+            exp = ", ".join(r["expected_record_ids"])
+            ret = ", ".join(r["retrieved_record_ids"])
+            status = "**PASS**" if r["passed"] else "FAIL"
+            lines.append(f"| `{r['query_id']}` | {r['query']} | `{exp}` | `{ret}` | {status} |")
+        eval_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(
+            f"Evaluation complete: {eval_report['passed_queries']}/{eval_report['total_queries']} "
+            f"queries passed (Recall={eval_report['recall']:.2f}, Fitness={eval_report['asi_arch_fitness']['composite_score']})."
+        )
+        return 0 if eval_report["all_passed"] else 1
+    finally:
+        swarm.close()
 
 
 def _upload_knowledge(args: argparse.Namespace) -> int:

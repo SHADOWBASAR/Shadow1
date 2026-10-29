@@ -1,0 +1,145 @@
+Command exited with code 0.
+
+Command output:
+[
+  {
+    "account": "Ersin-basar@gmx.de",
+    "status": ""
+  },
+  {
+    "account": "silaeren2018@protonmail.com",
+    "status": "ACTIVE"
+  }
+]
+{
+  "accessibility": {
+    "screen_reader": "False"
+  },
+  "core": {
+    "account": "silaeren2018@protonmail.com",
+    "disable_usage_reporting": "True",
+    "project": "shadow-9cd16"
+  },
+  "metrics": {
+    "environment": "datacloud.antigravity"
+  }
+}
+[
+  {
+    "createTime": "2026-10-17T12:34:29.886Z",
+    "lifecycleState": "ACTIVE",
+    "name": "Shadow",
+    "projectId": "shadow-511912",
+    "projectNumber": "303598591671"
+  },
+  {
+    "createTime": "2026-10-15T22:06:18.805Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My Project 6464",
+    "parent": {
+      "id": "421577171779",
+      "type": "organization"
+    },
+    "projectId": "manifest-emblem-511722-p8",
+    "projectNumber": "305448988218"
+  },
+  {
+    "createTime": "2026-10-15T21:46:42.128Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "421577171779",
+      "type": "organization"
+    },
+    "projectId": "project-2e44ace6-ebfc-4c4e-bdf",
+    "projectNumber": "1090721539992"
+  },
+  {
+    "createTime": "2026-09-07T11:33:46.092Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "118995524007",
+      "type": "organization"
+    },
+    "projectId": "project-cc2bf62b-ad49-40c5-a2c",
+    "projectNumber": "1006013004261"
+  },
+  {
+    "createTime": "2026-08-17T13:24:49.737Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "946242893175",
+      "type": "organization"
+    },
+    "projectId": "project-83fb99e1-2f8f-40ba-888",
+    "projectNumber": "859510471208"
+  },
+  {
+    "createTime": "2026-08-17T13:21:57.299Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "946242893175",
+      "type": "organization"
+    },
+    "projectId": "project-5e3f501c-9030-4ef2-bd5",
+    "projectNumber": "152269088661"
+  },
+  {
+    "createTime": "2026-08-17T13:19:48.715Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "946242893175",
+      "type": "organization"
+    },
+    "projectId": "project-c04049b8-60ff-4cb1-8c4",
+    "projectNumber": "185669336177"
+  },
+  {
+    "createTime": "2026-08-17T13:18:28.396Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "946242893175",
+      "type": "organization"
+    },
+    "projectId": "project-d4922e70-c7de-4486-840",
+    "projectNumber": "730767280095"
+  },
+  {
+    "createTime": "2026-08-17T13:17:36.457Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "946242893175",
+      "type": "organization"
+    },
+    "projectId": "project-da4cd88a-b3bf-44ef-844",
+    "projectNumber": "1011479400486"
+  },
+  {
+    "createTime": "2026-08-17T13:08:07.919Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "946242893175",
+      "type": "organization"
+    },
+    "projectId": "project-b1db26e2-b174-4ec7-847",
+    "projectNumber": "523461811556"
+  },
+  {
+    "createTime": "2026-08-17T13:01:14.686Z",
+    "lifecycleState": "ACTIVE",
+    "name": "My First Project",
+    "parent": {
+      "id": "946242893175",
+      "type": "organization"
+    },
+    "projectId": "project-76757694-70df-4dc2-a23",
+    "projectNumber": "296206414452"
+  }
+]

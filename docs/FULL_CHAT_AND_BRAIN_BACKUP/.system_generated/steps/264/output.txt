@@ -1,0 +1,22 @@
+Task: ec48a08d-8e53-48bc-b11d-496b91ef39ff/task-260
+Status: DONE
+Log: C:\Users\User\.gemini\antigravity\brain\ec48a08d-8e53-48bc-b11d-496b91ef39ff\.system_generated\tasks\task-260.log
+Log output:
+<truncated 1 lines>
+                 Waiting on bqjob_r4287c8747535995b_000001a160611c65_1 ... (0s) Current status: DONE   
+Error in query string: Error processing job
+'shadow-511912:bqjob_r4287c8747535995b_000001a160611c65_1': Query error: The
+referenced node table 'dual_graph_nodes' is not defined in the property graph at
+[18:41]
+Create request issued for: [shadow-workers]
+Waiting for operation [projects/shadow-511912/locations/europe-west3/operations/03e65b5d-bbfc-4291-8c85-254627af754b] to complete...
+..................................................................................................done.
+Created repository [shadow-workers].
+Copying file://C:\Users\User\Desktop\Shadow1\cloud_platform\openclaw_adk_manifest.json to gs://shadow-511912-asi-arch-artifacts/architecture/openclaw_adk_manifest.json
+Copying file://C:\Users\User\Desktop\Shadow1\AGENTS.md to gs://shadow-511912-asi-arch-artifacts/architecture/AGENTS.md
+  
+.............................
+
+Average throughput: 107.4kiB/s
+
+Last progress: 12s ago

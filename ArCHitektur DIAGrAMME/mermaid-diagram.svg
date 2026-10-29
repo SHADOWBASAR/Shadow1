@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1979.1799999999994 401.4" width="1979.1799999999994" height="401.4" style="--bg:#1F1F1F;--fg:#CCCCCC;--line:#CCCCCC;--accent:#0078D4;--muted:#CCCCCCCC;--surface:#181818;--border:#CCCCCC;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<g class="subgraph" data-id="L0" data-label="Orchestrator &amp; Ausführung (Antigravity / Codex CLI / Microsoft Agent Framework 1.0)">
+  <rect x="834.24025" y="40" width="315.51599999999996" height="96.9" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="834.24025" y="40" width="315.51599999999996" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="846.24025" y="54" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">Orchestrator &amp; Ausführung (Antigravity / Codex CLI / Microsoft Agent Framework 1.0)</text>
+</g>
+<g class="subgraph" data-id="MEM" data-label="Die 4 komplementären Gedächtnis-Schichten (Kein Loop, 80-90% Token-Ersparnis)">
+  <rect x="40" y="196.9" width="1899.1799999999994" height="164.5" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="40" y="196.9" width="1899.1799999999994" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="52" y="210.9" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">Die 4 komplementären Gedächtnis-Schichten (Kein Loop, 80-90% Token-Ersparnis)</text>
+</g>
+<polyline class="edge" data-from="ORCH" data-to="M1" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="991.9982499999999,120.9 991.9982499999999,180.9 302.97999999999996,180.9 302.97999999999996,240.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="ORCH" data-to="M2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="991.9982499999999,120.9 991.9982499999999,180.9 789.3719999999997,180.9 789.3719999999997,240.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="ORCH" data-to="M3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="991.9982499999999,120.9 991.9982499999999,180.9 1219.8184999999996,180.9 1219.8184999999996,240.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="ORCH" data-to="M4" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="991.9982499999999,120.9 991.9982499999999,180.9 1681.0164999999995,180.9 1681.0164999999995,240.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="node" data-id="ORCH" data-label="Rust Controller + MCP-Host + Tool-Router" data-shape="rectangle">
+  <rect x="850.24025" y="84" width="283.51599999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="991.9982499999999" y="102.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Rust Controller + MCP-Host + Tool-Router</text>
+</g>
+<g class="node" data-id="M1" data-label="1. Strukturelles &amp; Kausales Wahrheits-Gedächtnis
+• Lokal: Kùzu Embedded Graph + Graphnosis (.gai Dual-Graph)
+• Cloud: GCP BigQuery Property Graph / Cosmos DB Gremlin
+• Inhalt: Dual Graph (Protocol Graph + Execution Graph),
+  Deterministische Konfliktbehandlung (Zero-Embedding, 64.6% LongMemEval)" data-shape="rectangle">
+  <rect x="56" y="240.9" width="493.9599999999999" height="104.50000000000001" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="302.97999999999996" y="293.15000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="302.97999999999996" dy="-29.250000000000004">1. Strukturelles &amp; Kausales Wahrheits-Gedächtnis</tspan><tspan x="302.97999999999996" dy="16.900000000000002">• Lokal: Kùzu Embedded Graph + Graphnosis (.gai Dual-Graph)</tspan><tspan x="302.97999999999996" dy="16.900000000000002">• Cloud: GCP BigQuery Property Graph / Cosmos DB Gremlin</tspan><tspan x="302.97999999999996" dy="16.900000000000002">• Inhalt: Dual Graph (Protocol Graph + Execution Graph),</tspan><tspan x="302.97999999999996" dy="16.900000000000002">  Deterministische Konfliktbehandlung (Zero-Embedding, 64.6% LongMemEval)</tspan></text>
+</g>
+<g class="node" data-id="M2" data-label="2. Episodisches Trajektorien-Gedächtnis (System 3)
+• Framework: Sophia III + SQLite / Foundry Agent Memory
+• Inhalt: Erfolgreiche CoT-Trajektorien, widerlegte Dead-Ends,
+  AST-/Topologie-Hashes -&gt; ~80-90% weniger Reasoning-Schritte!" data-shape="rectangle">
+  <rect x="577.9599999999998" y="240.9" width="422.8239999999999" height="87.60000000000001" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="789.3719999999997" y="284.7" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="789.3719999999997" dy="-20.8">2. Episodisches Trajektorien-Gedächtnis (System 3)</tspan><tspan x="789.3719999999997" dy="16.900000000000002">• Framework: Sophia III + SQLite / Foundry Agent Memory</tspan><tspan x="789.3719999999997" dy="16.900000000000002">• Inhalt: Erfolgreiche CoT-Trajektorien, widerlegte Dead-Ends,</tspan><tspan x="789.3719999999997" dy="16.900000000000002">  AST-/Topologie-Hashes -&gt; ~80-90% weniger Reasoning-Schritte!</tspan></text>
+</g>
+<g class="node" data-id="M3" data-label="3. Symbolisches &amp; Kognitives Regel-Gedächtnis
+• Framework: PUMA (Hyperon / MeTTa)
+• Inhalt: Konsolidierte Invarianten-Regeln, Self-Modification
+  von Prüfheuristiken, formale Vorbedingungen" data-shape="rectangle">
+  <rect x="1028.7839999999997" y="240.9" width="382.0689999999999" height="87.60000000000001" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1219.8184999999996" y="284.7" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1219.8184999999996" dy="-20.8">3. Symbolisches &amp; Kognitives Regel-Gedächtnis</tspan><tspan x="1219.8184999999996" dy="16.900000000000002">• Framework: PUMA (Hyperon / MeTTa)</tspan><tspan x="1219.8184999999996" dy="16.900000000000002">• Inhalt: Konsolidierte Invarianten-Regeln, Self-Modification</tspan><tspan x="1219.8184999999996" dy="16.900000000000002">  von Prüfheuristiken, formale Vorbedingungen</tspan></text>
+</g>
+<g class="node" data-id="M4" data-label="4. Semantisches &amp; Prozedurales Feedback-Gedächtnis
+• Framework: Cognee (ECL-Pipeline) + Azure Foundry IQ / Vertex AI Search
+• Inhalt: Selbstverbesserndes Retrieval (90% vs. 60% Standard-RAG),
+  Tool-Reparatur-Rezepte, historische Audits &amp; Patch-Diffs" data-shape="rectangle">
+  <rect x="1438.8529999999996" y="240.9" width="484.32699999999977" height="87.60000000000001" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1681.0164999999995" y="284.7" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1681.0164999999995" dy="-20.8">4. Semantisches &amp; Prozedurales Feedback-Gedächtnis</tspan><tspan x="1681.0164999999995" dy="16.900000000000002">• Framework: Cognee (ECL-Pipeline) + Azure Foundry IQ / Vertex AI Search</tspan><tspan x="1681.0164999999995" dy="16.900000000000002">• Inhalt: Selbstverbesserndes Retrieval (90% vs. 60% Standard-RAG),</tspan><tspan x="1681.0164999999995" dy="16.900000000000002">  Tool-Reparatur-Rezepte, historische Audits &amp; Patch-Diffs</tspan></text>
+</g>
+</svg>

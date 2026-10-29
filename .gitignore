@@ -28,3 +28,22 @@ artifacts/private/
 
 # Local archives and ad-hoc notes
 *.zip
+
+# Terraform local cache & state
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# SQLite lock files & journals
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Local agent configs with host paths or active API keys
+.agents/mcp_config.json

@@ -1,0 +1,16 @@
+Command exited with code 0.
+
+Command output:
+=== Check if .antigravity-ide proxy bundle exists ===
+True
+=== Check Python files in Shadow1 ===
+
+Name               Length
+----               ------
+cli.py               8082
+knowledge_store.py   2509
+mcp_server.py        2514
+search_pipeline.py   8643
+__init__.py            76
+
+

@@ -10,16 +10,21 @@
   "sources": [
     {
       "source_id": "SRC-SUI-CONCEPTS-LIMITS",
-      "publisher": "Sui Docs",
-      "canonical_url": "https://docs.sui.io",
-      "revision": "pending",
-      "content_sha256": "pending",
-      "license": "pending",
-      "license_status": "pending",
+      "publisher": "Sui Docs (Mysten Labs)",
+      "canonical_url": "https://docs.sui.io/concepts/object-model",
+      "revision": "c9955672aa501238a847387cb23546b38aef57ae",
+      "content_sha256": "e7649f23e64b2fdc8de11b15e4655289d3ba33471419cf67c5ec2de05e6e4b55",
+      "license": "Apache-2.0",
+      "license_status": "verified",
       "permission_status": "pending"
     }
   ],
-  "relationships": [],
+  "relationships": [
+    {
+      "type": "applies-to",
+      "target_record_id": "KNOW-SUI-PTB-INVARIANT-001"
+    }
+  ],
   "review": {
     "status": "pending",
     "reviewer": "pending-human-review",

@@ -1,0 +1,737 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.48.1.52935",
+      "templateHash": "7325393880023629739"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "germanywestcentral",
+      "metadata": {
+        "description": "Azure primary deployment region for heavy compute"
+      }
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "shadowadmin",
+      "metadata": {
+        "description": "Admin username for the Linux VMs"
+      }
+    },
+    "adminSshKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "SSH public key string for VM authentication"
+      }
+    },
+    "enableSpotVm3": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Enable Spot burst node VM 3"
+      }
+    },
+    "cloudRunSwarmUrl": {
+      "type": "string",
+      "defaultValue": "https://shadow-adk-swarm-303598591671.europe-west3.run.app",
+      "metadata": {
+        "description": "Cloud Run ADK Swarm & Apigee API Hub Gateway URL"
+      }
+    },
+    "gcpProjectId": {
+      "type": "string",
+      "defaultValue": "shadow-511912",
+      "metadata": {
+        "description": "GCP Project ID for BigQuery 12-Node Graph & 5 Knowledge Stores"
+      }
+    },
+    "azureFoundryEndpoint": {
+      "type": "string",
+      "defaultValue": "https://ersin-basar-2009-resource.services.ai.azure.com",
+      "metadata": {
+        "description": "Azure AI Foundry 500k TPM Model Router Endpoint"
+      }
+    }
+  },
+  "variables": {
+    "fullAgentCloudInit": "#cloud-config\npackage_upgrade: true\npackages:\n  - wireguard\n  - wireguard-tools\n  - build-essential\n  - pkg-config\n  - libssl-dev\n  - libclang-dev\n  - clang\n  - cmake\n  - z3\n  - libz3-dev\n  - python3-pip\n  - python3-venv\n  - git\n  - curl\n  - jq\nwrite_files:\n  - path: /etc/systemd/system/shadow-vm-verifier.service\n    permissions: '0644'\n    content: |\n      [Unit]\n      Description=SHADOW Heavy Compute VM Agent Worker Daemon (Belobog + Move Prover + Z3 + BigQuery Graph)\n      After=network-online.target\n      Wants=network-online.target\n\n      [Service]\n      Type=simple\n      User=root\n      WorkingDirectory=/opt/shadow\n      Environment=\"GOOGLE_CLOUD_PROJECT=shadow-511912\"\n      Environment=\"SHADOW_BQ_DATASET=shadow_asi_arch\"\n      Environment=\"CLOUDSDK_METRICS_ENVIRONMENT=datacloud.antigravity\"\n      Environment=\"CLOUD_RUN_SWARM_URL=https://shadow-adk-swarm-303598591671.europe-west3.run.app\"\n      Environment=\"AZURE_FOUNDRY_ENDPOINT=https://ersin-basar-2009-resource.services.ai.azure.com\"\n      ExecStart=/opt/shadow/.venv/bin/python /opt/shadow/cloud_platform/vm_agent_worker.py --interval-sec 60\n      Restart=always\n      RestartSec=10\n\n      [Install]\n      WantedBy=multi-user.target\nruncmd:\n  - sysctl -w net.ipv4.ip_forward=1\n  - mkdir -p /opt/shadow/external_frameworks /opt/shadow/data/knowledge /opt/shadow/cloud_platform /opt/shadow/src/sui_audit_workflow\n  - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y\n  - export PATH=\"$HOME/.cargo/bin:$PATH\"\n  - git clone --depth 1 https://github.com/abortfuzz/belobog.git /opt/shadow/external_frameworks/belobog\n  - git clone --depth 1 https://github.com/asymptotic-code/sui-prover.git /opt/shadow/external_frameworks/sui-prover\n  - python3 -m venv /opt/shadow/.venv\n  - /opt/shadow/.venv/bin/pip install --upgrade pip z3-solver google-cloud-bigquery google-cloud-storage requests fastapi pydantic\n  - gsutil cp gs://shadow-511912-asi-arch-artifacts/knowledge/advanced_domain_catalog.json /opt/shadow/data/knowledge/advanced_domain_catalog.json || true\n  - gsutil cp gs://shadow-511912-asi-arch-artifacts/worker/vm_agent_worker.py /opt/shadow/cloud_platform/vm_agent_worker.py || true\n  - systemctl daemon-reload\n  - systemctl enable shadow-vm-verifier.service\n  - systemctl start shadow-vm-verifier.service\n  - echo \"SHADOW Hybrid Heavy Framework & Agent Node Ready\" > /etc/shadow_node_ready\n"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "pip-shadow-vm1-prover",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static"
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "nic-shadow-vm1-prover",
+      "location": "[parameters('location')]",
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Dynamic",
+              "subnet": {
+                "id": "[reference(resourceId('Microsoft.Resources/deployments', 'shadowVnetWireguardDeploy'), '2025-04-01').outputs.subnetId.value]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-prover')]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', 'shadowVnetWireguardDeploy')]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-prover')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "vm-shadow-prover-01",
+      "location": "[parameters('location')]",
+      "tags": {
+        "Project": "SHADOW",
+        "Role": "Belobog-SuiProver-Z3-AgentWorker",
+        "GcpProject": "[parameters('gcpProjectId')]",
+        "SwarmUrl": "[parameters('cloudRunSwarmUrl')]",
+        "FoundryEndpoint": "[parameters('azureFoundryEndpoint')]"
+      },
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "Standard_D8s_v5"
+        },
+        "osProfile": {
+          "computerName": "vm-shadow-prover-01",
+          "adminUsername": "[parameters('adminUsername')]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                  "keyData": "[parameters('adminSshKey')]"
+                }
+              ]
+            }
+          },
+          "customData": "[base64(variables('fullAgentCloudInit'))]"
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "name": "osdisk-shadow-prover-01",
+            "caching": "ReadWrite",
+            "createOption": "FromImage",
+            "diskSizeGB": 256,
+            "managedDisk": {
+              "storageAccountType": "Premium_LRS"
+            }
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-prover')]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-prover')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "shadowVnetWireguardDeploy",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "7508139506362332175"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "defaultValue": "[resourceGroup().location]",
+              "metadata": {
+                "description": "Azure region for the network infrastructure"
+              }
+            },
+            "vnetPrefix": {
+              "type": "string",
+              "defaultValue": "10.0.0.0/16",
+              "metadata": {
+                "description": "VNet CIDR address space"
+              }
+            },
+            "subnetPrefix": {
+              "type": "string",
+              "defaultValue": "10.0.1.0/24",
+              "metadata": {
+                "description": "Compute subnet CIDR prefix"
+              }
+            },
+            "gcpVpcConnectorCidr": {
+              "type": "string",
+              "defaultValue": "10.8.0.0/28",
+              "metadata": {
+                "description": "GCP VPC Connector egress CIDR for hybrid tunneling"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/networkSecurityGroups",
+              "apiVersion": "2023-09-01",
+              "name": "nsg-shadow-hybrid-bridge",
+              "location": "[parameters('location')]",
+              "properties": {
+                "securityRules": [
+                  {
+                    "name": "Allow-WireGuard-Tunnel-UDP",
+                    "properties": {
+                      "priority": 100,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Udp",
+                      "sourcePortRange": "*",
+                      "destinationPortRange": "51820",
+                      "sourceAddressPrefix": "[parameters('gcpVpcConnectorCidr')]",
+                      "destinationAddressPrefix": "*"
+                    }
+                  },
+                  {
+                    "name": "Allow-Heavy-Framework-gRPC",
+                    "properties": {
+                      "priority": 110,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourcePortRange": "*",
+                      "destinationPortRanges": [
+                        "50051",
+                        "50052"
+                      ],
+                      "sourceAddressPrefix": "[parameters('gcpVpcConnectorCidr')]",
+                      "destinationAddressPrefix": "*"
+                    }
+                  },
+                  {
+                    "name": "Allow-SSH-Management",
+                    "properties": {
+                      "priority": 120,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourcePortRange": "*",
+                      "destinationPortRange": "22",
+                      "sourceAddressPrefix": "*",
+                      "destinationAddressPrefix": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2023-09-01",
+              "name": "vnet-shadow-workers",
+              "location": "[parameters('location')]",
+              "properties": {
+                "addressSpace": {
+                  "addressPrefixes": [
+                    "[parameters('vnetPrefix')]"
+                  ]
+                },
+                "subnets": [
+                  {
+                    "name": "snet-heavy-compute",
+                    "properties": {
+                      "addressPrefix": "[parameters('subnetPrefix')]",
+                      "networkSecurityGroup": {
+                        "id": "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-shadow-hybrid-bridge')]"
+                      }
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-shadow-hybrid-bridge')]"
+              ]
+            }
+          ],
+          "outputs": {
+            "vnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-workers')]"
+            },
+            "subnetId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-workers'), '2023-09-01').subnets[0].id]"
+            },
+            "nsgId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-shadow-hybrid-bridge')]"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "shadowHeavyComputeVmClusterDeploy",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "subnetId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'shadowVnetWireguardDeploy'), '2025-04-01').outputs.subnetId.value]"
+          },
+          "adminUsername": {
+            "value": "[parameters('adminUsername')]"
+          },
+          "adminSshKey": {
+            "value": "[parameters('adminSshKey')]"
+          },
+          "enableSpotVm3": {
+            "value": "[parameters('enableSpotVm3')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "13516539581670467739"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "defaultValue": "[resourceGroup().location]",
+              "metadata": {
+                "description": "Azure region for the VM cluster"
+              }
+            },
+            "subnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "Subnet ID for VM deployment"
+              }
+            },
+            "adminUsername": {
+              "type": "string",
+              "defaultValue": "shadowadmin",
+              "metadata": {
+                "description": "Admin username for the Linux VMs"
+              }
+            },
+            "adminSshKey": {
+              "type": "securestring",
+              "metadata": {
+                "description": "SSH public key data for VM authentication"
+              }
+            },
+            "enableSpotVm3": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Flag to enable VM 3 Spot Burst Node"
+              }
+            }
+          },
+          "variables": {
+            "cloudInitScript": "#cloud-config\npackage_upgrade: true\npackages:\n  - wireguard\n  - wireguard-tools\n  - build-essential\n  - pkg-config\n  - libssl-dev\n  - clang\n  - cmake\n  - python3-pip\n  - python3-venv\n  - git\n  - curl\nruncmd:\n  - echo \"SHADOW Hybrid Heavy Framework Node Initialized\" > /etc/shadow_node_ready\n  - sysctl -w net.ipv4.ip_forward=1\n"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/publicIPAddresses",
+              "apiVersion": "2023-09-01",
+              "name": "pip-shadow-vm1-prover",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "properties": {
+                "publicIPAllocationMethod": "Static"
+              }
+            },
+            {
+              "type": "Microsoft.Network/networkInterfaces",
+              "apiVersion": "2023-09-01",
+              "name": "nic-shadow-vm1-prover",
+              "location": "[parameters('location')]",
+              "properties": {
+                "ipConfigurations": [
+                  {
+                    "name": "ipconfig1",
+                    "properties": {
+                      "privateIPAllocationMethod": "Dynamic",
+                      "subnet": {
+                        "id": "[parameters('subnetId')]"
+                      },
+                      "publicIPAddress": {
+                        "id": "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-prover')]"
+                      }
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-prover')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachines",
+              "apiVersion": "2023-09-01",
+              "name": "vm-shadow-prover-01",
+              "location": "[parameters('location')]",
+              "properties": {
+                "hardwareProfile": {
+                  "vmSize": "Standard_D8s_v5"
+                },
+                "osProfile": {
+                  "computerName": "vm-shadow-prover-01",
+                  "adminUsername": "[parameters('adminUsername')]",
+                  "linuxConfiguration": {
+                    "disablePasswordAuthentication": true,
+                    "ssh": {
+                      "publicKeys": [
+                        {
+                          "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                          "keyData": "[parameters('adminSshKey')]"
+                        }
+                      ]
+                    }
+                  },
+                  "customData": "[base64(variables('cloudInitScript'))]"
+                },
+                "storageProfile": {
+                  "imageReference": {
+                    "publisher": "Canonical",
+                    "offer": "ubuntu-24_04-lts",
+                    "sku": "server",
+                    "version": "latest"
+                  },
+                  "osDisk": {
+                    "name": "osdisk-shadow-prover-01",
+                    "caching": "ReadWrite",
+                    "createOption": "FromImage",
+                    "diskSizeGB": 128,
+                    "managedDisk": {
+                      "storageAccountType": "Premium_LRS"
+                    }
+                  }
+                },
+                "networkProfile": {
+                  "networkInterfaces": [
+                    {
+                      "id": "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-prover')]"
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-prover')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/publicIPAddresses",
+              "apiVersion": "2023-09-01",
+              "name": "pip-shadow-vm2-parallax",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "properties": {
+                "publicIPAllocationMethod": "Static"
+              }
+            },
+            {
+              "type": "Microsoft.Network/networkInterfaces",
+              "apiVersion": "2023-09-01",
+              "name": "nic-shadow-vm2-parallax",
+              "location": "[parameters('location')]",
+              "properties": {
+                "ipConfigurations": [
+                  {
+                    "name": "ipconfig1",
+                    "properties": {
+                      "privateIPAllocationMethod": "Dynamic",
+                      "subnet": {
+                        "id": "[parameters('subnetId')]"
+                      },
+                      "publicIPAddress": {
+                        "id": "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm2-parallax')]"
+                      }
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm2-parallax')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachines",
+              "apiVersion": "2023-09-01",
+              "name": "vm-shadow-parallax-02",
+              "location": "[parameters('location')]",
+              "properties": {
+                "hardwareProfile": {
+                  "vmSize": "Standard_D8s_v5"
+                },
+                "osProfile": {
+                  "computerName": "vm-shadow-parallax-02",
+                  "adminUsername": "[parameters('adminUsername')]",
+                  "linuxConfiguration": {
+                    "disablePasswordAuthentication": true,
+                    "ssh": {
+                      "publicKeys": [
+                        {
+                          "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                          "keyData": "[parameters('adminSshKey')]"
+                        }
+                      ]
+                    }
+                  },
+                  "customData": "[base64(variables('cloudInitScript'))]"
+                },
+                "storageProfile": {
+                  "imageReference": {
+                    "publisher": "Canonical",
+                    "offer": "ubuntu-24_04-lts",
+                    "sku": "server",
+                    "version": "latest"
+                  },
+                  "osDisk": {
+                    "name": "osdisk-shadow-parallax-02",
+                    "caching": "ReadWrite",
+                    "createOption": "FromImage",
+                    "diskSizeGB": 128,
+                    "managedDisk": {
+                      "storageAccountType": "Premium_LRS"
+                    }
+                  }
+                },
+                "networkProfile": {
+                  "networkInterfaces": [
+                    {
+                      "id": "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm2-parallax')]"
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm2-parallax')]"
+              ]
+            },
+            {
+              "condition": "[parameters('enableSpotVm3')]",
+              "type": "Microsoft.Network/publicIPAddresses",
+              "apiVersion": "2023-09-01",
+              "name": "pip-shadow-vm3-spot",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "properties": {
+                "publicIPAllocationMethod": "Static"
+              }
+            },
+            {
+              "condition": "[parameters('enableSpotVm3')]",
+              "type": "Microsoft.Network/networkInterfaces",
+              "apiVersion": "2023-09-01",
+              "name": "nic-shadow-vm3-spot",
+              "location": "[parameters('location')]",
+              "properties": {
+                "ipConfigurations": [
+                  {
+                    "name": "ipconfig1",
+                    "properties": {
+                      "privateIPAllocationMethod": "Dynamic",
+                      "subnet": {
+                        "id": "[parameters('subnetId')]"
+                      },
+                      "publicIPAddress": {
+                        "id": "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm3-spot')]"
+                      }
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm3-spot')]"
+              ]
+            },
+            {
+              "condition": "[parameters('enableSpotVm3')]",
+              "type": "Microsoft.Compute/virtualMachines",
+              "apiVersion": "2023-09-01",
+              "name": "vm-shadow-spot-03",
+              "location": "[parameters('location')]",
+              "properties": {
+                "priority": "Spot",
+                "evictionPolicy": "Deallocate",
+                "hardwareProfile": {
+                  "vmSize": "Standard_D16s_v5"
+                },
+                "osProfile": {
+                  "computerName": "vm-shadow-spot-03",
+                  "adminUsername": "[parameters('adminUsername')]",
+                  "linuxConfiguration": {
+                    "disablePasswordAuthentication": true,
+                    "ssh": {
+                      "publicKeys": [
+                        {
+                          "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                          "keyData": "[parameters('adminSshKey')]"
+                        }
+                      ]
+                    }
+                  },
+                  "customData": "[base64(variables('cloudInitScript'))]"
+                },
+                "storageProfile": {
+                  "imageReference": {
+                    "publisher": "Canonical",
+                    "offer": "ubuntu-24_04-lts",
+                    "sku": "server",
+                    "version": "latest"
+                  },
+                  "osDisk": {
+                    "name": "osdisk-shadow-spot-03",
+                    "caching": "ReadWrite",
+                    "createOption": "FromImage",
+                    "diskSizeGB": 256,
+                    "managedDisk": {
+                      "storageAccountType": "Premium_LRS"
+                    }
+                  }
+                },
+                "networkProfile": {
+                  "networkInterfaces": [
+                    {
+                      "id": "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm3-spot')]"
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm3-spot')]"
+              ]
+            }
+          ],
+          "outputs": {
+            "vm1ProverPrivateIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-prover'), '2023-09-01').ipConfigurations[0].properties.privateIPAddress]"
+            },
+            "vm1ProverPublicIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-prover'), '2023-09-01').ipAddress]"
+            },
+            "vm2ParallaxPrivateIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm2-parallax'), '2023-09-01').ipConfigurations[0].properties.privateIPAddress]"
+            },
+            "vm2ParallaxPublicIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm2-parallax'), '2023-09-01').ipAddress]"
+            },
+            "vm3SpotPrivateIp": {
+              "type": "string",
+              "value": "[if(parameters('enableSpotVm3'), reference(resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm3-spot'), '2023-09-01').ipConfigurations[0].properties.privateIPAddress, 'disabled')]"
+            },
+            "vm3SpotPublicIp": {
+              "type": "string",
+              "value": "[if(parameters('enableSpotVm3'), reference(resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm3-spot'), '2023-09-01').ipAddress, 'disabled')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', 'shadowVnetWireguardDeploy')]"
+      ]
+    }
+  ],
+  "outputs": {
+    "vnetId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'shadowVnetWireguardDeploy'), '2025-04-01').outputs.vnetId.value]"
+    },
+    "subnetId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'shadowVnetWireguardDeploy'), '2025-04-01').outputs.subnetId.value]"
+    },
+    "vm1ProverPrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-prover'), '2023-09-01').ipConfigurations[0].properties.privateIPAddress]"
+    },
+    "vm1ProverPublicIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-prover'), '2023-09-01').ipAddress]"
+    },
+    "vm2ParallaxPrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'shadowHeavyComputeVmClusterDeploy'), '2025-04-01').outputs.vm2ParallaxPrivateIp.value]"
+    },
+    "vm2ParallaxPublicIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'shadowHeavyComputeVmClusterDeploy'), '2025-04-01').outputs.vm2ParallaxPublicIp.value]"
+    },
+    "vm3SpotPrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'shadowHeavyComputeVmClusterDeploy'), '2025-04-01').outputs.vm3SpotPrivateIp.value]"
+    },
+    "systemdServiceUnit": {
+      "type": "string",
+      "value": "shadow-vm-verifier.service"
+    }
+  }
+}

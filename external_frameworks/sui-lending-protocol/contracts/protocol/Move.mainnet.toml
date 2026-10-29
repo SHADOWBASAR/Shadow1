@@ -1,0 +1,30 @@
+[package]
+name = "ScallopProtocol"
+version = "0.0.1"
+published-at = "0xde5c09ad171544aa3724dc67216668c80e754860f419136a68d78504eb2e2805"
+
+[dependencies.Sui]
+git = "https://github.com/MystenLabs/sui.git"
+subdir = "crates/sui-framework/packages/sui-framework"
+rev = "mainnet"
+
+[dependencies.Math]
+local = "../libs/math"
+
+[dependencies.X]
+local = "../libs/x"
+
+[dependencies.Whitelist]
+local = "../libs/whitelist"
+
+[dependencies.CoinDecimalsRegistry]
+local = "../libs/coin_decimals_registry"
+
+[dependencies.Decimal]
+local = "../libs/decimal"
+
+[dependencies.XOracle]
+local = "../sui_x_oracle/x_oracle"
+
+[addresses]
+protocol = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"

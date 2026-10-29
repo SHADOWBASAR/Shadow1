@@ -1,0 +1,41 @@
+[package]
+name = "deepbook_predict"
+edition = "2024.beta"
+version = "0.0.1"
+
+[dependencies]
+fixed_math = { local = "../fixed_math" }
+# Settlement collateral. The module path `usdc::usdc::USDC` is the same on every
+# network; only the address behind it differs. Testnet and localnet publish the
+# in-repo package, mainnet links Circle's native USDC through the replacement below.
+usdc = { local = "../usdc" }
+# Reusable on-chain account primitive. Predict's per-account custody (`Account.vault`)
+# and its app-data slot live here; the former PredictManager / cap / proof layer
+# collapses onto it. Declared `local` like the other in-repo packages.
+account = { local = "../account" }
+# Pure pricing-math and price-provenance library. Predict's order-flow commit
+# takes a `lazer_price::LazerPrice`, which only this library builds from a
+# Pyth-verified Lazer update.
+deepbook_predict_math = { local = "../predict_math" }
+# Standalone Pyth + split Block Scholes oracle feeds. Predict consumes
+# `propbook::pyth_feed` plus the BS spot/forward/SVI feeds for live pricing (the
+# former in-package `market_oracle`/`pyth_source` modules were extracted into
+# propbook).
+propbook = { local = "../propbook" }
+# Official Pyth Lazer Sui package — now a transitive dependency through `propbook`
+# (which consumes the verified `pyth_lazer::update::Update`). Kept as a direct dep
+# so the publishable root declares the Mainnet replacement below. The vendored
+# legacy Testnet source and its reconstructed publication record have provenance
+# in vendor/pyth_lazer/README.md.
+pyth_lazer = { local = "../../vendor/pyth_lazer" }
+# Block Scholes verifier. Predict source reads asset-bound observations through
+# propbook's typed store API; the direct dependency remains for test fixtures
+# that mint verifier-authenticated batches.
+bs_oracle = { git = "https://github.com/blockscholes/sui-signed-oracle.git", subdir = "move/bs_oracle", rev = "83bfec450540068a27277b40babcb6fbb26c7e11" }
+
+[dep-replacements.mainnet]
+# Circle's source and legacy publication records resolve native Mainnet USDC.
+usdc = { git = "https://github.com/circlefin/stablecoin-sui.git", subdir = "packages/usdc", rev = "23fff2ed82a7fdc26e408a56553b1e1d0ba7b06f" }
+# Pyth v2's generated metadata and Mainnet Wormhole source have vendored provenance.
+pyth_lazer = { local = "../../vendor/pyth_lazer_mainnet" }
+bs_oracle = { git = "https://github.com/blockscholes/sui-signed-oracle.git", subdir = "move/bs_oracle", rev = "3836e65711bd61e8ee5625a45fb4364f3ec70193" }

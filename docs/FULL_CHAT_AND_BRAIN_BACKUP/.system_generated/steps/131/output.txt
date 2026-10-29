@@ -1,0 +1,6 @@
+Command exited with code 0.
+
+Command output:
+DXD README SHA256: 0c9d3b0cf1d088643b797c425d45c93f68c748f21542ba0203a42463666ab71d
+MystenLabs/sui pinned commit: c9955672aa501238a847387cb23546b38aef57ae
+MystenLabs/sui README SHA256: e7649f23e64b2fdc8de11b15e4655289d3ba33471419cf67c5ec2de05e6e4b55

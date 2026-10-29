@@ -1,0 +1,50 @@
+{
+  "manifest_version": "2026.10.1",
+  "project_name": "SHADOW",
+  "workspace_root": "C:/Users/User/Desktop/Shadow1",
+  "master_plan_path": "C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md",
+  "agents_directive_path": "C:/Users/User/Desktop/Shadow1/AGENTS.md",
+  "cloud_infrastructure": {
+    "gcp_project_id": "shadow-511912",
+    "gcp_region": "europe-west3",
+    "bigquery_dataset": "shadow-511912.shadow_asi_arch",
+    "bigquery_tables": [
+      "dual_graph_nodes",
+      "dual_graph_edges",
+      "sophia_iii_episodes",
+      "triplet_4d_missions",
+      "accumulation_sequences"
+    ],
+    "gcs_bucket": "gs://shadow-511912-asi-arch-artifacts",
+    "cloud_build_config": "cloud_platform/cloudbuild_heavy_frameworks.yaml",
+    "heavy_worker_dockerfile": "cloud_platform/Dockerfile.heavy_sui_worker"
+  },
+  "hardware_nodes": {
+    "node_1_windows_laptop": {
+      "specs": "Intel i5-6600 (4C), 16GB DDR4, GTX 10-Series (3GB VRAM)",
+      "role": "Control Cockpit (Antigravity + OpenClaw + MCP Host + Local Sophia-III/Kùzu Cache + Bandit Scheduler)",
+      "ram_protection_rule": "Never run multi-fork sui-fork farms or heavy Belobog/Prover jobs locally; offload to GCP Cloud Run / Cloud Build."
+    },
+    "node_2_jetson_orin_nano": {
+      "specs": "6-Core ARM, 1024 CUDA Cores, 32 Tensor Cores, 8GB LPDDR5, 512GB NVMe",
+      "role": "24/7 Sui gRPC Checkpoint/Upgrade Sensor + Mapped-Pinned Zero-Copy CUDA Tensor/Bitmap Pre-Screener"
+    },
+    "node_3_gcp_and_azure_cloud": {
+      "specs": "GCP shadow-511912 (Vertex AI / ADK / BigQuery / Cloud Run / Cloud Build / GCS / Firestore) + Azure Foundry IQ",
+      "role": "Heavy Framework Execution (Belobog Cross-Package, Move/Sui Prover, Certora, Revela, Z3/cvc5, PARALLAX Fork-Farm) + 8-Agent Swarm"
+    }
+  },
+  "openclaw_and_adk_integration": {
+    "controller": "Antigravity Chief Scientist (Argon)",
+    "openclaw_role": "Autonomous Rust Kernel & Move Framework Wiring Engineer",
+    "mcp_bridge": "sui-shadow-audit-local",
+    "core_mission_loop": [
+      "1. Extract 4 Synchronized Maps (Program, State, Economic NAVI Prime, Causal/Accumulation)",
+      "2. Filter 4,060 Triplets via 6 Touch Channels to 96 Tier-1 + ~300 Tier-2 (Producer->Propagator->Monetizer) + ~400 Tier-3 x 4th Dimension (Upgrade Diff)",
+      "3. Check Sophia III System-3 Episodic Cache (Local SQLite + BigQuery shadow_asi_arch.sophia_iii_episodes) to skip verified/dead-end topologies",
+      "4. Fill the Framework Oracle Hole: Synthesize Move Prover specs, Belobog economic invariants, and Z3 SMT constraints",
+      "5. Dispatch heavy verification & PARALLAX fork runs to GCP Cloud Build / Cloud Run Jobs",
+      "6. Score survivors with the 7-Factor Bounty Gate and update Contextual Bandit (UCB1) weights"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "iam_bindings": {
+    "status": "all_principals_bound",
+    "roles_verified": [
+      "roles/discoveryengine.admin",
+      "roles/aiplatform.user",
+      "roles/bigquery.admin",
+      "roles/storage.admin",
+      "roles/cloudaicompanion.user"
+    ],
+    "service_account": "303598591671-compute@developer.gserviceaccount.com"
+  },
+  "discovery_engine_rag_store": {
+    "data_store_id": "shadow-sui-move-rag-store",
+    "status": "existing",
+    "gcs_import_operation": "projects/303598591671/locations/global/collections/default_collection/dataStores/shadow-sui-move-rag-store/branches/0/operations/import-documents-9505901754477838956",
+    "gcs_uris": [
+      "gs://shadow-511912-asi-arch-artifacts/bootstrap/00-MASTER-ARCHITECTURE-PLAN.md",
+      "gs://shadow-511912-asi-arch-artifacts/vertex_rag_corpus/sui_move_54_patterns_rag.jsonl",
+      "gs://shadow-511912-asi-arch-artifacts/vertex_rag_corpus/advanced_domain_catalog_54.json"
+    ]
+  },
+  "vertex_grounded_google_search": {
+    "status": "success",
+    "endpoint_used": "https://aiplatform.googleapis.com/v1beta1/projects/shadow-511912/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+    "model": "gemini-2.5-pro",
+    "web_search_queries": [
+      "Cetus Protocol checked_shlw overflow Sui Move technical root cause",
+      "Typus Finance oracle update_v2 missing assert vulnerability Sui Move technical root cause",
+      "Move Prover invariants to prevent overflow and missing assert vulnerabilities"
+    ],
+    "grounding_sources_count": 0,
+    "grounding_sources_sample": [],
+    "response_text": "The technical root causes of the Cetus Protocol and Typus Finance vulnerabilities are summarized below:\n\n1.  **Cetus Protocol:** The `checked_shlw` overflow was caused by an incorrect"
+  }
+}

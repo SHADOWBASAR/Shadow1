@@ -1,0 +1,13 @@
+Command exited with code 0.
+
+Command output:
+Cleaned: doc_01_8f798d83d75b.md 14627
+Cleaned: doc_02_9fdb5620fa47.md 14625
+Cleaned: doc_03_61c8172400af.md 11956
+Cleaned: doc_04_2688a5c0b296.md 11954
+Cleaned: doc_05_cd59cc71bdc0.md 21517
+Cleaned: doc_06_aa7da804c673.md 9051
+Cleaned: doc_07_20f79388e2b2.md 8840
+Cleaned: doc_08_8cf3f86f1498.md 10469
+Cleaned: doc_09_977faf9e52f6.md 17661
+Cleaned: doc_10_a36de81ae5f0.md 21168

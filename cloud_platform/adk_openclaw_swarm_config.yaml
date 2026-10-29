@@ -1,0 +1,140 @@
+# ============================================================================
+# SHADOW (shadow-511912) — Google ADK + OpenClaw + ASI-Arch Swarm Configuration
+# Unifies:
+#   - model_policy.yaml / provider_policy.yaml / quota_policy.yaml (doc_05)
+#   - 8 Specialized Agent Roles (doc_03)
+#   - 4-Layer Memory Routing (Kùzu/Graphnosis + Sophia III + PUMA + Cognee/BigQuery)
+#   - 3-Tier Search Cascade (Local Dual Graph -> Vertex/Foundry IQ -> External Discovery)
+#   - Hardware Offloading (Laptop 16GB Control -> Jetson 8GB Edge -> GCP Cloud Heavy Frameworks)
+# ============================================================================
+
+project:
+  name: "shadow-sui-bug-bounty-engine"
+  canonical_workspace: "C:/Users/User/Desktop/Shadow1"
+  gcp_project_id: "shadow-9cd16"
+  gcp_fallback_project_id: "shadow-511912"
+  gcp_region: "europe-west3"
+  bigquery_dataset: "shadow_asi_arch"
+  gcs_artifact_bucket: "gs://shadow-9cd16-asi-arch-artifacts"
+
+hardware_topology:
+  local_control_laptop:
+    cpu: "Intel Core i5-6600 (4 Cores)"
+    ram_gb: 16
+    gpu: "NVIDIA GTX 10-Series (3 GB VRAM)"
+    os: "windows"
+    allowed_workloads:
+      - "antigravity_and_openclaw_control_plane"
+      - "mcp_server_host"
+      - "local_sqlite_sophia_iii_cache"
+      - "embedded_kuzu_graphnosis_hot_graph"
+      - "tree_sitter_move_light_ast"
+      - "contextual_bandit_ucb1_scheduler"
+    forbidden_heavy_workloads:
+      - "multi_instance_sui_fork_farm"
+      - "belobog_cross_package_concolic_fuzzer"
+      - "move_prover_boogie_z3_heavy_cluster"
+      - "local_llm_weights_above_3b"
+
+  edge_sensor_node:
+    device: "NVIDIA Jetson Orin Nano"
+    cpu: "6-Core ARM Cortex-A78AE"
+    gpu: "1024 CUDA Cores / 32 Tensor Cores"
+    ram_gb: 8
+    storage: "512 GB NVMe"
+    allowed_workloads:
+      - "sui_grpc_checkpoint_and_upgrade_stream"
+      - "mapped_pinned_zero_copy_cuda_bitmap_screening"
+      - "nvme_warm_delta_and_engram_store"
+
+  cloud_heavy_platform:
+    provider: "Google Cloud Platform (shadow-511912) + Azure Foundry Hybrid"
+    compute_targets:
+      - "Cloud Run Jobs (Containerized Belobog, Move/Sui Prover, Certora, Revela, Z3/cvc5, PARALLAX sui-fork)"
+      - "Cloud Build (Rust Kernel & Adapter Compilation + cargo-fuzz)"
+      - "Vertex AI Agent Engine / Google ADK Swarm Runtime"
+      - "BigQuery Property Graph + Cloud Storage + Firestore UI State"
+
+orchestration_controllers:
+  primary_adk:
+    framework: "Google Agent Development Kit (ADK) + Vertex AI Agent Platform"
+    mcp_servers:
+      - "sui-shadow-audit-local"
+      - "gemini-api-docs"
+      - "genkit-mcp-server"
+  openclaw_bridge:
+    enabled: true
+    mode: "autonomous_rust_and_move_kernel_coder"
+    control_authority: "Antigravity Chief Scientist (Argon)"
+    sandbox_policy: "strict_offline_fork_and_cloud_container_only"
+    tasks:
+      - "Write and wire Rust L0-L6 crates without overloading local laptop"
+      - "Synthesize Move Prover #[mode(spec)] / spec blocks and Belobog economic invariants"
+      - "Execute Cloud Build & Cloud Run verification jobs and parse structured JSON artifacts"
+
+memory_layers:
+  layer_1_structural_truth:
+    engine: "Kùzu Embedded Graph (Local) + Graphnosis (.gai Dual-Graph) + BigQuery Property Graph (Cloud)"
+    determinism: "zero_embedding_drift_deterministic_adjudication"
+    maps:
+      - "Program_Map"
+      - "State_Map"
+      - "Economic_Map_NAVI_Prime"
+      - "Causal_And_Accumulation_Map"
+  layer_2_episodic_system3:
+    engine: "Sophia III Persistent Trajectory Wrapper (SQLite Local + BigQuery Sync)"
+    target_token_savings_pct: 85
+    deduplication_key: "sha256(normalized_ast_topology + invariant_id + package_version_pair)"
+  layer_3_symbolic_cognitive:
+    engine: "PUMA (Hyperon / MeTTa Symbolic Rule Consolidation)"
+    purpose: "Consolidate verified root causes into reusable cross-protocol invariant rules"
+  layer_4_semantic_procedural:
+    engine: "Cognee ECL + Google Vertex AI Search + Azure Foundry IQ"
+    purpose: "Self-improving retrieval over Sui audits, SDK diffs, patch history, and tool repair recipes"
+
+search_cascade:
+  tier_1_local:
+    source: "Local Dual Graph (Kùzu/Graphnosis) + Sophia III + Capability Registry"
+    cost: "0_tokens"
+    always_first: true
+  tier_2_internal_cloud:
+    source: "BigQuery Property Graph + Vertex AI Search + Azure Foundry IQ"
+    trigger: "unknown_package_version_or_cross_protocol_edge"
+  tier_3_external_discovery:
+    source: "Sui gRPC/GraphQL + Official Protocol GitHub/Docs + Security Advisories"
+    trigger: "verified_tier_1_and_2_knowledge_gap_on_new_deployment"
+
+agent_roles:
+  chief_scientist:
+    model: "gemini-4-argon / gemini-3.1-pro"
+    provider: "google_vertex_ai"
+    role: "Evaluates compressed 15-line evidence packets (doc_07), resolves contradictions, approves campaign plans"
+    max_escalations_per_hour: 10
+  math_agent:
+    model: "deepseek-r1 / nemotron-math + z3-cvc5"
+    provider: "vertex_or_foundry_model_router"
+    role: "Derives exact u256/Q64.64 rounding, share-price drift, and solvency constraints"
+  code_cartographer:
+    model: "gemini-3.0-flash + tree-sitter-move + revela"
+    provider: "google_vertex_ai"
+    role: "Extracts Program Map and State Map; diffs old objects against upgraded package versions"
+  protocol_economist:
+    model: "gemini-3.1-pro"
+    provider: "google_vertex_ai"
+    role: "Models NAVI Prime, Cetus, DeepBook, Suilend, Scallop, Pyth & Vault causal chains (Producer->Propagator->Monetizer)"
+  tool_and_rust_engineer:
+    model: "openclaw-coder + gemini-3.1-pro"
+    provider: "openclaw_plus_gcp_cloud_build"
+    role: "Writes Belobog invariant oracles, Move Prover specs, and Rust controller/adapter code"
+  search_scientist:
+    model: "gemini-3.0-flash"
+    provider: "google_vertex_ai"
+    role: "Executes gated 3-tier search for new Sui deployments and upgrade diffs"
+  skeptic:
+    model: "gemini-3.1-pro"
+    provider: "google_vertex_ai"
+    role: "Attempts to falsify every candidate and enforces independent second-framework confirmation"
+  evolution_agent:
+    model: "local_ucb1_thompson_bandit + alphaevolve"
+    provider: "local_plus_gcp"
+    role: "Updates strategy-arm weights from real simulation rewards and evolves invariant templates"

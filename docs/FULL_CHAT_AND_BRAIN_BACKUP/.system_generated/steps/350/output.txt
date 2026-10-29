@@ -1,0 +1,12 @@
+Command exited with code 0.
+
+Command output:
+
+FullName                                                    
+--------                                                    
+C:\Users\User\Desktop\Shadow1\.venv                         
+C:\Users\User\Desktop\haki-sui-shadow\.env.ankr.example     
+C:\Users\User\Desktop\haki-sui-shadow\.env.quicknode.example
+C:\Users\User\Desktop\haki-sui-shadow\.env.testnet.example  
+
+

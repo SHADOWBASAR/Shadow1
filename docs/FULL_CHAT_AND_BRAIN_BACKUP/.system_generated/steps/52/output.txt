@@ -1,0 +1,29 @@
+Command exited with code 0.
+
+Command output:
+=== 1. Why did git checkout fail on Windows in Shadow1? ===
+Die entscheidende Trennung: Zwei Welten,.md
+docs/AZURE_APPROVAL_MATRIX.md
+docs/AZURE_PLATFORM_TODO.md
+docs/DOMAIN_KNOWLEDGE_CATALOG.md
+docs/FOUNDRY_IQ_TARGET_STATE.md
+docs/FREE_TIER_RESEARCH.md
+docs/IMPLEMENTATION_NEXT_STEPS.md
+docs/IMPLEMENTATION_STATUS.md
+docs/IMPLEMENTATION_TODO.md
+docs/INSTTRUCTIONEN.md
+"docs/Integration deines Dom\303\244nenwissens in Azu"
+docs/LOCAL_IMPLEMENTATION_CHECKLIST.md
+docs/LOCAL_RUNBOOK.md
+docs/OFFICIAL_SUI_SOURCE_REGISTRY.md
+docs/PROVENANCE_GAPS.md
+docs/RESEARCH_AND_ARCHITECTURE.md
+docs/SYNTHETIC_EVAL_PROTOCOL.md
+=== 2. Check SHADOWBASAR/shadow repo via GitHub API ===
+Shadow1 branches: main
+shadow branches: archive/pre-migration-main, ast-worktree, backup/pre-azure-sync-20260905-103829, invalid, main
+shadow commit: a06c389 - docs: keep project plans and pipeline definitions current
+shadow commit: 69d2541 - chore: publish core workspace and separate UI artifacts
+shadow commit: 61b49d9 - migration: capture current workspace state
+shadow commit: 31ff97a - Mein neuer Commit
+shadow commit: cc4fb0d - Integrate checkpoint-coherent shadow runtime and CUDA census

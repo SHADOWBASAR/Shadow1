@@ -1,0 +1,17 @@
+downloading uv 0.13.4 (x86_64-pc-windows-msvc)
+installing to C:\Users\User\.local\bin
+  uv.exe
+  uvx.exe
+  uvw.exe
+everything's installed!
+
+To add C:\Users\User\.local\bin to your PATH, either restart your shell or run:
+
+    set Path=C:\Users\User\.local\bin;%Path%   (cmd)
+    $env:Path = "C:\Users\User\.local\bin;$env:Path"   (powershell)
+uv 0.13.4 (7456b60bc 2026-10-20 x86_64-pc-windows-msvc)
+Downloading cpython-3.12.15-windows-x86_64-none (download) (21.0MiB)
+ Downloaded cpython-3.12.15-windows-x86_64-none (download)
+Installed Python 3.12.15 in 4.28s
+ + cpython-3.12.15-windows-x86_64-none (python3.12.exe)
+warning: `C:\Users\User\.local\bin` is not on your PATH. To use installed Python executables, run `$env:PATH = "C:\Users\User\.local\bin;$env:PATH"` or `uv python update-shell`.

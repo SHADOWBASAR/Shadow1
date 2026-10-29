@@ -1,0 +1,16 @@
+Task: ec48a08d-8e53-48bc-b11d-496b91ef39ff/task-401
+Status: RUNNING
+Log: C:\Users\User\.gemini\antigravity\brain\ec48a08d-8e53-48bc-b11d-496b91ef39ff\.system_generated\tasks\task-401.log
+Log output:
+<truncated 854 lines>
+                              
+C:\Users\User\Desktop\Shadow1\.github\agents\sui-move-reviewer.agent.md                                                
+C:\Users\User\Desktop\Shadow1\.github\instructions\sui-move-audit.instructions.md                                      
+C:\Users\User\Desktop\Shadow1\.github\schemas\audit-run.schema.json                                                    
+C:\Users\User\Desktop\Shadow1\.github\schemas\candidate-finding.schema.json                                            
+C:\Users\User\Desktop\Shadow1\.github\schemas\chat.json                                                                
+C:\Users\User\Desktop\Shadow1\.github\schemas\knowledge-record.schema.json                                             
+C:\Users\User\Desktop\Shadow1\.github\schemas\validation-result.schema.json                                            
+C:\Users\User\Desktop\Shadow1\.github\copilot-instructions.md                                                          
+
+Last progress: 6s ago

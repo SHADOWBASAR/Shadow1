@@ -1,0 +1,24 @@
+{
+  "name": "predict-devtools",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@10.9.4",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "tsx --test harness/ts/harnessTest.ts devtools/ts/devtoolsTest.ts simulations/src/simTest.ts deployment/deploy.test.ts deployment/upgrade_v4.test.ts"
+  },
+  "dependencies": {
+    "@mysten/sui": "^2.5.0",
+    "@noble/curves": "^2.0.1",
+    "@noble/hashes": "^2.0.1",
+    "@pythnetwork/pyth-lazer-sdk": "^5.2.0",
+    "ws": "^8.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.6.0"
+  }
+}

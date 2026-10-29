@@ -1,0 +1,12 @@
+Command exited with code 0.
+
+Command output:
+=== 1. CHECK AZ ACCOUNT & COGNITIVE SERVICES KEYS ===
+az.cmd : ERROR: Please run 'az login' to setup account.
+In Zeile:3 Zeichen:1
++ & $azCmd account show -o json 2>&1
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR: Please r... setup account.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+AZ_NOT_LOGGED_IN_IN_CLI_YET

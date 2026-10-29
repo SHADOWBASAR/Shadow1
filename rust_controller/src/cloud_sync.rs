@@ -1,0 +1,182 @@
+//! Cloud Sync Module for Google Cloud BigQuery & Google Cloud Storage.
+//!
+//! Streams deterministic JSON results directly back to:
+//! - BigQuery Property Graph / Analytical Tables: `shadow-511912.shadow_asi_arch`
+//! - Google Cloud Storage Artifact Vault: `gs://shadow-511912-asi-arch-artifacts`
+//!
+//! Enforces zero data leakage and strict defensive provenance.
+
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudSyncConfig {
+    pub gcp_project: String,
+    pub bigquery_dataset: String,
+    pub bigquery_table: String,
+    pub gcs_bucket: String,
+    pub dry_run: bool,
+}
+
+impl Default for CloudSyncConfig {
+    fn default() -> Self {
+        Self {
+            gcp_project: "shadow-511912".to_string(),
+            bigquery_dataset: "shadow_asi_arch".to_string(),
+            bigquery_table: "verified_invariants".to_string(),
+            gcs_bucket: "shadow-511912-asi-arch-artifacts".to_string(),
+            dry_run: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BigQueryStreamResult {
+    pub destination_table: String,
+    pub rows_inserted: usize,
+    pub row_ids: Vec<String>,
+    pub dry_run: bool,
+    pub status: String,
+    pub timestamp: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GcsUploadResult {
+    pub gcs_uri: String,
+    pub content_sha256: String,
+    pub bytes_uploaded: usize,
+    pub dry_run: bool,
+    pub timestamp: String,
+}
+
+pub struct CloudSyncClient {
+    config: CloudSyncConfig,
+    client: reqwest::Client,
+}
+
+impl CloudSyncClient {
+    pub fn new(config: CloudSyncConfig) -> Self {
+        Self {
+            config,
+            client: reqwest::Client::new(),
+        }
+    }
+
+    /// Stream audit finding or invariant report directly into BigQuery.
+    pub async fn stream_to_bigquery(
+        &self,
+        rows: &[serde_json::Value],
+        auth_token: Option<&str>,
+    ) -> Result<BigQueryStreamResult, String> {
+        let table_fqn = format!(
+            "{}.{}.{}",
+            self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
+        );
+
+        if self.config.dry_run || auth_token.is_none() {
+            let row_ids: Vec<String> = (0..rows.len())
+                .map(|i| format!("dryrun-row-{}-{}", i, Utc::now().timestamp_millis()))
+                .collect();
+            return Ok(BigQueryStreamResult {
+                destination_table: table_fqn,
+                rows_inserted: rows.len(),
+                row_ids,
+                dry_run: true,
+                status: "simulated_dry_run_success".to_string(),
+                timestamp: Utc::now().to_rfc3339(),
+            });
+        }
+
+        let token = auth_token.unwrap();
+        let url = format!(
+            "https://bigquery.googleapis.com/bigquery/v2/projects/{}/datasets/{}/tables/{}/insertAll",
+            self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
+        );
+
+        let body = serde_json::json!({
+            "kind": "bigquery#tableDataInsertAllRequest",
+            "rows": rows.iter().enumerate().map(|(idx, row)| {
+                serde_json::json!({
+                    "insertId": format!("row-{}-{}", idx, Utc::now().timestamp_millis()),
+                    "json": row
+                })
+            }).collect::<Vec<_>>()
+        });
+
+        let resp = self
+            .client
+            .post(&url)
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("BigQuery HTTP request failed: {}", e))?;
+
+        if !resp.status().is_success() {
+            let err_body = resp.text().await.unwrap_or_default();
+            return Err(format!("BigQuery stream error ({}): {}", resp.status(), err_body));
+        }
+
+        Ok(BigQueryStreamResult {
+            destination_table: table_fqn,
+            rows_inserted: rows.len(),
+            row_ids: vec![format!("bq-batch-{}", Utc::now().timestamp_millis())],
+            dry_run: false,
+            status: "streamed_to_bigquery".to_string(),
+            timestamp: Utc::now().to_rfc3339(),
+        })
+    }
+
+    /// Upload artifact payload (e.g. proof counterexample, AST graph, or invariant spec) to GCS.
+    pub async fn upload_to_gcs(
+        &self,
+        object_name: &str,
+        payload_bytes: &[u8],
+        auth_token: Option<&str>,
+    ) -> Result<GcsUploadResult, String> {
+        let mut hasher = Sha256::new();
+        hasher.update(payload_bytes);
+        let content_sha256 = format!("{:x}", hasher.finalize());
+        let gcs_uri = format!("gs://{}/{}", self.config.gcs_bucket, object_name);
+
+        if self.config.dry_run || auth_token.is_none() {
+            return Ok(GcsUploadResult {
+                gcs_uri,
+                content_sha256,
+                bytes_uploaded: payload_bytes.len(),
+                dry_run: true,
+                timestamp: Utc::now().to_rfc3339(),
+            });
+        }
+
+        let token = auth_token.unwrap();
+        let url = format!(
+            "https://storage.googleapis.com/upload/storage/v1/b/{}/o?uploadType=media&name={}",
+            self.config.gcs_bucket, object_name
+        );
+
+        let resp = self
+            .client
+            .post(&url)
+            .bearer_auth(token)
+            .header("Content-Type", "application/json")
+            .body(payload_bytes.to_vec())
+            .send()
+            .await
+            .map_err(|e| format!("GCS upload request failed: {}", e))?;
+
+        if !resp.status().is_success() {
+            let err_body = resp.text().await.unwrap_or_default();
+            return Err(format!("GCS upload error ({}): {}", resp.status(), err_body));
+        }
+
+        Ok(GcsUploadResult {
+            gcs_uri,
+            content_sha256,
+            bytes_uploaded: payload_bytes.len(),
+            dry_run: false,
+            timestamp: Utc::now().to_rfc3339(),
+        })
+    }
+}

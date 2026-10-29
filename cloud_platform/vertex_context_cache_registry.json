@@ -1,0 +1,22 @@
+{
+  "name": "cachedContents/shadow-asi-active-memory-fcd5eb74eb62aeaa",
+  "displayName": "shadow-asi-active-memory-cache",
+  "model": "projects/shadow-511912/locations/europe-west3/publishers/google/models/gemini-2.5-pro",
+  "createTime": "2026-10-22T19:38:36Z",
+  "expireTime": "2026-10-23T19:30:00Z",
+  "totalCharacters": 115971,
+  "totalTokensEstimated": 28992,
+  "contentHash": "fcd5eb74eb62aeaa88c38bd5ffd21605775d3531d23a8a679525575c3b49bca9",
+  "status": "ACTIVE_SYSTEM_CACHE",
+  "discoveryEngineStore": "projects/303598591671/locations/global/collections/default_collection/dataStores/shadow-sui-knowledge-store",
+  "artifacts_cached": [
+    "00-MASTER-ARCHITECTURE-PLAN.md (Sections 1-9)",
+    "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_01.pdf - doc_10.pdf (Import Operation Active)",
+    "advanced_domain_catalog.json (26 High-Precision Patterns)",
+    "sui_mainnet_live_registry.json (Clock 0x6, System 0x5, NAVI Storage, Cetus Config, Scallop Market, DeepBook v3, Bucket)"
+  ],
+  "totalPatterns": 54,
+  "updatedAt": "2026-10-22T21:06:45Z",
+  "hybridMaterializedTable": "shadow-511912.shadow_asi_arch.bqai_hybrid_graph_vector_verdicts",
+  "frameworkMatrixVersion": "2.0.0"
+}

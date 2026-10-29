@@ -1,0 +1,17 @@
+Command exited with code 0.
+
+Command output:
+=== VOLLE FREIGABE ERFOLGREICH! ===
+v24.20.0
+Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+git version 2.55.0.windows.5
+
+Name                                
+----                                
+data-agent-kit-plugin               
+gemini-api                          
+google-antigravity-sdk              
+google-developer-knowledge          
+googlecloudtools.datacloud_telemetry
+
+

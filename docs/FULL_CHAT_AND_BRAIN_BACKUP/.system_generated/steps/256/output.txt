@@ -1,0 +1,19 @@
+Task: ec48a08d-8e53-48bc-b11d-496b91ef39ff/task-252
+Status: DONE
+Log: C:\Users\User\.gemini\antigravity\brain\ec48a08d-8e53-48bc-b11d-496b91ef39ff\.system_generated\tasks\task-252.log
+Log output:
+<truncated 103 lines>
+User\Desktop\Shadow1\data\knowledge\seed\shared-object-authorization.json to gs://shadow-511912-asi-arch-artifacts/knowledge_seeds/shared-object-authorization.json
+Copying file://C:\Users\User\Desktop\Shadow1\data\knowledge\seed\testing-formal-verification.json to gs://shadow-511912-asi-arch-artifacts/knowledge_seeds/testing-formal-verification.json
+Copying file://C:\Users\User\Desktop\Shadow1\data\knowledge\seed\testing-methodology.json to gs://shadow-511912-asi-arch-artifacts/knowledge_seeds/testing-methodology.json
+..............................
+
+Average throughput: 71.0kiB/s
+Copying file://C:\Users\User\Desktop\Shadow1\00-MASTER-ARCHITECTURE-PLAN.md to gs://shadow-511912-asi-arch-artifacts/architecture/00-MASTER-ARCHITECTURE-PLAN.md
+Copying file://C:\Users\User\Desktop\Shadow1\cloud_platform\adk_openclaw_swarm_config.yaml to gs://shadow-511912-asi-arch-artifacts/architecture/adk_openclaw_swarm_config.yaml
+  
+.............................
+
+Average throughput: 109.5kiB/s
+
+Last progress: 3s ago

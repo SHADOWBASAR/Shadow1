@@ -2,22 +2,22 @@
   "servers": {
     "suiAuditLocal": {
       "type": "stdio",
-      "command": "${workspaceFolder}/.venv/bin/python",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["-m", "sui_audit_workflow.mcp_server"],
       "cwd": "${workspaceFolder}",
       "env": {
-        "PYTHONDONTWRITEBYTECODE": "1"
-      },
-      "sandboxEnabled": true
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPATH": "${workspaceFolder}/src",
+        "GOOGLE_CLOUD_PROJECT": "shadow-511912",
+        "GCLOUD_PROJECT": "shadow-511912",
+        "AZURE_FOUNDRY_ENDPOINT": "https://ersin-basar-2009-resource.services.ai.azure.com/openai/v1/chat/completions"
+      }
+    },
+    "azureMcpServer": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@azure/mcp@latest", "server", "start"]
     }
   },
-  "inputs": [],
-  "sandbox": {
-    "filesystem": {
-      "allowWrite": []
-    },
-    "network": {
-      "deniedDomains": ["*"]
-    }
-  }
+  "inputs": []
 }

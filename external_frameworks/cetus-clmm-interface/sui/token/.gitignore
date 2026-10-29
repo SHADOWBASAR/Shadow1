@@ -1,0 +1,5 @@
+.idea/
+*/sui.log*
+*/build/*
+sui.log*
+Pub.*.toml

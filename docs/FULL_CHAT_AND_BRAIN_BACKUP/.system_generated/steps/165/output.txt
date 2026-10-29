@@ -1,0 +1,7 @@
+Command exited with code 1.
+
+Command output:
+  File "<string>", line 15
+    f'- **Total Queries**: {eval_report[" total_queries\]}',
+                                        ^
+SyntaxError: unterminated string literal (detected at line 15)

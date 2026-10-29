@@ -1,0 +1,352 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "project": "shadow-sui-bug-bounty-engine",
+  "version": "1.0.0",
+  "timestamp": "2026-10-29T15:10:00Z",
+  "canonical_root": "C:/Users/User/Desktop/Shadow1",
+  "cloud_contexts": {
+    "gcp_primary": "shadow-9cd16",
+    "gcp_fallback": "shadow-511912",
+    "azure_subscription": "056f0c00-cda9-4805-8226-ac436a76af0c",
+    "azure_foundry_project": "ersi-resource/ersi",
+    "bigquery_dataset": "shadow_asi_arch"
+  },
+  "modules": [
+    {
+      "module_id": "MOD-01-RUST-CONTROLLER",
+      "name": "rust_controller",
+      "path": "rust_controller",
+      "purpose": "High-Performance Concolic Fuzzing, SMT Prover, Invariant Synthesizer & Multi-Protocol Execution Kernel",
+      "status": "PARTIAL",
+      "language": "rust",
+      "subcomponents": [
+        {
+          "file": "rust_controller/src/main.rs",
+          "description": "CLI entry point, orchestrates local subcommands and heavy runner dispatch",
+          "status": "DONE",
+          "dataflow_target": "Local Terminal / Stdout / Exit Code"
+        },
+        {
+          "file": "rust_controller/src/lib.rs",
+          "description": "Core library exposing invariant verifiers, concolic executors, and cloud sync bridges",
+          "status": "DONE",
+          "dataflow_target": "Crate Public API"
+        },
+        {
+          "file": "rust_controller/src/generated_invariants.rs",
+          "description": "Auto-synthesized invariant checkers for E1 x F2 x F1 (Oracle-Lag, Dust-Bypass, Flash-Loan)",
+          "status": "DONE",
+          "dataflow_target": "In-Memory Simulation / BigQuery Event Stream"
+        },
+        {
+          "file": "rust_controller/src/belobog_runner.rs",
+          "description": "Harness and subprocess manager for Belobog / Movy type-aware concolic engine",
+          "status": "PARTIAL",
+          "dataflow_target": "Local Logs / GCS gs://shadow-9cd16-asi-arch-artifacts/belobog_runs"
+        },
+        {
+          "file": "rust_controller/src/prover_smt.rs",
+          "description": "SMT-LIB2 generator and Z3/cvc5 driver for u256 bitvector and Q64.64 math constraints",
+          "status": "PARTIAL",
+          "dataflow_target": "Spanner shadow-spanner-free / BigQuery shadow_asi_arch.smt_proofs"
+        },
+        {
+          "file": "rust_controller/src/parallax_fork.rs",
+          "description": "Sui local-fork transaction simulator & mainnet checkpoint replayer",
+          "status": "PARTIAL",
+          "dataflow_target": "Local SQLite / Memory Graphnosis"
+        },
+        {
+          "file": "rust_controller/src/multi_protocol_aggregator.rs",
+          "description": "Cross-protocol state synchronizer (NAVI Prime, Cetus, Suilend, DeepBook v3)",
+          "status": "PARTIAL",
+          "dataflow_target": "BigQuery canonical_12node_context_graph"
+        },
+        {
+          "file": "rust_controller/src/cloud_sync.rs",
+          "description": "Telemetry and artifact uploader to GCP (Cloud Storage / BigQuery) and Azure Cosmos DB",
+          "status": "PARTIAL",
+          "dataflow_target": "GCS / BigQuery / Azure Cosmos DB"
+        }
+      ]
+    },
+    {
+      "module_id": "MOD-02-SUI-AUDIT-WORKFLOW",
+      "name": "src/sui_audit_workflow",
+      "path": "src/sui_audit_workflow",
+      "purpose": "Python ADK Pipeline, 4-Layer Memory, Context Graphs, MCP Server & Combinatorial Verification",
+      "status": "DONE",
+      "language": "python",
+      "subcomponents": [
+        {
+          "file": "src/sui_audit_workflow/adk_canonical_pipeline.py",
+          "description": "Master ADK workflow orchestrator executing the 10-step canonical verification pipeline",
+          "status": "DONE",
+          "dataflow_target": "Vertex AI Agent Runtime / Antigravity"
+        },
+        {
+          "file": "src/sui_audit_workflow/asi_arch_swarm.py",
+          "description": "8-Role multi-agent swarm controller (Chief Scientist, Skeptic, Math Agent, Economist, etc.)",
+          "status": "DONE",
+          "dataflow_target": "Vertex AI / Azure Foundry IQ"
+        },
+        {
+          "file": "src/sui_audit_workflow/cartography_and_4maps.py",
+          "description": "Builder and maintainer of Program Map, State Map, Economic Map and Causal Map",
+          "status": "DONE",
+          "dataflow_target": "Kùzu Hot Graph / BigQuery Property Graph"
+        },
+        {
+          "file": "src/sui_audit_workflow/combinatorics_engine.py",
+          "description": "Exhaustive composite vulnerability generator (E1..E6 x F1..F6 x C1..C6)",
+          "status": "DONE",
+          "dataflow_target": "SQLite Local / BigQuery shadow_asi_arch.candidate_triplets"
+        },
+        {
+          "file": "src/sui_audit_workflow/framework_execution_matrix.py",
+          "description": "Capability dispatcher assigning verification tasks to the best of 7 heavy frameworks",
+          "status": "DONE",
+          "dataflow_target": "GCP Cloud Run Jobs / Cloud Build"
+        },
+        {
+          "file": "src/sui_audit_workflow/gcp_cloud_bridge.py",
+          "description": "ADC authentication, Vertex Context Caching, Cloud Code Assist, and Azure Foundry Router",
+          "status": "DONE",
+          "dataflow_target": "Google Cloud Platform / Azure AI Foundry"
+        },
+        {
+          "file": "src/sui_audit_workflow/knowledge_store.py",
+          "description": "5-Tier knowledge store interface (Doku, Code, Laufzeit, Verifikation, Graph)",
+          "status": "DONE",
+          "dataflow_target": "Azure Cosmos DB ers / BigQuery"
+        },
+        {
+          "file": "src/sui_audit_workflow/mcp_server.py",
+          "description": "FastMCP Server exposing 12 defensive audit tools to Antigravity IDE and external clients",
+          "status": "DONE",
+          "dataflow_target": "Antigravity IDE / OpenClaw / Codex CLI"
+        },
+        {
+          "file": "src/sui_audit_workflow/memory_graph.py",
+          "description": "Graphnosis hot memory manager with Kùzu graph query engine",
+          "status": "DONE",
+          "dataflow_target": "Kùzu Embedded DB / SQLite"
+        },
+        {
+          "file": "src/sui_audit_workflow/real_framework_runner.py",
+          "description": "Execution driver for real local and cloud tool binaries",
+          "status": "DONE",
+          "dataflow_target": "Subprocess Execution Logs / JSON Output"
+        },
+        {
+          "file": "src/sui_audit_workflow/search_pipeline.py",
+          "description": "3-Tier search cascade (Tier 1 Local -> Tier 2 Vertex/Foundry -> Tier 3 gRPC/External)",
+          "status": "DONE",
+          "dataflow_target": "Vertex AI Search / Azure AI Search"
+        },
+        {
+          "file": "src/sui_audit_workflow/triplet_matrix_and_control.py",
+          "description": "UCB1 Contextual Bandit priority queue and pruning matrix for attack triplets",
+          "status": "DONE",
+          "dataflow_target": "SQLite Local / Sophia III Trajectory Store"
+        },
+        {
+          "file": "src/sui_audit_workflow/z3_formal_prover.py",
+          "description": "Python Z3 formal prover bridge for BitVec, Int, and Real solvency proofs",
+          "status": "DONE",
+          "dataflow_target": "Z3 Solver AST / Formal Proof Certificates"
+        },
+        {
+          "file": "src/sui_audit_workflow/anti_false_positive_validator.py",
+          "description": "Adversarial skeptic enforcing dual-framework validation and falsification tests",
+          "status": "DONE",
+          "dataflow_target": "BigQuery shadow_asi_arch.validated_bounties"
+        }
+      ]
+    },
+    {
+      "module_id": "MOD-03-CLOUD-PLATFORM",
+      "name": "cloud_platform",
+      "path": "cloud_platform",
+      "purpose": "Cloud Run Swarm Microservices, BigQuery DDL Ingest, GCS Sync & Remote Worker Bridges",
+      "status": "DONE",
+      "language": "python",
+      "subcomponents": [
+        {
+          "file": "cloud_platform/adk_rust_coding_swarm.py",
+          "description": "Autonomous Rust kernel and Move invariant generator with Cloud Code Assist & Foundry Router",
+          "status": "DONE",
+          "dataflow_target": "rust_controller/src/generated_invariants.rs"
+        },
+        {
+          "file": "cloud_platform/adk_swarm_app/main.py",
+          "description": "FastAPI Cloud Run microservice exposing ADK Swarm endpoints & remote MCP gateway",
+          "status": "DONE",
+          "dataflow_target": "GCP Cloud Run (europe-west3)"
+        },
+        {
+          "file": "cloud_platform/deploy_canonical_12node_graph.py",
+          "description": "BigQuery Property Graph deployer for 12-node canonical context graph",
+          "status": "DONE",
+          "dataflow_target": "BigQuery shadow_asi_arch"
+        },
+        {
+          "file": "cloud_platform/bulk_corpus_bigquery_and_vertex_ingest.py",
+          "description": "Ingestion pipeline for 54-pattern elite domain catalog and PDF knowledge into BigQuery & Vertex",
+          "status": "DONE",
+          "dataflow_target": "BigQuery & Vertex AI Search"
+        },
+        {
+          "file": "cloud_platform/live_online_cyber_lake_ingest.py",
+          "description": "Continuous harvester streaming Sui mainnet security diffs into BigQuery Cyber Lake",
+          "status": "DONE",
+          "dataflow_target": "BigQuery shadow_asi_arch.live_cyber_lake"
+        },
+        {
+          "file": "cloud_platform/ray_distributed_verifier.py",
+          "description": "Distributed Ray cluster driver for massive parallel concolic fuzzing across worker nodes",
+          "status": "DONE",
+          "dataflow_target": "Ray Cluster Compute / GCS Artifacts"
+        },
+        {
+          "file": "cloud_platform/jetson_and_vm_edge_bridge.py",
+          "description": "Zero-copy CUDA bitmap screening bridge between Jetson Orin Nano and cloud VM",
+          "status": "DONE",
+          "dataflow_target": "Jetson NVMe / Cloud Storage"
+        }
+      ]
+    },
+    {
+      "module_id": "MOD-04-EXTERNAL-FRAMEWORKS",
+      "name": "external_frameworks",
+      "path": "external_frameworks",
+      "purpose": "Cloned & Integrated Heavy Analysis Frameworks (Move Prover, Belobog, Suilend, etc.)",
+      "status": "PARTIAL",
+      "language": "multi (rust/move/typescript)",
+      "subcomponents": [
+        {
+          "file": "external_frameworks/sui-prover",
+          "description": "Asymptotic Sui Move Prover fork with Boogie backend and Z3 constraint solver",
+          "status": "DONE",
+          "dataflow_target": "Formal Spec Verification Reports"
+        },
+        {
+          "file": "external_frameworks/sui-lending-protocol",
+          "description": "Suilend smart contracts and TypeScript data setup harnesses for mainnet/testnet testing",
+          "status": "DONE",
+          "dataflow_target": "Local Sui Testnet / Simulation Harness"
+        },
+        {
+          "file": "external_frameworks/belobog",
+          "description": "Type-aware concolic execution fuzzer for MoveVM smart contracts (to be wired into Movy)",
+          "status": "PARTIAL",
+          "dataflow_target": "Crash Seeds / Concolic Path Constraints"
+        }
+      ]
+    },
+    {
+      "module_id": "MOD-05-PACKAGES",
+      "name": "packages",
+      "path": "packages",
+      "purpose": "Move Packages, Mocks, and Invariant Test Targets (NAVI Prime, Cetus, Suilend)",
+      "status": "DONE",
+      "language": "move",
+      "subcomponents": [
+        {
+          "file": "packages/navi_prime_defensive_audit",
+          "description": "Defensive invariant audit suite and test harness for NAVI Prime Lending & Vaults",
+          "status": "DONE",
+          "dataflow_target": "Sui Move Build & Test Execution"
+        },
+        {
+          "file": "packages/navi_prime_mock",
+          "description": "Isolated mock package reproducing NAVI Prime state transitions for local tests",
+          "status": "DONE",
+          "dataflow_target": "Move Test Runner"
+        }
+      ]
+    },
+    {
+      "module_id": "MOD-06-DOCS-AND-SPECIFICATIONS",
+      "name": "docs",
+      "path": "docs",
+      "purpose": "Architecture Specifications, Runbooks, Memory Blueprints, and Navigation Hub",
+      "status": "DONE",
+      "language": "markdown",
+      "subcomponents": [
+        {
+          "file": "README.md",
+          "description": "Master directory and system-wide semantic index of Project SHADOW",
+          "status": "DONE",
+          "dataflow_target": "Human & Agent Root Onboarding"
+        },
+        {
+          "file": "00-NAVIGATION-HUB.md",
+          "description": "Master navigation hub & entry point for all AIs, swarms, and human operators",
+          "status": "DONE",
+          "dataflow_target": "Agent Context Bootstrapping"
+        },
+        {
+          "file": "WORKTREE_INDEX.json",
+          "description": "Machine-readable AST and module dependency index",
+          "status": "DONE",
+          "dataflow_target": "Automated Swarm Tooling"
+        },
+        {
+          "file": "GEMINI.md",
+          "description": "Global workspace directives & operational parameters for Gemini CLI & Antigravity IDE",
+          "status": "DONE",
+          "dataflow_target": "IDE Workspace Init"
+        },
+        {
+          "file": ".agents/rules/00-shadow-workspace-brain.md",
+          "description": "Auto-loaded workspace rule enforcing 4 golden rules, hardware isolation & 3-pillar harness",
+          "status": "DONE",
+          "dataflow_target": "Antigravity IDE Agent Rules"
+        },
+        {
+          "file": "00-MASTER-ARCHITECTURE-PLAN.md",
+          "description": "Comprehensive 23-section master plan including 10 frameworks & multi-tier storage architecture",
+          "status": "DONE",
+          "dataflow_target": "Master Architectural Grounding"
+        },
+        {
+          "file": "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
+          "description": "Technical specification of all 10 frameworks & exact IPC/CLI calls for rust_controller",
+          "status": "DONE",
+          "dataflow_target": "Rust Controller Engineering"
+        },
+        {
+          "file": "docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md",
+          "description": "Persistent memory blueprint for Google ADK RAG & Azure Foundry IQ Knowledge Stores",
+          "status": "DONE",
+          "dataflow_target": "Swarm Zero-Relearning Memory"
+        },
+        {
+          "file": "docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md",
+          "description": "Real Sui & Move Vulnerability Databases (v2.0 Master): Real exploits (Cetus $223M, Nemo, Sui Bridge, NAVI Prime, Typus, Bucket), 9 taxonomy classes, 30 Move defect classes, 6 touch channels, Triplet Matrix (E x F x C), UCB1 Bandit, 68 domain patterns & 6-stage BigQuery Cyber Lake",
+          "status": "DONE",
+          "dataflow_target": "Cyber Lake & Vector Ingest"
+        },
+        {
+          "file": "docs/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md",
+          "description": "Tunneling & Remote Control Architecture (agy remote-control, code-tunnel, sidecars, MCP activation)",
+          "status": "DONE",
+          "dataflow_target": "IDE-Desktop Bridge & Remote Operation"
+        },
+        {
+          "file": "docs/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md",
+          "description": "Full chat handover & progress ledger tracking DONE / PARTIAL / NEXT milestones",
+          "status": "DONE",
+          "dataflow_target": "Cross-Agent Handover & Status Tracking"
+        },
+        {
+          "file": "docs/OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md",
+          "description": "Detailed comparison and hybrid architecture for OpenClaw daemon vs OpenAI Codex CLI",
+          "status": "DONE",
+          "dataflow_target": "Agent Workflow Routing"
+        }
+      ]
+    }
+  ]
+}
