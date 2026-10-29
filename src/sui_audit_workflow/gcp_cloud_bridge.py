@@ -425,6 +425,8 @@ class ThreeLayerMemoryAndSearchBridge:
         """Execute LLM reasoning or AI Search directly via Azure Model Router (500k TPM) or GCP Vertex AI / AI Search."""
         if backend == "azure_model_router":
             api_key = self.azure_router_config._api_key or os.getenv("AZURE_FOUNDRY_API_KEY", "")
+            if not api_key:
+                raise ValueError("AZURE_FOUNDRY_API_KEY is not configured.")
             url = self.azure_router_config.chat_completions_url
             body = {
                 "model": self.azure_router_config.deployment_name,
@@ -458,6 +460,8 @@ class ThreeLayerMemoryAndSearchBridge:
         if backend in ("gemini_studio_api", "vertex_gemini_flash", "vertex_gemini_pro"):
             import tempfile
             gemini_key = os.getenv("GEMINI_API_KEY", "")
+            if not gemini_key:
+                raise ValueError("GEMINI_API_KEY is not configured.")
             studio_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-3.8-flash"
             payload_dict = {
                 "systemInstruction": {"parts": [{"text": system_prompt}]},
