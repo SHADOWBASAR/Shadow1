@@ -1,0 +1,10 @@
+{
+  "resource_name": "projects/624385004845/locations/europe-west3/reasoningEngines/2432902572919488512",
+  "display_name": "shadow-adk-research-swarm",
+  "project": "shadow-9cd16",
+  "location": "europe-west3",
+  "staging_bucket": "gs://shadow-9cd16-asi-arch-artifacts",
+  "rag_corpus": "projects/shadow-9cd16/locations/europe-west3/ragCorpora/6917529027641081856",
+  "discovery_engine_store": "projects/624385004845/locations/global/collections/default_collection/dataStores/shadow-sui-move-rag-store",
+  "deployed_at": "2026-10-29T16:41:05Z"
+}
