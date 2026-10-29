@@ -91,6 +91,42 @@
           "description": "Normalized result schema separating execution_status from property_status with 7 release gates",
           "status": "DONE",
           "dataflow_target": "Anti-False-Positive Verifier / Bug Bounty Report Dispatcher"
+        },
+        {
+          "file": "rust_controller/src/trigger_engine.rs",
+          "description": "10 Deterministic Triggers and Argon Escalation Packet Generator (Deployment, PackageDiff, InvariantNearViolation, etc.)",
+          "status": "DONE",
+          "dataflow_target": "Scheduler Queue / Chief Scientist Escalation"
+        },
+        {
+          "file": "rust_controller/src/scheduler_mmode.rs",
+          "description": "UCB1 Multi-Armed Bandit with 15% exploration, 5D MAP-Elites Pareto archive, and 8-state absorbing Markov machine",
+          "status": "DONE",
+          "dataflow_target": "Campaign State Machine / Multi-Tool Dispatcher"
+        },
+        {
+          "file": "rust_controller/src/search_planner.rs",
+          "description": "3-Tier Graph Filter shrinking combinatorial space from 4,060 to 796 high-probability missions without LLM calls",
+          "status": "DONE",
+          "dataflow_target": "Scheduler Queue / Protocol Graph Navigation"
+        },
+        {
+          "file": "rust_controller/src/storage_router.rs",
+          "description": "Multi-tier storage router managing 5 separated Knowledge Stores with NEO4J_FAILOVER and Kùzu/Sophia fallback",
+          "status": "DONE",
+          "dataflow_target": "5 Knowledge Stores (dokuwissen, codewissen, laufzeitwissen, verifikationswissen, graphwissen)"
+        },
+        {
+          "file": "rust_controller/src/vm_execution_bridge.rs",
+          "description": "Async tokio process execution bridge for local/Docker Z3, cvc5, Belobog-cli, and sui move prove",
+          "status": "DONE",
+          "dataflow_target": "Local / Remote Execution Sandbox"
+        },
+        {
+          "file": "rust_controller/src/framework_adapters.rs",
+          "description": "High-level framework adapters, health-checks and dual-framework falsification orchestration",
+          "status": "DONE",
+          "dataflow_target": "Result Schema / Verification Gate"
         }
       ]
     },
@@ -191,6 +227,12 @@
           "description": "Python PropertySpec intermediate representation, 4-artifact compilation & Dual-Graph state engine",
           "status": "DONE",
           "dataflow_target": "FastMCP Server / ADK Swarm Pipeline"
+        },
+        {
+          "file": "src/sui_audit_workflow/scheduler.py",
+          "description": "Python UCB1 Multi-Armed Bandit, Anti-Loop Circuit Breaker, ToolArm, and 5 Knowledge Stores router",
+          "status": "DONE",
+          "dataflow_target": "Scheduler Queue / Anti-Loop Gating"
         }
       ]
     },

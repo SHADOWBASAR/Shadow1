@@ -72,6 +72,12 @@ Der gesamte Projektzustand (Dateipfade, Rollen, Sprachen, Implementierungsstatus
 - [rust_controller/src/parallax_fork.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/parallax_fork.rs): Sui Local Fork & Checkpoint Replayer.
 - [rust_controller/src/multi_protocol_aggregator.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/multi_protocol_aggregator.rs): Aggregator für NAVI Prime, Cetus, Suilend und DeepBook.
 - [rust_controller/src/cloud_sync.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/cloud_sync.rs): Telemetrie & GCS/BigQuery/Cosmos Cloud-Synchronisator.
+- [rust_controller/src/trigger_engine.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/trigger_engine.rs): 10 Deterministische Trigger & 6-Felder-Argon-Eskalationspaket.
+- [rust_controller/src/scheduler_mmode.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/scheduler_mmode.rs): UCB1-Bandit mit 15% Exploration, 5D MAP-Elites Pareto-Archiv & 8-Zustands-Markov-Maschine.
+- [rust_controller/src/search_planner.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/search_planner.rs): 3-Stufen-Graphenfilter (Reduktion von 4.060 auf 796 fokussierte Missionen ohne LLM).
+- [rust_controller/src/storage_router.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/storage_router.rs): 5 getrennte Wissensspeicher (Doku, Code, Laufzeit, Verifikation, Graph) & NEO4J_FAILOVER.
+- [rust_controller/src/vm_execution_bridge.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/vm_execution_bridge.rs): Asynchroner tokio Prozess-Runner für Z3, cvc5, Belobog Docker & sui move prove.
+- [rust_controller/src/framework_adapters.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/framework_adapters.rs): Framework-Adapter & Dual-Framework Falsifikations-Orchestrierung.
 - **Erweiterter 16-Crate Cargo-Workspace** (gemäß [06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md](file:///C:/Users/User/Desktop/Shadow1/docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md)):
   * `crates/domain/`: Core Sui Typen, Werte, Adressen & Object-Bindings.
   * `crates/campaign-controller/`: Kampagnen-Zustandsmaschine, Phasensteuerung & Budgetierung.

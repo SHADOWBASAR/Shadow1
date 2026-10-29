@@ -129,31 +129,42 @@ flowchart TD
 
 ---
 
-### Framework 3: Sui Move Prover (`sui-prover` / Asymptotic / Mysten)
-- **Zweck**: Formale Verifikation von Funktions-Vor- und Nachbedingungen sowie Invarianten über `#[mode(spec)]` und `spec { ... }` Blöcke.
-- **Entwickler / Herkunft**: Asymptotic / Asymmetric Research / Mysten Labs / Aptos Core.
+### Framework 3: Sui Move Prover (`sui-prover` / Asymptotic)
+- **Zweck**: Formale Verifikation von Funktions-Vor- und Nachbedingungen sowie Invarianten in **Move 2024** über ein separates Schwester-Spezifikationspaket (`specs/`) mit `#[ext(spec(prove))]`-annotierten Move-Funktionen und `use prover::prover::{requires, ensures, asserts, old, clone};` (da klassische Aptos-Inline-`spec module`-Blöcke in Move 2024 entfernt wurden).
+- **Entwickler / Herkunft**: Asymptotic (`asymptotic-code/sui-prover`) / Mysten Labs.
 - **Crates & Architektur im Projekt (`external_frameworks/sui-prover/crates/`)**:
-  - `move-model`: Parst Move AST in ein semantisches Programmmodell.
+  - `move-model`: Parst Move AST in ein semantisches Programmmodell inkl. `UID`, `TxContext`, `transfer` und `dynamic_field`.
   - `move-stackless-bytecode`: Transformiert Bytecode in stacklosen Kontrollflussgraphen.
   - `move-prover-boogie-backend`: Generiert Boogie IVL-Code aus dem Modell.
-  - `lambda-boogie-handler`: Führt Boogie und Z3 aus und verarbeitet Solver-Ergebnisse.
+  - `sui-prover`: CLI-Frontend & Counterexample-Trace-Parser für Boogie und Z3.
 - **Tuning-Parameter (`FRAMEWORK_CAPABILITY_REGISTRY`)**:
   - `boogie_vc_timeout_sec`: `120`
   - `path_isolation_split`: `true`
   - `q64_64_bitvector_theory`: `BV256_NONLINEAR`
+- **Exakte Move-2024 Spezifikations-Syntax (`specs/sources/pool_spec.move`)**:
+  ```move
+  module specs::pool_spec;
+  use prover::prover::{requires, ensures, asserts, old};
+  use navi_prime::pool::{Self, Pool};
+
+  #[ext(spec(prove, target = navi_prime::pool::flash_loan))]
+  public fun flash_loan_spec(pool: &mut Pool, amount: u64) {
+      let old_pool = old(pool);
+      requires(amount > 0);
+      pool::flash_loan(pool, amount);
+      ensures(pool.reserve() >= old_pool.reserve());
+  }
+  ```
 - **Exakte CLI-Syntax**:
   ```bash
-  sui-prover --package-path ./packages/navi_prime_defensive_audit \
-             --verify-spec-only \
-             --boogie-opt="/prover:z3" \
-             --timeout 120 \
-             --trace
+  sui-prover --path ./packages/navi_prime_defensive_audit/specs \
+             --timeout 120
   ```
-- **Input-Artefakt**: Move Quellcode mit `spec` Blöcken (`requires`, `ensures`, `aborts_if`, `invariant`).
+- **Input-Artefakt**: Schwester-Paket (`specs/Move.toml`) mit `#[ext(spec(prove))]` Move-Funktionen.
 - **Output-Artefakt (VC Report)**:
-  - Exit Code `0`: Theorem formal bewiesen (Mathematical Proof).
-  - Exit Code `1`: Gegenbeispiel-Trace (Counterexample Model Assignment).
-- **Ziel in den 5 Wissensspeichern**: `VerifikationswissenStore` (BigQuery `canonical_prover_results` & `canonical_proof_result_nodes`).
+  - Exit Code `0`: Theorem formal bewiesen (`PROVED_UNDER_ASSUMPTIONS`).
+  - Exit Code `1`: Gegenbeispiel-Trace (`DISPROVED` Counterexample Model Assignment).
+- **Ziel in den 5 Wissensspeichern**: `VerifikationswissenStore` (BigQuery `ray_prover_results` & `canonical_proof_result_nodes`).
 
 ---
 
@@ -187,28 +198,32 @@ flowchart TD
 ---
 
 ### Framework 5: Certora Sui Prover (`cvlm`)
-- **Zweck**: Rule-basierte Spezifikation formaler Eigenschaften über `cvlm` (Certora Verification Language for Move).
+- **Zweck**: Rule-basierte formale Verifikation auf Sui Move Bytecode über die in Move geschriebene Bibliothek `cvlm` (Certora Verification Language for Move — verwendet **keine** Solidity-`.cvl`-Dateien!).
 - **Entwickler / Herkunft**: Certora Inc. & Sui Foundation.
 - **Kernmechanismen**:
-  - Formale Erhaltungssätze (`invariant preserved { ... }`).
-  - Ghost-Variablen zur Nachverfolgung globaler Token-Reserven.
+  - In Move definierte Verifikationsregeln (`cvlm::manifest::rule`) und symbolische Assertions (`cvlm::asserts::cvlm_assert!`, `cvlm::assume!`).
+  - Ghost-Zustände und parametrische Funktionsaufrufe zur Prüfung globaler Token-Reserven.
   - Reale Einsätze: Sui Native Bridge Cross-Chain Token Custody & Suilend Obligation Health.
-- **Beispielregel (`specs/solvency.cvl`)**:
-  ```cvl
-  rule flashloan_solvency_preserved(method f) {
-      env e;
-      calldataarg args;
-      uint256 reserve_before = get_total_reserve(e);
-      f(e, args);
-      uint256 reserve_after = get_total_reserve(e);
-      assert reserve_after >= reserve_before, "Flashloan must return capital plus fee";
+- **Exakte Move-Regel (`specs/sources/solvency_rules.move`)**:
+  ```move
+  module specs::solvency_rules;
+  use cvlm::manifest::rule;
+  use cvlm::asserts::cvlm_assert;
+  use navi_prime::pool::{Self, Pool};
+
+  public fun flashloan_solvency_preserved(pool: &mut Pool, amount: u64) {
+      rule(b"flashloan_solvency_preserved");
+      let reserve_before = pool.get_total_reserve();
+      pool::flashloan_and_repay(pool, amount);
+      let reserve_after = pool.get_total_reserve();
+      cvlm_assert!(reserve_after >= reserve_before);
   }
   ```
 - **Exakte CLI-Syntax**:
   ```bash
-  certoraRun Move.toml --cvl specs/solvency.cvl --rule_sanity --loop_iter 4
+  certoraSuiProver ./Move.toml --rule flashloan_solvency_preserved
   ```
-- **Ziel in den 5 Wissensspeichern**: `VerifikationswissenStore` (Spanner `shadow-spanner-free`).
+- **Ziel in den 5 Wissensspeichern**: `VerifikationswissenStore` (BigQuery `certora_cvlm_rules` & Spanner `shadow-spanner-free`).
 
 ---
 

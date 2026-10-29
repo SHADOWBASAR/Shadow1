@@ -85,15 +85,17 @@ Um Selbsttäuschung und Integrationsillusionen technisch auszuschließen, defini
 - **Herkunft & Grenzen:** A1 ist ein LLM-Agentensystem mit 6 domänenspezifischen Werkzeugen für die EVM. Es dient SHADOW ausschließlich als methodisches Denkmodell für die Feedback-Schleife (Untersuchen $\to$ Hypothese formulieren $\to$ dynamisch testen $\to$ nachbessern).
 - **Harte Abgrenzung:** A1 wird **nicht** als Ausführungskomponente in SHADOW geladen. Jede Ausführung erfolgt über native Sui-Engines.
 
-#### 2. Belobog vs. Movy (Concolic Move Fuzzing)
-- **Belobog:** Typgeleiteter Move-Fuzzer mit internen Orakeln und Unterstützung für benutzerdefinierte Test-Harnesses.
-- **Harte Grenze & Isolation:** Belobog besitzt eine zwingende Abhängigkeit von einem spezifischen `sui-fork` und weist in seinem Repository widersprüchliche GPL/AGPL-Lizenzdeklarationen sowie einschränkende Klauseln für Live-Tests auf. Belobog wird daher **strikt in einem isolierten Docker-Container** betrieben, über Unix-Sockets/IPC gesteuert und durch ein vorgeschaltetes Scope- und Lizenz-Gate kontrolliert. Es wird **niemals** direkt in den Host-Rust-Workspace einkompiliert.
-- **movy:** Wird im Belobog-Repository als gepflegtere Neuimplementierung genannt. Gilt vorerst als reiner **Evaluationskandidat**; Verfügbarkeit, Lizenz und tatsächlicher Funktionsumfang müssen vor einer Produktivübernahme separat verifiziert werden.
+#### 2. Belobog vs. Movy (Concolic Move Fuzzing & Mixed-PTB Mutation)
+- **Belobog (`abortfuzz/belobog`, `belobog-cli`):** Typgeleiteter Concolic Move-Fuzzer (ISSTA'26) mit internen Invarianten-Orakeln, `LoopSummaryPass` und Concolic-Feedback-Graphen.
+- **Harte Grenze & Isolation:** Belobog besitzt eine zwingende Abhängigkeit von einem spezifischen `sui-fork` und weist in seinem Repository widersprüchliche GPL/AGPL-Lizenzdeklarationen sowie einschränkende Klauseln für Live-Tests auf. Belobog wird daher **strikt in einem isolierten Docker-Container** betrieben (`belobog-cli fuzz --target <path> --concolic`), über Unix-Sockets/IPC gesteuert und durch ein vorgeschaltetes Scope- und Lizenz-Gate kontrolliert. Es wird **niemals** direkt in den Host-Rust-Workspace einkompiliert.
+- **Movy (`movebit/movy`):** Die aktiv weiterentwickelte Production-Fuzzing-Engine von MoveBit für Sui Move (`movy fuzz --package <path> --state-snapshot <checkpoint.json>`). Unterstützt Live-Objekt-Tracking, PTB-Sequenz-Mutationen und benutzerdefinierte Move-Orakel. Im `rust_controller` wird Movy als primärer Multi-PTB-Fuzzer neben Belobog über denselben containerisierten IPC-Adapter (`adapters/belobog/`) angesteuert.
 
-#### 3. Asymptotic Sui Move Prover vs. Klassischer Move Prover
-- **Asymptotic Sui Prover:** Speziell auf das Sui-Objektmodell zugeschnittene formale Verifikations-Engine auf Basis von Boogie und Z3.
-- **Verifikationsmechanik:** Unterstützt separate Spezifikationspakete für Implementierungsfunktionen. Er prüft **ausschließlich explizit annotierte Spezifikationsfunktionen** (`spec fun`, `spec module`). Unannotierter Code wird nicht automatisch bewiesen!
-- **Offizieller KI-Skill:** Der Prover stellt einen dokumentierten Skill für KI-gestütztes Spezifikationsschreiben und Verifikationsdebugging bereit.
+#### 3. Asymptotic Sui Move Prover vs. Klassischer Move Prover vs. Certora (`cvlm`)
+- **Asymptotic Sui Prover (`asymptotic-code/sui-prover`):** Speziell auf das Sui-Objektmodell (`UID`, `TxContext`, `transfer`, `dynamic_field`) zugeschnittene formale Verifikations-Engine auf Basis von Boogie und Z3.
+- **WICHTIGE MOVE-2024 SYNTAX-REALITÄT:** Move 2024 hat die alten Aptos-Inline-Blöcke (`spec module { invariant ... }`) aus dem Compiler entfernt! Der `sui-prover` verwendet **reine Move-Funktionen in einem Schwester-Spezifikationspaket (`specs/`)**, annotiert mit `#[ext(spec(prove, target = pkg::mod::fun))]` und gesteuert über `use prover::prover::{requires, ensures, asserts, old, clone};`.
+- **Verifikationsmechanik:** Er prüft **ausschließlich explizit mit `#[ext(spec(prove))]` annotierte Spezifikationsfunktionen**. Unannotierter Code wird nicht automatisch bewiesen!
+- **Offizieller KI-Skill:** Der Prover stellt einen dokumentierten Skill für KI-gestütztes Spezifikationsschreiben und Counterexample-Debugging bereit.
+- **Certora Sui Prover (`certoraSuiProver` / `cvlm`):** Verwendet auf Sui **keine** Solidity-`.cvl`-Dateien, sondern in Move geschriebene Regeln über `cvlm::manifest::rule` und `cvlm::asserts::cvlm_assert!`. Dient als zweiter, vom Asymptotic-Frontend unabhängiger formaler Verifikationspfad.
 - **Klassischer Move Prover (Aptos / Diem Legacy):** Darf nicht mit dem Sui Prover gleichgesetzt werden, da ihm das Verständnis für Shared Objects, Dynamic Fields und Transfer-Semantiken fehlt. Erfordert einen separaten Adapter für isolierte mathematische Move-Kernmodule.
 
 #### 4. Z3 vs. cvc5 (SMT-Solver & Unabhängigkeits-Axiom)
@@ -265,13 +267,32 @@ pub enum CompilerStatus {
 }
 ```
 
-### B.3 Der 4-Artefakt-Compiler
+### B.3 Der 4-Artefakt-Compiler (Move 2024 & Upstream-konforme Code-Generierung)
 
-Der `PropertySpec`-Compiler generiert aus einer Spezifikation vier operative Zieldateien:
-1. **Ausführbares Fuzz-Orakel (Belobog):** Ein Move-Testmodul mit Assertions über Invariantenverletzungen und Test-Harness-Generierung.
-2. **Formale Spezifikation (Sui Move Prover):** Ein separates Spezifikationspaket (`spec module { invariant ...; }`) mit Vor- und Nachbedingungen.
-3. **Konkreter Regressionstest:** Ein Move-Testfall (`#[test]`) zur deterministischen Reproduktion.
-4. **Isolierte Replay-Prüfung (PARALLAX):** JSON/Rust-Sequenz für die `SimulateTransaction`-RPC-Schnittstelle auf einem geforkten Mainnet-Checkpoint.
+Der `PropertySpec`-Compiler (`rust_controller/src/property_spec.rs` / `crates/property-backends/`) generiert aus einer Spezifikation vier operative Zieldateien:
+1. **Ausführbares Fuzz-Orakel (Belobog / Movy):** Ein Move-Testmodul mit Assertions über Invariantenverletzungen (`assert!(reserve_after >= reserve_before, 0xDEAD)`) und typgeleitetem Test-Harness.
+2. **Formale Spezifikation (Asymptotic Sui Move Prover & Certora `cvlm`):**
+   - **Asymptotic `sui-prover` (Move 2024 Schwester-Paket `specs/`):**
+     ```move
+     #[ext(spec(prove, target = target_pkg::pool::flash_swap))]
+     public fun spec_flash_swap(pool: &mut Pool, amount: u64) {
+         let old_pool = prover::old(pool);
+         prover::requires(amount > 0);
+         target_pkg::pool::flash_swap(pool, amount);
+         prover::ensures(pool.reserve_a() * pool.reserve_b() >= old_pool.reserve_a() * old_pool.reserve_b());
+     }
+     ```
+   - **Certora Sui Prover (`cvlm` Move-Rule):**
+     ```move
+     public fun rule_solvency_preserved(pool: &mut Pool, amount: u64) {
+         cvlm::manifest::rule(b"rule_solvency_preserved");
+         let before = pool.total_reserves();
+         target_pkg::pool::settle(pool, amount);
+         cvlm::asserts::cvlm_assert!(pool.total_reserves() >= before);
+     }
+     ```
+3. **Konkreter Regressionstest (`sui move test`):** Ein deterministischer Move-Testfall (`#[test]`, `#[expected_failure]`) mit `sui::test_scenario`.
+4. **Isolierte Replay-Prüfung (PARALLAX):** JSON/Rust-Sequenz für die `SimulateTransaction`-RPC-Schnittstelle auf einem geforkten Mainnet-Checkpoint (`sui-fork`).
 
 > [!CAUTION]
 > **Das Schweige-Verbot des Compilers:**  
@@ -401,14 +422,40 @@ Bei einem On-Chain-Upgrade eines Pakets (Erkennung über `UPGRADES_TO`) führt d
 
 ---
 
-### C.5 Tokenkosten-Gesetz: „Graphzugriff ist kein Gespräch“
+### C.5 Tokenkosten-Gesetz: „Graphzugriff ist kein Gespräch“ & Das 6-Felder-Minimal-Kontextpaket
 
-Um Reasoning-Kosten und Latenzen zu minimieren, gilt das strikte Kosten-Gesetz:
-- **Kein Text2Cypher im Standard-Pfad:** Häufige Traversierungen (z. B. Erreichbarkeit von Capabilities, Taint-Analyse) laufen über **feste, vorberechnete und parametrisierte Cypher/GQL-Queries** im Rust-Controller.
-- **LLM-Einsatz nur bei semantischen Lücken:** Ein LLM (Argon/Flash) wird ausschließlich konsultiert, wenn:
-  1. Eine neue Spezifikation aus unstrukturierter Dokumentation synthetisiert werden muss.
-  2. Eine unklare ökonomische Kausalkette eine konzeptionelle Hypothese erfordert.
-  3. Ein formaler Widerspruch zwischen zwei Werkzeugen interpretiert werden muss.
+Um Reasoning-Kosten und Latenzen um 80–90% zu senken, gilt das eiserne Kosten-Gesetz aus `10_rust_crates_und_fehlende_struktur_agenten.pdf`:
+
+| Abfrage- / Operationstyp | Verbotener Pfad (Hoher Token-Burn) | Verbindlicher SHADOW-Pfad (0 LLM-Tokens) | Latenz & Kosten |
+| :--- | :--- | :--- | :--- |
+| **Capability-Erreichbarkeit** | LLM liest 20 Move-Dateien im Chat | Vorberechnete Kùzu/Neo4j/BigQuery GQL-Query (`REQUIRES_CAPABILITY*1..4`) | $< 2\,\text{ms}$, **0 Tokens** |
+| **Shared-Object-Konflikte** | Text2Cypher durch ein Sprachmodell | Parametrisierte Rust-Funktion in `search_planner.rs` (Filter 1: 96 Paare) | $< 5\,\text{ms}$, **0 Tokens** |
+| **Upgrade-Regression & Stale-Pfad** | Agent vergleicht Quelltexte manuell | Deterministischer AST/Bytecode-Diff (`revela_sui`) + `STALE`-Kaskade | $< 50\,\text{ms}$, **0 Tokens** |
+| **Bekannte Invarianten-Muster** | LLM halluziniert Specs aus dem Gedächtnis | Abruf aus `sophia_iii_episodes` (90% Trefferquote) + `PropertySpec`-Template | $< 15\,\text{ms}$, **0 Tokens** |
+| **Semantische Lücke / Widerspruch** | Ungefilterter Dump aller Logs | **6-Felder-Minimal-Kontextpaket (`< 1.500 Tokens`)** an Flash / Argon | Kontrolliert, **90% Ersparnis** |
+
+#### Das verbindliche 6-Felder-Minimal-Kontextpaket (`MinimalAiContextPacket`)
+Wenn ein KI-Worker (z. B. `specification-author` oder `skeptic`) aufgerufen werden muss, übergibt der `context-builder` niemals Rohdateien, sondern exakt dieses 6-Felder-Paket:
+1. `task_type`: Präziser Auftrag (`SYNTHESIZE_SPEC` | `RESOLVE_CONTRADICTION` | `INTERPRET_ECONOMIC_DRIFT`).
+2. `target_slice_ast`: Nur die betroffene Move-Funktion + unmittelbare Struct-Definitionen ($\le 40$ Zeilen).
+3. `relevant_graph_neighborhood`: Komprimierter 2-Hop-Subgraph aus dem `Protocol Graph` (gelesene/geschriebene `SharedObject`-Felder & `Capability`-Kanten).
+4. `candidate_property_spec`: Vorbefülltes `PropertySpec`-Gerüst aus Gruppe 2 (Eigenschaftsvorlagen).
+5. `sophia_trajectory_and_negative_cache`: Historische Sophia-III-Lösungstrajektorie + Liste bereits widerlegter Sackgassen (`CONTRADICTED`), um Wiederholungsschleifen auszuschließen.
+6. `strict_output_schema`: Erzwungenes JSON-Schema (`PropertySpec` oder `ValidationDecision`) ohne Prosa-Begrüßung.
+
+---
+
+### C.6 Reale Referenz-Fallstudie im Dual-Graph: NAVI Prime 5-Punkt-Integrationsmatrix & Cross-Protocol Kaskade
+
+Aus `07graphaufbau.pdf` verankert der Dual-Graph reale Mehrprotokoll-Abhängigkeiten am Beispiel von **NAVI Prime** und seiner Kopplung an **Cetus CLMM**, **Pyth / Supra Oracles** und **Liquid Staking (vSUI / haSUI)**:
+
+| Integrationspunkt | Beteiligte Module & Objekte | Kausale Rolle im Graphen | Kritische Invariante (`PropertySpec`) | Primäres Prüf-Backend |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Collateral Valuation Hook** | `navi::oracle_pro` $\leftrightarrow$ `pyth::price_info` | **Producer** (Zeit- & Betragskanal) | Kein Konsum veralteter (`stale > Δt`) oder unskalierter (`expo`) Preis-Feeds | Asymptotic `sui-prover` + Z3 |
+| **2. Flash-Loan Receipt („Hot Potato“)** | `navi::lending::FlashLoanReceipt` (ohne `drop`/`store`) | **Producer / Propagator** (Objektkanal) | Rückzahlung + Gebühr muss im selben Pool & Asset innerhalb derselben PTB erfolgen | Belobog / Movy Concolic PTB |
+| **3. Cetus CLMM Swap-Kopplung** | `cetus_clmm::pool::flash_swap` (`sqrt_price` Q64.64) | **Propagator** (Betragskanal) | Keine `checked_shlw`-Überlauf- oder Tick-Boundary-Manipulation während offener NAVI-Leihe | Z3 `QF_BV` (256-Bit) + PARALLAX |
+| **4. Health-Factor & Liquidation** | `navi::logic::execute_liquidation` (`DynamicField` UserState) | **Monetizer** (Positionskanal) | Keine Selbst-Liquidation mit positivem Netto-Ertrag ($\Delta_{\text{accum}} \le 0$) über Split-PTBs | PARALLAX 5.000 Dry-Runs/s |
+| **5. Package-Upgrade & Capability-Gate** | `UpgradeCap` / `AdminCap` $\leftrightarrow$ `Storage` Shared Object | **System-Grenze** (Berechtigungskanal) | Keine verwaisten `DynamicFields` oder ungeschützten `public` Migrationsfunktionen nach Upgrade | `revela_sui` Diff + Kùzu CPG |
 
 ---
 
@@ -446,7 +493,7 @@ $$\Delta_{\text{accum}} = \sum_{k=1}^{n} \left(\Delta \text{Value}_k - \text{Gas
 
 ---
 
-### D.3 Der MMODE-Solver-Stack & PARALLAX Superpositions-Loop
+### D.3 Der MMODE-Solver-Stack, 6-Methoden-Matrix & PARALLAX Superpositions-Loop
 
 ```mermaid
 graph TD
@@ -469,7 +516,18 @@ graph TD
     PARALLAX -->|Minimierte Gegenbeispiele| Skeptic[Adversarial Skeptic]
 ```
 
-#### Die Mehrziel-Optimierungsfunktion (MAP-Elites)
+#### Operative Matrix der 6 MMODE-Verifikationsmethoden (`07graphaufbau.pdf`)
+
+| Nr. | MMODE-Methode | Konkrete Engine / Crate | Geprüfte Invariantenklasse | Stärke | Grenze & Fallback |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **1** | **SMT / Deduktive Verifikation** | `sui-prover` (Boogie/Z3), `cvc5`, `cvlm` | Exakte u64/u128/u256 BitVector-Arithmetik, Q64.64 Shift/Mul, lokale Modulinvarianten | Mathematischer Beweis für alle möglichen Eingaben | Pfadexplosion bei tiefen Cross-Contract-Loops $\to$ Übergabe an Belobog |
+| **2** | **Concolic & Typgeleitetes Fuzzing** | `belobog-cli`, `movy` | Mehrstufige PTB-Ketten, Hot-Potato-Receipts, Shared-Object-Zustandsautomaten | Durchbricht komplexe Branch-Guards durch SMT-Solver-gestützte Mutation | Beweist keine Abwesenheit von Fehlern (`NO_VIOLATION_OBSERVED`) |
+| **3** | **Differential Testing** | `crates/replay/` + `revela_sui` | Semantische Abweichungen zwischen Paketversion $V_1$ und $V_2$ oder Referenzmodell | Deckt stille Upgrade-Regressionen und Rundungs-Drifts sofort auf | Erfordert Vorgängerversion oder ausführbares Referenzorakel |
+| **4** | **Property-Based Testing** | Move `#[test]` + Rust `proptest` | Kompakte Funktionsinvarianten und Serialisierungs-/Parser-Konsistenz | Extrem schnelle Ausführung ($< 10\,\text{ms}$) ohne Container-Overhead | Keine symbolische Pfadauflösung bei engen Bedingungen |
+| **5** | **Metamorphic Testing** | PTB-Permutations-Engine in `scheduler_mmode.rs` | Reihenfolge-Unabhängigkeit & Split- vs. Merge-Invarianz ($f(a+b) \stackrel{?}{=} f(a)+f(b)$) | Findet **Micro-Drains** und **Split-Execution-Bugs** ohne explizites Wert-Orakel | Erfordert kommutative oder additiv zerlegbare Protokolloperationen |
+| **6** | **Abstract Interpretation** | Skry / Kùzu Intervall- & Taint-Domänen | Schnelle statische Abschätzung von Wertebereichen und erreichbaren Capabilities | Liefert in Millisekunden harte Ober-/Untergrenzen für Filterstufe 1 & 2 | Überapproximation kann theoretische False Positives erzeugen $\to$ Z3-Filter |
+
+#### Die Mehrziel-Optimierungsfunktion (MAP-Elites) & 15% UCB1-Explorationsreserve
 PARALLAX durchsucht den Transaktionsraum entlang eines 5-dimensionalen Pareto-Vektors:
 
 $$\max_{\pi} \mathcal{F}(\pi) = \left[\mathcal{C}_{\text{edge}}, \mathcal{S}_{\text{novel}}, \mathcal{I}_{\text{drift}}, \mathcal{R}_{\text{repro}}, -\mathcal{K}_{\text{cost}}\right]$$
@@ -479,6 +537,7 @@ $$\max_{\pi} \mathcal{F}(\pi) = \left[\mathcal{C}_{\text{edge}}, \mathcal{S}_{\t
 - $\mathcal{I}_{\text{drift}}$: Grad der akkumulierten Invarianten-Drift ($\Delta_{\text{accum}}$).
 - $\mathcal{R}_{\text{repro}}$: Deterministische Reproduzierbarkeit auf frischem Fork.
 - $\mathcal{K}_{\text{cost}}$: Minimale Transaktions- und Gaskosten der Sequenz.
+- **Verbindliche 15%-Explorations-Reserve ($\epsilon_{\text{explore}} = 0,15$):** Der UCB1-Scheduler (`scheduler_mmode.rs`) reserviert zwingend **15 % des Rechenbudgets** für noch ungetestete Teilgraphen und seltene Cross-Protocol-Kanten, damit das System niemals in lokalen Maxima bekannter Standardmuster verharrt.
 
 ---
 
@@ -526,11 +585,47 @@ graph TB
 
 ---
 
+### E.5 Physische Hardware- & Speicher-Aufteilung: Cloud Primary ↔ Lokaler 16 GB PC (Neo4j 5.26+ Failover) ↔ 8 GB Jetson Orin (`rust_controller` + Kùzu)
+
+Um maximale Ausfallsicherheit ohne RAM-Überlastung (Zero-OOM) zu garantieren, sind die Gedächtnisschichten präzise auf die drei physischen Plattformen verteilt:
+
+| Plattform & Hardware | Zugewiesene Dienste & Speicher | Exaktes RAM-Budget | Rolle im Gesamtsystem |
+| :--- | :--- | :--- | :--- |
+| **1. Cloud Primary (GCP `shadow-511912` / `shadow-9cd16` & Azure `rg-shadow-sec-prod`)** | • **BigQuery `shadow_asi_arch` (60/64 Tabellen + 2 GQL Property Graphs)**<br>• **Cloud Sophia III (`sophia_iii_episodes`)**: 90% Such- & Reasoning-Reduktion für Cloud-KIs<br>• **Cloud PUMA (Hyperon/MeTTa)**: Multi-LLM-Kontexthygiene zwischen Argon, Flash, GPT-6.1 Sol & DeepSeek-R1<br>• **Azure Heavy VMs (`10.0.1.4`–`10.0.1.6`) & Cloud Run `shadow-adk-swarm`** | Serverless / 32–64 GB VMs | **Primärer Daten-Hub (`BIGQUERY_PRIMARY`)** zwischen den 10 Frameworks und den Cloud-KIs |
+| **2. Lokaler PC (Windows, 16 GB RAM, x86_64)** | • **Angepasster Neo4j 5.26+ Server** (1:1 Spiegel aller BigQuery-Tabellen & GQL-Graphen)<br>• **Antigravity IDE & lokaler MCP-Bridge-Host (`mcp-neo4j`)** | • JVM Heap: `4 GB`<br>• PageCache: `4 GB`<br>• Lucene 768-dim HNSW Off-Heap: `2 GB`<br>• Windows/IDE Reserve: `6 GB` | **1:1 lokaler Spiegel & Notfall-Failover (`NEO4J_FAILOVER`)**, direkt nutzbar von Frameworks (Bolt `:7687`) und KIs (MCP Cypher) |
+| **3. NVIDIA Jetson Orin (8 GB Shared RAM, ARM64 `aarch64`)** | • **`rust_controller` Binary** (Trigger, UCB1, Markov, SSH/gRPC Router): `~180 MB`<br>• **Kùzu Embedded CPG** ($15\,\mu\text{s}$ AST/CFG/DFG): `~450 MB`<br>• **Graphnosis (`.gai` Zero-Embedding Dual-Graph)**: `~120 MB`<br>• **Lokales Sophia III SQLite Backup & Cognee FP-Filter**: `~300 MB` | **Gesamt: `~1,05–1,20 GB`** (`> 6,5 GB` frei auf dem Jetson!) | **Deterministischer 24/7 Echtzeit-Controller & Hot-Path CPG** (Neo4j läuft **nicht** auf dem Jetson, um 8 GB Shared-RAM OOM zu vermeiden) |
+
+#### Die 5 verbindlichen Neo4j 5.26+ Anpassungen auf dem 16 GB PC & Notfall-Umschalter (`storage_router.rs`)
+1. **Speicher-Deckelung (`neo4j.conf`):** `server.memory.heap.initial_size=4g`, `server.memory.heap.max_size=4g`, `server.memory.pagecache.size=4g`, `db.memory.transaction.total.max=1g`.
+2. **APOC Core + APOC Extended (`apoc-5.26.0`):** Aktiviert `apoc.periodic.iterate` (inkrementeller BigQuery-JSONL-Sync ohne Heap-Spitzen), `apoc.path.subgraphAll` ($4.060 \to 796$ Filterung in einem Aufruf) und `apoc.cypher.runFirstColumnMany`.
+3. **Graph Data Science (`neo4j-graph-data-science-2.x`):** Berechnet PageRank und Betweenness Centrality auf Shared Objects zur Gewichtung von Tier-3 Cross-Protocol-Pfaden.
+4. **Quantisierter 768-dim HNSW Vektor-Index + `HybridCypherRetriever`:** Kombiniert Vektorähnlichkeit (`vector.quantization.enabled=true`) auf `ConfirmedDefectPattern` zwingend mit harter topologischer Pfadprüfung im selben Cypher-Befehl.
+5. **Dual-Interface & Automatischer Notfall-Umschalter (`BIGQUERY_PRIMARY` $\leftrightarrow$ `NEO4J_FAILOVER`):**
+   - **Für die 10 Frameworks:** Direkte Binäranbindung über `neo4rs` (`bolt://192.168.1.x:7687`, Latenz $< 2\,\text{ms}$).
+   - **Für alle KIs (Argon, Flash, ADK, OpenClaw):** Direkte Anbindung über `mcp-neo4j-cypher`.
+   - Sobald BigQuery-Latenz $> 2.500\,\text{ms}$, Cloud-Quota erschöpft oder WAN getrennt ist, schaltet `storage_router.rs` den gesamten Lese-/Schreibverkehr unterbrechungsfrei auf den lokalen Neo4j-Server um und synchronisiert nach Rückkehr via `sync_delta_log` zurück.
+
+---
+
+### E.6 1:1 Mapping zwischen `00-MASTER` / `docs/02` / `docs/03` (BigQuery 64-Table Cyber Lake & 5 Wissensspeicher) und dem Dual-Graph
+
+Damit die bestehenden Strukturen aus [`00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md), [`docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md`](file:///C:/Users/User/Desktop/Shadow1/docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md) und [`docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md`](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) nahtlos in den Dual-Graph greifen, gilt folgende verbindliche Zuordnung:
+
+| Lokaler Wissensspeicher (5 Stores) | Dual-Graph Subgraph & Knoten | BigQuery `shadow_asi_arch` Tabellen & GQL-Graphen | Neo4j 5.26+ Labels (16 GB PC Spiegel) |
+| :--- | :--- | :--- | :--- |
+| **`1. DokuwissenStore`** (Domänenwissen Gruppe 1–3, Whitepaper, Audits) | **`Protocol Graph`**: `DocumentSection`, `ConfirmedDefectPattern`, `SecurityProperty`, `Assumption` | `move_vulnerability_database_v3`, `solodit_findings`, `defihacklabs_sui_exploits`, `audit_reports_corpus`, `property_spec_templates` | `:DefectPattern`, `:PropertySpec`, `:DocumentSection`, `:CalibrationCase` |
+| **`2. CodewissenStore`** (AST, Bytecode, Abilities, Typen) | **`Protocol Graph`**: `Protocol`, `Package`, `PackageVersion`, `Module`, `Function`, `Type`, `ObjectClass`, `Capability` | `sui_packages_registry`, `move_ast_nodes`, `move_cfg_edges`, `move_dfg_taint_edges`, `revela_decompiled_diffs` | `:Protocol`, `:PackageVersion`, `:Module`, `:Function`, `:SharedObject`, `:Capability` |
+| **`3. LaufzeitwissenStore`** (PTB-Traces, Checkpoint-Snapshots, Gas/Reserve-Drifts) | **`Execution Graph`**: `ToolExecution`, `SeedCorpus`, `Counterexample`, `Reproduction` | `parallax_fork_simulations`, `belobog_concolic_traces`, `sui_edss_checkpoint_stream`, `temporal_accumulation_drifts` | `:ToolExecution`, `:Counterexample`, `:ReproductionTrace`, `:CheckpointState` |
+| **`4. VerifikationswissenStore`** (Boogie-IR, Z3 Unsat-Cores, `cvlm`-Beweise) | **`Execution Graph`**: `SpecVersion`, `TestOracle`, `Finding`, `ValidationDecision` | `ray_prover_results`, `z3_smt_proof_obligations`, `certora_cvlm_rules`, `verified_bounty_findings` | `:ProofObligation`, `:TestOracle`, `:Finding`, `:ValidationDecision` |
+| **`5. GraphwissenStore`** (4-Map, 12-Node Context, Filter Tier 1–3) | **Brückenkanten (`Protocol` $\leftrightarrow$ `Execution`)** + Kausalpfade | GQL `shadow_nonlinear_4map_graph`, GQL `canonical_12node_context_graph`, `tier1_same_channel_96`, `tier2_causal_chains_300`, `tier3_cross_protocol_400`, `sophia_iii_episodes` | `:CausalChain`, `:CrossProtocolEdge`, `:SophiaEpisode`, `:PumaRule` |
+
+---
+
 ## F. Erweiterter 16-Crate Rust-Workspace, 10 Trigger-Klassen & Normalisiertes Ergebnis-Schema
 
-### F.1 Die 16 Crates des modularen Cargo-Workspaces
+### F.1 Die 16 Crates des modularen Cargo-Workspaces & 1:1 Zuordnung zu `rust_controller/src/`
 
-Der Kern wird in 16 spezialisierte Crates unterteilt, die strikte Compiler-Grenzprüfungen erzwingen:
+Der Kern wird in 16 spezialisierte Crates unterteilt, die strikte Compiler-Grenzprüfungen erzwingen, und ist im aktiven `rust_controller/src/`-Paket direkt verankert:
 
 ```
 crates/
@@ -552,17 +647,31 @@ crates/
 └── observability/        # OpenTelemetry, Prometheus-Metriken & auditierbare Logs
 ```
 
+#### 1:1 Implementierungs-Matrix: 16 Crates ↔ `rust_controller/src/` Module
+
+| Ziel-Crate (`crates/*`) | Aktives Modul in [`rust_controller/src/`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src) | Implementierte Kernstrukturen & Algorithmen |
+| :--- | :--- | :--- |
+| `property-model` & `property-backends` | [`property_spec.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/property_spec.rs) | `PropertySpec` (10 Felder), `CompilerStatus` (Schweige-Verbot), 4-Artefakt-Compiler (`#[ext(spec(prove))]`, `cvlm`, Belobog, PARALLAX) |
+| `graph-model` & `graph-projection` | [`dual_graph.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/dual_graph.rs) | `ProtocolNodeType` (13), `ProtocolEdgeType` (9), `ExecutionNodeType` (11), `ExecutionEdgeType` (8), `AssertionStatus` (7), Upgrade-Delta `STALE`-Kaskade |
+| `campaign-controller` & `capability-registry` | `trigger_engine.rs` | Alle 10 deterministischen Trigger-Klassen (`TriggerSignal`, `evaluate_triggers()`) ohne LLM-Aufruf |
+| `scheduler` & `model-router` | `scheduler_mmode.rs` | UCB1 Bandit mit 15% Explorations-Reserve, 5D MAP-Elites Pareto-Archiv, 8-Zustands-Markov-Maschine ($S_0$–$S_8$), Anti-Loop Circuit Breaker |
+| `search-planner` & `context-builder` | `search_planner.rs` | 3-Stufen-Graphfilter ($4.060 \to 96 + 300 + 400 = 796$), 6 Zustandskanäle, 6-Felder-`MinimalAiContextPacket` |
+| `domain` & `replay` (Temporal) | [`accumulation_engine.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/accumulation_engine.rs) | Alle 6 verdeckten Angriffsmuster (`MicroDrain`, `StatePriming`, `SplitExecution`, `CrossProtocolFeedback`, `UpgradeRegression`, `InsiderLike`) & 4 Zoomstufen |
+| `evidence-store` & `validators` | [`result_schema.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/result_schema.rs) & `validation_gate.rs` | `NormalizedExecutionResult` (`ExecutionStatus` vs. `PropertyStatus`), 5-Stufen-Falsifikationsgate, alle 7 Anti-Self-Confirmation-Freigaberegeln |
+| `graph-store` | `storage_router.rs` | 5 Wissensspeicher-Routing + automatischer `BIGQUERY_PRIMARY` $\leftrightarrow$ `NEO4J_FAILOVER` Notfall-Switch + Sophia III / PUMA Sync |
+| `adapters/*` & `observability` | `vm_execution_bridge.rs`, [`belobog_runner.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/belobog_runner.rs), [`prover_smt.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/prover_smt.rs), [`edss_telemetry.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/edss_telemetry.rs) | Reale Prozess-/Docker-/SSH-Treiber zu den Azure Heavy VMs (`10.0.1.4`–`10.0.1.6`), GCP Cloud Run & Sui gRPC EDSS |
+
 #### 6 Entkoppelte Adapter (`adapters/`)
 - `adapters/belobog/`: Containerisierter IPC-Treiber für Belobog/Movy.
-- `adapters/sui-prover/`: Subprozess-Treiber für Boogie/Z3 Move Prover.
+- `adapters/sui-prover/`: Subprozess-Treiber für Boogie/Z3 Move Prover (`#[ext(spec(prove))]`) & Certora `cvlm`.
 - `adapters/sui-compiler/`: Autoritative Typ- und Bytecode-Extraktion.
-- `adapters/sui-simulation/`: Tonic gRPC Anbindung an Sui Fullnode Replayer.
+- `adapters/sui-simulation/`: Tonic gRPC Anbindung an Sui Fullnode Replayer (`PARALLAX`).
 - `adapters/decompiler/`: Treiber für `revela_sui`.
 - `adapters/rust-fuzz/`: `cargo-fuzz` Harnesses für eigene Parser und Serialisierer.
 
 #### 5 Spezialisierte Agenten-Module (`agents/`)
 - `agents/planner/`: ADK-Planer für strategische Kampagnenführung.
-- `agents/specification-author/`: KI-Autor für MSL-Spezifikationen und Orakel.
+- `agents/specification-author/`: KI-Autor für Move-2024-Spezifikationen und Orakel.
 - `agents/framework-specialist/`: Übersetzer für rohe Tool-Ausgaben und Fehlermeldungen.
 - `agents/skeptic/`: Unabhängiger Falsifizierer zur Prüfung von Gegenbeispielen.
 - `agents/maintenance/`: Isolierte Reparatur von Adaptern und Schema-Updates.
@@ -647,6 +756,22 @@ Um den realen wissenschaftlichen Vorsprung der SHADOW-Architektur zu quantifizie
 | **V3** | LLM-Auditor mit Standard-RAG | Agentische Ausgangsbasis ohne strukturierte Graphenbindung |
 | **V4** | Portfolio aller Tools ohne Graphsteuerung | Nutzen des reinen Werkzeugmixes ohne Kausalführung |
 | **V5 (SHADOW)** | Vollständiges System mit Dual-Graph, `PropertySpec` & Gedächtnis | Bestimmung des realen Mehrwerts der Gesamtarchitektur |
+
+---
+
+### F.5 Verbindlicher 7-Phasen-Abnahmeplan (`10_rust_crates_und_fehlende_struktur_agenten.pdf`)
+
+Keine Komponente gilt als produktionsreif, bevor sie die 7 sequenziellen Abnahmephasen bestanden hat:
+
+| Phase | Abnahme-Meilenstein | Hartes Abnahmekriterium (Gate) |
+| :---: | :--- | :--- |
+| **Phase 1** | **Schema-, Typ- & Dual-Graph-Invarianten** | `cargo test` beweist strikte Trennung von `Protocol Graph` und `Execution Graph`; kein `CONFIRMED` ohne `evidence_refs` & `package_digest`. |
+| **Phase 2** | **Deterministische CPG- & State-Map-Extraktion** | `tree-sitter-move` + Kùzu CPG extrahiert AST, CFG, DFG, `SharedObject`-Zugriffe und `Capability`-Pfade in $< 50\,\text{ms}$ pro Modul ohne LLM. |
+| **Phase 3** | **`PropertySpec` 4-Artefakt-Compiler & Schweige-Verbot** | Jede `PropertySpec` kompiliert deterministisch in Belobog-Orakel, `sui-prover` `#[ext(spec(prove))]`, `#[test]` und PARALLAX-Sequenz inkl. explizitem `CompilerStatus`. |
+| **Phase 4** | **Isolierte Framework-Adapter & VM-Bridge** | Containerisierte Ausführung von `belobog-cli`/`movy` (VM 1), `sui-prover`/Z3/`cvlm` (VM 2) und `PARALLAX` (VM 3) mit korrektem `NormalizedExecutionResult`. |
+| **Phase 5** | **5-Stufen-Falsifikationsgate & Notfall-Failover** | Alle 7 Freigaberegeln aktiv; Anti-Loop Circuit Breaker bricht nach 3 Stagnationsschritten ab; `BIGQUERY_PRIMARY` $\leftrightarrow$ `NEO4J_FAILOVER` schaltet in $< 10\,\text{ms}$ um. |
+| **Phase 6** | **Kalibrierung an Ground-Truth Gruppe 3** | 100% Reproduktion der verwundbaren Versionen (Cetus `checked_shlw`, Typus Oracle, MoveCTF) **und** 0 False Positives auf den gepatchten Versionen. |
+| **Phase 7** | **5-Varianten-Ablationsbenchmark (V1–V5)** | Empirischer Nachweis, dass **V5 (SHADOW)** signifikant höhere Bug-Detection-Recall-Werte und $\ge 80\%$ geringere Tokenkosten als V1–V4 erzielt. |
 
 ---
 
@@ -841,6 +966,21 @@ Aus der Fundamentalmatrix $N = (I - Q)^{-1}$ der transienten Zustände errechnet
 - **Mittlere Anzahl durchlaufener Schritte bis Absorption:** $\mathbb{E}[\text{Steps}] = \mathbf{4,12}$
 - **Mittlere Verweildauer pro Prüfauftrag:** $\mathbb{E}[\text{Time}] \approx \mathbf{28,4 \quad \text{Minuten}}$
 
+#### Explizite $9 \times 9$ Übergangsmatrix $T$ der absorbierenden Markov-Kette (`08graphstrukturen_funktioenn.pdf`)
+Die Zustände $S_0 \dots S_6$ sind transient ($Q$-Submatrix), während $S_7$ (Negative Cache / Cleaned) und $S_8$ (Accepted Bounty Payout) absorbierende Endzustände ($I_2$) bilden:
+
+| Von $\backslash$ Nach | $S_0$ (Idle) | $S_1$ (CPG) | $S_2$ (Spec) | $S_3$ (Exec) | $S_4$ (Flag) | $S_5$ (Fork) | $S_6$ (Gate) | **$S_7$ (Cleaned)** | **$S_8$ (Bounty)** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **$S_0$ (Idle)** | $0,00$ | $1,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ |
+| **$S_1$ (CPG)** | $0,00$ | $0,00$ | $0,65$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | **$0,35$** | $0,00$ |
+| **$S_2$ (Spec)** | $0,00$ | $0,00$ | $0,00$ | $0,88$ | $0,00$ | $0,00$ | $0,00$ | **$0,12$** | $0,00$ |
+| **$S_3$ (Exec)** | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,20$ | $0,00$ | $0,00$ | **$0,80$** | $0,00$ |
+| **$S_4$ (Flag)** | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,91$ | $0,00$ | **$0,09$** | $0,00$ |
+| **$S_5$ (Fork)** | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,85$ | **$0,15$** | $0,00$ |
+| **$S_6$ (Gate)** | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | **$0,16$** | **$0,84$** |
+| **$S_7$ (Cleaned)** | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | **$1,00$** | $0,00$ |
+| **$S_8$ (Bounty)** | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | $0,00$ | **$1,00$** |
+
 ---
 
 ### G.5 Inhomogener Poisson-Prozess & Monatliche Ertragsverteilung
@@ -918,6 +1058,24 @@ graph TD
 | **Gruppe 1** | **Taxonomie & Fallkarten** (Knoten im Protocol Graph) | - Move Vulnerability Database v3.0 (1.100+ Findings aus 200+ Berichten)<br>- Awesome Move Security (14 Sui-, 18 Aptos-Audits)<br>- Zellic & MoveBit Berichtsarchive<br>- Solodit (Move-gefilterte Auditfunde)<br>- Sui Move Registry (MVR) & SlowMist | 25 standardisierte Fehlerkategorien, Capability-Leaks, Flash-Loan Hot-Potatoes, Typverwechslungen, Zugriffskontroll-Lücken |
 | **Gruppe 2** | **Eigenschaftsvorlagen** (Templates für `PropertySpec`) | - MoveScan (ISSTA 2024) & Zhang et al. (2025)<br>- MoveScanner (arXiv 2508.17964: 12 modulübergreifende Typen)<br>- Sui Oracle Safety Leitfaden<br>- SharkTeam Logik- & Proposal-Analysen<br>- Zellic Move Design-Weakness Serie | TreasuryCap-Leak, beliebiges Minting, CoinStore-Verwechslung, Referenzmissbrauch, Veralteter Orakelpreis, Manipulationsfenster, Ausfallkaskaden |
 | **Gruppe 3** | **Kalibrierfälle mit Ground-Truth** (Benchmarks & Ablation) | - Reale Post-Mortems: Cetus (\$223M, `checked_shlw` Shift-Bug), Typus (\$3.44M, Oracle Authorization), Thala (Aptos), Bluefin, Scallop<br>- CTFs: MoveCTF (2022/2024), Numen Cyber 2023, MetaTrust Sui CTF 2023, CTF MOVEment | Ground-Truth Kontrollfälle; Verifikation muss bekannte Exploits reproduzieren und gefixte Versionen als unverletzlich beweisen |
+
+#### Die 12 modulübergreifenden Schwachstellentypen aus MoveScanner (`arXiv:2508.17964`) & MoveScan (ISSTA 2024) als direkte `PropertySpec`-Templates
+1. **Unchecked Capability Delegation (`CAP-01`):** Weitergabe einer `&mut AdminCap` / `TreasuryCap` über öffentliche Hilfsfunktionen.
+2. **Hot-Potato Receipt Bypass (`HP-02`):** Rückzahlung eines Flash-Loan-Receipts gegen einen falschen Pool (`pool_id`-Prüfung fehlt).
+3. **Bit-Shift & Q64.64 Overflow (`ARITH-03`):** Überlauf bei `<<` / `checked_shlw` in konzentrierter Liquidität (Cetus-Muster).
+4. **Rounding Direction Asymmetry (`ARITH-04`):** Abwärtsrundung sowohl bei Mint als auch bei Redeem/Burn zu Gunsten des Aufrufers (`Micro-Drain`).
+5. **Stale / Unbounded Oracle Window (`ORAC-05`):** Fehlende Prüfung von `clock::timestamp_ms() - price.timestamp <= max_age`.
+6. **Phantom Type / Coin<T> Confusion (`TYPE-06`):** Annahme eines beliebigen `Coin<T>` ohne Validierung von `type_name::get<T>()`.
+7. **Orphaned Dynamic Field on Delete/Upgrade (`OBJ-07`):** `object::delete(id)` oder Paket-Upgrade ohne Bereinigung angehängter `dynamic_field`-Einträge.
+8. **Shared Object Lock / DoS Griefing (`OBJ-08`):** Unbegrenztes Vektor-/Table-Wachstum in einem `SharedObject`, das zukünftige PTBs in `OutOfGas` zwingt.
+9. **Public Package Initializer / Upgrade Race (`UPG-09`):** Ungeschützte `migrate()`-Funktion nach `UPGRADES_TO`-Übergang.
+10. **Cross-Module Reference Escape (`REF-10`):** Rückgabe einer `&mut UID` oder internen Feldreferenz über Modulgrenzen hinweg.
+11. **Split-PTB Price/Share Manipulation (`ECON-11`):** Künstliche Verschiebung des Share-Preises vor einer Liquidation innerhalb derselben PTB.
+12. **Epoch / Staking Reward Desync (`TIME-12`):** Abgriff voller Epochen-Rewards durch Ein-/Auszahlung unmittelbar an der Epochengrenze.
+
+#### Kopplung an die $E \times F \times C$ Triplet-Priorisierung & 68 Domain Catalog Patterns (`docs/03`)
+Jede aus Gruppe 1 & 2 abgeleitete Kombination wird nach der Triplet-Formel aus [`docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md`](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) priorisiert:
+- **Rang #1 Triplet ($E_1 \times F_2 \times F_1$):** *Flash-Loan / Atomic PTB Capital ($E_1$)* $\times$ *Stale oder manipulierbares Preis-/Reserven-Orakel ($F_2$)* $\times$ *Q64.64 Festkomma- / Shift- / Rundungs-Asymmetrie ($F_1$)* — deckt sowohl den **Cetus \$223M Exploit** als auch **NAVI/DeepBook Cross-Protocol-Drains** direkt ab.
 
 ---
 
