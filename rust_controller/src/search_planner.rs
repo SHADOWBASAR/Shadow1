@@ -7,6 +7,7 @@
 //! Total Focused Missions: 96 + 300 + 400 = 796 (~80.39% noise suppression).
 
 use serde::{Deserialize, Serialize};
+use crate::property_spec::PropertySpec;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StateChannel {
@@ -85,6 +86,49 @@ impl SearchPlanner {
         let tier3 = 400;                         // ~400
         let total = tier1 + tier2 + tier3;       // 796
         (tier1, tier2, tier3, total)
+    }
+}
+
+/// Das verbindliche 6-Felder-Minimal-Kontextpaket (< 1.500 Tokens).
+/// Enforces Section C.5 ("Graphzugriff ist kein Gespräch"):
+/// 1. task_type: Präziser Auftrag (SYNTHESIZE_SPEC | RESOLVE_CONTRADICTION | INTERPRET_ECONOMIC_DRIFT)
+/// 2. target_slice_ast: Nur die betroffene Move-Funktion + unmittelbare Structs (<= 40 Zeilen)
+/// 3. relevant_graph_neighborhood: Komprimierter 2-Hop-Subgraph aus dem Protocol Graph
+/// 4. candidate_property_spec: Vorbefülltes PropertySpec-Gerüst
+/// 5. sophia_trajectory_and_negative_cache: Historische Trajektorie + CONTRADICTED Negativ-Cache
+/// 6. strict_output_schema: Erzwungenes JSON-Schema ohne Prosa
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MinimalAiContextPacket {
+    pub task_type: String,
+    pub target_slice_ast: String,
+    pub relevant_graph_neighborhood: Vec<String>,
+    pub candidate_property_spec: Option<PropertySpec>,
+    pub sophia_trajectory_and_negative_cache: Vec<String>,
+    pub strict_output_schema: String,
+}
+
+impl MinimalAiContextPacket {
+    /// Heuristische Tokens-Schätzung (ca. 4 Zeichen = 1 Token).
+    pub fn estimate_tokens(&self) -> usize {
+        let mut chars = self.task_type.len() + self.target_slice_ast.len() + self.strict_output_schema.len();
+        for n in &self.relevant_graph_neighborhood {
+            chars += n.len();
+        }
+        for item in &self.sophia_trajectory_and_negative_cache {
+            chars += item.len();
+        }
+        if let Some(spec) = &self.candidate_property_spec {
+            chars += spec.intent.len() + spec.observation.len();
+            for r in &spec.source_refs {
+                chars += r.len();
+            }
+        }
+        (chars + 3) / 4
+    }
+
+    /// Überprüft die harte Budget-Grenze (< 1.500 Tokens für 90% Ersparnis).
+    pub fn is_within_token_budget(&self) -> bool {
+        self.estimate_tokens() < 1500
     }
 }
 

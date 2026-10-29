@@ -31,6 +31,7 @@ pub struct StorageRouterConfig {
     pub neo4j_bolt_url: String,
     pub kuzu_db_path: PathBuf,
     pub sophia_db_path: PathBuf,
+    pub sync_delta_log_path: PathBuf,
     pub active_mode: DataPlaneMode,
 }
 
@@ -44,6 +45,7 @@ impl Default for StorageRouterConfig {
             neo4j_bolt_url: "bolt://127.0.0.1:7687".to_string(),
             kuzu_db_path: base.join("memory").join("kuzu"),
             sophia_db_path: base.join("memory").join("asi_arch_memory.db"),
+            sync_delta_log_path: base.join("memory").join("sync_delta_log.jsonl"),
             active_mode: DataPlaneMode::BigQueryPrimary,
         }
     }
@@ -73,6 +75,28 @@ impl StorageRouter {
     pub fn restore_bigquery_primary(&mut self) {
         println!("[STORAGE-ROUTER] BigQuery primary restored");
         self.config.active_mode = DataPlaneMode::BigQueryPrimary;
+    }
+
+    /// Appends an unsynced transaction/record to the local sync_delta_log during failover.
+    pub fn append_delta_log(&self, record: &serde_json::Value) -> std::io::Result<()> {
+        use std::io::Write;
+        if let Some(parent) = self.config.sync_delta_log_path.parent() {
+            if !parent.exists() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.config.sync_delta_log_path)?;
+        let line = serde_json::to_string(record)?;
+        writeln!(file, "{}", line)?;
+        Ok(())
+    }
+
+    /// Checks if currently running in local Neo4j failover mode.
+    pub fn is_failover_active(&self) -> bool {
+        self.config.active_mode == DataPlaneMode::Neo4jFailover
     }
 
     /// Validates that all 5 store subdirectories exist or can be created.

@@ -105,13 +105,20 @@ impl PropertySpec {
         let prover_msl = format!(
             "// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {}\n\
              // Intent: {}\n\
-             #[ext(spec(prove, target = target_pkg::target_mod::target_fun))]\n\
+             module specs::spec_{};\n\
+             #[mode(spec), ext(spec_only)]\n\
+             use prover::prover::{{requires, ensures, asserts}};\n\
+             #[mode(spec), ext(spec(prove, target = target_pkg::target_mod::target_fun))]\n\
              public fun spec_{}(pre_val: u64, post_val: u64) {{\n\
-                 prover::requires(pre_val > 0);\n\
-                 prover::ensures(post_val >= pre_val);\n\
-                 prover::asserts({});\n\
+                 requires(pre_val > 0);\n\
+                 ensures(post_val >= pre_val);\n\
+                 asserts({});\n\
              }}",
-            self.property_id, self.intent, self.property_id.to_lowercase().replace('-', "_"), self.observation
+            self.property_id,
+            self.intent,
+            self.property_id.to_lowercase().replace('-', "_"),
+            self.property_id.to_lowercase().replace('-', "_"),
+            self.observation
         );
 
         // Certora Sui Prover (cvlm): Move-native CVLM manifest rule

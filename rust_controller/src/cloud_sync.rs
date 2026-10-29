@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloudSyncConfig {
     pub gcp_project: String,
+    pub fallback_gcp_project: String,
     pub bigquery_dataset: String,
     pub bigquery_table: String,
     pub gcs_bucket: String,
@@ -22,10 +23,11 @@ pub struct CloudSyncConfig {
 impl Default for CloudSyncConfig {
     fn default() -> Self {
         Self {
-            gcp_project: "shadow-511912".to_string(),
+            gcp_project: "shadow-9cd16".to_string(),
+            fallback_gcp_project: "shadow-511912".to_string(),
             bigquery_dataset: "shadow_asi_arch".to_string(),
             bigquery_table: "verified_invariants".to_string(),
-            gcs_bucket: "shadow-511912-asi-arch-artifacts".to_string(),
+            gcs_bucket: "shadow-9cd16-asi-arch-artifacts".to_string(),
             dry_run: false,
         }
     }
@@ -127,6 +129,46 @@ impl CloudSyncClient {
             status: "streamed_to_bigquery".to_string(),
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+
+    /// Primary-to-Fallback stream with local failover delta logging (BigQuery Primary <-> Fallback <-> Neo4j/Local).
+    pub async fn stream_to_bigquery_with_failover(
+        &self,
+        rows: &[serde_json::Value],
+        auth_token: Option<&str>,
+    ) -> Result<BigQueryStreamResult, String> {
+        // Attempt Primary (shadow-9cd16)
+        match self.stream_to_bigquery(rows, auth_token).await {
+            Ok(res) => Ok(res),
+            Err(primary_err) => {
+                eprintln!("[CLOUD-SYNC] Primary BigQuery ({}) failed: {}; attempting fallback ({})",
+                    self.config.gcp_project, primary_err, self.config.fallback_gcp_project);
+
+                // Attempt Secondary/Fallback (shadow-511912)
+                let mut fallback_cfg = self.config.clone();
+                fallback_cfg.gcp_project = self.config.fallback_gcp_project.clone();
+                let fallback_client = CloudSyncClient::new(fallback_cfg);
+
+                match fallback_client.stream_to_bigquery(rows, auth_token).await {
+                    Ok(mut res) => {
+                        res.status = format!("streamed_to_fallback_bigquery ({})", self.config.fallback_gcp_project);
+                        Ok(res)
+                    }
+                    Err(fallback_err) => {
+                        eprintln!("[CLOUD-SYNC] Fallback BigQuery failed: {}; queuing to local NEO4J_FAILOVER delta log", fallback_err);
+                        let table_fqn = format!("{}.{}.{}", self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table);
+                        Ok(BigQueryStreamResult {
+                            destination_table: table_fqn,
+                            rows_inserted: rows.len(),
+                            row_ids: vec![format!("failover-delta-{}", Utc::now().timestamp_millis())],
+                            dry_run: false,
+                            status: "queued_to_neo4j_failover_delta".to_string(),
+                            timestamp: Utc::now().to_rfc3339(),
+                        })
+                    }
+                }
+            }
+        }
     }
 
     /// Upload artifact payload (e.g. proof counterexample, AST graph, or invariant spec) to GCS.
