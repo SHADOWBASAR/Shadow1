@@ -1,0 +1,54 @@
+{
+  "mcpServers": {
+    "sui-shadow-audit-local": {
+      "command": "C:\\Users\\User\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\python.exe",
+      "args": [
+        "-c",
+        "import site, sys, runpy; site.addsitedir(r'C:\\Users\\User\\Desktop\\Shadow1\\.venv\\Lib\\site-packages'); sys.path.insert(0, r'C:\\Users\\User\\Desktop\\Shadow1\\src'); sys.path.insert(0, r'C:\\Users\\User\\Desktop\\Shadow1'); runpy.run_module('sui_audit_workflow.mcp_server', run_name='__main__')"
+      ],
+      "env": {
+        "CLOUD_RUN_SWARM_URL": "https://shadow-adk-swarm-303598591671.europe-west3.run.app",
+        "GOOGLE_CLOUD_LOCATION": "europe-west3",
+        "GOOGLE_CLOUD_PROJECT": "shadow-511912",
+        "PYTHONPATH": "C:\\Users\\User\\Desktop\\Shadow1\\src;C:\\Users\\User\\Desktop\\Shadow1"
+      }
+    },
+    "azure-mcp-server": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@azure/mcp@latest",
+        "server",
+        "start"
+      ]
+    },
+    "gdk": {
+      "serverUrl": "https://developerknowledge.googleapis.com/mcp",
+      "headers": {
+        "X-Goog-Api-Key": "AIzaSyBciz09onVcMHYCtZOlQ-6ZKBI5bgwPVH8"
+      }
+    },
+    "google-cloud-apigee-api-hub": {
+      "serverUrl": "https://apihub.googleapis.com/mcp",
+      "authProviderType": "google_credentials",
+      "headers": {
+        "X-Goog-User-Project": "shadow-511912"
+      }
+    },
+    "knowledge-catalog": {
+      "serverUrl": "https://dataplex.googleapis.com/mcp",
+      "authProviderType": "google_credentials",
+      "headers": {
+        "X-Goog-User-Project": "shadow-511912"
+      }
+    },
+    "datacloud_bigquery_remote": {
+      "serverUrl": "https://bigquery.googleapis.com/mcp",
+      "authProviderType": "google_credentials",
+      "headers": {
+        "User-Agent": "datacloud.antigravity",
+        "X-Goog-User-Project": "shadow-511912"
+      }
+    }
+  }
+}

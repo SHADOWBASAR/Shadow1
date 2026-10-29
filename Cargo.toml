@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/domain",
+    "crates/campaign-controller",
+    "crates/capability-registry",
+    "crates/scheduler",
+    "crates/graph-model",
+    "crates/graph-store",
+    "crates/graph-projection",
+    "crates/property-model",
+    "crates/property-backends",
+    "crates/search-planner",
+    "crates/context-builder",
+    "crates/model-router",
+    "crates/evidence-store",
+    "crates/validators",
+    "crates/replay",
+    "crates/observability",
+    "adapters/belobog",
+    "adapters/sui-prover",
+    "adapters/sui-compiler",
+    "adapters/sui-simulation",
+    "adapters/decompiler",
+    "adapters/rust-fuzz",
+    "agents/domain-curator",
+    "agents/planner",
+    "agents/specification-author",
+    "agents/framework-specialist",
+    "agents/skeptic",
+    "agents/maintenance",
+]
+exclude = [
+    "rust_controller",
+    "external_frameworks",
+]

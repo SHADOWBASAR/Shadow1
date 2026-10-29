@@ -1,0 +1,111 @@
+{
+  "bounties": [
+    {
+      "candidate_property_spec": {
+        "evidence_refs": [
+          "EVID-BELOBOG-001",
+          "EVID-PARALLAX-001"
+        ],
+        "p_bounty_score": 0.945,
+        "primary_tool": "Belobog_Concolic",
+        "property_id": "PROP_E1_F2_F1_ORACLE_DUST_FLASH",
+        "secondary_tool": "PARALLAX_Fork_Replay",
+        "verdict": "ViolationCandidate"
+      },
+      "finding_id": "JOB-TRUE-001-E1xF2xF1",
+      "relevant_graph_neighborhood": [
+        "Protocol: NAVI_Prime",
+        "Digest: sha256_navi_prime_v2",
+        "Version: v2"
+      ],
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_54000120\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "target_slice_ast": "NAVI_Prime::0xnavi_prime::market",
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "telemetry": null,
+      "witness": {
+        "net_extracted_mist": 844970000,
+        "oracle_lag_ms": 22000,
+        "post_debt_mist": 42
+      }
+    },
+    {
+      "candidate_property_spec": {
+        "evidence_refs": [
+          "EVID-PROVER-002",
+          "EVID-BELOBOG-002"
+        ],
+        "p_bounty_score": 0.962,
+        "primary_tool": "Sui_Move_Prover",
+        "property_id": "PROP_A1_D1_CETUS_SHLW_HOT_POTATO",
+        "secondary_tool": "Belobog_Concolic",
+        "verdict": "ViolationCandidate"
+      },
+      "finding_id": "JOB-TRUE-002-A1xD1xF1",
+      "relevant_graph_neighborhood": [
+        "Protocol: Cetus_CLMM",
+        "Digest: sha256_cetus_clmm_v1",
+        "Version: v1"
+      ],
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_54000240\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "target_slice_ast": "Cetus_CLMM::0xcetus::clmm_math",
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "telemetry": null,
+      "witness": {
+        "input_high_u128": "18446744073709551623",
+        "shift_bits": 64,
+        "spoofed_repay_pool": "0xcetus_spoof_pool",
+        "wrapped_post_shift": 1
+      }
+    },
+    {
+      "candidate_property_spec": {
+        "evidence_refs": [
+          "EVID-CVC5-003",
+          "EVID-PARALLAX-003"
+        ],
+        "p_bounty_score": 0.981,
+        "primary_tool": "cvc5_SMT_BV256",
+        "property_id": "PROP_MEGA_A1xD1xE1xF2xF1",
+        "secondary_tool": "PARALLAX_Fork_Replay",
+        "verdict": "ViolationCandidate"
+      },
+      "finding_id": "JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1",
+      "relevant_graph_neighborhood": [
+        "Protocol: NAVI_Prime x Cetus_CLMM x Bucket",
+        "Digest: sha256_multi_router_v2",
+        "Version: v2"
+      ],
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_54000500\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "target_slice_ast": "NAVI_Prime x Cetus_CLMM x Bucket::multi_protocol_router",
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "telemetry": null,
+      "witness": {
+        "combination_signature": "A1xD1xE1xF2xF1",
+        "violated_classes": [
+          "A1_CETUS_SHLW: A1 Cetus checked_shlw overflow: Upper bits exceeded Q64.64 shift mask without aborting",
+          "D1_HOT_POTATO: D1 Hot-Potato pool substitution: FlashLoanReceipt repaid into a different pool_id",
+          "E1_ORACLE_LAG: Oracle staleness threshold breached: Price feed is lagging Clock 0x6",
+          "F2_DUST_BYPASS: Bad debt dust bypass: Post-liquidation debt is below minimum liquidatable dust threshold",
+          "F1_FLASH_INSOLVENCY: Flash loan insolvency: Pool reserve post-execution is less than pre-reserve + fee"
+        ]
+      }
+    }
+  ],
+  "timestamp_utc": "2026-10-29T22:22:20.870058540+00:00",
+  "verified_count": 3
+}

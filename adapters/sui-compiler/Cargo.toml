@@ -1,0 +1,10 @@
+[package]
+name = "shadow-adapter-sui-compiler"
+version = "0.3.0"
+edition = "2021"
+description = "Authoritative Sui Move compiler diagnostic, ability verifier, and SHA3-256 package bytecode digest extractor"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

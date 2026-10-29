@@ -115,3 +115,81 @@ impl AccumulationTracker {
     }
 }
 
+/// All 10 Canonical Accumulation Metrics (`doc_07` Section 5.4).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TenAccumulationMetrics {
+    pub cumulative_value_delta: i64,
+    pub cumulative_reserve_delta: i64,
+    pub cumulative_share_drift: f64,
+    pub cumulative_debt_drift: f64,
+    pub oracle_age_and_deviation: f64,
+    pub rounding_remainder_sum: i64,
+    pub unique_state_transitions: u32,
+    pub version_mix: u32,
+    pub cross_protocol_path_count: u32,
+    pub reproducibility_score: f64,
+}
+
+/// The 6 Dedicated Temporal Accumulation Stores (`doc_06` & `doc_07`):
+/// 1. `intra_ptb_store` (Atomic PTB command sequences up to 1,024 commands)
+/// 2. `short_checkpoint_store` (1–10 checkpoints: Oracle lag & TWAP priming)
+/// 3. `medium_drift_store` (Multi-checkpoint micro-drain rounding & dust accumulation)
+/// 4. `cross_version_store` (Package upgrade `v_old` vs `v_new` object migration drift)
+/// 5. `cross_integration_store` (Multi-protocol feedback loop Cetus <-> NAVI <-> DeepBook)
+/// 6. `epoch_boundary_store` (Epoch transition staking/rebate/liquidation cascades)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TemporalAccumulationStoreCluster {
+    pub intra_ptb_store: AccumulationTracker,
+    pub short_checkpoint_store: AccumulationTracker,
+    pub medium_drift_store: AccumulationTracker,
+    pub cross_version_store: AccumulationTracker,
+    pub cross_integration_store: AccumulationTracker,
+    pub epoch_boundary_store: AccumulationTracker,
+    pub metrics_10d: TenAccumulationMetrics,
+}
+
+impl Default for TemporalAccumulationStoreCluster {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TemporalAccumulationStoreCluster {
+    pub fn new() -> Self {
+        Self {
+            intra_ptb_store: AccumulationTracker::new(
+                TemporalZoomLevel::IntraPtb,
+                "STORE_1_INTRA_PTB",
+            ),
+            short_checkpoint_store: AccumulationTracker::new(
+                TemporalZoomLevel::ShortTermCheckpoints,
+                "STORE_2_SHORT_CHECKPOINT",
+            ),
+            medium_drift_store: AccumulationTracker::new(
+                TemporalZoomLevel::MediumTermEpochs,
+                "STORE_3_MEDIUM_DRIFT",
+            ),
+            cross_version_store: AccumulationTracker::new(
+                TemporalZoomLevel::CrossVersionUpgrade,
+                "STORE_4_CROSS_VERSION",
+            ),
+            cross_integration_store: AccumulationTracker::new(
+                TemporalZoomLevel::IntraPtb,
+                "STORE_5_CROSS_INTEGRATION",
+            ),
+            epoch_boundary_store: AccumulationTracker::new(
+                TemporalZoomLevel::MediumTermEpochs,
+                "STORE_6_EPOCH_BOUNDARY",
+            ),
+            metrics_10d: TenAccumulationMetrics {
+                reproducibility_score: 1.0,
+                ..Default::default()
+            },
+        }
+    }
+
+    pub fn active_store_count(&self) -> usize {
+        6
+    }
+}
+

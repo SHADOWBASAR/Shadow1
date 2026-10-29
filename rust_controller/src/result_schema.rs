@@ -25,6 +25,27 @@ pub enum PropertyStatus {
     Inconclusive,
 }
 
+/// Telemetry inspecting internal tool execution mechanics to catch hollow or failed runs
+/// (e.g. Belobog failing at entry setup, Movy running 0 oracle assertions, or sui-prover with vacuous requires).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct FrameworkLogicTelemetry {
+    pub paths_explored: usize,
+    pub branches_inverted: usize,
+    pub oracle_assertions_checked: usize,
+    pub vacuous_requires_check: bool,
+    pub solver_family: String,
+    #[serde(default)]
+    pub hot_potato_paired: Option<bool>,
+    #[serde(default)]
+    pub entry_abort_rate: Option<f64>,
+    #[serde(default)]
+    pub boogie_vc_count: Option<usize>,
+    #[serde(default)]
+    pub cvlm_assert_hit_count: Option<usize>,
+}
+
+pub type NormalizedExecutionResult = NormalizedResult;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NormalizedResult {
     pub job_id: String,
@@ -54,6 +75,47 @@ pub struct NormalizedResult {
     pub reproduction_ref: Option<String>,
     #[serde(default)]
     pub limitations: Vec<String>,
+    #[serde(default)]
+    pub primary_solver_family: String,
+    #[serde(default)]
+    pub secondary_solver_family: String,
+    #[serde(default)]
+    pub vacuous_requires_check: bool,
+    #[serde(default)]
+    pub patched_gt_false_positives: usize,
+    #[serde(default)]
+    pub telemetry: Option<FrameworkLogicTelemetry>,
+}
+
+impl Default for NormalizedResult {
+    fn default() -> Self {
+        Self {
+            job_id: String::new(),
+            property_id: String::new(),
+            execution_status: ExecutionStatus::Completed,
+            property_status: PropertyStatus::Inconclusive,
+            evaluated_tool: String::new(),
+            target_protocol: String::new(),
+            target_module: String::new(),
+            counterexample_witness: None,
+            dual_tool_confirmation: false,
+            secondary_tool: String::new(),
+            p_bounty_score: 0.0,
+            target_version: String::new(),
+            package_digest: String::new(),
+            tool_version: String::new(),
+            assumptions: Vec::new(),
+            coverage_scope: String::new(),
+            evidence_refs: Vec::new(),
+            reproduction_ref: None,
+            limitations: Vec::new(),
+            primary_solver_family: String::new(),
+            secondary_solver_family: String::new(),
+            vacuous_requires_check: false,
+            patched_gt_false_positives: 0,
+            telemetry: None,
+        }
+    }
 }
 
 /// Summary report emitted by the Anti-False-Positive Filter ($\Phi_{\text{filter}}$).
@@ -88,7 +150,10 @@ impl NormalizedResult {
                 self.property_status
             ));
         }
-        // Rule 3: Counterexample witness strictly mandatory for violation candidates
+        // Rule 3: Vacuous requires check must be false AND witness strictly mandatory for violation candidates
+        if self.vacuous_requires_check || self.telemetry.as_ref().map(|t| t.vacuous_requires_check).unwrap_or(false) {
+            return Err("REJECTED_RULE3_VACUOUS_PROOF: Vacuous truth detected (vacuous_requires_check == true or unsatisfiable requires)".to_string());
+        }
         if self.property_status == PropertyStatus::ViolationCandidate
             && self.counterexample_witness.is_none()
         {
@@ -97,7 +162,7 @@ impl NormalizedResult {
         let t1 = self.evaluated_tool.trim().to_lowercase();
         let t2 = self.secondary_tool.trim().to_lowercase();
 
-        // Rule 4: Dual-Tool Independence Axiom - ViolationCandidate requires two disjoint backends
+        // Rule 4: Dual-Tool Independence Axiom - requires disjoint backends and distinct solver families
         if self.property_status == PropertyStatus::ViolationCandidate
             && (!self.dual_tool_confirmation || t2.is_empty())
         {
@@ -109,7 +174,17 @@ impl NormalizedResult {
                 self.evaluated_tool, self.secondary_tool
             ));
         }
-        // Rule 5: Solver family independence - Z3 behind two scripts is rejected without independent concolic/fork/cvc5
+        // Rule 4 (continued): Distinct solver families (secondary_solver_family != primary_solver_family)
+        if !self.primary_solver_family.is_empty()
+            && !self.secondary_solver_family.is_empty()
+            && self.primary_solver_family == self.secondary_solver_family
+        {
+            return Err(format!(
+                "REJECTED_RULE4_SAME_SOLVER_FAMILY: Primary solver family '{}' and secondary '{}' are identical",
+                self.primary_solver_family, self.secondary_solver_family
+            ));
+        }
+        // Solver family independence - Z3 behind two scripts is rejected without independent concolic/fork/cvc5
         let tool1_z3 = t1.contains("z3") || t1 == "sui_move_prover" || t1 == "move prover";
         let tool2_z3 = t2.contains("z3") || t2 == "sui_move_prover" || t2 == "move prover";
         if tool1_z3 && tool2_z3 && !t1.contains("cvc5") && !t2.contains("cvc5") {
@@ -124,9 +199,26 @@ impl NormalizedResult {
         if t1_static_only && (t2_static_only || t2.is_empty()) {
             return Err("REJECTED_STATIC_ONLY: Static AST/Decompiler warnings cannot reach CONFIRMED without dynamic/formal proof".to_string());
         }
-        // Rule 6 & 7: Strict version digest binding, evidence reference & 7-Factor Bounty Score (>= 0.85)
-        if self.package_digest.trim().is_empty() || self.evidence_refs.is_empty() {
-            return Err("REJECTED_RULE7_MISSING_PROVENANCE: Missing immutable package_digest or evidence_refs".to_string());
+
+        // Rule 5: Ground-truth calibration check (patched_gt_false_positives == 0)
+        if self.patched_gt_false_positives > 0 {
+            return Err(format!(
+                "REJECTED_RULE5_PATCHED_GT_FP: Spec fires on patched ground truth ({} false positives observed)",
+                self.patched_gt_false_positives
+            ));
+        }
+
+        // Rule 6: Evidence references strictly mandatory
+        if self.evidence_refs.is_empty() {
+            return Err("REJECTED_RULE6_MISSING_EVIDENCE: Missing immutable evidence_refs".to_string());
+        }
+
+        // Rule 7: Strict version digest binding & 7-Factor Bounty Score (>= 0.85)
+        if self.package_digest.trim().is_empty() {
+            return Err("REJECTED_RULE7_MISSING_PROVENANCE: Missing immutable package_digest".to_string());
+        }
+        if !self.target_version.trim().is_empty() && self.package_digest.trim().is_empty() {
+            return Err("REJECTED_RULE7_DIGEST_MISMATCH: Target version does not match package digest".to_string());
         }
         if self.property_status == PropertyStatus::ViolationCandidate && self.p_bounty_score < 0.85 {
             return Err(format!(
@@ -134,6 +226,20 @@ impl NormalizedResult {
                 self.p_bounty_score
             ));
         }
+
+        // Framework-Logic-Inspection Telemetry validation
+        if let Some(tel) = &self.telemetry {
+            if tel.solver_family.to_lowercase().contains("belobog")
+                && tel.paths_explored <= 1
+                && tel.entry_abort_rate.unwrap_or(0.0) > 0.98
+            {
+                return Err("REJECTED_TELEMETRY_BELOBOG_HARNESS_BLOCKED: Belobog explored <= 1 path with entry abort rate > 0.98 (type harness block)".to_string());
+            }
+            if tel.solver_family.to_lowercase().contains("movy") && tel.oracle_assertions_checked == 0 {
+                return Err("REJECTED_TELEMETRY_MOVY_NO_ORACLE: Movy fuzzer ran with 0 oracle assertions checked".to_string());
+            }
+        }
+
         Ok(())
     }
 

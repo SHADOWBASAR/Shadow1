@@ -332,6 +332,7 @@ class AuditArtifactSchemaTests(unittest.TestCase):
                         "steer_cloud_code_assist_and_router",
                         "query_bigquery_nonlinear_graph_and_ai",
                         "run_heavy_verification_pipeline",
+                        "get_live_verified_bounty_and_framework_graph",
                     },
                 )
 

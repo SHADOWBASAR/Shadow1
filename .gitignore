@@ -47,3 +47,7 @@ override.tf.json
 
 # Local agent configs with host paths or active API keys
 .agents/mcp_config.json
+
+# Local vendor tools and runtime distributions
+tools/
+scratch/

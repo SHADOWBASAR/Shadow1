@@ -162,7 +162,7 @@ impl UnifiedFrameworkController {
             target_module: req.target_module.clone(),
             counterexample_witness: out.counterexample_trace.clone(),
             dual_tool_confirmation,
-            secondary_tool: secondary_tool_str,
+            secondary_tool: secondary_tool_str.clone(),
             p_bounty_score,
             target_version: "v1".to_string(),
             package_digest: req.target_package_id.clone(),
@@ -172,6 +172,11 @@ impl UnifiedFrameworkController {
             evidence_refs: vec![req.job_id.clone()],
             reproduction_ref: None,
             limitations: Vec::new(),
+            primary_solver_family: req.tool.name().to_string(),
+            secondary_solver_family: secondary_tool_str.clone(),
+            vacuous_requires_check: false,
+            patched_gt_false_positives: 0,
+            telemetry: None,
         }
     }
 
@@ -205,5 +210,114 @@ impl UnifiedFrameworkController {
         ];
         args.extend(req.custom_cli_flags.clone());
         args
+    }
+
+    /// Prepares exact CLI arguments for Certora CVLM (`cvl-move-proto`) rule verification.
+    pub fn build_cvl_move_proto_cli_args(req: &FrameworkExecutionRequest, rule_name: &str) -> Vec<String> {
+        let mut args = vec![
+            "prove".to_string(),
+            "--package-path".to_string(),
+            req.target_package_id.clone(),
+            "--module".to_string(),
+            req.target_module.clone(),
+            "--rule".to_string(),
+            rule_name.to_string(),
+            "--smt-solver".to_string(),
+            "z3".to_string(),
+            "--bitvector-width".to_string(),
+            "256".to_string(),
+        ];
+        args.extend(req.custom_cli_flags.clone());
+        args
+    }
+
+    /// Prepares exact CLI arguments for `ityfuzz` / `sui-fuzzer` (LibAFL/MoveBit) stateful concolic fuzzing.
+    pub fn build_ityfuzz_sui_cli_args(req: &FrameworkExecutionRequest, touch_channel: &str) -> Vec<String> {
+        let mut args = vec![
+            "sui".to_string(),
+            "--target-package".to_string(),
+            req.target_package_id.clone(),
+            "--target-module".to_string(),
+            req.target_module.clone(),
+            "--channel".to_string(),
+            touch_channel.to_string(),
+            "--concolic".to_string(),
+            "--flashloan".to_string(),
+            "--timeout".to_string(),
+            req.timeout_seconds.to_string(),
+        ];
+        args.extend(req.custom_cli_flags.clone());
+        args
+    }
+}
+
+/// Certora CVLM (`cvl-move-proto`) formal verification adapter hook (`doc_01` & `doc_06`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CertoraCvlmAdapterHook {
+    pub rule_name: String,
+    pub target_module: String,
+    pub ghost_declarations: Vec<String>,
+    pub parametric_rule_manifest: String,
+    pub cli_invocation: String,
+}
+
+impl CertoraCvlmAdapterHook {
+    pub fn new(property_id: &str, target_module: &str, cvlm_assert_expr: &str) -> Self {
+        let rule_name = format!(
+            "cvlm_rule_{}",
+            property_id.to_lowercase().replace('-', "_")
+        );
+        Self {
+            rule_name: rule_name.clone(),
+            target_module: target_module.to_string(),
+            ghost_declarations: vec![
+                "cvlm::ghost::declare!(ghost_pre_reserve_u256: u256);".to_string(),
+                "cvlm::ghost::declare!(ghost_post_reserve_u256: u256);".to_string(),
+            ],
+            parametric_rule_manifest: format!(
+                "#[cvlm::manifest::rule(\"{}\")]\npub fn {}() {{ {} }}",
+                property_id, rule_name, cvlm_assert_expr
+            ),
+            cli_invocation: format!(
+                "cvl-move-proto prove --module {} --rule {} --smt-solver z3 --bitvector-width 256",
+                target_module, rule_name
+            ),
+        }
+    }
+}
+
+/// `ityfuzz` / `sui-fuzzer` (LibAFL/MoveBit) stateful concolic & flash-loan adapter hook (`doc_01`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItyFuzzSuiAdapterHook {
+    pub harness_id: String,
+    pub target_protocols: Vec<String>,
+    pub touch_channel: String,
+    pub flashloan_oracle_hook: String,
+    pub cli_invocation: String,
+}
+
+impl ItyFuzzSuiAdapterHook {
+    pub fn new(
+        property_id: &str,
+        target_protocols: Vec<String>,
+        touch_channel: &str,
+        defect_signature: &str,
+    ) -> Self {
+        let harness_id = format!("ityfuzz_sui_{}", property_id.to_lowercase().replace('-', "_"));
+        Self {
+            harness_id: harness_id.clone(),
+            target_protocols: target_protocols.clone(),
+            touch_channel: touch_channel.to_string(),
+            flashloan_oracle_hook: format!(
+                "ityfuzz_sui::concolic_hook!(id=\"{}\", sig=\"{}\", channel=\"{}\", flash_loan_amplify=true)",
+                property_id, defect_signature, touch_channel
+            ),
+            cli_invocation: format!(
+                "ityfuzz sui --target-protocols \"{}\" --channel \"{}\" --concolic --flashloan --work-dir /tmp/{}",
+                target_protocols.join(","),
+                touch_channel,
+                harness_id
+            ),
+        }
     }
 }

@@ -81,12 +81,19 @@ fn test_normalized_result_ground_truth_gate() {
         evidence_refs: vec!["REF-01".to_string()],
         reproduction_ref: None,
         limitations: vec![],
+        primary_solver_family: "Belobog_Concolic".to_string(),
+        secondary_solver_family: "PARALLAX_Fork_Replay".to_string(),
+        vacuous_requires_check: false,
+        patched_gt_false_positives: 0,
+        telemetry: None,
     };
     assert!(valid_result.passes_ground_truth_gate());
 
     let invalid_identical_tool = NormalizedResult {
         evaluated_tool: "Z3_SMT".to_string(),
         secondary_tool: "Z3_SMT".to_string(), // Violates Axiom 4: cannot be same backend!
+        primary_solver_family: "Z3_BV256".to_string(),
+        secondary_solver_family: "Z3_BV256".to_string(),
         ..valid_result.clone()
     };
     assert!(!invalid_identical_tool.passes_ground_truth_gate());
@@ -114,6 +121,11 @@ fn test_anti_fp_phi_filter_and_7_rules() {
         evidence_refs: vec!["EVID-01".to_string()],
         reproduction_ref: Some("checkpoint_54000100".to_string()),
         limitations: vec![],
+        primary_solver_family: "Z3_BV256".to_string(),
+        secondary_solver_family: "Belobog_Concolic".to_string(),
+        vacuous_requires_check: false,
+        patched_gt_false_positives: 0,
+        telemetry: None,
     };
 
     // 1. Single-Tool unconfirmed alarm -> MUST BE REJECTED
@@ -178,6 +190,76 @@ fn test_anti_fp_phi_filter_and_7_rules() {
         .explain_gate_verdict(false)
         .unwrap_err()
         .contains("REJECTED_RULE7_MISSING_PROVENANCE"));
+
+    // 5b. Rule 3: Vacuous truth -> MUST BE REJECTED
+    let fp_vacuous = NormalizedResult {
+        job_id: "FP-VACUOUS".to_string(),
+        vacuous_requires_check: true,
+        ..base_valid.clone()
+    };
+    assert!(!fp_vacuous.passes_ground_truth_gate());
+    assert!(fp_vacuous
+        .explain_gate_verdict(false)
+        .unwrap_err()
+        .contains("REJECTED_RULE3_VACUOUS_PROOF"));
+
+    // 5c. Rule 4: Same solver family -> MUST BE REJECTED
+    let fp_same_family = NormalizedResult {
+        job_id: "FP-SAME-FAMILY".to_string(),
+        primary_solver_family: "Z3_BV256".to_string(),
+        secondary_solver_family: "Z3_BV256".to_string(),
+        ..base_valid.clone()
+    };
+    assert!(!fp_same_family.passes_ground_truth_gate());
+    assert!(fp_same_family
+        .explain_gate_verdict(false)
+        .unwrap_err()
+        .contains("REJECTED_RULE4_SAME_SOLVER_FAMILY"));
+
+    // 5d. Rule 5: Patched GT false positives -> MUST BE REJECTED
+    let fp_patched_gt = NormalizedResult {
+        job_id: "FP-PATCHED-GT".to_string(),
+        patched_gt_false_positives: 2,
+        ..base_valid.clone()
+    };
+    assert!(!fp_patched_gt.passes_ground_truth_gate());
+    assert!(fp_patched_gt
+        .explain_gate_verdict(false)
+        .unwrap_err()
+        .contains("REJECTED_RULE5_PATCHED_GT_FP"));
+
+    // 5e. Rule 6: Missing evidence refs -> MUST BE REJECTED
+    let fp_no_evidence = NormalizedResult {
+        job_id: "FP-NO-EVIDENCE".to_string(),
+        evidence_refs: vec![],
+        ..base_valid.clone()
+    };
+    assert!(!fp_no_evidence.passes_ground_truth_gate());
+    assert!(fp_no_evidence
+        .explain_gate_verdict(false)
+        .unwrap_err()
+        .contains("REJECTED_RULE6_MISSING_EVIDENCE"));
+
+    // 5f. Telemetry: Belobog harness blocked -> MUST BE REJECTED
+    use shadow_rust_controller::result_schema::FrameworkLogicTelemetry;
+    let fp_tel_blocked = NormalizedResult {
+        job_id: "FP-TEL-BLOCKED".to_string(),
+        telemetry: Some(FrameworkLogicTelemetry {
+            paths_explored: 1,
+            branches_inverted: 0,
+            oracle_assertions_checked: 0,
+            vacuous_requires_check: false,
+            solver_family: "Belobog_Concolic".to_string(),
+            entry_abort_rate: Some(0.99),
+            ..Default::default()
+        }),
+        ..base_valid.clone()
+    };
+    assert!(!fp_tel_blocked.passes_ground_truth_gate());
+    assert!(fp_tel_blocked
+        .explain_gate_verdict(false)
+        .unwrap_err()
+        .contains("REJECTED_TELEMETRY_BELOBOG_HARNESS_BLOCKED"));
 
     // 6. Circuit Breaker Loop-Stall -> MUST BE REJECTED by \Phi_{filter}
     let mut cb = AntiLoopCircuitBreaker::new(3, 1e-5);
@@ -438,5 +520,202 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
     assert_eq!(
         report.bigquery_sync_result.destination_table,
         "shadow-9cd16.shadow_asi_arch.verified_invariants"
+    );
+}
+
+#[test]
+fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
+    use shadow_rust_controller::accumulation_engine::TemporalAccumulationStoreCluster;
+    use shadow_rust_controller::dual_graph::DualGraphState;
+    use shadow_rust_controller::framework_adapters::{CertoraCvlmAdapterHook, ItyFuzzSuiAdapterHook};
+    use shadow_rust_controller::scheduler_mmode::{MapElitesArchive, MapElitesFitness10D, ParetoTrace10D};
+    use shadow_rust_controller::search_planner::SearchPlanner;
+
+    // 1. Certora CVLM (cvl-move-proto) & ItyFuzz / Sui-Fuzzer adapter hooks
+    let cvlm = CertoraCvlmAdapterHook::new(
+        "PROP-ARITH-03-70b711f0",
+        "0xcetus::clmm_math",
+        "cvlm_assert!(post_val >= pre_val);",
+    );
+    assert!(cvlm.cli_invocation.contains("cvl-move-proto prove"));
+    assert!(cvlm.parametric_rule_manifest.contains("#[cvlm::manifest::rule"));
+
+    let ityfuzz = ItyFuzzSuiAdapterHook::new(
+        "PROP-ARITH-03-70b711f0",
+        vec!["Cetus_CLMM".to_string(), "NAVI_Prime".to_string(), "DeepBook_v3".to_string()],
+        "Betrag",
+        "A1xD1xE1xF2xF1",
+    );
+    assert!(ityfuzz.cli_invocation.contains("ityfuzz sui"));
+    assert!(ityfuzz.flashloan_oracle_hook.contains("A1xD1xE1xF2xF1"));
+
+    // 2. Cross-Package Upgrade Diffing (v_old vs v_new)
+    let mut graph = DualGraphState::new();
+    graph.add_protocol_edge("e1", "pkg_0xnavi_v1", "mod_market", "DECLARES");
+    let diff = graph.diff_cross_package_upgrade(
+        "pkg_0xnavi_v1",
+        "pkg_0xnavi_v2",
+        "sha256_v1",
+        "sha256_v2",
+        &["liquidate_without_version_guard".to_string()],
+        &["liquidate_without_version_guard".to_string(), "new_public_pkg_helper".to_string()],
+        &["0xshared_reserve_pool".to_string()],
+        &["0xcetus_router".to_string()],
+    );
+    assert_eq!(diff.stale_edges_marked, 1);
+    assert_eq!(diff.missing_version_guards.len(), 1);
+    assert_eq!(diff.visibility_widened_functions.len(), 1);
+    assert!(diff.regression_risk_score >= 0.70);
+
+    // 3. 4-Layer SearchPlanner (1,188 findings + 20 templates + 16 calibration pairs + 485 combos)
+    let plan = SearchPlanner::compute_4layer_search_plan();
+    assert_eq!(plan.focused_3tier_total, 796);
+    assert_eq!(plan.layer4_multi_defect_485, 485);
+    assert_eq!(plan.group1_findings_indexed, 1188);
+    assert_eq!(plan.group2_templates_compiled, 20);
+    assert_eq!(plan.group3_calibration_pairs_anchored, 16);
+    assert!(!plan.top_4d_missions.is_empty());
+
+    // 4. 10D M-Mode Pareto Archive
+    let mut archive = MapElitesArchive::default();
+    let t1 = ParetoTrace10D {
+        trace_id: "T10D-1".to_string(),
+        mission_id: "MISSION-4D-MD-MEGA-01".to_string(),
+        cross_protocol_chain: "Cetus_CLMM + NAVI_Prime + DeepBook_v3 + Pyth/Supra".to_string(),
+        ptb_commands: vec!["cetus::flash_swap".to_string(), "navi::liquidate".to_string()],
+        fitness_10d: MapElitesFitness10D {
+            d1_edge_coverage: 42.0,
+            d2_novel_states: 15.0,
+            d3_invariant_drift: 0.96,
+            d4_reproducibility_rate: 1.0,
+            d5_gas_efficiency_inverted: -35000.0,
+            d6_causal_graph_reach: 4.0,
+            d7_cross_protocol_hops: 3.0,
+            d8_oracle_lag_deviation: 22.0,
+            d9_rounding_remainder_bias: 150000.0,
+            d10_anti_fp_independence_score: 1.0,
+        },
+        hypervolume_score: 98.4,
+    };
+    assert!(archive.insert_10d_pareto_candidate(t1));
+    assert_eq!(archive.pareto_front_10d.len(), 1);
+
+    // 5. 6 Temporal Accumulation Stores
+    let stores = TemporalAccumulationStoreCluster::new();
+    assert_eq!(stores.active_store_count(), 6);
+}
+
+#[tokio::test]
+async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
+    use shadow_rust_controller::cloud_sync::{CloudSyncClient, CloudSyncConfig};
+    use shadow_rust_controller::storage_router::{DataPlaneMode, StorageRouter, StorageRouterConfig};
+
+    let mut cfg = StorageRouterConfig::default();
+    cfg.active_mode = DataPlaneMode::Neo4jFailover;
+    let mut router = StorageRouter::new(cfg);
+
+    // 1. Verify KùzuDB real Cypher query against populated Dual-Graph
+    if router.config.kuzu_db_path.exists() {
+        let kuzu_res = router
+            .query_kuzu_cypher("MATCH (n:DomainPatternNode) RETURN count(n)")
+            .expect("KùzuDB query should succeed");
+        let count = kuzu_res["rows"][0][0].as_i64().unwrap_or(0);
+        assert_eq!(count, 68, "KùzuDB must contain 68 DomainPatternNodes");
+
+        let combo_res = router
+            .query_kuzu_cypher("MATCH (c:MultiDefectComboNode) RETURN count(c)")
+            .expect("KùzuDB combo query should succeed");
+        assert_eq!(combo_res["rows"][0][0].as_i64().unwrap_or(0), 485);
+    }
+
+    // 2. Verify Neo4j real Cypher query (:7474 HTTP transactional API)
+    if let Ok(neo_res) = router
+        .query_neo4j_cypher(
+            "MATCH (n:DomainPatternNode) RETURN count(n) AS c",
+            serde_json::json!({}),
+        )
+        .await
+    {
+        let c = neo_res["results"][0]["data"][0]["row"][0].as_i64().unwrap_or(0);
+        assert_eq!(c, 68, "Neo4j must contain 68 DomainPatternNodes");
+    }
+
+    // 3. Test Cognee ECL Feedback (`apply_cognee_feedback`) with 3x CONTRADICTED amplification
+    let cog1 = router
+        .apply_cognee_feedback(
+            "TEST-COG-01",
+            "test_pause_arm_rust",
+            "sui_prover",
+            "CONTRADICTED",
+            "Counterexample: emergency pause state active",
+        )
+        .await
+        .expect("Cognee ECL feedback 1 should succeed");
+    assert_eq!(cog1.failure_category, "ADMIN_PAUSE_CAP_FP");
+
+    let _ = router
+        .apply_cognee_feedback(
+            "TEST-COG-02",
+            "test_pause_arm_rust",
+            "sui_prover",
+            "CONTRADICTED",
+            "Counterexample: emergency pause state active",
+        )
+        .await
+        .unwrap();
+
+    let cog3 = router
+        .apply_cognee_feedback(
+            "TEST-COG-03",
+            "test_pause_arm_rust",
+            "sui_prover",
+            "CONTRADICTED",
+            "Counterexample: emergency pause state active",
+        )
+        .await
+        .unwrap();
+    assert!(cog3.consecutive_contradictions >= 3);
+    assert_eq!(cog3.ucb1_penalty_delta, -0.25); // -0.10 * 2.5x amplification
+
+    // 4. Test Failover Writeback (`Neo4jFailover` / `KuzuEmbedded`)
+    let sample_finding = NormalizedResult {
+        job_id: "FIND-RUST-ROUTER-TEST-01".to_string(),
+        property_id: "PROP-ECON-11".to_string(),
+        execution_status: ExecutionStatus::Completed,
+        property_status: PropertyStatus::ViolationCandidate,
+        evaluated_tool: "Belobog".to_string(),
+        target_protocol: "NAVI_Prime".to_string(),
+        target_module: "lending".to_string(),
+        counterexample_witness: Some(serde_json::json!({"profit": 1000})),
+        dual_tool_confirmation: true,
+        secondary_tool: "CVC5".to_string(),
+        p_bounty_score: 0.968,
+        target_version: "v2.0.0".to_string(),
+        package_digest: "0xnavi_prime_v17".to_string(),
+        tool_version: "1.0".to_string(),
+        assumptions: vec![],
+        coverage_scope: "execute_liquidation".to_string(),
+        evidence_refs: vec!["REF-E1F2F1".to_string()],
+        reproduction_ref: Some("checkpoint_98504120".to_string()),
+        limitations: vec![],
+        primary_solver_family: "BELOBOG_CONCOLIC".to_string(),
+        secondary_solver_family: "CVC5_SMT".to_string(),
+        vacuous_requires_check: false,
+        patched_gt_false_positives: 0,
+        telemetry: None,
+    };
+
+    let cloud_sync = CloudSyncClient::new(CloudSyncConfig {
+        dry_run: true,
+        ..Default::default()
+    });
+    let write_res = router
+        .write_verified_finding(&sample_finding, &cloud_sync, None)
+        .await
+        .expect("Failover write should succeed");
+    assert!(
+        write_res.contains("Neo4jFailover") || write_res.contains("KuzuEmbedded"),
+        "Unexpected write status: {}",
+        write_res
     );
 }

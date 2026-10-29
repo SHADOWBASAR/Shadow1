@@ -1,0 +1,12 @@
+model = "model-router"
+model_provider = "azure"
+
+[model_providers.azure]
+name = "Azure OpenAI Foundry Model Router (ich-2367-resource)"
+base_url = "https://sdsdas.azure-api.net/ich-2367-resource/openai/v1"
+env_key = "AZURE_OPENAI_API_KEY"
+wire_api = "responses"
+
+[model_providers.azure.http_headers]
+"api-key" = "f1088730c07f4315b3446c107179a6ca"
+"Ocp-Apim-Subscription-Key" = "f1088730c07f4315b3446c107179a6ca"

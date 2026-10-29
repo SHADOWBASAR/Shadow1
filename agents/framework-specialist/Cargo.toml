@@ -1,0 +1,10 @@
+[package]
+name = "shadow-agent-framework-specialist"
+version = "0.3.0"
+edition = "2021"
+description = "Tool output interpreter, framework-logic inspector, and verification error specialist diagnosing harness blocks and vacuous proofs"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

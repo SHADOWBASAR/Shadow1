@@ -210,17 +210,17 @@ impl TriggerEngine {
         }
     }
 
-    /// 8. StagnationTrigger: Anti-Loop Circuit Breaker detects >= max_stagnant_iterations without drift improvement
-    pub fn check_stagnation(&self, package_id: &str, consecutive_stagnant_steps: usize, max_stagnant: usize) -> Option<TriggerEvent> {
-        if consecutive_stagnant_steps >= max_stagnant && max_stagnant > 0 {
+    /// 8. StagnationTrigger: Anti-Loop Circuit Breaker detects >= threshold unimproved iterations
+    pub fn check_stagnation(&self, package_id: &str, unimproved_iters: usize, threshold: usize) -> Option<TriggerEvent> {
+        if unimproved_iters >= threshold && threshold > 0 {
             Some(TriggerEvent {
                 trigger_type: TriggerType::Stagnation,
                 target_package: package_id.to_string(),
                 target_module: None,
-                payload_metric: consecutive_stagnant_steps as f64,
+                payload_metric: unimproved_iters as f64,
                 message: format!(
                     "Stagnation trigger: {} consecutive stagnant iterations (>= {}) -> UCB1 Bandit strategy switch",
-                    consecutive_stagnant_steps, max_stagnant
+                    unimproved_iters, threshold
                 ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
@@ -229,18 +229,23 @@ impl TriggerEngine {
         }
     }
 
-    /// 9. SearchGapTrigger: Property compilation or verification requires unresolved external assumptions
-    pub fn check_search_gap(&self, package_id: &str, missing_assumptions: &[String]) -> Option<TriggerEvent> {
-        if !missing_assumptions.is_empty() {
+    /// 8b. StagnationTrigger direct overload: evaluates unimproved iterations against threshold.
+    pub fn check_stagnation_iters(&self, unimproved_iters: usize, threshold: usize) -> Option<TriggerEvent> {
+        self.check_stagnation("active_campaign", unimproved_iters, threshold)
+    }
+
+    /// 9. SearchGapTrigger: Missing spec or doc references requiring external domain lookup
+    pub fn check_search_gap(&self, package_id: &str, missing_spec_or_doc_refs: &[String]) -> Option<TriggerEvent> {
+        if !missing_spec_or_doc_refs.is_empty() {
             Some(TriggerEvent {
                 trigger_type: TriggerType::SearchGap,
                 target_package: package_id.to_string(),
                 target_module: None,
-                payload_metric: missing_assumptions.len() as f64,
+                payload_metric: missing_spec_or_doc_refs.len() as f64,
                 message: format!(
-                    "SearchGap trigger: {} unresolved assumptions ({}) -> Gated Domain Knowledge lookup",
-                    missing_assumptions.len(),
-                    missing_assumptions.join(", ")
+                    "SearchGap trigger: {} unresolved spec/doc references ({}) -> Gated Domain Knowledge lookup",
+                    missing_spec_or_doc_refs.len(),
+                    missing_spec_or_doc_refs.join(", ")
                 ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
@@ -249,7 +254,12 @@ impl TriggerEngine {
         }
     }
 
-    /// 10. ReasoningEscalationTrigger: Assembles the 6-field minimal context packet for Argon
+    /// 9b. SearchGapTrigger direct overload: evaluates missing spec/doc refs.
+    pub fn check_search_gap_refs(&self, missing_spec_or_doc_refs: &[String]) -> Option<TriggerEvent> {
+        self.check_search_gap("active_campaign", missing_spec_or_doc_refs)
+    }
+
+    /// 10. ReasoningEscalationTrigger: Assembles the legacy escalation context for Argon
     pub fn build_argon_escalation(
         &self,
         protocol: &str,
@@ -266,6 +276,33 @@ impl TriggerEngine {
             conflicting_tools: tools,
             assumptions_used: assumptions,
             minimal_ptb_summary: ptb_summary.to_string(),
+        }
+    }
+
+    /// Builder for the canonical 6-Field MinimalAiContextPacket (< 1,500 tokens)
+    /// Fields:
+    /// 1. task_type
+    /// 2. target_slice_ast
+    /// 3. relevant_graph_neighborhood
+    /// 4. candidate_property_spec
+    /// 5. sophia_trajectory_and_negative_cache
+    /// 6. strict_output_schema
+    pub fn build_minimal_ai_context_packet(
+        &self,
+        task_type: impl Into<String>,
+        target_slice_ast: impl Into<String>,
+        relevant_graph_neighborhood: Vec<String>,
+        candidate_property_spec: Option<crate::property_spec::PropertySpec>,
+        sophia_trajectory_and_negative_cache: Vec<String>,
+        strict_output_schema: impl Into<String>,
+    ) -> crate::search_planner::MinimalAiContextPacket {
+        crate::search_planner::MinimalAiContextPacket {
+            task_type: task_type.into(),
+            target_slice_ast: target_slice_ast.into(),
+            relevant_graph_neighborhood,
+            candidate_property_spec,
+            sophia_trajectory_and_negative_cache,
+            strict_output_schema: strict_output_schema.into(),
         }
     }
 }

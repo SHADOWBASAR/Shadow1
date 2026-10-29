@@ -1,0 +1,292 @@
+"""Comprehensive tests for Neo4j Mirror Bridge, Cognee ECL, PUMA Rule Engine,
+Graphnosis Dual Graph (.gai), and live MCP bounty endpoint.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from src.sui_audit_workflow.memory_graph import (
+    CogneeFeedbackEngine,
+    CogneePenaltyRecord,
+    GraphnosisDualGraph,
+    Neo4jMirrorBridge,
+    PumaSymbolicRuleEngine,
+    SophiaEpisodicMemory,
+)
+from src.sui_audit_workflow.mcp_server import (
+    get_live_verified_bounty_and_framework_graph,
+)
+
+
+@pytest.fixture
+def episodic_mem() -> SophiaEpisodicMemory:
+    return SophiaEpisodicMemory(db_path=":memory:")
+
+
+# -----------------------------------------------------------------------------
+# Cognee ECL Feedback Pipeline Tests
+# -----------------------------------------------------------------------------
+
+
+def test_cognee_extract_and_cognify_telemetry(episodic_mem: SophiaEpisodicMemory) -> None:
+    engine = CogneeFeedbackEngine(episodic_mem)
+
+    # 1. Normal confirmed execution
+    clean_rec = {
+        "exec_id": "EXEC-TEST-001",
+        "tool_name": "Belobog_ISSTA26_Concolic",
+        "solver_family": "BELOBOG_CONCOLIC_MOVY",
+        "property_id": "PROP-TEST-01",
+        "pattern_code": "DOM-043",
+        "execution_status": "COMPLETED",
+        "property_status": "VIOLATION_CANDIDATE",
+        "vacuous_requires_check": False,
+        "paths_explored": 300,
+        "entry_abort_rate": 0.02,
+        "oracle_assertions_checked": 15,
+        "delta_accum_net": 12500.0,
+        "reproducibility_score": 0.99,
+        "patched_false_positive_count": 0,
+    }
+    telemetry = engine.extract_execution_telemetry(clean_rec)
+    assert not telemetry["is_false_positive"]
+    assert len(telemetry["fp_reasons"]) == 0
+
+    cognified = engine.cognify_false_positive_and_harness_fix(telemetry)
+    assert not cognified["is_false_positive"]
+    assert cognified["suggested_action"] == "PROCEED_TO_CONFIRMED"
+
+    # 2. Vacuous Truth False Positive
+    vacuous_rec = dict(clean_rec, vacuous_requires_check=True)
+    v_telemetry = engine.extract_execution_telemetry(vacuous_rec)
+    assert v_telemetry["is_false_positive"]
+    assert any("Vacuous Truth" in r for r in v_telemetry["fp_reasons"])
+
+    v_cognified = engine.cognify_false_positive_and_harness_fix(v_telemetry)
+    assert v_cognified["is_false_positive"]
+    assert "requires" in v_cognified["harness_fix"].lower()
+    assert v_cognified["suggested_action"] == "REPAIR_HARNESS_AND_RETRY"
+
+    # 3. High abort rate false positive
+    abort_rec = dict(clean_rec, entry_abort_rate=0.99, paths_explored=1)
+    a_telemetry = engine.extract_execution_telemetry(abort_rec)
+    assert a_telemetry["is_false_positive"]
+    assert any("Harness type/receipt block" in r for r in a_telemetry["fp_reasons"])
+
+
+def test_cognee_automated_3x_fp_bandit_demotion(episodic_mem: SophiaEpisodicMemory) -> None:
+    engine = CogneeFeedbackEngine(episodic_mem)
+    pattern = "DOM-ORACLE-STALE-999"
+
+    # 1st FP: WATCHLIST
+    rec1 = engine.load_ucb1_penalty_and_rules(pattern, is_false_positive=True, harness_fix="Relax age check")
+    assert rec1.fp_count == 1
+    assert rec1.status == "WATCHLIST"
+    assert rec1.ucb1_penalty == 0.15
+
+    # 2nd FP: still WATCHLIST
+    rec2 = engine.load_ucb1_penalty_and_rules(pattern, is_false_positive=True, harness_fix="Add clock guard")
+    assert rec2.fp_count == 2
+    assert rec2.status == "WATCHLIST"
+    assert rec2.ucb1_penalty == 0.30
+
+    # 3rd FP: AUTOMATIC DEMOTION in UCB1 Bandit!
+    rec3 = engine.load_ucb1_penalty_and_rules(pattern, is_false_positive=True, harness_fix="Mock price provider")
+    assert rec3.fp_count == 3
+    assert rec3.status == "DEMOTED_IN_BANDIT"
+    assert rec3.ucb1_penalty >= 0.75
+
+
+# -----------------------------------------------------------------------------
+# PUMA Symbolic Rule Engine Tests
+# -----------------------------------------------------------------------------
+
+
+def test_puma_move_abilities_verification() -> None:
+    puma = PumaSymbolicRuleEngine()
+
+    # Valid Hot Potato: NO abilities
+    hp_valid = puma.verify_move_abilities("FlashLoanReceipt", (), "hot_potato")
+    assert hp_valid["is_valid"]
+    assert len(hp_valid["violations"]) == 0
+
+    # Invalid Hot Potato: has 'drop' (allows unconsumed escape)
+    hp_invalid = puma.verify_move_abilities("BuggyReceipt", ("drop",), "hot_potato")
+    assert not hp_invalid["is_valid"]
+    assert any("drop" in v for v in hp_invalid["violations"])
+
+    # Valid Capability: has 'key', no 'copy', no 'drop'
+    cap_valid = puma.verify_move_abilities("AdminCap", ("key", "store"), "capability")
+    assert cap_valid["is_valid"]
+
+    # Critical Invalid Capability: has 'copy' (allows privilege duplication)
+    cap_duplication = puma.verify_move_abilities("FakeAdminCap", ("key", "copy"), "capability")
+    assert not cap_duplication["is_valid"]
+    assert any("copy" in v for v in cap_duplication["violations"])
+
+
+def test_puma_hot_potato_bijection() -> None:
+    puma = PumaSymbolicRuleEngine()
+
+    # Perfectly balanced bijection (1 loan issued, 1 loan repaid)
+    balanced = puma.verify_hot_potato_bijection(
+        issued=["FlashLoanReceipt"],
+        consumed=["FlashLoanReceipt"],
+    )
+    assert balanced["is_bijective"]
+    assert balanced["verdict"] == "BIJECTION_SATISFIED"
+
+    # Unconsumed receipt (linear obligation violated!)
+    unbalanced = puma.verify_hot_potato_bijection(
+        issued=["FlashLoanReceipt", "FlashLoanReceipt"],
+        consumed=["FlashLoanReceipt"],
+    )
+    assert not unbalanced["is_bijective"]
+    assert unbalanced["verdict"] == "BIJECTION_VIOLATED_UNCONSUMED_HOT_POTATO"
+    assert unbalanced["dangling_unconsumed_receipts"] == ["FlashLoanReceipt"]
+
+
+def test_puma_multi_llm_context_hygiene() -> None:
+    puma = PumaSymbolicRuleEngine()
+
+    hypotheses = {
+        "candidate_1": {
+            "assertion_status": "HYPOTHESIZED",
+            "claim": "Price manipulation via tick rounding possible",
+        }
+    }
+    facts = {
+        "axiom_1": {
+            "assertion_status": "CONFIRMED",
+            "proof": "Z3 verified Q64.64 bit-shift truncation",
+        }
+    }
+
+    sanitized = puma.sanitize_multi_llm_context(hypotheses, facts)
+    assert sanitized["context_hygiene_passed"]
+    assert sanitized["quarantine_active"]
+    assert sanitized["unverified_hypotheses"]["candidate_1"]["epistemic_status"] == "HYPOTHESIS_UNPROVEN"
+    assert sanitized["proven_ground_truth"]["axiom_1"]["epistemic_status"] == "VERIFIED_AXIOM"
+
+
+# -----------------------------------------------------------------------------
+# Graphnosis Dual Graph (.gai) Engine Tests
+# -----------------------------------------------------------------------------
+
+
+def test_graphnosis_assertion_status_and_upgrade_cascade(episodic_mem: SophiaEpisodicMemory) -> None:
+    graphnosis = GraphnosisDualGraph(episodic_mem)
+
+    # Register initial engram
+    engram_id = graphnosis.register_engram(
+        package_digest="0xpackage_v1_digest",
+        target_id="cetus::clmm::checked_shlw",
+        initial_status="EXTRACTED",
+        directed_edges=[{"target": "cetus::math", "rel": "CALLS"}],
+        undirected_couplings=[{"target": "pyth::price", "rel": "COUPLED_POOL"}],
+    )
+    assert engram_id.startswith("GAI-")
+
+    # State transitions: EXTRACTED -> HYPOTHESIZED -> TESTED -> CONFIRMED
+    assert graphnosis.transition_assertion_status(engram_id, "HYPOTHESIZED")
+    assert graphnosis.transition_assertion_status(engram_id, "TESTED")
+    assert graphnosis.transition_assertion_status(engram_id, "CONFIRMED")
+
+    # Package upgrade triggers STALE cascade
+    staled = graphnosis.cascade_stale_on_upgrade(
+        old_package_digest="0xpackage_v1_digest",
+        new_package_digest="0xpackage_v2_digest",
+    )
+    assert engram_id in staled
+
+    # Export .gai format
+    gai_export = graphnosis.export_gai_json("0xpackage_v1_digest")
+    assert gai_export["format"] == "graphnosis_gai_v1"
+    assert gai_export["engram_count"] == 1
+    assert gai_export["engrams"][0]["assertion_status"] == "STALE"
+
+
+# -----------------------------------------------------------------------------
+# Neo4j Bolt Mirror & Failover Bridge Tests
+# -----------------------------------------------------------------------------
+
+
+def test_neo4j_live_bolt_bridge(episodic_mem: SophiaEpisodicMemory) -> None:
+    bridge = Neo4jMirrorBridge(bolt_uri="bolt://127.0.0.1:7687", memory=episodic_mem)
+    try:
+        assert bridge.ping() is True
+        assert bridge.failover_active is False
+
+        # Live Cypher execution
+        results = bridge.execute_cypher("RETURN 42 AS answer")
+        assert len(results) == 1
+        assert results[0]["answer"] == 42
+
+        # Anti-FP Cypher Gate test
+        bounties = bridge.get_verified_bounties(limit=5)
+        assert len(bounties) > 0
+        finding_ids = [b["finding_id"] for b in bounties]
+        assert "FIND-BOUNTY-001-NAVI-E1F2F1" in finding_ids
+    finally:
+        bridge.close()
+
+
+def test_neo4j_failover_mechanism(episodic_mem: SophiaEpisodicMemory) -> None:
+    # Point to non-existent port to test zero-crash failover
+    bridge = Neo4jMirrorBridge(bolt_uri="bolt://127.0.0.1:9999", memory=episodic_mem)
+    try:
+        assert bridge.ping() is False
+        assert bridge.failover_active is True
+
+        # Should execute failover query against SQLite without throwing
+        results = bridge.execute_cypher("MATCH (n) RETURN n")
+        assert isinstance(results, list)
+    finally:
+        bridge.close()
+
+
+# -----------------------------------------------------------------------------
+# MCP Live Verified Bounty & Framework Graph Endpoint Tests
+# -----------------------------------------------------------------------------
+
+
+def test_mcp_get_live_verified_bounty_and_framework_graph() -> None:
+    response = get_live_verified_bounty_and_framework_graph(limit=10, include_telemetry=True)
+
+    assert response["status"] == "success"
+    assert response["storage_source"] in ("neo4j_bolt_7687", "sqlite_sophia_failover")
+    assert response["verified_bounty_count"] > 0
+
+    # Verify Framework Logic Status
+    fw_status = response["framework_logic_status"]
+    assert fw_status["anti_fp_gate_5stage_passed"] is True
+    assert fw_status["solver_independence_guaranteed"] is True
+    assert fw_status["vacuous_truth_filtered"] is True
+    assert fw_status["patched_ground_truth_zero_fp"] is True
+    assert fw_status["reproducibility_threshold_met"] is True
+    assert fw_status["net_delta_accum_positive"] is True
+
+    # Verify 6-field MinimalAiContextPacket
+    first_candidate = response["verified_candidates"][0]
+    assert "finding_id" in first_candidate
+    assert "delta_accum_net_usd" in first_candidate
+    assert "minimal_ai_context_packet" in first_candidate
+
+    packet = first_candidate["minimal_ai_context_packet"]
+    assert "task_type" in packet
+    assert "target_slice_ast" in packet
+    assert "relevant_graph_neighborhood" in packet
+    assert "candidate_property_spec" in packet
+    assert "sophia_trajectory_and_negative_cache" in packet
+    assert "strict_output_schema" in packet
+
+    # Check neighborhood components
+    neighborhood = packet["relevant_graph_neighborhood"]
+    assert "shared_objects" in neighborhood
+    assert "capabilities" in neighborhood
+    assert "oracles" in neighborhood

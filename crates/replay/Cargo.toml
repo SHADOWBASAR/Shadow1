@@ -1,0 +1,10 @@
+[package]
+name = "shadow-replay"
+version = "0.3.0"
+edition = "2021"
+description = "Isolated transaction execution via SimulateTransaction (5,000 dry-runs/s) and Temporal Accumulation Engine (6 hidden patterns, Delta_accum)"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

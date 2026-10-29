@@ -1,0 +1,10 @@
+[package]
+name = "shadow-graph-store"
+version = "0.3.0"
+edition = "2021"
+description = "Storage adapters for Kuzu Embedded, Graphnosis .gai, Neo4j 5.26+ Bolt mirror, BigQuery ISO GQL, and 5 Knowledge Stores"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

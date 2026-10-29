@@ -98,7 +98,8 @@ Der gesamte Projektzustand (Dateipfade, Rollen, Sprachen, Implementierungsstatus
   * `crates/replay/`: Isolierte Transaktionssimulation via `SimulateTransaction` auf State-Snapshots.
   * `crates/observability/`: OpenTelemetry Tracing, Prometheus Metriken & strukturierte Logs.
 - **6 Entkoppelte Adapter (`adapters/`)**: `belobog`, `sui-prover`, `sui-compiler`, `sui-simulation`, `decompiler` (`revela_sui`), `rust-fuzz`.
-- **5 Spezialisierte Agenten-Module (`agents/`)**: `planner`, `specification-author`, `framework-specialist`, `skeptic`, `maintenance`.
+- **6 Spezialisierte Agenten-Module (`agents/`)**: `domain-curator`, `planner`, `specification-author`, `framework-specialist`, `skeptic`, `maintenance`.
+- **Zwei-Welten GitHub Copilot & Azure Foundry Agent-Profile (`.github/agents/` & `azure/agent-definitions/`)**: `discovery.agent.md`, `combination-planner.agent.md`, `validator-planner.agent.md`, `report.agent.md`, `prioritizer.agent.md`, `evidence.agent.md` sowie `lead-orchestrator.yaml`, `discovery-agent.yaml`, `combination-planner.yaml`, `validator-planner.yaml`, `report-agent.yaml`.
 
 ### 4.2 Python ADK Workflow Engine (`src/sui_audit_workflow/`)
 - [adk_canonical_pipeline.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/adk_canonical_pipeline.py): Kanonischer 10-Stufen-Workflow.

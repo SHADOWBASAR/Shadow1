@@ -93,4 +93,77 @@ impl DualGraphState {
         }
         stale_count
     }
+
+    /// Full Cross-Package Upgrade Diffing (`um Cross-Package erweitern.ini` & `doc_07` Section 3):
+    /// Compares `old_pkg` vs `new_pkg`, marks stale edges, identifies missing version guards (`D2`),
+    /// shared object schema desync (`D5`), `public(package)` visibility widening (`C3`), and
+    /// downstream dependent packages still pinned to `old_pkg`.
+    pub fn diff_cross_package_upgrade(
+        &mut self,
+        old_pkg: &str,
+        new_pkg: &str,
+        old_digest: &str,
+        new_digest: &str,
+        old_entrypoints: &[String],
+        new_entrypoints: &[String],
+        shared_objects_without_version_check: &[String],
+        downstream_dependent_packages: &[String],
+    ) -> CrossPackageUpgradeDiff {
+        let stale_edges_marked = self.apply_package_upgrade(old_pkg, new_pkg);
+
+        let missing_version_guards: Vec<String> = old_entrypoints
+            .iter()
+            .filter(|ep| !ep.contains("assert_version"))
+            .cloned()
+            .collect();
+
+        let visibility_widened_functions: Vec<String> = new_entrypoints
+            .iter()
+            .filter(|ep| !old_entrypoints.contains(ep))
+            .cloned()
+            .collect();
+
+        self.execution_edges.push(DualGraphEdge {
+            id: format!("upgrade_diff_{}_to_{}", old_pkg, new_pkg),
+            source_id: old_pkg.to_string(),
+            target_id: new_pkg.to_string(),
+            relation: "CROSS_PACKAGE_UPGRADE_REGRESSION_CANDIDATE".to_string(),
+            assertion_status: AssertionStatus::Hypothesized,
+            created_at: 1_793_000_000,
+        });
+
+        let risk = (0.40
+            + 0.15 * (missing_version_guards.len().min(3) as f64)
+            + 0.15 * (shared_objects_without_version_check.len().min(2) as f64)
+            + 0.10 * (downstream_dependent_packages.len().min(2) as f64))
+            .min(0.99);
+
+        CrossPackageUpgradeDiff {
+            old_package_id: old_pkg.to_string(),
+            new_package_id: new_pkg.to_string(),
+            old_digest: old_digest.to_string(),
+            new_digest: new_digest.to_string(),
+            stale_edges_marked,
+            missing_version_guards,
+            schema_desync_shared_objects: shared_objects_without_version_check.to_vec(),
+            visibility_widened_functions,
+            affected_downstream_packages: downstream_dependent_packages.to_vec(),
+            regression_risk_score: (risk * 1000.0).round() / 1000.0,
+        }
+    }
+}
+
+/// Detailed report produced by Cross-Package Upgrade Diffing (`v_old` -> `v_new`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CrossPackageUpgradeDiff {
+    pub old_package_id: String,
+    pub new_package_id: String,
+    pub old_digest: String,
+    pub new_digest: String,
+    pub stale_edges_marked: usize,
+    pub missing_version_guards: Vec<String>,       // Defect D2
+    pub schema_desync_shared_objects: Vec<String>, // Defect D5
+    pub visibility_widened_functions: Vec<String>, // Defect C3
+    pub affected_downstream_packages: Vec<String>,
+    pub regression_risk_score: f64,
 }

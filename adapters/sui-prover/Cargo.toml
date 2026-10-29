@@ -1,0 +1,10 @@
+[package]
+name = "shadow-adapter-sui-prover"
+version = "0.3.0"
+edition = "2021"
+description = "Subprocess adapter for Asymptotic Sui Move Prover (specs/ companion package with #[ext(spec(prove))]), Boogie/Z3/cvc5, and Certora cvlm"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

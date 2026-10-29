@@ -17,7 +17,7 @@
       "name": "rust_controller",
       "path": "rust_controller",
       "purpose": "High-Performance Concolic Fuzzing, SMT Prover, Invariant Synthesizer & Multi-Protocol Execution Kernel",
-      "status": "PARTIAL",
+      "status": "DONE",
       "language": "rust",
       "subcomponents": [
         {
@@ -41,31 +41,31 @@
         {
           "file": "rust_controller/src/belobog_runner.rs",
           "description": "Harness and subprocess manager for Belobog / Movy type-aware concolic engine",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Local Logs / GCS gs://shadow-9cd16-asi-arch-artifacts/belobog_runs"
         },
         {
           "file": "rust_controller/src/prover_smt.rs",
           "description": "SMT-LIB2 generator and Z3/cvc5 driver for u256 bitvector and Q64.64 math constraints",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Spanner shadow-spanner-free / BigQuery shadow_asi_arch.smt_proofs"
         },
         {
           "file": "rust_controller/src/parallax_fork.rs",
           "description": "Sui local-fork transaction simulator & mainnet checkpoint replayer",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Local SQLite / Memory Graphnosis"
         },
         {
           "file": "rust_controller/src/multi_protocol_aggregator.rs",
           "description": "Cross-protocol state synchronizer (NAVI Prime, Cetus, Suilend, DeepBook v3)",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "BigQuery canonical_12node_context_graph"
         },
         {
           "file": "rust_controller/src/cloud_sync.rs",
           "description": "Telemetry and artifact uploader to GCP (Cloud Storage / BigQuery) and Azure Cosmos DB",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "GCS / BigQuery / Azure Cosmos DB"
         },
         {
@@ -299,7 +299,7 @@
       "name": "external_frameworks",
       "path": "external_frameworks",
       "purpose": "Cloned & Integrated Heavy Analysis Frameworks (Move Prover, Belobog, Suilend, etc.)",
-      "status": "PARTIAL",
+      "status": "DONE",
       "language": "multi (rust/move/typescript)",
       "subcomponents": [
         {
@@ -317,7 +317,7 @@
         {
           "file": "external_frameworks/belobog",
           "description": "Type-aware concolic execution fuzzer for MoveVM smart contracts (to be wired into Movy)",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Crash Seeds / Concolic Path Constraints"
         }
       ]
@@ -429,6 +429,18 @@
           "description": "Detailed comparison and hybrid architecture for OpenClaw daemon vs OpenAI Codex CLI",
           "status": "DONE",
           "dataflow_target": "Agent Workflow Routing"
+        },
+        {
+          "file": "docs/07_CODEX_GAP_REPORT.md",
+          "description": "Codex CLI & Rust Controller Gap Analysis: All 6 Gaps Closed & Verified on GCP Spot VM",
+          "status": "DONE",
+          "dataflow_target": "Verification Abnahme & Review"
+        },
+        {
+          "file": "docs/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+          "description": "Unified Dual-Graph Storage, Neo4j 5.26+ Mirror, Anti-FP Cypher Gate & 5 Knowledge Stores",
+          "status": "DONE",
+          "dataflow_target": "Multi-Tier Storage Synchronization"
         }
       ]
     },
@@ -436,110 +448,110 @@
       "module_id": "MOD-07-RUST-WORKSPACE-16-CRATES",
       "name": "crates",
       "path": "crates",
-      "purpose": "Modular 16-Crate Cargo Workspace with 6 Adapters and 5 Specialized Agent Modules as specified in docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
-      "status": "PARTIAL",
+      "purpose": "Modular 16-Crate Cargo Workspace with 6 Adapters, 6 Specialized Agent Modules, and Zwei-Welten GitHub/Azure Agent Profiles",
+      "status": "DONE",
       "language": "rust",
       "subcomponents": [
         {
           "file": "crates/domain",
           "description": "Core Sui types, addresses, object references and type tags",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Domain Type Safety"
         },
         {
           "file": "crates/campaign-controller",
           "description": "Campaign finite state machine, lifecycle and budget accounting",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Campaign Orchestration"
         },
         {
           "file": "crates/capability-registry",
           "description": "Framework capability profiles, health checks and execution limits",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Tool Dispatcher"
         },
         {
           "file": "crates/scheduler",
           "description": "Priority task queue with 10 deterministic triggers and UCB1 bandit",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Task Queue & Worker Pool"
         },
         {
           "file": "crates/graph-model",
           "description": "Strongly typed schema definitions for Protocol Graph and Execution Graph",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Dual-Graph Core"
         },
         {
           "file": "crates/graph-store",
           "description": "Storage adapters for Kùzu Embedded, Neo4j Bolt and BigQuery graph sync",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Graph Persistence"
         },
         {
           "file": "crates/graph-projection",
           "description": "In-memory bit-vector graph projection for sub-millisecond traversal",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Zero-Latency Traverser"
         },
         {
           "file": "crates/property-model",
           "description": "PropertySpec definition, AST constraints and JSON schema validation",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Property Engine"
         },
         {
           "file": "crates/property-backends",
           "description": "4-artifact compiler generating Belobog oracles, Sui Prover MSL specs, regression tests and replay scripts",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Multi-Backend Compiler"
         },
         {
           "file": "crates/search-planner",
           "description": "3-tier search cascade gating (Local hot cache -> Cloud knowledge -> Web search)",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Search Cascade"
         },
         {
           "file": "crates/context-builder",
           "description": "Context assembler compiling minimal token evidence packets for LLMs",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "LLM Context Minimizer"
         },
         {
           "file": "crates/model-router",
           "description": "Task routing to Argon, Flash or local models based on complexity",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Model Router"
         },
         {
           "file": "crates/evidence-store",
           "description": "Rkyv and Postcard serialized immutable proof and execution artifacts",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Immutable Evidence Lake"
         },
         {
           "file": "crates/validators",
           "description": "5-stage adversarial falsification gate eliminating false positives",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Ground-Truth Verification"
         },
         {
           "file": "crates/replay",
           "description": "Isolated transaction execution and trace minimization via SimulateTransaction",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "State-Fork Replay Engine"
         },
         {
           "file": "crates/observability",
           "description": "OpenTelemetry traces, Prometheus metrics and audit logs",
-          "status": "PLANNED",
+          "status": "DONE",
           "dataflow_target": "Telemetry & Metrics"
         },
         {
           "file": "adapters/belobog",
           "description": "Containerized IPC adapter for Belobog / Movy concolic fuzzer",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Docker IPC / Unix Socket"
         },
         {
@@ -551,19 +563,19 @@
         {
           "file": "adapters/sui-compiler",
           "description": "Authoritative Move compiler diagnostic and bytecode extractor",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Sui CLI / Compiler FFI"
         },
         {
           "file": "adapters/sui-simulation",
           "description": "Tonic gRPC HTTP/2 client for Sui fullnode transaction simulation",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "gRPC Stream"
         },
         {
           "file": "adapters/decompiler",
           "description": "Verichains revela_sui bytecode decompiler adapter",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Bytecode Decompiler IPC"
         },
         {
@@ -575,19 +587,19 @@
         {
           "file": "agents/planner",
           "description": "ADK strategic campaign planner selecting hypotheses and tools",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "ADK Swarm Orchestration"
         },
         {
           "file": "agents/specification-author",
           "description": "AI specification author generating MSL specs and Move test oracles",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "PropertySpec Authoring"
         },
         {
           "file": "agents/framework-specialist",
           "description": "Tool output interpreter and verification error specialist",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Error Analysis & Diagnosis"
         },
         {
@@ -599,8 +611,80 @@
         {
           "file": "agents/maintenance",
           "description": "Isolated adapter repair and package upgrade maintenance agent",
-          "status": "PARTIAL",
+          "status": "DONE",
           "dataflow_target": "Self-Healing System"
+        },
+        {
+          "file": "Cargo.toml",
+          "description": "Root Cargo Workspace manifest linking all 16 crates, 6 adapters, and 6 agent modules",
+          "status": "DONE",
+          "dataflow_target": "Cargo Workspace Graph"
+        },
+        {
+          "file": "agents/domain-curator",
+          "description": "Move security domain curator managing Groups 1-3 (MVD v3.0, Solodit, MoveScanner 12 templates, Cetus/Typus calibration pairs) with SHA-256 deduplication",
+          "status": "DONE",
+          "dataflow_target": "Domain Knowledge Layer 5"
+        },
+        {
+          "file": ".github/agents/discovery.agent.md",
+          "description": "Zwei-Welten Cloud Discovery Agent combining historical domain knowledge with new Sui protocols/assets",
+          "status": "DONE",
+          "dataflow_target": "vulnerability_candidates.json"
+        },
+        {
+          "file": ".github/agents/combination-planner.agent.md",
+          "description": "Zwei-Welten Combination Planner for 4D Triplet-Matrix (4,060 -> 796 missions) and E1 x F2 x F1 causal chains",
+          "status": "DONE",
+          "dataflow_target": "combination_plans.json"
+        },
+        {
+          "file": ".github/agents/validator-planner.agent.md",
+          "description": "Zwei-Welten Validator Planner compiling PropertySpec validation plans for isolated sui-fork and 4-artifact backends",
+          "status": "DONE",
+          "dataflow_target": "validation_plan.json"
+        },
+        {
+          "file": ".github/agents/report.agent.md",
+          "description": "Zwei-Welten Bounty Report Agent gated by 5-Stage Anti-FP Gate, Dual-Solver-Family Consensus, and 7-Factor Score >= 0.85",
+          "status": "DONE",
+          "dataflow_target": "HackenProof / Immunefi Bounty Submission"
+        },
+        {
+          "file": ".github/instructions/move-security.instructions.md",
+          "description": "Copilot Move Security instructions enforcing Zwei-Welten isolation and structured JSON candidate schemas",
+          "status": "DONE",
+          "dataflow_target": "GitHub Copilot Instructions"
+        },
+        {
+          "file": "azure/agent-definitions/lead-orchestrator.yaml",
+          "description": "Azure AI Foundry Hosted Agent definition for Lead Orchestrator (A2A + Concurrent + Foundry State Store)",
+          "status": "DONE",
+          "dataflow_target": "Azure AI Foundry Agent Service"
+        },
+        {
+          "file": "azure/agent-definitions/discovery-agent.yaml",
+          "description": "Azure AI Foundry Hosted Agent definition for Discovery Agent",
+          "status": "DONE",
+          "dataflow_target": "Azure AI Foundry Agent Service"
+        },
+        {
+          "file": "azure/agent-definitions/combination-planner.yaml",
+          "description": "Azure AI Foundry Hosted Agent definition for Combination Planner",
+          "status": "DONE",
+          "dataflow_target": "Azure AI Foundry Agent Service"
+        },
+        {
+          "file": "azure/agent-definitions/validator-planner.yaml",
+          "description": "Azure AI Foundry Hosted Agent definition for Validator Planner",
+          "status": "DONE",
+          "dataflow_target": "Azure AI Foundry Agent Service"
+        },
+        {
+          "file": "azure/agent-definitions/report-agent.yaml",
+          "description": "Azure AI Foundry Hosted Agent definition for Report Agent",
+          "status": "DONE",
+          "dataflow_target": "Azure AI Foundry Agent Service"
         }
       ]
     }

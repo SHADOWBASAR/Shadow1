@@ -65,6 +65,132 @@ impl CloudSyncClient {
         }
     }
 
+    /// Automatically fetches GCP access token via env var, token file, gcloud CLI, or scoped GCE metadata server.
+    pub async fn fetch_gcp_access_token(&self) -> Option<String> {
+        // 1. Check explicit environment variables first
+        for env_key in ["SHADOW_BQ_ACCESS_TOKEN", "GOOGLE_OAUTH_ACCESS_TOKEN"] {
+            if let Ok(val) = std::env::var(env_key) {
+                let trimmed = val.trim().to_string();
+                if !trimmed.is_empty() {
+                    return Some(trimmed);
+                }
+            }
+        }
+
+        // 2. Check cached token file (/tmp/.shadow_bq_token) if synced from workstation
+        if let Ok(token_file) = std::fs::read_to_string("/tmp/.shadow_bq_token") {
+            let trimmed = token_file.trim().to_string();
+            if !trimmed.is_empty() {
+                return Some(trimmed);
+            }
+        }
+
+        // 3. Try gcloud CLI (user/ADC credentials with full BigQuery scope)
+        for args in [
+            vec!["auth", "print-access-token"],
+            vec!["auth", "application-default", "print-access-token"],
+        ] {
+            if let Ok(out) = tokio::process::Command::new("gcloud")
+                .args(&args)
+                .output()
+                .await
+            {
+                if out.status.success() {
+                    let token = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if !token.is_empty() {
+                        return Some(token);
+                    }
+                }
+            }
+        }
+
+        // 4. Fallback to GCE metadata server ONLY if the VM service account has bigquery or cloud-platform scope
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(1500))
+            .build()
+            .ok()?;
+        let scopes_ok = match client
+            .get("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/scopes")
+            .header("Metadata-Flavor", "Google")
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                let scopes_txt = resp.text().await.unwrap_or_default();
+                scopes_txt.contains("bigquery") || scopes_txt.contains("cloud-platform")
+            }
+            _ => false,
+        };
+
+        if scopes_ok {
+            if let Ok(resp) = client
+                .get("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token")
+                .header("Metadata-Flavor", "Google")
+                .send()
+                .await
+            {
+                if resp.status().is_success() {
+                    if let Ok(json) = resp.json::<serde_json::Value>().await {
+                        if let Some(token) = json.get("access_token").and_then(|t| t.as_str()) {
+                            return Some(token.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        None
+    }
+
+    /// Queries the multi-stage BigQuery Graph TVF `tvf_derive_cross_protocol_4d_missions` in `europe-west3`
+    /// to fetch prioritized cross-protocol 4D missions derived from Group 1 (1,188 findings),
+    /// Group 2 (20 PropertySpec templates), Group 3 (16 calibration pairs), and 485 multi-defect combos.
+    pub async fn fetch_prioritized_4d_missions(
+        &self,
+        min_bounty_score: f64,
+        max_missions: u32,
+        auth_token: Option<&str>,
+    ) -> Result<Vec<serde_json::Value>, String> {
+        let resolved_token = match auth_token {
+            Some(t) => Some(t.to_string()),
+            None => self.fetch_gcp_access_token().await,
+        };
+        let token = resolved_token.ok_or_else(|| "No GCP access token available for BigQuery TVF query".to_string())?;
+        let url = format!(
+            "https://bigquery.googleapis.com/bigquery/v2/projects/{}/queries",
+            self.config.gcp_project
+        );
+        let sql = format!(
+            "SELECT mission_id, defect_signature, cross_protocol_chain, oracle_feeds, total_supporting_group1_findings, primary_template_id, calibration_anchor_id, p_bounty_score, ucb1_priority_score FROM `{}.{}.tvf_derive_cross_protocol_4d_missions`({}, {})",
+            self.config.gcp_project, self.config.bigquery_dataset, min_bounty_score, max_missions
+        );
+        let body = serde_json::json!({
+            "query": sql,
+            "useLegacySql": false,
+            "location": "europe-west3"
+        });
+        let resp = self
+            .client
+            .post(&url)
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("BigQuery query request failed: {}", e))?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let err_body = resp.text().await.unwrap_or_default();
+            return Err(format!("BigQuery TVF query error ({}): {}", status, err_body));
+        }
+        let json: serde_json::Value = resp.json().await.unwrap_or_default();
+        let rows = json
+            .get("rows")
+            .and_then(|r| r.as_array())
+            .cloned()
+            .unwrap_or_default();
+        Ok(rows)
+    }
+
     /// Stream audit finding or invariant report directly into BigQuery.
     pub async fn stream_to_bigquery(
         &self,
@@ -76,7 +202,18 @@ impl CloudSyncClient {
             self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
         );
 
-        if self.config.dry_run || auth_token.is_none() {
+        let resolved_token = match auth_token {
+            Some(t) => Some(t.to_string()),
+            None => {
+                if !self.config.dry_run {
+                    self.fetch_gcp_access_token().await
+                } else {
+                    None
+                }
+            }
+        };
+
+        if self.config.dry_run || resolved_token.is_none() {
             let row_ids: Vec<String> = (0..rows.len())
                 .map(|i| format!("dryrun-row-{}-{}", i, Utc::now().timestamp_millis()))
                 .collect();
@@ -90,7 +227,7 @@ impl CloudSyncClient {
             });
         }
 
-        let token = auth_token.unwrap();
+        let token = resolved_token.unwrap();
         let url = format!(
             "https://bigquery.googleapis.com/bigquery/v2/projects/{}/datasets/{}/tables/{}/insertAll",
             self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
@@ -119,6 +256,13 @@ impl CloudSyncClient {
             let status = resp.status();
             let err_body = resp.text().await.unwrap_or_default();
             return Err(format!("BigQuery stream error ({}): {}", status, err_body));
+        }
+
+        let resp_json: serde_json::Value = resp.json().await.unwrap_or_default();
+        if let Some(errors) = resp_json.get("insertErrors").and_then(|e| e.as_array()) {
+            if !errors.is_empty() {
+                return Err(format!("BigQuery insertErrors: {:?}", errors));
+            }
         }
 
         Ok(BigQueryStreamResult {

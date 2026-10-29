@@ -1,0 +1,10 @@
+[package]
+name = "shadow-graph-model"
+version = "0.3.0"
+edition = "2021"
+description = "Strongly typed schema definitions for Protocol Graph (13 nodes/9 edges) and Execution Graph (11 nodes/8 edges) with Provenance"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

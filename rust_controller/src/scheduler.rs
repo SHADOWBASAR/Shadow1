@@ -174,6 +174,53 @@ impl Ucb1Bandit {
     pub fn penalize_arm(&mut self, arm: ToolArm, penalty: f64) {
         self.update_reward(arm, -penalty.abs());
     }
+
+    /// Cognee 3x False-Positive UCB1-Abwertung (`apply_cognee_fp_penalty`).
+    /// Implements Section 5.1 / PDF 4:
+    /// When an arm produces false positives or contradicted findings at the gate,
+    /// applies a 3x multiplier to the penalty.
+    /// If fp_count >= 3, applies an additional priority demotion (-5.0 * fp_count).
+    pub fn apply_cognee_fp_penalty(&mut self, arm: ToolArm, fp_count: usize) {
+        if fp_count == 0 {
+            return;
+        }
+        let base_penalty = 2.0;
+        let penalty_multiplier = if fp_count >= 3 {
+            // Cognee 3x False-Positive demotion
+            3.0 * (fp_count as f64)
+        } else {
+            fp_count as f64
+        };
+        let total_penalty = base_penalty * penalty_multiplier;
+        self.penalize_arm(arm, total_penalty);
+    }
+
+    /// Selects arm and indicates whether the selection was made via the 15% exploration reserve.
+    pub fn select_arm_with_reason(&self) -> (ToolArm, bool) {
+        for arm in ToolArm::all_arms() {
+            if let Some(stats) = self.arms.get(arm) {
+                if stats.pulls == 0 {
+                    return (*arm, true);
+                }
+            }
+        }
+
+        let current_reserve_share = if self.total_steps > 0 {
+            self.reserve_pulls as f64 / self.total_steps as f64
+        } else {
+            0.0
+        };
+
+        if current_reserve_share < self.exploration_reserve_ratio {
+            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|arm| {
+                self.arms.get(arm).map(|s| s.pulls).unwrap_or(0)
+            }) {
+                return (*least_pulled, true);
+            }
+        }
+
+        (self.select_arm(), false)
+    }
 }
 
 /// Circuit Breaker Status.

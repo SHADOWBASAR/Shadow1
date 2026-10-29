@@ -61,10 +61,13 @@ pub struct ParetoTrace {
     pub scalar_score: f64,
 }
 
-/// 5D MAP-Elites Archive storing the fittest PTB sequences across behavioral cells.
+/// 5D MAP-Elites Archive storing the fittest PTB sequences across behavioral cells,
+/// plus the non-dominated **10D M-Mode Pareto Front** (`pareto_front_10d`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MapElitesArchive {
     pub grid: HashMap<(usize, usize, usize), ParetoTrace>,
+    #[serde(default)]
+    pub pareto_front_10d: Vec<ParetoTrace10D>,
     pub total_evaluations: u64,
 }
 
@@ -72,9 +75,62 @@ impl Default for MapElitesArchive {
     fn default() -> Self {
         Self {
             grid: HashMap::new(),
+            pareto_front_10d: Vec::new(),
             total_evaluations: 0,
         }
     }
+}
+
+/// Full 10D M-Mode Pareto Fitness Vector (`doc_06` & `doc_07`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MapElitesFitness10D {
+    pub d1_edge_coverage: f64,
+    pub d2_novel_states: f64,
+    pub d3_invariant_drift: f64,
+    pub d4_reproducibility_rate: f64,
+    pub d5_gas_efficiency_inverted: f64,
+    pub d6_causal_graph_reach: f64,
+    pub d7_cross_protocol_hops: f64,
+    pub d8_oracle_lag_deviation: f64,
+    pub d9_rounding_remainder_bias: f64,
+    pub d10_anti_fp_independence_score: f64,
+}
+
+impl MapElitesFitness10D {
+    pub fn as_array(&self) -> [f64; 10] {
+        [
+            self.d1_edge_coverage,
+            self.d2_novel_states,
+            self.d3_invariant_drift,
+            self.d4_reproducibility_rate,
+            self.d5_gas_efficiency_inverted,
+            self.d6_causal_graph_reach,
+            self.d7_cross_protocol_hops,
+            self.d8_oracle_lag_deviation,
+            self.d9_rounding_remainder_bias,
+            self.d10_anti_fp_independence_score,
+        ]
+    }
+
+    /// Returns `true` if `self` Pareto-dominates `other` across all 10 objectives.
+    pub fn dominates_10d(&self, other: &Self) -> bool {
+        let a = self.as_array();
+        let b = other.as_array();
+        let all_ge = a.iter().zip(b.iter()).all(|(x, y)| x >= y);
+        let any_gt = a.iter().zip(b.iter()).any(|(x, y)| x > y);
+        all_ge && any_gt
+    }
+}
+
+/// Candidate trace stored in the 10D M-Mode Pareto Front.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParetoTrace10D {
+    pub trace_id: String,
+    pub mission_id: String,
+    pub cross_protocol_chain: String,
+    pub ptb_commands: Vec<String>,
+    pub fitness_10d: MapElitesFitness10D,
+    pub hypervolume_score: f64,
 }
 
 impl MapElitesArchive {
@@ -105,6 +161,24 @@ impl MapElitesArchive {
 
     pub fn best_trace(&self) -> Option<&ParetoTrace> {
         self.grid.values().max_by(|a, b| a.scalar_score.partial_cmp(&b.scalar_score).unwrap_or(std::cmp::Ordering::Equal))
+    }
+
+    /// Inserts a 10D candidate into the non-dominated 10D M-Mode Pareto Archive:
+    /// - Rejects `candidate` if any existing member in `pareto_front_10d` dominates it.
+    /// - Prunes any existing member in `pareto_front_10d` that `candidate` dominates.
+    pub fn insert_10d_pareto_candidate(&mut self, candidate: ParetoTrace10D) -> bool {
+        self.total_evaluations += 1;
+        if self
+            .pareto_front_10d
+            .iter()
+            .any(|existing| existing.fitness_10d.dominates_10d(&candidate.fitness_10d))
+        {
+            return false;
+        }
+        self.pareto_front_10d
+            .retain(|existing| !candidate.fitness_10d.dominates_10d(&existing.fitness_10d));
+        self.pareto_front_10d.push(candidate);
+        true
     }
 }
 

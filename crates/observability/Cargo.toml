@@ -1,0 +1,10 @@
+[package]
+name = "shadow-observability"
+version = "0.3.0"
+edition = "2021"
+description = "OpenTelemetry traces, Prometheus metrics, 9-link system reliability matrix (A_total = 99.69%), and Poisson yield telemetry"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

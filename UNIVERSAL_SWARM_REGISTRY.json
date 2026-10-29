@@ -270,7 +270,7 @@
         "OpenClaw local controller plane",
         "FastMCP server host (sui-shadow-audit-local)",
         "Local SQLite Sophia III episodic memory and trajectory cache",
-        "Embedded K\u00f9zu graph and Graphnosis .gai deterministic relation store",
+        "Embedded Kùzu graph and Graphnosis .gai deterministic relation store",
         "Tree-sitter-move lightweight AST parsing and static indexing",
         "Contextual Bandit (UCB1) scheduler calculations",
         "Argon evidence packet validation and schema enforcement"
@@ -961,7 +961,7 @@
   "memory_layers_4": {
     "layer_1_structural_truth": {
       "components": [
-        "K\u00f9zu Embedded Graph (Local Windows/Linux)",
+        "Kùzu Embedded Graph (Local Windows/Linux)",
         "Graphnosis .gai Deterministic Relational Store (0 embedding drift)",
         "BigQuery Property Graph (GQL) in Google Cloud"
       ],
@@ -991,7 +991,7 @@
   },
   "search_cascade_3_tiers": {
     "tier_1_local": {
-      "source": "Local Dual Graph (K\u00f9zu / Graphnosis) + Sophia III + Capability Registry",
+      "source": "Local Dual Graph (Kùzu / Graphnosis) + Sophia III + Capability Registry",
       "cost": "0 cloud tokens / 0 network latency",
       "always_first": true
     },
@@ -1373,7 +1373,7 @@
         "shadow-adk-rust-coder"
       ]
     },
-    "cost_discipline_rule": "Zero expensive databases or managed disks on Azure; all telemetry, graphs, and episodic memory flow directly to local K\u00f9zu/Graphnosis .gai and Google Cloud BigQuery/GCS."
+    "cost_discipline_rule": "Zero expensive databases or managed disks on Azure; all telemetry, graphs, and episodic memory flow directly to local Kùzu/Graphnosis .gai and Google Cloud BigQuery/GCS."
   },
   "expanded_multi_protocol_and_oracle_pipeline": {
     "money_markets_and_lending": [
@@ -1496,5 +1496,65 @@
       "/mcp/tools",
       "/frameworks/status"
     ]
+  },
+  "rust_workspace_16_crates_6_adapters_6_agents": {
+    "workspace_manifest": "Cargo.toml",
+    "status": "DONE",
+    "crates_16": [
+      "crates/domain",
+      "crates/campaign-controller",
+      "crates/capability-registry",
+      "crates/scheduler",
+      "crates/graph-model",
+      "crates/graph-store",
+      "crates/graph-projection",
+      "crates/property-model",
+      "crates/property-backends",
+      "crates/search-planner",
+      "crates/context-builder",
+      "crates/model-router",
+      "crates/evidence-store",
+      "crates/validators",
+      "crates/replay",
+      "crates/observability"
+    ],
+    "adapters_6": [
+      "adapters/belobog",
+      "adapters/sui-prover",
+      "adapters/sui-compiler",
+      "adapters/sui-simulation",
+      "adapters/decompiler",
+      "adapters/rust-fuzz"
+    ],
+    "agents_6": [
+      "agents/domain-curator",
+      "agents/planner",
+      "agents/specification-author",
+      "agents/framework-specialist",
+      "agents/skeptic",
+      "agents/maintenance"
+    ],
+    "zwei_welten_profiles": {
+      "github_copilot_agents": [
+        ".github/agents/discovery.agent.md",
+        ".github/agents/prioritizer.agent.md",
+        ".github/agents/evidence.agent.md",
+        ".github/agents/combination-planner.agent.md",
+        ".github/agents/validator-planner.agent.md",
+        ".github/agents/report.agent.md"
+      ],
+      "github_instructions": [
+        ".github/copilot-instructions.md",
+        ".github/instructions/move-security.instructions.md",
+        ".github/instructions/sui-move-audit.instructions.md"
+      ],
+      "azure_foundry_agent_definitions": [
+        "azure/agent-definitions/lead-orchestrator.yaml",
+        "azure/agent-definitions/discovery-agent.yaml",
+        "azure/agent-definitions/combination-planner.yaml",
+        "azure/agent-definitions/validator-planner.yaml",
+        "azure/agent-definitions/report-agent.yaml"
+      ]
+    }
   }
 }

@@ -3,7 +3,7 @@
 pub mod build;
 pub mod concolic;
 pub mod r#const;
-pub mod db;
+pub use belobog_fork::db;
 pub mod executor;
 pub mod flash;
 pub mod generate_bytecode;

@@ -135,23 +135,24 @@ impl SuiFuzzInput {
             .map(|call| match call {
                 Command::MoveCall(mc) => {
                     let args = fmt_arguments(&mc.arguments);
+                    let type_args_buf = if mc.type_arguments.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "<{}>",
+                            mc.type_arguments
+                                .iter()
+                                .map(|t| t.to_canonical_string(true))
+                                .join(",")
+                        )
+                    };
 
                     format!(
                         "MoveCall({}:{}:{}{}({}))",
                         &mc.package,
                         &mc.module,
                         &mc.function,
-                        if mc.type_arguments.is_empty() {
-                            ""
-                        } else {
-                            &format!(
-                                "<{}>",
-                                mc.type_arguments
-                                    .iter()
-                                    .map(|t| t.to_canonical_string(true))
-                                    .join(",")
-                            )
-                        },
+                        type_args_buf,
                         args.into_iter().join(",")
                     )
                 }

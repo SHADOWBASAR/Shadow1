@@ -1,0 +1,10 @@
+[package]
+name = "shadow-graph-projection"
+version = "0.3.0"
+edition = "2021"
+description = "In-memory bit-vector graph projection for sub-millisecond traversal and zero-token capability reachability"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
