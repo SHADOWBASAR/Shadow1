@@ -17,6 +17,11 @@ pub struct BelobogRunnerConfig {
     pub concolic_timeout_secs: u64,
     pub rpc_url: String,
     pub target_packages: Vec<String>,
+    pub cache_db_path: String,
+    pub coverage_bitmap_size: usize,
+    pub flash_loan_spec: Option<String>,
+    pub privilege_functions: Option<String>,
+    pub parallel_threads: usize,
 }
 
 impl Default for BelobogRunnerConfig {
@@ -33,6 +38,11 @@ impl Default for BelobogRunnerConfig {
                 "0xsuilend".to_string(),
                 "0xdeepbook_v3".to_string(),
             ],
+            cache_db_path: "/mnt/disks/shadow-data/Shadow1/data/belobog_cache.lmdb".to_string(),
+            coverage_bitmap_size: 65536,
+            flash_loan_spec: Some("cetus".to_string()),
+            privilege_functions: None,
+            parallel_threads: 8,
         }
     }
 }
@@ -100,19 +110,30 @@ impl BelobogRunner {
             let out_dir = format!("/tmp/belobog_run_{}", &session_hash[..8]);
             let _ = tokio::fs::create_dir_all(&out_dir).await;
 
-            let output = tokio::process::Command::new(belobog_bin)
-                .arg("fuzz")
+            let mut cmd = tokio::process::Command::new(belobog_bin);
+            cmd.arg("fuzz")
                 .arg("--rpc")
                 .arg(&self.config.rpc_url)
                 .arg("-o")
                 .arg(&out_dir)
                 .arg("-t")
                 .arg(self.config.concolic_timeout_secs.to_string())
-                .arg("source")
+                .arg("--debug-code-coverage")
+                .arg(self.config.coverage_bitmap_size.to_string());
+
+            if Path::new(&self.config.cache_db_path).exists() {
+                cmd.arg("-c").arg(&self.config.cache_db_path);
+            }
+
+            if let Some(ref priv_funcs) = self.config.privilege_functions {
+                cmd.arg("--privilege-functions").arg(priv_funcs);
+            }
+
+            cmd.arg("source")
                 .arg("-f")
-                .arg(&target_dir)
-                .output()
-                .await;
+                .arg(&target_dir);
+
+            let output = cmd.output().await;
 
             if let Ok(out) = output {
                 let stdout = String::from_utf8_lossy(&out.stdout);
