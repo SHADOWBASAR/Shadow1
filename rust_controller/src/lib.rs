@@ -16,6 +16,8 @@ pub mod parallax_fork;
 pub mod property_spec;
 pub mod prover_smt;
 pub mod result_schema;
+pub mod scheduler;
+pub mod framework_adapters;
 
 // Auto-generated invariants module produced by ADKRustCodingSwarm
 #[path = "generated_invariants.rs"]
