@@ -1,0 +1,169 @@
+(
+S
+3:
+Multi
+-
+Tool Execution
+:
+Fuzzing
+&
+Proving
+)
+├──
+P
+_
+fail
+=
+0,80
+────────────────────────┐
+│
+P
+_
+anomaly
+=
+0,20
+│
+▼
+▼
+(
+S
+4:
+Candidate Anomaly Flagged
+)
+(
+S
+7:
+State Cleaned
+/
+│
+P
+_
+sim
+=
+0,91
+Negative Cache Recorded
+)
+▼
+▲
+(
+S
+5:
+Fork Simulation
+&
+Trace Minimization
+)
+│
+├──
+P
+_
+unrepro
+=
+0,15
+──────────────────────┤
+│
+P
+_
+repro
+=
+0,85
+│
+▼
+│
+(
+S
+6:
+Independent Check
+&
+Scope Gate
+)
+│
+├──
+P
+_
+reject
+=
+0,16
+───────────────────────┘
+│
+P
+_
+accept
+=
+0,84
+▼
+(
+S
+8:
+Accepted Bounty
+/
+Payout
+)
+[
+Absorbierend
+]
+Aus der Fundamentalmatrix
+errechnet sich die mittlere Verweildauer bis zum
+Abschluss oder Verwerfen eines Ziels
+:
+ü
+ä
+Die Erkennung von Schwachstellen folgt einem inhomogenen
+Poisson
+-
+Prozess
+,
+gesteuert durch
+die monatliche Upgrade
+-
+Rate
+im Sui
+-
+Ökosystem
+[
+1100
+]
+.
+Basierend auf
+15
+ü
+berwachten Hauptprotokollen
+(
+DEX
+,
+Lending
+,
+Liquid Staking
+,
+Oracles
+)
+und
+durchschnittlich
+12
+signi
+ﬁ
+kanten Upgrades
+/
+Parameteränderungen pro Monat
+:
+ä
+Multipliziert mit der Defektdichte und der Erkennungswahrscheinlichkeit ergeben sich
+folgende Poisson
+-
+Intensitäten
+:
+Die Übergangsmatrix
+:
+5.
+Monatliche Ertragswahrscheinlichkeiten
+&
+Poisson
+-
+Verteilung
+1059
+][
+[3]
+Ratenparameter pro Monat
+(
+)
+[4]
+[3]
