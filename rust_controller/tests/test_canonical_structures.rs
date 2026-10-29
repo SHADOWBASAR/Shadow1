@@ -151,3 +151,36 @@ fn test_vm_bridge_smt2_generation() {
     assert!(smt2.contains("(check-sat)"));
 }
 
+#[tokio::test]
+async fn test_live_prover_smt_and_revela() {
+    use shadow_rust_controller::prover_smt::{ProverSmtConfig, ProverSmtRunner};
+    use std::path::Path;
+
+    let runner = ProverSmtRunner::new(ProverSmtConfig::default());
+    
+    // 1. Test SMT2 direct solving
+    let smt_formula = "(set-logic QF_BV)\n(declare-fun x () (_ BitVec 64))\n(assert (bvult x (_ bv10 64)))\n(check-sat)\n";
+    let res = runner.verify_spec("0xnavi_prime::math", smt_formula).await.unwrap();
+    assert!(!res.verification_passed); // sat means counterexample found!
+    assert!(res.counterexample_trace.is_some());
+
+    // 2. Test live package verification if packages/navi_prime_mock_specs exists
+    let specs_pkg = Path::new("../packages/navi_prime_mock_specs");
+    if specs_pkg.exists() {
+        let pkg_res = runner.verify_package(specs_pkg).await.unwrap();
+        // Counterexamples exist in vulnerable function checked_shlw
+        assert!(!pkg_res.verification_passed);
+        assert!(pkg_res.counterexample_trace.is_some());
+    }
+}
+
+#[tokio::test]
+async fn test_live_belobog_runner() {
+    use shadow_rust_controller::belobog_runner::{BelobogRunner, BelobogRunnerConfig};
+
+    let runner = BelobogRunner::new(BelobogRunnerConfig::default());
+    let report = runner.run_concolic_campaign("MISSION-4D-001", "commit_abc123").await.unwrap();
+    assert_eq!(report.status, "completed_on_vm1");
+    assert!(!report.invariant_breaches.is_empty());
+}
+

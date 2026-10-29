@@ -1,0 +1,9 @@
+[package]
+name = "navi_prime_mock_specs"
+edition = "2024.beta"
+
+[dependencies]
+navi_prime_mock = { local = "../navi_prime_mock" }
+
+[addresses]
+navi_prime_mock_specs = "0x0"
