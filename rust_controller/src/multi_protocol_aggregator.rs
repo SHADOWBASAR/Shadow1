@@ -57,7 +57,7 @@ impl MultiProtocolAggregator {
     pub fn synthesize(inputs: &RawFrameworkInputs) -> MultiProtocolSynthesisReport {
         let mut signals_count = 0;
         let mut correlated_protocols = Vec::new();
-        let mut evaluated_oracles = vec![
+        let evaluated_oracles = vec![
             "Pyth".to_string(),
             "Switchboard".to_string(),
             "Supra".to_string(),

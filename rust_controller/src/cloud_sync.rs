@@ -114,8 +114,9 @@ impl CloudSyncClient {
             .map_err(|e| format!("BigQuery HTTP request failed: {}", e))?;
 
         if !resp.status().is_success() {
+            let status = resp.status();
             let err_body = resp.text().await.unwrap_or_default();
-            return Err(format!("BigQuery stream error ({}): {}", resp.status(), err_body));
+            return Err(format!("BigQuery stream error ({}): {}", status, err_body));
         }
 
         Ok(BigQueryStreamResult {
@@ -167,8 +168,9 @@ impl CloudSyncClient {
             .map_err(|e| format!("GCS upload request failed: {}", e))?;
 
         if !resp.status().is_success() {
+            let status = resp.status();
             let err_body = resp.text().await.unwrap_or_default();
-            return Err(format!("GCS upload error ({}): {}", resp.status(), err_body));
+            return Err(format!("GCS upload error ({}): {}", status, err_body));
         }
 
         Ok(GcsUploadResult {

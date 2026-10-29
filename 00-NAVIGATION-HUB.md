@@ -18,10 +18,11 @@ Dieses Dokument ist die **kanonische Single-Source-of-Truth und der zentrale Ein
 
 > [!IMPORTANT]
 > **VIP / PRIMÄRE TECHNISCHE REFERENZDOKUMENTE (UNBEDINGT ZUERST KONSULTIEREN):**
-> 1. **[01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)**: Vollständige technische Spezifikation aller 10 Analyse-Frameworks (Belobog, Movy, Sui Prover, Z3/cvc5, Certora cvlm, Revela, PARALLAX, Skry, Sui gRPC EDSS, Multi-Protocol Aggregator) inkl. exakter CLI-Flags, Tuning-Matrizen, AST/Bytecode-Transformationen, IPC-Schemas und Mapping auf die 5 Wissensspeicher.
-> 2. **[03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)**: Reale Sui & Move Vulnerability-Datenbanken (v2.0 Master): Alle realen Exploits (Cetus $223M, Nemo $2M, Sui Bridge Replay, NAVI Prime Oracle Drift, Typus $3.44M, Bucket Dust, DeepBook Orphan DOF), die 9 kanonischen Sui-Sicherheits-Taxonomieklassen, 30 Move-Defektklassen, 6 Touch Channels, Triplet-Matrix ($E \times F \times C$, Rank #1 $E1 \times F2 \times F1$), UCB1 Contextual Bandit, vollständiger Katalog aller 68 Domänen-Muster und die 6-Stage BigQuery Cyber Lake Ingestion Pipeline.
+> 1. **[06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md](file:///C:/Users/User/Desktop/Shadow1/docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md)**: **Das kanonische Master-Spezifikationsdokument (v3.0)**: Vollständige Integration des 3-Ebenen-Systemmodells (Erkenntnis-, Ausführungs-, Vertrauensebene), scharfe Framework-Abgrenzung (A1, Belobog vs. Movy, Sui Prover vs. Move Prover, Z3 vs. cvc5 Unabhängigkeit, Revela_Sui, Analyzer, libFuzzer), kanonisches `PropertySpec` & 4-Artefakt-Compiler (Fuzz-Orakel, MSL-Spec, Regressionstest, Replay), 6 Kartografieschichten & Dual-Graph (`Protocol Graph` vs. `Execution Graph`) mit Provenance-Tracking, temporale Akkumulations-Engine (6 verdeckte Muster, 4 Zeithorizonte, $\Delta_{\text{accum}}$) & MMODE-Solver-Stack mit MAP-Elites (5.000 Dry-Runs/s), die 4 komplementären Gedächtnisschichten (Kùzu/Graphnosis, Sophia III, PUMA MeTTa, Cognee ECL), 16-Crate Rust-Workspace mit 6 Adaptern und 5 Agenten, 10 deterministische Trigger-Klassen, normalisiertes Ergebnisschema mit 7 Freigaberegeln, 5-Varianten-Ablation sowie das mathematische Gesamtmodell (3-Stufen-Raumreduktion $4.060 \to 796 \approx 800$, 7-Stufen-Bounty-Kaskade $P(\text{Bounty}\mid E_1)=41,2\%$, Schnittstellen-Zuverlässigkeit $A_{\text{total}}=99,69\%$, absorbierende Markov-Kette $\mathbb{E}[\text{Steps}]=4,12$, $\mathbb{E}[\text{Time}]=28,4\,\text{Min}$ und inhomogener Poisson-Prozess $P(\text{High/Crit}\ge 1)=88,12\%/\text{Monat}$).
+> 2. **[01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)**: Vollständige technische Spezifikation aller 10 Analyse-Frameworks (Belobog, Movy, Sui Prover, Z3/cvc5, Certora cvlm, Revela, PARALLAX, Skry, Sui gRPC EDSS, Multi-Protocol Aggregator) inkl. exakter CLI-Flags, Tuning-Matrizen, AST/Bytecode-Transformationen, IPC-Schemas und Mapping auf die 5 Wissensspeicher.
+> 3. **[03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)**: Reale Sui & Move Vulnerability-Datenbanken (v2.0 Master): Alle realen Exploits (Cetus $223M, Nemo $2M, Sui Bridge Replay, NAVI Prime Oracle Drift, Typus $3.44M, Bucket Dust, DeepBook Orphan DOF), die 9 kanonischen Sui-Sicherheits-Taxonomieklassen, 30 Move-Defektklassen, 6 Touch Channels, Triplet-Matrix ($E \times F \times C$, Rank #1 $E1 \times F2 \times F1$), UCB1 Contextual Bandit, vollständiger Katalog aller 68 Domänen-Muster und die 6-Stage BigQuery Cyber Lake Ingestion Pipeline.
 >
-> Jede KI, die eine Aufgabe in diesem Repository beginnt, MUSS diese beiden Dokumente und den maschinenlesbaren [WORKTREE_INDEX.json](file:///C:/Users/User/Desktop/Shadow1/WORKTREE_INDEX.json) konsultieren, bevor Code analysiert oder generiert wird!
+> Jede KI, die eine Aufgabe in diesem Repository beginnt, MUSS diese drei Dokumente und den maschinenlesbaren [WORKTREE_INDEX.json](file:///C:/Users/User/Desktop/Shadow1/WORKTREE_INDEX.json) konsultieren, bevor Code analysiert oder generiert wird!
 
 ---
 
@@ -36,6 +37,7 @@ Der gesamte Projektzustand (Dateipfade, Rollen, Sprachen, Implementierungsstatus
 
 | Dokument | Kerninhalt | Primäre Zielgruppe |
 | :--- | :--- | :--- |
+| **[06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md](file:///C:/Users/User/Desktop/Shadow1/docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md)** | **Kanonisches Master-Spezifikationsdokument (v3.0)**: 3-Ebenen-Systemmodell (Erkenntnis-, Ausführungs-, Vertrauensebene), Framework-Abgrenzungen, `PropertySpec` & 4-Artefakt-Compiler, 6 Kartografieschichten & Dual-Graph mit Provenance, temporale Akkumulations-Engine ($\Delta_{\text{accum}}$) & MMODE mit MAP-Elites, die 4 Gedächtnisschichten, 16 Rust-Crates / 6 Adapter / 5 Agenten, 10 Trigger-Klassen, normalisiertes Ergebnisschema, 5 Ablations-Varianten & Mathematisches Gesamtmodell (Kaskade, Markov-Kette, Poisson-Ertrag). | Alle KIs, Architekten, Rust Core Engineers |
 | **[01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md)** | Technische Spezifikation aller 10 Frameworks (Belobog, Movy, Sui Prover, Z3/cvc5, Certora, Revela, PARALLAX, Skry, Sui gRPC, Multi-Protocol Engine) inkl. CLI/IPC-Aufrufen für `rust_controller`. | Rust Engineers, Codex CLI, Fuzzing Cluster |
 | **[02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md](file:///C:/Users/User/Desktop/Shadow1/docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md)** | Persistente RAG- & Memory-Architektur: Google ADK `VertexAiRagMemoryService`, Vertex Context Cache (`shadow-4map-context`) & Azure Foundry IQ Knowledge Base (`sui-move-security`) mit Cosmos DB. 85% Token-Ersparnis. | ADK Swarm, Antigravity Chief Scientist |
 | **[03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md)** | Reale Sui & Move Vulnerability-Datenbanken (v2.0 Master): Alle realen Exploits (Cetus $223M, Nemo, Sui Bridge, NAVI Prime, Typus, Bucket, DeepBook), 9 Sui-Sicherheitsklassen, 30 Move-Defektklassen, 6 Kanäle, Triplet-Matrix ($E \times F \times C$), UCB1 Bandit, 68 Domänen-Muster & 6-Stage BigQuery Cyber Lake. | Security Researchers, Formal Prover, Bandit |
@@ -56,18 +58,43 @@ Der gesamte Projektzustand (Dateipfade, Rollen, Sprachen, Implementierungsstatus
 
 ## 4. Quellcode- & Modul-Verzeichnis
 
-### 4.1 Hochleistungs-Rust-Controller (`rust_controller/`)
+### 4.1 Hochleistungs-Rust-Controller & Modulare Workspace-Architektur (`rust_controller/` & `crates/`)
 - [rust_controller/Cargo.toml](file:///C:/Users/User/Desktop/Shadow1/rust_controller/Cargo.toml): Rust-Dependencies (`z3`, `tonic`, `serde`, `tokio`).
 - [rust_controller/src/main.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/main.rs): CLI-Einstiegspunkt für lokale FFI- & IPC-Tests.
 - [rust_controller/src/lib.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/lib.rs): Core Crate API.
+- [rust_controller/src/property_spec.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/property_spec.rs): PropertySpec Zwischenrepräsentation & 4-Artefakt-Compiler (Belobog, Sui Prover, Regressionstest, Replay).
+- [rust_controller/src/dual_graph.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/dual_graph.rs): Dual-Graph (Protocol vs. Execution) mit assertion_status & Upgrade-Delta-Handling.
+- [rust_controller/src/accumulation_engine.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/accumulation_engine.rs): Temporale Akkumulations-Engine (6 verdeckte Muster, 4 Zoomstufen, $\Delta_{\text{accum}}$).
+- [rust_controller/src/result_schema.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/result_schema.rs): Normalisiertes Ergebnisschema mit strikter Trennung von execution_status und property_status & Ground-Truth-Gate.
 - [rust_controller/src/generated_invariants.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/generated_invariants.rs): Auto-synthetisierte Invarianten für Rank #1 $E1 \times F2 \times F1$ (Oracle-Lag, Dust-Bypass, Flash-Loan).
 - [rust_controller/src/belobog_runner.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/belobog_runner.rs): Subprozess-Manager für Belobog/Movy Concolic Fuzzing.
 - [rust_controller/src/prover_smt.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/prover_smt.rs): Z3/cvc5 SMT-LIB2 Treiber für BitVector 256 und Q64.64 Arithmetik.
 - [rust_controller/src/parallax_fork.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/parallax_fork.rs): Sui Local Fork & Checkpoint Replayer.
 - [rust_controller/src/multi_protocol_aggregator.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/multi_protocol_aggregator.rs): Aggregator für NAVI Prime, Cetus, Suilend und DeepBook.
+- [rust_controller/src/cloud_sync.rs](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/cloud_sync.rs): Telemetrie & GCS/BigQuery/Cosmos Cloud-Synchronisator.
+- **Erweiterter 16-Crate Cargo-Workspace** (gemäß [06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md](file:///C:/Users/User/Desktop/Shadow1/docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md)):
+  * `crates/domain/`: Core Sui Typen, Werte, Adressen & Object-Bindings.
+  * `crates/campaign-controller/`: Kampagnen-Zustandsmaschine, Phasensteuerung & Budgetierung.
+  * `crates/capability-registry/`: Framework-Health-Checks, Limits & Profile der 10 Tools.
+  * `crates/scheduler/`: Task-Queue mit 10 deterministischen Triggern & UCB1 Bandit.
+  * `crates/graph-model/`: Typisiertes Rust-Schema für Protocol Graph & Execution Graph.
+  * `crates/graph-store/`: Kùzu C-FFI, Neo4j Bolt Driver & BigQuery Property Graph Synchronisator.
+  * `crates/graph-projection/`: Kompakte In-Memory Bitvektor-Projektion für Zero-Latency Graph-Traversierung.
+  * `crates/property-model/`: `PropertySpec` Definition, Invarianten-Validierung & Schema.
+  * `crates/property-backends/`: 4-Artefakt-Compiler (Belobog-Orakel, Sui-Prover-Spec, Test, Replay).
+  * `crates/search-planner/`: 3-Stufen-Wissensgating (Lokal -> Intern/Cloud -> Extern).
+  * `crates/context-builder/`: Konstruktion minimaler Token-Pakete für LLM-Worker.
+  * `crates/model-router/`: Selektives Routing (Argon / Flash / lokales Modell).
+  * `crates/evidence-store/`: Rkyv/Postcard serialisierte, unveränderliche Ausführungsbelege.
+  * `crates/validators/`: 5-Stufen-Gate zur rigorosen Falsifikation von False Positives.
+  * `crates/replay/`: Isolierte Transaktionssimulation via `SimulateTransaction` auf State-Snapshots.
+  * `crates/observability/`: OpenTelemetry Tracing, Prometheus Metriken & strukturierte Logs.
+- **6 Entkoppelte Adapter (`adapters/`)**: `belobog`, `sui-prover`, `sui-compiler`, `sui-simulation`, `decompiler` (`revela_sui`), `rust-fuzz`.
+- **5 Spezialisierte Agenten-Module (`agents/`)**: `planner`, `specification-author`, `framework-specialist`, `skeptic`, `maintenance`.
 
 ### 4.2 Python ADK Workflow Engine (`src/sui_audit_workflow/`)
 - [adk_canonical_pipeline.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/adk_canonical_pipeline.py): Kanonischer 10-Stufen-Workflow.
+- [property_spec.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/property_spec.py): Kanonisches Python PropertySpec, 4-Artefakt-Compiler & Dual-Graph Engine.
 - [asi_arch_swarm.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/asi_arch_swarm.py): 8-Rollen Multi-Agenten-Swarm.
 - [cartography_and_4maps.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/cartography_and_4maps.py): 4-Karten-Verwaltung (Program, State, Economic, Causal).
 - [combinatorics_engine.py](file:///C:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/combinatorics_engine.py): Kombinatorische Triplet-Generierung ($E \times F \times C$).

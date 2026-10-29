@@ -7,11 +7,15 @@
 //! - Prover/SMT worker: Boogie / Z3 / cvc5 Move Prover specs & Revela decompiler.
 //! - Cloud sync: BigQuery (`shadow-511912.shadow_asi_arch`) & GCS (`gs://shadow-511912-asi-arch-artifacts`).
 
+pub mod accumulation_engine;
 pub mod belobog_runner;
 pub mod cloud_sync;
+pub mod dual_graph;
 pub mod multi_protocol_aggregator;
 pub mod parallax_fork;
+pub mod property_spec;
 pub mod prover_smt;
+pub mod result_schema;
 
 // Auto-generated invariants module produced by ADKRustCodingSwarm
 #[path = "generated_invariants.rs"]

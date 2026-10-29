@@ -2207,3 +2207,92 @@ $$\mathbf{\text{ROI}_{\text{konservativ}}} \approx \mathbf{2.204\,\%}$$
 2. **Die Ground-Truth-Validierung auf der lokalen Fork-Simulation senkt die False-Positive-Rate auf unter 5%**.
 3. **Die Systemverfügbarkeit der hybriden Pipeline liegt stabil bei 99,69%**.
 4. **Die monatliche Erfolgsquote für mindestens einen substanziellen Bounty-Fund (High/Critical) liegt bei 88,12%**.
+
+***
+
+## 25. Kanonische Synthese: 3-Ebenen-Systemmodell, PropertySpec, Dual-Graph, MMODE-Solver & 16-Crate Workspace (v3.0 Master)
+
+> [!IMPORTANT]
+> **Vollständige technische Einzelspezifikation:**  
+> Die erschöpfende, produktionsreife Ausarbeitung aller Schemas, Rust-Structs, Schnittstellen-Latenzen, Markov-Ketten-Matrizen und mathematischen Beweisführungen ist im kanonischen Master-Dokument **[docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md](file:///C:/Users/User/Desktop/Shadow1/docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md)** verankert.
+
+### 25.1 Das 3-Ebenen-Systemmodell & Scharfe Framework-Abgrenzung
+- **Fundamentale Klarstellung zu A1 vs. 10 Native Sui/Move Frameworks:**
+  * **A1 ist ein reines EVM/MEV-System** aus der Literatur (evaluiert auf Ethereum und BSC) und hat **keinerlei Sui-Ausführungskern**.
+  * Die reale Schlagkraft von Project SHADOW basiert zu **100 % auf den 10 echten, nativen Sui/Move-Frameworks**: (1) Belobog Concolic Engine, (2) Asymptotic Sui Move Prover, (3) Klassischer Move Prover, (4) Boogie & Z3/cvc5, (5) Certora Sui Prover cvlm, (6) Movy Production Fuzzer, (7) Revela revela_sui Decompiler, (8) PARALLAX sui-fork Replayer, (9) Skry / tree-sitter-move, (10) Sui gRPC / GraphQL EDSS.
+  * Der Rust-Controller (rust_controller) beherrscht alle 10 Frameworks bis auf die Ebene der exakten CLI-Flags, IPC-Pipes und SMT-LIB2 Theorien.
+- **Dreiteilung der Verantwortung:**
+  * **Erkenntnisebene:** Domänenwissen, Hypothesen, Spezifikationen und Interpretation (ADK-Planer, Domänenkurator, Orakelautor, Skeptiker, Wartungsagent).
+  * **Ausführungsebene:** Fuzzing, formale Verifikation, Simulation, Replay (Rust-Scheduler & Framework-Registry).
+  * **Vertrauensebene:** Herkunft, Annahmen, Versionsbindung, Gegenbelege und unabhängige Validierung. (KI darf Zusammenhänge vorschlagen, niemals eigenmächtig als wahr festlegen).
+- **Scharfe Framework-Grenzen:**
+  * **A1:** Reines Architektur-Vorbild (Hypothese -> Test -> Refinement), kein unbesehener Sui-Kern.
+  * **Belobog vs. Movy:** Belobog hat harte Abhängigkeit von speziellem sui-fork und restriktive Lizenz-/Scope-Klauseln -> Betrieb strikt im isolierten Docker-Container mit Governance-Gate. movy ist Evaluationskandidat.
+  * **Asymptotic Sui Prover:** Boogie + Z3; prüft nur explizit annotierte Spezifikationsfunktionen; enthält offiziellen KI-Spec-Skill. Klassischer Move Prover erfordert separaten Adapter.
+  * **Z3 vs. cvc5:** Z3 ist Solver-Backend, nicht Systemmittelpunkt. Z3 hinter zwei Skripten ist keine unabhängige Zweitprüfung! cvc5 erfordert explizite Semantiktests vor Drop-in.
+  * **Revela vs. Revela_Sui:** Sui-spezifischer Decompiler revela_sui rekonstruiert Bytecode, erzeugt jedoch niemals die identische Originalquelle.
+  * **sui-move-analyzer:** Linter & Diagnostik, kein Security-Auditor.
+  * **cargo-fuzz / libFuzzer:** Ausschließlich für interne Rust-Workspace-Komponenten (Parser, IPC, Adapter), nicht für On-Chain-Move-Verträge.
+
+### 25.2 Das gemeinsame Eigenschaftsmodell (PropertySpec) & 4-Artefakt-Compiler
+- **Kanonische Zwischenrepräsentation:** PropertySpec Struct (property_id, intent, target_versions, state_bindings, preconditions, transition_scope, observation, source_refs, assumptions, backend_support).
+- **4-Artefakt-Compiler:**
+  1. Ausführbares Move-Fuzz-Orakel (Belobog Test-Harness).
+  2. Formale MSL-Spezifikation (Sui Prover Spec-Paket).
+  3. Konkreter Move-Regressionstest (#[test]).
+  4. Isolierte Replay-Prüfung (PARALLAX SimulateTransaction auf State-Snapshot).
+- **Harter Compiler-Status:** SUPPORTED | PARTIALLY_SUPPORTED | REQUIRES_ASSUMPTIONS | UNEXPRESSIBLE (keine Eigenschaft darf stillschweigend entfallen).
+
+### 25.3 Die 6 Kartografieschichten & Dual-Graph mit Provenance
+- **6 Schichten:** (1) Move CPG in Kùzu (tree-sitter-move), (2) Sui State & Object Map, (3) Causal & Economic Map (S_{t+1}=f(S_t, a_t, theta, Omega)), (4) Capability & Tool Registry, (5) Domänen- & Fallwissen, (6) Kognitive Gedächtnisschicht.
+- **Dual-Graph:**
+  * **Protocol Graph:** Protocol, Package, Module, Function, Type, ObjectClass, Capability, SecurityProperty, Assumption, ConfirmedDefectPattern.
+  * **Execution Graph:** Campaign, AuditJob, Hypothesis, ToolExecution, Counterexample, Reproduction, Finding, ValidationDecision.
+- **Provenance & Assertion-Status:** source_ref, observed_at, valid_from/until, package_digest, tool_version, evidence_refs. Status-Zyklus: EXTRACTED -> INFERRED -> HYPOTHESIZED -> TESTED -> CONFIRMED / CONTRADICTED / STALE.
+- **Inkrementeller Upgrade-Delta-Prozess:** Paketerneuerung setzt abhängige Kanten auf STALE und stößt zielgerichtete Re-Verifikationen an.
+- **Tokenkosten-Gesetz:** Graphzugriff via parametrisierte Cypher/GQL-Queries ohne LLM; LLM nur für neue Spezifikationen und Widerspruchs-Interpretation.
+
+### 25.4 Temporale Akkumulations-Engine & MMODE-Solver-Stack
+- **6 Verdeckte Angriffsmuster:** Micro-Drain, State Priming, Split Execution, Cross-Protocol Feedback, Upgrade Regression, Insider-like Patterns.
+- **4 Temporale Zoomstufen:** Intra-PTB (bis 1.024 Befehle), Short-Term (1-10 Checkpoints), Medium-Term (Epochen), Cross-Version Upgrade-Diff.
+- **Akkumulations-Formel:** Delta_{accum} = sum_{k=1}^{n} (Delta Value_k - GasCost_k - LegitimateFee_k).
+- **MMODE & PARALLAX:** SMT/SAT (Z3/cvc5), Concolic (Belobog), Differential, Proptest, Metamorphic, Abstract Interpretation -> PARALLAX Simulation (5.000 Dry-Runs/s) mit 5D Pareto-Optimierung max_pi F(pi) und MAP-Elites.
+
+### 25.5 Die 4 Komplementären Gedächtnisschichten
+- **1. Strukturelles & Kausales Wahrheits-Gedächtnis:** Kùzu CPG + Graphnosis (.gai Dual-Graph, Zero-Embedding, 64.6% LongMemEval) lokal | BigQuery 64-Table Property Graph + Cosmos DB Cloud.
+- **2. Episodisches Trajektorien-Gedächtnis (System 3):** Sophia III SQLite (data/memory/asi_arch_memory.db) + Foundry Agent Memory (spart 80-90% Reasoning-Schritte).
+- **3. Symbolisches Regel-Gedächtnis:** PUMA (Hyperon MeTTa) für formale Inferenz- & Berechtigungsregeln.
+- **4. Semantisches Feedback-Gedächtnis:** Cognee ECL-Pipeline + Azure AI Search 12333 / Vertex AI Search (automatisches Down-Ranking bei 3x False Positives).
+
+### 25.6 Erweiterter 16-Crate Rust-Workspace, 10 Trigger-Klassen & Normalisiertes Ergebnis-Schema
+- **16 Crates:** domain, campaign-controller, capability-registry, scheduler, graph-model, graph-store, graph-projection, property-model, property-backends, search-planner, context-builder, model-router, evidence-store, validators, replay, observability.
+- **6 Adapter:** belobog, sui-prover, sui-compiler, sui-simulation, decompiler, rust-fuzz.
+- **5 Agenten-Module:** planner, specification-author, framework-specialist, skeptic, maintenance.
+- **10 Deterministische Trigger:** Deployment, Package Diff, Protocol Integration, Invariant Near-Violation, Novelty, Contradiction, Framework Health, Stagnation, Search Gap, Reasoning Escalation.
+- **Normalisiertes Schema & 7 Freigaberegeln:** Strikte Trennung von execution_status (COMPLETED|TIMEOUT|FAILED|UNSUPPORTED) und property_status (NO_VIOLATION_OBSERVED|VIOLATION_CANDIDATE|PROVED_UNDER_ASSUMPTIONS|DISPROVED|INCONCLUSIVE).
+- **5-Varianten-Ablationsbenchmark:** V1 (Belobog), V2 (Prover manuell), V3 (LLM RAG), V4 (Portfolio ungesteuert), V5 (SHADOW vollständiges System).
+
+### 25.7 Move-Domänenwissen-Inventar & Deterministische Deduplizierung
+- **Gruppe 1 (Taxonomie & Fallkarten):** MVD v3.0 (1.100+ Findings), Awesome Move Security (14 Sui-, 18 Aptos-Audits), Zellic & MoveBit Archive, Solodit Move-Filter, Sui MVR.
+- **Gruppe 2 (Eigenschaftsvorlagen):** MoveScan (ISSTA 2024), Zhang et al. (2025), MoveScanner (arXiv 2508.17964: 12 Cross-Module Typen), Sui Oracle Safety, SharkTeam.
+- **Gruppe 3 (Kalibrierfälle mit Ground-Truth):** Cetus (), Typus (.44M), Thala, Scallop, MoveCTF, MetaTrust Sui CTF, CTF MOVEment.
+- **URL+Titel-Hash Deduplizierung:** SHA-256(normalized_url + normalized_title) verhindert redundante Ingestion in Layer 5 des Graphen.
+
+### 25.8 Geschlossener Datenfluss-Loop: Rust-Controller <-> Remote VMs <-> Lokaler Dual-Graph & 5 Wissensspeicher
+- **Orchestrierung:** Lokaler Rust-Controller schickt Prüfaufträge via WireGuard (18,5 ms) an GCP Cloud Run (shadow-adk-swarm) und Azure Heavy VMs (10.0.1.4: Belobog/Movy, 10.0.1.5: Z3/Sui Prover, 10.0.1.6: PARALLAX).
+- **Rücktransport & Normalisierung:** Ausführungsergebnisse kehren als typisiertes NormalizedExecutionResult zurück.
+- **Einspeisung in 5 lokale Wissensspeicher:** DokuwissenStore (Doku/Audits), CodewissenStore (ASTs/Bytecode), LaufzeitwissenStore (Traces/Crash-Seeds), VerifikationswissenStore (Beweise/Unsat-Cores), GraphwissenStore (Kausal-/Objektkanten).
+- **Dual-Graph & Sophia III:** Kùzu Dual-Graph aktualisiert assertion_status; Sophia III SQLite archiviert erfolgreiche CoT-Trajektorien.
+- **Cloud-Sync:** Asynchroner Sync in BigQuery (shadow_asi_arch) und Azure Cosmos DB.
+- **Anti-Loop Circuit Breaker & 5-Stufen-Gate:** Stoppt Stagnation nach 3 erfolglosen Iterationen und erzwingt 5-stufige Falsifikation (Typ -> SMT -> Fuzz -> Fork-Replay -> Zweit-Tool Konsens) vor jedem Fund.
+
+### 25.9 Konsolidierte Referenzmatrix aller 9 mathematischen Modelle des Systems
+1. **Stochastische Zustandsübergangsfunktion:** S_{t+1} = f(S_t, a_t, theta, Omega) (Schicht 3 & PARALLAX).
+2. **Temporale Netto-Akkumulation:** Delta_{accum} = sum_{k=1}^n (Delta Value_k - GasCost_k - LegitimateFee_k) (Erkennung von Micro-Drains & State-Priming).
+3. **Kombinatorische 4D-Raumreduktion:** Omega_{raw} = binom(30,3) = 4.060 -> Tier 1 (96) + Tier 2 (300) + Tier 3 (400) = 796 approx 800 (80,4% Rauschunterdrückung).
+4. **UCB1 Contextual Multi-Armed Bandit:** a_t = argmax_a (mu_a + c * sqrt(ln t / N_a(t))) (Adaptive Werkzeugauswahl).
+5. **5D-Pareto-Optimierung & MAP-Elites:** max_pi F(pi) = [C_{edge}, S_{novel}, I_{drift}, R_{repro}, -K_{cost}] (PARALLAX Superposition mit 5.000 Dry-Runs/s).
+6. **7-Stufen-Bounty-Kaskade & 7-Faktor-Gate:** P(Bounty | E1) approx 41,20%, P(Bounty) approx 1,73%, Gate-Schwellenwert >= 0,85.
+7. **Absorbierende 8-Zustands-Markov-Kette:** N = (I - Q)^-1, E[Steps] = 4,12, E[Time] approx 28,4 Min (Lebenszyklus S0 bis S8).
+8. **Seriell-Parallele Systemverfügbarkeit:** A_{total} approx 99,69%, P(ClusterFail) = 0,048% (Hybride Host-VM Pipeline).
+9. **Inhomogener Poisson-Ertragsprozess & Q64.64/u256:** Lambda = 180/Monat, P(High/Crit >= 1) = 88,12%/Monat, ROI approx 1.500%.

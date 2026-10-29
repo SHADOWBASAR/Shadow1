@@ -67,6 +67,30 @@
           "description": "Telemetry and artifact uploader to GCP (Cloud Storage / BigQuery) and Azure Cosmos DB",
           "status": "PARTIAL",
           "dataflow_target": "GCS / BigQuery / Azure Cosmos DB"
+        },
+        {
+          "file": "rust_controller/src/property_spec.rs",
+          "description": "PropertySpec intermediate representation & 4-artifact compiler (Belobog, Sui Prover, Regression, Replay)",
+          "status": "DONE",
+          "dataflow_target": "Property Backends / Fuzzers / Provers"
+        },
+        {
+          "file": "rust_controller/src/dual_graph.rs",
+          "description": "Protocol Graph vs Execution Graph state with assertion_status tracking and upgrade delta handling",
+          "status": "DONE",
+          "dataflow_target": "Kùzu In-Memory / BigQuery Property Graph"
+        },
+        {
+          "file": "rust_controller/src/accumulation_engine.rs",
+          "description": "Temporal Accumulation Engine tracking 6 hidden patterns across 4 zoom levels with Delta_accum metric",
+          "status": "DONE",
+          "dataflow_target": "Economic Invariant Gate / Anomaly Stream"
+        },
+        {
+          "file": "rust_controller/src/result_schema.rs",
+          "description": "Normalized result schema separating execution_status from property_status with 7 release gates",
+          "status": "DONE",
+          "dataflow_target": "Anti-False-Positive Verifier / Bug Bounty Report Dispatcher"
         }
       ]
     },
@@ -161,6 +185,12 @@
           "description": "Adversarial skeptic enforcing dual-framework validation and falsification tests",
           "status": "DONE",
           "dataflow_target": "BigQuery shadow_asi_arch.validated_bounties"
+        },
+        {
+          "file": "src/sui_audit_workflow/property_spec.py",
+          "description": "Python PropertySpec intermediate representation, 4-artifact compilation & Dual-Graph state engine",
+          "status": "DONE",
+          "dataflow_target": "FastMCP Server / ADK Swarm Pipeline"
         }
       ]
     },
@@ -311,6 +341,12 @@
           "dataflow_target": "Master Architectural Grounding"
         },
         {
+          "file": "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+          "description": "Canonical Master Spec v3.0: 3-Tier System Model, PropertySpec 4-Artifact Compiler, 6-Layer Dual-Graph with Provenance, Temporal Accumulation Delta_{accum}, MMODE Solver Stack, 4-Layer Memory, 16-Crate Rust Workspace & Math Model",
+          "status": "DONE",
+          "dataflow_target": "Single Source of Truth / Swarm Verifier & Compiler"
+        },
+        {
           "file": "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
           "description": "Technical specification of all 10 frameworks & exact IPC/CLI calls for rust_controller",
           "status": "DONE",
@@ -345,6 +381,178 @@
           "description": "Detailed comparison and hybrid architecture for OpenClaw daemon vs OpenAI Codex CLI",
           "status": "DONE",
           "dataflow_target": "Agent Workflow Routing"
+        }
+      ]
+    },
+    {
+      "module_id": "MOD-07-RUST-WORKSPACE-16-CRATES",
+      "name": "crates",
+      "path": "crates",
+      "purpose": "Modular 16-Crate Cargo Workspace with 6 Adapters and 5 Specialized Agent Modules as specified in docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+      "status": "PARTIAL",
+      "language": "rust",
+      "subcomponents": [
+        {
+          "file": "crates/domain",
+          "description": "Core Sui types, addresses, object references and type tags",
+          "status": "PLANNED",
+          "dataflow_target": "Domain Type Safety"
+        },
+        {
+          "file": "crates/campaign-controller",
+          "description": "Campaign finite state machine, lifecycle and budget accounting",
+          "status": "PLANNED",
+          "dataflow_target": "Campaign Orchestration"
+        },
+        {
+          "file": "crates/capability-registry",
+          "description": "Framework capability profiles, health checks and execution limits",
+          "status": "PLANNED",
+          "dataflow_target": "Tool Dispatcher"
+        },
+        {
+          "file": "crates/scheduler",
+          "description": "Priority task queue with 10 deterministic triggers and UCB1 bandit",
+          "status": "PLANNED",
+          "dataflow_target": "Task Queue & Worker Pool"
+        },
+        {
+          "file": "crates/graph-model",
+          "description": "Strongly typed schema definitions for Protocol Graph and Execution Graph",
+          "status": "PLANNED",
+          "dataflow_target": "Dual-Graph Core"
+        },
+        {
+          "file": "crates/graph-store",
+          "description": "Storage adapters for Kùzu Embedded, Neo4j Bolt and BigQuery graph sync",
+          "status": "PLANNED",
+          "dataflow_target": "Graph Persistence"
+        },
+        {
+          "file": "crates/graph-projection",
+          "description": "In-memory bit-vector graph projection for sub-millisecond traversal",
+          "status": "PLANNED",
+          "dataflow_target": "Zero-Latency Traverser"
+        },
+        {
+          "file": "crates/property-model",
+          "description": "PropertySpec definition, AST constraints and JSON schema validation",
+          "status": "PLANNED",
+          "dataflow_target": "Property Engine"
+        },
+        {
+          "file": "crates/property-backends",
+          "description": "4-artifact compiler generating Belobog oracles, Sui Prover MSL specs, regression tests and replay scripts",
+          "status": "PLANNED",
+          "dataflow_target": "Multi-Backend Compiler"
+        },
+        {
+          "file": "crates/search-planner",
+          "description": "3-tier search cascade gating (Local hot cache -> Cloud knowledge -> Web search)",
+          "status": "PLANNED",
+          "dataflow_target": "Search Cascade"
+        },
+        {
+          "file": "crates/context-builder",
+          "description": "Context assembler compiling minimal token evidence packets for LLMs",
+          "status": "PLANNED",
+          "dataflow_target": "LLM Context Minimizer"
+        },
+        {
+          "file": "crates/model-router",
+          "description": "Task routing to Argon, Flash or local models based on complexity",
+          "status": "PLANNED",
+          "dataflow_target": "Model Router"
+        },
+        {
+          "file": "crates/evidence-store",
+          "description": "Rkyv and Postcard serialized immutable proof and execution artifacts",
+          "status": "PLANNED",
+          "dataflow_target": "Immutable Evidence Lake"
+        },
+        {
+          "file": "crates/validators",
+          "description": "5-stage adversarial falsification gate eliminating false positives",
+          "status": "PLANNED",
+          "dataflow_target": "Ground-Truth Verification"
+        },
+        {
+          "file": "crates/replay",
+          "description": "Isolated transaction execution and trace minimization via SimulateTransaction",
+          "status": "PLANNED",
+          "dataflow_target": "State-Fork Replay Engine"
+        },
+        {
+          "file": "crates/observability",
+          "description": "OpenTelemetry traces, Prometheus metrics and audit logs",
+          "status": "PLANNED",
+          "dataflow_target": "Telemetry & Metrics"
+        },
+        {
+          "file": "adapters/belobog",
+          "description": "Containerized IPC adapter for Belobog / Movy concolic fuzzer",
+          "status": "PARTIAL",
+          "dataflow_target": "Docker IPC / Unix Socket"
+        },
+        {
+          "file": "adapters/sui-prover",
+          "description": "Subprocess adapter for Boogie / Z3 Asymptotic Sui Move Prover",
+          "status": "DONE",
+          "dataflow_target": "Prover CLI Pipe"
+        },
+        {
+          "file": "adapters/sui-compiler",
+          "description": "Authoritative Move compiler diagnostic and bytecode extractor",
+          "status": "PARTIAL",
+          "dataflow_target": "Sui CLI / Compiler FFI"
+        },
+        {
+          "file": "adapters/sui-simulation",
+          "description": "Tonic gRPC HTTP/2 client for Sui fullnode transaction simulation",
+          "status": "PARTIAL",
+          "dataflow_target": "gRPC Stream"
+        },
+        {
+          "file": "adapters/decompiler",
+          "description": "Verichains revela_sui bytecode decompiler adapter",
+          "status": "PARTIAL",
+          "dataflow_target": "Bytecode Decompiler IPC"
+        },
+        {
+          "file": "adapters/rust-fuzz",
+          "description": "cargo-fuzz / libFuzzer harnesses for internal Rust parsers and adapters",
+          "status": "DONE",
+          "dataflow_target": "Internal Parser Fuzzing"
+        },
+        {
+          "file": "agents/planner",
+          "description": "ADK strategic campaign planner selecting hypotheses and tools",
+          "status": "PARTIAL",
+          "dataflow_target": "ADK Swarm Orchestration"
+        },
+        {
+          "file": "agents/specification-author",
+          "description": "AI specification author generating MSL specs and Move test oracles",
+          "status": "PARTIAL",
+          "dataflow_target": "PropertySpec Authoring"
+        },
+        {
+          "file": "agents/framework-specialist",
+          "description": "Tool output interpreter and verification error specialist",
+          "status": "PARTIAL",
+          "dataflow_target": "Error Analysis & Diagnosis"
+        },
+        {
+          "file": "agents/skeptic",
+          "description": "Adversarial skeptic verifying counterexamples and disproving false positives",
+          "status": "DONE",
+          "dataflow_target": "Anti-False-Positive Gate"
+        },
+        {
+          "file": "agents/maintenance",
+          "description": "Isolated adapter repair and package upgrade maintenance agent",
+          "status": "PARTIAL",
+          "dataflow_target": "Self-Healing System"
         }
       ]
     }

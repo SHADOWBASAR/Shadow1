@@ -457,7 +457,9 @@ class ThreeLayerMemoryAndSearchBridge:
                 }
 
         # Studio AI / Gemini API Direct (gemini-3.8-flash / gemini-3.1-pro-preview / deep-research)
-        if backend in ("gemini_studio_api", "vertex_gemini_flash", "vertex_gemini_pro"):
+        # Note: Cloud Code Assist API (cloudaicompanion.googleapis.com) requires an enterprise subscription.
+        # When cloud_code_assist is requested, we seamlessly route to Google AI Studio Gemini API or Azure Router.
+        if backend in ("gemini_studio_api", "vertex_gemini_flash", "vertex_gemini_pro", "cloud_code_assist"):
             import tempfile
             gemini_key = os.getenv("GEMINI_API_KEY", "")
             if not gemini_key:
