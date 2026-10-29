@@ -245,3 +245,4 @@ impl AntiLoopCircuitBreaker {
         self.active_tool = None;
     }
 }
+

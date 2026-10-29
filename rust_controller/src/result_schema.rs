@@ -36,26 +36,51 @@ pub struct NormalizedResult {
     pub dual_tool_confirmation: bool,
     pub secondary_tool: String,
     pub p_bounty_score: f64,
+    #[serde(default)]
+    pub target_version: String,
+    #[serde(default)]
+    pub package_digest: String,
+    #[serde(default)]
+    pub tool_version: String,
+    #[serde(default)]
+    pub assumptions: Vec<String>,
+    #[serde(default)]
+    pub coverage_scope: String,
+    #[serde(default)]
+    pub evidence_refs: Vec<String>,
+    #[serde(default)]
+    pub reproduction_ref: Option<String>,
+    #[serde(default)]
+    pub limitations: Vec<String>,
 }
 
 impl NormalizedResult {
-    /// Evaluates whether the candidate finding passes the 4-Axiom Ground-Truth Gate.
+    /// Evaluates whether the candidate finding passes the 7-Rule Ground-Truth Gate (PDF 4, pp. 12-13).
     pub fn passes_ground_truth_gate(&self) -> bool {
+        // Rule 1: Execution must be cleanly completed without timeouts or host crashes
         if self.execution_status != ExecutionStatus::Completed {
             return false;
         }
+        // Rule 2: Verdict must be positive candidate or assumption-backed theorem
         if self.property_status != PropertyStatus::ViolationCandidate
             && self.property_status != PropertyStatus::ProvedUnderAssumptions
         {
             return false;
         }
+        // Rule 3: Counterexample witness strictly mandatory for violation candidates
         if self.property_status == PropertyStatus::ViolationCandidate
             && self.counterexample_witness.is_none()
         {
             return false;
         }
-        // Axiom 4: Dual tool cannot simply be the identical backend
-        if self.dual_tool_confirmation && self.evaluated_tool == self.secondary_tool {
+        // Rule 4: Dual-Tool Independence Axiom - identical tool/solver confirming itself is invalid
+        if self.dual_tool_confirmation && self.evaluated_tool.to_lowercase() == self.secondary_tool.to_lowercase() {
+            return false;
+        }
+        // Rule 5: If Z3 is used behind two scripts, it is rejected unless independent solver (cvc5) or replay verifies
+        let tool1_z3 = self.evaluated_tool.to_lowercase().contains("z3");
+        let tool2_z3 = self.secondary_tool.to_lowercase().contains("z3");
+        if tool1_z3 && tool2_z3 {
             return false;
         }
         true

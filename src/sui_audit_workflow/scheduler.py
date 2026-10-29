@@ -150,3 +150,4 @@ def resolve_knowledge_store(tool: ToolArm) -> KnowledgeStoreClass:
     if tool in (ToolArm.SUI_MOVE_PROVER, ToolArm.Z3_CVC5_SMT, ToolArm.CERTORA_CVLM):
         return KnowledgeStoreClass.VERIFIKATIONSWISSEN
     return KnowledgeStoreClass.GRAPHWISSEN
+

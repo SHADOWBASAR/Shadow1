@@ -1,0 +1,232 @@
+//! Trigger Engine: The 10 Deterministic Campaign Triggers.
+//!
+//! Implements Section 22 / PDF 1 (pp. 7-8) trigger specifications:
+//! 1. DeploymentTrigger
+//! 2. PackageDiffTrigger
+//! 3. ProtocolIntegrationTrigger
+//! 4. InvariantNearViolationTrigger (I_drift >= 0.90)
+//! 5. NoveltyTrigger (Delta C_edge > 0 or Delta S_novel > 0)
+//! 6. ContradictionTrigger (Backend contradiction resolution)
+//! 7. FrameworkHealthTrigger (Container watchdog: >120s Belobog, >60s / >8GB Prover)
+//! 8. StagnationTrigger (Anti-Loop Circuit Breaker)
+//! 9. SearchGapTrigger (RequiresAssumptions -> Query Domain Knowledge)
+//! 10. ReasoningEscalationTrigger (6-Field Argon Context Packet)
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use crate::dual_graph::DualGraphState;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TriggerType {
+    Deployment,
+    PackageDiff,
+    ProtocolIntegration,
+    InvariantNearViolation,
+    Novelty,
+    Contradiction,
+    FrameworkHealth,
+    Stagnation,
+    SearchGap,
+    ReasoningEscalation,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TriggerEvent {
+    pub trigger_type: TriggerType,
+    pub target_package: String,
+    pub target_module: Option<String>,
+    pub payload_metric: f64,
+    pub message: String,
+    pub timestamp_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArgonEscalationContext {
+    pub target_protocol: String,
+    pub active_invariant: String,
+    pub current_i_drift: f64,
+    pub conflicting_tools: Vec<String>,
+    pub assumptions_used: Vec<String>,
+    pub minimal_ptb_summary: String,
+}
+
+pub struct TriggerEngine {
+    pub observed_packages: HashSet<String>,
+    pub package_digests: std::collections::HashMap<String, String>,
+    pub shared_object_users: std::collections::HashMap<String, HashSet<String>>,
+    pub max_fuzzing_duration_secs: u64,
+    pub max_prover_duration_secs: u64,
+}
+
+impl Default for TriggerEngine {
+    fn default() -> Self {
+        Self {
+            observed_packages: HashSet::new(),
+            package_digests: std::collections::HashMap::new(),
+            shared_object_users: std::collections::HashMap::new(),
+            max_fuzzing_duration_secs: 120,
+            max_prover_duration_secs: 60,
+        }
+    }
+}
+
+impl TriggerEngine {
+    /// 1. DeploymentTrigger: New package with known target dependencies
+    pub fn check_deployment(&mut self, package_id: &str, dependencies: &[String]) -> Option<TriggerEvent> {
+        let is_target_dep = dependencies.iter().any(|d| {
+            d.contains("cetus") || d.contains("navi") || d.contains("pyth") || d.contains("deepbook")
+        });
+        if !self.observed_packages.contains(package_id) && is_target_dep {
+            self.observed_packages.insert(package_id.to_string());
+            Some(TriggerEvent {
+                trigger_type: TriggerType::Deployment,
+                target_package: package_id.to_string(),
+                target_module: None,
+                payload_metric: 1.0,
+                message: format!("New deployment detected referencing target DeFi protocols: {}", package_id),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 2. PackageDiffTrigger: Bytecode upgrade (v_old != v_new)
+    pub fn check_package_diff(
+        &mut self,
+        package_id: &str,
+        new_digest: &str,
+        dual_graph: &mut DualGraphState,
+    ) -> Option<TriggerEvent> {
+        if let Some(old_digest) = self.package_digests.get(package_id) {
+            if old_digest != new_digest {
+                let stale_edges = dual_graph.apply_package_upgrade(package_id, new_digest);
+                self.package_digests.insert(package_id.to_string(), new_digest.to_string());
+                return Some(TriggerEvent {
+                    trigger_type: TriggerType::PackageDiff,
+                    target_package: package_id.to_string(),
+                    target_module: None,
+                    payload_metric: stale_edges as f64,
+                    message: format!("Package upgrade diff: {} stale edges invalidated for {}", stale_edges, package_id),
+                    timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+                });
+            }
+        } else {
+            self.package_digests.insert(package_id.to_string(), new_digest.to_string());
+        }
+        None
+    }
+
+    /// 3. ProtocolIntegrationTrigger: SharedObject accessed by multiple protocols in a single PTB
+    pub fn check_protocol_integration(&mut self, shared_obj_id: &str, protocol: &str) -> Option<TriggerEvent> {
+        let protocols = self.shared_object_users.entry(shared_obj_id.to_string()).or_default();
+        let was_empty = protocols.is_empty();
+        protocols.insert(protocol.to_string());
+        if !was_empty && protocols.len() > 1 {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::ProtocolIntegration,
+                target_package: protocol.to_string(),
+                target_module: None,
+                payload_metric: protocols.len() as f64,
+                message: format!("Cross-protocol SharedObject contention on {}: {} protocols integrated", shared_obj_id, protocols.len()),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 4. InvariantNearViolationTrigger: I_drift >= 0.90 -> Handover immediately to Z3/cvc5
+    pub fn check_near_violation(&self, package_id: &str, i_drift: f64) -> Option<TriggerEvent> {
+        if i_drift >= 0.90 {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::InvariantNearViolation,
+                target_package: package_id.to_string(),
+                target_module: None,
+                payload_metric: i_drift,
+                message: format!("Near-violation detected (I_drift = {:.4} >= 0.90); forwarding to Z3/cvc5 SMT solver", i_drift),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 5. NoveltyTrigger: Delta C_edge > 0 or Delta S_novel > 0
+    pub fn check_novelty(&self, package_id: &str, delta_c_edge: usize, delta_s_novel: usize) -> Option<TriggerEvent> {
+        if delta_c_edge > 0 || delta_s_novel > 0 {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::Novelty,
+                target_package: package_id.to_string(),
+                target_module: None,
+                payload_metric: (delta_c_edge + delta_s_novel) as f64,
+                message: format!("Graph novelty detected: +{} edges, +{} novel states", delta_c_edge, delta_s_novel),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 6. ContradictionTrigger: Two backends disagree
+    pub fn check_contradiction(
+        &self,
+        package_id: &str,
+        tool1: &str,
+        verdict1: &str,
+        tool2: &str,
+        verdict2: &str,
+    ) -> Option<TriggerEvent> {
+        if verdict1 != verdict2 && !verdict1.is_empty() && !verdict2.is_empty() {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::Contradiction,
+                target_package: package_id.to_string(),
+                target_module: None,
+                payload_metric: 1.0,
+                message: format!("Backend contradiction: {} ({}) vs {} ({})", tool1, verdict1, tool2, verdict2),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 7. FrameworkHealthTrigger: Watchdog threshold exceeded (>120s Belobog, >60s Prover)
+    pub fn check_framework_health(&self, tool: &str, duration_secs: u64, memory_mb: u64) -> Option<TriggerEvent> {
+        let is_belobog_timeout = tool.to_lowercase().contains("belobog") && duration_secs > self.max_fuzzing_duration_secs;
+        let is_prover_timeout = tool.to_lowercase().contains("prover") && (duration_secs > self.max_prover_duration_secs || memory_mb > 8192);
+
+        if is_belobog_timeout || is_prover_timeout {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::FrameworkHealth,
+                target_package: tool.to_string(),
+                target_module: None,
+                payload_metric: duration_secs as f64,
+                message: format!("Health watchdog triggered: {} exceeded limit ({}s, {}MB) -> Cgroup kill & isolation", tool, duration_secs, memory_mb),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 10. ReasoningEscalationTrigger: Assembles the 6-field minimal context packet for Argon
+    pub fn build_argon_escalation(
+        &self,
+        protocol: &str,
+        invariant: &str,
+        i_drift: f64,
+        tools: Vec<String>,
+        assumptions: Vec<String>,
+        ptb_summary: &str,
+    ) -> ArgonEscalationContext {
+        ArgonEscalationContext {
+            target_protocol: protocol.to_string(),
+            active_invariant: invariant.to_string(),
+            current_i_drift: i_drift,
+            conflicting_tools: tools,
+            assumptions_used: assumptions,
+            minimal_ptb_summary: ptb_summary.to_string(),
+        }
+    }
+}

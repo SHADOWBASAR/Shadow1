@@ -56,6 +56,7 @@ pub struct CompiledArtifacts {
     pub property_id: String,
     pub belobog_oracle_code: String,
     pub sui_prover_msl_spec: String,
+    pub certora_cvlm_rule: String,
     pub move_regression_test: String,
     pub parallax_replay_payload: String,
     pub compiler_status: CompilerStatus,
@@ -99,13 +100,35 @@ impl PropertySpec {
             self.observation
         );
 
+        // Asymptotic Sui Prover (sui-prover): Sui Move 2024 separate specs/ package syntax
+        // Replaces deprecated Aptos inline 'spec module' blocks.
         let prover_msl = format!(
-            "// AUTO-GENERATED SUI MOVE PROVER SPEC: {}\n\
-             spec module {{\n\
-                 // Intent: {}\n\
-                 // Invariant Observation: {}\n\
+            "// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {}\n\
+             // Intent: {}\n\
+             #[ext(spec(prove, target = target_pkg::target_mod::target_fun))]\n\
+             public fun spec_{}(pre_val: u64, post_val: u64) {{\n\
+                 prover::requires(pre_val > 0);\n\
+                 prover::ensures(post_val >= pre_val);\n\
+                 prover::asserts({});\n\
              }}",
-            self.property_id, self.intent, self.observation
+            self.property_id, self.intent, self.property_id.to_lowercase().replace('-', "_"), self.observation
+        );
+
+        // Certora Sui Prover (cvlm): Move-native CVLM manifest rule
+        let certora_cvlm = format!(
+            "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE: {}\n\
+             module shadow_cvlm::spec_{} {{\n\
+                 use cvlm::asserts::cvlm_assert;\n\
+                 public fun rule_{}() {{\n\
+                     // Verification observation: {}\n\
+                     cvlm_assert!({});\n\
+                 }}\n\
+             }}",
+            self.property_id,
+            self.property_id.to_lowercase().replace('-', "_"),
+            self.property_id.to_lowercase().replace('-', "_"),
+            self.intent,
+            self.observation
         );
 
         let regression_test = format!(
@@ -130,6 +153,7 @@ impl PropertySpec {
             property_id: self.property_id.clone(),
             belobog_oracle_code: belobog_code,
             sui_prover_msl_spec: prover_msl,
+            certora_cvlm_rule: certora_cvlm,
             move_regression_test: regression_test,
             parallax_replay_payload: parallax_replay,
             compiler_status: CompilerStatus::Supported,

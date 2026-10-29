@@ -164,6 +164,14 @@ impl UnifiedFrameworkController {
             dual_tool_confirmation,
             secondary_tool: secondary_tool_str,
             p_bounty_score,
+            target_version: "v1".to_string(),
+            package_digest: req.target_package_id.clone(),
+            tool_version: "1.0.0".to_string(),
+            assumptions: Vec::new(),
+            coverage_scope: "module_functions".to_string(),
+            evidence_refs: vec![req.job_id.clone()],
+            reproduction_ref: None,
+            limitations: Vec::new(),
         }
     }
 

@@ -18,6 +18,11 @@ pub mod prover_smt;
 pub mod result_schema;
 pub mod scheduler;
 pub mod framework_adapters;
+pub mod trigger_engine;
+pub mod scheduler_mmode;
+pub mod search_planner;
+pub mod storage_router;
+pub mod vm_execution_bridge;
 
 // Auto-generated invariants module produced by ADKRustCodingSwarm
 #[path = "generated_invariants.rs"]

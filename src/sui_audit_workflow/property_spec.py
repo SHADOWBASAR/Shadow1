@@ -138,15 +138,15 @@ module shadow_oracles::{self.property_id.lower()}_oracle {{
         }
 
     def compile_sui_prover_spec(self) -> Dict[str, Any]:
-        """Compile into formal Move Specification Language (MSL) for the Asymptotic Sui Move Prover."""
-        spec_code = f"""// AUTO-GENERATED SUI MOVE PROVER SPEC: {self.property_id}
-spec module {{
-    // Intent: {self.intent}
-    // Preconditions:
-    {chr(10).join(f'    // requires {p};' for p in self.preconditions)}
-    
-    // Invariant Observation:
-    // ensures {self.observation};
+        """Compile into formal Move Specification for the Asymptotic Sui Move Prover (Move 2024 specs/ package syntax)."""
+        prop_fn = self.property_id.lower().replace("-", "_")
+        spec_code = f"""// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {self.property_id}
+// Intent: {self.intent}
+#[ext(spec(prove, target = target_pkg::target_mod::target_fun))]
+public fun spec_{prop_fn}(pre_val: u64, post_val: u64) {{
+    prover::requires(pre_val > 0);
+    prover::ensures(post_val >= pre_val);
+    prover::asserts({self.observation});
 }}
 """
         return {
@@ -154,6 +154,25 @@ spec module {{
             "target_artifact": "SUI_MOVE_PROVER_SPEC",
             "compiler_status": CompilerStatus.SUPPORTED.value,
             "msl_code": spec_code,
+        }
+
+    def compile_certora_cvlm_rule(self) -> Dict[str, Any]:
+        """Compile into Certora Sui Prover (CVLM) Move rule."""
+        prop_fn = self.property_id.lower().replace("-", "_")
+        cvlm_code = f"""// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE: {self.property_id}
+module shadow_cvlm::spec_{prop_fn} {{
+    use cvlm::asserts::cvlm_assert;
+    public fun rule_{prop_fn}() {{
+        // Observation: {self.observation}
+        cvlm_assert!({self.observation});
+    }}
+}}
+"""
+        return {
+            "property_id": self.property_id,
+            "target_artifact": "CERTORA_CVLM_RULE",
+            "compiler_status": CompilerStatus.SUPPORTED.value,
+            "cvlm_code": cvlm_code,
         }
 
     def compile_move_regression_test(self) -> Dict[str, Any]:
@@ -194,6 +213,7 @@ fun test_{self.property_id.lower()}_regression() {{
             "artifacts": {
                 "belobog_oracle": self.compile_belobog_oracle(),
                 "sui_prover_spec": self.compile_sui_prover_spec(),
+                "certora_cvlm_rule": self.compile_certora_cvlm_rule(),
                 "regression_test": self.compile_move_regression_test(),
                 "parallax_replay": self.compile_parallax_replay(),
             },
