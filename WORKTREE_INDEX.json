@@ -285,6 +285,12 @@
           "description": "Zero-copy CUDA bitmap screening bridge between Jetson Orin Nano and cloud VM",
           "status": "DONE",
           "dataflow_target": "Jetson NVMe / Cloud Storage"
+        },
+        {
+          "file": "cloud_platform/sync_all_68_patterns_to_bq.py",
+          "description": "Synchronizes all 68 Domain Exploit Patterns (DOM-001..DOM-068) into BigQuery and routes to 5 Knowledge Stores",
+          "status": "DONE",
+          "dataflow_target": "BigQuery shadow-9cd16.shadow_asi_arch.layer4_domain_knowledge_catalog"
         }
       ]
     },
