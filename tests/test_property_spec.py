@@ -93,6 +93,19 @@ class TestCanonicalPropertySpec(unittest.TestCase):
         )
         self.assertFalse(invalid_same_tool.passes_ground_truth_gate())
 
+    def test_generate_finding_dedup_hash(self):
+        from src.sui_audit_workflow.property_spec import generate_finding_dedup_hash
+        hash1 = generate_finding_dedup_hash(
+            "https://github.com/solodit/reports/blob/main/Cetus.md",
+            "Cetus checked_shlw High Bits Overflow"
+        )
+        hash2 = generate_finding_dedup_hash(
+            "https://github.com/solodit/reports/blob/main/cetus.md ",
+            "Cetus checked_shlw High Bits Overflow!"
+        )
+        self.assertEqual(hash1, hash2)
+        self.assertEqual(len(hash1), 64)
+
 
 if __name__ == "__main__":
     unittest.main()

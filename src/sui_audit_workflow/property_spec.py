@@ -300,3 +300,17 @@ class NormalizedAuditResult:
             return False
         return True
 
+
+def generate_finding_dedup_hash(raw_url: str, raw_title: str) -> str:
+    """Generates a deterministic SHA-256 deduplication hash from a raw URL and title.
+    Prevents redundant ingestion into Layer 5 of the graph across multiple audit sources."""
+    import hashlib
+    normalized_url = raw_url.strip().lower()
+    normalized_title = "".join(c for c in raw_title.strip().lower() if c.isalnum() or c.isspace())
+    hasher = hashlib.sha256()
+    hasher.update(normalized_url.encode("utf-8"))
+    hasher.update(b"::")
+    hasher.update(normalized_title.encode("utf-8"))
+    return hasher.hexdigest()
+
+

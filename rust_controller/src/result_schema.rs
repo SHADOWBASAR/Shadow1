@@ -62,3 +62,21 @@ impl NormalizedResult {
     }
 }
 
+/// Generates a deterministic SHA-256 deduplication hash from a raw URL and title.
+/// Prevents redundant ingestion into Layer 5 of the graph across multiple audit sources.
+pub fn generate_finding_dedup_hash(raw_url: &str, raw_title: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let normalized_url = raw_url.trim().to_lowercase();
+    let normalized_title = raw_title
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect::<String>();
+    let mut hasher = Sha256::new();
+    hasher.update(normalized_url.as_bytes());
+    hasher.update(b"::");
+    hasher.update(normalized_title.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
