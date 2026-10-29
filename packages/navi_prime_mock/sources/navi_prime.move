@@ -31,6 +31,26 @@ module navi_prime::lending_pool {
         object::uid_to_address(&pool.id)
     }
 
+    #[ext(pure)]
+    public fun reserve_mist(pool: &PoolState): u64 {
+        pool.reserve_mist
+    }
+
+    #[ext(pure)]
+    public fun receipt_amount(receipt: &FlashLoanReceipt): u64 {
+        receipt.amount
+    }
+
+    #[ext(pure)]
+    public fun receipt_fee(receipt: &FlashLoanReceipt): u64 {
+        receipt.fee
+    }
+
+    #[ext(pure)]
+    public fun receipt_pool_id(receipt: &FlashLoanReceipt): address {
+        receipt.pool_id
+    }
+
     /// Defective bitmask check patterned after Cetus integer_mate::math_u256::checked_shlw
     public fun checked_shlw(n: u256): (u256, bool) {
         let mask = 0xffffffffffffffff << 192;

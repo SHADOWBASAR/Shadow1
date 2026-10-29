@@ -19,14 +19,14 @@ CREATE TABLE IF NOT EXISTS `shadow-9cd16.sui_security_graph.graph_edges` (
 
 CREATE OR REPLACE PROPERTY GRAPH `shadow-9cd16.sui_security_graph.sui_asi_arch_graph`
   NODE TABLES (
-    `shadow-9cd16.sui_security_graph.graph_nodes`
+    `shadow-9cd16.sui_security_graph.graph_nodes` AS graph_nodes
       KEY (node_id)
       LABEL GraphNode PROPERTIES (node_id, node_label, title, properties_json, content_sha256)
   )
   EDGE TABLES (
-    `shadow-9cd16.sui_security_graph.graph_edges`
+    `shadow-9cd16.sui_security_graph.graph_edges` AS graph_edges
       KEY (edge_id)
-      SOURCE KEY (source_id) REFERENCES `graph_nodes` (node_id)
-      DESTINATION KEY (target_id) REFERENCES `graph_nodes` (node_id)
+      SOURCE KEY (source_id) REFERENCES graph_nodes (node_id)
+      DESTINATION KEY (target_id) REFERENCES graph_nodes (node_id)
       LABEL RelatesTo PROPERTIES (edge_id, edge_type, properties_json)
   );

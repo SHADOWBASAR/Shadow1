@@ -106,9 +106,9 @@ impl PropertySpec {
             "// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {}\n\
              // Intent: {}\n\
              module specs::spec_{};\n\
-             #[mode(spec), ext(spec_only)]\n\
+             #[ext(spec_only)]\n\
              use prover::prover::{{requires, ensures, asserts}};\n\
-             #[mode(spec), ext(spec(prove, target = target_pkg::target_mod::target_fun))]\n\
+             #[ext(spec(prove, target = target_pkg::target_mod::target_fun))]\n\
              public fun spec_{}(pre_val: u64, post_val: u64) {{\n\
                  requires(pre_val > 0);\n\
                  ensures(post_val >= pre_val);\n\
@@ -167,4 +167,3 @@ impl PropertySpec {
         }
     }
 }
-

@@ -4,7 +4,8 @@
 //! - Belobog (VM 1): Type-and-Ability concolic fuzzing.
 //! - PARALLAX (VM 2): Fork replay across NAVI Prime, Cetus, Suilend, and DeepBook v3.
 //! - Move Prover / SMT: Boogie, Z3, cvc5 formal proof verification.
-//! - Cloud Sync: Real-time BigQuery property graph and GCS artifact vault streaming.
+//! - Multi-Strategy Audit & Anti-FP Filter ($\Phi_{\text{filter}}$): Dual-tool confirmation,
+//!   Anti-Loop Circuit Breaker, Multi-Bug combinations (A1 x D1 x E1 x F2 x F1), and BigQuery streaming.
 
 use clap::{Parser, Subcommand};
 use shadow_rust_controller::belobog_runner::{BelobogRunner, BelobogRunnerConfig};
@@ -57,7 +58,7 @@ enum Commands {
     Sync {
         #[arg(short, long)]
         finding_file: Option<String>,
-        #[arg(long, default_value = "shadow-511912")]
+        #[arg(long, default_value = "shadow-9cd16")]
         project: String,
         #[arg(long, default_value_t = false)]
         dry_run: bool,
@@ -71,6 +72,15 @@ enum Commands {
     Synthesize {
         #[arg(short, long, default_value = "MISSION-4D-001")]
         mission_id: String,
+    },
+    /// Execute End-to-End Multi-Strategy Audit with Anti-FP Filter (\Phi_{filter}), Circuit Breaker & BigQuery Sync
+    Audit {
+        #[arg(short, long, default_value = "MISSION-4D-001")]
+        mission_id: String,
+        #[arg(long, default_value = "shadow-9cd16")]
+        project: String,
+        #[arg(long, default_value_t = true)]
+        dry_run: bool,
     },
 }
 
@@ -155,7 +165,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "[RUST-CONTROLLER-DAEMON] Starting Project SHADOW Heavy-Compute Supervisor (interval: {}s)",
                 poll_interval_secs
             );
-            println!("[RUST-CONTROLLER-DAEMON] VM 1 (Belobog concolic) and VM 2 (PARALLAX fork) bridges active.");
+            let pipeline_report = MultiProtocolAggregator::execute_multi_strategy_audit(
+                "DAEMON-BOOT-MISSION-001",
+                "shadow-9cd16",
+                true,
+            )
+            .await?;
+            println!(
+                "[RUST-CONTROLLER-DAEMON] Initial multi-strategy cycle complete: {} verified findings, {} false positives filtered.",
+                pipeline_report.anti_fp_filter_report.passed_verified_findings.len(),
+                pipeline_report.anti_fp_filter_report.rejected_false_positives.len()
+            );
         }
 
         Commands::Synthesize { mission_id } => {
@@ -169,7 +189,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .await
                 .ok();
             let prover = ProverSmtRunner::new(ProverSmtConfig::default())
-                .verify_spec("0xnavi_prime::market", "spec liquidate { ensures post_debt == 0 || post_debt >= min_dust; }")
+                .verify_spec("0xnavi_prime::market", "spec liquidate { ensures post_debt == 0 || post_debt >= min_dust_threshold; }")
                 .await
                 .ok();
 
@@ -179,12 +199,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 prover_report: prover,
                 static_taint_warnings: vec![
                     "Skry: Potential capability leakage in market::delegate_admin".to_string(),
-                    "Panther: Q64.64 unchecked bit-shift boundary in cetus::tick_math".to_string(),
+                    "Panther: Q64.64 unchecked bit-shift boundary in cetus::tick_math::checked_shlw".to_string(),
                 ],
             };
 
             let synthesis = MultiProtocolAggregator::synthesize(&inputs);
             println!("{}", serde_json::to_string_pretty(&synthesis)?);
+        }
+
+        Commands::Audit {
+            mission_id,
+            project,
+            dry_run,
+        } => {
+            println!(
+                "[RUST-CONTROLLER] Executing End-to-End Multi-Strategy Audit + Anti-FP Gate (mission={}, project={}, dry_run={})",
+                mission_id, project, dry_run
+            );
+            let report = MultiProtocolAggregator::execute_multi_strategy_audit(&mission_id, &project, dry_run).await?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
     }
 

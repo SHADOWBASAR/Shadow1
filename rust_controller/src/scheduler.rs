@@ -2,6 +2,7 @@
 //!
 //! Implements:
 //! - Model 4: UCB1 Contextual Bandit for optimal resource/tool allocation without early convergence.
+//! - Mandatory 15% Exploration Reserve ($\epsilon_{\text{explore}} = 0.15$) per `docs/06` Section D.3.
 //! - Anti-Loop Circuit Breaker: Monitors invariant drift (I_drift) and prevents reasoning loops or tool stagnation.
 //! - Deterministic tool re-allocation when campaigns stagnate after 3 identical iterations.
 
@@ -76,10 +77,13 @@ impl Default for ArmStats {
 ///
 /// Selection rule:
 /// a_t = argmax_{a in A} ( hat{mu}_a + c * sqrt(ln(t) / N_a(t)) )
+/// with mandatory 15% exploration reserve ($\epsilon_{\text{explore}} = 0.15$).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ucb1Bandit {
     pub total_steps: u64,
     pub exploration_c: f64,
+    pub exploration_reserve_ratio: f64,
+    pub reserve_pulls: u64,
     pub arms: HashMap<ToolArm, ArmStats>,
 }
 
@@ -98,11 +102,13 @@ impl Ucb1Bandit {
         Self {
             total_steps: 0,
             exploration_c,
+            exploration_reserve_ratio: 0.15,
+            reserve_pulls: 0,
             arms,
         }
     }
 
-    /// Selects the optimal verification tool arm using the UCB1 formula.
+    /// Selects the optimal verification tool arm using the UCB1 formula + 15% Exploration Reserve.
     /// Unpulled arms receive infinite priority to guarantee initial exploration.
     pub fn select_arm(&self) -> ToolArm {
         // Priority 1: Ensure each arm is pulled at least once
@@ -114,19 +120,35 @@ impl Ucb1Bandit {
             }
         }
 
-        // Priority 2: Compute UCB1 score
+        // Priority 2: Enforce 15% Exploration Reserve (select least-explored arm if reserve quota under-fulfilled)
+        let current_reserve_share = if self.total_steps > 0 {
+            self.reserve_pulls as f64 / self.total_steps as f64
+        } else {
+            0.0
+        };
+        if current_reserve_share < self.exploration_reserve_ratio {
+            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|arm| {
+                self.arms.get(arm).map(|s| s.pulls).unwrap_or(0)
+            }) {
+                return *least_pulled;
+            }
+        }
+
+        // Priority 3: Compute UCB1 score
         let ln_t = (self.total_steps as f64).ln();
         let mut best_arm = ToolArm::BelobogConcolic;
         let mut highest_score = f64::NEG_INFINITY;
 
-        for (arm, stats) in &self.arms {
-            let n_a = stats.pulls as f64;
-            let exploration_term = self.exploration_c * (ln_t / n_a).sqrt();
-            let score = stats.empirical_mean + exploration_term;
+        for arm in ToolArm::all_arms() {
+            if let Some(stats) = self.arms.get(arm) {
+                let n_a = stats.pulls as f64;
+                let exploration_term = self.exploration_c * (ln_t / n_a).sqrt();
+                let score = stats.empirical_mean + exploration_term;
 
-            if score > highest_score {
-                highest_score = score;
-                best_arm = *arm;
+                if score > highest_score {
+                    highest_score = score;
+                    best_arm = *arm;
+                }
             }
         }
 
@@ -135,7 +157,12 @@ impl Ucb1Bandit {
 
     /// Updates arm reward and recalculates empirical mean.
     pub fn update_reward(&mut self, arm: ToolArm, reward: f64) {
+        let min_pulls = self.arms.values().map(|s| s.pulls).min().unwrap_or(0);
+        let was_least_pulled = self.arms.get(&arm).map(|s| s.pulls == min_pulls).unwrap_or(false);
         self.total_steps += 1;
+        if was_least_pulled {
+            self.reserve_pulls += 1;
+        }
         let stats = self.arms.entry(arm).or_default();
         stats.pulls += 1;
         stats.total_reward += reward;
@@ -143,7 +170,7 @@ impl Ucb1Bandit {
         stats.last_selected_step = self.total_steps;
     }
 
-    /// Penalizes an arm (e.g. after circuit breaker trip).
+    /// Penalizes an arm (e.g. after circuit breaker trip or Cognee 3x FP penalty).
     pub fn penalize_arm(&mut self, arm: ToolArm, penalty: f64) {
         self.update_reward(arm, -penalty.abs());
     }
@@ -209,6 +236,7 @@ impl AntiLoopCircuitBreaker {
         let delta_drift = (current_drift - self.last_drift_metric).abs();
         let same_error = match (&self.last_error_signature, &error_signature) {
             (Some(last), Some(curr)) => last == curr,
+            (None, Some(_)) => true,
             _ => false,
         };
 
@@ -245,4 +273,3 @@ impl AntiLoopCircuitBreaker {
         self.active_tool = None;
     }
 }
-

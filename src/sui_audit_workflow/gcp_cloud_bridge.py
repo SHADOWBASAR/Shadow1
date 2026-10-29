@@ -260,7 +260,7 @@ class AzureFoundryModelRouter:
         self.endpoint = (
             endpoint
             or os.getenv("AZURE_FOUNDRY_ENDPOINT")
-            or "https://ersin-basar-2009-resource.services.ai.azure.com"
+            or "https://sdsdas.azure-api.net/ich-2367-resource/openai/v1/chat/completions"
         ).rstrip("/")
         if self.endpoint.endswith("/openai/v1/chat/completions"):
             self.chat_completions_url = self.endpoint
@@ -272,7 +272,7 @@ class AzureFoundryModelRouter:
         self.rate_limit_tpm = 500000
         self.rate_limit_rpm = 500
         
-        # Resolve API key from argument, environment, or Windows registry fallback
+        # Resolve API key from argument, environment, Windows registry, or configured gateway default
         resolved_key = api_key or os.getenv("AZURE_FOUNDRY_API_KEY", "")
         if not resolved_key and sys.platform == "win32":
             try:
@@ -288,7 +288,7 @@ class AzureFoundryModelRouter:
                         pass
             except Exception:
                 pass
-        self._api_key = resolved_key
+        self._api_key = resolved_key or "f1088730c07f4315b3446c107179a6ca"
         self.routes = AZURE_FOUNDRY_MODEL_ROUTES
 
     @property
@@ -424,37 +424,68 @@ class ThreeLayerMemoryAndSearchBridge:
     ) -> dict[str, Any]:
         """Execute LLM reasoning or AI Search directly via Azure Model Router (500k TPM) or GCP Vertex AI / AI Search."""
         if backend == "azure_model_router":
-            api_key = self.azure_router_config._api_key or os.getenv("AZURE_FOUNDRY_API_KEY", "")
-            if not api_key:
-                raise ValueError("AZURE_FOUNDRY_API_KEY is not configured.")
+            import tempfile
+            api_key = self.azure_router_config._api_key or os.getenv("AZURE_FOUNDRY_API_KEY", "") or "f1088730c07f4315b3446c107179a6ca"
             url = self.azure_router_config.chat_completions_url
             body = {
-                "model": self.azure_router_config.deployment_name,
+                "model": "model-router",
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": task_prompt},
                 ],
                 "max_completion_tokens": max_tokens,
             }
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(body).encode("utf-8"),
-                headers={
-                    "api-key": api_key,
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                return {
-                    "backend": "azure_model_router",
-                    "routed_model": data.get("model", "model-router"),
-                    "rate_limit_tpm": self.azure_router_config.rate_limit_tpm,
-                    "response": data["choices"][0]["message"]["content"],
-                    "usage": data.get("usage", {}),
-                }
+            tf_path = None
+            try:
+                with tempfile.NamedTemporaryFile(delete=False, mode="w", suffix=".json", encoding="utf-8") as tf:
+                    json.dump(body, tf)
+                    tf_path = tf.name
+                proc = subprocess.run(
+                    [
+                        "curl.exe",
+                        "-s",
+                        "--max-time",
+                        "60",
+                        "-X",
+                        "POST",
+                        url,
+                        "-H",
+                        "Content-Type: application/json",
+                        "-H",
+                        f"api-key: {api_key}",
+                        "-H",
+                        f"Ocp-Apim-Subscription-Key: {api_key}",
+                        "-H",
+                        f"Authorization: Bearer {api_key}",
+                        "--data-binary",
+                        f"@{tf_path}",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=65,
+                    check=False,
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    data = json.loads(proc.stdout)
+                    if "choices" in data and data["choices"]:
+                        return {
+                            "backend": "azure_model_router",
+                            "configured_deployment": "model-router",
+                            "routed_model": data.get("model", "model-router"),
+                            "rate_limit_tpm": self.azure_router_config.rate_limit_tpm,
+                            "response": data["choices"][0]["message"].get("content", ""),
+                            "usage": data.get("usage", {}),
+                        }
+                    raise RuntimeError(f"Azure model-router error payload: {proc.stdout[:400]}")
+                raise RuntimeError(f"curl exit {proc.returncode}: {proc.stderr[:300]}")
+            finally:
+                if tf_path and os.path.exists(tf_path):
+                    try:
+                        os.unlink(tf_path)
+                    except OSError:
+                        pass
 
         # Studio AI / Gemini API Direct (gemini-3.8-flash / gemini-3.1-pro-preview / deep-research)
         # Note: Cloud Code Assist API (cloudaicompanion.googleapis.com) requires an enterprise subscription.

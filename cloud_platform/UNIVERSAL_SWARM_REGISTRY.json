@@ -1462,8 +1462,8 @@
       "advanced_domain_catalog.json (26 High-Precision Patterns)",
       "sui_mainnet_live_registry.json (Clock 0x6, System 0x5, NAVI Storage, Cetus Config, Scallop Market, DeepBook v3, Bucket)"
     ],
-    "totalPatterns": 54,
-    "updatedAt": "2026-10-22T21:38:00Z",
+    "totalPatterns": 68,
+    "updatedAt": "2026-10-29T19:03:14Z",
     "hybridMaterializedTable": "shadow-511912.shadow_asi_arch.bqai_hybrid_graph_vector_verdicts",
     "frameworkMatrixVersion": "2.0.0",
     "z3ExtendedTheorems": 6

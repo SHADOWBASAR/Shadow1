@@ -8,7 +8,7 @@
 //! 5. NoveltyTrigger (Delta C_edge > 0 or Delta S_novel > 0)
 //! 6. ContradictionTrigger (Backend contradiction resolution)
 //! 7. FrameworkHealthTrigger (Container watchdog: >120s Belobog, >60s / >8GB Prover)
-//! 8. StagnationTrigger (Anti-Loop Circuit Breaker)
+//! 8. StagnationTrigger (Anti-Loop Circuit Breaker >= 3 stagnant iterations)
 //! 9. SearchGapTrigger (RequiresAssumptions -> Query Domain Knowledge)
 //! 10. ReasoningEscalationTrigger (6-Field Argon Context Packet)
 
@@ -203,6 +203,45 @@ impl TriggerEngine {
                 target_module: None,
                 payload_metric: duration_secs as f64,
                 message: format!("Health watchdog triggered: {} exceeded limit ({}s, {}MB) -> Cgroup kill & isolation", tool, duration_secs, memory_mb),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 8. StagnationTrigger: Anti-Loop Circuit Breaker detects >= max_stagnant_iterations without drift improvement
+    pub fn check_stagnation(&self, package_id: &str, consecutive_stagnant_steps: usize, max_stagnant: usize) -> Option<TriggerEvent> {
+        if consecutive_stagnant_steps >= max_stagnant && max_stagnant > 0 {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::Stagnation,
+                target_package: package_id.to_string(),
+                target_module: None,
+                payload_metric: consecutive_stagnant_steps as f64,
+                message: format!(
+                    "Stagnation trigger: {} consecutive stagnant iterations (>= {}) -> UCB1 Bandit strategy switch",
+                    consecutive_stagnant_steps, max_stagnant
+                ),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 9. SearchGapTrigger: Property compilation or verification requires unresolved external assumptions
+    pub fn check_search_gap(&self, package_id: &str, missing_assumptions: &[String]) -> Option<TriggerEvent> {
+        if !missing_assumptions.is_empty() {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::SearchGap,
+                target_package: package_id.to_string(),
+                target_module: None,
+                payload_metric: missing_assumptions.len() as f64,
+                message: format!(
+                    "SearchGap trigger: {} unresolved assumptions ({}) -> Gated Domain Knowledge lookup",
+                    missing_assumptions.len(),
+                    missing_assumptions.join(", ")
+                ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
         } else {
