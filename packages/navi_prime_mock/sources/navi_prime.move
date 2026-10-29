@@ -1,7 +1,7 @@
 module navi_prime::lending_pool {
     use sui::object::{Self, UID};
+    use sui::tx_context::TxContext;
 
-    const MAX_U256: u256 = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;
     const MAX_ORACLE_LAG_MS: u64 = 15000;
     const MIN_LIQUIDATION_DUST_MIST: u64 = 100000;
 
@@ -18,9 +18,9 @@ module navi_prime::lending_pool {
         fee_bps: u64,
     }
 
-    public fun new_pool(id: UID, reserve_mist: u64, fee_bps: u64): PoolState {
+    public fun new_pool(reserve_mist: u64, fee_bps: u64, ctx: &mut TxContext): PoolState {
         PoolState {
-            id,
+            id: object::new(ctx),
             reserve_mist,
             total_debt_mist: 0,
             fee_bps,

@@ -1,7 +1,6 @@
 #[test_only]
 module navi_prime::lending_pool_tests {
-    use sui::test_scenario;
-    use navi_prime::lending_pool::{Self, checked_shlw, checked_shlw_safe, repay_with_oracle_check};
+    use navi_prime::lending_pool::{checked_shlw_safe, repay_with_oracle_check};
 
     #[test]
     fun test_cetus_checked_shlw_safe_overflow_detection() {
