@@ -46,9 +46,11 @@ def check_local_host():
     f16 = os.path.exists("data/findings/ALL_16_VERIFIED_FINDINGS.json")
     f24 = os.path.exists("data/findings/ALL_24_VERIFIED_FINDINGS.json")
     f32 = os.path.exists("data/findings/ALL_32_VERIFIED_FINDINGS.json")
+    f40 = os.path.exists("data/findings/ALL_40_VERIFIED_FINDINGS.json")
     bq_mirror = os.path.exists("data/bigquery_mirror/verified_findings_bq_mirror.json")
     doc26 = os.path.exists("docs/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md")
-    print(f"[OK] Local Data Artifacts: ALL_32_FINDINGS.json={f32}, BQ_Mirror={bq_mirror}, Doc_26_Report={doc26}")
+    doc27 = os.path.exists("docs/27_DEEP_COMBINATORIAL_ORACLE_AND_LENDING_ZERO_DAYS_REPORT.md")
+    print(f"[OK] Local Data Artifacts: ALL_40_FINDINGS.json={f40}, BQ_Mirror={bq_mirror}, Doc_27_Report={doc27}")
 
 def check_ubuntu_pc():
     print_header("2. UBUNTU PC (Neo4j 5.26+ Central Graph & Reverse Tunnels)")
@@ -115,11 +117,11 @@ def check_jetson():
                 print(f"     -> {l[:90]}")
 
         # Check readable backup files
-        stdin, stdout, stderr = ssh.exec_command("ls -1 /home/or/shadow1/readable_backup/*.md 2>/dev/null | wc -l; ls -lh /home/or/shadow1/readable_backup/ALL_32_VERIFIED_FINDINGS.json 2>/dev/null")
+        stdin, stdout, stderr = ssh.exec_command("ls -1 /home/or/shadow1/readable_backup/*.md 2>/dev/null | wc -l; ls -lh /home/or/shadow1/readable_backup/ALL_40_VERIFIED_FINDINGS.json 2>/dev/null")
         bak_info = stdout.read().decode().strip().split("\n")
         doc_count = bak_info[0] if bak_info else "0"
-        has_32 = "Found" if len(bak_info) > 1 and "ALL_32" in bak_info[1] else "Pending"
-        print(f"[OK] Readable Offline Backup: {doc_count} Markdown Docs synced, ALL_32_FINDINGS.json: {has_32}")
+        has_40 = "Found" if len(bak_info) > 1 and "ALL_40" in bak_info[1] else "Pending"
+        print(f"[OK] Readable Offline Backup: {doc_count} Markdown Docs synced, ALL_40_FINDINGS.json: {has_40}")
         ssh.close()
     except Exception as e:
         print(f"[FAIL] Jetson Orin Nano Error: {e}")

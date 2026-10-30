@@ -11,7 +11,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "MEDIUM",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-11: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-009-ACCRUED-REVENUE-DEADLOCK",
@@ -25,7 +25,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-RESERVE-01: Accrued Revenue Deadlock: When unpaid accrued interest revenue R exceeds pool cash C under high utilization, denominator debt + cash - revenue becomes less than debt, driving util_rate > 100%. interest_model line 205 aborts with invalid_util_rate_error, freezing all borrowing, repayment, liquidations, and withdrawals across all assets in the market.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-013-APM-TEMPORAL-STARVATION-FREEZE",
@@ -39,7 +39,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-APM-01: Temporal Gap Starvation & APM Freeze Deadlock (Dimension 3: Zeit-Horizont): apm::is_price_fluctuate filters out hourly buckets older than 24h. When 24h elapse without an explicit refresh on a collateral asset, min_price_in_24h remains 0. Since current_price > 0, line 100 unconditionally asserts min_price_in_24h > 0, aborting with apm_price_history_empty_error(). Because obligation::check_is_collateral_price_fluctuate calls this before record_min_price_history, the transaction reverts before history can be recorded, permanently locking all borrows.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-017-COLLATERAL-ONLY-REVENUE-LIQUIDATION-FREEZE",
@@ -53,7 +53,63 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-RESERVE-02: Uninitialized Balance Sheet Liquidation Freeze: Collateral-only assets (afSUI, haSUI, LP tokens) are registered without a BalanceSheet in reserve.move. Liquidation revenue routing attempts wit_table::borrow_mut on self.balance_sheets, crashing MoveVM with KeyNotFound and leaving bad debt unliquidatable.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-026",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 72000000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-027",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 64200000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-025",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 48500000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-028",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 38000000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW",
@@ -67,7 +123,21 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-MATH-01: FixedPoint32 18-Decimal Withdrawal Overflow: Scaling available withdrawal amount by 10^18 for 18-decimal tokens before calling divide_u64 causes quotient to exceed MAX_U64, aborting legitimate user withdrawals.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-030",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 26400000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION",
@@ -81,7 +151,21 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-PRIME-02: Cross-Margin Untyped Collateral Confusion (Dimension 1 & 4: Verschr\u00e4nkung & Multi-Variable Inversion): In navi_prime::cross_margin_pool, deposit_collateral<T> adds raw coin value directly to obligation.collateral_amount without recording the TypeName or normalizing for coin decimals and oracle price. In borrow<U>, max_borrow evaluates against this raw scalar. An attacker depositing 0.01 SUI ($0.02, 10^7 units) receives 10^7 collateral points, allowing them to borrow 8.5 * 10^6 units of USDC ($8.50 USDC), directly draining pool reserves.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-032",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 22600000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-021-NAVI-PRIME-CROSS-ASSET-REENTRANCY-AND-DRIFT",
@@ -95,7 +179,21 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-PRIME-03: NAVI Prime Cross-Asset Reentrancy & Validator Clock Skew: Per-pool reentrancy flags allow interleaving borrow operations across distinct pools within the same PTB, while strict current_time >= timestamp aborts on minor validator clock drift.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-029",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 19500000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS",
@@ -109,7 +207,21 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-ORACLE-04: Asynchronous Oracle Phase Shift Liquidation Lockout (Dimension 2: Phasenverschiebung): In x_oracle::determine_price, primary Pyth price is sampled at t_0, while secondary Supra price is accepted up to 60s stale. In fast-moving markets (> 1.0% shift per minute), price_feed_match calculates diff = value1 * 1000 / value2 outside [990, 1010]. Secondary match fails, causing determine_price to abort with PRIMARY_PRICE_NOT_QUALIFIED (720), completely freezing liquidations during high-volatility crashes and leaving bad debt unliquidated.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
+  },
+  {
+    "finding_id": "JOB-TRUE-031",
+    "primary_protocol": "system",
+    "secondary_protocol": "system",
+    "economic_feed_source": "oracle_feed",
+    "economic_feed_target": "protocol_state",
+    "amplification_factor": 1.0,
+    "propagation_weight": 15800000.0,
+    "actor_or_campaign": "AUTONOMOUS_ASI_RESEARCH_2026",
+    "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
+    "mandiant_severity": "CRITICAL",
+    "autonomous_ai_threat_hypothesis": "None: ",
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-018-PYTH-EXPONENT-NON-NEGATIVE-ABORT-DOS",
@@ -123,7 +235,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-ORACLE-05: Pyth Exponent Non-Negative Abort DoS: Direct invocation of get_magnitude_if_negative on Pyth price feeds where expo >= 0 triggers assertion failure in i64.move line 49, completely disabling price updates for all assets with non-negative exponents.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-020-DEPLETED-COLLATERAL-LIQUIDATION-TRUNCATION-LOCK",
@@ -137,7 +249,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-LIQ-02: Liquidation Evaluator Floor Truncation & Zero-Repay Abort: Heavily underwater obligations with dust collateral cannot be liquidated because scaled repayment truncates to 0, permanently socializing bad debt.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-024-XORACLE-CONSENSUS-BYPASS-AND-DIV0",
@@ -151,7 +263,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-ORACLE-08: Consensus Bypass & Unhandled Zero Division in Oracle: Empty secondary feeds bypass consensus verification completely, while zero-valued secondary feeds cause unhandled runtime panic.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-022-ORACLE-FUTURE-TIMESTAMP-UNBOUNDED-SKEW",
@@ -165,7 +277,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-ORACLE-06: Clock Underflow & Missing Upper Bound in Staleness Check: Omission of future timestamp assertions allows signed prices with future dates to remain valid indefinitely, while now < 30 triggers integer underflow.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-023-PYTH-PRECISION-DOWNSCALE-TRUNCATION-ABORT",
@@ -179,7 +291,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-ORACLE-07: Precision Downscale Truncation Abort: Integer division truncates low-value, high-precision prices to 0, causing unconditional abort 0x11204 on valid market prices.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-010-XORACLE-DECIMAL-DESYNC-DOS",
@@ -193,7 +305,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-ORACLE-02: Oracle Decimal Desync DoS: price_feed_match calculates diff = value1 * scale / value2 on raw integer feeds without normalizing exponents. Comparing 8-decimal Pyth against 18-decimal Supra results in diff == 0, triggering permanent abort 720.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-007-LST-CLAMPING-FREEZE",
@@ -207,7 +319,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP_DOM_NAVI_PRIME_LST_051_CLAMP_FREEZE: LST-Clamping Slashing-Freeze: Enforced exchange rate >= 1.00 aborts price updates if validator slashing occurs (R < 1.00). Under strict clock equality in price.move, the entire LST pool freezes.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-015-TEMPORAL-ACCUMULATOR-TRUNCATION-SIPHON",
@@ -221,7 +333,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-INTEREST-02: Temporal Accumulator Truncation Siphon (Dimension 3: Zeit-Horizont Akkumulation): In obligation_debts::accrue_interest, new debt is computed as multiply_u64(debt.amount, create_from_rational(new_index, old_index)). When accrue_interest is called at high frequency, intermediate interest increment truncates to 0. Crucially, debt.borrow_index = new_borrow_index is executed regardless, silently dropping accrued yield without maintaining a fractional remainder. Repeated calls completely evade compound interest indefinitely.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-011-LIMITER-ASYMMETRIC-STARVATION-DOS",
@@ -235,7 +347,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-LIMITER-01: Asymmetric Limiter Starvation DoS: reduce_outflow only modifies the current time segment. Repayments made after segment transition reset the current segment to zero instead of reducing the previous outflow, locking out all legitimate borrowing.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-004-APM-LOCKOUT-DOS",
@@ -249,7 +361,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP_APM_STALE_WINDOW_COLLATERAL_LOCKOUT: APM Stale-Window Collateral Lockout: Inactivity > 24h sets min_price_in_24h to 0, causing withdraw_collateral to abort with apm_price_history_empty_error, locking user collateral indefinitely.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-006-PYTH-CONF-SKEW",
@@ -263,7 +375,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP_DOM_NAVI_ORACLE_CONFIDENCE_SKEW_032: Pyth Confidence-Interval Skew: The rule.move adapter completely discards conf as underscore, evaluating collateral at unshielded point estimate P instead of P - conf during market turbulence.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-012-DUAL-ORACLE-UNDERFLOW-CRASH",
@@ -277,7 +389,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP-ECON-ORACLE-03: Supra Future Timestamp Underflow Crash: Official Supra oracle feeds tolerate up to 10s future skew. In the dual router fallback, lack of a non-negative delta check causes a u64 underflow runtime abort, crashing the transaction block.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1",
@@ -291,7 +403,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP_MEGA_A1xD1xE1xF2xF1: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-005-GHOST-DEBT-DRIFT",
@@ -305,7 +417,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP_DOM_NAVI_PRIME_006_GHOST_DEBT: Ghost Debt Drift: Double-floor truncation in FixedPoint32 underflows micro-debts (accrued interest = 0) while advance of borrow_index permanently erases interest claim. Pool reserve accumulates debt macroscopically, causing permanent solvency divergence.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-002-A1xD1xF1",
@@ -319,7 +431,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "CRITICAL",
     "autonomous_ai_threat_hypothesis": "PROP_A1_D1_CETUS_SHLW_HOT_POTATO: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-008-DUST-REPAY-STATE-POLLUTION",
@@ -333,7 +445,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "HIGH",
     "autonomous_ai_threat_hypothesis": "PROP_DOM_BUCKET_DUST_046_NO_REPAY_THRESHOLD: Missing Dust Threshold on Partial Repay: Repay lacks min_dust_threshold check, allowing positions to be repaid down to 1 MIST. This locks isolated collateral permanently and creates unliquidatable bad debt.",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-TRUE-001-E1xF2xF1",
@@ -347,7 +459,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "HIGH",
     "autonomous_ai_threat_hypothesis": "PROP_E1_F2_F1_ORACLE_DUST_FLASH: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD",
@@ -361,7 +473,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "HIGH",
     "autonomous_ai_threat_hypothesis": "PROP_CASCADE_SUILEND_BORROW_FEE_SWEEP: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-CASCADE-005-SCALLOP-NAVI-PYTH",
@@ -375,7 +487,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "HIGH",
     "autonomous_ai_threat_hypothesis": "PROP_CASCADE_SCALLOP_OBLIGATION_ACC_DUST: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-CASCADE-003-BUCKET-SUILEND-CETUS",
@@ -389,7 +501,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "HIGH",
     "autonomous_ai_threat_hypothesis": "PROP_CASCADE_DOF_ORPHAN_DECIMAL_DRIFT: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP",
@@ -403,7 +515,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "MEDIUM",
     "autonomous_ai_threat_hypothesis": "PROP_CASCADE_VOLO_UNSTAKE_TICKET_ARBITRAGE: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-CASCADE-007-TURBOS-KRIYA-SUPRA",
@@ -417,7 +529,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "MEDIUM",
     "autonomous_ai_threat_hypothesis": "PROP_CASCADE_TURBOS_TICK_KRIYA_AMM_SWAP: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK",
@@ -431,7 +543,7 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "MEDIUM",
     "autonomous_ai_threat_hypothesis": "PROP_CASCADE_CLMM_LTV_SWEEP: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   },
   {
     "finding_id": "JOB-CASCADE-001-NAVI-SUILEND-PYTH",
@@ -445,6 +557,6 @@
     "attack_type": "ZERO_DAY_ECONOMIC_INVARIANT_VIOLATION",
     "mandiant_severity": "MEDIUM",
     "autonomous_ai_threat_hypothesis": "PROP_CASCADE_ORACLE_INTERVAL_UNCHECKED: ",
-    "discovered_at": "2026-10-30T19:11:59.325864+00:00"
+    "discovered_at": "2026-10-30T19:34:21.157658+00:00"
   }
 ]

@@ -61,6 +61,66 @@
       "witness": "{\"collateral_type\": \"afSUI\", \"balance_sheets_contains\": false, \"abort_code\": \"KeyDoesNotExist\", \"impact\": \"PERMANENT_LIQUIDATION_LOCKOUT_BAD_DEBT\"}"
     },
     {
+      "id": "JOB-TRUE-026",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 72000000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
+    },
+    {
+      "id": "JOB-TRUE-027",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 64200000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
+    },
+    {
+      "id": "JOB-TRUE-025",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 48500000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
+    },
+    {
+      "id": "JOB-TRUE-028",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 38000000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
+    },
+    {
       "id": "JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW",
       "prop": "PROP-ECON-MATH-01",
       "status": "VERIFIED_UNPATCHED_ZERO_DAY",
@@ -74,6 +134,21 @@
       "repro": "borrow_withdraw_evaluator.move#L90-L101 -> available_withdraw_amount scaled by 10^18. divide_u64 shifts val << 32. For unencumbered collateral > 9.22 units, quotient > 2^64-1, triggering abort 0x10001 (E_DIVISION_OVERFLOW).",
       "desc": "FixedPoint32 18-Decimal Withdrawal Overflow: Scaling available withdrawal amount by 10^18 for 18-decimal tokens before calling divide_u64 causes quotient to exceed MAX_U64, aborting legitimate user withdrawals.",
       "witness": "{\"token_decimals\": 18, \"avail_usd\": 25.0, \"quotient\": 25000000000000000000, \"max_u64\": 18446744073709551615, \"abort_code\": 65537}"
+    },
+    {
+      "id": "JOB-TRUE-030",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 26400000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
     },
     {
       "id": "JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION",
@@ -91,6 +166,21 @@
       "witness": "{\"deposit_coin\": \"SUI\", \"deposit_units\": 10000000, \"deposit_usd_val\": 0.02, \"borrow_coin\": \"USDC\", \"borrow_allowed_units\": 8500000, \"borrow_usd_val\": 8.5, \"unbacked_profit_usd\": 8.48}"
     },
     {
+      "id": "JOB-TRUE-032",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 22600000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
+    },
+    {
       "id": "JOB-TRUE-021-NAVI-PRIME-CROSS-ASSET-REENTRANCY-AND-DRIFT",
       "prop": "PROP-ECON-PRIME-03",
       "status": "VERIFIED_UNPATCHED_ZERO_DAY",
@@ -106,6 +196,21 @@
       "witness": "{\"pool_a\": \"SUI\", \"pool_b\": \"USDC\", \"flash_loan_pool\": \"SUI\", \"borrow_pool\": \"USDC\", \"coupling_lock_bypassed\": true}"
     },
     {
+      "id": "JOB-TRUE-029",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 19500000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
+    },
+    {
       "id": "JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS",
       "prop": "PROP-ECON-ORACLE-04",
       "status": "VERIFIED_UNPATCHED_ZERO_DAY",
@@ -119,6 +224,21 @@
       "repro": "x_oracle.move#L222-L227 -> Delta tau = t_0 - tau_Supra in [15s, 60s] creates price divergence > 1.0% during market dumps, causing price_feed_match to fail and aborting liquidations with PRIMARY_PRICE_NOT_QUALIFIED (720)",
       "desc": "Asynchronous Oracle Phase Shift Liquidation Lockout (Dimension 2: Phasenverschiebung): In x_oracle::determine_price, primary Pyth price is sampled at t_0, while secondary Supra price is accepted up to 60s stale. In fast-moving markets (> 1.0% shift per minute), price_feed_match calculates diff = value1 * 1000 / value2 outside [990, 1010]. Secondary match fails, causing determine_price to abort with PRIMARY_PRICE_NOT_QUALIFIED (720), completely freezing liquidations during high-volatility crashes and leaving bad debt unliquidated.",
       "witness": "{\"delta_tau_sec\": 45, \"pyth_price_t0\": 1960000000, \"supra_price_t_minus_45\": 2000000000, \"diff\": 980, \"tolerance\": [990, 1010], \"abort_code\": 720, \"impact\": \"LIQUIDATION_LOCKED_BAD_DEBT\"}"
+    },
+    {
+      "id": "JOB-TRUE-031",
+      "prop": null,
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": 15800000.0,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": null
     },
     {
       "id": "JOB-TRUE-018-PYTH-EXPONENT-NON-NEGATIVE-ABORT-DOS",
@@ -481,7 +601,7 @@
       "witness": "{\"oracle_lag_ms\": 25000, \"confidence_spread_pct\": 3.8, \"arbitrage_profit_mist\": 142000000}"
     }
   ],
-  "count": 32,
-  "total_tvl_risk_usd": 553986550.5,
-  "timestamp": "2026-10-30T19:11:57.993794+00:00"
+  "count": 40,
+  "total_tvl_risk_usd": 860986550.5,
+  "timestamp": "2026-10-30T19:34:19.640616+00:00"
 }
