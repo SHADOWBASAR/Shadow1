@@ -15,6 +15,10 @@ module navi_prime::cross_margin_pool {
     const E_REPAY_AMOUNT_INSUFFICIENT: u64 = 1003;
     const E_HEALTH_FACTOR_BELOW_THRESHOLD: u64 = 1004;
     const E_POOL_ISOLATED: u64 = 1005;
+    const E_INVALID_ORACLE_PRICE: u64 = 1006;
+    const E_FLASH_LOAN_ACTIVE: u64 = 1007;
+
+    const BPS_SCALE: u128 = 10000;
 
     // --- Core State Objects ---
     public struct CrossMarginPool<phantom T> has key {
@@ -22,15 +26,19 @@ module navi_prime::cross_margin_pool {
         reserve: Balance<T>,
         total_debt: u64,
         total_shares: u64,
+        decimals: u8,
         is_isolated: bool,
         liquidation_threshold_bps: u64, // e.g. 8500 = 85%
+        flash_loan_in_flight: bool,     // Execution coupling lock against PTB flash loan reentrancy
     }
 
     public struct Obligation has key, store {
         id: UID,
         owner: address,
-        collateral_amount: u64,
-        borrowed_debt: u64,
+        // Remediated (JOB-TRUE-016): Collateral and debt tracked in standardized 8-decimal USD units ($10^8)
+        // eliminating raw scalar collateral confusion across heterogeneous asset pools.
+        collateral_value_usd: u64,
+        borrowed_debt_usd: u64,
         risk_weight: u64,
         last_update_epoch: u64,
     }
@@ -47,7 +55,44 @@ module navi_prime::cross_margin_pool {
     public struct BorrowEvent has copy, drop {
         obligation_id: ID,
         amount: u64,
+        borrow_value_usd: u64,
         health_factor_post: u64,
+    }
+
+    public struct CollateralDepositEvent has copy, drop {
+        obligation_id: ID,
+        amount: u64,
+        deposit_value_usd: u64,
+    }
+
+    // --- Helper Functions for Decimal Scaling ---
+    public fun pow10(decimals: u8): u128 {
+        let mut res: u128 = 1;
+        let mut i = 0;
+        while (i < decimals) {
+            res = res * 10;
+            i = i + 1;
+        };
+        res
+    }
+
+    /// Converts raw token amount to standard 8-decimal USD value
+    public fun to_usd_value(raw_amount: u64, price_usd_8dec: u64, decimals: u8): u64 {
+        let raw_val = (raw_amount as u128);
+        let p = (price_usd_8dec as u128);
+        let divisor = pow10(decimals);
+        let val_usd = (raw_val * p) / divisor;
+        (val_usd as u64)
+    }
+
+    /// Converts standard 8-decimal USD value to raw token amount
+    public fun from_usd_value(val_usd: u64, price_usd_8dec: u64, decimals: u8): u64 {
+        assert!(price_usd_8dec > 0, E_INVALID_ORACLE_PRICE);
+        let v = (val_usd as u128);
+        let p = (price_usd_8dec as u128);
+        let multiplier = pow10(decimals);
+        let raw_amount = (v * multiplier) / p;
+        (raw_amount as u64)
     }
 
     // --- Public Functions ---
@@ -55,25 +100,37 @@ module navi_prime::cross_margin_pool {
         pool: &mut CrossMarginPool<T>,
         obligation: &mut Obligation,
         deposit_coin: Coin<T>,
+        oracle_price_usd: u64,
         _ctx: &mut TxContext
     ) {
+        assert!(oracle_price_usd > 0, E_INVALID_ORACLE_PRICE);
         let val = coin::value(&deposit_coin);
         let bal = coin::into_balance(deposit_coin);
         balance::join(&mut pool.reserve, bal);
-        obligation.collateral_amount = obligation.collateral_amount + val;
+
+        // Defensive normalization: compute USD value scaled by asset decimals
+        let deposit_usd = to_usd_value(val, oracle_price_usd, pool.decimals);
+        obligation.collateral_value_usd = obligation.collateral_value_usd + deposit_usd;
     }
 
     public fun borrow<T>(
         pool: &mut CrossMarginPool<T>,
         obligation: &mut Obligation,
         borrow_amount: u64,
+        oracle_price_usd: u64,
         ctx: &mut TxContext
     ): Coin<T> {
         assert!(!pool.is_isolated, E_POOL_ISOLATED);
-        let max_borrow = (obligation.collateral_amount * pool.liquidation_threshold_bps) / 10000;
-        assert!(obligation.borrowed_debt + borrow_amount <= max_borrow, E_INSUFFICIENT_COLLATERAL);
+        assert!(!pool.flash_loan_in_flight, E_FLASH_LOAN_ACTIVE);
+        assert!(oracle_price_usd > 0, E_INVALID_ORACLE_PRICE);
 
-        obligation.borrowed_debt = obligation.borrowed_debt + borrow_amount;
+        // Defensive normalization: compute borrow value in standardized USD
+        let borrow_usd = to_usd_value(borrow_amount, oracle_price_usd, pool.decimals);
+
+        let max_borrow_usd = ((obligation.collateral_value_usd as u128) * (pool.liquidation_threshold_bps as u128) / BPS_SCALE as u64);
+        assert!(obligation.borrowed_debt_usd + borrow_usd <= max_borrow_usd, E_INSUFFICIENT_COLLATERAL);
+
+        obligation.borrowed_debt_usd = obligation.borrowed_debt_usd + borrow_usd;
         pool.total_debt = pool.total_debt + borrow_amount;
 
         let out_balance = balance::split(&mut pool.reserve, borrow_amount);
@@ -85,6 +142,9 @@ module navi_prime::cross_margin_pool {
         amount: u64,
         ctx: &mut TxContext
     ): (Coin<T>, FlashReceipt<T>) {
+        assert!(!pool.flash_loan_in_flight, E_FLASH_LOAN_ACTIVE);
+        pool.flash_loan_in_flight = true;
+
         let fee = (amount * 9) / 10000; // 0.09% flash loan fee
         let loan_balance = balance::split(&mut pool.reserve, amount);
         let loan_coin = coin::from_balance(loan_balance, ctx);
@@ -111,10 +171,13 @@ module navi_prime::cross_margin_pool {
 
         let repay_bal = coin::into_balance(repay_coin);
         balance::join(&mut pool.reserve, repay_bal);
+
+        // Release execution coupling lock
+        pool.flash_loan_in_flight = false;
     }
 
     // =========================================================================
-    // MOVE PROVER FORMAL INVARIANT SPECIFICATIONS
+    // MOVE PROVER FORMAL INVARIANT SPECIFICATIONS (MSL)
     // =========================================================================
 
     spec module {
@@ -122,31 +185,53 @@ module navi_prime::cross_margin_pool {
     }
 
     spec CrossMarginPool {
-        // Global Invariant: Total reserve and debt must maintain positive backing
+        // Global Invariant 1: Total reserve and debt must maintain positive backing
         invariant [suspendable] total_shares >= total_debt;
+        // Global Invariant 2: In-flight flash loan lock consistency
+        invariant [suspendable] !flash_loan_in_flight ==> balance::value(reserve) >= 0;
     }
 
-    spec fun verify_cross_margin_solvency<T>(pool: CrossMarginPool<T>, ob: Obligation): bool {
-        (ob.collateral_amount * pool.liquidation_threshold_bps) / 10000 >= ob.borrowed_debt
+    spec fun verify_cross_margin_solvency(ob: Obligation, threshold_bps: u64): bool {
+        (ob.collateral_value_usd * threshold_bps) / 10000 >= ob.borrowed_debt_usd
+    }
+
+    spec deposit_collateral {
+        requires oracle_price_usd > 0;
+        ensures obligation.collateral_value_usd >= old(obligation.collateral_value_usd);
+        ensures balance::value(pool.reserve) == old(balance::value(pool.reserve)) + coin::value(deposit_coin);
     }
 
     spec borrow {
         requires !pool.is_isolated;
-        requires obligation.borrowed_debt + borrow_amount <= (obligation.collateral_amount * pool.liquidation_threshold_bps) / 10000;
-        ensures obligation.borrowed_debt == old(obligation.borrowed_debt) + borrow_amount;
+        requires !pool.flash_loan_in_flight;
+        requires oracle_price_usd > 0;
+        let borrow_usd = (borrow_amount * oracle_price_usd) / (10 ^ pool.decimals);
+        requires obligation.borrowed_debt_usd + borrow_usd <= (obligation.collateral_value_usd * pool.liquidation_threshold_bps) / 10000;
+        ensures obligation.borrowed_debt_usd == old(obligation.borrowed_debt_usd) + borrow_usd;
         ensures pool.total_debt == old(pool.total_debt) + borrow_amount;
+        ensures balance::value(pool.reserve) == old(balance::value(pool.reserve)) - borrow_amount;
+    }
+
+    spec flash_loan {
+        requires !pool.flash_loan_in_flight;
+        requires balance::value(pool.reserve) >= amount;
+        ensures pool.flash_loan_in_flight == true;
+        ensures result.1.pool_id == object::id(pool);
+        ensures result.1.borrow_amount == amount;
+        ensures balance::value(pool.reserve) == old(balance::value(pool.reserve)) - amount;
     }
 
     spec repay_flash_loan {
         requires receipt.pool_id == object::id(pool);
         requires coin::value(repay_coin) >= receipt.borrow_amount + receipt.fee_amount;
+        ensures pool.flash_loan_in_flight == false;
         ensures balance::value(pool.reserve) >= old(balance::value(pool.reserve)) + receipt.fee_amount;
     }
 }
 
 module navi_prime::oracle_router {
     use sui::object::{Self, UID};
-    use sui::tx_context::{TxContext};
+    use sui::tx_context::TxContext;
 
     const E_ORACLE_STALE: u64 = 2001;
     const E_CONFIDENCE_INTERVAL_TOO_WIDE: u64 = 2002;
@@ -170,7 +255,7 @@ module navi_prime::oracle_router {
         supra_feed: PriceFeed,
         current_time_sec: u64
     ): u64 {
-        // Check primary (Pyth) staleness
+        // Safe check for primary (Pyth) staleness preventing arithmetic underflow
         assert!(current_time_sec >= pyth_feed.timestamp_sec, E_ORACLE_STALE);
         let pyth_staleness = current_time_sec - pyth_feed.timestamp_sec;
 
@@ -179,7 +264,15 @@ module navi_prime::oracle_router {
 
         if (pyth_staleness > router.max_staleness_sec || conf_bps > router.max_confidence_bps) {
             // Fallback to Supra Oracle Feed
-            assert!(current_time_sec - supra_feed.timestamp_sec <= router.max_staleness_sec, E_ORACLE_STALE);
+            // Remediated (JOB-TRUE-012): Safe calculation handling permissible future timestamp drift
+            let supra_staleness = if (current_time_sec >= supra_feed.timestamp_sec) {
+                current_time_sec - supra_feed.timestamp_sec
+            } else {
+                // Supra allows up to 10s timestamp in the future under standard validator drift tolerances
+                assert!(supra_feed.timestamp_sec - current_time_sec <= 10, E_ORACLE_STALE);
+                0
+            };
+            assert!(supra_staleness <= router.max_staleness_sec, E_ORACLE_STALE);
             supra_feed.price
         } else {
             pyth_feed.price
@@ -187,7 +280,7 @@ module navi_prime::oracle_router {
     }
 
     // =========================================================================
-    // MOVE PROVER FORMAL INVARIANT SPECIFICATIONS
+    // MOVE PROVER FORMAL INVARIANT SPECIFICATIONS (MSL)
     // =========================================================================
 
     spec get_dual_oracle_price {

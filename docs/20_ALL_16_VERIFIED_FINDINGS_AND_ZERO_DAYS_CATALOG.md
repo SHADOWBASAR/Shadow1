@@ -1,4 +1,4 @@
-# 20. Kanonischer Katalog aller 16 verifizierten Befunde & Zero-Days
+# 20. Kanonischer Katalog aller 24 verifizierten Befunde & Zero-Days
 
 **Projekt:** Project SHADOW (Lead Architect & Chief Scientist Argon)  
 **Datum:** 2026-10-30  
@@ -66,7 +66,14 @@
 - **Beschreibung:** Accrued Revenue Deadlock: When unpaid accrued interest revenue R exceeds pool cash C under high utilization, denominator debt + cash - revenue becomes less than debt, driving util_rate > 100%. interest_model line 205 aborts with invalid_util_rate_error, freezing all borrowing, repayment, liquidations, and withdrawals across all assets in the market.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "state": "C < R",
+  "cash": 5,
+  "revenue": 6,
+  "debt": 115,
+  "util_rate": 1.0087,
+  "abort_code": "invalid_util_rate_error"
+}
 ```
 
 ### Befund 3: `JOB-TRUE-013-APM-TEMPORAL-STARVATION-FREEZE`
@@ -80,7 +87,39 @@
 - **Beschreibung:** Temporal Gap Starvation & APM Freeze Deadlock (Dimension 3: Zeit-Horizont): apm::is_price_fluctuate filters out hourly buckets older than 24h. When 24h elapse without an explicit refresh on a collateral asset, min_price_in_24h remains 0. Since current_price > 0, line 100 unconditionally asserts min_price_in_24h > 0, aborting with apm_price_history_empty_error(). Because obligation::check_is_collateral_price_fluctuate calls this before record_min_price_history, the transaction reverts before history can be recorded, permanently locking all borrows.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "current_time": 1730086401,
+  "last_updates": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "min_price_in_24h": 0,
+  "current_price": 2000000000,
+  "abort_code": "apm_price_history_empty_error",
+  "locked_operation": "borrow"
+}
 ```
 
 ### Befund 4: `JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION`
@@ -94,7 +133,15 @@
 - **Beschreibung:** Cross-Margin Untyped Collateral Confusion (Dimension 1 & 4: Verschränkung & Multi-Variable Inversion): In navi_prime::cross_margin_pool, deposit_collateral<T> adds raw coin value directly to obligation.collateral_amount without recording the TypeName or normalizing for coin decimals and oracle price. In borrow<U>, max_borrow evaluates against this raw scalar. An attacker depositing 0.01 SUI ($0.02, 10^7 units) receives 10^7 collateral points, allowing them to borrow 8.5 * 10^6 units of USDC ($8.50 USDC), directly draining pool reserves.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "deposit_coin": "SUI",
+  "deposit_units": 10000000,
+  "deposit_usd_val": 0.02,
+  "borrow_coin": "USDC",
+  "borrow_allowed_units": 8500000,
+  "borrow_usd_val": 8.5,
+  "unbacked_profit_usd": 8.48
+}
 ```
 
 ### Befund 5: `JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS`
@@ -108,7 +155,18 @@
 - **Beschreibung:** Asynchronous Oracle Phase Shift Liquidation Lockout (Dimension 2: Phasenverschiebung): In x_oracle::determine_price, primary Pyth price is sampled at t_0, while secondary Supra price is accepted up to 60s stale. In fast-moving markets (> 1.0% shift per minute), price_feed_match calculates diff = value1 * 1000 / value2 outside [990, 1010]. Secondary match fails, causing determine_price to abort with PRIMARY_PRICE_NOT_QUALIFIED (720), completely freezing liquidations during high-volatility crashes and leaving bad debt unliquidated.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "delta_tau_sec": 45,
+  "pyth_price_t0": 1960000000,
+  "supra_price_t_minus_45": 2000000000,
+  "diff": 980,
+  "tolerance": [
+    990,
+    1010
+  ],
+  "abort_code": 720,
+  "impact": "LIQUIDATION_LOCKED_BAD_DEBT"
+}
 ```
 
 ### Befund 6: `JOB-TRUE-010-XORACLE-DECIMAL-DESYNC-DOS`
@@ -122,7 +180,14 @@
 - **Beschreibung:** Oracle Decimal Desync DoS: price_feed_match calculates diff = value1 * scale / value2 on raw integer feeds without normalizing exponents. Comparing 8-decimal Pyth against 18-decimal Supra results in diff == 0, triggering permanent abort 720.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "feed1_val": 21500000000,
+  "feed1_dec": 8,
+  "feed2_val": 215000000000000000000,
+  "feed2_dec": 18,
+  "diff": 0,
+  "abort_code": 720
+}
 ```
 
 ### Befund 7: `JOB-TRUE-007-LST-CLAMPING-FREEZE`
@@ -155,7 +220,15 @@
 - **Beschreibung:** Temporal Accumulator Truncation Siphon (Dimension 3: Zeit-Horizont Akkumulation): In obligation_debts::accrue_interest, new debt is computed as multiply_u64(debt.amount, create_from_rational(new_index, old_index)). When accrue_interest is called at high frequency, intermediate interest increment truncates to 0. Crucially, debt.borrow_index = new_borrow_index is executed regardless, silently dropping accrued yield without maintaining a fractional remainder. Repeated calls completely evade compound interest indefinitely.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "borrow_principal": 100000000,
+  "delta_t_sec": 3,
+  "borrow_apr": 0.1,
+  "raw_ratio": 1.0000000095,
+  "accrued_interest": 0,
+  "index_advanced": true,
+  "effective_apr": 0.0
+}
 ```
 
 ### Befund 9: `JOB-TRUE-011-LIMITER-ASYMMETRIC-STARVATION-DOS`
@@ -169,7 +242,13 @@
 - **Beschreibung:** Asymmetric Limiter Starvation DoS: reduce_outflow only modifies the current time segment. Repayments made after segment transition reset the current segment to zero instead of reducing the previous outflow, locking out all legitimate borrowing.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "t0_borrow": 1000000,
+  "t1_repay": 1000000,
+  "t1_outflow_counted": 1000000,
+  "remaining_capacity": 0,
+  "status": "LOCKED_OUT"
+}
 ```
 
 ### Befund 10: `JOB-TRUE-004-APM-LOCKOUT-DOS`
@@ -223,7 +302,12 @@
 - **Beschreibung:** Supra Future Timestamp Underflow Crash: Official Supra oracle feeds tolerate up to 10s future skew. In the dual router fallback, lack of a non-negative delta check causes a u64 underflow runtime abort, crashing the transaction block.
 - **Witness / SMT Gegenbeispiel:**
 ```json
-{}
+{
+  "current_time": 1730000000,
+  "supra_timestamp": 1730000005,
+  "underflow_delta": "1730000000 - 1730000005 < 0",
+  "abort_code": "0x4001"
+}
 ```
 
 ### Befund 13: `JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1`

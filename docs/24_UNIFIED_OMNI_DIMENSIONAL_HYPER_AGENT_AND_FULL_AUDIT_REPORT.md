@@ -139,3 +139,4 @@ Er vereint die Fähigkeiten, **nicht-lineare Interaktionen über alle 4 kontinui
 4. **Google Cloud Storage (`gs://shadow-9cd16-asi-arch-artifacts`):**  
    * Vollständiges komprimiertes Cluster-Archiv `shadow_full_cluster_backup_20261030.tar.gz` (33,85 MB) hochgeladen.
    * Sämtliche 24 Markdown-Dokumente (`docs/`) synchronisiert.
+
