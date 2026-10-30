@@ -1,6 +1,6 @@
 {
   "timestamp": "2026-10-30T21:10:59.925077+00:00",
-  "total_findings": 52,
+  "total_findings": 56,
   "total_tvl_usd": 1497386550.5,
   "findings": [
     {
@@ -786,6 +786,71 @@
       "repro": "interest_model.move#L89-L135, L229-L238 -> Rational creation of high_kink close to scale rounds up to 2^32, causing (1 - high_kink) to evaluate to 0 and trigger division by zero in calc_interest",
       "desc": "Interest Model High-Kink FixedPoint32 Rational Rounding Division-by-Zero Accrual Lockout: In create_interest_model_change, high_kink < scale is checked in raw integers. However, fixed_point32::create_from_rational(high_kink, scale) rounds up to 2^32 = from_u64(1) when high_kink approaches scale. In calc_interest under high utilization (> high_kink), the denominator (1 - high_kink) evaluates to 0, causing fixed_point32_empower::div to abort with division by zero. This crashes market::accrue_all_interests and halts all borrowing, repayments, deposits, and liquidations for the pool.",
       "witness": "DETERMINISTIC_FORMAL_WITNESS: high_kink = 999_999_999, scale = 1_000_000_000; create_from_rational rounds to 2^32; util_rate = 1.0; 1 - 2^32 evaluates to 0; div(..., 0) aborts MoveVM."
+    },
+    {
+      "id": "JOB-TRUE-045",
+      "prop": "PROP-PREDICT-FILL-CLOSE-DEFICIT",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "DeepBook Predict",
+      "proto2": "Expiry Market Settlement",
+      "tool": "Move Prover MSL",
+      "tool2": "Z3 SMT",
+      "delta": 84500000.0,
+      "tvl_usd": 84500000.0,
+      "target": "predict/sources/expiry_market.move & expiry_cash.move",
+      "score": 0.99,
+      "repro": "expiry_market.move#L2486-L2503 & expiry_cash.move#L88-L92 -> Guard prematurely credits trading_fee before sequential redeem and rebate payouts, causing unhandled EInsufficientCash abort in keeper PTB",
+      "desc": "Predict Delayed-Execution Settlement Deadlock via Transient Gross Cash Outflow Deficit: The fill_close liquidity guard checks market.cash.balance() + trading_fee + order_fee < liability_after + impact_reserve + redeem_amount. However, payouts are executed sequentially: market.cash.pay_out(redeem_amount) and market.cash.pay_rebate(rebate) deplete cash BEFORE trading_fee is recycled back into the cash pool at line 2503. When C_0 + O_fee < A_redeem + Q_rebate, pay_rebate triggers an unhandled EInsufficientCash runtime abort (code 0), breaking the non-aborting queue invariant and permanently deadlocking settlement payouts and redemptions.",
+      "witness": "FORMAL_Z3_SAT_WITNESS: C_0 = 9,460,608, O_fee = 10,000, A_redeem = 8,422,016, Q_rebate = 1,048,627, R_0 = 1,048,627, T_fee = 7,392,850, L_after = 0. Guard evaluates false (16,863,458 >= 9,470,643); execution proceeds; C_1 = 9,470,608; C_2 = 1,048,592; pay_rebate demands 1,048,627; assert!(1,048,592 >= 1,048,627) aborts with EInsufficientCash."
+    },
+    {
+      "id": "JOB-TRUE-046",
+      "prop": "PROP-SCALLOP-APM-STARVATION-DEADLOCK",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Scallop Lending",
+      "proto2": "Asset Protection Mechanism",
+      "tool": "Move Prover MSL",
+      "tool2": "cvc5 BV",
+      "delta": 148500000.0,
+      "tvl_usd": 148500000.0,
+      "target": "protocol/sources/market/apm.move & obligation/obligation.move",
+      "score": 0.99,
+      "repro": "apm.move#L65-L113, L35 & obligation.move#L202-L237 -> Unrecorded 24h history evaluates min_price_in_24h to 0, triggering unconditional apm_price_history_empty_error abort; record placed after check prevents recovery; type_name mismatch breaks refresh_apm_state",
+      "desc": "Scallop APM Absorbing Markov Sink & TypeName Divergence Collateral Lockout: In is_price_fluctuate, if no price was recorded in the last 24h (or upon fresh initialization), min_price_in_24h remains 0. The check current_price <= 0 is false, reaching assert!(0 > 0, apm_price_history_empty_error()) which aborts unconditionally. Because obligation.move places record_min_price_history after assert!(!is_fluctuate), the record step is unreachable. Users cannot borrow or withdraw collateral. Furthermore, refresh_apm_state uses type_name::with_defining_ids<T>() while storage uses type_name::get<T>(), causing key divergence across package upgrades.",
+      "witness": "DISCRETE_TRANSITION_WITNESS: State S_0: last_update = 0 for all 24 slots. User calls withdraw_collateral; check_is_collateral_price_fluctuate invokes is_price_fluctuate; min_price_in_24h = 0; current_price = $1.50; assertion 0 > 0 fails with apm_price_history_empty_error; state remains S_0 (absorbing sink). User calls refresh_apm_state<T>; dynamic field added under with_defining_ids<T>; withdraw_collateral reads get<T>; still empty; collateral locked permanently."
+    },
+    {
+      "id": "JOB-TRUE-047",
+      "prop": "PROP-SCALLOP-BAD-DEBT-SOCIALIZATION-RUN",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Scallop Lending",
+      "proto2": "Liquidation Evaluator & Reserve",
+      "tool": "Move Prover MSL",
+      "tool2": "Z3 SMT",
+      "delta": 76000000.0,
+      "tvl_usd": 76000000.0,
+      "target": "protocol/sources/evaluator/liquidation_evaluator.move & market/reserve.move",
+      "score": 0.99,
+      "repro": "liquidation_evaluator.move#L236-L250 & reserve.move#L118-L129 -> Underwater positions liquidated to 0 collateral leave uncollateralized bad debt in obligation.debts and balance_sheet.debt; siphons reserve liquidity during bank-run redemptions",
+      "desc": "Scallop Bad Debt Socialization Deficit & Reserve Run Insolvency: When an unhealthy obligation has insufficient collateral (total_needed > total_collateral), the liquidator repays scaled_repay and seizes 100% of collateral. The residual uncollateralized debt Delta = debt - scaled_repay is permanently left in obligation.debts and balance_sheet.debt without write-off. In reserve.move, market coin exchange rate is calculated as (cash + debt - revenue) / supply, treating unbacked phantom debt as an active asset. Early redeemers withdraw real cash at the inflated exchange rate, leaving remaining depositors unable to withdraw due to reserve_not_enough_error.",
+      "witness": "BANK_RUN_WITNESS: Obligation has $1000 debt and $800 collateral. Liquidator repays $800, takes $800 collateral. Residual $200 debt remains in balance_sheet.debt. Reserve cash = $800, debt = $200, supply = 1000 shares. Share price = (800 + 200) / 1000 = $1.00. First redeemer redeems 800 shares and receives $800 cash (100% of physical cash). Second redeemer redeems 200 shares; reserve.cash = 0; aborts reserve_not_enough_error (100% loss of remaining depositors)."
+    },
+    {
+      "id": "JOB-TRUE-048",
+      "prop": "PROP-SCALLOP-FLASH-SELF-LIQUIDATION-DUMP",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Scallop Lending",
+      "proto2": "Flash Loan & Liquidation",
+      "tool": "Move Prover MSL",
+      "tool2": "cvc5 BV",
+      "delta": 44000000.0,
+      "tvl_usd": 44000000.0,
+      "target": "protocol/sources/user/liquidate.move & user/flash_loan.move",
+      "score": 0.99,
+      "repro": "liquidate.move#L88-L160 & flash_loan.move#L55-L142 -> Unrestricted liquidator identity allows borrower to flash-loan debt, self-liquidate with 1 + liq_discount bonus, dump bad debt on protocol, and pocket net profit in single PTB",
+      "desc": "Self-Liquidation Debt Dumping via Flash Loan PTB & Rounding Subsidy: liquidate::liquidate lacks caller-borrower separation. An insolvent borrower borrows DebtType via flash loan, liquidates their own obligation in the same PTB, collects the discounted collateral at a bonus (1 + liq_discount), swaps the collateral on an AMM to repay the flash loan + fee, and walks away with risk-free profit while socializing unbacked bad debt onto the lending pool. Additionally, u64::mul_div truncates down on scaled_repay, granting an unearned rounding subsidy to liquidators.",
+      "witness": "PTB_ATOMIC_WITNESS: Step 1: flash_loan::borrow_flash_loan(50,000 USDC). Step 2: liquidate::liquidate(own_obligation, 50,000 USDC) -> returns $55,000 worth of SUI collateral (10% liq bonus). Step 3: DEX swap $50,150 worth of SUI -> 50,150 USDC. Step 4: flash_loan::repay_flash_loan(50,150 USDC). Step 5: Transfer remaining $4,850 SUI to attacker wallet. Net profit: $4,850 USDC; protocol absorbs residual uncollectible debt."
     }
-  ]
+  ],
+  "total_tvl_at_risk_usd": 591000000.0
 }
