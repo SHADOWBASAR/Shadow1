@@ -11,8 +11,8 @@ VM1_IP = "35.242.243.240"
 VM2_IP = "35.246.204.23"
 
 UBUNTU_IP = "192.168.178.41"
-UBUNTU_USER = "user"
-UBUNTU_PASS = "shadow2026!"
+UBUNTU_USER = "ff"
+UBUNTU_PASS = "123"
 
 JETSON_IP = "192.168.178.36"
 JETSON_USER = "or"
@@ -166,3 +166,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

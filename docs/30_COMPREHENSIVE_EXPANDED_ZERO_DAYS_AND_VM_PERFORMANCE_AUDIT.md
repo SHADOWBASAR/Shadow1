@@ -264,3 +264,4 @@ All 56 findings have been validated against the 8 rules:
    ```
 4. **Scallop Reserve Bad Debt Write-Off (`reserve.move`):**
    Implement explicit deduction of uncollateralized bad debt from `balance_sheet.debt` upon liquidation to maintain accurate market coin pricing.
+
