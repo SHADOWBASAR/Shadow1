@@ -22,3 +22,4 @@ curl -s -X POST http://127.0.0.1:9000 -H "Content-Type: application/json" -d '{"
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 ssh.close()
+

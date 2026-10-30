@@ -174,3 +174,4 @@ Alle 8 Befunde wurden strikt gegen das Anti-False-Positive Gate validiert:
 - **$R_6$ (Ground-Truth Regression):** Unter defensiven Patches besteht die gesamte Testsuite ohne Regression.
 - **$R_7$ (Bounty & Provenance):** Mainnet-Bytecodebindung und Audit-Provenance $p_{\text{bounty}} \ge 0,945$.
 - **$R_8$ (Move Linear Type Guard):** Reale Laufzeit-Panics und Aborts; strikter Ausschluss reiner Compiler-Lints.
+

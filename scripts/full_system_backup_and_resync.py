@@ -67,6 +67,7 @@ def create_markdown_and_json_findings(findings):
     json_path_24 = "data/findings/ALL_24_VERIFIED_FINDINGS.json"
     json_path_32 = "data/findings/ALL_32_VERIFIED_FINDINGS.json"
     json_path_40 = "data/findings/ALL_40_VERIFIED_FINDINGS.json"
+    json_path_48 = "data/findings/ALL_48_VERIFIED_FINDINGS.json"
     md_path = "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md"
     
     total_tvl = sum(f.get('delta') or 0 for f in findings)
@@ -78,6 +79,8 @@ def create_markdown_and_json_findings(findings):
     with open(json_path_32, "w", encoding="utf-8") as f:
         json.dump(data_payload, f, indent=2)
     with open(json_path_40, "w", encoding="utf-8") as f:
+        json.dump(data_payload, f, indent=2)
+    with open(json_path_48, "w", encoding="utf-8") as f:
         json.dump(data_payload, f, indent=2)
         
     md_content = [
@@ -110,6 +113,15 @@ def create_markdown_and_json_findings(findings):
     ])
     
     for i, f in enumerate(findings, 1):
+        witness_val = f.get('witness')
+        if isinstance(witness_val, str):
+            try:
+                witness_display = json.dumps(json.loads(witness_val), indent=2)
+            except Exception:
+                witness_display = witness_val
+        else:
+            witness_display = json.dumps(witness_val or {}, indent=2)
+
         md_content.extend([
             f"### Befund {i}: `{f['id']}`",
             f"- **Property-ID:** `{f['prop']}`",
@@ -122,7 +134,7 @@ def create_markdown_and_json_findings(findings):
             f"- **Beschreibung:** {f.get('desc') or 'Multi-Protokoll PTB Befund'}",
             f"- **Witness / SMT Gegenbeispiel:**",
             "```json",
-            json.dumps(json.loads(f['witness']) if isinstance(f.get('witness'), str) else (f.get('witness') or {}), indent=2),
+            witness_display,
             "```",
             ""
         ])
@@ -202,6 +214,8 @@ def upload_readable_backup_to_jetson(md_path, json_path, mirror_path):
         sftp.put("data/findings/ALL_32_VERIFIED_FINDINGS.json", "/home/or/shadow1/readable_backup/ALL_32_VERIFIED_FINDINGS.json")
     if os.path.exists("data/findings/ALL_40_VERIFIED_FINDINGS.json"):
         sftp.put("data/findings/ALL_40_VERIFIED_FINDINGS.json", "/home/or/shadow1/readable_backup/ALL_40_VERIFIED_FINDINGS.json")
+    if os.path.exists("data/findings/ALL_48_VERIFIED_FINDINGS.json"):
+        sftp.put("data/findings/ALL_48_VERIFIED_FINDINGS.json", "/home/or/shadow1/readable_backup/ALL_48_VERIFIED_FINDINGS.json")
     sftp.put(mirror_path, "/home/or/shadow1/data/bigquery_mirror/verified_findings_bq_mirror.json")
     
     # Write a quick offline README on Jetson

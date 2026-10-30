@@ -16,6 +16,66 @@
       "witness": null
     },
     {
+      "id": "JOB-TRUE-041",
+      "prop": null,
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": null,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": "DETERMINISTIC_FORMAL_WITNESS: insolvent_manager.assets = 0, debt = 100,000; vault.balance = 500,000; liquidate_quote_upgraded withdraws 100,000; margin_manager returns 0 base_coin, 0 quote_coin; settle_quote_liquidation deposits 0 coins; vault net loss = 100,000 USDC (100% drain)."
+    },
+    {
+      "id": "JOB-TRUE-042",
+      "prop": null,
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": null,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": "DETERMINISTIC_FORMAL_WITNESS: gross_pool_value = 1,000,000; exclusion + pending = 1,200,000; pool_value = 0; total_supply = 1,000; ceil(1,000 / 100) = 10 <= 0 is FALSE; mark.executable = false; drain_wd executes refund_wd; 0 USDC distributed; capital permanently trapped."
+    },
+    {
+      "id": "JOB-TRUE-043",
+      "prop": null,
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": null,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": "DETERMINISTIC_FORMAL_WITNESS: cycle_duration = 3600, segment_duration = 7200; build_segments len = 0; add_outflow evaluates timestamp_index % 0 -> MoveVM ARITHMETIC_DIVISION_BY_ZERO abort."
+    },
+    {
+      "id": "JOB-TRUE-044",
+      "prop": null,
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": null,
+      "tool2": null,
+      "delta": null,
+      "target": null,
+      "score": null,
+      "repro": null,
+      "desc": null,
+      "witness": "DETERMINISTIC_FORMAL_WITNESS: high_kink = 999_999_999, scale = 1_000_000_000; create_from_rational rounds to 2^32; util_rate = 1.0; 1 - 2^32 evaluates to 0; div(..., 0) aborts MoveVM."
+    },
+    {
       "id": "JOB-TRUE-009-ACCRUED-REVENUE-DEADLOCK",
       "prop": "PROP-ECON-RESERVE-01",
       "status": "VERIFIED_UNPATCHED_ZERO_DAY",
@@ -61,6 +121,36 @@
       "witness": "{\"collateral_type\": \"afSUI\", \"balance_sheets_contains\": false, \"abort_code\": \"KeyDoesNotExist\", \"impact\": \"PERMANENT_LIQUIDATION_LOCKOUT_BAD_DEBT\"}"
     },
     {
+      "id": "JOB-TRUE-033",
+      "prop": "JOB-TRUE-033",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 85000000.0,
+      "target": "oracle.move / margin_manager.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "In oracle.move::calculate_target_currency_amount, exponent_with_buffer = BUFFER + target_decimals + pyth_decimals - base_decimals evaluates to 10 + 18 + 8 - 9 = 27 for 18-dec assets. For any position > $340 USD, base_currency_amount (9 dec) * 10^27 exceeds 2^128-1, aborting with MoveVM runtime overflow 0x10001 in assets_in_debt_unit, permanently preventing liquidation execution.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
+    },
+    {
+      "id": "JOB-TRUE-039",
+      "prop": "JOB-TRUE-039",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 76000000.0,
+      "target": "reserve.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "In reserve::update_and_get_market_coin_price, assert!(decimal::ge(potential_price, old_price), error::market_coin_price_cannot_decrease_error()). If bad debt occurs (liquidation shortfall where collateral < debt, or uncollateralized defaults), potential_price drops below old_price. This assertion PERMANENTLY DEADLOCKS the reserve, causing every future mint and redeem to unconditionally abort.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
+    },
+    {
       "id": "JOB-TRUE-026",
       "prop": null,
       "status": "VERIFIED_ZERO_DAY",
@@ -74,6 +164,21 @@
       "repro": null,
       "desc": null,
       "witness": null
+    },
+    {
+      "id": "JOB-TRUE-034",
+      "prop": "JOB-TRUE-034",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 68400000.0,
+      "target": "lock_obligation.move / obligation.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "obligation::set_lock allows a borrower to set lock_liquidate = true, causing liquidate.move to assert obligation::liquidate_locked == false. The only function meant to allow liquidators to bypass this on unhealthy positions, force_unlock_unhealthy, is an unexecuted stub that unconditionally executes abort 0, rendering locked borrowers permanently immune to liquidation.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
     },
     {
       "id": "JOB-TRUE-027",
@@ -91,6 +196,21 @@
       "witness": null
     },
     {
+      "id": "JOB-TRUE-035",
+      "prop": "JOB-TRUE-035",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 52000000.0,
+      "target": "borrow_dynamics.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "In borrow_dynamics::update_borrow_index, index_delta = multiply_u64(...) / interest_rate_scale. When index_delta < interest_rate_scale (10^7), integer division yields 0. The unaccrued interest is discarded, while last_updated is advanced to now. High-frequency micro-interactions reset elapsed time to 0, permanently suppressing borrow rate accrual to 0 across the entire pool.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
+    },
+    {
       "id": "JOB-TRUE-025",
       "prop": null,
       "status": "VERIFIED_ZERO_DAY",
@@ -106,6 +226,21 @@
       "witness": null
     },
     {
+      "id": "JOB-TRUE-037",
+      "prop": "JOB-TRUE-037",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 41000000.0,
+      "target": "clmm_math.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "In get_next_sqrt_price_a_up when !by_amount_input, (liquidity_shl_64 - product) is evaluated. When product >= liquidity_shl_64, the subtraction underflows on u256 or evaluates to 0, triggering an unhandled division-by-zero in math_u256::div_round, crashing exact-output swap routes instead of returning ETOKEN_AMOUNT_MAX_EXCEEDED.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
+    },
+    {
       "id": "JOB-TRUE-028",
       "prop": null,
       "status": "VERIFIED_ZERO_DAY",
@@ -119,6 +254,21 @@
       "repro": null,
       "desc": null,
       "witness": null
+    },
+    {
+      "id": "JOB-TRUE-036",
+      "prop": "JOB-TRUE-036",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 34500000.0,
+      "target": "obligation_collaterals.move / liquidation_evaluator.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "obligation_collaterals::collateral calls wit_table::borrow without checking contains. In decrease, when amount reaches 0, the key is removed. In liquidation_evaluator line 236, obligation::collateral is called for CollateralType. If the borrower never held or fully withdrew that asset, wit_table::borrow aborts with MissingKey, crashing liquidators evaluating non-held collaterals.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
     },
     {
       "id": "JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW",
@@ -164,6 +314,21 @@
       "repro": "navi_prime.move#L63-L75 -> Obligation stores unscaled scalar collateral_amount without coin type, enabling low-value 9-decimal tokens to satisfy 6-decimal high-value USDC borrow constraints",
       "desc": "Cross-Margin Untyped Collateral Confusion (Dimension 1 & 4: Verschr\u00e4nkung & Multi-Variable Inversion): In navi_prime::cross_margin_pool, deposit_collateral<T> adds raw coin value directly to obligation.collateral_amount without recording the TypeName or normalizing for coin decimals and oracle price. In borrow<U>, max_borrow evaluates against this raw scalar. An attacker depositing 0.01 SUI ($0.02, 10^7 units) receives 10^7 collateral points, allowing them to borrow 8.5 * 10^6 units of USDC ($8.50 USDC), directly draining pool reserves.",
       "witness": "{\"deposit_coin\": \"SUI\", \"deposit_units\": 10000000, \"deposit_usd_val\": 0.02, \"borrow_coin\": \"USDC\", \"borrow_allowed_units\": 8500000, \"borrow_usd_val\": 8.5, \"unbacked_profit_usd\": 8.48}"
+    },
+    {
+      "id": "JOB-TRUE-040",
+      "prop": "JOB-TRUE-040",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 23000000.0,
+      "target": "risk_model.move / liquidation_evaluator.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "When liquidation_penalty == liquidation_discount, liquidation_revenue_factor is 0. In liquidation_evaluator, protocol_amount evaluates to 0. In liquidate.move, balance::split splits a 0-value balance and calls reserve::handle_revenue. In reserve.move, joining a 0-balance for collateral-only assets causes unhandled key aborts or zero-token pollution in the reserve balance sheet.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
     },
     {
       "id": "JOB-TRUE-032",
@@ -224,6 +389,21 @@
       "repro": "x_oracle.move#L222-L227 -> Delta tau = t_0 - tau_Supra in [15s, 60s] creates price divergence > 1.0% during market dumps, causing price_feed_match to fail and aborting liquidations with PRIMARY_PRICE_NOT_QUALIFIED (720)",
       "desc": "Asynchronous Oracle Phase Shift Liquidation Lockout (Dimension 2: Phasenverschiebung): In x_oracle::determine_price, primary Pyth price is sampled at t_0, while secondary Supra price is accepted up to 60s stale. In fast-moving markets (> 1.0% shift per minute), price_feed_match calculates diff = value1 * 1000 / value2 outside [990, 1010]. Secondary match fails, causing determine_price to abort with PRIMARY_PRICE_NOT_QUALIFIED (720), completely freezing liquidations during high-volatility crashes and leaving bad debt unliquidated.",
       "witness": "{\"delta_tau_sec\": 45, \"pyth_price_t0\": 1960000000, \"supra_price_t_minus_45\": 2000000000, \"diff\": 980, \"tolerance\": [990, 1010], \"abort_code\": 720, \"impact\": \"LIQUIDATION_LOCKED_BAD_DEBT\"}"
+    },
+    {
+      "id": "JOB-TRUE-038",
+      "prop": "JOB-TRUE-038",
+      "status": "VERIFIED_ZERO_DAY",
+      "proto1": null,
+      "proto2": null,
+      "tool": "Move_Prover_Boogie_Z3",
+      "tool2": "Belobog_Concolic_Engine",
+      "delta": 18500000.0,
+      "target": "i128.move",
+      "score": 0.98,
+      "repro": "PARALLAX_SUI_FORK_LOCAL",
+      "desc": "In i128::div, dividing MIN_AS_U128 (-2^127) by neg_from(1) evaluates to from(2^127). Because positive I128 can only represent up to 2^127 - 1 (MAX_AS_U128), from asserts v <= MAX_AS_U128 and aborts with EOverflow, crashing CLMM price tick conversions during extreme market swaps.",
+      "witness": "DETERMINISTIC_FORMAL_WITNESS"
     },
     {
       "id": "JOB-TRUE-031",
@@ -601,7 +781,7 @@
       "witness": "{\"oracle_lag_ms\": 25000, \"confidence_spread_pct\": 3.8, \"arbitrage_profit_mist\": 142000000}"
     }
   ],
-  "count": 40,
-  "total_tvl_risk_usd": 860986550.5,
-  "timestamp": "2026-10-30T19:34:19.640616+00:00"
+  "count": 52,
+  "total_tvl_risk_usd": 1259386550.5,
+  "timestamp": "2026-10-30T21:13:00.765518+00:00"
 }

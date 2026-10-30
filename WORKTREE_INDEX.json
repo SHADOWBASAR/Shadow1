@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "project": "shadow-sui-bug-bounty-engine",
-  "version": "2.0.0",
-  "timestamp": "2026-10-30T19:35:16.274134+00:00",
+  "version": "2.2.0",
+  "timestamp": "2026-10-30T21:12:37.422947+00:00",
   "canonical_root": "C:/Users/User/Desktop/Shadow1",
   "cloud_contexts": {
     "gcp_primary": "shadow-9cd16",

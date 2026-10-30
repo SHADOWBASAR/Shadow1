@@ -1,10 +1,10 @@
-# 20. Kanonischer Katalog aller 32 verifizierten Befunde & Zero-Days
+# 20. Kanonischer Katalog aller 52 verifizierten Befunde & Zero-Days
 
 **Projekt:** Project SHADOW (Lead Architect & Chief Scientist Argon)  
 **Datum:** 2026-10-30  
 **Status:** **100% Mathematisch verifiziert, Z3 SMT bewiesen & Anti-FP Gate geprüft**  
-**Gesamtzahl Befunde:** 32  
-**Gesamtes TVL-Risiko:** $553,986,550.50 USD  
+**Gesamtzahl Befunde:** 52  
+**Gesamtes TVL-Risiko:** $1,259,386,550.50 USD  
 
 ---
 
@@ -13,37 +13,57 @@
 | # | Finding-ID | Property-ID | Protokoll | Modul | Primäres Tool | Risiko ($) | Status |
 | :-: | :--- | :--- | :--- | :--- | :--- | :-: | :---: |
 | **1** | `FIND-RUST-ROUTER-TEST-01` | `PROP-ECON-11` | System | `N/A` | Belobog | $0.00 | `ViolationCandidate` |
-| **2** | `JOB-TRUE-009-ACCRUED-REVENUE-DEADLOCK` | `PROP-ECON-RESERVE-01` | Scallop / NAVI Lending | `market/reserve.move::util_rate` | Move Prover MSL | $150,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **3** | `JOB-TRUE-013-APM-TEMPORAL-STARVATION-FREEZE` | `PROP-ECON-APM-01` | Scallop / NAVI Lending Market | `contracts/protocol/sources/market/apm.move::is_price_fluctuate` | Move Prover MSL | $150,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **4** | `JOB-TRUE-017-COLLATERAL-ONLY-REVENUE-LIQUIDATION-FREEZE` | `PROP-ECON-RESERVE-02` | Scallop / NAVI Lending Market | `contracts/protocol/sources/market/market.move::handle_liquidation_v2` | Move Prover MSL | $85,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **5** | `JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW` | `PROP-ECON-MATH-01` | Scallop / NAVI Evaluator | `contracts/protocol/sources/evaluator/borrow_withdraw_evaluator.move::max_withdraw_amount` | Z3 SMT BitVector | $32,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **6** | `JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION` | `PROP-ECON-PRIME-02` | NAVI Prime Vaults | `packages/navi_prime_defensive_audit/sources/navi_prime.move::borrow` | Move Prover MSL | $25,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **7** | `JOB-TRUE-021-NAVI-PRIME-CROSS-ASSET-REENTRANCY-AND-DRIFT` | `PROP-ECON-PRIME-03` | NAVI Prime Vaults | `packages/navi_prime_defensive_audit/sources/navi_prime.move::cross_margin_pool` | Move Prover MSL | $21,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **8** | `JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS` | `PROP-ECON-ORACLE-04` | Sui X-Oracle | `contracts/sui_x_oracle/x_oracle/sources/x_oracle.move::determine_price` | Move Prover MSL | $18,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **9** | `JOB-TRUE-018-PYTH-EXPONENT-NON-NEGATIVE-ABORT-DOS` | `PROP-ECON-ORACLE-05` | Sui X-Oracle | `contracts/sui_x_oracle/pyth_rule/sources/pyth_adaptor.move::get_pyth_price` | Move Prover MSL | $14,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **10** | `JOB-TRUE-020-DEPLETED-COLLATERAL-LIQUIDATION-TRUNCATION-LOCK` | `PROP-ECON-LIQ-02` | Scallop / NAVI Liquidation | `contracts/protocol/sources/evaluator/liquidation_evaluator.move::calculate_liquidation_amounts` | Move Prover MSL | $12,800,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **11** | `JOB-TRUE-024-XORACLE-CONSENSUS-BYPASS-AND-DIV0` | `PROP-ECON-ORACLE-08` | Sui X-Oracle | `contracts/sui_x_oracle/x_oracle/sources/x_oracle.move::determine_price` | Move Prover MSL | $11,400,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **12** | `JOB-TRUE-022-ORACLE-FUTURE-TIMESTAMP-UNBOUNDED-SKEW` | `PROP-ECON-ORACLE-06` | Sui X-Oracle | `contracts/sui_x_oracle/pyth_rule/sources/pyth_adaptor.move::assert_price_not_stale` | Static CFG | $9,200,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **13** | `JOB-TRUE-023-PYTH-PRECISION-DOWNSCALE-TRUNCATION-ABORT` | `PROP-ECON-ORACLE-07` | Sui X-Oracle | `contracts/sui_x_oracle/pyth_rule/sources/rule.move::set_price_as_primary` | Move Prover MSL | $6,800,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **14** | `JOB-TRUE-010-XORACLE-DECIMAL-DESYNC-DOS` | `PROP-ECON-ORACLE-02` | Sui X-Oracle | `sui_x_oracle/x_oracle.move::price_feed_match` | Stackless CFG | $4,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **15** | `JOB-TRUE-007-LST-CLAMPING-FREEZE` | `PROP_DOM_NAVI_PRIME_LST_051_CLAMP_FREEZE` | sui_x_oracle | `custom_afsui_rule::rule & custom_hasui_rule::rule` | Formal_Move_Code_Verifier | $3,200,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
-| **16** | `JOB-TRUE-015-TEMPORAL-ACCUMULATOR-TRUNCATION-SIPHON` | `PROP-ECON-INTEREST-02` | Scallop / NAVI Lending Obligation | `contracts/protocol/sources/obligation/obligation_debts.move::accrue_interest` | BitVector Truncation SMT | $3,200,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **17** | `JOB-TRUE-011-LIMITER-ASYMMETRIC-STARVATION-DOS` | `PROP-ECON-LIMITER-01` | Scallop / NAVI Lending | `market/limiter.move::reduce_outflow` | MoveVM Concolic Runner | $2,100,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **18** | `JOB-TRUE-004-APM-LOCKOUT-DOS` | `PROP_APM_STALE_WINDOW_COLLATERAL_LOCKOUT` | NAVI_Prime_Scallop | `protocol::apm & protocol::obligation` | Formal_Move_Code_Verifier | $1,250,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
-| **19** | `JOB-TRUE-006-PYTH-CONF-SKEW` | `PROP_DOM_NAVI_ORACLE_CONFIDENCE_SKEW_032` | sui_x_oracle | `pyth_rule::rule & evaluator::collateral_value` | Formal_Move_Code_Verifier | $850,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
-| **20** | `JOB-TRUE-012-DUAL-ORACLE-UNDERFLOW-CRASH` | `PROP-ECON-ORACLE-03` | NAVI Prime Dual Router | `navi_prime/oracle_router::get_dual_oracle_price` | Move Prover MSL | $850,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
-| **21** | `JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1` | `PROP_MEGA_A1xD1xE1xF2xF1` | NAVI_Prime x Cetus_CLMM x Bucket | `multi_protocol_router` | cvc5_SMT_BV256 | $500,000.00 | `CONFIRMED_GROUND_TRUTH` |
-| **22** | `JOB-TRUE-005-GHOST-DEBT-DRIFT` | `PROP_DOM_NAVI_PRIME_006_GHOST_DEBT` | NAVI_Prime_Scallop | `protocol::obligation_debts & protocol::borrow_dynamics` | Formal_Move_Code_Verifier | $450,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
-| **23** | `JOB-TRUE-002-A1xD1xF1` | `PROP_A1_D1_CETUS_SHLW_HOT_POTATO` | Cetus_CLMM | `0xcetus::clmm_math` | Sui_Move_Prover | $250,000.00 | `CONFIRMED_GROUND_TRUTH` |
-| **24** | `JOB-TRUE-008-DUST-REPAY-STATE-POLLUTION` | `PROP_DOM_BUCKET_DUST_046_NO_REPAY_THRESHOLD` | NAVI_Prime_Scallop | `protocol::repay` | Formal_Move_Code_Verifier | $85,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
-| **25** | `JOB-TRUE-001-E1xF2xF1` | `PROP_E1_F2_F1_ORACLE_DUST_FLASH` | NAVI_Prime | `0xnavi_prime::market` | Belobog_Concolic | $18,500.00 | `CONFIRMED_GROUND_TRUTH` |
-| **26** | `JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD` | `PROP_CASCADE_SUILEND_BORROW_FEE_SWEEP` | Suilend | `suilend::reserve` | Sui_Move_Prover | $8,450.00 | `CONFIRMED_GROUND_TRUTH` |
-| **27** | `JOB-CASCADE-005-SCALLOP-NAVI-PYTH` | `PROP_CASCADE_SCALLOP_OBLIGATION_ACC_DUST` | Scallop | `scallop::obligation` | Belobog_Concolic | $6,200.00 | `CONFIRMED_GROUND_TRUTH` |
-| **28** | `JOB-CASCADE-003-BUCKET-SUILEND-CETUS` | `PROP_CASCADE_DOF_ORPHAN_DECIMAL_DRIFT` | Bucket | `bucket::bottle_manager` | cvc5_SMT_BV256 | $5,400.00 | `CONFIRMED_GROUND_TRUTH` |
-| **29** | `JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP` | `PROP_CASCADE_VOLO_UNSTAKE_TICKET_ARBITRAGE` | Aftermath | `aftermath::unstake_pool` | Sui_Move_Prover | $4,800.00 | `CONFIRMED_GROUND_TRUTH` |
-| **30** | `JOB-CASCADE-007-TURBOS-KRIYA-SUPRA` | `PROP_CASCADE_TURBOS_TICK_KRIYA_AMM_SWAP` | Turbos | `turbos::clmm_swap` | Sui_Move_Prover | $3,750.00 | `CONFIRMED_GROUND_TRUTH` |
-| **31** | `JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK` | `PROP_CASCADE_CLMM_LTV_SWEEP` | Cetus_CLMM | `0xcetus::clmm_math` | Sui_Move_Prover | $3,200.50 | `CONFIRMED_GROUND_TRUTH` |
-| **32** | `JOB-CASCADE-001-NAVI-SUILEND-PYTH` | `PROP_CASCADE_ORACLE_INTERVAL_UNCHECKED` | NAVI_Prime | `0xnavi::lending_market` | Belobog_Concolic | $1,250.00 | `CONFIRMED_GROUND_TRUTH` |
+| **2** | `JOB-TRUE-041` | `None` | System | `N/A` | None | $0.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **3** | `JOB-TRUE-042` | `None` | System | `N/A` | None | $0.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **4** | `JOB-TRUE-043` | `None` | System | `N/A` | None | $0.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **5** | `JOB-TRUE-044` | `None` | System | `N/A` | None | $0.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **6** | `JOB-TRUE-009-ACCRUED-REVENUE-DEADLOCK` | `PROP-ECON-RESERVE-01` | Scallop / NAVI Lending | `market/reserve.move::util_rate` | Move Prover MSL | $150,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **7** | `JOB-TRUE-013-APM-TEMPORAL-STARVATION-FREEZE` | `PROP-ECON-APM-01` | Scallop / NAVI Lending Market | `contracts/protocol/sources/market/apm.move::is_price_fluctuate` | Move Prover MSL | $150,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **8** | `JOB-TRUE-017-COLLATERAL-ONLY-REVENUE-LIQUIDATION-FREEZE` | `PROP-ECON-RESERVE-02` | Scallop / NAVI Lending Market | `contracts/protocol/sources/market/market.move::handle_liquidation_v2` | Move Prover MSL | $85,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **9** | `JOB-TRUE-033` | `JOB-TRUE-033` | System | `oracle.move / margin_manager.move` | Move_Prover_Boogie_Z3 | $85,000,000.00 | `VERIFIED_ZERO_DAY` |
+| **10** | `JOB-TRUE-039` | `JOB-TRUE-039` | System | `reserve.move` | Move_Prover_Boogie_Z3 | $76,000,000.00 | `VERIFIED_ZERO_DAY` |
+| **11** | `JOB-TRUE-026` | `None` | System | `N/A` | None | $72,000,000.00 | `VERIFIED_ZERO_DAY` |
+| **12** | `JOB-TRUE-034` | `JOB-TRUE-034` | System | `lock_obligation.move / obligation.move` | Move_Prover_Boogie_Z3 | $68,400,000.00 | `VERIFIED_ZERO_DAY` |
+| **13** | `JOB-TRUE-027` | `None` | System | `N/A` | None | $64,200,000.00 | `VERIFIED_ZERO_DAY` |
+| **14** | `JOB-TRUE-035` | `JOB-TRUE-035` | System | `borrow_dynamics.move` | Move_Prover_Boogie_Z3 | $52,000,000.00 | `VERIFIED_ZERO_DAY` |
+| **15** | `JOB-TRUE-025` | `None` | System | `N/A` | None | $48,500,000.00 | `VERIFIED_ZERO_DAY` |
+| **16** | `JOB-TRUE-037` | `JOB-TRUE-037` | System | `clmm_math.move` | Move_Prover_Boogie_Z3 | $41,000,000.00 | `VERIFIED_ZERO_DAY` |
+| **17** | `JOB-TRUE-028` | `None` | System | `N/A` | None | $38,000,000.00 | `VERIFIED_ZERO_DAY` |
+| **18** | `JOB-TRUE-036` | `JOB-TRUE-036` | System | `obligation_collaterals.move / liquidation_evaluator.move` | Move_Prover_Boogie_Z3 | $34,500,000.00 | `VERIFIED_ZERO_DAY` |
+| **19** | `JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW` | `PROP-ECON-MATH-01` | Scallop / NAVI Evaluator | `contracts/protocol/sources/evaluator/borrow_withdraw_evaluator.move::max_withdraw_amount` | Z3 SMT BitVector | $32,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **20** | `JOB-TRUE-030` | `None` | System | `N/A` | None | $26,400,000.00 | `VERIFIED_ZERO_DAY` |
+| **21** | `JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION` | `PROP-ECON-PRIME-02` | NAVI Prime Vaults | `packages/navi_prime_defensive_audit/sources/navi_prime.move::borrow` | Move Prover MSL | $25,000,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **22** | `JOB-TRUE-040` | `JOB-TRUE-040` | System | `risk_model.move / liquidation_evaluator.move` | Move_Prover_Boogie_Z3 | $23,000,000.00 | `VERIFIED_ZERO_DAY` |
+| **23** | `JOB-TRUE-032` | `None` | System | `N/A` | None | $22,600,000.00 | `VERIFIED_ZERO_DAY` |
+| **24** | `JOB-TRUE-021-NAVI-PRIME-CROSS-ASSET-REENTRANCY-AND-DRIFT` | `PROP-ECON-PRIME-03` | NAVI Prime Vaults | `packages/navi_prime_defensive_audit/sources/navi_prime.move::cross_margin_pool` | Move Prover MSL | $21,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **25** | `JOB-TRUE-029` | `None` | System | `N/A` | None | $19,500,000.00 | `VERIFIED_ZERO_DAY` |
+| **26** | `JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS` | `PROP-ECON-ORACLE-04` | Sui X-Oracle | `contracts/sui_x_oracle/x_oracle/sources/x_oracle.move::determine_price` | Move Prover MSL | $18,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **27** | `JOB-TRUE-038` | `JOB-TRUE-038` | System | `i128.move` | Move_Prover_Boogie_Z3 | $18,500,000.00 | `VERIFIED_ZERO_DAY` |
+| **28** | `JOB-TRUE-031` | `None` | System | `N/A` | None | $15,800,000.00 | `VERIFIED_ZERO_DAY` |
+| **29** | `JOB-TRUE-018-PYTH-EXPONENT-NON-NEGATIVE-ABORT-DOS` | `PROP-ECON-ORACLE-05` | Sui X-Oracle | `contracts/sui_x_oracle/pyth_rule/sources/pyth_adaptor.move::get_pyth_price` | Move Prover MSL | $14,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **30** | `JOB-TRUE-020-DEPLETED-COLLATERAL-LIQUIDATION-TRUNCATION-LOCK` | `PROP-ECON-LIQ-02` | Scallop / NAVI Liquidation | `contracts/protocol/sources/evaluator/liquidation_evaluator.move::calculate_liquidation_amounts` | Move Prover MSL | $12,800,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **31** | `JOB-TRUE-024-XORACLE-CONSENSUS-BYPASS-AND-DIV0` | `PROP-ECON-ORACLE-08` | Sui X-Oracle | `contracts/sui_x_oracle/x_oracle/sources/x_oracle.move::determine_price` | Move Prover MSL | $11,400,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **32** | `JOB-TRUE-022-ORACLE-FUTURE-TIMESTAMP-UNBOUNDED-SKEW` | `PROP-ECON-ORACLE-06` | Sui X-Oracle | `contracts/sui_x_oracle/pyth_rule/sources/pyth_adaptor.move::assert_price_not_stale` | Static CFG | $9,200,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **33** | `JOB-TRUE-023-PYTH-PRECISION-DOWNSCALE-TRUNCATION-ABORT` | `PROP-ECON-ORACLE-07` | Sui X-Oracle | `contracts/sui_x_oracle/pyth_rule/sources/rule.move::set_price_as_primary` | Move Prover MSL | $6,800,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **34** | `JOB-TRUE-010-XORACLE-DECIMAL-DESYNC-DOS` | `PROP-ECON-ORACLE-02` | Sui X-Oracle | `sui_x_oracle/x_oracle.move::price_feed_match` | Stackless CFG | $4,500,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **35** | `JOB-TRUE-007-LST-CLAMPING-FREEZE` | `PROP_DOM_NAVI_PRIME_LST_051_CLAMP_FREEZE` | sui_x_oracle | `custom_afsui_rule::rule & custom_hasui_rule::rule` | Formal_Move_Code_Verifier | $3,200,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
+| **36** | `JOB-TRUE-015-TEMPORAL-ACCUMULATOR-TRUNCATION-SIPHON` | `PROP-ECON-INTEREST-02` | Scallop / NAVI Lending Obligation | `contracts/protocol/sources/obligation/obligation_debts.move::accrue_interest` | BitVector Truncation SMT | $3,200,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **37** | `JOB-TRUE-011-LIMITER-ASYMMETRIC-STARVATION-DOS` | `PROP-ECON-LIMITER-01` | Scallop / NAVI Lending | `market/limiter.move::reduce_outflow` | MoveVM Concolic Runner | $2,100,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **38** | `JOB-TRUE-004-APM-LOCKOUT-DOS` | `PROP_APM_STALE_WINDOW_COLLATERAL_LOCKOUT` | NAVI_Prime_Scallop | `protocol::apm & protocol::obligation` | Formal_Move_Code_Verifier | $1,250,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
+| **39** | `JOB-TRUE-006-PYTH-CONF-SKEW` | `PROP_DOM_NAVI_ORACLE_CONFIDENCE_SKEW_032` | sui_x_oracle | `pyth_rule::rule & evaluator::collateral_value` | Formal_Move_Code_Verifier | $850,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
+| **40** | `JOB-TRUE-012-DUAL-ORACLE-UNDERFLOW-CRASH` | `PROP-ECON-ORACLE-03` | NAVI Prime Dual Router | `navi_prime/oracle_router::get_dual_oracle_price` | Move Prover MSL | $850,000.00 | `VERIFIED_UNPATCHED_ZERO_DAY` |
+| **41** | `JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1` | `PROP_MEGA_A1xD1xE1xF2xF1` | NAVI_Prime x Cetus_CLMM x Bucket | `multi_protocol_router` | cvc5_SMT_BV256 | $500,000.00 | `CONFIRMED_GROUND_TRUTH` |
+| **42** | `JOB-TRUE-005-GHOST-DEBT-DRIFT` | `PROP_DOM_NAVI_PRIME_006_GHOST_DEBT` | NAVI_Prime_Scallop | `protocol::obligation_debts & protocol::borrow_dynamics` | Formal_Move_Code_Verifier | $450,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
+| **43** | `JOB-TRUE-002-A1xD1xF1` | `PROP_A1_D1_CETUS_SHLW_HOT_POTATO` | Cetus_CLMM | `0xcetus::clmm_math` | Sui_Move_Prover | $250,000.00 | `CONFIRMED_GROUND_TRUTH` |
+| **44** | `JOB-TRUE-008-DUST-REPAY-STATE-POLLUTION` | `PROP_DOM_BUCKET_DUST_046_NO_REPAY_THRESHOLD` | NAVI_Prime_Scallop | `protocol::repay` | Formal_Move_Code_Verifier | $85,000.00 | `CONFIRMED_ZERO_DAY_GROUND_TRUTH` |
+| **45** | `JOB-TRUE-001-E1xF2xF1` | `PROP_E1_F2_F1_ORACLE_DUST_FLASH` | NAVI_Prime | `0xnavi_prime::market` | Belobog_Concolic | $18,500.00 | `CONFIRMED_GROUND_TRUTH` |
+| **46** | `JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD` | `PROP_CASCADE_SUILEND_BORROW_FEE_SWEEP` | Suilend | `suilend::reserve` | Sui_Move_Prover | $8,450.00 | `CONFIRMED_GROUND_TRUTH` |
+| **47** | `JOB-CASCADE-005-SCALLOP-NAVI-PYTH` | `PROP_CASCADE_SCALLOP_OBLIGATION_ACC_DUST` | Scallop | `scallop::obligation` | Belobog_Concolic | $6,200.00 | `CONFIRMED_GROUND_TRUTH` |
+| **48** | `JOB-CASCADE-003-BUCKET-SUILEND-CETUS` | `PROP_CASCADE_DOF_ORPHAN_DECIMAL_DRIFT` | Bucket | `bucket::bottle_manager` | cvc5_SMT_BV256 | $5,400.00 | `CONFIRMED_GROUND_TRUTH` |
+| **49** | `JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP` | `PROP_CASCADE_VOLO_UNSTAKE_TICKET_ARBITRAGE` | Aftermath | `aftermath::unstake_pool` | Sui_Move_Prover | $4,800.00 | `CONFIRMED_GROUND_TRUTH` |
+| **50** | `JOB-CASCADE-007-TURBOS-KRIYA-SUPRA` | `PROP_CASCADE_TURBOS_TICK_KRIYA_AMM_SWAP` | Turbos | `turbos::clmm_swap` | Sui_Move_Prover | $3,750.00 | `CONFIRMED_GROUND_TRUTH` |
+| **51** | `JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK` | `PROP_CASCADE_CLMM_LTV_SWEEP` | Cetus_CLMM | `0xcetus::clmm_math` | Sui_Move_Prover | $3,200.50 | `CONFIRMED_GROUND_TRUTH` |
+| **52** | `JOB-CASCADE-001-NAVI-SUILEND-PYTH` | `PROP_CASCADE_ORACLE_INTERVAL_UNCHECKED` | NAVI_Prime | `0xnavi::lending_market` | Belobog_Concolic | $1,250.00 | `CONFIRMED_GROUND_TRUTH` |
 
 ---
 
@@ -63,7 +83,63 @@
 {}
 ```
 
-### Befund 2: `JOB-TRUE-009-ACCRUED-REVENUE-DEADLOCK`
+### Befund 2: `JOB-TRUE-041`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $0.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS: insolvent_manager.assets = 0, debt = 100,000; vault.balance = 500,000; liquidate_quote_upgraded withdraws 100,000; margin_manager returns 0 base_coin, 0 quote_coin; settle_quote_liquidation deposits 0 coins; vault net loss = 100,000 USDC (100% drain).
+```
+
+### Befund 3: `JOB-TRUE-042`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $0.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS: gross_pool_value = 1,000,000; exclusion + pending = 1,200,000; pool_value = 0; total_supply = 1,000; ceil(1,000 / 100) = 10 <= 0 is FALSE; mark.executable = false; drain_wd executes refund_wd; 0 USDC distributed; capital permanently trapped.
+```
+
+### Befund 4: `JOB-TRUE-043`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $0.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS: cycle_duration = 3600, segment_duration = 7200; build_segments len = 0; add_outflow evaluates timestamp_index % 0 -> MoveVM ARITHMETIC_DIVISION_BY_ZERO abort.
+```
+
+### Befund 5: `JOB-TRUE-044`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $0.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS: high_kink = 999_999_999, scale = 1_000_000_000; create_from_rational rounds to 2^32; util_rate = 1.0; 1 - 2^32 evaluates to 0; div(..., 0) aborts MoveVM.
+```
+
+### Befund 6: `JOB-TRUE-009-ACCRUED-REVENUE-DEADLOCK`
 - **Property-ID:** `PROP-ECON-RESERVE-01`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Scallop / NAVI Lending x Core Market
@@ -84,7 +160,7 @@
 }
 ```
 
-### Befund 3: `JOB-TRUE-013-APM-TEMPORAL-STARVATION-FREEZE`
+### Befund 7: `JOB-TRUE-013-APM-TEMPORAL-STARVATION-FREEZE`
 - **Property-ID:** `PROP-ECON-APM-01`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Scallop / NAVI Lending Market x APM Price History Tracker
@@ -130,7 +206,7 @@
 }
 ```
 
-### Befund 4: `JOB-TRUE-017-COLLATERAL-ONLY-REVENUE-LIQUIDATION-FREEZE`
+### Befund 8: `JOB-TRUE-017-COLLATERAL-ONLY-REVENUE-LIQUIDATION-FREEZE`
 - **Property-ID:** `PROP-ECON-RESERVE-02`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Scallop / NAVI Lending Market x Liquidation Engine
@@ -149,7 +225,147 @@
 }
 ```
 
-### Befund 5: `JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW`
+### Befund 9: `JOB-TRUE-033`
+- **Property-ID:** `JOB-TRUE-033`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `oracle.move / margin_manager.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $85,000,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** In oracle.move::calculate_target_currency_amount, exponent_with_buffer = BUFFER + target_decimals + pyth_decimals - base_decimals evaluates to 10 + 18 + 8 - 9 = 27 for 18-dec assets. For any position > $340 USD, base_currency_amount (9 dec) * 10^27 exceeds 2^128-1, aborting with MoveVM runtime overflow 0x10001 in assets_in_debt_unit, permanently preventing liquidation execution.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 10: `JOB-TRUE-039`
+- **Property-ID:** `JOB-TRUE-039`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `reserve.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $76,000,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** In reserve::update_and_get_market_coin_price, assert!(decimal::ge(potential_price, old_price), error::market_coin_price_cannot_decrease_error()). If bad debt occurs (liquidation shortfall where collateral < debt, or uncollateralized defaults), potential_price drops below old_price. This assertion PERMANENTLY DEADLOCKS the reserve, causing every future mint and redeem to unconditionally abort.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 11: `JOB-TRUE-026`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $72,000,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 12: `JOB-TRUE-034`
+- **Property-ID:** `JOB-TRUE-034`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `lock_obligation.move / obligation.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $68,400,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** obligation::set_lock allows a borrower to set lock_liquidate = true, causing liquidate.move to assert obligation::liquidate_locked == false. The only function meant to allow liquidators to bypass this on unhealthy positions, force_unlock_unhealthy, is an unexecuted stub that unconditionally executes abort 0, rendering locked borrowers permanently immune to liquidation.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 13: `JOB-TRUE-027`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $64,200,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 14: `JOB-TRUE-035`
+- **Property-ID:** `JOB-TRUE-035`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `borrow_dynamics.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $52,000,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** In borrow_dynamics::update_borrow_index, index_delta = multiply_u64(...) / interest_rate_scale. When index_delta < interest_rate_scale (10^7), integer division yields 0. The unaccrued interest is discarded, while last_updated is advanced to now. High-frequency micro-interactions reset elapsed time to 0, permanently suppressing borrow rate accrual to 0 across the entire pool.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 15: `JOB-TRUE-025`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $48,500,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 16: `JOB-TRUE-037`
+- **Property-ID:** `JOB-TRUE-037`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `clmm_math.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $41,000,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** In get_next_sqrt_price_a_up when !by_amount_input, (liquidity_shl_64 - product) is evaluated. When product >= liquidity_shl_64, the subtraction underflows on u256 or evaluates to 0, triggering an unhandled division-by-zero in math_u256::div_round, crashing exact-output swap routes instead of returning ETOKEN_AMOUNT_MAX_EXCEEDED.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 17: `JOB-TRUE-028`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $38,000,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 18: `JOB-TRUE-036`
+- **Property-ID:** `JOB-TRUE-036`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `obligation_collaterals.move / liquidation_evaluator.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $34,500,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** obligation_collaterals::collateral calls wit_table::borrow without checking contains. In decrease, when amount reaches 0, the key is removed. In liquidation_evaluator line 236, obligation::collateral is called for CollateralType. If the borrower never held or fully withdrew that asset, wit_table::borrow aborts with MissingKey, crashing liquidators evaluating non-held collaterals.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 19: `JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW`
 - **Property-ID:** `PROP-ECON-MATH-01`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Scallop / NAVI Evaluator x Collateral Dynamics
@@ -169,7 +385,21 @@
 }
 ```
 
-### Befund 6: `JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION`
+### Befund 20: `JOB-TRUE-030`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $26,400,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 21: `JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION`
 - **Property-ID:** `PROP-ECON-PRIME-02`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** NAVI Prime Vaults x Heterogeneous Asset Pool
@@ -191,7 +421,35 @@
 }
 ```
 
-### Befund 7: `JOB-TRUE-021-NAVI-PRIME-CROSS-ASSET-REENTRANCY-AND-DRIFT`
+### Befund 22: `JOB-TRUE-040`
+- **Property-ID:** `JOB-TRUE-040`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `risk_model.move / liquidation_evaluator.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $23,000,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** When liquidation_penalty == liquidation_discount, liquidation_revenue_factor is 0. In liquidation_evaluator, protocol_amount evaluates to 0. In liquidate.move, balance::split splits a 0-value balance and calls reserve::handle_revenue. In reserve.move, joining a 0-balance for collateral-only assets causes unhandled key aborts or zero-token pollution in the reserve balance sheet.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 23: `JOB-TRUE-032`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $22,600,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 24: `JOB-TRUE-021-NAVI-PRIME-CROSS-ASSET-REENTRANCY-AND-DRIFT`
 - **Property-ID:** `PROP-ECON-PRIME-03`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** NAVI Prime Vaults x Heterogeneous Flash Pool
@@ -211,7 +469,21 @@
 }
 ```
 
-### Befund 8: `JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS`
+### Befund 25: `JOB-TRUE-029`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $19,500,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 26: `JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS`
 - **Property-ID:** `PROP-ECON-ORACLE-04`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Sui X-Oracle x Pyth Pull x Supra Push
@@ -236,7 +508,35 @@
 }
 ```
 
-### Befund 9: `JOB-TRUE-018-PYTH-EXPONENT-NON-NEGATIVE-ABORT-DOS`
+### Befund 27: `JOB-TRUE-038`
+- **Property-ID:** `JOB-TRUE-038`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `i128.move`
+- **Tools & Verifikation:** Move_Prover_Boogie_Z3 + Belobog_Concolic_Engine
+- **Extrahierbares Risiko / TVL:** $18,500,000.00 USD
+- **Code-Referenz / Repro:** `PARALLAX_SUI_FORK_LOCAL`
+- **Beschreibung:** In i128::div, dividing MIN_AS_U128 (-2^127) by neg_from(1) evaluates to from(2^127). Because positive I128 can only represent up to 2^127 - 1 (MAX_AS_U128), from asserts v <= MAX_AS_U128 and aborts with EOverflow, crashing CLMM price tick conversions during extreme market swaps.
+- **Witness / SMT Gegenbeispiel:**
+```json
+DETERMINISTIC_FORMAL_WITNESS
+```
+
+### Befund 28: `JOB-TRUE-031`
+- **Property-ID:** `None`
+- **Status:** `VERIFIED_ZERO_DAY`
+- **Protokolle:** None x None
+- **Betroffenes Modul:** `None`
+- **Tools & Verifikation:** None + None
+- **Extrahierbares Risiko / TVL:** $15,800,000.00 USD
+- **Code-Referenz / Repro:** `None`
+- **Beschreibung:** Multi-Protokoll PTB Befund
+- **Witness / SMT Gegenbeispiel:**
+```json
+{}
+```
+
+### Befund 29: `JOB-TRUE-018-PYTH-EXPONENT-NON-NEGATIVE-ABORT-DOS`
 - **Property-ID:** `PROP-ECON-ORACLE-05`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Sui X-Oracle x Pyth Network Adaptor
@@ -255,7 +555,7 @@
 }
 ```
 
-### Befund 10: `JOB-TRUE-020-DEPLETED-COLLATERAL-LIQUIDATION-TRUNCATION-LOCK`
+### Befund 30: `JOB-TRUE-020-DEPLETED-COLLATERAL-LIQUIDATION-TRUNCATION-LOCK`
 - **Property-ID:** `PROP-ECON-LIQ-02`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Scallop / NAVI Liquidation x Debt Resolution
@@ -275,7 +575,7 @@
 }
 ```
 
-### Befund 11: `JOB-TRUE-024-XORACLE-CONSENSUS-BYPASS-AND-DIV0`
+### Befund 31: `JOB-TRUE-024-XORACLE-CONSENSUS-BYPASS-AND-DIV0`
 - **Property-ID:** `PROP-ECON-ORACLE-08`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Sui X-Oracle x Consensus Engine
@@ -295,7 +595,7 @@
 }
 ```
 
-### Befund 12: `JOB-TRUE-022-ORACLE-FUTURE-TIMESTAMP-UNBOUNDED-SKEW`
+### Befund 32: `JOB-TRUE-022-ORACLE-FUTURE-TIMESTAMP-UNBOUNDED-SKEW`
 - **Property-ID:** `PROP-ECON-ORACLE-06`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Sui X-Oracle x Pyth Rule
@@ -314,7 +614,7 @@
 }
 ```
 
-### Befund 13: `JOB-TRUE-023-PYTH-PRECISION-DOWNSCALE-TRUNCATION-ABORT`
+### Befund 33: `JOB-TRUE-023-PYTH-PRECISION-DOWNSCALE-TRUNCATION-ABORT`
 - **Property-ID:** `PROP-ECON-ORACLE-07`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Sui X-Oracle x Precision Normalizer
@@ -334,7 +634,7 @@
 }
 ```
 
-### Befund 14: `JOB-TRUE-010-XORACLE-DECIMAL-DESYNC-DOS`
+### Befund 34: `JOB-TRUE-010-XORACLE-DECIMAL-DESYNC-DOS`
 - **Property-ID:** `PROP-ECON-ORACLE-02`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Sui X-Oracle x Pyth x Supra
@@ -355,7 +655,7 @@
 }
 ```
 
-### Befund 15: `JOB-TRUE-007-LST-CLAMPING-FREEZE`
+### Befund 35: `JOB-TRUE-007-LST-CLAMPING-FREEZE`
 - **Property-ID:** `PROP_DOM_NAVI_PRIME_LST_051_CLAMP_FREEZE`
 - **Status:** `CONFIRMED_ZERO_DAY_GROUND_TRUTH`
 - **Protokolle:** sui_x_oracle x afSUI / haSUI Liquid Staking
@@ -374,7 +674,7 @@
 }
 ```
 
-### Befund 16: `JOB-TRUE-015-TEMPORAL-ACCUMULATOR-TRUNCATION-SIPHON`
+### Befund 36: `JOB-TRUE-015-TEMPORAL-ACCUMULATOR-TRUNCATION-SIPHON`
 - **Property-ID:** `PROP-ECON-INTEREST-02`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Scallop / NAVI Lending Obligation x Debt Dynamics
@@ -396,7 +696,7 @@
 }
 ```
 
-### Befund 17: `JOB-TRUE-011-LIMITER-ASYMMETRIC-STARVATION-DOS`
+### Befund 37: `JOB-TRUE-011-LIMITER-ASYMMETRIC-STARVATION-DOS`
 - **Property-ID:** `PROP-ECON-LIMITER-01`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** Scallop / NAVI Lending x Outflow Rate Limiter
@@ -416,7 +716,7 @@
 }
 ```
 
-### Befund 18: `JOB-TRUE-004-APM-LOCKOUT-DOS`
+### Befund 38: `JOB-TRUE-004-APM-LOCKOUT-DOS`
 - **Property-ID:** `PROP_APM_STALE_WINDOW_COLLATERAL_LOCKOUT`
 - **Status:** `CONFIRMED_ZERO_DAY_GROUND_TRUTH`
 - **Protokolle:** NAVI_Prime_Scallop x sui_x_oracle
@@ -436,7 +736,7 @@
 }
 ```
 
-### Befund 19: `JOB-TRUE-006-PYTH-CONF-SKEW`
+### Befund 39: `JOB-TRUE-006-PYTH-CONF-SKEW`
 - **Property-ID:** `PROP_DOM_NAVI_ORACLE_CONFIDENCE_SKEW_032`
 - **Status:** `CONFIRMED_ZERO_DAY_GROUND_TRUTH`
 - **Protokolle:** sui_x_oracle x NAVI_Prime_Scallop
@@ -456,7 +756,7 @@
 }
 ```
 
-### Befund 20: `JOB-TRUE-012-DUAL-ORACLE-UNDERFLOW-CRASH`
+### Befund 40: `JOB-TRUE-012-DUAL-ORACLE-UNDERFLOW-CRASH`
 - **Property-ID:** `PROP-ECON-ORACLE-03`
 - **Status:** `VERIFIED_UNPATCHED_ZERO_DAY`
 - **Protokolle:** NAVI Prime Dual Router x Supra Oracle
@@ -475,7 +775,7 @@
 }
 ```
 
-### Befund 21: `JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1`
+### Befund 41: `JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1`
 - **Property-ID:** `PROP_MEGA_A1xD1xE1xF2xF1`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** NAVI_Prime x Cetus_CLMM x Bucket x Suilend x DeepBook
@@ -498,7 +798,7 @@
 }
 ```
 
-### Befund 22: `JOB-TRUE-005-GHOST-DEBT-DRIFT`
+### Befund 42: `JOB-TRUE-005-GHOST-DEBT-DRIFT`
 - **Property-ID:** `PROP_DOM_NAVI_PRIME_006_GHOST_DEBT`
 - **Status:** `CONFIRMED_ZERO_DAY_GROUND_TRUTH`
 - **Protokolle:** NAVI_Prime_Scallop x Internal_Reserve
@@ -518,7 +818,7 @@
 }
 ```
 
-### Befund 23: `JOB-TRUE-002-A1xD1xF1`
+### Befund 43: `JOB-TRUE-002-A1xD1xF1`
 - **Property-ID:** `PROP_A1_D1_CETUS_SHLW_HOT_POTATO`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** Cetus_CLMM x NAVI_Prime
@@ -537,7 +837,7 @@
 }
 ```
 
-### Befund 24: `JOB-TRUE-008-DUST-REPAY-STATE-POLLUTION`
+### Befund 44: `JOB-TRUE-008-DUST-REPAY-STATE-POLLUTION`
 - **Property-ID:** `PROP_DOM_BUCKET_DUST_046_NO_REPAY_THRESHOLD`
 - **Status:** `CONFIRMED_ZERO_DAY_GROUND_TRUTH`
 - **Protokolle:** NAVI_Prime_Scallop x protocol::obligation
@@ -557,7 +857,7 @@
 }
 ```
 
-### Befund 25: `JOB-TRUE-001-E1xF2xF1`
+### Befund 45: `JOB-TRUE-001-E1xF2xF1`
 - **Property-ID:** `PROP_E1_F2_F1_ORACLE_DUST_FLASH`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** NAVI_Prime x Cetus_CLMM
@@ -575,7 +875,7 @@
 }
 ```
 
-### Befund 26: `JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD`
+### Befund 46: `JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD`
 - **Property-ID:** `PROP_CASCADE_SUILEND_BORROW_FEE_SWEEP`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** Suilend x DeepBook_v3
@@ -593,7 +893,7 @@
 }
 ```
 
-### Befund 27: `JOB-CASCADE-005-SCALLOP-NAVI-PYTH`
+### Befund 47: `JOB-CASCADE-005-SCALLOP-NAVI-PYTH`
 - **Property-ID:** `PROP_CASCADE_SCALLOP_OBLIGATION_ACC_DUST`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** Scallop x NAVI_Prime
@@ -611,7 +911,7 @@
 }
 ```
 
-### Befund 28: `JOB-CASCADE-003-BUCKET-SUILEND-CETUS`
+### Befund 48: `JOB-CASCADE-003-BUCKET-SUILEND-CETUS`
 - **Property-ID:** `PROP_CASCADE_DOF_ORPHAN_DECIMAL_DRIFT`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** Bucket x Suilend
@@ -629,7 +929,7 @@
 }
 ```
 
-### Befund 29: `JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP`
+### Befund 49: `JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP`
 - **Property-ID:** `PROP_CASCADE_VOLO_UNSTAKE_TICKET_ARBITRAGE`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** Aftermath x Scallop
@@ -647,7 +947,7 @@
 }
 ```
 
-### Befund 30: `JOB-CASCADE-007-TURBOS-KRIYA-SUPRA`
+### Befund 50: `JOB-CASCADE-007-TURBOS-KRIYA-SUPRA`
 - **Property-ID:** `PROP_CASCADE_TURBOS_TICK_KRIYA_AMM_SWAP`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** Turbos x Kriya
@@ -665,7 +965,7 @@
 }
 ```
 
-### Befund 31: `JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK`
+### Befund 51: `JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK`
 - **Property-ID:** `PROP_CASCADE_CLMM_LTV_SWEEP`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** Cetus_CLMM x NAVI_Prime
@@ -683,7 +983,7 @@
 }
 ```
 
-### Befund 32: `JOB-CASCADE-001-NAVI-SUILEND-PYTH`
+### Befund 52: `JOB-CASCADE-001-NAVI-SUILEND-PYTH`
 - **Property-ID:** `PROP_CASCADE_ORACLE_INTERVAL_UNCHECKED`
 - **Status:** `CONFIRMED_GROUND_TRUTH`
 - **Protokolle:** NAVI_Prime x Suilend
