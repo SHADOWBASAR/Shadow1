@@ -1,0 +1,614 @@
+[
+  {
+    "record_id": "DOM-MOVE-VERIF-CFG-002",
+    "assigned_framework_verifier": "Certora + Move Bytecode Static Slicer",
+    "formal_invariant_specification": "spec verify_cfg { invariant forall b in basic_blocks: reachable(b) ==> valid_dominators(b); }",
+    "detection_heuristic": "Enforce strict dead-code pruning prior to CFG construction in Move VM bytecode loader. Test malformed bytecode with unreachable loop cycles.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-CAPABILITY-LEAK-022",
+    "assigned_framework_verifier": "Certora + Move Prover",
+    "formal_invariant_specification": "spec update_fee_tier { requires tx_context::sender(ctx) == governance.admin_address; }",
+    "detection_heuristic": "Never wrap privileged capability structs in shared objects with unrestricted access; retain capabilities as single-owner objects or multisigs.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-EVENT-TAMPER-023",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec emit_transfer_event { requires bridge_vault.balance_delta == event.amount; }",
+    "detection_heuristic": "Bind event emission exclusively to the internal balance lock transition inside non-public package functions.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-ORACLE-CONF-WIDE-020",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec calculate_borrow_power { ensures valuation_price == max(0, price - (confidence * 3)); }",
+    "detection_heuristic": "Always deduct 3 * confidence interval from price for collateral valuation, and add 3 * confidence interval for debt valuation.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SWITCHBOARD-ROUND-017",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec read_price { requires clock.timestamp_ms() - feed.timestamp <= MAX_STALENESS; }",
+    "detection_heuristic": "Enforce strict staleness window against immutable Sui Clock (0x6) for all oracle price reads.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-WITNESS-OTW-021",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec create_currency { requires sui::types::is_one_time_witness(&witness); }",
+    "detection_heuristic": "Ensure that currency creation and unique object initialization strictly assert sui::types::is_one_time_witness(&witness).",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-PYTH-EXP-MISMATCH-016",
+    "assigned_framework_verifier": "Move Prover + Z3",
+    "formal_invariant_specification": "spec get_pyth_price { ensures normalized_price == price * 10^(9 + exponent); }",
+    "detection_heuristic": "Never hardcode oracle exponents; always parse the signed exponent integer from price feeds and validate scaling bounds.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-CETUS-SHLW-001",
+    "assigned_framework_verifier": "Move Prover + Z3 Bitvector Solver",
+    "formal_invariant_specification": "spec checked_shlw { ensures (val <= (0x1 << (256 - shift))) || aborts_if true; }",
+    "detection_heuristic": "Verify all u256/u128 bit shift helper functions against boundary conditions using Z3 bitvector theories. Replace custom bitmask tests with explicit bit width comparisons.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NEMO-SY-PY-STATE-040",
+    "assigned_framework_verifier": "asymptotic_sui_prover",
+    "formal_invariant_specification": "spec get_sy_amount_in_for_exact_py_out { ensures market == old(market); }",
+    "detection_heuristic": "Verify via Asymptotic Sui Prover and Revela bytecode diff that view/quote functions (get_*, quote_*, calc_*) never accept &mut references to shared pool state.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NAVI-PRIME-FLASH-041",
+    "assigned_framework_verifier": "belobog_concolic_fuzzer",
+    "formal_invariant_specification": "spec repay_flash_loan { requires receipt.coin_type == pool.coin_type && receipt.amount <= repaid_amount; }",
+    "detection_heuristic": "Enforce witness type parameter matching on Hot Potato receipt structs using phantom type parameters.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NEMO-REWARD-027",
+    "assigned_framework_verifier": "belobog_concolic_fuzzer",
+    "formal_invariant_specification": "spec harvest_rewards { requires multiplier <= MAX_REWARD_MULTIPLIER; ensures reward_paid <= vault.reserve_balance; }",
+    "detection_heuristic": "Bound all reward multipliers and yield scales with explicit constants and use checked u64/u128 math.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-MOVE-BAG-HETERO-COLLISION-054",
+    "assigned_framework_verifier": "belobog_concolic_fuzzer",
+    "formal_invariant_specification": "spec borrow_balance_mut { requires key == type_name::get_with_original_ids<T>(); }",
+    "detection_heuristic": "Flag any dynamic_field, Table, or Bag key derived from manual string/vector concatenation instead of sui::type_name::TypeName or typed phantom key structs Key<phantom T>.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-AFTERMATH-PERP-MARGIN-042",
+    "assigned_framework_verifier": "certora_sui_prover",
+    "formal_invariant_specification": "spec withdraw_margin { ensures account_collateral - amount + min(0, unrealized_pnl) >= initial_margin_req; }",
+    "detection_heuristic": "Use Certora Sui Prover and Z3 linear real arithmetic to prove that every collateral outflow entrypoint enforces post-state margin health across all open perp positions and pending orders.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUI-BRIDGE-CUSTODY-028",
+    "assigned_framework_verifier": "certora_sui_prover",
+    "formal_invariant_specification": "spec execute_message { requires !is_message_executed(msg.hash); ensures is_message_executed(msg.hash); }",
+    "detection_heuristic": "Maintain a global persistent Bloom filter or Merkle accumulator of executed message hashes that survives epoch rollovers.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUI-BRIDGE-NONCE-050",
+    "assigned_framework_verifier": "certora_sui_prover",
+    "formal_invariant_specification": "spec update_committee { ensures old_committee.executed_nonces == new_committee.executed_nonces; }",
+    "detection_heuristic": "Decouple message replay state tables from ephemeral committee management objects.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NAVI-PRIME-ORACLE-039",
+    "assigned_framework_verifier": "move_prover_z3",
+    "formal_invariant_specification": "spec get_dual_oracle_price { requires pyth_conf * 10000 / pyth_price <= MAX_CONF_BPS; ensures price == verified_price; }",
+    "detection_heuristic": "Normalize all oracle confidence intervals to basis points against current spot price before evaluating fallback criteria.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-HAEDAL-VAULT-LEGACY-041",
+    "assigned_framework_verifier": "revela_decompiler_diff",
+    "formal_invariant_specification": "spec deposit_v1 { requires vault.version == PACKAGE_VERSION; aborts_if vault.version != PACKAGE_VERSION; }",
+    "detection_heuristic": "Scan every public/entry function accepting a shared object (&mut T) for an explicit version guard (assert!(obj.version == VERSION)) and verify migrate() increments obj.version.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-TYPUS-ORACLE-ASSERT-039",
+    "assigned_framework_verifier": "static_analyzers_movebit_skry",
+    "formal_invariant_specification": "spec update_v2 { aborts_if !vector::contains(oracle.managers, tx_context::sender(ctx)); ensures oracle.price == new_price; }",
+    "detection_heuristic": "Static AST & bytecode taint rule: flag any call to vector::contains, table::contains, or address equality whose boolean return value is popped/discarded without branching or assert!.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-ZELLIC-CFG-DEAD-LOOP-038",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec check_dominance { invariant forall b: is_dead(b) ==> !influences_cfg_dominance(b); }",
+    "detection_heuristic": "Prune unreachable blocks before computing dominator trees in bytecode verifier passes.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec get_valuation_price { ensures is_collateral ==> price_used == price - (3 * conf); ensures is_debt ==> price_used == price + (3 * conf); }",
+    "detection_heuristic": "Audit sign conventions on all oracle confidence interval operations.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NAVI-PRIME-CROSS-040",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec borrow { requires obligation.total_debt_value > 0 ==> health_factor(obligation) > 10000; }",
+    "detection_heuristic": "Always round debt values upwards (ceil division) and collateral values downwards (floor division) when evaluating solvency.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+    "assigned_framework_verifier": "z3_cvc5_smt_solver",
+    "formal_invariant_specification": "spec execute_liquidation { requires clock.timestamp_ms - oracle.publish_time <= 15000; ensures post_debt == 0 || post_debt >= 100000; }",
+    "detection_heuristic": "Combine Z3 SMT solver (prove_e1_f2_f1_oracle_lag_and_dust_bad_debt) with Belobog multi-tx concolic fuzzing and PARALLAX Sui fork simulation under simulated 150ms shared-object lock contention.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NAVI-PRIME-LST-051",
+    "assigned_framework_verifier": "z3_formal_prover",
+    "formal_invariant_specification": "spec sync_lst_exchange_rate { requires collateral_valuation == current_validator_backing_ratio; }",
+    "detection_heuristic": "Bind LST collateral valuations directly to on-chain Sui validator staking pool objects via dynamic reads.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "CRITICAL",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-HOTPOTATO-SUBST-003",
+    "assigned_framework_verifier": "Belobog Concolic Fuzzer",
+    "formal_invariant_specification": "spec repay_flash_loan { requires receipt.pool_id == pool.id && receipt.amount + fee <= payment.value; }",
+    "detection_heuristic": "Every hot potato receipt must contain immutable pool ID, original timestamp, asset type tag, and borrow fee fields verified upon destruction.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-XORACLE-MEDIAN-019",
+    "assigned_framework_verifier": "Math Agent + Z3",
+    "formal_invariant_specification": "spec aggregate_price { requires max(feeds) - min(feeds) <= MAX_ALLOWED_DISPERSION; }",
+    "detection_heuristic": "Require dispersion checks between feeds prior to computing medians; reject updates if any feed deviates beyond threshold.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-VOLO-VALIDATOR-015",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec unstake { requires exchange_rate == query_real_time_validator_balance(); }",
+    "detection_heuristic": "Tie redemption exchange rates directly to validator staking pool balances queried on-chain through the Sui framework system state.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-DYNF-ISOLATION-004",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec field_access { requires has_package_witness(caller); ensures dynamic_field::borrow_mut(obj, key).is_valid(); }",
+    "detection_heuristic": "Restrict dynamic field key structs to package visibility without copy or drop abilities; use Witness tokens or private unexported key structs.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-TURBOS-SQRT-PRICE-013",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec get_sqrt_price_at_tick { requires tick >= MIN_TICK && tick <= MAX_TICK; ensures result > 0; }",
+    "detection_heuristic": "Bound allowed tick range within verified precision limits; assert that sqrt price is strictly positive for all initialized ticks.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-REENTRANCY-DYNAMIC-026",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec interact { ensures dynamic_field::is_released(field_ref) before external_call(); }",
+    "detection_heuristic": "Release all mutable references to dynamic fields and objects before executing any cross-module or external callback functions.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUPRA-TIMESTAMP-018",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec verify_and_update { requires incoming.timestamp > stored.timestamp; }",
+    "detection_heuristic": "Store latest processed round timestamp and assert strict monotonic increase on all oracle update transactions.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SCALLOP-ISOLATED-008",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec stake { ensures !collateral.is_isolated || !spool_receipt.is_borrow_eligible; }",
+    "detection_heuristic": "Inherit asset isolation and risk tier flags into all derivative receipt tokens, wrappers, and staking pools.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-KRIYA-SLIPPAGE-011",
+    "assigned_framework_verifier": "Move Prover + Z3",
+    "formal_invariant_specification": "spec swap_exact_token_for_token { requires min_amount_out > 0; ensures output >= min_amount_out; }",
+    "detection_heuristic": "Perform all multiplication operations prior to division; use scaled Q64.64 or u256 fixed-point libraries for all ratio math.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-NAVI-PRIME-006",
+    "assigned_framework_verifier": "Move Prover + Z3",
+    "formal_invariant_specification": "spec liquidate { ensures post_debt == 0 || post_debt >= MIN_DUST; ensures reserve.total_debt == sum(obligations.debt); }",
+    "detection_heuristic": "Enforce invariant that rounding direction strictly favors protocol balance across all arithmetic entry points.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUILEND-OBLIGATION-007",
+    "assigned_framework_verifier": "PARALLAX Multi-Fork Farm",
+    "formal_invariant_specification": "spec borrow { requires oracle.spot_price <= oracle.twap_price * (1 + MAX_DISPERSION); }",
+    "detection_heuristic": "Unify oracle valuation methodology across borrow and liquidation functions; require minimum of spot and TWAP prices for collateral valuation.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-AFTERMATH-AF-LP-012",
+    "assigned_framework_verifier": "PARALLAX Multi-Fork Farm",
+    "formal_invariant_specification": "spec deposit_and_withdraw { ensures virtual_price_after == virtual_price_before; }",
+    "detection_heuristic": "Incorporate withdrawal cooldown or withdrawal fee symmetric to deposit fee; prevent same-PTB deposit and withdrawal of LP tokens.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-DOWNGRADE-PIN-025",
+    "assigned_framework_verifier": "Revela + Code Cartographer",
+    "formal_invariant_specification": "spec deposit_collateral { requires dependency_version(NAVI) >= MIN_SECURE_VERSION; }",
+    "detection_heuristic": "Verify dependency package IDs against on-chain protocol registries; enforce minimum package version constraints in entrypoints.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-PTB-GAS-SMUGGLING-024",
+    "assigned_framework_verifier": "Skeptic Adversarial Agent",
+    "formal_invariant_specification": "spec ptb_execution { ensures ptb_status == SUCCESS ==> all_side_effects_finalized(); }",
+    "detection_heuristic": "Off-chain services must verify full transaction finality status and checkpoint execution digest rather than speculative event streams.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-BUCKET-BOTTLE-009",
+    "assigned_framework_verifier": "Z3 SMT Solver + Belobog",
+    "formal_invariant_specification": "spec liquidate_bottles { invariant is_strictly_sorted_by_icr(bottle_table); }",
+    "detection_heuristic": "Verify linked-list unique keying and duplicate handling in sorted collections; assert strict monotonic ordering on every state transition.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+    "assigned_framework_verifier": "asymptotic_sui_prover",
+    "formal_invariant_specification": "spec place_limit_order { aborts_if pool.flash_loan_ongoing == true; }",
+    "detection_heuristic": "Verify that any pool issuing a Hot Potato flash loan sets an active lock flag on the pool object that aborts order placement, swaps, and LP withdrawals until the receipt is burned.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+    "assigned_framework_verifier": "asymptotic_sui_prover",
+    "formal_invariant_specification": "spec mint_lst { requires pool.last_updated_epoch == tx_context::epoch(ctx); }",
+    "detection_heuristic": "Check all Liquid Staking entrypoints (stake, unstake, mint, redeem) for an auto-refresh or assertion against tx_context::epoch(ctx).",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SCALLOP-OBLIGATION-KEY-033",
+    "assigned_framework_verifier": "belobog_concolic_fuzzer",
+    "formal_invariant_specification": "spec transfer_obligation_key { requires obligation.health_factor >= SAFE_TRANSFER_THRESHOLD; }",
+    "detection_heuristic": "Assert minimum health factor before allowing any capability transfer of lending obligation ownership.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-DEEPBOOK-ORPHAN-045",
+    "assigned_framework_verifier": "belobog_concolic_fuzzer",
+    "formal_invariant_specification": "spec cancel_order { ensures !dynamic_field::exists_with_type(book, order_id); }",
+    "detection_heuristic": "Implement recursive dynamic field removal loops ensuring complete cleanup of tick ladder nodes.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+    "assigned_framework_verifier": "belobog_concolic_fuzzer",
+    "formal_invariant_specification": "spec repay_flash_loan { requires receipt.market_id == object::id(market) && receipt.coin_type == type_name::get<T>(); }",
+    "detection_heuristic": "Use Belobog type-graph generator to synthesize PTBs instantiating two Pool<T> objects of identical Coin<T> and swapping their Hot Potato receipts.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-BUCKET-BOTTLE-RECOVERY-034",
+    "assigned_framework_verifier": "certora_sui_prover",
+    "formal_invariant_specification": "spec withdraw_tank_collateral { requires system.tcr >= 150_000_000; }",
+    "detection_heuristic": "Enforce global TCR system state checks prior to allowing any tank capital redemptions.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUILEND-ISOLATED-048",
+    "assigned_framework_verifier": "move_prover_z3",
+    "formal_invariant_specification": "spec update_reserve_config { ensures old_config.is_isolated == new_config.is_isolated; }",
+    "detection_heuristic": "Separate security isolation flags into dedicated boolean fields rather than packed bitmasks.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUILEND-RESERVE-CONTENTION-045",
+    "assigned_framework_verifier": "parallax_sui_fork",
+    "formal_invariant_specification": "spec liquidate_obligation { requires reserve.last_update_checkpoint == current_checkpoint; ensures obligation.unhealthy_debt <= pre_debt; }",
+    "detection_heuristic": "Measure shared-object write fan-in across all public entrypoints; flag architectures where >5 distinct user actions require &mut access to the same root shared object.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+    "assigned_framework_verifier": "parallax_sui_fork",
+    "formal_invariant_specification": "spec get_price_with_fallback { ensures abs(fallback_price - last_valid_primary_price) <= max_step_deviation; }",
+    "detection_heuristic": "Simulate primary oracle confidence widening in PARALLAX fork while holding secondary oracle at max allowed staleness window; verify liquidation pause guard.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+    "assigned_framework_verifier": "static_analyzers_movebit_skry",
+    "formal_invariant_specification": "spec withdraw_available_balance { invariant total_balance >= locked_balance; ensures available == total_balance - locked_balance; }",
+    "detection_heuristic": "Reconcile locked order allocations with match execution results within atomic clearing blocks.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-MOVE-DEREF-MUT-LOSS-035",
+    "assigned_framework_verifier": "static_analyzers_movebit_skry",
+    "formal_invariant_specification": "spec borrow_mut_and_copy { ensures on_chain_field_value == expected_updated_value; }",
+    "detection_heuristic": "Linter rule: Flag any dereference '*' on '&mut' references returned by dynamic_field or dynamic_object_field.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SCALLOP-ORACLE-DEVIATION-049",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec get_price_with_twap_check { requires twap_buffer.sample_count >= MIN_TWAP_SAMPLES; }",
+    "detection_heuristic": "Halt lending operations on market pairs until TWAP accumulator buffer achieves required statistical significance.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-VOLO-LST-UNSTAKE-043",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec instant_unstake { requires fee_bps >= MIN_FEE_BPS; ensures fee_collected > 0; }",
+    "detection_heuristic": "Enforce minimum liquidity thresholds and burned virtual dead-shares on unstake liquidity pools.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUILEND-CTOKEN-REDEMPTION-030",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec redeem_ctokens { requires total_supply > 0; ensures exchange_rate >= MIN_EXCHANGE_RATE; }",
+    "detection_heuristic": "Burn a permanent dead-shares minimum (e.g. 1,000 atomic units) to the zero address upon initial pool creation.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-CETUS-FEE-GROWTH-029",
+    "assigned_framework_verifier": "z3_cvc5_smt_solver",
+    "formal_invariant_specification": "spec get_fee_growth_inside { requires tick_lower.initialized && tick_upper.initialized; ensures fee_growth_inside >= 0; }",
+    "detection_heuristic": "Verify that ticks are initialized before computing fee growth inside; enforce modular arithmetic with wrapping safeguards.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-SUPRA-XORACLE-DECIMALS-053",
+    "assigned_framework_verifier": "z3_cvc5_smt_solver",
+    "formal_invariant_specification": "spec normalize_feed_decimals { ensures internal_precision_decimals >= 18; }",
+    "detection_heuristic": "Verify with Z3 arithmetic solver that oracle normalization scales all feeds UP to 18 decimals (or Q64.64) rather than dividing down to 6 or 8 decimals.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+    "assigned_framework_verifier": "z3_cvc5_smt_solver",
+    "formal_invariant_specification": "spec rebalance_position { aborts_if false; ensures new_liquidity <= MAX_U128; }",
+    "detection_heuristic": "Parameterize Z3 bitvector proofs across token decimal combinations (6, 8, 9, 18) and verify no narrowing cast (as u64) can truncate or panic.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+    "assigned_framework_verifier": "z3_cvc5_smt_solver",
+    "formal_invariant_specification": "spec burn_liquidity { ensures (tick.liquidity_gross > 0) <==> bitmap_is_set(tick_index); }",
+    "detection_heuristic": "Use Z3 signed integer division/modulo solver on negative tick indices [-443636, -1] to verify floor division consistency in tick_bitmap::position.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-CETUS-Q64-REM-DRIFT-044",
+    "assigned_framework_verifier": "z3_cvc5_smt_solver",
+    "formal_invariant_specification": "spec compute_swap_step { ensures amount_in_rounded >= exact_amount_in && amount_out_rounded <= exact_amount_out; }",
+    "detection_heuristic": "Model Q64.64 mul_div_round and get_delta_up_from_input as 256-bit Z3 bitvectors; search for inputs where round_up flag is false on input or true on output.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-BUCKET-DUST-046",
+    "assigned_framework_verifier": "z3_formal_prover",
+    "formal_invariant_specification": "spec absorb_undercollateralized { ensures tank.buck_burned * price >= liquidated_debt; }",
+    "detection_heuristic": "Force liquidators to burn surplus fractional units to ensure debt is completely eradicated during absorption.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-AFTERMATH-AMM-044",
+    "assigned_framework_verifier": "z3_formal_prover",
+    "formal_invariant_specification": "spec swap_multi_asset { requires invariant_k_post >= invariant_k_pre; }",
+    "detection_heuristic": "Bound all multi-asset balance inputs within proven domain limits before computing fixed-point transcendental functions.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-HAEDAL-LST-STAKE-042",
+    "assigned_framework_verifier": "z3_formal_prover",
+    "formal_invariant_specification": "spec mint_ha_sui { requires current_epoch == validator_pool.last_update_epoch; ensures hasui_minted <= sui_deposited * rate; }",
+    "detection_heuristic": "Gate LST minting and redemption during epoch transition boundaries until Sui system rewards are finalized.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "HIGH",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-DEEPBOOK-MATCHING-010",
+    "assigned_framework_verifier": "Move Prover",
+    "formal_invariant_specification": "spec match_orders { ensures total_taker_fee >= total_maker_rebate + protocol_fee; }",
+    "detection_heuristic": "Maker rebates must never exceed the actual fee collected from the taker; round rebates towards zero.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-UPGRADECAP-DRIFT-005",
+    "assigned_framework_verifier": "Revela Decompiler + Diff Engine",
+    "formal_invariant_specification": "spec upgrade_compatibility { ensures struct_layout(V2) == struct_layout(V1) || has_migration_handler(V1, V2); }",
+    "detection_heuristic": "Deploy versioned wrappers or dynamic field containers for shared state to allow non-breaking field additions during package upgrades.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-HAEDAL-STAKE-014",
+    "assigned_framework_verifier": "Sophia III Episodic Verifier",
+    "formal_invariant_specification": "spec stake_sui { ensures user_yield <= annual_rate * (time_bonded / EPOCH_DURATION); }",
+    "detection_heuristic": "Implement continuous streaming yield or mandatory 1-epoch warmup period before newly staked funds become eligible for yield distribution.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-AFTERMATH-FARM-STAKE-036",
+    "assigned_framework_verifier": "parallax_sui_fork",
+    "formal_invariant_specification": "spec stake_and_claim { requires deposit.checkpoint_age >= MIN_STAKE_CHECKPOINTS; }",
+    "detection_heuristic": "Enforce withdrawal cooldowns or epoch-based time-weighted staking balances.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-BUCKET-DOF-ORPHAN-048",
+    "assigned_framework_verifier": "static_analyzers_movebit_skry",
+    "formal_invariant_specification": "spec destroy_bottle { requires !dynamic_object_field::exists_(bottle.id, RewardKey); }",
+    "detection_heuristic": "Static AST rule: for every struct whose UID is passed to object::delete(), trace all dynamic_field::add and dynamic_object_field::add sites and require matching remove() assertions prior to deletion.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-CETUS-TICK-SPACING-047",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec add_liquidity_fix_coin { requires tick_lower % tick_spacing == 0 && tick_upper % tick_spacing == 0; }",
+    "detection_heuristic": "Enforce strict compile-time bounds and sanity assertions on tick spacing configuration parameters.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-AFTERMATH-ROUTER-052",
+    "assigned_framework_verifier": "sui_move_prover",
+    "formal_invariant_specification": "spec swap_exact_input_split { requires sum(split_amounts) == total_input_amount; }",
+    "detection_heuristic": "Assign routing percentage remainders to the lowest-slippage execution pool.",
+    "verification_theory": "MOVE_PROVER_SPEC",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  },
+  {
+    "record_id": "DOM-TURBOS-SWAP-ROUTER-FEE-037",
+    "assigned_framework_verifier": "z3_cvc5_smt_solver",
+    "formal_invariant_specification": "spec swap_multi_hop { ensures total_fee_deducted == sum(single_hop_fees); }",
+    "detection_heuristic": "Formally verify net rate equation over composite multi-hop router paths.",
+    "verification_theory": "SMT_BV_Q64_64",
+    "severity": "MEDIUM",
+    "synced_at": "2026-10-29T21:50:10.749787+00:00"
+  }
+]

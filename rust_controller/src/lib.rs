@@ -10,6 +10,7 @@
 pub mod accumulation_engine;
 pub mod belobog_runner;
 pub mod cloud_sync;
+pub mod cluster_coordinator;
 pub mod dual_graph;
 pub mod multi_protocol_aggregator;
 pub mod parallax_fork;

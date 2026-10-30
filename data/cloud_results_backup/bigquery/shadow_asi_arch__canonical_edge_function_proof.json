@@ -1,0 +1,20 @@
+[
+  {
+    "edge_id": "E_FP_03",
+    "src_node_id": "FN_SUILEND_REPAY_FLASH",
+    "dst_node_id": "NODE_PROOF_SUILEND",
+    "relation": "VERIFIED_BY"
+  },
+  {
+    "edge_id": "E_FP_02",
+    "src_node_id": "FN_SUI_BRIDGE_EXECUTE",
+    "dst_node_id": "NODE_PROOF_BRIDGE",
+    "relation": "VERIFIED_BY"
+  },
+  {
+    "edge_id": "E_FP_01",
+    "src_node_id": "FN_CETUS_CHECKED_SHLW",
+    "dst_node_id": "NODE_PROOF_CETUS",
+    "relation": "VERIFIED_BY"
+  }
+]

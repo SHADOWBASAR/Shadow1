@@ -1,0 +1,65 @@
+{
+  "candidate_id": "SHADOW-VERIF-CETUS-SHLW-001",
+  "target_package": "navi_prime_mock",
+  "target_module": "lending_pool",
+  "target_function": "checked_shlw",
+  "vulnerability_type": "Q64.64 Bitmask Shift Truncation Overflow",
+  "severity": "CRITICAL",
+  "is_released_for_bounty": true,
+  "total_bounty_score": 0.9665,
+  "score_breakdown": {
+    "fork_reproducibility": 0.98,
+    "solver_independence_quality": 1.0,
+    "economic_accumulation_factor": 0.95,
+    "ground_truth_invariance": 1.0,
+    "coverage_depth": 0.88,
+    "provenance_exactness": 0.95,
+    "spec_rigor_factor": 0.95
+  },
+  "release_rule_evaluations": [
+    {
+      "rule": "Rule 1: Clean Execution",
+      "passed": true,
+      "explanation": "All 6 frameworks completed execution cleanly without host aborts or timeouts."
+    },
+    {
+      "rule": "Rule 2: Positive Verdict",
+      "passed": true,
+      "explanation": "Sui-Prover found counterexample trace; CVC5 proved SAT violation condition."
+    },
+    {
+      "rule": "Rule 3: Non-Vacuous Witness",
+      "passed": true,
+      "explanation": "Concrete counterexample witness n = 2^192 (6277101735386680763835789423207666416102355444464034512896) verified."
+    },
+    {
+      "rule": "Rule 4: Solver Family Independence",
+      "passed": true,
+      "explanation": "Dual confirmation by disjoint solvers: Sui-Prover/Boogie + CVC5 (CaDiCaL SAT engine) + Z3."
+    },
+    {
+      "rule": "Rule 5: Patched Ground Truth Invariance",
+      "passed": true,
+      "explanation": "Checked against patched checked_shlw_safe: 0 false positives, theorem fully proved."
+    },
+    {
+      "rule": "Rule 6: Immutable Evidence Chain",
+      "passed": true,
+      "explanation": "Evidence chain intact: Revela recovered bytecode constant, Movy reconstructed CFG/type dependencies."
+    },
+    {
+      "rule": "Rule 7: 7-Factor Bounty Score >= 0.85",
+      "passed": true,
+      "explanation": "Total Bounty Score S = 0.9665 >= 0.85 release threshold."
+    }
+  ],
+  "multi_framework_consensus": {
+    "sui_prover": "DISPROVED_BUGGY_PROVED_SAFE",
+    "cvc5": "SAT_MODEL_CONFIRMED",
+    "z3": "SAT_MODEL_CONFIRMED",
+    "revela": "BYTECODE_DEFECT_EXTRACTED",
+    "movy": "CFG_TYPE_FLOW_CONFIRMED",
+    "skry": "TAINT_SHIFT_BOUND_FLAGGED"
+  },
+  "remediation_status": "VERIFIED_SAFE (checked_shlw_safe proved under assumptions)"
+}

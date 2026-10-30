@@ -1,0 +1,107 @@
+{
+  "campaign_metadata": {
+    "campaign_id": "belobog_deep_campaign_1",
+    "fuzzer": "Belobog (Move AST & Dynamic Fuzzer)",
+    "host": "shadow-heavy-worker-spot",
+    "zone": "europe-west3-a",
+    "vm_specifications": {
+      "machine_type": "e2-standard-8",
+      "physical_ram_gb": 31.34,
+      "swap_gb": 16.0,
+      "total_virtual_memory_gb": 47.34,
+      "fuzzer_peak_vsz_mb": 1531.19,
+      "fuzzer_peak_rss_mb": 336.18,
+      "cpu_utilization_pct": 100.0,
+      "posix_exit_code": 0
+    },
+    "parameters": {
+      "time_limit_sec": 180,
+      "debug_code_coverage_bitmap": 131072,
+      "rpc_endpoint": "http://127.0.0.1:9001",
+      "targets": [
+        "/mnt/disks/shadow-data/packages/navi_prime_defensive_audit",
+        "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_mock"
+      ]
+    },
+    "campaign_metrics": {
+      "total_executions": 21043,
+      "executions_per_sec": 116.9,
+      "queue_corpus_count": 17,
+      "crash_corpus_count": 1
+    }
+  },
+  "verified_vulnerabilities": [
+    {
+      "id": "BELOBOG-STATIC-001",
+      "type": "Unchecked Return Value",
+      "target_package": "navi_prime_defensive_audit",
+      "target_module": "cross_margin_pool",
+      "target_function": "deposit_collateral",
+      "oracle": "UncheckedReturnOracle",
+      "symbol": "balance::join",
+      "severity": "LOW",
+      "description": "Call to balance::join(&mut pool.reserve, bal) produces a u64 return value representing the new balance, but the value is dropped silently without assertion or handling.",
+      "remediation": "Assign or explicitly handle return value: let _new_balance = balance::join(&mut pool.reserve, bal);"
+    },
+    {
+      "id": "BELOBOG-STATIC-002",
+      "type": "Unchecked Return Value",
+      "target_package": "navi_prime_defensive_audit",
+      "target_module": "cross_margin_pool",
+      "target_function": "repay_flash_loan",
+      "oracle": "UncheckedReturnOracle",
+      "symbol": "balance::join",
+      "severity": "LOW",
+      "description": "Call to balance::join(&mut pool.reserve, repay_bal) produces a u64 return value which is left unchecked in the transaction execution path.",
+      "remediation": "Handle return value explicitly: let _ = balance::join(&mut pool.reserve, repay_bal);"
+    },
+    {
+      "id": "BELOBOG-STATIC-003",
+      "type": "Unused Error Constant",
+      "target_package": "navi_prime_defensive_audit",
+      "target_module": "cross_margin_pool",
+      "constant_name": "E_HEALTH_FACTOR_BELOW_THRESHOLD",
+      "constant_value": 1004,
+      "oracle": "UnusedConstOracle",
+      "severity": "MEDIUM",
+      "description": "Error constant E_HEALTH_FACTOR_BELOW_THRESHOLD (1004) declared in cross_margin_pool but never asserted in borrow() or liquidate() paths, exposing risk of under-collateralized positions.",
+      "remediation": "Implement invariant checks asserting post-operation health factor is above threshold prior to completing borrows."
+    },
+    {
+      "id": "BELOBOG-STATIC-004",
+      "type": "Unused Error Constant",
+      "target_package": "navi_prime_defensive_audit",
+      "target_module": "oracle_router",
+      "constant_name": "E_CONFIDENCE_INTERVAL_TOO_WIDE",
+      "constant_value": 2002,
+      "oracle": "UnusedConstOracle",
+      "severity": "LOW",
+      "description": "Error constant E_CONFIDENCE_INTERVAL_TOO_WIDE (2002) is declared but unused because wide Pyth confidence intervals silently trigger Supra fallback rather than an abort.",
+      "remediation": "Verify if fallback logic is intended; if so, remove unused error constant or document design intent."
+    },
+    {
+      "id": "BELOBOG-STATIC-005",
+      "type": "Unused Event Struct",
+      "target_package": "navi_prime_defensive_audit",
+      "target_module": "cross_margin_pool",
+      "struct_name": "BorrowEvent",
+      "oracle": "UnusedStructOracle",
+      "severity": "LOW",
+      "description": "Struct BorrowEvent has copy, drop abilities and is defined in cross_margin_pool, but is never emitted via sui::event::emit(). Telemetry / off-chain monitoring gap.",
+      "remediation": "Emit BorrowEvent inside borrow() function."
+    }
+  ],
+  "minimized_traces": [
+    {
+      "trace_id": "queue_10_ptb",
+      "package": "navi_prime_mock",
+      "module": "lending_pool",
+      "description": "Multi-stage flash loan pipeline: new_pool -> borrow_flash_loan -> repay_flash_loan cyclic sequence validating hot-potato receipt enforcement.",
+      "commands_count": 12,
+      "gas_summary": {
+        "computation_cost": 1925000001000,
+        "storage_cost": 2523200
+      }
+    }
+  ]
+}

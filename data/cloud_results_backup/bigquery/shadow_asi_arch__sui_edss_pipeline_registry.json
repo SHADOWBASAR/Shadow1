@@ -1,0 +1,52 @@
+[
+  {
+    "layer_id": "EDSS-LAYER-1-ACQUIRE",
+    "layer_name": "Acquire",
+    "primary_sui_source": "gRPC LedgerService & SubscriptionService + GraphQL RPC",
+    "technical_protocol": "HTTP/2 gRPC Protobuf Streaming + GraphQL POST",
+    "target_destination": "BigQuery raw staging + Vertex AI Search RAG Datastore",
+    "transformation_logic": "Streaming checkpoints, events, balance changes, and move package bytecode directly from Sui Full Nodes.",
+    "active_pipeline_status": "ONLINE",
+    "last_health_check": "2026-10-22T22:20:26.349538+00:00"
+  },
+  {
+    "layer_id": "EDSS-LAYER-4-GRAPH",
+    "layer_name": "Graph",
+    "primary_sui_source": "Object Lineage & PTB Interaction Paths",
+    "technical_protocol": "ISO GQL Property Graph DDL",
+    "target_destination": "shadow_nonlinear_4map_graph & canonical_12node_context_graph",
+    "transformation_logic": "Maps wallet-to-wallet, object mutation, oracle coupling, and cyclic causal feedback loops.",
+    "active_pipeline_status": "ONLINE",
+    "last_health_check": "2026-10-22T22:20:26.349538+00:00"
+  },
+  {
+    "layer_id": "EDSS-LAYER-3-INDEX",
+    "layer_name": "Index",
+    "primary_sui_source": "General-Purpose Indexer & Archival Store",
+    "technical_protocol": "BigQuery Storage Write API + Vertex AI Search",
+    "target_destination": "shadow-511912.shadow_asi_arch.*",
+    "transformation_logic": "Analytical partitioning by Sui epoch & checkpoint sequence; document vectorization with text-embedding-005.",
+    "active_pipeline_status": "ONLINE",
+    "last_health_check": "2026-10-22T22:20:26.349538+00:00"
+  },
+  {
+    "layer_id": "EDSS-LAYER-5-REASON",
+    "layer_name": "Reason",
+    "primary_sui_source": "Curated Truth Lake + Z3 / Move Prover / Belobog Formal Solvers",
+    "technical_protocol": "BigQuery AI.GENERATE + ADK Swarm Microservice",
+    "target_destination": "canonical_prover_results & sophia_iii_episodes",
+    "transformation_logic": "Autonomous hypothesis generation gated by formal mathematical proof and Anti-False-Positive truth weights.",
+    "active_pipeline_status": "ONLINE",
+    "last_health_check": "2026-10-22T22:20:26.349538+00:00"
+  },
+  {
+    "layer_id": "EDSS-LAYER-2-NORMALIZE",
+    "layer_name": "Normalize",
+    "primary_sui_source": "Sui Framework Reference (0x1, 0x2, 0x3) + Move Package Service",
+    "technical_protocol": "Move ABI Parser & Tree-Sitter AST Slicer",
+    "target_destination": "BigQuery canonical_module_nodes & canonical_function_nodes",
+    "transformation_logic": "Extracts structs, abilities (copy/drop/store/key), hot-potato receipts, and public entrypoints into typed tables.",
+    "active_pipeline_status": "ONLINE",
+    "last_health_check": "2026-10-22T22:20:26.349538+00:00"
+  }
+]

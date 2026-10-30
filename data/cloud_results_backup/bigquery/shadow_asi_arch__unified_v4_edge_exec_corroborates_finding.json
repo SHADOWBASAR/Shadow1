@@ -1,0 +1,68 @@
+[
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+    "src_exec_id": "EXEC-PROVER-SUILEND-POTATO",
+    "dst_finding_id": "FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-REJECT-FP-006-VACUOUS-SPEC",
+    "src_exec_id": "EXEC-FP-VAC-2",
+    "dst_finding_id": "FIND-REJECT-FP-006-VACUOUS-SPEC",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-009-AFTERMATH-MARGIN",
+    "src_exec_id": "EXEC-FORK-AFTERMATH-MARGIN",
+    "dst_finding_id": "FIND-BOUNTY-009-AFTERMATH-MARGIN",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-008-HAEDAL-UPGRADE",
+    "src_exec_id": "EXEC-PROVER-HAEDAL-UPGRADE",
+    "dst_finding_id": "FIND-BOUNTY-008-HAEDAL-UPGRADE",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-002-CETUS-A1B1F1",
+    "src_exec_id": "EXEC-BELOBOG-CETUS-SHLW",
+    "dst_finding_id": "FIND-BOUNTY-002-CETUS-A1B1F1",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-REJECT-FP-007-GAS-LOSS-NEG",
+    "src_exec_id": "EXEC-FP-GAS-2",
+    "dst_finding_id": "FIND-REJECT-FP-007-GAS-LOSS-NEG",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-001-NAVI-E1F2F1",
+    "src_exec_id": "EXEC-CVC5-NAVI-E1F2F1",
+    "dst_finding_id": "FIND-BOUNTY-001-NAVI-E1F2F1",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-004-NEMO-A2B1A4",
+    "src_exec_id": "EXEC-CVC5-NEMO-DRAIN",
+    "dst_finding_id": "FIND-BOUNTY-004-NEMO-A2B1A4",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+    "src_exec_id": "EXEC-PROVER-SCALLOP-ADMINCAP",
+    "dst_finding_id": "FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-BOUNTY-003-TYPUS-C1C4F3",
+    "src_exec_id": "EXEC-CERTORA-TYPUS-AUTH",
+    "dst_finding_id": "FIND-BOUNTY-003-TYPUS-C1C4F3",
+    "role": "INDEPENDENT_CORROBORATOR"
+  },
+  {
+    "edge_id": "E_CORR_FIND-REJECT-FP-005-SAME-SOLVER",
+    "src_exec_id": "EXEC-FP-Z3-2",
+    "dst_finding_id": "FIND-REJECT-FP-005-SAME-SOLVER",
+    "role": "INDEPENDENT_CORROBORATOR"
+  }
+]

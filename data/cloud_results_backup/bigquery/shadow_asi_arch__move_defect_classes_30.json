@@ -1,0 +1,242 @@
+[
+  {
+    "class_id": "B2",
+    "name": "Unaccounted Fee / Rebate Extraction",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position",
+    "causal_role": "monetizer",
+    "description": "Fee accumulator or rebate claim bypasses reserve solvency check."
+  },
+  {
+    "class_id": "A4",
+    "name": "Micro-Drain Rounding Asymmetry",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position",
+    "causal_role": "monetizer",
+    "description": "Directional rounding favors caller on mint/redeem or swap/withdraw loops."
+  },
+  {
+    "class_id": "F1",
+    "name": "Zero-Principal Flash-Loan Capital Amplification",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position,Objekt",
+    "causal_role": "monetizer",
+    "description": "Same-PTB flash loan amplifies state delta without prefunded capital."
+  },
+  {
+    "class_id": "F4",
+    "name": "Wrapper / Bridged Coin Semantic Mismatch",
+    "primary_channel": "Nachricht",
+    "secondary_channels": "Betrag,Objekt,Berechtigung",
+    "causal_role": "monetizer",
+    "description": "Bridged/wrapped asset breaks canonical issuer or fee-on-transfer invariant."
+  },
+  {
+    "class_id": "F5",
+    "name": "Cross-Chain Message / Replay Digest Forgery",
+    "primary_channel": "Nachricht",
+    "secondary_channels": "Berechtigung,Zeit",
+    "causal_role": "monetizer",
+    "description": "Bridge message payload or emitter chain ID lacks replay/domain separation."
+  },
+  {
+    "class_id": "F3",
+    "name": "Cross-Protocol Vault/DEX/Lending Re-Entrant Composition",
+    "primary_channel": "Position",
+    "secondary_channels": "Betrag,Objekt,Nachricht",
+    "causal_role": "monetizer",
+    "description": "PTB chains DEX swap -> Oracle/Vault valuation -> Lending borrow/redeem."
+  },
+  {
+    "class_id": "F2",
+    "name": "Liquidation Close-Factor & Bad-Debt Dust Bypass",
+    "primary_channel": "Position",
+    "secondary_channels": "Betrag,Zeit",
+    "causal_role": "monetizer",
+    "description": "Partial liquidation leaves sub-threshold dust position with unbacked debt."
+  },
+  {
+    "class_id": "C3",
+    "name": "Public(package) / Friend Boundary Bypass",
+    "primary_channel": "Berechtigung",
+    "secondary_channels": "Objekt,Nachricht",
+    "causal_role": "producer",
+    "description": "Exposed helper function callable outside intended router module."
+  },
+  {
+    "class_id": "C1",
+    "name": "Missing Admin/Market Capability Guard",
+    "primary_channel": "Berechtigung",
+    "secondary_channels": "Objekt",
+    "causal_role": "producer",
+    "description": "Public/entry function mutates privileged configuration without Cap reference."
+  },
+  {
+    "class_id": "C2",
+    "name": "Capability Leak via public_transfer",
+    "primary_channel": "Berechtigung",
+    "secondary_channels": "Objekt",
+    "causal_role": "producer",
+    "description": "Privileged capability struct has `store` ability allowing unguarded transfer."
+  },
+  {
+    "class_id": "A3",
+    "name": "Decimal Normalization Drift",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position,Objekt",
+    "causal_role": "producer",
+    "description": "Mismatched Coin<T> decimals (e.g. 6 vs 8 vs 9) across reserves/pools."
+  },
+  {
+    "class_id": "A5",
+    "name": "Zero-Share / First-Depositor Inflation",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position",
+    "causal_role": "producer",
+    "description": "Empty pool or reserve share ratio manipulation via direct donation or dust."
+  },
+  {
+    "class_id": "A1",
+    "name": "U256/U128 Shift & Overflow Boundary",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position",
+    "causal_role": "producer",
+    "description": "Bit-shift or integer boundary truncation in Q64.64/u256 math (Cetus-class)."
+  },
+  {
+    "class_id": "A2",
+    "name": "Division-Before-Multiplication Truncation",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position",
+    "causal_role": "producer",
+    "description": "Precision loss via integer division prior to multiplication."
+  },
+  {
+    "class_id": "D5",
+    "name": "Historical Object Schema Desync Post-Upgrade",
+    "primary_channel": "Objekt",
+    "secondary_channels": "Position,Zeit",
+    "causal_role": "producer",
+    "description": "Old user Position object interacts with upgraded Reserve logic under stale invariants."
+  },
+  {
+    "class_id": "D1",
+    "name": "Unbound Hot-Potato Receipt Substitution",
+    "primary_channel": "Objekt",
+    "secondary_channels": "Betrag,Berechtigung",
+    "causal_role": "producer",
+    "description": "Flash-loan or swap receipt lacks originating pool/market ObjectID check."
+  },
+  {
+    "class_id": "E5",
+    "name": "Timestamp Monotonicity Assumption Breach",
+    "primary_channel": "Zeit",
+    "secondary_channels": "Objekt",
+    "causal_role": "producer",
+    "description": "Strict inequality vs >= timestamp check causes abort or zero-delta bypass."
+  },
+  {
+    "class_id": "E4",
+    "name": "TWAP / Window Priming Across Checkpoints",
+    "primary_channel": "Zeit",
+    "secondary_channels": "Betrag,Position",
+    "causal_role": "producer",
+    "description": "Multi-checkpoint state priming shifts windowed oracle or rate model."
+  },
+  {
+    "class_id": "E3",
+    "name": "Checkpoint / Epoch Boundary Arbitrage",
+    "primary_channel": "Zeit",
+    "secondary_channels": "Betrag,Nachricht",
+    "causal_role": "producer",
+    "description": "State transition straddles Sui epoch boundary or staking reward distribution."
+  },
+  {
+    "class_id": "E1",
+    "name": "Oracle Staleness & Cross-Feed Lag",
+    "primary_channel": "Zeit",
+    "secondary_channels": "Position,Betrag",
+    "causal_role": "producer",
+    "description": "Primary/secondary oracle price timestamp or epoch lags Clock (0x6)."
+  },
+  {
+    "class_id": "C5",
+    "name": "Emergency Pause / Circuit Breaker Asymmetry",
+    "primary_channel": "Berechtigung",
+    "secondary_channels": "Zeit,Position",
+    "causal_role": "propagator",
+    "description": "Pause blocks repayment/liquidation while allowing debt or price drift."
+  },
+  {
+    "class_id": "C4",
+    "name": "Delegated Authority / Witness Spoofing",
+    "primary_channel": "Berechtigung",
+    "secondary_channels": "Objekt,Position",
+    "causal_role": "propagator",
+    "description": "Generic type witness or adapter authority not bound to canonical package."
+  },
+  {
+    "class_id": "B1",
+    "name": "Share-to-Asset Exchange Rate Drift",
+    "primary_channel": "Betrag",
+    "secondary_channels": "Position,Zeit",
+    "causal_role": "propagator",
+    "description": "Exchange rate diverges between deposit receipt shares and underlying reserve."
+  },
+  {
+    "class_id": "D3",
+    "name": "Dynamic Field Key Collision / Orphan State",
+    "primary_channel": "Objekt",
+    "secondary_channels": "Position,Berechtigung",
+    "causal_role": "propagator",
+    "description": "Dynamic field key unisolated across user positions or package upgrades."
+  },
+  {
+    "class_id": "D2",
+    "name": "Package Upgrade Version Guard Omission",
+    "primary_channel": "Objekt",
+    "secondary_channels": "Berechtigung,Zeit",
+    "causal_role": "propagator",
+    "description": "Legacy v1 entry function mutates SharedObject after v2 migration."
+  },
+  {
+    "class_id": "D4",
+    "name": "Shared-Object Lock / Congestion Starvation",
+    "primary_channel": "Objekt",
+    "secondary_channels": "Zeit,Nachricht",
+    "causal_role": "propagator",
+    "description": "High-contention shared object ordering delays critical keeper/liquidation PTB."
+  },
+  {
+    "class_id": "B4",
+    "name": "Cross-Reserve Collateral Double Counting",
+    "primary_channel": "Position",
+    "secondary_channels": "Betrag,Objekt",
+    "causal_role": "propagator",
+    "description": "Same underlying collateral or wrapper credited across isolated/prime markets."
+  },
+  {
+    "class_id": "B5",
+    "name": "Virtual Reserve / Cached Balance Stale Read",
+    "primary_channel": "Position",
+    "secondary_channels": "Betrag,Zeit",
+    "causal_role": "propagator",
+    "description": "Cached balance read before write commit across composed PTB calls."
+  },
+  {
+    "class_id": "B3",
+    "name": "Debt Index & Interest Accrual Desync",
+    "primary_channel": "Position",
+    "secondary_channels": "Betrag,Zeit",
+    "causal_role": "propagator",
+    "description": "Borrow index updates out of order relative to collateral valuation."
+  },
+  {
+    "class_id": "E2",
+    "name": "Pyth Confidence Interval / EMA Widening",
+    "primary_channel": "Zeit",
+    "secondary_channels": "Position,Betrag",
+    "causal_role": "propagator",
+    "description": "Wide confidence interval accepted as spot point price during volatility."
+  }
+]

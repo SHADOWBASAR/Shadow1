@@ -1,0 +1,9 @@
+[
+  {
+    "flow_id": "TAINT-FLOW-NAVI-001-UNCHECKED-DEPOSIT-JOIN",
+    "producer": null,
+    "propagator": null,
+    "monetizer": null,
+    "targets": null
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "edge_id": "E_AM_02",
+    "src_node_id": "ASSET_BUCK",
+    "dst_node_id": "MOD_BUCKET_BUCK",
+    "relation": "MINTED_BY"
+  },
+  {
+    "edge_id": "E_AM_01",
+    "src_node_id": "ASSET_CETUS",
+    "dst_node_id": "MOD_CETUS_POOL",
+    "relation": "TRADED_IN"
+  }
+]

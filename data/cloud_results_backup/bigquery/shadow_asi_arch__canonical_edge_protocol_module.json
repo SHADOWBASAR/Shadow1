@@ -1,0 +1,68 @@
+[
+  {
+    "edge_id": "E_PM_06",
+    "src_node_id": "PROTO_BUCKET",
+    "dst_node_id": "MOD_BUCKET_BUCK",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_02",
+    "src_node_id": "PROTO_CETUS",
+    "dst_node_id": "MOD_CETUS_POOL",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_01",
+    "src_node_id": "PROTO_CETUS",
+    "dst_node_id": "MOD_CETUS_INTEGER_MATE",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_DEEPBOOK_05",
+    "src_node_id": "PROTO_DEEPBOOK_V3",
+    "dst_node_id": "MOD_DEEPBOOK_ORDERBOOK",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_HAEDAL_04",
+    "src_node_id": "PROTO_HAEDAL_LST",
+    "dst_node_id": "MOD_HAEDAL_STAKING",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_NAVI_02",
+    "src_node_id": "PROTO_NAVI_PRIME",
+    "dst_node_id": "MOD_NAVI_PRIME_ROUTER",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_NAVI_03",
+    "src_node_id": "PROTO_NAVI_PRIME",
+    "dst_node_id": "MOD_NAVI_PRIME_FLASH",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_NAVI_01",
+    "src_node_id": "PROTO_NAVI_PRIME",
+    "dst_node_id": "MOD_NAVI_PRIME_POOL",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_05",
+    "src_node_id": "PROTO_SCALLOP",
+    "dst_node_id": "MOD_SCALLOP_SPOOL",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_03",
+    "src_node_id": "PROTO_SUILEND",
+    "dst_node_id": "MOD_SUILEND_LENDING_MARKET",
+    "relation": "DEPLOYS_MODULE"
+  },
+  {
+    "edge_id": "E_PM_04",
+    "src_node_id": "PROTO_SUI_BRIDGE",
+    "dst_node_id": "MOD_SUI_BRIDGE_COMMITTEE",
+    "relation": "DEPLOYS_MODULE"
+  }
+]

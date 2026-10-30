@@ -1,0 +1,16 @@
+{
+  "cognee_version": "0.1.3",
+  "framework": "Cognee ECL Self-Improving Memory",
+  "last_synced_utc": "2026-10-30T09:21:43.657872+00:00",
+  "status": "HEALTHY_SYNCHRONIZED",
+  "memory_layers": {
+    "layer_1_structural_truth": "K\u00f9zu Embedded CPG + Neo4j 5.26+ Bolt (:7687)",
+    "layer_2_episodic_trajectories": "Sophia III SQLite (trajectories.sqlite & asi_arch_memory.db)",
+    "layer_3_symbolic_rules": "PUMA Hyperon MeTTa (move_rules.metta)",
+    "layer_4_semantic_feedback": "Cognee ECL Anti-False-Positive Filter"
+  },
+  "verified_ground_truth_findings": 8,
+  "active_trajectories": 4,
+  "lending_pool_cpg_synced": true,
+  "anti_fp_gate_status": "ONLINE_ACTIVE"
+}

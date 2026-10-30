@@ -1,0 +1,30 @@
+[
+  {
+    "node_id": "WALLET_ARBITRAGE_BOT",
+    "address": "0x4441823749182739182739182739182739182739182739182739182739182739",
+    "is_admin_cap_holder": false,
+    "wallet_role": "MEV_Searcher",
+    "created_at": "2026-10-22T20:53:53.060700+00:00"
+  },
+  {
+    "node_id": "WALLET_EXPLOITER_CETUS",
+    "address": "0x0001deadbeef0912384719283749182374918273918273918273918273918273",
+    "is_admin_cap_holder": false,
+    "wallet_role": "Adversary_Blackhat",
+    "created_at": "2026-10-22T20:53:53.060700+00:00"
+  },
+  {
+    "node_id": "WALLET_CETUS_DEPLOYER",
+    "address": "0x7b238fa09e32f180749a4f6cf70e30d3597c5a913bc5e2474945d47e45fb8163",
+    "is_admin_cap_holder": true,
+    "wallet_role": "Protocol_Deployer",
+    "created_at": "2026-10-22T20:53:53.060700+00:00"
+  },
+  {
+    "node_id": "WALLET_SUILEND_ADMIN",
+    "address": "0x9991823749182739182739182739182739182739182739182739182739182739",
+    "is_admin_cap_holder": true,
+    "wallet_role": "MultiSig_Admin",
+    "created_at": "2026-10-22T20:53:53.060700+00:00"
+  }
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "telemetry_id": "MAINNET-SYS-EPOCH-1288",
+    "source_endpoint": "https://sui-rpc.publicnode.com",
+    "epoch": 1288,
+    "protocol_version": 138,
+    "reference_gas_price_mist": 100,
+    "total_stake_mist": "7077211357939024687",
+    "active_validators_count": 125,
+    "clock_timestamp_ms": 1792704113653,
+    "normalized_modules_ingested": 108,
+    "normalized_functions_ingested": 1466,
+    "raw_system_state_summary_json": "{\"epoch\": 1288, \"protocolVersion\": 138, \"referenceGasPrice\": 100, \"totalStake\": \"7077211357939024687\", \"activeValidatorsCount\": 125, \"clockTimestampMs\": 1792704113653, \"safeMode\": false, \"epochStartTimestampMs\": \"1792627543071\"}",
+    "recorded_at": "2026-10-22T21:21:52.087556+00:00"
+  },
+  {
+    "telemetry_id": "4TIER-TOPOLOGY-1792706581",
+    "source_endpoint": "jetson://10.42.0.61:22 + https://shadow-adk-swarm-303598591671.europe-west3.run.app",
+    "epoch": 1288,
+    "protocol_version": 68,
+    "reference_gas_price_mist": 750,
+    "total_stake_mist": "gcp_asset_and_4tier_topology_probe",
+    "active_validators_count": 276,
+    "clock_timestamp_ms": 1792706581975,
+    "normalized_modules_ingested": 108,
+    "normalized_functions_ingested": 1466,
+    "raw_system_state_summary_json": "{\"tier1_jetson_orin_nano\": {\"node\": \"Tier-1-Jetson-Orin-Nano\", \"target\": \"or@10.42.0.61:22\", \"reachable\": false, \"status\": \"STANDBY_UNPLUGGED_FALLBACK_ACTIVE\", \"latency_ms\": 2508.17, \"fallback_mode\": \"SEAMLESS_FALLBACK_TO_LOCAL_PC_AND_CLOUD_RUN_SWARM\", \"note\": \"Subnet 10.42.0.0/24 (USB-NIC / Local Edge) currently disconnected; workloads automatically routed to Local PC (16GB) + Cloud Run ADK Swarm.\"}, \"tier2_local_pc\": {\"node\": \"Tier-2-Local-PC-Cockpit\", \"os\": \"Windows 11 (AMD64)\", \"python_version\": \"3.12.15\", \"ram_gb\": 16, \"role\": \"Control Cockpit, FastMCP Host, Tree-Sitter AST Parser, Fast Z3 Prover\", \"status\": \"ONLINE\"}, \"tier3_azure_heavy_vm\": {\"node\": \"Tier-3-Azure-Heavy-VM-Cluster\", \"sku\": \"Standard_D8s_v5 (8 vCPU / 32 GB RAM)\", \"region\": \"germanywestcentral\", \"bicep_template\": \"bicep/azure_heavy_compute_vm.bicep\", \"systemd_unit\": \"shadow-vm-verifier.service\", \"status\": \"ARM_TEMPLATE_VALIDATED_READY\"}, \"tier4_gcp_cloud_run_swarm\": {\"node\": \"Tier-4-GCP-Cloud-Run-Swarm\", \"url\": \"https://shadow-adk-swarm-303598591671.europe-west3.run.app\", \"status\": \"healthy\", \"z3_installed\": true, \"capabilities\": [\"bigquery_iso_gql_graph\", \"six_layer_data_separation\", \"z3_smt_bitvector_prover\", \"azure_ai_foundry_500k_tpm\", \"belobog_concolic_ingest\", \"parallax_fork_simulation\", \"remote_mcp_gateway\"]}, \"gcp_assets_discovered\": 276}",
+    "recorded_at": "2026-10-22T22:02:56.844212+00:00"
+  },
+  {
+    "telemetry_id": "4TIER-TOPOLOGY-1792704554",
+    "source_endpoint": "jetson://10.42.0.61:22 + https://shadow-adk-swarm-303598591671.europe-west3.run.app",
+    "epoch": 1288,
+    "protocol_version": 68,
+    "reference_gas_price_mist": 750,
+    "total_stake_mist": "gcp_asset_and_4tier_topology_probe",
+    "active_validators_count": 276,
+    "clock_timestamp_ms": 1792704554271,
+    "normalized_modules_ingested": 108,
+    "normalized_functions_ingested": 1466,
+    "raw_system_state_summary_json": "{\"tier1_jetson_orin_nano\": {\"node\": \"Tier-1-Jetson-Orin-Nano\", \"target\": \"or@10.42.0.61:22\", \"reachable\": false, \"status\": \"STANDBY_UNPLUGGED_FALLBACK_ACTIVE\", \"latency_ms\": 2504.68, \"fallback_mode\": \"SEAMLESS_FALLBACK_TO_LOCAL_PC_AND_CLOUD_RUN_SWARM\", \"note\": \"Subnet 10.42.0.0/24 (USB-NIC / Local Edge) currently disconnected; workloads automatically routed to Local PC (16GB) + Cloud Run ADK Swarm.\"}, \"tier2_local_pc\": {\"node\": \"Tier-2-Local-PC-Cockpit\", \"os\": \"Windows 11 (AMD64)\", \"python_version\": \"3.12.15\", \"ram_gb\": 16, \"role\": \"Control Cockpit, FastMCP Host, Tree-Sitter AST Parser, Fast Z3 Prover\", \"status\": \"ONLINE\"}, \"tier3_azure_heavy_vm\": {\"node\": \"Tier-3-Azure-Heavy-VM-Cluster\", \"sku\": \"Standard_D8s_v5 (8 vCPU / 32 GB RAM)\", \"region\": \"germanywestcentral\", \"bicep_template\": \"bicep/azure_heavy_compute_vm.bicep\", \"systemd_unit\": \"shadow-vm-verifier.service\", \"status\": \"ARM_TEMPLATE_VALIDATED_READY\"}, \"tier4_gcp_cloud_run_swarm\": {\"node\": \"Tier-4-GCP-Cloud-Run-Swarm\", \"url\": \"https://shadow-adk-swarm-303598591671.europe-west3.run.app\", \"status\": \"healthy\", \"z3_installed\": true, \"capabilities\": [\"bigquery_iso_gql_graph\", \"six_layer_data_separation\", \"z3_smt_bitvector_prover\", \"azure_ai_foundry_500k_tpm\", \"belobog_concolic_ingest\", \"parallax_fork_simulation\", \"remote_mcp_gateway\"]}, \"gcp_assets_discovered\": 276}",
+    "recorded_at": "2026-10-22T21:29:06.186983+00:00"
+  }
+]

@@ -1,0 +1,152 @@
+[
+  {
+    "flow_id": "TAINT-FLOW-NAVI-001-UNCHECKED-DEPOSIT-JOIN",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "sink_node_id": "CPG_STMT_DEPOSIT_BALANCE_JOIN",
+    "source_expr": "deposit_coin -> coin::into_balance(deposit_coin)",
+    "sink_expr": "balance::join(&mut pool.reserve, bal)",
+    "taint_channel": "AMOUNT",
+    "hop_count": 2,
+    "interprocedural": true,
+    "sanitizer_present": false,
+    "defect_class": "A1_UNCHECKED_RETURN_VALUE",
+    "severity": "CRITICAL",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "falsified_by": "Belobog_ISSTA26_Concolic",
+      "finding_ref": "FINDING-BELOBOG-STATIC-001",
+      "impact": "Returned u64 total balance is silently discarded, concealing divergence in multi-reserve pool."
+    }
+  },
+  {
+    "flow_id": "TAINT-FLOW-NAVI-002-UNCHECKED-REPAY-JOIN",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "sink_node_id": "CPG_STMT_REPAY_BALANCE_JOIN",
+    "source_expr": "repay_coin -> coin::into_balance(repay_coin)",
+    "sink_expr": "balance::join(&mut pool.reserve, repay_bal)",
+    "taint_channel": "AMOUNT",
+    "hop_count": 2,
+    "interprocedural": true,
+    "sanitizer_present": false,
+    "defect_class": "A1_UNCHECKED_RETURN_VALUE",
+    "severity": "CRITICAL",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "falsified_by": "Belobog_ISSTA26_Concolic",
+      "finding_ref": "FINDING-BELOBOG-STATIC-002",
+      "impact": "Allows unverified flash loan debt liquidation and silent accounting discrepancies."
+    }
+  },
+  {
+    "flow_id": "TAINT-FLOW-NAVI-003-ORACLE-CONFIDENCE-DRIFT",
+    "source_node_id": "CPG_TYPE_PRICE_FEED",
+    "sink_node_id": "CPG_FN_GET_DUAL_ORACLE_PRICE",
+    "source_expr": "pyth_feed.confidence * 10000 / pyth_feed.price",
+    "sink_expr": "assert!(conf_bps <= router.max_confidence_bps, E_CONFIDENCE_INTERVAL_TOO_WIDE)",
+    "taint_channel": "TIME",
+    "hop_count": 3,
+    "interprocedural": false,
+    "sanitizer_present": false,
+    "defect_class": "C1_ORACLE_INTERVAL_UNCHECKED",
+    "severity": "HIGH",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "finding_ref": "FINDING-BELOBOG-STATIC-004",
+      "impact": "Dead error constant U64(2002) leaves confidence gating unasserted in fallback path."
+    }
+  },
+  {
+    "flow_id": "TAINT-FLOW-CROSS-PROTO-004-CASCADE",
+    "source_node_id": "CPG_FN_FLASH_LOAN",
+    "sink_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "source_expr": "NAVI_Prime::flash_loan -> PTB Cetus checked_shlw",
+    "sink_expr": "NAVI_Prime::repay_flash_loan",
+    "taint_channel": "CrossProtocolBridge",
+    "hop_count": 5,
+    "interprocedural": true,
+    "sanitizer_present": false,
+    "defect_class": "A1_CETUS_SHLW x D1_HOT_POTATO x E1_ORACLE_LAG",
+    "severity": "CRITICAL",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "bounty_ref": "JOB-TRUE-001-E1xF2xF1",
+      "impact": "Multi-defect exploit cascade resulting in positive net mist drain.",
+      "reproduction_ref": "checkpoint_54000120"
+    }
+  },
+  {
+    "flow_id": "TAINT-FLOW-NAVI-001-UNCHECKED-DEPOSIT-JOIN",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "sink_node_id": "CPG_STMT_DEPOSIT_BALANCE_JOIN",
+    "source_expr": "deposit_coin -> coin::into_balance(deposit_coin)",
+    "sink_expr": "balance::join(&mut pool.reserve, bal)",
+    "taint_channel": "AMOUNT",
+    "hop_count": 2,
+    "interprocedural": true,
+    "sanitizer_present": false,
+    "defect_class": "A1_UNCHECKED_RETURN_VALUE",
+    "severity": "CRITICAL",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "falsified_by": "Belobog_ISSTA26_Concolic",
+      "finding_ref": "FINDING-BELOBOG-STATIC-001",
+      "impact": "Returned u64 total balance is silently discarded, concealing divergence in multi-reserve pool."
+    }
+  },
+  {
+    "flow_id": "TAINT-FLOW-NAVI-002-UNCHECKED-REPAY-JOIN",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "sink_node_id": "CPG_STMT_REPAY_BALANCE_JOIN",
+    "source_expr": "repay_coin -> coin::into_balance(repay_coin)",
+    "sink_expr": "balance::join(&mut pool.reserve, repay_bal)",
+    "taint_channel": "AMOUNT",
+    "hop_count": 2,
+    "interprocedural": true,
+    "sanitizer_present": false,
+    "defect_class": "A1_UNCHECKED_RETURN_VALUE",
+    "severity": "CRITICAL",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "falsified_by": "Belobog_ISSTA26_Concolic",
+      "finding_ref": "FINDING-BELOBOG-STATIC-002",
+      "impact": "Allows unverified flash loan debt liquidation and silent accounting discrepancies."
+    }
+  },
+  {
+    "flow_id": "TAINT-FLOW-NAVI-003-ORACLE-CONFIDENCE-DRIFT",
+    "source_node_id": "CPG_TYPE_PRICE_FEED",
+    "sink_node_id": "CPG_FN_GET_DUAL_ORACLE_PRICE",
+    "source_expr": "pyth_feed.confidence * 10000 / pyth_feed.price",
+    "sink_expr": "assert!(conf_bps <= router.max_confidence_bps, E_CONFIDENCE_INTERVAL_TOO_WIDE)",
+    "taint_channel": "TIME",
+    "hop_count": 3,
+    "interprocedural": false,
+    "sanitizer_present": false,
+    "defect_class": "C1_ORACLE_INTERVAL_UNCHECKED",
+    "severity": "HIGH",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "finding_ref": "FINDING-BELOBOG-STATIC-004",
+      "impact": "Dead error constant U64(2002) leaves confidence gating unasserted in fallback path."
+    }
+  },
+  {
+    "flow_id": "TAINT-FLOW-CROSS-PROTO-004-CASCADE",
+    "source_node_id": "CPG_FN_FLASH_LOAN",
+    "sink_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "source_expr": "NAVI_Prime::flash_loan -> PTB Cetus checked_shlw",
+    "sink_expr": "NAVI_Prime::repay_flash_loan",
+    "taint_channel": "CrossProtocolBridge",
+    "hop_count": 5,
+    "interprocedural": true,
+    "sanitizer_present": false,
+    "defect_class": "A1_CETUS_SHLW x D1_HOT_POTATO x E1_ORACLE_LAG",
+    "severity": "CRITICAL",
+    "status": "VERIFIED_DEFECT",
+    "metadata": {
+      "bounty_ref": "JOB-TRUE-001-E1xF2xF1",
+      "impact": "Multi-defect exploit cascade resulting in positive net mist drain.",
+      "reproduction_ref": "checkpoint_54000120"
+    }
+  }
+]

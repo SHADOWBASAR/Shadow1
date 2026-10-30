@@ -1,0 +1,32 @@
+[
+  {
+    "edge_id": "E_FF_03",
+    "src_node_id": "FN_SUILEND_REPAY_FLASH",
+    "dst_node_id": "FIND_SUILEND_FLASH",
+    "relation": "AFFLICTED_BY"
+  },
+  {
+    "edge_id": "E_FF_01",
+    "src_node_id": "FN_CETUS_CHECKED_SHLW",
+    "dst_node_id": "FIND_CETUS_SHLW",
+    "relation": "AFFLICTED_BY"
+  },
+  {
+    "edge_id": "E_FF_05",
+    "src_node_id": "FN_BUCKET_LIQUIDATE",
+    "dst_node_id": "FIND_BUCKET_COLLISION",
+    "relation": "AFFLICTED_BY"
+  },
+  {
+    "edge_id": "E_FF_02",
+    "src_node_id": "FN_SUI_BRIDGE_EXECUTE",
+    "dst_node_id": "FIND_BRIDGE_REPLAY",
+    "relation": "AFFLICTED_BY"
+  },
+  {
+    "edge_id": "E_FF_04",
+    "src_node_id": "FN_SCALLOP_STAKE",
+    "dst_node_id": "FIND_SCALLOP_LEAK",
+    "relation": "AFFLICTED_BY"
+  }
+]

@@ -1,0 +1,35 @@
+[
+  {
+    "node_id": "NODE_PROOF_BRIDGE",
+    "result_id": "PROOF-SUI-BRIDGE-003",
+    "invariant_name": "inv_bridge_nonce_strictly_monotonic",
+    "property_holds": false,
+    "counterexample_found": true,
+    "proof_timeout": false,
+    "spec_coverage": 0.98,
+    "solver_engine": "certora_cvl",
+    "created_at": "2026-10-22T20:54:01.481663+00:00"
+  },
+  {
+    "node_id": "NODE_PROOF_CETUS",
+    "result_id": "PROOF-CETUS-SHLW-001",
+    "invariant_name": "inv_checked_shlw_no_overflow",
+    "property_holds": false,
+    "counterexample_found": true,
+    "proof_timeout": false,
+    "spec_coverage": 1.0,
+    "solver_engine": "move_prover_z3",
+    "created_at": "2026-10-22T20:54:01.481663+00:00"
+  },
+  {
+    "node_id": "NODE_PROOF_SUILEND",
+    "result_id": "PROOF-SUILEND-FLASH-004",
+    "invariant_name": "inv_flash_receipt_pool_matching",
+    "property_holds": false,
+    "counterexample_found": true,
+    "proof_timeout": false,
+    "spec_coverage": 1.0,
+    "solver_engine": "belobog_concolic",
+    "created_at": "2026-10-22T20:54:01.481663+00:00"
+  }
+]

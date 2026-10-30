@@ -1,0 +1,546 @@
+{
+  "status": "SUCCESS",
+  "timestamp_utc": "2026-10-30T00:30:35Z",
+  "summary": {
+    "findings_count": 25,
+    "function_nodes_count": 12458,
+    "markov_state_nodes_count": 9,
+    "corroborates_relationships_count": 6,
+    "assertion_status_breakdown": {
+      "CONFIRMED": 17,
+      "CONTRADICTED": 8
+    }
+  },
+  "corroborations": [
+    {
+      "src": "FINDING-PROVER-SMT-002",
+      "dst": "FINDING-PROVER-SMT-001",
+      "tools": "Certora CVLM -> Sui Prover Z3",
+      "method": "Multi-Prover Deductive Consensus",
+      "confidence": 0.988
+    },
+    {
+      "src": "FINDING-MOVY-STATIC-001",
+      "dst": "FINDING-BELOBOG-STATIC-001",
+      "tools": "Movy -> Belobog",
+      "method": "Static AST to Concolic Fuzzing Consensus",
+      "confidence": 0.975
+    },
+    {
+      "src": "FINDING-MOVY-STATIC-002",
+      "dst": "FINDING-BELOBOG-STATIC-002",
+      "tools": "Movy -> Belobog",
+      "method": "Static AST to Concolic Fuzzing Consensus",
+      "confidence": 0.981
+    },
+    {
+      "src": "JOB-TRUE-001-E1xF2xF1",
+      "dst": "FIND-BOUNTY-001-NAVI-E1F2F1",
+      "tools": "Belobog Concolic -> CVC5 SMT",
+      "method": "Dynamic Fuzzing & SMT Non-Linear Equivalence",
+      "confidence": 0.965
+    },
+    {
+      "src": "JOB-TRUE-002-A1xD1xF1",
+      "dst": "FIND-BOUNTY-002-CETUS-A1B1F1",
+      "tools": "Sui Move Prover -> Belobog Concolic",
+      "method": "Formal Proof & Concolic Execution Cross-Validation",
+      "confidence": 0.99
+    },
+    {
+      "src": "FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+      "dst": "FINDING-BELOBOG-STATIC-002",
+      "tools": "Belobog Concolic -> Belobog Static",
+      "method": "Receipt Linearity Cross-Validation",
+      "confidence": 0.95
+    }
+  ],
+  "integrity_details": {
+    "findings_integrity": {
+      "total": 25,
+      "confirmed": 17,
+      "contradicted": 8,
+      "defect_classes": [
+        "DEFECT_SPECIFIED",
+        "A1_UNCHECKED_RETURN_VALUE",
+        "B3_DEAD_SAFETY_CHECK",
+        "C1_ORACLE_INTERVAL_UNCHECKED",
+        "B2_OVERFLOW_UNDERFLOW_UNCHECKED",
+        "ORACLE_STALENESS_ARBITRAGE",
+        "BIT_SHIFT_OVERFLOW_Q64_64",
+        "HOT_POTATO_RECEIPT_BYPASS"
+      ],
+      "findings": [
+        {
+          "id": "FIND-REJECT-FP-005-SAME-SOLVER",
+          "assertion_status": "CONTRADICTED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Sui_Move_Prover_Z3",
+          "secondary_tool": "cvc5_SMT_BV256",
+          "module": null,
+          "function": null,
+          "score": 0.97
+        },
+        {
+          "id": "FIND-REJECT-FP-005-Z3-DUP",
+          "assertion_status": "CONTRADICTED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Sui_Move_Prover_Z3",
+          "secondary_tool": "cvc5_SMT_BV256",
+          "module": null,
+          "function": null,
+          "score": 0.97
+        },
+        {
+          "id": "FIND-REJECT-FP-006-VACUOUS",
+          "assertion_status": "CONTRADICTED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Sui_Move_Prover_Z3",
+          "secondary_tool": "cvc5_SMT_BV256",
+          "module": null,
+          "function": null,
+          "score": 0.97
+        },
+        {
+          "id": "FIND-REJECT-FP-006-VACUOUS-SPEC",
+          "assertion_status": "CONTRADICTED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Sui_Move_Prover_Z3",
+          "secondary_tool": "cvc5_SMT_BV256",
+          "module": null,
+          "function": null,
+          "score": 0.97
+        },
+        {
+          "id": "FIND-REJECT-FP-007-GAS-LOSS",
+          "assertion_status": "CONTRADICTED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Belobog_ISSTA26_Concolic",
+          "secondary_tool": "cvc5_SMT_BV256",
+          "module": null,
+          "function": null,
+          "score": 0.97
+        },
+        {
+          "id": "FIND-REJECT-FP-007-GAS-LOSS-NEG",
+          "assertion_status": "CONTRADICTED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Belobog_Concolic",
+          "secondary_tool": "cvc5_SMT_BV256",
+          "module": null,
+          "function": null,
+          "score": 0.97
+        },
+        {
+          "id": "FINDING-PROVER-SMT-001",
+          "assertion_status": "CONTRADICTED",
+          "status": "FALSIFIED",
+          "primary_tool": "sui_prover_z3",
+          "secondary_tool": "belobog_concolic",
+          "module": "cross_margin_pool",
+          "function": "checked_shlw",
+          "score": 0.988
+        },
+        {
+          "id": "FINDING-PROVER-SMT-002",
+          "assertion_status": "CONTRADICTED",
+          "status": "FALSIFIED",
+          "primary_tool": "sui_prover_z3",
+          "secondary_tool": "certora_cvlm",
+          "module": "cross_margin_pool",
+          "function": "checked_shlw",
+          "score": 0.942
+        },
+        {
+          "id": "FIND-BOUNTY-001-NAVI-E1F2F1",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Belobog_ISSTA26_Concolic",
+          "secondary_tool": "CVC5_NonLinear_SMT_Verifier",
+          "module": null,
+          "function": null,
+          "score": 0.965
+        },
+        {
+          "id": "FIND-BOUNTY-002-CETUS-A1B1F1",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Sui_Move_Prover_Z3",
+          "secondary_tool": "Belobog_ISSTA26_Concolic",
+          "module": null,
+          "function": null,
+          "score": 0.965
+        },
+        {
+          "id": "FIND-BOUNTY-003-TYPUS-C1C4F3",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Sui_Move_Prover_Z3",
+          "secondary_tool": "cvc5_SMT_BV256",
+          "module": null,
+          "function": null,
+          "score": 0.97
+        },
+        {
+          "id": "FIND-BOUNTY-004-NEMO-A2B1A4",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Belobog_ISSTA26_Concolic",
+          "secondary_tool": "CVC5_NonLinear_SMT_Verifier",
+          "module": null,
+          "function": null,
+          "score": 0.965
+        },
+        {
+          "id": "FIND-BOUNTY-008-HAEDAL-UPGRADE",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Skry_CPG_AST",
+          "secondary_tool": "Belobog_ISSTA26_Concolic",
+          "module": null,
+          "function": null,
+          "score": 0.965
+        },
+        {
+          "id": "FIND-BOUNTY-009-AFTERMATH-MARGIN",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Sui_Move_Prover_Z3",
+          "secondary_tool": "Parallax_Sui_Fork",
+          "module": null,
+          "function": null,
+          "score": 0.965
+        },
+        {
+          "id": "FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED",
+          "primary_tool": "Unknown",
+          "secondary_tool": null,
+          "module": "reserve",
+          "function": null,
+          "score": 0.92
+        },
+        {
+          "id": "FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "Skry_CPG_AST",
+          "secondary_tool": "Belobog_ISSTA26_Concolic",
+          "module": null,
+          "function": null,
+          "score": 0.965
+        },
+        {
+          "id": "FINDING-BELOBOG-STATIC-001",
+          "assertion_status": "CONFIRMED",
+          "status": "VERIFIED_DEFECT",
+          "primary_tool": "belobog_concolic",
+          "secondary_tool": null,
+          "module": "cross_margin_pool",
+          "function": "deposit_collateral",
+          "score": 0.945
+        },
+        {
+          "id": "FINDING-BELOBOG-STATIC-002",
+          "assertion_status": "CONFIRMED",
+          "status": "VERIFIED_DEFECT",
+          "primary_tool": "belobog_concolic",
+          "secondary_tool": null,
+          "module": "cross_margin_pool",
+          "function": "repay_flash_loan",
+          "score": 0.962
+        },
+        {
+          "id": "FINDING-BELOBOG-STATIC-003",
+          "assertion_status": "CONFIRMED",
+          "status": "VERIFIED_DEFECT",
+          "primary_tool": "belobog_static",
+          "secondary_tool": null,
+          "module": "cross_margin_pool",
+          "function": "cross_margin_pool",
+          "score": 0.812
+        },
+        {
+          "id": "FINDING-BELOBOG-STATIC-004",
+          "assertion_status": "CONFIRMED",
+          "status": "VERIFIED_DEFECT",
+          "primary_tool": "belobog_static",
+          "secondary_tool": null,
+          "module": "oracle_router",
+          "function": "oracle_router",
+          "score": 0.835
+        },
+        {
+          "id": "FINDING-MOVY-STATIC-001",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_DEFECT",
+          "primary_tool": "movy_static",
+          "secondary_tool": "belobog_concolic",
+          "module": "cross_margin_pool",
+          "function": "deposit_collateral",
+          "score": 0.975
+        },
+        {
+          "id": "FINDING-MOVY-STATIC-002",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_DEFECT",
+          "primary_tool": "movy_static",
+          "secondary_tool": "belobog_concolic",
+          "module": "cross_margin_pool",
+          "function": "repay_flash_loan",
+          "score": 0.981
+        },
+        {
+          "id": "JOB-TRUE-001-E1xF2xF1",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED",
+          "primary_tool": "Unknown",
+          "secondary_tool": null,
+          "module": "market",
+          "function": null,
+          "score": 0.945
+        },
+        {
+          "id": "JOB-TRUE-002-A1xD1xF1",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED",
+          "primary_tool": "Unknown",
+          "secondary_tool": null,
+          "module": "clmm_math",
+          "function": null,
+          "score": 0.99
+        },
+        {
+          "id": "JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1",
+          "assertion_status": "CONFIRMED",
+          "status": "CONFIRMED_GROUND_TRUTH",
+          "primary_tool": "cvc5_SMT_BV256",
+          "secondary_tool": "PARALLAX_Fork_Replay",
+          "module": null,
+          "function": null,
+          "score": 0.981
+        }
+      ]
+    },
+    "functions_integrity": {
+      "total_function_nodes": 12458,
+      "entry_functions": 167,
+      "mut_state_functions": 3045,
+      "distinct_modules": 0,
+      "sample_pareto_functions": [
+        {
+          "name": "checked_shlw",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "checked_shlw",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "checked_shlw",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "checked_shlw",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "repay_flash_loan",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "repay_flash_loan",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "deposit_collateral",
+          "module": null,
+          "is_entry": true,
+          "visibility": "public"
+        },
+        {
+          "name": "repay_flash_loan",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "repay_flash_loan",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        },
+        {
+          "name": "deposit_collateral",
+          "module": null,
+          "is_entry": false,
+          "visibility": "public"
+        }
+      ]
+    },
+    "markov_integrity": {
+      "total_states": 9,
+      "states": [
+        {
+          "state_id": "S0",
+          "name": "IDLE_MONITORING",
+          "type": "transient",
+          "transitions": [
+            {
+              "target": "S1",
+              "prob": 1.0
+            }
+          ]
+        },
+        {
+          "state_id": "S1",
+          "name": "CPG_MAPPED",
+          "type": "transient",
+          "transitions": [
+            {
+              "target": "S7",
+              "prob": 0.35
+            },
+            {
+              "target": "S2",
+              "prob": 0.65
+            }
+          ]
+        },
+        {
+          "state_id": "S2",
+          "name": "SPEC_SYNTHESIZED",
+          "type": "transient",
+          "transitions": [
+            {
+              "target": "S7",
+              "prob": 0.12
+            },
+            {
+              "target": "S3",
+              "prob": 0.88
+            }
+          ]
+        },
+        {
+          "state_id": "S3",
+          "name": "MULTI_EXECUTION",
+          "type": "transient",
+          "transitions": [
+            {
+              "target": "S7",
+              "prob": 0.8
+            },
+            {
+              "target": "S4",
+              "prob": 0.2
+            }
+          ]
+        },
+        {
+          "state_id": "S4",
+          "name": "CANDIDATE_FLAGGED",
+          "type": "transient",
+          "transitions": [
+            {
+              "target": "S7",
+              "prob": 0.09
+            },
+            {
+              "target": "S5",
+              "prob": 0.91
+            }
+          ]
+        },
+        {
+          "state_id": "S5",
+          "name": "FORK_SIMULATED",
+          "type": "transient",
+          "transitions": [
+            {
+              "target": "S7",
+              "prob": 0.15
+            },
+            {
+              "target": "S6",
+              "prob": 0.85
+            }
+          ]
+        },
+        {
+          "state_id": "S6",
+          "name": "SCOPE_GATED",
+          "type": "transient",
+          "transitions": [
+            {
+              "target": "S8",
+              "prob": 0.84
+            },
+            {
+              "target": "S7",
+              "prob": 0.16
+            }
+          ]
+        },
+        {
+          "state_id": "S7",
+          "name": "CLEANED_NEGATIVE_CACHE",
+          "type": "absorbing",
+          "transitions": [
+            {
+              "target": "S7",
+              "prob": 1.0
+            }
+          ]
+        },
+        {
+          "state_id": "S8",
+          "name": "ACCEPTED_BOUNTY",
+          "type": "absorbing",
+          "transitions": [
+            {
+              "target": "S8",
+              "prob": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "latency_benchmark_s0_to_s8": {
+    "iterations": 20,
+    "cold_latency_ms": 3.13,
+    "warm_min_ms": 2.46,
+    "warm_avg_ms": 3.06,
+    "p50_latency_ms": 3.0,
+    "p95_latency_ms": 4.57,
+    "p99_latency_ms": 4.57,
+    "optimal_path": {
+      "sequence": [
+        "S0:IDLE_MONITORING",
+        "S1:CPG_MAPPED",
+        "S2:SPEC_SYNTHESIZED",
+        "S3:MULTI_EXECUTION",
+        "S4:CANDIDATE_FLAGGED",
+        "S5:FORK_SIMULATED",
+        "S6:SCOPE_GATED",
+        "S8:ACCEPTED_BOUNTY"
+      ],
+      "length": 7,
+      "cumulative_probability": 0.07433
+    }
+  }
+}

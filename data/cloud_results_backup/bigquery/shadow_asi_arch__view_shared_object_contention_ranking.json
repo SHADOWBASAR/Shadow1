@@ -1,0 +1,632 @@
+[
+  {
+    "state_node_id": "STATE_NAVI_PRIME_DUALORACLECONFIG",
+    "protocol": "NAVI_Prime",
+    "object_type": "DualOracleConfig",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_AFTERMATH_CLEARINGHOUSESHAREDSTATE",
+    "protocol": "Aftermath",
+    "object_type": "ClearingHouseSharedState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "protocol": "Scallop",
+    "object_type": "SpoolAccount",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 165.3,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "protocol": "Scallop",
+    "object_type": "SpoolAccount",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 126.0,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_BUCKET_PROTOCOL_TANKSTATEOBJECT",
+    "protocol": "Bucket_Protocol",
+    "object_type": "TankStateObject",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_BUCKET_PROTOCOL_TANKSTATEOBJECT",
+    "protocol": "Bucket_Protocol",
+    "object_type": "TankStateObject",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 84.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_DEEPBOOK_V3_GOVERNANCESTATE",
+    "protocol": "DeepBook_v3",
+    "object_type": "GovernanceState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_LIVE_NAVI_PRIME_c5d6e1",
+    "protocol": "NAVI_Prime",
+    "object_type": "NAVI_Storage",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 12.0,
+    "mutation_frequency": 500,
+    "lock_starvation_risk_score": 60.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_SCALLOP_SCALLOPORACLECONFIG",
+    "protocol": "Scallop",
+    "object_type": "ScallopOracleConfig",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUILEND_FLASHLOANRECEIPT",
+    "protocol": "Suilend",
+    "object_type": "FlashLoanReceipt",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_SUILEND_OBLIGATIONOBJECT",
+    "protocol": "Suilend",
+    "object_type": "ObligationObject",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 165.3,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SCALLOP_VAULTDYNAMICSTATE",
+    "protocol": "Scallop",
+    "object_type": "VaultDynamicState",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_LIVE_SUI_SYSTEM_1ba7dc",
+    "protocol": "Sui_System",
+    "object_type": "Sui_Clock",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 12.0,
+    "mutation_frequency": 500,
+    "lock_starvation_risk_score": 60.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_LIVE_SCALLOP_7e7fcb",
+    "protocol": "Scallop",
+    "object_type": "Scallop_Market",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 12.0,
+    "mutation_frequency": 500,
+    "lock_starvation_risk_score": 60.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_VOLO_LST_VOLOUNSTAKEBUFFER",
+    "protocol": "Volo_LST",
+    "object_type": "VoloUnstakeBuffer",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_AFTERMATH_AFTERMATHMULTIASSETPOOL",
+    "protocol": "Aftermath",
+    "object_type": "AftermathMultiAssetPool",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_AFTERMATH_ROUTERSTATE",
+    "protocol": "Aftermath",
+    "object_type": "RouterState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_NAVI_PRIME_ORACLEADAPTERCONFIG",
+    "protocol": "NAVI_Prime",
+    "object_type": "OracleAdapterConfig",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_BUCKET_BUCKETTANKSTATE",
+    "protocol": "Bucket",
+    "object_type": "BucketTankState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_HAEDAL_LST_HAEDALSTAKINGPOOL",
+    "protocol": "Haedal_LST",
+    "object_type": "HaedalStakingPool",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUI_BRIDGE_BRIDGECOMMITTEESTATE",
+    "protocol": "Sui_Bridge",
+    "object_type": "BridgeCommitteeState",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 84.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_SUI_CORE_TREASURYCAPOBJECT",
+    "protocol": "Sui_Core",
+    "object_type": "TreasuryCapObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_HAEDAL_STAKINGSTATE",
+    "protocol": "Haedal",
+    "object_type": "StakingState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_HAEDAL_HAEDALVAULTSHAREDOBJECT",
+    "protocol": "Haedal",
+    "object_type": "HaedalVaultSharedObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_TYPUS_TYPUSORACLESTATE",
+    "protocol": "Typus",
+    "object_type": "TypusOracleState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_NEMO_PROTOCOL_NEMOPYMARKETSTATE",
+    "protocol": "Nemo_Protocol",
+    "object_type": "NemoPyMarketState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_CETUS_CLMMPOOLSTATE",
+    "protocol": "Cetus",
+    "object_type": "ClmmPoolState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUILEND_SUILENDRESERVECONFIG",
+    "protocol": "Suilend",
+    "object_type": "SuilendReserveConfig",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUI_CORE_BYTECODEPACKAGEOBJECT",
+    "protocol": "Sui_Core",
+    "object_type": "BytecodePackageObject",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUI_CORE_BYTECODEPACKAGEOBJECT",
+    "protocol": "Sui_Core",
+    "object_type": "BytecodePackageObject",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 84.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_BUCKET_PROTOCOL_BOTTLETABLEOBJECT",
+    "protocol": "Bucket_Protocol",
+    "object_type": "BottleTableObject",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUI_BRIDGE_BRIDGEVAULTSTATE",
+    "protocol": "Sui_Bridge",
+    "object_type": "BridgeVaultState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "protocol": "DeepBook_v3",
+    "object_type": "OrderBookState",
+    "in_degree_centrality": 4,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 220.4,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "protocol": "DeepBook_v3",
+    "object_type": "OrderBookState",
+    "in_degree_centrality": 4,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 168.0,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "protocol": "Turbos",
+    "object_type": "TurbosPoolState",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 165.3,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "protocol": "Turbos",
+    "object_type": "TurbosPoolState",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 126.0,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_AFTERMATH_AFLPPOOLOBJECT",
+    "protocol": "Aftermath",
+    "object_type": "AfLpPoolObject",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_AFTERMATH_AFLPPOOLOBJECT",
+    "protocol": "Aftermath",
+    "object_type": "AfLpPoolObject",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 84.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_AFTERMATH_FARMSHAREDOBJECT",
+    "protocol": "Aftermath",
+    "object_type": "FarmSharedObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "protocol": "Cetus",
+    "object_type": "PoolLiquidityRecord",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 165.3,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "protocol": "Cetus",
+    "object_type": "PoolLiquidityRecord",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 126.0,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_BUCKET_PROTOCOL_INTEGRATIONWRAPPEROBJECT",
+    "protocol": "Bucket_Protocol",
+    "object_type": "IntegrationWrapperObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_NAVI_PRIME_CROSSMARGINPOOLSTATE",
+    "protocol": "NAVI_Prime",
+    "object_type": "CrossMarginPoolState",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 1062.5,
+    "contention_risk_tier": "CRITICAL_STARVATION_RISK"
+  },
+  {
+    "state_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "protocol": "NAVI_Prime",
+    "object_type": "ReserveFund",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 165.3,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "protocol": "NAVI_Prime",
+    "object_type": "ReserveFund",
+    "in_degree_centrality": 3,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 126.0,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SCALLOP_SUPRASTORAGERECORD",
+    "protocol": "Scallop",
+    "object_type": "SupraStorageRecord",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_LIVE_CETUS_8d25b5",
+    "protocol": "Cetus",
+    "object_type": "Cetus_Global_Config",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 12.0,
+    "mutation_frequency": 500,
+    "lock_starvation_risk_score": 60.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_BUCKET_BOTTLE",
+    "protocol": "Bucket",
+    "object_type": "DynamicObjectField_DOF",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 84.1,
+    "mutation_frequency": 2810,
+    "lock_starvation_risk_score": 2363.21,
+    "contention_risk_tier": "CRITICAL_STARVATION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUILEND_RESERVECONFIGURATION",
+    "protocol": "Suilend",
+    "object_type": "ReserveConfiguration",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUILEND_RESERVECONFIGURATION",
+    "protocol": "Suilend",
+    "object_type": "ReserveConfiguration",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 84.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_NAVI_PRIME_PTBCONTEXTOBJECT",
+    "protocol": "NAVI_Prime",
+    "object_type": "PtbContextObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_LIVE_SUI_SYSTEM_dd4539",
+    "protocol": "Sui_System",
+    "object_type": "Sui_System_State",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 12.0,
+    "mutation_frequency": 500,
+    "lock_starvation_risk_score": 60.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_NAVI_RESERVE_USDC",
+    "protocol": "NAVI_Prime",
+    "object_type": "SharedObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 142.5,
+    "mutation_frequency": 8520,
+    "lock_starvation_risk_score": 12141.0,
+    "contention_risk_tier": "CRITICAL_STARVATION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUILEND_MARKET",
+    "protocol": "Suilend",
+    "object_type": "SharedObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 115.8,
+    "mutation_frequency": 4820,
+    "lock_starvation_risk_score": 5581.56,
+    "contention_risk_tier": "CRITICAL_STARVATION_RISK"
+  },
+  {
+    "state_node_id": "STATE_KRIYA_KRIYAPOOLSTATE",
+    "protocol": "Kriya",
+    "object_type": "KriyaPoolState",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_NAVI_PRIME_XORACLEAGGREGATORSTATE",
+    "protocol": "NAVI_Prime",
+    "object_type": "XOracleAggregatorState",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_VOLO_VOLOPOOLRECORD",
+    "protocol": "Volo",
+    "object_type": "VoloPoolRecord",
+    "in_degree_centrality": 2,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 110.2,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_CETUS_POOL_SUI_USDC",
+    "protocol": "Cetus",
+    "object_type": "SharedObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 210.4,
+    "mutation_frequency": 14320,
+    "lock_starvation_risk_score": 30129.28,
+    "contention_risk_tier": "CRITICAL_STARVATION_RISK"
+  },
+  {
+    "state_node_id": "STATE_NAVI_PRIME_FLASHLENDERSTATE",
+    "protocol": "NAVI_Prime",
+    "object_type": "FlashLenderState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 42.5,
+    "mutation_frequency": 1250,
+    "lock_starvation_risk_score": 531.25,
+    "contention_risk_tier": "HIGH_CONTENTION_RISK"
+  },
+  {
+    "state_node_id": "STATE_NEMO_PROTOCOL_REWARDVAULTSTATE",
+    "protocol": "Nemo_Protocol",
+    "object_type": "RewardVaultState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 42.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_BUCKET_PROTOCOL_SWITCHBOARDFEEDSTATE",
+    "protocol": "Bucket_Protocol",
+    "object_type": "SwitchboardFeedState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 14.5,
+    "mutation_frequency": 380,
+    "lock_starvation_risk_score": 55.1,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  },
+  {
+    "state_node_id": "STATE_SCALLOP_MARKET",
+    "protocol": "Scallop",
+    "object_type": "SharedObject",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 98.3,
+    "mutation_frequency": 3940,
+    "lock_starvation_risk_score": 3873.02,
+    "contention_risk_tier": "CRITICAL_STARVATION_RISK"
+  },
+  {
+    "state_node_id": "STATE_SUI_CORE_VAULTDYNAMICSTATE",
+    "protocol": "Sui_Core",
+    "object_type": "VaultDynamicState",
+    "in_degree_centrality": 1,
+    "lock_contention_ms": 10.0,
+    "mutation_frequency": 420,
+    "lock_starvation_risk_score": 42.0,
+    "contention_risk_tier": "MODERATE_CONTENTION"
+  }
+]

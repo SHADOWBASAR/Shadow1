@@ -1,0 +1,3590 @@
+[
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x4d779240f4f8e1ac\", \"formal_invariant\": \"spec checked_shlw { ensures (val <= (0x1 << (256 - shift))) || aborts_if true; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "3e19bf73e6585f8d72866ec883ff784d31529b3aa63b1eb9b90363616517b333",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow",
+      "protocol_name": "Cetus",
+      "node_id": "DG_PROP_DOM-CETUS-SHLW-001"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-SHLW-001",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "a7cae84384bf25baf9a2f36b7fcd0195df97d00b57e55cb154b5552a83c32d69",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Cetus::clmm_math::checked_shlw",
+      "protocol_name": "Cetus",
+      "node_id": "DG_FN_CETUS_CHECKED_SHLW"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x49ba0a78b9e95e84\", \"formal_invariant\": \"spec verify_cfg { invariant forall b in basic_blocks: reachable(b) ==> valid_dominators(b); }\", \"move_defect_class\": \"C1\", \"sui_taxonomy_class\": \"CAT_NETWORK_VM\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "d490b86599e06a527028fec7fd12867d66d95a97a113d0591607ec2818818c56",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Move Bytecode Verifier Control Flow Graph (CFG) Construction Bypass",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_PROP_DOM-MOVE-VERIF-CFG-002"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-MOVE-VERIF-CFG-002",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "f6da8707446275fc306aae24215410ec778f395cb0943dfea017c315500d0072",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Sui_Core::verifier::verify_control_flow",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_FN_SUI_CORE_VERIFY_CONTROL_FLOW"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec repay_flash_loan { requires receipt.pool_id == pool.id && receipt.amount + fee <= payment.value; }\", \"move_defect_class\": \"D1\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "158ba35d1893c9ef1c287e5d2676e36236d616c18d1f1ac8434bb6c7f55168d9",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Flash-Loan Hot-Potato Receipt Pool Identification Substitution",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-HOTPOTATO-SUBST-003"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-HOTPOTATO-SUBST-003",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "8d3aaaea475ca298e94257913f95c8c8c770c649ff51070874b7fa7f56a0b1f4",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Suilend::lending_market::repay_flash_loan",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FN_SUILEND_REPAY_FLASH_LOAN"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xdb9a4295c8325ce6\", \"formal_invariant\": \"spec field_access { requires has_package_witness(caller); ensures dynamic_field::borrow_mut(obj, key).is_valid(); }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_ACCESS_CONTROL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "08f14ad0227dc641d9d1ce9fd8ea05983b6aeb7972b0938567f7c5488a2531e8",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Sui Dynamic Field Key Forgery & Internal State Overwrite",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_PROP_DOM-DYNF-ISOLATION-004"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-DYNF-ISOLATION-004",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "9dd9f5dae3b32464596cb2d6e27add0639612fc5be791e1c580d2878c0379f2e",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Bucket_Protocol::tank::deposit_tank",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_FN_BUCKET_PROTOCOL_DEPOSIT_TANK"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x07ac3909faa38bd2\", \"formal_invariant\": \"spec upgrade_compatibility { ensures struct_layout(V2) == struct_layout(V1) || has_migration_handler(V1, V2); }\", \"move_defect_class\": \"D2\", \"sui_taxonomy_class\": \"CAT_UPGRADE_GOVERNANCE\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "72f530dcd8ee82006a6a857c23bc077b7b6ec3eb070cd6ce646ee388bdf846fb",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "UpgradeCap Version Drift & Deserialization Discrepancy",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_PROP_DOM-UPGRADECAP-DRIFT-005"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-UPGRADECAP-DRIFT-005",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "e219fc8c5b050f97b85f25af7b9d8f0a894d7525b7c5e4be3ca18ee2c6d6af55",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Aftermath::farm::claim_rewards",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_FN_AFTERMATH_CLAIM_REWARDS"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec liquidate { ensures post_debt == 0 || post_debt >= MIN_DUST; ensures reserve.total_debt == sum(obligations.debt); }\", \"move_defect_class\": \"A4\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "b95ee45609cd96e5017cd4e89b936f74d0a2a639b5a95aab7484416fb183dfe4",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "NAVI Prime Reserve Share Down-Rounding & Ghost Debt Accumulation",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-006"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-006",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "c870c836aa86461e06ee515eaa2011a2855eff848a95450c5a3e184446e6d8b3",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "NAVI_Prime::lending::liquidate",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_LIQUIDATE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec borrow { requires oracle.spot_price <= oracle.twap_price * (1 + MAX_DISPERSION); }\", \"move_defect_class\": \"B3\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "64d66261fbfff98e17f7d75202fb86d8c785511ca7636424ad9648eb285d547b",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Suilend Multi-Asset Obligation Valuation Window Lag",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-SUILEND-OBLIGATION-007"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-OBLIGATION-007",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "83e69a7bde49b373bd320e532a755ad5a4e3e8232b29a0e63cb888e4c4d8c2f8",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Suilend::obligation::borrow",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FN_SUILEND_BORROW"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x3e07b6f9b5cb5469\", \"formal_invariant\": \"spec stake { ensures !collateral.is_isolated || !spool_receipt.is_borrow_eligible; }\", \"move_defect_class\": \"B4\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "df7d698ca0f3d4600fc95390d3da8615ec251b8d2e21afccf0c5b74678e1af3c",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "Scallop Isolated Collateral Cross-Margin Spool Leakage",
+      "protocol_name": "Scallop",
+      "node_id": "DG_PROP_DOM-SCALLOP-ISOLATED-008"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Position",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-ISOLATED-008",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "7a54ceba37e65a7e8e377fca8a17cf9e415a484fb9b3048730354e1c6867f7c2",
+      "node_label": "Function",
+      "channel": "Position",
+      "title": "Scallop::spool::stake",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FN_SCALLOP_STAKE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xdb9a4295c8325ce6\", \"formal_invariant\": \"spec liquidate_bottles { invariant is_strictly_sorted_by_icr(bottle_table); }\", \"move_defect_class\": \"F2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "58b76ac2a96903fd0d8eb3a97fb78fadece1d77dd1ca8b57810c4753d0d4b20f",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "Bucket Protocol BottleTable Linked-List Traversal Manipulation",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_PROP_DOM-BUCKET-BOTTLE-009"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Position",
+      "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-BOTTLE-009",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "f1392ad00e1cb9d39a49ff4e0f0a94aa26b9873195cc133f99568c1b1afdc508",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Position",
+      "title": "Bucket_Protocol::bottle_table::liquidate_bottles",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_FN_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf19ff4c144c41a85\", \"formal_invariant\": \"spec match_orders { ensures total_taker_fee >= total_maker_rebate + protocol_fee; }\", \"move_defect_class\": \"A4\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "ceefe630ab9d1ef5cf1903c474c7f6edcc2828ba1998117d7cc684e2f30fb14c",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "DeepBook v3 Limit Order Quantization Rebate Smuggling",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_PROP_DOM-DEEPBOOK-MATCHING-010"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-MATCHING-010",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "e3c999ad55f84d4eef3eceb5d7040ecbee6993fda412935720ab8da20dc50f50",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "DeepBook_v3::order_book::place_limit_order",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_FN_DEEPBOOK_V3_PLACE_LIMIT_ORDER"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xfbe24810c81bdc2b\", \"formal_invariant\": \"spec swap_exact_token_for_token { requires min_amount_out > 0; ensures output >= min_amount_out; }\", \"move_defect_class\": \"A2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "7e4ed4e51348a91d64f38fb6aadc6bc87fb71bb841d06d250f5a63cc232f1c10",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Kriya AMM Integer Truncation Zero-Slippage Vulnerability",
+      "protocol_name": "Kriya",
+      "node_id": "DG_PROP_DOM-KRIYA-SLIPPAGE-011"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-KRIYA-SLIPPAGE-011",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "6472693907cd6c5c84d7d85117ddcb35454d57d98c383b7ac3f1f5335e5b8ada",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Kriya::spot_dex::swap_exact_token_for_token",
+      "protocol_name": "Kriya",
+      "node_id": "DG_FN_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x07ac3909faa38bd2\", \"formal_invariant\": \"spec deposit_and_withdraw { ensures virtual_price_after == virtual_price_before; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "dd2754735510b238ce4d5e89e803235309c556d16ec91adad425075c00b19421",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Aftermath af-LP Instant Deposit/Withdraw Virtual Price Distortion",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_PROP_DOM-AFTERMATH-AF-LP-012"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-AF-LP-012",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "d695d4da184e8d8bb49d2e12fabd12afe91755f2a083f62fa864e35c3a806e0d",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Aftermath::pool::deposit_and_withdraw",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_FN_AFTERMATH_DEPOSIT_AND_WITHDRAW"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xe5db7d9e737bd27e\", \"formal_invariant\": \"spec get_sqrt_price_at_tick { requires tick >= MIN_TICK && tick <= MAX_TICK; ensures result > 0; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c1ddf9b68582e4b469359958a638e52f576751e6becce3aa119667729af1b67a",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Turbos CLMM Extreme Negative Tick Sqrt-Price Underflow",
+      "protocol_name": "Turbos",
+      "node_id": "DG_PROP_DOM-TURBOS-SQRT-PRICE-013"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-TURBOS-SQRT-PRICE-013",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "4d62e0a1e6f9a163dada684c81b8515f0e908c5cbd51a4726eca9408557c06c2",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Turbos::tick_math::get_sqrt_price_at_tick",
+      "protocol_name": "Turbos",
+      "node_id": "DG_FN_TURBOS_GET_SQRT_PRICE_AT_TICK"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x79551fa5dbedae94\", \"formal_invariant\": \"spec stake_sui { ensures user_yield <= annual_rate * (time_bonded / EPOCH_DURATION); }\", \"move_defect_class\": \"E3\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "5bae680ede4af97721fecaf2f67ecf1bf180356263c6723c952a3b1c6616437b",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Haedal haSUI Epoch Rollover Reward Skimming",
+      "protocol_name": "Haedal",
+      "node_id": "DG_PROP_DOM-HAEDAL-STAKE-014"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-HAEDAL-STAKE-014",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "03266e34be0c79af21cf05b7c7d3809e535a2111cefb2c34443518aacf9ca2c9",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Haedal::staking::stake_sui",
+      "protocol_name": "Haedal",
+      "node_id": "DG_FN_HAEDAL_STAKE_SUI"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc867a2f3da1f1ae7\", \"formal_invariant\": \"spec unstake { requires exchange_rate == query_real_time_validator_balance(); }\", \"move_defect_class\": \"E1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "aa5eed1b946ad740823031dbcd4f6406e3ee9d8db8e298bcd794bad3e98c3bcb",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Volo vSUI Slashing Absorption Lag & Stale Exchange Rate",
+      "protocol_name": "Volo",
+      "node_id": "DG_PROP_DOM-VOLO-VALIDATOR-015"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-VOLO-VALIDATOR-015",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "e2d996b116450f4420541134e9ca13e71d866743909c666d8a8b3552cebfe3d2",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Volo::native_pool::unstake",
+      "node_id": "DG_FN_VOLO_UNSTAKE",
+      "protocol_name": "Volo"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec get_pyth_price { ensures normalized_price == price * 10^(9 + exponent); }\", \"move_defect_class\": \"E1\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "7fb6206ffb4e0a247d78e9b8b2eab9ee328652cc7f510d19d379d2406d072fcf",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Pyth Price Feed Dynamic Exponent Misalignment",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-PYTH-EXP-MISMATCH-016"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-PYTH-EXP-MISMATCH-016",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "6b3229decef014a347a1b3aa8c8d078372f3eb1260c94392a19e1ba3c140fce6",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "NAVI_Prime::oracle_adapter::get_pyth_price",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_GET_PYTH_PRICE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xdb9a4295c8325ce6\", \"formal_invariant\": \"spec read_price { requires clock.timestamp_ms() - feed.timestamp <= MAX_STALENESS; }\", \"move_defect_class\": \"E1\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "0ab43acc31a669f04006f61329d9a49cb57b155341bb47585459145536a70a61",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Switchboard Queue Consensus Delay & Stale Round Replay",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_PROP_DOM-SWITCHBOARD-ROUND-017"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SWITCHBOARD-ROUND-017",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "3aff1df855a5c08169f743cd009235cba9e276f0eee97e8a5c28538e2e913b33",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Bucket_Protocol::switchboard_adapter::read_price",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_FN_BUCKET_PROTOCOL_READ_PRICE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x3e07b6f9b5cb5469\", \"formal_invariant\": \"spec verify_and_update { requires incoming.timestamp > stored.timestamp; }\", \"move_defect_class\": \"E5\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "5cc067cc0704771d0f87249187f60f7f94af3f8680f47ad7481136c3083715ce",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Supra DORA Pull Model Monotonicity Assumption Violation",
+      "protocol_name": "Scallop",
+      "node_id": "DG_PROP_DOM-SUPRA-TIMESTAMP-018"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUPRA-TIMESTAMP-018",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "fd6be8667c3c3bb9477b405d50ac34cb25c1683c75d06f8c7be45df979c952c3",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Scallop::supra_adapter::verify_and_update",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FN_SCALLOP_VERIFY_AND_UPDATE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec aggregate_price { requires max(feeds) - min(feeds) <= MAX_ALLOWED_DISPERSION; }\", \"move_defect_class\": \"E4\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "62a71f69b77fd826666b050da652dc6ebed1baf26b64ec99f6f8d7352c9b9ffa",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "xOracle Composite Median Aggregation Single-Source Poisoning",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-XORACLE-MEDIAN-019"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-XORACLE-MEDIAN-019",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "f20efb4c034046dcd549b71fd452e15c0ac7aefbe366b6606e9c0c4c2b1bc555",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "NAVI_Prime::x_oracle::aggregate_price",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_AGGREGATE_PRICE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec calculate_borrow_power { ensures valuation_price == max(0, price - (confidence * 3)); }\", \"move_defect_class\": \"E2\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c7922e4293d1e8cacf38b01f26ad2de2667be5e0aadd2275d60a6dd90ce877c5",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "Pyth Confidence Band Ignored in Collateral Valuation",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-ORACLE-CONF-WIDE-020"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Position",
+      "edge_id": "DGE_IMPLEMENTS_DOM-ORACLE-CONF-WIDE-020",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "ac0ec0c7ace7f32ccbcd4a214b29e3a26f98c90510a3950e640e2181f7e257e0",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Position",
+      "title": "Suilend::reserve::calculate_borrow_power",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FN_SUILEND_CALCULATE_BORROW_POWER"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x49ba0a78b9e95e84\", \"formal_invariant\": \"spec create_currency { requires sui::types::is_one_time_witness(&witness); }\", \"move_defect_class\": \"C4\", \"sui_taxonomy_class\": \"CAT_ACCESS_CONTROL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "5158d86b560a40f4a55013395a3efb8a74385c3267a322b1e8a69bf62db7e2e9",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "One-Time Witness Generic Parameter Re-Instantiation",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_PROP_DOM-WITNESS-OTW-021"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-WITNESS-OTW-021",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "a75cd32c4857865f24a56932179a2f98b208abe5f30bfa78f977a68a41a69719",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Sui_Core::coin_factory::create_currency",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_FN_SUI_CORE_CREATE_CURRENCY"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf19ff4c144c41a85\", \"formal_invariant\": \"spec update_fee_tier { requires tx_context::sender(ctx) == governance.admin_address; }\", \"move_defect_class\": \"C1\", \"sui_taxonomy_class\": \"CAT_ACCESS_CONTROL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "acbab62d420ca944275fa1d252403d894ee3ef4ef80e7456bc7c33421498aefc",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "AdminCap Shared Object Encapsulation Leak",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_PROP_DOM-CAPABILITY-LEAK-022"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-CAPABILITY-LEAK-022",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "e6044bae407f25df820dce37b6d3d2dcffd6caf158ab4161672bfdc1b3462981",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "DeepBook_v3::governance::update_fee_tier",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_FN_DEEPBOOK_V3_UPDATE_FEE_TIER"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf2e236aac6d3ec3d\", \"formal_invariant\": \"spec emit_transfer_event { requires bridge_vault.balance_delta == event.amount; }\", \"move_defect_class\": \"F5\", \"sui_taxonomy_class\": \"CAT_CROSS_PROTOCOL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "77f192f098375d09e829711db608477cee96f8a879ea9596958383f007ec5648",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Nachricht",
+      "title": "Cross-Chain Bridge Unchecked Event Emission Spoofing",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_PROP_DOM-EVENT-TAMPER-023"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Nachricht",
+      "edge_id": "DGE_IMPLEMENTS_DOM-EVENT-TAMPER-023",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "5f4b92489e4bbd89b759b0509f07e4357ec29781a58e7143449d941f35625040",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Nachricht",
+      "title": "Sui_Bridge::bridge_emitter::emit_transfer_event",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_FN_SUI_BRIDGE_EMIT_TRANSFER_EVENT"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec ptb_execution { ensures ptb_status == SUCCESS ==> all_side_effects_finalized(); }\", \"move_defect_class\": \"E1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "14a7ab2a1c6d8ba97e4908936a395461b2381454736f5608557104ea0829d2cd",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Programmable Transaction Block Partial Rollback Inconsistency",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-PTB-GAS-SMUGGLING-024"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-PTB-GAS-SMUGGLING-024",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "e5cf2f160a4ff3a951fb41338b20248f1b3fd73313deb7a280ae414e96136001",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "NAVI_Prime::flash_action::execute_with_callback",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_EXECUTE_WITH_CALLBACK"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xdb9a4295c8325ce6\", \"formal_invariant\": \"spec deposit_collateral { requires dependency_version(NAVI) >= MIN_SECURE_VERSION; }\", \"move_defect_class\": \"D2\", \"sui_taxonomy_class\": \"CAT_UPGRADE_GOVERNANCE\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "a6d6210636f875e31ff0243ffe7f7686b12905b6e54a8dafeb3caad6b737f682",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Cross-Package Integration Downgrade & Deprecated Function Call",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_PROP_DOM-DOWNGRADE-PIN-025"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-DOWNGRADE-PIN-025",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "ddcb652a992a2bd03472e7a4e818a3044274c2d101bde938be34c097e80ad24b",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Bucket_Protocol::lending_integration::deposit_collateral_v1",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_FN_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x3e07b6f9b5cb5469\", \"formal_invariant\": \"spec interact { ensures dynamic_field::is_released(field_ref) before external_call(); }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "019f4d000cfced09a5523add90546fc7e3f447ef2bfe5782565cfe34696f040a",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Move Dynamic Field Borrow Mutation Runtime Reentrancy Abort",
+      "protocol_name": "Scallop",
+      "node_id": "DG_PROP_DOM-REENTRANCY-DYNAMIC-026"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-REENTRANCY-DYNAMIC-026",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "44bf32284a4807069f7db73a37055648d61a011af1cf1a4b91ed646ad7b3f5d5",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Scallop::vault::interact_with_dynamic_field",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FN_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x42d9dbea52e7ab99\", \"formal_invariant\": \"spec harvest_rewards { requires multiplier <= MAX_REWARD_MULTIPLIER; ensures reward_paid <= vault.reserve_balance; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "900d5446301a9e47591d689eea8a575d423627fc5b1f4aa899b0955d58f612b6",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Nemo Protocol Sui Liquidity Drain via Reward Multiplier Overflow",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_PROP_DOM-NEMO-REWARD-027"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NEMO-REWARD-027",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "e947cbec5152d5231f20fb34d1d8474ee3c27047f689b1012bfaa29b2d7c51f2",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Nemo_Protocol::vault::harvest_rewards",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_FN_NEMO_PROTOCOL_HARVEST_REWARDS"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf2e236aac6d3ec3d\", \"formal_invariant\": \"spec execute_message { requires !is_message_executed(msg.hash); ensures is_message_executed(msg.hash); }\", \"move_defect_class\": \"F5\", \"sui_taxonomy_class\": \"CAT_CROSS_PROTOCOL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "3205d579bdf31c393044cea7b78edf1ced6c1073c3e0bc2f9e1731877b2b794c",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Nachricht",
+      "title": "Sui Native Bridge Vault Epoch Boundary Sequence Replay",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_PROP_DOM-SUI-BRIDGE-CUSTODY-028"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Nachricht",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUI-BRIDGE-CUSTODY-028",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "18c642f00b6afc5ca3ff0a827a88dd9cdec1e552bd43bad24654a466be2f910b",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Nachricht",
+      "title": "Sui_Bridge::bridge_committee::execute_message",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_FN_SUI_BRIDGE_EXECUTE_MESSAGE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x4d779240f4f8e1ac\", \"formal_invariant\": \"spec get_fee_growth_inside { requires tick_lower.initialized && tick_upper.initialized; ensures fee_growth_inside >= 0; }\", \"move_defect_class\": \"B2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "0eb1c869fef3d12141e403f3a02053de4cd2112fe8e714885dd7502c584c006c",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Cetus CLMM Unchecked Fee Growth Inside Global Inversion",
+      "protocol_name": "Cetus",
+      "node_id": "DG_PROP_DOM-CETUS-FEE-GROWTH-029"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-FEE-GROWTH-029",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "fa7389c01f982c0b162ea85f222ed55faaec0a89d8f0e0c255ff4862f7dfd120",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Cetus::pool::get_fee_growth_inside",
+      "protocol_name": "Cetus",
+      "node_id": "DG_FN_CETUS_GET_FEE_GROWTH_INSIDE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec redeem_ctokens { requires total_supply > 0; ensures exchange_rate >= MIN_EXCHANGE_RATE; }\", \"move_defect_class\": \"B1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "cd4171cf5192f8a5df6f544524313b7017063f9862dc25129562bcac71fb4f1d",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Suilend cToken Exchange Rate Truncation on Zero-Liquidity Pool",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-SUILEND-CTOKEN-REDEMPTION-030"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-CTOKEN-REDEMPTION-030",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "0860a5fba87e49df32df23bd6fab1b43919f09d80aa124304625580673d711ae",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Suilend::reserve::redeem_ctokens",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FN_SUILEND_REDEEM_CTOKENS"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf19ff4c144c41a85\", \"formal_invariant\": \"spec withdraw_available_balance { invariant total_balance >= locked_balance; ensures available == total_balance - locked_balance; }\", \"move_defect_class\": \"D4\", \"sui_taxonomy_class\": \"CAT_OWNERSHIP_SHARED_OBJECT\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "1a6e283f421c6189dab1678209614bf9d0205f9895ec4e8ff727cb0d41aab77e",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "DeepBook v3 Custodian Available Balance Lockup Inversion",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_PROP_DOM-DEEPBOOK-CUSTODIAN-LOCK-031"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "a0dc592b067cba908a918d24ac7e397058596b351813bac9ce30aeb266cee3ee",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "DeepBook_v3::custodian_v2::withdraw_available_balance",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_FN_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec get_valuation_price { ensures is_collateral ==> price_used == price - (3 * conf); ensures is_debt ==> price_used == price + (3 * conf); }\", \"move_defect_class\": \"E2\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "63138c1bd364e20d5bb72a2a161676ba0317c4548c90e21998af8e021e75b7f3",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "NAVI Protocol Pyth Price Confidence Interval Asymmetry",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "98b847fc2c6a03e2648e2d395a7cda11966edc17db1bebaeb0c1137a8b71130a",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "NAVI_Prime::oracle::get_valuation_price",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_GET_VALUATION_PRICE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x3e07b6f9b5cb5469\", \"formal_invariant\": \"spec transfer_obligation_key { requires obligation.health_factor >= SAFE_TRANSFER_THRESHOLD; }\", \"move_defect_class\": \"B3\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c968eb46f8ad4a67ee1f675c20bb81af2a67a981c2234c9b4585776f4bd32da6",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Scallop Protocol Obligation Key Linearity & Delegation Confusion",
+      "protocol_name": "Scallop",
+      "node_id": "DG_PROP_DOM-SCALLOP-OBLIGATION-KEY-033"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-OBLIGATION-KEY-033",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c2194b405e3652c12edcf0602f3168b85c868a375c91fa710d8dbd40c9da1cf2",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Scallop::obligation::transfer_obligation_key",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FN_SCALLOP_TRANSFER_OBLIGATION_KEY"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xdb9a4295c8325ce6\", \"formal_invariant\": \"spec withdraw_tank_collateral { requires system.tcr >= 150_000_000; }\", \"move_defect_class\": \"F2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "ecdf484b0abe384808f1514b618b9acd5b53ee97cccd28bda4860fd57c62b323",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "Bucket Protocol Tank Collateral Withdrawal During Recovery Mode",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_PROP_DOM-BUCKET-BOTTLE-RECOVERY-034"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Position",
+      "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-BOTTLE-RECOVERY-034",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "763ce2f9534468598973114e9c57180f018c3b5d8cf4105c4c41a2564f4103d4",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Position",
+      "title": "Bucket_Protocol::tank::withdraw_tank_collateral",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_FN_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x49ba0a78b9e95e84\", \"formal_invariant\": \"spec borrow_mut_and_copy { ensures on_chain_field_value == expected_updated_value; }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "ac31ab4bf9e55dcaa70acd6f5f622bd880c2b151d5793e79a9bc31765f0b457c",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Move Dynamic Field Local Copy Dereference State Loss",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_PROP_DOM-MOVE-DEREF-MUT-LOSS-035"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-MOVE-DEREF-MUT-LOSS-035",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "8cc47f694f44abb1e24202ed85630b66af711fa9b890d5f5d28bf7fd6b60f6c2",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Sui_Core::dynamic_field::borrow_mut_and_copy",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_FN_SUI_CORE_BORROW_MUT_AND_COPY"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x07ac3909faa38bd2\", \"formal_invariant\": \"spec stake_and_claim { requires deposit.checkpoint_age >= MIN_STAKE_CHECKPOINTS; }\", \"move_defect_class\": \"E1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "2308e45ad7c21e6296d771d7a1c4f20ad5f66b65f60b3901ead27f7405e92030",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Aftermath Staking Vault Reward Point Dilution via Instant Stake/Unstake",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_PROP_DOM-AFTERMATH-FARM-STAKE-036"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-FARM-STAKE-036",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "0fb7749cb652d8b97d17375535e8ba97ac7a71b566cc498f60f03a17a2924b1c",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Aftermath::farm::stake_and_claim",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_FN_AFTERMATH_STAKE_AND_CLAIM"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xe5db7d9e737bd27e\", \"formal_invariant\": \"spec swap_multi_hop { ensures total_fee_deducted == sum(single_hop_fees); }\", \"move_defect_class\": \"B2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "7b3527817a645d0b50fa8a8a2c47a138392fe8c9fa664d90e65520f50e1c159d",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Turbos Finance Swap Router Multi-Hop Fee Double-Deduction",
+      "protocol_name": "Turbos",
+      "node_id": "DG_PROP_DOM-TURBOS-SWAP-ROUTER-FEE-037"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-TURBOS-SWAP-ROUTER-FEE-037",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "d8f2a97da363be524a394c50e2a053392f35fb3270765b54c124f335faae799c",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Turbos::swap_router::swap_multi_hop",
+      "protocol_name": "Turbos",
+      "node_id": "DG_FN_TURBOS_SWAP_MULTI_HOP"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x49ba0a78b9e95e84\", \"formal_invariant\": \"spec check_dominance { invariant forall b: is_dead(b) ==> !influences_cfg_dominance(b); }\", \"move_defect_class\": \"C1\", \"sui_taxonomy_class\": \"CAT_NETWORK_VM\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "2b5da181f9d46894ca807272e5784f2f93dfa9e2e558fca699d76fcfda85dd63",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Zellic CVE-2023-Billion-Dollar Move Bytecode CFG Bypass",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "bb4359ad04aed75a806ba482883e719178d97326b5027920ad84942f3e624029",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Sui_Core::bytecode_verifier::check_dominance",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_FN_SUI_CORE_CHECK_DOMINANCE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xab7ddba47e4c163e\", \"formal_invariant\": \"spec update_v2 { aborts_if !vector::contains(oracle.managers, tx_context::sender(ctx)); ensures oracle.price == new_price; }\", \"move_defect_class\": \"C1\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "09ae6c77552d556a21c6d9ea640de6a4d66ff58adfaad3210c84d4c37e94bf83",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Typus Finance $3.44M Unasserted Boolean Authorization in Oracle update_v2",
+      "protocol_name": "Typus",
+      "node_id": "DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-TYPUS-ORACLE-ASSERT-039",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "8182cb34a50e842d5de19d8495f12f05e8527a1243aa3d71882a216df0667f8a",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Typus::oracle::update_v2",
+      "protocol_name": "Typus",
+      "node_id": "DG_FN_TYPUS_UPDATE_V2"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x42d9dbea52e7ab99\", \"formal_invariant\": \"spec get_sy_amount_in_for_exact_py_out { ensures market == old(market); }\", \"move_defect_class\": \"B1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "f150232219a5253a14e7489456b29f81909d669c7fafd50f76e0d84ac27eab1f",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Nemo Protocol $2.59M SY/PY Slippage Query State Mutation & Exposed Flash Loan",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_PROP_DOM-NEMO-SY-PY-STATE-040"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NEMO-SY-PY-STATE-040",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "adeb81721b6f2e85cde65912c0a6f2134014e3607895edee7fa0cef0a6768203",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Nemo_Protocol::market::get_sy_amount_in_for_exact_py_out",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_FN_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x79551fa5dbedae94\", \"formal_invariant\": \"spec deposit_v1 { requires vault.version == PACKAGE_VERSION; aborts_if vault.version != PACKAGE_VERSION; }\", \"move_defect_class\": \"D2\", \"sui_taxonomy_class\": \"CAT_UPGRADE_GOVERNANCE\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "a4af30bb1e11bc7c60a46a4f92fb32ca7a84f49ff01e6949a3e1d4c273987bd4",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Haedal Vault $915K Cross-Version Upgrade Legacy Entrypoint Share Inflation",
+      "protocol_name": "Haedal",
+      "node_id": "DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Berechtigung",
+      "edge_id": "DGE_IMPLEMENTS_DOM-HAEDAL-VAULT-LEGACY-041",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "5e5d54155719b2c7ad45a75a39f156651bbd10caf68855f7bd0999bf112896f8",
+      "node_label": "Function",
+      "channel": "Berechtigung",
+      "title": "Haedal::vault::deposit_v1",
+      "protocol_name": "Haedal",
+      "node_id": "DG_FN_HAEDAL_DEPOSIT_V1"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x07ac3909faa38bd2\", \"formal_invariant\": \"spec withdraw_margin { ensures account_collateral - amount + min(0, unrealized_pnl) >= initial_margin_req; }\", \"move_defect_class\": \"F2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "4735e41adb8b6e54305150902dcb33ec5a5792a3f2698a7ec82308652bef2197",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "Aftermath Finance Perpetuals $1.1M Clearinghouse Free-Collateral Assertion Bypass",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Position",
+      "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-PERP-MARGIN-042",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c379ece67b92eb30cf1419d7f01b30bf12b4119767f4fdc9f63228d2d11beff7",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Position",
+      "title": "Aftermath::clearing_house::withdraw_margin",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_FN_AFTERMATH_WITHDRAW_MARGIN"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec execute_liquidation { requires clock.timestamp_ms - oracle.publish_time <= 15000; ensures post_debt == 0 || post_debt >= 100000; }\", \"move_defect_class\": \"D4\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "9070a38a08a6f66d73f86bea581eb27de42052dba426d47e13b488a347b76c01",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "NAVI Prime E1 x F2 x F1 Shared-Object Lock Contention + Oracle Lag + Liquidation Dust Bad Debt",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Position",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "8bc9682c3beb9afa3af418a8fe0cd83c33fd8d639b1d74ec0fe99bffe89be244",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Position",
+      "title": "NAVI_Prime::incentive_v2::execute_liquidation",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_EXECUTE_LIQUIDATION"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x4d779240f4f8e1ac\", \"formal_invariant\": \"spec compute_swap_step { ensures amount_in_rounded >= exact_amount_in && amount_out_rounded <= exact_amount_out; }\", \"move_defect_class\": \"A4\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "d587b5411c525013278fe5da8256abf3803d0d5a18ffaa3803c9f474d2db062a",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Cetus CLMM Q64.64 Fixed-Point Tick-Step Swap Remainder Drift Accumulation",
+      "protocol_name": "Cetus",
+      "node_id": "DG_PROP_DOM-CETUS-Q64-REM-DRIFT-044"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-Q64-REM-DRIFT-044",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "3d3eac3bf67187b9aa82b7339c33833ea79262a30e120393271d70652423ab85",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Cetus::clmm_math::compute_swap_step",
+      "protocol_name": "Cetus",
+      "node_id": "DG_FN_CETUS_COMPUTE_SWAP_STEP"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec liquidate_obligation { requires reserve.last_update_checkpoint == current_checkpoint; ensures obligation.unhealthy_debt <= pre_debt; }\", \"move_defect_class\": \"D4\", \"sui_taxonomy_class\": \"CAT_OWNERSHIP_SHARED_OBJECT\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "0ffd75ae9cec3393752f0d53c3dee2934149a7c424c15936bf892c16a3205429",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Suilend Monolithic LendingMarket Shared Object Contention Liquidation Bottleneck",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-SUILEND-RESERVE-CONTENTION-045"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-RESERVE-CONTENTION-045",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "178397ff791d1777feb7a29165c8fd49928c2b05578b91e47c5683a3d4e31c56",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Suilend::lending_market::liquidate_obligation",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FN_SUILEND_LIQUIDATE_OBLIGATION"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x3e07b6f9b5cb5469\", \"formal_invariant\": \"spec repay_flash_loan { requires receipt.market_id == object::id(market) && receipt.coin_type == type_name::get<T>(); }\", \"move_defect_class\": \"C4\", \"sui_taxonomy_class\": \"CAT_ACCESS_CONTROL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "675ab566738af5e79ffd8a39af3d2121b9553a33e29bf082bf7b11cea29d62f4",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Scallop FlashLoanReceipt Generic Type Tag vs Pool Reserve Accounting Desync",
+      "protocol_name": "Scallop",
+      "node_id": "DG_PROP_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "ef235af9e229a0cdef1301fcef01f30dc2adf42ca462c4884741a76273c60676",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Scallop::flash_loan::repay_flash_loan",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FN_SCALLOP_REPAY_FLASH_LOAN"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf19ff4c144c41a85\", \"formal_invariant\": \"spec place_limit_order { aborts_if pool.flash_loan_ongoing == true; }\", \"move_defect_class\": \"F1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "d0c6e95b51c05e2128444323d4ec3b13d1b78ac447ed0168a7a2590813c27d70",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "DeepBook v3 Atomic PTB Flash-Loan Orderbook Self-Matching & Governance Stake Wash",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_PROP_DOM-DEEPBOOK-V3-FLASH-LOAN-047"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "7321c692a00a876de90c6786e661948fe3a60430b682edd639cba520705f32a0",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "DeepBook_v3::pool::borrow_flashloan_base",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_FN_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xdb9a4295c8325ce6\", \"formal_invariant\": \"spec destroy_bottle { requires !dynamic_object_field::exists_(bottle.id, RewardKey); }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "7491a5d423e90c776c042fc26bc332af31ccc9ce2f8a4c75ef31a09a0caba695",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Bucket Protocol Bottle UID Deletion With Unpruned Dynamic Object Fields (Orphaned Collateral)",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_PROP_DOM-BUCKET-DOF-ORPHAN-048"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-DOF-ORPHAN-048",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "6e8b3f2e192085392c090d1c5c4381f0caec292d56e68a66053ef2d14cefe8e8",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Bucket_Protocol::bottle::destroy_bottle",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_FN_BUCKET_PROTOCOL_DESTROY_BOTTLE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xfbe24810c81bdc2b\", \"formal_invariant\": \"spec rebalance_position { aborts_if false; ensures new_liquidity <= MAX_U128; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "29eb8b6491c42e5e772b7dda2a7b28b6e31bbf8245767520f183bb766fff1f5c",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Kriya Leveraged CLMM Vault Q32.32 / u64 Downcast Truncation on 18-Decimal Bridged Assets",
+      "protocol_name": "Kriya",
+      "node_id": "DG_PROP_DOM-KRIYA-CLMM-Q32-OVERFLOW-049"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "36684cd3fcbdb6a7c5b25cb6bac1e130a7c692bd5182f64b85ed060bf06c7f3d",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Kriya::clmm_vault::rebalance_position",
+      "protocol_name": "Kriya",
+      "node_id": "DG_FN_KRIYA_REBALANCE_POSITION"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xe5db7d9e737bd27e\", \"formal_invariant\": \"spec burn_liquidity { ensures (tick.liquidity_gross > 0) <==> bitmap_is_set(tick_index); }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "4c7c215b4a1880501bed0b49b98fafcf6cd411fa2eb2abfd65a20893b74b6e94",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "Turbos CLMM Dynamic Field Tick Bitmap Ghost-Flip Liquidity Inversion",
+      "protocol_name": "Turbos",
+      "node_id": "DG_PROP_DOM-TURBOS-TICK-BITMAP-DESYNC-050"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Position",
+      "edge_id": "DGE_IMPLEMENTS_DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "4510dda6a15523e483f796ec948ef892acf98db0ba0c70ae2f4ecb40d02ca70f",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Position",
+      "title": "Turbos::position_manager::burn_liquidity",
+      "protocol_name": "Turbos",
+      "node_id": "DG_FN_TURBOS_BURN_LIQUIDITY"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc867a2f3da1f1ae7\", \"formal_invariant\": \"spec mint_lst { requires pool.last_updated_epoch == tx_context::epoch(ctx); }\", \"move_defect_class\": \"E3\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "4669294e0855bd9cfe5501a0b3f25813fa8c1e0df3b96faabe098bb511e37126",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Volo / Haedal Liquid Staking UnstakeTicket Epoch Exchange Rate Arbitrage",
+      "node_id": "DG_PROP_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+      "protocol_name": "Volo"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "7b72348f9c837686bd1ef78f9df51813480363c530d9713b7f71cb793a14e421",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Volo::stake_pool::request_unstake_instant",
+      "protocol_name": "Volo",
+      "node_id": "DG_FN_VOLO_REQUEST_UNSTAKE_INSTANT"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec get_price_with_fallback { ensures abs(fallback_price - last_valid_primary_price) <= max_step_deviation; }\", \"move_defect_class\": \"E1\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "de3fc1732d455296c4609fd0cd64551fe70e064bddceb64c30d1d0cdaf271428",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Pyth-to-Switchboard Failover Step-Function Price Discontinuity & Liquidation Cascade",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-PYTH-SWITCHBOARD-FALLBACK-052"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "225b090de0ab4bbe2e3ea8e0f530751c18b6fc46a1859599ee405681976ce068",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Suilend::oracle_router::get_price_with_fallback",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FN_SUILEND_GET_PRICE_WITH_FALLBACK"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec normalize_feed_decimals { ensures internal_precision_decimals >= 18; }\", \"move_defect_class\": \"A3\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "5978a87f8cf7e52642a553d1bd41a8952faab33be90a6dfb9406954ed14ccec8",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "xOracle Multi-Provider (Pyth, Supra, Switchboard) Sub-Cent Decimal Normalization Drift",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-SUPRA-XORACLE-DECIMALS-053"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUPRA-XORACLE-DECIMALS-053",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "625533c6385f4075349ab03051726121549a03ecbb6a951f02a8daf848857acb",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "NAVI_Prime::x_oracle::normalize_feed_decimals",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_NORMALIZE_FEED_DECIMALS"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x3e07b6f9b5cb5469\", \"formal_invariant\": \"spec borrow_balance_mut { requires key == type_name::get_with_original_ids<T>(); }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "f58983485c37f469ea845da412accf9783330daa90838f1784094f02d4170866",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Sui Move Bag & Table Composite Struct Key BCS Serialization Collision",
+      "protocol_name": "Scallop",
+      "node_id": "DG_PROP_DOM-MOVE-BAG-HETERO-COLLISION-054"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-MOVE-BAG-HETERO-COLLISION-054",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "2b200b7ec694b5b11b2727353c64c7343fa539a99c73ad5132c4d3eb904e8fc3",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Scallop::balance_bag::borrow_balance_mut",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FN_SCALLOP_BORROW_BALANCE_MUT"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec get_dual_oracle_price { requires pyth_conf * 10000 / pyth_price <= MAX_CONF_BPS; ensures price == verified_price; }\", \"move_defect_class\": \"E2\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "17e9d9668ba973cd1d86393838d4ac4883df18b5d4e59426ff4c8e0210df7da7",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "NAVI Prime Dual-Oracle Pyth/Supra Discrepancy & Confidence Interval Drift",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-ORACLE-039"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-ORACLE-039",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "5bcf7417e2701804cfa369dfc6e27ce720fb22b27caf5f282ad842eaca0aa979",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "NAVI_Prime::oracle_router::get_dual_oracle_price",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_GET_DUAL_ORACLE_PRICE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec borrow { requires obligation.total_debt_value > 0 ==> health_factor(obligation) > 10000; }\", \"move_defect_class\": \"A4\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "2ff00701acf950a17e699806ae9dd24e80dc512996e8710dbe4ab94b59fb3c15",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "NAVI Prime Unified Cross-Margin Collateral Inversion via Truncation",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-CROSS-040"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-CROSS-040",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c50258af43b53ec9e10cf2caa98e5da9c5688d53be9d48fc849a5930791364a8",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "NAVI_Prime::cross_margin_pool::borrow",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_BORROW"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec repay_flash_loan { requires receipt.coin_type == pool.coin_type && receipt.amount <= repaid_amount; }\", \"move_defect_class\": \"F1\", \"sui_taxonomy_class\": \"CAT_CROSS_PROTOCOL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "1fbd0d713495eb2ce9cc888d88c4f8b5364f66195ba60c9928030528036c3366",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "NAVI Prime PTB Flash Loan Receipt Substitution via Callback",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-FLASH-041"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-FLASH-041",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "b09c4e3d7670c23ba485edd4751256557e91df11a9308c0954c195e2555aa93b",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "NAVI_Prime::flash_lender::repay_flash_loan",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_REPAY_FLASH_LOAN"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf312c73b6f1a4598\", \"formal_invariant\": \"spec mint_ha_sui { requires current_epoch == validator_pool.last_update_epoch; ensures hasui_minted <= sui_deposited * rate; }\", \"move_defect_class\": \"B1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "14b0b932730cc828250ba6754b11cecc9788e2344637027cbc60a44d1c261cf8",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Haedal LST Epoch Rollover Staking Exchange Rate Desynchronization",
+      "protocol_name": "Haedal_LST",
+      "node_id": "DG_PROP_DOM-HAEDAL-LST-STAKE-042"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-HAEDAL-LST-STAKE-042",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "map_layer": "Layer_1_Move_CPG",
+      "content_sha256": "59cb30a8d75e0a6c390ff229426fbe5b2d2324e4a23ef048dfc2d6f00244fa49",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Haedal_LST::staking::mint_ha_sui",
+      "protocol_name": "Haedal_LST",
+      "node_id": "DG_FN_HAEDAL_LST_MINT_HA_SUI"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x19ccfcab78824ea7\", \"formal_invariant\": \"spec instant_unstake { requires fee_bps >= MIN_FEE_BPS; ensures fee_collected > 0; }\", \"move_defect_class\": \"B2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c033775135b30cb7e7ebfd5d898542af978141e91157c9810ccb35d43c865a7c",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Volo LST Instant Unstake Pool Fee Deflation via Virtual Shares",
+      "protocol_name": "Volo_LST",
+      "node_id": "DG_PROP_DOM-VOLO-LST-UNSTAKE-043"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-VOLO-LST-UNSTAKE-043",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "31003d57dfc06e624f491cf897d8d88594bf0163490fc2c198ef0ff860e8f4a8",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Volo_LST::unstake_pool::instant_unstake",
+      "protocol_name": "Volo_LST",
+      "node_id": "DG_FN_VOLO_LST_INSTANT_UNSTAKE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x07ac3909faa38bd2\", \"formal_invariant\": \"spec swap_multi_asset { requires invariant_k_post >= invariant_k_pre; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "cc1b4803b110ec56cb91cb7c438acfacec8f7295789c7701f6c50d9e58bf7632",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Aftermath Concentrated Multi-Asset Pool Weight Underflow",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_PROP_DOM-AFTERMATH-AMM-044"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-AMM-044",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "576982f7676fe6a366edd169d28b135aede56f616796ab680a6ed94874614d5d",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Aftermath::pool::swap_multi_asset",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_FN_AFTERMATH_SWAP_MULTI_ASSET"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf19ff4c144c41a85\", \"formal_invariant\": \"spec cancel_order { ensures !dynamic_field::exists_with_type(book, order_id); }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "47f16ad4adf7060666118caafcf337339f06f2a28a85752ead33f2bf522d6b4a",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "DeepBook v3 Order Cancellation Dynamic Field Orphan Memory Leak",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_PROP_DOM-DEEPBOOK-ORPHAN-045"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-ORPHAN-045",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "37a51dad2564ae867d4fd148a52b907ff03eb74945c8c4e6e59b9631fd3728a4",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "DeepBook_v3::orderbook::cancel_order",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_FN_DEEPBOOK_V3_CANCEL_ORDER"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc83b65791b5b42ce\", \"formal_invariant\": \"spec absorb_undercollateralized { ensures tank.buck_burned * price >= liquidated_debt; }\", \"move_defect_class\": \"B3\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "20b4b8e8d9b3214a8696ad91e845ea80e37dd99c8a4993d05ec4373e3091a819",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Bucket Protocol Sub-Satoshi Dust Collateral Bad Debt Invariant Breach",
+      "protocol_name": "Bucket",
+      "node_id": "DG_PROP_DOM-BUCKET-DUST-046"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-DUST-046",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "7449058882d3cb6565f7bb535776c62a588fcdd63d0287ad5fab6f7e9fdf870e",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Bucket::cdp_liquidator::absorb_undercollateralized",
+      "protocol_name": "Bucket",
+      "node_id": "DG_FN_BUCKET_ABSORB_UNDERCOLLATERALIZED"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x4d779240f4f8e1ac\", \"formal_invariant\": \"spec add_liquidity_fix_coin { requires tick_lower % tick_spacing == 0 && tick_upper % tick_spacing == 0; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "33fa1c6e1c4c360dc18aa147c4500857d241cbfad21df275b46ae07031a2f90d",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Cetus CLMM Non-Standard Tick Spacing Step Liquidity Multiplication",
+      "protocol_name": "Cetus",
+      "node_id": "DG_PROP_DOM-CETUS-TICK-SPACING-047"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-TICK-SPACING-047",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "f5a31cfbcddfbe33b1f285f9131aaad602ed9ddb900de0849e7df97a2e6e1f0a",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Cetus::clmm_pool::add_liquidity_fix_coin",
+      "protocol_name": "Cetus",
+      "node_id": "DG_FN_CETUS_ADD_LIQUIDITY_FIX_COIN"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec update_reserve_config { ensures old_config.is_isolated == new_config.is_isolated; }\", \"move_defect_class\": \"B4\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "2e3bd3d71c08b6c7bb4602d23a671dcba87d1664dd16083e4a2ceb468379777b",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Suilend Isolated Asset Borrow Cap Bitmask Overwrite",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-SUILEND-ISOLATED-048"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-ISOLATED-048",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "28b5b1a8076ae2647959052f6b258ce6f03cbc5bea94389be8750021da05731b",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Suilend::reserve::update_reserve_config",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FN_SUILEND_UPDATE_RESERVE_CONFIG"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x3e07b6f9b5cb5469\", \"formal_invariant\": \"spec get_price_with_twap_check { requires twap_buffer.sample_count >= MIN_TWAP_SAMPLES; }\", \"move_defect_class\": \"E4\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "15f9551efde2f80149ddb32f31b1763966e4532e4abe3518133f8ca23839c579",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "Scallop Pyth Oracle Staleness Window vs TWAP Deviation Bypass",
+      "protocol_name": "Scallop",
+      "node_id": "DG_PROP_DOM-SCALLOP-ORACLE-DEVIATION-049"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-ORACLE-DEVIATION-049",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "f48e16e2233161e442356da3bf2b2a2a45f25f539868831db9e44dfd539656cb",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "Scallop::oracle::get_price_with_twap_check",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FN_SCALLOP_GET_PRICE_WITH_TWAP_CHECK"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf2e236aac6d3ec3d\", \"formal_invariant\": \"spec update_committee { ensures old_committee.executed_nonces == new_committee.executed_nonces; }\", \"move_defect_class\": \"F5\", \"sui_taxonomy_class\": \"CAT_CROSS_PROTOCOL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "93d84f2606539331ec6fa188360aa7c5d53a10f3d49cf6455b1c3560082d2ac9",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Sui Native Bridge Nonce Accumulator Re-initialization on Committee Change",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_PROP_DOM-SUI-BRIDGE-NONCE-050"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Objekt",
+      "edge_id": "DGE_IMPLEMENTS_DOM-SUI-BRIDGE-NONCE-050",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "eb5e819ccda6893e67a5d2824cd8a246d5ceb4881ef86d3982ef49679f4daa56",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Objekt",
+      "title": "Sui_Bridge::bridge_committee::update_committee",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_FN_SUI_BRIDGE_UPDATE_COMMITTEE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec sync_lst_exchange_rate { requires collateral_valuation == current_validator_backing_ratio; }\", \"move_defect_class\": \"E1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "84ef05057caf0bcf5a4cb34b88f3849f4858d76e703d8ba7ef7b7967b5527343",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Zeit",
+      "title": "NAVI Prime Liquid Staking Collateral Slashing Propagation Failure",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-LST-051"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Zeit",
+      "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-LST-051",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c91859ed1fb9493190bb0207647df74f469435b91b7093cd799494c08cf8fd02",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Zeit",
+      "title": "NAVI_Prime::cross_margin_pool::sync_lst_exchange_rate",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FN_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x07ac3909faa38bd2\", \"formal_invariant\": \"spec swap_exact_input_split { requires sum(split_amounts) == total_input_amount; }\", \"move_defect_class\": \"A4\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "e287c1a3c5419f928be6065c965459fae57b990bdea5ab674a5485d3aaa1dc39",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Aftermath Smart Order Router Multi-Hop Split Rounding Leak",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_PROP_DOM-AFTERMATH-ROUTER-052"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\"}",
+      "channel": "Betrag",
+      "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-ROUTER-052",
+      "edge_type": "IMPLEMENTS_PROPERTY"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"visibility\": \"public_entry\", \"assertion_status\": \"EXTRACTED\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "c3e6eaca72dece0865f15446395e9b353e7967016ae3814927488c7b1a479ddd",
+      "map_layer": "Layer_1_Move_CPG",
+      "node_label": "Function",
+      "channel": "Betrag",
+      "title": "Aftermath::router::swap_exact_input_split",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_FN_AFTERMATH_SWAP_EXACT_INPUT_SPLIT"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x1eabed72c53feb38_vuln_v1",
+      "content_sha256": "1c2a370ea4296c9a32d8598f4d2fd55fd8ccc7498f13eedb42c793e23a323d74",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Z3_BV256 + Belobog_Concolic on DOM-CETUS-SHLW-001",
+      "protocol_name": "Cetus",
+      "node_id": "DG_EXEC_CALIB-01"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-01",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x4d779240f4f8e1ac\", \"formal_invariant\": \"spec checked_shlw { ensures (val <= (0x1 << (256 - shift))) || aborts_if true; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "3e19bf73e6585f8d72866ec883ff784d31529b3aa63b1eb9b90363616517b333",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow",
+      "protocol_name": "Cetus",
+      "node_id": "DG_PROP_DOM-CETUS-SHLW-001"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x1eabed72c53feb38_vuln_v1",
+      "content_sha256": "1c2a370ea4296c9a32d8598f4d2fd55fd8ccc7498f13eedb42c793e23a323d74",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Z3_BV256 + Belobog_Concolic on DOM-CETUS-SHLW-001",
+      "protocol_name": "Cetus",
+      "node_id": "DG_EXEC_CALIB-01"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-01",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 223000000.0}",
+      "package_version": "0x1eabed72c53feb38_vuln_v1",
+      "content_sha256": "ee61736f97b76831e118f879f4178cce7d3d4d68f66eebf345b3a3e5c09eaad0",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow",
+      "protocol_name": "Cetus",
+      "node_id": "DG_FIND_CALIB-01"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xtypus_oracle_vuln_v1",
+      "content_sha256": "6147c539fb53ca45fb7ad67dc308ec795b0f6701242cc6d811a389890d566527",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Sui_Prover_Boogie + Skry_AST on DOM-TYPUS-ORACLE-ASSERT-039",
+      "protocol_name": "Typus",
+      "node_id": "DG_EXEC_CALIB-02"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-02",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xab7ddba47e4c163e\", \"formal_invariant\": \"spec update_v2 { aborts_if !vector::contains(oracle.managers, tx_context::sender(ctx)); ensures oracle.price == new_price; }\", \"move_defect_class\": \"C1\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "09ae6c77552d556a21c6d9ea640de6a4d66ff58adfaad3210c84d4c37e94bf83",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Typus Finance $3.44M Unasserted Boolean Authorization in Oracle update_v2",
+      "protocol_name": "Typus",
+      "node_id": "DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xtypus_oracle_vuln_v1",
+      "content_sha256": "6147c539fb53ca45fb7ad67dc308ec795b0f6701242cc6d811a389890d566527",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Sui_Prover_Boogie + Skry_AST on DOM-TYPUS-ORACLE-ASSERT-039",
+      "protocol_name": "Typus",
+      "node_id": "DG_EXEC_CALIB-02"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-02",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 3440000.0}",
+      "package_version": "0xtypus_oracle_vuln_v1",
+      "content_sha256": "12b8ca51d0cfddd8394c05a26f5b505af4361a68508194ece76b9388db6662ba",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Typus Finance $3.44M Unasserted Boolean in update_v2",
+      "protocol_name": "Typus",
+      "node_id": "DG_FIND_CALIB-02"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xnemo_vault_vuln_v1",
+      "content_sha256": "3bd96e18936409dd6c0ad100e05b3ddbd7070ef5742b207c16a3780a0fa21be1",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Belobog_Concolic + Z3_NIA on DOM-NEMO-REWARD-027",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_EXEC_CALIB-03"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-03",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x42d9dbea52e7ab99\", \"formal_invariant\": \"spec harvest_rewards { requires multiplier <= MAX_REWARD_MULTIPLIER; ensures reward_paid <= vault.reserve_balance; }\", \"move_defect_class\": \"A1\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "900d5446301a9e47591d689eea8a575d423627fc5b1f4aa899b0955d58f612b6",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Nemo Protocol Sui Liquidity Drain via Reward Multiplier Overflow",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_PROP_DOM-NEMO-REWARD-027"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xnemo_vault_vuln_v1",
+      "content_sha256": "3bd96e18936409dd6c0ad100e05b3ddbd7070ef5742b207c16a3780a0fa21be1",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Belobog_Concolic + Z3_NIA on DOM-NEMO-REWARD-027",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_EXEC_CALIB-03"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-03",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 2590000.0}",
+      "package_version": "0xnemo_vault_vuln_v1",
+      "content_sha256": "e087065a5dc640b8c5dd0eaed44a5d13aeea83ba19199e37132d4d9848279a24",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Nemo Protocol $2.59M Reward Multiplier & SY/PY Overflow Drain",
+      "protocol_name": "Nemo_Protocol",
+      "node_id": "DG_FIND_CALIB-03"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x000000000000000b_vuln_v1",
+      "content_sha256": "a0944ba628256a00a7a2f2a9ba6e572e322e9d52347cecc17c5b383fd52fbf05",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Certora_CVLM + Parallax_Fork on DOM-SUI-BRIDGE-NONCE-050",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_EXEC_CALIB-04"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-04",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf2e236aac6d3ec3d\", \"formal_invariant\": \"spec update_committee { ensures old_committee.executed_nonces == new_committee.executed_nonces; }\", \"move_defect_class\": \"F5\", \"sui_taxonomy_class\": \"CAT_CROSS_PROTOCOL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "93d84f2606539331ec6fa188360aa7c5d53a10f3d49cf6455b1c3560082d2ac9",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Sui Native Bridge Nonce Accumulator Re-initialization on Committee Change",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_PROP_DOM-SUI-BRIDGE-NONCE-050"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x000000000000000b_vuln_v1",
+      "content_sha256": "a0944ba628256a00a7a2f2a9ba6e572e322e9d52347cecc17c5b383fd52fbf05",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Certora_CVLM + Parallax_Fork on DOM-SUI-BRIDGE-NONCE-050",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_EXEC_CALIB-04"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-04",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 0.0}",
+      "package_version": "0x000000000000000b_vuln_v1",
+      "content_sha256": "165556562b81be21dfd3d3d04f4351808b0893bd95469f50462e6e6420499f31",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Sui Native Bridge Epoch Boundary Nonce Accumulator Replay",
+      "protocol_name": "Sui_Bridge",
+      "node_id": "DG_FIND_CALIB-04"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xnavi_prime_v17_vuln",
+      "content_sha256": "9db726c101d585929d0ae7e08b33f6c68b59ea93521a7e287bb99140ae8c95c8",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Belobog_Concolic + CVC5_SMT + Parallax_Fork on DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_EXEC_CALIB-05"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-05",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc101f226d34d6cb3\", \"formal_invariant\": \"spec execute_liquidation { requires clock.timestamp_ms - oracle.publish_time <= 15000; ensures post_debt == 0 || post_debt >= 100000; }\", \"move_defect_class\": \"D4\", \"sui_taxonomy_class\": \"CAT_ORACLE_INTEGRITY\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "9070a38a08a6f66d73f86bea581eb27de42052dba426d47e13b488a347b76c01",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "NAVI Prime E1 x F2 x F1 Shared-Object Lock Contention + Oracle Lag + Liquidation Dust Bad Debt",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xnavi_prime_v17_vuln",
+      "content_sha256": "9db726c101d585929d0ae7e08b33f6c68b59ea93521a7e287bb99140ae8c95c8",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Belobog_Concolic + CVC5_SMT + Parallax_Fork on DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_EXEC_CALIB-05"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-05",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 0.0}",
+      "package_version": "0xnavi_prime_v17_vuln",
+      "content_sha256": "0a3aaf13478b2a52f5d51f073e5278f1a5a2851ca0dca656dde9a00b393ef4df",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: NAVI Prime Rank #1 E1xF2xF1 Oracle Lag + Liquidation Dust + FlashLoan",
+      "protocol_name": "NAVI_Prime",
+      "node_id": "DG_FIND_CALIB-05"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xbucket_bottle_vuln_v1",
+      "content_sha256": "6071f2c8355b809857ee02ba0940c244c9832c6344967b9a355377b202663a6d",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Z3_LIA + Belobog_Concolic on DOM-BUCKET-DUST-046",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_EXEC_CALIB-06"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-06",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xc83b65791b5b42ce\", \"formal_invariant\": \"spec absorb_undercollateralized { ensures tank.buck_burned * price >= liquidated_debt; }\", \"move_defect_class\": \"B3\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "20b4b8e8d9b3214a8696ad91e845ea80e37dd99c8a4993d05ec4373e3091a819",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Betrag",
+      "title": "Bucket Protocol Sub-Satoshi Dust Collateral Bad Debt Invariant Breach",
+      "protocol_name": "Bucket",
+      "node_id": "DG_PROP_DOM-BUCKET-DUST-046"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xbucket_bottle_vuln_v1",
+      "content_sha256": "6071f2c8355b809857ee02ba0940c244c9832c6344967b9a355377b202663a6d",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Z3_LIA + Belobog_Concolic on DOM-BUCKET-DUST-046",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_EXEC_CALIB-06"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-06",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 0.0}",
+      "package_version": "0xbucket_bottle_vuln_v1",
+      "content_sha256": "373dc649f2e230e44cde185eca3750953486f98ccafb60fb23cf58dddb3653eb",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Bucket Protocol Sub-Satoshi Dust Collateral Bad-Debt Invariant Breach",
+      "protocol_name": "Bucket_Protocol",
+      "node_id": "DG_FIND_CALIB-06"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x000000000000dee9_vuln_v1",
+      "content_sha256": "0f78a11a76f9d88433a4d759df364226c759d58700f7da5ef385a8a4115cd6fc",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Sui_Prover_Boogie + TreeSitter_CPG on DOM-DEEPBOOK-ORPHAN-045",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_EXEC_CALIB-07"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-07",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf19ff4c144c41a85\", \"formal_invariant\": \"spec cancel_order { ensures !dynamic_field::exists_with_type(book, order_id); }\", \"move_defect_class\": \"D3\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "47f16ad4adf7060666118caafcf337339f06f2a28a85752ead33f2bf522d6b4a",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "DeepBook v3 Order Cancellation Dynamic Field Orphan Memory Leak",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_PROP_DOM-DEEPBOOK-ORPHAN-045"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x000000000000dee9_vuln_v1",
+      "content_sha256": "0f78a11a76f9d88433a4d759df364226c759d58700f7da5ef385a8a4115cd6fc",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Sui_Prover_Boogie + TreeSitter_CPG on DOM-DEEPBOOK-ORPHAN-045",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_EXEC_CALIB-07"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-07",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 0.0}",
+      "package_version": "0x000000000000dee9_vuln_v1",
+      "content_sha256": "c12d8ab1ac5e7a1b09828232368f3a5c7449bb370824706cf0f3fcfc9ac05a1d",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: DeepBook v3 Order Cancellation Dynamic Field Orphan Memory Leak",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_FIND_CALIB-07"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xhaedal_vault_vuln_v1",
+      "content_sha256": "1460285e8c3817ce649ecd06f429282ae879444970a92761068491ef273eaedb",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Revela_Sui_Diff + Sui_Prover_Boogie on DOM-HAEDAL-VAULT-LEGACY-041",
+      "protocol_name": "Haedal_Volo",
+      "node_id": "DG_EXEC_CALIB-08"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-08",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x79551fa5dbedae94\", \"formal_invariant\": \"spec deposit_v1 { requires vault.version == PACKAGE_VERSION; aborts_if vault.version != PACKAGE_VERSION; }\", \"move_defect_class\": \"D2\", \"sui_taxonomy_class\": \"CAT_UPGRADE_GOVERNANCE\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "a4af30bb1e11bc7c60a46a4f92fb32ca7a84f49ff01e6949a3e1d4c273987bd4",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Haedal Vault $915K Cross-Version Upgrade Legacy Entrypoint Share Inflation",
+      "protocol_name": "Haedal",
+      "node_id": "DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xhaedal_vault_vuln_v1",
+      "content_sha256": "1460285e8c3817ce649ecd06f429282ae879444970a92761068491ef273eaedb",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Revela_Sui_Diff + Sui_Prover_Boogie on DOM-HAEDAL-VAULT-LEGACY-041",
+      "protocol_name": "Haedal_Volo",
+      "node_id": "DG_EXEC_CALIB-08"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-08",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 915000.0}",
+      "package_version": "0xhaedal_vault_vuln_v1",
+      "content_sha256": "148ff5cee8080ab6cf3265a985c4359f307e12b56baa66313f29896bc51c4360",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Haedal Vault $915K Package Upgrade Legacy Entrypoint Share Inflation",
+      "protocol_name": "Haedal_Volo",
+      "node_id": "DG_FIND_CALIB-08"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xaftermath_perp_vuln_v1",
+      "content_sha256": "6f2a4cdf035040d5aae44eb54e2a3ad1745695448d07e828fa38c4eecae85446",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Sui_Prover_Boogie + Parallax_Fork on DOM-AFTERMATH-PERP-MARGIN-042",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_EXEC_CALIB-09"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-09",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x07ac3909faa38bd2\", \"formal_invariant\": \"spec withdraw_margin { ensures account_collateral - amount + min(0, unrealized_pnl) >= initial_margin_req; }\", \"move_defect_class\": \"F2\", \"sui_taxonomy_class\": \"CAT_ECONOMIC_ATTACK\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "4735e41adb8b6e54305150902dcb33ec5a5792a3f2698a7ec82308652bef2197",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Position",
+      "title": "Aftermath Finance Perpetuals $1.1M Clearinghouse Free-Collateral Assertion Bypass",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xaftermath_perp_vuln_v1",
+      "content_sha256": "6f2a4cdf035040d5aae44eb54e2a3ad1745695448d07e828fa38c4eecae85446",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Sui_Prover_Boogie + Parallax_Fork on DOM-AFTERMATH-PERP-MARGIN-042",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_EXEC_CALIB-09"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-09",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 1100000.0}",
+      "package_version": "0xaftermath_perp_vuln_v1",
+      "content_sha256": "802436030e6249d79f0774bca9150f8e58fa34fec05819f30d1d171bdc819870",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Aftermath Perpetuals $1.1M Clearinghouse Free-Collateral Bypass",
+      "protocol_name": "Aftermath",
+      "node_id": "DG_FIND_CALIB-09"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x0000000000000002_vuln_cfg",
+      "content_sha256": "b55e8b730f5964bbc4341f8455900f9475f467b2707898a226e427e76a76ff02",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Parallax_Fork + Certora_CVLM on DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_EXEC_CALIB-10"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-10",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0x49ba0a78b9e95e84\", \"formal_invariant\": \"spec check_dominance { invariant forall b: is_dead(b) ==> !influences_cfg_dominance(b); }\", \"move_defect_class\": \"C1\", \"sui_taxonomy_class\": \"CAT_NETWORK_VM\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "2b5da181f9d46894ca807272e5784f2f93dfa9e2e558fca699d76fcfda85dd63",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "Zellic CVE-2023-Billion-Dollar Move Bytecode CFG Bypass",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0x0000000000000002_vuln_cfg",
+      "content_sha256": "b55e8b730f5964bbc4341f8455900f9475f467b2707898a226e427e76a76ff02",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Parallax_Fork + Certora_CVLM on DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_EXEC_CALIB-10"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-10",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 0.0}",
+      "package_version": "0x0000000000000002_vuln_cfg",
+      "content_sha256": "75ec67c5638a77f090da7f0813113bec1bfdc43dcb2f0c2e095c9e4a9a55dee2",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: Zellic CVE-2023-Billion-Dollar Move Bytecode Verifier CFG Dead-Loop Bypass",
+      "protocol_name": "Sui_Core",
+      "node_id": "DG_FIND_CALIB-10"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xsuilend_ctf_vuln_v1",
+      "content_sha256": "f1adf4d719668c5db6db1e093b857435749e9353c9a6549d5546521b4d2af3dc",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Belobog_Concolic + Sui_Prover_Boogie on DOM-HOTPOTATO-SUBST-003",
+      "protocol_name": "Suilend",
+      "node_id": "DG_EXEC_CALIB-11"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-11",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xbd27c4d2236a00b2\", \"formal_invariant\": \"spec repay_flash_loan { requires receipt.pool_id == pool.id && receipt.amount + fee <= payment.value; }\", \"move_defect_class\": \"D1\", \"sui_taxonomy_class\": \"CAT_MOVE_SEMANTICS\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "158ba35d1893c9ef1c287e5d2676e36236d616c18d1f1ac8434bb6c7f55168d9",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Objekt",
+      "title": "Flash-Loan Hot-Potato Receipt Pool Identification Substitution",
+      "protocol_name": "Suilend",
+      "node_id": "DG_PROP_DOM-HOTPOTATO-SUBST-003"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xsuilend_ctf_vuln_v1",
+      "content_sha256": "f1adf4d719668c5db6db1e093b857435749e9353c9a6549d5546521b4d2af3dc",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Belobog_Concolic + Sui_Prover_Boogie on DOM-HOTPOTATO-SUBST-003",
+      "protocol_name": "Suilend",
+      "node_id": "DG_EXEC_CALIB-11"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-11",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 0.0}",
+      "package_version": "0xsuilend_ctf_vuln_v1",
+      "content_sha256": "4b50ace4232925b8c43af3a997b917574cb11f17b9bcea4ef9fc5a9c9a19dcf1",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: MoveCTF 2024 / Suilend Flash-Loan Hot-Potato Pool ID Substitution",
+      "protocol_name": "Suilend",
+      "node_id": "DG_FIND_CALIB-11"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xscallop_ctf_vuln_v1",
+      "content_sha256": "78487fcd1b2ff834031cc48847e46dda92f8528c46b9a8e441c155c404e203e4",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Skry_AST + Sui_Prover_Boogie on DOM-CAPABILITY-LEAK-022",
+      "protocol_name": "Scallop",
+      "node_id": "DG_EXEC_CALIB-12"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"solver_independent\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_TESTS_CALIB-12",
+      "edge_type": "TESTS"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "PROTOCOL_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"package_digest\": \"0xf19ff4c144c41a85\", \"formal_invariant\": \"spec update_fee_tier { requires tx_context::sender(ctx) == governance.admin_address; }\", \"move_defect_class\": \"C1\", \"sui_taxonomy_class\": \"CAT_ACCESS_CONTROL\"}",
+      "package_version": "v2.0.0",
+      "content_sha256": "acbab62d420ca944275fa1d252403d894ee3ef4ef80e7456bc7c33421498aefc",
+      "map_layer": "Layer_5_SecurityProperty",
+      "node_label": "SecurityProperty",
+      "channel": "Berechtigung",
+      "title": "AdminCap Shared Object Encapsulation Leak",
+      "protocol_name": "DeepBook_v3",
+      "node_id": "DG_PROP_DOM-CAPABILITY-LEAK-022"
+    }
+  },
+  {
+    "source_labels": [
+      "DualGraphNode"
+    ],
+    "source_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"execution_status\": \"COMPLETED\", \"property_status\": \"DISPROVED\", \"patched_fp\": 0}",
+      "package_version": "0xscallop_ctf_vuln_v1",
+      "content_sha256": "78487fcd1b2ff834031cc48847e46dda92f8528c46b9a8e441c155c404e203e4",
+      "map_layer": "Layer_4_ToolExecution",
+      "node_label": "ToolExecution",
+      "channel": "Betrag",
+      "title": "Execution Skry_AST + Sui_Prover_Boogie on DOM-CAPABILITY-LEAK-022",
+      "protocol_name": "Scallop",
+      "node_id": "DG_EXEC_CALIB-12"
+    },
+    "rel_type": "DUAL_GRAPH_EDGE",
+    "rel_props": {
+      "properties_json": "{\"reproduced_on_fork\": true}",
+      "channel": "Betrag",
+      "edge_id": "DGE_PRODUCES_CALIB-12",
+      "edge_type": "PRODUCED"
+    },
+    "target_labels": [
+      "DualGraphNode"
+    ],
+    "target_props": {
+      "graph_plane": "EXECUTION_GRAPH",
+      "properties_json": "{\"assertion_status\": \"CONFIRMED\", \"loss_usd\": 0.0}",
+      "package_version": "0xscallop_ctf_vuln_v1",
+      "content_sha256": "0ee0c80aec608b7c7c01af4e1e36c68bd81a96c1b36edea17e61ef6aa8b92ec0",
+      "map_layer": "Layer_6_Finding",
+      "node_label": "Finding",
+      "channel": "Betrag",
+      "title": "Confirmed Finding: MetaTrust Sui CTF 2023 / Scallop Shared AdminCap Encapsulation Leak",
+      "protocol_name": "Scallop",
+      "node_id": "DG_FIND_CALIB-12"
+    }
+  }
+]

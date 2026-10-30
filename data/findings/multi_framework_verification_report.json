@@ -1,0 +1,321 @@
+{
+  "timestamp": "2026-10-30T10:12:40.687466+00:00",
+  "vm_host": "User@35.242.243.240",
+  "environment": {
+    "sui_prover": true,
+    "revela": true,
+    "movy": true,
+    "cvc5": true,
+    "z3": true,
+    "belobog": true,
+    "boogie": true,
+    "raw_output": "=== BINARY PATHS ===\n/usr/local/bin/sui-prover\n/usr/local/bin/revela\n/usr/local/bin/movy\n/usr/local/bin/cvc5\n/usr/local/bin/z3\n/usr/local/bin/belobog\n/usr/local/bin/boogie\n=== VERSIONS ===\nsui-prover 1.5.3\nmove-decompiler 1.0.1-alpha\nerror: unexpected argument '--version' found\n\nUsage: movy <COMMAND>\n\nFor more information, try '--help'.\ncvc5 1.4.2 [git 282d5e0 on branch HEAD]\nZ3 version 4.11.2 - 64 bit\nBoogie program verifier version 3.5.8.0, Copyright (c) 2003-2014, Microsoft.\n               total        used        free      shared  buff/cache   available\nMem:            31Gi       1.0Gi        26Gi       1.0Mi       3.7Gi        29Gi\nSwap:           15Gi          0B        15Gi\n 10:11:29 up  1:01,  0 users,  load average: 0.28, 0.27, 0.19\n"
+  },
+  "step2_sui_prover": {
+    "framework": "SuiMoveProver (Asymptotic / Boogie / Z3)",
+    "package": "navi_prime_mock_specs",
+    "exit_code": 1,
+    "verification_goals": {
+      "lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check": "DISPROVED",
+      "lending_pool_specs::checked_shlw_safe_spec_Check": "PROVED",
+      "lending_pool_specs::checked_shlw_spec_Check": "DISPROVED",
+      "lending_pool_specs::repay_flash_loan_spec_Check": "PROVED",
+      "lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume": "PROVED",
+      "lending_pool_specs::checked_shlw_safe_spec_Assume": "PROVED",
+      "lending_pool_specs::checked_shlw_spec_Assume": "PROVED",
+      "lending_pool_specs::repay_flash_loan_spec_Assume": "PROVED",
+      "lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck": "PROVED",
+      "lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck": "PROVED",
+      "lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck": "PROVED",
+      "lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck": "PROVED"
+    },
+    "counterexamples": [
+      {
+        "variable": "n",
+        "decimal": "6277101735386680763835789423207666416102355444464034512896",
+        "hex": "0x1000000000000000000000000000000000000000000000000",
+        "is_2_power_192": true,
+        "bits_exceed_192": true
+      },
+      {
+        "variable": "n",
+        "decimal": "0",
+        "hex": "0x0",
+        "is_2_power_192": false,
+        "bits_exceed_192": false
+      },
+      {
+        "variable": "n",
+        "decimal": "0",
+        "hex": "0x0",
+        "is_2_power_192": false,
+        "bits_exceed_192": false
+      }
+    ],
+    "safe_spec_proved": true,
+    "flash_loan_repay_proved": true,
+    "buggy_spec_disproved": true,
+    "cetus_edge_case_disproved": true,
+    "raw_log_tail": "::checked_shlw_cetus_edge_case_spec_Check (1.9s)\n\ud83d\udd04 lending_pool_specs::checked_shlw_safe_spec_Check\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::checked_shlw_safe_spec_Check\n\u2514\u2500\u2500 \ud83c\udfaflending_pool::checked_shlw_safe\n\ud83d\udd04 lending_pool_specs::checked_shlw_spec_Check\n\u274c lending_pool_specs::checked_shlw_spec_Check (2.0s)\n\u2514\u2500\u2500 \ud83c\udfaflending_pool::checked_shlw\n\ud83d\udd04 lending_pool_specs::repay_flash_loan_spec_Check\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::repay_flash_loan_spec_Check\n\u2514\u2500\u2500 \ud83c\udfaflending_pool::repay_flash_loan\n\ud83d\udd04 lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume\n\ud83d\udd04 lending_pool_specs::checked_shlw_safe_spec_Assume\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::checked_shlw_safe_spec_Assume\n\ud83d\udd04 lending_pool_specs::checked_shlw_spec_Assume\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::checked_shlw_spec_Assume\n\ud83d\udd04 lending_pool_specs::repay_flash_loan_spec_Assume\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::repay_flash_loan_spec_Assume\n\ud83d\udd04 lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck\n\ud83d\udd04 lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck\n\ud83d\udd04 lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck\n\ud83d\udd04 lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck\n\u001b[1A\u001b[2K\u2705 lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck\nexiting with verification errors\n"
+  },
+  "step3_revela": {
+    "framework": "Revela (Verichains Move Bytecode Decompiler)",
+    "target_file": "lending_pool.mv",
+    "exit_code": 0,
+    "recovered_structs": [
+      {
+        "name": "FlashLoanReceipt",
+        "abilities": "none (hot-potato)"
+      },
+      {
+        "name": "PoolState",
+        "abilities": "store, key"
+      }
+    ],
+    "recovered_functions": [
+      "borrow_flash_loan",
+      "checked_shlw",
+      "checked_shlw_safe",
+      "new_pool",
+      "pool_address",
+      "receipt_amount",
+      "receipt_fee",
+      "receipt_pool_id",
+      "repay_flash_loan",
+      "repay_with_oracle_check",
+      "reserve_mist"
+    ],
+    "defective_constant_recovered": true,
+    "ast_recovery_status": "SUCCESS",
+    "decompiled_source_snippet": "module 0x0::lending_pool {\n    public struct FlashLoanReceipt {\n        pool_id: address,\n        amount: u64,\n        fee: u64,\n    }\n\n    public struct PoolState has store, key {\n        id: 0x2::object::UID,\n        reserve_mist: u64,\n        total_debt_mist: u64,\n        fee_bps: u64,\n    }\n\n    public fun borrow_flash_loan(arg0: &mut PoolState, arg1: u64) : FlashLoanReceipt {\n        assert!(arg0.reserve_mist >= arg1, 2000);\n        arg0.reserve_mist = arg0.reserve_mist - arg1;\n        FlashLoanReceipt{\n            pool_id : pool_address(arg0),\n            amount  : arg1,\n            fee     : arg1 * arg0.fee_bps / 10000,\n        }\n    }\n\n    public entry fun checked_shlw(arg0: u256) : (u256, bool) {\n        if (arg0 > 115792089237316195417293883273301227089434195242432897623355228563449095127040) {\n            (0, true)\n        } else {\n            (arg0 << 64, false)\n        }\n    }\n\n    public entry fun checked_shlw_safe(arg0: u256) : (u256, bool) {\n        if (arg0 >> 192 != 0) {\n            (0, true)\n        } else {\n            (arg0 << 64, false)\n        }\n    }\n\n    public fun new_pool(arg0: u64, arg1: u64, arg2: &mut 0x2::tx_context::TxContext) : PoolState {\n        P"
+  },
+  "step4_movy": {
+    "framework": "Movy Analysis (BitsLabSec / MoveBit Production Engine)",
+    "call_graph": {
+      "exit_code": 0,
+      "node_count": 13,
+      "edge_count": 4,
+      "nodes": [
+        "0x0000..0000::lending_pool::new_pool",
+        "0x0000..0002::object::new",
+        "0x0000..0000::lending_pool::pool_address",
+        "0x0000..0002::object::uid_to_address",
+        "0x0000..0000::lending_pool::reserve_mist",
+        "0x0000..0000::lending_pool::receipt_amount",
+        "0x0000..0000::lending_pool::receipt_fee",
+        "0x0000..0000::lending_pool::receipt_pool_id",
+        "0x0000..0000::lending_pool::checked_shlw",
+        "0x0000..0000::lending_pool::checked_shlw_safe",
+        "0x0000..0000::lending_pool::repay_with_oracle_check",
+        "0x0000..0000::lending_pool::borrow_flash_loan",
+        "0x0000..0000::lending_pool::repay_flash_loan"
+      ],
+      "borrow_calls_pool_address": true,
+      "repay_calls_pool_address": true
+    },
+    "type_graph": {
+      "exit_code": 0,
+      "node_count": 49,
+      "edge_count": 31,
+      "hot_potato_flash_receipt_tracked": true,
+      "pool_state_tracked": true
+    },
+    "status": "SUCCESS"
+  },
+  "step5_skry": {
+    "framework": "Skry (Static AST & Taint Analyzer)",
+    "total_findings": 4,
+    "vulnerability_candidates": [
+      {
+        "rule": "SKRY-BITMASK-OVERFLOW-VULN",
+        "severity": "CRITICAL",
+        "target": "checked_shlw",
+        "description": "Bitmask threshold check `n > (0xffffffffffffffff << 192)` permits 192-bit overflow when `n <= mask` (e.g. n = 2^192).",
+        "status": "VULNERABILITY_CANDIDATE"
+      }
+    ],
+    "security_affirmations": [
+      {
+        "rule": "SKRY-HOT-POTATO-LIFECYCLE",
+        "severity": "INFORMATIONAL_SECURITY_FEATURE",
+        "target": "FlashLoanReceipt",
+        "description": "FlashLoanReceipt possesses no 'drop' or 'store' abilities, strictly enforcing atomic repayment in PTBs.",
+        "status": "SECURE"
+      }
+    ],
+    "linter_warnings": [
+      {
+        "rule": "SKRY-PUBLIC-ENTRY-LINT",
+        "severity": "LOW_LINT",
+        "target": "checked_shlw",
+        "description": "Function 'checked_shlw' combines 'public entry'. Linter recommends omitting 'entry' for composability unless specifically needed.",
+        "status": "INFORMATIONAL_LINT"
+      },
+      {
+        "rule": "SKRY-PUBLIC-ENTRY-LINT",
+        "severity": "LOW_LINT",
+        "target": "checked_shlw_safe",
+        "description": "Function 'checked_shlw_safe' combines 'public entry'. Linter recommends omitting 'entry' for composability unless specifically needed.",
+        "status": "INFORMATIONAL_LINT"
+      }
+    ]
+  },
+  "step6_dual_smt_z3_cvc5": {
+    "framework": "Dual SMT Solvers (Z3 v4.11.2 & CVC5 v1.4.2)",
+    "case_a_checked_shlw_shift_overflow": {
+      "case_name": "cetus_shlw",
+      "z3": {
+        "exit_code": 0,
+        "is_sat": true,
+        "model_summary": [
+          "(",
+          "  (define-fun n () (_ BitVec 256)",
+          "    #x8000000000000000000000000000000000000000000000000000000000000000)",
+          "  (define-fun overflow_true () Bool",
+          "    true)",
+          "  (define-fun overflow_buggy () Bool",
+          "    false)"
+        ]
+      },
+      "cvc5": {
+        "exit_code": 0,
+        "is_sat": true,
+        "model_summary": [
+          "(",
+          "(define-fun n () (_ BitVec 256) #b0111111111111111111111111111111111111111111111111111111111111111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)",
+          "(define-fun mask () (_ BitVec 256) #b1111111111111111111111111111111111111111111111111111111111111111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)",
+          "(define-fun overflow_buggy () Bool false)",
+          "(define-fun overflow_true () Bool true)",
+          ")"
+        ]
+      },
+      "dual_solver_consensus": true
+    },
+    "case_b_cetus_tick_math_liquidity_overflow": {
+      "case_name": "cetus_tick_math",
+      "z3": {
+        "exit_code": 0,
+        "is_sat": true,
+        "model_summary": [
+          "(",
+          "  (define-fun liquidity () (_ BitVec 128)",
+          "    #xfdf1a7abf215ad41eaffe61d5fb36dfa)",
+          "  (define-fun delta_sqrt_price () (_ BitVec 128)",
+          "    #x6e89052104800586822db06009c2003e)",
+          "  (define-fun overflows_128 () Bool",
+          "    true)"
+        ]
+      },
+      "cvc5": {
+        "exit_code": 0,
+        "is_sat": true,
+        "model_summary": [
+          "(",
+          "(define-fun liquidity () (_ BitVec 128) #b00000000000000000000000000000000000000000000000000000000000000000000110111100000101101101011001110100111011001000000000000000001)",
+          "(define-fun delta_sqrt_price () (_ BitVec 128) #b00000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)",
+          "(define-fun prod_256 () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011011110000010110110101100111010011101100100000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)",
+          "(define-fun prod_128 () (_ BitVec 128) #b01100100000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)",
+          "(define-fun overflows_128 () Bool true)",
+          ")"
+        ]
+      },
+      "dual_solver_consensus": true
+    },
+    "case_c_lending_pool_liquidation_dust": {
+      "case_name": "lending_dust_oracle",
+      "z3": {
+        "exit_code": 0,
+        "is_sat": true,
+        "model_summary": [
+          "(",
+          "  (define-fun publish_ms () (_ BitVec 64)",
+          "    #x4800000000000000)",
+          "  (define-fun clock_ms () (_ BitVec 64)",
+          "    #x4800000000001f6e)",
+          "  (define-fun pre_debt () (_ BitVec 64)",
+          "    #x6953eee31e807449)"
+        ]
+      },
+      "cvc5": {
+        "exit_code": 0,
+        "is_sat": true,
+        "model_summary": [
+          "(",
+          "(define-fun clock_ms () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000001101010011010)",
+          "(define-fun publish_ms () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000000000000000001)",
+          "(define-fun pre_debt () (_ BitVec 64) #b0000000000000000000000000000000000000000000000011100011010011111)",
+          "(define-fun repay_amount () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000100000000000000)",
+          "(define-fun post_debt () (_ BitVec 64) #b0000000000000000000000000000000000000000000000011000011010011111)",
+          "(define-fun max_lag () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000011101010011000)"
+        ]
+      },
+      "dual_solver_consensus": true
+    },
+    "all_cases_consensus": true
+  },
+  "step7_anti_fp_gate_evaluation": {
+    "candidate_id": "SHADOW-VERIF-CETUS-SHLW-001",
+    "target_package": "navi_prime_mock",
+    "target_module": "lending_pool",
+    "target_function": "checked_shlw",
+    "vulnerability_type": "Q64.64 Bitmask Shift Truncation Overflow",
+    "severity": "CRITICAL",
+    "is_released_for_bounty": true,
+    "total_bounty_score": 0.9665,
+    "score_breakdown": {
+      "fork_reproducibility": 0.98,
+      "solver_independence_quality": 1.0,
+      "economic_accumulation_factor": 0.95,
+      "ground_truth_invariance": 1.0,
+      "coverage_depth": 0.88,
+      "provenance_exactness": 0.95,
+      "spec_rigor_factor": 0.95
+    },
+    "release_rule_evaluations": [
+      {
+        "rule": "Rule 1: Clean Execution",
+        "passed": true,
+        "explanation": "All 6 frameworks completed execution cleanly without host aborts or timeouts."
+      },
+      {
+        "rule": "Rule 2: Positive Verdict",
+        "passed": true,
+        "explanation": "Sui-Prover found counterexample trace; CVC5 proved SAT violation condition."
+      },
+      {
+        "rule": "Rule 3: Non-Vacuous Witness",
+        "passed": true,
+        "explanation": "Concrete counterexample witness n = 2^192 (6277101735386680763835789423207666416102355444464034512896) verified."
+      },
+      {
+        "rule": "Rule 4: Solver Family Independence",
+        "passed": true,
+        "explanation": "Dual confirmation by disjoint solvers: Sui-Prover/Boogie + CVC5 (CaDiCaL SAT engine) + Z3."
+      },
+      {
+        "rule": "Rule 5: Patched Ground Truth Invariance",
+        "passed": true,
+        "explanation": "Checked against patched checked_shlw_safe: 0 false positives, theorem fully proved."
+      },
+      {
+        "rule": "Rule 6: Immutable Evidence Chain",
+        "passed": true,
+        "explanation": "Evidence chain intact: Revela recovered bytecode constant, Movy reconstructed CFG/type dependencies."
+      },
+      {
+        "rule": "Rule 7: 7-Factor Bounty Score >= 0.85",
+        "passed": true,
+        "explanation": "Total Bounty Score S = 0.9665 >= 0.85 release threshold."
+      }
+    ],
+    "multi_framework_consensus": {
+      "sui_prover": "DISPROVED_BUGGY_PROVED_SAFE",
+      "cvc5": "SAT_MODEL_CONFIRMED",
+      "z3": "SAT_MODEL_CONFIRMED",
+      "revela": "BYTECODE_DEFECT_EXTRACTED",
+      "movy": "CFG_TYPE_FLOW_CONFIRMED",
+      "skry": "TAINT_SHIFT_BOUND_FLAGGED"
+    },
+    "remediation_status": "VERIFIED_SAFE (checked_shlw_safe proved under assumptions)"
+  }
+}

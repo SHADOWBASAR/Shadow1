@@ -1,0 +1,41 @@
+[
+  {
+    "node_id": "PROG_CETUS_CHECKED_SHLW",
+    "package_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+    "module_name": "clmm_math",
+    "function_name": "checked_shlw",
+    "package_version": "v1.2.0",
+    "visibility": "public",
+    "is_entry": false,
+    "revela_decompiled_ast": "fun checked_shlw(val: u256, shift: u8): u256 { let mask = 0xFFFFFFFFFFFFFFFF << 192; (val << shift) }",
+    "treesitter_syntax_hash": "sha256_treesitter_cetus_clmm_math_checked_shlw",
+    "bytecode_sha256": "cetus_math_bytecode_320_overflow_hash",
+    "protocol_name": "Cetus_CLMM"
+  },
+  {
+    "node_id": "PROG_NAVI_LIQUIDATE",
+    "package_id": "0x83556835f147b3b963d1db47493404e54e8be",
+    "module_name": "lending",
+    "function_name": "liquidate",
+    "package_version": "v18",
+    "visibility": "public(package)",
+    "is_entry": true,
+    "revela_decompiled_ast": "entry fun liquidate(clock: &Clock, oracle: &PriceFeed, pool: &mut Pool, position: &mut Position) { ... }",
+    "treesitter_syntax_hash": "sha256_treesitter_navi_lending_liquidate",
+    "bytecode_sha256": "a7f920dbec30421e_navi_liquidate",
+    "protocol_name": "NAVI_Prime"
+  },
+  {
+    "node_id": "PROG_SCALLOP_FLASH_REPAY",
+    "package_id": "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+    "module_name": "flash_loan",
+    "function_name": "repay_flash_loan",
+    "package_version": "v3",
+    "visibility": "public",
+    "is_entry": false,
+    "revela_decompiled_ast": "fun repay_flash_loan(pool: &mut Pool, receipt: Receipt, payment: Coin<SUI>) { let Receipt { amount, fee } = receipt; ... }",
+    "treesitter_syntax_hash": "sha256_treesitter_scallop_flash_loan_repay",
+    "bytecode_sha256": "scallop_flash_repay_missing_pool_check_hash",
+    "protocol_name": "Scallop"
+  }
+]

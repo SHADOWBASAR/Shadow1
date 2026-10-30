@@ -1,0 +1,18 @@
+[
+  {
+    "node_id": "INCIDENT_NEMO",
+    "incident_id": "INC-2025-09-NEMO",
+    "incident_name": "Nemo Protocol $2.59M Multiplier Drain",
+    "root_cause_type": "UNCONSTRAINED_REWARD_MULTIPLIER",
+    "financial_damage_usd": 2590000.0,
+    "incident_timestamp": "2025-09-07T18:22:00+00:00"
+  },
+  {
+    "node_id": "INCIDENT_CETUS",
+    "incident_id": "INC-2025-05-CETUS",
+    "incident_name": "Cetus $223M Bitmask Overflow Drain",
+    "root_cause_type": "ARITHMETIC_OVERFLOW_MASK",
+    "financial_damage_usd": 223000000.0,
+    "incident_timestamp": "2025-05-22T03:14:00+00:00"
+  }
+]

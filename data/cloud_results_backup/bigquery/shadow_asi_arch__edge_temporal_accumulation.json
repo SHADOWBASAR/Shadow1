@@ -1,0 +1,42 @@
+[
+  {
+    "edge_id": "EDGE_ACC_002",
+    "src_node_id": "ECON_NAVI_USDC_RESERVE",
+    "dst_node_id": "ACCUM_WINDOW_10_TX",
+    "drift_type": "micro_drain_accumulation",
+    "temporal_window": "10_tx",
+    "observed_rate_per_epoch": 0.185
+  },
+  {
+    "edge_id": "EDGE_ACC_001",
+    "src_node_id": "ECON_NAVI_USDC_RESERVE",
+    "dst_node_id": "ACCUM_WINDOW_1_TX",
+    "drift_type": "micro_drain_accumulation",
+    "temporal_window": "1_tx",
+    "observed_rate_per_epoch": 0.012
+  },
+  {
+    "edge_id": "EDGE_ACC_005",
+    "src_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "dst_node_id": "ACCUM_WINDOW_30_EPOCHS",
+    "drift_type": "oracle_desync_accumulation",
+    "temporal_window": "30_epochs",
+    "observed_rate_per_epoch": 184.2
+  },
+  {
+    "edge_id": "EDGE_ACC_003",
+    "src_node_id": "ECON_SCALLOP_SUI_RESERVE",
+    "dst_node_id": "ACCUM_WINDOW_1_EPOCH",
+    "drift_type": "rounding_dust_buildup",
+    "temporal_window": "1_epoch",
+    "observed_rate_per_epoch": 4.82
+  },
+  {
+    "edge_id": "EDGE_ACC_004",
+    "src_node_id": "ECON_BUCKET_BUCK_VAULT",
+    "dst_node_id": "ACCUM_WINDOW_7_EPOCHS",
+    "drift_type": "state_priming_drift",
+    "temporal_window": "7_epochs",
+    "observed_rate_per_epoch": 38.6
+  }
+]

@@ -1,0 +1,10 @@
+[package]
+name = "navi_prime_mock"
+edition = "2024.beta"
+
+[dependencies]
+Sui = { local = "/home/User/.cargo/git/checkouts/sui-b1853b1acbe52912/da2a67a/crates/sui-framework/packages/sui-framework" }
+
+[addresses]
+navi_prime = "0x0"
+prover = "0x0"

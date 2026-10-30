@@ -1,0 +1,28 @@
+[
+  {
+    "feed_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "protocol_name": "NAVI_Prime",
+    "oracle_provider": "Pyth_Network",
+    "base_asset": "SUI",
+    "quote_asset": "USD",
+    "spot_price_usd": 2.15,
+    "oracle_price_usd": 2.2,
+    "observed_lag_seconds": 25.0,
+    "max_staleness_threshold_seconds": 15.0,
+    "fixed_point_scaling": "Q64.64",
+    "reserve_utilization_pct": 88.4
+  },
+  {
+    "feed_id": "ECON_POOL_CETUS_SUI_USDC",
+    "protocol_name": "Cetus_CLMM",
+    "oracle_provider": "Cetus_CLMM_Spot",
+    "base_asset": "SUI",
+    "quote_asset": "USDC",
+    "spot_price_usd": 2.14,
+    "oracle_price_usd": 2.14,
+    "observed_lag_seconds": 0.5,
+    "max_staleness_threshold_seconds": 5.0,
+    "fixed_point_scaling": "Q64.64",
+    "reserve_utilization_pct": 72.1
+  }
+]

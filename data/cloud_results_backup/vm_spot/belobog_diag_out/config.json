@@ -1,0 +1,24 @@
+{
+  "attacker": "0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb",
+  "output": "/tmp/belobog_diag_out",
+  "cache_db": null,
+  "cache_ro": false,
+  "fork_db": null,
+  "time_limit": 10,
+  "seed": 10186268375239664565,
+  "rpc": "http://127.0.0.1:9001",
+  "no_builtin_oracles": false,
+  "flash": null,
+  "privilege_functions": [],
+  "debug_code_coverage": 32768,
+  "debug_eval_metrics": false,
+  "debug_eval_metrics_cycles": 5,
+  "source": {
+    "Source": {
+      "folders": [
+        "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_mock"
+      ],
+      "prerun_functions": []
+    }
+  }
+}

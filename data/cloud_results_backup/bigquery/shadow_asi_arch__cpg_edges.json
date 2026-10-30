@@ -1,0 +1,200 @@
+[
+  {
+    "edge_id": "CPG_EDGE_DEPOSIT_CALLS_JOIN",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "target_node_id": "CPG_STMT_DEPOSIT_BALANCE_JOIN",
+    "edge_type": "CALLS",
+    "condition": "NONE",
+    "variable_name": "bal",
+    "metadata": {
+      "callee": "sui::balance::join"
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_REPAY_CALLS_JOIN",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "target_node_id": "CPG_STMT_REPAY_BALANCE_JOIN",
+    "edge_type": "CALLS",
+    "condition": "receipt.pool_id == object::id(pool)",
+    "variable_name": "repay_bal",
+    "metadata": {
+      "callee": "sui::balance::join"
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_FLASH_INSTANTIATES_RECEIPT",
+    "source_node_id": "CPG_FN_FLASH_LOAN",
+    "target_node_id": "CPG_TYPE_FLASH_RECEIPT",
+    "edge_type": "INSTANTIATES_HOT_POTATO",
+    "condition": "NONE",
+    "variable_name": "receipt",
+    "metadata": {
+      "must_unpack_in_ptb": true
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_REPAY_UNPACKS_RECEIPT",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "target_node_id": "CPG_TYPE_FLASH_RECEIPT",
+    "edge_type": "UNPACKS_HOT_POTATO",
+    "condition": "NONE",
+    "variable_name": "receipt",
+    "metadata": {
+      "linear_consumption_verified": true
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_DEPOSIT_ACQUIRES_POOL",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "target_node_id": "CPG_TYPE_CROSS_MARGIN_POOL",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "NONE",
+    "variable_name": "pool",
+    "metadata": {
+      "param_index": 0
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_DEPOSIT_ACQUIRES_OBLIGATION",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "target_node_id": "CPG_TYPE_OBLIGATION",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "NONE",
+    "variable_name": "obligation",
+    "metadata": {
+      "param_index": 1
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_BORROW_ACQUIRES_POOL",
+    "source_node_id": "CPG_FN_BORROW",
+    "target_node_id": "CPG_TYPE_CROSS_MARGIN_POOL",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "!pool.is_isolated",
+    "variable_name": "pool",
+    "metadata": {
+      "param_index": 0
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_REPAY_ACQUIRES_POOL",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "target_node_id": "CPG_TYPE_CROSS_MARGIN_POOL",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "NONE",
+    "variable_name": "pool",
+    "metadata": {
+      "param_index": 0
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_ROUTER_READS_PRICE_FEED",
+    "source_node_id": "CPG_FN_GET_DUAL_ORACLE_PRICE",
+    "target_node_id": "CPG_TYPE_PRICE_FEED",
+    "edge_type": "READS",
+    "condition": "NONE",
+    "variable_name": "pyth_feed",
+    "metadata": {
+      "field": "confidence"
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_DEPOSIT_CALLS_JOIN",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "target_node_id": "CPG_STMT_DEPOSIT_BALANCE_JOIN",
+    "edge_type": "CALLS",
+    "condition": "NONE",
+    "variable_name": "bal",
+    "metadata": {
+      "callee": "sui::balance::join"
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_REPAY_CALLS_JOIN",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "target_node_id": "CPG_STMT_REPAY_BALANCE_JOIN",
+    "edge_type": "CALLS",
+    "condition": "receipt.pool_id == object::id(pool)",
+    "variable_name": "repay_bal",
+    "metadata": {
+      "callee": "sui::balance::join"
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_FLASH_INSTANTIATES_RECEIPT",
+    "source_node_id": "CPG_FN_FLASH_LOAN",
+    "target_node_id": "CPG_TYPE_FLASH_RECEIPT",
+    "edge_type": "INSTANTIATES_HOT_POTATO",
+    "condition": "NONE",
+    "variable_name": "receipt",
+    "metadata": {
+      "must_unpack_in_ptb": true
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_REPAY_UNPACKS_RECEIPT",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "target_node_id": "CPG_TYPE_FLASH_RECEIPT",
+    "edge_type": "UNPACKS_HOT_POTATO",
+    "condition": "NONE",
+    "variable_name": "receipt",
+    "metadata": {
+      "linear_consumption_verified": true
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_DEPOSIT_ACQUIRES_POOL",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "target_node_id": "CPG_TYPE_CROSS_MARGIN_POOL",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "NONE",
+    "variable_name": "pool",
+    "metadata": {
+      "param_index": 0
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_DEPOSIT_ACQUIRES_OBLIGATION",
+    "source_node_id": "CPG_FN_DEPOSIT_COLLATERAL",
+    "target_node_id": "CPG_TYPE_OBLIGATION",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "NONE",
+    "variable_name": "obligation",
+    "metadata": {
+      "param_index": 1
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_BORROW_ACQUIRES_POOL",
+    "source_node_id": "CPG_FN_BORROW",
+    "target_node_id": "CPG_TYPE_CROSS_MARGIN_POOL",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "!pool.is_isolated",
+    "variable_name": "pool",
+    "metadata": {
+      "param_index": 0
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_REPAY_ACQUIRES_POOL",
+    "source_node_id": "CPG_FN_REPAY_FLASH_LOAN",
+    "target_node_id": "CPG_TYPE_CROSS_MARGIN_POOL",
+    "edge_type": "ACQUIRES_MUT",
+    "condition": "NONE",
+    "variable_name": "pool",
+    "metadata": {
+      "param_index": 0
+    }
+  },
+  {
+    "edge_id": "CPG_EDGE_ROUTER_READS_PRICE_FEED",
+    "source_node_id": "CPG_FN_GET_DUAL_ORACLE_PRICE",
+    "target_node_id": "CPG_TYPE_PRICE_FEED",
+    "edge_type": "READS",
+    "condition": "NONE",
+    "variable_name": "pyth_feed",
+    "metadata": {
+      "field": "confidence"
+    }
+  }
+]

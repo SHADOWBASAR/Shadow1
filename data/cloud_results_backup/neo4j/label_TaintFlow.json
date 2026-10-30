@@ -1,0 +1,8 @@
+[
+  {
+    "severity": "CRITICAL",
+    "defect_class": "A1_UNCHECKED_RETURN_VALUE",
+    "taint_channel": "AMOUNT",
+    "flow_id": "TAINT-FLOW-NAVI-001-UNCHECKED-DEPOSIT-JOIN"
+  }
+]

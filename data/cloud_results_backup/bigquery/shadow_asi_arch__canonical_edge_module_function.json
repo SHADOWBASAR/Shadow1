@@ -1,0 +1,68 @@
+[
+  {
+    "edge_id": "E_MF_02",
+    "src_node_id": "MOD_CETUS_POOL",
+    "dst_node_id": "FN_CETUS_SWAP",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_03",
+    "src_node_id": "MOD_SUILEND_LENDING_MARKET",
+    "dst_node_id": "FN_SUILEND_REPAY_FLASH",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_04",
+    "src_node_id": "MOD_SUI_BRIDGE_COMMITTEE",
+    "dst_node_id": "FN_SUI_BRIDGE_EXECUTE",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_DEEPBOOK_05",
+    "src_node_id": "MOD_DEEPBOOK_ORDERBOOK",
+    "dst_node_id": "FN_DEEPBOOK_CANCEL_ORDER",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_01",
+    "src_node_id": "MOD_CETUS_INTEGER_MATE",
+    "dst_node_id": "FN_CETUS_CHECKED_SHLW",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_NAVI_01",
+    "src_node_id": "MOD_NAVI_PRIME_ROUTER",
+    "dst_node_id": "FN_NAVI_ORACLE_GET_PRICE",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_NAVI_03",
+    "src_node_id": "MOD_NAVI_PRIME_FLASH",
+    "dst_node_id": "FN_NAVI_FLASH_LOAN",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_05",
+    "src_node_id": "MOD_SCALLOP_SPOOL",
+    "dst_node_id": "FN_SCALLOP_STAKE",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_HAEDAL_04",
+    "src_node_id": "MOD_HAEDAL_STAKING",
+    "dst_node_id": "FN_HAEDAL_MINT_HASUI",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_06",
+    "src_node_id": "MOD_BUCKET_BUCK",
+    "dst_node_id": "FN_BUCKET_LIQUIDATE",
+    "relation": "CONTAINS_FUNCTION"
+  },
+  {
+    "edge_id": "E_MF_NAVI_02",
+    "src_node_id": "MOD_NAVI_PRIME_POOL",
+    "dst_node_id": "FN_NAVI_CROSS_MARGIN_BORROW",
+    "relation": "CONTAINS_FUNCTION"
+  }
+]

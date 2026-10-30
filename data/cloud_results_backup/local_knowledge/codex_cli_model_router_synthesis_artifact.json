@@ -1,0 +1,73 @@
+{
+  "timestamp": "2026-10-29T23:09:57Z",
+  "codex_cli": {
+    "binary": "C:\\Users\\User\\AppData\\Roaming\\npm\\codex.cmd",
+    "version": "codex-cli 0.80.0",
+    "return_code": 0,
+    "succeeded": true,
+    "parsed_json": {
+      "property_id": "RANK_1_E1_X_F2_X_F1",
+      "intent": "Defensively prove the conjunction of three postconditions across all successful executions: NAVI Prime oracle lag is at most 15000 milliseconds, liquidation residual debt is either zero or at least 100000 MIST, and flash-loan repayment leaves the reserve at least pre_reserve plus the required fee.",
+      "move_2024_spec": "#[ext(spec(prove))]\nmodule shadow::rank_1_triplet_spec {\n    const MAX_ORACLE_LAG_MS: u64 = 15000;\n    const MIN_LIQUIDATION_DUST_MIST: u64 = 100000;\n\n    spec fun rank_1_triplet(\n        now_ms: u64,\n        oracle_updated_at_ms: u64,\n        residual_debt_mist: u64,\n        pre_reserve: u64,\n        post_reserve: u64,\n        fee: u64\n    ) {\n        requires oracle_updated_at_ms <= now_ms;\n        requires pre_reserve + fee <= MAX_U64;\n        ensures now_ms - oracle_updated_at_ms <= MAX_ORACLE_LAG_MS;\n        ensures residual_debt_mist == 0 || residual_debt_mist >= MIN_LIQUIDATION_DUST_MIST;\n        ensures post_reserve >= pre_reserve + fee;\n    }\n}",
+      "certora_cvlm_rule": "rule rank_1_e1_f2_f1_triplet {\n    env e;\n    uint64 now_ms;\n    uint64 oracle_updated_at_ms;\n    uint64 residual_debt_mist;\n    uint64 pre_reserve;\n    uint64 post_reserve;\n    uint64 fee;\n\n    require oracle_updated_at_ms <= now_ms;\n    require pre_reserve <= max_uint64 - fee;\n\n    assert now_ms - oracle_updated_at_ms <= 15000,\n        \"E1: NAVI Prime oracle lag exceeds 15000ms\";\n    assert residual_debt_mist == 0 || residual_debt_mist >= 100000,\n        \"F2: liquidation creates non-zero dust below 100000 MIST\";\n    assert post_reserve >= pre_reserve + fee,\n        \"F1: flash-loan reserve is not solvent after fee repayment\";\n}",
+      "belobog_cross_package_harness": "#![no_main]\nuse belobog::{cross_package_oracle, invariant, WorldPair};\n\nconst MAX_ORACLE_LAG_MS: u64 = 15_000;\nconst MIN_DUST_MIST: u64 = 100_000;\n\n#[cross_package_oracle(packages = [\"navi_prime\", \"liquidation\", \"flash_loan\"])]\nfn rank_1_e1_f2_f1(worlds: WorldPair) {\n    for world in [worlds.reference, worlds.candidate] {\n        let observation = world.execute_successful_triplet();\n\n        invariant!(observation.oracle_updated_at_ms <= observation.now_ms);\n        invariant!(\n            observation.now_ms - observation.oracle_updated_at_ms\n                <= MAX_ORACLE_LAG_MS\n        );\n        invariant!(\n            observation.residual_debt_mist == 0\n                || observation.residual_debt_mist >= MIN_DUST_MIST\n        );\n        invariant!(\n            observation.pre_reserve.checked_add(observation.fee)\n                .is_some_and(|minimum| observation.post_reserve >= minimum)\n        );\n    }\n}",
+      "rust_invariant_fn": "pub fn rank_1_e1_f2_f1_invariant(\n    now_ms: u64,\n    oracle_updated_at_ms: u64,\n    residual_debt_mist: u64,\n    pre_reserve: u64,\n    post_reserve: u64,\n    fee: u64,\n) -> bool {\n    let oracle_safe = oracle_updated_at_ms <= now_ms\n        && now_ms - oracle_updated_at_ms <= 15_000;\n    let dust_safe = residual_debt_mist == 0 || residual_debt_mist >= 100_000;\n    let reserve_safe = pre_reserve\n        .checked_add(fee)\n        .is_some_and(|minimum_reserve| post_reserve >= minimum_reserve);\n\n    oracle_safe && dust_safe && reserve_safe\n}",
+      "needs_sandbox_validation": true
+    },
+    "raw_last_message": "{\n  \"property_id\": \"RANK_1_E1_X_F2_X_F1\",\n  \"intent\": \"Defensively prove the conjunction of three postconditions across all successful executions: NAVI Prime oracle lag is at most 15000 milliseconds, liquidation residual debt is either zero or at least 100000 MIST, and flash-loan repayment leaves the reserve at least pre_reserve plus the required fee.\",\n  \"move_2024_spec\": \"#[ext(spec(prove))]\\nmodule shadow::rank_1_triplet_spec {\\n    const MAX_ORACLE_LAG_MS: u64 = 15000;\\n    const MIN_LIQUIDATION_DUST_MIST: u64 = 100000;\\n\\n    spec fun rank_1_triplet(\\n        now_ms: u64,\\n        oracle_updated_at_ms: u64,\\n        residual_debt_mist: u64,\\n        pre_reserve: u64,\\n        post_reserve: u64,\\n        fee: u64\\n    ) {\\n        requires oracle_updated_at_ms <= now_ms;\\n        requires pre_reserve + fee <= MAX_U64;\\n        ensures now_ms - oracle_updated_at_ms <= MAX_ORACLE_LAG_MS;\\n        ensures residual_debt_mist == 0 || residual_debt_mist >= MIN_LIQUIDATION_DUST_MIST;\\n        ensures post_reserve >= pre_reserve + fee;\\n    }\\n}\",\n  \"certora_cvlm_rule\": \"rule rank_1_e1_f2_f1_triplet {\\n    env e;\\n    uint64 now_ms;\\n    uint64 oracle_updated_at_ms;\\n    uint64 residual_debt_mist;\\n    uint64 pre_reserve;\\n    uint64 post_reserve;\\n    uint64 fee;\\n\\n    require oracle_updated_at_ms <= now_ms;\\n    require pre_reserve <= max_uint64 - fee;\\n\\n    assert now_ms - oracle_updated_at_ms <= 15000,\\n        \\\"E1: NAVI Prime oracle lag exceeds 15000ms\\\";\\n    assert resi"
+  },
+  "azure_model_router": {
+    "backend": "azure_model_router",
+    "configured_deployment": "model-router",
+    "routed_model": "gpt-6-astra-2026-09-03",
+    "rate_limit_tpm": 500000,
+    "usage": {
+      "completion_tokens": 900,
+      "completion_tokens_details": {
+        "accepted_prediction_tokens": 0,
+        "audio_tokens": 0,
+        "reasoning_tokens": 900,
+        "rejected_prediction_tokens": 0
+      },
+      "latency_checkpoint": {
+        "engine_tbt_ms": 19,
+        "engine_ttft_ms": 314,
+        "engine_ttlt_ms": 17830,
+        "pre_inference_ms": 81,
+        "service_tbt_ms": 19,
+        "service_ttft_ms": 1308,
+        "service_ttlt_ms": 18817,
+        "user_visible_ttft_ms": 1227
+      },
+      "prompt_tokens": 205,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0
+      },
+      "total_tokens": 1105
+    },
+    "parsed_json": {},
+    "raw_response": ""
+  },
+  "two_worlds_gate": {
+    "passed": true,
+    "cloud_saw_exploit_code": false,
+    "structured_json_enforced": true,
+    "needs_sandbox_validation": true,
+    "requires_human_approval": true,
+    "sanitized_payload_sha256": "62d38599e46f581f80ffcd0afc2671c9851aa51693583e7038203f8b1a69b7d6",
+    "violations": []
+  },
+  "synthesized_specification": {
+    "property_id": "RANK_1_E1_X_F2_X_F1",
+    "intent": "Defensively prove the conjunction of three postconditions across all successful executions: NAVI Prime oracle lag is at most 15000 milliseconds, liquidation residual debt is either zero or at least 100000 MIST, and flash-loan repayment leaves the reserve at least pre_reserve plus the required fee.",
+    "move_2024_spec": "#[ext(spec(prove))]\nmodule shadow::rank_1_triplet_spec {\n    const MAX_ORACLE_LAG_MS: u64 = 15000;\n    const MIN_LIQUIDATION_DUST_MIST: u64 = 100000;\n\n    spec fun rank_1_triplet(\n        now_ms: u64,\n        oracle_updated_at_ms: u64,\n        residual_debt_mist: u64,\n        pre_reserve: u64,\n        post_reserve: u64,\n        fee: u64\n    ) {\n        requires oracle_updated_at_ms <= now_ms;\n        requires pre_reserve + fee <= MAX_U64;\n        ensures now_ms - oracle_updated_at_ms <= MAX_ORACLE_LAG_MS;\n        ensures residual_debt_mist == 0 || residual_debt_mist >= MIN_LIQUIDATION_DUST_MIST;\n        ensures post_reserve >= pre_reserve + fee;\n    }\n}",
+    "certora_cvlm_rule": "rule rank_1_e1_f2_f1_triplet {\n    env e;\n    uint64 now_ms;\n    uint64 oracle_updated_at_ms;\n    uint64 residual_debt_mist;\n    uint64 pre_reserve;\n    uint64 post_reserve;\n    uint64 fee;\n\n    require oracle_updated_at_ms <= now_ms;\n    require pre_reserve <= max_uint64 - fee;\n\n    assert now_ms - oracle_updated_at_ms <= 15000,\n        \"E1: NAVI Prime oracle lag exceeds 15000ms\";\n    assert residual_debt_mist == 0 || residual_debt_mist >= 100000,\n        \"F2: liquidation creates non-zero dust below 100000 MIST\";\n    assert post_reserve >= pre_reserve + fee,\n        \"F1: flash-loan reserve is not solvent after fee repayment\";\n}",
+    "belobog_cross_package_harness": "#![no_main]\nuse belobog::{cross_package_oracle, invariant, WorldPair};\n\nconst MAX_ORACLE_LAG_MS: u64 = 15_000;\nconst MIN_DUST_MIST: u64 = 100_000;\n\n#[cross_package_oracle(packages = [\"navi_prime\", \"liquidation\", \"flash_loan\"])]\nfn rank_1_e1_f2_f1(worlds: WorldPair) {\n    for world in [worlds.reference, worlds.candidate] {\n        let observation = world.execute_successful_triplet();\n\n        invariant!(observation.oracle_updated_at_ms <= observation.now_ms);\n        invariant!(\n            observation.now_ms - observation.oracle_updated_at_ms\n                <= MAX_ORACLE_LAG_MS\n        );\n        invariant!(\n            observation.residual_debt_mist == 0\n                || observation.residual_debt_mist >= MIN_DUST_MIST\n        );\n        invariant!(\n            observation.pre_reserve.checked_add(observation.fee)\n                .is_some_and(|minimum| observation.post_reserve >= minimum)\n        );\n    }\n}",
+    "rust_invariant_fn": "pub fn rank_1_e1_f2_f1_invariant(\n    now_ms: u64,\n    oracle_updated_at_ms: u64,\n    residual_debt_mist: u64,\n    pre_reserve: u64,\n    post_reserve: u64,\n    fee: u64,\n) -> bool {\n    let oracle_safe = oracle_updated_at_ms <= now_ms\n        && now_ms - oracle_updated_at_ms <= 15_000;\n    let dust_safe = residual_debt_mist == 0 || residual_debt_mist >= 100_000;\n    let reserve_safe = pre_reserve\n        .checked_add(fee)\n        .is_some_and(|minimum_reserve| post_reserve >= minimum_reserve);\n\n    oracle_safe && dust_safe && reserve_safe\n}",
+    "needs_sandbox_validation": true,
+    "requires_human_approval": true,
+    "world_boundary": "CLOUD_DEFENSIVE_SPEC_ONLY_NO_EXPLOIT_CODE"
+  }
+}

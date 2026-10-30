@@ -1,0 +1,13 @@
+[
+  {
+    "finding_id": "FIND-RUST-ROUTER-TEST-01",
+    "bounty_score": 0.968,
+    "updated_at": 1793315296105,
+    "package_digest": "0xnavi_prime_v17",
+    "evaluated_tool": "Belobog",
+    "secondary_tool": "CVC5",
+    "property_id": "PROP-ECON-11",
+    "status": "ViolationCandidate",
+    "target_protocol": "NAVI_Prime"
+  }
+]

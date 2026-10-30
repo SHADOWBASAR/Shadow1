@@ -1,0 +1,110 @@
+[
+  {
+    "p_absorption_cleaned_cache": 0.925669744,
+    "expected_steps_to_absorption": 3.5289924,
+    "fundamental_matrix_row": "[1.0, 1.0, 0.65, 0.5720000000000001, 0.11440000000000002, 0.10410400000000002, 0.08848840000000001]",
+    "p_absorption_accepted_bounty": 0.07433025600000001,
+    "transition_row": "[0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]",
+    "description": "Warten auf Checkpoint-Trigger / Deployment",
+    "state_name": "IDLE_MONITORING",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "transient",
+    "state_id": "S0"
+  },
+  {
+    "p_absorption_cleaned_cache": 0.925669744,
+    "expected_steps_to_absorption": 2.5289924,
+    "fundamental_matrix_row": "[0.0, 1.0, 0.65, 0.5720000000000001, 0.11440000000000002, 0.10410400000000002, 0.08848840000000001]",
+    "p_absorption_accepted_bounty": 0.07433025600000001,
+    "transition_row": "[0.0, 0.0, 0.65, 0.0, 0.0, 0.0, 0.0, 0.35, 0.0]",
+    "description": "AST/CFG/DFG-Extraktion in Kuzu abgeschlossen",
+    "state_name": "CPG_MAPPED",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "transient",
+    "state_id": "S1"
+  },
+  {
+    "p_absorption_cleaned_cache": 0.8856457600000001,
+    "expected_steps_to_absorption": 2.352296,
+    "fundamental_matrix_row": "[0.0, 0.0, 1.0, 0.88, 0.17600000000000002, 0.16016000000000002, 0.136136]",
+    "p_absorption_accepted_bounty": 0.11435424,
+    "transition_row": "[0.0, 0.0, 0.0, 0.88, 0.0, 0.0, 0.0, 0.12, 0.0]",
+    "description": "PropertySpec & Fuzz-Orakel kompiliert",
+    "state_name": "SPEC_SYNTHESIZED",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "transient",
+    "state_id": "S2"
+  },
+  {
+    "p_absorption_cleaned_cache": 0.870052,
+    "expected_steps_to_absorption": 1.5367,
+    "fundamental_matrix_row": "[0.0, 0.0, 0.0, 1.0, 0.2, 0.18200000000000002, 0.1547]",
+    "p_absorption_accepted_bounty": 0.129948,
+    "transition_row": "[0.0, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.8, 0.0]",
+    "description": "Paralleles Belobog-Fuzzing & SMT-Solving",
+    "state_name": "MULTI_EXECUTION",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "transient",
+    "state_id": "S3"
+  },
+  {
+    "p_absorption_cleaned_cache": 0.35026,
+    "expected_steps_to_absorption": 2.6835,
+    "fundamental_matrix_row": "[0.0, 0.0, 0.0, 0.0, 1.0, 0.91, 0.7735]",
+    "p_absorption_accepted_bounty": 0.64974,
+    "transition_row": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.91, 0.0, 0.09, 0.0]",
+    "description": "Invarianzverletzung oder Crash beobachtet",
+    "state_name": "CANDIDATE_FLAGGED",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "transient",
+    "state_id": "S4"
+  },
+  {
+    "p_absorption_cleaned_cache": 0.286,
+    "expected_steps_to_absorption": 1.85,
+    "fundamental_matrix_row": "[0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.85]",
+    "p_absorption_accepted_bounty": 0.714,
+    "transition_row": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.85, 0.15, 0.0]",
+    "description": "PARALLAX RocksDB Mainnet-Replay bestaetigt",
+    "state_name": "FORK_SIMULATED",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "transient",
+    "state_id": "S5"
+  },
+  {
+    "p_absorption_cleaned_cache": 0.16,
+    "expected_steps_to_absorption": 1.0,
+    "fundamental_matrix_row": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]",
+    "p_absorption_accepted_bounty": 0.84,
+    "transition_row": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.16, 0.84]",
+    "description": "Unabhaengige Zweitpruefung & Immunefi-Scope-Check",
+    "state_name": "SCOPE_GATED",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "transient",
+    "state_id": "S6"
+  },
+  {
+    "p_absorption_cleaned_cache": 1.0,
+    "expected_steps_to_absorption": 0.0,
+    "fundamental_matrix_row": null,
+    "p_absorption_accepted_bounty": 0.0,
+    "transition_row": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]",
+    "description": "Falsifiziert / Pfad im Negative-Cache registriert",
+    "state_name": "CLEANED_NEGATIVE_CACHE",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "absorbing",
+    "state_id": "S7"
+  },
+  {
+    "p_absorption_cleaned_cache": 0.0,
+    "expected_steps_to_absorption": 0.0,
+    "fundamental_matrix_row": null,
+    "p_absorption_accepted_bounty": 1.0,
+    "transition_row": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]",
+    "description": "Ground-Truth bestaetigt, Auszahlung realisiert",
+    "state_name": "ACCEPTED_BOUNTY",
+    "created_at": "2026-10-29T23:56:10.345772+00:00",
+    "state_type": "absorbing",
+    "state_id": "S8"
+  }
+]

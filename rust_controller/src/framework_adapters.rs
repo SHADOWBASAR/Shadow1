@@ -177,6 +177,7 @@ impl UnifiedFrameworkController {
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
             telemetry: None,
+            ..Default::default()
         }
     }
 

@@ -1,0 +1,79 @@
+[
+  {
+    "canonical_entity_id": "ENTITY-RUST-CRYPTO-TOKIO",
+    "entity_type": "validator_async_networking",
+    "primary_name": "Tokio Async Engine",
+    "aliases": [
+      "tokio",
+      "tokio-core",
+      "tokio-util"
+    ],
+    "resolved_cves": [
+      "RUSTSEC-2021-0124",
+      "CVE-2021-45710"
+    ],
+    "ecosystem": "crates.io",
+    "updated_at": "2026-10-22T21:28:49.204331+00:00"
+  },
+  {
+    "canonical_entity_id": "ENTITY-ORACLE-PYTH-SUI",
+    "entity_type": "oracle_price_feed",
+    "primary_name": "Pyth Network Sui Price Feeds",
+    "aliases": [
+      "pyth",
+      "pyth-sui",
+      "pyth_feeder"
+    ],
+    "resolved_cves": [
+      "CVE-2026-NAVI-PRIME-01"
+    ],
+    "ecosystem": "oracle_network",
+    "updated_at": "2026-10-22T21:28:49.204331+00:00"
+  },
+  {
+    "canonical_entity_id": "ENTITY-NAVI-PRIME",
+    "entity_type": "defi_cross_margin",
+    "primary_name": "NAVI Prime Protocol",
+    "aliases": [
+      "navi-protocol",
+      "navi-prime",
+      "navi_prime::cross_margin_pool"
+    ],
+    "resolved_cves": [
+      "CVE-2026-NAVI-PRIME-01"
+    ],
+    "ecosystem": "sui_defi",
+    "updated_at": "2026-10-22T21:28:49.204331+00:00"
+  },
+  {
+    "canonical_entity_id": "ENTITY-CETUS-CLMM",
+    "entity_type": "dex_amm",
+    "primary_name": "Cetus Concentrated Liquidity DEX",
+    "aliases": [
+      "cetus",
+      "cetus-clmm",
+      "integer-mate"
+    ],
+    "resolved_cves": [
+      "CVE-2025-CETUS-223M"
+    ],
+    "ecosystem": "sui_defi",
+    "updated_at": "2026-10-22T21:28:49.204331+00:00"
+  },
+  {
+    "canonical_entity_id": "ENTITY-SUI-CORE-MOVE",
+    "entity_type": "core_language_runtime",
+    "primary_name": "Sui Move Runtime & Bytecode Verifier",
+    "aliases": [
+      "sui-framework",
+      "move-vm",
+      "sui-execution"
+    ],
+    "resolved_cves": [
+      "CVE-2025-CETUS-223M",
+      "CVE-2024-SUI-BRIDGE-01"
+    ],
+    "ecosystem": "sui_move",
+    "updated_at": "2026-10-22T21:28:49.204331+00:00"
+  }
+]

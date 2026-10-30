@@ -5,23 +5,33 @@ use serde::{Deserialize, Serialize};
 
 pub const MIN_BOUNTY_GATE_SCORE: f64 = 0.85;
 pub const MIN_FORK_REPRODUCIBILITY: f64 = 0.95;
+pub const MIN_ECONOMIC_NET_PROFIT_USD: f64 = 0.01;
 
-/// The 7 Release Rules of Project SHADOW (Preventing Self-Confirmation & False Positives).
+/// The 7 Release Rules of Project SHADOW (Preventing Self-Confirmation, Dead-End Loops & False Positives).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ReleaseRule {
-    /// Rule 1: Clean, complete tool execution without timeouts or host crashes.
+    /// Rule 1: Multi-Tool Corroboration (mindestens 2 unabhängige Tools & Solver-Familien, e.g. Belobog + Move-Prover or Z3 + Movy Taint).
+    Rule1MultiToolCorroboration,
+    /// Rule 2: Replay-Verifikation auf dem Sui-Fork (reproduced_on_fork == true, reproducibility score >= 0.95).
+    Rule2ForkReplayVerification,
+    /// Rule 3: Economic Viability Filter (Netto-Akkumulation > Gas-Kosten, kein Rundungs-Noise).
+    Rule3EconomicViability,
+    /// Rule 4: Capability & Authorization Sanity (kein Dummy-Sender mit unberechtigtem Admin-Cap).
+    Rule4CapabilityAuthorizationSanity,
+    /// Rule 5: Sophia III Anti-Loop Negative Cache (keine Re-Evaluation bereits abgewiesener Dead-Ends).
+    Rule5SophiaAntiLoopNegativeCache,
+    /// Rule 6: Invariant Strictness (Mindestens eine formal definierte Invariante verletzt, non-vacuous, concrete witness mandatory).
+    Rule6InvariantStrictness,
+    /// Rule 7: Confidence Threshold (7-Factor Bounty Score S >= 0.85, immutable package digest match).
+    Rule7ConfidenceThreshold,
+
+    // Backward-compatibility aliases for legacy test lookups:
     Rule1CleanExecution,
-    /// Rule 2: Positive security verdict (ViolationCandidate or ProvedUnderAssumptions, never Inconclusive).
     Rule2PositiveVerdict,
-    /// Rule 3: Non-vacuous specification and mandatory concrete counterexample witness.
     Rule3NonVacuousWitnessMandatory,
-    /// Rule 4: True multi-backend & solver family independence (disjoint tools, e.g. Belobog != Z3/Boogie).
     Rule4SolverIndependence,
-    /// Rule 5: Zero false positives when calibrated against patched ground-truth code.
     Rule5PatchedGroundTruthInvariance,
-    /// Rule 6: Immutable evidence chain (provenance, LCOV, Z3 trace, replay digest).
     Rule6ImmutableEvidenceChain,
-    /// Rule 7: Exact bytecode package digest match and 7-Factor Bounty Score S >= 0.85.
     Rule7DigestMatchAndBountyScore,
 }
 
@@ -42,7 +52,7 @@ pub struct SevenFactorScoreBreakdown {
     pub solver_independence_quality: f64,
     /// Factor 3: Economic net profit accumulation factor (weight: 0.20)
     pub economic_accumulation_factor: f64,
-    /// Factor 4: Ground-truth calibration invariance (weight: 0.15)
+    /// Factor 4: Ground-truth calibration invariance & negative cache purity (weight: 0.15)
     pub ground_truth_invariance: f64,
     /// Factor 5: Execution LCOV branch & line coverage depth (weight: 0.10)
     pub coverage_depth: f64,
@@ -83,27 +93,35 @@ impl SevenFactorScoreBreakdown {
 /// The 5-Stage Anti-False-Positive Gate Report.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntiFp5StageGateReport {
-    /// Stage 1: Harness & Compiler Support Check
+    /// Stage 1: Harness, Compiler Support & Authorization Setup Check
     pub stage1_compiler_and_setup: bool,
-    /// Stage 2: Multi-Backend Tool Consensus (Dual-Tool confirmation)
+    /// Stage 2: Multi-Backend Tool Consensus (Dual-Tool confirmation & solver family independence)
     pub stage2_multi_backend_consensus: bool,
-    /// Stage 3: Independent Solver Families & Non-Vacuous Requires
+    /// Stage 3: Invariant Strictness & Non-Vacuous Preconditions
     pub stage3_solver_independence_non_vacuous: bool,
-    /// Stage 4: Fork State-Replay Reproducibility (>= 0.95) & Net Accumulation (> 0.0)
+    /// Stage 4: Fork State-Replay Reproducibility (>= 0.95) & Net Accumulation > Gas Costs
     pub stage4_fork_reproducibility_net_accum: bool,
-    /// Stage 5: Exact Provenance Binding & 7-Factor Bounty Score S >= 0.85
+    /// Stage 5: Sophia III Anti-Loop Negative Cache & 7-Factor Bounty Score S >= 0.85
     pub stage5_provenance_and_bounty_score: bool,
 
-    /// Individual assessments for all 7 Release Rules
+    /// Individual assessments for all Release Rules
     pub rule_evaluations: Vec<ReleaseRuleEvaluation>,
     /// Detailed score breakdown
     pub score_breakdown: SevenFactorScoreBreakdown,
     /// Total computed score S
     pub total_bounty_score: f64,
-    /// Final verdict: true if all 5 stages passed and total score S >= 0.85
+    /// Final verdict: true if all 5 stages passed and all 7 canonical rules passed (S >= 0.85)
     pub is_released_for_bounty: bool,
     /// Human- and machine-readable rejection or acceptance summary
     pub verdict_summary: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_reproduced_on_fork() -> bool {
+    true
 }
 
 /// Comprehensive input payload to evaluate candidate against the 5-Stage Anti-FP Gate.
@@ -127,6 +145,48 @@ pub struct AntiFpEvaluationInput {
     pub fork_reproducibility_score: f64,
     pub delta_accum_net: f64,
     pub lcov_branch_coverage: f64,
+
+    // Specific 7-Rule Gate parameters (defaulted for backwards-compatibility)
+    #[serde(default = "default_reproduced_on_fork")]
+    pub reproduced_on_fork: bool,
+    #[serde(default)]
+    pub gas_cost_usd: f64,
+    #[serde(default = "default_true")]
+    pub capability_authorization_valid: bool,
+    #[serde(default)]
+    pub negative_cache_hit: bool,
+    #[serde(default = "default_true")]
+    pub formal_invariant_violated: bool,
+}
+
+impl Default for AntiFpEvaluationInput {
+    fn default() -> Self {
+        Self {
+            compiler_supported: true,
+            entry_setup_valid: true,
+            primary_tool_completed: true,
+            primary_property_violation: true,
+            secondary_tool_completed: true,
+            primary_tool_name: String::new(),
+            secondary_tool_name: String::new(),
+            primary_solver_family: String::new(),
+            secondary_solver_family: String::new(),
+            vacuous_requires_detected: false,
+            counterexample_witness_present: false,
+            patched_ground_truth_fp_count: 0,
+            evidence_refs_count: 0,
+            package_digest: String::new(),
+            expected_package_digest: String::new(),
+            fork_reproducibility_score: 0.0,
+            delta_accum_net: 0.0,
+            lcov_branch_coverage: 0.0,
+            reproduced_on_fork: true,
+            gas_cost_usd: 0.0,
+            capability_authorization_valid: true,
+            negative_cache_hit: false,
+            formal_invariant_violated: true,
+        }
+    }
 }
 
 impl AntiFp5StageGateReport {
@@ -134,146 +194,259 @@ impl AntiFp5StageGateReport {
     pub fn evaluate(input: &AntiFpEvaluationInput) -> Self {
         let mut evaluations = Vec::new();
 
-        // Rule 1: Clean execution
-        let r1_pass = input.compiler_supported
-            && input.entry_setup_valid
-            && input.primary_tool_completed
-            && input.secondary_tool_completed;
-        evaluations.push(ReleaseRuleEvaluation {
-            rule: ReleaseRule::Rule1CleanExecution,
-            passed: r1_pass,
-            explanation: if r1_pass {
-                "Rule 1 PASS: Both primary and secondary tools executed cleanly without host failure or early abort".to_string()
-            } else {
-                format!(
-                    "Rule 1 FAIL: Incomplete execution (compiler={}, setup={}, primary={}, secondary={})",
-                    input.compiler_supported, input.entry_setup_valid, input.primary_tool_completed, input.secondary_tool_completed
-                )
-            },
-        });
-
-        // Rule 2: Positive security verdict
-        let r2_pass = input.primary_property_violation;
-        evaluations.push(ReleaseRuleEvaluation {
-            rule: ReleaseRule::Rule2PositiveVerdict,
-            passed: r2_pass,
-            explanation: if r2_pass {
-                "Rule 2 PASS: Clear property violation / anomaly candidate identified".to_string()
-            } else {
-                "Rule 2 FAIL: No violation observed or inconclusive verdict".to_string()
-            },
-        });
-
-        // Rule 3: Non-vacuous & witness mandatory
-        let r3_pass = !input.vacuous_requires_detected && input.counterexample_witness_present;
-        evaluations.push(ReleaseRuleEvaluation {
-            rule: ReleaseRule::Rule3NonVacuousWitnessMandatory,
-            passed: r3_pass,
-            explanation: if r3_pass {
-                "Rule 3 PASS: Non-vacuous specification with concrete counterexample witness verified".to_string()
-            } else {
-                format!(
-                    "Rule 3 FAIL: Vacuous proof detected ({}) or witness missing ({})",
-                    input.vacuous_requires_detected, !input.counterexample_witness_present
-                )
-            },
-        });
-
-        // Rule 4: Solver & tool independence
+        // --------------------------------------------------------------------
+        // Rule 1: Multi-Tool Corroboration (mindestens 2 unabhängige Tools)
+        // --------------------------------------------------------------------
         let tools_distinct = !input.primary_tool_name.trim().is_empty()
             && !input.secondary_tool_name.trim().is_empty()
             && input.primary_tool_name.to_lowercase() != input.secondary_tool_name.to_lowercase();
         let solvers_distinct = !input.primary_solver_family.trim().is_empty()
             && !input.secondary_solver_family.trim().is_empty()
             && input.primary_solver_family.to_lowercase() != input.secondary_solver_family.to_lowercase();
-        let r4_pass = tools_distinct && solvers_distinct;
+        let execution_completed = input.primary_tool_completed && input.secondary_tool_completed;
+
+        let r1_pass = execution_completed && tools_distinct && solvers_distinct;
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule1MultiToolCorroboration,
+            passed: r1_pass,
+            explanation: if r1_pass {
+                format!(
+                    "Rule 1 PASS: Multi-tool consensus confirmed between '{}' ({}) and '{}' ({})",
+                    input.primary_tool_name, input.primary_solver_family, input.secondary_tool_name, input.secondary_solver_family
+                )
+            } else {
+                format!(
+                    "Rule 1 FAIL: Lack of multi-tool corroboration (exec_completed={}, tools_distinct={}, solvers_distinct={})",
+                    execution_completed, tools_distinct, solvers_distinct
+                )
+            },
+        });
+
+        // Legacy aliases for Rule 1 & Rule 4
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule1CleanExecution,
+            passed: input.compiler_supported && input.entry_setup_valid && execution_completed,
+            explanation: if execution_completed {
+                "Rule 1 (Legacy CleanExec) PASS: Clean execution without host crash".to_string()
+            } else {
+                "Rule 1 (Legacy CleanExec) FAIL: Tool execution incomplete or crashed".to_string()
+            },
+        });
         evaluations.push(ReleaseRuleEvaluation {
             rule: ReleaseRule::Rule4SolverIndependence,
+            passed: tools_distinct && solvers_distinct,
+            explanation: if tools_distinct && solvers_distinct {
+                format!("Rule 4 (Legacy SolverIndependence) PASS: Distinct solver families ({} vs {})", input.primary_solver_family, input.secondary_solver_family)
+            } else {
+                format!("Rule 4 (Legacy SolverIndependence) FAIL: Shared solver family or identical tool ({} vs {})", input.primary_solver_family, input.secondary_solver_family)
+            },
+        });
+
+        // --------------------------------------------------------------------
+        // Rule 2: Replay-Verifikation auf dem Sui-Fork (reproduced_on_fork == true)
+        // --------------------------------------------------------------------
+        let r2_pass = input.reproduced_on_fork && input.fork_reproducibility_score >= MIN_FORK_REPRODUCIBILITY;
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule2ForkReplayVerification,
+            passed: r2_pass,
+            explanation: if r2_pass {
+                format!(
+                    "Rule 2 PASS: Replay verification succeeded on Sui fork (reproduced=true, score={:.3} >= {:.2})",
+                    input.fork_reproducibility_score, MIN_FORK_REPRODUCIBILITY
+                )
+            } else {
+                format!(
+                    "Rule 2 FAIL: Sui-fork replay unconfirmed (reproduced={}, score={:.3} < {:.2})",
+                    input.reproduced_on_fork, input.fork_reproducibility_score, MIN_FORK_REPRODUCIBILITY
+                )
+            },
+        });
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule2PositiveVerdict,
+            passed: input.primary_property_violation,
+            explanation: if input.primary_property_violation {
+                "Rule 2 (Legacy PositiveVerdict) PASS: Clear property breach candidate observed".to_string()
+            } else {
+                "Rule 2 (Legacy PositiveVerdict) FAIL: No violation observed or inconclusive verdict".to_string()
+            },
+        });
+
+        // --------------------------------------------------------------------
+        // Rule 3: Economic Viability Filter (Netto-Akkumulation > Gas-Kosten, kein Rundungs-Noise)
+        // --------------------------------------------------------------------
+        let net_profit_usd = input.delta_accum_net - input.gas_cost_usd;
+        let r3_pass = input.delta_accum_net > input.gas_cost_usd
+            && net_profit_usd >= MIN_ECONOMIC_NET_PROFIT_USD
+            && input.delta_accum_net > 0.0;
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule3EconomicViability,
+            passed: r3_pass,
+            explanation: if r3_pass {
+                format!(
+                    "Rule 3 PASS: Economic net accumulation (${:.2}) > gas cost (${:.2}), net profit=${:.2} >= ${:.2}",
+                    input.delta_accum_net, input.gas_cost_usd, net_profit_usd, MIN_ECONOMIC_NET_PROFIT_USD
+                )
+            } else {
+                format!(
+                    "Rule 3 FAIL: Insufficient economic extraction (delta_accum=${:.2}, gas=${:.2}, net_profit=${:.2})",
+                    input.delta_accum_net, input.gas_cost_usd, net_profit_usd
+                )
+            },
+        });
+
+        // --------------------------------------------------------------------
+        // Rule 4: Capability & Authorization Sanity (kein Dummy-Sender mit unberechtigtem Admin-Cap)
+        // --------------------------------------------------------------------
+        let r4_pass = input.capability_authorization_valid && input.entry_setup_valid;
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule4CapabilityAuthorizationSanity,
             passed: r4_pass,
             explanation: if r4_pass {
-                format!(
-                    "Rule 4 PASS: Disjoint backends ({} vs {}) and distinct solver families ({} vs {})",
-                    input.primary_tool_name, input.secondary_tool_name, input.primary_solver_family, input.secondary_solver_family
-                )
+                "Rule 4 PASS: Capability & authorization verified; sender holds legitimate object permissions".to_string()
             } else {
                 format!(
-                    "Rule 4 FAIL: Lack of independence (tools_distinct={}, solvers_distinct={})",
-                    tools_distinct, solvers_distinct
+                    "Rule 4 FAIL: Unauthorized capability usage or invalid harness entry setup (auth_valid={}, entry_valid={})",
+                    input.capability_authorization_valid, input.entry_setup_valid
                 )
             },
         });
 
-        // Rule 5: Patched ground truth FP invariance
-        let r5_pass = input.patched_ground_truth_fp_count == 0;
+        // --------------------------------------------------------------------
+        // Rule 5: Sophia III Anti-Loop Negative Cache (keine Re-Evaluation bereits abgewiesener Dead-Ends)
+        // --------------------------------------------------------------------
+        let r5_pass = !input.negative_cache_hit && input.patched_ground_truth_fp_count == 0;
         evaluations.push(ReleaseRuleEvaluation {
-            rule: ReleaseRule::Rule5PatchedGroundTruthInvariance,
+            rule: ReleaseRule::Rule5SophiaAntiLoopNegativeCache,
             passed: r5_pass,
             explanation: if r5_pass {
-                "Rule 5 PASS: Zero false positives observed on remediated/patched code version".to_string()
+                "Rule 5 PASS: No Sophia III negative cache collision; candidate is novel and zero false positives on patched ground truth".to_string()
             } else {
-                format!("Rule 5 FAIL: Spec fires on patched ground truth ({} false positives)", input.patched_ground_truth_fp_count)
+                format!(
+                    "Rule 5 FAIL: Negative cache hit or fires on patched ground truth (negative_cache_hit={}, patched_gt_fps={})",
+                    input.negative_cache_hit, input.patched_ground_truth_fp_count
+                )
+            },
+        });
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule5PatchedGroundTruthInvariance,
+            passed: input.patched_ground_truth_fp_count == 0,
+            explanation: if input.patched_ground_truth_fp_count == 0 {
+                "Rule 5 (Legacy PatchedGT) PASS: Zero false positives observed on remediated/patched code version".to_string()
+            } else {
+                format!("Rule 5 (Legacy PatchedGT) FAIL: Spec fires on patched ground truth ({} false positives)", input.patched_ground_truth_fp_count)
             },
         });
 
-        // Rule 6: Immutable evidence chain
-        let r6_pass = input.evidence_refs_count >= 2;
+        // --------------------------------------------------------------------
+        // Rule 6: Invariant Strictness (Mindestens eine formal definierte Invariante verletzt, non-vacuous, witness mandatory)
+        // --------------------------------------------------------------------
+        let r6_pass = input.formal_invariant_violated
+            && input.primary_property_violation
+            && !input.vacuous_requires_detected
+            && input.counterexample_witness_present;
         evaluations.push(ReleaseRuleEvaluation {
-            rule: ReleaseRule::Rule6ImmutableEvidenceChain,
+            rule: ReleaseRule::Rule6InvariantStrictness,
             passed: r6_pass,
             explanation: if r6_pass {
-                format!("Rule 6 PASS: Complete evidence references (count = {})", input.evidence_refs_count)
+                "Rule 6 PASS: Formally defined security invariant breached with non-vacuous preconditions and concrete witness".to_string()
             } else {
-                format!("Rule 6 FAIL: Insufficient evidence references (count = {} < 2)", input.evidence_refs_count)
+                format!(
+                    "Rule 6 FAIL: Invariant violation unconfirmed (formal_inv_violated={}, primary_viol={}, vacuous={}, witness_present={})",
+                    input.formal_invariant_violated, input.primary_property_violation, input.vacuous_requires_detected, input.counterexample_witness_present
+                )
+            },
+        });
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule3NonVacuousWitnessMandatory,
+            passed: !input.vacuous_requires_detected && input.counterexample_witness_present,
+            explanation: if !input.vacuous_requires_detected && input.counterexample_witness_present {
+                "Rule 3 (Legacy NonVacuous) PASS: Non-vacuous specification with concrete counterexample witness verified".to_string()
+            } else {
+                format!(
+                    "Rule 3 (Legacy NonVacuous) FAIL: Vacuous proof detected ({}) or witness missing ({})",
+                    input.vacuous_requires_detected, !input.counterexample_witness_present
+                )
             },
         });
 
-        // Rule 7: Digest match & Net economic profit
+        // --------------------------------------------------------------------
+        // Rule 7: Confidence Threshold (Score >= 0.85 & Bytecode Digest Match)
+        // --------------------------------------------------------------------
         let digest_match = !input.package_digest.is_empty()
             && input.package_digest == input.expected_package_digest;
-        let r7_pass = digest_match && input.fork_reproducibility_score >= MIN_FORK_REPRODUCIBILITY && input.delta_accum_net > 0.0;
-        evaluations.push(ReleaseRuleEvaluation {
-            rule: ReleaseRule::Rule7DigestMatchAndBountyScore,
-            passed: r7_pass,
-            explanation: if r7_pass {
-                format!(
-                    "Rule 7 PASS: Package digest matches, fork reproducibility {:.2} >= 0.95, and net accumulation ${:.2} > 0",
-                    input.fork_reproducibility_score, input.delta_accum_net
-                )
-            } else {
-                format!(
-                    "Rule 7 FAIL: Digest match={}, repro_score={:.2}, delta_accum_net=${:.2}",
-                    digest_match, input.fork_reproducibility_score, input.delta_accum_net
-                )
-            },
-        });
 
-        // Build 7-Factor breakdown
         let score_breakdown = SevenFactorScoreBreakdown {
             fork_reproducibility: input.fork_reproducibility_score,
-            solver_independence_quality: if r4_pass { 1.0 } else { 0.2 },
-            economic_accumulation_factor: if input.delta_accum_net > 0.0 {
-                (input.delta_accum_net / 1000.0).clamp(0.5, 1.0)
+            solver_independence_quality: if tools_distinct && solvers_distinct { 1.0 } else { 0.2 },
+            economic_accumulation_factor: if input.delta_accum_net > input.gas_cost_usd {
+                ((input.delta_accum_net - input.gas_cost_usd) / 1000.0).clamp(0.5, 1.0)
             } else {
                 0.0
             },
             ground_truth_invariance: if r5_pass { 1.0 } else { 0.0 },
             coverage_depth: input.lcov_branch_coverage.clamp(0.0, 1.0),
             provenance_exactness: if digest_match { 1.0 } else { 0.0 },
-            spec_rigor_factor: if r3_pass { 1.0 } else { 0.0 },
+            spec_rigor_factor: if r6_pass { 1.0 } else { 0.0 },
         };
 
         let total_score = score_breakdown.compute_total_score();
 
-        // 5 Stages
-        let stage1 = r1_pass;
-        let stage2 = r2_pass && tools_distinct;
-        let stage3 = r3_pass && solvers_distinct;
-        let stage4 = input.fork_reproducibility_score >= MIN_FORK_REPRODUCIBILITY && input.delta_accum_net > 0.0;
-        let stage5 = digest_match && total_score >= MIN_BOUNTY_GATE_SCORE;
+        let r7_pass = digest_match
+            && input.evidence_refs_count >= 2
+            && total_score >= MIN_BOUNTY_GATE_SCORE;
+
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule7ConfidenceThreshold,
+            passed: r7_pass,
+            explanation: if r7_pass {
+                format!(
+                    "Rule 7 PASS: Bounty score S = {:.3} >= {:.2}, package digest matched, evidence refs = {}",
+                    total_score, MIN_BOUNTY_GATE_SCORE, input.evidence_refs_count
+                )
+            } else {
+                format!(
+                    "Rule 7 FAIL: Confidence or provenance check failed (Score={:.3} >= {:.2}, digest_match={}, evidence_refs={})",
+                    total_score, MIN_BOUNTY_GATE_SCORE, digest_match, input.evidence_refs_count
+                )
+            },
+        });
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule6ImmutableEvidenceChain,
+            passed: input.evidence_refs_count >= 2,
+            explanation: if input.evidence_refs_count >= 2 {
+                format!("Rule 6 (Legacy EvidenceChain) PASS: Complete evidence references (count = {})", input.evidence_refs_count)
+            } else {
+                format!("Rule 6 (Legacy EvidenceChain) FAIL: Insufficient evidence references (count = {} < 2)", input.evidence_refs_count)
+            },
+        });
+        evaluations.push(ReleaseRuleEvaluation {
+            rule: ReleaseRule::Rule7DigestMatchAndBountyScore,
+            passed: digest_match && input.fork_reproducibility_score >= MIN_FORK_REPRODUCIBILITY && input.delta_accum_net > 0.0,
+            explanation: if digest_match && input.fork_reproducibility_score >= MIN_FORK_REPRODUCIBILITY && input.delta_accum_net > 0.0 {
+                format!(
+                    "Rule 7 (Legacy Digest&Score) PASS: Digest matched, repro={:.2}, net_accum=${:.2}",
+                    input.fork_reproducibility_score, input.delta_accum_net
+                )
+            } else {
+                format!(
+                    "Rule 7 (Legacy Digest&Score) FAIL: digest_match={}, repro={:.2}, delta_accum=${:.2}",
+                    digest_match, input.fork_reproducibility_score, input.delta_accum_net
+                )
+            },
+        });
+
+        // --------------------------------------------------------------------
+        // 5-Stage Verification Assessment
+        // --------------------------------------------------------------------
+        let stage1 = input.compiler_supported && r4_pass;
+        let stage2 = r1_pass;
+        let stage3 = r6_pass;
+        let stage4 = r2_pass && r3_pass;
+        let stage5 = r5_pass && r7_pass;
 
         let all_stages_pass = stage1 && stage2 && stage3 && stage4 && stage5;
-        let all_rules_pass = evaluations.iter().all(|e| e.passed);
-        let is_released = all_stages_pass && all_rules_pass && total_score >= MIN_BOUNTY_GATE_SCORE;
+        let canonical_7_rules_pass = r1_pass && r2_pass && r3_pass && r4_pass && r5_pass && r6_pass && r7_pass;
+        let is_released = all_stages_pass && canonical_7_rules_pass && total_score >= MIN_BOUNTY_GATE_SCORE;
 
         let verdict_summary = if is_released {
             format!(

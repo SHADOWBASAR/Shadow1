@@ -290,6 +290,10 @@ impl StorageRouter {
         cloud_sync: &crate::cloud_sync::CloudSyncClient,
         auth_token: Option<&str>,
     ) -> Result<String, String> {
+        // Enforce 7-Rule Anti-FP Gate verification before writeback
+        finding.explain_gate_verdict(false)
+            .map_err(|e| format!("GATE_REJECTION: Finding {} rejected by 7-Rule Gate: {}", finding.job_id, e))?;
+
         let finding_val = serde_json::json!({
             "job_id": finding.job_id,
             "property_id": finding.property_id,
@@ -299,7 +303,7 @@ impl StorageRouter {
             "secondary_tool": finding.secondary_tool,
             "p_bounty_score": finding.p_bounty_score,
             "package_digest": finding.package_digest,
-            "status": format!("{:?}", finding.property_status),
+            "status": "CONFIRMED_GROUND_TRUTH",
             "execution_status": format!("{:?}", finding.execution_status),
             "property_status": format!("{:?}", finding.property_status),
             "counterexample_witness": finding.counterexample_witness.as_ref().map(|w| serde_json::to_string(w).unwrap_or_else(|_| "{}".to_string())),

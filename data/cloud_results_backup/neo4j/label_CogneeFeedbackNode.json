@@ -1,0 +1,170 @@
+[
+  {
+    "consecutive_contradictions": 1,
+    "strategy_arm": "admin_pause_invariant_arm",
+    "ucb1_penalty_delta": -0.1,
+    "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+    "failure_category": "ADMIN_PAUSE_CAP_FP",
+    "insight_id": "COG-1793315298034-000-6112-01"
+  },
+  {
+    "consecutive_contradictions": 1,
+    "strategy_arm": "oracle_lag_liquidation_dust_flash",
+    "ucb1_penalty_delta": -0.12,
+    "harness_repair_rule": "tighten_staleness_guard: requires clock.timestamp_ms - oracle.publish_time <= max_allowed_lag;",
+    "failure_category": "ORACLE_CONFIDENCE_LAG_FP",
+    "insight_id": "COG-1793315298035-001-9575-02"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "cetus_clmm_tick_arm",
+    "ucb1_penalty_delta": -0.05,
+    "harness_repair_rule": "inject_helper_function: fun init_market_for_testing(ctx: &mut TxContext);",
+    "failure_category": "MISSING_HARNESS_HELPER",
+    "insight_id": "COG-1793315298035-002-0589-03"
+  },
+  {
+    "consecutive_contradictions": 2,
+    "strategy_arm": "admin_pause_invariant_arm",
+    "ucb1_penalty_delta": -0.1,
+    "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+    "failure_category": "ADMIN_PAUSE_CAP_FP",
+    "insight_id": "COG-1793315298039-003-6112-04"
+  },
+  {
+    "consecutive_contradictions": 3,
+    "strategy_arm": "admin_pause_invariant_arm",
+    "ucb1_penalty_delta": -0.25,
+    "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+    "failure_category": "ADMIN_PAUSE_CAP_FP",
+    "insight_id": "COG-1793315298040-004-6112-05"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_arith-03",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298044-005-0553-06"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_cap-01",
+    "ucb1_penalty_delta": -0.12,
+    "harness_repair_rule": "tighten_staleness_guard: requires clock.timestamp_ms - oracle.publish_time <= max_allowed_lag;",
+    "failure_category": "ORACLE_CONFIDENCE_LAG_FP",
+    "insight_id": "COG-1793315298045-006-0214-07"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_arith-04",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298049-007-9804-08"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_inv-20",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298051-008-2182-09"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_econ-11",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298053-009-1680-10"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_econ-11",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298056-010-1680-11"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_obj-07",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298062-011-3544-12"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_upg-09",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298064-012-6183-13"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_arith-04",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298074-013-9804-14"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_obj-08",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298076-014-3876-15"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_hp-02",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298080-015-5596-16"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_cap-01",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298092-016-0214-17"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_cap-01",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298094-017-0214-18"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_inv-13",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298099-018-4987-19"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_hp-02",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298104-019-5596-20"
+  },
+  {
+    "consecutive_contradictions": 0,
+    "strategy_arm": "arm_arith-04",
+    "ucb1_penalty_delta": -0.08,
+    "harness_repair_rule": "relax_postcondition_or_verify_revert_semantics",
+    "failure_category": "OVERCONSTRAINED_SPEC",
+    "insight_id": "COG-1793315298113-020-9804-21"
+  }
+]

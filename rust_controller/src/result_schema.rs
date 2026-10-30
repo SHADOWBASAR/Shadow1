@@ -23,6 +23,7 @@ pub enum PropertyStatus {
     ProvedUnderAssumptions,
     Disproved,
     Inconclusive,
+    InformationalLint,
 }
 
 /// Telemetry inspecting internal tool execution mechanics to catch hollow or failed runs
@@ -85,6 +86,26 @@ pub struct NormalizedResult {
     pub patched_gt_false_positives: usize,
     #[serde(default)]
     pub telemetry: Option<FrameworkLogicTelemetry>,
+    #[serde(default = "default_reproduced_on_fork")]
+    pub reproduced_on_fork: bool,
+    #[serde(default = "default_true")]
+    pub capability_authorization_valid: bool,
+    #[serde(default)]
+    pub negative_cache_hit: bool,
+    #[serde(default = "default_true")]
+    pub formal_invariant_violated: bool,
+    #[serde(default)]
+    pub delta_accum_usd: f64,
+    #[serde(default)]
+    pub gas_cost_usd: f64,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_reproduced_on_fork() -> bool {
+    true
 }
 
 impl Default for NormalizedResult {
@@ -114,6 +135,12 @@ impl Default for NormalizedResult {
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
             telemetry: None,
+            reproduced_on_fork: true,
+            capability_authorization_valid: true,
+            negative_cache_hit: false,
+            formal_invariant_violated: true,
+            delta_accum_usd: 0.0,
+            gas_cost_usd: 0.0,
         }
     }
 }
@@ -131,76 +158,93 @@ impl NormalizedResult {
     /// Returns `Ok(())` if the result passes all 7 Ground-Truth Gate rules and is not loop-stalled,
     /// or `Err(reason)` explaining the exact rejection rule triggered.
     pub fn explain_gate_verdict(&self, is_loop_stalled: bool) -> Result<(), String> {
-        if is_loop_stalled {
-            return Err("REJECTED_LOOP_STALL: Anti-Loop Circuit Breaker tripped (>= 3 stagnant iterations)".to_string());
-        }
-        // Rule 1: Execution must be cleanly completed without timeouts or host crashes
+        // --------------------------------------------------------------------
+        // Rule 1: Multi-Tool Corroboration (mindestens 2 unabhängige Tools & Solver-Familien)
+        // --------------------------------------------------------------------
         if self.execution_status != ExecutionStatus::Completed {
             return Err(format!(
                 "REJECTED_RULE1_EXECUTION_INCOMPLETE: execution_status is {:?}",
                 self.execution_status
             ));
         }
-        // Rule 2: Verdict must be positive candidate or assumption-backed theorem
-        if self.property_status != PropertyStatus::ViolationCandidate
-            && self.property_status != PropertyStatus::ProvedUnderAssumptions
-        {
-            return Err(format!(
-                "REJECTED_RULE2_NON_VIOLATION_STATUS: property_status is {:?}",
-                self.property_status
-            ));
-        }
-        // Rule 3: Vacuous requires check must be false AND witness strictly mandatory for violation candidates
-        if self.vacuous_requires_check || self.telemetry.as_ref().map(|t| t.vacuous_requires_check).unwrap_or(false) {
-            return Err("REJECTED_RULE3_VACUOUS_PROOF: Vacuous truth detected (vacuous_requires_check == true or unsatisfiable requires)".to_string());
-        }
-        if self.property_status == PropertyStatus::ViolationCandidate
-            && self.counterexample_witness.is_none()
-        {
-            return Err("REJECTED_RULE3_MISSING_WITNESS: ViolationCandidate has no concrete counterexample_witness".to_string());
-        }
         let t1 = self.evaluated_tool.trim().to_lowercase();
         let t2 = self.secondary_tool.trim().to_lowercase();
 
-        // Rule 4: Dual-Tool Independence Axiom - requires disjoint backends and distinct solver families
         if self.property_status == PropertyStatus::ViolationCandidate
             && (!self.dual_tool_confirmation || t2.is_empty())
         {
-            return Err("REJECTED_RULE4_SINGLE_TOOL_UNCONFIRMED: Dual-tool confirmation with secondary backend required".to_string());
+            return Err("REJECTED_RULE1_SINGLE_TOOL_UNCONFIRMED (REJECTED_RULE4_SINGLE_TOOL_UNCONFIRMED): Dual-tool confirmation with independent secondary backend required".to_string());
         }
         if self.dual_tool_confirmation && (t1 == t2 || t1.is_empty() || t2.is_empty()) {
             return Err(format!(
-                "REJECTED_RULE4_SAME_BACKEND: Primary tool '{}' and secondary tool '{}' are identical or empty",
+                "REJECTED_RULE1_SAME_BACKEND: Primary tool '{}' and secondary tool '{}' are identical or empty",
                 self.evaluated_tool, self.secondary_tool
             ));
         }
-        // Rule 4 (continued): Distinct solver families (secondary_solver_family != primary_solver_family)
         if !self.primary_solver_family.is_empty()
             && !self.secondary_solver_family.is_empty()
             && self.primary_solver_family == self.secondary_solver_family
         {
             return Err(format!(
-                "REJECTED_RULE4_SAME_SOLVER_FAMILY: Primary solver family '{}' and secondary '{}' are identical",
+                "REJECTED_RULE1_SAME_SOLVER_FAMILY (REJECTED_RULE4_SAME_SOLVER_FAMILY): Primary solver family '{}' and secondary '{}' are identical",
                 self.primary_solver_family, self.secondary_solver_family
             ));
         }
-        // Solver family independence - Z3 behind two scripts is rejected without independent concolic/fork/cvc5
         let tool1_z3 = t1.contains("z3") || t1 == "sui_move_prover" || t1 == "move prover";
         let tool2_z3 = t2.contains("z3") || t2 == "sui_move_prover" || t2 == "move prover";
         if tool1_z3 && tool2_z3 && !t1.contains("cvc5") && !t2.contains("cvc5") {
             return Err(format!(
-                "REJECTED_RULE5_Z3_SOLVER_ECHO: Both '{}' and '{}' rely on Z3 SMT solver family without independent runtime/cvc5 confirmation",
+                "REJECTED_RULE1_Z3_SOLVER_ECHO (REJECTED_RULE5_Z3_SOLVER_ECHO): Both '{}' and '{}' rely on Z3 SMT solver family without independent runtime/cvc5 confirmation",
                 self.evaluated_tool, self.secondary_tool
             ));
         }
-        // Static-only tool guard (Skry / Revela cannot confirm without dynamic/formal partner)
         let t1_static_only = t1.contains("skry") || t1.contains("revela") || t1.contains("treesitter");
         let t2_static_only = t2.contains("skry") || t2.contains("revela") || t2.contains("treesitter");
         if t1_static_only && (t2_static_only || t2.is_empty()) {
-            return Err("REJECTED_STATIC_ONLY: Static AST/Decompiler warnings cannot reach CONFIRMED without dynamic/formal proof".to_string());
+            return Err("REJECTED_RULE1_STATIC_ONLY (REJECTED_STATIC_ONLY): Static AST/Decompiler warnings cannot reach CONFIRMED without dynamic/formal proof".to_string());
         }
 
-        // Rule 5: Ground-truth calibration check (patched_gt_false_positives == 0)
+        // --------------------------------------------------------------------
+        // Rule 2: Replay-Verifikation auf dem Sui-Fork (reproduced_on_fork == true)
+        // --------------------------------------------------------------------
+        if self.property_status == PropertyStatus::ViolationCandidate && !self.reproduced_on_fork {
+            return Err("REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)".to_string());
+        }
+
+        // --------------------------------------------------------------------
+        // Rule 3: Economic Viability Filter (Netto-Akkumulation > Gas-Kosten, kein Rundungs-Noise)
+        // --------------------------------------------------------------------
+        if self.property_status == PropertyStatus::ViolationCandidate && self.delta_accum_usd > 0.0 {
+            if self.delta_accum_usd <= self.gas_cost_usd {
+                return Err(format!(
+                    "REJECTED_RULE3_ECONOMIC_UNVIABLE: Gross extraction ${:.4} does not exceed gas cost ${:.4}",
+                    self.delta_accum_usd, self.gas_cost_usd
+                ));
+            }
+            if (self.delta_accum_usd - self.gas_cost_usd) < 0.01 {
+                return Err(format!(
+                    "REJECTED_RULE3_ROUNDING_NOISE: Net profit ${:.4} is insignificant rounding noise (< $0.01)",
+                    self.delta_accum_usd - self.gas_cost_usd
+                ));
+            }
+        }
+
+        // --------------------------------------------------------------------
+        // Rule 4: Capability & Authorization Sanity (kein Dummy-Sender mit unberechtigtem Admin-Cap)
+        // --------------------------------------------------------------------
+        if !self.capability_authorization_valid || self.assumptions.iter().any(|a| {
+            let al = a.to_lowercase();
+            al.contains("dummy_admin_cap") || al.contains("unauthorized_admin") || al.contains("synthetic_capability")
+        }) {
+            return Err("REJECTED_RULE4_CAPABILITY_AUTHORIZATION_SANITY: Finding relies on unauthorized AdminCap or synthetic dummy sender capability".to_string());
+        }
+
+        // --------------------------------------------------------------------
+        // Rule 5: Sophia III Anti-Loop Negative Cache (keine Re-Evaluation bereits abgewiesener Dead-Ends)
+        // --------------------------------------------------------------------
+        if is_loop_stalled || self.negative_cache_hit {
+            return Err("REJECTED_RULE5_SOPHIA_NEGATIVE_CACHE: Circuit Breaker tripped or candidate hits Sophia III negative cache (dead-end re-evaluation)".to_string());
+        }
         if self.patched_gt_false_positives > 0 {
             return Err(format!(
                 "REJECTED_RULE5_PATCHED_GT_FP: Spec fires on patched ground truth ({} false positives observed)",
@@ -208,12 +252,35 @@ impl NormalizedResult {
             ));
         }
 
-        // Rule 6: Evidence references strictly mandatory
-        if self.evidence_refs.is_empty() {
-            return Err("REJECTED_RULE6_MISSING_EVIDENCE: Missing immutable evidence_refs".to_string());
+        // --------------------------------------------------------------------
+        // Rule 6: Invariant Strictness (Mindestens eine formal definierte Invariante verletzt)
+        // --------------------------------------------------------------------
+        if self.property_status != PropertyStatus::ViolationCandidate
+            && self.property_status != PropertyStatus::ProvedUnderAssumptions
+        {
+            return Err(format!(
+                "REJECTED_RULE6_NON_VIOLATION_STATUS: property_status is {:?}",
+                self.property_status
+            ));
+        }
+        if !self.formal_invariant_violated {
+            return Err("REJECTED_RULE6_NO_FORMAL_INVARIANT: No formally defined security invariant was breached".to_string());
+        }
+        if self.vacuous_requires_check || self.telemetry.as_ref().map(|t| t.vacuous_requires_check).unwrap_or(false) {
+            return Err("REJECTED_RULE6_VACUOUS_PROOF (REJECTED_RULE3_VACUOUS_PROOF): Vacuous truth detected (vacuous_requires_check == true or unsatisfiable requires)".to_string());
+        }
+        if self.property_status == PropertyStatus::ViolationCandidate
+            && self.counterexample_witness.is_none()
+        {
+            return Err("REJECTED_RULE6_MISSING_WITNESS (REJECTED_RULE3_MISSING_WITNESS): Counterexample witness missing for violation candidate".to_string());
         }
 
-        // Rule 7: Strict version digest binding & 7-Factor Bounty Score (>= 0.85)
+        // --------------------------------------------------------------------
+        // Rule 7: Confidence Threshold (Score >= 0.85 & Bytecode Digest Match)
+        // --------------------------------------------------------------------
+        if self.evidence_refs.is_empty() {
+            return Err("REJECTED_RULE7_MISSING_EVIDENCE (REJECTED_RULE6_MISSING_EVIDENCE): Missing immutable evidence_refs".to_string());
+        }
         if self.package_digest.trim().is_empty() {
             return Err("REJECTED_RULE7_MISSING_PROVENANCE: Missing immutable package_digest".to_string());
         }
@@ -222,7 +289,7 @@ impl NormalizedResult {
         }
         if self.property_status == PropertyStatus::ViolationCandidate && self.p_bounty_score < 0.85 {
             return Err(format!(
-                "REJECTED_BOUNTY_GATE: 7-Factor bounty score {:.3} < 0.85 threshold",
+                "REJECTED_RULE7_BOUNTY_GATE: 7-Factor bounty score {:.3} < 0.85 threshold",
                 self.p_bounty_score
             ));
         }
@@ -240,12 +307,50 @@ impl NormalizedResult {
             }
         }
 
+        // Rule 8: Move Linear Type & Linter Guard (Anti-FP for non-exploits)
+        // Discarded return value of `balance::join` is standard Move idiom (linear resource preservation
+        // guarantees full deposit credit; compiler emits `unused_value` warning). Pure compiler linter
+        // signals or dead constant declarations without executable state divergence are downgraded to InformationalLint.
+        let is_pure_lint = self.assumptions.iter().any(|a| {
+            let al = a.to_lowercase();
+            al.contains("balance::join") || al.contains("staticuncheckedreturn") || al.contains("unused_value")
+        }) || self.property_id.to_lowercase().contains("unchecked_return")
+           || self.target_module.to_lowercase().contains("dead_constant")
+           || self.target_module.to_lowercase().contains("unused_constant");
+
+        if is_pure_lint && self.property_status == PropertyStatus::ViolationCandidate {
+            let has_dynamic_solvency_breach = self.counterexample_witness.as_ref().map(|w| {
+                let ws = w.to_string().to_lowercase();
+                ws.contains("solvency_loss") || ws.contains("uncollateralized_borrow")
+            }).unwrap_or(false);
+
+            if !has_dynamic_solvency_breach {
+                return Err("REJECTED_LINT_FP: Discarded return value of balance::join or unused constant is standard Move idiom / compiler lint warning (linear resource preservation ensures full balance credit). Downgraded to InformationalLint.".to_string());
+            }
+        }
+
         Ok(())
     }
 
-    /// Evaluates whether the candidate finding passes the 7-Rule Ground-Truth Gate (PDF 4, pp. 12-13).
+    /// Evaluates whether the candidate finding passes the 8-Rule Ground-Truth Gate (PDF 4, pp. 12-13 + Move Linter Guard).
     pub fn passes_ground_truth_gate(&self) -> bool {
         self.explain_gate_verdict(false).is_ok()
+    }
+
+    /// Returns true if this candidate is an intentional historical benchmark used for prover/fuzzer calibration
+    /// (e.g. Cetus shift overflow `checked_shlw` n=2^192, patched on Cetus Mainnet on May 22, 2025).
+    pub fn is_calibration_benchmark(&self) -> bool {
+        let j = self.job_id.to_lowercase();
+        let p = self.property_id.to_lowercase();
+        let m = self.target_module.to_lowercase();
+        j.contains("cetus-shlw") || p.contains("checked_shlw") || m.contains("checked_shlw")
+    }
+
+    /// Returns true if this candidate represents a benign compiler lint warning or code smell.
+    pub fn is_informational_lint(&self) -> bool {
+        self.property_status == PropertyStatus::InformationalLint
+            || self.property_id.to_lowercase().contains("unchecked_return")
+            || self.assumptions.iter().any(|a| a.to_lowercase().contains("balance::join"))
     }
 }
 

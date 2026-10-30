@@ -1,0 +1,431 @@
+2026-10-29T20:36:47.473222Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:44:57.889520Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:45:39.795589Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:45:44.022425Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:44.275832Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:44.505016Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:44.519882Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:44.554731Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:44.782387Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:44.798744Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:44.833945Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:45.066393Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:45.079281Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:45.112859Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:45.343952Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:45.358757Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:45.393024Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:45.620346Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:45.634590Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:45.668321Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:45.904156Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:45.918960Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:45.952381Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:46.184533Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:46.205725Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:46.242609Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:46.474944Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:46.495554Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:46.528362Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:45:46.771112Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:45:46.789329Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:45:46.789563Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl`
+2026-10-29T20:45:46.789828Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:46.789866Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printModel:1 -vcsCores:4 output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl -inferModifies -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printVerifiedProceduresCount:0 -infer:j
+2026-10-29T20:45:48.128469Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:45:48.130057Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl.log
+2026-10-29T20:45:48.130806Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Check.bpl`
+2026-10-29T20:45:48.131048Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:48.131063Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie output/lending_pool_specs::checked_shlw_spec_Check.bpl -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 -enhancedErrorMessages:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -printModel:1 -inferModifies -vcsCores:4 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:O:model_validate=true -printVerifiedProceduresCount:0
+2026-10-29T20:45:50.469844Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:45:50.473850Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Check.bpl.log
+2026-10-29T20:45:50.480809Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Check.bpl`
+2026-10-29T20:45:50.481070Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:50.481094Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -inferModifies -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -printVerifiedProceduresCount:0 -proverOpt:O:model_validate=true -vcsCores:4 -printModel:1 -infer:j output/lending_pool_specs::repay_flash_loan_spec_Check.bpl -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:45:51.458262Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:45:51.458348Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Check.bpl.log
+2026-10-29T20:45:51.459522Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl`
+2026-10-29T20:45:51.459718Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:51.459730Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -printVerifiedProceduresCount:0 -infer:j -vcsCores:4 -printModel:1 -inferModifies output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:model_validate=true -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:45:52.652390Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:45:52.652482Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl.log
+2026-10-29T20:45:52.654052Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Assume.bpl`
+2026-10-29T20:45:52.654348Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:52.654368Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printVerifiedProceduresCount:0 -printModel:1 -inferModifies output/lending_pool_specs::checked_shlw_spec_Assume.bpl -enhancedErrorMessages:1 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -infer:j -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:O:model_validate=true -vcsCores:4
+2026-10-29T20:45:54.497666Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:45:54.497755Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Assume.bpl.log
+2026-10-29T20:45:54.499035Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl`
+2026-10-29T20:45:54.499424Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:54.500342Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printModel:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -inferModifies -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -infer:j -vcsCores:4 output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl -printVerifiedProceduresCount:0
+2026-10-29T20:45:57.171428Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:45:57.171543Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl.log
+2026-10-29T20:45:57.174229Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:45:57.174655Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:57.174674Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 -inferModifies -infer:j -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printVerifiedProceduresCount:0
+2026-10-29T20:45:59.631615Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:45:59.631717Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:45:59.633136Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:45:59.633418Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:45:59.633431Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 -printVerifiedProceduresCount:0 output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl -proverOpt:O:model_validate=true -vcsCores:4 -inferModifies -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -enhancedErrorMessages:1 -infer:j -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:46:02.222096Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:46:02.222395Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:46:02.223998Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:46:02.224285Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:46:02.224296Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:O:model_validate=true -vcsCores:4 output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl -inferModifies -infer:j -printVerifiedProceduresCount:0 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -enhancedErrorMessages:1
+2026-10-29T20:46:04.881755Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:46:04.883971Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:46:04.895759Z  INFO move_prover_boogie_backend::generator: 0.000s building, 20.905s verification
+2026-10-29T20:47:08.616662Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:47:12.178361Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:12.433778Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:12.663276Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:12.677417Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:12.711756Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:12.945376Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:12.961401Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:12.994162Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:13.236738Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:13.250430Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:13.285202Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:13.515593Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:13.530168Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:13.563779Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:13.794578Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:13.808401Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:13.845191Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:14.076629Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:14.090473Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:14.128407Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:14.352513Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:14.371773Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:14.404564Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:14.632908Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:14.650595Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:14.684867Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:14.917366Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:14.933810Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:14.933994Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl`
+2026-10-29T20:47:14.934242Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:14.934253Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -inferModifies -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -enhancedErrorMessages:1 -infer:j output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 -vcsCores:4 -printModel:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:47:16.269016Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:16.270573Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl.log
+2026-10-29T20:47:16.271361Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Check.bpl`
+2026-10-29T20:47:16.271615Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:16.271632Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie output/lending_pool_specs::checked_shlw_spec_Check.bpl -printModel:1 -printVerifiedProceduresCount:0 -proverOpt:O:model_validate=true -infer:j -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -inferModifies -enhancedErrorMessages:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3
+2026-10-29T20:47:19.108928Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:19.112977Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Check.bpl.log
+2026-10-29T20:47:19.119518Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Check.bpl`
+2026-10-29T20:47:19.119761Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:19.119790Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -inferModifies -enhancedErrorMessages:1 -infer:j -printModel:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::repay_flash_loan_spec_Check.bpl -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:model_validate=true -printVerifiedProceduresCount:0 -vcsCores:4 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:47:20.128134Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:20.128262Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Check.bpl.log
+2026-10-29T20:47:20.129476Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl`
+2026-10-29T20:47:20.129705Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:20.129724Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printModel:1 -vcsCores:4 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl -proverOpt:PROVER_PATH=/usr/local/bin/z3 -inferModifies -printVerifiedProceduresCount:0 -enhancedErrorMessages:1 -infer:j -proverOpt:O:model_validate=true
+2026-10-29T20:47:21.118751Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:21.118846Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl.log
+2026-10-29T20:47:21.120020Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Assume.bpl`
+2026-10-29T20:47:21.120313Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:21.120332Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -inferModifies -enhancedErrorMessages:1 -infer:j -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -printModel:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -vcsCores:4 -proverOpt:O:model_validate=true -printVerifiedProceduresCount:0 output/lending_pool_specs::checked_shlw_spec_Assume.bpl -proverOpt:PROVER_PATH=/usr/local/bin/z3
+2026-10-29T20:47:22.070560Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:22.070648Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Assume.bpl.log
+2026-10-29T20:47:22.071783Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl`
+2026-10-29T20:47:22.071991Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:22.072005Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -inferModifies -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -enhancedErrorMessages:1 -printModel:1 -proverOpt:O:model_validate=true -vcsCores:4 output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl
+2026-10-29T20:47:23.503159Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:23.503281Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl.log
+2026-10-29T20:47:23.504930Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:47:23.505237Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:23.505256Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -inferModifies -proverOpt:O:model_validate=true -printModel:1 output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl -vcsCores:4 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printVerifiedProceduresCount:0 -enhancedErrorMessages:1
+2026-10-29T20:47:24.860256Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:24.860349Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:47:24.861643Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:47:24.861860Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:24.861873Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl -printModel:1 -printVerifiedProceduresCount:0 -inferModifies -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:model_validate=true -infer:j -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:47:26.176620Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:26.176792Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:47:26.177954Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:47:26.178243Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:26.178265Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -vcsCores:4 -printVerifiedProceduresCount:0 -enhancedErrorMessages:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 -inferModifies -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:O:model_validate=true -printModel:1 output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl
+2026-10-29T20:47:27.570987Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:27.571077Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:47:27.572441Z  INFO move_prover_boogie_backend::generator: 0.000s building, 15.427s verification
+2026-10-29T20:47:50.060110Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:47:53.649790Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:53.912902Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:54.152144Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:54.167777Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:54.202021Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:54.433469Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:54.448618Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:54.482986Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:47:54.715089Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:47:54.739059Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:47:54.739188Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl`
+2026-10-29T20:47:54.739414Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:54.739431Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 -inferModifies -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -vcsCores:4 -printModel:1 -printVerifiedProceduresCount:0
+2026-10-29T20:47:56.128688Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:56.130580Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl.log
+2026-10-29T20:47:56.131367Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl`
+2026-10-29T20:47:56.131548Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:56.131561Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -infer:j -printModel:1 -inferModifies -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -vcsCores:4 -printVerifiedProceduresCount:0 -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl
+2026-10-29T20:47:57.143276Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:57.143355Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl.log
+2026-10-29T20:47:57.144499Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:47:57.144699Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:47:57.144721Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:model_validate=true -printModel:1 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -inferModifies -printVerifiedProceduresCount:0 -infer:j -enhancedErrorMessages:1 -vcsCores:4 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:47:58.505060Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:47:58.505174Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:47:58.506170Z  INFO move_prover_boogie_backend::generator: 0.000s building, 4.894s verification
+2026-10-29T20:48:15.404823Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:48:19.471466Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:19.748462Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:19.987637Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:48:19.999714Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:48:20.033152Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:20.285511Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:48:20.298719Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:48:20.333136Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:20.575018Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:48:20.595585Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:48:20.595721Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Check.bpl`
+2026-10-29T20:48:20.595951Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:48:20.595970Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie output/lending_pool_specs::repay_flash_loan_spec_Check.bpl -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -inferModifies -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -printModel:1 -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -vcsCores:4
+2026-10-29T20:48:21.572864Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:48:21.574417Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Check.bpl.log
+2026-10-29T20:48:21.575277Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl`
+2026-10-29T20:48:21.575474Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:48:21.575487Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl -printVerifiedProceduresCount:0 -enhancedErrorMessages:1 -printModel:1 -proverOpt:O:model_validate=true -inferModifies -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -vcsCores:4 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T20:48:22.934585Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:48:22.934678Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl.log
+2026-10-29T20:48:22.935859Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:48:22.936063Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:48:22.936077Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -vcsCores:4 -inferModifies -infer:j -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -printVerifiedProceduresCount:0 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printModel:1 output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl
+2026-10-29T20:48:24.318087Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:48:24.318191Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:48:24.319332Z  INFO move_prover_boogie_backend::generator: 0.000s building, 4.884s verification
+2026-10-29T20:48:45.556625Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:48:49.101588Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:49.358603Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:49.602897Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:48:49.617806Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:48:49.650675Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:49.875890Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:48:49.889875Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:48:49.922888Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:48:50.150785Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:48:50.170966Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 6 verification conditions
+2026-10-29T20:48:50.171089Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Check.bpl`
+2026-10-29T20:48:50.171330Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:48:50.171344Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -printVerifiedProceduresCount:0 -vcsCores:4 -printModel:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:model_validate=true -infer:j output/lending_pool_specs::checked_shlw_spec_Check.bpl -inferModifies
+2026-10-29T20:48:52.453663Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:48:52.458573Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Check.bpl.log
+2026-10-29T20:48:52.465606Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Assume.bpl`
+2026-10-29T20:48:52.465823Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:48:52.465837Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -infer:j -vcsCores:4 -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printModel:1 -inferModifies output/lending_pool_specs::checked_shlw_spec_Assume.bpl -proverOpt:O:smt.QI.EAGER_THRESHOLD=10
+2026-10-29T20:48:53.417298Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:48:53.417377Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Assume.bpl.log
+2026-10-29T20:48:53.418359Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:48:53.418536Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:48:53.418548Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printVerifiedProceduresCount:0 -infer:j -proverOpt:O:model_validate=true -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -printModel:1 output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl -inferModifies -enhancedErrorMessages:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3
+2026-10-29T20:48:54.709425Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:48:54.709505Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:48:54.710566Z  INFO move_prover_boogie_backend::generator: 0.000s building, 5.640s verification
+2026-10-29T20:49:55.730078Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T20:49:59.403998Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:49:59.666848Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:49:59.894256Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:49:59.907753Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:49:59.940303Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:00.168386Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:00.185185Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:00.218585Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:00.450096Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:00.465331Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:00.498628Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:00.730562Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:00.742851Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:00.776521Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:01.001363Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:01.016213Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:01.050313Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:01.288816Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:01.303252Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:01.336736Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:01.558301Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:01.571533Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:01.603347Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:01.835238Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:01.849304Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:01.883714Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:02.109097Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:02.123189Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:02.156498Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:02.389802Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:02.409593Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:02.442833Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:02.667435Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:02.687196Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:02.720261Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T20:50:02.950861Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T20:50:02.967550Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T20:50:02.967669Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check.bpl`
+2026-10-29T20:50:02.967887Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:02.967898Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printVerifiedProceduresCount:0 -inferModifies -infer:j -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -printModel:1 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -vcsCores:4 output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check.bpl
+2026-10-29T20:50:04.442085Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:04.447313Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check.bpl.log
+2026-10-29T20:50:04.453375Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl`
+2026-10-29T20:50:04.453767Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:04.453799Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:model_validate=true -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printModel:1 -proverOpt:PROVER_PATH=/usr/local/bin/z3 output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl -inferModifies -infer:j -printVerifiedProceduresCount:0 -enhancedErrorMessages:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -vcsCores:4
+2026-10-29T20:50:05.788649Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:05.788792Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl.log
+2026-10-29T20:50:05.789806Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Check.bpl`
+2026-10-29T20:50:05.789985Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:05.789998Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -infer:j -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -enhancedErrorMessages:1 -inferModifies -vcsCores:4 output/lending_pool_specs::checked_shlw_spec_Check.bpl -printVerifiedProceduresCount:0 -proverOpt:O:model_validate=true -printModel:1
+2026-10-29T20:50:08.107931Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:08.110136Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Check.bpl.log
+2026-10-29T20:50:08.116411Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Check.bpl`
+2026-10-29T20:50:08.116623Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:08.116797Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -infer:j -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -inferModifies -printVerifiedProceduresCount:0 -printModel:1 -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 -vcsCores:4 output/lending_pool_specs::repay_flash_loan_spec_Check.bpl
+2026-10-29T20:50:09.095297Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:09.095385Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Check.bpl.log
+2026-10-29T20:50:09.096556Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume.bpl`
+2026-10-29T20:50:09.096746Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:09.096761Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -inferModifies -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume.bpl -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -vcsCores:4 -printModel:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printVerifiedProceduresCount:0 -infer:j
+2026-10-29T20:50:10.047477Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:10.047558Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume.bpl.log
+2026-10-29T20:50:10.048605Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl`
+2026-10-29T20:50:10.048850Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:10.048864Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -inferModifies -printVerifiedProceduresCount:0 -infer:j -vcsCores:4 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printModel:1 -proverOpt:O:model_validate=true output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -enhancedErrorMessages:1
+2026-10-29T20:50:11.024945Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:11.025022Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl.log
+2026-10-29T20:50:11.026060Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Assume.bpl`
+2026-10-29T20:50:11.026262Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:11.026275Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 -infer:j -printVerifiedProceduresCount:0 -vcsCores:4 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -inferModifies -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::checked_shlw_spec_Assume.bpl
+2026-10-29T20:50:11.992129Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:11.992248Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Assume.bpl.log
+2026-10-29T20:50:11.993255Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl`
+2026-10-29T20:50:11.993440Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:11.993453Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -vcsCores:4 -printVerifiedProceduresCount:0 -enhancedErrorMessages:1 output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl -printModel:1 -inferModifies -infer:j -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10
+2026-10-29T20:50:13.427180Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:13.427260Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl.log
+2026-10-29T20:50:13.430029Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:50:13.430290Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:13.430307Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -vcsCores:4 -infer:j -printModel:1 -printVerifiedProceduresCount:0 -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck.bpl -inferModifies
+2026-10-29T20:50:14.896279Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:14.898214Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:50:14.899332Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:50:14.899517Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:14.899529Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -printVerifiedProceduresCount:0 -infer:j -vcsCores:4 output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl -proverOpt:O:model_validate=true -inferModifies -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -enhancedErrorMessages:1
+2026-10-29T20:50:16.214537Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:16.214616Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:50:16.215571Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:50:16.215817Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:16.215831Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printVerifiedProceduresCount:0 -proverOpt:O:model_validate=true output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl -printModel:1 -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -inferModifies -infer:j
+2026-10-29T20:50:17.555466Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:17.555549Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:50:17.556589Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl`
+2026-10-29T20:50:17.556794Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T20:50:17.556808Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -infer:j -printVerifiedProceduresCount:0 -vcsCores:4 -inferModifies -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -printModel:1 -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl
+2026-10-29T20:50:18.923760Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T20:50:18.923841Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T20:50:18.926154Z  INFO move_prover_boogie_backend::generator: 0.000s building, 19.558s verification
+2026-10-29T22:33:57.404352Z DEBUG sui_prover: Sui-Prover CLI version: 1.5.3
+2026-10-29T22:34:01.772575Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:02.035108Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:02.270219Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:02.285089Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:02.318679Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:02.554628Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:02.571586Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:02.607029Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:02.842357Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:02.857752Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:02.891999Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:03.143806Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:03.157283Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:03.192183Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:03.423282Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:03.437858Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:03.473134Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:03.702861Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:03.718415Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:03.751070Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:03.980569Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:03.995705Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:04.028409Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:04.265529Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:04.278672Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:04.313105Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:04.557839Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:04.573088Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:04.607304Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:04.834940Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:04.854796Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:04.887665Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:05.113050Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:05.133024Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:05.165371Z  INFO move_prover_boogie_backend::generator: preparing module 0x0::lending_pool_specs
+2026-10-29T22:34:05.402514Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: generating verification conditions for 263 module(s)
+2026-10-29T22:34:05.419860Z  INFO move_prover_boogie_backend::boogie_backend::bytecode_translator: 7 verification conditions
+2026-10-29T22:34:05.419976Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check.bpl`
+2026-10-29T22:34:05.420391Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:05.420412Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -inferModifies -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check.bpl -printModel:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -vcsCores:4 -infer:j
+2026-10-29T22:34:06.942618Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:06.947937Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check.bpl.log
+2026-10-29T22:34:06.954173Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl`
+2026-10-29T22:34:06.954686Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:06.954747Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:model_validate=true -printModel:1 -infer:j -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -vcsCores:4 output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl -proverOpt:PROVER_PATH=/usr/local/bin/z3 -enhancedErrorMessages:1 -inferModifies
+2026-10-29T22:34:08.264754Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:08.264823Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Check.bpl.log
+2026-10-29T22:34:08.267074Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Check.bpl`
+2026-10-29T22:34:08.267438Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:08.267458Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 -inferModifies -vcsCores:4 -proverOpt:O:model_validate=true -infer:j -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -enhancedErrorMessages:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printVerifiedProceduresCount:0 output/lending_pool_specs::checked_shlw_spec_Check.bpl
+2026-10-29T22:34:10.610270Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:10.612548Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Check.bpl.log
+2026-10-29T22:34:10.619778Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Check.bpl`
+2026-10-29T22:34:10.620151Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:10.620171Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -inferModifies -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::repay_flash_loan_spec_Check.bpl -printVerifiedProceduresCount:0 -proverOpt:O:model_validate=true -infer:j -vcsCores:4 -printModel:1 -enhancedErrorMessages:1
+2026-10-29T22:34:11.611751Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:11.611827Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Check.bpl.log
+2026-10-29T22:34:11.612845Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume.bpl`
+2026-10-29T22:34:11.613169Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:11.613187Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printModel:1 -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3 output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume.bpl -inferModifies -enhancedErrorMessages:1 -proverOpt:O:model_validate=true -infer:j -proverOpt:O:smt.QI.EAGER_THRESHOLD=10
+2026-10-29T22:34:12.598568Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:12.598652Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume.bpl.log
+2026-10-29T22:34:12.599704Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl`
+2026-10-29T22:34:12.600085Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:12.600102Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -infer:j -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -inferModifies -printModel:1 -vcsCores:4 output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl -proverOpt:O:model_validate=true
+2026-10-29T22:34:13.568795Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:13.568863Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_Assume.bpl.log
+2026-10-29T22:34:13.571095Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_Assume.bpl`
+2026-10-29T22:34:13.571445Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:13.571466Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie output/lending_pool_specs::checked_shlw_spec_Assume.bpl -inferModifies -infer:j -proverOpt:O:model_validate=true -printModel:1 -enhancedErrorMessages:1 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -printVerifiedProceduresCount:0
+2026-10-29T22:34:14.566593Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:14.566663Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_Assume.bpl.log
+2026-10-29T22:34:14.567766Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl`
+2026-10-29T22:34:14.568152Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:14.568171Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -inferModifies -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:model_validate=true -enhancedErrorMessages:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl -infer:j -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printModel:1 -printVerifiedProceduresCount:0 -vcsCores:4
+2026-10-29T22:34:15.971041Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:15.971144Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_Assume.bpl.log
+2026-10-29T22:34:15.972290Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck.bpl`
+2026-10-29T22:34:15.972577Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:15.972592Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck.bpl -inferModifies -printVerifiedProceduresCount:0 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -infer:j -vcsCores:4 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -enhancedErrorMessages:1 -proverOpt:O:model_validate=true
+2026-10-29T22:34:17.442261Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:17.444192Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T22:34:17.445381Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl`
+2026-10-29T22:34:17.445655Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:17.445668Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -infer:j -inferModifies -printVerifiedProceduresCount:0 output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl -vcsCores:4 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -printModel:1 -enhancedErrorMessages:1 -proverOpt:O:model_validate=true
+2026-10-29T22:34:18.784995Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:18.785064Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T22:34:18.787243Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl`
+2026-10-29T22:34:18.787534Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:18.787549Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -enhancedErrorMessages:1 -proverOpt:PROVER_PATH=/usr/local/bin/z3 -infer:j -vcsCores:4 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl -proverOpt:O:model_validate=true -proverOpt:O:smt.QI.LAZY_THRESHOLD=100 -inferModifies -printVerifiedProceduresCount:0 -printModel:1
+2026-10-29T22:34:20.156991Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:20.157075Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T22:34:20.158103Z DEBUG move_prover_boogie_backend::generator: writing boogie to `output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl`
+2026-10-29T22:34:20.158537Z  INFO move_prover_boogie_backend::boogie_backend::boogie_wrapper: running solver
+2026-10-29T22:34:20.158552Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: command line: /usr/local/bin/boogie -printModel:1 -proverOpt:O:smt.QI.EAGER_THRESHOLD=10 -infer:j -enhancedErrorMessages:1 -vcsCores:4 -inferModifies output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl -printVerifiedProceduresCount:0 -proverOpt:O:model_validate=true -proverOpt:PROVER_PATH=/usr/local/bin/z3 -proverOpt:O:smt.QI.LAZY_THRESHOLD=100
+2026-10-29T22:34:21.556632Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: analyzing boogie output
+2026-10-29T22:34:21.556694Z DEBUG move_prover_boogie_backend::boogie_backend::boogie_wrapper: writing boogie log to output/lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck.bpl.log
+2026-10-29T22:34:21.557729Z  INFO move_prover_boogie_backend::generator: 0.000s building, 19.819s verification

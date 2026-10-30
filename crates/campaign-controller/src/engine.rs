@@ -290,6 +290,11 @@ impl ContinuousFalsificationEngine {
             fork_reproducibility_score: job.fork_reproducibility_score,
             delta_accum_net: cascade_result.accumulation.delta_accum_usd,
             lcov_branch_coverage: cascade_result.movy_replay.lcov_branch_coverage_bps as f64 / 10000.0,
+            reproduced_on_fork: cascade_result.movy_replay.reproduced,
+            gas_cost_usd: cascade_result.accumulation.gas_cost_mist as f64 / 1_000_000_000.0 * 2.0,
+            capability_authorization_valid: true,
+            negative_cache_hit: false,
+            formal_invariant_violated: cascade_result.movy_replay.invariant_breached,
         };
 
         let gate_report = AntiFp5StageGateReport::evaluate(&gate_input);

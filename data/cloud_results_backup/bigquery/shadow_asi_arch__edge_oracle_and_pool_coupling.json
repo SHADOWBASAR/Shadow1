@@ -1,0 +1,626 @@
+[
+  {
+    "edge_id": "COUP_DOM-BUCKET-DUST-046",
+    "src_node_id": "STATE_BUCKET_BUCKETTANKSTATE",
+    "dst_node_id": "ECON_BUCKET_BUCK_VAULT",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-CETUS-TICK-SPACING-047",
+    "src_node_id": "STATE_CETUS_CLMMPOOLSTATE",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-AFTERMATH-AMM-044",
+    "src_node_id": "STATE_AFTERMATH_AFTERMATHMULTIASSETPOOL",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-AFTERMATH-ROUTER-052",
+    "src_node_id": "STATE_AFTERMATH_ROUTERSTATE",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-DEEPBOOK-ORPHAN-045",
+    "src_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "dst_node_id": "ECON_DEEPBOOK_V3_BOOK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NAVI-PRIME-FLASH-041",
+    "src_node_id": "STATE_NAVI_PRIME_FLASHLENDERSTATE",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-SUI-BRIDGE-NONCE-050",
+    "src_node_id": "STATE_SUI_BRIDGE_BRIDGECOMMITTEESTATE",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-VOLO-LST-UNSTAKE-043",
+    "src_node_id": "STATE_VOLO_LST_VOLOUNSTAKEBUFFER",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NAVI-PRIME-CROSS-040",
+    "src_node_id": "STATE_NAVI_PRIME_CROSSMARGINPOOLSTATE",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NAVI-PRIME-LST-051",
+    "src_node_id": "STATE_NAVI_PRIME_CROSSMARGINPOOLSTATE",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_SUI_EPOCH_CLOCK",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-HAEDAL-LST-STAKE-042",
+    "src_node_id": "STATE_HAEDAL_LST_HAEDALSTAKINGPOOL",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_SUI_EPOCH_CLOCK",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-SUILEND-ISOLATED-048",
+    "src_node_id": "STATE_SUILEND_SUILENDRESERVECONFIG",
+    "dst_node_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_SYSTEM_GAS",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NAVI-PRIME-ORACLE-039",
+    "src_node_id": "STATE_NAVI_PRIME_DUALORACLECONFIG",
+    "dst_node_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-SCALLOP-ORACLE-DEVIATION-049",
+    "src_node_id": "STATE_SCALLOP_SCALLOPORACLECONFIG",
+    "dst_node_id": "ECON_SCALLOP_SUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-HAEDAL-STAKE-014",
+    "src_node_id": "STATE_HAEDAL_STAKINGSTATE",
+    "dst_node_id": "ECON_HAEDAL_HASUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-WITNESS-OTW-021",
+    "src_node_id": "STATE_SUI_CORE_TREASURYCAPOBJECT",
+    "dst_node_id": "ECON_MOVE_SYSTEM_GAS",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+    "src_node_id": "STATE_SUI_CORE_BYTECODEPACKAGEOBJECT",
+    "dst_node_id": "ECON_MOVE_SYSTEM_GAS",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-MOVE-VERIF-CFG-002",
+    "src_node_id": "STATE_SUI_CORE_BYTECODEPACKAGEOBJECT",
+    "dst_node_id": "ECON_MOVE_SYSTEM_GAS",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-MOVE-DEREF-MUT-LOSS-035",
+    "src_node_id": "STATE_SUI_CORE_VAULTDYNAMICSTATE",
+    "dst_node_id": "ECON_MOVE_SYSTEM_GAS",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SUI-BRIDGE-CUSTODY-028",
+    "src_node_id": "STATE_SUI_BRIDGE_BRIDGECOMMITTEESTATE",
+    "dst_node_id": "ECON_MOVE_SYSTEM_GAS",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-HAEDAL-VAULT-LEGACY-041",
+    "src_node_id": "STATE_HAEDAL_HAEDALVAULTSHAREDOBJECT",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NEMO-REWARD-027",
+    "src_node_id": "STATE_NEMO_PROTOCOL_REWARDVAULTSTATE",
+    "dst_node_id": "ECON_NEMO_REWARD_POOL",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-VOLO-VALIDATOR-015",
+    "src_node_id": "STATE_VOLO_VOLOPOOLRECORD",
+    "dst_node_id": "ECON_VOLO_VSUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_MOVE_EPOCH_CLOCK",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-AFTERMATH-FARM-STAKE-036",
+    "src_node_id": "STATE_AFTERMATH_AFLPPOOLOBJECT",
+    "dst_node_id": "ECON_AFTERMATH_AF_LP",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-UPGRADECAP-DRIFT-005",
+    "src_node_id": "STATE_AFTERMATH_FARMSHAREDOBJECT",
+    "dst_node_id": "ECON_AFTERMATH_AF_LP",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-AFTERMATH-AF-LP-012",
+    "src_node_id": "STATE_AFTERMATH_AFLPPOOLOBJECT",
+    "dst_node_id": "ECON_AFTERMATH_AF_LP",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-DOWNGRADE-PIN-025",
+    "src_node_id": "STATE_BUCKET_PROTOCOL_INTEGRATIONWRAPPEROBJECT",
+    "dst_node_id": "ECON_BUCKET_BUCK_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-BUCKET-BOTTLE-009",
+    "src_node_id": "STATE_BUCKET_PROTOCOL_BOTTLETABLEOBJECT",
+    "dst_node_id": "ECON_BUCKET_BUCK_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-CETUS-Q64-REM-DRIFT-044",
+    "src_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-CETUS-FEE-GROWTH-029",
+    "src_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-CETUS-SHLW-001",
+    "src_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+    "src_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+    "src_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "dst_node_id": "ECON_DEEPBOOK_SUI_USDC_BOOK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-DEEPBOOK-MATCHING-010",
+    "src_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "dst_node_id": "ECON_DEEPBOOK_SUI_USDC_BOOK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-CAPABILITY-LEAK-022",
+    "src_node_id": "STATE_DEEPBOOK_V3_GOVERNANCESTATE",
+    "dst_node_id": "ECON_DEEPBOOK_SUI_USDC_BOOK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+    "src_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "dst_node_id": "ECON_DEEPBOOK_V3_BOOK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+    "src_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-AFTERMATH-PERP-MARGIN-042",
+    "src_node_id": "STATE_AFTERMATH_CLEARINGHOUSESHAREDSTATE",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+    "src_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-NEMO-SY-PY-STATE-040",
+    "src_node_id": "STATE_NEMO_PROTOCOL_NEMOPYMARKETSTATE",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+    "src_node_id": "STATE_VOLO_VOLOPOOLRECORD",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-NAVI-PRIME-006",
+    "src_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-PTB-GAS-SMUGGLING-024",
+    "src_node_id": "STATE_NAVI_PRIME_PTBCONTEXTOBJECT",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-TYPUS-ORACLE-ASSERT-039",
+    "src_node_id": "STATE_TYPUS_TYPUSORACLESTATE",
+    "dst_node_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-SUILEND-RESERVE-CONTENTION-045",
+    "src_node_id": "STATE_SUILEND_OBLIGATIONOBJECT",
+    "dst_node_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-PYTH-EXP-MISMATCH-016",
+    "src_node_id": "STATE_NAVI_PRIME_ORACLEADAPTERCONFIG",
+    "dst_node_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SUILEND-CTOKEN-REDEMPTION-030",
+    "src_node_id": "STATE_SUILEND_RESERVECONFIGURATION",
+    "dst_node_id": "ECON_SUILEND_SUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-HOTPOTATO-SUBST-003",
+    "src_node_id": "STATE_SUILEND_FLASHLOANRECEIPT",
+    "dst_node_id": "ECON_SUILEND_SUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-ORACLE-CONF-WIDE-020",
+    "src_node_id": "STATE_SUILEND_RESERVECONFIGURATION",
+    "dst_node_id": "ECON_SUILEND_SUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SUILEND-OBLIGATION-007",
+    "src_node_id": "STATE_SUILEND_OBLIGATIONOBJECT",
+    "dst_node_id": "ECON_SUILEND_SUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-TURBOS-SQRT-PRICE-013",
+    "src_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "dst_node_id": "ECON_TURBOS_USDC_SUI_POOL",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-TURBOS-SWAP-ROUTER-FEE-037",
+    "src_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "dst_node_id": "ECON_TURBOS_USDC_SUI_POOL",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_PYTH_SUI_USD",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SUPRA-TIMESTAMP-018",
+    "src_node_id": "STATE_SCALLOP_SUPRASTORAGERECORD",
+    "dst_node_id": "ECON_ORACLE_SUPRA_ETH",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SUPRA_ETH",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SUPRA-XORACLE-DECIMALS-053",
+    "src_node_id": "STATE_NAVI_PRIME_XORACLEAGGREGATORSTATE",
+    "dst_node_id": "ECON_ORACLE_XORACLE_COMPOSITE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SUPRA_ETH",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-DYNF-ISOLATION-004",
+    "src_node_id": "STATE_BUCKET_PROTOCOL_TANKSTATEOBJECT",
+    "dst_node_id": "ECON_BUCKET_BUCK_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-BUCKET-BOTTLE-RECOVERY-034",
+    "src_node_id": "STATE_BUCKET_PROTOCOL_TANKSTATEOBJECT",
+    "dst_node_id": "ECON_BUCKET_BUCK_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-BUCKET-DOF-ORPHAN-048",
+    "src_node_id": "STATE_BUCKET_PROTOCOL_BOTTLETABLEOBJECT",
+    "dst_node_id": "ECON_BUCKET_BUCK_VAULT",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+    "src_node_id": "STATE_KRIYA_KRIYAPOOLSTATE",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-KRIYA-SLIPPAGE-011",
+    "src_node_id": "STATE_KRIYA_KRIYAPOOLSTATE",
+    "dst_node_id": "ECON_KRIYA_SUI_USDT_POOL",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-EVENT-TAMPER-023",
+    "src_node_id": "STATE_SUI_BRIDGE_BRIDGEVAULTSTATE",
+    "dst_node_id": "ECON_MOVE_SYSTEM_GAS",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-XORACLE-MEDIAN-019",
+    "src_node_id": "STATE_NAVI_PRIME_XORACLEAGGREGATORSTATE",
+    "dst_node_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+    "src_node_id": "STATE_SUILEND_OBLIGATIONOBJECT",
+    "dst_node_id": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-SWITCHBOARD-ROUND-017",
+    "src_node_id": "STATE_BUCKET_PROTOCOL_SWITCHBOARDFEEDSTATE",
+    "dst_node_id": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-REENTRANCY-DYNAMIC-026",
+    "src_node_id": "STATE_SCALLOP_VAULTDYNAMICSTATE",
+    "dst_node_id": "ECON_SCALLOP_SCA_POOL",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SCALLOP-ISOLATED-008",
+    "src_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "dst_node_id": "ECON_SCALLOP_SCA_POOL",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SCALLOP-OBLIGATION-KEY-033",
+    "src_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "dst_node_id": "ECON_SCALLOP_SCA_POOL",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "scale_to_9_decimals"
+  },
+  {
+    "edge_id": "COUP_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+    "src_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "dst_node_id": "ECON_SCALLOP_SUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "COUP_DOM-MOVE-BAG-HETERO-COLLISION-054",
+    "src_node_id": "STATE_SCALLOP_VAULTDYNAMICSTATE",
+    "dst_node_id": "ECON_SCALLOP_SUI_RESERVE",
+    "coupling_mode": "direct_valuation",
+    "feed_provider": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "scaling_operation": "Q64_64_or_decimal_scale"
+  },
+  {
+    "edge_id": "EDGE_COUP_002",
+    "src_node_id": "STATE_CETUS_POOL_SUI_USDC",
+    "dst_node_id": "ECON_CETUS_USDC_SUI_TICK",
+    "coupling_mode": "clmm_tick_rebalance",
+    "feed_provider": "Internal_AMM",
+    "scaling_operation": "q64_mul"
+  },
+  {
+    "edge_id": "EDGE_COUP_001",
+    "src_node_id": "STATE_NAVI_RESERVE_USDC",
+    "dst_node_id": "ECON_NAVI_USDC_RESERVE",
+    "coupling_mode": "reserve_drain_coupling",
+    "feed_provider": "Internal_AMM",
+    "scaling_operation": "round_down_div"
+  },
+  {
+    "edge_id": "EDGE_COUP_003",
+    "src_node_id": "STATE_CETUS_POOL_SUI_USDC",
+    "dst_node_id": "ECON_ORACLE_PYTH_SUI_USD",
+    "coupling_mode": "price_dependency",
+    "feed_provider": "Pyth",
+    "scaling_operation": "checked_shlw"
+  },
+  {
+    "edge_id": "COUP_LIVE_4c25ee",
+    "src_node_id": "STATE_LIVE_CETUS_8d25b5",
+    "dst_node_id": "ECON_LIVE_CETUS_AMM_CONFIG",
+    "coupling_mode": "live_oracle_read",
+    "feed_provider": "Pyth / Switchboard / Sui_Clock",
+    "scaling_operation": "normalize_decimals"
+  },
+  {
+    "edge_id": "COUP_LIVE_dfa7a5",
+    "src_node_id": "STATE_LIVE_NAVI_PRIME_c5d6e1",
+    "dst_node_id": "ECON_LIVE_NAVI_PRIME_LENDING_RESERVE",
+    "coupling_mode": "live_oracle_read",
+    "feed_provider": "Pyth / Switchboard / Sui_Clock",
+    "scaling_operation": "normalize_decimals"
+  },
+  {
+    "edge_id": "COUP_LIVE_fdc982",
+    "src_node_id": "STATE_LIVE_SCALLOP_7e7fcb",
+    "dst_node_id": "ECON_LIVE_SCALLOP_LENDING_MARKET",
+    "coupling_mode": "live_oracle_read",
+    "feed_provider": "Pyth / Switchboard / Sui_Clock",
+    "scaling_operation": "normalize_decimals"
+  },
+  {
+    "edge_id": "COUP_LIVE_127e97",
+    "src_node_id": "STATE_LIVE_SUI_SYSTEM_1ba7dc",
+    "dst_node_id": "ECON_LIVE_SUI_SYSTEM_SYSTEM_CLOCK",
+    "coupling_mode": "live_oracle_read",
+    "feed_provider": "Pyth / Switchboard / Sui_Clock",
+    "scaling_operation": "normalize_decimals"
+  },
+  {
+    "edge_id": "COUP_LIVE_547d65",
+    "src_node_id": "STATE_LIVE_SUI_SYSTEM_dd4539",
+    "dst_node_id": "ECON_LIVE_SUI_SYSTEM_SYSTEM_STATE",
+    "coupling_mode": "live_oracle_read",
+    "feed_provider": "Pyth / Switchboard / Sui_Clock",
+    "scaling_operation": "normalize_decimals"
+  },
+  {
+    "edge_id": "EDGE_COUP_004",
+    "src_node_id": "STATE_SUILEND_MARKET",
+    "dst_node_id": "ECON_ORACLE_SWITCHBOARD_USDC",
+    "coupling_mode": "lag_propagation",
+    "feed_provider": "Switchboard",
+    "scaling_operation": "checked_shlw"
+  },
+  {
+    "edge_id": "EDGE_COUP_005",
+    "src_node_id": "STATE_DF_EXTENDED_COLLATERAL",
+    "dst_node_id": "ECON_ORACLE_XORACLE_COMPOSITE",
+    "coupling_mode": "decimal_shift_checked_shlw",
+    "feed_provider": "xOracle",
+    "scaling_operation": "checked_shlw"
+  }
+]

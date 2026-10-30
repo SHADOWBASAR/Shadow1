@@ -86,6 +86,7 @@ fn test_normalized_result_ground_truth_gate() {
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,
         telemetry: None,
+        ..Default::default()
     };
     assert!(valid_result.passes_ground_truth_gate());
 
@@ -126,6 +127,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,
         telemetry: None,
+        ..Default::default()
     };
 
     // 1. Single-Tool unconfirmed alarm -> MUST BE REJECTED
@@ -509,14 +511,14 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
     assert_eq!(report.search_space_reduction, (96, 300, 400, 796));
     assert_eq!(report.markov_final_state, "S8_Accepted_Bounty");
     assert_eq!(report.multi_bug_combination.active_combination_signature, "A1xD1xE1xF2xF1");
-    assert_eq!(report.synthesis_report.novel_exploits_discovered.len(), 3);
+    assert_eq!(report.synthesis_report.novel_exploits_discovered.len(), 6);
     assert!(report.circuit_breaker_tripped_on_stagnant_job);
-    assert_eq!(report.anti_fp_filter_report.total_candidates_evaluated, 8);
-    assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 3);
-    assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 5);
-    assert_eq!(report.dual_graph_confirmed_nodes, 3);
-    assert_eq!(report.dual_graph_contradicted_nodes, 5);
-    assert_eq!(report.bigquery_sync_result.rows_inserted, 3);
+    assert_eq!(report.anti_fp_filter_report.total_candidates_evaluated, 13);
+    assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 7);
+    assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 6);
+    assert_eq!(report.dual_graph_confirmed_nodes, 7);
+    assert_eq!(report.dual_graph_contradicted_nodes, 6);
+    assert_eq!(report.bigquery_sync_result.rows_inserted, 7);
     assert_eq!(
         report.bigquery_sync_result.destination_table,
         "shadow-9cd16.shadow_asi_arch.verified_invariants"
@@ -703,6 +705,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,
         telemetry: None,
+        ..Default::default()
     };
 
     let cloud_sync = CloudSyncClient::new(CloudSyncConfig {

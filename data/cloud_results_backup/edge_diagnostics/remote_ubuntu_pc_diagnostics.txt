@@ -1,0 +1,7 @@
+Linux ff-System-Product-Name 7.0.0-38-generic #38-Ubuntu SMP PREEMPT_DYNAMIC Fri Sep  4 09:10:14 UTC 2026 x86_64 GNU/Linux
+               gesamt       benutzt     frei      gemns.  Puffer/Cache verfügbar
+Speicher:       14Gi       1,4Gi        10Gi       164Mi       3,8Gi        13Gi
+Auslager:      4,0Gi          0B       4,0Gi
+Dateisystem    Größe Benutzt Verf. Verw% Eingehängt auf
+/dev/sda3       212G     34G  168G   17% /
+Python 3.14.4

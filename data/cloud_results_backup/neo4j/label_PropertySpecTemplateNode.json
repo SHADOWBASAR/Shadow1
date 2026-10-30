@@ -1,0 +1,202 @@
+[
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Unchecked Capability Delegation",
+    "move_defect_class": "C1",
+    "touch_channel": "Berechtigung",
+    "canonical_target_fn": "target_pkg::admin::delegate_cap",
+    "template_id": "CAP-01",
+    "transition_scope": "SINGLE_CALL",
+    "property_id": "PROP-CAP-01-f261a450"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Hot-Potato Receipt Pool Substitution Bypass",
+    "move_defect_class": "D1",
+    "touch_channel": "Objekt",
+    "canonical_target_fn": "target_pkg::lending::repay_flash_loan",
+    "template_id": "HP-02",
+    "transition_scope": "PTB_BUNDLE",
+    "property_id": "PROP-HP-02-9112a83b"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Bit-Shift & Q64.64 Fixed-Point Overflow (Cetus Class)",
+    "move_defect_class": "A1",
+    "touch_channel": "Betrag",
+    "canonical_target_fn": "cetus_clmm::clmm_math::checked_shlw",
+    "template_id": "ARITH-03",
+    "transition_scope": "SINGLE_CALL",
+    "property_id": "PROP-ARITH-03-7b657a8c"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Rounding Direction Asymmetry (Micro-Drain)",
+    "move_defect_class": "A4",
+    "touch_channel": "Betrag",
+    "canonical_target_fn": "target_pkg::vault::mint_and_redeem",
+    "template_id": "ARITH-04",
+    "transition_scope": "MULTI_CHECKPOINT",
+    "property_id": "PROP-ARITH-04-70c742a8"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Stale / Unbounded Oracle Window & Confidence Drift",
+    "move_defect_class": "E1",
+    "touch_channel": "Zeit",
+    "canonical_target_fn": "navi_prime::oracle_router::get_fresh_price",
+    "template_id": "ORAC-05",
+    "transition_scope": "PTB_BUNDLE",
+    "property_id": "PROP-ORAC-05-0fcdcb11"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Phantom Type / Coin<T> Wrapper Confusion",
+    "move_defect_class": "F4",
+    "touch_channel": "Nachricht",
+    "canonical_target_fn": "target_pkg::pool::deposit_generic",
+    "template_id": "TYPE-06",
+    "transition_scope": "SINGLE_CALL",
+    "property_id": "PROP-TYPE-06-2bada9c8"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Orphaned Dynamic Field on UID Delete / Upgrade",
+    "move_defect_class": "D3",
+    "touch_channel": "Objekt",
+    "canonical_target_fn": "deepbook::order_info::cancel_order",
+    "template_id": "OBJ-07",
+    "transition_scope": "SINGLE_CALL",
+    "property_id": "PROP-OBJ-07-61d8cf2c"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Shared Object Lock / Unbounded Vector DoS Griefing",
+    "move_defect_class": "D4",
+    "touch_channel": "Objekt",
+    "canonical_target_fn": "suilend::lending_market::refresh_obligation",
+    "template_id": "OBJ-08",
+    "transition_scope": "MULTI_CHECKPOINT",
+    "property_id": "PROP-OBJ-08-9ccf36dd"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Public Package Initializer / Upgrade Version Guard Race",
+    "move_defect_class": "D2",
+    "touch_channel": "Berechtigung",
+    "canonical_target_fn": "haedal::vault::legacy_stake_entry",
+    "template_id": "UPG-09",
+    "transition_scope": "UPGRADE_DIFF",
+    "property_id": "PROP-UPG-09-bd49c68a"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Cross-Module Mutable UID / Internal Reference Escape",
+    "move_defect_class": "C3",
+    "touch_channel": "Berechtigung",
+    "canonical_target_fn": "target_pkg::core::borrow_uid_mut",
+    "template_id": "REF-10",
+    "transition_scope": "SINGLE_CALL",
+    "property_id": "PROP-REF-10-e4389fe4"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Split-PTB Price/Share Manipulation & Dust Bad-Debt (E1xF2xF1)",
+    "move_defect_class": "F2",
+    "touch_channel": "Position",
+    "canonical_target_fn": "navi_prime::logic::execute_liquidation",
+    "template_id": "ECON-11",
+    "transition_scope": "PTB_BUNDLE",
+    "property_id": "PROP-ECON-11-5ac939c3"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Epoch Rollover / Staking Exchange Rate Arbitrage",
+    "move_defect_class": "E3",
+    "touch_channel": "Zeit",
+    "canonical_target_fn": "volo_lst::stake_pool::unstake_instant",
+    "template_id": "TIME-12",
+    "transition_scope": "EPOCH",
+    "property_id": "PROP-TIME-12-087679a2"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Protocol Value Conservation & Solvency",
+    "move_defect_class": "A2",
+    "touch_channel": "Betrag",
+    "canonical_target_fn": "scallop::lending::solvency_check",
+    "template_id": "INV-13",
+    "transition_scope": "PTB_BUNDLE",
+    "property_id": "PROP-INV-13-e203ae22"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Ephemeral State Reentrancy & Transient Borrow Isolation",
+    "move_defect_class": "C2",
+    "touch_channel": "Berechtigung",
+    "canonical_target_fn": "target_pkg::vault::settle_transient",
+    "template_id": "INV-14",
+    "transition_scope": "SINGLE_CALL",
+    "property_id": "PROP-INV-14-6cab5cc4"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Non-Undercollateralized Account Health Factor Invariant",
+    "move_defect_class": "B3",
+    "touch_channel": "Position",
+    "canonical_target_fn": "navi_prime::risk::check_account_health",
+    "template_id": "INV-15",
+    "transition_scope": "PTB_BUNDLE",
+    "property_id": "PROP-INV-15-08c42fd6"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Multi-Oracle Cross-Feed Price Deviation Bounds",
+    "move_defect_class": "E2",
+    "touch_channel": "Zeit",
+    "canonical_target_fn": "target_pkg::oracle::cross_validate_prices",
+    "template_id": "INV-16",
+    "transition_scope": "PTB_BUNDLE",
+    "property_id": "PROP-INV-16-fb802aec"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Hot-Potato Linear Destruction Lifecycle Invariant",
+    "move_defect_class": "D5",
+    "touch_channel": "Objekt",
+    "canonical_target_fn": "target_pkg::flash::destroy_potato",
+    "template_id": "INV-17",
+    "transition_scope": "PTB_BUNDLE",
+    "property_id": "PROP-INV-17-7fc45749"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Dynamic Field Hierarchy & Child Key Integrity",
+    "move_defect_class": "D3",
+    "touch_channel": "Objekt",
+    "canonical_target_fn": "deepbook::state::validate_df_key",
+    "template_id": "INV-18",
+    "transition_scope": "SINGLE_CALL",
+    "property_id": "PROP-INV-18-a697ad3d"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Monotonic Schema Versioning on Upgraded Shared State",
+    "move_defect_class": "D2",
+    "touch_channel": "Berechtigung",
+    "canonical_target_fn": "aftermath::perp::upgrade_state",
+    "template_id": "INV-19",
+    "transition_scope": "UPGRADE_DIFF",
+    "property_id": "PROP-INV-19-337efdfd"
+  },
+  {
+    "compiler_status": "SUPPORTED",
+    "template_name": "Bridge Deterministic Replay Protection & Sequence Accumulation",
+    "move_defect_class": "F5",
+    "touch_channel": "Nachricht",
+    "canonical_target_fn": "sui_bridge::committee::record_nonce",
+    "template_id": "INV-20",
+    "transition_scope": "MULTI_CHECKPOINT",
+    "property_id": "PROP-INV-20-5b400137"
+  }
+]

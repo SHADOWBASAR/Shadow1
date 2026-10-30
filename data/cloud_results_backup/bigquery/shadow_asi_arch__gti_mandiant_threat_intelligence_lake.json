@@ -1,0 +1,53 @@
+[
+  {
+    "threat_id": "GTI-FIN7-DEFI-FLASH-EXTRACT",
+    "actor_or_campaign": "FIN7 / Organized Cybercrime Syndicate",
+    "attack_type": "Automated Cross-DEX Flash Loan & Dynamic Field Arbitrage",
+    "cve_ref": "CVE-2025-CETUS-223M",
+    "zero_day_status": "POST_EXPLOIT_COMMERCIAL_TOOLING",
+    "mandiant_severity": "CRITICAL",
+    "ttps": [
+      "T1659: Content Injection",
+      "T1562: Impair Defenses",
+      "T1020: Automated Exfiltration"
+    ],
+    "affected_technology": "Sui Move Smart Contracts (Cetus, NAVI Prime, Scallop)",
+    "detection_source": "Google SecOps Telemetry & VirusTotal Community Intelligence",
+    "truth_confidence": 0.9,
+    "updated_at": "2026-10-22T22:20:26.349538+00:00"
+  },
+  {
+    "threat_id": "GTI-UNC4841-ORACLE-WEBLOGIC",
+    "actor_or_campaign": "UNC4841 / Espionage Campaign",
+    "attack_type": "Zero-Day Remote Code Execution via Deserialization",
+    "cve_ref": "CVE-2025-ORACLE-WLS",
+    "zero_day_status": "EXPLOITED_IN_WILD_PRE_PATCH",
+    "mandiant_severity": "CRITICAL",
+    "ttps": [
+      "T1190: Exploit Public-Facing Application",
+      "T1059: Command & Scripting Interpreter",
+      "T1078: Valid Accounts"
+    ],
+    "affected_technology": "Oracle WebLogic Server & Cloud Infrastructure",
+    "detection_source": "Mandiant Frontline Incident Response",
+    "truth_confidence": 0.9,
+    "updated_at": "2026-10-22T22:20:26.349538+00:00"
+  },
+  {
+    "threat_id": "GTI-LPR-SUI-VALIDATOR-DDOS",
+    "actor_or_campaign": "Lazarus Group / State-Sponsored Financial Theft",
+    "attack_type": "Narwhal/Bullshark Consensus Lock Starvation & Bridge Hijack",
+    "cve_ref": "CVE-2024-SUI-BRIDGE-01",
+    "zero_day_status": "TARGETED_ECOSYSTEM_CAMPAIGN",
+    "mandiant_severity": "HIGH",
+    "ttps": [
+      "T1499: Endpoint Denial of Service",
+      "T1565: Data Manipulation",
+      "T1584: Compromise Infrastructure"
+    ],
+    "affected_technology": "Sui Full Nodes, Validator RPC & Native Bridge Committee",
+    "detection_source": "Google Threat Intelligence Group (GTIG)",
+    "truth_confidence": 0.9,
+    "updated_at": "2026-10-22T22:20:26.349538+00:00"
+  }
+]

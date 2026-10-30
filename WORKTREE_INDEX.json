@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "project": "shadow-sui-bug-bounty-engine",
-  "version": "1.0.0",
-  "timestamp": "2026-10-29T15:10:00Z",
+  "version": "1.7.0",
+  "timestamp": "2026-10-30T18:43:39.552911+00:00",
   "canonical_root": "C:/Users/User/Desktop/Shadow1",
   "cloud_contexts": {
     "gcp_primary": "shadow-9cd16",
@@ -78,7 +78,7 @@
           "file": "rust_controller/src/dual_graph.rs",
           "description": "Protocol Graph vs Execution Graph state with assertion_status tracking and upgrade delta handling",
           "status": "DONE",
-          "dataflow_target": "Kùzu In-Memory / BigQuery Property Graph"
+          "dataflow_target": "K\u00f9zu In-Memory / BigQuery Property Graph"
         },
         {
           "file": "rust_controller/src/accumulation_engine.rs",
@@ -112,7 +112,7 @@
         },
         {
           "file": "rust_controller/src/storage_router.rs",
-          "description": "Multi-tier storage router managing 5 separated Knowledge Stores with NEO4J_FAILOVER and Kùzu/Sophia fallback",
+          "description": "Multi-tier storage router managing 5 separated Knowledge Stores with NEO4J_FAILOVER and K\u00f9zu/Sophia fallback",
           "status": "DONE",
           "dataflow_target": "5 Knowledge Stores (dokuwissen, codewissen, laufzeitwissen, verifikationswissen, graphwissen)"
         },
@@ -154,7 +154,7 @@
           "file": "src/sui_audit_workflow/cartography_and_4maps.py",
           "description": "Builder and maintainer of Program Map, State Map, Economic Map and Causal Map",
           "status": "DONE",
-          "dataflow_target": "Kùzu Hot Graph / BigQuery Property Graph"
+          "dataflow_target": "K\u00f9zu Hot Graph / BigQuery Property Graph"
         },
         {
           "file": "src/sui_audit_workflow/combinatorics_engine.py",
@@ -188,9 +188,9 @@
         },
         {
           "file": "src/sui_audit_workflow/memory_graph.py",
-          "description": "Graphnosis hot memory manager with Kùzu graph query engine",
+          "description": "Graphnosis hot memory manager with K\u00f9zu graph query engine",
           "status": "DONE",
-          "dataflow_target": "Kùzu Embedded DB / SQLite"
+          "dataflow_target": "K\u00f9zu Embedded DB / SQLite"
         },
         {
           "file": "src/sui_audit_workflow/real_framework_runner.py",
@@ -496,7 +496,7 @@
         },
         {
           "file": "crates/graph-store",
-          "description": "Storage adapters for Kùzu Embedded, Neo4j Bolt and BigQuery graph sync",
+          "description": "Storage adapters for K\u00f9zu Embedded, Neo4j Bolt and BigQuery graph sync",
           "status": "DONE",
           "dataflow_target": "Graph Persistence"
         },
@@ -700,5 +700,17 @@
         }
       ]
     }
-  ]
+  ],
+  "anti_fp_gate_status": "FULLY_ENFORCED_8_RULES_INCLUDING_RULE_8_BALANCE_JOIN",
+  "multi_framework_status": "OMNI_DIMENSIONAL_HYPER_VERIFIER_ACTIVE",
+  "cluster_topology": {
+    "ubuntu_pc": "192.168.178.41:7687 (Neo4j 5.26+, Reverse SSH Tunnels to VM1 & VM2 active)",
+    "jetson_orin": "192.168.178.36:22 (Rust Edge Daemon PID 684804, 456GB NVMe, latest_verified_bounties.json)",
+    "vm1_heavy_fuzzer": "35.242.243.240 (Belobog Native, 31GB RAM, vm.swappiness=10, Port 9000 RPC Shim, 100GB SSD)",
+    "vm2_prover_cluster": "35.246.204.23 (Move Prover, Boogie, Z3, CVC5, STRICTLY NO BELOBOG)",
+    "windows_host": "192.168.178.69 (Control Plane, 343GB free)",
+    "cloud_storage": "GCS gs://shadow-9cd16-asi-arch-artifacts/ + BigQuery 95 tables / 420,296 rows"
+  },
+  "verified_findings_count": 24,
+  "total_tvl_risk_usd": 360786550.5
 }

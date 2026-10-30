@@ -1,0 +1,546 @@
+[
+  {
+    "edge_id": "DIV_DOM-UPGRADECAP-DRIFT-005",
+    "src_node_id": "DOM-UPGRADECAP-DRIFT-005",
+    "dst_node_id": "PROG_AFTERMATH_CLAIM_REWARDS",
+    "divergence_kind": "UPGRADE_SEMANTIC_DIVERGENCE",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.75
+  },
+  {
+    "edge_id": "DIV_DOM-DEEPBOOK-MATCHING-010",
+    "src_node_id": "DOM-DEEPBOOK-MATCHING-010",
+    "dst_node_id": "PROG_DEEPBOOK_V3_PLACE_LIMIT_ORDER",
+    "divergence_kind": "TICK_QUANTIZATION_ROUNDING",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.78
+  },
+  {
+    "edge_id": "DIV_DOM-TURBOS-SWAP-ROUTER-FEE-037",
+    "src_node_id": "DOM-TURBOS-SWAP-ROUTER-FEE-037",
+    "dst_node_id": "PROG_TURBOS_SWAP_MULTI_HOP",
+    "divergence_kind": "MULTI_HOP_FEE_DOUBLE_DEDUCTION",
+    "evidence_source": "OtterSec Turbos CLMM Audit",
+    "confidence_score": 0.79
+  },
+  {
+    "edge_id": "DIV_DOM-HAEDAL-STAKE-014",
+    "src_node_id": "DOM-HAEDAL-STAKE-014",
+    "dst_node_id": "PROG_HAEDAL_STAKE_SUI",
+    "divergence_kind": "EPOCH_BOUNDARY_YIELD_SPOOFING",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.81
+  },
+  {
+    "edge_id": "DIV_DOM-AFTERMATH-ROUTER-052",
+    "src_node_id": "DOM-AFTERMATH-ROUTER-052",
+    "dst_node_id": "PROG_AFTERMATH_SWAP_EXACT_INPUT_SPLIT",
+    "divergence_kind": "ROUTER_SPLIT_ROUNDING_LEAK",
+    "evidence_source": "Aftermath Architecture Whitepaper",
+    "confidence_score": 0.82
+  },
+  {
+    "edge_id": "DIV_DOM-AFTERMATH-FARM-STAKE-036",
+    "src_node_id": "DOM-AFTERMATH-FARM-STAKE-036",
+    "dst_node_id": "PROG_AFTERMATH_STAKE_AND_CLAIM",
+    "divergence_kind": "INSTANT_STAKE_YIELD_DILUTION",
+    "evidence_source": "MoveBit Aftermath Finance Audit",
+    "confidence_score": 0.83
+  },
+  {
+    "edge_id": "DIV_DOM-BUCKET-DOF-ORPHAN-048",
+    "src_node_id": "DOM-BUCKET-DOF-ORPHAN-048",
+    "dst_node_id": "PROG_BUCKET_PROTOCOL_DESTROY_BOTTLE",
+    "divergence_kind": "DYNAMIC_OBJECT_FIELD_ORPHAN_LOCK",
+    "evidence_source": "MoveBit & Zellic Sui Move Audit Disclosures",
+    "confidence_score": 0.84
+  },
+  {
+    "edge_id": "DIV_DOM-NAVI-PRIME-006",
+    "src_node_id": "DOM-NAVI-PRIME-006",
+    "dst_node_id": "PROG_NAVI_PRIME_LIQUIDATE",
+    "divergence_kind": "ROUNDING_ACCUMULATION_DRIFT",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.85
+  },
+  {
+    "edge_id": "DIV_DOM-CETUS-TICK-SPACING-047",
+    "src_node_id": "DOM-CETUS-TICK-SPACING-047",
+    "dst_node_id": "PROG_CETUS_ADD_LIQUIDITY_FIX_COIN",
+    "divergence_kind": "TICK_SPACING_STEP_MULTIPLICATION",
+    "evidence_source": "OtterSec Cetus Security Report",
+    "confidence_score": 0.85
+  },
+  {
+    "edge_id": "DIV_DOM-VOLO-VALIDATOR-015",
+    "src_node_id": "DOM-VOLO-VALIDATOR-015",
+    "dst_node_id": "PROG_VOLO_UNSTAKE",
+    "divergence_kind": "SLASHING_ABSORPTION_DESYNC",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.86
+  },
+  {
+    "edge_id": "DIV_DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+    "src_node_id": "DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+    "dst_node_id": "PROG_KRIYA_REBALANCE_POSITION",
+    "divergence_kind": "Q32_32_LIQUIDITY_DELTA_OVERFLOW",
+    "evidence_source": "MoveBit Kriya DEX Security Audit",
+    "confidence_score": 0.87
+  },
+  {
+    "edge_id": "DIV_DOM-BUCKET-BOTTLE-009",
+    "src_node_id": "DOM-BUCKET-BOTTLE-009",
+    "dst_node_id": "PROG_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES",
+    "divergence_kind": "CDP_VAULT_TRAVERSAL_SKIP",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.87
+  },
+  {
+    "edge_id": "DIV_DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+    "src_node_id": "DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+    "dst_node_id": "PROG_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE",
+    "divergence_kind": "AVAILABLE_BALANCE_LOCKUP_INVERSION",
+    "evidence_source": "OtterSec DeepBook v3 Audit",
+    "confidence_score": 0.88
+  },
+  {
+    "edge_id": "DIV_DOM-DYNF-ISOLATION-004",
+    "src_node_id": "DOM-DYNF-ISOLATION-004",
+    "dst_node_id": "PROG_BUCKET_PROTOCOL_DEPOSIT_TANK",
+    "divergence_kind": "DYNAMIC_FIELD_ACCESS_CONTROL",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.88
+  },
+  {
+    "edge_id": "DIV_DOM-SUPRA-XORACLE-DECIMALS-053",
+    "src_node_id": "DOM-SUPRA-XORACLE-DECIMALS-053",
+    "dst_node_id": "PROG_NAVI_PRIME_NORMALIZE_FEED_DECIMALS",
+    "divergence_kind": "MULTI_ORACLE_DECIMAL_NORMALIZATION_DRIFT",
+    "evidence_source": "Code4rena & MoveBit Oracle Security Reports",
+    "confidence_score": 0.88
+  },
+  {
+    "edge_id": "DIV_DOM-PTB-GAS-SMUGGLING-024",
+    "src_node_id": "DOM-PTB-GAS-SMUGGLING-024",
+    "dst_node_id": "PROG_NAVI_PRIME_EXECUTE_WITH_CALLBACK",
+    "divergence_kind": "PTB_ATOMICITY_ASSUMPTION_VIOLATION",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.88
+  },
+  {
+    "edge_id": "DIV_DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+    "src_node_id": "DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+    "dst_node_id": "PROG_TURBOS_BURN_LIQUIDITY",
+    "divergence_kind": "DYNAMIC_FIELD_TICK_BITMAP_DESYNC",
+    "evidence_source": "OtterSec Turbos CLMM Security Audit",
+    "confidence_score": 0.89
+  },
+  {
+    "edge_id": "DIV_DOM-DEEPBOOK-ORPHAN-045",
+    "src_node_id": "DOM-DEEPBOOK-ORPHAN-045",
+    "dst_node_id": "PROG_DEEPBOOK_V3_CANCEL_ORDER",
+    "divergence_kind": "DYNAMIC_FIELD_ORPHAN_STATE",
+    "evidence_source": "Mysten Labs DeepBook Formal Specs",
+    "confidence_score": 0.89
+  },
+  {
+    "edge_id": "DIV_DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+    "src_node_id": "DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+    "dst_node_id": "PROG_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE",
+    "divergence_kind": "CLOB_FLASH_LOAN_SELF_MATCHING",
+    "evidence_source": "Trail of Bits & OtterSec DeepBook v3 Audit",
+    "confidence_score": 0.89
+  },
+  {
+    "edge_id": "DIV_DOM-REENTRANCY-DYNAMIC-026",
+    "src_node_id": "DOM-REENTRANCY-DYNAMIC-026",
+    "dst_node_id": "PROG_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD",
+    "divergence_kind": "DYNAMIC_FIELD_MUTABLE_REENTRANCY",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.89
+  },
+  {
+    "edge_id": "DIV_DOM-SCALLOP-ISOLATED-008",
+    "src_node_id": "DOM-SCALLOP-ISOLATED-008",
+    "dst_node_id": "PROG_SCALLOP_STAKE",
+    "divergence_kind": "CROSS_MARGIN_LEAKAGE",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.89
+  },
+  {
+    "edge_id": "DIV_DOM-SCALLOP-OBLIGATION-KEY-033",
+    "src_node_id": "DOM-SCALLOP-OBLIGATION-KEY-033",
+    "dst_node_id": "PROG_SCALLOP_TRANSFER_OBLIGATION_KEY",
+    "divergence_kind": "OBLIGATION_KEY_LINEARITY_BREACH",
+    "evidence_source": "OtterSec Scallop Protocol Audit",
+    "confidence_score": 0.89
+  },
+  {
+    "edge_id": "DIV_DOM-SUILEND-RESERVE-CONTENTION-045",
+    "src_node_id": "DOM-SUILEND-RESERVE-CONTENTION-045",
+    "dst_node_id": "PROG_SUILEND_LIQUIDATE_OBLIGATION",
+    "divergence_kind": "SHARED_OBJECT_LIQUIDATION_CONTENTION",
+    "evidence_source": "OtterSec Suilend Security Audit",
+    "confidence_score": 0.9
+  },
+  {
+    "edge_id": "DIV_DOM-SUPRA-TIMESTAMP-018",
+    "src_node_id": "DOM-SUPRA-TIMESTAMP-018",
+    "dst_node_id": "PROG_SCALLOP_VERIFY_AND_UPDATE",
+    "divergence_kind": "ORACLE_TIMESTAMP_DRIFT",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.9
+  },
+  {
+    "edge_id": "DIV_DOM-CETUS-Q64-REM-DRIFT-044",
+    "src_node_id": "DOM-CETUS-Q64-REM-DRIFT-044",
+    "dst_node_id": "PROG_CETUS_COMPUTE_SWAP_STEP",
+    "divergence_kind": "Q64_64_FIXED_POINT_ROUNDING_DRIFT",
+    "evidence_source": "Zellic Cetus CLMM Security Assessment",
+    "confidence_score": 0.91
+  },
+  {
+    "edge_id": "DIV_DOM-MOVE-DEREF-MUT-LOSS-035",
+    "src_node_id": "DOM-MOVE-DEREF-MUT-LOSS-035",
+    "dst_node_id": "PROG_SUI_CORE_BORROW_MUT_AND_COPY",
+    "divergence_kind": "DEREFERENCE_MUTABLE_STATE_LOSS",
+    "evidence_source": "Zellic Move Static Analysis Findings",
+    "confidence_score": 0.91
+  },
+  {
+    "edge_id": "DIV_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+    "src_node_id": "DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+    "dst_node_id": "PROG_VOLO_REQUEST_UNSTAKE_INSTANT",
+    "divergence_kind": "LIQUID_STAKING_TICKET_EPOCH_ARBITRAGE",
+    "evidence_source": "Asymptotic & MoveBit Liquid Staking Security Reports",
+    "confidence_score": 0.91
+  },
+  {
+    "edge_id": "DIV_DOM-DOWNGRADE-PIN-025",
+    "src_node_id": "DOM-DOWNGRADE-PIN-025",
+    "dst_node_id": "PROG_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1",
+    "divergence_kind": "PACKAGE_DOWNGRADE_PINNING",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.91
+  },
+  {
+    "edge_id": "DIV_DOM-VOLO-LST-UNSTAKE-043",
+    "src_node_id": "DOM-VOLO-LST-UNSTAKE-043",
+    "dst_node_id": "PROG_VOLO_LST_INSTANT_UNSTAKE",
+    "divergence_kind": "INSTANT_UNSTAKE_FEE_BYPASS",
+    "evidence_source": "Certora Volo Verification",
+    "confidence_score": 0.91
+  },
+  {
+    "edge_id": "DIV_DOM-SUILEND-OBLIGATION-007",
+    "src_node_id": "DOM-SUILEND-OBLIGATION-007",
+    "dst_node_id": "PROG_SUILEND_BORROW",
+    "divergence_kind": "ORACLE_LAG_BORROWING_POWER",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.91
+  },
+  {
+    "edge_id": "DIV_DOM-XORACLE-MEDIAN-019",
+    "src_node_id": "DOM-XORACLE-MEDIAN-019",
+    "dst_node_id": "PROG_NAVI_PRIME_AGGREGATE_PRICE",
+    "divergence_kind": "ORACLE_MEDIAN_POISONING",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.92
+  },
+  {
+    "edge_id": "DIV_DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+    "src_node_id": "DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+    "dst_node_id": "PROG_SUILEND_GET_PRICE_WITH_FALLBACK",
+    "divergence_kind": "MULTI_ORACLE_FALLBACK_DISPERSION_BYPASS",
+    "evidence_source": "Cantina / Spearbit DeFi Oracle Security Review",
+    "confidence_score": 0.92
+  },
+  {
+    "edge_id": "DIV_DOM-AFTERMATH-AMM-044",
+    "src_node_id": "DOM-AFTERMATH-AMM-044",
+    "dst_node_id": "PROG_AFTERMATH_SWAP_MULTI_ASSET",
+    "divergence_kind": "MULTI_ASSET_WEIGHT_UNDERFLOW",
+    "evidence_source": "OtterSec Aftermath Audit",
+    "confidence_score": 0.92
+  },
+  {
+    "edge_id": "DIV_DOM-SUILEND-CTOKEN-REDEMPTION-030",
+    "src_node_id": "DOM-SUILEND-CTOKEN-REDEMPTION-030",
+    "dst_node_id": "PROG_SUILEND_REDEEM_CTOKENS",
+    "divergence_kind": "ZERO_LIQUIDITY_EXCHANGE_RATE_COLLAPSE",
+    "evidence_source": "Asymmetric Research Suilend Review",
+    "confidence_score": 0.92
+  },
+  {
+    "edge_id": "DIV_DOM-HOTPOTATO-SUBST-003",
+    "src_node_id": "DOM-HOTPOTATO-SUBST-003",
+    "dst_node_id": "PROG_SUILEND_REPAY_FLASH_LOAN",
+    "divergence_kind": "HOT_POTATO_SUBSTITUTION",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.92
+  },
+  {
+    "edge_id": "DIV_DOM-BUCKET-BOTTLE-RECOVERY-034",
+    "src_node_id": "DOM-BUCKET-BOTTLE-RECOVERY-034",
+    "dst_node_id": "PROG_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL",
+    "divergence_kind": "RECOVERY_MODE_TANK_DRAIN",
+    "evidence_source": "Zellic Bucket Protocol Security Review",
+    "confidence_score": 0.93
+  },
+  {
+    "edge_id": "DIV_DOM-BUCKET-DUST-046",
+    "src_node_id": "DOM-BUCKET-DUST-046",
+    "dst_node_id": "PROG_BUCKET_ABSORB_UNDERCOLLATERALIZED",
+    "divergence_kind": "DUST_COLLATERAL_BAD_DEBT",
+    "evidence_source": "Zellic Bucket Review",
+    "confidence_score": 0.93
+  },
+  {
+    "edge_id": "DIV_DOM-KRIYA-SLIPPAGE-011",
+    "src_node_id": "DOM-KRIYA-SLIPPAGE-011",
+    "dst_node_id": "PROG_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN",
+    "divergence_kind": "SLIPPAGE_INTEGER_TRUNCATION",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.93
+  },
+  {
+    "edge_id": "DIV_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+    "src_node_id": "DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+    "dst_node_id": "PROG_SCALLOP_REPAY_FLASH_LOAN",
+    "divergence_kind": "PTB_HOT_POTATO_TYPE_CONFUSION",
+    "evidence_source": "Belobog Research & MoveBit Scallop Audit",
+    "confidence_score": 0.93
+  },
+  {
+    "edge_id": "DIV_DOM-SCALLOP-ORACLE-DEVIATION-049",
+    "src_node_id": "DOM-SCALLOP-ORACLE-DEVIATION-049",
+    "dst_node_id": "PROG_SCALLOP_GET_PRICE_WITH_TWAP_CHECK",
+    "divergence_kind": "ORACLE_TWAP_DEVIATION_SKIP",
+    "evidence_source": "Zellic Scallop Audit",
+    "confidence_score": 0.94
+  },
+  {
+    "edge_id": "DIV_DOM-HAEDAL-LST-STAKE-042",
+    "src_node_id": "DOM-HAEDAL-LST-STAKE-042",
+    "dst_node_id": "PROG_HAEDAL_LST_MINT_HA_SUI",
+    "divergence_kind": "EPOCH_EXCHANGE_RATE_DESYNC",
+    "evidence_source": "MoveBit Haedal Audit",
+    "confidence_score": 0.94
+  },
+  {
+    "edge_id": "DIV_DOM-CETUS-FEE-GROWTH-029",
+    "src_node_id": "DOM-CETUS-FEE-GROWTH-029",
+    "dst_node_id": "PROG_CETUS_GET_FEE_GROWTH_INSIDE",
+    "divergence_kind": "FEE_GROWTH_GLOBAL_INVERSION",
+    "evidence_source": "MoveBit Cetus Audit & Post-Mortem",
+    "confidence_score": 0.94
+  },
+  {
+    "edge_id": "DIV_DOM-AFTERMATH-AF-LP-012",
+    "src_node_id": "DOM-AFTERMATH-AF-LP-012",
+    "dst_node_id": "PROG_AFTERMATH_DEPOSIT_AND_WITHDRAW",
+    "divergence_kind": "VIRTUAL_PRICE_MANIPULATION",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.94
+  },
+  {
+    "edge_id": "DIV_DOM-SUILEND-ISOLATED-048",
+    "src_node_id": "DOM-SUILEND-ISOLATED-048",
+    "dst_node_id": "PROG_SUILEND_UPDATE_RESERVE_CONFIG",
+    "divergence_kind": "ISOLATED_CAP_MASK_OVERWRITE",
+    "evidence_source": "Asymmetric Research Suilend Review",
+    "confidence_score": 0.95
+  },
+  {
+    "edge_id": "DIV_DOM-MOVE-BAG-HETERO-COLLISION-054",
+    "src_node_id": "DOM-MOVE-BAG-HETERO-COLLISION-054",
+    "dst_node_id": "PROG_SCALLOP_BORROW_BALANCE_MUT",
+    "divergence_kind": "BAG_TABLE_KEY_SERIALIZATION_COLLISION",
+    "evidence_source": "Immunefi & Trail of Bits Move Security Advisory",
+    "confidence_score": 0.95
+  },
+  {
+    "edge_id": "DIV_DOM-TURBOS-SQRT-PRICE-013",
+    "src_node_id": "DOM-TURBOS-SQRT-PRICE-013",
+    "dst_node_id": "PROG_TURBOS_GET_SQRT_PRICE_AT_TICK",
+    "divergence_kind": "TICK_PRECISION_LOSS",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.96
+  },
+  {
+    "edge_id": "DIV_DOM-NAVI-PRIME-LST-051",
+    "src_node_id": "DOM-NAVI-PRIME-LST-051",
+    "dst_node_id": "PROG_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE",
+    "divergence_kind": "LST_SLASHING_PROPAGATION_FAILURE",
+    "evidence_source": "MoveBit Risk Assessment",
+    "confidence_score": 0.97
+  },
+  {
+    "edge_id": "DIV_DOM-SWITCHBOARD-ROUND-017",
+    "src_node_id": "DOM-SWITCHBOARD-ROUND-017",
+    "dst_node_id": "PROG_BUCKET_PROTOCOL_READ_PRICE",
+    "divergence_kind": "ORACLE_ROUND_STALENESS",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.97
+  },
+  {
+    "edge_id": "DIV_DOM-HAEDAL-VAULT-LEGACY-041",
+    "src_node_id": "DOM-HAEDAL-VAULT-LEGACY-041",
+    "dst_node_id": "PROG_HAEDAL_DEPOSIT_V1",
+    "divergence_kind": "UPGRADECAP_CROSS_VERSION_BYPASS",
+    "evidence_source": "SlowMist & Haedal Protocol Security Post-Mortem",
+    "confidence_score": 0.97
+  },
+  {
+    "edge_id": "DIV_DOM-AFTERMATH-PERP-MARGIN-042",
+    "src_node_id": "DOM-AFTERMATH-PERP-MARGIN-042",
+    "dst_node_id": "PROG_AFTERMATH_WITHDRAW_MARGIN",
+    "divergence_kind": "PERP_CLEARINGHOUSE_MARGIN_BYPASS",
+    "evidence_source": "Certora & Aftermath Finance Security Advisory",
+    "confidence_score": 0.98
+  },
+  {
+    "edge_id": "DIV_DOM-NAVI-PRIME-ORACLE-039",
+    "src_node_id": "DOM-NAVI-PRIME-ORACLE-039",
+    "dst_node_id": "PROG_NAVI_PRIME_GET_DUAL_ORACLE_PRICE",
+    "divergence_kind": "DUAL_ORACLE_CONFIDENCE_DRIFT",
+    "evidence_source": "MoveBit NAVI Prime Audit",
+    "confidence_score": 0.98
+  },
+  {
+    "edge_id": "DIV_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+    "src_node_id": "DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+    "dst_node_id": "PROG_NAVI_PRIME_GET_VALUATION_PRICE",
+    "divergence_kind": "ORACLE_CONFIDENCE_INTERVAL_INVERSION",
+    "evidence_source": "MoveBit NAVI Protocol Prime Audit",
+    "confidence_score": 0.98
+  },
+  {
+    "edge_id": "DIV_DOM-CETUS-SHLW-001",
+    "src_node_id": "DOM-CETUS-SHLW-001",
+    "dst_node_id": "PROG_CETUS_CHECKED_SHLW",
+    "divergence_kind": "ARITHMETIC_OVERFLOW_MASK",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.98
+  },
+  {
+    "edge_id": "DIV_DOM-ORACLE-CONF-WIDE-020",
+    "src_node_id": "DOM-ORACLE-CONF-WIDE-020",
+    "dst_node_id": "PROG_SUILEND_CALCULATE_BORROW_POWER",
+    "divergence_kind": "ORACLE_CONFIDENCE_BAND_DISREGARD",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.98
+  },
+  {
+    "edge_id": "DIV_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+    "src_node_id": "DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+    "dst_node_id": "PROG_NAVI_PRIME_EXECUTE_LIQUIDATION",
+    "divergence_kind": "CONSENSUS_LOCK_ORACLE_DUST_CASCADE",
+    "evidence_source": "OtterSec & MoveBit Lending Security Research",
+    "confidence_score": 0.98
+  },
+  {
+    "edge_id": "DIV_DOM-PYTH-EXP-MISMATCH-016",
+    "src_node_id": "DOM-PYTH-EXP-MISMATCH-016",
+    "dst_node_id": "PROG_NAVI_PRIME_GET_PYTH_PRICE",
+    "divergence_kind": "ORACLE_EXPONENT_DESYNCHRONIZATION",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-NEMO-REWARD-027",
+    "src_node_id": "DOM-NEMO-REWARD-027",
+    "dst_node_id": "PROG_NEMO_PROTOCOL_HARVEST_REWARDS",
+    "divergence_kind": "UNCONSTRAINED_REWARD_MULTIPLIER",
+    "evidence_source": "OtterSec Security Advisory",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+    "src_node_id": "DOM-ZELLIC-CFG-DEAD-LOOP-038",
+    "dst_node_id": "PROG_SUI_CORE_CHECK_DOMINANCE",
+    "divergence_kind": "DEAD_CODE_CFG_DOMINANCE_COLLAPSE",
+    "evidence_source": "Zellic Sui & Move Security Advisory",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-CAPABILITY-LEAK-022",
+    "src_node_id": "DOM-CAPABILITY-LEAK-022",
+    "dst_node_id": "PROG_DEEPBOOK_V3_UPDATE_FEE_TIER",
+    "divergence_kind": "PUBLIC_SHARED_CAPABILITY_LEAK",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-NAVI-PRIME-FLASH-041",
+    "src_node_id": "DOM-NAVI-PRIME-FLASH-041",
+    "dst_node_id": "PROG_NAVI_PRIME_REPAY_FLASH_LOAN",
+    "divergence_kind": "FLASH_LOAN_CALLBACK_REENTRANCY",
+    "evidence_source": "OtterSec Flash Loan Study",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-NAVI-PRIME-CROSS-040",
+    "src_node_id": "DOM-NAVI-PRIME-CROSS-040",
+    "dst_node_id": "PROG_NAVI_PRIME_BORROW",
+    "divergence_kind": "HEALTH_FACTOR_ROUNDING_INVERSION",
+    "evidence_source": "Zellic Sui Risk Review",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-WITNESS-OTW-021",
+    "src_node_id": "DOM-WITNESS-OTW-021",
+    "dst_node_id": "PROG_SUI_CORE_CREATE_CURRENCY",
+    "divergence_kind": "ONE_TIME_WITNESS_REUSE",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-TYPUS-ORACLE-ASSERT-039",
+    "src_node_id": "DOM-TYPUS-ORACLE-ASSERT-039",
+    "dst_node_id": "PROG_TYPUS_UPDATE_V2",
+    "divergence_kind": "ORACLE_AUTH_MISSING_ASSERT",
+    "evidence_source": "MoveBit & Typus Finance Incident Post-Mortem",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-SUI-BRIDGE-CUSTODY-028",
+    "src_node_id": "DOM-SUI-BRIDGE-CUSTODY-028",
+    "dst_node_id": "PROG_SUI_BRIDGE_EXECUTE_MESSAGE",
+    "divergence_kind": "BRIDGE_SEQUENCE_REPLAY",
+    "evidence_source": "Certora Sui Bridge Formal Verification",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-MOVE-VERIF-CFG-002",
+    "src_node_id": "DOM-MOVE-VERIF-CFG-002",
+    "dst_node_id": "PROG_SUI_CORE_VERIFY_CONTROL_FLOW",
+    "divergence_kind": "BYTECODE_VERIFIER_BYPASS",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-NEMO-SY-PY-STATE-040",
+    "src_node_id": "DOM-NEMO-SY-PY-STATE-040",
+    "dst_node_id": "PROG_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT",
+    "divergence_kind": "PT_YT_EXCHANGE_RATE_MANIPULATION",
+    "evidence_source": "Asymptotic & Nemo Protocol Post-Mortem",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-EVENT-TAMPER-023",
+    "src_node_id": "DOM-EVENT-TAMPER-023",
+    "dst_node_id": "PROG_SUI_BRIDGE_EMIT_TRANSFER_EVENT",
+    "divergence_kind": "CROSS_CHAIN_EVENT_SPOOFING",
+    "evidence_source": "OtterSec / Zellic / MoveBit Sui Security Reports",
+    "confidence_score": 0.99
+  },
+  {
+    "edge_id": "DIV_DOM-SUI-BRIDGE-NONCE-050",
+    "src_node_id": "DOM-SUI-BRIDGE-NONCE-050",
+    "dst_node_id": "PROG_SUI_BRIDGE_UPDATE_COMMITTEE",
+    "divergence_kind": "NONCE_ACCUMULATOR_REINIT",
+    "evidence_source": "Certora Sui Bridge Formal Verification",
+    "confidence_score": 0.99
+  }
+]

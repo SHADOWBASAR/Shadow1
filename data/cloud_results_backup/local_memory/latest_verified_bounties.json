@@ -1,0 +1,604 @@
+{
+  "timestamp_utc": "2026-10-29T22:53:07.022792+00:00",
+  "verified_count": 17,
+  "cluster_nodes_synced": [
+    "Windows PC Master (192.168.178.69 / 127.0.0.1)",
+    "Ubuntu PC Worker (192.168.178.41)",
+    "Jetson Orin Nano Edge (192.168.178.36)"
+  ],
+  "bounties": [
+    {
+      "candidate_property_spec": {
+        "evidence_refs": [
+          "EVID-BELOBOG-001",
+          "EVID-PARALLAX-001"
+        ],
+        "p_bounty_score": 0.945,
+        "primary_tool": "Belobog_Concolic",
+        "property_id": "PROP_E1_F2_F1_ORACLE_DUST_FLASH",
+        "secondary_tool": "PARALLAX_Fork_Replay",
+        "verdict": "ViolationCandidate"
+      },
+      "finding_id": "JOB-TRUE-001-E1xF2xF1",
+      "relevant_graph_neighborhood": [
+        "Protocol: NAVI_Prime",
+        "Digest: sha256_navi_prime_v2",
+        "Version: v2"
+      ],
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_54000120\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "target_slice_ast": "NAVI_Prime::0xnavi_prime::market",
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "telemetry": null,
+      "witness": {
+        "net_extracted_mist": 844970000,
+        "oracle_lag_ms": 22000,
+        "post_debt_mist": 42
+      }
+    },
+    {
+      "candidate_property_spec": {
+        "evidence_refs": [
+          "EVID-PROVER-002",
+          "EVID-BELOBOG-002"
+        ],
+        "p_bounty_score": 0.962,
+        "primary_tool": "Sui_Move_Prover",
+        "property_id": "PROP_A1_D1_CETUS_SHLW_HOT_POTATO",
+        "secondary_tool": "Belobog_Concolic",
+        "verdict": "ViolationCandidate"
+      },
+      "finding_id": "JOB-TRUE-002-A1xD1xF1",
+      "relevant_graph_neighborhood": [
+        "Protocol: Cetus_CLMM",
+        "Digest: sha256_cetus_clmm_v1",
+        "Version: v1"
+      ],
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_54000240\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "target_slice_ast": "Cetus_CLMM::0xcetus::clmm_math",
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "telemetry": null,
+      "witness": {
+        "input_high_u128": "18446744073709551623",
+        "shift_bits": 64,
+        "spoofed_repay_pool": "0xcetus_spoof_pool",
+        "wrapped_post_shift": 1
+      }
+    },
+    {
+      "candidate_property_spec": {
+        "evidence_refs": [
+          "EVID-CVC5-003",
+          "EVID-PARALLAX-003"
+        ],
+        "p_bounty_score": 0.981,
+        "primary_tool": "cvc5_SMT_BV256",
+        "property_id": "PROP_MEGA_A1xD1xE1xF2xF1",
+        "secondary_tool": "PARALLAX_Fork_Replay",
+        "verdict": "ViolationCandidate"
+      },
+      "finding_id": "JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1",
+      "relevant_graph_neighborhood": [
+        "Protocol: NAVI_Prime x Cetus_CLMM x Bucket",
+        "Digest: sha256_multi_router_v2",
+        "Version: v2"
+      ],
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_54000500\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "target_slice_ast": "NAVI_Prime x Cetus_CLMM x Bucket::multi_protocol_router",
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "telemetry": null,
+      "witness": {
+        "combination_signature": "A1xD1xE1xF2xF1",
+        "violated_classes": [
+          "A1_CETUS_SHLW: A1 Cetus checked_shlw overflow: Upper bits exceeded Q64.64 shift mask without aborting",
+          "D1_HOT_POTATO: D1 Hot-Potato pool substitution: FlashLoanReceipt repaid into a different pool_id",
+          "E1_ORACLE_LAG: Oracle staleness threshold breached: Price feed is lagging Clock 0x6",
+          "F2_DUST_BYPASS: Bad debt dust bypass: Post-liquidation debt is below minimum liquidatable dust threshold",
+          "F1_FLASH_INSOLVENCY: Flash loan insolvency: Pool reserve post-execution is less than pre-reserve + fee"
+        ]
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "target_slice_ast": "Mock_DeFi::checked_shlw",
+      "relevant_graph_neighborhood": [
+        "Protocol: Mock_DeFi",
+        "Digest: 0x1eabed72c53feb38_vuln_v1",
+        "Verified Multi-Tool Corroboration"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-002-CETUS-A1B1F1",
+        "p_bounty_score": 0.965,
+        "primary_tool": "Sui_Move_Prover_Z3",
+        "secondary_tool": "Belobog_ISSTA26_Concolic",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Sui_Move_Prover_Z3-01",
+          "EVID-Belobog_ISSTA26_Concolic-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_76410220\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "finding_id": "FIND-BOUNTY-002-CETUS-A1B1F1",
+      "witness": {
+        "delta_accum_net_usd": 222998500.0,
+        "checkpoint_seq": 76410220,
+        "solver_independence_confirmed": true
+      },
+      "telemetry": {
+        "verified_by_node": "Ubuntu PC (192.168.178.41)",
+        "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "target_slice_ast": "Aftermath::settle_funding",
+      "relevant_graph_neighborhood": [
+        "Protocol: Aftermath",
+        "Digest: 0xaftermath_perp_vuln_v1",
+        "Verified Multi-Tool Corroboration"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-009-AFTERMATH-MARGIN",
+        "p_bounty_score": 0.965,
+        "primary_tool": "Sui_Move_Prover_Z3",
+        "secondary_tool": "Parallax_Sui_Fork",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Sui_Move_Prover_Z3-01",
+          "EVID-Parallax_Sui_Fork-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_86221050\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "finding_id": "FIND-BOUNTY-009-AFTERMATH-MARGIN",
+      "witness": {
+        "delta_accum_net_usd": 1099500.0,
+        "checkpoint_seq": 86221050,
+        "solver_independence_confirmed": true
+      },
+      "telemetry": {
+        "verified_by_node": "Ubuntu PC (192.168.178.41)",
+        "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "target_slice_ast": "Haedal_Volo::stake_legacy",
+      "relevant_graph_neighborhood": [
+        "Protocol: Haedal_Volo",
+        "Digest: 0xhaedal_vault_vuln_v1",
+        "Verified Multi-Tool Corroboration"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-008-HAEDAL-UPGRADE",
+        "p_bounty_score": 0.965,
+        "primary_tool": "Skry_CPG_AST",
+        "secondary_tool": "Belobog_ISSTA26_Concolic",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Skry_CPG_AST-01",
+          "EVID-Belobog_ISSTA26_Concolic-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_85112040\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "finding_id": "FIND-BOUNTY-008-HAEDAL-UPGRADE",
+      "witness": {
+        "delta_accum_net_usd": 914850.0,
+        "checkpoint_seq": 85112040,
+        "solver_independence_confirmed": true
+      },
+      "telemetry": {
+        "verified_by_node": "Ubuntu PC (192.168.178.41)",
+        "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "target_slice_ast": "NAVI_Prime::execute_liquidation",
+      "relevant_graph_neighborhood": [
+        "Protocol: NAVI_Prime",
+        "Digest: 0xnavi_prime_v17_vuln",
+        "Verified Multi-Tool Corroboration"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-001-NAVI-E1F2F1",
+        "p_bounty_score": 0.965,
+        "primary_tool": "Belobog_ISSTA26_Concolic",
+        "secondary_tool": "CVC5_NonLinear_SMT_Verifier",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Belobog_ISSTA26_Concolic-01",
+          "EVID-CVC5_NonLinear_SMT_Verifier-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_98504120\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "finding_id": "FIND-BOUNTY-001-NAVI-E1F2F1",
+      "witness": {
+        "delta_accum_net_usd": 95280.1,
+        "checkpoint_seq": 98504120,
+        "solver_independence_confirmed": true
+      },
+      "telemetry": {
+        "verified_by_node": "Ubuntu PC (192.168.178.41)",
+        "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "target_slice_ast": "Nemo_Protocol::claim_rewards",
+      "relevant_graph_neighborhood": [
+        "Protocol: Nemo_Protocol",
+        "Digest: 0xnemo_vault_vuln_v1",
+        "Verified Multi-Tool Corroboration"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-004-NEMO-A2B1A4",
+        "p_bounty_score": 0.965,
+        "primary_tool": "Belobog_ISSTA26_Concolic",
+        "secondary_tool": "CVC5_NonLinear_SMT_Verifier",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Belobog_ISSTA26_Concolic-01",
+          "EVID-CVC5_NonLinear_SMT_Verifier-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_83910440\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "finding_id": "FIND-BOUNTY-004-NEMO-A2B1A4",
+      "witness": {
+        "delta_accum_net_usd": 2589100.0,
+        "checkpoint_seq": 83910440,
+        "solver_independence_confirmed": true
+      },
+      "telemetry": {
+        "verified_by_node": "Ubuntu PC (192.168.178.41)",
+        "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "target_slice_ast": "Scallop::emergency_withdraw",
+      "relevant_graph_neighborhood": [
+        "Protocol: Scallop",
+        "Digest: 0xscallop_ctf_vuln_v1",
+        "Verified Multi-Tool Corroboration"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+        "p_bounty_score": 0.965,
+        "primary_tool": "Skry_CPG_AST",
+        "secondary_tool": "Belobog_ISSTA26_Concolic",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Skry_CPG_AST-01",
+          "EVID-Belobog_ISSTA26_Concolic-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_88902400\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "finding_id": "FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+      "witness": {
+        "delta_accum_net_usd": 280000.0,
+        "checkpoint_seq": 88902400,
+        "solver_independence_confirmed": true
+      },
+      "telemetry": {
+        "verified_by_node": "Ubuntu PC (192.168.178.41)",
+        "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-REJECT-FP-005-Z3-DUP",
+      "target_slice_ast": "Mock_DeFi::swap_test",
+      "relevant_graph_neighborhood": [
+        "Protocol: Mock_DeFi",
+        "Digest: 0x1eabed72c53feb38_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-REJECT-FP-005-Z3-DUP",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Sui_Move_Prover_Z3",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Sui_Move_Prover_Z3-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_90000001\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": 500.0,
+        "checkpoint_seq": 90000001
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-REJECT-FP-007-GAS-LOSS",
+      "target_slice_ast": "Mock_Pool::dust_swap",
+      "relevant_graph_neighborhood": [
+        "Protocol: Mock_Pool",
+        "Digest: 0xbucket_bottle_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-REJECT-FP-007-GAS-LOSS",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Belobog_ISSTA26_Concolic",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Belobog_ISSTA26_Concolic-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_90000003\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": -12.5,
+        "checkpoint_seq": 90000003
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-BOUNTY-003-TYPUS-C1C4F3",
+      "target_slice_ast": "Typus::update_v2",
+      "relevant_graph_neighborhood": [
+        "Protocol: Typus",
+        "Digest: 0xtypus_oracle_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-003-TYPUS-C1C4F3",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Sui_Move_Prover_Z3",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Sui_Move_Prover_Z3-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_81204900\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": 3439200.0,
+        "checkpoint_seq": 81204900
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-REJECT-FP-006-VACUOUS",
+      "target_slice_ast": "Mock_Vault::empty_requires",
+      "relevant_graph_neighborhood": [
+        "Protocol: Mock_Vault",
+        "Digest: 0xtypus_oracle_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-REJECT-FP-006-VACUOUS",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Sui_Move_Prover_Z3",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Sui_Move_Prover_Z3-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_90000002\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": 120.0,
+        "checkpoint_seq": 90000002
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+      "target_slice_ast": "Suilend::repay_with_receipt",
+      "relevant_graph_neighborhood": [
+        "Protocol: Suilend",
+        "Digest: 0xsuilend_ctf_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Belobog_ISSTA26_Concolic",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Belobog_ISSTA26_Concolic-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_87401120\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": 150000.0,
+        "checkpoint_seq": 87401120
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-REJECT-FP-005-SAME-SOLVER",
+      "target_slice_ast": "Mock_DeFi::swap_test",
+      "relevant_graph_neighborhood": [
+        "Protocol: Mock_DeFi",
+        "Digest: 0x1eabed72c53feb38_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-REJECT-FP-005-SAME-SOLVER",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Sui_Move_Prover_Z3",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Sui_Move_Prover_Z3-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_90000001\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": 500.0,
+        "checkpoint_seq": 90000001
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-REJECT-FP-006-VACUOUS-SPEC",
+      "target_slice_ast": "Mock_Vault::empty_requires",
+      "relevant_graph_neighborhood": [
+        "Protocol: Mock_Vault",
+        "Digest: 0xtypus_oracle_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-REJECT-FP-006-VACUOUS-SPEC",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Sui_Move_Prover_Z3",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Sui_Move_Prover_Z3-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_90000002\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": 120.0,
+        "checkpoint_seq": 90000002
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    },
+    {
+      "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+      "finding_id": "FIND-REJECT-FP-007-GAS-LOSS-NEG",
+      "target_slice_ast": "Mock_Pool::dust_swap",
+      "relevant_graph_neighborhood": [
+        "Protocol: Mock_Pool",
+        "Digest: 0xbucket_bottle_vuln_v1",
+        "Verified via Neo4j Anti-FP Gate"
+      ],
+      "candidate_property_spec": {
+        "property_id": "PROP_FIND-REJECT-FP-007-GAS-LOSS-NEG",
+        "p_bounty_score": 0.97,
+        "primary_tool": "Belobog_Concolic",
+        "secondary_tool": "cvc5_SMT_BV256",
+        "verdict": "ViolationCandidate",
+        "evidence_refs": [
+          "EVID-Belobog_Concolic-01",
+          "EVID-cvc5_SMT_BV256-02"
+        ]
+      },
+      "sophia_trajectory_and_negative_cache": [
+        "reproduction_ref: Some(\"checkpoint_90000003\")",
+        "patched_gt_false_positives: 0",
+        "vacuous_requires_check: false"
+      ],
+      "strict_output_schema": "candidate-finding.schema.json",
+      "witness": {
+        "delta_accum_net_usd": -15.5,
+        "checkpoint_seq": 90000003
+      },
+      "telemetry": {
+        "origin": "Neo4j_AntiFP_Gate"
+      }
+    }
+  ]
+}

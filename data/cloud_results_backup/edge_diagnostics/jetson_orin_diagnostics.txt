@@ -1,0 +1,8 @@
+Linux or 6.8.12-1021-tegra #1 SMP PREEMPT Thu Aug  6 21:56:04 PDT 2026 aarch64 aarch64 aarch64 GNU/Linux
+               total        used        free      shared  buff/cache   available
+Mem:           7.3Gi       1.1Gi       255Mi       4.8Mi       6.2Gi       6.2Gi
+Swap:           15Gi       4.0Mi        15Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p1  456G  157G  277G  37% /
+Python 3.12.3
+Model name:                              Cortex-A78AE

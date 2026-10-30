@@ -1,0 +1,42 @@
+[
+  {
+    "finding_id": "DOM-CETUS-SHLW-001",
+    "authority": "Cetus Protocol $223M Exploit Post-Mortem",
+    "protocol_name": "Cetus",
+    "pattern_code": "DOM-CETUS-002",
+    "severity": "CRITICAL",
+    "formal_claim": "Concentrated liquidity tick math guarantees shifts exceeding 256 bits safely abort.",
+    "actual_code_truth": "Bitmask checked_shlw allowed inputs with upper bits non-zero to silently wrap to 1 token deposit forging shares.",
+    "discrepancy_summary": "Faulty bitmask comparison allows silent u256 overflow during tick liquidity math, forging shares.",
+    "embedding": [
+      0.0329,
+      -0.0112,
+      -0.0368,
+      0.0531,
+      0.0195,
+      -0.0852,
+      0.0815,
+      -0.026
+    ]
+  },
+  {
+    "finding_id": "DOM-NAVI-ORACLE-001",
+    "authority": "Zellic / OtterSec Sui Move Security Reports",
+    "protocol_name": "NAVI_Prime",
+    "pattern_code": "DOM-NAVI-001",
+    "severity": "CRITICAL",
+    "formal_claim": "Documentation claims oracle freshness check strictly bounded before liquidation eligibility.",
+    "actual_code_truth": "Stale oracle (>15s lag) combined with partial close-factor leaves residual debt < 100,000 MIST permanently unliquidatable.",
+    "discrepancy_summary": "Oracle lag and dust close-factor bypass leaves unliquidatable bad debt on protocol reserves.",
+    "embedding": [
+      0.0412,
+      -0.021,
+      -0.0154,
+      0.0682,
+      0.0234,
+      -0.0712,
+      0.0921,
+      -0.0189
+    ]
+  }
+]

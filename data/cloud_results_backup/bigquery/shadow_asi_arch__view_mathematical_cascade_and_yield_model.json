@@ -1,0 +1,31 @@
+[
+  {
+    "omega_raw_triplets": 4060,
+    "tier1_same_channel_missions": 96,
+    "p_tier1_given_omega": 0.0236,
+    "tier2_role_permutations": 504,
+    "tier2_valid_causal_chains": 300,
+    "p_causal_valid": 0.5952,
+    "tier3_cross_protocol_paths": 400,
+    "total_focused_missions": 796,
+    "p_graph_selection": 0.196,
+    "p_e1_defect_exists": 0.042,
+    "p_e2_graph_extracts_path": 0.945,
+    "p_e3_ai_synthesizes_oracle": 0.882,
+    "p_e4_fuzzer_solver_breaks_inv": 0.824,
+    "p_e5_parallax_fork_reproduces": 0.91,
+    "p_e6_dual_tool_consensus": 0.765,
+    "p_e7_bounty_payout_accepted": 0.84,
+    "p_bounty_given_e1": 0.4016,
+    "p_bounty_per_vector": 0.0169,
+    "r_sys_reliability": 0.9986,
+    "median_e2e_latency_minutes": 9.2,
+    "poisson_lambda_monthly_findings": 3.1,
+    "p_at_least_one_bounty_per_month": 0.955,
+    "expected_payout_per_bounty_usd": 58000.0,
+    "expected_gross_monthly_yield_usd": 179800.0,
+    "monthly_cloud_cost_usd": 680.0,
+    "expected_net_monthly_yield_usd": 179120.0,
+    "expected_roi_multiple": 263.4
+  }
+]

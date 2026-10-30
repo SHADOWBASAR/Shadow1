@@ -1,0 +1,66 @@
+[
+  {
+    "node_id": "PROTO_BUCKET",
+    "protocol_name": "Bucket_Protocol",
+    "category": "CDP_Stablecoin",
+    "mainnet_tvl_usd": 62000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T20:53:54.894654+00:00"
+  },
+  {
+    "node_id": "PROTO_CETUS",
+    "protocol_name": "Cetus",
+    "category": "DEX_CLMM",
+    "mainnet_tvl_usd": 145000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T20:53:54.894654+00:00"
+  },
+  {
+    "node_id": "PROTO_SCALLOP",
+    "protocol_name": "Scallop",
+    "category": "Lending_Pool",
+    "mainnet_tvl_usd": 180000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T20:53:54.894654+00:00"
+  },
+  {
+    "node_id": "PROTO_SUILEND",
+    "protocol_name": "Suilend",
+    "category": "Lending_CDP",
+    "mainnet_tvl_usd": 210000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T20:53:54.894654+00:00"
+  },
+  {
+    "node_id": "PROTO_SUI_BRIDGE",
+    "protocol_name": "Sui_Bridge",
+    "category": "Cross_Chain_Bridge",
+    "mainnet_tvl_usd": 350000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T20:53:54.894654+00:00"
+  },
+  {
+    "node_id": "PROTO_DEEPBOOK_V3",
+    "protocol_name": "DeepBook_v3",
+    "category": "Central_Limit_Order_Book",
+    "mainnet_tvl_usd": 110000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T21:14:41.629613+00:00"
+  },
+  {
+    "node_id": "PROTO_NAVI_PRIME",
+    "protocol_name": "NAVI_Prime",
+    "category": "Cross_Margin_Lending",
+    "mainnet_tvl_usd": 280000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T21:14:41.629613+00:00"
+  },
+  {
+    "node_id": "PROTO_HAEDAL_LST",
+    "protocol_name": "Haedal_LST",
+    "category": "Liquid_Staking",
+    "mainnet_tvl_usd": 95000000.0,
+    "is_audited": true,
+    "created_at": "2026-10-22T21:14:41.629613+00:00"
+  }
+]

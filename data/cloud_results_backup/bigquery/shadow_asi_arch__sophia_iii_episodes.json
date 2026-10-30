@@ -1,0 +1,93 @@
+[
+  {
+    "episode_id": "EP-SOPHIA-NAVI-DUST",
+    "topology_hash": "69c7fee39e9f874c",
+    "invariant_id": "inv_no_unliquidatable_dust_and_fresh_oracle",
+    "target_descriptor": "NAVI_Prime / navi_prime::lending_pool::repay_with_oracle_check",
+    "verdict": "FORMALLY_PROVEN_UNSAT",
+    "confidence": 0.98,
+    "tokens_saved_estimate": 3800,
+    "hit_count": 24,
+    "cot_trajectory_summary": "Z3 proven UNSAT: Assertions enforce post_debt == 0 || post_debt >= 100,000 MIST and clock_ms - publish_ms <= 15,000 ms.",
+    "puma_symbolic_rule": "(-> (AtomicDustCheck FreshOracle) (InsolvencyImmunity))",
+    "updated_at": "2026-10-22T22:04:59.740864+00:00"
+  },
+  {
+    "episode_id": "EP-SOPHIA-NAVI-SAFE",
+    "topology_hash": "733338beb215240f",
+    "invariant_id": "inv_checked_shlw_safe_bijective_bounds",
+    "target_descriptor": "NAVI_Prime / navi_prime::lending_pool::checked_shlw_safe",
+    "verdict": "FORMALLY_PROVEN_UNSAT",
+    "confidence": 1.0,
+    "tokens_saved_estimate": 3100,
+    "hit_count": 18,
+    "cot_trajectory_summary": "Z3 and Move Prover proven UNSAT: Safe right-shift check (n >> 192) != 0 bijectively matches upper 64-bit non-zero bits.",
+    "puma_symbolic_rule": "(-> (SafeShiftCheck U256) (SoundOverflowEnforcement))",
+    "updated_at": "2026-10-22T22:04:59.740864+00:00"
+  },
+  {
+    "episode_id": "EP-SOPHIA-HOTPOTATO-POOL",
+    "topology_hash": "25e8cd1291fdb7d6",
+    "invariant_id": "inv_flash_receipt_pool_matching",
+    "target_descriptor": "Suilend / NAVI_Prime / lending_market::repay_flash_loan",
+    "verdict": "HOTPOTATO_RECEIPT_SUBSTITUTION_SAT",
+    "confidence": 0.99,
+    "tokens_saved_estimate": 4200,
+    "hit_count": 15,
+    "cot_trajectory_summary": "Belobog and Z3 found SAT counterexample: Receipt without pool_id assertion allows repaying into lower-fee pool.",
+    "puma_symbolic_rule": "(-> (UnboundReceiptHotPotato) (CrossPoolFeeArbitrage))",
+    "updated_at": "2026-10-22T22:04:59.740864+00:00"
+  },
+  {
+    "episode_id": "EP-SOPHIA-SUILEND-CTOKEN",
+    "topology_hash": "2f580e4edcbdaca2",
+    "invariant_id": "inv_ctoken_redemption_conservative_rounding",
+    "target_descriptor": "Suilend / suilend::reserve::redeem_ctokens",
+    "verdict": "MICRO_DRAIN_ROUNDING_SAT",
+    "confidence": 0.99,
+    "tokens_saved_estimate": 4500,
+    "hit_count": 31,
+    "cot_trajectory_summary": "Z3 Solver proved directional rounding asymmetry yields +1 MIST per redeem step, netting 1024 MIST per PTB loop.",
+    "puma_symbolic_rule": "(-> (DirectionalRoundingAsymmetry) (PtbMicroDrainLoop))",
+    "updated_at": "2026-10-22T22:04:59.740864+00:00"
+  },
+  {
+    "episode_id": "EP-SOPHIA-TURBOS-TICK",
+    "topology_hash": "96cc6c482fa98574",
+    "invariant_id": "inv_sqrt_price_strictly_positive",
+    "target_descriptor": "Turbos_Finance / turbos::math_tick::get_sqrt_price_at_tick",
+    "verdict": "SQRT_PRICE_UNDERFLOW_SAT",
+    "confidence": 0.99,
+    "tokens_saved_estimate": 2900,
+    "hit_count": 11,
+    "cot_trajectory_summary": "Z3 Solver proved at tick=-443636, ratio >>= 96 causes bitwise underflow to sqrt_price=0.",
+    "puma_symbolic_rule": "(-> (ExtremeNegativeTickShift) (ZeroPriceUnderflow))",
+    "updated_at": "2026-10-22T22:04:59.740864+00:00"
+  },
+  {
+    "episode_id": "EP-SOPHIA-CETUS-SHLW",
+    "topology_hash": "0537c31cc7198f6c",
+    "invariant_id": "inv_checked_shlw_overflow_flag_soundness",
+    "target_descriptor": "Cetus_CLMM / overflow::math_u256::checked_shlw",
+    "verdict": "UNSOUND_OVERFLOW_MASK_TRUNCATES",
+    "confidence": 0.99,
+    "tokens_saved_estimate": 2400,
+    "hit_count": 12,
+    "cot_trajectory_summary": "Z3 Solver found SAT counterexample n=0x1000000000000000000000000000000000000000000000000 where (n >> 192) == 1 != 0 but n <= mask.",
+    "puma_symbolic_rule": "(-> (DefectiveMask U256) (SilentTruncation Q64_64))",
+    "updated_at": "2026-10-22T22:04:59.740864+00:00"
+  },
+  {
+    "episode_id": "EP-SOPHIA-NEMO-VIEW",
+    "topology_hash": "38de78b8acd98806",
+    "invariant_id": "inv_view_mutation_free_pool_state",
+    "target_descriptor": "Nemo_Protocol / nemo::market_view::get_sy_amount_in_for_exact_py_out",
+    "verdict": "VIEW_MUTATION_DRAIN_SAT",
+    "confidence": 0.99,
+    "tokens_saved_estimate": 3500,
+    "hit_count": 9,
+    "cot_trajectory_summary": "Z3 Solver verified view-helper with &mut parameter silently mutates SY reserve, draining pool via flash_loan.",
+    "puma_symbolic_rule": "(-> (MutableReferenceViewHelper) (StateMutationUnderSimulation))",
+    "updated_at": "2026-10-22T22:04:59.740864+00:00"
+  }
+]

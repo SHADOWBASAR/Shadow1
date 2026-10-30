@@ -220,6 +220,8 @@ pub fn verify_a1_cetus_shlw(shlw: &CetusShlwState) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub use verify_a1_cetus_shlw as verify_a1_cetus_checked_shlw;
+
 /// D1: Hot-Potato Flash Loan Receipt Pool Bijection Invariant Check.
 /// Requires borrow_pool_id == repay_pool_id and borrow_asset == repay_asset.
 pub fn verify_d1_hot_potato_receipt(receipt: &HotPotatoReceiptState) -> Result<(), &'static str> {
@@ -417,9 +419,17 @@ pub fn evaluate_multi_bug_combination(
 
     let all_satisfied = violated_classes.is_empty();
     let sig = if all_satisfied {
-        "SATISFIED_NO_VIOLATIONS".to_string()
+        "CLEAN".to_string()
     } else {
-        violated_classes.join(" x ")
+        let shorts: Vec<&str> = violated_classes.iter().map(|c| match c.as_str() {
+            "A1_CETUS_SHLW" => "A1",
+            "D1_HOT_POTATO" => "D1",
+            "E1_ORACLE_STALENESS" => "E1",
+            "F2_LIQUIDATION_DUST" => "F2",
+            "F1_FLASH_SOLVENCY" => "F1",
+            other => other,
+        }).collect();
+        shorts.join("x")
     };
 
     let total_loss = if violated_classes.len() >= 3 {

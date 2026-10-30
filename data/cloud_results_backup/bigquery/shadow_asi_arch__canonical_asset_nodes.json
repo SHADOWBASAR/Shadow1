@@ -1,0 +1,38 @@
+[
+  {
+    "node_id": "ASSET_USDC",
+    "asset_symbol": "USDC",
+    "coin_type": "0xdba34672e30cb065b1f93e3ab55218768ed6f642::usdc::USDC",
+    "decimals": 6,
+    "is_isolated": false,
+    "total_supply": 500000000.0,
+    "created_at": "2026-10-22T20:53:47.658754+00:00"
+  },
+  {
+    "node_id": "ASSET_SUI",
+    "asset_symbol": "SUI",
+    "coin_type": "0x2::sui::SUI",
+    "decimals": 9,
+    "is_isolated": false,
+    "total_supply": 10000000000.0,
+    "created_at": "2026-10-22T20:53:47.658754+00:00"
+  },
+  {
+    "node_id": "ASSET_CETUS",
+    "asset_symbol": "CETUS",
+    "coin_type": "0x068eda0e6644ef6904173771b93f4c5d23ec0923::cetus::CETUS",
+    "decimals": 9,
+    "is_isolated": false,
+    "total_supply": 100000000.0,
+    "created_at": "2026-10-22T20:53:47.658754+00:00"
+  },
+  {
+    "node_id": "ASSET_BUCK",
+    "asset_symbol": "BUCK",
+    "coin_type": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BUCK",
+    "decimals": 9,
+    "is_isolated": true,
+    "total_supply": 75000000.0,
+    "created_at": "2026-10-22T20:53:47.658754+00:00"
+  }
+]

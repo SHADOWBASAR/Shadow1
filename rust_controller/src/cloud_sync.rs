@@ -202,6 +202,39 @@ impl CloudSyncClient {
             self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
         );
 
+        // Strict Anti-FP Filter Barrier: Raw fuzzing traces or unconfirmed Z3 models must NEVER be streamed to BigQuery!
+        for row in rows {
+            let is_confirmed = row.get("status")
+                .and_then(|s| s.as_str())
+                .map(|s| s == "CONFIRMED_GROUND_TRUTH" || s == "verified_on_fork" || s == "ViolationCandidate" || s == "ProvedUnderAssumptions")
+                .unwrap_or(false);
+            let score = row.get("p_bounty_score")
+                .or_else(|| row.get("bounty_score"))
+                .and_then(|s| s.as_f64())
+                .unwrap_or(0.0);
+            let is_raw_trace = row.get("raw_unconfirmed")
+                .and_then(|r| r.as_bool())
+                .unwrap_or(false)
+                || row.get("status")
+                    .and_then(|s| s.as_str())
+                    .map(|s| {
+                        let sl = s.to_lowercase();
+                        sl.contains("raw") || sl.contains("unconfirmed") || sl.contains("inconclusive")
+                    })
+                    .unwrap_or(false)
+                || row.get("defect_class")
+                    .and_then(|d| d.as_str())
+                    .map(|d| d.to_lowercase().contains("raw_fuzz"))
+                    .unwrap_or(false);
+
+            if is_raw_trace || !is_confirmed || score < 0.85 {
+                return Err(format!(
+                    "SECURITY_FILTER_BARRIER_VIOLATION: Rejected unconfirmed raw trace or sub-threshold finding from streaming to BigQuery ({})! Only candidates verified by the 5-Stage / 7-Rule Anti-FP Gate with Bounty Score >= 0.85 are permitted.",
+                    row.get("job_id").or_else(|| row.get("finding_id")).unwrap_or(&serde_json::Value::Null)
+                ));
+            }
+        }
+
         let resolved_token = match auth_token {
             Some(t) => Some(t.to_string()),
             None => {

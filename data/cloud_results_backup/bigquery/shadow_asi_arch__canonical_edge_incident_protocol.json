@@ -1,0 +1,8 @@
+[
+  {
+    "edge_id": "E_IP_01",
+    "src_node_id": "INCIDENT_CETUS",
+    "dst_node_id": "PROTO_CETUS",
+    "relation": "EXPLOITED_PROTOCOL"
+  }
+]

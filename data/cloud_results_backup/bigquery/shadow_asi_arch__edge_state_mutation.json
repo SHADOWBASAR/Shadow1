@@ -1,0 +1,634 @@
+[
+  {
+    "edge_id": "MUT_DOM-AFTERMATH-AMM-044",
+    "src_node_id": "PROG_AFTERMATH_SWAP_MULTI_ASSET",
+    "dst_node_id": "STATE_AFTERMATH_AFTERMATHMULTIASSETPOOL",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-AFTERMATH-ROUTER-052",
+    "src_node_id": "PROG_AFTERMATH_SWAP_EXACT_INPUT_SPLIT",
+    "dst_node_id": "STATE_AFTERMATH_ROUTERSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-BUCKET-DUST-046",
+    "src_node_id": "PROG_BUCKET_ABSORB_UNDERCOLLATERALIZED",
+    "dst_node_id": "STATE_BUCKET_BUCKETTANKSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-CETUS-TICK-SPACING-047",
+    "src_node_id": "PROG_CETUS_ADD_LIQUIDITY_FIX_COIN",
+    "dst_node_id": "STATE_CETUS_CLMMPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-DEEPBOOK-ORPHAN-045",
+    "src_node_id": "PROG_DEEPBOOK_V3_CANCEL_ORDER",
+    "dst_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-HAEDAL-LST-STAKE-042",
+    "src_node_id": "PROG_HAEDAL_LST_MINT_HA_SUI",
+    "dst_node_id": "STATE_HAEDAL_LST_HAEDALSTAKINGPOOL",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NAVI-PRIME-LST-051",
+    "src_node_id": "PROG_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE",
+    "dst_node_id": "STATE_NAVI_PRIME_CROSSMARGINPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NAVI-PRIME-CROSS-040",
+    "src_node_id": "PROG_NAVI_PRIME_BORROW",
+    "dst_node_id": "STATE_NAVI_PRIME_CROSSMARGINPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NAVI-PRIME-ORACLE-039",
+    "src_node_id": "PROG_NAVI_PRIME_GET_DUAL_ORACLE_PRICE",
+    "dst_node_id": "STATE_NAVI_PRIME_DUALORACLECONFIG",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NAVI-PRIME-FLASH-041",
+    "src_node_id": "PROG_NAVI_PRIME_REPAY_FLASH_LOAN",
+    "dst_node_id": "STATE_NAVI_PRIME_FLASHLENDERSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SCALLOP-ORACLE-DEVIATION-049",
+    "src_node_id": "PROG_SCALLOP_GET_PRICE_WITH_TWAP_CHECK",
+    "dst_node_id": "STATE_SCALLOP_SCALLOPORACLECONFIG",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUILEND-ISOLATED-048",
+    "src_node_id": "PROG_SUILEND_UPDATE_RESERVE_CONFIG",
+    "dst_node_id": "STATE_SUILEND_SUILENDRESERVECONFIG",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUI-BRIDGE-NONCE-050",
+    "src_node_id": "PROG_SUI_BRIDGE_UPDATE_COMMITTEE",
+    "dst_node_id": "STATE_SUI_BRIDGE_BRIDGECOMMITTEESTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-VOLO-LST-UNSTAKE-043",
+    "src_node_id": "PROG_VOLO_LST_INSTANT_UNSTAKE",
+    "dst_node_id": "STATE_VOLO_LST_VOLOUNSTAKEBUFFER",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "EDGE_MUT_005",
+    "src_node_id": "PROG_BUCKET_BORROW",
+    "dst_node_id": "STATE_BUCKET_BOTTLE",
+    "mutation_kind": "attaches_dynamic_field",
+    "access_mode": "DynamicFieldBorrow",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "EDGE_MUT_002",
+    "src_node_id": "PROG_NAVI_FLASH_BORROW",
+    "dst_node_id": "STATE_POTATO_FLASH_RECEIPT",
+    "mutation_kind": "borrows_hot_potato",
+    "access_mode": "ValueTransfer",
+    "consensus_lock_acquired": false
+  },
+  {
+    "edge_id": "MUT_LIVE_c40f8c",
+    "src_node_id": "PROG_LIVE_SUI_FRAMEWORK_ACCUMULATOR_ACCUMULATOR_U128_READ",
+    "dst_node_id": "STATE_LIVE_CETUS_8d25b5",
+    "mutation_kind": "consensus_shared_mutate",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_LIVE_b26ac1",
+    "src_node_id": "PROG_LIVE_SUI_FRAMEWORK_ACCUMULATOR_ACCUMULATOR_U128_EXISTS",
+    "dst_node_id": "STATE_LIVE_NAVI_PRIME_c5d6e1",
+    "mutation_kind": "consensus_shared_mutate",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_LIVE_ce63fd",
+    "src_node_id": "PROG_LIVE_SUI_FRAMEWORK_ACCUMULATOR_CREATE",
+    "dst_node_id": "STATE_LIVE_SCALLOP_7e7fcb",
+    "mutation_kind": "consensus_shared_mutate",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_LIVE_3a99bf",
+    "src_node_id": "PROG_LIVE_SUI_FRAMEWORK_ACCUMULATOR_ACCUMULATOR_ADDRESS",
+    "dst_node_id": "STATE_LIVE_SUI_SYSTEM_1ba7dc",
+    "mutation_kind": "consensus_shared_mutate",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_LIVE_a8dc9d",
+    "src_node_id": "PROG_LIVE_SUI_FRAMEWORK_ACCUMULATOR_ACCUMULATOR_KEY",
+    "dst_node_id": "STATE_LIVE_SUI_SYSTEM_dd4539",
+    "mutation_kind": "consensus_shared_mutate",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-AFTERMATH-AF-LP-012",
+    "src_node_id": "PROG_AFTERMATH_DEPOSIT_AND_WITHDRAW",
+    "dst_node_id": "STATE_AFTERMATH_AFLPPOOLOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-AFTERMATH-FARM-STAKE-036",
+    "src_node_id": "PROG_AFTERMATH_STAKE_AND_CLAIM",
+    "dst_node_id": "STATE_AFTERMATH_AFLPPOOLOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-AFTERMATH-PERP-MARGIN-042",
+    "src_node_id": "PROG_AFTERMATH_WITHDRAW_MARGIN",
+    "dst_node_id": "STATE_AFTERMATH_CLEARINGHOUSESHAREDSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-UPGRADECAP-DRIFT-005",
+    "src_node_id": "PROG_AFTERMATH_CLAIM_REWARDS",
+    "dst_node_id": "STATE_AFTERMATH_FARMSHAREDOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-BUCKET-DOF-ORPHAN-048",
+    "src_node_id": "PROG_BUCKET_PROTOCOL_DESTROY_BOTTLE",
+    "dst_node_id": "STATE_BUCKET_PROTOCOL_BOTTLETABLEOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-BUCKET-BOTTLE-009",
+    "src_node_id": "PROG_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES",
+    "dst_node_id": "STATE_BUCKET_PROTOCOL_BOTTLETABLEOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-DOWNGRADE-PIN-025",
+    "src_node_id": "PROG_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1",
+    "dst_node_id": "STATE_BUCKET_PROTOCOL_INTEGRATIONWRAPPEROBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SWITCHBOARD-ROUND-017",
+    "src_node_id": "PROG_BUCKET_PROTOCOL_READ_PRICE",
+    "dst_node_id": "STATE_BUCKET_PROTOCOL_SWITCHBOARDFEEDSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-BUCKET-BOTTLE-RECOVERY-034",
+    "src_node_id": "PROG_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL",
+    "dst_node_id": "STATE_BUCKET_PROTOCOL_TANKSTATEOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-DYNF-ISOLATION-004",
+    "src_node_id": "PROG_BUCKET_PROTOCOL_DEPOSIT_TANK",
+    "dst_node_id": "STATE_BUCKET_PROTOCOL_TANKSTATEOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-CETUS-SHLW-001",
+    "src_node_id": "PROG_CETUS_CHECKED_SHLW",
+    "dst_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-CETUS-FEE-GROWTH-029",
+    "src_node_id": "PROG_CETUS_GET_FEE_GROWTH_INSIDE",
+    "dst_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-CETUS-Q64-REM-DRIFT-044",
+    "src_node_id": "PROG_CETUS_COMPUTE_SWAP_STEP",
+    "dst_node_id": "STATE_CETUS_POOLLIQUIDITYRECORD",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-CAPABILITY-LEAK-022",
+    "src_node_id": "PROG_DEEPBOOK_V3_UPDATE_FEE_TIER",
+    "dst_node_id": "STATE_DEEPBOOK_V3_GOVERNANCESTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-DEEPBOOK-MATCHING-010",
+    "src_node_id": "PROG_DEEPBOOK_V3_PLACE_LIMIT_ORDER",
+    "dst_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+    "src_node_id": "PROG_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE",
+    "dst_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+    "src_node_id": "PROG_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE",
+    "dst_node_id": "STATE_DEEPBOOK_V3_ORDERBOOKSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-HAEDAL-VAULT-LEGACY-041",
+    "src_node_id": "PROG_HAEDAL_DEPOSIT_V1",
+    "dst_node_id": "STATE_HAEDAL_HAEDALVAULTSHAREDOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-HAEDAL-STAKE-014",
+    "src_node_id": "PROG_HAEDAL_STAKE_SUI",
+    "dst_node_id": "STATE_HAEDAL_STAKINGSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-KRIYA-SLIPPAGE-011",
+    "src_node_id": "PROG_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN",
+    "dst_node_id": "STATE_KRIYA_KRIYAPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+    "src_node_id": "PROG_KRIYA_REBALANCE_POSITION",
+    "dst_node_id": "STATE_KRIYA_KRIYAPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-PYTH-EXP-MISMATCH-016",
+    "src_node_id": "PROG_NAVI_PRIME_GET_PYTH_PRICE",
+    "dst_node_id": "STATE_NAVI_PRIME_ORACLEADAPTERCONFIG",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-PTB-GAS-SMUGGLING-024",
+    "src_node_id": "PROG_NAVI_PRIME_EXECUTE_WITH_CALLBACK",
+    "dst_node_id": "STATE_NAVI_PRIME_PTBCONTEXTOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+    "src_node_id": "PROG_NAVI_PRIME_EXECUTE_LIQUIDATION",
+    "dst_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+    "src_node_id": "PROG_NAVI_PRIME_GET_VALUATION_PRICE",
+    "dst_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NAVI-PRIME-006",
+    "src_node_id": "PROG_NAVI_PRIME_LIQUIDATE",
+    "dst_node_id": "STATE_NAVI_PRIME_RESERVEFUND",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-XORACLE-MEDIAN-019",
+    "src_node_id": "PROG_NAVI_PRIME_AGGREGATE_PRICE",
+    "dst_node_id": "STATE_NAVI_PRIME_XORACLEAGGREGATORSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUPRA-XORACLE-DECIMALS-053",
+    "src_node_id": "PROG_NAVI_PRIME_NORMALIZE_FEED_DECIMALS",
+    "dst_node_id": "STATE_NAVI_PRIME_XORACLEAGGREGATORSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NEMO-SY-PY-STATE-040",
+    "src_node_id": "PROG_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT",
+    "dst_node_id": "STATE_NEMO_PROTOCOL_NEMOPYMARKETSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-NEMO-REWARD-027",
+    "src_node_id": "PROG_NEMO_PROTOCOL_HARVEST_REWARDS",
+    "dst_node_id": "STATE_NEMO_PROTOCOL_REWARDVAULTSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+    "src_node_id": "PROG_SCALLOP_REPAY_FLASH_LOAN",
+    "dst_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SCALLOP-OBLIGATION-KEY-033",
+    "src_node_id": "PROG_SCALLOP_TRANSFER_OBLIGATION_KEY",
+    "dst_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SCALLOP-ISOLATED-008",
+    "src_node_id": "PROG_SCALLOP_STAKE",
+    "dst_node_id": "STATE_SCALLOP_SPOOLACCOUNT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUPRA-TIMESTAMP-018",
+    "src_node_id": "PROG_SCALLOP_VERIFY_AND_UPDATE",
+    "dst_node_id": "STATE_SCALLOP_SUPRASTORAGERECORD",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-MOVE-BAG-HETERO-COLLISION-054",
+    "src_node_id": "PROG_SCALLOP_BORROW_BALANCE_MUT",
+    "dst_node_id": "STATE_SCALLOP_VAULTDYNAMICSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-REENTRANCY-DYNAMIC-026",
+    "src_node_id": "PROG_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD",
+    "dst_node_id": "STATE_SCALLOP_VAULTDYNAMICSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-HOTPOTATO-SUBST-003",
+    "src_node_id": "PROG_SUILEND_REPAY_FLASH_LOAN",
+    "dst_node_id": "STATE_SUILEND_FLASHLOANRECEIPT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUILEND-OBLIGATION-007",
+    "src_node_id": "PROG_SUILEND_BORROW",
+    "dst_node_id": "STATE_SUILEND_OBLIGATIONOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUILEND-RESERVE-CONTENTION-045",
+    "src_node_id": "PROG_SUILEND_LIQUIDATE_OBLIGATION",
+    "dst_node_id": "STATE_SUILEND_OBLIGATIONOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+    "src_node_id": "PROG_SUILEND_GET_PRICE_WITH_FALLBACK",
+    "dst_node_id": "STATE_SUILEND_OBLIGATIONOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-ORACLE-CONF-WIDE-020",
+    "src_node_id": "PROG_SUILEND_CALCULATE_BORROW_POWER",
+    "dst_node_id": "STATE_SUILEND_RESERVECONFIGURATION",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUILEND-CTOKEN-REDEMPTION-030",
+    "src_node_id": "PROG_SUILEND_REDEEM_CTOKENS",
+    "dst_node_id": "STATE_SUILEND_RESERVECONFIGURATION",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-SUI-BRIDGE-CUSTODY-028",
+    "src_node_id": "PROG_SUI_BRIDGE_EXECUTE_MESSAGE",
+    "dst_node_id": "STATE_SUI_BRIDGE_BRIDGECOMMITTEESTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-EVENT-TAMPER-023",
+    "src_node_id": "PROG_SUI_BRIDGE_EMIT_TRANSFER_EVENT",
+    "dst_node_id": "STATE_SUI_BRIDGE_BRIDGEVAULTSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-MOVE-VERIF-CFG-002",
+    "src_node_id": "PROG_SUI_CORE_VERIFY_CONTROL_FLOW",
+    "dst_node_id": "STATE_SUI_CORE_BYTECODEPACKAGEOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+    "src_node_id": "PROG_SUI_CORE_CHECK_DOMINANCE",
+    "dst_node_id": "STATE_SUI_CORE_BYTECODEPACKAGEOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-WITNESS-OTW-021",
+    "src_node_id": "PROG_SUI_CORE_CREATE_CURRENCY",
+    "dst_node_id": "STATE_SUI_CORE_TREASURYCAPOBJECT",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-MOVE-DEREF-MUT-LOSS-035",
+    "src_node_id": "PROG_SUI_CORE_BORROW_MUT_AND_COPY",
+    "dst_node_id": "STATE_SUI_CORE_VAULTDYNAMICSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-TURBOS-SWAP-ROUTER-FEE-037",
+    "src_node_id": "PROG_TURBOS_SWAP_MULTI_HOP",
+    "dst_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-TURBOS-SQRT-PRICE-013",
+    "src_node_id": "PROG_TURBOS_GET_SQRT_PRICE_AT_TICK",
+    "dst_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+    "src_node_id": "PROG_TURBOS_BURN_LIQUIDITY",
+    "dst_node_id": "STATE_TURBOS_TURBOSPOOLSTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-TYPUS-ORACLE-ASSERT-039",
+    "src_node_id": "PROG_TYPUS_UPDATE_V2",
+    "dst_node_id": "STATE_TYPUS_TYPUSORACLESTATE",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+    "src_node_id": "PROG_VOLO_REQUEST_UNSTAKE_INSTANT",
+    "dst_node_id": "STATE_VOLO_VOLOPOOLRECORD",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "MUT_DOM-VOLO-VALIDATOR-015",
+    "src_node_id": "PROG_VOLO_UNSTAKE",
+    "dst_node_id": "STATE_VOLO_VOLOPOOLRECORD",
+    "mutation_kind": "consensus_shared_write",
+    "access_mode": "exclusive_mut",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "EDGE_MUT_003",
+    "src_node_id": "PROG_CETUS_SWAP",
+    "dst_node_id": "STATE_CETUS_POOL_SUI_USDC",
+    "mutation_kind": "mutates",
+    "access_mode": "MutableReference",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "EDGE_MUT_001",
+    "src_node_id": "PROG_NAVI_LIQUIDATE",
+    "dst_node_id": "STATE_NAVI_RESERVE_USDC",
+    "mutation_kind": "mutates",
+    "access_mode": "MutableReference",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "EDGE_MUT_006",
+    "src_node_id": "PROG_SCALLOP_REDEEM",
+    "dst_node_id": "STATE_SCALLOP_MARKET",
+    "mutation_kind": "mutates",
+    "access_mode": "MutableReference",
+    "consensus_lock_acquired": true
+  },
+  {
+    "edge_id": "EDGE_MUT_004",
+    "src_node_id": "PROG_SUILEND_DEPOSIT",
+    "dst_node_id": "STATE_SUILEND_MARKET",
+    "mutation_kind": "mutates",
+    "access_mode": "MutableReference",
+    "consensus_lock_acquired": true
+  }
+]

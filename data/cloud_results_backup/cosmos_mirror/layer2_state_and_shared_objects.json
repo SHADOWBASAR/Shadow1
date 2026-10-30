@@ -1,0 +1,41 @@
+[
+  {
+    "object_id": "0xbb3eb2688b1670984920849201582049182049",
+    "protocol_name": "NAVI_Prime",
+    "object_type": "SharedObject",
+    "type_tag": "navi::reserve::Reserve<USDC>",
+    "version": 18,
+    "is_consensus_shared": true,
+    "is_dynamic_field": false,
+    "has_hot_potato_receipt": false,
+    "has_admin_cap": false,
+    "belobog_pool_ref": "POOL_NAVI_RESERVE_USDC",
+    "lock_contention_ms": 142.5
+  },
+  {
+    "object_id": "0xc0ffee4219803128904128904182904128904128",
+    "protocol_name": "Cetus_CLMM",
+    "object_type": "SharedObject",
+    "type_tag": "cetus::pool::Pool<SUI, USDC>",
+    "version": 42,
+    "is_consensus_shared": true,
+    "is_dynamic_field": true,
+    "has_hot_potato_receipt": false,
+    "has_admin_cap": false,
+    "belobog_pool_ref": "POOL_CETUS_SUI_USDC",
+    "lock_contention_ms": 310.2
+  },
+  {
+    "object_id": "0xpotato9999999999999999999999999999999999",
+    "protocol_name": "Scallop",
+    "object_type": "HotPotatoReceipt",
+    "type_tag": "scallop::flash_loan::Receipt",
+    "version": 1,
+    "is_consensus_shared": false,
+    "is_dynamic_field": false,
+    "has_hot_potato_receipt": true,
+    "has_admin_cap": false,
+    "belobog_pool_ref": "RECEIPT_HOT_POTATO_CROSS_POOL",
+    "lock_contention_ms": 0.0
+  }
+]

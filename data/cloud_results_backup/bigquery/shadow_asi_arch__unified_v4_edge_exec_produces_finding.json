@@ -1,0 +1,68 @@
+[
+  {
+    "edge_id": "E_PROD_FIND-REJECT-FP-006-VACUOUS-SPEC",
+    "src_exec_id": "EXEC-FP-VAC-1",
+    "dst_finding_id": "FIND-REJECT-FP-006-VACUOUS-SPEC",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-REJECT-FP-007-GAS-LOSS-NEG",
+    "src_exec_id": "EXEC-FP-GAS-1",
+    "dst_finding_id": "FIND-REJECT-FP-007-GAS-LOSS-NEG",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+    "src_exec_id": "EXEC-SKRY-SCALLOP-ADMINCAP",
+    "dst_finding_id": "FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-003-TYPUS-C1C4F3",
+    "src_exec_id": "EXEC-PROVER-TYPUS-AUTH",
+    "dst_finding_id": "FIND-BOUNTY-003-TYPUS-C1C4F3",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-002-CETUS-A1B1F1",
+    "src_exec_id": "EXEC-PROVER-CETUS-SHLW",
+    "dst_finding_id": "FIND-BOUNTY-002-CETUS-A1B1F1",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-008-HAEDAL-UPGRADE",
+    "src_exec_id": "EXEC-REVELA-HAEDAL-UPGRADE",
+    "dst_finding_id": "FIND-BOUNTY-008-HAEDAL-UPGRADE",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-001-NAVI-E1F2F1",
+    "src_exec_id": "EXEC-BELOBOG-NAVI-E1F2F1",
+    "dst_finding_id": "FIND-BOUNTY-001-NAVI-E1F2F1",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+    "src_exec_id": "EXEC-BELOBOG-SUILEND-POTATO",
+    "dst_finding_id": "FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-REJECT-FP-005-SAME-SOLVER",
+    "src_exec_id": "EXEC-FP-Z3-1",
+    "dst_finding_id": "FIND-REJECT-FP-005-SAME-SOLVER",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-004-NEMO-A2B1A4",
+    "src_exec_id": "EXEC-BELOBOG-NEMO-DRAIN",
+    "dst_finding_id": "FIND-BOUNTY-004-NEMO-A2B1A4",
+    "role": "PRIMARY_PRODUCER"
+  },
+  {
+    "edge_id": "E_PROD_FIND-BOUNTY-009-AFTERMATH-MARGIN",
+    "src_exec_id": "EXEC-PROVER-AFTERMATH-MARGIN",
+    "dst_finding_id": "FIND-BOUNTY-009-AFTERMATH-MARGIN",
+    "role": "PRIMARY_PRODUCER"
+  }
+]

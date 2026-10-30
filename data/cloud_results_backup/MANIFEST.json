@@ -1,0 +1,1144 @@
+{
+  "version": "2.0-enterprise",
+  "backup_timestamp_utc": "2026-10-30T09:42:48.750614+00:00",
+  "backup_location": "C:\\Users\\User\\Desktop\\Shadow1\\data\\cloud_results_backup",
+  "zip_archive": {
+    "path": "C:\\Users\\User\\Desktop\\Shadow1\\data\\cloud_results_backup_full.zip",
+    "bytes": 10476479,
+    "sha256": "29581a8caa5d8068c9518a506e7bdcad6c338aa7190279a25b020723fdda79b5"
+  },
+  "statistics": {
+    "bigquery_tables_exported": 97,
+    "bigquery_total_rows": 57180,
+    "bigquery_total_bytes": 72318077
+  },
+  "bigquery": {
+    "shadow_asi_arch.accumulation_sequences": {
+      "dataset": "shadow_asi_arch",
+      "table": "accumulation_sequences",
+      "type": "TABLE",
+      "rows_exported": 6,
+      "file": "shadow_asi_arch__accumulation_sequences.json",
+      "bytes": 3803,
+      "sha256": "5b0828632b455a5d86b0206759404bc43ba1da4261c3d91171accb7e12562087"
+    },
+    "shadow_asi_arch.autonomous_bqai_discovery_findings": {
+      "dataset": "shadow_asi_arch",
+      "table": "autonomous_bqai_discovery_findings",
+      "type": "TABLE",
+      "rows_exported": 6,
+      "file": "shadow_asi_arch__autonomous_bqai_discovery_findings.json",
+      "bytes": 7387,
+      "sha256": "4c5e8dafea6c22a92826e15392828aabb7bed5a783c64ce0fcc2bc6f5d0eac88"
+    },
+    "shadow_asi_arch.bqai_hybrid_graph_vector_verdicts": {
+      "dataset": "shadow_asi_arch",
+      "table": "bqai_hybrid_graph_vector_verdicts",
+      "type": "TABLE",
+      "rows_exported": 12,
+      "file": "shadow_asi_arch__bqai_hybrid_graph_vector_verdicts.json",
+      "bytes": 10684,
+      "sha256": "50dcc618ab5f9bc1c621b5b8940e06f9f665afa714952776a51bd0bb3b1c18df"
+    },
+    "shadow_asi_arch.bug_bounty_adk_dispatch_queue": {
+      "dataset": "shadow_asi_arch",
+      "table": "bug_bounty_adk_dispatch_queue",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__bug_bounty_adk_dispatch_queue.json",
+      "bytes": 2146,
+      "sha256": "4a499a9c897468e9b5da4604d17b9a1b6c4328da2e604cd52e1d5f93630f4608"
+    },
+    "shadow_asi_arch.canonical_asset_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_asset_nodes",
+      "error": "Object of type Decimal is not JSON serializable",
+      "rows_exported": 0
+    },
+    "shadow_asi_arch.canonical_cve_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_cve_nodes",
+      "type": "TABLE",
+      "rows_exported": 4,
+      "file": "shadow_asi_arch__canonical_cve_nodes.json",
+      "bytes": 1073,
+      "sha256": "198249c12458426df2913302119c82a4e510319006a50236cdc8a12e31173019"
+    },
+    "shadow_asi_arch.canonical_deployment_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_deployment_nodes",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__canonical_deployment_nodes.json",
+      "bytes": 577,
+      "sha256": "04ef25218b9bb7b83f5d1d35eae05a950009581d85a4f251eda6c86b8c23ff28"
+    },
+    "shadow_asi_arch.canonical_edge_asset_module": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_edge_asset_module",
+      "type": "TABLE",
+      "rows_exported": 2,
+      "file": "shadow_asi_arch__canonical_edge_asset_module.json",
+      "bytes": 283,
+      "sha256": "21a5e06e66fc276348fa4bbc15b200aa34779ae91b7881f040ac13ef33967ee9"
+    },
+    "shadow_asi_arch.canonical_edge_finding_cve": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_edge_finding_cve",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__canonical_edge_finding_cve.json",
+      "bytes": 462,
+      "sha256": "0b70a83237c2af88c26e7031450801aa6dbcb1f892cd8082949698df3bc92402"
+    },
+    "shadow_asi_arch.canonical_edge_function_finding": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_edge_function_finding",
+      "type": "TABLE",
+      "rows_exported": 5,
+      "file": "shadow_asi_arch__canonical_edge_function_finding.json",
+      "bytes": 781,
+      "sha256": "b0a287a6d2498ae8c928a14a1f892d8f676594f9fe553871e44d00f5cecf832a"
+    },
+    "shadow_asi_arch.canonical_edge_function_proof": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_edge_function_proof",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__canonical_edge_function_proof.json",
+      "bytes": 469,
+      "sha256": "92b958b01ee1bc89a2f8626b71621c739f9dd3284f75600602bcc3453488643c"
+    },
+    "shadow_asi_arch.canonical_edge_incident_protocol": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_edge_incident_protocol",
+      "type": "TABLE",
+      "rows_exported": 1,
+      "file": "shadow_asi_arch__canonical_edge_incident_protocol.json",
+      "bytes": 152,
+      "sha256": "ead710ff0f7399420a9fa52ad41bee022e09172bdf78a7957627be247dcca75d"
+    },
+    "shadow_asi_arch.canonical_edge_module_function": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_edge_module_function",
+      "type": "TABLE",
+      "rows_exported": 11,
+      "file": "shadow_asi_arch__canonical_edge_module_function.json",
+      "bytes": 1830,
+      "sha256": "42199121fd02de93614661321b9fa186ae06563727a373c093cd85f320840509"
+    },
+    "shadow_asi_arch.canonical_edge_protocol_module": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_edge_protocol_module",
+      "type": "TABLE",
+      "rows_exported": 11,
+      "file": "shadow_asi_arch__canonical_edge_protocol_module.json",
+      "bytes": 1729,
+      "sha256": "eec829dbbd807c9556308da00ccf9cc13cf979f5de66fd027c794e9d3aed13c0"
+    },
+    "shadow_asi_arch.canonical_finding_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_finding_nodes",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__canonical_finding_nodes.json",
+      "bytes": 38744,
+      "sha256": "735b4323718df385ac327adb6e991150852146fb10f824508cf2dc4f35493cec"
+    },
+    "shadow_asi_arch.canonical_function_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_function_nodes",
+      "type": "TABLE",
+      "rows_exported": 12447,
+      "file": "shadow_asi_arch__canonical_function_nodes.json",
+      "bytes": 3436075,
+      "sha256": "c32a3d881d6ced4174ae5f40f5564d98643753cd5db14c4480700d686ea4fdce"
+    },
+    "shadow_asi_arch.canonical_incident_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_incident_nodes",
+      "type": "TABLE",
+      "rows_exported": 2,
+      "file": "shadow_asi_arch__canonical_incident_nodes.json",
+      "bytes": 599,
+      "sha256": "6195b5aa157e55ac09eea32b226123a08fb1351f8149e7cb130d64bd6c9a01a1"
+    },
+    "shadow_asi_arch.canonical_module_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_module_nodes",
+      "type": "TABLE",
+      "rows_exported": 1217,
+      "file": "shadow_asi_arch__canonical_module_nodes.json",
+      "bytes": 378668,
+      "sha256": "bde9682dae26e20440df5c4259633ade21c08fcc756e1bfcca75a3c475164a8d"
+    },
+    "shadow_asi_arch.canonical_proof_result_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_proof_result_nodes",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__canonical_proof_result_nodes.json",
+      "bytes": 1096,
+      "sha256": "1da7edcd7889eda78d681cbcc718d45c9b427534d25bf849e1fdb464328c7c40"
+    },
+    "shadow_asi_arch.canonical_protocol_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_protocol_nodes",
+      "type": "TABLE",
+      "rows_exported": 8,
+      "file": "shadow_asi_arch__canonical_protocol_nodes.json",
+      "bytes": 1863,
+      "sha256": "53d3c58e8925ae296dface66c378921ae28d2c335de4614231ba67895dc6800d"
+    },
+    "shadow_asi_arch.canonical_prover_results": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_prover_results",
+      "type": "TABLE",
+      "rows_exported": 600,
+      "file": "shadow_asi_arch__canonical_prover_results.json",
+      "bytes": 480721,
+      "sha256": "37dd2d52c83efad58b60622a83a0a6b3d947d2930e96ae2c04870008cc1bc124"
+    },
+    "shadow_asi_arch.canonical_test_run_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_test_run_nodes",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__canonical_test_run_nodes.json",
+      "bytes": 865,
+      "sha256": "3f9837bd709f1d671680a51cdfcf23266a10be005f5b68ef6178fe67e871e432"
+    },
+    "shadow_asi_arch.canonical_tool_call_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_tool_call_nodes",
+      "type": "TABLE",
+      "rows_exported": 4,
+      "file": "shadow_asi_arch__canonical_tool_call_nodes.json",
+      "bytes": 995,
+      "sha256": "87e021316120d88b03497087b5b90beb287a5b1a257fd90f5400c8a3938e3cf7"
+    },
+    "shadow_asi_arch.canonical_wallet_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "canonical_wallet_nodes",
+      "type": "TABLE",
+      "rows_exported": 4,
+      "file": "shadow_asi_arch__canonical_wallet_nodes.json",
+      "bytes": 1065,
+      "sha256": "293b963584941a1d0be34c72b69345ded9b2c7537ddb49e0d0000ce70774cdc8"
+    },
+    "shadow_asi_arch.combinatorics_4060_full_space": {
+      "dataset": "shadow_asi_arch",
+      "table": "combinatorics_4060_full_space",
+      "type": "TABLE",
+      "rows_exported": 4060,
+      "file": "shadow_asi_arch__combinatorics_4060_full_space.json",
+      "bytes": 3162226,
+      "sha256": "d33e28a5fdc9d60125b792cfc93db3d73fa7bbaf7249a1afdb6b21e1030fde1b"
+    },
+    "shadow_asi_arch.combinatorics_485_multi_defect_catalog": {
+      "dataset": "shadow_asi_arch",
+      "table": "combinatorics_485_multi_defect_catalog",
+      "type": "TABLE",
+      "rows_exported": 485,
+      "file": "shadow_asi_arch__combinatorics_485_multi_defect_catalog.json",
+      "bytes": 228410,
+      "sha256": "8c2765eeeb18065bd0d4dece90bac15ae7d1d8a2eb582162c8acb235f0b2c1b2"
+    },
+    "shadow_asi_arch.combinatorics_multi_defect_matrix": {
+      "dataset": "shadow_asi_arch",
+      "table": "combinatorics_multi_defect_matrix",
+      "type": "TABLE",
+      "rows_exported": 796,
+      "file": "shadow_asi_arch__combinatorics_multi_defect_matrix.json",
+      "bytes": 646992,
+      "sha256": "884e75cb7da9576c833dd28f68376a37581102531eafef45881f97032bf09917"
+    },
+    "shadow_asi_arch.cpg_edges": {
+      "dataset": "shadow_asi_arch",
+      "table": "cpg_edges",
+      "type": "TABLE",
+      "rows_exported": 18,
+      "file": "shadow_asi_arch__cpg_edges.json",
+      "bytes": 5679,
+      "sha256": "7d8aea56f545634df3596fe749d4a28716a993b4e0c1f4d35cd385414d416970"
+    },
+    "shadow_asi_arch.cpg_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "cpg_nodes",
+      "type": "TABLE",
+      "rows_exported": 24,
+      "file": "shadow_asi_arch__cpg_nodes.json",
+      "bytes": 15691,
+      "sha256": "53a8f4ac488504ef70d386d42060cde585c50bf66a4b12449816a374496a24d3"
+    },
+    "shadow_asi_arch.cpg_taint_flows": {
+      "dataset": "shadow_asi_arch",
+      "table": "cpg_taint_flows",
+      "type": "TABLE",
+      "rows_exported": 8,
+      "file": "shadow_asi_arch__cpg_taint_flows.json",
+      "bytes": 6099,
+      "sha256": "eb75ea7c38a19c69732884d28ef3bb901b4902db404aa2a7082660ccf18fdcdd"
+    },
+    "shadow_asi_arch.domain_exploit_and_spec_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "domain_exploit_and_spec_nodes",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__domain_exploit_and_spec_nodes.json",
+      "bytes": 1581084,
+      "sha256": "45afa6bc9de16d8c0bdd9c612935c852db532d769ad3aad44198d293c414d31d"
+    },
+    "shadow_asi_arch.domain_exploit_patterns": {
+      "dataset": "shadow_asi_arch",
+      "table": "domain_exploit_patterns",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__domain_exploit_patterns.json",
+      "bytes": 318903,
+      "sha256": "58fab09b61e5d826e4b37fc9a212be084cf078737994b74c61d6561459ba2da3"
+    },
+    "shadow_asi_arch.domain_group1_move_findings": {
+      "dataset": "shadow_asi_arch",
+      "table": "domain_group1_move_findings",
+      "type": "TABLE",
+      "rows_exported": 1188,
+      "file": "shadow_asi_arch__domain_group1_move_findings.json",
+      "bytes": 1535345,
+      "sha256": "6265528cca8d7e76d9666836a8e77c5e5818e17db77dbf78d2181ffebfebd914"
+    },
+    "shadow_asi_arch.domain_group3_calibration_pairs": {
+      "dataset": "shadow_asi_arch",
+      "table": "domain_group3_calibration_pairs",
+      "type": "TABLE",
+      "rows_exported": 16,
+      "file": "shadow_asi_arch__domain_group3_calibration_pairs.json",
+      "bytes": 9102,
+      "sha256": "4873a41401c48f831890d7917233800643e4e740a900275c9d9e99666c72d7b9"
+    },
+    "shadow_asi_arch.dual_graph_edges": {
+      "dataset": "shadow_asi_arch",
+      "table": "dual_graph_edges",
+      "type": "TABLE",
+      "rows_exported": 5009,
+      "file": "shadow_asi_arch__dual_graph_edges.json",
+      "bytes": 1413151,
+      "sha256": "d9a4b8f4ec26be1f490101fcdb8b5c4800521e31642dd3dae276a81023086b99"
+    },
+    "shadow_asi_arch.dual_graph_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "dual_graph_nodes",
+      "type": "TABLE",
+      "rows_exported": 4749,
+      "file": "shadow_asi_arch__dual_graph_nodes.json",
+      "bytes": 2365093,
+      "sha256": "b7716cee3228ba403b84cfeacea28bfc0d41ddd06eb0bea9812eb5476285fc85"
+    },
+    "shadow_asi_arch.edge_causal_feedback_loop": {
+      "dataset": "shadow_asi_arch",
+      "table": "edge_causal_feedback_loop",
+      "type": "TABLE",
+      "rows_exported": 31,
+      "file": "shadow_asi_arch__edge_causal_feedback_loop.json",
+      "bytes": 9496,
+      "sha256": "9e379dccd96600b522934a5772c59f1ccb3665ce3795a04ef34dbf34da36f304"
+    },
+    "shadow_asi_arch.edge_oracle_and_pool_coupling": {
+      "dataset": "shadow_asi_arch",
+      "table": "edge_oracle_and_pool_coupling",
+      "type": "TABLE",
+      "rows_exported": 78,
+      "file": "shadow_asi_arch__edge_oracle_and_pool_coupling.json",
+      "bytes": 23634,
+      "sha256": "2e4b2183351ddeeb4c2ce7c0c96b1cdceb1b8468ad0efc3ce54765a6137c16b2"
+    },
+    "shadow_asi_arch.edge_paper_vs_code_divergence": {
+      "dataset": "shadow_asi_arch",
+      "table": "edge_paper_vs_code_divergence",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__edge_paper_vs_code_divergence.json",
+      "bytes": 21788,
+      "sha256": "ed7ddeea47c335a671a79500bb8fe6dae35a6d7c5af0005200231573fa559d25"
+    },
+    "shadow_asi_arch.edge_ptb_composability": {
+      "dataset": "shadow_asi_arch",
+      "table": "edge_ptb_composability",
+      "type": "TABLE",
+      "rows_exported": 6,
+      "file": "shadow_asi_arch__edge_ptb_composability.json",
+      "bytes": 1398,
+      "sha256": "8c945dfb2a5014084331cbbe6a94b74e835b6ab0ba6fa1a0b907f349ff502f08"
+    },
+    "shadow_asi_arch.edge_state_mutation": {
+      "dataset": "shadow_asi_arch",
+      "table": "edge_state_mutation",
+      "type": "TABLE",
+      "rows_exported": 79,
+      "file": "shadow_asi_arch__edge_state_mutation.json",
+      "bytes": 23021,
+      "sha256": "f5218ab368ecf16d6b0550510335276c4993140561ae112090d31746fa19d8d1"
+    },
+    "shadow_asi_arch.edge_temporal_accumulation": {
+      "dataset": "shadow_asi_arch",
+      "table": "edge_temporal_accumulation",
+      "type": "TABLE",
+      "rows_exported": 5,
+      "file": "shadow_asi_arch__edge_temporal_accumulation.json",
+      "bytes": 1260,
+      "sha256": "36fe8c79a9a29303b11daf4f1db5ede703a484f30ce2fb3e97b35a5dd4d1fbb3"
+    },
+    "shadow_asi_arch.full_sui_move_security_corpus": {
+      "dataset": "shadow_asi_arch",
+      "table": "full_sui_move_security_corpus",
+      "type": "TABLE",
+      "rows_exported": 5004,
+      "file": "shadow_asi_arch__full_sui_move_security_corpus.json",
+      "bytes": 43446494,
+      "sha256": "d4ec9f5bcb5cfc8e6ab8c281fe7e9e8e10f1e859187c9a4cb83a43db3d74c6a9"
+    },
+    "shadow_asi_arch.function_defect_eval_space": {
+      "dataset": "shadow_asi_arch",
+      "table": "function_defect_eval_space",
+      "error": "400 Unrecognized name: priority_score at [1:82]; reason: invalidQuery, location: query, message: Unrecognized name: priority_score at [1:82]\n\nLocation: europe-west3\nJob ID: 44f3015c-c9c9-4714-8f4b-dc8e3a053a1b\n",
+      "rows_exported": 0
+    },
+    "shadow_asi_arch.gcp_platform_and_asset_inventory": {
+      "dataset": "shadow_asi_arch",
+      "table": "gcp_platform_and_asset_inventory",
+      "type": "TABLE",
+      "rows_exported": 276,
+      "file": "shadow_asi_arch__gcp_platform_and_asset_inventory.json",
+      "bytes": 136408,
+      "sha256": "b269c1c8de082e3f4788b21137e9836afcfde3de3ec536952d4e210a28f05df2"
+    },
+    "shadow_asi_arch.gti_mandiant_threat_intelligence_lake": {
+      "dataset": "shadow_asi_arch",
+      "table": "gti_mandiant_threat_intelligence_lake",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__gti_mandiant_threat_intelligence_lake.json",
+      "bytes": 2170,
+      "sha256": "982eb920c953edf7378f43e06037006cb60e5c11e81e93c1489833c13c7799d1"
+    },
+    "shadow_asi_arch.kb1_dokuwissen": {
+      "dataset": "shadow_asi_arch",
+      "table": "kb1_dokuwissen",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__kb1_dokuwissen.json",
+      "bytes": 60809,
+      "sha256": "0c26f0eb7613f782602c7a2ecd0e4c72c4228fc10dde71e2c8786c9c382410cc"
+    },
+    "shadow_asi_arch.kb2_codewissen": {
+      "dataset": "shadow_asi_arch",
+      "table": "kb2_codewissen",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__kb2_codewissen.json",
+      "bytes": 42150,
+      "sha256": "a352ab69616a69df2c996adbd841c70fbb896ad8b61092db4ba10ff4f17055b7"
+    },
+    "shadow_asi_arch.kb3_laufzeitwissen": {
+      "dataset": "shadow_asi_arch",
+      "table": "kb3_laufzeitwissen",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__kb3_laufzeitwissen.json",
+      "bytes": 4826,
+      "sha256": "caddb52c2f8e96ccfcb9803f78d76776dd9ffeb5d95b188979577224b103591a"
+    },
+    "shadow_asi_arch.kb4_verifikationswissen": {
+      "dataset": "shadow_asi_arch",
+      "table": "kb4_verifikationswissen",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__kb4_verifikationswissen.json",
+      "bytes": 36651,
+      "sha256": "44ad64ec0b9dbf2e2ce63b013bd16c7b46a76ac27acd999d33f9a88723dd52ab"
+    },
+    "shadow_asi_arch.kb5_graphwissen": {
+      "dataset": "shadow_asi_arch",
+      "table": "kb5_graphwissen",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__kb5_graphwissen.json",
+      "bytes": 49771,
+      "sha256": "847ba5c5b0108cd12c791f8489fc2d980a27575f74170981ed0e444994dfa9d9"
+    },
+    "shadow_asi_arch.layer1_program_ast_bytecode": {
+      "dataset": "shadow_asi_arch",
+      "table": "layer1_program_ast_bytecode",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__layer1_program_ast_bytecode.json",
+      "bytes": 1836,
+      "sha256": "d7c00f2df89cef10d6078e37a7b187757d8bd8bd4b526cc585a6dd6cd5e5349f"
+    },
+    "shadow_asi_arch.layer2_state_and_shared_objects": {
+      "dataset": "shadow_asi_arch",
+      "table": "layer2_state_and_shared_objects",
+      "type": "TABLE",
+      "rows_exported": 3,
+      "file": "shadow_asi_arch__layer2_state_and_shared_objects.json",
+      "bytes": 1301,
+      "sha256": "bf3601929cfebb9ecbbe1023e9c7367f18cf74ba3ab08b53483b65591f1debf0"
+    },
+    "shadow_asi_arch.layer3_economic_and_oracle_feeds": {
+      "dataset": "shadow_asi_arch",
+      "table": "layer3_economic_and_oracle_feeds",
+      "type": "TABLE",
+      "rows_exported": 2,
+      "file": "shadow_asi_arch__layer3_economic_and_oracle_feeds.json",
+      "bytes": 804,
+      "sha256": "6a25ca86065d50641963543520224544fdfa88a743d75030259dc3b4eb2a48e3"
+    },
+    "shadow_asi_arch.layer4_domain_knowledge_catalog": {
+      "dataset": "shadow_asi_arch",
+      "table": "layer4_domain_knowledge_catalog",
+      "type": "TABLE",
+      "rows_exported": 68,
+      "file": "shadow_asi_arch__layer4_domain_knowledge_catalog.json",
+      "bytes": 318903,
+      "sha256": "68b90ce3918978da7fbbeb5af5df9ec241fbd4f11e4ada7b56920892a272fc82"
+    },
+    "shadow_asi_arch.layer4_temporal_accumulation_drift": {
+      "dataset": "shadow_asi_arch",
+      "table": "layer4_temporal_accumulation_drift",
+      "type": "TABLE",
+      "rows_exported": 2,
+      "file": "shadow_asi_arch__layer4_temporal_accumulation_drift.json",
+      "bytes": 663,
+      "sha256": "03f6c38a6257367266fe1dd55114319614c2cf432d93b02602738edc78b9bcab"
+    },
+    "shadow_asi_arch.layer5_domain_knowledge_and_audits": {
+      "dataset": "shadow_asi_arch",
+      "table": "layer5_domain_knowledge_and_audits",
+      "type": "TABLE",
+      "rows_exported": 2,
+      "file": "shadow_asi_arch__layer5_domain_knowledge_and_audits.json",
+      "bytes": 1505,
+      "sha256": "08c724b6a17fb750438c227bea53fb0408c9e2533b2850cb00d6292c37e4c0e6"
+    },
+    "shadow_asi_arch.layer6_framework_verdicts_and_proofs": {
+      "dataset": "shadow_asi_arch",
+      "table": "layer6_framework_verdicts_and_proofs",
+      "type": "TABLE",
+      "rows_exported": 2,
+      "file": "shadow_asi_arch__layer6_framework_verdicts_and_proofs.json",
+      "bytes": 1511,
+      "sha256": "419233b016d070edf257d243003d52b2e4e64eb65a7a024f2fc691771309db35"
+    },
+    "shadow_asi_arch.live_sui_mainnet_normalized_modules": {
+      "dataset": "shadow_asi_arch",
+      "table": "live_sui_mainnet_normalized_modules",
+      "type": "TABLE",
+      "rows_exported": 108,
+      "file": "shadow_asi_arch__live_sui_mainnet_normalized_modules.json",
+      "bytes": 1459563,
+      "sha256": "fd81c2911748ca4244c70202afe22b1c1349813e6eb0d5bc57881232e1033d05"
+    },
+    "shadow_asi_arch.map1_program_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "map1_program_nodes",
+      "type": "TABLE",
+      "rows_exported": 299,
+      "file": "shadow_asi_arch__map1_program_nodes.json",
+      "bytes": 139296,
+      "sha256": "b27af71428193dee9cf92bc2a6cd0467bed69804e1ee85cd7f17978b7b422d4e"
+    },
+    "shadow_asi_arch.map2_state_object_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "map2_state_object_nodes",
+      "type": "TABLE",
+      "rows_exported": 66,
+      "file": "shadow_asi_arch__map2_state_object_nodes.json",
+      "bytes": 26399,
+      "sha256": "e30ccb78d6f6a640ce3a14b694c068bcea41f801f62f574acb8f831a73a6f2c0"
+    },
+    "shadow_asi_arch.map3_economic_and_oracle_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "map3_economic_and_oracle_nodes",
+      "type": "TABLE",
+      "rows_exported": 14,
+      "file": "shadow_asi_arch__map3_economic_and_oracle_nodes.json",
+      "bytes": 5151,
+      "sha256": "dcaf664a6e87298ff7c111c2f98b691c3616f2b6a7ceff2d0a66390dc27d272e"
+    },
+    "shadow_asi_arch.map4_accumulation_and_epoch_nodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "map4_accumulation_and_epoch_nodes",
+      "type": "TABLE",
+      "rows_exported": 5,
+      "file": "shadow_asi_arch__map4_accumulation_and_epoch_nodes.json",
+      "bytes": 2482,
+      "sha256": "eb763fa40bd90af1eb6299985cf7ab37661f26bea6968f3925b28340348f80a9"
+    },
+    "shadow_asi_arch.master_architecture_plan_store": {
+      "dataset": "shadow_asi_arch",
+      "table": "master_architecture_plan_store",
+      "type": "TABLE",
+      "rows_exported": 25,
+      "file": "shadow_asi_arch__master_architecture_plan_store.json",
+      "bytes": 45215,
+      "sha256": "d3841fa6f15be91d77f159be22b1a051b0f8c916a98c1733b9c5c872a1e077b6"
+    },
+    "shadow_asi_arch.mathematical_markov_chain_model": {
+      "dataset": "shadow_asi_arch",
+      "table": "mathematical_markov_chain_model",
+      "type": "TABLE",
+      "rows_exported": 9,
+      "file": "shadow_asi_arch__mathematical_markov_chain_model.json",
+      "bytes": 4677,
+      "sha256": "eee2df008b5a85e814122a4b1a174e47433e01132c7d641fa2538173da379b39"
+    },
+    "shadow_asi_arch.move_defect_classes_30": {
+      "dataset": "shadow_asi_arch",
+      "table": "move_defect_classes_30",
+      "type": "TABLE",
+      "rows_exported": 30,
+      "file": "shadow_asi_arch__move_defect_classes_30.json",
+      "bytes": 8932,
+      "sha256": "7a71b73e32c4001a1d4ac6e8dc362cb0268189627c087c1e06804c370afaaa9a"
+    },
+    "shadow_asi_arch.property_spec_templates": {
+      "dataset": "shadow_asi_arch",
+      "table": "property_spec_templates",
+      "type": "TABLE",
+      "rows_exported": 20,
+      "file": "shadow_asi_arch__property_spec_templates.json",
+      "bytes": 25847,
+      "sha256": "072126d2e99b58fe280f97f50b93b87e3ada63f28ec3c9fbd675026e5c062f02"
+    },
+    "shadow_asi_arch.ray_prover_results": {
+      "dataset": "shadow_asi_arch",
+      "table": "ray_prover_results",
+      "type": "TABLE",
+      "rows_exported": 4344,
+      "file": "shadow_asi_arch__ray_prover_results.json",
+      "bytes": 3622453,
+      "sha256": "b6c57de1c9d77d2f18a87df2023ffe866f656dcfd3e2f7d2bbf90ea4ce378d04"
+    },
+    "shadow_asi_arch.sophia_iii_episodes": {
+      "dataset": "shadow_asi_arch",
+      "table": "sophia_iii_episodes",
+      "type": "TABLE",
+      "rows_exported": 7,
+      "file": "shadow_asi_arch__sophia_iii_episodes.json",
+      "bytes": 4621,
+      "sha256": "b6321e944fb22fb8faad5ce2ee4a4ba1724376cbbb42863c87e4986a8fdcdfc7"
+    },
+    "shadow_asi_arch.spark_candidate_exploit_chains": {
+      "dataset": "shadow_asi_arch",
+      "table": "spark_candidate_exploit_chains",
+      "type": "TABLE",
+      "rows_exported": 6,
+      "file": "shadow_asi_arch__spark_candidate_exploit_chains.json",
+      "bytes": 4817,
+      "sha256": "1ee73f89154ef27be2d036b2bad1d87e7d4f91a0094324c8992e51f197f6a4b0"
+    },
+    "shadow_asi_arch.sui_audit_reports_lake": {
+      "dataset": "shadow_asi_arch",
+      "table": "sui_audit_reports_lake",
+      "error": "Object of type date is not JSON serializable",
+      "rows_exported": 0
+    },
+    "shadow_asi_arch.sui_edss_pipeline_registry": {
+      "dataset": "shadow_asi_arch",
+      "table": "sui_edss_pipeline_registry",
+      "type": "TABLE",
+      "rows_exported": 5,
+      "file": "shadow_asi_arch__sui_edss_pipeline_registry.json",
+      "bytes": 2771,
+      "sha256": "e08cf854f548cd840b19542bbd0519fc415f493da30caac08321b8f43d667b86"
+    },
+    "shadow_asi_arch.sui_security_taxonomy_9classes": {
+      "dataset": "shadow_asi_arch",
+      "table": "sui_security_taxonomy_9classes",
+      "type": "TABLE",
+      "rows_exported": 9,
+      "file": "shadow_asi_arch__sui_security_taxonomy_9classes.json",
+      "bytes": 3627,
+      "sha256": "0bef3c60898712f8fe63e79ea732dca3ad8062ceef024770937b3f9c2c05a68a"
+    },
+    "shadow_asi_arch.swarm_system_registry": {
+      "dataset": "shadow_asi_arch",
+      "table": "swarm_system_registry",
+      "type": "TABLE",
+      "rows_exported": 4,
+      "file": "shadow_asi_arch__swarm_system_registry.json",
+      "bytes": 145926,
+      "sha256": "044c69381afe994541ee0d383d37cfed972285b7b77105ba8bdaf275f1bb43bf"
+    },
+    "shadow_asi_arch.triplet_4d_missions": {
+      "dataset": "shadow_asi_arch",
+      "table": "triplet_4d_missions",
+      "type": "TABLE",
+      "rows_exported": 796,
+      "file": "shadow_asi_arch__triplet_4d_missions.json",
+      "bytes": 603888,
+      "sha256": "5f61385408913cd8409384607dfeb738dc7030a57275c2083b4ed71191d41d9b"
+    },
+    "shadow_asi_arch.unified_v4_edge_exec_corroborates_finding": {
+      "dataset": "shadow_asi_arch",
+      "table": "unified_v4_edge_exec_corroborates_finding",
+      "type": "TABLE",
+      "rows_exported": 11,
+      "file": "shadow_asi_arch__unified_v4_edge_exec_corroborates_finding.json",
+      "bytes": 2311,
+      "sha256": "6ed57d5b88a08865ae2fe96cb44d37f5b165c36857496a35858be00983031f84"
+    },
+    "shadow_asi_arch.unified_v4_edge_exec_produces_finding": {
+      "dataset": "shadow_asi_arch",
+      "table": "unified_v4_edge_exec_produces_finding",
+      "type": "TABLE",
+      "rows_exported": 11,
+      "file": "shadow_asi_arch__unified_v4_edge_exec_produces_finding.json",
+      "bytes": 2228,
+      "sha256": "7f2aa68f242cbde6eee9a4d87b0fedfff14201861ebf5087566f632638ed2f8b"
+    },
+    "shadow_asi_arch.unified_v4_edge_finding_calibrated_by": {
+      "dataset": "shadow_asi_arch",
+      "table": "unified_v4_edge_finding_calibrated_by",
+      "type": "TABLE",
+      "rows_exported": 11,
+      "file": "shadow_asi_arch__unified_v4_edge_finding_calibrated_by.json",
+      "bytes": 1783,
+      "sha256": "dd683a3491cc0656be242d080b20d8ca6d94582bf9175a3bb3c3a7710904afcc"
+    },
+    "shadow_asi_arch.unified_v4_finding_candidates": {
+      "dataset": "shadow_asi_arch",
+      "table": "unified_v4_finding_candidates",
+      "type": "TABLE",
+      "rows_exported": 11,
+      "file": "shadow_asi_arch__unified_v4_finding_candidates.json",
+      "bytes": 6605,
+      "sha256": "184343a8ad9dc337ba6983b1856a7d162d1d1aad3198f41589093635a0f54dbb"
+    },
+    "shadow_asi_arch.unified_v4_framework_executions": {
+      "dataset": "shadow_asi_arch",
+      "table": "unified_v4_framework_executions",
+      "type": "TABLE",
+      "rows_exported": 22,
+      "file": "shadow_asi_arch__unified_v4_framework_executions.json",
+      "bytes": 11645,
+      "sha256": "2d4593c286ae02d1a295476bfe676656383f0df1feac59e48653b790dcf0dccb"
+    },
+    "shadow_asi_arch.verified_bounties": {
+      "dataset": "shadow_asi_arch",
+      "table": "verified_bounties",
+      "type": "TABLE",
+      "rows_exported": 42,
+      "file": "shadow_asi_arch__verified_bounties.json",
+      "bytes": 33589,
+      "sha256": "5bb42de04755c3e7061c333da9086b6307979bc4155ab99c9235032ae2d3546e"
+    },
+    "shadow_asi_arch.verified_invariants": {
+      "dataset": "shadow_asi_arch",
+      "table": "verified_invariants",
+      "type": "TABLE",
+      "rows_exported": 7,
+      "file": "shadow_asi_arch__verified_invariants.json",
+      "bytes": 15115,
+      "sha256": "f96df7352a19b4465f170e8e821190ab81c350b407813533bdefde307120c2b1"
+    },
+    "shadow_asi_arch.view_anti_fp_5stage_7rule_gate": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_anti_fp_5stage_7rule_gate",
+      "type": "VIEW",
+      "rows_exported": 7,
+      "file": "shadow_asi_arch__view_anti_fp_5stage_7rule_gate.json",
+      "bytes": 4293,
+      "sha256": "66deba7ca69a57349adc64b9ab8a38f486fc0e8e48dcbd9a86bdc727c3cf62f8"
+    },
+    "shadow_asi_arch.view_cross_protocol_bug_discovery_4stage": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_cross_protocol_bug_discovery_4stage",
+      "type": "VIEW",
+      "rows_exported": 485,
+      "file": "shadow_asi_arch__view_cross_protocol_bug_discovery_4stage.json",
+      "bytes": 685329,
+      "sha256": "b9c5f03e5b5de26348d0506f6ba26752f2a3a79884a485015cb1b7a02e97ba68"
+    },
+    "shadow_asi_arch.view_detect_cyclic_exploit_chains": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_detect_cyclic_exploit_chains",
+      "type": "VIEW",
+      "rows_exported": 12,
+      "file": "shadow_asi_arch__view_detect_cyclic_exploit_chains.json",
+      "bytes": 5347,
+      "sha256": "a6182d65f8e183e67e21a144f92affa7464fca9a3c33615549b1fd06358d49a0"
+    },
+    "shadow_asi_arch.view_hybrid_vector_and_graph_search": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_hybrid_vector_and_graph_search",
+      "type": "VIEW",
+      "rows_exported": 106,
+      "file": "shadow_asi_arch__view_hybrid_vector_and_graph_search.json",
+      "bytes": 85567,
+      "sha256": "9a8defdc640f909a0f9137a1cc67762913044efbcc093d37b7cc2a4dbb3f79ea"
+    },
+    "shadow_asi_arch.view_mathematical_cascade_and_yield_model": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_mathematical_cascade_and_yield_model",
+      "type": "VIEW",
+      "rows_exported": 1,
+      "file": "shadow_asi_arch__view_mathematical_cascade_and_yield_model.json",
+      "bytes": 1084,
+      "sha256": "f169169c4dc4a72732e2f7a19e1c018d392e5c056ef580b6e9a9fb2c5bce1414"
+    },
+    "shadow_asi_arch.view_shared_object_contention_ranking": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_shared_object_contention_ranking",
+      "type": "VIEW",
+      "rows_exported": 63,
+      "file": "shadow_asi_arch__view_shared_object_contention_ranking.json",
+      "bytes": 20773,
+      "sha256": "43d5e334092b2b9f84a66b9cb2f9ddee13635774b2abfdd2b6fc5563f382175b"
+    },
+    "shadow_asi_arch.view_shortest_path_to_capability": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_shortest_path_to_capability",
+      "type": "VIEW",
+      "rows_exported": 92,
+      "file": "shadow_asi_arch__view_shortest_path_to_capability.json",
+      "bytes": 49460,
+      "sha256": "0a20b85d28942bfd7952cea1479add502916a2f03997b35dc5663708446477b5"
+    },
+    "shadow_asi_arch.view_vuln_lake_sui_move_clean": {
+      "dataset": "shadow_asi_arch",
+      "table": "view_vuln_lake_sui_move_clean",
+      "type": "VIEW",
+      "rows_exported": 167,
+      "file": "shadow_asi_arch__view_vuln_lake_sui_move_clean.json",
+      "bytes": 167588,
+      "sha256": "0a63493be735a4d04c698242c193f2acf459dde2032a396fee97812bf61d0bb1"
+    },
+    "shadow_asi_arch.vuln_lake_1_raw_landing": {
+      "dataset": "shadow_asi_arch",
+      "table": "vuln_lake_1_raw_landing",
+      "type": "TABLE",
+      "rows_exported": 7,
+      "file": "shadow_asi_arch__vuln_lake_1_raw_landing.json",
+      "bytes": 12779,
+      "sha256": "a6c56bbfb2b4109e160770b8709d8489e6a741c9d303280cfa55f2c235210f84"
+    },
+    "shadow_asi_arch.vuln_lake_2_normalized": {
+      "dataset": "shadow_asi_arch",
+      "table": "vuln_lake_2_normalized",
+      "type": "TABLE",
+      "rows_exported": 1921,
+      "file": "shadow_asi_arch__vuln_lake_2_normalized.json",
+      "bytes": 1453681,
+      "sha256": "f542ec9f70181c0bf9c9b48339bdc44bd69321490bd33e9ec9e5232cf4f21b1f"
+    },
+    "shadow_asi_arch.vuln_lake_3_entity_resolution": {
+      "dataset": "shadow_asi_arch",
+      "table": "vuln_lake_3_entity_resolution",
+      "type": "TABLE",
+      "rows_exported": 5,
+      "file": "shadow_asi_arch__vuln_lake_3_entity_resolution.json",
+      "bytes": 2028,
+      "sha256": "48fcea4659710855ef1638d8c80949630de5eb6a02624c2260bad3794e8e227c"
+    },
+    "shadow_asi_arch.vuln_lake_4_risk_and_truth_scores": {
+      "dataset": "shadow_asi_arch",
+      "table": "vuln_lake_4_risk_and_truth_scores",
+      "type": "TABLE",
+      "rows_exported": 1921,
+      "file": "shadow_asi_arch__vuln_lake_4_risk_and_truth_scores.json",
+      "bytes": 912235,
+      "sha256": "5762d6d57c531fe6771716844c4318c9af79ca535e560e9365c568ad5d4cc70d"
+    },
+    "shadow_asi_arch.vuln_lake_oracle_lag_tracker": {
+      "dataset": "shadow_asi_arch",
+      "table": "vuln_lake_oracle_lag_tracker",
+      "type": "TABLE",
+      "rows_exported": 5,
+      "file": "shadow_asi_arch__vuln_lake_oracle_lag_tracker.json",
+      "bytes": 3372,
+      "sha256": "12f2d3ae1cff9010b145001328fcb5e45e18248717428861d906f267fc116dc8"
+    },
+    "sui_security_graph.graph_edges": {
+      "dataset": "sui_security_graph",
+      "table": "graph_edges",
+      "type": "TABLE",
+      "rows_exported": 4992,
+      "file": "sui_security_graph__graph_edges.json",
+      "bytes": 1315592,
+      "sha256": "e5cf36dc29bbd9982040928f067d2458e4910ccdba2bb985b7d4dbec7f64da90"
+    },
+    "sui_security_graph.graph_nodes": {
+      "dataset": "sui_security_graph",
+      "table": "graph_nodes",
+      "type": "TABLE",
+      "rows_exported": 4712,
+      "file": "sui_security_graph__graph_nodes.json",
+      "bytes": 1573767,
+      "sha256": "e8e130e886999c443015a6b56b98b7ca29f3e8e5a5f2d18c929e979c55ee6d12"
+    }
+  },
+  "vm_spot": {
+    "belobog_diag_out": {
+      "files": 32,
+      "bytes": 2026219,
+      "meta_exists": true,
+      "queue_files": 20
+    },
+    "movy_callgraph.dot": {
+      "remote_path": "/tmp/movy_callgraph.dot",
+      "bytes": 920,
+      "sha256": "13e771bcaef453b24899f1a25cd9f2ad3fba95dd8ab466dfad576282a8bdda71"
+    },
+    "movy_typegraph.dot": {
+      "remote_path": "/tmp/movy_typegraph.dot",
+      "bytes": 2020,
+      "sha256": "1246155c9bfdb6866677869a81b64b95224036eaa446b6eea79086102672719f"
+    },
+    "shim_requests.log": {
+      "remote_path": "/tmp/shim_requests.log",
+      "bytes": 1645,
+      "sha256": "85253a2c68721b8db1b002e385eade4243f6c22d77902037bed199315ee0dfc5"
+    },
+    "remote_sync.cypher": {
+      "remote_path": "/tmp/remote_sync.cypher",
+      "bytes": 11792,
+      "sha256": "d8754c6d78ec4d9587e2181d71a38684d582007af871bb78d89b3a05b3fb4ea4"
+    },
+    "sui-prover.log.2026-10-30": {
+      "remote_path": "/home/User/sui-prover.log.2026-10-30",
+      "bytes": 34580,
+      "sha256": "070bd41ef38ab6dbf7fbb1ce2cd4ea7675017ab21547ec4bdc0796f329384d3f"
+    },
+    "sui-prover.log.2026-10-29": {
+      "remote_path": "/home/User/sui-prover.log.2026-10-29",
+      "bytes": 74196,
+      "sha256": "972a90f6302e677dbbe9f11af74ba32e3bb28b2a1836279ffbabdc571138a9d3"
+    },
+    "lending_pool.mv": {
+      "remote_path": "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_mock/build/navi_prime_mock/bytecode_modules/lending_pool.mv",
+      "bytes": 1179,
+      "sha256": "9ee3d6b56cd340a265d01f6eabe5b4b70c2665c57764a96e139b059169b750f5"
+    },
+    "navi_prime_mock_package": {
+      "files": 335,
+      "bytes": 4836687
+    }
+  },
+  "neo4j": {
+    "labels": {
+      "DualGraphNode": {
+        "count": 160,
+        "file": "label_DualGraphNode.json",
+        "bytes": 100382,
+        "sha256": "dfacec6f47cd712eda5f28376ecd5d1ce709d7d0bbc8d3d52efa9e8aadc7b09c"
+      },
+      "DomainPatternNode": {
+        "count": 68,
+        "file": "label_DomainPatternNode.json",
+        "bytes": 51576,
+        "sha256": "9e30fa12269e71bceb2f806bd8ab3347fd8ba7f15a0fa081d727e2a5240ddabb"
+      },
+      "PropertySpecTemplateNode": {
+        "count": 20,
+        "file": "label_PropertySpecTemplateNode.json",
+        "bytes": 7393,
+        "sha256": "d75d36bb65fcc6ee3c06b6f23b4a732b6d540d574a9cc2a93b3832cfa3be7a59"
+      },
+      "CalibrationPairNode": {
+        "count": 16,
+        "file": "label_CalibrationPairNode.json",
+        "bytes": 8478,
+        "sha256": "17b587da31991bf0f99402111473ed15ef5287edfc162bcb79fd3756c53a50c3"
+      },
+      "MultiDefectComboNode": {
+        "count": 485,
+        "file": "label_MultiDefectComboNode.json",
+        "bytes": 314528,
+        "sha256": "e71c74231196e11fa8112996095a52be8a667d589189c31494bfa820d8ea59c8"
+      },
+      "MissionTripletNode": {
+        "count": 796,
+        "file": "label_MissionTripletNode.json",
+        "bytes": 223933,
+        "sha256": "59be8348d75ac6ed213c2ae0f3154074197530ee054e30362efbdfcea259ef47"
+      },
+      "DefectClassNode": {
+        "count": 30,
+        "file": "label_DefectClassNode.json",
+        "bytes": 7600,
+        "sha256": "c25f6024af432cd74a63fb894dbd16a72d7d3d5b6f9b7f4a0f6127194eeaff98"
+      },
+      "CogneeFeedbackNode": {
+        "count": 21,
+        "file": "label_CogneeFeedbackNode.json",
+        "bytes": 6525,
+        "sha256": "0088a7f26f3b45dd30d53ecbd0ca93cc350cba545b3e5af9fb66ec1f48e8947e"
+      },
+      "FindingCandidateNode": {
+        "count": 1,
+        "file": "label_FindingCandidateNode.json",
+        "bytes": 341,
+        "sha256": "61756ec48d4130cccdef40c62fc48ace494d96e83234db35a0eabab07df455dd"
+      },
+      "CpgNode": {
+        "count": 12,
+        "file": "label_CpgNode.json",
+        "bytes": 7596,
+        "sha256": "e3ed49ab9d50964405dddd07f885bd84f08312bc56317175a2fec01e2da29fd5"
+      },
+      "TaintFlow": {
+        "count": 1,
+        "file": "label_TaintFlow.json",
+        "bytes": 186,
+        "sha256": "eebcabf073bfdb92341f6739234889d9a737e2cd4386b1186d6bb5906e66ffe9"
+      },
+      "VerifiedBounty": {
+        "count": 0,
+        "file": "label_VerifiedBounty.json",
+        "bytes": 2,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    },
+    "relationships": {
+      "DUAL_GRAPH_EDGE": {
+        "count": 92,
+        "file": "rel_DUAL_GRAPH_EDGE.json",
+        "bytes": 158312,
+        "sha256": "7dc41194b26ea697a4240411b8b370ee6bfc98a5738fa5687ba153e7e8a24414"
+      },
+      "CPG_EDGE": {
+        "count": 9,
+        "file": "rel_CPG_EDGE.json",
+        "bytes": 15098,
+        "sha256": "32850802dfdc9ebb25860fd09e770a007b03dbb93635b72f52e45793af9310e6"
+      }
+    }
+  },
+  "local_stores": {
+    "memory": {
+      "asi_arch_memory.db": {
+        "bytes": 421888,
+        "sha256": "9044ad70b13e686e817932416c6aeb9590aaa3948932d8ba7c17dff6ca734f38"
+      },
+      "bigquery_property_graph.sql": {
+        "bytes": 1158,
+        "sha256": "89cbc00de888f39c75752070064ca13cf223442fe5fd9b20baf88656c031dc89"
+      },
+      "cognee_feedback.json": {
+        "bytes": 11857,
+        "sha256": "d081209fec1bef76fe2f47ff0ae7bb18bdc64f31983c370c5624c9f1302fccab"
+      },
+      "cognee_memory.json": {
+        "bytes": 690,
+        "sha256": "2d531833e0a60fa5709c3dcb80fca444f84ea1bc7cad02455ecf93295d511c03"
+      },
+      "dual_graph_verification_report.json": {
+        "bytes": 16049,
+        "sha256": "62d3808ba332015e6e7df67aa95384f9ef5d7e24f1ba580e5a7c8153d17d89ad"
+      },
+      "graphnosis.gai": {
+        "bytes": 146938,
+        "sha256": "d69df67d312f794175021799d492159a19f43905768b446496622601f57b9d15"
+      },
+      "kuzu_cpg.db": {
+        "bytes": 15097856,
+        "sha256": "322b4139cef0486521de9828d4dd1c8f4860ec64995cddaf65d2fd96d47b46ff"
+      },
+      "kuzu_db": {
+        "bytes": 29765632,
+        "sha256": "4a7b0c7d557f379f82b06a4724d52c62d6b6e22425f2c7372bf54453eb558c09"
+      },
+      "latest_verified_bounties.json": {
+        "bytes": 21742,
+        "sha256": "cfc546b8450c56ec4d086016bbc08140cd9f6c99375ff0b036b7c03332d84a1d"
+      },
+      "move_rules.metta": {
+        "bytes": 3472,
+        "sha256": "3b0ba1c8e0f2ca18b6d57603b59a1092b78151ccb6bde91c8857ca4f2278af41"
+      },
+      "multi_graph_sync_ledger.json": {
+        "bytes": 1127,
+        "sha256": "114d0867d90191f7fe4be5e924fc3e4dc78f7a1b8e49c2fe398c04172a87aebc"
+      },
+      "sophia_anti_loop.db": {
+        "bytes": 36864,
+        "sha256": "a75571e27b1082c446ceef81971dd4b32a968895e5c6550f207c8fbb3492c0cb"
+      },
+      "trajectories.sqlite": {
+        "bytes": 20480,
+        "sha256": "ec002644e00f1fc1a9f318e0fe5a4e6bf32d52b6b136357502d378450ffeb32c"
+      }
+    },
+    "knowledge": {
+      "advanced_domain_catalog.json": {
+        "bytes": 427431,
+        "sha256": "154fdd4627fda1251c000e809ad02804528d8b99ca7efc672506c40be515d56b"
+      },
+      "codex_cli_model_router_synthesis_artifact.json": {
+        "bytes": 10076,
+        "sha256": "a8c636a63339e605b0bdcfe0572ccfa14f4ce718f212ee0b87f1efb5713c7f94"
+      },
+      "codex_model_router_8_couplings_specs.json": {
+        "bytes": 63436,
+        "sha256": "4b0a7d7e6cf687a3745a2219ddba2e9fc599f6a1fe4ace0e6ce310e26c10a584"
+      },
+      "multimodal_10pdf_synthesis.json": {
+        "bytes": 10731,
+        "sha256": "d262ba9fddd45c79fbbab378029f72b09bc986a806a865e0871e28e7415a02cd"
+      },
+      "real_world_framework_capabilities.json": {
+        "bytes": 8108,
+        "sha256": "29c9355c980d539b30c7fbd2c3a740f3f275d4631ca6f30c9972c4975c4839e4"
+      },
+      "sui_mainnet_live_registry.json": {
+        "bytes": 76726,
+        "sha256": "dc8ce4db95300a7dc69521922dd8e423235e395e709f6280223ecaeb6ded8e20"
+      }
+    },
+    "findings": {
+      "belobog_verified_crashes.json": {
+        "bytes": 4569,
+        "sha256": "3d4579f7763da70a4f1cc5cf080d426d68eb242d663a3fdcd00eb1a13c0fdb97"
+      }
+    },
+    "cosmos_mirror": {
+      "layer1_program_ast_bytecode.json": {
+        "bytes": 1836,
+        "sha256": "f10f5e74cbd1a82fbf4058c303929a61a7692b39efb6e24b24a97ae482ba6b99"
+      },
+      "layer2_state_and_shared_objects.json": {
+        "bytes": 1301,
+        "sha256": "70776f8079683ef6e01af9b2cbb47f7ff2dfedbca14a6687df93414a15c8d3a6"
+      },
+      "layer3_economic_and_oracle_feeds.json": {
+        "bytes": 804,
+        "sha256": "6a25ca86065d50641963543520224544fdfa88a743d75030259dc3b4eb2a48e3"
+      },
+      "layer4_temporal_accumulation_drift.json": {
+        "bytes": 663,
+        "sha256": "03f6c38a6257367266fe1dd55114319614c2cf432d93b02602738edc78b9bcab"
+      },
+      "layer5_domain_knowledge_and_audits.json": {
+        "bytes": 1505,
+        "sha256": "08c724b6a17fb750438c227bea53fb0408c9e2533b2850cb00d6292c37e4c0e6"
+      },
+      "layer6_framework_verdicts_and_proofs.json": {
+        "bytes": 1511,
+        "sha256": "5a84111bff4f9d138f161c64c5756de53ce81a4308a8ca2a1f8d275add78b626"
+      }
+    }
+  },
+  "edge_cluster": {
+    "jetson_orin_nano": {
+      "status": "ONLINE",
+      "ip": "192.168.178.36",
+      "diagnostics_file": "jetson_orin_diagnostics.txt"
+    },
+    "remote_ubuntu_pc": {
+      "status": "ONLINE",
+      "ip": "192.168.178.41",
+      "diagnostics_file": "remote_ubuntu_pc_diagnostics.txt"
+    }
+  }
+}

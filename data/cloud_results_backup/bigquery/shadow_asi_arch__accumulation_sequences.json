@@ -1,0 +1,119 @@
+[
+  {
+    "sequence_family": "InsiderLike_Capability_Parameter_Drift",
+    "temporal_window": "Medium_Term_Epoch_Rollover",
+    "runs": 800,
+    "state_versions": [
+      "v18"
+    ],
+    "cumulative_value_delta": 3440000.0,
+    "cumulative_reserve_delta": -3440000.0,
+    "cumulative_share_drift": 0.25,
+    "cumulative_debt_drift": 0.31,
+    "oracle_age_and_deviation": 12.0,
+    "rounding_remainder_sum": 0,
+    "net_anomalous_extraction": 3439200.0,
+    "reproducibility_score": 0.95,
+    "reproduced_on_fork": true,
+    "escalated_to_argon": true,
+    "updated_at": "2026-10-29T21:50:22.305895+00:00"
+  },
+  {
+    "sequence_family": "UpgradeRegression_Legacy_Object_Desync",
+    "temporal_window": "Cross_Version_Upgrade_Diff",
+    "runs": 1200,
+    "state_versions": [
+      "v1_legacy",
+      "v2_upgraded"
+    ],
+    "cumulative_value_delta": 915000.0,
+    "cumulative_reserve_delta": -915000.0,
+    "cumulative_share_drift": 0.412,
+    "cumulative_debt_drift": 0.0,
+    "oracle_age_and_deviation": 0.0,
+    "rounding_remainder_sum": 0,
+    "net_anomalous_extraction": 914850.0,
+    "reproducibility_score": 0.96,
+    "reproduced_on_fork": true,
+    "escalated_to_argon": true,
+    "updated_at": "2026-10-29T21:50:22.305895+00:00"
+  },
+  {
+    "sequence_family": "StatePriming_Oracle_Window_Shift",
+    "temporal_window": "Short_Term_10_Checkpoints",
+    "runs": 2500,
+    "state_versions": [
+      "v18"
+    ],
+    "cumulative_value_delta": 18450.0,
+    "cumulative_reserve_delta": -18450.0,
+    "cumulative_share_drift": 0.0315,
+    "cumulative_debt_drift": 0.089,
+    "oracle_age_and_deviation": 18.5,
+    "rounding_remainder_sum": 120,
+    "net_anomalous_extraction": 18412.4,
+    "reproducibility_score": 0.97,
+    "reproduced_on_fork": true,
+    "escalated_to_argon": true,
+    "updated_at": "2026-10-29T21:50:22.305895+00:00"
+  },
+  {
+    "sequence_family": "SplitExecution_Flash_Liquidation_Dust",
+    "temporal_window": "Short_Term_10_Checkpoints",
+    "runs": 5000,
+    "state_versions": [
+      "v17",
+      "v18"
+    ],
+    "cumulative_value_delta": 95400.0,
+    "cumulative_reserve_delta": -95400.0,
+    "cumulative_share_drift": 0.082,
+    "cumulative_debt_drift": 0.145,
+    "oracle_age_and_deviation": 15.1,
+    "rounding_remainder_sum": 99999,
+    "net_anomalous_extraction": 95280.1,
+    "reproducibility_score": 0.98,
+    "reproduced_on_fork": true,
+    "escalated_to_argon": true,
+    "updated_at": "2026-10-29T21:50:22.305895+00:00"
+  },
+  {
+    "sequence_family": "MicroDrain_Rounding_Asymmetry",
+    "temporal_window": "Intra_PTB_1024_Commands",
+    "runs": 5000,
+    "state_versions": [
+      "v17",
+      "v18"
+    ],
+    "cumulative_value_delta": 142.8,
+    "cumulative_reserve_delta": -142.8,
+    "cumulative_share_drift": 0.0042,
+    "cumulative_debt_drift": 0.0,
+    "oracle_age_and_deviation": 1.2,
+    "rounding_remainder_sum": 4980,
+    "net_anomalous_extraction": 141.95,
+    "reproducibility_score": 0.99,
+    "reproduced_on_fork": true,
+    "escalated_to_argon": true,
+    "updated_at": "2026-10-29T21:50:22.305895+00:00"
+  },
+  {
+    "sequence_family": "CrossProtocolFeedback_Cetus_NAVI_Cascade",
+    "temporal_window": "Intra_PTB_1024_Commands",
+    "runs": 5000,
+    "state_versions": [
+      "v18"
+    ],
+    "cumulative_value_delta": 223000000.0,
+    "cumulative_reserve_delta": -223000000.0,
+    "cumulative_share_drift": 0.998,
+    "cumulative_debt_drift": 0.995,
+    "oracle_age_and_deviation": 0.5,
+    "rounding_remainder_sum": 1,
+    "net_anomalous_extraction": 222998500.0,
+    "reproducibility_score": 1.0,
+    "reproduced_on_fork": true,
+    "escalated_to_argon": true,
+    "updated_at": "2026-10-29T21:50:22.305895+00:00"
+  }
+]

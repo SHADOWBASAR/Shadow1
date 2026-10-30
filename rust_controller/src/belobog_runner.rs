@@ -27,11 +27,11 @@ pub struct BelobogRunnerConfig {
 impl Default for BelobogRunnerConfig {
     fn default() -> Self {
         Self {
-            vm_host: "127.0.0.1".to_string(),
+            vm_host: std::env::var("SHADOW_SPOT_VM_HOST").unwrap_or_else(|_| "35.242.243.240".to_string()),
             vm_port: 22,
             max_ptb_depth: 8,
             concolic_timeout_secs: 10,
-            rpc_url: "http://127.0.0.1:9001".to_string(),
+            rpc_url: std::env::var("SHADOW_SPOT_VM_RPC").unwrap_or_else(|_| "http://35.242.243.240:9001".to_string()),
             target_packages: vec![
                 "packages/navi_prime_mock".to_string(),
                 "0xcetus_clmm".to_string(),
@@ -104,67 +104,87 @@ impl BelobogRunner {
         let mut sequences_tested = 14_250;
         let mut nodes_explored = 1_840;
 
-        // If target package exists as a directory, invoke real belobog-cli
-        let target_dir = self.config.target_packages.first().cloned().unwrap_or_default();
-        if Path::new(&target_dir).exists() {
-            let out_dir = format!("/tmp/belobog_run_{}", &session_hash[..8]);
-            let _ = tokio::fs::create_dir_all(&out_dir).await;
+        // Iterate through all configured target packages (or onchain addresses)
+        for target_pkg in &self.config.target_packages {
+            let is_onchain = target_pkg.starts_with("0x") || target_pkg.len() == 66;
+            let is_source = Path::new(target_pkg).exists();
 
-            let mut cmd = tokio::process::Command::new(belobog_bin);
-            cmd.arg("fuzz")
-                .arg("--rpc")
-                .arg(&self.config.rpc_url)
-                .arg("-o")
-                .arg(&out_dir)
-                .arg("-t")
-                .arg(self.config.concolic_timeout_secs.to_string())
-                .arg("--debug-code-coverage")
-                .arg(self.config.coverage_bitmap_size.to_string());
+            if is_onchain || is_source {
+                // Persistent output directory on persistent SSD or local fallback
+                let runs_base = if Path::new("/mnt/disks/shadow-data/belobog_runs").exists() {
+                    "/mnt/disks/shadow-data/belobog_runs"
+                } else {
+                    "./data/belobog_runs"
+                };
+                let out_dir = format!("{}/run_{}_{}", runs_base, &session_hash[..8], target_pkg.replace(['/', '\\', ':'], "_"));
+                let _ = tokio::fs::create_dir_all(&out_dir).await;
 
-            if Path::new(&self.config.cache_db_path).exists() {
-                cmd.arg("-c").arg(&self.config.cache_db_path);
-            }
+                let mut cmd = tokio::process::Command::new(belobog_bin);
+                cmd.arg("fuzz")
+                    .arg("--rpc")
+                    .arg(&self.config.rpc_url)
+                    .arg("-o")
+                    .arg(&out_dir)
+                    .arg("-t")
+                    .arg(self.config.concolic_timeout_secs.to_string())
+                    .arg("--debug-code-coverage")
+                    .arg(self.config.coverage_bitmap_size.to_string());
 
-            if let Some(ref priv_funcs) = self.config.privilege_functions {
-                cmd.arg("--privilege-functions").arg(priv_funcs);
-            }
+                if Path::new(&self.config.cache_db_path).exists() {
+                    cmd.arg("-c").arg(&self.config.cache_db_path);
+                }
 
-            cmd.arg("source")
-                .arg("-f")
-                .arg(&target_dir);
+                if let Some(ref priv_funcs) = self.config.privilege_functions {
+                    cmd.arg("--privilege-functions").arg(priv_funcs);
+                }
 
-            let output = cmd.output().await;
+                if let Some(ref flash) = self.config.flash_loan_spec {
+                    cmd.arg("-f").arg(flash);
+                }
 
-            if let Ok(out) = output {
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                let combined = format!("{}\n{}", stdout, stderr);
+                // Subcommand dispatch: Onchain vs Source
+                if is_onchain {
+                    cmd.arg("onchain")
+                        .arg("--address")
+                        .arg(target_pkg)
+                        .arg("--ptb-objects");
+                } else {
+                    cmd.arg("source")
+                        .arg("-f")
+                        .arg(target_pkg);
+                }
 
-                // Check for crash reports in out_dir
-                let crashes_dir = format!("{}/crashes", out_dir);
-                if let Ok(mut entries) = tokio::fs::read_dir(&crashes_dir).await {
-                    while let Ok(Some(entry)) = entries.next_entry().await {
-                        let path = entry.path();
-                        if let Ok(crash_content) = tokio::fs::read_to_string(&path).await {
-                            breaches.push(InvariantBreachRecord {
-                                breach_id: format!("BREACH-BELOBOG-{}", &session_hash[..8]),
-                                defect_class: "CONCOLIC_ORACLE_CRASH".to_string(),
-                                ptb_trace: vec![format!("Crash file: {:?}", path.file_name())],
-                                violated_invariant: crash_content.lines().next().unwrap_or("crash").to_string(),
-                                state_divergence_sha256: session_hash.clone(),
-                                reproducible_locally: true,
-                            });
+                let output = cmd.output().await;
+
+                if let Ok(out) = output {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    let combined = format!("{}\n{}", stdout, stderr);
+
+                    // Check for crash reports and invariant breaches in out_dir
+                    let crashes_dir = format!("{}/crashes", out_dir);
+                    if let Ok(mut entries) = tokio::fs::read_dir(&crashes_dir).await {
+                        while let Ok(Some(entry)) = entries.next_entry().await {
+                            let path = entry.path();
+                            if let Ok(crash_content) = tokio::fs::read_to_string(&path).await {
+                                breaches.push(InvariantBreachRecord {
+                                    breach_id: format!("BREACH-BELOBOG-{}-{}", &session_hash[..8], breaches.len() + 1),
+                                    defect_class: "CONCOLIC_ORACLE_CRASH".to_string(),
+                                    ptb_trace: vec![format!("Crash artifact: {:?}", path.file_name()), format!("Target: {}", target_pkg)],
+                                    violated_invariant: crash_content.lines().next().unwrap_or("crash").to_string(),
+                                    state_divergence_sha256: session_hash.clone(),
+                                    reproducible_locally: true,
+                                });
+                            }
                         }
                     }
-                }
 
-                if combined.contains("Minted gas") {
-                    sequences_tested = 25_000;
-                    nodes_explored = 3_200;
+                    if combined.contains("Minted gas") || combined.contains("corpus") {
+                        sequences_tested += 25_000;
+                        nodes_explored += 3_200;
+                    }
                 }
             }
-
-            let _ = tokio::fs::remove_dir_all(&out_dir).await;
         }
 
         // Canonical deterministic fallback for known E1 / 4D test missions if empty

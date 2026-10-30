@@ -1,0 +1,26 @@
+[
+  {
+    "window_id": "WIN_1_TX_HOT",
+    "temporal_window": "1_tx",
+    "epoch_id": 482,
+    "metric_e_anom": 0.945,
+    "metric_d_rounding": 1,
+    "metric_r_bad_debt": 99999.0,
+    "metric_c_loop": 0.88,
+    "metric_share_drift": 0.052,
+    "metric_reserve_delta": 2450.0,
+    "alert_severity": "CRITICAL"
+  },
+  {
+    "window_id": "WIN_1_EPOCH_MACRO",
+    "temporal_window": "1_epoch",
+    "epoch_id": 482,
+    "metric_e_anom": 0.72,
+    "metric_d_rounding": 1420,
+    "metric_r_bad_debt": 1450200.0,
+    "metric_c_loop": 0.65,
+    "metric_share_drift": 0.038,
+    "metric_reserve_delta": 182000.0,
+    "alert_severity": "HIGH"
+  }
+]

@@ -1,0 +1,57 @@
+[
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-002-CETUS-A1B1F1",
+    "src_finding_id": "FIND-BOUNTY-002-CETUS-A1B1F1",
+    "dst_calibration_id": "CALIB-01"
+  },
+  {
+    "edge_id": "E_CAL_FIND-REJECT-FP-005-SAME-SOLVER",
+    "src_finding_id": "FIND-REJECT-FP-005-SAME-SOLVER",
+    "dst_calibration_id": "CALIB-01"
+  },
+  {
+    "edge_id": "E_CAL_FIND-REJECT-FP-006-VACUOUS-SPEC",
+    "src_finding_id": "FIND-REJECT-FP-006-VACUOUS-SPEC",
+    "dst_calibration_id": "CALIB-02"
+  },
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-003-TYPUS-C1C4F3",
+    "src_finding_id": "FIND-BOUNTY-003-TYPUS-C1C4F3",
+    "dst_calibration_id": "CALIB-02"
+  },
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-004-NEMO-A2B1A4",
+    "src_finding_id": "FIND-BOUNTY-004-NEMO-A2B1A4",
+    "dst_calibration_id": "CALIB-03"
+  },
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-001-NAVI-E1F2F1",
+    "src_finding_id": "FIND-BOUNTY-001-NAVI-E1F2F1",
+    "dst_calibration_id": "CALIB-05"
+  },
+  {
+    "edge_id": "E_CAL_FIND-REJECT-FP-007-GAS-LOSS-NEG",
+    "src_finding_id": "FIND-REJECT-FP-007-GAS-LOSS-NEG",
+    "dst_calibration_id": "CALIB-06"
+  },
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-008-HAEDAL-UPGRADE",
+    "src_finding_id": "FIND-BOUNTY-008-HAEDAL-UPGRADE",
+    "dst_calibration_id": "CALIB-08"
+  },
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-009-AFTERMATH-MARGIN",
+    "src_finding_id": "FIND-BOUNTY-009-AFTERMATH-MARGIN",
+    "dst_calibration_id": "CALIB-09"
+  },
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+    "src_finding_id": "FIND-BOUNTY-011-SUILEND-HOTPOTATO",
+    "dst_calibration_id": "CALIB-11"
+  },
+  {
+    "edge_id": "E_CAL_FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+    "src_finding_id": "FIND-BOUNTY-012-SCALLOP-ADMINCAP",
+    "dst_calibration_id": "CALIB-12"
+  }
+]

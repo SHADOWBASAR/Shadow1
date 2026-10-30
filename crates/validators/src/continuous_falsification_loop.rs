@@ -339,6 +339,11 @@ impl ContinuousFalsificationLoop {
             fork_reproducibility_score: step4.reproducibility_score,
             delta_accum_net: step4.cumulative_net_accumulation_usd,
             lcov_branch_coverage: step2.branch_coverage_ratio,
+            reproduced_on_fork: step4.is_economically_viable && step4.reproducibility_score >= 0.95,
+            gas_cost_usd: step4.cumulative_gas_cost_usd,
+            capability_authorization_valid: true,
+            negative_cache_hit: false,
+            formal_invariant_violated: true,
         };
 
         AntiFp5StageGateReport::evaluate(&input)

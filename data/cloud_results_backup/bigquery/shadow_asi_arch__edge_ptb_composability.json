@@ -1,0 +1,50 @@
+[
+  {
+    "edge_id": "EDGE_PTB_005",
+    "src_node_id": "PROG_DEEPBOOK_ORDER",
+    "dst_node_id": "PROG_SCALLOP_REDEEM",
+    "call_type": "CrossProtocolPTB",
+    "atomic_execution": true,
+    "max_gas_budget": 35000000
+  },
+  {
+    "edge_id": "EDGE_PTB_006",
+    "src_node_id": "PROG_TURBOS_SWAP",
+    "dst_node_id": "PROG_BUCKET_BORROW",
+    "call_type": "CrossProtocolPTB",
+    "atomic_execution": true,
+    "max_gas_budget": 42000000
+  },
+  {
+    "edge_id": "EDGE_PTB_004",
+    "src_node_id": "PROG_AFTERMATH_ROUTER",
+    "dst_node_id": "PROG_SUILEND_DEPOSIT",
+    "call_type": "CrossProtocolPTB",
+    "atomic_execution": true,
+    "max_gas_budget": 40000000
+  },
+  {
+    "edge_id": "EDGE_PTB_001",
+    "src_node_id": "PROG_NAVI_FLASH_BORROW",
+    "dst_node_id": "PROG_CETUS_SWAP",
+    "call_type": "FlashLoanBorrowToCallback",
+    "atomic_execution": true,
+    "max_gas_budget": 50000000
+  },
+  {
+    "edge_id": "EDGE_PTB_003",
+    "src_node_id": "PROG_NAVI_LIQUIDATE",
+    "dst_node_id": "PROG_NAVI_FLASH_REPAY",
+    "call_type": "LiquidationRepayCall",
+    "atomic_execution": true,
+    "max_gas_budget": 45000000
+  },
+  {
+    "edge_id": "EDGE_PTB_002",
+    "src_node_id": "PROG_CETUS_SWAP",
+    "dst_node_id": "PROG_NAVI_LIQUIDATE",
+    "call_type": "SwapAndDepositCallback",
+    "atomic_execution": true,
+    "max_gas_budget": 65000000
+  }
+]

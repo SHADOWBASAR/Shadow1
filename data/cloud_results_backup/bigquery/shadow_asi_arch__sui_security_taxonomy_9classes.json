@@ -1,0 +1,102 @@
+[
+  {
+    "category_id": "CAT_ECONOMIC_ATTACK",
+    "category_name": "economic_attack",
+    "description": "Flash loans, rounding inversion, slippage, sub-satoshi dust accumulation, and MEV sandwich extraction.",
+    "risk_weight": 0.99,
+    "target_prover": "z3_formal_prover",
+    "example_patterns": [
+      "DOM-CETUS-SHLW-001",
+      "DOM-BUCKET-DUST-046",
+      "DOM-NAVI-PRIME-CROSS-040"
+    ]
+  },
+  {
+    "category_id": "CAT_CROSS_PROTOCOL",
+    "category_name": "cross_protocol",
+    "description": "Bridges, adapter contracts, library coupling, and PTB multi-package callback composability hazards.",
+    "risk_weight": 0.96,
+    "target_prover": "certora_sui_prover",
+    "example_patterns": [
+      "DOM-SUI-BRIDGE-CUSTODY-028",
+      "DOM-SUI-BRIDGE-NONCE-050"
+    ]
+  },
+  {
+    "category_id": "CAT_UPGRADE_GOVERNANCE",
+    "category_name": "upgrade_governance",
+    "description": "UpgradeCap security, silent package upgrade diffs, version migration bugs, and unverified on-chain bytecode.",
+    "risk_weight": 0.88,
+    "target_prover": "revela_decompiler",
+    "example_patterns": [
+      "DOM-NEMO-VIEW-MUTATION-004",
+      "DOM-UPGRADE-DRIFT-012"
+    ]
+  },
+  {
+    "category_id": "CAT_OWNERSHIP_SHARED_OBJECT",
+    "category_name": "ownership_shared_object",
+    "description": "Wrong transfer, unintended public sharing of exclusive capabilities, and consensus lock contention.",
+    "risk_weight": 0.9,
+    "target_prover": "belobog_concolic_fuzzer",
+    "example_patterns": [
+      "DOM-SHARED-CAP-009",
+      "DOM-DYNAMIC-FIELD-014"
+    ]
+  },
+  {
+    "category_id": "CAT_NETWORK_VM",
+    "category_name": "network_vm",
+    "description": "Validator node consensus, Narwhal/Bullshark memory safety, Move VM bytecode verifier escapes, HackenProof scope.",
+    "risk_weight": 0.97,
+    "target_prover": "parallax_sui_fork",
+    "example_patterns": [
+      "DOM-VM-BYTECODE-ESCAPE-035",
+      "DOM-CONSENSUS-ROLLBACK-036"
+    ]
+  },
+  {
+    "category_id": "CAT_ACCESS_CONTROL",
+    "category_name": "access_control",
+    "description": "Missing admin, whitelist, or capability checks, public(package) entry confusion allowing external PTBs to invoke internal settlements.",
+    "risk_weight": 0.95,
+    "target_prover": "movebit_ast_analyzer",
+    "example_patterns": [
+      "DOM-VISIBILITY-008",
+      "DOM-SHARED-CAP-009"
+    ]
+  },
+  {
+    "category_id": "CAT_OFFCHAIN_INFRA",
+    "category_name": "offchain_infra",
+    "description": "RPC nodes, key management, relayer signer infrastructure, indexers, and oracle feeder daemon availability.",
+    "risk_weight": 0.8,
+    "target_prover": "ops_telemetry_prover",
+    "example_patterns": [
+      "DOM-INFRA-RPC-STALL-033",
+      "DOM-INDEXER-DESYNC-034"
+    ]
+  },
+  {
+    "category_id": "CAT_ORACLE_INTEGRITY",
+    "category_name": "oracle_integrity",
+    "description": "Manipulable price/oracle update paths, Pyth/Supra/Switchboard staleness windows, and confidence interval drift.",
+    "risk_weight": 0.98,
+    "target_prover": "move_prover_z3",
+    "example_patterns": [
+      "DOM-NAVI-PRIME-ORACLE-039",
+      "DOM-SCALLOP-ORACLE-DEVIATION-049"
+    ]
+  },
+  {
+    "category_id": "CAT_MOVE_SEMANTICS",
+    "category_name": "move_semantics",
+    "description": "Move abilities (copy/drop/store/key), phantom types, resource conservation, dynamic fields, and ID assumptions.",
+    "risk_weight": 0.92,
+    "target_prover": "sui_move_prover",
+    "example_patterns": [
+      "DOM-HOTPOTATO-SUBST-003",
+      "DOM-DEEPBOOK-ORPHAN-045"
+    ]
+  }
+]

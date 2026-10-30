@@ -1,0 +1,20 @@
+[
+  {
+    "edge_id": "E_FC_01",
+    "src_node_id": "FIND_CETUS_SHLW",
+    "dst_node_id": "CVE_2025_CETUS_01",
+    "relation": "CATALOGED_AS"
+  },
+  {
+    "edge_id": "E_FC_03",
+    "src_node_id": "FIND_SCALLOP_LEAK",
+    "dst_node_id": "CVE_2024_SCALLOP_01",
+    "relation": "CATALOGED_AS"
+  },
+  {
+    "edge_id": "E_FC_02",
+    "src_node_id": "FIND_BRIDGE_REPLAY",
+    "dst_node_id": "CVE_2024_SUI_BRIDGE",
+    "relation": "CATALOGED_AS"
+  }
+]

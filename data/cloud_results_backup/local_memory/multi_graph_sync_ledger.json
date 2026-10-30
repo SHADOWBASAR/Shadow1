@@ -1,0 +1,41 @@
+{
+  "pipeline_timestamp_utc": "2026-10-30T09:21:09.582048+00:00",
+  "bigquery": {
+    "verified_bounties": 21,
+    "cpg_nodes": 12,
+    "cpg_edges": 9,
+    "cpg_taint_flows": 4,
+    "view_cross_protocol_bug_discovery_4stage_rows": 485
+  },
+  "neo4j_local": {
+    "total_nodes": 16527,
+    "total_edges": 177465,
+    "verified_bounties": 17,
+    "taint_flows": 4
+  },
+  "neo4j_remote": {
+    "remote_node_count": 1610,
+    "remote_status": "SYNCHRONIZED"
+  },
+  "kuzu_db": {
+    "kuzu_cpg_nodes": 12,
+    "kuzu_taint_flows": 4,
+    "kuzu_verified_bounties": 17
+  },
+  "sophia_cognee": {
+    "trajectories_sqlite_findings": 8,
+    "trajectories_sqlite_trajectories": 4,
+    "cognee_memory_synced": true
+  },
+  "consistency_checks": {
+    "bigquery_verified_bounties_gt_0": true,
+    "bigquery_cpg_nodes_gt_0": true,
+    "bigquery_cpg_edges_gt_0": true,
+    "bigquery_taint_flows_gt_0": true,
+    "view_cross_protocol_bug_discovery_4stage_rows": 485,
+    "neo4j_local_nodes_ge_16000": true,
+    "kuzu_cpg_nodes_gt_0": true,
+    "sophia_findings_ge_4": true
+  },
+  "elapsed_seconds": 34.08
+}

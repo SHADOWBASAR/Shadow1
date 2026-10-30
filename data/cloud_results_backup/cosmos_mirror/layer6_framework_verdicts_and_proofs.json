@@ -1,0 +1,38 @@
+[
+  {
+    "proof_id": "PROOF-Z3-CETUS-002",
+    "framework_name": "Z3_SMT_BitVector_Solver",
+    "target_protocol": "Cetus_CLMM",
+    "defect_class": "ARITHMETIC_BITSHIFT_OVERFLOW",
+    "theorem_name": "checked_shlw Q64.64 U256 Truncation",
+    "is_sat": true,
+    "verdict_status": "SAT_COUNTEREXAMPLE_FOUND",
+    "counterexample_witness": {
+      "input_val_hex": "0xffffffffffffffff000000000000000000000000000000000000000000000001",
+      "shift": 64,
+      "mathematical_bit_length": 320,
+      "wrapped_u256_result": "0x10000000000000000"
+    },
+    "formal_spec": "spec checked_shlw { ensures (val <= (0x1 << (256 - shift))) || aborts_if true; }",
+    "fork_reproduced": true,
+    "verification_duration_ms": 21.65
+  },
+  {
+    "proof_id": "PROOF-Z3-E1-F2-F1-001",
+    "framework_name": "Z3_SMT_Real_and_Int_Solver",
+    "target_protocol": "NAVI_Prime / Suilend / Bucket",
+    "defect_class": "E1_F2_F1",
+    "theorem_name": "Pyth Oracle Lag + Liquidation Dust Bad-Debt Insolvency",
+    "is_sat": true,
+    "verdict_status": "SAT_COUNTEREXAMPLE_FOUND",
+    "counterexample_witness": {
+      "oracle_lag_ms": 15001,
+      "post_debt_dust_mist": 99999,
+      "min_dust_threshold_mist": 100000,
+      "solvency_breach": true
+    },
+    "formal_spec": "spec liquidate { requires clock.timestamp_ms - oracle.publish_time <= max_staleness; ensures post_debt == 0 || post_debt >= min_dust_threshold; }",
+    "fork_reproduced": true,
+    "verification_duration_ms": 3.82
+  }
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "bounty_id": "BOUNTY-SUI-SHARED-OBJECT-MED",
+    "platform": "HackenProof",
+    "program_name": "Sui Network Bug Bounty",
+    "target_asset": "Sui Framework System Smart Contracts & Shared Objects",
+    "severity_tier": "MEDIUM",
+    "max_reward_usd": 10000.0,
+    "submission_rule_summary": "Harmful smart contract behavior without direct fund loss.",
+    "poc_requirement": "PTB transaction invoking public entrypoint without capability check.",
+    "assigned_adk_agent": "Code Cartographer (Belobog Type Graph)",
+    "ptb_simulation_status": "BELOBOG_CONCOLIC_EXPLORED",
+    "verification_status": "TRIAGED_AND_LOGGED",
+    "last_synced": "2026-10-22T22:15:52.374804+00:00"
+  },
+  {
+    "bounty_id": "BOUNTY-SUI-MOVE-VM-CRIT",
+    "platform": "HackenProof",
+    "program_name": "Sui Network Bug Bounty",
+    "target_asset": "Move VM Bytecode Verifier & Execution Engine",
+    "severity_tier": "CRITICAL",
+    "max_reward_usd": 500000.0,
+    "submission_rule_summary": "Exclusively via HackenProof dashboard; 24h reporting window; KYC required.",
+    "poc_requirement": "Mandatory runnable PTB code via TypeScript/Rust SDK on Sui Forking Tool.",
+    "assigned_adk_agent": "Tool & Rust Engineer (Cloud Code Assist) + Chief Scientist",
+    "ptb_simulation_status": "PARALLAX_FORK_SIMULATED",
+    "verification_status": "READY_FOR_ADK_TRIAGE",
+    "last_synced": "2026-10-22T22:15:52.374804+00:00"
+  },
+  {
+    "bounty_id": "BOUNTY-SUI-BRIDGE-HIGH",
+    "platform": "HackenProof",
+    "program_name": "Sui Network Bug Bounty",
+    "target_asset": "Sui Native Bridge Committee & Sequence Nonce",
+    "severity_tier": "HIGH",
+    "max_reward_usd": 50000.0,
+    "submission_rule_summary": "No public disclosure; detailed step-by-step reproduction required.",
+    "poc_requirement": "Bridge transaction replay trace verifying sequence divergence across epoch boundary.",
+    "assigned_adk_agent": "Math Agent + Move Prover Synthesizer",
+    "ptb_simulation_status": "MOVE_PROVER_Z3_VERIFIED",
+    "verification_status": "FORMALLY_PROVEN",
+    "last_synced": "2026-10-22T22:15:52.374804+00:00"
+  }
+]
