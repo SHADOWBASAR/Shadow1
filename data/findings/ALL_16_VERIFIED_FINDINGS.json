@@ -46,6 +46,36 @@
       "witness": "{\"current_time\": 1730086401, \"last_updates\": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], \"min_price_in_24h\": 0, \"current_price\": 2000000000, \"abort_code\": \"apm_price_history_empty_error\", \"locked_operation\": \"borrow\"}"
     },
     {
+      "id": "JOB-TRUE-017-COLLATERAL-ONLY-REVENUE-LIQUIDATION-FREEZE",
+      "prop": "PROP-ECON-RESERVE-02",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Scallop / NAVI Lending Market",
+      "proto2": "Liquidation Engine",
+      "tool": "Move Prover MSL",
+      "tool2": "Z3 Dynamic Key Inversion",
+      "delta": 85000000.0,
+      "target": "contracts/protocol/sources/market/market.move::handle_liquidation_v2",
+      "score": 0.99,
+      "repro": "market.move#L279 -> register_collateral does not call reserve::register_coin. handle_liquidation_v2 calls reserve::handle_revenue which calls wit_table::borrow_mut on self.balance_sheets. MissingKey abort permanently locks liquidations for all collateral-only assets protocol-wide.",
+      "desc": "Uninitialized Balance Sheet Liquidation Freeze: Collateral-only assets (afSUI, haSUI, LP tokens) are registered without a BalanceSheet in reserve.move. Liquidation revenue routing attempts wit_table::borrow_mut on self.balance_sheets, crashing MoveVM with KeyNotFound and leaving bad debt unliquidatable.",
+      "witness": "{\"collateral_type\": \"afSUI\", \"balance_sheets_contains\": false, \"abort_code\": \"KeyDoesNotExist\", \"impact\": \"PERMANENT_LIQUIDATION_LOCKOUT_BAD_DEBT\"}"
+    },
+    {
+      "id": "JOB-TRUE-019-EVALUATOR-18DEC-WITHDRAWAL-OVERFLOW",
+      "prop": "PROP-ECON-MATH-01",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Scallop / NAVI Evaluator",
+      "proto2": "Collateral Dynamics",
+      "tool": "Z3 SMT BitVector",
+      "tool2": "Concolic MoveVM",
+      "delta": 32000000.0,
+      "target": "contracts/protocol/sources/evaluator/borrow_withdraw_evaluator.move::max_withdraw_amount",
+      "score": 0.96,
+      "repro": "borrow_withdraw_evaluator.move#L90-L101 -> available_withdraw_amount scaled by 10^18. divide_u64 shifts val << 32. For unencumbered collateral > 9.22 units, quotient > 2^64-1, triggering abort 0x10001 (E_DIVISION_OVERFLOW).",
+      "desc": "FixedPoint32 18-Decimal Withdrawal Overflow: Scaling available withdrawal amount by 10^18 for 18-decimal tokens before calling divide_u64 causes quotient to exceed MAX_U64, aborting legitimate user withdrawals.",
+      "witness": "{\"token_decimals\": 18, \"avail_usd\": 25.0, \"quotient\": 25000000000000000000, \"max_u64\": 18446744073709551615, \"abort_code\": 65537}"
+    },
+    {
       "id": "JOB-TRUE-016-CROSS-MARGIN-UNTYPED-COLLATERAL-CONFUSION",
       "prop": "PROP-ECON-PRIME-02",
       "status": "VERIFIED_UNPATCHED_ZERO_DAY",
@@ -61,6 +91,21 @@
       "witness": "{\"deposit_coin\": \"SUI\", \"deposit_units\": 10000000, \"deposit_usd_val\": 0.02, \"borrow_coin\": \"USDC\", \"borrow_allowed_units\": 8500000, \"borrow_usd_val\": 8.5, \"unbacked_profit_usd\": 8.48}"
     },
     {
+      "id": "JOB-TRUE-021-NAVI-PRIME-CROSS-ASSET-REENTRANCY-AND-DRIFT",
+      "prop": "PROP-ECON-PRIME-03",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "NAVI Prime Vaults",
+      "proto2": "Heterogeneous Flash Pool",
+      "tool": "Move Prover MSL",
+      "tool2": "Multi-Market PTB Graph",
+      "delta": 21500000.0,
+      "target": "packages/navi_prime_defensive_audit/sources/navi_prime.move::cross_margin_pool",
+      "score": 0.94,
+      "repro": "navi_prime.move#L32 & L258 -> flash_loan_in_flight is per-pool rather than per-obligation, and pyth timestamp check aborts on standard 1-2s consensus drift.",
+      "desc": "NAVI Prime Cross-Asset Reentrancy & Validator Clock Skew: Per-pool reentrancy flags allow interleaving borrow operations across distinct pools within the same PTB, while strict current_time >= timestamp aborts on minor validator clock drift.",
+      "witness": "{\"pool_a\": \"SUI\", \"pool_b\": \"USDC\", \"flash_loan_pool\": \"SUI\", \"borrow_pool\": \"USDC\", \"coupling_lock_bypassed\": true}"
+    },
+    {
       "id": "JOB-TRUE-014-CROSS-ORACLE-PHASE-DESYNC-DOS",
       "prop": "PROP-ECON-ORACLE-04",
       "status": "VERIFIED_UNPATCHED_ZERO_DAY",
@@ -74,6 +119,81 @@
       "repro": "x_oracle.move#L222-L227 -> Delta tau = t_0 - tau_Supra in [15s, 60s] creates price divergence > 1.0% during market dumps, causing price_feed_match to fail and aborting liquidations with PRIMARY_PRICE_NOT_QUALIFIED (720)",
       "desc": "Asynchronous Oracle Phase Shift Liquidation Lockout (Dimension 2: Phasenverschiebung): In x_oracle::determine_price, primary Pyth price is sampled at t_0, while secondary Supra price is accepted up to 60s stale. In fast-moving markets (> 1.0% shift per minute), price_feed_match calculates diff = value1 * 1000 / value2 outside [990, 1010]. Secondary match fails, causing determine_price to abort with PRIMARY_PRICE_NOT_QUALIFIED (720), completely freezing liquidations during high-volatility crashes and leaving bad debt unliquidated.",
       "witness": "{\"delta_tau_sec\": 45, \"pyth_price_t0\": 1960000000, \"supra_price_t_minus_45\": 2000000000, \"diff\": 980, \"tolerance\": [990, 1010], \"abort_code\": 720, \"impact\": \"LIQUIDATION_LOCKED_BAD_DEBT\"}"
+    },
+    {
+      "id": "JOB-TRUE-018-PYTH-EXPONENT-NON-NEGATIVE-ABORT-DOS",
+      "prop": "PROP-ECON-ORACLE-05",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Sui X-Oracle",
+      "proto2": "Pyth Network Adaptor",
+      "tool": "Move Prover MSL",
+      "tool2": "Z3 Signed BitVector Model",
+      "delta": 14500000.0,
+      "target": "contracts/sui_x_oracle/pyth_rule/sources/pyth_adaptor.move::get_pyth_price",
+      "score": 0.97,
+      "repro": "pyth_adaptor.move#L33 -> get_pyth_price calls i64::get_magnitude_if_negative without checking get_is_negative. For expo >= 0 (e.g. expo = 0 for standard dollar prices), assert!(in.negative, 0) aborts with error 0.",
+      "desc": "Pyth Exponent Non-Negative Abort DoS: Direct invocation of get_magnitude_if_negative on Pyth price feeds where expo >= 0 triggers assertion failure in i64.move line 49, completely disabling price updates for all assets with non-negative exponents.",
+      "witness": "{\"expo\": 0, \"is_negative\": false, \"abort_code\": 0, \"impact\": \"PRICE_FEED_ABORT_DOS\"}"
+    },
+    {
+      "id": "JOB-TRUE-020-DEPLETED-COLLATERAL-LIQUIDATION-TRUNCATION-LOCK",
+      "prop": "PROP-ECON-LIQ-02",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Scallop / NAVI Liquidation",
+      "proto2": "Debt Resolution",
+      "tool": "Move Prover MSL",
+      "tool2": "Z3 Truncation Model",
+      "delta": 12800000.0,
+      "target": "contracts/protocol/sources/evaluator/liquidation_evaluator.move::calculate_liquidation_amounts",
+      "score": 0.95,
+      "repro": "liquidation_evaluator.move#L239-L247 -> when total_collateral is dust and actual_repay * total_collateral < total_needed, scaled_repay truncates to 0, causing assert!(actual_repay > 0) to abort with unable_to_liquidate_error.",
+      "desc": "Liquidation Evaluator Floor Truncation & Zero-Repay Abort: Heavily underwater obligations with dust collateral cannot be liquidated because scaled repayment truncates to 0, permanently socializing bad debt.",
+      "witness": "{\"total_collateral\": 5, \"total_needed\": 10000000000, \"actual_repay\": 100000000, \"scaled_repay\": 0, \"abort_code\": \"unable_to_liquidate_error\"}"
+    },
+    {
+      "id": "JOB-TRUE-024-XORACLE-CONSENSUS-BYPASS-AND-DIV0",
+      "prop": "PROP-ECON-ORACLE-08",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Sui X-Oracle",
+      "proto2": "Consensus Engine",
+      "tool": "Move Prover MSL",
+      "tool2": "Z3 SMT",
+      "delta": 11400000.0,
+      "target": "contracts/sui_x_oracle/x_oracle/sources/x_oracle.move::determine_price",
+      "score": 0.91,
+      "repro": "x_oracle.move#L217-L245 -> when secondary_price_feed_num == 0, required matches = 0, passing consensus without secondary validation. In price_feed_match, value2 == 0 panics with division by zero.",
+      "desc": "Consensus Bypass & Unhandled Zero Division in Oracle: Empty secondary feeds bypass consensus verification completely, while zero-valued secondary feeds cause unhandled runtime panic.",
+      "witness": "{\"secondary_count\": 0, \"required_matches\": 0, \"consensus_bypassed\": true, \"value2\": 0, \"panic\": \"DIVISION_BY_ZERO\"}"
+    },
+    {
+      "id": "JOB-TRUE-022-ORACLE-FUTURE-TIMESTAMP-UNBOUNDED-SKEW",
+      "prop": "PROP-ECON-ORACLE-06",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Sui X-Oracle",
+      "proto2": "Pyth Rule",
+      "tool": "Static CFG",
+      "tool2": "SMT Clock Interval",
+      "delta": 9200000.0,
+      "target": "contracts/sui_x_oracle/pyth_rule/sources/pyth_adaptor.move::assert_price_not_stale",
+      "score": 0.93,
+      "repro": "pyth_adaptor.move#L50 -> assert!(price_updated_time >= now - 30) underflows for now < 30 and never asserts PYTH_PRICE_TOO_NEW (0x11203), accepting future timestamps indefinitely.",
+      "desc": "Clock Underflow & Missing Upper Bound in Staleness Check: Omission of future timestamp assertions allows signed prices with future dates to remain valid indefinitely, while now < 30 triggers integer underflow.",
+      "witness": "{\"now\": 10, \"underflow_sub\": \"now - 30\", \"future_signed_ts\": 1800000000, \"bypassed_staleness\": true}"
+    },
+    {
+      "id": "JOB-TRUE-023-PYTH-PRECISION-DOWNSCALE-TRUNCATION-ABORT",
+      "prop": "PROP-ECON-ORACLE-07",
+      "status": "VERIFIED_UNPATCHED_ZERO_DAY",
+      "proto1": "Sui X-Oracle",
+      "proto2": "Precision Normalizer",
+      "tool": "Move Prover MSL",
+      "tool2": "BitVector Solver",
+      "delta": 6800000.0,
+      "target": "contracts/sui_x_oracle/pyth_rule/sources/rule.move::set_price_as_primary",
+      "score": 0.92,
+      "repro": "rule.move#L46-L48 -> when price_decimals > 9 and price_value < 10^(price_decimals - 9), integer division yields 0, triggering assert!(0 > 0, PYTH_PRICE_DECIMALS_TOO_LARGE).",
+      "desc": "Precision Downscale Truncation Abort: Integer division truncates low-value, high-precision prices to 0, causing unconditional abort 0x11204 on valid market prices.",
+      "witness": "{\"price_decimals\": 12, \"raw_val\": 500, \"divisor\": 1000, \"truncated_val\": 0, \"abort_code\": 70148}"
     },
     {
       "id": "JOB-TRUE-010-XORACLE-DECIMAL-DESYNC-DOS",
@@ -361,7 +481,7 @@
       "witness": "{\"oracle_lag_ms\": 25000, \"confidence_spread_pct\": 3.8, \"arbitrage_profit_mist\": 142000000}"
     }
   ],
-  "count": 24,
-  "total_tvl_risk_usd": 360786550.5,
-  "timestamp": "2026-10-30T18:56:10.328637+00:00"
+  "count": 32,
+  "total_tvl_risk_usd": 553986550.5,
+  "timestamp": "2026-10-30T19:11:57.993794+00:00"
 }

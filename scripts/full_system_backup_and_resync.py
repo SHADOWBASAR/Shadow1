@@ -65,6 +65,7 @@ def create_markdown_and_json_findings(findings):
     os.makedirs("data/findings", exist_ok=True)
     json_path = "data/findings/ALL_16_VERIFIED_FINDINGS.json"
     json_path_24 = "data/findings/ALL_24_VERIFIED_FINDINGS.json"
+    json_path_32 = "data/findings/ALL_32_VERIFIED_FINDINGS.json"
     md_path = "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md"
     
     total_tvl = sum(f.get('delta') or 0 for f in findings)
@@ -72,6 +73,8 @@ def create_markdown_and_json_findings(findings):
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(data_payload, f, indent=2)
     with open(json_path_24, "w", encoding="utf-8") as f:
+        json.dump(data_payload, f, indent=2)
+    with open(json_path_32, "w", encoding="utf-8") as f:
         json.dump(data_payload, f, indent=2)
         
     md_content = [
@@ -192,6 +195,8 @@ def upload_readable_backup_to_jetson(md_path, json_path, mirror_path):
     sftp.put("00-NAVIGATION-HUB.md", "/home/or/shadow1/readable_backup/00-NAVIGATION-HUB.md")
     sftp.put("WORKTREE_INDEX.json", "/home/or/shadow1/readable_backup/WORKTREE_INDEX.json")
     sftp.put(json_path, "/home/or/shadow1/readable_backup/ALL_16_VERIFIED_FINDINGS.json")
+    if os.path.exists("data/findings/ALL_32_VERIFIED_FINDINGS.json"):
+        sftp.put("data/findings/ALL_32_VERIFIED_FINDINGS.json", "/home/or/shadow1/readable_backup/ALL_32_VERIFIED_FINDINGS.json")
     sftp.put(mirror_path, "/home/or/shadow1/data/bigquery_mirror/verified_findings_bq_mirror.json")
     
     # Write a quick offline README on Jetson

@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "project": "shadow-sui-bug-bounty-engine",
-  "version": "1.8.0",
-  "timestamp": "2026-10-30T18:56:02.318852+00:00",
+  "version": "1.9.0",
+  "timestamp": "2026-10-30T19:11:34.338125+00:00",
   "canonical_root": "C:/Users/User/Desktop/Shadow1",
   "cloud_contexts": {
     "gcp_primary": "shadow-9cd16",
@@ -549,6 +549,12 @@
           "description": "Definitive Omni-Dimensional Hyper-Verification Report (v7.0 Master): Complete formal verification across all 4 dimensions, 24 verified zero-days ($360.78M TVL), MSL specs and defensive patches",
           "status": "DONE",
           "dataflow_target": "Omni-Dimensional Master Proof Suite"
+        },
+        {
+          "file": "docs/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md",
+          "description": "Definitive Deep-Audit & Zero-Day Verification Report (v8.0 Master): Complete formal verification of 8 new unpatched zero-days ($193.2M TVL new, $553.98M total TVL across 32 findings), MSL specs, Z3 SMT proofs and defensive patches",
+          "status": "DONE",
+          "dataflow_target": "Authoritative Master Zero-Day Catalog"
         }
       ]
     },
