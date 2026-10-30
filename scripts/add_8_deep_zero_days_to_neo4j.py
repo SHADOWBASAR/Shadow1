@@ -155,3 +155,4 @@ with driver.session() as session:
     rec = result.single()
     print(f"[SUCCESS] Neo4j Master now holds {rec['c']} findings totaling ${rec['total']:,.2f} USD TVL risk.")
 driver.close()
+

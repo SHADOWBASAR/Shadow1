@@ -25,3 +25,4 @@ with open("WORKTREE_INDEX.json", "w", encoding="utf-8") as f:
     json.dump(idx, f, indent=2)
 
 print("WORKTREE_INDEX.json updated to v1.9.0 with Doc 26.")
+
