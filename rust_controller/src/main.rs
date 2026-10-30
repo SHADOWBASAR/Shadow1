@@ -65,6 +65,8 @@ enum Commands {
     },
     /// Run continuous supervisor daemon orchestrating all stages
     Daemon {
+        #[arg(short, long, default_value = "edge")]
+        mode: String,
         #[arg(short, long, default_value_t = 60)]
         poll_interval_secs: u64,
         #[arg(short, long, default_value_t = 0)]
@@ -169,26 +171,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         Commands::Daemon {
+            mode,
             poll_interval_secs,
             iterations,
             package,
             project,
             dry_run,
         } => {
+            let max_iters = if dry_run && iterations == 0 { 1 } else { iterations };
             println!(
-                "[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor on {} (iterations={}, interval={}s, dry_run={})",
-                package, iterations, poll_interval_secs, dry_run
+                "[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor in mode '{}' on {} (iterations={}, interval={}s, dry_run={})",
+                mode, package, max_iters, poll_interval_secs, dry_run
             );
 
             let mut trigger_engine = shadow_rust_controller::trigger_engine::TriggerEngine::default();
             let mut bandit = shadow_rust_controller::scheduler::Ucb1Bandit::default();
             let mut circuit_breaker = shadow_rust_controller::scheduler::AntiLoopCircuitBreaker::new(3, 1e-5);
-            let mut storage_router = shadow_rust_controller::storage_router::StorageRouter::new(
-                shadow_rust_controller::storage_router::StorageRouterConfig {
-                    bq_project: project.clone(),
-                    ..Default::default()
+            let mut storage_config = shadow_rust_controller::storage_router::StorageRouterConfig {
+                bq_project: project.clone(),
+                ..Default::default()
+            };
+            if mode == "edge" {
+                storage_config.active_mode = shadow_rust_controller::storage_router::DataPlaneMode::LocalKuzuOffline;
+                println!("[RUST-CONTROLLER-DAEMON] Active Data Plane: LocalKuzuOffline (CPG + Graphnosis memory)");
+            }
+            let mut storage_router = shadow_rust_controller::storage_router::StorageRouter::new(storage_config);
+            if let Err(e) = storage_router.ensure_store_directories() {
+                eprintln!("[RUST-CONTROLLER-DAEMON] Note initializing store dirs: {}", e);
+            }
+            if mode == "edge" || storage_router.is_failover_active() {
+                println!("[RUST-CONTROLLER-DAEMON] Validating Edge Kùzu CPG & Graphnosis connectivity...");
+                match storage_router.query_kuzu_cypher("RETURN 'EDGE_KUZU_ONLINE' AS status") {
+                    Ok(val) => println!("[RUST-CONTROLLER-DAEMON] Kùzu CPG Status: OK ({})", val),
+                    Err(e) => eprintln!("[RUST-CONTROLLER-DAEMON] Note: Kùzu bridge query: {}", e),
                 }
-            );
+            }
             let cloud_sync = shadow_rust_controller::cloud_sync::CloudSyncClient::new(
                 shadow_rust_controller::cloud_sync::CloudSyncConfig {
                     gcp_project: project.clone(),
@@ -290,12 +307,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 circuit_breaker.record_step(selected_arm, 0.94, None);
 
-                if iterations > 0 && iter_count >= iterations {
+                if max_iters > 0 && iter_count >= max_iters {
                     println!("\n[RUST-CONTROLLER-DAEMON] Successfully completed {} requested iterations. Terminating daemon.", iter_count);
                     break;
                 }
 
-                let sleep_secs = if iterations > 0 { poll_interval_secs.min(2) } else { poll_interval_secs };
+                let sleep_secs = if max_iters > 0 { poll_interval_secs.min(2) } else { poll_interval_secs };
                 tokio::time::sleep(tokio::time::Duration::from_secs(sleep_secs)).await;
             }
         }

@@ -1,35 +1,16 @@
 {
   "cognee_version": "0.1.3",
-  "framework": "Cognee Self-Improving Memory (Dual-Graph Synced)",
-  "last_synced_utc": "2026-10-30T00:27:31.011298+00:00",
+  "framework": "Cognee ECL Self-Improving Memory",
+  "last_synced_utc": "2026-10-30T09:21:43.657872+00:00",
+  "status": "HEALTHY_SYNCHRONIZED",
   "memory_layers": {
-    "layer_1_structural_truth": "K\u00f9zu Embedded CPG (data/memory/kuzu_cpg.db) + Neo4j 5.26+ Bolt (127.0.0.1:7687)",
-    "layer_2_episodic_trajectories": "Sophia III SQLite (data/memory/trajectories.sqlite)",
-    "layer_3_symbolic_rules": "PUMA Hyperon MeTTa (data/memory/move_rules.metta)",
-    "layer_4_semantic_feedback": "Cognee ECL False-Positive Filter + Vector RAG"
+    "layer_1_structural_truth": "K\u00f9zu Embedded CPG + Neo4j 5.26+ Bolt (:7687)",
+    "layer_2_episodic_trajectories": "Sophia III SQLite (trajectories.sqlite & asi_arch_memory.db)",
+    "layer_3_symbolic_rules": "PUMA Hyperon MeTTa (move_rules.metta)",
+    "layer_4_semantic_feedback": "Cognee ECL Anti-False-Positive Filter"
   },
-  "active_trajectory_count": 4,
-  "verified_belobog_crashes": [
-    {
-      "finding_id": "FIND-BELOBOG-CROSS-MARGIN-001",
-      "defect": "UNCHECKED_RETURN_VALUE",
-      "module": "cross_margin_pool",
-      "verified_by": "Belobog-CLI",
-      "status": "CONFIRMED",
-      "bounty_score": 0.96
-    },
-    {
-      "finding_id": "JOB-TRUE-001-E1xF2xF1",
-      "defect": "ORACLE_STALENESS_ARBITRAGE",
-      "module": "market",
-      "verified_by": "Belobog-CLI",
-      "status": "CONFIRMED",
-      "bounty_score": 0.945
-    }
-  ],
-  "markov_chain_status": "9_STATES_CONVERGED",
-  "negative_cache_entries": 4,
-  "reasoning_step_reduction_pct": 84.8,
-  "retrieval_accuracy_pct": 94.2,
-  "dual_graph_mirror_status": "HEALTHY"
+  "verified_ground_truth_findings": 8,
+  "active_trajectories": 4,
+  "lending_pool_cpg_synced": true,
+  "anti_fp_gate_status": "ONLINE_ACTIVE"
 }

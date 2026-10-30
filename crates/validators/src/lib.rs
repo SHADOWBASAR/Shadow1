@@ -1,7 +1,12 @@
 //! 5-Stage Falsification Gate, 7 Release Rules & 7-Factor Bounty Gate (>= 0.85).
 
 pub mod anti_fp_gate;
+pub mod seed_feedback;
+pub mod continuous_falsification_loop;
+
 pub use anti_fp_gate::*;
+pub use seed_feedback::*;
+pub use continuous_falsification_loop::*;
 
 use serde::{Deserialize, Serialize};
 

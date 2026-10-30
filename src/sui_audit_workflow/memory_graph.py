@@ -1175,7 +1175,7 @@ class Neo4jMirrorBridge:
         memory: SophiaEpisodicMemory | None = None,
     ) -> None:
         self.bolt_uri = bolt_uri
-        self.auth = auth
+        self.auth = auth if auth is not None else (os.getenv("NEO4J_USER", "neo4j"), os.getenv("NEO4J_PASSWORD", "password123"))
         self.memory = memory or SophiaEpisodicMemory()
         self._driver = None
         self.failover_active = False
