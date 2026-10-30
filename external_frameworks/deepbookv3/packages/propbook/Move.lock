@@ -77,43 +77,43 @@ manifest_digest = "F3D90069D1859106BE06A7A1A326954E775E3425188EB36FDB63BAF2C1614
 deps = { std = "MoveStdlib", sui = "Sui", wormhole = "Wormhole" }
 
 [pinned.testnet.MoveStdlib]
-source = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/move-stdlib", rev = "2a0becb2fcc6989e492981104af67f62f2c9511a" }
+source = { git = "https://github.com/MystenLabs/sui.git", subdir = 'crates\sui-framework\packages\move-stdlib', rev = "2a0becb2fcc6989e492981104af67f62f2c9511a" }
 use_environment = "testnet"
 manifest_digest = "C4FE4C91DE74CBF223B2E380AE40F592177D21870DC2D7EB6227D2D694E05363"
 deps = {}
 
 [pinned.testnet.MoveStdlib_1]
-source = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/move-stdlib", rev = "c2428b3aaf9c24270b609001e56d96cb10c76d28" }
+source = { git = "https://github.com/MystenLabs/sui.git", subdir = 'crates\sui-framework\packages\move-stdlib', rev = "c2428b3aaf9c24270b609001e56d96cb10c76d28" }
 use_environment = "testnet"
 manifest_digest = "C4FE4C91DE74CBF223B2E380AE40F592177D21870DC2D7EB6227D2D694E05363"
 deps = {}
 
 [pinned.testnet.Sui]
-source = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/sui-framework", rev = "2a0becb2fcc6989e492981104af67f62f2c9511a" }
+source = { git = "https://github.com/MystenLabs/sui.git", subdir = 'crates\sui-framework\packages\sui-framework', rev = "2a0becb2fcc6989e492981104af67f62f2c9511a" }
 use_environment = "testnet"
 manifest_digest = "7AFB66695545775FBFBB2D3078ADFD084244D5002392E837FDE21D9EA1C6D01C"
 deps = { MoveStdlib = "MoveStdlib" }
 
 [pinned.testnet.Sui_1]
-source = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/sui-framework", rev = "c2428b3aaf9c24270b609001e56d96cb10c76d28" }
+source = { git = "https://github.com/MystenLabs/sui.git", subdir = 'crates\sui-framework\packages\sui-framework', rev = "c2428b3aaf9c24270b609001e56d96cb10c76d28" }
 use_environment = "testnet"
 manifest_digest = "7AFB66695545775FBFBB2D3078ADFD084244D5002392E837FDE21D9EA1C6D01C"
 deps = { MoveStdlib = "MoveStdlib_1" }
 
 [pinned.testnet.bs_oracle]
-source = { git = "https://github.com/blockscholes/sui-signed-oracle.git", subdir = "move/bs_oracle", rev = "83bfec450540068a27277b40babcb6fbb26c7e11" }
+source = { git = "https://github.com/blockscholes/sui-signed-oracle.git", subdir = 'move\bs_oracle', rev = "83bfec450540068a27277b40babcb6fbb26c7e11" }
 use_environment = "testnet"
 manifest_digest = "DEA31E1A46DEA12556D3F73C993DD95B71A42720CD2A5FAA7BA794DE8BD6F7AC"
 deps = { MoveStdlib = "MoveStdlib_1", Sui = "Sui_1" }
 
 [pinned.testnet.bs_sid]
-source = { git = "https://github.com/blockscholes/sui-signed-oracle.git", subdir = "move/bs_sid", rev = "83bfec450540068a27277b40babcb6fbb26c7e11" }
+source = { git = "https://github.com/blockscholes/sui-signed-oracle.git", subdir = 'move\bs_sid', rev = "83bfec450540068a27277b40babcb6fbb26c7e11" }
 use_environment = "testnet"
 manifest_digest = "DEA31E1A46DEA12556D3F73C993DD95B71A42720CD2A5FAA7BA794DE8BD6F7AC"
 deps = { MoveStdlib = "MoveStdlib_1", Sui = "Sui_1" }
 
 [pinned.testnet.fixed_math]
-source = { local = "../fixed_math" }
+source = { local = '..\fixed_math' }
 use_environment = "testnet"
 manifest_digest = "5745706258F61D6CE210904B3E6AE87A73CE9D31A6F93BE4718C442529332A87"
 deps = { std = "MoveStdlib", sui = "Sui" }
@@ -125,13 +125,13 @@ manifest_digest = "949C5E808071382BCAA3B74A9348FA5B13EC71CC2D97D36243E07267C3A67
 deps = { bs_oracle = "bs_oracle", bs_sid = "bs_sid", fixed_math = "fixed_math", pyth_lazer = "pyth_lazer", std = "MoveStdlib", sui = "Sui" }
 
 [pinned.testnet.pyth_lazer]
-source = { local = "../../vendor/pyth_lazer" }
+source = { local = '..\..\vendor\pyth_lazer' }
 use_environment = "testnet"
 manifest_digest = "5E81FDEC2755540FD0DF094D7E6438DA76297B3F84F3AF7F1F0AECBF78801788"
 deps = { std = "MoveStdlib", sui = "Sui", wormhole = "wormhole" }
 
 [pinned.testnet.wormhole]
-source = { git = "https://github.com/pyth-network/wormhole.git", subdir = "sui/wormhole", rev = "a596dc27243e6b6dab95539c98b0af9836af2bc2" }
+source = { git = "https://github.com/pyth-network/wormhole.git", subdir = 'sui\wormhole', rev = "a596dc27243e6b6dab95539c98b0af9836af2bc2" }
 use_environment = "testnet"
 manifest_digest = "5745706258F61D6CE210904B3E6AE87A73CE9D31A6F93BE4718C442529332A87"
 deps = { std = "MoveStdlib", sui = "Sui" }

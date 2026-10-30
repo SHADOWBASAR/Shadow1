@@ -24,3 +24,4 @@ for url in rpcs:
             print(url, "-> data:", res.get("data") is not None, "error:", res.get("error"))
     except Exception as e:
         print(url, "-> EXCEPTION:", e)
+

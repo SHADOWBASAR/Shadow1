@@ -29,3 +29,4 @@ for title, cmd in commands:
     print()
 
 ssh.close()
+

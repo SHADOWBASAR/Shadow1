@@ -21,3 +21,4 @@ echo "=== BELOBOG FUZZ ONCHAIN HELP ==="
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode('utf-8', errors='replace'))
 ssh.close()
+

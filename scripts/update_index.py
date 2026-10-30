@@ -8,3 +8,4 @@ with open('WORKTREE_INDEX.json', 'w', encoding='utf-8') as f:
     f.write(text)
 
 print("WORKTREE_INDEX.json updated to v2.4.0")
+

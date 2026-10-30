@@ -18,3 +18,4 @@ cat /mnt/disks/shadow-data/belobog_runs/run_onchain_navi/config.json
 stdin, stdout, stderr = ssh.exec_command(test_cmd)
 print(stdout.read().decode('utf-8', errors='replace'))
 ssh.close()
+

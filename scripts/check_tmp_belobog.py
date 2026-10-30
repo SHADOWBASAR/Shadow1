@@ -14,3 +14,4 @@ cat /tmp/belobog_diag_out/config.json 2>/dev/null || true
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 ssh.close()
+

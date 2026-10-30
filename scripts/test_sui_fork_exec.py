@@ -15,3 +15,4 @@ timeout 5 /usr/local/bin/sui-fork start --checkpoint 339738000 --data-dir /mnt/d
 stdin, stdout, stderr = ssh.exec_command(test_cmd)
 print(stdout.read().decode('utf-8', errors='replace'))
 ssh.close()
+

@@ -19,3 +19,4 @@ ls -la /etc/systemd/system/ | grep -E "sui|belobog|shadow" 2>/dev/null || true
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 ssh.close()
+

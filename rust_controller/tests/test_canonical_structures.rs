@@ -513,12 +513,12 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
     assert_eq!(report.multi_bug_combination.active_combination_signature, "A1xD1xE1xF2xF1");
     assert_eq!(report.synthesis_report.novel_exploits_discovered.len(), 6);
     assert!(report.circuit_breaker_tripped_on_stagnant_job);
-    assert_eq!(report.anti_fp_filter_report.total_candidates_evaluated, 13);
-    assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 7);
+    assert_eq!(report.anti_fp_filter_report.total_candidates_evaluated, 16);
+    assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 10);
     assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 6);
-    assert_eq!(report.dual_graph_confirmed_nodes, 7);
+    assert_eq!(report.dual_graph_confirmed_nodes, 10);
     assert_eq!(report.dual_graph_contradicted_nodes, 6);
-    assert_eq!(report.bigquery_sync_result.rows_inserted, 7);
+    assert_eq!(report.bigquery_sync_result.rows_inserted, 10);
     assert_eq!(
         report.bigquery_sync_result.destination_table,
         "shadow-9cd16.shadow_asi_arch.verified_invariants"

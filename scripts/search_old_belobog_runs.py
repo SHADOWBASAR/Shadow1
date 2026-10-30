@@ -22,3 +22,4 @@ cat /mnt/disks/shadow-data/run_*.sh 2>/dev/null | head -n 30
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode('utf-8', errors='replace'))
 ssh.close()
+

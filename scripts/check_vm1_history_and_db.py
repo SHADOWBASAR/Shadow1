@@ -18,3 +18,4 @@ cat /root/.bash_history | grep -E "belobog|sui-fork|fork|fuzz" | tail -n 30 2>/d
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 ssh.close()
+
