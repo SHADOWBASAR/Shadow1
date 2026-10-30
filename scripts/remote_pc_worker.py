@@ -6,9 +6,34 @@ from __future__ import annotations
 import sys
 import paramiko
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 PC_IP = "192.168.178.41"
 PC_USER = "ff"
 PC_PASS = "123"
+
+def upload_to_remote_pc(local_path: str, remote_path: str) -> bool:
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    try:
+        ssh.connect(
+            PC_IP,
+            port=22,
+            username=PC_USER,
+            password=PC_PASS,
+            timeout=30,
+        )
+        sftp = ssh.open_sftp()
+        sftp.put(local_path, remote_path)
+        sftp.close()
+        ssh.close()
+        return True
+    except Exception as e:
+        print(f"SFTP Error: {e}", file=sys.stderr)
+        return False
 
 def run_remote_pc_command(command: str, timeout: int = 45) -> tuple[int, str, str]:
     ssh = paramiko.SSHClient()
@@ -33,7 +58,15 @@ def run_remote_pc_command(command: str, timeout: int = 45) -> tuple[int, str, st
         return -1, "", f"SSH Connection Error to {PC_IP}: {type(e).__name__} {e}"
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "--file":
+    if len(sys.argv) > 3 and sys.argv[1] == "--upload":
+        ok = upload_to_remote_pc(sys.argv[2], sys.argv[3])
+        if ok:
+            print(f"Uploaded {sys.argv[2]} -> {PC_USER}@{PC_IP}:{sys.argv[3]}")
+            sys.exit(0)
+        else:
+            print("Upload failed", file=sys.stderr)
+            sys.exit(1)
+    elif len(sys.argv) > 2 and sys.argv[1] == "--file":
         with open(sys.argv[2], "r", encoding="utf-8") as f:
             cmd = f.read()
     elif len(sys.argv) > 1:

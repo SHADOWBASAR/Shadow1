@@ -48,7 +48,7 @@ def call_foundry_subagent(
             "curl.exe",
             "-sS",
             "--max-time",
-            "120",
+            "300",
             "-X",
             "POST",
             endpoint,

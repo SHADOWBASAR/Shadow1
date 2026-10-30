@@ -48,6 +48,13 @@ override.tf.json
 # Local agent configs with host paths or active API keys
 .agents/mcp_config.json
 
+# Local embedded databases and transient corpus gz
+data/memory/kuzu_cpg.db
+data/memory/kuzu_db
+data/memory/trajectories.sqlite
+data/corpus/function_defect_eval_space_373740.jsonl.gz
+
+
 # Local vendor tools and runtime distributions
 tools/
 scratch/

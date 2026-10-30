@@ -2,9 +2,13 @@
 name = "shadow-property-backends"
 version = "0.3.0"
 edition = "2021"
-description = "4-Artifact Compiler generating Belobog concolic oracles, Asymptotic Sui Prover #[ext(spec(prove))] specs, Move #[test] tests, and PARALLAX replay payloads"
+description = "4-Artifact Compiler and VM Execution Cascade linking Belobog, Movy, Sui-Prover, and Net Accumulation"
 license = "Apache-2.0"
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+shadow-domain = { path = "../domain" }
+shadow-property-model = { path = "../property-model" }
+shadow-replay = { path = "../replay" }
+shadow-evidence-store = { path = "../evidence-store" }

@@ -441,6 +441,18 @@
           "description": "Unified Dual-Graph Storage, Neo4j 5.26+ Mirror, Anti-FP Cypher Gate & 5 Knowledge Stores",
           "status": "DONE",
           "dataflow_target": "Multi-Tier Storage Synchronization"
+        },
+        {
+          "file": "docs/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md",
+          "description": "Cross-Package & Multi-Tier Execution Master Guide for 16 Crates, Spot VM, Jetson & Foundry IQ",
+          "status": "DONE",
+          "dataflow_target": "Distributed Execution Orchestration"
+        },
+        {
+          "file": "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+          "description": "Canonical Verification & Markov System Specification (v4.0): 373,740 Function-Defect Matrix, 9x9 Absorbing Markov Chain & Multi-Tier Topology",
+          "status": "DONE",
+          "dataflow_target": "Markov Verification & Combinatorial Audit"
         }
       ]
     },

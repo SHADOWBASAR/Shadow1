@@ -37,6 +37,20 @@ def update():
                     "status": "DONE",
                     "dataflow_target": "Multi-Tier Storage Synchronization"
                 })
+            if "docs/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md" not in existing:
+                mod["subcomponents"].append({
+                    "file": "docs/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md",
+                    "description": "Cross-Package & Multi-Tier Execution Master Guide for 16 Crates, Spot VM, Jetson & Foundry IQ",
+                    "status": "DONE",
+                    "dataflow_target": "Distributed Execution Orchestration"
+                })
+            if "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md" not in existing:
+                mod["subcomponents"].append({
+                    "file": "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+                    "description": "Canonical Verification & Markov System Specification (v4.0): 373,740 Function-Defect Matrix, 9x9 Absorbing Markov Chain & Multi-Tier Topology",
+                    "status": "DONE",
+                    "dataflow_target": "Markov Verification & Combinatorial Audit"
+                })
 
     with open("WORKTREE_INDEX.json", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)

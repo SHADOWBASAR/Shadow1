@@ -1,0 +1,3530 @@
+{
+  "format": "Graphnosis-GAI-v1",
+  "timestamp": 1793314930.6353035,
+  "nodes": {
+    "DG_PROP_DOM-CETUS-SHLW-001": {
+      "node_id": "DG_PROP_DOM-CETUS-SHLW-001",
+      "kind": "SecurityProperty",
+      "label": "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "3e19bf73e6585f8d72866ec883ff784d31529b3aa63b1eb9b90363616517b333"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_CETUS_CHECKED_SHLW": {
+      "node_id": "DG_FN_CETUS_CHECKED_SHLW",
+      "kind": "Function",
+      "label": "Cetus::clmm_math::checked_shlw",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "a7cae84384bf25baf9a2f36b7fcd0195df97d00b57e55cb154b5552a83c32d69"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-MOVE-VERIF-CFG-002": {
+      "node_id": "DG_PROP_DOM-MOVE-VERIF-CFG-002",
+      "kind": "SecurityProperty",
+      "label": "Move Bytecode Verifier Control Flow Graph (CFG) Construction Bypass",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Sui_Core",
+        "channel": "Berechtigung",
+        "content_sha256": "d490b86599e06a527028fec7fd12867d66d95a97a113d0591607ec2818818c56"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUI_CORE_VERIFY_CONTROL_FLOW": {
+      "node_id": "DG_FN_SUI_CORE_VERIFY_CONTROL_FLOW",
+      "kind": "Function",
+      "label": "Sui_Core::verifier::verify_control_flow",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Sui_Core",
+        "channel": "Berechtigung",
+        "content_sha256": "f6da8707446275fc306aae24215410ec778f395cb0943dfea017c315500d0072"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-HOTPOTATO-SUBST-003": {
+      "node_id": "DG_PROP_DOM-HOTPOTATO-SUBST-003",
+      "kind": "SecurityProperty",
+      "label": "Flash-Loan Hot-Potato Receipt Pool Identification Substitution",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Suilend",
+        "channel": "Objekt",
+        "content_sha256": "158ba35d1893c9ef1c287e5d2676e36236d616c18d1f1ac8434bb6c7f55168d9"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUILEND_REPAY_FLASH_LOAN": {
+      "node_id": "DG_FN_SUILEND_REPAY_FLASH_LOAN",
+      "kind": "Function",
+      "label": "Suilend::lending_market::repay_flash_loan",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Suilend",
+        "channel": "Objekt",
+        "content_sha256": "8d3aaaea475ca298e94257913f95c8c8c770c649ff51070874b7fa7f56a0b1f4"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-DYNF-ISOLATION-004": {
+      "node_id": "DG_PROP_DOM-DYNF-ISOLATION-004",
+      "kind": "SecurityProperty",
+      "label": "Sui Dynamic Field Key Forgery & Internal State Overwrite",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Objekt",
+        "content_sha256": "08f14ad0227dc641d9d1ce9fd8ea05983b6aeb7972b0938567f7c5488a2531e8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_BUCKET_PROTOCOL_DEPOSIT_TANK": {
+      "node_id": "DG_FN_BUCKET_PROTOCOL_DEPOSIT_TANK",
+      "kind": "Function",
+      "label": "Bucket_Protocol::tank::deposit_tank",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Objekt",
+        "content_sha256": "9dd9f5dae3b32464596cb2d6e27add0639612fc5be791e1c580d2878c0379f2e"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-UPGRADECAP-DRIFT-005": {
+      "node_id": "DG_PROP_DOM-UPGRADECAP-DRIFT-005",
+      "kind": "SecurityProperty",
+      "label": "UpgradeCap Version Drift & Deserialization Discrepancy",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Aftermath",
+        "channel": "Berechtigung",
+        "content_sha256": "72f530dcd8ee82006a6a857c23bc077b7b6ec3eb070cd6ce646ee388bdf846fb"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_AFTERMATH_CLAIM_REWARDS": {
+      "node_id": "DG_FN_AFTERMATH_CLAIM_REWARDS",
+      "kind": "Function",
+      "label": "Aftermath::farm::claim_rewards",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Aftermath",
+        "channel": "Berechtigung",
+        "content_sha256": "e219fc8c5b050f97b85f25af7b9d8f0a894d7525b7c5e4be3ca18ee2c6d6af55"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NAVI-PRIME-006": {
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-006",
+      "kind": "SecurityProperty",
+      "label": "NAVI Prime Reserve Share Down-Rounding & Ghost Debt Accumulation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "b95ee45609cd96e5017cd4e89b936f74d0a2a639b5a95aab7484416fb183dfe4"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_LIQUIDATE": {
+      "node_id": "DG_FN_NAVI_PRIME_LIQUIDATE",
+      "kind": "Function",
+      "label": "NAVI_Prime::lending::liquidate",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "c870c836aa86461e06ee515eaa2011a2855eff848a95450c5a3e184446e6d8b3"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUILEND-OBLIGATION-007": {
+      "node_id": "DG_PROP_DOM-SUILEND-OBLIGATION-007",
+      "kind": "SecurityProperty",
+      "label": "Suilend Multi-Asset Obligation Valuation Window Lag",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Suilend",
+        "channel": "Zeit",
+        "content_sha256": "64d66261fbfff98e17f7d75202fb86d8c785511ca7636424ad9648eb285d547b"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUILEND_BORROW": {
+      "node_id": "DG_FN_SUILEND_BORROW",
+      "kind": "Function",
+      "label": "Suilend::obligation::borrow",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Suilend",
+        "channel": "Zeit",
+        "content_sha256": "83e69a7bde49b373bd320e532a755ad5a4e3e8232b29a0e63cb888e4c4d8c2f8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SCALLOP-ISOLATED-008": {
+      "node_id": "DG_PROP_DOM-SCALLOP-ISOLATED-008",
+      "kind": "SecurityProperty",
+      "label": "Scallop Isolated Collateral Cross-Margin Spool Leakage",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Scallop",
+        "channel": "Position",
+        "content_sha256": "df7d698ca0f3d4600fc95390d3da8615ec251b8d2e21afccf0c5b74678e1af3c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SCALLOP_STAKE": {
+      "node_id": "DG_FN_SCALLOP_STAKE",
+      "kind": "Function",
+      "label": "Scallop::spool::stake",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Scallop",
+        "channel": "Position",
+        "content_sha256": "7a54ceba37e65a7e8e377fca8a17cf9e415a484fb9b3048730354e1c6867f7c2"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-BUCKET-BOTTLE-009": {
+      "node_id": "DG_PROP_DOM-BUCKET-BOTTLE-009",
+      "kind": "SecurityProperty",
+      "label": "Bucket Protocol BottleTable Linked-List Traversal Manipulation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Position",
+        "content_sha256": "58b76ac2a96903fd0d8eb3a97fb78fadece1d77dd1ca8b57810c4753d0d4b20f"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES": {
+      "node_id": "DG_FN_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES",
+      "kind": "Function",
+      "label": "Bucket_Protocol::bottle_table::liquidate_bottles",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Position",
+        "content_sha256": "f1392ad00e1cb9d39a49ff4e0f0a94aa26b9873195cc133f99568c1b1afdc508"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-DEEPBOOK-MATCHING-010": {
+      "node_id": "DG_PROP_DOM-DEEPBOOK-MATCHING-010",
+      "kind": "SecurityProperty",
+      "label": "DeepBook v3 Limit Order Quantization Rebate Smuggling",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Betrag",
+        "content_sha256": "ceefe630ab9d1ef5cf1903c474c7f6edcc2828ba1998117d7cc684e2f30fb14c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_DEEPBOOK_V3_PLACE_LIMIT_ORDER": {
+      "node_id": "DG_FN_DEEPBOOK_V3_PLACE_LIMIT_ORDER",
+      "kind": "Function",
+      "label": "DeepBook_v3::order_book::place_limit_order",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Betrag",
+        "content_sha256": "e3c999ad55f84d4eef3eceb5d7040ecbee6993fda412935720ab8da20dc50f50"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-KRIYA-SLIPPAGE-011": {
+      "node_id": "DG_PROP_DOM-KRIYA-SLIPPAGE-011",
+      "kind": "SecurityProperty",
+      "label": "Kriya AMM Integer Truncation Zero-Slippage Vulnerability",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Kriya",
+        "channel": "Betrag",
+        "content_sha256": "7e4ed4e51348a91d64f38fb6aadc6bc87fb71bb841d06d250f5a63cc232f1c10"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN": {
+      "node_id": "DG_FN_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN",
+      "kind": "Function",
+      "label": "Kriya::spot_dex::swap_exact_token_for_token",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Kriya",
+        "channel": "Betrag",
+        "content_sha256": "6472693907cd6c5c84d7d85117ddcb35454d57d98c383b7ac3f1f5335e5b8ada"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-AFTERMATH-AF-LP-012": {
+      "node_id": "DG_PROP_DOM-AFTERMATH-AF-LP-012",
+      "kind": "SecurityProperty",
+      "label": "Aftermath af-LP Instant Deposit/Withdraw Virtual Price Distortion",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "dd2754735510b238ce4d5e89e803235309c556d16ec91adad425075c00b19421"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_AFTERMATH_DEPOSIT_AND_WITHDRAW": {
+      "node_id": "DG_FN_AFTERMATH_DEPOSIT_AND_WITHDRAW",
+      "kind": "Function",
+      "label": "Aftermath::pool::deposit_and_withdraw",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "d695d4da184e8d8bb49d2e12fabd12afe91755f2a083f62fa864e35c3a806e0d"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-TURBOS-SQRT-PRICE-013": {
+      "node_id": "DG_PROP_DOM-TURBOS-SQRT-PRICE-013",
+      "kind": "SecurityProperty",
+      "label": "Turbos CLMM Extreme Negative Tick Sqrt-Price Underflow",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Turbos",
+        "channel": "Betrag",
+        "content_sha256": "c1ddf9b68582e4b469359958a638e52f576751e6becce3aa119667729af1b67a"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_TURBOS_GET_SQRT_PRICE_AT_TICK": {
+      "node_id": "DG_FN_TURBOS_GET_SQRT_PRICE_AT_TICK",
+      "kind": "Function",
+      "label": "Turbos::tick_math::get_sqrt_price_at_tick",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Turbos",
+        "channel": "Betrag",
+        "content_sha256": "4d62e0a1e6f9a163dada684c81b8515f0e908c5cbd51a4726eca9408557c06c2"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-HAEDAL-STAKE-014": {
+      "node_id": "DG_PROP_DOM-HAEDAL-STAKE-014",
+      "kind": "SecurityProperty",
+      "label": "Haedal haSUI Epoch Rollover Reward Skimming",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Haedal",
+        "channel": "Zeit",
+        "content_sha256": "5bae680ede4af97721fecaf2f67ecf1bf180356263c6723c952a3b1c6616437b"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_HAEDAL_STAKE_SUI": {
+      "node_id": "DG_FN_HAEDAL_STAKE_SUI",
+      "kind": "Function",
+      "label": "Haedal::staking::stake_sui",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Haedal",
+        "channel": "Zeit",
+        "content_sha256": "03266e34be0c79af21cf05b7c7d3809e535a2111cefb2c34443518aacf9ca2c9"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-VOLO-VALIDATOR-015": {
+      "node_id": "DG_PROP_DOM-VOLO-VALIDATOR-015",
+      "kind": "SecurityProperty",
+      "label": "Volo vSUI Slashing Absorption Lag & Stale Exchange Rate",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Volo",
+        "channel": "Zeit",
+        "content_sha256": "aa5eed1b946ad740823031dbcd4f6406e3ee9d8db8e298bcd794bad3e98c3bcb"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_VOLO_UNSTAKE": {
+      "node_id": "DG_FN_VOLO_UNSTAKE",
+      "kind": "Function",
+      "label": "Volo::native_pool::unstake",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Volo",
+        "channel": "Zeit",
+        "content_sha256": "e2d996b116450f4420541134e9ca13e71d866743909c666d8a8b3552cebfe3d2"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-PYTH-EXP-MISMATCH-016": {
+      "node_id": "DG_PROP_DOM-PYTH-EXP-MISMATCH-016",
+      "kind": "SecurityProperty",
+      "label": "Pyth Price Feed Dynamic Exponent Misalignment",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "7fb6206ffb4e0a247d78e9b8b2eab9ee328652cc7f510d19d379d2406d072fcf"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_GET_PYTH_PRICE": {
+      "node_id": "DG_FN_NAVI_PRIME_GET_PYTH_PRICE",
+      "kind": "Function",
+      "label": "NAVI_Prime::oracle_adapter::get_pyth_price",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "6b3229decef014a347a1b3aa8c8d078372f3eb1260c94392a19e1ba3c140fce6"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SWITCHBOARD-ROUND-017": {
+      "node_id": "DG_PROP_DOM-SWITCHBOARD-ROUND-017",
+      "kind": "SecurityProperty",
+      "label": "Switchboard Queue Consensus Delay & Stale Round Replay",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Zeit",
+        "content_sha256": "0ab43acc31a669f04006f61329d9a49cb57b155341bb47585459145536a70a61"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_BUCKET_PROTOCOL_READ_PRICE": {
+      "node_id": "DG_FN_BUCKET_PROTOCOL_READ_PRICE",
+      "kind": "Function",
+      "label": "Bucket_Protocol::switchboard_adapter::read_price",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Zeit",
+        "content_sha256": "3aff1df855a5c08169f743cd009235cba9e276f0eee97e8a5c28538e2e913b33"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUPRA-TIMESTAMP-018": {
+      "node_id": "DG_PROP_DOM-SUPRA-TIMESTAMP-018",
+      "kind": "SecurityProperty",
+      "label": "Supra DORA Pull Model Monotonicity Assumption Violation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Scallop",
+        "channel": "Zeit",
+        "content_sha256": "5cc067cc0704771d0f87249187f60f7f94af3f8680f47ad7481136c3083715ce"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SCALLOP_VERIFY_AND_UPDATE": {
+      "node_id": "DG_FN_SCALLOP_VERIFY_AND_UPDATE",
+      "kind": "Function",
+      "label": "Scallop::supra_adapter::verify_and_update",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Scallop",
+        "channel": "Zeit",
+        "content_sha256": "fd6be8667c3c3bb9477b405d50ac34cb25c1683c75d06f8c7be45df979c952c3"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-XORACLE-MEDIAN-019": {
+      "node_id": "DG_PROP_DOM-XORACLE-MEDIAN-019",
+      "kind": "SecurityProperty",
+      "label": "xOracle Composite Median Aggregation Single-Source Poisoning",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "62a71f69b77fd826666b050da652dc6ebed1baf26b64ec99f6f8d7352c9b9ffa"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_AGGREGATE_PRICE": {
+      "node_id": "DG_FN_NAVI_PRIME_AGGREGATE_PRICE",
+      "kind": "Function",
+      "label": "NAVI_Prime::x_oracle::aggregate_price",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "f20efb4c034046dcd549b71fd452e15c0ac7aefbe366b6606e9c0c4c2b1bc555"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-ORACLE-CONF-WIDE-020": {
+      "node_id": "DG_PROP_DOM-ORACLE-CONF-WIDE-020",
+      "kind": "SecurityProperty",
+      "label": "Pyth Confidence Band Ignored in Collateral Valuation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Suilend",
+        "channel": "Position",
+        "content_sha256": "c7922e4293d1e8cacf38b01f26ad2de2667be5e0aadd2275d60a6dd90ce877c5"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUILEND_CALCULATE_BORROW_POWER": {
+      "node_id": "DG_FN_SUILEND_CALCULATE_BORROW_POWER",
+      "kind": "Function",
+      "label": "Suilend::reserve::calculate_borrow_power",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Suilend",
+        "channel": "Position",
+        "content_sha256": "ac0ec0c7ace7f32ccbcd4a214b29e3a26f98c90510a3950e640e2181f7e257e0"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-WITNESS-OTW-021": {
+      "node_id": "DG_PROP_DOM-WITNESS-OTW-021",
+      "kind": "SecurityProperty",
+      "label": "One-Time Witness Generic Parameter Re-Instantiation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Sui_Core",
+        "channel": "Berechtigung",
+        "content_sha256": "5158d86b560a40f4a55013395a3efb8a74385c3267a322b1e8a69bf62db7e2e9"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUI_CORE_CREATE_CURRENCY": {
+      "node_id": "DG_FN_SUI_CORE_CREATE_CURRENCY",
+      "kind": "Function",
+      "label": "Sui_Core::coin_factory::create_currency",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Sui_Core",
+        "channel": "Berechtigung",
+        "content_sha256": "a75cd32c4857865f24a56932179a2f98b208abe5f30bfa78f977a68a41a69719"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-CAPABILITY-LEAK-022": {
+      "node_id": "DG_PROP_DOM-CAPABILITY-LEAK-022",
+      "kind": "SecurityProperty",
+      "label": "AdminCap Shared Object Encapsulation Leak",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Berechtigung",
+        "content_sha256": "acbab62d420ca944275fa1d252403d894ee3ef4ef80e7456bc7c33421498aefc"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_DEEPBOOK_V3_UPDATE_FEE_TIER": {
+      "node_id": "DG_FN_DEEPBOOK_V3_UPDATE_FEE_TIER",
+      "kind": "Function",
+      "label": "DeepBook_v3::governance::update_fee_tier",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Berechtigung",
+        "content_sha256": "e6044bae407f25df820dce37b6d3d2dcffd6caf158ab4161672bfdc1b3462981"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-EVENT-TAMPER-023": {
+      "node_id": "DG_PROP_DOM-EVENT-TAMPER-023",
+      "kind": "SecurityProperty",
+      "label": "Cross-Chain Bridge Unchecked Event Emission Spoofing",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Nachricht",
+        "content_sha256": "77f192f098375d09e829711db608477cee96f8a879ea9596958383f007ec5648"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUI_BRIDGE_EMIT_TRANSFER_EVENT": {
+      "node_id": "DG_FN_SUI_BRIDGE_EMIT_TRANSFER_EVENT",
+      "kind": "Function",
+      "label": "Sui_Bridge::bridge_emitter::emit_transfer_event",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Nachricht",
+        "content_sha256": "5f4b92489e4bbd89b759b0509f07e4357ec29781a58e7143449d941f35625040"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-PTB-GAS-SMUGGLING-024": {
+      "node_id": "DG_PROP_DOM-PTB-GAS-SMUGGLING-024",
+      "kind": "SecurityProperty",
+      "label": "Programmable Transaction Block Partial Rollback Inconsistency",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "14a7ab2a1c6d8ba97e4908936a395461b2381454736f5608557104ea0829d2cd"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_EXECUTE_WITH_CALLBACK": {
+      "node_id": "DG_FN_NAVI_PRIME_EXECUTE_WITH_CALLBACK",
+      "kind": "Function",
+      "label": "NAVI_Prime::flash_action::execute_with_callback",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "e5cf2f160a4ff3a951fb41338b20248f1b3fd73313deb7a280ae414e96136001"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-DOWNGRADE-PIN-025": {
+      "node_id": "DG_PROP_DOM-DOWNGRADE-PIN-025",
+      "kind": "SecurityProperty",
+      "label": "Cross-Package Integration Downgrade & Deprecated Function Call",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Berechtigung",
+        "content_sha256": "a6d6210636f875e31ff0243ffe7f7686b12905b6e54a8dafeb3caad6b737f682"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1": {
+      "node_id": "DG_FN_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1",
+      "kind": "Function",
+      "label": "Bucket_Protocol::lending_integration::deposit_collateral_v1",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Berechtigung",
+        "content_sha256": "ddcb652a992a2bd03472e7a4e818a3044274c2d101bde938be34c097e80ad24b"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-REENTRANCY-DYNAMIC-026": {
+      "node_id": "DG_PROP_DOM-REENTRANCY-DYNAMIC-026",
+      "kind": "SecurityProperty",
+      "label": "Move Dynamic Field Borrow Mutation Runtime Reentrancy Abort",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Scallop",
+        "channel": "Objekt",
+        "content_sha256": "019f4d000cfced09a5523add90546fc7e3f447ef2bfe5782565cfe34696f040a"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD": {
+      "node_id": "DG_FN_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD",
+      "kind": "Function",
+      "label": "Scallop::vault::interact_with_dynamic_field",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Scallop",
+        "channel": "Objekt",
+        "content_sha256": "44bf32284a4807069f7db73a37055648d61a011af1cf1a4b91ed646ad7b3f5d5"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NEMO-REWARD-027": {
+      "node_id": "DG_PROP_DOM-NEMO-REWARD-027",
+      "kind": "SecurityProperty",
+      "label": "Nemo Protocol Sui Liquidity Drain via Reward Multiplier Overflow",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Nemo_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "900d5446301a9e47591d689eea8a575d423627fc5b1f4aa899b0955d58f612b6"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NEMO_PROTOCOL_HARVEST_REWARDS": {
+      "node_id": "DG_FN_NEMO_PROTOCOL_HARVEST_REWARDS",
+      "kind": "Function",
+      "label": "Nemo_Protocol::vault::harvest_rewards",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Nemo_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "e947cbec5152d5231f20fb34d1d8474ee3c27047f689b1012bfaa29b2d7c51f2"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUI-BRIDGE-CUSTODY-028": {
+      "node_id": "DG_PROP_DOM-SUI-BRIDGE-CUSTODY-028",
+      "kind": "SecurityProperty",
+      "label": "Sui Native Bridge Vault Epoch Boundary Sequence Replay",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Nachricht",
+        "content_sha256": "3205d579bdf31c393044cea7b78edf1ced6c1073c3e0bc2f9e1731877b2b794c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUI_BRIDGE_EXECUTE_MESSAGE": {
+      "node_id": "DG_FN_SUI_BRIDGE_EXECUTE_MESSAGE",
+      "kind": "Function",
+      "label": "Sui_Bridge::bridge_committee::execute_message",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Nachricht",
+        "content_sha256": "18c642f00b6afc5ca3ff0a827a88dd9cdec1e552bd43bad24654a466be2f910b"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-CETUS-FEE-GROWTH-029": {
+      "node_id": "DG_PROP_DOM-CETUS-FEE-GROWTH-029",
+      "kind": "SecurityProperty",
+      "label": "Cetus CLMM Unchecked Fee Growth Inside Global Inversion",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "0eb1c869fef3d12141e403f3a02053de4cd2112fe8e714885dd7502c584c006c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_CETUS_GET_FEE_GROWTH_INSIDE": {
+      "node_id": "DG_FN_CETUS_GET_FEE_GROWTH_INSIDE",
+      "kind": "Function",
+      "label": "Cetus::pool::get_fee_growth_inside",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "fa7389c01f982c0b162ea85f222ed55faaec0a89d8f0e0c255ff4862f7dfd120"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUILEND-CTOKEN-REDEMPTION-030": {
+      "node_id": "DG_PROP_DOM-SUILEND-CTOKEN-REDEMPTION-030",
+      "kind": "SecurityProperty",
+      "label": "Suilend cToken Exchange Rate Truncation on Zero-Liquidity Pool",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Suilend",
+        "channel": "Betrag",
+        "content_sha256": "cd4171cf5192f8a5df6f544524313b7017063f9862dc25129562bcac71fb4f1d"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUILEND_REDEEM_CTOKENS": {
+      "node_id": "DG_FN_SUILEND_REDEEM_CTOKENS",
+      "kind": "Function",
+      "label": "Suilend::reserve::redeem_ctokens",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Suilend",
+        "channel": "Betrag",
+        "content_sha256": "0860a5fba87e49df32df23bd6fab1b43919f09d80aa124304625580673d711ae"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-DEEPBOOK-CUSTODIAN-LOCK-031": {
+      "node_id": "DG_PROP_DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+      "kind": "SecurityProperty",
+      "label": "DeepBook v3 Custodian Available Balance Lockup Inversion",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Objekt",
+        "content_sha256": "1a6e283f421c6189dab1678209614bf9d0205f9895ec4e8ff727cb0d41aab77e"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE": {
+      "node_id": "DG_FN_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE",
+      "kind": "Function",
+      "label": "DeepBook_v3::custodian_v2::withdraw_available_balance",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Objekt",
+        "content_sha256": "a0dc592b067cba908a918d24ac7e397058596b351813bac9ce30aeb266cee3ee"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032": {
+      "node_id": "DG_PROP_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+      "kind": "SecurityProperty",
+      "label": "NAVI Protocol Pyth Price Confidence Interval Asymmetry",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "63138c1bd364e20d5bb72a2a161676ba0317c4548c90e21998af8e021e75b7f3"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_GET_VALUATION_PRICE": {
+      "node_id": "DG_FN_NAVI_PRIME_GET_VALUATION_PRICE",
+      "kind": "Function",
+      "label": "NAVI_Prime::oracle::get_valuation_price",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "98b847fc2c6a03e2648e2d395a7cda11966edc17db1bebaeb0c1137a8b71130a"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SCALLOP-OBLIGATION-KEY-033": {
+      "node_id": "DG_PROP_DOM-SCALLOP-OBLIGATION-KEY-033",
+      "kind": "SecurityProperty",
+      "label": "Scallop Protocol Obligation Key Linearity & Delegation Confusion",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Scallop",
+        "channel": "Berechtigung",
+        "content_sha256": "c968eb46f8ad4a67ee1f675c20bb81af2a67a981c2234c9b4585776f4bd32da6"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SCALLOP_TRANSFER_OBLIGATION_KEY": {
+      "node_id": "DG_FN_SCALLOP_TRANSFER_OBLIGATION_KEY",
+      "kind": "Function",
+      "label": "Scallop::obligation::transfer_obligation_key",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Scallop",
+        "channel": "Berechtigung",
+        "content_sha256": "c2194b405e3652c12edcf0602f3168b85c868a375c91fa710d8dbd40c9da1cf2"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-BUCKET-BOTTLE-RECOVERY-034": {
+      "node_id": "DG_PROP_DOM-BUCKET-BOTTLE-RECOVERY-034",
+      "kind": "SecurityProperty",
+      "label": "Bucket Protocol Tank Collateral Withdrawal During Recovery Mode",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Position",
+        "content_sha256": "ecdf484b0abe384808f1514b618b9acd5b53ee97cccd28bda4860fd57c62b323"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL": {
+      "node_id": "DG_FN_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL",
+      "kind": "Function",
+      "label": "Bucket_Protocol::tank::withdraw_tank_collateral",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Position",
+        "content_sha256": "763ce2f9534468598973114e9c57180f018c3b5d8cf4105c4c41a2564f4103d4"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-MOVE-DEREF-MUT-LOSS-035": {
+      "node_id": "DG_PROP_DOM-MOVE-DEREF-MUT-LOSS-035",
+      "kind": "SecurityProperty",
+      "label": "Move Dynamic Field Local Copy Dereference State Loss",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Sui_Core",
+        "channel": "Objekt",
+        "content_sha256": "ac31ab4bf9e55dcaa70acd6f5f622bd880c2b151d5793e79a9bc31765f0b457c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUI_CORE_BORROW_MUT_AND_COPY": {
+      "node_id": "DG_FN_SUI_CORE_BORROW_MUT_AND_COPY",
+      "kind": "Function",
+      "label": "Sui_Core::dynamic_field::borrow_mut_and_copy",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Sui_Core",
+        "channel": "Objekt",
+        "content_sha256": "8cc47f694f44abb1e24202ed85630b66af711fa9b890d5f5d28bf7fd6b60f6c2"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-AFTERMATH-FARM-STAKE-036": {
+      "node_id": "DG_PROP_DOM-AFTERMATH-FARM-STAKE-036",
+      "kind": "SecurityProperty",
+      "label": "Aftermath Staking Vault Reward Point Dilution via Instant Stake/Unstake",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Aftermath",
+        "channel": "Zeit",
+        "content_sha256": "2308e45ad7c21e6296d771d7a1c4f20ad5f66b65f60b3901ead27f7405e92030"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_AFTERMATH_STAKE_AND_CLAIM": {
+      "node_id": "DG_FN_AFTERMATH_STAKE_AND_CLAIM",
+      "kind": "Function",
+      "label": "Aftermath::farm::stake_and_claim",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Aftermath",
+        "channel": "Zeit",
+        "content_sha256": "0fb7749cb652d8b97d17375535e8ba97ac7a71b566cc498f60f03a17a2924b1c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-TURBOS-SWAP-ROUTER-FEE-037": {
+      "node_id": "DG_PROP_DOM-TURBOS-SWAP-ROUTER-FEE-037",
+      "kind": "SecurityProperty",
+      "label": "Turbos Finance Swap Router Multi-Hop Fee Double-Deduction",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Turbos",
+        "channel": "Betrag",
+        "content_sha256": "7b3527817a645d0b50fa8a8a2c47a138392fe8c9fa664d90e65520f50e1c159d"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_TURBOS_SWAP_MULTI_HOP": {
+      "node_id": "DG_FN_TURBOS_SWAP_MULTI_HOP",
+      "kind": "Function",
+      "label": "Turbos::swap_router::swap_multi_hop",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Turbos",
+        "channel": "Betrag",
+        "content_sha256": "d8f2a97da363be524a394c50e2a053392f35fb3270765b54c124f335faae799c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038": {
+      "node_id": "DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "kind": "SecurityProperty",
+      "label": "Zellic CVE-2023-Billion-Dollar Move Bytecode CFG Bypass",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Sui_Core",
+        "channel": "Berechtigung",
+        "content_sha256": "2b5da181f9d46894ca807272e5784f2f93dfa9e2e558fca699d76fcfda85dd63"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUI_CORE_CHECK_DOMINANCE": {
+      "node_id": "DG_FN_SUI_CORE_CHECK_DOMINANCE",
+      "kind": "Function",
+      "label": "Sui_Core::bytecode_verifier::check_dominance",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Sui_Core",
+        "channel": "Berechtigung",
+        "content_sha256": "bb4359ad04aed75a806ba482883e719178d97326b5027920ad84942f3e624029"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039": {
+      "node_id": "DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039",
+      "kind": "SecurityProperty",
+      "label": "Typus Finance $3.44M Unasserted Boolean Authorization in Oracle update_v2",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Typus",
+        "channel": "Berechtigung",
+        "content_sha256": "09ae6c77552d556a21c6d9ea640de6a4d66ff58adfaad3210c84d4c37e94bf83"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_TYPUS_UPDATE_V2": {
+      "node_id": "DG_FN_TYPUS_UPDATE_V2",
+      "kind": "Function",
+      "label": "Typus::oracle::update_v2",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Typus",
+        "channel": "Berechtigung",
+        "content_sha256": "8182cb34a50e842d5de19d8495f12f05e8527a1243aa3d71882a216df0667f8a"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NEMO-SY-PY-STATE-040": {
+      "node_id": "DG_PROP_DOM-NEMO-SY-PY-STATE-040",
+      "kind": "SecurityProperty",
+      "label": "Nemo Protocol $2.59M SY/PY Slippage Query State Mutation & Exposed Flash Loan",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Nemo_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "f150232219a5253a14e7489456b29f81909d669c7fafd50f76e0d84ac27eab1f"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT": {
+      "node_id": "DG_FN_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT",
+      "kind": "Function",
+      "label": "Nemo_Protocol::market::get_sy_amount_in_for_exact_py_out",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Nemo_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "adeb81721b6f2e85cde65912c0a6f2134014e3607895edee7fa0cef0a6768203"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041": {
+      "node_id": "DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041",
+      "kind": "SecurityProperty",
+      "label": "Haedal Vault $915K Cross-Version Upgrade Legacy Entrypoint Share Inflation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Haedal",
+        "channel": "Berechtigung",
+        "content_sha256": "a4af30bb1e11bc7c60a46a4f92fb32ca7a84f49ff01e6949a3e1d4c273987bd4"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_HAEDAL_DEPOSIT_V1": {
+      "node_id": "DG_FN_HAEDAL_DEPOSIT_V1",
+      "kind": "Function",
+      "label": "Haedal::vault::deposit_v1",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Haedal",
+        "channel": "Berechtigung",
+        "content_sha256": "5e5d54155719b2c7ad45a75a39f156651bbd10caf68855f7bd0999bf112896f8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042": {
+      "node_id": "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042",
+      "kind": "SecurityProperty",
+      "label": "Aftermath Finance Perpetuals $1.1M Clearinghouse Free-Collateral Assertion Bypass",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Aftermath",
+        "channel": "Position",
+        "content_sha256": "4735e41adb8b6e54305150902dcb33ec5a5792a3f2698a7ec82308652bef2197"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_AFTERMATH_WITHDRAW_MARGIN": {
+      "node_id": "DG_FN_AFTERMATH_WITHDRAW_MARGIN",
+      "kind": "Function",
+      "label": "Aftermath::clearing_house::withdraw_margin",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Aftermath",
+        "channel": "Position",
+        "content_sha256": "c379ece67b92eb30cf1419d7f01b30bf12b4119767f4fdc9f63228d2d11beff7"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043": {
+      "node_id": "DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "kind": "SecurityProperty",
+      "label": "NAVI Prime E1 x F2 x F1 Shared-Object Lock Contention + Oracle Lag + Liquidation Dust Bad Debt",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Position",
+        "content_sha256": "9070a38a08a6f66d73f86bea581eb27de42052dba426d47e13b488a347b76c01"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_EXECUTE_LIQUIDATION": {
+      "node_id": "DG_FN_NAVI_PRIME_EXECUTE_LIQUIDATION",
+      "kind": "Function",
+      "label": "NAVI_Prime::incentive_v2::execute_liquidation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Position",
+        "content_sha256": "8bc9682c3beb9afa3af418a8fe0cd83c33fd8d639b1d74ec0fe99bffe89be244"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-CETUS-Q64-REM-DRIFT-044": {
+      "node_id": "DG_PROP_DOM-CETUS-Q64-REM-DRIFT-044",
+      "kind": "SecurityProperty",
+      "label": "Cetus CLMM Q64.64 Fixed-Point Tick-Step Swap Remainder Drift Accumulation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "d587b5411c525013278fe5da8256abf3803d0d5a18ffaa3803c9f474d2db062a"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_CETUS_COMPUTE_SWAP_STEP": {
+      "node_id": "DG_FN_CETUS_COMPUTE_SWAP_STEP",
+      "kind": "Function",
+      "label": "Cetus::clmm_math::compute_swap_step",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "3d3eac3bf67187b9aa82b7339c33833ea79262a30e120393271d70652423ab85"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUILEND-RESERVE-CONTENTION-045": {
+      "node_id": "DG_PROP_DOM-SUILEND-RESERVE-CONTENTION-045",
+      "kind": "SecurityProperty",
+      "label": "Suilend Monolithic LendingMarket Shared Object Contention Liquidation Bottleneck",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Suilend",
+        "channel": "Zeit",
+        "content_sha256": "0ffd75ae9cec3393752f0d53c3dee2934149a7c424c15936bf892c16a3205429"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUILEND_LIQUIDATE_OBLIGATION": {
+      "node_id": "DG_FN_SUILEND_LIQUIDATE_OBLIGATION",
+      "kind": "Function",
+      "label": "Suilend::lending_market::liquidate_obligation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Suilend",
+        "channel": "Zeit",
+        "content_sha256": "178397ff791d1777feb7a29165c8fd49928c2b05578b91e47c5683a3d4e31c56"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046": {
+      "node_id": "DG_PROP_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+      "kind": "SecurityProperty",
+      "label": "Scallop FlashLoanReceipt Generic Type Tag vs Pool Reserve Accounting Desync",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Scallop",
+        "channel": "Objekt",
+        "content_sha256": "675ab566738af5e79ffd8a39af3d2121b9553a33e29bf082bf7b11cea29d62f4"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SCALLOP_REPAY_FLASH_LOAN": {
+      "node_id": "DG_FN_SCALLOP_REPAY_FLASH_LOAN",
+      "kind": "Function",
+      "label": "Scallop::flash_loan::repay_flash_loan",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Scallop",
+        "channel": "Objekt",
+        "content_sha256": "ef235af9e229a0cdef1301fcef01f30dc2adf42ca462c4884741a76273c60676"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-DEEPBOOK-V3-FLASH-LOAN-047": {
+      "node_id": "DG_PROP_DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+      "kind": "SecurityProperty",
+      "label": "DeepBook v3 Atomic PTB Flash-Loan Orderbook Self-Matching & Governance Stake Wash",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Betrag",
+        "content_sha256": "d0c6e95b51c05e2128444323d4ec3b13d1b78ac447ed0168a7a2590813c27d70"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE": {
+      "node_id": "DG_FN_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE",
+      "kind": "Function",
+      "label": "DeepBook_v3::pool::borrow_flashloan_base",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Betrag",
+        "content_sha256": "7321c692a00a876de90c6786e661948fe3a60430b682edd639cba520705f32a0"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-BUCKET-DOF-ORPHAN-048": {
+      "node_id": "DG_PROP_DOM-BUCKET-DOF-ORPHAN-048",
+      "kind": "SecurityProperty",
+      "label": "Bucket Protocol Bottle UID Deletion With Unpruned Dynamic Object Fields (Orphaned Collateral)",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Objekt",
+        "content_sha256": "7491a5d423e90c776c042fc26bc332af31ccc9ce2f8a4c75ef31a09a0caba695"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_BUCKET_PROTOCOL_DESTROY_BOTTLE": {
+      "node_id": "DG_FN_BUCKET_PROTOCOL_DESTROY_BOTTLE",
+      "kind": "Function",
+      "label": "Bucket_Protocol::bottle::destroy_bottle",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Objekt",
+        "content_sha256": "6e8b3f2e192085392c090d1c5c4381f0caec292d56e68a66053ef2d14cefe8e8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-KRIYA-CLMM-Q32-OVERFLOW-049": {
+      "node_id": "DG_PROP_DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+      "kind": "SecurityProperty",
+      "label": "Kriya Leveraged CLMM Vault Q32.32 / u64 Downcast Truncation on 18-Decimal Bridged Assets",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Kriya",
+        "channel": "Betrag",
+        "content_sha256": "29eb8b6491c42e5e772b7dda2a7b28b6e31bbf8245767520f183bb766fff1f5c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_KRIYA_REBALANCE_POSITION": {
+      "node_id": "DG_FN_KRIYA_REBALANCE_POSITION",
+      "kind": "Function",
+      "label": "Kriya::clmm_vault::rebalance_position",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Kriya",
+        "channel": "Betrag",
+        "content_sha256": "36684cd3fcbdb6a7c5b25cb6bac1e130a7c692bd5182f64b85ed060bf06c7f3d"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-TURBOS-TICK-BITMAP-DESYNC-050": {
+      "node_id": "DG_PROP_DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+      "kind": "SecurityProperty",
+      "label": "Turbos CLMM Dynamic Field Tick Bitmap Ghost-Flip Liquidity Inversion",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Turbos",
+        "channel": "Position",
+        "content_sha256": "4c7c215b4a1880501bed0b49b98fafcf6cd411fa2eb2abfd65a20893b74b6e94"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_TURBOS_BURN_LIQUIDITY": {
+      "node_id": "DG_FN_TURBOS_BURN_LIQUIDITY",
+      "kind": "Function",
+      "label": "Turbos::position_manager::burn_liquidity",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Turbos",
+        "channel": "Position",
+        "content_sha256": "4510dda6a15523e483f796ec948ef892acf98db0ba0c70ae2f4ecb40d02ca70f"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051": {
+      "node_id": "DG_PROP_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+      "kind": "SecurityProperty",
+      "label": "Volo / Haedal Liquid Staking UnstakeTicket Epoch Exchange Rate Arbitrage",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Volo",
+        "channel": "Zeit",
+        "content_sha256": "4669294e0855bd9cfe5501a0b3f25813fa8c1e0df3b96faabe098bb511e37126"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_VOLO_REQUEST_UNSTAKE_INSTANT": {
+      "node_id": "DG_FN_VOLO_REQUEST_UNSTAKE_INSTANT",
+      "kind": "Function",
+      "label": "Volo::stake_pool::request_unstake_instant",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Volo",
+        "channel": "Zeit",
+        "content_sha256": "7b72348f9c837686bd1ef78f9df51813480363c530d9713b7f71cb793a14e421"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-PYTH-SWITCHBOARD-FALLBACK-052": {
+      "node_id": "DG_PROP_DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+      "kind": "SecurityProperty",
+      "label": "Pyth-to-Switchboard Failover Step-Function Price Discontinuity & Liquidation Cascade",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Suilend",
+        "channel": "Zeit",
+        "content_sha256": "de3fc1732d455296c4609fd0cd64551fe70e064bddceb64c30d1d0cdaf271428"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUILEND_GET_PRICE_WITH_FALLBACK": {
+      "node_id": "DG_FN_SUILEND_GET_PRICE_WITH_FALLBACK",
+      "kind": "Function",
+      "label": "Suilend::oracle_router::get_price_with_fallback",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Suilend",
+        "channel": "Zeit",
+        "content_sha256": "225b090de0ab4bbe2e3ea8e0f530751c18b6fc46a1859599ee405681976ce068"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUPRA-XORACLE-DECIMALS-053": {
+      "node_id": "DG_PROP_DOM-SUPRA-XORACLE-DECIMALS-053",
+      "kind": "SecurityProperty",
+      "label": "xOracle Multi-Provider (Pyth, Supra, Switchboard) Sub-Cent Decimal Normalization Drift",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "5978a87f8cf7e52642a553d1bd41a8952faab33be90a6dfb9406954ed14ccec8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_NORMALIZE_FEED_DECIMALS": {
+      "node_id": "DG_FN_NAVI_PRIME_NORMALIZE_FEED_DECIMALS",
+      "kind": "Function",
+      "label": "NAVI_Prime::x_oracle::normalize_feed_decimals",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "625533c6385f4075349ab03051726121549a03ecbb6a951f02a8daf848857acb"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-MOVE-BAG-HETERO-COLLISION-054": {
+      "node_id": "DG_PROP_DOM-MOVE-BAG-HETERO-COLLISION-054",
+      "kind": "SecurityProperty",
+      "label": "Sui Move Bag & Table Composite Struct Key BCS Serialization Collision",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Scallop",
+        "channel": "Objekt",
+        "content_sha256": "f58983485c37f469ea845da412accf9783330daa90838f1784094f02d4170866"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SCALLOP_BORROW_BALANCE_MUT": {
+      "node_id": "DG_FN_SCALLOP_BORROW_BALANCE_MUT",
+      "kind": "Function",
+      "label": "Scallop::balance_bag::borrow_balance_mut",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Scallop",
+        "channel": "Objekt",
+        "content_sha256": "2b200b7ec694b5b11b2727353c64c7343fa539a99c73ad5132c4d3eb904e8fc3"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NAVI-PRIME-ORACLE-039": {
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-ORACLE-039",
+      "kind": "SecurityProperty",
+      "label": "NAVI Prime Dual-Oracle Pyth/Supra Discrepancy & Confidence Interval Drift",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "17e9d9668ba973cd1d86393838d4ac4883df18b5d4e59426ff4c8e0210df7da7"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_GET_DUAL_ORACLE_PRICE": {
+      "node_id": "DG_FN_NAVI_PRIME_GET_DUAL_ORACLE_PRICE",
+      "kind": "Function",
+      "label": "NAVI_Prime::oracle_router::get_dual_oracle_price",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "5bcf7417e2701804cfa369dfc6e27ce720fb22b27caf5f282ad842eaca0aa979"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NAVI-PRIME-CROSS-040": {
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-CROSS-040",
+      "kind": "SecurityProperty",
+      "label": "NAVI Prime Unified Cross-Margin Collateral Inversion via Truncation",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "2ff00701acf950a17e699806ae9dd24e80dc512996e8710dbe4ab94b59fb3c15"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_BORROW": {
+      "node_id": "DG_FN_NAVI_PRIME_BORROW",
+      "kind": "Function",
+      "label": "NAVI_Prime::cross_margin_pool::borrow",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "c50258af43b53ec9e10cf2caa98e5da9c5688d53be9d48fc849a5930791364a8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NAVI-PRIME-FLASH-041": {
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-FLASH-041",
+      "kind": "SecurityProperty",
+      "label": "NAVI Prime PTB Flash Loan Receipt Substitution via Callback",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Objekt",
+        "content_sha256": "1fbd0d713495eb2ce9cc888d88c4f8b5364f66195ba60c9928030528036c3366"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_REPAY_FLASH_LOAN": {
+      "node_id": "DG_FN_NAVI_PRIME_REPAY_FLASH_LOAN",
+      "kind": "Function",
+      "label": "NAVI_Prime::flash_lender::repay_flash_loan",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Objekt",
+        "content_sha256": "b09c4e3d7670c23ba485edd4751256557e91df11a9308c0954c195e2555aa93b"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-HAEDAL-LST-STAKE-042": {
+      "node_id": "DG_PROP_DOM-HAEDAL-LST-STAKE-042",
+      "kind": "SecurityProperty",
+      "label": "Haedal LST Epoch Rollover Staking Exchange Rate Desynchronization",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Haedal_LST",
+        "channel": "Betrag",
+        "content_sha256": "14b0b932730cc828250ba6754b11cecc9788e2344637027cbc60a44d1c261cf8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_HAEDAL_LST_MINT_HA_SUI": {
+      "node_id": "DG_FN_HAEDAL_LST_MINT_HA_SUI",
+      "kind": "Function",
+      "label": "Haedal_LST::staking::mint_ha_sui",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Haedal_LST",
+        "channel": "Betrag",
+        "content_sha256": "59cb30a8d75e0a6c390ff229426fbe5b2d2324e4a23ef048dfc2d6f00244fa49"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-VOLO-LST-UNSTAKE-043": {
+      "node_id": "DG_PROP_DOM-VOLO-LST-UNSTAKE-043",
+      "kind": "SecurityProperty",
+      "label": "Volo LST Instant Unstake Pool Fee Deflation via Virtual Shares",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Volo_LST",
+        "channel": "Betrag",
+        "content_sha256": "c033775135b30cb7e7ebfd5d898542af978141e91157c9810ccb35d43c865a7c"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_VOLO_LST_INSTANT_UNSTAKE": {
+      "node_id": "DG_FN_VOLO_LST_INSTANT_UNSTAKE",
+      "kind": "Function",
+      "label": "Volo_LST::unstake_pool::instant_unstake",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Volo_LST",
+        "channel": "Betrag",
+        "content_sha256": "31003d57dfc06e624f491cf897d8d88594bf0163490fc2c198ef0ff860e8f4a8"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-AFTERMATH-AMM-044": {
+      "node_id": "DG_PROP_DOM-AFTERMATH-AMM-044",
+      "kind": "SecurityProperty",
+      "label": "Aftermath Concentrated Multi-Asset Pool Weight Underflow",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "cc1b4803b110ec56cb91cb7c438acfacec8f7295789c7701f6c50d9e58bf7632"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_AFTERMATH_SWAP_MULTI_ASSET": {
+      "node_id": "DG_FN_AFTERMATH_SWAP_MULTI_ASSET",
+      "kind": "Function",
+      "label": "Aftermath::pool::swap_multi_asset",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "576982f7676fe6a366edd169d28b135aede56f616796ab680a6ed94874614d5d"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-DEEPBOOK-ORPHAN-045": {
+      "node_id": "DG_PROP_DOM-DEEPBOOK-ORPHAN-045",
+      "kind": "SecurityProperty",
+      "label": "DeepBook v3 Order Cancellation Dynamic Field Orphan Memory Leak",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Objekt",
+        "content_sha256": "47f16ad4adf7060666118caafcf337339f06f2a28a85752ead33f2bf522d6b4a"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_DEEPBOOK_V3_CANCEL_ORDER": {
+      "node_id": "DG_FN_DEEPBOOK_V3_CANCEL_ORDER",
+      "kind": "Function",
+      "label": "DeepBook_v3::orderbook::cancel_order",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Objekt",
+        "content_sha256": "37a51dad2564ae867d4fd148a52b907ff03eb74945c8c4e6e59b9631fd3728a4"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-BUCKET-DUST-046": {
+      "node_id": "DG_PROP_DOM-BUCKET-DUST-046",
+      "kind": "SecurityProperty",
+      "label": "Bucket Protocol Sub-Satoshi Dust Collateral Bad Debt Invariant Breach",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Bucket",
+        "channel": "Betrag",
+        "content_sha256": "20b4b8e8d9b3214a8696ad91e845ea80e37dd99c8a4993d05ec4373e3091a819"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_BUCKET_ABSORB_UNDERCOLLATERALIZED": {
+      "node_id": "DG_FN_BUCKET_ABSORB_UNDERCOLLATERALIZED",
+      "kind": "Function",
+      "label": "Bucket::cdp_liquidator::absorb_undercollateralized",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Bucket",
+        "channel": "Betrag",
+        "content_sha256": "7449058882d3cb6565f7bb535776c62a588fcdd63d0287ad5fab6f7e9fdf870e"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-CETUS-TICK-SPACING-047": {
+      "node_id": "DG_PROP_DOM-CETUS-TICK-SPACING-047",
+      "kind": "SecurityProperty",
+      "label": "Cetus CLMM Non-Standard Tick Spacing Step Liquidity Multiplication",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "33fa1c6e1c4c360dc18aa147c4500857d241cbfad21df275b46ae07031a2f90d"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_CETUS_ADD_LIQUIDITY_FIX_COIN": {
+      "node_id": "DG_FN_CETUS_ADD_LIQUIDITY_FIX_COIN",
+      "kind": "Function",
+      "label": "Cetus::clmm_pool::add_liquidity_fix_coin",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "f5a31cfbcddfbe33b1f285f9131aaad602ed9ddb900de0849e7df97a2e6e1f0a"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUILEND-ISOLATED-048": {
+      "node_id": "DG_PROP_DOM-SUILEND-ISOLATED-048",
+      "kind": "SecurityProperty",
+      "label": "Suilend Isolated Asset Borrow Cap Bitmask Overwrite",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Suilend",
+        "channel": "Objekt",
+        "content_sha256": "2e3bd3d71c08b6c7bb4602d23a671dcba87d1664dd16083e4a2ceb468379777b"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUILEND_UPDATE_RESERVE_CONFIG": {
+      "node_id": "DG_FN_SUILEND_UPDATE_RESERVE_CONFIG",
+      "kind": "Function",
+      "label": "Suilend::reserve::update_reserve_config",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Suilend",
+        "channel": "Objekt",
+        "content_sha256": "28b5b1a8076ae2647959052f6b258ce6f03cbc5bea94389be8750021da05731b"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SCALLOP-ORACLE-DEVIATION-049": {
+      "node_id": "DG_PROP_DOM-SCALLOP-ORACLE-DEVIATION-049",
+      "kind": "SecurityProperty",
+      "label": "Scallop Pyth Oracle Staleness Window vs TWAP Deviation Bypass",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Scallop",
+        "channel": "Zeit",
+        "content_sha256": "15f9551efde2f80149ddb32f31b1763966e4532e4abe3518133f8ca23839c579"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SCALLOP_GET_PRICE_WITH_TWAP_CHECK": {
+      "node_id": "DG_FN_SCALLOP_GET_PRICE_WITH_TWAP_CHECK",
+      "kind": "Function",
+      "label": "Scallop::oracle::get_price_with_twap_check",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Scallop",
+        "channel": "Zeit",
+        "content_sha256": "f48e16e2233161e442356da3bf2b2a2a45f25f539868831db9e44dfd539656cb"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-SUI-BRIDGE-NONCE-050": {
+      "node_id": "DG_PROP_DOM-SUI-BRIDGE-NONCE-050",
+      "kind": "SecurityProperty",
+      "label": "Sui Native Bridge Nonce Accumulator Re-initialization on Committee Change",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Objekt",
+        "content_sha256": "93d84f2606539331ec6fa188360aa7c5d53a10f3d49cf6455b1c3560082d2ac9"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_SUI_BRIDGE_UPDATE_COMMITTEE": {
+      "node_id": "DG_FN_SUI_BRIDGE_UPDATE_COMMITTEE",
+      "kind": "Function",
+      "label": "Sui_Bridge::bridge_committee::update_committee",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Objekt",
+        "content_sha256": "eb5e819ccda6893e67a5d2824cd8a246d5ceb4881ef86d3982ef49679f4daa56"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-NAVI-PRIME-LST-051": {
+      "node_id": "DG_PROP_DOM-NAVI-PRIME-LST-051",
+      "kind": "SecurityProperty",
+      "label": "NAVI Prime Liquid Staking Collateral Slashing Propagation Failure",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "84ef05057caf0bcf5a4cb34b88f3849f4858d76e703d8ba7ef7b7967b5527343"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE": {
+      "node_id": "DG_FN_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE",
+      "kind": "Function",
+      "label": "NAVI_Prime::cross_margin_pool::sync_lst_exchange_rate",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Zeit",
+        "content_sha256": "c91859ed1fb9493190bb0207647df74f469435b91b7093cd799494c08cf8fd02"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_PROP_DOM-AFTERMATH-ROUTER-052": {
+      "node_id": "DG_PROP_DOM-AFTERMATH-ROUTER-052",
+      "kind": "SecurityProperty",
+      "label": "Aftermath Smart Order Router Multi-Hop Split Rounding Leak",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_5_SecurityProperty",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "e287c1a3c5419f928be6065c965459fae57b990bdea5ab674a5485d3aaa1dc39"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FN_AFTERMATH_SWAP_EXACT_INPUT_SPLIT": {
+      "node_id": "DG_FN_AFTERMATH_SWAP_EXACT_INPUT_SPLIT",
+      "kind": "Function",
+      "label": "Aftermath::router::swap_exact_input_split",
+      "properties": {
+        "graph_plane": "PROTOCOL_GRAPH",
+        "map_layer": "Layer_1_Move_CPG",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "c3e6eaca72dece0865f15446395e9b353e7967016ae3814927488c7b1a479ddd"
+      },
+      "package_version": "v2.0.0",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-01": {
+      "node_id": "DG_EXEC_CALIB-01",
+      "kind": "ToolExecution",
+      "label": "Execution Z3_BV256 + Belobog_Concolic on DOM-CETUS-SHLW-001",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "1c2a370ea4296c9a32d8598f4d2fd55fd8ccc7498f13eedb42c793e23a323d74"
+      },
+      "package_version": "0x1eabed72c53feb38_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-01": {
+      "node_id": "DG_FIND_CALIB-01",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Cetus",
+        "channel": "Betrag",
+        "content_sha256": "ee61736f97b76831e118f879f4178cce7d3d4d68f66eebf345b3a3e5c09eaad0"
+      },
+      "package_version": "0x1eabed72c53feb38_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-02": {
+      "node_id": "DG_EXEC_CALIB-02",
+      "kind": "ToolExecution",
+      "label": "Execution Sui_Prover_Boogie + Skry_AST on DOM-TYPUS-ORACLE-ASSERT-039",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Typus",
+        "channel": "Betrag",
+        "content_sha256": "6147c539fb53ca45fb7ad67dc308ec795b0f6701242cc6d811a389890d566527"
+      },
+      "package_version": "0xtypus_oracle_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-02": {
+      "node_id": "DG_FIND_CALIB-02",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Typus Finance $3.44M Unasserted Boolean in update_v2",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Typus",
+        "channel": "Betrag",
+        "content_sha256": "12b8ca51d0cfddd8394c05a26f5b505af4361a68508194ece76b9388db6662ba"
+      },
+      "package_version": "0xtypus_oracle_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-03": {
+      "node_id": "DG_EXEC_CALIB-03",
+      "kind": "ToolExecution",
+      "label": "Execution Belobog_Concolic + Z3_NIA on DOM-NEMO-REWARD-027",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Nemo_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "3bd96e18936409dd6c0ad100e05b3ddbd7070ef5742b207c16a3780a0fa21be1"
+      },
+      "package_version": "0xnemo_vault_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-03": {
+      "node_id": "DG_FIND_CALIB-03",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Nemo Protocol $2.59M Reward Multiplier & SY/PY Overflow Drain",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Nemo_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "e087065a5dc640b8c5dd0eaed44a5d13aeea83ba19199e37132d4d9848279a24"
+      },
+      "package_version": "0xnemo_vault_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-04": {
+      "node_id": "DG_EXEC_CALIB-04",
+      "kind": "ToolExecution",
+      "label": "Execution Certora_CVLM + Parallax_Fork on DOM-SUI-BRIDGE-NONCE-050",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Betrag",
+        "content_sha256": "a0944ba628256a00a7a2f2a9ba6e572e322e9d52347cecc17c5b383fd52fbf05"
+      },
+      "package_version": "0x000000000000000b_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-04": {
+      "node_id": "DG_FIND_CALIB-04",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Sui Native Bridge Epoch Boundary Nonce Accumulator Replay",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Sui_Bridge",
+        "channel": "Betrag",
+        "content_sha256": "165556562b81be21dfd3d3d04f4351808b0893bd95469f50462e6e6420499f31"
+      },
+      "package_version": "0x000000000000000b_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-05": {
+      "node_id": "DG_EXEC_CALIB-05",
+      "kind": "ToolExecution",
+      "label": "Execution Belobog_Concolic + CVC5_SMT + Parallax_Fork on DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "9db726c101d585929d0ae7e08b33f6c68b59ea93521a7e287bb99140ae8c95c8"
+      },
+      "package_version": "0xnavi_prime_v17_vuln",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-05": {
+      "node_id": "DG_FIND_CALIB-05",
+      "kind": "Finding",
+      "label": "Confirmed Finding: NAVI Prime Rank #1 E1xF2xF1 Oracle Lag + Liquidation Dust + FlashLoan",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "NAVI_Prime",
+        "channel": "Betrag",
+        "content_sha256": "0a3aaf13478b2a52f5d51f073e5278f1a5a2851ca0dca656dde9a00b393ef4df"
+      },
+      "package_version": "0xnavi_prime_v17_vuln",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-06": {
+      "node_id": "DG_EXEC_CALIB-06",
+      "kind": "ToolExecution",
+      "label": "Execution Z3_LIA + Belobog_Concolic on DOM-BUCKET-DUST-046",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "6071f2c8355b809857ee02ba0940c244c9832c6344967b9a355377b202663a6d"
+      },
+      "package_version": "0xbucket_bottle_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-06": {
+      "node_id": "DG_FIND_CALIB-06",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Bucket Protocol Sub-Satoshi Dust Collateral Bad-Debt Invariant Breach",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Bucket_Protocol",
+        "channel": "Betrag",
+        "content_sha256": "373dc649f2e230e44cde185eca3750953486f98ccafb60fb23cf58dddb3653eb"
+      },
+      "package_version": "0xbucket_bottle_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-07": {
+      "node_id": "DG_EXEC_CALIB-07",
+      "kind": "ToolExecution",
+      "label": "Execution Sui_Prover_Boogie + TreeSitter_CPG on DOM-DEEPBOOK-ORPHAN-045",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Betrag",
+        "content_sha256": "0f78a11a76f9d88433a4d759df364226c759d58700f7da5ef385a8a4115cd6fc"
+      },
+      "package_version": "0x000000000000dee9_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-07": {
+      "node_id": "DG_FIND_CALIB-07",
+      "kind": "Finding",
+      "label": "Confirmed Finding: DeepBook v3 Order Cancellation Dynamic Field Orphan Memory Leak",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "DeepBook_v3",
+        "channel": "Betrag",
+        "content_sha256": "c12d8ab1ac5e7a1b09828232368f3a5c7449bb370824706cf0f3fcfc9ac05a1d"
+      },
+      "package_version": "0x000000000000dee9_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-08": {
+      "node_id": "DG_EXEC_CALIB-08",
+      "kind": "ToolExecution",
+      "label": "Execution Revela_Sui_Diff + Sui_Prover_Boogie on DOM-HAEDAL-VAULT-LEGACY-041",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Haedal_Volo",
+        "channel": "Betrag",
+        "content_sha256": "1460285e8c3817ce649ecd06f429282ae879444970a92761068491ef273eaedb"
+      },
+      "package_version": "0xhaedal_vault_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-08": {
+      "node_id": "DG_FIND_CALIB-08",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Haedal Vault $915K Package Upgrade Legacy Entrypoint Share Inflation",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Haedal_Volo",
+        "channel": "Betrag",
+        "content_sha256": "148ff5cee8080ab6cf3265a985c4359f307e12b56baa66313f29896bc51c4360"
+      },
+      "package_version": "0xhaedal_vault_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-09": {
+      "node_id": "DG_EXEC_CALIB-09",
+      "kind": "ToolExecution",
+      "label": "Execution Sui_Prover_Boogie + Parallax_Fork on DOM-AFTERMATH-PERP-MARGIN-042",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "6f2a4cdf035040d5aae44eb54e2a3ad1745695448d07e828fa38c4eecae85446"
+      },
+      "package_version": "0xaftermath_perp_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-09": {
+      "node_id": "DG_FIND_CALIB-09",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Aftermath Perpetuals $1.1M Clearinghouse Free-Collateral Bypass",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Aftermath",
+        "channel": "Betrag",
+        "content_sha256": "802436030e6249d79f0774bca9150f8e58fa34fec05819f30d1d171bdc819870"
+      },
+      "package_version": "0xaftermath_perp_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-10": {
+      "node_id": "DG_EXEC_CALIB-10",
+      "kind": "ToolExecution",
+      "label": "Execution Parallax_Fork + Certora_CVLM on DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Sui_Core",
+        "channel": "Betrag",
+        "content_sha256": "b55e8b730f5964bbc4341f8455900f9475f467b2707898a226e427e76a76ff02"
+      },
+      "package_version": "0x0000000000000002_vuln_cfg",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-10": {
+      "node_id": "DG_FIND_CALIB-10",
+      "kind": "Finding",
+      "label": "Confirmed Finding: Zellic CVE-2023-Billion-Dollar Move Bytecode Verifier CFG Dead-Loop Bypass",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Sui_Core",
+        "channel": "Betrag",
+        "content_sha256": "75ec67c5638a77f090da7f0813113bec1bfdc43dcb2f0c2e095c9e4a9a55dee2"
+      },
+      "package_version": "0x0000000000000002_vuln_cfg",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-11": {
+      "node_id": "DG_EXEC_CALIB-11",
+      "kind": "ToolExecution",
+      "label": "Execution Belobog_Concolic + Sui_Prover_Boogie on DOM-HOTPOTATO-SUBST-003",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Suilend",
+        "channel": "Betrag",
+        "content_sha256": "f1adf4d719668c5db6db1e093b857435749e9353c9a6549d5546521b4d2af3dc"
+      },
+      "package_version": "0xsuilend_ctf_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-11": {
+      "node_id": "DG_FIND_CALIB-11",
+      "kind": "Finding",
+      "label": "Confirmed Finding: MoveCTF 2024 / Suilend Flash-Loan Hot-Potato Pool ID Substitution",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Suilend",
+        "channel": "Betrag",
+        "content_sha256": "4b50ace4232925b8c43af3a997b917574cb11f17b9bcea4ef9fc5a9c9a19dcf1"
+      },
+      "package_version": "0xsuilend_ctf_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_EXEC_CALIB-12": {
+      "node_id": "DG_EXEC_CALIB-12",
+      "kind": "ToolExecution",
+      "label": "Execution Skry_AST + Sui_Prover_Boogie on DOM-CAPABILITY-LEAK-022",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_4_ToolExecution",
+        "protocol_name": "Scallop",
+        "channel": "Betrag",
+        "content_sha256": "78487fcd1b2ff834031cc48847e46dda92f8528c46b9a8e441c155c404e203e4"
+      },
+      "package_version": "0xscallop_ctf_vuln_v1",
+      "created_at": 1793314930.6290205
+    },
+    "DG_FIND_CALIB-12": {
+      "node_id": "DG_FIND_CALIB-12",
+      "kind": "Finding",
+      "label": "Confirmed Finding: MetaTrust Sui CTF 2023 / Scallop Shared AdminCap Encapsulation Leak",
+      "properties": {
+        "graph_plane": "EXECUTION_GRAPH",
+        "map_layer": "Layer_6_Finding",
+        "protocol_name": "Scallop",
+        "channel": "Betrag",
+        "content_sha256": "0ee0c80aec608b7c7c01af4e1e36c68bd81a96c1b36edea17e61ef6aa8b92ec0"
+      },
+      "package_version": "0xscallop_ctf_vuln_v1",
+      "created_at": 1793314930.6290205
+    }
+  },
+  "edges": {
+    "EDGE:DG_PROP_DOM-CETUS-SHLW-001->IMPLEMENTS_PROPERTY->DG_FN_CETUS_CHECKED_SHLW": {
+      "edge_id": "EDGE:DG_PROP_DOM-CETUS-SHLW-001->IMPLEMENTS_PROPERTY->DG_FN_CETUS_CHECKED_SHLW",
+      "source_id": "DG_PROP_DOM-CETUS-SHLW-001",
+      "target_id": "DG_FN_CETUS_CHECKED_SHLW",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-SHLW-001",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-MOVE-VERIF-CFG-002->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_VERIFY_CONTROL_FLOW": {
+      "edge_id": "EDGE:DG_PROP_DOM-MOVE-VERIF-CFG-002->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_VERIFY_CONTROL_FLOW",
+      "source_id": "DG_PROP_DOM-MOVE-VERIF-CFG-002",
+      "target_id": "DG_FN_SUI_CORE_VERIFY_CONTROL_FLOW",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-MOVE-VERIF-CFG-002",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-HOTPOTATO-SUBST-003->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_REPAY_FLASH_LOAN": {
+      "edge_id": "EDGE:DG_PROP_DOM-HOTPOTATO-SUBST-003->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_REPAY_FLASH_LOAN",
+      "source_id": "DG_PROP_DOM-HOTPOTATO-SUBST-003",
+      "target_id": "DG_FN_SUILEND_REPAY_FLASH_LOAN",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-HOTPOTATO-SUBST-003",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-DYNF-ISOLATION-004->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_DEPOSIT_TANK": {
+      "edge_id": "EDGE:DG_PROP_DOM-DYNF-ISOLATION-004->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_DEPOSIT_TANK",
+      "source_id": "DG_PROP_DOM-DYNF-ISOLATION-004",
+      "target_id": "DG_FN_BUCKET_PROTOCOL_DEPOSIT_TANK",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-DYNF-ISOLATION-004",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-UPGRADECAP-DRIFT-005->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_CLAIM_REWARDS": {
+      "edge_id": "EDGE:DG_PROP_DOM-UPGRADECAP-DRIFT-005->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_CLAIM_REWARDS",
+      "source_id": "DG_PROP_DOM-UPGRADECAP-DRIFT-005",
+      "target_id": "DG_FN_AFTERMATH_CLAIM_REWARDS",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-UPGRADECAP-DRIFT-005",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NAVI-PRIME-006->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_LIQUIDATE": {
+      "edge_id": "EDGE:DG_PROP_DOM-NAVI-PRIME-006->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_LIQUIDATE",
+      "source_id": "DG_PROP_DOM-NAVI-PRIME-006",
+      "target_id": "DG_FN_NAVI_PRIME_LIQUIDATE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-006",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUILEND-OBLIGATION-007->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_BORROW": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUILEND-OBLIGATION-007->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_BORROW",
+      "source_id": "DG_PROP_DOM-SUILEND-OBLIGATION-007",
+      "target_id": "DG_FN_SUILEND_BORROW",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-OBLIGATION-007",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SCALLOP-ISOLATED-008->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_STAKE": {
+      "edge_id": "EDGE:DG_PROP_DOM-SCALLOP-ISOLATED-008->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_STAKE",
+      "source_id": "DG_PROP_DOM-SCALLOP-ISOLATED-008",
+      "target_id": "DG_FN_SCALLOP_STAKE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-ISOLATED-008",
+        "channel": "Position"
+      }
+    },
+    "EDGE:DG_PROP_DOM-BUCKET-BOTTLE-009->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES": {
+      "edge_id": "EDGE:DG_PROP_DOM-BUCKET-BOTTLE-009->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES",
+      "source_id": "DG_PROP_DOM-BUCKET-BOTTLE-009",
+      "target_id": "DG_FN_BUCKET_PROTOCOL_LIQUIDATE_BOTTLES",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-BOTTLE-009",
+        "channel": "Position"
+      }
+    },
+    "EDGE:DG_PROP_DOM-DEEPBOOK-MATCHING-010->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_PLACE_LIMIT_ORDER": {
+      "edge_id": "EDGE:DG_PROP_DOM-DEEPBOOK-MATCHING-010->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_PLACE_LIMIT_ORDER",
+      "source_id": "DG_PROP_DOM-DEEPBOOK-MATCHING-010",
+      "target_id": "DG_FN_DEEPBOOK_V3_PLACE_LIMIT_ORDER",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-MATCHING-010",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-KRIYA-SLIPPAGE-011->IMPLEMENTS_PROPERTY->DG_FN_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN": {
+      "edge_id": "EDGE:DG_PROP_DOM-KRIYA-SLIPPAGE-011->IMPLEMENTS_PROPERTY->DG_FN_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN",
+      "source_id": "DG_PROP_DOM-KRIYA-SLIPPAGE-011",
+      "target_id": "DG_FN_KRIYA_SWAP_EXACT_TOKEN_FOR_TOKEN",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-KRIYA-SLIPPAGE-011",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-AFTERMATH-AF-LP-012->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_DEPOSIT_AND_WITHDRAW": {
+      "edge_id": "EDGE:DG_PROP_DOM-AFTERMATH-AF-LP-012->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_DEPOSIT_AND_WITHDRAW",
+      "source_id": "DG_PROP_DOM-AFTERMATH-AF-LP-012",
+      "target_id": "DG_FN_AFTERMATH_DEPOSIT_AND_WITHDRAW",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-AF-LP-012",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-TURBOS-SQRT-PRICE-013->IMPLEMENTS_PROPERTY->DG_FN_TURBOS_GET_SQRT_PRICE_AT_TICK": {
+      "edge_id": "EDGE:DG_PROP_DOM-TURBOS-SQRT-PRICE-013->IMPLEMENTS_PROPERTY->DG_FN_TURBOS_GET_SQRT_PRICE_AT_TICK",
+      "source_id": "DG_PROP_DOM-TURBOS-SQRT-PRICE-013",
+      "target_id": "DG_FN_TURBOS_GET_SQRT_PRICE_AT_TICK",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-TURBOS-SQRT-PRICE-013",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-HAEDAL-STAKE-014->IMPLEMENTS_PROPERTY->DG_FN_HAEDAL_STAKE_SUI": {
+      "edge_id": "EDGE:DG_PROP_DOM-HAEDAL-STAKE-014->IMPLEMENTS_PROPERTY->DG_FN_HAEDAL_STAKE_SUI",
+      "source_id": "DG_PROP_DOM-HAEDAL-STAKE-014",
+      "target_id": "DG_FN_HAEDAL_STAKE_SUI",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-HAEDAL-STAKE-014",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-VOLO-VALIDATOR-015->IMPLEMENTS_PROPERTY->DG_FN_VOLO_UNSTAKE": {
+      "edge_id": "EDGE:DG_PROP_DOM-VOLO-VALIDATOR-015->IMPLEMENTS_PROPERTY->DG_FN_VOLO_UNSTAKE",
+      "source_id": "DG_PROP_DOM-VOLO-VALIDATOR-015",
+      "target_id": "DG_FN_VOLO_UNSTAKE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-VOLO-VALIDATOR-015",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-PYTH-EXP-MISMATCH-016->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_GET_PYTH_PRICE": {
+      "edge_id": "EDGE:DG_PROP_DOM-PYTH-EXP-MISMATCH-016->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_GET_PYTH_PRICE",
+      "source_id": "DG_PROP_DOM-PYTH-EXP-MISMATCH-016",
+      "target_id": "DG_FN_NAVI_PRIME_GET_PYTH_PRICE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-PYTH-EXP-MISMATCH-016",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SWITCHBOARD-ROUND-017->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_READ_PRICE": {
+      "edge_id": "EDGE:DG_PROP_DOM-SWITCHBOARD-ROUND-017->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_READ_PRICE",
+      "source_id": "DG_PROP_DOM-SWITCHBOARD-ROUND-017",
+      "target_id": "DG_FN_BUCKET_PROTOCOL_READ_PRICE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SWITCHBOARD-ROUND-017",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUPRA-TIMESTAMP-018->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_VERIFY_AND_UPDATE": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUPRA-TIMESTAMP-018->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_VERIFY_AND_UPDATE",
+      "source_id": "DG_PROP_DOM-SUPRA-TIMESTAMP-018",
+      "target_id": "DG_FN_SCALLOP_VERIFY_AND_UPDATE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUPRA-TIMESTAMP-018",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-XORACLE-MEDIAN-019->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_AGGREGATE_PRICE": {
+      "edge_id": "EDGE:DG_PROP_DOM-XORACLE-MEDIAN-019->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_AGGREGATE_PRICE",
+      "source_id": "DG_PROP_DOM-XORACLE-MEDIAN-019",
+      "target_id": "DG_FN_NAVI_PRIME_AGGREGATE_PRICE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-XORACLE-MEDIAN-019",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-ORACLE-CONF-WIDE-020->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_CALCULATE_BORROW_POWER": {
+      "edge_id": "EDGE:DG_PROP_DOM-ORACLE-CONF-WIDE-020->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_CALCULATE_BORROW_POWER",
+      "source_id": "DG_PROP_DOM-ORACLE-CONF-WIDE-020",
+      "target_id": "DG_FN_SUILEND_CALCULATE_BORROW_POWER",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-ORACLE-CONF-WIDE-020",
+        "channel": "Position"
+      }
+    },
+    "EDGE:DG_PROP_DOM-WITNESS-OTW-021->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_CREATE_CURRENCY": {
+      "edge_id": "EDGE:DG_PROP_DOM-WITNESS-OTW-021->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_CREATE_CURRENCY",
+      "source_id": "DG_PROP_DOM-WITNESS-OTW-021",
+      "target_id": "DG_FN_SUI_CORE_CREATE_CURRENCY",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-WITNESS-OTW-021",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-CAPABILITY-LEAK-022->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_UPDATE_FEE_TIER": {
+      "edge_id": "EDGE:DG_PROP_DOM-CAPABILITY-LEAK-022->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_UPDATE_FEE_TIER",
+      "source_id": "DG_PROP_DOM-CAPABILITY-LEAK-022",
+      "target_id": "DG_FN_DEEPBOOK_V3_UPDATE_FEE_TIER",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-CAPABILITY-LEAK-022",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-EVENT-TAMPER-023->IMPLEMENTS_PROPERTY->DG_FN_SUI_BRIDGE_EMIT_TRANSFER_EVENT": {
+      "edge_id": "EDGE:DG_PROP_DOM-EVENT-TAMPER-023->IMPLEMENTS_PROPERTY->DG_FN_SUI_BRIDGE_EMIT_TRANSFER_EVENT",
+      "source_id": "DG_PROP_DOM-EVENT-TAMPER-023",
+      "target_id": "DG_FN_SUI_BRIDGE_EMIT_TRANSFER_EVENT",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-EVENT-TAMPER-023",
+        "channel": "Nachricht"
+      }
+    },
+    "EDGE:DG_PROP_DOM-PTB-GAS-SMUGGLING-024->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_EXECUTE_WITH_CALLBACK": {
+      "edge_id": "EDGE:DG_PROP_DOM-PTB-GAS-SMUGGLING-024->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_EXECUTE_WITH_CALLBACK",
+      "source_id": "DG_PROP_DOM-PTB-GAS-SMUGGLING-024",
+      "target_id": "DG_FN_NAVI_PRIME_EXECUTE_WITH_CALLBACK",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-PTB-GAS-SMUGGLING-024",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-DOWNGRADE-PIN-025->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1": {
+      "edge_id": "EDGE:DG_PROP_DOM-DOWNGRADE-PIN-025->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1",
+      "source_id": "DG_PROP_DOM-DOWNGRADE-PIN-025",
+      "target_id": "DG_FN_BUCKET_PROTOCOL_DEPOSIT_COLLATERAL_V1",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-DOWNGRADE-PIN-025",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-REENTRANCY-DYNAMIC-026->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD": {
+      "edge_id": "EDGE:DG_PROP_DOM-REENTRANCY-DYNAMIC-026->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD",
+      "source_id": "DG_PROP_DOM-REENTRANCY-DYNAMIC-026",
+      "target_id": "DG_FN_SCALLOP_INTERACT_WITH_DYNAMIC_FIELD",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-REENTRANCY-DYNAMIC-026",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NEMO-REWARD-027->IMPLEMENTS_PROPERTY->DG_FN_NEMO_PROTOCOL_HARVEST_REWARDS": {
+      "edge_id": "EDGE:DG_PROP_DOM-NEMO-REWARD-027->IMPLEMENTS_PROPERTY->DG_FN_NEMO_PROTOCOL_HARVEST_REWARDS",
+      "source_id": "DG_PROP_DOM-NEMO-REWARD-027",
+      "target_id": "DG_FN_NEMO_PROTOCOL_HARVEST_REWARDS",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NEMO-REWARD-027",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUI-BRIDGE-CUSTODY-028->IMPLEMENTS_PROPERTY->DG_FN_SUI_BRIDGE_EXECUTE_MESSAGE": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUI-BRIDGE-CUSTODY-028->IMPLEMENTS_PROPERTY->DG_FN_SUI_BRIDGE_EXECUTE_MESSAGE",
+      "source_id": "DG_PROP_DOM-SUI-BRIDGE-CUSTODY-028",
+      "target_id": "DG_FN_SUI_BRIDGE_EXECUTE_MESSAGE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUI-BRIDGE-CUSTODY-028",
+        "channel": "Nachricht"
+      }
+    },
+    "EDGE:DG_PROP_DOM-CETUS-FEE-GROWTH-029->IMPLEMENTS_PROPERTY->DG_FN_CETUS_GET_FEE_GROWTH_INSIDE": {
+      "edge_id": "EDGE:DG_PROP_DOM-CETUS-FEE-GROWTH-029->IMPLEMENTS_PROPERTY->DG_FN_CETUS_GET_FEE_GROWTH_INSIDE",
+      "source_id": "DG_PROP_DOM-CETUS-FEE-GROWTH-029",
+      "target_id": "DG_FN_CETUS_GET_FEE_GROWTH_INSIDE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-FEE-GROWTH-029",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUILEND-CTOKEN-REDEMPTION-030->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_REDEEM_CTOKENS": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUILEND-CTOKEN-REDEMPTION-030->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_REDEEM_CTOKENS",
+      "source_id": "DG_PROP_DOM-SUILEND-CTOKEN-REDEMPTION-030",
+      "target_id": "DG_FN_SUILEND_REDEEM_CTOKENS",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-CTOKEN-REDEMPTION-030",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-DEEPBOOK-CUSTODIAN-LOCK-031->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE": {
+      "edge_id": "EDGE:DG_PROP_DOM-DEEPBOOK-CUSTODIAN-LOCK-031->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE",
+      "source_id": "DG_PROP_DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+      "target_id": "DG_FN_DEEPBOOK_V3_WITHDRAW_AVAILABLE_BALANCE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_GET_VALUATION_PRICE": {
+      "edge_id": "EDGE:DG_PROP_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_GET_VALUATION_PRICE",
+      "source_id": "DG_PROP_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+      "target_id": "DG_FN_NAVI_PRIME_GET_VALUATION_PRICE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SCALLOP-OBLIGATION-KEY-033->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_TRANSFER_OBLIGATION_KEY": {
+      "edge_id": "EDGE:DG_PROP_DOM-SCALLOP-OBLIGATION-KEY-033->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_TRANSFER_OBLIGATION_KEY",
+      "source_id": "DG_PROP_DOM-SCALLOP-OBLIGATION-KEY-033",
+      "target_id": "DG_FN_SCALLOP_TRANSFER_OBLIGATION_KEY",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-OBLIGATION-KEY-033",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-BUCKET-BOTTLE-RECOVERY-034->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL": {
+      "edge_id": "EDGE:DG_PROP_DOM-BUCKET-BOTTLE-RECOVERY-034->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL",
+      "source_id": "DG_PROP_DOM-BUCKET-BOTTLE-RECOVERY-034",
+      "target_id": "DG_FN_BUCKET_PROTOCOL_WITHDRAW_TANK_COLLATERAL",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-BOTTLE-RECOVERY-034",
+        "channel": "Position"
+      }
+    },
+    "EDGE:DG_PROP_DOM-MOVE-DEREF-MUT-LOSS-035->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_BORROW_MUT_AND_COPY": {
+      "edge_id": "EDGE:DG_PROP_DOM-MOVE-DEREF-MUT-LOSS-035->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_BORROW_MUT_AND_COPY",
+      "source_id": "DG_PROP_DOM-MOVE-DEREF-MUT-LOSS-035",
+      "target_id": "DG_FN_SUI_CORE_BORROW_MUT_AND_COPY",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-MOVE-DEREF-MUT-LOSS-035",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-AFTERMATH-FARM-STAKE-036->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_STAKE_AND_CLAIM": {
+      "edge_id": "EDGE:DG_PROP_DOM-AFTERMATH-FARM-STAKE-036->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_STAKE_AND_CLAIM",
+      "source_id": "DG_PROP_DOM-AFTERMATH-FARM-STAKE-036",
+      "target_id": "DG_FN_AFTERMATH_STAKE_AND_CLAIM",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-FARM-STAKE-036",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-TURBOS-SWAP-ROUTER-FEE-037->IMPLEMENTS_PROPERTY->DG_FN_TURBOS_SWAP_MULTI_HOP": {
+      "edge_id": "EDGE:DG_PROP_DOM-TURBOS-SWAP-ROUTER-FEE-037->IMPLEMENTS_PROPERTY->DG_FN_TURBOS_SWAP_MULTI_HOP",
+      "source_id": "DG_PROP_DOM-TURBOS-SWAP-ROUTER-FEE-037",
+      "target_id": "DG_FN_TURBOS_SWAP_MULTI_HOP",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-TURBOS-SWAP-ROUTER-FEE-037",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_CHECK_DOMINANCE": {
+      "edge_id": "EDGE:DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038->IMPLEMENTS_PROPERTY->DG_FN_SUI_CORE_CHECK_DOMINANCE",
+      "source_id": "DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "target_id": "DG_FN_SUI_CORE_CHECK_DOMINANCE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039->IMPLEMENTS_PROPERTY->DG_FN_TYPUS_UPDATE_V2": {
+      "edge_id": "EDGE:DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039->IMPLEMENTS_PROPERTY->DG_FN_TYPUS_UPDATE_V2",
+      "source_id": "DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039",
+      "target_id": "DG_FN_TYPUS_UPDATE_V2",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-TYPUS-ORACLE-ASSERT-039",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NEMO-SY-PY-STATE-040->IMPLEMENTS_PROPERTY->DG_FN_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT": {
+      "edge_id": "EDGE:DG_PROP_DOM-NEMO-SY-PY-STATE-040->IMPLEMENTS_PROPERTY->DG_FN_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT",
+      "source_id": "DG_PROP_DOM-NEMO-SY-PY-STATE-040",
+      "target_id": "DG_FN_NEMO_PROTOCOL_GET_SY_AMOUNT_IN_FOR_EXACT_PY_OUT",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NEMO-SY-PY-STATE-040",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041->IMPLEMENTS_PROPERTY->DG_FN_HAEDAL_DEPOSIT_V1": {
+      "edge_id": "EDGE:DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041->IMPLEMENTS_PROPERTY->DG_FN_HAEDAL_DEPOSIT_V1",
+      "source_id": "DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041",
+      "target_id": "DG_FN_HAEDAL_DEPOSIT_V1",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-HAEDAL-VAULT-LEGACY-041",
+        "channel": "Berechtigung"
+      }
+    },
+    "EDGE:DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_WITHDRAW_MARGIN": {
+      "edge_id": "EDGE:DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_WITHDRAW_MARGIN",
+      "source_id": "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042",
+      "target_id": "DG_FN_AFTERMATH_WITHDRAW_MARGIN",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-PERP-MARGIN-042",
+        "channel": "Position"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_EXECUTE_LIQUIDATION": {
+      "edge_id": "EDGE:DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_EXECUTE_LIQUIDATION",
+      "source_id": "DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "target_id": "DG_FN_NAVI_PRIME_EXECUTE_LIQUIDATION",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+        "channel": "Position"
+      }
+    },
+    "EDGE:DG_PROP_DOM-CETUS-Q64-REM-DRIFT-044->IMPLEMENTS_PROPERTY->DG_FN_CETUS_COMPUTE_SWAP_STEP": {
+      "edge_id": "EDGE:DG_PROP_DOM-CETUS-Q64-REM-DRIFT-044->IMPLEMENTS_PROPERTY->DG_FN_CETUS_COMPUTE_SWAP_STEP",
+      "source_id": "DG_PROP_DOM-CETUS-Q64-REM-DRIFT-044",
+      "target_id": "DG_FN_CETUS_COMPUTE_SWAP_STEP",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-Q64-REM-DRIFT-044",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUILEND-RESERVE-CONTENTION-045->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_LIQUIDATE_OBLIGATION": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUILEND-RESERVE-CONTENTION-045->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_LIQUIDATE_OBLIGATION",
+      "source_id": "DG_PROP_DOM-SUILEND-RESERVE-CONTENTION-045",
+      "target_id": "DG_FN_SUILEND_LIQUIDATE_OBLIGATION",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-RESERVE-CONTENTION-045",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_REPAY_FLASH_LOAN": {
+      "edge_id": "EDGE:DG_PROP_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_REPAY_FLASH_LOAN",
+      "source_id": "DG_PROP_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+      "target_id": "DG_FN_SCALLOP_REPAY_FLASH_LOAN",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-DEEPBOOK-V3-FLASH-LOAN-047->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE": {
+      "edge_id": "EDGE:DG_PROP_DOM-DEEPBOOK-V3-FLASH-LOAN-047->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE",
+      "source_id": "DG_PROP_DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+      "target_id": "DG_FN_DEEPBOOK_V3_BORROW_FLASHLOAN_BASE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-BUCKET-DOF-ORPHAN-048->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_DESTROY_BOTTLE": {
+      "edge_id": "EDGE:DG_PROP_DOM-BUCKET-DOF-ORPHAN-048->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_PROTOCOL_DESTROY_BOTTLE",
+      "source_id": "DG_PROP_DOM-BUCKET-DOF-ORPHAN-048",
+      "target_id": "DG_FN_BUCKET_PROTOCOL_DESTROY_BOTTLE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-DOF-ORPHAN-048",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-KRIYA-CLMM-Q32-OVERFLOW-049->IMPLEMENTS_PROPERTY->DG_FN_KRIYA_REBALANCE_POSITION": {
+      "edge_id": "EDGE:DG_PROP_DOM-KRIYA-CLMM-Q32-OVERFLOW-049->IMPLEMENTS_PROPERTY->DG_FN_KRIYA_REBALANCE_POSITION",
+      "source_id": "DG_PROP_DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+      "target_id": "DG_FN_KRIYA_REBALANCE_POSITION",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-TURBOS-TICK-BITMAP-DESYNC-050->IMPLEMENTS_PROPERTY->DG_FN_TURBOS_BURN_LIQUIDITY": {
+      "edge_id": "EDGE:DG_PROP_DOM-TURBOS-TICK-BITMAP-DESYNC-050->IMPLEMENTS_PROPERTY->DG_FN_TURBOS_BURN_LIQUIDITY",
+      "source_id": "DG_PROP_DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+      "target_id": "DG_FN_TURBOS_BURN_LIQUIDITY",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+        "channel": "Position"
+      }
+    },
+    "EDGE:DG_PROP_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051->IMPLEMENTS_PROPERTY->DG_FN_VOLO_REQUEST_UNSTAKE_INSTANT": {
+      "edge_id": "EDGE:DG_PROP_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051->IMPLEMENTS_PROPERTY->DG_FN_VOLO_REQUEST_UNSTAKE_INSTANT",
+      "source_id": "DG_PROP_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+      "target_id": "DG_FN_VOLO_REQUEST_UNSTAKE_INSTANT",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-PYTH-SWITCHBOARD-FALLBACK-052->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_GET_PRICE_WITH_FALLBACK": {
+      "edge_id": "EDGE:DG_PROP_DOM-PYTH-SWITCHBOARD-FALLBACK-052->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_GET_PRICE_WITH_FALLBACK",
+      "source_id": "DG_PROP_DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+      "target_id": "DG_FN_SUILEND_GET_PRICE_WITH_FALLBACK",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUPRA-XORACLE-DECIMALS-053->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_NORMALIZE_FEED_DECIMALS": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUPRA-XORACLE-DECIMALS-053->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_NORMALIZE_FEED_DECIMALS",
+      "source_id": "DG_PROP_DOM-SUPRA-XORACLE-DECIMALS-053",
+      "target_id": "DG_FN_NAVI_PRIME_NORMALIZE_FEED_DECIMALS",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUPRA-XORACLE-DECIMALS-053",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-MOVE-BAG-HETERO-COLLISION-054->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_BORROW_BALANCE_MUT": {
+      "edge_id": "EDGE:DG_PROP_DOM-MOVE-BAG-HETERO-COLLISION-054->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_BORROW_BALANCE_MUT",
+      "source_id": "DG_PROP_DOM-MOVE-BAG-HETERO-COLLISION-054",
+      "target_id": "DG_FN_SCALLOP_BORROW_BALANCE_MUT",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-MOVE-BAG-HETERO-COLLISION-054",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NAVI-PRIME-ORACLE-039->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_GET_DUAL_ORACLE_PRICE": {
+      "edge_id": "EDGE:DG_PROP_DOM-NAVI-PRIME-ORACLE-039->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_GET_DUAL_ORACLE_PRICE",
+      "source_id": "DG_PROP_DOM-NAVI-PRIME-ORACLE-039",
+      "target_id": "DG_FN_NAVI_PRIME_GET_DUAL_ORACLE_PRICE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-ORACLE-039",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NAVI-PRIME-CROSS-040->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_BORROW": {
+      "edge_id": "EDGE:DG_PROP_DOM-NAVI-PRIME-CROSS-040->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_BORROW",
+      "source_id": "DG_PROP_DOM-NAVI-PRIME-CROSS-040",
+      "target_id": "DG_FN_NAVI_PRIME_BORROW",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-CROSS-040",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NAVI-PRIME-FLASH-041->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_REPAY_FLASH_LOAN": {
+      "edge_id": "EDGE:DG_PROP_DOM-NAVI-PRIME-FLASH-041->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_REPAY_FLASH_LOAN",
+      "source_id": "DG_PROP_DOM-NAVI-PRIME-FLASH-041",
+      "target_id": "DG_FN_NAVI_PRIME_REPAY_FLASH_LOAN",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-FLASH-041",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-HAEDAL-LST-STAKE-042->IMPLEMENTS_PROPERTY->DG_FN_HAEDAL_LST_MINT_HA_SUI": {
+      "edge_id": "EDGE:DG_PROP_DOM-HAEDAL-LST-STAKE-042->IMPLEMENTS_PROPERTY->DG_FN_HAEDAL_LST_MINT_HA_SUI",
+      "source_id": "DG_PROP_DOM-HAEDAL-LST-STAKE-042",
+      "target_id": "DG_FN_HAEDAL_LST_MINT_HA_SUI",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-HAEDAL-LST-STAKE-042",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-VOLO-LST-UNSTAKE-043->IMPLEMENTS_PROPERTY->DG_FN_VOLO_LST_INSTANT_UNSTAKE": {
+      "edge_id": "EDGE:DG_PROP_DOM-VOLO-LST-UNSTAKE-043->IMPLEMENTS_PROPERTY->DG_FN_VOLO_LST_INSTANT_UNSTAKE",
+      "source_id": "DG_PROP_DOM-VOLO-LST-UNSTAKE-043",
+      "target_id": "DG_FN_VOLO_LST_INSTANT_UNSTAKE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-VOLO-LST-UNSTAKE-043",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-AFTERMATH-AMM-044->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_SWAP_MULTI_ASSET": {
+      "edge_id": "EDGE:DG_PROP_DOM-AFTERMATH-AMM-044->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_SWAP_MULTI_ASSET",
+      "source_id": "DG_PROP_DOM-AFTERMATH-AMM-044",
+      "target_id": "DG_FN_AFTERMATH_SWAP_MULTI_ASSET",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-AMM-044",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-DEEPBOOK-ORPHAN-045->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_CANCEL_ORDER": {
+      "edge_id": "EDGE:DG_PROP_DOM-DEEPBOOK-ORPHAN-045->IMPLEMENTS_PROPERTY->DG_FN_DEEPBOOK_V3_CANCEL_ORDER",
+      "source_id": "DG_PROP_DOM-DEEPBOOK-ORPHAN-045",
+      "target_id": "DG_FN_DEEPBOOK_V3_CANCEL_ORDER",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-DEEPBOOK-ORPHAN-045",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-BUCKET-DUST-046->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_ABSORB_UNDERCOLLATERALIZED": {
+      "edge_id": "EDGE:DG_PROP_DOM-BUCKET-DUST-046->IMPLEMENTS_PROPERTY->DG_FN_BUCKET_ABSORB_UNDERCOLLATERALIZED",
+      "source_id": "DG_PROP_DOM-BUCKET-DUST-046",
+      "target_id": "DG_FN_BUCKET_ABSORB_UNDERCOLLATERALIZED",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-BUCKET-DUST-046",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-CETUS-TICK-SPACING-047->IMPLEMENTS_PROPERTY->DG_FN_CETUS_ADD_LIQUIDITY_FIX_COIN": {
+      "edge_id": "EDGE:DG_PROP_DOM-CETUS-TICK-SPACING-047->IMPLEMENTS_PROPERTY->DG_FN_CETUS_ADD_LIQUIDITY_FIX_COIN",
+      "source_id": "DG_PROP_DOM-CETUS-TICK-SPACING-047",
+      "target_id": "DG_FN_CETUS_ADD_LIQUIDITY_FIX_COIN",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-CETUS-TICK-SPACING-047",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUILEND-ISOLATED-048->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_UPDATE_RESERVE_CONFIG": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUILEND-ISOLATED-048->IMPLEMENTS_PROPERTY->DG_FN_SUILEND_UPDATE_RESERVE_CONFIG",
+      "source_id": "DG_PROP_DOM-SUILEND-ISOLATED-048",
+      "target_id": "DG_FN_SUILEND_UPDATE_RESERVE_CONFIG",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUILEND-ISOLATED-048",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SCALLOP-ORACLE-DEVIATION-049->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_GET_PRICE_WITH_TWAP_CHECK": {
+      "edge_id": "EDGE:DG_PROP_DOM-SCALLOP-ORACLE-DEVIATION-049->IMPLEMENTS_PROPERTY->DG_FN_SCALLOP_GET_PRICE_WITH_TWAP_CHECK",
+      "source_id": "DG_PROP_DOM-SCALLOP-ORACLE-DEVIATION-049",
+      "target_id": "DG_FN_SCALLOP_GET_PRICE_WITH_TWAP_CHECK",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SCALLOP-ORACLE-DEVIATION-049",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-SUI-BRIDGE-NONCE-050->IMPLEMENTS_PROPERTY->DG_FN_SUI_BRIDGE_UPDATE_COMMITTEE": {
+      "edge_id": "EDGE:DG_PROP_DOM-SUI-BRIDGE-NONCE-050->IMPLEMENTS_PROPERTY->DG_FN_SUI_BRIDGE_UPDATE_COMMITTEE",
+      "source_id": "DG_PROP_DOM-SUI-BRIDGE-NONCE-050",
+      "target_id": "DG_FN_SUI_BRIDGE_UPDATE_COMMITTEE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-SUI-BRIDGE-NONCE-050",
+        "channel": "Objekt"
+      }
+    },
+    "EDGE:DG_PROP_DOM-NAVI-PRIME-LST-051->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE": {
+      "edge_id": "EDGE:DG_PROP_DOM-NAVI-PRIME-LST-051->IMPLEMENTS_PROPERTY->DG_FN_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE",
+      "source_id": "DG_PROP_DOM-NAVI-PRIME-LST-051",
+      "target_id": "DG_FN_NAVI_PRIME_SYNC_LST_EXCHANGE_RATE",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-NAVI-PRIME-LST-051",
+        "channel": "Zeit"
+      }
+    },
+    "EDGE:DG_PROP_DOM-AFTERMATH-ROUTER-052->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_SWAP_EXACT_INPUT_SPLIT": {
+      "edge_id": "EDGE:DG_PROP_DOM-AFTERMATH-ROUTER-052->IMPLEMENTS_PROPERTY->DG_FN_AFTERMATH_SWAP_EXACT_INPUT_SPLIT",
+      "source_id": "DG_PROP_DOM-AFTERMATH-ROUTER-052",
+      "target_id": "DG_FN_AFTERMATH_SWAP_EXACT_INPUT_SPLIT",
+      "relation": "IMPLEMENTS_PROPERTY",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_IMPLEMENTS_DOM-AFTERMATH-ROUTER-052",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-01->TESTS->DG_PROP_DOM-CETUS-SHLW-001": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-01->TESTS->DG_PROP_DOM-CETUS-SHLW-001",
+      "source_id": "DG_EXEC_CALIB-01",
+      "target_id": "DG_PROP_DOM-CETUS-SHLW-001",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-01",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-01->PRODUCED->DG_FIND_CALIB-01": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-01->PRODUCED->DG_FIND_CALIB-01",
+      "source_id": "DG_EXEC_CALIB-01",
+      "target_id": "DG_FIND_CALIB-01",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-01",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-02->TESTS->DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-02->TESTS->DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039",
+      "source_id": "DG_EXEC_CALIB-02",
+      "target_id": "DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-02",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-02->PRODUCED->DG_FIND_CALIB-02": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-02->PRODUCED->DG_FIND_CALIB-02",
+      "source_id": "DG_EXEC_CALIB-02",
+      "target_id": "DG_FIND_CALIB-02",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-02",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-03->TESTS->DG_PROP_DOM-NEMO-REWARD-027": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-03->TESTS->DG_PROP_DOM-NEMO-REWARD-027",
+      "source_id": "DG_EXEC_CALIB-03",
+      "target_id": "DG_PROP_DOM-NEMO-REWARD-027",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-03",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-03->PRODUCED->DG_FIND_CALIB-03": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-03->PRODUCED->DG_FIND_CALIB-03",
+      "source_id": "DG_EXEC_CALIB-03",
+      "target_id": "DG_FIND_CALIB-03",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-03",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-04->TESTS->DG_PROP_DOM-SUI-BRIDGE-NONCE-050": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-04->TESTS->DG_PROP_DOM-SUI-BRIDGE-NONCE-050",
+      "source_id": "DG_EXEC_CALIB-04",
+      "target_id": "DG_PROP_DOM-SUI-BRIDGE-NONCE-050",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-04",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-04->PRODUCED->DG_FIND_CALIB-04": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-04->PRODUCED->DG_FIND_CALIB-04",
+      "source_id": "DG_EXEC_CALIB-04",
+      "target_id": "DG_FIND_CALIB-04",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-04",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-05->TESTS->DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-05->TESTS->DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "source_id": "DG_EXEC_CALIB-05",
+      "target_id": "DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-05",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-05->PRODUCED->DG_FIND_CALIB-05": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-05->PRODUCED->DG_FIND_CALIB-05",
+      "source_id": "DG_EXEC_CALIB-05",
+      "target_id": "DG_FIND_CALIB-05",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-05",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-06->TESTS->DG_PROP_DOM-BUCKET-DUST-046": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-06->TESTS->DG_PROP_DOM-BUCKET-DUST-046",
+      "source_id": "DG_EXEC_CALIB-06",
+      "target_id": "DG_PROP_DOM-BUCKET-DUST-046",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-06",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-06->PRODUCED->DG_FIND_CALIB-06": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-06->PRODUCED->DG_FIND_CALIB-06",
+      "source_id": "DG_EXEC_CALIB-06",
+      "target_id": "DG_FIND_CALIB-06",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-06",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-07->TESTS->DG_PROP_DOM-DEEPBOOK-ORPHAN-045": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-07->TESTS->DG_PROP_DOM-DEEPBOOK-ORPHAN-045",
+      "source_id": "DG_EXEC_CALIB-07",
+      "target_id": "DG_PROP_DOM-DEEPBOOK-ORPHAN-045",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-07",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-07->PRODUCED->DG_FIND_CALIB-07": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-07->PRODUCED->DG_FIND_CALIB-07",
+      "source_id": "DG_EXEC_CALIB-07",
+      "target_id": "DG_FIND_CALIB-07",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-07",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-08->TESTS->DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-08->TESTS->DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041",
+      "source_id": "DG_EXEC_CALIB-08",
+      "target_id": "DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-08",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-08->PRODUCED->DG_FIND_CALIB-08": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-08->PRODUCED->DG_FIND_CALIB-08",
+      "source_id": "DG_EXEC_CALIB-08",
+      "target_id": "DG_FIND_CALIB-08",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-08",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-09->TESTS->DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-09->TESTS->DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042",
+      "source_id": "DG_EXEC_CALIB-09",
+      "target_id": "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-09",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-09->PRODUCED->DG_FIND_CALIB-09": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-09->PRODUCED->DG_FIND_CALIB-09",
+      "source_id": "DG_EXEC_CALIB-09",
+      "target_id": "DG_FIND_CALIB-09",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-09",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-10->TESTS->DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-10->TESTS->DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "source_id": "DG_EXEC_CALIB-10",
+      "target_id": "DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-10",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-10->PRODUCED->DG_FIND_CALIB-10": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-10->PRODUCED->DG_FIND_CALIB-10",
+      "source_id": "DG_EXEC_CALIB-10",
+      "target_id": "DG_FIND_CALIB-10",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-10",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-11->TESTS->DG_PROP_DOM-HOTPOTATO-SUBST-003": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-11->TESTS->DG_PROP_DOM-HOTPOTATO-SUBST-003",
+      "source_id": "DG_EXEC_CALIB-11",
+      "target_id": "DG_PROP_DOM-HOTPOTATO-SUBST-003",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-11",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-11->PRODUCED->DG_FIND_CALIB-11": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-11->PRODUCED->DG_FIND_CALIB-11",
+      "source_id": "DG_EXEC_CALIB-11",
+      "target_id": "DG_FIND_CALIB-11",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-11",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-12->TESTS->DG_PROP_DOM-CAPABILITY-LEAK-022": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-12->TESTS->DG_PROP_DOM-CAPABILITY-LEAK-022",
+      "source_id": "DG_EXEC_CALIB-12",
+      "target_id": "DG_PROP_DOM-CAPABILITY-LEAK-022",
+      "relation": "TESTS",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_TESTS_CALIB-12",
+        "channel": "Betrag"
+      }
+    },
+    "EDGE:DG_EXEC_CALIB-12->PRODUCED->DG_FIND_CALIB-12": {
+      "edge_id": "EDGE:DG_EXEC_CALIB-12->PRODUCED->DG_FIND_CALIB-12",
+      "source_id": "DG_EXEC_CALIB-12",
+      "target_id": "DG_FIND_CALIB-12",
+      "relation": "PRODUCED",
+      "is_directed": true,
+      "weight": 1.0,
+      "properties": {
+        "edge_id": "DGE_PRODUCES_CALIB-12",
+        "channel": "Betrag"
+      }
+    }
+  },
+  "assertions": {
+    "ASSERT-CALIB-01": {
+      "assertion_id": "ASSERT-CALIB-01",
+      "subject_node_id": "DG_PROP_DOM-CETUS-SHLW-001",
+      "invariant_rule": "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow",
+      "status": "CONFIRMED",
+      "provenance": "Z3_BV256 + Belobog_Concolic",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-02": {
+      "assertion_id": "ASSERT-CALIB-02",
+      "subject_node_id": "DG_PROP_DOM-TYPUS-ORACLE-ASSERT-039",
+      "invariant_rule": "Typus Finance $3.44M Unasserted Boolean in update_v2",
+      "status": "CONFIRMED",
+      "provenance": "Sui_Prover_Boogie + Skry_AST",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-03": {
+      "assertion_id": "ASSERT-CALIB-03",
+      "subject_node_id": "DG_PROP_DOM-NEMO-REWARD-027",
+      "invariant_rule": "Nemo Protocol $2.59M Reward Multiplier & SY/PY Overflow Drain",
+      "status": "CONFIRMED",
+      "provenance": "Belobog_Concolic + Z3_NIA",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-04": {
+      "assertion_id": "ASSERT-CALIB-04",
+      "subject_node_id": "DG_PROP_DOM-SUI-BRIDGE-NONCE-050",
+      "invariant_rule": "Sui Native Bridge Epoch Boundary Nonce Accumulator Replay",
+      "status": "CONFIRMED",
+      "provenance": "Certora_CVLM + Parallax_Fork",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-05": {
+      "assertion_id": "ASSERT-CALIB-05",
+      "subject_node_id": "DG_PROP_DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+      "invariant_rule": "NAVI Prime Rank #1 E1xF2xF1 Oracle Lag + Liquidation Dust + FlashLoan",
+      "status": "CONFIRMED",
+      "provenance": "Belobog_Concolic + CVC5_SMT + Parallax_Fork",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-06": {
+      "assertion_id": "ASSERT-CALIB-06",
+      "subject_node_id": "DG_PROP_DOM-BUCKET-DUST-046",
+      "invariant_rule": "Bucket Protocol Sub-Satoshi Dust Collateral Bad-Debt Invariant Breach",
+      "status": "CONFIRMED",
+      "provenance": "Z3_LIA + Belobog_Concolic",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-07": {
+      "assertion_id": "ASSERT-CALIB-07",
+      "subject_node_id": "DG_PROP_DOM-DEEPBOOK-ORPHAN-045",
+      "invariant_rule": "DeepBook v3 Order Cancellation Dynamic Field Orphan Memory Leak",
+      "status": "CONFIRMED",
+      "provenance": "Sui_Prover_Boogie + TreeSitter_CPG",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-08": {
+      "assertion_id": "ASSERT-CALIB-08",
+      "subject_node_id": "DG_PROP_DOM-HAEDAL-VAULT-LEGACY-041",
+      "invariant_rule": "Haedal Vault $915K Package Upgrade Legacy Entrypoint Share Inflation",
+      "status": "CONFIRMED",
+      "provenance": "Revela_Sui_Diff + Sui_Prover_Boogie",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-09": {
+      "assertion_id": "ASSERT-CALIB-09",
+      "subject_node_id": "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042",
+      "invariant_rule": "Aftermath Perpetuals $1.1M Clearinghouse Free-Collateral Bypass",
+      "status": "CONFIRMED",
+      "provenance": "Sui_Prover_Boogie + Parallax_Fork",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-10": {
+      "assertion_id": "ASSERT-CALIB-10",
+      "subject_node_id": "DG_PROP_DOM-ZELLIC-CFG-DEAD-LOOP-038",
+      "invariant_rule": "Zellic CVE-2023-Billion-Dollar Move Bytecode Verifier CFG Dead-Loop Bypass",
+      "status": "CONFIRMED",
+      "provenance": "Parallax_Fork + Certora_CVLM",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-11": {
+      "assertion_id": "ASSERT-CALIB-11",
+      "subject_node_id": "DG_PROP_DOM-HOTPOTATO-SUBST-003",
+      "invariant_rule": "MoveCTF 2024 / Suilend Flash-Loan Hot-Potato Pool ID Substitution",
+      "status": "CONFIRMED",
+      "provenance": "Belobog_Concolic + Sui_Prover_Boogie",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-12": {
+      "assertion_id": "ASSERT-CALIB-12",
+      "subject_node_id": "DG_PROP_DOM-CAPABILITY-LEAK-022",
+      "invariant_rule": "MetaTrust Sui CTF 2023 / Scallop Shared AdminCap Encapsulation Leak",
+      "status": "CONFIRMED",
+      "provenance": "Skry_AST + Sui_Prover_Boogie",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-13": {
+      "assertion_id": "ASSERT-CALIB-13",
+      "subject_node_id": "DG_PROP_DOM-CAPABILITY-LEAK-022",
+      "invariant_rule": "Thala Protocol $25.5M Aptos/Move Farming Pool Access Control Leak",
+      "status": "CONFIRMED",
+      "provenance": "Skry_AST + Z3_BV256",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-14": {
+      "assertion_id": "ASSERT-CALIB-14",
+      "subject_node_id": "DG_PROP_DOM-AFTERMATH-PERP-MARGIN-042",
+      "invariant_rule": "Bluefin Perpetuals Zero OI Funding Rate Sign Inversion Free Liquidity",
+      "status": "CONFIRMED",
+      "provenance": "Z3_NIA + Sui_Prover_Boogie",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-15": {
+      "assertion_id": "ASSERT-CALIB-15",
+      "subject_node_id": "DG_PROP_DOM-HOTPOTATO-SUBST-003",
+      "invariant_rule": "MoveCTF 2022 Flash Loan Repayment Validation Invariant Breach",
+      "status": "CONFIRMED",
+      "provenance": "Belobog_Concolic + Parallax_Fork",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    },
+    "ASSERT-CALIB-16": {
+      "assertion_id": "ASSERT-CALIB-16",
+      "subject_node_id": "DG_PROP_DOM-ROUNDING-DRAIN-008",
+      "invariant_rule": "Numen Cyber Move CTF 2023 Rounding Asymmetry Micro-Drain",
+      "status": "CONFIRMED",
+      "provenance": "Z3_LIA + Belobog_Concolic",
+      "confidence": 1.0,
+      "counterexample": null,
+      "history": [],
+      "updated_at": 1793314930.6332855
+    }
+  }
+}
