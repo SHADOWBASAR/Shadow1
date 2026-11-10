@@ -29,7 +29,7 @@ Ohne vollständigen Validierungsnachweis (`poc_validated: true`, `dual_tool_conf
     "package_digest": "0x...",
     "poc_validated": true,
     "dual_tool_confirmation": true,
-    "primary_tool": "Belobog_Concolic",
+    "primary_tool": "Movy_Fuzzer",
     "secondary_tool": "Asymptotic_Sui_Prover_Z3",
     "validation_hash": "0x...",
     "steps_to_reproduce": [

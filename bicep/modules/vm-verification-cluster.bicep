@@ -34,7 +34,7 @@ runcmd:
   - sysctl -w net.ipv4.ip_forward=1
 '''
 
-// --- VM 1: Heavy Formal Prover Node (Belobog + Move Prover + Z3/cvc5) ---
+// --- VM 1: Heavy Formal Prover Node (Move Prover + Z3/cvc5) ---
 resource pipVm1 'Microsoft.Network/publicIPAddresses@2023-09-01' = {
   name: 'pip-shadow-vm1-prover'
   location: location

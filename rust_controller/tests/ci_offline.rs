@@ -76,3 +76,23 @@ fn pareto_dominance_requires_an_improvement_without_regression() {
     assert!(!tradeoff.dominates_10d(&baseline));
     assert!(!baseline.dominates_10d(&tradeoff));
 }
+
+#[test]
+fn movy_fuzz_args_reject_public_sui_endpoints() {
+    use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
+    use std::path::Path;
+
+    let ok = VmExecutionBridge::build_movy_sui_fuzz_args(
+        Path::new("pkg"),
+        "http://127.0.0.1:9000",
+        30,
+        Path::new("out"),
+    )
+    .unwrap();
+    assert_eq!(&ok[..2], ["sui", "fuzz"]);
+    assert!(ok.contains(&"--time-limit".to_string()));
+
+    for rpc in ["https://fullnode.mainnet.sui.io", "https://fullnode.testnet.sui.io:443", "http://10.0.0.5:9000"] {
+        assert!(VmExecutionBridge::build_movy_sui_fuzz_args(Path::new("pkg"), rpc, 30, Path::new("out")).is_err());
+    }
+}

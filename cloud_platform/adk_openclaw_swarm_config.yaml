@@ -32,7 +32,7 @@ hardware_topology:
       - "contextual_bandit_ucb1_scheduler"
     forbidden_heavy_workloads:
       - "multi_instance_sui_fork_farm"
-      - "belobog_cross_package_concolic_fuzzer"
+      - "movy_cross_package_fuzzer"
       - "move_prover_boogie_z3_heavy_cluster"
       - "local_llm_weights_above_3b"
 
@@ -50,7 +50,7 @@ hardware_topology:
   cloud_heavy_platform:
     provider: "Google Cloud Platform (shadow-511912) + Azure Foundry Hybrid"
     compute_targets:
-      - "Cloud Run Jobs (Containerized Belobog, Move/Sui Prover, Certora, Revela, Z3/cvc5, PARALLAX sui-fork)"
+      - "Cloud Run Jobs (Containerized Move/Sui Prover, Certora, Revela, Z3/cvc5, PARALLAX sui-fork)"
       - "Cloud Build (Rust Kernel & Adapter Compilation + cargo-fuzz)"
       - "Vertex AI Agent Engine / Google ADK Swarm Runtime"
       - "BigQuery Property Graph + Cloud Storage + Firestore UI State"
@@ -69,7 +69,7 @@ orchestration_controllers:
     sandbox_policy: "strict_offline_fork_and_cloud_container_only"
     tasks:
       - "Write and wire Rust L0-L6 crates without overloading local laptop"
-      - "Synthesize Move Prover #[mode(spec)] / spec blocks and Belobog economic invariants"
+      - "Synthesize Move Prover #[mode(spec)] / spec blocks and Movy economic invariants"
       - "Execute Cloud Build & Cloud Run verification jobs and parse structured JSON artifacts"
 
 memory_layers:
@@ -125,7 +125,7 @@ agent_roles:
   tool_and_rust_engineer:
     model: "openclaw-coder + gemini-3.1-pro"
     provider: "openclaw_plus_gcp_cloud_build"
-    role: "Writes Belobog invariant oracles, Move Prover specs, and Rust controller/adapter code"
+    role: "Writes Movy invariant oracles, Move Prover specs, and Rust controller/adapter code"
   search_scientist:
     model: "gemini-3.0-flash"
     provider: "google_vertex_ai"

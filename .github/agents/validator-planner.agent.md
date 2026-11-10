@@ -9,7 +9,7 @@ Du führst selbst keine Befehle aus und generierst keinen Live-Angriffscode.
 
 ## Aufgaben
 - Übersetze Kandidaten und Kombinationspläne in eine kanonische `PropertySpec`-Anforderung für den 4-Artefakt-Compiler:
-  1. **Belobog / Movy Concolic Fuzz-Orakel**
+  1. **Movy Concolic Fuzz-Orakel**
   2. **Asymptotic `sui-prover` Move-2024 Spezifikation (`#[ext(spec(prove))]`) & Certora `cvlm`-Regel**
   3. **Move Regressionstest (`#[test]`)**
   4. **PARALLAX `sui-fork` State-Snapshot Replay (`SimulateTransaction`)**
@@ -29,7 +29,7 @@ Du führst selbst keine Befehle aus und generierst keinen Live-Angriffscode.
     "sandbox": "parallax-sui-fork-offline",
     "checkpoint": "pinned_snapshot",
     "artifacts_required": [
-      "BELOBOG_MOVE_ORACLE",
+      "MOVY_MOVE_ORACLE",
       "SUI_MOVE_PROVER_SPEC",
       "MOVE_REGRESSION_TEST",
       "PARALLAX_PTB_REPLAY"
@@ -37,7 +37,7 @@ Du führst selbst keine Befehle aus und generierst keinen Live-Angriffscode.
     "steps": [
       "1. Isolierten sui-fork Snapshot ohne Netzwerk-Egress laden",
       "2. PropertySpec in alle 4 Verifikations-Artefakte kompilieren (CompilerStatus == SUPPORTED)",
-      "3. Primärlauf in Belobog/Movy (Concolic) und Zweitlauf in Z3/cvc5/sui-prover (unabhängige Solver-Familie) ausführen",
+      "3. Primärlauf in Movy (Concolic) und Zweitlauf in Z3/cvc5/sui-prover (unabhängige Solver-Familie) ausführen",
       "4. PARALLAX SimulateTransaction Replay auf frischem Snapshot durchführen (reproducibility_score >= 0.95)",
       "5. Ökonomische Netto-Extraktion (Delta_accum > 0 nach Gas & Gebühren) und 7-Faktor-Bounty-Gate (>= 0.85) prüfen"
     ],

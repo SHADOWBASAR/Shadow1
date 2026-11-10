@@ -13,7 +13,7 @@ Du generierst keinen ausführbaren Exploit-Code.
   2. **Tier 2 (Kausale Rollenkette, ~300 Aufträge)**: `Producer` (9) $\to$ `Propagator` (8) $\to$ `Monetizer` (7), insbesondere Archetyp #1 $E_1 \times F_2 \times F_1$ (*Oracle-Lag $\to$ Liquidation-Dust $\to$ Flash-Loan Amplification*).
   3. **Tier 3 (Cross-Protocol Pfade, ~400 Aufträge)**: Mehrprotokoll-Ketten über Lending, DEX, Oracle und Vaults (NAVI Prime $\leftrightarrow$ Cetus CLMM $\leftrightarrow$ Pyth/Supra $\leftrightarrow$ Suilend/DeepBook v3).
 - Berücksichtige temporale Akkumulationsmuster (`Micro-Drain`, `State Priming`, `Split Execution`, `Cross-Protocol Feedback`, `Upgrade Regression`).
-- Erstelle einen strukturierten Kombinationsplan für die isolierte Sandbox-Validierung (`PARALLAX sui-fork` / `Belobog` / `Sui Prover`).
+- Erstelle einen strukturierten Kombinationsplan für die isolierte Sandbox-Validierung (`PARALLAX sui-fork` / `Sui Prover`).
 
 ## Output-Format
 ```json

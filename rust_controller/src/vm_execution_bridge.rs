@@ -250,26 +250,54 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes Movy PTB Fuzzer CLI with configurable timeout and oracle assertion tracing.
-    pub async fn run_movy_fuzzer(package_path: &Path, timeout_secs: u64) -> Result<ProcessRunResult, std::io::Error> {
+    /// Builds `movy sui fuzz` arguments. Movy defaults to the public Sui mainnet RPC, so an
+    /// explicit local endpoint is required and public Sui endpoints are rejected.
+    pub fn build_movy_sui_fuzz_args(
+        local_package: &Path,
+        local_rpc: &str,
+        time_limit_secs: u64,
+        out_dir: &Path,
+    ) -> Result<Vec<String>, String> {
+        let rpc = local_rpc.trim().to_lowercase();
+        let is_local = ["http://127.0.0.1", "http://localhost", "http://[::1]", "https://127.0.0.1", "https://localhost"]
+            .iter()
+            .any(|p| rpc.starts_with(p));
+        if !is_local || rpc.contains("sui.io") {
+            return Err(format!("refusing non-local RPC endpoint for Movy: {}", local_rpc));
+        }
+        Ok(vec![
+            "sui".to_string(),
+            "fuzz".to_string(),
+            "--rpc".to_string(),
+            local_rpc.trim().to_string(),
+            "--time-limit".to_string(),
+            time_limit_secs.to_string(),
+            "-o".to_string(),
+            out_dir.display().to_string(),
+            "-f".to_string(),
+            "-l".to_string(),
+            local_package.display().to_string(),
+        ])
+    }
+
+    /// Executes `movy sui fuzz` against a local synthetic package and a local RPC endpoint only.
+    pub async fn run_movy_fuzzer(
+        package_path: &Path,
+        local_rpc: &str,
+        timeout_secs: u64,
+        out_dir: &Path,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_sui_fuzz_args(package_path, local_rpc, timeout_secs, out_dir)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
         let start = std::time::Instant::now();
         let bin = if Path::new("/usr/local/bin/movy").exists() {
             "/usr/local/bin/movy"
-        } else if Path::new("/usr/local/bin/movy-cli").exists() {
-            "/usr/local/bin/movy-cli"
         } else {
             "movy"
         };
 
-        let mut cmd = tokio::process::Command::new(bin);
-        cmd.arg("fuzz")
-            .arg("--timeout")
-            .arg(timeout_secs.to_string())
-            .current_dir(package_path);
-
-        let output = cmd.output().await;
+        let output = tokio::process::Command::new(bin).args(&args).output().await;
         let duration_ms = start.elapsed().as_millis() as u64;
-
         match output {
             Ok(out) => Ok(ProcessRunResult {
                 exit_code: out.status.code().unwrap_or(-1),

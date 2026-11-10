@@ -2,7 +2,7 @@
 // PROJECT SHADOW — AZURE HEAVY COMPUTE VM CLUSTER WITH FULL AGENT INTEGRATION
 // File: bicep/azure_heavy_compute_vm.bicep
 // Target Region: germanywestcentral | Zero Database Cost on Azure
-// Pre-loads: Rust, Sui CLI, Asymptotic Sui Prover, Z3, Belobog,
+// Pre-loads: Rust, Sui CLI, Asymptotic Sui Prover, Z3, 
 //            advanced_domain_catalog.json, and shadow-vm-verifier.service
 // ==============================================================================
 targetScope = 'resourceGroup'
@@ -53,7 +53,7 @@ write_files:
     permissions: '0644'
     content: |
       [Unit]
-      Description=SHADOW Heavy Compute VM Agent Worker Daemon (Belobog + Move Prover + Z3 + BigQuery Graph)
+      Description=SHADOW Heavy Compute VM Agent Worker Daemon (Move Prover + Z3 + BigQuery Graph)
       After=network-online.target
       Wants=network-online.target
 
@@ -77,7 +77,6 @@ runcmd:
   - mkdir -p /opt/shadow/external_frameworks /opt/shadow/data/knowledge /opt/shadow/cloud_platform /opt/shadow/src/sui_audit_workflow
   - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
   - export PATH="$HOME/.cargo/bin:$PATH"
-  - git clone --depth 1 https://github.com/abortfuzz/belobog.git /opt/shadow/external_frameworks/belobog
   - git clone --depth 1 https://github.com/asymptotic-code/sui-prover.git /opt/shadow/external_frameworks/sui-prover
   - python3 -m venv /opt/shadow/.venv
   - /opt/shadow/.venv/bin/pip install --upgrade pip z3-solver google-cloud-bigquery google-cloud-storage requests fastapi pydantic
@@ -97,7 +96,7 @@ module network 'modules/vnet-wireguard-gcp.bicep' = {
   }
 }
 
-// 2. Primary Heavy Verification VM 1 (Belobog + Sui Prover + Z3 + systemd Agent Worker)
+// 2. Primary Heavy Verification VM 1 (Sui Prover + Z3 + systemd Agent Worker)
 resource pipVm1 'Microsoft.Network/publicIPAddresses@2023-09-01' = {
   name: 'pip-shadow-vm1-prover'
   location: location
@@ -135,7 +134,7 @@ resource vm1Prover 'Microsoft.Compute/virtualMachines@2023-09-01' = {
   location: location
   tags: {
     Project: 'SHADOW'
-    Role: 'Belobog-SuiProver-Z3-AgentWorker'
+    Role: 'SuiProver-Z3-AgentWorker'
     GcpProject: gcpProjectId
     SwarmUrl: cloudRunSwarmUrl
     FoundryEndpoint: azureFoundryEndpoint

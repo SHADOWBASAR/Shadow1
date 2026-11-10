@@ -4,7 +4,7 @@
 #   - Rust Toolchain (cargo, rustc, clippy, cargo-fuzz)
 #   - Z3 & cvc5 SMT Solvers (for concolic & u256/Q64.64 constraint solving)
 #   - Sui Move CLI, Move Prover / Sui Prover, tree-sitter-move, Revela Decompiler
-#   - Belobog Cross-Package Fuzzer & PARALLAX Local Sui-Fork Sandbox Runner
+#   - Movy Cross-Package Fuzzer & PARALLAX Local Sui-Fork Sandbox Runner
 # ============================================================================
 
 FROM rust:1.82-bookworm

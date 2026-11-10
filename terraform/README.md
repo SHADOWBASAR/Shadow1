@@ -11,7 +11,7 @@
 ```mermaid
 flowchart LR
     subgraph AzureCompute ["Azure Compute Layer (Rechenpower pur)"]
-        VM1["VM 1: Belobog, Move Prover, Z3/cvc5, Certora<br>(Standard_D8s_v5: 8 vCPU / 32 GB RAM)<br>IP: 10.0.1.4"]
+        VM1["VM 1: Move Prover, Z3/cvc5, Certora<br>(Standard_D8s_v5: 8 vCPU / 32 GB RAM)<br>IP: 10.0.1.4"]
         VM2["VM 2: PARALLAX sui-fork, Revela, Rust Controller<br>(Standard_D8s_v5: 8 vCPU / 32 GB RAM)<br>IP: 10.0.1.5"]
         VM3["VM 3: Optional Spot Burst Worker<br>(Standard_D16s_v5: 16 vCPU / 32 GB RAM)<br>IP: 10.0.1.6"]
     end
@@ -95,7 +95,7 @@ terraform apply tfplan.binary
 
 ### Azure (`rg-shadow-sec-prod`, `germanywestcentral`)
 - `shadow-azure-vnet` (`10.0.0.0/16`) & `subnet-heavy-compute` (`10.0.1.0/24`).
-- `shadow-vm1-belobog-prover` (`10.0.1.4`, `Standard_D8s_v5`): Führt Belobog, Move Prover, Move Auditor, Z3/cvc5 und Certora aus.
+- `shadow-vm1-movy-prover` (`10.0.1.4`, `Standard_D8s_v5`): Führt Move Prover, Move Auditor, Z3/cvc5 und Certora aus.
 - `shadow-vm2-parallax-fork` (`10.0.1.5`, `Standard_D8s_v5`): Führt PARALLAX `sui-fork`, Revela und den `shadow-rust-controller` gRPC-Daemon aus.
 - `shadow-vm3-spot-burst` (`10.0.1.6`, optional `enable_spot_vm3 = true`): 16 vCPU Spot-Instanz für Sweep-Kampagnen über alle 389 Tier-2 Kausalketten.
 
@@ -107,7 +107,7 @@ Um laufende VM-Kosten auf Azure sofort zu stoppen:
 
 ```powershell
 # Nur die Azure VMs stoppen (ohne Löschung)
-az vm deallocate --resource-group rg-shadow-sec-prod --name shadow-vm1-belobog-prover
+az vm deallocate --resource-group rg-shadow-sec-prod --name shadow-vm1-movy-prover
 az vm deallocate --resource-group rg-shadow-sec-prod --name shadow-vm2-parallax-fork
 
 # Oder gesamte Infrastruktur via Terraform abbauen
