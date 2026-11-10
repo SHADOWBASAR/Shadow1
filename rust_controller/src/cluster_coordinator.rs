@@ -2,8 +2,8 @@
 //!
 //! Manages execution across the 5 Project SHADOW cluster nodes:
 //! 1. Ubuntu PC (192.168.178.41): Central Neo4j 5.26+ Graph Server & Reverse SSH Tunnel Endpoints
-//! 2. GCP Spot VM 1 (35.242.243.240 / 10.156.0.2): Heavy Belobog Concolic Fuzzing + PARALLAX Fork Replay
-//! 3. GCP Spot VM 2 (34.159.159.59 / 10.156.0.3): Asymptotic Sui-Prover, Z3, cvc5, Movy, Revela (STRICTLY NO BELOBOG)
+//! 2. GCP Spot VM 1 (35.242.243.240 / 10.156.0.2): Heavy Fuzzing + PARALLAX Fork Replay
+//! 3. GCP Spot VM 2 (34.159.159.59 / 10.156.0.3): Asymptotic Sui-Prover, Z3, cvc5, Movy, Revela
 //! 4. Jetson Orin Nano (192.168.178.36): 24/7 Supervisor, UCB1 Contextual Bandit, Sophia III Cognitive Memory
 //! 5. Windows Host (192.168.178.69): Control Plane & Antigravity IDE
 //!
@@ -78,7 +78,7 @@ impl Default for ClusterCoordinator {
             },
         );
 
-        // 2. GCP Spot VM 1: Heavy Concolic Fuzzer (Belobog isolated)
+        // 2. GCP Spot VM 1: Heavy Fuzzer
         nodes.insert(
             ClusterNodeRole::GcpVm1HeavyFuzzer,
             ClusterNodeInfo {
@@ -90,14 +90,14 @@ impl Default for ClusterCoordinator {
                     ("tunnel_neo4j_bolt".to_string(), 7687),
                     ("ssh".to_string(), 22),
                 ].into_iter().collect(),
-                allowed_frameworks: vec!["belobog".to_string(), "belobog-cli".to_string(), "sui-fork".to_string(), "parallax".to_string()],
+                allowed_frameworks: vec!["sui-fork".to_string(), "parallax".to_string()],
                 forbidden_frameworks: vec![],
                 memory_gb: 46.0, // 31 GB RAM + 15 GB Swap
                 is_online: true,
             },
         );
 
-        // 3. GCP Spot VM 2: Formal Prover Cluster (Strictly NO Belobog)
+        // 3. GCP Spot VM 2: Formal Prover Cluster
         nodes.insert(
             ClusterNodeRole::GcpVm2ProverCluster,
             ClusterNodeInfo {
@@ -119,7 +119,7 @@ impl Default for ClusterCoordinator {
                     "boogie".to_string(),
                     "rust_controller".to_string(),
                 ],
-                forbidden_frameworks: vec!["belobog".to_string(), "belobog-cli".to_string()],
+                forbidden_frameworks: vec![],
                 memory_gb: 15.0,
                 is_online: true,
             },
@@ -137,7 +137,7 @@ impl Default for ClusterCoordinator {
                     ("ssh".to_string(), 22),
                 ].into_iter().collect(),
                 allowed_frameworks: vec!["ucb1_bandit".to_string(), "sophia_iii".to_string(), "anti_loop".to_string()],
-                forbidden_frameworks: vec!["belobog".to_string()],
+                forbidden_frameworks: vec![],
                 memory_gb: 8.0,
                 is_online: true,
             },
@@ -171,21 +171,9 @@ impl ClusterCoordinator {
     }
 
     /// Determines the optimal cluster node to execute a given verification framework.
-    /// Strictly enforces the rule: Belobog on VM 1; Provers/Solvers on VM 2; Graphs on Ubuntu PC.
+    /// Strictly enforces the rule: Fuzz/fork replay on VM 1; Provers/Solvers on VM 2; Graphs on Ubuntu PC.
     pub fn route_workload(&self, framework: &str, mission_id: &str) -> Result<WorkloadDispatchDecision, String> {
         let f_lower = framework.trim().to_lowercase();
-
-        if f_lower.contains("belobog") {
-            let vm1 = self.nodes.get(&ClusterNodeRole::GcpVm1HeavyFuzzer).ok_or("VM 1 not registered")?;
-            return Ok(WorkloadDispatchDecision {
-                target_node: ClusterNodeRole::GcpVm1HeavyFuzzer,
-                node_ip: vm1.primary_ip.clone(),
-                framework: "Belobog Concolic Fuzzer (ISSTA'26)".to_string(),
-                execution_command: format!("belobog-cli fuzz --mission {} --timeout 120", mission_id),
-                tunnel_port: 7687,
-                isolation_notes: "Executed in isolated 46 GiB memory container on VM 1 with zero OOM risk".to_string(),
-            });
-        }
 
         if f_lower.contains("prover") || f_lower.contains("z3") || f_lower.contains("cvc5") || f_lower.contains("movy") || f_lower.contains("revela") {
             let vm2 = self.nodes.get(&ClusterNodeRole::GcpVm2ProverCluster).ok_or("VM 2 not registered")?;
@@ -195,7 +183,7 @@ impl ClusterCoordinator {
                 framework: format!("Formal Prover / SMT ({})", framework),
                 execution_command: format!("sui-prover prove --mission {} --solver z3,cvc5", mission_id),
                 tunnel_port: 7687,
-                isolation_notes: "Executed on VM 2 Prover Cluster. Belobog is strictly excluded from this host.".to_string(),
+                isolation_notes: "Executed on VM 2 Prover Cluster.".to_string(),
             });
         }
 

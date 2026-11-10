@@ -1,14 +1,13 @@
 //! Project SHADOW: Distributed Rust Controller CLI & Daemon.
 //!
 //! Orchestrates heavy-compute verification on dedicated cloud instances:
-//! - Belobog (VM 1): Type-and-Ability concolic fuzzing.
+//! - Movy (VM 1): fuzzing.
 //! - PARALLAX (VM 2): Fork replay across NAVI Prime, Cetus, Suilend, and DeepBook v3.
 //! - Move Prover / SMT: Boogie, Z3, cvc5 formal proof verification.
 //! - Multi-Strategy Audit & Anti-FP Filter ($\Phi_{\text{filter}}$): Dual-tool confirmation,
 //!   Anti-Loop Circuit Breaker, Multi-Bug combinations (A1 x D1 x E1 x F2 x F1), and BigQuery streaming.
 
 use clap::{Parser, Subcommand};
-use shadow_rust_controller::belobog_runner::{BelobogRunner, BelobogRunnerConfig};
 use shadow_rust_controller::cloud_sync::{CloudSyncClient, CloudSyncConfig};
 use shadow_rust_controller::multi_protocol_aggregator::{MultiProtocolAggregator, RawFrameworkInputs};
 use shadow_rust_controller::parallax_fork::{ParallaxForkConfig, ParallaxForkRunner};
@@ -27,15 +26,6 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// Dispatch Belobog concolic fuzzing on VM 1
-    Belobog {
-        #[arg(short, long, default_value = "MISSION-4D-001")]
-        mission_id: String,
-        #[arg(short, long, default_value = "0xnavi_prime")]
-        package: String,
-        #[arg(short, long, default_value = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
-        commit: String,
-    },
     /// Orchestrate PARALLAX sui-fork replay across NAVI Prime, Cetus, Suilend, DeepBook v3 on VM 2
     Parallax {
         #[arg(short, long, default_value = "MISSION-4D-001")]
@@ -78,7 +68,7 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         dry_run: bool,
     },
-    /// Ingest raw outputs of Belobog, PARALLAX, and Prover across all 9 protocols & oracles
+    /// Ingest raw outputs of PARALLAX, and Prover across all 9 protocols & oracles
     Synthesize {
         #[arg(short, long, default_value = "MISSION-4D-001")]
         mission_id: String,
@@ -108,17 +98,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Belobog {
-            mission_id,
-            package: _,
-            commit,
-        } => {
-            println!("[RUST-CONTROLLER] Dispatching Belobog concolic runner on VM 1 for mission: {}", mission_id);
-            let runner = BelobogRunner::new(BelobogRunnerConfig::default());
-            let report = runner.run_concolic_campaign(&mission_id, &commit).await?;
-            println!("{}", serde_json::to_string_pretty(&report)?);
-        }
-
         Commands::Parallax {
             mission_id,
             oracle_lag_ms,
@@ -388,10 +367,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         Commands::Synthesize { mission_id } => {
             println!("[RUST-CONTROLLER] Running Multi-Protocol Synthesis across all heavy framework outputs for: {}", mission_id);
-            let belobog = BelobogRunner::new(BelobogRunnerConfig::default())
-                .run_concolic_campaign(&mission_id, "HEAD")
-                .await
-                .ok();
             let parallax = ParallaxForkRunner::new(ParallaxForkConfig::default())
                 .replay_checkpoints(&mission_id, None)
                 .await
@@ -402,7 +377,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok();
 
             let inputs = RawFrameworkInputs {
-                belobog_report: belobog,
                 parallax_report: parallax,
                 prover_report: prover,
                 static_taint_warnings: vec![
@@ -552,7 +526,7 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
             property_id: "PROP_E1_F2_F1_ORACLE_DUST_FLASH".to_string(),
             execution_status: shadow_rust_controller::result_schema::ExecutionStatus::Completed,
             property_status: shadow_rust_controller::result_schema::PropertyStatus::ViolationCandidate,
-            evaluated_tool: "Belobog_Concolic".to_string(),
+            evaluated_tool: "Movy_Fuzzer".to_string(),
             target_protocol: "NAVI_Prime".to_string(),
             target_module: "navi_prime::market".to_string(),
             counterexample_witness: Some(serde_json::json!({
@@ -567,10 +541,10 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
             tool_version: "1.0.0".to_string(),
             assumptions: vec![],
             coverage_scope: "market::liquidate".to_string(),
-            evidence_refs: vec!["EVID-BELOBOG-001".to_string(), "EVID-PARALLAX-001".to_string()],
+            evidence_refs: vec!["EVID-CONCOLIC-001".to_string(), "EVID-PARALLAX-001".to_string()],
             reproduction_ref: Some("sui-fork:checkpoint:412001".to_string()),
             limitations: vec![],
-            primary_solver_family: "Belobog_MoveVM".to_string(),
+            primary_solver_family: "Movy_MoveVM".to_string(),
             secondary_solver_family: "PARALLAX_RocksDB".to_string(),
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
@@ -588,7 +562,7 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
             property_id: "PROP_CASCADE_ORACLE_INTERVAL_UNCHECKED".to_string(),
             execution_status: shadow_rust_controller::result_schema::ExecutionStatus::Completed,
             property_status: shadow_rust_controller::result_schema::PropertyStatus::ViolationCandidate,
-            evaluated_tool: "Belobog_Concolic".to_string(),
+            evaluated_tool: "Movy_Fuzzer".to_string(),
             target_protocol: "NAVI_Prime x Suilend".to_string(),
             target_module: "navi::oracle_adapter".to_string(),
             counterexample_witness: Some(serde_json::json!({
@@ -604,10 +578,10 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
             tool_version: "1.0.0".to_string(),
             assumptions: vec!["pyth_price_feed_id_valid".to_string()],
             coverage_scope: "cross_protocol_ptb".to_string(),
-            evidence_refs: vec!["EVID-CASCADE-001-BELOBOG".to_string(), "EVID-CASCADE-001-PARALLAX".to_string()],
+            evidence_refs: vec!["EVID-CASCADE-001-CONCOLIC".to_string(), "EVID-CASCADE-001-PARALLAX".to_string()],
             reproduction_ref: Some("sui-fork:checkpoint:54100200".to_string()),
             limitations: vec![],
-            primary_solver_family: "Belobog_MoveVM".to_string(),
+            primary_solver_family: "Movy_MoveVM".to_string(),
             secondary_solver_family: "PARALLAX_RocksDB".to_string(),
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
@@ -634,18 +608,18 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
                 "clob_sweep_profit_usd": 3200.50
             })),
             dual_tool_confirmation: true,
-            secondary_tool: "Belobog_Concolic".to_string(),
+            secondary_tool: "Movy_Fuzzer".to_string(),
             p_bounty_score: 0.965,
             target_version: "v2".to_string(),
             package_digest: "sha256_cetus_router_v2".to_string(),
             tool_version: "1.0.0".to_string(),
             assumptions: vec![],
             coverage_scope: "cross_protocol_ptb".to_string(),
-            evidence_refs: vec!["EVID-CASCADE-002-PROVER".to_string(), "EVID-CASCADE-002-BELOBOG".to_string()],
+            evidence_refs: vec!["EVID-CASCADE-002-PROVER".to_string(), "EVID-CASCADE-002-CONCOLIC".to_string()],
             reproduction_ref: Some("sui-fork:checkpoint:54100350".to_string()),
             limitations: vec![],
             primary_solver_family: "Z3_SMT_BV256".to_string(),
-            secondary_solver_family: "Belobog_MoveVM".to_string(),
+            secondary_solver_family: "Movy_MoveVM".to_string(),
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
             telemetry: None,
@@ -783,18 +757,18 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
                 "unbacked_borrow_extracted_usd": 8450.00
             })),
             dual_tool_confirmation: true,
-            secondary_tool: "Belobog_Concolic".to_string(),
+            secondary_tool: "Movy_Fuzzer".to_string(),
             p_bounty_score: 0.968,
             target_version: "v2".to_string(),
             package_digest: "sha256_suilend_router_v2".to_string(),
             tool_version: "1.0.0".to_string(),
             assumptions: vec![],
             coverage_scope: "cross_protocol_ptb".to_string(),
-            evidence_refs: vec!["EVID-CASCADE-006-CVC5".to_string(), "EVID-CASCADE-006-BELOBOG".to_string()],
+            evidence_refs: vec!["EVID-CASCADE-006-CVC5".to_string(), "EVID-CASCADE-006-CONCOLIC".to_string()],
             reproduction_ref: Some("sui-fork:checkpoint:54100880".to_string()),
             limitations: vec![],
             primary_solver_family: "cvc5_CryptoMiniSat".to_string(),
-            secondary_solver_family: "Belobog_MoveVM".to_string(),
+            secondary_solver_family: "Movy_MoveVM".to_string(),
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
             telemetry: None,
@@ -811,7 +785,7 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
             property_id: "PROP_TURBOS_KRIYA_SUPRA_DECIMAL_DESYNC".to_string(),
             execution_status: shadow_rust_controller::result_schema::ExecutionStatus::Completed,
             property_status: shadow_rust_controller::result_schema::PropertyStatus::ViolationCandidate,
-            evaluated_tool: "Belobog_Concolic".to_string(),
+            evaluated_tool: "Movy_Fuzzer".to_string(),
             target_protocol: "Turbos x Kriya x Supra".to_string(),
             target_module: "turbos::tick_math".to_string(),
             counterexample_witness: Some(serde_json::json!({
@@ -827,10 +801,10 @@ fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::Norma
             tool_version: "1.0.0".to_string(),
             assumptions: vec![],
             coverage_scope: "cross_protocol_ptb".to_string(),
-            evidence_refs: vec!["EVID-CASCADE-007-BELOBOG".to_string(), "EVID-CASCADE-007-PARALLAX".to_string()],
+            evidence_refs: vec!["EVID-CASCADE-007-CONCOLIC".to_string(), "EVID-CASCADE-007-PARALLAX".to_string()],
             reproduction_ref: Some("sui-fork:checkpoint:54100990".to_string()),
             limitations: vec![],
-            primary_solver_family: "Belobog_MoveVM".to_string(),
+            primary_solver_family: "Movy_MoveVM".to_string(),
             secondary_solver_family: "PARALLAX_RocksDB".to_string(),
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,

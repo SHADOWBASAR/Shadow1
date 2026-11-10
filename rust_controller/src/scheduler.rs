@@ -12,7 +12,6 @@ use std::collections::HashMap;
 /// Verification framework arms available to the UCB1 Bandit scheduler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ToolArm {
-    BelobogConcolic,
     MovyFuzzer,
     SuiMoveProver,
     Z3Cvc5Smt,
@@ -26,7 +25,6 @@ pub enum ToolArm {
 impl ToolArm {
     pub fn all_arms() -> &'static [ToolArm] {
         &[
-            ToolArm::BelobogConcolic,
             ToolArm::MovyFuzzer,
             ToolArm::SuiMoveProver,
             ToolArm::Z3Cvc5Smt,
@@ -40,7 +38,6 @@ impl ToolArm {
 
     pub fn name(&self) -> &'static str {
         match self {
-            ToolArm::BelobogConcolic => "Belobog_Concolic",
             ToolArm::MovyFuzzer => "Movy_Fuzzer",
             ToolArm::SuiMoveProver => "Sui_Move_Prover",
             ToolArm::Z3Cvc5Smt => "Z3_cvc5_SMT",
@@ -136,7 +133,7 @@ impl Ucb1Bandit {
 
         // Priority 3: Compute UCB1 score
         let ln_t = (self.total_steps as f64).ln();
-        let mut best_arm = ToolArm::BelobogConcolic;
+        let mut best_arm = ToolArm::MovyFuzzer;
         let mut highest_score = f64::NEG_INFINITY;
 
         for arm in ToolArm::all_arms() {

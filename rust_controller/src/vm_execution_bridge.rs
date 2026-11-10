@@ -3,7 +3,7 @@
 //! Replaces mock stubs with real async execution via `tokio::process::Command`:
 //! - Generates real Move 2024 `#[ext(spec(prove))]` spec packages for the Asymptotic Sui Prover.
 //! - Generates real `.smt2` BitVector-256 formulas and invokes `z3 -smt2` and `cvc5 --lang=smt2`.
-//! - Invokes `belobog-cli fuzz` and `movy fuzz` in isolated containers with a 120s watchdog.
+//! - Invokes `movy fuzz` in an isolated container with a 120s watchdog.
 //! - Executes Sui gRPC dry-runs via `sui.rpc.v2.LedgerService.SimulateTransaction` (superseding
 //!   the deprecated JSON-RPC `sui_devInspectTransactionBlock`).
 //! - Ingests live checkpoint streams via `sui.rpc.v2.SubscriptionService.SubscribeCheckpoints`
@@ -153,46 +153,6 @@ impl VmExecutionBridge {
                     duration_ms,
                 })
             }
-            Err(e) => Err(e),
-        }
-    }
-
-    /// Executes Belobog concolic fuzzer CLI inside isolated Docker container.
-    pub async fn run_belobog_cli(
-        package_path: &Path,
-        out_dir: &Path,
-        timeout_secs: u64,
-    ) -> Result<ProcessRunResult, std::io::Error> {
-        let start = std::time::Instant::now();
-        let output = tokio::process::Command::new("docker")
-            .arg("run")
-            .arg("--rm")
-            .arg("-v")
-            .arg(format!("{}:/workspace/target_pkg", package_path.display()))
-            .arg("-v")
-            .arg(format!("{}:/workspace/output", out_dir.display()))
-            .arg("shadow-belobog:latest")
-            .arg("belobog-cli")
-            .arg("fuzz")
-            .arg("-n")
-            .arg("-o")
-            .arg("/workspace/output")
-            .arg("source")
-            .arg("-f")
-            .arg("/workspace/target_pkg")
-            .arg("--timeout")
-            .arg(timeout_secs.to_string())
-            .output()
-            .await;
-
-        let duration_ms = start.elapsed().as_millis() as u64;
-        match output {
-            Ok(out) => Ok(ProcessRunResult {
-                exit_code: out.status.code().unwrap_or(-1),
-                stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-                stderr: String::from_utf8_lossy(&out.stderr).to_string(),
-                duration_ms,
-            }),
             Err(e) => Err(e),
         }
     }

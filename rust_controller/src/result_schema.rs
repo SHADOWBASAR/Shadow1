@@ -27,7 +27,7 @@ pub enum PropertyStatus {
 }
 
 /// Telemetry inspecting internal tool execution mechanics to catch hollow or failed runs
-/// (e.g. Belobog failing at entry setup, Movy running 0 oracle assertions, or sui-prover with vacuous requires).
+/// (e.g. Movy running 0 oracle assertions, or sui-prover with vacuous requires).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct FrameworkLogicTelemetry {
     pub paths_explored: usize,
@@ -296,11 +296,11 @@ impl NormalizedResult {
 
         // Framework-Logic-Inspection Telemetry validation
         if let Some(tel) = &self.telemetry {
-            if tel.solver_family.to_lowercase().contains("belobog")
+            if tel.solver_family.to_lowercase().contains("movy")
                 && tel.paths_explored <= 1
                 && tel.entry_abort_rate.unwrap_or(0.0) > 0.98
             {
-                return Err("REJECTED_TELEMETRY_BELOBOG_HARNESS_BLOCKED: Belobog explored <= 1 path with entry abort rate > 0.98 (type harness block)".to_string());
+                return Err("REJECTED_TELEMETRY_MOVY_HARNESS_BLOCKED: Movy explored <= 1 path with entry abort rate > 0.98 (type harness block)".to_string());
             }
             if tel.solver_family.to_lowercase().contains("movy") && tel.oracle_assertions_checked == 0 {
                 return Err("REJECTED_TELEMETRY_MOVY_NO_ORACLE: Movy fuzzer ran with 0 oracle assertions checked".to_string());

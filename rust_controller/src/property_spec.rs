@@ -1,7 +1,6 @@
 //! Canonical PropertySpec Intermediate Representation & 4-Artifact Compiler.
 //!
 //! Unifies verification targets across:
-//! - Belobog (Concolic PTB Fuzz Oracle)
 //! - Asymptotic Sui Move Prover (Formal MSL Specification)
 //! - Move Regression Test (#[test])
 //! - PARALLAX sui-fork Replay (SimulateTransaction)
@@ -54,7 +53,7 @@ pub struct PropertySpec {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompiledArtifacts {
     pub property_id: String,
-    pub belobog_oracle_code: String,
+    pub concolic_oracle_code: String,
     pub sui_prover_msl_spec: String,
     pub certora_cvlm_rule: String,
     pub move_regression_test: String,
@@ -84,8 +83,8 @@ impl PropertySpec {
 
     /// Compiles this property into the 4 canonical verification artifacts.
     pub fn compile_all(&self) -> CompiledArtifacts {
-        let belobog_code = format!(
-            "// AUTO-GENERATED BELOBOG ORACLE: {}\n\
+        let concolic_code = format!(
+            "// AUTO-GENERATED CONCOLIC ORACLE: {}\n\
              #[test_only]\n\
              module shadow_oracles::{}_oracle {{\n\
                  public fun verify_invariant(pre_val: u64, post_val: u64): bool {{\n\
@@ -158,7 +157,7 @@ impl PropertySpec {
 
         CompiledArtifacts {
             property_id: self.property_id.clone(),
-            belobog_oracle_code: belobog_code,
+            concolic_oracle_code: concolic_code,
             sui_prover_msl_spec: prover_msl,
             certora_cvlm_rule: certora_cvlm,
             move_regression_test: regression_test,

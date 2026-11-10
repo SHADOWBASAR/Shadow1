@@ -21,7 +21,7 @@ fn test_property_spec_4_artifact_compiler() {
     let compiled = spec.compile_all();
     assert_eq!(compiled.property_id, "PROP_CETUS_CHECKED_SHLW_001");
     assert_eq!(compiled.compiler_status, CompilerStatus::Supported);
-    assert!(compiled.belobog_oracle_code.contains("shadow_oracles"));
+    assert!(compiled.concolic_oracle_code.contains("shadow_oracles"));
     assert!(compiled.sui_prover_msl_spec.contains("#[ext(spec(prove"));
     assert!(compiled.certora_cvlm_rule.contains("cvlm_assert!"));
     assert!(compiled.move_regression_test.contains("#[test]"));
@@ -66,7 +66,7 @@ fn test_normalized_result_ground_truth_gate() {
         property_id: "PROP-001".to_string(),
         execution_status: ExecutionStatus::Completed,
         property_status: PropertyStatus::ViolationCandidate,
-        evaluated_tool: "Belobog".to_string(),
+        evaluated_tool: "Movy_Fuzzer".to_string(),
         target_protocol: "NAVI_Prime".to_string(),
         target_module: "cross_margin".to_string(),
         counterexample_witness: Some(serde_json::json!({"pre_debt": 200000, "post_debt": 50000})),
@@ -81,7 +81,7 @@ fn test_normalized_result_ground_truth_gate() {
         evidence_refs: vec!["REF-01".to_string()],
         reproduction_ref: None,
         limitations: vec![],
-        primary_solver_family: "Belobog_Concolic".to_string(),
+        primary_solver_family: "Movy_Fuzzer".to_string(),
         secondary_solver_family: "PARALLAX_Fork_Replay".to_string(),
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,
@@ -112,7 +112,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
         target_module: "0xcetus::clmm_math".to_string(),
         counterexample_witness: Some(serde_json::json!({"shift": 64, "wrapped": 1})),
         dual_tool_confirmation: true,
-        secondary_tool: "Belobog_Concolic".to_string(),
+        secondary_tool: "Movy_Fuzzer".to_string(),
         p_bounty_score: 0.95,
         target_version: "v1".to_string(),
         package_digest: "sha256_cetus_v1".to_string(),
@@ -123,7 +123,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
         reproduction_ref: Some("checkpoint_54000100".to_string()),
         limitations: vec![],
         primary_solver_family: "Z3_BV256".to_string(),
-        secondary_solver_family: "Belobog_Concolic".to_string(),
+        secondary_solver_family: "Movy_Fuzzer".to_string(),
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,
         telemetry: None,
@@ -242,7 +242,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
         .unwrap_err()
         .contains("REJECTED_RULE6_MISSING_EVIDENCE"));
 
-    // 5f. Telemetry: Belobog harness blocked -> MUST BE REJECTED
+    // 5f. Telemetry: Movy harness blocked -> MUST BE REJECTED
     use shadow_rust_controller::result_schema::FrameworkLogicTelemetry;
     let fp_tel_blocked = NormalizedResult {
         job_id: "FP-TEL-BLOCKED".to_string(),
@@ -251,7 +251,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
             branches_inverted: 0,
             oracle_assertions_checked: 0,
             vacuous_requires_check: false,
-            solver_family: "Belobog_Concolic".to_string(),
+            solver_family: "Movy_Fuzzer".to_string(),
             entry_abort_rate: Some(0.99),
             ..Default::default()
         }),
@@ -261,7 +261,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
     assert!(fp_tel_blocked
         .explain_gate_verdict(false)
         .unwrap_err()
-        .contains("REJECTED_TELEMETRY_BELOBOG_HARNESS_BLOCKED"));
+        .contains("REJECTED_TELEMETRY_MOVY_HARNESS_BLOCKED"));
 
     // 6. Circuit Breaker Loop-Stall -> MUST BE REJECTED by \Phi_{filter}
     let mut cb = AntiLoopCircuitBreaker::new(3, 1e-5);
@@ -489,16 +489,6 @@ async fn test_live_prover_smt_and_revela() {
 }
 
 #[tokio::test]
-async fn test_live_belobog_runner() {
-    use shadow_rust_controller::belobog_runner::{BelobogRunner, BelobogRunnerConfig};
-
-    let runner = BelobogRunner::new(BelobogRunnerConfig::default());
-    let report = runner.run_concolic_campaign("MISSION-4D-001", "commit_abc123").await.unwrap();
-    assert_eq!(report.status, "completed_on_vm1");
-    assert!(!report.invariant_breaches.is_empty());
-}
-
-#[tokio::test]
 async fn test_end_to_end_multi_strategy_audit_pipeline() {
     let report = MultiProtocolAggregator::execute_multi_strategy_audit(
         "MISSION-4D-001",
@@ -685,7 +675,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         property_id: "PROP-ECON-11".to_string(),
         execution_status: ExecutionStatus::Completed,
         property_status: PropertyStatus::ViolationCandidate,
-        evaluated_tool: "Belobog".to_string(),
+        evaluated_tool: "Movy_Fuzzer".to_string(),
         target_protocol: "NAVI_Prime".to_string(),
         target_module: "lending".to_string(),
         counterexample_witness: Some(serde_json::json!({"profit": 1000})),
@@ -700,7 +690,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         evidence_refs: vec!["REF-E1F2F1".to_string()],
         reproduction_ref: Some("checkpoint_98504120".to_string()),
         limitations: vec![],
-        primary_solver_family: "BELOBOG_CONCOLIC".to_string(),
+        primary_solver_family: "MOVY_FUZZER".to_string(),
         secondary_solver_family: "CVC5_SMT".to_string(),
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,

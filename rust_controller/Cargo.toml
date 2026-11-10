@@ -3,7 +3,7 @@ name = "shadow-rust-controller"
 version = "0.1.0"
 edition = "2021"
 authors = ["Project SHADOW Lead Swarm & Cloud Integration Team"]
-description = "Distributed Rust controller orchestrating Belobog concolic fuzzer, PARALLAX sui-fork replay, and Move Prover across VM 1 & VM 2 with BigQuery/GCS streaming."
+description = "Distributed Rust controller orchestrating Movy fuzzer, PARALLAX sui-fork replay, and Move Prover across VM 1 & VM 2 with BigQuery/GCS streaming."
 license = "Apache-2.0"
 
 # Rationale for Dependencies:
@@ -14,7 +14,7 @@ license = "Apache-2.0"
 #      (candidate-finding.schema.json, audit-run.schema.json) and Google Cloud BigQuery streaming format.
 # 2. tokio:
 #    - High-throughput asynchronous runtime with multi-threaded executor for non-blocking
-#      SSH/VPC tunneling to VM 1 (Belobog, 32 GB RAM / 8 vCPU) and VM 2 (PARALLAX sui-fork farm),
+#      SSH/VPC tunneling to VM 1 (Movy fuzzer, 32 GB RAM / 8 vCPU) and VM 2 (PARALLAX sui-fork farm),
 #      and parallel dry-run RPC dispatch.
 # 3. reqwest:
 #    - Robust async HTTP client with connection pooling for streaming audit artifacts to

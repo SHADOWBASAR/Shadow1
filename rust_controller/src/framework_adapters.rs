@@ -1,7 +1,6 @@
 //! Unified Framework Adapters & 5-Knowledge-Store Router.
 //!
 //! Exposes unified execution harnesses for all 10 analysis frameworks:
-//! - Belobog (Concolic PTB Fuzzer)
 //! - Movy (MoveBit Mutation Fuzzer)
 //! - Sui Move Prover (Asymptotic Deductive Prover)
 //! - Boogie (Verification Intermediate Representation)
@@ -89,15 +88,14 @@ pub struct UnifiedFrameworkController {
 impl Default for UnifiedFrameworkController {
     fn default() -> Self {
         let mut active_runners = HashMap::new();
-        active_runners.insert(ToolArm::BelobogConcolic, "docker://shadow-belobog:latest".to_string());
         active_runners.insert(ToolArm::MovyFuzzer, "local://movy".to_string());
         active_runners.insert(ToolArm::SuiMoveProver, "local://sui-move-prove".to_string());
         active_runners.insert(ToolArm::Z3Cvc5Smt, "local://z3".to_string());
-        active_runners.insert(ToolArm::ParallaxForkReplay, "http://10.0.1.6:8080".to_string());
+        active_runners.insert(ToolArm::ParallaxForkReplay, "local://parallax-fork".to_string());
         active_runners.insert(ToolArm::CertoraCvlm, "local://certora-sui".to_string());
         active_runners.insert(ToolArm::RevelaDecompile, "local://revela".to_string());
         active_runners.insert(ToolArm::SkryTreeSitter, "local://tree-sitter-move".to_string());
-        active_runners.insert(ToolArm::SuiEdssSensor, "https://fullnode.mainnet.sui.io:443".to_string());
+        active_runners.insert(ToolArm::SuiEdssSensor, "local://sui-edss-sensor".to_string());
 
         Self { active_runners }
     }
@@ -108,7 +106,7 @@ impl UnifiedFrameworkController {
     pub fn resolve_knowledge_store(tool: ToolArm) -> KnowledgeStoreClass {
         match tool {
             ToolArm::RevelaDecompile | ToolArm::SkryTreeSitter => KnowledgeStoreClass::Codewissen,
-            ToolArm::BelobogConcolic | ToolArm::MovyFuzzer | ToolArm::ParallaxForkReplay => {
+            ToolArm::MovyFuzzer | ToolArm::ParallaxForkReplay => {
                 KnowledgeStoreClass::Laufzeitwissen
             }
             ToolArm::SuiMoveProver | ToolArm::Z3Cvc5Smt | ToolArm::CertoraCvlm => {
@@ -179,26 +177,6 @@ impl UnifiedFrameworkController {
             telemetry: None,
             ..Default::default()
         }
-    }
-
-    /// Prepares exact CLI arguments for Belobog concolic execution.
-    pub fn build_belobog_cli_args(req: &FrameworkExecutionRequest) -> Vec<String> {
-        let mut args = vec![
-            "--target-package-id".to_string(),
-            req.target_package_id.clone(),
-            "--ptb-max-commands".to_string(),
-            req.ptb_max_commands.to_string(),
-            "--timeout".to_string(),
-            req.timeout_seconds.to_string(),
-            "--type-args-depth".to_string(),
-            "3".to_string(),
-        ];
-        if let Some(ref oracle) = req.oracle_harness_path {
-            args.push("--oracle-harness".to_string());
-            args.push(oracle.clone());
-        }
-        args.extend(req.custom_cli_flags.clone());
-        args
     }
 
     /// Prepares exact CLI arguments for Asymptotic Sui Move Prover execution.

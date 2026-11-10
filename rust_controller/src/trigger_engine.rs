@@ -7,7 +7,7 @@
 //! 4. InvariantNearViolationTrigger (I_drift >= 0.90)
 //! 5. NoveltyTrigger (Delta C_edge > 0 or Delta S_novel > 0)
 //! 6. ContradictionTrigger (Backend contradiction resolution)
-//! 7. FrameworkHealthTrigger (Container watchdog: >120s Belobog, >60s / >8GB Prover)
+//! 7. FrameworkHealthTrigger (Container watchdog: >120s Movy, >60s / >8GB Prover)
 //! 8. StagnationTrigger (Anti-Loop Circuit Breaker >= 3 stagnant iterations)
 //! 9. SearchGapTrigger (RequiresAssumptions -> Query Domain Knowledge)
 //! 10. ReasoningEscalationTrigger (6-Field Argon Context Packet)
@@ -191,12 +191,12 @@ impl TriggerEngine {
         }
     }
 
-    /// 7. FrameworkHealthTrigger: Watchdog threshold exceeded (>120s Belobog, >60s Prover)
+    /// 7. FrameworkHealthTrigger: Watchdog threshold exceeded (>120s Movy, >60s Prover)
     pub fn check_framework_health(&self, tool: &str, duration_secs: u64, memory_mb: u64) -> Option<TriggerEvent> {
-        let is_belobog_timeout = tool.to_lowercase().contains("belobog") && duration_secs > self.max_fuzzing_duration_secs;
+        let is_movy_timeout = tool.to_lowercase().contains("movy") && duration_secs > self.max_fuzzing_duration_secs;
         let is_prover_timeout = tool.to_lowercase().contains("prover") && (duration_secs > self.max_prover_duration_secs || memory_mb > 8192);
 
-        if is_belobog_timeout || is_prover_timeout {
+        if is_movy_timeout || is_prover_timeout {
             Some(TriggerEvent {
                 trigger_type: TriggerType::FrameworkHealth,
                 target_package: tool.to_string(),

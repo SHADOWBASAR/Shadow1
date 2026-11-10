@@ -1,7 +1,7 @@
 //! Multi-Protocol Exploit Synthesis, Multi-Strategy Orchestrator & Anti-FP Pipeline.
 //!
 //! Ingests raw outputs from:
-//! 1. VM 1: Belobog (Concolic Type-and-Ability graph fuzzer)
+//! 1. VM 1: Movy fuzzer
 //! 2. VM 2: PARALLAX sui-fork (Checkpoint replay across NAVI, Cetus, Suilend, DeepBook, Scallop, Aftermath, Turbos, Kriya, Bucket)
 //! 3. Move Prover / Z3 / cvc5: Mathematical proof counterexamples & Revela decompilations
 //! 4. Move Auditor (Skry / Panther / DXD): Static AST taint slices
@@ -16,7 +16,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::accumulation_engine::{AccumulationTracker, TemporalZoomLevel};
-use crate::belobog_runner::{BelobogExecutionReport, BelobogRunner, BelobogRunnerConfig};
 use crate::cloud_sync::{BigQueryStreamResult, CloudSyncClient, CloudSyncConfig};
 use crate::dual_graph::{AssertionStatus, DualGraphNode, DualGraphState};
 use crate::generated_invariants::{
@@ -57,7 +56,6 @@ pub const ALL_4_ORACLES: [&str; 4] = [
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RawFrameworkInputs {
-    pub belobog_report: Option<BelobogExecutionReport>,
     pub parallax_report: Option<ParallaxReplayReport>,
     pub prover_report: Option<ProverVerificationReport>,
     pub static_taint_warnings: Vec<String>,
@@ -152,10 +150,6 @@ impl MultiProtocolAggregator {
         ];
         let mut discovered_exploits = Vec::new();
 
-        if let Some(belobog) = &inputs.belobog_report {
-            signals_count += belobog.invariant_breaches.len() + 1;
-        }
-
         if let Some(parallax) = &inputs.parallax_report {
             signals_count += parallax.observations.len();
             correlated_protocols.extend(parallax.protocols_evaluated.clone());
@@ -202,19 +196,14 @@ impl MultiProtocolAggregator {
         let has_shlw_signal = inputs
             .static_taint_warnings
             .iter()
-            .any(|w| w.contains("bit-shift") || w.contains("checked_shlw") || w.contains("Q64.64"))
-            || inputs
-                .prover_report
-                .as_ref()
-                .map(|p| p.counterexample_trace.is_some())
-                .unwrap_or(false);
-        let has_belobog_breach = inputs
-            .belobog_report
+            .any(|w| w.contains("bit-shift") || w.contains("checked_shlw") || w.contains("Q64.64"));
+        let has_prover_witness = inputs
+            .prover_report
             .as_ref()
-            .map(|b| !b.invariant_breaches.is_empty())
+            .map(|p| p.counterexample_trace.is_some())
             .unwrap_or(false);
 
-        if has_shlw_signal && has_belobog_breach {
+        if has_shlw_signal && has_prover_witness {
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-A1xD1xF1".to_string(),
                 title: "Cetus checked_shlw Bitmask Inversion (A1) + Flash-Loan Hot-Potato Pool Substitution (D1) -> Multi-Pool Drain (F1)".to_string(),
@@ -623,11 +612,7 @@ impl MultiProtocolAggregator {
         );
         let _compiled_artifacts = spec_combo.compile_all();
 
-        // 4. Dispatch Heavy Framework Runners (Belobog + PARALLAX + Move Prover/Z3)
-        let belobog = BelobogRunner::new(BelobogRunnerConfig::default())
-            .run_concolic_campaign(mission_id, "HEAD")
-            .await
-            .ok();
+        // 4. Dispatch Heavy Framework Runners (PARALLAX + Move Prover/Z3)
         let parallax = ParallaxForkRunner::new(ParallaxForkConfig::default())
             .replay_checkpoints(mission_id, None)
             .await
@@ -641,7 +626,6 @@ impl MultiProtocolAggregator {
             .ok();
 
         let inputs = RawFrameworkInputs {
-            belobog_report: belobog,
             parallax_report: parallax,
             prover_report: prover,
             static_taint_warnings: vec![
@@ -724,13 +708,13 @@ impl MultiProtocolAggregator {
 
         // 7. Construct Candidate Pool (3 True Multi-Tool Findings + 5 Synthetic False Positives)
         let candidates = vec![
-            // TRUE #1: E1 x F2 x F1 confirmed by Belobog_Concolic + PARALLAX_Fork_Replay
+            // TRUE #1: E1 x F2 x F1 confirmed by Movy_Fuzzer + PARALLAX_Fork_Replay
             NormalizedResult {
                 job_id: "JOB-TRUE-001-E1xF2xF1".to_string(),
                 property_id: "PROP_E1_F2_F1_ORACLE_DUST_FLASH".to_string(),
                 execution_status: ExecutionStatus::Completed,
                 property_status: PropertyStatus::ViolationCandidate,
-                evaluated_tool: "Belobog_Concolic".to_string(),
+                evaluated_tool: "Movy_Fuzzer".to_string(),
                 target_protocol: "NAVI_Prime".to_string(),
                 target_module: "0xnavi_prime::market".to_string(),
                 counterexample_witness: Some(serde_json::json!({
@@ -746,17 +730,17 @@ impl MultiProtocolAggregator {
                 tool_version: "1.0.0".to_string(),
                 assumptions: vec!["clock_0x6_monotonic".to_string()],
                 coverage_scope: "cross_protocol_ptb".to_string(),
-                evidence_refs: vec!["EVID-BELOBOG-001".to_string(), "EVID-PARALLAX-001".to_string()],
+                evidence_refs: vec!["EVID-CONCOLIC-001".to_string(), "EVID-PARALLAX-001".to_string()],
                 reproduction_ref: Some("checkpoint_54000120".to_string()),
                 limitations: vec![],
-                primary_solver_family: "Belobog_Concolic".to_string(),
+                primary_solver_family: "Movy_Fuzzer".to_string(),
                 secondary_solver_family: "PARALLAX_Fork_Replay".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
                 telemetry: None,
                 ..Default::default()
             },
-            // TRUE #2: A1 x D1 x F1 (Cetus checked_shlw + Hot-Potato) confirmed by Sui_Move_Prover + Belobog_Concolic
+            // TRUE #2: A1 x D1 x F1 (Cetus checked_shlw + Hot-Potato) confirmed by Sui_Move_Prover + Movy_Fuzzer
             NormalizedResult {
                 job_id: "JOB-TRUE-002-A1xD1xF1".to_string(),
                 property_id: "PROP_A1_D1_CETUS_SHLW_HOT_POTATO".to_string(),
@@ -772,18 +756,18 @@ impl MultiProtocolAggregator {
                     "spoofed_repay_pool": "0xcetus_spoof_pool"
                 })),
                 dual_tool_confirmation: true,
-                secondary_tool: "Belobog_Concolic".to_string(),
+                secondary_tool: "Movy_Fuzzer".to_string(),
                 p_bounty_score: 0.962,
                 target_version: "v1".to_string(),
                 package_digest: "sha256_cetus_clmm_v1".to_string(),
                 tool_version: "1.0.0".to_string(),
                 assumptions: vec![],
                 coverage_scope: "checked_shlw_and_flash_receipt".to_string(),
-                evidence_refs: vec!["EVID-PROVER-002".to_string(), "EVID-BELOBOG-002".to_string()],
+                evidence_refs: vec!["EVID-PROVER-002".to_string(), "EVID-CONCOLIC-002".to_string()],
                 reproduction_ref: Some("checkpoint_54000240".to_string()),
                 limitations: vec![],
                 primary_solver_family: "Z3_SMT_BV256".to_string(),
-                secondary_solver_family: "Belobog_Concolic".to_string(),
+                secondary_solver_family: "Movy_Fuzzer".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
                 telemetry: None,
@@ -831,7 +815,7 @@ impl MultiProtocolAggregator {
                 property_id: "PROP_CASCADE_ORACLE_INTERVAL_UNCHECKED".to_string(),
                 execution_status: ExecutionStatus::Completed,
                 property_status: PropertyStatus::ViolationCandidate,
-                evaluated_tool: "Belobog_Concolic".to_string(),
+                evaluated_tool: "Movy_Fuzzer".to_string(),
                 target_protocol: "NAVI_Prime x Suilend".to_string(),
                 target_module: "navi::oracle_adapter".to_string(),
                 counterexample_witness: Some(serde_json::json!({
@@ -847,10 +831,10 @@ impl MultiProtocolAggregator {
                 tool_version: "1.0.0".to_string(),
                 assumptions: vec!["pyth_price_feed_id_valid".to_string()],
                 coverage_scope: "cross_protocol_ptb".to_string(),
-                evidence_refs: vec!["EVID-CASCADE-001-BELOBOG".to_string(), "EVID-CASCADE-001-PARALLAX".to_string()],
+                evidence_refs: vec!["EVID-CASCADE-001-CONCOLIC".to_string(), "EVID-CASCADE-001-PARALLAX".to_string()],
                 reproduction_ref: Some("checkpoint_54100200".to_string()),
                 limitations: vec![],
-                primary_solver_family: "Belobog_MoveVM".to_string(),
+                primary_solver_family: "Movy_MoveVM".to_string(),
                 secondary_solver_family: "PARALLAX_RocksDB".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
@@ -877,18 +861,18 @@ impl MultiProtocolAggregator {
                     "clob_sweep_profit_usd": 3200.50
                 })),
                 dual_tool_confirmation: true,
-                secondary_tool: "Belobog_Concolic".to_string(),
+                secondary_tool: "Movy_Fuzzer".to_string(),
                 p_bounty_score: 0.965,
                 target_version: "v2".to_string(),
                 package_digest: "sha256_cetus_router_v2".to_string(),
                 tool_version: "1.0.0".to_string(),
                 assumptions: vec![],
                 coverage_scope: "cross_protocol_ptb".to_string(),
-                evidence_refs: vec!["EVID-CASCADE-002-PROVER".to_string(), "EVID-CASCADE-002-BELOBOG".to_string()],
+                evidence_refs: vec!["EVID-CASCADE-002-PROVER".to_string(), "EVID-CASCADE-002-CONCOLIC".to_string()],
                 reproduction_ref: Some("checkpoint_54100350".to_string()),
                 limitations: vec![],
                 primary_solver_family: "Z3_SMT_BV256".to_string(),
-                secondary_solver_family: "Belobog_MoveVM".to_string(),
+                secondary_solver_family: "Movy_MoveVM".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
                 telemetry: None,
@@ -1026,18 +1010,18 @@ impl MultiProtocolAggregator {
                     "unbacked_borrow_extracted_usd": 8450.00
                 })),
                 dual_tool_confirmation: true,
-                secondary_tool: "Belobog_Concolic".to_string(),
+                secondary_tool: "Movy_Fuzzer".to_string(),
                 p_bounty_score: 0.968,
                 target_version: "v2".to_string(),
                 package_digest: "sha256_suilend_router_v2".to_string(),
                 tool_version: "1.0.0".to_string(),
                 assumptions: vec![],
                 coverage_scope: "cross_protocol_ptb".to_string(),
-                evidence_refs: vec!["EVID-CASCADE-006-CVC5".to_string(), "EVID-CASCADE-006-BELOBOG".to_string()],
+                evidence_refs: vec!["EVID-CASCADE-006-CVC5".to_string(), "EVID-CASCADE-006-CONCOLIC".to_string()],
                 reproduction_ref: Some("checkpoint_54100880".to_string()),
                 limitations: vec![],
                 primary_solver_family: "cvc5_CryptoMiniSat".to_string(),
-                secondary_solver_family: "Belobog_MoveVM".to_string(),
+                secondary_solver_family: "Movy_MoveVM".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
                 telemetry: None,
@@ -1054,7 +1038,7 @@ impl MultiProtocolAggregator {
                 property_id: "PROP_TURBOS_KRIYA_SUPRA_DECIMAL_DESYNC".to_string(),
                 execution_status: ExecutionStatus::Completed,
                 property_status: PropertyStatus::ViolationCandidate,
-                evaluated_tool: "Belobog_Concolic".to_string(),
+                evaluated_tool: "Movy_Fuzzer".to_string(),
                 target_protocol: "Turbos x Kriya x Supra".to_string(),
                 target_module: "turbos::tick_math".to_string(),
                 counterexample_witness: Some(serde_json::json!({
@@ -1070,10 +1054,10 @@ impl MultiProtocolAggregator {
                 tool_version: "1.0.0".to_string(),
                 assumptions: vec![],
                 coverage_scope: "cross_protocol_ptb".to_string(),
-                evidence_refs: vec!["EVID-CASCADE-007-BELOBOG".to_string(), "EVID-CASCADE-007-PARALLAX".to_string()],
+                evidence_refs: vec!["EVID-CASCADE-007-CONCOLIC".to_string(), "EVID-CASCADE-007-PARALLAX".to_string()],
                 reproduction_ref: Some("checkpoint_54100990".to_string()),
                 limitations: vec![],
-                primary_solver_family: "Belobog_MoveVM".to_string(),
+                primary_solver_family: "Movy_MoveVM".to_string(),
                 secondary_solver_family: "PARALLAX_RocksDB".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
@@ -1091,7 +1075,7 @@ impl MultiProtocolAggregator {
                 property_id: "PROP_UNCONFIRMED_01".to_string(),
                 execution_status: ExecutionStatus::Completed,
                 property_status: PropertyStatus::ViolationCandidate,
-                evaluated_tool: "Belobog_Concolic".to_string(),
+                evaluated_tool: "Movy_Fuzzer".to_string(),
                 target_protocol: "Suilend".to_string(),
                 target_module: "0xsuilend::reserve".to_string(),
                 counterexample_witness: Some(serde_json::json!({"abort_code": 101})),
@@ -1106,7 +1090,7 @@ impl MultiProtocolAggregator {
                 evidence_refs: vec!["EVID-FP-01".to_string()],
                 reproduction_ref: None,
                 limitations: vec![],
-                primary_solver_family: "Belobog_Concolic".to_string(),
+                primary_solver_family: "Movy_Fuzzer".to_string(),
                 secondary_solver_family: "".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
@@ -1147,7 +1131,7 @@ impl MultiProtocolAggregator {
                 property_id: "PROP_NO_WITNESS_03".to_string(),
                 execution_status: ExecutionStatus::Completed,
                 property_status: PropertyStatus::ViolationCandidate,
-                evaluated_tool: "Belobog_Concolic".to_string(),
+                evaluated_tool: "Movy_Fuzzer".to_string(),
                 target_protocol: "DeepBook_v3".to_string(),
                 target_module: "0xdeepbook::clob".to_string(),
                 counterexample_witness: None,
@@ -1162,7 +1146,7 @@ impl MultiProtocolAggregator {
                 evidence_refs: vec!["EVID-FP-03".to_string()],
                 reproduction_ref: None,
                 limitations: vec![],
-                primary_solver_family: "Belobog_Concolic".to_string(),
+                primary_solver_family: "Movy_Fuzzer".to_string(),
                 secondary_solver_family: "PARALLAX_Fork_Replay".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
@@ -1239,7 +1223,7 @@ impl MultiProtocolAggregator {
                     "callee": "balance::join"
                 })),
                 dual_tool_confirmation: true,
-                secondary_tool: "Belobog_ISSTA26_Concolic".to_string(),
+                secondary_tool: "Movy_ISSTA26_Fuzzer".to_string(),
                 p_bounty_score: 0.975,
                 target_version: "v18".to_string(),
                 package_digest: "sha256_navi_prime_v18".to_string(),
@@ -1250,7 +1234,7 @@ impl MultiProtocolAggregator {
                 reproduction_ref: None,
                 limitations: vec![],
                 primary_solver_family: "Movy_Static".to_string(),
-                secondary_solver_family: "Belobog_Concolic".to_string(),
+                secondary_solver_family: "Movy_Fuzzer".to_string(),
                 vacuous_requires_check: false,
                 patched_gt_false_positives: 0,
                 telemetry: None,

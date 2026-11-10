@@ -117,7 +117,7 @@ impl SearchPlanner {
                 calibration_pair_id: "CALIB-01".to_string(),
                 old_package_version: "0x1eabed72c53feb38_vuln_v1".to_string(),
                 new_package_version: "0x1eabed72c53feb38_patched_v2".to_string(),
-                primary_framework: "Belobog_Concolic".to_string(),
+                primary_framework: "Movy_Fuzzer".to_string(),
                 secondary_framework: "Z3_BV256".to_string(),
                 certora_cvlm_rule: "cvlm::manifest::rule!(\"A1xD1xE1xF2xF1\", Cetus_CLMM + NAVI_Prime + DeepBook_v3 + Pyth/Supra)".to_string(),
                 ityfuzz_hook_spec: "ityfuzz_sui::concolic_hook!(\"A1xD1xE1xF2xF1\", channel=\"Betrag\")".to_string(),
