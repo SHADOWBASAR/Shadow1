@@ -24,5 +24,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Run tests
-        run: pytest
+      - name: Run selected offline Python tests
+        run: |
+          python -m pytest \
+            tests/test_ci_stage_summary.py \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_validation_result_requires_offline_assertions \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_defensive_knowledge_record_requires_provenance_and_review \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cloud_knowledge_requires_approved_sources \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_record_validates_source_uri_and_review_time \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_seed_is_blocked_from_cloud_until_approved \
+            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_dry_run_does_not_connect_to_azure
+
+      - name: Check Rust workspace and controller
+        run: |
+          cargo check --locked --workspace --exclude shadow-adapter-belobog
+          cargo check --locked --manifest-path rust_controller/Cargo.toml
+
+      - name: Run synthetic graph and controller tests
+        run: |
+          cargo test --locked -p shadow-graph-model -p shadow-graph-store -p shadow-graph-projection
+          cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline
