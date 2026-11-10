@@ -1,5 +1,5 @@
 [mcp_servers.shadow-memory]
 command = "python"
-args = ["tools/shadow_memory_mcp.py"]
+args = ["scripts/shadow_memory_mcp.py"]
 startup_timeout_sec = 30
 tool_timeout_sec = 60
