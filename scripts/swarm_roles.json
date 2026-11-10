@@ -1,0 +1,37 @@
+{
+  "framework_researcher": {
+    "title": "Framework-Funktions-Forscher",
+    "model": "DeepSeek-V4.1-Flash",
+    "source": "ai_search",
+    "query": "Movy sui-prover cvc5 Z3 Revela MoveScanner Skry Knowdit Funktionen CLI Subcommands",
+    "output_schema": "Capability{framework,functions[],evidence,limits,confidence}"
+  },
+  "graph_analyst": {
+    "title": "Graph-Struktur-Analyst",
+    "model": "Kimi-K3.1-Pro",
+    "source": "ai_search",
+    "query": "BigQuery 4-Map Property Graph KuzuDB Multi-Hop CFG Dual-Graph Zeitreihen",
+    "output_schema": "GraphProposal{maps[],queries[],benchmarks,confidence}"
+  },
+  "math_optimizer": {
+    "title": "Mathemodell-Optimierer",
+    "model": "gpt-6.1-sol",
+    "source": "ai_search",
+    "query": "Uebergangswahrscheinlichkeiten Kaskaden-Filterung Systemzuverlaessigkeit MAP-Elites UCB1",
+    "output_schema": "ModelCandidate{assumptions[],parameters,tests[],confidence}"
+  },
+  "knowledge_curator": {
+    "title": "Domaenenwissen-Kurator",
+    "model": "Kimi-K3.1-Pro",
+    "source": "cosmos_decisions",
+    "query": "Entscheidungen Workstreams Status offene Punkte",
+    "output_schema": "KnowledgeDelta{sources[],claims[],conflicts[]}"
+  },
+  "gate_checker": {
+    "title": "Verifikations-Gate-Pruefer",
+    "model": "model-router",
+    "source": "cosmos_decisions",
+    "query": "Gate A B D C Anti-False-Positive Two-Witness Verifikation",
+    "output_schema": "GateVerdict{gate,metric,evidence,reason}"
+  }
+}
