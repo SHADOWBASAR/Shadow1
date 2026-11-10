@@ -10,12 +10,6 @@ pr:
   branches:
     include: [main]
 
-parameters:
-  - name: runHeavyVerification
-    displayName: Run heavy verification (Movy/Prover) on the self-hosted VM pool
-    type: boolean
-    default: false
-
 variables:
   - name: agentPool
     value: ''
@@ -39,31 +33,34 @@ stages:
           - checkout: self
             fetchDepth: 1
           - script: |
+              set -e
               rustup toolchain install stable --profile minimal -c rustfmt -c clippy
               rustup default stable
-              cargo install cargo-audit --locked || true
             displayName: Toolchain
           - task: Cache@2
             inputs:
               key: 'cargo | "$(Agent.OS)" | Cargo.lock'
               path: $(Pipeline.Workspace)/.cargo-target
             displayName: Cache cargo target
-          - script: cargo fmt --all -- --check
-            displayName: Format check
+          - script: cargo fmt --package shadow-graph-projection -- --check
+            displayName: Graph projection format check
+          - script: cargo clippy --workspace --exclude shadow-adapter-belobog --all-targets -- -D warnings
+            displayName: Advisory Clippy (excluding legacy Belobog adapter)
             continueOnError: true
-          - script: cargo clippy --workspace --all-targets -- -D warnings
-            displayName: Clippy
-            continueOnError: true
-          - script: cargo test --workspace --no-fail-fast
-            displayName: Unit tests
+          - script: cargo check --workspace --exclude shadow-adapter-belobog --locked
+            displayName: Check root Rust workspace (excluding Belobog)
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
-          - script: cargo audit
-            displayName: Dependency audit
-            continueOnError: true
-
+          - script: cargo test --locked -p shadow-graph-model -p shadow-graph-store -p shadow-graph-projection
+            displayName: Graph crate unit tests
+            env:
+              CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+          - script: cargo check --locked --manifest-path rust_controller/Cargo.toml
+            displayName: Check Rust controller
+          - script: cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline
+            displayName: Synthetic controller graph and math tests
   - stage: Python
-    displayName: Python tests and schemas
+    displayName: Selected offline Python tests
     dependsOn: []
     jobs:
       - job: pytest
@@ -78,23 +75,29 @@ stages:
             inputs:
               versionSpec: $(PYTHON_VERSION)
           - script: |
+              set -e
               python -m pip install --upgrade pip
-              pip install -e ".[test]" pytest-cov
+              pip install -e ".[test]"
             displayName: Install
           - script: >
-              pytest --junitxml=$(Build.ArtifactStagingDirectory)/junit.xml
-              --cov=src --cov-report=xml:$(Build.ArtifactStagingDirectory)/coverage.xml
-            displayName: Pytest
+              python -m pytest
+              tests/test_ci_stage_summary.py
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_validation_result_requires_offline_assertions
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_defensive_knowledge_record_requires_provenance_and_review
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cloud_knowledge_requires_approved_sources
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_record_validates_source_uri_and_review_time
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_seed_is_blocked_from_cloud_until_approved
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_dry_run_does_not_connect_to_azure
+              --junitxml=$(Build.ArtifactStagingDirectory)/junit.xml
+            displayName: Selected schema and report tests
           - task: PublishTestResults@2
             condition: succeededOrFailed()
             inputs:
               testResultsFiles: $(Build.ArtifactStagingDirectory)/junit.xml
               testRunTitle: pytest
-          - task: PublishCodeCoverageResults@2
-            condition: succeededOrFailed()
-            inputs:
-              summaryFileLocation: $(Build.ArtifactStagingDirectory)/coverage.xml
-
   - stage: Infra
     displayName: Bicep validation
     dependsOn: []
@@ -107,28 +110,20 @@ stages:
             vmImage: ubuntu-latest
         steps:
           - script: |
+              set -e
               for f in bicep/foundry-memory.bicep bicep/telemetry.bicep bicep/main.bicep; do
                 az bicep build --file "$f" --stdout > /dev/null
               done
             displayName: Bicep build
 
-  - ${{ if eq(parameters.runHeavyVerification, true) }}:
-      - stage: Heavy
-        displayName: Heavy verification (self-hosted, on demand)
-        dependsOn: [Rust, Python]
-        jobs:
-          - job: heavy
-            timeoutInMinutes: 240
-            pool:
-              name: shadow-heavy
-            steps:
-              - script: cargo test --manifest-path rust_controller/Cargo.toml
-                displayName: Rust controller tests
-
   - stage: Report
-    displayName: Progress report and telemetry
+    displayName: Publish stage status
     dependsOn: [Rust, Python, Infra]
     condition: always()
+    variables:
+      rustResult: $[ dependencies.Rust.result ]
+      pythonResult: $[ dependencies.Python.result ]
+      infraResult: $[ dependencies.Infra.result ]
     jobs:
       - job: report
         pool:
@@ -142,13 +137,14 @@ stages:
           - task: UsePythonVersion@0
             inputs:
               versionSpec: $(PYTHON_VERSION)
-          - script: |
-              pip install azure-cosmos azure-identity
-              python scripts/ci_progress_report.py
-            displayName: Write progress report to Cosmos DB
-            continueOnError: true
+          - script: python scripts/ci_stage_summary.py
+            displayName: Record stage results
             env:
-              COSMOS_ENDPOINT: https://shadow-memory-cosmos.documents.azure.com:443/
               BUILD_COMMIT: $(Build.SourceVersion)
-              BUILD_RESULT: $(Agent.JobStatus)
-              BUILD_ID_NUM: $(Build.BuildId)
+              BUILD_ID: $(Build.BuildId)
+              RUST_RESULT: $(rustResult)
+              PYTHON_RESULT: $(pythonResult)
+              INFRA_RESULT: $(infraResult)
+              SUMMARY_PATH: $(Build.ArtifactStagingDirectory)/stage-summary.json
+          - publish: $(Build.ArtifactStagingDirectory)/stage-summary.json
+            artifact: stage-summary

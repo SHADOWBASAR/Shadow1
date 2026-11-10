@@ -18,3 +18,18 @@ impl BitVectorProjection {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::BitVectorProjection;
+
+    #[test]
+    fn allocates_zeroed_words_for_adjacency_matrix() {
+        for (nodes, expected_words) in [(0, 0), (1, 1), (8, 1), (9, 2), (16, 4), (17, 5)] {
+            let projection = BitVectorProjection::new(nodes);
+            assert_eq!(projection.node_count, nodes);
+            assert_eq!(projection.edge_count, 0);
+            assert_eq!(projection.adjacency_bits, vec![0; expected_words]);
+        }
+    }
+}
