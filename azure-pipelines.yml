@@ -50,14 +50,17 @@ stages:
           - script: cargo fmt --package shadow-graph-projection -- --check
             displayName: Graph projection format check
           - script: cargo clippy --workspace --exclude shadow-adapter-belobog --all-targets -- -D warnings
-            displayName: Advisory Clippy (excluding legacy Belobog adapter)
-            continueOnError: true
+            displayName: Clippy (excluding legacy Belobog adapter)
           - script: cargo check --workspace --exclude shadow-adapter-belobog --locked
             displayName: Check root Rust workspace (excluding Belobog)
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
           - script: cargo test --locked -p shadow-graph-model -p shadow-graph-store -p shadow-graph-projection
             displayName: Graph crate unit tests
+            env:
+              CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+          - script: cargo test --locked -p shadow-campaign-controller -p shadow-validators
+            displayName: Synthetic math and validation unit tests
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
           - script: cargo check --locked --manifest-path rust_controller/Cargo.toml
@@ -130,9 +133,9 @@ stages:
     dependsOn: [Rust, Python, Infra]
     condition: always()
     variables:
-      rustResult: $[ dependencies.Rust.result ]
-      pythonResult: $[ dependencies.Python.result ]
-      infraResult: $[ dependencies.Infra.result ]
+      rustResult: $[ stageDependencies.Rust.rust.result ]
+      pythonResult: $[ stageDependencies.Python.pytest.result ]
+      infraResult: $[ stageDependencies.Infra.bicep.result ]
     jobs:
       - job: report
         pool:

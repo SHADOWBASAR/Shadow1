@@ -10,7 +10,7 @@ pub struct BitVectorProjection {
 
 impl BitVectorProjection {
     pub fn new(node_count: usize) -> Self {
-        let words = (node_count * node_count + 63) / 64;
+        let words = (node_count * node_count).div_ceil(64);
         Self {
             node_count,
             edge_count: 0,

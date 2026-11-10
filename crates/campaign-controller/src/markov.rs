@@ -59,33 +59,26 @@ impl AbsorbingMarkovSystem {
             let mut pivot = aug[i][i];
             if pivot.abs() < 1e-9 {
                 let mut swap_row = None;
-                for k in (i + 1)..n {
-                    if aug[k][i].abs() > 1e-9 {
+                for (k, row) in aug.iter().enumerate().skip(i + 1) {
+                    if row[i].abs() > 1e-9 {
                         swap_row = Some(k);
                         break;
                     }
                 }
-                if let Some(k) = swap_row {
-                    for col in 0..(2 * n) {
-                        let tmp = aug[i][col];
-                        aug[i][col] = aug[k][col];
-                        aug[k][col] = tmp;
-                    }
-                    pivot = aug[i][i];
-                } else {
-                    return None;
-                }
+                aug.swap(i, swap_row?);
+                pivot = aug[i][i];
             }
 
-            for j in 0..(2 * n) {
-                aug[i][j] /= pivot;
+            for value in &mut aug[i] {
+                *value /= pivot;
             }
 
-            for r in 0..n {
+            let pivot_row = aug[i];
+            for (r, row) in aug.iter_mut().enumerate() {
                 if r != i {
-                    let factor = aug[r][i];
-                    for c in 0..(2 * n) {
-                        aug[r][c] -= factor * aug[i][c];
+                    let factor = row[i];
+                    for (value, pivot_value) in row.iter_mut().zip(pivot_row) {
+                        *value -= factor * pivot_value;
                     }
                 }
             }
@@ -121,10 +114,10 @@ impl AbsorbingMarkovSystem {
         // Fundamental row for S0
         let mut row_s0 = Vec::with_capacity(TRANSIENT_STATES_COUNT);
         let mut sum_s0 = 0.0;
-        for j in 0..TRANSIENT_STATES_COUNT {
-            let val = (n[0][j] * 10000.0).round() / 10000.0;
+        for value in &n[0] {
+            let val = (*value * 10000.0).round() / 10000.0;
             row_s0.push(val);
-            sum_s0 += n[0][j];
+            sum_s0 += *value;
         }
 
         let base_steps = (sum_s0 * 1000.0).round() / 1000.0; // 3.529

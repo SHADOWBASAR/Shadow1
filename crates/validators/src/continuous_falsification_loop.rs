@@ -171,7 +171,7 @@ impl ContinuousFalsificationLoop {
     pub fn execute_step2_movy(
         candidate: &BelobogAnomalyCandidate,
     ) -> MovyTraceMinimizationResult {
-        let original_commands = vec![
+        let original_commands = [
             PtbCommand {
                 step_index: 0,
                 target_module: "sui::coin".to_string(),
