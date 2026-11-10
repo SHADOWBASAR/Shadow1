@@ -1,5 +1,5 @@
 # Azure DevOps multi-stage pipeline for Project SHADOW.
-# Hosted pool needs granted parallelism; otherwise set the variable agentPool to a self-hosted pool name.
+# Hosted pool needs granted parallelism. Select a self-hosted Linux pool when queuing if needed.
 trigger:
   branches:
     include: [main]
@@ -10,9 +10,12 @@ pr:
   branches:
     include: [main]
 
-variables:
+parameters:
   - name: agentPool
-    value: ''
+    type: string
+    default: Azure Pipelines
+
+variables:
   - name: CARGO_TERM_COLOR
     value: always
   - name: PYTHON_VERSION
@@ -25,10 +28,12 @@ stages:
       - job: rust
         timeoutInMinutes: 45
         pool:
-          ${{ if ne(variables.agentPool, '') }}:
-            name: $(agentPool)
-          ${{ else }}:
+          ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
             vmImage: ubuntu-latest
+          ${{ else }}:
+            name: ${{ parameters.agentPool }}
+            demands:
+              - Agent.OS -equals Linux
         steps:
           - checkout: self
             fetchDepth: 1
@@ -66,10 +71,12 @@ stages:
       - job: pytest
         timeoutInMinutes: 30
         pool:
-          ${{ if ne(variables.agentPool, '') }}:
-            name: $(agentPool)
-          ${{ else }}:
+          ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
             vmImage: ubuntu-latest
+          ${{ else }}:
+            name: ${{ parameters.agentPool }}
+            demands:
+              - Agent.OS -equals Linux
         steps:
           - task: UsePythonVersion@0
             inputs:
@@ -104,10 +111,12 @@ stages:
     jobs:
       - job: bicep
         pool:
-          ${{ if ne(variables.agentPool, '') }}:
-            name: $(agentPool)
-          ${{ else }}:
+          ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
             vmImage: ubuntu-latest
+          ${{ else }}:
+            name: ${{ parameters.agentPool }}
+            demands:
+              - Agent.OS -equals Linux
         steps:
           - script: |
               set -e
@@ -127,10 +136,12 @@ stages:
     jobs:
       - job: report
         pool:
-          ${{ if ne(variables.agentPool, '') }}:
-            name: $(agentPool)
-          ${{ else }}:
+          ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
             vmImage: ubuntu-latest
+          ${{ else }}:
+            name: ${{ parameters.agentPool }}
+            demands:
+              - Agent.OS -equals Linux
         steps:
           - checkout: self
             fetchDepth: 1
