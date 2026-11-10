@@ -4,7 +4,7 @@
 //! S0 (Idle)
 //!  -> S1 (Target Ingested & CPG Mapped)
 //!  -> S2 (Triplet Selected & Property Synthesized)
-//!  -> S3 (Multi-Tool Execution: Belobog + Movy + Sui Prover)
+//!  -> S3 (Multi-Tool Execution: Concolic + Movy + Sui Prover)
 //!  -> S4 (Candidate Anomaly Flagged)
 //!  -> S5 (Fork Simulation & Trace Minimization)
 //!  -> S6 (Anti-FP 7-Rule Gate S >= 0.85)
@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 use shadow_property_backends::{
-    BelobogOutputQueueItem, CompiledArtifactBundle, MovySeedReplayRecord, PropertySpecCompiler,
+    ConcolicOutputQueueItem, CompiledArtifactBundle, MovySeedReplayRecord, PropertySpecCompiler,
     SuiProverZ3ExecutionRecord, VmCascadeResult, VmExecutionCascadePipeline,
 };
 use shadow_property_model::PropertySpecModel;
@@ -33,7 +33,7 @@ pub struct AuditJobDefinition {
     pub property_id: String,
     pub property_intent: String,
     pub observation_predicate: String,
-    pub belobog_crash_opcode: String,
+    pub concolic_crash_opcode: String,
     pub inverting_branch_condition: String,
     pub expected_delta_accum_mist: u64,
     pub gas_cost_mist: u64,
@@ -141,13 +141,13 @@ impl ContinuousFalsificationEngine {
             return Self::build_failed_outcome(&fsm, &job.job_id, e);
         }
 
-        // Step 3 execution: VM Cascade (Belobog -> Movy -> Prover Z3 -> Net Accumulation)
-        let belobog_item = BelobogOutputQueueItem {
+        // Step 3 execution: VM Cascade (Concolic -> Movy -> Prover Z3 -> Net Accumulation)
+        let concolic_item = ConcolicOutputQueueItem {
             crash_id: format!("CRASH-{}", job.job_id),
             target_module: job.target_module.clone(),
             target_function: job.target_function.clone(),
             instruction_index: 42,
-            opcode: job.belobog_crash_opcode.clone(),
+            opcode: job.concolic_crash_opcode.clone(),
             inverting_branch_condition: job.inverting_branch_condition.clone(),
             witness_ptb_bytes: vec![0xca, 0xfe, 0xba, 0xbe],
             paths_explored: 2450,
@@ -183,7 +183,7 @@ impl ContinuousFalsificationEngine {
 
         let cascade_result = VmExecutionCascadePipeline::execute_cascade(
             &job.job_id,
-            belobog_item,
+            concolic_item,
             Some(movy_replay),
             Some(prover_record),
             Some((job.expected_delta_accum_mist, job.gas_cost_mist, job.protocol_fee_mist)),
@@ -215,7 +215,7 @@ impl ContinuousFalsificationEngine {
             CampaignState::S4CandidateAnomalyFlagged,
             "Multi-tool cascade passed; candidate anomaly flagged with concrete witness",
             serde_json::json!({
-                "belobog_crash": cascade_result.belobog_output.crash_id,
+                "concolic_crash": cascade_result.concolic_output.crash_id,
                 "movy_lcov": cascade_result.movy_replay.lcov_branch_coverage_bps,
                 "prover_sat": cascade_result.prover_z3.is_sat,
                 "delta_accum_mist": cascade_result.accumulation.delta_accum_net_mist,

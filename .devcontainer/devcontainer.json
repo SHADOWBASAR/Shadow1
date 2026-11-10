@@ -10,5 +10,8 @@
       ]
     }
   },
-  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r requirements-dev.txt"
+  "features": {
+    "ghcr.io/devcontainers/features/rust:1": { "profile": "minimal" }
+  },
+  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r requirements-dev.txt && bash scripts/install_frameworks.sh"
 }

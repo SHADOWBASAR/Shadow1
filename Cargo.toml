@@ -17,7 +17,6 @@ members = [
     "crates/validators",
     "crates/replay",
     "crates/observability",
-    "adapters/belobog",
     "adapters/sui-prover",
     "adapters/sui-compiler",
     "adapters/sui-simulation",

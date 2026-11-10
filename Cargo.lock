@@ -76,14 +76,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "shadow-adapter-belobog"
-version = "0.3.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "shadow-adapter-decompiler"
 version = "0.3.0"
 dependencies = [

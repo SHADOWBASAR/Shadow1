@@ -2,7 +2,7 @@
 //!
 //! Exposes:
 //! - 4-Artifact Compiler (`PropertySpecCompiler`, `CompiledArtifactBundle`, `CompiledVerificationArtifact`, `VerificationArtifactKind`)
-//! - VM Execution Cascade (`VmExecutionCascadePipeline`, `VmCascadeResult`, `BelobogOutputQueueItem`, `MovySeedReplayRecord`, `SuiProverZ3ExecutionRecord`, `NetAccumulationAssessment`)
+//! - VM Execution Cascade (`VmExecutionCascadePipeline`, `VmCascadeResult`, `ConcolicOutputQueueItem`, `MovySeedReplayRecord`, `SuiProverZ3ExecutionRecord`, `NetAccumulationAssessment`)
 
 pub mod compiler;
 pub mod vm_cascade;
@@ -27,9 +27,9 @@ mod tests {
         assert_eq!(bundle.property_id, "PROP_ORACLE_DUST_FLASH");
         assert_eq!(bundle.overall_status, shadow_property_model::CompilerStatus::Supported);
 
-        // 1. Belobog Move Oracle
-        assert!(bundle.belobog_oracle.code_or_payload.contains("shadow_oracles"));
-        assert!(bundle.belobog_oracle.code_or_payload.contains("verify_invariant"));
+        // 1. Concolic Move Oracle
+        assert!(bundle.concolic_oracle.code_or_payload.contains("shadow_oracles"));
+        assert!(bundle.concolic_oracle.code_or_payload.contains("verify_invariant"));
 
         // 2. Asymptotic Sui Move Prover Spec (Move 2024)
         assert!(bundle.sui_prover_spec.code_or_payload.contains("#[ext(spec(prove))]"));
@@ -49,8 +49,8 @@ mod tests {
 
     #[test]
     fn test_vm_execution_cascade_pipeline_success() {
-        let belobog_item = BelobogOutputQueueItem {
-            crash_id: "CRASH-BELOBOG-001".to_string(),
+        let concolic_item = ConcolicOutputQueueItem {
+            crash_id: "CRASH-Concolic-001".to_string(),
             target_module: "navi_prime::market".to_string(),
             target_function: "deposit_collateral".to_string(),
             instruction_index: 42,
@@ -63,14 +63,14 @@ mod tests {
 
         let cascade_result = VmExecutionCascadePipeline::execute_cascade(
             "JOB-TRUE-001",
-            belobog_item,
+            concolic_item,
             None,
             None,
             Some((845_000_000, 25_000, 5_000)),
         );
 
         assert!(cascade_result.cascade_passed);
-        assert!(cascade_result.belobog_output.paths_explored > 0);
+        assert!(cascade_result.concolic_output.paths_explored > 0);
         assert!(cascade_result.movy_replay.reproduced);
         assert!(cascade_result.movy_replay.lcov_branch_coverage_bps >= 8000);
         assert!(cascade_result.prover_z3.is_sat);

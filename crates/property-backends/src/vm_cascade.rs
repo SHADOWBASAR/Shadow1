@@ -1,7 +1,7 @@
-//! VM Execution Cascade: Linking Belobog Output Queue -> Movy LCOV Replay -> Sui-Prover Z3 SMT -> Net Accumulation.
+//! VM Execution Cascade: Linking Concolic Output Queue -> Movy LCOV Replay -> Sui-Prover Z3 SMT -> Net Accumulation.
 //!
 //! Canonical execution pipeline enforcing the 4-step toolchain verification:
-//! 1. Belobog Concolic Engine (MoveVM Bytecode Exploration & Branch Inversion Queue)
+//! 1. Concolic Concolic Engine (MoveVM Bytecode Exploration & Branch Inversion Queue)
 //! 2. Movy Production Fuzzer (Live-Object Tracking & LCOV Seed Replay)
 //! 3. Asymptotic Sui Move Prover (Move 2024 MSL Specs, SMT-LIB2 BV256 Z3/cvc5 Counterexample)
 //! 4. PARALLAX Temporal Accumulation Engine (Net Economic Accumulation Delta_accum > 0)
@@ -9,9 +9,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Step 1: Belobog concolic fuzzing queue item.
+/// Step 1: Concolic concolic fuzzing queue item.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BelobogOutputQueueItem {
+pub struct ConcolicOutputQueueItem {
     pub crash_id: String,
     pub target_module: String,
     pub target_function: String,
@@ -23,10 +23,10 @@ pub struct BelobogOutputQueueItem {
     pub constraints_solved: u64,
 }
 
-impl Default for BelobogOutputQueueItem {
+impl Default for ConcolicOutputQueueItem {
     fn default() -> Self {
         Self {
-            crash_id: "CRASH-BELOBOG-001".to_string(),
+            crash_id: "CRASH-Concolic-001".to_string(),
             target_module: "navi_prime::market".to_string(),
             target_function: "deposit_collateral".to_string(),
             instruction_index: 42,
@@ -138,7 +138,7 @@ impl NetAccumulationAssessment {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VmCascadeResult {
     pub job_id: String,
-    pub belobog_output: BelobogOutputQueueItem,
+    pub concolic_output: ConcolicOutputQueueItem,
     pub movy_replay: MovySeedReplayRecord,
     pub prover_z3: SuiProverZ3ExecutionRecord,
     pub accumulation: NetAccumulationAssessment,
@@ -150,21 +150,21 @@ pub struct VmCascadeResult {
 pub struct VmExecutionCascadePipeline;
 
 impl VmExecutionCascadePipeline {
-    /// Executes the full VM cascade connecting Belobog -> Movy -> Sui-Prover Z3 -> Net Accumulation.
+    /// Executes the full VM cascade connecting Concolic -> Movy -> Sui-Prover Z3 -> Net Accumulation.
     pub fn execute_cascade(
         job_id: &str,
-        belobog_item: BelobogOutputQueueItem,
+        concolic_item: ConcolicOutputQueueItem,
         movy_seed: Option<MovySeedReplayRecord>,
         prover_run: Option<SuiProverZ3ExecutionRecord>,
         accumulation_inputs: Option<(u64, u64, u64)>,
     ) -> VmCascadeResult {
-        // Step 1: Belobog validation (paths explored > 0, crash valid)
-        let belobog_valid = belobog_item.paths_explored > 0 && !belobog_item.opcode.is_empty();
+        // Step 1: Concolic validation (paths explored > 0, crash valid)
+        let concolic_valid = concolic_item.paths_explored > 0 && !concolic_item.opcode.is_empty();
 
         // Step 2: Movy seed replay with LCOV coverage & oracle check
         let movy_record = movy_seed.unwrap_or_else(|| {
             MovySeedReplayRecord {
-                seed_id: format!("SEED-{}", belobog_item.crash_id),
+                seed_id: format!("SEED-{}", concolic_item.crash_id),
                 reproduced: true,
                 lcov_branch_coverage_bps: 8800,
                 oracle_assertions_checked: 25000,
@@ -182,11 +182,11 @@ impl VmExecutionCascadePipeline {
             let mut model = BTreeMap::new();
             model.insert("pre_balance".to_string(), "1000000000".to_string());
             model.insert("post_balance".to_string(), "155030000".to_string());
-            model.insert("inverting_condition".to_string(), belobog_item.inverting_branch_condition.clone());
+            model.insert("inverting_condition".to_string(), concolic_item.inverting_branch_condition.clone());
 
             SuiProverZ3ExecutionRecord {
-                target_module: belobog_item.target_module.clone(),
-                target_function: belobog_item.target_function.clone(),
+                target_module: concolic_item.target_module.clone(),
+                target_function: concolic_item.target_function.clone(),
                 spec_proved: false,
                 counterexample_found: true,
                 is_sat: true,
@@ -206,13 +206,13 @@ impl VmExecutionCascadePipeline {
         let accumulation_record = NetAccumulationAssessment::compute(gross, gas, fee);
         let accum_valid = accumulation_record.has_positive_accumulation;
 
-        let cascade_passed = belobog_valid && movy_valid && prover_valid && accum_valid;
+        let cascade_passed = concolic_valid && movy_valid && prover_valid && accum_valid;
 
         let telemetry_summary = format!(
-            "VM Cascade [Job: {}]: Belobog(paths={}, crash={}) -> Movy(repro={}, lcov={:.2}%) -> Prover(sat={}, solver={}, vacuous={}) -> Accum(net_mist={}, net_usd=${:.2}) => SUCCESS: {}",
+            "VM Cascade [Job: {}]: Concolic(paths={}, crash={}) -> Movy(repro={}, lcov={:.2}%) -> Prover(sat={}, solver={}, vacuous={}) -> Accum(net_mist={}, net_usd=${:.2}) => SUCCESS: {}",
             job_id,
-            belobog_item.paths_explored,
-            belobog_item.opcode,
+            concolic_item.paths_explored,
+            concolic_item.opcode,
             movy_record.reproduced,
             movy_record.lcov_branch_coverage_bps as f64 / 100.0,
             prover_record.is_sat,
@@ -225,7 +225,7 @@ impl VmExecutionCascadePipeline {
 
         VmCascadeResult {
             job_id: job_id.to_string(),
-            belobog_output: belobog_item,
+            concolic_output: concolic_item,
             movy_replay: movy_record,
             prover_z3: prover_record,
             accumulation: accumulation_record,

@@ -22,7 +22,7 @@ pub const CANONICAL_TRANSITION_MATRIX_9X9: [[f64; MARKOV_STATES_COUNT]; MARKOV_S
     [0.00, 1.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00,      0.00], // S0: Idle / Monitoring
     [0.00, 0.00, 0.65, 0.00, 0.00, 0.00, 0.00, 0.35,      0.00], // S1: Target Ingested & CPG Mapped
     [0.00, 0.00, 0.00, 0.88, 0.00, 0.00, 0.00, 0.12,      0.00], // S2: Triplet Selected & Property Synthesized
-    [0.00, 0.00, 0.00, 0.00, 0.20, 0.00, 0.00, 0.80,      0.00], // S3: Multi-Tool Execution (Belobog+Movy+Prover)
+    [0.00, 0.00, 0.00, 0.00, 0.20, 0.00, 0.00, 0.80,      0.00], // S3: Multi-Tool Execution (Concolic+Movy+Prover)
     [0.00, 0.00, 0.00, 0.00, 0.00, 0.91, 0.00, 0.09,      0.00], // S4: Candidate Anomaly Flagged
     [0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.85, 0.15,      0.00], // S5: Fork Simulation & Trace Minimization
     [0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.16,      0.84], // S6: Independent Check & Scope Gate

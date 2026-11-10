@@ -49,10 +49,10 @@ stages:
             displayName: Cache cargo target
           - script: cargo fmt --package shadow-graph-projection -- --check
             displayName: Graph projection format check
-          - script: cargo clippy --workspace --exclude shadow-adapter-belobog --all-targets -- -D warnings
-            displayName: Clippy (excluding legacy Belobog adapter)
-          - script: cargo check --workspace --exclude shadow-adapter-belobog --locked
-            displayName: Check root Rust workspace (excluding Belobog)
+          - script: cargo clippy --workspace --all-targets -- -D warnings
+            displayName: Clippy
+          - script: cargo check --workspace --locked
+            displayName: Check root Rust workspace
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
           - script: cargo test --locked -p shadow-graph-model -p shadow-graph-store -p shadow-graph-projection

@@ -1,7 +1,7 @@
 //! Z3 Counterexample Seed Feedback Loop & Multi-Defect Triplet Synthesizer.
 //!
 //! Transforms formal Z3 / sui-prover SMT counterexample models into high-priority
-//! concolic seeds for Belobog and live mutation inputs for Movy, enabling automated
+//! concolic seeds for Concolic and live mutation inputs for Movy, enabling automated
 //! exploration of boundary conditions across multi-protocol cascades.
 
 use serde::{Deserialize, Serialize};
@@ -70,7 +70,7 @@ impl Z3BitVectorWitness {
     }
 }
 
-/// A mutated seed variant ready for ingestion by Belobog or Movy.
+/// A mutated seed variant ready for ingestion by Concolic or Movy.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FuzzingSeedVariant {
     pub seed_id: String,
@@ -98,15 +98,15 @@ pub struct MultiDefectTriplet {
 pub struct Z3SeedFeedbackTransmuter;
 
 impl Z3SeedFeedbackTransmuter {
-    /// Transmutes a set of Z3 BitVector witnesses into Belobog concolic input seeds.
-    pub fn transmute_to_belobog_seeds(witnesses: &[Z3BitVectorWitness]) -> Vec<FuzzingSeedVariant> {
+    /// Transmutes a set of Z3 BitVector witnesses into Concolic concolic input seeds.
+    pub fn transmute_to_concolic_seeds(witnesses: &[Z3BitVectorWitness]) -> Vec<FuzzingSeedVariant> {
         let mut seeds = Vec::new();
 
         for (i, w) in witnesses.iter().enumerate() {
             // 1. Exact boundary seed
             seeds.push(FuzzingSeedVariant {
-                seed_id: format!("SEED-BELOBOG-{}-EXACT", i + 1),
-                target_framework: "Belobog Concolic Engine".to_string(),
+                seed_id: format!("SEED-Concolic-{}-EXACT", i + 1),
+                target_framework: "Concolic Concolic Engine".to_string(),
                 target_variable: w.variable_name.clone(),
                 strategy: MutationStrategy::ExactBoundary,
                 bcs_bytes_hex: format!("0x{}", hex::encode_hex(&w.to_bytes_le())),
@@ -130,8 +130,8 @@ impl Z3SeedFeedbackTransmuter {
                 interpretation: "Boundary + 1".to_string(),
             };
             seeds.push(FuzzingSeedVariant {
-                seed_id: format!("SEED-BELOBOG-{}-PLUS1", i + 1),
-                target_framework: "Belobog Concolic Engine".to_string(),
+                seed_id: format!("SEED-Concolic-{}-PLUS1", i + 1),
+                target_framework: "Concolic Concolic Engine".to_string(),
                 target_variable: w.variable_name.clone(),
                 strategy: MutationStrategy::BoundaryPlusOne,
                 bcs_bytes_hex: format!("0x{}", hex::encode_hex(&plus_w.to_bytes_le())),
@@ -155,8 +155,8 @@ impl Z3SeedFeedbackTransmuter {
                 interpretation: "Boundary - 1".to_string(),
             };
             seeds.push(FuzzingSeedVariant {
-                seed_id: format!("SEED-BELOBOG-{}-MINUS1", i + 1),
-                target_framework: "Belobog Concolic Engine".to_string(),
+                seed_id: format!("SEED-Concolic-{}-MINUS1", i + 1),
+                target_framework: "Concolic Concolic Engine".to_string(),
                 target_variable: w.variable_name.clone(),
                 strategy: MutationStrategy::BoundaryMinusOne,
                 bcs_bytes_hex: format!("0x{}", hex::encode_hex(&minus_w.to_bytes_le())),
@@ -205,7 +205,7 @@ impl Z3SeedFeedbackTransmuter {
         witnesses: &[Z3BitVectorWitness],
         target_protocols: &[String],
     ) -> MultiDefectTriplet {
-        let mut injected_seeds = Self::transmute_to_belobog_seeds(witnesses);
+        let mut injected_seeds = Self::transmute_to_concolic_seeds(witnesses);
         injected_seeds.extend(Self::transmute_to_movy_corpus(witnesses));
 
         MultiDefectTriplet {

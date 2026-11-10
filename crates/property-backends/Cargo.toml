@@ -2,7 +2,7 @@
 name = "shadow-property-backends"
 version = "0.3.0"
 edition = "2021"
-description = "4-Artifact Compiler and VM Execution Cascade linking Belobog, Movy, Sui-Prover, and Net Accumulation"
+description = "4-Artifact Compiler and VM Execution Cascade linking Concolic, Movy, Sui-Prover, and Net Accumulation"
 license = "Apache-2.0"
 
 [dependencies]

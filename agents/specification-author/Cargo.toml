@@ -2,7 +2,7 @@
 name = "shadow-agent-specification-author"
 version = "0.3.0"
 edition = "2021"
-description = "AI specification author generating PropertySpec models, Move 2024 #[ext(spec(prove))] specs, Certora cvlm rules, and Belobog test oracles"
+description = "AI specification author generating PropertySpec models, Move 2024 #[ext(spec(prove))] specs, Certora cvlm rules, and Concolic test oracles"
 license = "Apache-2.0"
 
 [dependencies]

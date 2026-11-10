@@ -1,7 +1,7 @@
 //! Continuous Falsification Loop: End-to-End Orchestrator (Steps 1 to 5).
 //!
 //! Pipeline Architecture:
-//! - Step 1: Belobog Concolic Fuzzing identifies candidate anomalies (branch inversions, abort codes, oracle triggers).
+//! - Step 1: Concolic Concolic Fuzzing identifies candidate anomalies (branch inversions, abort codes, oracle triggers).
 //! - Step 2: Movy PTB Replayer takes the sequence, generates LCOV Line Coverage (--lcov), and minimizes the call trace.
 //! - Step 3: Asymptotic Sui Move Prover (sui-prover) verifies invariants formally via Boogie + Z3 on #[ext(spec(prove))] specs.
 //!   If the prover fails, Z3 provides exact BitVector values for edge cases (e.g. shift overflow n >= 2^192).
@@ -15,11 +15,11 @@ use crate::anti_fp_gate::{AntiFp5StageGateReport, AntiFpEvaluationInput};
 use crate::seed_feedback::{Z3BitVectorWitness, Z3SeedFeedbackTransmuter, MultiDefectTriplet};
 
 // ============================================================================
-// STEP 1: Belobog Concolic Fuzzing
+// STEP 1: Concolic Concolic Fuzzing
 // ============================================================================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BelobogAnomalyCandidate {
+pub struct ConcolicAnomalyCandidate {
     pub candidate_id: String,
     pub target_package: String,
     pub target_module: String,
@@ -33,7 +33,7 @@ pub struct BelobogAnomalyCandidate {
     pub hot_potato_paired: bool,
 }
 
-impl BelobogAnomalyCandidate {
+impl ConcolicAnomalyCandidate {
     pub fn is_valid_candidate(&self) -> bool {
         self.paths_explored > 1 && self.entry_abort_rate <= 0.98 && self.hot_potato_paired
     }
@@ -133,7 +133,7 @@ pub struct ContinuousLoopConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FalsificationLoopExecutionReport {
     pub campaign_id: String,
-    pub step1_belobog: BelobogAnomalyCandidate,
+    pub step1_concolic: ConcolicAnomalyCandidate,
     pub step2_movy: MovyTraceMinimizationResult,
     pub step3_prover: SuiProverZ3VerificationResult,
     pub step4_parallax: ParallaxForkSimulationResult,
@@ -146,14 +146,14 @@ pub struct FalsificationLoopExecutionReport {
 pub struct ContinuousFalsificationLoop;
 
 impl ContinuousFalsificationLoop {
-    /// Simulates/Executes Step 1: Belobog Concolic Fuzzing
-    pub fn execute_step1_belobog(
+    /// Simulates/Executes Step 1: Concolic Concolic Fuzzing
+    pub fn execute_step1_concolic(
         package: &str,
         module: &str,
         function: &str,
-    ) -> BelobogAnomalyCandidate {
-        BelobogAnomalyCandidate {
-            candidate_id: format!("ANOM-BELOBOG-{}-001", function),
+    ) -> ConcolicAnomalyCandidate {
+        ConcolicAnomalyCandidate {
+            candidate_id: format!("ANOM-Concolic-{}-001", function),
             target_package: package.to_string(),
             target_module: module.to_string(),
             target_function: function.to_string(),
@@ -169,7 +169,7 @@ impl ContinuousFalsificationLoop {
 
     /// Simulates/Executes Step 2: Movy PTB Replayer & Trace Minimizer (--lcov)
     pub fn execute_step2_movy(
-        candidate: &BelobogAnomalyCandidate,
+        candidate: &ConcolicAnomalyCandidate,
     ) -> MovyTraceMinimizationResult {
         let original_commands = [
             PtbCommand {
@@ -314,7 +314,7 @@ impl ContinuousFalsificationLoop {
 
     /// Simulates/Executes Step 5: 5-Stage Anti-FP Gate (7 Release Rules)
     pub fn execute_step5_gate(
-        step1: &BelobogAnomalyCandidate,
+        step1: &ConcolicAnomalyCandidate,
         step2: &MovyTraceMinimizationResult,
         step3: &SuiProverZ3VerificationResult,
         step4: &ParallaxForkSimulationResult,
@@ -327,9 +327,9 @@ impl ContinuousFalsificationLoop {
             primary_property_violation: !step3.verification_passed, // Violation confirmed
             secondary_tool_completed: step2.reproduction_confirmed,
             primary_tool_name: "sui-prover".to_string(),
-            secondary_tool_name: "belobog-cli".to_string(),
+            secondary_tool_name: "Concolic-cli".to_string(),
             primary_solver_family: "Z3_SMT_BV256".to_string(),
-            secondary_solver_family: "BELOBOG_CONCOLIC".to_string(),
+            secondary_solver_family: "concolic_Engine".to_string(),
             vacuous_requires_detected: step3.vacuous_requires_detected,
             counterexample_witness_present: !step3.counterexample_witnesses.is_empty(),
             patched_ground_truth_fp_count: 0,
@@ -351,8 +351,8 @@ impl ContinuousFalsificationLoop {
 
     /// Runs the complete 5-step Continuous Falsification Loop and triggers the Seed Feedback Loop.
     pub fn run_loop(config: &ContinuousLoopConfig) -> FalsificationLoopExecutionReport {
-        // Step 1: Belobog
-        let s1 = Self::execute_step1_belobog(
+        // Step 1: Concolic
+        let s1 = Self::execute_step1_concolic(
             &config.target_package_path,
             "lending_pool",
             "checked_shlw",
@@ -397,7 +397,7 @@ impl ContinuousFalsificationLoop {
 
         FalsificationLoopExecutionReport {
             campaign_id: config.campaign_id.clone(),
-            step1_belobog: s1,
+            step1_concolic: s1,
             step2_movy: s2,
             step3_prover: s3,
             step4_parallax: s4,

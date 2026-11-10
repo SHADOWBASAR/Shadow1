@@ -1,0 +1,19 @@
+name: frameworks-smoke
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/install_frameworks.sh
+      - .github/workflows/frameworks-smoke.yml
+
+permissions:
+  contents: read
+
+jobs:
+  movy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Movy (offline smoke only)
+        run: bash scripts/install_frameworks.sh

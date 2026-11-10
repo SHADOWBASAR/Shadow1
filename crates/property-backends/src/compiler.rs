@@ -1,7 +1,7 @@
 //! 4-Artifact PropertySpec Compiler.
 //!
 //! Translates canonical PropertySpecModel intermediate representations into:
-//! 1. Belobog Move Oracle (concolic PTB fuzz oracle in `shadow_oracles`)
+//! 1. Concolic Move Oracle (concolic PTB fuzz oracle in `shadow_oracles`)
 //! 2. Asymptotic Sui Move Prover MSL / Move 2024 spec (`#[ext(spec(prove))]`)
 //! 3. Certora Verification Language for Move rule (`cvlm::manifest::rule` & `cvlm_assert!`)
 //! 4. Move regression test (`#[test]` function in Move)
@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VerificationArtifactKind {
-    BelobogMoveOracle,
+    ConcolicMoveOracle,
     AsymptoticSuiProverSpec,
     CertoraCvlmRule,
     MoveRegressionTest,
@@ -35,7 +35,7 @@ pub struct CompiledVerificationArtifact {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompiledArtifactBundle {
     pub property_id: String,
-    pub belobog_oracle: CompiledVerificationArtifact,
+    pub concolic_oracle: CompiledVerificationArtifact,
     pub sui_prover_spec: CompiledVerificationArtifact,
     pub certora_cvlm_rule: CompiledVerificationArtifact,
     pub move_regression_test: CompiledVerificationArtifact,
@@ -48,8 +48,8 @@ pub struct PropertySpecCompiler;
 impl PropertySpecCompiler {
     /// Compiles a canonical `PropertySpecModel` into all 5 target verification artifacts.
     pub fn compile(spec: &PropertySpecModel) -> CompiledArtifactBundle {
-        let belobog_code = format!(
-            "// AUTO-GENERATED BELOBOG MOVE ORACLE\n\
+        let concolic_code = format!(
+            "// AUTO-GENERATED Concolic MOVE ORACLE\n\
              // Property ID: {}\n\
              // Intent: {}\n\
              #[test_only]\n\
@@ -132,11 +132,11 @@ impl PropertySpecCompiler {
             "target_versions": spec.target_versions,
         }).to_string();
 
-        let belobog_artifact = CompiledVerificationArtifact {
+        let concolic_artifact = CompiledVerificationArtifact {
             property_id: spec.property_id.clone(),
-            kind: VerificationArtifactKind::BelobogMoveOracle,
+            kind: VerificationArtifactKind::ConcolicMoveOracle,
             compiler_status: CompilerStatus::Supported,
-            code_or_payload: belobog_code,
+            code_or_payload: concolic_code,
         };
 
         let sui_prover_artifact = CompiledVerificationArtifact {
@@ -169,7 +169,7 @@ impl PropertySpecCompiler {
 
         CompiledArtifactBundle {
             property_id: spec.property_id.clone(),
-            belobog_oracle: belobog_artifact,
+            concolic_oracle: concolic_artifact,
             sui_prover_spec: sui_prover_artifact,
             certora_cvlm_rule: certora_cvlm_artifact,
             move_regression_test: regression_artifact,
@@ -189,7 +189,7 @@ impl PropertySpecCompiler {
         state_bindings.insert("pool".to_string(), "0x2::coin::Coin".to_string());
 
         let mut backend_support = BTreeMap::new();
-        backend_support.insert("Belobog".to_string(), CompilerStatus::Supported);
+        backend_support.insert("Concolic".to_string(), CompilerStatus::Supported);
         backend_support.insert("SuiProver".to_string(), CompilerStatus::Supported);
         backend_support.insert("Movy".to_string(), CompilerStatus::Supported);
         backend_support.insert("PARALLAX".to_string(), CompilerStatus::Supported);

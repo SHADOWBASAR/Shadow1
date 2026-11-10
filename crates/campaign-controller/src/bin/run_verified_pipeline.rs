@@ -49,7 +49,7 @@ fn main() {
         println!("    Accepted Payout: {}", outcome.is_accepted_bounty);
         if let Some(ref cascade) = outcome.cascade_result {
             println!("    VM Cascade Status: {}", if cascade.cascade_passed { "PASSED" } else { "FAILED" });
-            println!("      Belobog Paths Explored: {}", cascade.belobog_output.paths_explored);
+            println!("      Concolic Paths Explored: {}", cascade.concolic_output.paths_explored);
             println!("      Movy LCOV Coverage: {:.2}%", cascade.movy_replay.lcov_branch_coverage_bps as f64 / 100.0);
             println!("      Prover SMT Solver: {} (sat = {})", cascade.prover_z3.solver_family, cascade.prover_z3.is_sat);
             println!("      Net Accumulation: {} MIST (${:.2})", cascade.accumulation.delta_accum_net_mist, cascade.accumulation.delta_accum_usd);

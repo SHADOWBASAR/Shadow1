@@ -10,7 +10,7 @@ pub const MIN_ECONOMIC_NET_PROFIT_USD: f64 = 0.01;
 /// The 7 Release Rules of Project SHADOW (Preventing Self-Confirmation, Dead-End Loops & False Positives).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ReleaseRule {
-    /// Rule 1: Multi-Tool Corroboration (mindestens 2 unabhängige Tools & Solver-Familien, e.g. Belobog + Move-Prover or Z3 + Movy Taint).
+    /// Rule 1: Multi-Tool Corroboration (mindestens 2 unabhängige Tools & Solver-Familien, e.g. Concolic + Move-Prover or Z3 + Movy Taint).
     Rule1MultiToolCorroboration,
     /// Rule 2: Replay-Verifikation auf dem Sui-Fork (reproduced_on_fork == true, reproducibility score >= 0.95).
     Rule2ForkReplayVerification,

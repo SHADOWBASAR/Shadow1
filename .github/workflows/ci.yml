@@ -40,7 +40,7 @@ jobs:
 
       - name: Check Rust workspace and controller
         run: |
-          cargo check --locked --workspace --exclude shadow-adapter-belobog
+          cargo check --locked --workspace --exclude shadow-adapter-Concolic
           cargo check --locked --manifest-path rust_controller/Cargo.toml
 
       - name: Run synthetic graph and controller tests

@@ -2,7 +2,7 @@
 name = "shadow-agent-maintenance"
 version = "0.3.0"
 edition = "2021"
-description = "Isolated self-healing adapter repair, Belobog harness initializer, and package upgrade STALE cascade maintenance agent"
+description = "Isolated self-healing adapter repair, Concolic harness initializer, and package upgrade STALE cascade maintenance agent"
 license = "Apache-2.0"
 
 [dependencies]
