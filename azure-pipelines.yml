@@ -1,0 +1,154 @@
+# Azure DevOps multi-stage pipeline for Project SHADOW.
+# Hosted pool needs granted parallelism; otherwise set the variable agentPool to a self-hosted pool name.
+trigger:
+  branches:
+    include: [main]
+  paths:
+    exclude: ['*.md', 'ARCHITWEKTURIDEEN/*', 'docs/*']
+
+pr:
+  branches:
+    include: [main]
+
+parameters:
+  - name: runHeavyVerification
+    displayName: Run heavy verification (Movy/Prover) on the self-hosted VM pool
+    type: boolean
+    default: false
+
+variables:
+  - name: agentPool
+    value: ''
+  - name: CARGO_TERM_COLOR
+    value: always
+  - name: PYTHON_VERSION
+    value: '3.12'
+
+stages:
+  - stage: Rust
+    displayName: Rust workspace
+    jobs:
+      - job: rust
+        timeoutInMinutes: 45
+        pool:
+          ${{ if ne(variables.agentPool, '') }}:
+            name: $(agentPool)
+          ${{ else }}:
+            vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          - script: |
+              rustup toolchain install stable --profile minimal -c rustfmt -c clippy
+              rustup default stable
+              cargo install cargo-audit --locked || true
+            displayName: Toolchain
+          - task: Cache@2
+            inputs:
+              key: 'cargo | "$(Agent.OS)" | Cargo.lock'
+              path: $(Pipeline.Workspace)/.cargo-target
+            displayName: Cache cargo target
+          - script: cargo fmt --all -- --check
+            displayName: Format check
+            continueOnError: true
+          - script: cargo clippy --workspace --all-targets -- -D warnings
+            displayName: Clippy
+            continueOnError: true
+          - script: cargo test --workspace --no-fail-fast
+            displayName: Unit tests
+            env:
+              CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+          - script: cargo audit
+            displayName: Dependency audit
+            continueOnError: true
+
+  - stage: Python
+    displayName: Python tests and schemas
+    dependsOn: []
+    jobs:
+      - job: pytest
+        timeoutInMinutes: 30
+        pool:
+          ${{ if ne(variables.agentPool, '') }}:
+            name: $(agentPool)
+          ${{ else }}:
+            vmImage: ubuntu-latest
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -e ".[test]" pytest-cov
+            displayName: Install
+          - script: >
+              pytest --junitxml=$(Build.ArtifactStagingDirectory)/junit.xml
+              --cov=src --cov-report=xml:$(Build.ArtifactStagingDirectory)/coverage.xml
+            displayName: Pytest
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFiles: $(Build.ArtifactStagingDirectory)/junit.xml
+              testRunTitle: pytest
+          - task: PublishCodeCoverageResults@2
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: $(Build.ArtifactStagingDirectory)/coverage.xml
+
+  - stage: Infra
+    displayName: Bicep validation
+    dependsOn: []
+    jobs:
+      - job: bicep
+        pool:
+          ${{ if ne(variables.agentPool, '') }}:
+            name: $(agentPool)
+          ${{ else }}:
+            vmImage: ubuntu-latest
+        steps:
+          - script: |
+              for f in bicep/foundry-memory.bicep bicep/telemetry.bicep bicep/main.bicep; do
+                az bicep build --file "$f" --stdout > /dev/null
+              done
+            displayName: Bicep build
+
+  - ${{ if eq(parameters.runHeavyVerification, true) }}:
+      - stage: Heavy
+        displayName: Heavy verification (self-hosted, on demand)
+        dependsOn: [Rust, Python]
+        jobs:
+          - job: heavy
+            timeoutInMinutes: 240
+            pool:
+              name: shadow-heavy
+            steps:
+              - script: cargo test --manifest-path rust_controller/Cargo.toml
+                displayName: Rust controller tests
+
+  - stage: Report
+    displayName: Progress report and telemetry
+    dependsOn: [Rust, Python, Infra]
+    condition: always()
+    jobs:
+      - job: report
+        pool:
+          ${{ if ne(variables.agentPool, '') }}:
+            name: $(agentPool)
+          ${{ else }}:
+            vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+          - script: |
+              pip install azure-cosmos azure-identity
+              python scripts/ci_progress_report.py
+            displayName: Write progress report to Cosmos DB
+            continueOnError: true
+            env:
+              COSMOS_ENDPOINT: https://shadow-memory-cosmos.documents.azure.com:443/
+              BUILD_COMMIT: $(Build.SourceVersion)
+              BUILD_RESULT: $(Agent.JobStatus)
+              BUILD_ID_NUM: $(Build.BuildId)
