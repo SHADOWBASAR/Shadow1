@@ -47,6 +47,10 @@ stages:
               key: 'cargo | "$(Agent.OS)" | Cargo.lock'
               path: $(Pipeline.Workspace)/.cargo-target
             displayName: Cache cargo target
+          - script: python3 scripts/indexing/build_system_index.py --strict-python
+            displayName: Fingerprinted source index
+          - publish: artifacts/system-index
+            artifact: source-index
           - script: cargo fmt --package shadow-graph-projection -- --check
             displayName: Graph projection format check
           - script: cargo clippy --workspace --all-targets -- -D warnings
@@ -55,7 +59,7 @@ stages:
             displayName: Check root Rust workspace
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
-          - script: cargo test --locked -p shadow-graph-model -p shadow-graph-store -p shadow-graph-projection
+          - script: cargo test --locked --workspace --all-targets
             displayName: Graph crate unit tests
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
@@ -65,6 +69,8 @@ stages:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
           - script: cargo check --locked --manifest-path rust_controller/Cargo.toml
             displayName: Check Rust controller
+          - script: cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml
+            displayName: Adapted crate regression tests
           - script: cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline
             displayName: Synthetic controller graph and math tests
   - stage: Python
@@ -92,6 +98,8 @@ stages:
           - script: >
               python -m pytest
               tests/test_ci_stage_summary.py
+              tests/test_memory_preservation.py
+              tests/test_ci_junit_collection.py
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields
@@ -108,6 +116,8 @@ stages:
             inputs:
               testResultsFiles: $(Build.ArtifactStagingDirectory)/junit.xml
               testRunTitle: pytest
+              failTaskOnFailedTests: true
+              failTaskOnMissingResultsFile: true
   - stage: Infra
     displayName: Bicep validation
     dependsOn: []

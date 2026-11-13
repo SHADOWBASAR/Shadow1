@@ -55,13 +55,13 @@ class SophiaEpisodicMemory:
     def init_db(self) -> None:
         """Create tables and performance indices."""
         with self._get_connection() as conn:
-            try:
-                cur = conn.execute("PRAGMA table_info(sophia_episodes);")
-                cols = {row[1] for row in cur.fetchall()}
-                if cols and ("negative_cache" not in cols or "topology_hash" not in cols):
-                    conn.execute("DROP TABLE sophia_episodes;")
-            except Exception:
-                pass
+            cur = conn.execute("PRAGMA table_info(sophia_episodes);")
+            cols = {row[1] for row in cur.fetchall()}
+            if cols and ("negative_cache" not in cols or "topology_hash" not in cols):
+                raise ValueError(
+                    "Existing Sophia schema requires an explicit migration; "
+                    "episodic data was preserved"
+                )
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS sophia_episodes (
                     episode_id TEXT PRIMARY KEY,

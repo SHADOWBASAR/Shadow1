@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "movy_adapter_flash",
+    "movy_adapter_sequence",
+    "movy_adapter_dof",
+    "movy_adapter_smt",
+    "movy_adapter_oracles",
+    "movy_adapter_graph",
+    "movy_adapter_orchestrator",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Project SHADOW Lead Architecture"]
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"

@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "verified_on": "2026-11-13",
+  "project_id": "shadow-511912",
+  "project_number": "303598591671",
+  "region": "europe-west3",
+  "zone": "europe-west3-a",
+  "accounts": {
+    "storage": "silaeren2018@protonmail.com",
+    "project_current_owner": "silaeren2018@protonmail.com",
+    "vm_administration": "ersin@antifalsebounty.de",
+    "migration_source_access": "fatmabasar001@gmail.com"
+  },
+  "source_project_id": "shadow-9cd16-513712",
+  "source_project_number": "439916750811",
+  "vm_name": null,
+  "source_vm_name": "instance-20261104-130247",
+  "runtime": {
+    "project_id": "famous-analyzer-512614-f4",
+    "project_number": "464881812046",
+    "account": "ersin@antifalsebounty.de",
+    "access_verified": true,
+    "owner_role_verified": true,
+    "vm_name": null,
+    "billing_enabled": false,
+    "linked_billing_account": "018EAA-401BC5-D8CCAA",
+    "linked_account_open": false,
+    "other_visible_billing_account": "010E8A-13F8C1-445308",
+    "other_account_open": false,
+    "created_resources": 0,
+    "verification_date": "2026-11-13",
+    "status": "authentication verified; provisioning blocked by closed billing accounts"
+  },
+  "billing": {
+    "linked_account": "01DFDE-35B7F2-8045E3",
+    "link_preexisting": true,
+    "link_completed": true,
+    "billing_enabled_verified": true
+  },
+  "buckets": {
+    "artifacts": "gs://shadow-511912-import-513712-asi-arch-artifacts",
+    "knowledge": "gs://shadow-511912-import-513712-asi-knowledge",
+    "backups": "gs://shadow-511912-import-513712-disk-and-vm-backups",
+    "knowledge_base": "gs://shadow-511912-import-513712-knowledge-base"
+  },
+  "migration_status": "in progress: complete migration from Fatma, verify before source cost shutdown",
+  "identity_note": "Project identities are explicit. Earlier source/destination assignment is superseded; no defaults changed by migration scripts.",
+  "previous_destination_project_id": "shadow-9cd16",
+  "cost_cutover": {
+    "source_project": "shadow-9cd16-513712",
+    "destination_project": "shadow-511912",
+    "source_shutdown_authorized_after_verified_migration": true,
+    "source_shutdown_performed": false
+  }
+}

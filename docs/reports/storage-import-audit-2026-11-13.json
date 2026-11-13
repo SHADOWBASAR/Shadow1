@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "checked_at": "2026-11-13",
+  "source_project": "shadow-9cd16",
+  "target_project": "shadow-9cd16-513712",
+  "target_project_number": "439916750811",
+  "target_region": "europe-west3",
+  "account_assignment": {
+    "intended_target_account": "silaeren2018@protonmail.com",
+    "previous_operator": "fatmabasar001@gmail.com",
+    "vm_operator": "ersin@antifalsebounty.de",
+    "iam_observed": {
+      "owner": "fatmabasar001@gmail.com",
+      "protonmail": [
+        "editor",
+        "compute.admin",
+        "bigquery.admin",
+        "storage.admin",
+        "spanner.databaseAdmin",
+        "resourcemanager.projectIamAdmin"
+      ],
+      "ersin": [
+        "compute.instanceAdmin.v1",
+        "compute.osAdminLogin"
+      ]
+    },
+    "ownership_transfer_verified": false,
+    "note": "Intended target account and IAM Owner are different; no ownership change requested or executed."
+  },
+  "bigquery": {
+    "datasets": [
+      "shadow_asi_arch",
+      "sui_security_graph"
+    ],
+    "comparison": [
+      {
+        "dataset": "shadow_asi_arch",
+        "source_table_count": 95,
+        "target_table_count": 105,
+        "source_rows": 825675,
+        "target_rows": 886779,
+        "missing": [],
+        "row_or_byte_differences": [
+          {
+            "table": "domain_exploit_and_spec_nodes",
+            "source": {
+              "rows": 68,
+              "bytes": 458893
+            },
+            "target": {
+              "rows": 75,
+              "bytes": 505163
+            }
+          },
+          {
+            "table": "verified_invariants",
+            "source": {
+              "rows": 38,
+              "bytes": 33307
+            },
+            "target": {
+              "rows": 52165,
+              "bytes": 47869611
+            }
+          }
+        ],
+        "target_only": [
+          "autonomous_threat_hypotheses_live",
+          "m_text_embedding_005",
+          "shadow_docs_chunks",
+          "shadow_docs_chunks_embedded",
+          "shadow_docs_edges",
+          "shadow_docs_entities",
+          "shadow_docs_entity_edges",
+          "text_embedding_model",
+          "verified_defensive_findings_stage",
+          "verified_findings_v4_catalog"
+        ]
+      },
+      {
+        "dataset": "sui_security_graph",
+        "source_table_count": 2,
+        "target_table_count": 2,
+        "source_rows": 9704,
+        "target_rows": 9704,
+        "missing": [],
+        "row_or_byte_differences": [],
+        "target_only": []
+      }
+    ],
+    "verification_level": "names and metadata row/byte counts; no full content hashes or view SQL equality",
+    "connector_query_failure": "temporary dataset IAM policyViolation HTTP403; explicit Fatma CLI token metadata queries succeeded",
+    "evidence": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\storage-audit-2026-11-13\\bq-table-counts.json"
+  },
+  "vm": {
+    "name": "instance-20261104-130247",
+    "zone": "europe-west3-a",
+    "status": "running; reboot with five disks verified",
+    "disk_count": 5,
+    "disks": [
+      {
+        "name": "disk-backup-heavy-worker",
+        "sizeGb": "30",
+        "sourceImage": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/global/images/img-heavy-worker-final-20261104",
+        "status": "READY"
+      },
+      {
+        "name": "disk-backup-prover-worker",
+        "sizeGb": "35",
+        "sourceImage": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/global/images/img-prover-worker-final-20261104",
+        "status": "READY"
+      },
+      {
+        "name": "disk-backup-revela-vm3",
+        "sizeGb": "30",
+        "sourceImage": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/global/images/img-revela-vm3-20261103",
+        "status": "READY"
+      },
+      {
+        "name": "instance-20261104-130247",
+        "sizeGb": "250",
+        "sourceImage": "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/images/ubuntu-pro-2404-noble-amd64-v20261023",
+        "status": "READY"
+      },
+      {
+        "name": "shadow-heavy-data-recovered-20261111",
+        "sizeGb": "100",
+        "sourceSnapshot": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/global/snapshots/shadow-heavy-data-ssd-migration-20261111",
+        "status": "READY"
+      }
+    ],
+    "snapshots": [
+      {
+        "diskSizeGb": "250",
+        "name": "shadow-control-boot-before-recovery-20261113",
+        "sourceDisk": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/zones/europe-west3-a/disks/instance-20261104-130247",
+        "status": "READY"
+      },
+      {
+        "diskSizeGb": "100",
+        "name": "shadow-heavy-data-ssd-migration-20261111",
+        "sourceDisk": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16/zones/europe-west3-a/disks/shadow-heavy-data-ssd",
+        "status": "READY"
+      },
+      {
+        "diskSizeGb": "30",
+        "name": "snap-heavy-worker-513712",
+        "sourceDisk": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/zones/europe-west3-a/disks/disk-backup-heavy-worker",
+        "status": "READY"
+      },
+      {
+        "diskSizeGb": "35",
+        "name": "snap-prover-worker-513712",
+        "sourceDisk": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/zones/europe-west3-a/disks/disk-backup-prover-worker",
+        "status": "READY"
+      },
+      {
+        "diskSizeGb": "30",
+        "name": "snap-revela-vm3-513712",
+        "sourceDisk": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/zones/europe-west3-a/disks/disk-backup-revela-vm3",
+        "status": "READY"
+      },
+      {
+        "diskSizeGb": "30",
+        "name": "snap-shadowworker-live-20261108",
+        "sourceDisk": "https://www.googleapis.com/compute/v1/projects/shadow-9cd16-513712/zones/europe-west3-a/disks/disk-backup-revela-vm3",
+        "status": "READY"
+      }
+    ],
+    "backup_mounts": "/mnt/shadow-recovery/{prover,heavy,revela,heavy-data} read-only/norecovery; not persisted across reboot"
+  },
+  "stores": {
+    "kuzu": {
+      "status": "three existing stores opened read-only; show_tables succeeded",
+      "paths": [
+        "data/memory/kuzu_cpg.db",
+        "data/memory/kuzu_db",
+        "data/knowledge/kuzu_store/shadow_kuzu_v4_db"
+      ],
+      "table_counts": [
+        26,
+        27,
+        1
+      ],
+      "scope": "relative to /mnt/disks/shadow-data/Shadow1 on target VM",
+      "memory_probe": "kuzu_db failed at 64 MiB buffer, succeeded at 512 MiB",
+      "full_copy_equivalence": "not checked"
+    },
+    "sophia_sqlite": {
+      "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "status": "read-only table counts succeeded",
+      "episodes": 4000,
+      "graph_nodes": 183,
+      "graph_edges": 115,
+      "domain_patterns": 75,
+      "spec_templates": 20,
+      "multi_defect_combinations": 485,
+      "upstream_quality": "counts do not prove valid witnesses or current findings"
+    },
+    "cognee": {
+      "status": "custom JSON/SQLite ECL implementation and files found",
+      "telemetry_events": 4469,
+      "upstream_cognee_package_in_vm_python": false,
+      "external_service_verified": false
+    },
+    "neo4j": {
+      "status": "Bolt client code and package present; no host 7474/7687 listener observed",
+      "server_and_data_import_verified": false
+    },
+    "spanner": {
+      "instance": "shadow1",
+      "database": "shadow_unified_graph",
+      "status": "READY, DDL and SQL counts read",
+      "property_graphs": [
+        "ShadowUnifiedGraph",
+        "ShadowDocsKnowledgeGraph"
+      ],
+      "rows": {
+        "GraphNode": 1670,
+        "GraphEdge": 1999,
+        "FrameworkExecution": 5,
+        "VerifiedFinding": 542
+      },
+      "controller_roundtrip_verified": false
+    }
+  },
+  "graph_models": [
+    "AST",
+    "CFG",
+    "CPG",
+    "call graph",
+    "type graph",
+    "taint graph",
+    "dual protocol/execution graph",
+    "four maps: program, shared state, economic/oracle, temporal/epoch",
+    "semantic knowledge graph"
+  ],
+  "pre_implementation_blockers": [
+    {
+      "severity": "critical",
+      "issue": "Kuzu initializer defaults reset_existing=True; Sophia legacy-schema init may DROP episodes; Cognee reseed removes JSON",
+      "action": "do not run existing initializers on restored stores; preserve data and implement explicit migrations"
+    },
+    {
+      "severity": "critical",
+      "issue": "Neo4j fallback ignores Cypher filters and returns SQLite findings",
+      "action": "fail closed before accepting any finding"
+    },
+    {
+      "severity": "high",
+      "issue": "Sync scripts still hardcode shadow-9cd16 or shadow-511912",
+      "action": "single explicit runtime target configuration and verification before writes"
+    },
+    {
+      "severity": "high",
+      "issue": "Rust graph-store currently enums rather than real persistence router",
+      "action": "wire adapters and test real roundtrip"
+    },
+    {
+      "severity": "medium",
+      "issue": "19 legacy media objects remain without successful copy proof; old boot images dated November3/4",
+      "action": "finish legacy copies when source access works and compare later source changes"
+    }
+  ],
+  "evidence_directory": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\storage-audit-2026-11-13",
+  "superseded_assignment": "Source/destination interpretation superseded by explicit user correction; factual prior resource observations retained. See migration-to-proton-2026-11-13.json."
+}

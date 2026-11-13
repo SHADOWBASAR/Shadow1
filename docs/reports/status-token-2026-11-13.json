@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "report": "docs/00-STATUS-UND-TOKENBERICHT-2026-11-13.md",
+  "measurement": {
+    "tests": [
+      {
+        "profile": "shadow-foundry",
+        "reply": "TOKEN_PROBE_OK",
+        "usage": {
+          "input_tokens": 13647,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 6,
+          "reasoning_output_tokens": 0
+        },
+        "thread_id": "01a1d2c4-ee10-7b51-a746-5728c6768db5"
+      },
+      {
+        "profile": "shadow-foundry-sol",
+        "reply": "TOKEN_PROBE_OK",
+        "usage": {
+          "input_tokens": 14669,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 14666,
+          "output_tokens": 8,
+          "reasoning_output_tokens": 0
+        },
+        "thread_id": "01a1d2c5-0a30-7012-9a8c-f0a764b82dbd"
+      },
+      {
+        "profile": "shadow-foundry-sol",
+        "reply": "TOKEN_PROBE_OK",
+        "usage": {
+          "input_tokens": 15690,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 15687,
+          "output_tokens": 8,
+          "reasoning_output_tokens": 0
+        },
+        "thread_id": "01a1d2c5-ba3b-7ce2-af93-765bd15d7f58"
+      }
+    ],
+    "sum_reported_input_tokens": 44006,
+    "sum_reported_output_tokens": 22,
+    "current_cache_read_hits": 0,
+    "desktop_account": {
+      "primary_used_percent": 2,
+      "primary_window_minutes": 300,
+      "weekly_used_percent": 42,
+      "ordinary_usage_allowed": true,
+      "has_extra_credits": false,
+      "scope": "account-wide; not a per-chat token meter"
+    },
+    "desktop_chat_exact_token_total": null,
+    "historical_unscoped_input_tokens": 85774,
+    "historical_scoped_input_tokens": 13585,
+    "historical_reduction_percent": 84.16186723249469
+  },
+  "status": {
+    "codex_cli": {
+      "status": "verified",
+      "version": "0.167.0-alpha.4.1",
+      "named_mcp_tool_available": true,
+      "profiles": [
+        "shadow-foundry",
+        "shadow-foundry-sol"
+      ],
+      "scope": "current minimal probes; prior read/write checks dated 2026-11-11"
+    },
+    "openclaw": {
+      "status": "failed",
+      "health_http_status": 200,
+      "agent_probe": "timeout after 90 seconds; completion unknown, not retried",
+      "active_port": 18790,
+      "last_successful_agent_evidence_date": "2026-11-11",
+      "token_usage": null
+    },
+    "azure_ci": {
+      "status": "failed",
+      "run_id": 6,
+      "all_six_rust_test_commands_exit_zero": true,
+      "missing_junit_reports": 3,
+      "root_cause_scope": "collector could not find required reports; actual generation/path requires investigation"
+    },
+    "gemini": {
+      "status": "verified",
+      "scope": "datastore import and direct search only",
+      "import_success_count": 123,
+      "import_total_count": 123,
+      "search_returned_documents": 3,
+      "app_binding": "last attempt blocked by multi-store minimum; not changed today",
+      "plus_license_verified": false,
+      "automatic_foundry_shared_memory": false
+    },
+    "gcp_migration": {
+      "status": "in_progress",
+      "evidence_date": "2026-11-11",
+      "verified_core_objects": 1351,
+      "verified_core_bytes": 4515125532,
+      "recovered_disk_gb": 100,
+      "recovered_disk_attached_read_only": true,
+      "remaining_media_objects": 19,
+      "remaining_media_bytes": 135884234,
+      "last_copy_error": "source billing delinquent/accountDisabled; no retry today",
+      "ersin_login_verified": false
+    },
+    "frameworks": {
+      "status": "in_progress",
+      "scope": "manifest/source/install recipes and partial local tests; complete VM framework wiring not proven",
+      "real_gate_chain_verified": false
+    },
+    "foundry_agents": {
+      "status": "blocked",
+      "router_and_sol_cli_verified_now": true,
+      "managed_agent_ids_verified": false,
+      "astra_opus_project_mapping": "not supplied/confirmed in available evidence"
+    },
+    "codespaces": {
+      "status": "configured",
+      "container_build_verified": false
+    },
+    "production": {
+      "status": "planned",
+      "end_to_end_acceptance_verified": false
+    }
+  },
+  "causes": [
+    "Long shared history and tool results",
+    "Apps/tools/skills and role instructions in request context",
+    "Multiple agent/model calls and tool loops",
+    "Repeated repair attempts and status polling",
+    "Cache reads not demonstrated in current tests",
+    "Stale progress states caused repeated verification"
+  ],
+  "next": [
+    "Repair JUnit artifact collection and obtain green pipeline",
+    "Inspect OpenClaw timed-out task completion and admission before retry",
+    "Verify VM filesystem/tool versions and real adapter contracts",
+    "Complete Gemini app binding and Foundry knowledge bindings",
+    "Resolve last documented source billing blocker for remaining media",
+    "Validate Codespaces and end-to-end pipeline"
+  ],
+  "evidence_directory": "artifacts/audit-2026-11-13",
+  "limits": [
+    "3 successful calls only; no statistical benchmark",
+    "Identical user task does not guarantee bit-identical complete requests",
+    "No current cache-read hit in these measurements",
+    "No exact desktop-chat token total available"
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "read_order": [
+    "docs/coordination.json",
+    "config/gcp-targets.json",
+    "config/system-contracts.json",
+    "targeted index symbols/imports",
+    "relevantMastersection only"
+  ],
+  "full_master_auto_load": false,
+  "migration_owner": "GitHub Copilot",
+  "coordination_owner": "Codex",
+  "native_subagents": "credits exhausted; queued roles are not running",
+  "devops_workitems": [
+    {
+      "id": "W1",
+      "owner": "GitHub Copilot",
+      "status": "external_in_progress",
+      "devops_id": 1,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/1"
+    },
+    {
+      "id": "W2",
+      "owner": "Infra-Spezialist (noch nicht beansprucht)",
+      "status": "blocked_on_W1_and_billing",
+      "devops_id": 2,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/2"
+    },
+    {
+      "id": "W3",
+      "owner": "Codex / Framework-Spezialist",
+      "status": "audit_and_contracts_in_progress",
+      "devops_id": 3,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3"
+    },
+    {
+      "id": "W4",
+      "owner": "Knowledge-Spezialist (noch nicht beansprucht)",
+      "status": "queued",
+      "devops_id": 4,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/4"
+    },
+    {
+      "id": "W5",
+      "owner": "Math-Spezialist (noch nicht beansprucht)",
+      "status": "queued",
+      "devops_id": 5,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5"
+    },
+    {
+      "id": "W6",
+      "owner": "Codex",
+      "status": "in_progress",
+      "devops_id": 6,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6"
+    }
+  ],
+  "source_index_summary": "artifacts/system-index-desktop/summary.json",
+  "rule": "Only claim and edit owned paths; evidence before completion; no duplicate cloud mutations."
+}

@@ -1,5 +1,10 @@
 # 00-NAVIGATION-HUB: Zentraler Einstiegspunkt für Project SHADOW
 
+## Gemeinsame Steuerung 13.11.2026
+
+Einstieg: [system-context.json](system-context.json), [Aufgaben und Zuständigkeiten](coordination.json), [Ausführung und Architektur](00-EXECUTION-AND-COORDINATION.md), [aktueller Fortschritt](progress.json). Der vollständige aktuelle Master bleibt [hier](00-MASTER-ARCHITECTURE-PLAN.md).
+
+
 **Sui Blockchain Autonomous Bug Bounty & Formal Verification Engine**  
 **Stand:** 09. November 2026 (Plan v8.2) | **Lead-Architekt Prüfbericht:** Gemini 4 Argon (`Model: "pro"`)  
 **Projekt-IDs:** GCP `shadow-9cd16-513712` (Primary, `303598591671`), `shadow-9cd16` (Data Lake) | Azure `056f0c00-cda9-4805-8226-ac436a76af0c` (`ersi-resource/ersi`)  

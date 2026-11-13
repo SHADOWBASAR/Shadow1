@@ -1,0 +1,15 @@
+[package]
+name = "movy_adapter_orchestrator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+movy_adapter_flash = { path = "../movy_adapter_flash" }
+movy_adapter_sequence = { path = "../movy_adapter_sequence" }
+movy_adapter_dof = { path = "../movy_adapter_dof" }
+movy_adapter_smt = { path = "../movy_adapter_smt" }
+movy_adapter_oracles = { path = "../movy_adapter_oracles" }
+movy_adapter_graph = { path = "../movy_adapter_graph" }

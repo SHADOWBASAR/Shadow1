@@ -1223,26 +1223,16 @@ class Neo4jMirrorBridge:
             return self._failover_query(query, parameters)
 
     def _failover_query(self, query: str, parameters: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        """Execute failover query against local SQLite store."""
-        with self.memory._conn:
-            rows = self.memory._conn.execute(
-                "SELECT * FROM graph_nodes WHERE node_label LIKE '%Finding%' OR node_label = 'FindingCandidateNode'"
-            ).fetchall()
-            results = []
-            for r in rows:
-                props = json.loads(r["properties_json"])
-                results.append(
-                    {
-                        "finding_id": r["node_id"],
-                        "protocol_name": props.get("protocol_name", "Unknown"),
-                        "function_name": props.get("function_name", "Unknown"),
-                        "primary_tool": props.get("primary_tool", "Belobog_Concolic"),
-                        "independent_tool": props.get("independent_tool", "Z3_Formal_Prover"),
-                        "checkpoint_seq": props.get("checkpoint_seq", 0),
-                        "delta_accum_net": props.get("delta_accum_net", 0.0),
-                    }
-                )
-            return results
+        """Fail closed: SQLite cannot evaluate arbitrary Cypher verification gates.
+
+        Candidate records remain available in the memory store. They must never
+        be returned as if the requested Cypher predicates had succeeded.
+        """
+        self.failover_active = True
+        logging.getLogger(__name__).warning(
+            "Neo4j query unavailable; unverified local candidates withheld"
+        )
+        return []
 
     def execute_anti_fp_cypher_gate(self) -> list[dict[str, Any]]:
         """Canonical 5-stage + 7-rule Anti-False-Positive Cypher Gate query."""

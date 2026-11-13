@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "checked_at": "2026-11-13",
+  "purpose": "read-only location and alternative-destination audit; no new remote writes",
+  "source": {
+    "project": "shadow-9cd16-513712",
+    "account": "fatmabasar001@gmail.com",
+    "buckets": 9,
+    "current_bucket_objects": 1480,
+    "architecture_tables_views": 103,
+    "security_graph_tables": 2,
+    "spanner": "shadow1/shadow_unified_graph with ShadowUnifiedGraph; plus cymbal",
+    "vm_count": 1,
+    "disks": 5,
+    "snapshots": 6,
+    "images": 6,
+    "vm_status": "instance-20261104-130247 RUNNING"
+  },
+  "projects": [
+    {
+      "project": "shadow-9cd16",
+      "project_number": "624385004845",
+      "destination_account": "silaeren2018@protonmail.com",
+      "actual_owner": "Ersin-basar@gmx.de",
+      "buckets": 7,
+      "source_objects_already_equal": 1351,
+      "source_objects_missing": 129,
+      "architecture_tables_views": 95,
+      "security_graph_tables": 2,
+      "spanner_state": "cannot inspect: destination service reports billing disabled",
+      "compute": {
+        "vms": 2,
+        "vm_state": "TERMINATED",
+        "disks": 3,
+        "snapshots": 12
+      },
+      "billing": "linked0194D6-9E0AB5-E0DAFE; service write denied delinquent; approved reassignment failed quota",
+      "full_source_copy": false
+    },
+    {
+      "project": "shadow-511912",
+      "project_number": "303598591671",
+      "actual_owner": "silaeren2018@protonmail.com",
+      "buckets": 5,
+      "bucket_objects": 156,
+      "artifact_bucket_objects": 140,
+      "source_artifact_comparison": {
+        "source": 89,
+        "equal_name_size_crc_md5": 31,
+        "same_name_different": 2,
+        "source_names_missing": 56
+      },
+      "architecture_tables_views": 68,
+      "source_architecture_names_missing": 36,
+      "target_only_table": "verified_findings_v4",
+      "security_graph_dataset_present": false,
+      "spanner": {
+        "instance": "shadow-spanner-free",
+        "type": "FREE_INSTANCE",
+        "edition": "ENTERPRISE",
+        "state": "READY",
+        "database": "shadow_state_db",
+        "source_property_graph_present": false,
+        "expires": "2027-01-20T21:37:07.974042Z",
+        "native_backup_restore_supported": false
+      },
+      "compute": {
+        "vms": 0,
+        "disks": 0,
+        "snapshots": 0,
+        "images": 0
+      },
+      "artifact_registry_repositories": [
+        "cloud-run-source-deploy",
+        "shadow-workers"
+      ],
+      "billing": "already linked01DFDE-35B7F2-8045E3; enabled; accountopen",
+      "service_read_checks": "GCS/BQ/Spanner/Compute successful",
+      "remote_write_tested": false,
+      "full_source_copy": false
+    },
+    {
+      "project": "shadow-512715",
+      "project_number": "120714554999",
+      "actual_owner": "silaeren2018@protonmail.com",
+      "buckets": 3,
+      "bucket_objects": 292,
+      "artifact_bucket_objects": 270,
+      "source_artifact_comparison": {
+        "source": 89,
+        "equal_name_size_crc_md5": 31,
+        "same_name_different": 2,
+        "source_names_missing": 56
+      },
+      "architecture_tables_views": 66,
+      "source_architecture_names_missing": 37,
+      "security_graph_dataset_present": false,
+      "spanner": {
+        "instance": "shadow-spanner",
+        "type": "PROVISIONED",
+        "edition": "STANDARD",
+        "processing_units": 100,
+        "state": "READY",
+        "database": "shadow_state_db",
+        "tables": 1,
+        "rows": 2,
+        "source_property_graph_present": false,
+        "graph_requires_compatible_edition": true
+      },
+      "compute": {
+        "vms": 0,
+        "disks": 0,
+        "snapshots": 0,
+        "images": 0
+      },
+      "artifact_registry_repositories": [
+        "cloud-run-source-deploy",
+        "shadow-workers"
+      ],
+      "cloud_run_service": "shadow-adk-swarm Ready=True",
+      "billing": "already linked01DFDE-35B7F2-8045E3; enabled; accountopen",
+      "service_read_checks": "GCS/BQ/Spanner/Compute successful",
+      "remote_write_tested": false,
+      "full_source_copy": false
+    }
+  ],
+  "recommendation": {
+    "candidate": "shadow-511912",
+    "scope": "initial consolidation/development destination, not unqualified permanent Spanner production storage",
+    "reasons": [
+      "Protonmail is actual Owner",
+      "existing open billing linkage avoids new association quota",
+      "services reachable",
+      "existing Spanner free instance supports source graph model"
+    ],
+    "conditions": [
+      "first bounded additive write/copy test and checksum validation",
+      "retain conflicting existing data and inventory older9cd16 extra objects",
+      "explicit persistent GCS exports and Spanner decision before2027-01-20 expiration"
+    ],
+    "destination_switch_applied": false,
+    "current_config_destination": "shadow-9cd16"
+  },
+  "sources": [
+    "https://docs.cloud.google.com/spanner/docs/free-trial-instance",
+    "https://docs.cloud.google.com/spanner/docs/graph/set-up"
+  ],
+  "evidence_dir": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\project-location-audit-2026-11-13"
+}

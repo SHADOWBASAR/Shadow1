@@ -3,7 +3,7 @@
   "cloudcode.project": "shadow-511912",
   "geminicodeassist.enable": true,
   "geminicodeassist.agentYoloMode": true,
-  "google.cloud.project": "shadow-9cd16",
+  "google.cloud.project": "shadow-511912",
   "google.cloud.region": "us-central1",
   "azureMcp.enabledServices": [
     "cosmos",
@@ -24,5 +24,7 @@
     ".agents/hooks": true
   },
   "editor.experimental.preferTreeSitter.regex": true,
-  "editor.experimental.treeSitterTelemetry": true
+  "editor.experimental.treeSitterTelemetry": true,
+  "chat.sessionSync.enabled": true,
+  "python.terminal.useEnvFile": true
 }

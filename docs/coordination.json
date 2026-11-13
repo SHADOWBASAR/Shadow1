@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "authority": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
+  "project": "SHADOW",
+  "devops": {
+    "organization": "shadowbug",
+    "project": "shadow",
+    "items": [
+      {
+        "track": "W1",
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/1",
+        "id": 1
+      },
+      {
+        "track": "W2",
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/2",
+        "id": 2
+      },
+      {
+        "track": "W3",
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3",
+        "id": 3
+      },
+      {
+        "track": "W4",
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/4",
+        "id": 4
+      },
+      {
+        "track": "W5",
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5",
+        "id": 5
+      },
+      {
+        "track": "W6",
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6",
+        "id": 6
+      }
+    ],
+    "publication": "verified: six Task work items created and returned IDs1..6"
+  },
+  "source_workspace": "C:/Users/User/Desktop/Shadow1",
+  "codex_workspace": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1",
+  "handoff_rule": "Claim workstream before edits; one writer per file/resource; append evidence, do not overwrite another agent status",
+  "tracks": [
+    {
+      "id": "W1",
+      "title": "W1 Migration und Kostenabschluss nach Protonmail",
+      "owner": "GitHub Copilot",
+      "status": "external_in_progress",
+      "scope": [
+        "Cloudmigration",
+        "Abnahme",
+        "Kostenabschluss"
+      ],
+      "inputs": [
+        "artifacts/cutover-2026-11-13/"
+      ],
+      "outputs": [
+        "Zielressourcen-Mapping",
+        "Pruefsummen-/Zeilenbelege",
+        "finale Delta-Pruefung",
+        "Kostenabschluss-Beleg"
+      ],
+      "acceptance": [
+        "GCS1480Objekte+3historischePayloads abgleichen",
+        "BQ97Tabellen+8Views+6Routinen+2Modelle abgleichen",
+        "Spanner18Tabellen/5185Zeilen undGraphquery bestaetigen",
+        "Compute17READY-Sicherungen plusWiederherstellungstest",
+        "Weitere Datenquellen/Secrets/KMS-Abhaengigkeiten abschliessen",
+        "Fatma erst nach Freigabe der Uebernahme stoppen"
+      ],
+      "dependencies": [],
+      "write_ownership": "Copilot exklusiv: Cloudkopien, Abschaltung, Provisionierung; Codex fuehrt keine parallelen Cloudmutationen aus",
+      "devops_id": 1,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/1"
+    },
+    {
+      "id": "W2",
+      "title": "W2 Reproduzierbare Workerumgebung und Ray/Kubernetes-Entscheidung",
+      "owner": "Infra-Spezialist (noch nicht beansprucht)",
+      "status": "blocked_on_W1_and_billing",
+      "scope": [
+        "Devcontainer",
+        "Workerimage",
+        "RayJobs",
+        "KubeRay-Eignung"
+      ],
+      "inputs": [
+        "docs/coordination.json",
+        "config/gcp-targets.json",
+        "VM-Audit"
+      ],
+      "outputs": [
+        "gepinntes Workerimage",
+        "Ressourcenbudget",
+        "ausgefuehrter lokaler/Cloud-Fixturejob"
+      ],
+      "acceptance": [
+        "Ersin-Projektzugriff und offenes Billing",
+        "Movy und native Forks getrennt von historischem Shim",
+        "CPU/RAM/shm/Timeout proJob",
+        "Kubernetes erst mit belegtem Mehrknotenbedarf und Kostenlimit"
+      ],
+      "dependencies": [
+        "W1"
+      ],
+      "write_ownership": "infra/ und .devcontainer/ erst nach explizitem Claim",
+      "devops_id": 2,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/2"
+    },
+    {
+      "id": "W3",
+      "title": "W3 Movy und acht Verifikationsframeworks: reale I/O-Vertraege",
+      "owner": "Codex / Framework-Spezialist",
+      "status": "audit_and_contracts_in_progress",
+      "scope": [
+        "Framework-I/O",
+        "Movy-autonomer Quellzugang",
+        "PARALLAX-Spezialfork",
+        "7-Artefakt-PropertySpec"
+      ],
+      "inputs": [
+        "docs-Master27",
+        "historischeCommits29/30Okt",
+        "liveCLI-Hilfe",
+        "Quellcodeindex"
+      ],
+      "outputs": [
+        "Faehigkeitsmatrix mitIst/Soll",
+        "normalisierte Ereignisse",
+        "echte Replaybelege"
+      ],
+      "acceptance": [
+        "Keine festen Erfolgs-/Profitwerte alsMessung",
+        "unknown/timeout/unsupported != proved",
+        "Checkpoints339738000und341905794 reproduzierbar",
+        "Alle Subcommands einzeln nachgewiesen",
+        "Belobog nur historisch"
+      ],
+      "dependencies": [
+        "W1"
+      ],
+      "write_ownership": "rust_controller/framework adapters nur in eigenem Branch; keine Migration",
+      "devops_id": 3,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3"
+    },
+    {
+      "id": "W4",
+      "title": "W4 Kuzu Sophia Cognee und Cloud-Wissensprojektionen",
+      "owner": "Knowledge-Spezialist (noch nicht beansprucht)",
+      "status": "queued",
+      "scope": [
+        "Kuzu4Ausgaben",
+        "SophiaSchema",
+        "CogneeECL",
+        "BigQuerySpannerCosmos",
+        "GeminiFoundryRetrieval"
+      ],
+      "inputs": [
+        "Kopiermapping",
+        "sourceRevision",
+        "Graphschemas"
+      ],
+      "outputs": [
+        "verlustfreierSpeichervertrag",
+        "Roundtripbeleg",
+        "versionierteKI-Projektion"
+      ],
+      "acceptance": [
+        "Kein impliziterReset/DROP",
+        "Queryspalten/Typen/Provenienz erhalten",
+        "Arrow/Pandas/NetworkX/PyG getrennttesten",
+        "GleicheKnowledgeRevisioninGeminiundFoundry abrufbar",
+        "Kein ungepruefterFinding-Fallback"
+      ],
+      "dependencies": [
+        "W1",
+        "W3"
+      ],
+      "write_ownership": "edge_memory/ und Knowledgeadapter nachClaim; globaleSkills ausserhalbRepo",
+      "devops_id": 4,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/4"
+    },
+    {
+      "id": "W5",
+      "title": "W5 Adaptive 4D Multi-Tier Multi-Hop und Zeitreihensteuerung",
+      "owner": "Math-Spezialist (noch nicht beansprucht)",
+      "status": "queued",
+      "scope": [
+        "4DDimensionen",
+        "3kausaleTiers",
+        "5Zeitfenster",
+        "UCB/MAPElites/Pareto",
+        "U256SMT",
+        "kalibrierteBayes-/POMDP-Anteile"
+      ],
+      "inputs": [
+        "FrameworkEvent",
+        "Scope",
+        "DomainPattern",
+        "ExperienceEpisode"
+      ],
+      "outputs": [
+        "dokumentiertePolicy",
+        "OfflineRegressionskorpus",
+        "Budget-/Nutzenbenchmarks"
+      ],
+      "acceptance": [
+        "D1Protokoll/D2Defekttriplet/D3Objekt/D4TypSeed",
+        "Code3Dbins vsPlan4D explizitbeheben",
+        "RewardausgemessenerAbdeckung/Replay/Zeiten stattBountyschaetzung",
+        "VersionierteNegativeCache undUpgradeInvalidierung",
+        "AlteBugs aufneueProtokolle nuralsHypothese bisWitnessbeleg"
+      ],
+      "dependencies": [
+        "W3",
+        "W4"
+      ],
+      "write_ownership": "scheduler/math module nachClaim; keine Speicherinitialisierung",
+      "devops_id": 5,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5"
+    },
+    {
+      "id": "W6",
+      "title": "W6 Index CI Telemetrie und unabhaengige Evidenzpruefung",
+      "owner": "Codex",
+      "status": "in_progress",
+      "scope": [
+        "Systemindex",
+        "GitHubActions",
+        "AzurePipelines",
+        "Testlogs",
+        "Telemetrie"
+      ],
+      "inputs": [
+        "GitHead+uncommittedFingerprints",
+        "Featurebranch",
+        "TaskIDs"
+      ],
+      "outputs": [
+        "IndexJSONL",
+        "JUnit/Logs",
+        "CloudRunIDs",
+        "Vergleichsbenchmarks"
+      ],
+      "acceptance": [
+        "Parsefehler/Platzhalter undechteRunner getrennt",
+        "Root-/Controller-/Python-Tests getrenntberichten",
+        "FehlendeJUnit-Datei bleibtFehler",
+        "Frameworksmoke aufexaktemCommit",
+        "KIDelegation mitTokenbudget+Usagebeleg"
+      ],
+      "dependencies": [],
+      "write_ownership": "scripts/indexing/, scripts/ci/, Regressionstests imCodexWorktree; Desktop-Code nurviaReviewpatch",
+      "devops_id": 6,
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6"
+    }
+  ],
+  "platforms": {
+    "github_actions": "CI42859360949 and frameworks-smoke43447287179 successful on b828cb0553332cc6b2d48db07e1e0b32fe991d8f; prover build skipped",
+    "azure_devops": "Tasks1..6 created via authenticated REST; pipeline6 historical failure, local correction not yet cloudvalidated",
+    "codespaces": "blocked: currentGitHubOAuth lacks codespace scope",
+    "local_docker": "binaryinstalled, LinuxEnginenotrunning",
+    "local_ray": "notinstalledincheckedvenv",
+    "azure_aks": "az aks list returned[] for c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a",
+    "gcp_kubernetes": "notclaimed/notverified; migrationowner controlsinfra"
+  },
+  "credits": {
+    "native_subagents": "workspace credits exhausted",
+    "foundry_sol": "externalCLI read-only audit completed",
+    "foundry_last_audit_usage": {
+      "input_tokens": 328964,
+      "cached_input_tokens": 261517,
+      "cache_write_input_tokens": 67423,
+      "output_tokens": 4610
+    },
+    "rule": "delegation is not assumed cheaper; one task packet, source references, bounded tools, measured usage"
+  },
+  "cutover_handoff": {
+    "source": "shadow-9cd16-513712",
+    "destination": "shadow-511912",
+    "runtime": "famous-analyzer-512614-f4",
+    "gcs": "1480objects/4517294394bytes and3historicalpayloads copied/hashverified; receipt inartifacts",
+    "bigquery": "97tables/896481rows,8views,6TVFs,2models verified; no sourceKMSrefs",
+    "spanner": "journal complete18tables5185rows,sourceDDL exact andGraphquery1670; verifycloud beforeclosing",
+    "compute": "17/17 READYwithsourceIDs; guestrestore testpending",
+    "cost_shutdown": "notperformed byCodex; user requiresmoveErsinfirst; Copilotownsfinaldecision",
+    "extra_sources": "Vertex/Discovery export notcomplete; references/Secrets/KMS/DeveloperConnect needfinalinventory"
+  }
+}

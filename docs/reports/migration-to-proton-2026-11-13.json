@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-11-13",
+  "direction_confirmed_by_user": {
+    "source_project": "shadow-9cd16-513712",
+    "destination_project": "shadow-9cd16",
+    "destination_account": "silaeren2018@protonmail.com",
+    "runtime_project": "famous-analyzer-512614-f4",
+    "runtime_account": "ersin@antifalsebounty.de"
+  },
+  "preservation": "existing destination buckets, artifacts and datasets retained; no overwrite or deletion",
+  "billing": {
+    "approved_account": "01DFDE-35B7F2-8045E3",
+    "user_approved_link": true,
+    "link_completed": false,
+    "reason": "authorized billing link failed FAILED_PRECONDITION QuotaFailure: Cloud billing quota exceeded on billingAccounts/01DFDE-35B7F2-8045E3",
+    "owner_login_completed": true,
+    "project_permission_repair": "roles/billing.projectManager granted to silaeren2018@protonmail.com by actual Owner Ersin-basar@gmx.de; live IAM verified",
+    "actual_linked_account": "0194D6-9E0AB5-E0DAFE",
+    "approved_account_open": true
+  },
+  "runtime": {
+    "project_id": "famous-analyzer-512614-f4",
+    "project_number": "464881812046",
+    "account": "ersin@antifalsebounty.de",
+    "access_verified": true,
+    "owner_role_verified": true,
+    "vm_name": null,
+    "billing_enabled": false,
+    "linked_billing_account": "018EAA-401BC5-D8CCAA",
+    "linked_account_open": false,
+    "other_visible_billing_account": "010E8A-13F8C1-445308",
+    "other_account_open": false,
+    "created_resources": 0,
+    "verification_date": "2026-11-13",
+    "status": "authentication verified; provisioning blocked by closed billing accounts"
+  },
+  "source_assets": {
+    "count": 427,
+    "types": {
+      "serviceusage.googleapis.com/Service": 125,
+      "compute.googleapis.com/Snapshot": 6,
+      "storage.googleapis.com/Bucket": 9,
+      "compute.googleapis.com/Disk": 5,
+      "cloudbilling.googleapis.com/ProjectBillingInfo": 1,
+      "iam.googleapis.com/ServiceAccountKey": 6,
+      "compute.googleapis.com/Firewall": 10,
+      "iam.googleapis.com/ServiceAccount": 4,
+      "bigquery.googleapis.com/Routine": 6,
+      "dataplex.googleapis.com/EntryGroup": 8,
+      "bigquery.googleapis.com/Model": 2,
+      "bigquery.googleapis.com/Table": 105,
+      "discoveryengine.googleapis.com/DataStore": 1,
+      "discoveryengine.googleapis.com/Assistant": 1,
+      "discoveryengine.googleapis.com/Engine": 1,
+      "aiplatform.googleapis.com/MetadataStore": 1,
+      "aiplatform.googleapis.com/Dataset": 1,
+      "developerconnect.googleapis.com/GitRepositoryLink": 3,
+      "cloudkms.googleapis.com/CryptoKey": 2,
+      "cloudkms.googleapis.com/CryptoKeyVersion": 2,
+      "cloudkms.googleapis.com/KeyRing": 2,
+      "secretmanager.googleapis.com/SecretVersion": 1,
+      "secretmanager.googleapis.com/Secret": 1,
+      "developerconnect.googleapis.com/Connection": 2,
+      "apikeys.googleapis.com/Key": 2,
+      "compute.googleapis.com/Image": 6,
+      "bigquery.googleapis.com/Dataset": 2,
+      "spanner.googleapis.com/InstancePartition": 1,
+      "compute.googleapis.com/InstanceSettings": 9,
+      "compute.googleapis.com/Instance": 1,
+      "compute.googleapis.com/Route": 43,
+      "compute.googleapis.com/Subnetwork": 42,
+      "compute.googleapis.com/Network": 1,
+      "compute.googleapis.com/Project": 1,
+      "cloudresourcemanager.googleapis.com/Project": 1,
+      "discoveryengine.googleapis.com/Collection": 3,
+      "orgpolicy.googleapis.com/Policy": 3,
+      "logging.googleapis.com/LogSink": 2,
+      "spanner.googleapis.com/Database": 2,
+      "logging.googleapis.com/LogBucket": 2,
+      "spanner.googleapis.com/Instance": 1
+    }
+  },
+  "gcs": {
+    "source_buckets": 9,
+    "source_current_objects": 1480,
+    "destination_existing_buckets": 7,
+    "already_identical_objects": 1351,
+    "missing_objects": 129,
+    "new_successful_copies": 0,
+    "blocked": "accountDisabled/delinquent",
+    "plan": "artifacts/reverse-migration-2026-11-13/gcs-plan.json",
+    "missing_objects_locally_staged": 129,
+    "local_staging_checksum_verified": true,
+    "latest_target_write_probe": "623-byte existing bucket write repeated HTTP403 accountDisabled/delinquent"
+  },
+  "bigquery": {
+    "source_arch_tables_views": 103,
+    "destination_arch_tables_views": 95,
+    "missing_tables": 8,
+    "larger_source_tables": 2,
+    "changed_view_schemas": 8,
+    "source_models": 2,
+    "destination_models": 0,
+    "source_routines": 6,
+    "destination_routines": 2,
+    "new_successful_copies": 0,
+    "clone_blocker": "cross-organization CLONE disallowed",
+    "copy_blocker": "billingNotEnabled",
+    "plan": "artifacts/reverse-migration-2026-11-13/bq-plan.json"
+  },
+  "spanner": {
+    "source_project": "shadow-9cd16-513712",
+    "destination_project": "shadow-9cd16",
+    "kind": "portable_export_not_live_restore",
+    "complete": true,
+    "directory": "artifacts\\reverse-migration-2026-11-13\\spanner-export-20261113T095025Z",
+    "archive": "artifacts\\reverse-migration-2026-11-13\\spanner-export-20261113T095025Z.tar.gz",
+    "archive_bytes": 484009,
+    "archive_sha256": "580054dae5943e0ecebd54ea00e281af15fc7276c5c22619d7e5704e640a35ba",
+    "databases": [
+      {
+        "name": "cymbal",
+        "read_timestamp": "2026-11-13T09:50:28.442024Z",
+        "tables": 7,
+        "rows": 950
+      },
+      {
+        "name": "shadow_unified_graph",
+        "read_timestamp": "2026-11-13T09:50:37.605471Z",
+        "tables": 11,
+        "rows": 4235
+      }
+    ]
+  },
+  "compute": {
+    "source_vm": "instance-20261104-130247",
+    "source_disks": 5,
+    "source_snapshots": 6,
+    "source_images": 6,
+    "new_destination_copies": 0,
+    "copy_probe": "cross-project snapshot denied BILLING_DISABLED",
+    "source_definition": "artifacts/reverse-migration-2026-11-13/source-vm-definition.json"
+  },
+  "additional_resources": "Gemini/DataStore, Vertex dataset, Developer Connect, service accounts, KMS, Secret Manager, network and logging inventoried; configuration/data/service migration not yet executed",
+  "project_ownership": {
+    "destination_current_owner": "Ersin-basar@gmx.de",
+    "requested_protonmail_management": true,
+    "protonmail_owner_grant_completed": false,
+    "grant_result": "ORG_MUST_INVITE_EXTERNAL_OWNERS; Google Cloud console invitation required",
+    "no_existing_owners_removed": true
+  },
+  "safe_next_actions": [
+    "Runtime login now verified. Reopen/choose an explicitly authorized active Ersin billing account before provisioning famous-analyzer-512614-f4.",
+    "Raise approved billing account project quota or explicitly choose another eligible billing account, then retry existing authorized link",
+    "Invite Protonmail as Owner through Google Cloud console and accept invitation",
+    "Resume prepared additive GCS/COPY operations, restore Spanner, copy snapshots/images and stopped VM definitions, then validate hashes/counts"
+  ],
+  "local_prepared_transfer": {
+    "archive": "C:\\Users\\User\\Documents\\Codex\\2026-11-13\\shadow-transfer-prepared\\shadow-transfer-to-proton-20261113.zip",
+    "bytes": 1315455,
+    "sha256": "8aaa3f30b67d8473d5efe872e095a1aec1e6eedd7f772e35288fe5dc4bc96870",
+    "gcs_payloads_verified": 129,
+    "gcs_payload_bytes": 2168862,
+    "spanner_databases": 2,
+    "spanner_tables": 18,
+    "spanner_rows": 5185,
+    "cloud_import_completed": false,
+    "bigquery_data_and_vm_disks_included": false
+  },
+  "alternative_destinations_audit": {
+    "report": "docs/reports/project-location-audit-2026-11-13.json",
+    "recommended_candidate": "shadow-511912",
+    "candidate_billing_already_linked": true,
+    "destination_switch_applied": false
+  }
+}

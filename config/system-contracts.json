@@ -1,0 +1,596 @@
+{
+  "schema_version": 1,
+  "reference_master_sections": [
+    26,
+    27,
+    34
+  ],
+  "source_revision": "b828cb0553332cc6b2d48db07e1e0b32fe991d8f plus source fingerprints; not a clean unified commit",
+  "execution_event": {
+    "required": [
+      "schema_version",
+      "event_id",
+      "run_id",
+      "task_id",
+      "source_revision",
+      "package_digest",
+      "framework",
+      "framework_version",
+      "input_artifact_sha256",
+      "output_artifact_sha256",
+      "scope_id",
+      "checkpoint",
+      "status",
+      "duration_ms",
+      "provenance"
+    ],
+    "statuses": [
+      "unsupported",
+      "queued",
+      "running",
+      "completed",
+      "timeout",
+      "error",
+      "unknown",
+      "candidate",
+      "reproduced",
+      "verified"
+    ],
+    "rule": "Process exit0 is not finding verification; estimation is not a measurement; missing gate evidence remains unknown"
+  },
+  "frameworks": [
+    {
+      "id": "movy",
+      "role": "autonomous execution/analysis/trace/replay",
+      "input": [
+        "local Move package",
+        "onchain package/object references",
+        "checkpoint",
+        "history",
+        "seed/env.bin",
+        "types",
+        "generated harness"
+      ],
+      "output": [
+        "coverage",
+        "oracle candidate",
+        "TreeTracer trace",
+        "replay seed",
+        "repository/call/type model"
+      ],
+      "evidence": "VMv0.0.4@5f95c158,CLIflags --rpc/--checkpoint/--histories/--onchain-fallback; upstreamworkspace10crates observed vsMaster20claim",
+      "status": "real binary/CLI inputs verified, fullclosedloop pending"
+    },
+    {
+      "id": "sui-prover",
+      "role": "MSL verification",
+      "input": [
+        "Move package",
+        "MSL specification",
+        "Boogie config"
+      ],
+      "output": [
+        "proved",
+        "disproved",
+        "unknown",
+        "counterexample",
+        "log"
+      ],
+      "status": "VM help works; complete realMSL regression not demonstrated"
+    },
+    {
+      "id": "certora-cvlm",
+      "role": "independent invariants",
+      "input": [
+        "package",
+        "CVLM rules"
+      ],
+      "output": [
+        "rule verdict",
+        "counterexample",
+        "log"
+      ],
+      "status": "adapter/code documented; installed operational runner unverified"
+    },
+    {
+      "id": "smt-racer",
+      "role": "path inversion/exact arithmetic",
+      "input": [
+        "SMT-LIB2 QF_BV256",
+        "path constraints",
+        "timeout"
+      ],
+      "output": [
+        "sat",
+        "unsat",
+        "unknown",
+        "model"
+      ],
+      "status": "Z3/cvc5 fourlocal SAT/UNSAT probes pass; versions differVM/CI"
+    },
+    {
+      "id": "revela",
+      "role": "bytecode/upgrade analysis",
+      "input": [
+        ".mv bytecode",
+        "package digest"
+      ],
+      "output": [
+        "decompiled source",
+        "CFG/structural facts",
+        "diff"
+      ],
+      "status": "help runs; semantic upgrade proof pending"
+    },
+    {
+      "id": "movescanner",
+      "role": "template witness",
+      "input": [
+        "Move source/bytecode"
+      ],
+      "output": [
+        "typed pattern candidates",
+        "location evidence"
+      ],
+      "status": "rules/templates counts conflict12/24; source extraction required"
+    },
+    {
+      "id": "skry",
+      "role": "Datalog relations",
+      "input": [
+        "bytecode/source facts"
+      ],
+      "output": [
+        "writes_shared",
+        "reads_feed",
+        "guards",
+        "upgraded_from",
+        "pinned_to",
+        "takes_cap",
+        "checks_sender",
+        "wraps_object"
+      ],
+      "status": "eightedgekind model documented; executable witness run pending"
+    },
+    {
+      "id": "knowdit-rex-ityfuzz",
+      "role": "semantic matching and suffix/seed transfer",
+      "input": [
+        "repository model",
+        "domain pattern",
+        "prior witness",
+        "target revision"
+      ],
+      "output": [
+        "mapping",
+        "candidate harness",
+        "seed suffix",
+        "compatibility verdict"
+      ],
+      "status": "subtools must be registered separately; not one proven installed backend"
+    },
+    {
+      "id": "parallax",
+      "role": "special native fork/checkpoint replay",
+      "input": [
+        "snapshot",
+        "checkpoint339738000/341905794",
+        "PTB",
+        "object state",
+        "oracle timestamp"
+      ],
+      "output": [
+        "deterministic trace",
+        "state/economic delta",
+        "replay evidence"
+      ],
+      "evidence": "native sui-fork-real ELF + exactfork_metadata found; ports9002/9005 historical, not listening in VM runtimeaudit",
+      "status": "binary/data preserved; gRPC transport/real replay not currently verified; Rustsimulate stub not accepted"
+    }
+  ],
+  "stores": [
+    {
+      "id": "kuzu",
+      "input": [
+        "typed CPG/dualgraph facts",
+        "Cypher"
+      ],
+      "outputs": [
+        "rows+columns+types",
+        "Pandas via get_as_df",
+        "Arrow via get_as_arrow",
+        "NetworkX via get_as_networkx",
+        "PyG via get_as_torch_geometric"
+      ],
+      "implemented_output": "project query currently rows+elapsed_ms only",
+      "use": "boundedmulti-hop local query; Arrow shared batches",
+      "risks": [
+        "optional dependencies",
+        "constructor reset now guarded in Codexpatch",
+        "upstreamrepository archived2025-10-10; pinversion/exportportable"
+      ]
+    },
+    {
+      "id": "sophia",
+      "use": "episodic recall/negative cache",
+      "key": [
+        "topology",
+        "invariant",
+        "package digest",
+        "schema version"
+      ],
+      "output": [
+        "episode",
+        "verdict evidence",
+        "expiry/invalidation reason"
+      ],
+      "status": "SQLite real; incompatible schema must preserve data"
+    },
+    {
+      "id": "cognee-ecl",
+      "use": "experience feedback and semantic recall",
+      "status": "customJSON/SQLite implemented; upstreamservice not established",
+      "rule": "updates require actual execution evidence, separate candidates/confirmed outcomes"
+    },
+    {
+      "id": "spanner",
+      "use": "global transactional graph/registry",
+      "status": "copied graph query androwhashes validated; Copilot finalmigrationowner"
+    },
+    {
+      "id": "bigquery",
+      "use": "batched/streaming telemetry, analytics, TVFs,model evaluation",
+      "write": "Storage Write API committedstreams+offsets ifdedupneeded; batchdefault untilbenchmarked",
+      "status": "data/TVFs/models copied; livecontrollertelemetry pipeline pending"
+    },
+    {
+      "id": "cosmos",
+      "use": "Foundry-facing knowledge/decision projection andchangefeed",
+      "status": "scripts exist; livememoryroundtrip not demonstrated",
+      "rule": "canonicalrevision/evidence retained; no independent duplicate truth"
+    },
+    {
+      "id": "neo4j",
+      "use": "optionalremote graph witness/mirror",
+      "status": "liveimport unproven; unsafeCypherfallback fixed onlyinCodexpatch"
+    }
+  ],
+  "mathematics": {
+    "four_search_dimensions": [
+      "D1 protocol/sector",
+      "D2 defect triplet",
+      "D3 concrete shared-object mapping",
+      "D4 type parameters/seed"
+    ],
+    "causal_tiers": [
+      "same statechannel",
+      "producer→propagator→monetizer",
+      "cross-protocol bridges"
+    ],
+    "time_windows": [
+      "intraPTB",
+      "1–10checkpoints",
+      "1–5epochs",
+      "crossversion upgrade",
+      "30daymacro"
+    ],
+    "models": [
+      "exactU256/modular arithmetic/rounding",
+      "symbolicQF_BV256",
+      "invariantconservation",
+      "causalgraph/taint",
+      "multi-hopboundedpaths",
+      "MAP-Elites with4Ddescriptors",
+      "Pareto10D candidateobjectives",
+      "UCB1/discountedcontextualbandit",
+      "temporalnetaccumulation",
+      "Markovtransition estimation",
+      "POMDPbelief/episodicpolicy",
+      "calibratedtwo-witnessBayes"
+    ],
+    "observed_gaps": [
+      "MAP-Elites codecurrently3bins vs4Dplan",
+      "Markovclass ismanualstatecontroller notprobabilisticmatrix",
+      "UCB1implemented; discount/regimeupdate notfullyproven",
+      "estimatedscore*1000 storedasdelta isnotmeasurement",
+      "Bayes93.46depends onTPR/FPR/independence assumptions; notconstantfindingconfidence"
+    ],
+    "reward_contract": [
+      "new validcoverage",
+      "informationgain",
+      "reproduciblewitness",
+      "latency",
+      "CPU/memory/cost",
+      "falsepositives",
+      "repeatedunchangedexecution"
+    ],
+    "invalidation": [
+      "packageupgrade",
+      "oracle/state regime",
+      "schema/toolversion",
+      "scopechange",
+      "negativecacheTTL"
+    ]
+  },
+  "platform_policy": {
+    "devcontainer": "sameimage/toolpins inVSCode,Codespaces,CI; fastofflinebaseline separateheavyframeworkimage",
+    "github_actions": "existing CI/smoke directcloudexecution verified",
+    "azure_devops": "workitems dependencies, JUnit/artifacts, reproducible run IDs; no magicalautomaticproof",
+    "ray": "tasks for boundedstatelessanalysis, actors forsingle-writerstate; explicitCPU/RAM/shm/timeout; no duplicate scheduler ofsemantics",
+    "kubernetes": "KubeRay onlywhenmultiworker/multinode needsmeasured; no newpaidcluster now",
+    "gemini_enterprise": "versionedretrieval/deepresearch/A2A agents; accountaccess alone notalltools orsharedmemory",
+    "foundry": "specialistroles withboundedtaskpackets, liveRouter/Sol proven; Grok/Opus/Astra availability notinferred",
+    "ki_output": "proposal/testpatch/review; neverself-issuedverifiedfinding"
+  },
+  "sources": [
+    "https://github.com/kuzudb/kuzu/blob/master/tools/python_api/src_py/query_result.py",
+    "https://docs.ray.io/en/latest/ray-core/scheduling/resources.html",
+    "https://docs.github.com/en/codespaces/prebuilding-your-codespaces/about-github-codespaces-prebuilds",
+    "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/publish-test-results-v2",
+    "https://docs.cloud.google.com/bigquery/docs/write-api-intro",
+    "https://learn.microsoft.com/en-us/azure/cosmos-db/change-feed",
+    "https://docs.cloud.google.com/gemini/enterprise/docs/agents-overview"
+  ],
+  "rust_workspaces": {
+    "root_workspace_members": [
+      "crates/domain",
+      "crates/campaign-controller",
+      "crates/capability-registry",
+      "crates/scheduler",
+      "crates/graph-model",
+      "crates/graph-store",
+      "crates/graph-projection",
+      "crates/property-model",
+      "crates/property-backends",
+      "crates/search-planner",
+      "crates/context-builder",
+      "crates/model-router",
+      "crates/evidence-store",
+      "crates/validators",
+      "crates/replay",
+      "crates/observability",
+      "adapters/sui-prover",
+      "adapters/sui-compiler",
+      "adapters/sui-simulation",
+      "adapters/decompiler",
+      "adapters/rust-fuzz",
+      "agents/domain-curator",
+      "agents/planner",
+      "agents/specification-author",
+      "agents/framework-specialist",
+      "agents/skeptic",
+      "agents/maintenance"
+    ],
+    "root_excludes": [
+      "rust_controller",
+      "external_frameworks"
+    ],
+    "manifests": [
+      {
+        "manifest": "crates/campaign-controller/Cargo.toml",
+        "package": "shadow-campaign-controller",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/capability-registry/Cargo.toml",
+        "package": "shadow-capability-registry",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/context-builder/Cargo.toml",
+        "package": "shadow-context-builder",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/domain/Cargo.toml",
+        "package": "shadow-domain",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/evidence-store/Cargo.toml",
+        "package": "shadow-evidence-store",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/graph-model/Cargo.toml",
+        "package": "shadow-graph-model",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/graph-projection/Cargo.toml",
+        "package": "shadow-graph-projection",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/graph-store/Cargo.toml",
+        "package": "shadow-graph-store",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/model-router/Cargo.toml",
+        "package": "shadow-model-router",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/observability/Cargo.toml",
+        "package": "shadow-observability",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/property-backends/Cargo.toml",
+        "package": "shadow-property-backends",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/property-model/Cargo.toml",
+        "package": "shadow-property-model",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/replay/Cargo.toml",
+        "package": "shadow-replay",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/scheduler/Cargo.toml",
+        "package": "shadow-scheduler",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/search-planner/Cargo.toml",
+        "package": "shadow-search-planner",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates/validators/Cargo.toml",
+        "package": "shadow-validators",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "rust_controller/Cargo.toml",
+        "package": "shadow-rust-controller",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/Cargo.toml",
+        "package": null,
+        "members": [
+          "movy_adapter_flash",
+          "movy_adapter_sequence",
+          "movy_adapter_dof",
+          "movy_adapter_smt",
+          "movy_adapter_oracles",
+          "movy_adapter_graph",
+          "movy_adapter_orchestrator"
+        ],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/movy_adapter_dof/Cargo.toml",
+        "package": "movy_adapter_dof",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/movy_adapter_flash/Cargo.toml",
+        "package": "movy_adapter_flash",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/movy_adapter_graph/Cargo.toml",
+        "package": "movy_adapter_graph",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/movy_adapter_oracles/Cargo.toml",
+        "package": "movy_adapter_oracles",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/movy_adapter_orchestrator/Cargo.toml",
+        "package": "movy_adapter_orchestrator",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/movy_adapter_sequence/Cargo.toml",
+        "package": "movy_adapter_sequence",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "crates_movy_adapted/movy_adapter_smt/Cargo.toml",
+        "package": "movy_adapter_smt",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "adapters/decompiler/Cargo.toml",
+        "package": "shadow-adapter-decompiler",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "adapters/rust-fuzz/Cargo.toml",
+        "package": "shadow-adapter-rust-fuzz",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "adapters/sui-compiler/Cargo.toml",
+        "package": "shadow-adapter-sui-compiler",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "adapters/sui-prover/Cargo.toml",
+        "package": "shadow-adapter-sui-prover",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "adapters/sui-simulation/Cargo.toml",
+        "package": "shadow-adapter-sui-simulation",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "agents/domain-curator/Cargo.toml",
+        "package": "shadow-agent-domain-curator",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "agents/framework-specialist/Cargo.toml",
+        "package": "shadow-agent-framework-specialist",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "agents/maintenance/Cargo.toml",
+        "package": "shadow-agent-maintenance",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "agents/planner/Cargo.toml",
+        "package": "shadow-agent-planner",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "agents/skeptic/Cargo.toml",
+        "package": "shadow-agent-skeptic",
+        "members": [],
+        "exclude": []
+      },
+      {
+        "manifest": "agents/specification-author/Cargo.toml",
+        "package": "shadow-agent-specification-author",
+        "members": [],
+        "exclude": []
+      }
+    ],
+    "package_manifests": 35
+  }
+}

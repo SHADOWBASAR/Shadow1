@@ -36,7 +36,7 @@ class KuzuCpgEngine:
         self,
         db_path: str = "/home/or/shadow1/data/memory/kuzu_db",
         max_db_size_mb: int = 450,
-        reset_existing: bool = True,
+        reset_existing: bool = False,
     ) -> None:
         self.db_path = db_path
         self.max_db_size_mb = max_db_size_mb

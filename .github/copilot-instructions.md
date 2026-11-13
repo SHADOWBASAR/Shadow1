@@ -1,5 +1,14 @@
 # Defensive Sui Move Security Research
 
+## Gemeinsame Koordination (aktueller Nutzerauftrag, 13.11.2026)
+
+Vor Änderungen `docs/progress.json` und `docs/system-context.json` lesen; anschließend nur den zuständigen Strang in `docs/coordination.json` und relevante Symbole laden. Der Master bleibt Architekturgrundbuch; alte Benchmark-/Erfolgsangaben sind keine aktuellen Laufnachweise. Aktuelle Projekt-/Konto-/Bucket-Zuordnung ausschließlich aus `config/gcp-targets.json`.
+
+GitHub Copilot besitzt Migration, Cloudkopien, Abschaltung und Kostenabschluss (W1). Codex koordiniert und bearbeitet Index/CI sowie ausdrücklich beanspruchte Codepfade. Keine parallele zweite Migration. W2/W4/W5 sind ohne Claim und Laufbeleg noch nicht gestartete Rollen. DevOps-Tasks1–6 enthalten Vorgänger und Akzeptanzkriterien. Voller Ablauf: `docs/00-EXECUTION-AND-COORDINATION.md`; Schnittstellen/35Rust-Pakete: `config/system-contracts.json`.
+
+Kandidaten, Schätzwerte und synthetische Ergebnisse nie als verifizierte Funde behandeln. Neue Änderungen müssen auf dem aktuellen gemeinsamen `main` oder einem expliziten, nachvollziehbaren Reviewbranch basieren. Historische Worktrees nicht pauschal mergen; neuere Dateien und ungesicherte Arbeit erhalten.
+
+
 ## Purpose and scope
 
 This repository supports defensive analysis of Sui Move packages only when the specific target, source revision, and methods are authorized by its owner or by a currently applicable bug-bounty program. A program name alone does not establish that a target is in scope. Before target analysis, record the program, scope evidence, pinned commit, package path, permitted methods, and expiration, then obtain human review. If any of these are missing or unclear, stop before scanning or testing.
