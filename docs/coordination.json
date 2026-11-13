@@ -43,6 +43,13 @@
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
   "codex_workspace": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1",
   "handoff_rule": "Claim workstream before edits; one writer per file/resource; append evidence, do not overwrite another agent status",
+  "p0_code_handoff": {
+    "authority": "User confirmed that Codex pauses the scoped paths and GitHub Copilot takes W3/W5/W6",
+    "session_id": "3b151297-ca88-4509-aee6-4e74c3520e0d",
+    "base_revision": "eb4dd9d956ab52b981bb2d221ff2e5cf27ba24f0",
+    "scope": "Local defensive recovery and synthetic controller tests only; no cloud or target execution",
+    "constraints": "W1 acceptance and W3/W4 dependencies remain open; no W4 claim or cloud cutover is implied"
+  },
   "tracks": [
     {
       "id": "W1",
@@ -113,8 +120,8 @@
     {
       "id": "W3",
       "title": "W3 Movy und acht Verifikationsframeworks: reale I/O-Vertraege",
-      "owner": "Codex / Framework-Spezialist",
-      "status": "audit_and_contracts_in_progress",
+      "owner": "GitHub Copilot / Framework-Spezialist",
+      "status": "local_recovery_in_progress",
       "scope": [
         "Framework-I/O",
         "Movy-autonomer Quellzugang",
@@ -142,7 +149,7 @@
       "dependencies": [
         "W1"
       ],
-      "write_ownership": "rust_controller/framework adapters nur in eigenem Branch; keine Migration",
+      "write_ownership": "GitHub Copilot: scoped local controller/framework recovery on current main; Codex paused on these paths; no migration",
       "devops_id": 3,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3",
       "priority": "P0",
@@ -188,8 +195,8 @@
     {
       "id": "W5",
       "title": "W5 Adaptive 4D Multi-Tier Multi-Hop und Zeitreihensteuerung",
-      "owner": "Math-Spezialist (noch nicht beansprucht)",
-      "status": "queued",
+      "owner": "GitHub Copilot / Math-Spezialist",
+      "status": "claimed_local_preparation_dependencies_open",
       "scope": [
         "4DDimensionen",
         "3kausaleTiers",
@@ -220,15 +227,15 @@
         "W3",
         "W4"
       ],
-      "write_ownership": "scheduler/math module nachClaim; keine Speicherinitialisierung",
+      "write_ownership": "GitHub Copilot: scoped local scheduler/math regression work; no memory initialization; W3/W4 integration remains blocked",
       "devops_id": 5,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5"
     },
     {
       "id": "W6",
       "title": "W6 Index CI Telemetrie und unabhaengige Evidenzpruefung",
-      "owner": "Codex",
-      "status": "in_progress",
+      "owner": "GitHub Copilot",
+      "status": "local_recovery_in_progress",
       "scope": [
         "Systemindex",
         "GitHubActions",
@@ -255,7 +262,7 @@
         "KIDelegation mitTokenbudget+Usagebeleg"
       ],
       "dependencies": [],
-      "write_ownership": "scripts/indexing/, scripts/ci/, telemetry contracts and reviewed documentation; canonical integration on main",
+      "write_ownership": "GitHub Copilot: scoped telemetry and reviewed recovery documentation; Codex paused on these paths; no parallel CI changes",
       "devops_id": 6,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6"
     }
@@ -295,6 +302,6 @@
     "priority": "P0",
     "document": "docs/00-RECOVERY-PRIORITY.md",
     "status": "source_found_restore_pending",
-    "owner": "Codex W3/W6"
+    "owner": "GitHub Copilot W3/W5/W6 (user-confirmed local code handoff)"
   }
 }

@@ -242,7 +242,8 @@ groups:
                                               ▼
                       ┌──────────────────────────────────────────────┐
                       │    Bare-Metal Execution Plane (/dev/shm)     │
-                      │ 8x Movy Fuzzer       5x Belobog Fuzzer       │
+                      │ 8x
+                       Movy Fuzzer       5x Belobog Fuzzer       │
                       │ Dual SMT Racer (Z3 vs cvc5)  sui-fork-real   │
                       └──────────────────────┬───────────────────────┘
                                              │ Crashes & Traces

@@ -13,7 +13,7 @@
     "arm_upg-09": 0,
     "cetus_clmm_tick_arm": 0,
     "oracle_lag_liquidation_dust_flash": 1,
-    "test_pause_arm_rust": 15
+    "test_pause_arm_rust": 21
   },
   "format": "Cognee-ECL-v1",
   "harness_repair_rules": [
@@ -433,6 +433,78 @@
       "timestamp": 1793398984,
       "tool_name": "sui_prover",
       "ucb1_penalty_delta": -0.25
+    },
+    {
+      "consecutive_contradictions": 16,
+      "failure_category": "ADMIN_PAUSE_CAP_FP",
+      "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+      "insight_id": "COG-1794242925250-TEST-COG-01",
+      "root_cause_explanation": "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
+      "run_id": "TEST-COG-01",
+      "strategy_arm": "test_pause_arm_rust",
+      "timestamp": 1794242925,
+      "tool_name": "sui_prover",
+      "ucb1_penalty_delta": -0.25
+    },
+    {
+      "consecutive_contradictions": 17,
+      "failure_category": "ADMIN_PAUSE_CAP_FP",
+      "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+      "insight_id": "COG-1794242927273-TEST-COG-02",
+      "root_cause_explanation": "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
+      "run_id": "TEST-COG-02",
+      "strategy_arm": "test_pause_arm_rust",
+      "timestamp": 1794242927,
+      "tool_name": "sui_prover",
+      "ucb1_penalty_delta": -0.25
+    },
+    {
+      "consecutive_contradictions": 18,
+      "failure_category": "ADMIN_PAUSE_CAP_FP",
+      "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+      "insight_id": "COG-1794242929290-TEST-COG-03",
+      "root_cause_explanation": "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
+      "run_id": "TEST-COG-03",
+      "strategy_arm": "test_pause_arm_rust",
+      "timestamp": 1794242929,
+      "tool_name": "sui_prover",
+      "ucb1_penalty_delta": -0.25
+    },
+    {
+      "consecutive_contradictions": 19,
+      "failure_category": "ADMIN_PAUSE_CAP_FP",
+      "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+      "insight_id": "COG-1794290239187-TEST-COG-01",
+      "root_cause_explanation": "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
+      "run_id": "TEST-COG-01",
+      "strategy_arm": "test_pause_arm_rust",
+      "timestamp": 1794290239,
+      "tool_name": "sui_prover",
+      "ucb1_penalty_delta": -0.25
+    },
+    {
+      "consecutive_contradictions": 20,
+      "failure_category": "ADMIN_PAUSE_CAP_FP",
+      "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+      "insight_id": "COG-1794290241220-TEST-COG-02",
+      "root_cause_explanation": "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
+      "run_id": "TEST-COG-02",
+      "strategy_arm": "test_pause_arm_rust",
+      "timestamp": 1794290241,
+      "tool_name": "sui_prover",
+      "ucb1_penalty_delta": -0.25
+    },
+    {
+      "consecutive_contradictions": 21,
+      "failure_category": "ADMIN_PAUSE_CAP_FP",
+      "harness_repair_rule": "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+      "insight_id": "COG-1794290243254-TEST-COG-03",
+      "root_cause_explanation": "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
+      "run_id": "TEST-COG-03",
+      "strategy_arm": "test_pause_arm_rust",
+      "timestamp": 1794290243,
+      "tool_name": "sui_prover",
+      "ucb1_penalty_delta": -0.25
     }
   ],
   "strategy_penalties": {
@@ -449,7 +521,7 @@
     "arm_upg-09": -0.08,
     "cetus_clmm_tick_arm": -0.05,
     "oracle_lag_liquidation_dust_flash": -0.12,
-    "test_pause_arm_rust": -3.45
+    "test_pause_arm_rust": -4.95
   },
   "timestamp": 1793314923.6487763,
   "total_insights_count": 21

@@ -12,20 +12,171 @@ use shadow_rust_controller::result_schema::{
 use shadow_rust_controller::scheduler::{AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit};
 
 #[test]
-fn test_property_spec_4_artifact_compiler() {
-    let spec = PropertySpec::new(
-        "PROP_CETUS_CHECKED_SHLW_001",
-        "Bit-shift overflow in Q64.64 math must abort before wrapping",
-        "post_val >= pre_val",
+fn test_property_spec_seven_artifact_records() {
+    let mut spec = PropertySpec::new(
+        "synthetic-property",
+        "Synthetic invariant",
+        "UNTRUSTED_OBSERVATION_MARKER",
     );
-    let compiled = spec.compile_all();
-    assert_eq!(compiled.property_id, "PROP_CETUS_CHECKED_SHLW_001");
-    assert_eq!(compiled.compiler_status, CompilerStatus::Supported);
-    assert!(compiled.concolic_oracle_code.contains("shadow_oracles"));
-    assert!(compiled.sui_prover_msl_spec.contains("#[ext(spec(prove"));
-    assert!(compiled.certora_cvlm_rule.contains("cvlm_assert!"));
-    assert!(compiled.move_regression_test.contains("#[test]"));
-    assert!(compiled.parallax_replay_payload.contains("PROP_CETUS_CHECKED_SHLW_001"));
+    assert!(spec.target_versions.is_empty());
+    assert!(spec.source_refs.is_empty());
+    assert!(spec.state_bindings.is_empty());
+    let empty_metadata: serde_json::Value =
+        serde_json::from_str(&spec.compile_all().parallax_replay_payload).unwrap();
+    assert_eq!(empty_metadata["declared_target_versions"], serde_json::json!([]));
+    assert_eq!(empty_metadata["declared_source_refs"], serde_json::json!([]));
+    assert_eq!(empty_metadata["source_provenance_verified"], false);
+    spec.target_versions.push("synthetic-v1".to_string());
+    spec.source_refs.push("synthetic/source.move".to_string());
+    spec.preconditions.push("UNTRUSTED_PRECONDITION_MARKER".to_string());
+    spec.backend_support.insert("Movy".to_string(), CompilerStatus::Supported);
+
+    let mut compiled = spec.compile_all();
+    assert_eq!(compiled.property_id, "synthetic-property");
+    assert_eq!(compiled.compiler_status, CompilerStatus::Unexpressible);
+    assert_eq!(compiled.artifact_statuses.len(), 7);
+    for (name, code) in [
+        ("concolic_oracle_code", &compiled.concolic_oracle_code),
+        ("smt_theorem", &compiled.smt_theorem),
+        ("sui_prover_msl_spec", &compiled.sui_prover_msl_spec),
+        ("certora_cvlm_rule", &compiled.certora_cvlm_rule),
+        ("move_regression_test", &compiled.move_regression_test),
+    ] {
+        assert_eq!(compiled.artifact_statuses[name], CompilerStatus::Unexpressible);
+        assert!(code.is_empty());
+    }
+
+    for (name, payload, expected_label) in [
+        ("movy_config", &compiled.movy_config, "movy_config"),
+        (
+            "parallax_replay_payload",
+            &compiled.parallax_replay_payload,
+            "offline_replay_metadata",
+        ),
+    ] {
+        assert_eq!(compiled.artifact_statuses[name], CompilerStatus::PartiallySupported);
+        let metadata: serde_json::Value = serde_json::from_str(payload).unwrap();
+        let keys: std::collections::BTreeSet<_> =
+            metadata.as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(
+            keys,
+            [
+                "schema", "artifact_kind", "mode", "property_id",
+                "declared_target_versions", "declared_source_refs", "executable",
+                "framework_format_verified", "source_provenance_verified",
+                "predicate_semantics_established", "replay_data_present",
+            ]
+            .into_iter()
+            .collect()
+        );
+        assert_eq!(metadata["artifact_kind"], expected_label);
+        assert_eq!(metadata["mode"], "metadata_only");
+        assert_eq!(metadata["executable"], false);
+        assert_eq!(metadata["replay_data_present"], false);
+        assert_eq!(metadata["framework_format_verified"], false);
+        assert_eq!(metadata["predicate_semantics_established"], false);
+        assert_eq!(metadata["source_provenance_verified"], false);
+        assert_eq!(metadata["declared_target_versions"], serde_json::json!(["synthetic-v1"]));
+        assert_eq!(metadata["declared_source_refs"], serde_json::json!(["synthetic/source.move"]));
+    }
+
+    for observation in [
+        "post_val >= pre_val",
+        "post_val < pre_val",
+        "assert!(true, 0);",
+        "UNTRUSTED_OBSERVATION_MARKER\n} /* arbitrary text */",
+        "",
+    ] {
+        spec.observation = observation.to_string();
+        let output = spec.compile_all();
+        assert_eq!(output.compiler_status, CompilerStatus::Unexpressible);
+        assert!(output.concolic_oracle_code.is_empty());
+        assert!(output.smt_theorem.is_empty());
+        assert!(output.sui_prover_msl_spec.is_empty());
+        assert!(output.certora_cvlm_rule.is_empty());
+        assert!(output.move_regression_test.is_empty());
+        assert!(!serde_json::to_string(&output).unwrap().contains("UNTRUSTED_"));
+    }
+
+    let metadata: serde_json::Value = serde_json::from_str(&compiled.movy_config).unwrap();
+    compiled.movy_config = serde_json::to_string_pretty(&metadata).unwrap();
+    compiled.diagnostics.push("Reviewer note: metadata only.".to_string());
+    let serialized = serde_json::to_string(&compiled).unwrap();
+    let restored: shadow_rust_controller::property_spec::CompiledArtifacts =
+        serde_json::from_str(&serialized).unwrap();
+    assert_eq!(
+        serde_json::to_value(&restored).unwrap(),
+        serde_json::to_value(&compiled).unwrap()
+    );
+    assert_eq!(restored.compiler_status, CompilerStatus::Unexpressible);
+    assert_eq!(restored.artifact_statuses, compiled.artifact_statuses);
+    assert_eq!(restored.movy_config, compiled.movy_config);
+    assert_eq!(restored.parallax_replay_payload, compiled.parallax_replay_payload);
+
+    let legacy = serde_json::json!({
+        "property_id": "legacy",
+        "concolic_oracle_code": "post_val >= pre_val",
+        "sui_prover_msl_spec": "requires(true); ensures(true);",
+        "certora_cvlm_rule": "cvlm_assert!(true);",
+        "move_regression_test": "assert!(true, 0);",
+        "parallax_replay_payload": "legacy opaque data",
+        "compiler_status": "Supported"
+    });
+    let original = legacy.to_string();
+    let error = serde_json::from_str::<shadow_rust_controller::property_spec::CompiledArtifacts>(
+        &original,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("legacy"));
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&original).unwrap(), legacy);
+
+    let valid: serde_json::Value = serde_json::from_str(&serialized).unwrap();
+    let mut forged = valid.clone();
+    forged["compiler_status"] = serde_json::json!("Supported");
+    assert!(serde_json::from_value::<shadow_rust_controller::property_spec::CompiledArtifacts>(forged)
+        .unwrap_err()
+        .to_string()
+        .contains("overall status"));
+
+    let mut forged = valid.clone();
+    forged["concolic_oracle_code"] = serde_json::json!("assert!(true, 0);");
+    forged["artifact_statuses"]["concolic_oracle_code"] = serde_json::json!("Supported");
+    assert!(serde_json::from_value::<shadow_rust_controller::property_spec::CompiledArtifacts>(forged)
+        .unwrap_err()
+        .to_string()
+        .contains("concolic_oracle_code"));
+
+    let mut forged = valid.clone();
+    let mut replay: serde_json::Value =
+        serde_json::from_str(forged["parallax_replay_payload"].as_str().unwrap()).unwrap();
+    replay["artifact_kind"] = serde_json::json!("movy_config");
+    forged["parallax_replay_payload"] = serde_json::json!(replay.to_string());
+    assert!(serde_json::from_value::<shadow_rust_controller::property_spec::CompiledArtifacts>(forged)
+        .unwrap_err()
+        .to_string()
+        .contains("metadata"));
+
+    let mut forged = valid.clone();
+    let mut replay: serde_json::Value =
+        serde_json::from_str(forged["parallax_replay_payload"].as_str().unwrap()).unwrap();
+    replay["synthetic-sensitive-key"] = serde_json::json!("opaque input");
+    forged["parallax_replay_payload"] = serde_json::json!(replay.to_string());
+    let error = serde_json::from_value::<shadow_rust_controller::property_spec::CompiledArtifacts>(forged)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("metadata"));
+    assert!(!error.contains("synthetic-sensitive-key"));
+
+    let mut forged = valid;
+    let replay = forged["parallax_replay_payload"]
+        .as_str()
+        .unwrap()
+        .replace("\"executable\":false", "\"executable\":true,\"executable\":false");
+    forged["parallax_replay_payload"] = serde_json::json!(replay);
+    assert!(serde_json::from_value::<shadow_rust_controller::property_spec::CompiledArtifacts>(forged)
+        .unwrap_err()
+        .to_string()
+        .contains("metadata"));
 }
 
 #[test]
@@ -86,6 +237,9 @@ fn test_normalized_result_ground_truth_gate() {
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,
         telemetry: None,
+        reproduced_on_fork: true,
+        capability_authorization_valid: true,
+        formal_invariant_violated: true,
         ..Default::default()
     };
     assert!(valid_result.passes_ground_truth_gate());
@@ -127,6 +281,9 @@ fn test_anti_fp_phi_filter_and_7_rules() {
         vacuous_requires_check: false,
         patched_gt_false_positives: 0,
         telemetry: None,
+        reproduced_on_fork: true,
+        capability_authorization_valid: true,
+        formal_invariant_violated: true,
         ..Default::default()
     };
 
@@ -489,30 +646,13 @@ async fn test_live_prover_smt_and_revela() {
 }
 
 #[tokio::test]
-async fn test_end_to_end_multi_strategy_audit_pipeline() {
-    let report = MultiProtocolAggregator::execute_multi_strategy_audit(
-        "MISSION-4D-001",
-        "shadow-9cd16",
-        true,
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(report.search_space_reduction, (96, 300, 400, 796));
-    assert_eq!(report.markov_final_state, "S8_Accepted_Bounty");
-    assert_eq!(report.multi_bug_combination.active_combination_signature, "A1xD1xE1xF2xF1");
-    assert_eq!(report.synthesis_report.novel_exploits_discovered.len(), 6);
-    assert!(report.circuit_breaker_tripped_on_stagnant_job);
-    assert_eq!(report.anti_fp_filter_report.total_candidates_evaluated, 16);
-    assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 10);
-    assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 6);
-    assert_eq!(report.dual_graph_confirmed_nodes, 10);
-    assert_eq!(report.dual_graph_contradicted_nodes, 6);
-    assert_eq!(report.bigquery_sync_result.rows_inserted, 10);
-    assert_eq!(
-        report.bigquery_sync_result.destination_table,
-        "shadow-9cd16.shadow_asi_arch.verified_invariants"
-    );
+async fn test_multi_strategy_audit_blocks_unexpressible_property() {
+    let error =
+        MultiProtocolAggregator::execute_multi_strategy_audit("synthetic", "synthetic", true)
+            .await
+            .expect_err("an unexpressible property must not reach execution");
+    assert!(error.contains("Unexpressible"));
+    assert!(error.contains("no simulated or framework execution occurred"));
 }
 
 #[test]

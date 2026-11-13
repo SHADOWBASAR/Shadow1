@@ -15,7 +15,7 @@ use shadow_property_backends::{
     ConcolicOutputQueueItem, CompiledArtifactBundle, MovySeedReplayRecord, PropertySpecCompiler,
     SuiProverZ3ExecutionRecord, VmCascadeResult, VmExecutionCascadePipeline,
 };
-use shadow_property_model::PropertySpecModel;
+use shadow_property_model::{CompilerStatus, PropertySpecModel};
 use shadow_validators::{AntiFp5StageGateReport, AntiFpEvaluationInput};
 
 use crate::state_machine::{CampaignBudget, CampaignState, ContinuousFalsificationStateMachine};
@@ -75,6 +75,43 @@ impl ContinuousFalsificationEngine {
             fsm.budget = b;
         }
 
+        let spec_model: PropertySpecModel = PropertySpecCompiler::build_spec_model(
+            &job.property_id,
+            &job.property_intent,
+            &job.observation_predicate,
+            &job.target_version,
+        );
+        let compiled_bundle = PropertySpecCompiler::compile(&spec_model);
+        let artifacts = [
+            &compiled_bundle.concolic_oracle,
+            &compiled_bundle.movy_config,
+            &compiled_bundle.smt_theorem,
+            &compiled_bundle.sui_prover_spec,
+            &compiled_bundle.certora_cvlm_rule,
+            &compiled_bundle.move_regression_test,
+            &compiled_bundle.parallax_replay_payload,
+        ];
+        if compiled_bundle.overall_status != CompilerStatus::Supported
+            || artifacts
+                .iter()
+                .any(|artifact| artifact.compiler_status != CompilerStatus::Supported)
+        {
+            return CampaignExecutionOutcome {
+                job_id: job.job_id.clone(),
+                final_state: fsm.current_state,
+                is_accepted_bounty: false,
+                total_bounty_score: 0.0,
+                transitions_count: fsm.history.len(),
+                execution_summary: format!(
+                    "Blocked: PropertySpec artifacts are not all Supported (overall {:?}); no framework execution or verification occurred",
+                    compiled_bundle.overall_status
+                ),
+                synthesized_artifacts: Some(compiled_bundle),
+                cascade_result: None,
+                gate_report: None,
+            };
+        }
+
         // ====================================================================
         // S0 -> S1: Ingest Target & Map CPG
         // ====================================================================
@@ -95,13 +132,6 @@ impl ContinuousFalsificationEngine {
         // ====================================================================
         // S1 -> S2: Triplet Selected & Property Synthesized
         // ====================================================================
-        let spec_model: PropertySpecModel = PropertySpecCompiler::build_spec_model(
-            &job.property_id,
-            &job.property_intent,
-            &job.observation_predicate,
-            &job.target_version,
-        );
-
         let s2_res = fsm.transition_to(
             CampaignState::S2TripletSelectedPropertySynthesized,
             "Mission triplet selected and PropertySpec synthesized",
@@ -122,14 +152,12 @@ impl ContinuousFalsificationEngine {
         // ====================================================================
         // S2 -> S3: Multi-Tool Compilation & Execution Cascade
         // ====================================================================
-        let compiled_bundle = PropertySpecCompiler::compile(&spec_model);
-
         let s3_res = fsm.transition_to(
             CampaignState::S3MultiToolExecution,
-            "Compiled 4 verification artifacts and initialized multi-tool cascade",
+            "Prepared seven verification artifact records and initialized multi-tool cascade",
             serde_json::json!({
                 "status": compiled_bundle.overall_status,
-                "artifacts_count": 5,
+                "artifacts_count": 7,
             }),
         );
         if let Err(e) = s3_res {
@@ -360,6 +388,54 @@ impl ContinuousFalsificationEngine {
             cascade_result: None,
             gate_report: None,
             execution_summary: format!("Campaign execution aborted: {}", error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_property_spec_unexpressible_stops_before_execution() {
+        for target_version in ["", "synthetic-v1"] {
+            let job = AuditJobDefinition {
+                job_id: "synthetic-job".to_string(),
+                target_protocol: "synthetic".to_string(),
+                target_module: "synthetic::module".to_string(),
+                target_function: "function".to_string(),
+                package_digest: String::new(),
+                target_version: target_version.to_string(),
+                mission_triplet: ("one".to_string(), "two".to_string(), "three".to_string()),
+                property_id: "synthetic-property".to_string(),
+                property_intent: "Synthetic invariant".to_string(),
+                observation_predicate: "arbitrary observation".to_string(),
+                concolic_crash_opcode: String::new(),
+                inverting_branch_condition: String::new(),
+                expected_delta_accum_mist: 0,
+                gas_cost_mist: 0,
+                protocol_fee_mist: 0,
+                primary_tool_name: String::new(),
+                secondary_tool_name: String::new(),
+                primary_solver_family: String::new(),
+                secondary_solver_family: String::new(),
+                evidence_refs: Vec::new(),
+                fork_reproducibility_score: 0.0,
+                patched_gt_fp_count: 0,
+                vacuous_requires: false,
+            };
+            let outcome = ContinuousFalsificationEngine::process_audit_job(&job, None);
+            assert_eq!(outcome.final_state, CampaignState::S0IdleMonitoring);
+            assert_eq!(outcome.transitions_count, 0);
+            assert!(!outcome.is_accepted_bounty);
+            assert!(outcome.cascade_result.is_none());
+            assert!(outcome.gate_report.is_none());
+            assert!(outcome.execution_summary.contains("Unexpressible"));
+            assert!(outcome.execution_summary.contains("no framework execution"));
+            assert_eq!(
+                outcome.synthesized_artifacts.unwrap().overall_status,
+                CompilerStatus::Unexpressible
+            );
         }
     }
 }

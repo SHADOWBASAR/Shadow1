@@ -28,8 +28,8 @@
     },
     {
       "id": "W3",
-      "owner": "Codex / Framework-Spezialist",
-      "status": "audit_and_contracts_in_progress",
+      "owner": "GitHub Copilot / Framework-Spezialist",
+      "status": "local_recovery_in_progress",
       "devops_id": 3,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3"
     },
@@ -42,15 +42,15 @@
     },
     {
       "id": "W5",
-      "owner": "Math-Spezialist (noch nicht beansprucht)",
-      "status": "queued",
+      "owner": "GitHub Copilot / Math-Spezialist",
+      "status": "claimed_local_preparation_dependencies_open",
       "devops_id": 5,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5"
     },
     {
       "id": "W6",
-      "owner": "Codex",
-      "status": "in_progress",
+      "owner": "GitHub Copilot",
+      "status": "local_recovery_in_progress",
       "devops_id": 6,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6"
     }

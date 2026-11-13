@@ -123,32 +123,47 @@ impl UnifiedFrameworkController {
         out: &FrameworkExecutionOutput,
         secondary_tool: Option<ToolArm>,
     ) -> NormalizedResult {
-        let execution_status = if out.exit_code == 0 {
+        let output_matches_request = out.job_id == req.job_id && out.tool == req.tool;
+        let execution_status = if !output_matches_request {
+            ExecutionStatus::Failed
+        } else if out.exit_code == 0 {
             ExecutionStatus::Completed
-        } else if out.duration_ms >= req.timeout_seconds * 1000 {
-            ExecutionStatus::Timeout
         } else {
             ExecutionStatus::Failed
         };
 
-        let property_status = if !out.violated_invariants.is_empty() || out.counterexample_trace.is_some() {
+        let property_status = if execution_status == ExecutionStatus::Completed
+            && (!out.violated_invariants.is_empty() || out.counterexample_trace.is_some())
+        {
             PropertyStatus::ViolationCandidate
-        } else if execution_status == ExecutionStatus::Completed {
-            PropertyStatus::NoViolationObserved
         } else {
             PropertyStatus::Inconclusive
         };
 
-        let dual_tool_confirmation = secondary_tool.is_some();
-        let secondary_tool_str = secondary_tool.map(|t| t.name().to_string()).unwrap_or_default();
-
-        let mut p_bounty_score = 0.0;
-        if property_status == PropertyStatus::ViolationCandidate {
-            p_bounty_score = 0.75;
-            if dual_tool_confirmation && secondary_tool_str != req.tool.name() {
-                p_bounty_score = 0.92;
-            }
+        let mut limitations = vec![
+            "The output does not include verified package, tool version or immutable evidence provenance."
+                .to_string(),
+            "Replay, authorization, formal verification and confidence have not been independently established."
+                .to_string(),
+            "A zero confidence score is an unassessed sentinel, not a measured probability."
+                .to_string(),
+            "The output does not contain an explicit timeout status.".to_string(),
+            "Vacuity and patched-ground-truth regression have not been independently evaluated."
+                .to_string(),
+        ];
+        if !output_matches_request {
+            limitations.push("Output job or tool does not match the execution request.".to_string());
         }
+        if secondary_tool.is_some() {
+            limitations.push("A secondary tool name is not an independent execution result.".to_string());
+        }
+        let counterexample_witness = if output_matches_request
+            && execution_status == ExecutionStatus::Completed
+        {
+            out.counterexample_trace.clone()
+        } else {
+            None
+        };
 
         NormalizedResult {
             job_id: req.job_id.clone(),
@@ -158,23 +173,11 @@ impl UnifiedFrameworkController {
             evaluated_tool: req.tool.name().to_string(),
             target_protocol: req.target_protocol.clone(),
             target_module: req.target_module.clone(),
-            counterexample_witness: out.counterexample_trace.clone(),
-            dual_tool_confirmation,
-            secondary_tool: secondary_tool_str.clone(),
-            p_bounty_score,
-            target_version: "v1".to_string(),
-            package_digest: req.target_package_id.clone(),
-            tool_version: "1.0.0".to_string(),
-            assumptions: Vec::new(),
-            coverage_scope: "module_functions".to_string(),
-            evidence_refs: vec![req.job_id.clone()],
-            reproduction_ref: None,
-            limitations: Vec::new(),
-            primary_solver_family: req.tool.name().to_string(),
-            secondary_solver_family: secondary_tool_str.clone(),
-            vacuous_requires_check: false,
-            patched_gt_false_positives: 0,
-            telemetry: None,
+            counterexample_witness,
+            limitations,
+            reproduced_on_fork: false,
+            capability_authorization_valid: false,
+            formal_invariant_violated: false,
             ..Default::default()
         }
     }

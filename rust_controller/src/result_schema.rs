@@ -14,6 +14,7 @@ pub enum ExecutionStatus {
     Timeout,
     Failed,
     Unsupported,
+    Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -86,13 +87,10 @@ pub struct NormalizedResult {
     pub patched_gt_false_positives: usize,
     #[serde(default)]
     pub telemetry: Option<FrameworkLogicTelemetry>,
-    #[serde(default = "default_reproduced_on_fork")]
     pub reproduced_on_fork: bool,
-    #[serde(default = "default_true")]
     pub capability_authorization_valid: bool,
     #[serde(default)]
     pub negative_cache_hit: bool,
-    #[serde(default = "default_true")]
     pub formal_invariant_violated: bool,
     #[serde(default)]
     pub delta_accum_usd: f64,
@@ -100,20 +98,12 @@ pub struct NormalizedResult {
     pub gas_cost_usd: f64,
 }
 
-fn default_true() -> bool {
-    true
-}
-
-fn default_reproduced_on_fork() -> bool {
-    true
-}
-
 impl Default for NormalizedResult {
     fn default() -> Self {
         Self {
             job_id: String::new(),
             property_id: String::new(),
-            execution_status: ExecutionStatus::Completed,
+            execution_status: ExecutionStatus::Unknown,
             property_status: PropertyStatus::Inconclusive,
             evaluated_tool: String::new(),
             target_protocol: String::new(),
@@ -135,10 +125,10 @@ impl Default for NormalizedResult {
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
             telemetry: None,
-            reproduced_on_fork: true,
-            capability_authorization_valid: true,
+            reproduced_on_fork: false,
+            capability_authorization_valid: false,
             negative_cache_hit: false,
-            formal_invariant_violated: true,
+            formal_invariant_violated: false,
             delta_accum_usd: 0.0,
             gas_cost_usd: 0.0,
         }

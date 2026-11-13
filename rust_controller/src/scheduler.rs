@@ -6,8 +6,11 @@
 //! - Anti-Loop Circuit Breaker: Monitors invariant drift (I_drift) and prevents reasoning loops or tool stagnation.
 //! - Deterministic tool re-allocation when campaigns stagnate after 3 identical iterations.
 
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Verification framework arms available to the UCB1 Bandit scheduler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -70,18 +73,185 @@ impl Default for ArmStats {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+struct SelectionId {
+    process_id: u32,
+    created_nanos: u64,
+    sequence: u64,
+}
+
+impl SelectionId {
+    fn new() -> Self {
+        static NEXT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock is before the UNIX epoch")
+            .as_nanos();
+        Self {
+            process_id: std::process::id(),
+            created_nanos: nanos.min(u64::MAX as u128) as u64,
+            sequence: NEXT_SEQUENCE.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+}
+
+/// A selection whose reward can be attributed even when results arrive out of order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackedSelection {
+    pub arm: ToolArm,
+    pub is_exploration: bool,
+    selection_id: SelectionId,
+}
+
+/// Attribution of an arm-only reward update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RewardAttribution {
+    Exploration,
+    NonExploration,
+    Unmatched,
+    Ambiguous,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PendingSelection {
+    arm: ToolArm,
+    is_exploration: bool,
+    selection_id: Option<SelectionId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SelectionTrackingState {
+    version: u8,
+    pending: Vec<PendingSelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unverified_legacy_reserve_pulls: Option<u64>,
+}
+
+impl Default for SelectionTrackingState {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            pending: Vec::new(),
+            unverified_legacy_reserve_pulls: None,
+        }
+    }
+}
+
+const TRACKING_POISONED: &str = "UCB1 selection tracking mutex poisoned";
+const INVALID_RESERVE_RATIO: &str = "exploration_reserve_ratio must be finite and within [0, 1]";
+
+fn validate_reserve_ratio(ratio: f64) -> Result<(), &'static str> {
+    if ratio.is_finite() && (0.0..=1.0).contains(&ratio) {
+        Ok(())
+    } else {
+        Err(INVALID_RESERVE_RATIO)
+    }
+}
+
+fn serialize_reserve_ratio<S: Serializer>(ratio: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    validate_reserve_ratio(*ratio).map_err(<S::Error as serde::ser::Error>::custom)?;
+    serializer.serialize_f64(*ratio)
+}
+
+#[derive(Debug, Default)]
+struct SelectionTracking(Mutex<SelectionTrackingState>);
+
+impl SelectionTracking {
+    fn lock(&self) -> MutexGuard<'_, SelectionTrackingState> {
+        self.0.lock().expect(TRACKING_POISONED)
+    }
+}
+
+impl Clone for SelectionTracking {
+    fn clone(&self) -> Self {
+        Self(Mutex::new(self.lock().clone()))
+    }
+}
+
+impl Serialize for SelectionTracking {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let tracking = self
+            .0
+            .lock()
+            .map_err(|_| <S::Error as serde::ser::Error>::custom(TRACKING_POISONED))?;
+        tracking.serialize(serializer)
+    }
+}
+
 /// UCB1 Multi-Armed Bandit Scheduler for framework budget allocation.
 ///
 /// Selection rule:
 /// a_t = argmax_{a in A} ( hat{mu}_a + c * sqrt(ln(t) / N_a(t)) )
 /// with mandatory 15% exploration reserve ($\epsilon_{\text{explore}} = 0.15$).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// Older snapshots have no recorded selection reasons. Loading one preserves the
+/// arm statistics and total steps, retains the old reserve as explicitly
+/// unverified metadata, and resets the operational reserve count.
+#[derive(Debug, Clone, Serialize)]
 pub struct Ucb1Bandit {
     pub total_steps: u64,
     pub exploration_c: f64,
+    /// Must be finite and within [0, 1]; invalid values are rejected.
+    #[serde(serialize_with = "serialize_reserve_ratio")]
     pub exploration_reserve_ratio: f64,
+    /// Completed selections positively attributed to exploration.
     pub reserve_pulls: u64,
     pub arms: HashMap<ToolArm, ArmStats>,
+    selection_tracking: SelectionTracking,
+}
+
+impl<'de> Deserialize<'de> for Ucb1Bandit {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Snapshot {
+            total_steps: u64,
+            exploration_c: f64,
+            exploration_reserve_ratio: f64,
+            reserve_pulls: u64,
+            arms: HashMap<ToolArm, ArmStats>,
+            #[serde(default)]
+            selection_tracking: Option<SelectionTrackingState>,
+        }
+
+        let snapshot = Snapshot::deserialize(deserializer)?;
+        validate_reserve_ratio(snapshot.exploration_reserve_ratio)
+            .map_err(<D::Error as serde::de::Error>::custom)?;
+        let (tracking, reserve_pulls) = match snapshot.selection_tracking {
+            Some(tracking) => {
+                if tracking.version != 1 {
+                    return Err(serde::de::Error::custom(
+                        "unsupported UCB1 selection tracking version",
+                    ));
+                }
+                let mut ids = HashSet::new();
+                for pending in &tracking.pending {
+                    if let Some(id) = pending.selection_id {
+                        if !ids.insert(id) {
+                            return Err(serde::de::Error::custom(
+                                "invalid UCB1 pending selection ID",
+                            ));
+                        }
+                    }
+                }
+                (tracking, snapshot.reserve_pulls)
+            }
+            None => (
+                SelectionTrackingState {
+                    unverified_legacy_reserve_pulls: Some(snapshot.reserve_pulls),
+                    ..SelectionTrackingState::default()
+                },
+                0,
+            ),
+        };
+        Ok(Self {
+            total_steps: snapshot.total_steps,
+            exploration_c: snapshot.exploration_c,
+            exploration_reserve_ratio: snapshot.exploration_reserve_ratio,
+            reserve_pulls,
+            arms: snapshot.arms,
+            selection_tracking: SelectionTracking(Mutex::new(tracking)),
+        })
+    }
 }
 
 impl Default for Ucb1Bandit {
@@ -102,37 +272,73 @@ impl Ucb1Bandit {
             exploration_reserve_ratio: 0.15,
             reserve_pulls: 0,
             arms,
+            selection_tracking: SelectionTracking::default(),
         }
     }
 
-    /// Selects the optimal verification tool arm using the UCB1 formula + 15% Exploration Reserve.
-    /// Unpulled arms receive infinite priority to guarantee initial exploration.
+    /// Returns a legacy snapshot's reserve count, which is not used for scheduling.
+    pub fn unverified_legacy_reserve_pulls(&self) -> Option<u64> {
+        self.selection_tracking
+            .lock()
+            .unverified_legacy_reserve_pulls
+    }
+
+    fn lock_for_selection(&self) -> MutexGuard<'_, SelectionTrackingState> {
+        validate_reserve_ratio(self.exploration_reserve_ratio)
+            .unwrap_or_else(|message| panic!("{message}: {}", self.exploration_reserve_ratio));
+        self.selection_tracking.lock()
+    }
+
+    /// Records a selection using the UCB1 formula and exploration reserve.
+    /// Use `peek_arm_with_reason` for an inspection that does not record a selection.
     pub fn select_arm(&self) -> ToolArm {
-        // Priority 1: Ensure each arm is pulled at least once
-        for arm in ToolArm::all_arms() {
-            if let Some(stats) = self.arms.get(arm) {
-                if stats.pulls == 0 {
-                    return *arm;
+        self.select_arm_with_reason().0
+    }
+
+    /// Inspects the next selection without recording it.
+    ///
+    /// The projected reserve includes pending selections; `reserve_pulls` itself
+    /// counts only completed selections whose exploration reason is known.
+    pub fn peek_arm_with_reason(&self) -> (ToolArm, bool) {
+        let tracking = self.lock_for_selection();
+        self.choose_arm_with_reason(&tracking)
+    }
+
+    fn choose_arm_with_reason(&self, tracking: &SelectionTrackingState) -> (ToolArm, bool) {
+        let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
+        let mut pending_exploration = 0u64;
+        for pending in &tracking.pending {
+            *pending_by_arm.entry(pending.arm).or_default() += 1;
+            pending_exploration += u64::from(pending.is_exploration);
+        }
+
+        let mut least_pending_unpulled = None;
+        for &arm in ToolArm::all_arms() {
+            if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
+                let pending = pending_by_arm.get(&arm).copied().unwrap_or(0);
+                if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
+                    least_pending_unpulled = Some((arm, pending));
                 }
             }
         }
+        if let Some((arm, _)) = least_pending_unpulled {
+            return (arm, true);
+        }
 
-        // Priority 2: Enforce 15% Exploration Reserve (select least-explored arm if reserve quota under-fulfilled)
-        let current_reserve_share = if self.total_steps > 0 {
-            self.reserve_pulls as f64 / self.total_steps as f64
-        } else {
-            0.0
-        };
-        if current_reserve_share < self.exploration_reserve_ratio {
-            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|arm| {
-                self.arms.get(arm).map(|s| s.pulls).unwrap_or(0)
+        let next_step = self.total_steps as f64 + tracking.pending.len() as f64 + 1.0;
+        let reserved = self.reserve_pulls as f64 + pending_exploration as f64;
+        if reserved < self.exploration_reserve_ratio * next_step {
+            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|&&arm| {
+                self.arms
+                    .get(&arm)
+                    .map_or(0, |stats| stats.pulls)
+                    .saturating_add(pending_by_arm.get(&arm).copied().unwrap_or(0))
             }) {
-                return *least_pulled;
+                return (*least_pulled, true);
             }
         }
 
-        // Priority 3: Compute UCB1 score
-        let ln_t = (self.total_steps as f64).ln();
+        let ln_t = (self.total_steps.max(1) as f64).ln();
         let mut best_arm = ToolArm::MovyFuzzer;
         let mut highest_score = f64::NEG_INFINITY;
 
@@ -149,15 +355,129 @@ impl Ucb1Bandit {
             }
         }
 
-        best_arm
+        (best_arm, false)
     }
 
-    /// Updates arm reward and recalculates empirical mean.
+    /// Records a selection and whether it was chosen for initial or reserved exploration.
+    ///
+    /// Arm-only updates cannot distinguish multiple outstanding selections for the
+    /// same arm with different reasons. Use `select_arm_tracked` for that case.
+    pub fn select_arm_with_reason(&self) -> (ToolArm, bool) {
+        let mut tracking = self.lock_for_selection();
+        let (arm, is_exploration) = self.choose_arm_with_reason(&tracking);
+        tracking.pending.push(PendingSelection {
+            arm,
+            is_exploration,
+            selection_id: None,
+        });
+        (arm, is_exploration)
+    }
+
+    /// Records a selection with an identity for exact out-of-order attribution.
+    /// The token remains valid in a cloned or deserialized snapshot of this bandit.
+    pub fn select_arm_tracked(&self) -> TrackedSelection {
+        let mut tracking = self.lock_for_selection();
+        let (arm, is_exploration) = self.choose_arm_with_reason(&tracking);
+        let selection_id = SelectionId::new();
+        tracking.pending.push(PendingSelection {
+            arm,
+            is_exploration,
+            selection_id: Some(selection_id),
+        });
+        TrackedSelection {
+            arm,
+            is_exploration,
+            selection_id,
+        }
+    }
+
+    /// Updates an arm while preserving the original arm-only API.
     pub fn update_reward(&mut self, arm: ToolArm, reward: f64) {
-        let min_pulls = self.arms.values().map(|s| s.pulls).min().unwrap_or(0);
-        let was_least_pulled = self.arms.get(&arm).map(|s| s.pulls == min_pulls).unwrap_or(false);
+        self.update_reward_with_attribution(arm, reward);
+    }
+
+    /// Updates an arm and reports whether its selection reason could be established.
+    ///
+    /// If pending reasons for this arm disagree, all of its arm-only selections
+    /// are discarded rather than attributing a reward to an unknown selection.
+    pub fn update_reward_with_attribution(
+        &mut self,
+        arm: ToolArm,
+        reward: f64,
+    ) -> RewardAttribution {
+        let attribution = {
+            let mut tracking = self.selection_tracking.lock();
+            let mut matching = tracking
+                .pending
+                .iter()
+                .enumerate()
+                .filter(|(_, pending)| pending.arm == arm && pending.selection_id.is_none());
+            match matching.next() {
+                None => RewardAttribution::Unmatched,
+                Some((index, pending)) => {
+                    let is_exploration = pending.is_exploration;
+                    if matching.any(|(_, other)| other.is_exploration != is_exploration) {
+                        tracking
+                            .pending
+                            .retain(|pending| pending.arm != arm || pending.selection_id.is_some());
+                        RewardAttribution::Ambiguous
+                    } else {
+                        tracking.pending.remove(index);
+                        if is_exploration {
+                            RewardAttribution::Exploration
+                        } else {
+                            RewardAttribution::NonExploration
+                        }
+                    }
+                }
+            }
+        };
+        self.record_reward(arm, reward, attribution == RewardAttribution::Exploration);
+        attribution
+    }
+
+    /// Updates exactly the recorded selection. Returns false without updating on
+    /// a mismatched, cancelled, or already-consumed selection.
+    pub fn update_tracked_reward(&mut self, selection: TrackedSelection, reward: f64) -> bool {
+        if !self.take_tracked_selection(selection) {
+            return false;
+        }
+        self.record_reward(selection.arm, reward, selection.is_exploration);
+        true
+    }
+
+    /// Cancels an abandoned tracked selection without recording a reward.
+    pub fn cancel_tracked_selection(&mut self, selection: TrackedSelection) -> bool {
+        self.take_tracked_selection(selection)
+    }
+
+    /// Discards abandoned arm-only selections, leaving tracked selections intact.
+    pub fn cancel_pending_selections(&mut self, arm: ToolArm) -> usize {
+        let mut tracking = self.selection_tracking.lock();
+        let before = tracking.pending.len();
+        tracking
+            .pending
+            .retain(|pending| pending.arm != arm || pending.selection_id.is_some());
+        before - tracking.pending.len()
+    }
+
+    fn take_tracked_selection(&mut self, selection: TrackedSelection) -> bool {
+        let mut tracking = self.selection_tracking.lock();
+        if let Some(index) = tracking.pending.iter().position(|pending| {
+            pending.selection_id == Some(selection.selection_id)
+                && pending.arm == selection.arm
+                && pending.is_exploration == selection.is_exploration
+        }) {
+            tracking.pending.remove(index);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn record_reward(&mut self, arm: ToolArm, reward: f64, is_exploration: bool) {
         self.total_steps += 1;
-        if was_least_pulled {
+        if is_exploration {
             self.reserve_pulls += 1;
         }
         let stats = self.arms.entry(arm).or_default();
@@ -190,33 +510,6 @@ impl Ucb1Bandit {
         };
         let total_penalty = base_penalty * penalty_multiplier;
         self.penalize_arm(arm, total_penalty);
-    }
-
-    /// Selects arm and indicates whether the selection was made via the 15% exploration reserve.
-    pub fn select_arm_with_reason(&self) -> (ToolArm, bool) {
-        for arm in ToolArm::all_arms() {
-            if let Some(stats) = self.arms.get(arm) {
-                if stats.pulls == 0 {
-                    return (*arm, true);
-                }
-            }
-        }
-
-        let current_reserve_share = if self.total_steps > 0 {
-            self.reserve_pulls as f64 / self.total_steps as f64
-        } else {
-            0.0
-        };
-
-        if current_reserve_share < self.exploration_reserve_ratio {
-            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|arm| {
-                self.arms.get(arm).map(|s| s.pulls).unwrap_or(0)
-            }) {
-                return (*least_pulled, true);
-            }
-        }
-
-        (self.select_arm(), false)
     }
 }
 
