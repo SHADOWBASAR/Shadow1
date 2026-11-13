@@ -151,8 +151,8 @@
     {
       "id": "W4",
       "title": "W4 Kuzu Sophia Cognee und Cloud-Wissensprojektionen",
-      "owner": "Knowledge-Spezialist (noch nicht beansprucht)",
-      "status": "queued",
+      "owner": "Codex / edge_restore (claimed R4 recovery paths)",
+      "status": "implementation_in_progress",
       "scope": [
         "Kuzu4Ausgaben",
         "SophiaSchema",
@@ -188,8 +188,8 @@
     {
       "id": "W5",
       "title": "W5 Adaptive 4D Multi-Tier Multi-Hop und Zeitreihensteuerung",
-      "owner": "Math-Spezialist (noch nicht beansprucht)",
-      "status": "queued",
+      "owner": "Codex / math_restore (claimed R2 math paths)",
+      "status": "implementation_in_progress",
       "scope": [
         "4DDimensionen",
         "3kausaleTiers",
@@ -296,5 +296,16 @@
     "document": "docs/00-RECOVERY-PRIORITY.md",
     "status": "source_found_restore_pending",
     "owner": "Codex W3/W6"
+  },
+  "implementation_v10_1": {
+    "status": "in_progress",
+    "packages": {
+      "R1": "Codex coordinator",
+      "R2": "math_restore",
+      "R3": "restore_frameworks",
+      "R4": "edge_restore",
+      "R5": "Codex cloud CI"
+    },
+    "mutation_rule": "Only assigned local source paths; remote actions and commits by coordinator"
   }
 }

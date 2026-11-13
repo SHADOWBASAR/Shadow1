@@ -78,8 +78,8 @@ impl PropertySpecCompiler {
              public fun verify_property_spec() {{\n\
                  // Intent: {}\n\
                  // Observation predicate: {}\n\
-                 requires(true);\n\
-                 ensures(true);\n\
+                 // UNCOMPILED: typed preconditions required.\n\
+                 // UNCOMPILED: typed postcondition required; no ensures(true) proof.\n\
              }}",
             spec.property_id,
             spec.property_id.to_lowercase(),
@@ -97,7 +97,7 @@ impl PropertySpecCompiler {
              public fun check_solvency_rule() {{\n\
                  rule(b\"{}\");\n\
                  // Intent: {}\n\
-                 cvlm_assert!(true);\n\
+                 // UNCOMPILED: cvlm_assert! requires a typed predicate.\n\
              }}",
             spec.property_id,
             spec.property_id.to_lowercase(),
@@ -111,7 +111,7 @@ impl PropertySpecCompiler {
              fun test_regression_{}() {{\n\
                  // Property ID: {}\n\
                  // Target observation: {}\n\
-                 assert!(true, 0);\n\
+                 // UNCOMPILED: assert! requires a typed predicate.\n\
              }}",
             spec.property_id.to_lowercase(),
             spec.property_id,
@@ -135,35 +135,35 @@ impl PropertySpecCompiler {
         let concolic_artifact = CompiledVerificationArtifact {
             property_id: spec.property_id.clone(),
             kind: VerificationArtifactKind::ConcolicMoveOracle,
-            compiler_status: CompilerStatus::Supported,
+            compiler_status: CompilerStatus::PartiallySupported,
             code_or_payload: concolic_code,
         };
 
         let sui_prover_artifact = CompiledVerificationArtifact {
             property_id: spec.property_id.clone(),
             kind: VerificationArtifactKind::AsymptoticSuiProverSpec,
-            compiler_status: CompilerStatus::Supported,
+            compiler_status: CompilerStatus::PartiallySupported,
             code_or_payload: sui_prover_code,
         };
 
         let certora_cvlm_artifact = CompiledVerificationArtifact {
             property_id: spec.property_id.clone(),
             kind: VerificationArtifactKind::CertoraCvlmRule,
-            compiler_status: CompilerStatus::Supported,
+            compiler_status: CompilerStatus::PartiallySupported,
             code_or_payload: certora_cvlm_code,
         };
 
         let regression_artifact = CompiledVerificationArtifact {
             property_id: spec.property_id.clone(),
             kind: VerificationArtifactKind::MoveRegressionTest,
-            compiler_status: CompilerStatus::Supported,
+            compiler_status: CompilerStatus::PartiallySupported,
             code_or_payload: move_regression_test,
         };
 
         let parallax_artifact = CompiledVerificationArtifact {
             property_id: spec.property_id.clone(),
             kind: VerificationArtifactKind::ParallaxPtbReplay,
-            compiler_status: CompilerStatus::Supported,
+            compiler_status: CompilerStatus::PartiallySupported,
             code_or_payload: parallax_replay_payload,
         };
 
@@ -174,7 +174,7 @@ impl PropertySpecCompiler {
             certora_cvlm_rule: certora_cvlm_artifact,
             move_regression_test: regression_artifact,
             parallax_replay_payload: parallax_artifact,
-            overall_status: CompilerStatus::Supported,
+            overall_status: CompilerStatus::PartiallySupported,
         }
     }
 
@@ -189,10 +189,10 @@ impl PropertySpecCompiler {
         state_bindings.insert("pool".to_string(), "0x2::coin::Coin".to_string());
 
         let mut backend_support = BTreeMap::new();
-        backend_support.insert("Concolic".to_string(), CompilerStatus::Supported);
-        backend_support.insert("SuiProver".to_string(), CompilerStatus::Supported);
-        backend_support.insert("Movy".to_string(), CompilerStatus::Supported);
-        backend_support.insert("PARALLAX".to_string(), CompilerStatus::Supported);
+        backend_support.insert("Concolic".to_string(), CompilerStatus::PartiallySupported);
+        backend_support.insert("SuiProver".to_string(), CompilerStatus::PartiallySupported);
+        backend_support.insert("Movy".to_string(), CompilerStatus::PartiallySupported);
+        backend_support.insert("PARALLAX".to_string(), CompilerStatus::PartiallySupported);
 
         PropertySpecModel {
             property_id: property_id.to_string(),

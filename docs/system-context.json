@@ -10,7 +10,7 @@
   "full_master_auto_load": false,
   "migration_owner": "GitHub Copilot",
   "coordination_owner": "Codex",
-  "native_subagents": "credits exhausted; queued roles are not running",
+  "native_subagents": "R2 math_restore R3 restore_frameworks R4 edge_restore actually ran this recovery batch",
   "devops_workitems": [
     {
       "id": "W1",
@@ -35,15 +35,15 @@
     },
     {
       "id": "W4",
-      "owner": "Knowledge-Spezialist (noch nicht beansprucht)",
-      "status": "queued",
+      "owner": "Codex recovery specialist",
+      "status": "implementation_in_progress",
       "devops_id": 4,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/4"
     },
     {
       "id": "W5",
-      "owner": "Math-Spezialist (noch nicht beansprucht)",
-      "status": "queued",
+      "owner": "Codex recovery specialist",
+      "status": "implementation_in_progress",
       "devops_id": 5,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5"
     },

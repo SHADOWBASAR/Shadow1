@@ -125,5 +125,20 @@
     "entrypoint": "docs/00-RECOVERY-PRIORITY.md",
     "sources": "docs/reports/recovery-source-comparison-2026-11-13.json",
     "owner": "Codex W3/W6; W4 requires claim"
+  },
+  "implementation_v10_1": {
+    "status": "implemented_slices_pending_cloud",
+    "math": "discounted statistics, normalized feedback, breaker, legal FSM and checked integer accumulation",
+    "framework": "typed draft artifacts and evidence-gated cascade restored; native binding remains pending",
+    "edge": "persistent recall/feedback CLI and single-writer role binding",
+    "live_connectivity": "Jetson22 Ubuntu22/7687 reachable; key-only SSH authentication rejected",
+    "remaining": [
+      "Native replay transport and executable PTB binding",
+      "Typed compiler handles only bounded U256 comparison predicates",
+      "Full U256 accumulation migration",
+      "Legacy memory writers not under new exclusive lock",
+      "Neo4j authentication and protected tunnels not revalidated",
+      "Full integrated framework-to-memory loop not executed"
+    ]
   }
 }

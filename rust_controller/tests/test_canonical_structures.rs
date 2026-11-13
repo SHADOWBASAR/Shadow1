@@ -20,7 +20,7 @@ fn test_property_spec_4_artifact_compiler() {
     );
     let compiled = spec.compile_all();
     assert_eq!(compiled.property_id, "PROP_CETUS_CHECKED_SHLW_001");
-    assert_eq!(compiled.compiler_status, CompilerStatus::Supported);
+    assert_eq!(compiled.compiler_status, CompilerStatus::PartiallySupported);
     assert!(compiled.concolic_oracle_code.contains("shadow_oracles"));
     assert!(compiled.sui_prover_msl_spec.contains("#[ext(spec(prove"));
     assert!(compiled.certora_cvlm_rule.contains("cvlm_assert!"));

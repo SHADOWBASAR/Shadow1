@@ -214,10 +214,43 @@ class JetsonShadowDaemon:
 
 def main():
     parser = argparse.ArgumentParser(description="Jetson SHADOW Master Edge Daemon")
-    parser.add_argument("command", choices=["status", "benchmark", "sync", "daemon"], default="status", nargs="?")
+    parser.add_argument("command", choices=["status", "benchmark", "sync", "daemon", "recovery-cycle"], default="status", nargs="?")
+    parser.add_argument("--base-dir", default="/home/or/shadow1")
+    parser.add_argument("--input", help="Versioned mission/result JSON for recovery-cycle")
+    parser.add_argument("--node-id")
+    parser.add_argument("--writer-id")
+    parser.add_argument("--replacement-for")
     args = parser.parse_args()
 
-    daemon = JetsonShadowDaemon()
+    if args.command == "recovery-cycle":
+        if not args.input or not args.node_id or not args.writer_id:
+            parser.error("recovery-cycle requires --input, --node-id and --writer-id")
+        # This path does not initialize GPU, Kuzu, or Neo4j and can run on a
+        # configured replacement worker using the authoritative memory store.
+        if str(EDGE_DIR.parent) not in sys.path:
+            sys.path.insert(0, str(EDGE_DIR.parent))
+        from edge_memory.recovery_loop import EdgeRecoveryLoop, RecoveryMission, RoleBinding
+        payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        missions = [RecoveryMission(**item) for item in payload["missions"]]
+        by_id = {m.mission_id: m for m in missions}
+        if len(by_id) != len(missions):
+            parser.error("mission IDs must be unique")
+        binding = RoleBinding("edge_supervisor", args.node_id, args.writer_id, args.replacement_for)
+        base = Path(args.base_dir)
+        with EdgeRecoveryLoop(base / "data" / "memory", binding) as loop:
+            recorded = [loop.record(by_id[item["mission_id"]], item) for item in payload.get("results", [])]
+            upgrade = loop.invalidate_upgrade(**payload["upgrade"]) if payload.get("upgrade") else None
+            report = loop.select(missions)
+            report.update(recorded=recorded, upgrade=upgrade)
+            output = base / "data" / "recovery" / "latest-selection.json"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            temporary = output.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            temporary.replace(output)
+        print(json.dumps(report, indent=2))
+        return
+
+    daemon = JetsonShadowDaemon(base_dir=args.base_dir)
 
     if args.command == "benchmark":
         results = daemon.run_full_benchmark()

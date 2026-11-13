@@ -234,3 +234,59 @@ impl VmExecutionCascadePipeline {
         }
     }
 }
+
+/// Evidence-only aggregation for the restored Movy-first route.
+/// Does not execute frameworks or certify independent witnesses / Gate C.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SovereignCascadeAssessment {
+    pub job_id: String,
+    pub movy_replay: MovySeedReplayRecord,
+    pub prover_result: Option<SuiProverZ3ExecutionRecord>,
+    pub measured_net_mist: Option<i128>,
+    pub ready_for_gate_review: bool,
+}
+
+impl VmExecutionCascadePipeline {
+    pub fn execute_cascade_movy_sovereign(
+        job_id: &str,
+        movy_record: MovySeedReplayRecord,
+        prover_run: Option<SuiProverZ3ExecutionRecord>,
+        accumulation_inputs: Option<(u64, u64, u64)>,
+    ) -> SovereignCascadeAssessment {
+        let net = accumulation_inputs.map(|(gross, gas, fee)|
+            i128::from(gross) - i128::from(gas) - i128::from(fee));
+        let movy_valid = movy_record.reproduced && movy_record.invariant_breached
+            && movy_record.oracle_assertions_checked > 0
+            && movy_record.lcov_branch_coverage_bps > 0;
+        let prover_valid = prover_run.as_ref().map_or(false, |p|
+            p.counterexample_found && p.is_sat && !p.spec_proved && !p.vacuous_requires
+            && !p.counterexample_model.is_empty() && !p.solver_family.trim().is_empty());
+        SovereignCascadeAssessment {
+            job_id: job_id.to_string(), movy_replay: movy_record,
+            prover_result: prover_run, measured_net_mist: net,
+            ready_for_gate_review: movy_valid && prover_valid && net.map_or(false, |v| v > 0),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sovereign_tests {
+    use super::*;
+
+    #[test]
+    fn sovereign_route_never_invents_missing_solver_or_economic_evidence() {
+        let report = VmExecutionCascadePipeline::execute_cascade_movy_sovereign(
+            "missing-evidence", MovySeedReplayRecord::default(), None, None);
+        assert!(!report.ready_for_gate_review);
+        assert!(report.prover_result.is_none());
+        assert!(report.measured_net_mist.is_none());
+    }
+
+    #[test]
+    fn sovereign_net_keeps_full_u64_range_without_signed_wrap() {
+        let report = VmExecutionCascadePipeline::execute_cascade_movy_sovereign(
+            "arithmetic", MovySeedReplayRecord::default(), None, Some((u64::MAX, 0, 0)));
+        assert_eq!(report.measured_net_mist, Some(i128::from(u64::MAX)));
+        assert!(!report.ready_for_gate_review);
+    }
+}

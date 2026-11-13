@@ -1,3 +1,7 @@
+## Umsetzung v10.1 — parallele Wiederherstellung
+
+R2/R3/R4 durch tatsächlich gestartete Spezialisten umgesetzt: gedämpfte Banditstatistik, Feedback ohne erfundene Pulls, Circuit-Breaker, FSM-Kanten, geprüfte Integer-Akkumulation; typisierte sieben Artefaktentwürfe, Graphfeedback und evidenzabhängige Sovereign-Kaskade; persistenter Python-Recall/Feedbackpfad mit Jetson-CLI. Lokal Edge8Tests bestanden und Controllercheck bestanden; neue Cloudabnahme ausstehend. Jetson/Ubuntu TCP erreichbar, SSH mit vorhandener Schlüsselanmeldung abgewiesen. Native Replay-/PTB-Bindung, volle U256-Migration und kompletter Regelkreis bleiben offen.
+
 # WICHTIG: P0 Wiederherstellung vor neuer Architekturplanung
 
 Der Nutzer bestätigt mehrfachen früheren Betrieb. Historische Ausführungsberichte und vorhandene Vault-Implementierungen sind verbindliche Wiederherstellungsquellen. Auftrag und Reihenfolge: docs/00-RECOVERY-PRIORITY.md. In Master, Hub, Maschinenkontext und Koordination hervorgehoben. Quellen gefunden; Integration und erneuter vollständiger Lauf noch offen.

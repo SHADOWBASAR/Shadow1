@@ -1,14 +1,14 @@
-//! MMODE Solver Stack: 5D MAP-Elites Pareto Archive & 8-State Markov Campaign Machine.
+//! MMODE Solver Stack: 5D MAP-Elites Pareto Archive & 9-State Markov Campaign Machine.
 //!
 //! Implements:
 //! - 5D MAP-Elites Archive: max_pi F(pi) = [C_edge, S_novel, I_drift, R_repro, -K_cost]
-//! - Absorbing 8-State Markov Campaign State Machine (S0 Idle -> S8 Accepted Bounty)
+//! - Absorbing 9-State Markov Campaign State Machine (S0 Idle -> S8 Accepted Bounty)
 //! - UCB1 Bandit with 15% Exploration Rest Budget
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// The 8 discrete states of the absorbing Markov verification campaign (PDF 2, pp. 5-6).
+/// The 9 discrete states of the absorbing Markov verification campaign (PDF 2, pp. 5-6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CampaignState {
     S0Idle,
@@ -40,6 +40,22 @@ impl CampaignState {
             CampaignState::S8AcceptedBounty => "S8_Accepted_Bounty",
         }
     }
+}
+
+/// Semantic mission identity; distinct from performance/behavior archive bins.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MissionDimensions {
+    pub protocol_version: String,
+    pub defect_triplet: [String; 3],
+    pub object_mapping_digest: String,
+    pub type_seed_digest: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct BehaviorDescriptor {
+    pub state_channel: u8,
+    pub object_depth: u8,
+    pub temporal_window: u8,
 }
 
 /// 5D Fitness Vector for MAP-Elites Pareto-Optimized Superposition Search.
@@ -182,7 +198,7 @@ impl MapElitesArchive {
     }
 }
 
-/// 8-State Markov Campaign Controller tracking execution steps and enforcing time budgets.
+/// 9-State Markov Campaign Controller tracking execution steps and enforcing time budgets.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarkovCampaignMachine {
     pub campaign_id: String,
@@ -209,6 +225,15 @@ impl MarkovCampaignMachine {
             return Err(format!("Cannot transition from absorbing state {:?}", self.current_state));
         }
 
+        use CampaignState::*;
+        let allowed = matches!((self.current_state, next),
+            (S0Idle, S1Mapped) | (S1Mapped, S2PropertySynthesized) |
+            (S2PropertySynthesized, S3MultiToolRunning) | (S3MultiToolRunning, S4AnomalyFlagged) |
+            (S4AnomalyFlagged, S5ForkSimulation) | (S5ForkSimulation, S6IndependentCheck) |
+            (S6IndependentCheck, S8AcceptedBounty)) || next == S7NegativeCache;
+        if !allowed {
+            return Err(format!("Illegal campaign transition {:?} -> {:?}", self.current_state, next));
+        }
         self.step_count += 1;
         if self.step_count > self.max_step_limit && !next.is_absorbing() {
             // Force transition to S7 (Negative Cache) if fundamental matrix step bound exceeded

@@ -1,4 +1,4 @@
-//! Canonical PropertySpec Intermediate Representation & 4-Artifact Compiler.
+//! Canonical PropertySpec IR and typed seven-artifact plan compiler.
 //!
 //! Unifies verification targets across:
 //! - Asymptotic Sui Move Prover (Formal MSL Specification)
@@ -53,7 +53,14 @@ pub struct PropertySpec {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompiledArtifacts {
     pub property_id: String,
+    /// Legacy template output; not a compiled or executed proof.
     pub concolic_oracle_code: String,
+    #[serde(default)]
+    pub movy_autonomous_oracle_code: String,
+    #[serde(default)]
+    pub movy_cartesian_cli_matrix: Vec<Vec<String>>,
+    #[serde(default)]
+    pub smtlib2_qf_bv256_theorem: String,
     pub sui_prover_msl_spec: String,
     pub certora_cvlm_rule: String,
     pub move_regression_test: String,
@@ -158,11 +165,85 @@ impl PropertySpec {
         CompiledArtifacts {
             property_id: self.property_id.clone(),
             concolic_oracle_code: concolic_code,
+            movy_autonomous_oracle_code: String::new(),
+            movy_cartesian_cli_matrix: Vec::new(),
+            smtlib2_qf_bv256_theorem: String::new(),
             sui_prover_msl_spec: prover_msl,
             certora_cvlm_rule: certora_cvlm,
             move_regression_test: regression_test,
             parallax_replay_payload: parallax_replay,
-            compiler_status: CompilerStatus::Supported,
+            // Legacy free text is not a semantically compiled predicate.
+            compiler_status: CompilerStatus::PartiallySupported,
         }
+    }
+}
+
+/// Deliberately small, exact predicate language. More operations require typed backends.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum TypedPredicateAst {
+    PostAtLeastPre,
+    PostAtMostPre,
+}
+
+/// All deployment-specific inputs are explicit; the compiler never dispatches tools.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtifactContext {
+    pub target_function: String,
+    pub local_package: String,
+    pub rpc_endpoint: String,
+    pub checkpoint: u64,
+    pub output_directory: String,
+}
+
+impl PropertySpec {
+    /// Build seven draft artifacts from a typed predicate. They require target binding,
+    /// toolchain compilation and execution before being usable as verification evidence.
+    pub fn compile_typed(
+        &self, predicate: TypedPredicateAst, context: &ArtifactContext,
+    ) -> Result<CompiledArtifacts, String> {
+        if !self.preconditions.is_empty() || !self.assumptions.is_empty() {
+            return Err("free-text preconditions/assumptions require a typed translation".into());
+        }
+        if self.property_id.is_empty()
+            || !self.property_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            || self.property_id.chars().next().unwrap().is_ascii_digit() {
+            return Err("property_id must be a Move identifier".into());
+        }
+        let parts: Vec<_> = context.target_function.split("::").collect();
+        if parts.len() != 3 || parts.iter().any(|part| part.is_empty()
+            || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) {
+            return Err("target_function must be a qualified Move function".into());
+        }
+        if context.local_package.trim().is_empty() || context.output_directory.trim().is_empty()
+            || context.rpc_endpoint.trim().is_empty() {
+            return Err("package, output directory and endpoint must be explicit".into());
+        }
+        let (relation, negated) = match predicate {
+            TypedPredicateAst::PostAtLeastPre => ("post_val >= pre_val", "bvult"),
+            TypedPredicateAst::PostAtMostPre => ("post_val <= pre_val", "bvugt"),
+        };
+        let id = self.property_id.to_lowercase();
+        let oracle = format!("#[test_only]\nmodule shadow_oracles::{id}_oracle {{\n public fun verify_invariant(pre_val: u256, post_val: u256) {{ assert!({relation}, 19260817); }}\n}}\n");
+        let smt = format!("(set-logic QF_BV)\n(declare-const pre_val (_ BitVec 256))\n(declare-const post_val (_ BitVec 256))\n(assert ({negated} post_val pre_val))\n(check-sat)\n");
+        let base = |command: &str| vec!["movy".into(), "sui".into(), command.into(),
+            "--locals".into(), context.local_package.clone(), "--rpc".into(), context.rpc_endpoint.clone(),
+            "--checkpoint".into(), context.checkpoint.to_string()];
+        let init = { let mut args = base("test"); args.push("--only-init".into()); args };
+        let fuzz = { let mut args = base("fuzz"); args.extend(["--output".into(), context.output_directory.clone()]); args };
+        Ok(CompiledArtifacts {
+            property_id: self.property_id.clone(),
+            concolic_oracle_code: oracle.clone(),
+            movy_autonomous_oracle_code: oracle,
+            movy_cartesian_cli_matrix: vec![init, fuzz],
+            smtlib2_qf_bv256_theorem: smt,
+            sui_prover_msl_spec: format!("module specs::spec_{id};\n#[ext(spec_only)]\nuse prover::prover::ensures;\n#[ext(spec(prove, target = {}))]\npublic fun spec_{id}(pre_val: u256, post_val: u256) {{ ensures({relation}); }}\n", context.target_function),
+            certora_cvlm_rule: format!("module shadow_cvlm::spec_{id} {{\n public fun rule_{id}(pre_val: u256, post_val: u256) {{ cvlm::asserts::cvlm_assert!({relation}); }}\n}}\n"),
+            move_regression_test: format!("#[test_only]\nmodule shadow_regressions::{id} {{\n public fun check(pre_val: u256, post_val: u256) {{ assert!({relation}, 19260817); }}\n}}\n"),
+            parallax_replay_payload: serde_json::json!({"property_id": self.property_id,
+                "target_function": context.target_function, "checkpoint": context.checkpoint,
+                "predicate": predicate, "state_bindings": self.state_bindings,
+                "status": "REQUIRES_EXECUTABLE_PTB_AND_PRE_POST_BINDINGS"}).to_string(),
+            compiler_status: CompilerStatus::RequiresAssumptions,
+        })
     }
 }

@@ -42,6 +42,7 @@ jobs:
           python -m pytest \
             tests/test_ci_stage_summary.py \
             tests/test_memory_preservation.py \
+            tests/test_edge_recovery.py \
             tests/test_ci_junit_collection.py \
             tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid \
             tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields \
@@ -88,7 +89,7 @@ jobs:
       - name: Check controller
         run: cargo check --locked --manifest-path rust_controller/Cargo.toml
       - name: Run offline controller tests
-        run: cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline
+        run: cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline --test math_recovery --test property_restoration
   rust-movy-adapters:
     runs-on: ubuntu-latest
     timeout-minutes: 30

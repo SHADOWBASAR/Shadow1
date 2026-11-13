@@ -2,7 +2,7 @@
 //!
 //! Tracks:
 //! - 6 Hidden Attack Patterns: Micro-Drain, State Priming, Split Execution, Cross-Protocol Feedback, Upgrade Regression, Insider-Like
-//! - 4 Temporal Zoom Levels: Intra-PTB (1024 commands), Short-Term (1-10 checkpoints), Medium-Term (Epochs), Cross-Version Upgrade
+//! - 5 Temporal Zoom Levels: Intra-PTB (1024 commands), Short-Term (1-10 checkpoints), Medium-Term (Epochs), Cross-Version Upgrade
 //! - Net Extraction Formula: Δaccum = Σ(ΔValue_k - GasCost_k - LegitimateFee_k)
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,7 @@ pub enum TemporalZoomLevel {
     IntraPtb,
     ShortTermCheckpoints,
     MediumTermEpochs,
+    DriftWindow10To1000Checkpoints,
     CrossVersionUpgrade,
 }
 
@@ -53,16 +54,34 @@ impl AccumulationTracker {
 
     /// Net anomalous value extraction: Δaccum = Σ(ΔValue_k - GasCost_k - LegitimateFee_k).
     pub fn net_accumulated_extraction_mist(&self) -> i64 {
-        self.delta_value_mist - self.gas_cost_mist - self.legitimate_fee_mist
+        i64::try_from(self.net_accumulated_extraction_exact_mist()).expect("net extraction exceeds legacy i64; use exact accessor")
+    }
+
+    /// Exact signed net for the legacy i64 input domain (three terms fit in i128).
+    pub fn net_accumulated_extraction_exact_mist(&self) -> i128 {
+        self.delta_value_mist as i128 - self.gas_cost_mist as i128 - self.legitimate_fee_mist as i128
+    }
+
+    /// Check every register before committing, so overflow cannot partially update state.
+    pub fn try_record_step(&mut self, delta_v: i64, gas: i64, fee: i64, rounding_dust: i64) -> Result<(), &'static str> {
+        let value = self.delta_value_mist.checked_add(delta_v).ok_or("value accumulation overflow")?;
+        let gas_sum = self.gas_cost_mist.checked_add(gas).ok_or("gas accumulation overflow")?;
+        let fees = self.legitimate_fee_mist.checked_add(fee).ok_or("fee accumulation overflow")?;
+        let dust = self.rounding_remainder_sum.checked_add(rounding_dust).ok_or("dust accumulation overflow")?;
+        self.delta_value_mist = value;
+        self.gas_cost_mist = gas_sum;
+        self.legitimate_fee_mist = fees;
+        self.rounding_remainder_sum = dust;
+        self.detect_micro_drain();
+        Ok(())
     }
 
     pub fn record_step(&mut self, delta_v: i64, gas: i64, fee: i64, rounding_dust: i64) {
-        self.delta_value_mist += delta_v;
-        self.gas_cost_mist += gas;
-        self.legitimate_fee_mist += fee;
-        self.rounding_remainder_sum += rounding_dust;
+        self.try_record_step(delta_v, gas, fee, rounding_dust).expect("accumulation overflow; no step committed");
+    }
 
-        if self.rounding_remainder_sum > 100_000 && self.net_accumulated_extraction_mist() > 0 {
+    fn detect_micro_drain(&mut self) {
+        if self.rounding_remainder_sum > 100_000 && self.net_accumulated_extraction_exact_mist() > 0 {
             if !self.detected_patterns.contains(&HiddenAttackPattern::MicroDrain) {
                 self.detected_patterns.push(HiddenAttackPattern::MicroDrain);
             }
@@ -80,7 +99,7 @@ impl AccumulationTracker {
 
     /// Muster 3: SplitExecution - Multiple wallets depositing/withdrawing on same SharedObject within same epoch.
     pub fn record_split_execution(&mut self, distinct_wallets_count: usize, _shared_object_id: &str) {
-        if distinct_wallets_count >= 2 && self.net_accumulated_extraction_mist() > 0 {
+        if distinct_wallets_count >= 2 && self.net_accumulated_extraction_exact_mist() > 0 {
             if !self.detected_patterns.contains(&HiddenAttackPattern::SplitExecution) {
                 self.detected_patterns.push(HiddenAttackPattern::SplitExecution);
             }
@@ -107,7 +126,7 @@ impl AccumulationTracker {
 
     /// Muster 6: InsiderLike - Statistical extraction anomaly vs normal arbitrage null-hypothesis.
     pub fn record_insider_like(&mut self, expected_arb_yield_mist: i64, actual_extracted_mist: i64) {
-        if actual_extracted_mist > expected_arb_yield_mist * 3 && actual_extracted_mist > 500_000_000 {
+        if actual_extracted_mist as i128 > expected_arb_yield_mist as i128 * 3 && actual_extracted_mist > 500_000_000 {
             if !self.detected_patterns.contains(&HiddenAttackPattern::InsiderLike) {
                 self.detected_patterns.push(HiddenAttackPattern::InsiderLike);
             }
@@ -166,7 +185,7 @@ impl TemporalAccumulationStoreCluster {
                 "STORE_2_SHORT_CHECKPOINT",
             ),
             medium_drift_store: AccumulationTracker::new(
-                TemporalZoomLevel::MediumTermEpochs,
+                TemporalZoomLevel::DriftWindow10To1000Checkpoints,
                 "STORE_3_MEDIUM_DRIFT",
             ),
             cross_version_store: AccumulationTracker::new(

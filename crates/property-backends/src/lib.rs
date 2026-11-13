@@ -25,7 +25,7 @@ mod tests {
 
         let bundle = PropertySpecCompiler::compile(&spec);
         assert_eq!(bundle.property_id, "PROP_ORACLE_DUST_FLASH");
-        assert_eq!(bundle.overall_status, shadow_property_model::CompilerStatus::Supported);
+        assert_eq!(bundle.overall_status, shadow_property_model::CompilerStatus::PartiallySupported);
 
         // 1. Concolic Move Oracle
         assert!(bundle.concolic_oracle.code_or_payload.contains("shadow_oracles"));

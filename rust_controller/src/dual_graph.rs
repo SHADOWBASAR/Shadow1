@@ -94,6 +94,31 @@ impl DualGraphState {
         stale_count
     }
 
+    /// Read-only candidate feedback. Caller owns enqueueing and all Gate checks.
+    /// Missing confidence is zero; candidates are not promoted to verified findings.
+    pub fn generate_self_sorting_cypher_feedback_query() -> &'static str {
+        r#"
+MATCH (exec:FrameworkExecutionNode)-[:PRODUCES_CANDIDATE]->(find:FindingCandidateNode)-[:VERIFIES_DEFECT_IN]->(producer:FunctionNode)
+WHERE exec.execution_status = 'COMPLETED'
+  AND find.assertion_status IN ['TESTED', 'VIOLATION_CANDIDATE']
+  AND find.is_compiler_lint_or_balance_join = FALSE
+  AND size(coalesce(find.evidence_refs, [])) > 0
+MATCH (producer)-[:WRITES|ACQUIRES_MUT]->(shared:StateObjectNode)<-[:READS|ACQUIRES_MUT]-(propagator:FunctionNode)
+MATCH (propagator)-[:WRITES|ACQUIRES_MUT]->(economic:StateObjectNode)<-[:READS|ACQUIRES_MUT]-(monetizer:FunctionNode)
+WHERE producer <> propagator AND propagator <> monetizer AND producer <> monetizer
+  AND NOT EXISTS {
+    MATCH (dead:SophiaEpisodeNode)
+    WHERE dead.combo_hash = producer.node_id + ':' + propagator.node_id + ':' + monetizer.node_id
+      AND dead.status = 'dead_end_refuted'
+      AND dead.package_digest = producer.package_digest
+  }
+RETURN producer.node_id AS producer_id, propagator.node_id AS propagator_id,
+       monetizer.node_id AS monetizer_id, find.evidence_refs AS seed_evidence,
+       coalesce(find.confidence_score, 0.0) AS priority_hint
+ORDER BY priority_hint DESC LIMIT 25
+"#
+    }
+
     /// Full Cross-Package Upgrade Diffing (`um Cross-Package erweitern.ini` & `doc_07` Section 3):
     /// Compares `old_pkg` vs `new_pkg`, marks stale edges, identifies missing version guards (`D2`),
     /// shared object schema desync (`D5`), `public(package)` visibility widening (`C3`), and

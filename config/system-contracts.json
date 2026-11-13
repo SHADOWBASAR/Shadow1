@@ -592,5 +592,30 @@
       }
     ],
     "package_manifests": 35
+  },
+  "recovery_contracts": {
+    "role_binding": [
+      "logical_role",
+      "node_id",
+      "authoritative_writer",
+      "replacement_for"
+    ],
+    "mission_identity": [
+      "mission_id",
+      "topology",
+      "invariant_id",
+      "package_digest",
+      "strategy_arm",
+      "policy_version",
+      "tool_version",
+      "checkpoint"
+    ],
+    "edge_selection_status": "not_executed",
+    "compiler_status": "RequiresAssumptions until target bindings compiled and native tools execute",
+    "memory_single_writer": "new recovery interface only; legacy writers require migration",
+    "dataflow_platforms": {
+      "ray": "cloud_platform/ray_distributed_verifier.py contains actual actors, legacy Belobog actor needs replacement before activation",
+      "dataproc": "framework_execution_matrix registers gcloud batch command; live job execution not established"
+    }
   }
 }

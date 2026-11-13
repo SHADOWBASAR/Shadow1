@@ -57,6 +57,10 @@ pub struct ArmStats {
     pub total_reward: f64,
     pub empirical_mean: f64,
     pub last_selected_step: u64,
+    #[serde(default)]
+    pub discounted_pulls: f64,
+    #[serde(default)]
+    pub discounted_reward: f64,
 }
 
 impl Default for ArmStats {
@@ -66,6 +70,8 @@ impl Default for ArmStats {
             total_reward: 0.0,
             empirical_mean: 0.0,
             last_selected_step: 0,
+            discounted_pulls: 0.0,
+            discounted_reward: 0.0,
         }
     }
 }
@@ -82,7 +88,13 @@ pub struct Ucb1Bandit {
     pub exploration_reserve_ratio: f64,
     pub reserve_pulls: u64,
     pub arms: HashMap<ToolArm, ArmStats>,
+    #[serde(default = "default_discount")]
+    pub discount_factor: f64,
+    #[serde(default)]
+    pub cognee_penalty_offset: HashMap<ToolArm, f64>,
 }
+
+fn default_discount() -> f64 { 0.98 }
 
 impl Default for Ucb1Bandit {
     fn default() -> Self {
@@ -102,6 +114,8 @@ impl Ucb1Bandit {
             exploration_reserve_ratio: 0.15,
             reserve_pulls: 0,
             arms,
+            discount_factor: default_discount(),
+            cognee_penalty_offset: HashMap::new(),
         }
     }
 
@@ -132,15 +146,17 @@ impl Ucb1Bandit {
         }
 
         // Priority 3: Compute UCB1 score
-        let ln_t = (self.total_steps as f64).ln();
+        let discounted_total: f64 = self.arms.values().map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 }).sum();
+        let ln_t = discounted_total.max(1.0).ln();
         let mut best_arm = ToolArm::MovyFuzzer;
         let mut highest_score = f64::NEG_INFINITY;
 
         for arm in ToolArm::all_arms() {
             if let Some(stats) = self.arms.get(arm) {
-                let n_a = stats.pulls as f64;
+                let n_a = if stats.discounted_pulls > 0.0 { stats.discounted_pulls } else { stats.pulls as f64 };
                 let exploration_term = self.exploration_c * (ln_t / n_a).sqrt();
-                let score = stats.empirical_mean + exploration_term;
+                let mean = if stats.discounted_pulls > 0.0 { stats.discounted_reward / n_a } else { stats.empirical_mean };
+                let score = mean + exploration_term + self.cognee_penalty_offset.get(arm).copied().unwrap_or(0.0);
 
                 if score > highest_score {
                     highest_score = score;
@@ -154,6 +170,17 @@ impl Ucb1Bandit {
 
     /// Updates arm reward and recalculates empirical mean.
     pub fn update_reward(&mut self, arm: ToolArm, reward: f64) {
+        if !reward.is_finite() { return; }
+        let gamma = if self.discount_factor.is_finite() && self.discount_factor > 0.0 && self.discount_factor <= 1.0 { self.discount_factor } else { default_discount() };
+        for stats in self.arms.values_mut() {
+            // Upgrade legacy serialized statistics once, before applying time decay.
+            if stats.discounted_pulls == 0.0 && stats.pulls > 0 {
+                stats.discounted_pulls = stats.pulls as f64;
+                stats.discounted_reward = stats.total_reward;
+            }
+            stats.discounted_pulls *= gamma;
+            stats.discounted_reward *= gamma;
+        }
         let min_pulls = self.arms.values().map(|s| s.pulls).min().unwrap_or(0);
         let was_least_pulled = self.arms.get(&arm).map(|s| s.pulls == min_pulls).unwrap_or(false);
         self.total_steps += 1;
@@ -162,34 +189,29 @@ impl Ucb1Bandit {
         }
         let stats = self.arms.entry(arm).or_default();
         stats.pulls += 1;
+        stats.discounted_pulls += 1.0;
+        stats.discounted_reward += reward;
         stats.total_reward += reward;
         stats.empirical_mean = stats.total_reward / (stats.pulls as f64);
         stats.last_selected_step = self.total_steps;
     }
 
-    /// Penalizes an arm (e.g. after circuit breaker trip or Cognee 3x FP penalty).
+    /// A feedback adjustment is not another execution and must not invent pulls.
     pub fn penalize_arm(&mut self, arm: ToolArm, penalty: f64) {
-        self.update_reward(arm, -penalty.abs());
+        if penalty.is_finite() {
+            self.cognee_penalty_offset.insert(arm, -penalty.abs().min(0.40));
+        }
     }
 
-    /// Cognee 3x False-Positive UCB1-Abwertung (`apply_cognee_fp_penalty`).
-    /// Implements Section 5.1 / PDF 4:
-    /// When an arm produces false positives or contradicted findings at the gate,
-    /// applies a 3x multiplier to the penalty.
-    /// If fp_count >= 3, applies an additional priority demotion (-5.0 * fp_count).
     pub fn apply_cognee_fp_penalty(&mut self, arm: ToolArm, fp_count: usize) {
-        if fp_count == 0 {
-            return;
+        if fp_count > 0 {
+            self.penalize_arm(arm, (0.15 * fp_count as f64).min(0.40));
         }
-        let base_penalty = 2.0;
-        let penalty_multiplier = if fp_count >= 3 {
-            // Cognee 3x False-Positive demotion
-            3.0 * (fp_count as f64)
-        } else {
-            fp_count as f64
-        };
-        let total_penalty = base_penalty * penalty_multiplier;
-        self.penalize_arm(arm, total_penalty);
+    }
+
+    /// Invalidate feedback tied to a previous package/policy without losing real pull counts.
+    pub fn reset_feedback_for_new_target(&mut self) {
+        self.cognee_penalty_offset.clear();
     }
 
     /// Selects arm and indicates whether the selection was made via the 15% exploration reserve.
@@ -239,6 +261,8 @@ pub struct AntiLoopCircuitBreaker {
     pub last_error_signature: Option<String>,
     pub status: CircuitBreakerStatus,
     pub active_tool: Option<ToolArm>,
+    #[serde(default)]
+    pub has_prior_observation: bool,
 }
 
 impl Default for AntiLoopCircuitBreaker {
@@ -251,6 +275,7 @@ impl Default for AntiLoopCircuitBreaker {
             last_error_signature: None,
             status: CircuitBreakerStatus::Normal,
             active_tool: None,
+            has_prior_observation: false,
         }
     }
 }
@@ -265,6 +290,7 @@ impl AntiLoopCircuitBreaker {
             last_error_signature: None,
             status: CircuitBreakerStatus::Normal,
             active_tool: None,
+            has_prior_observation: false,
         }
     }
 
@@ -275,28 +301,31 @@ impl AntiLoopCircuitBreaker {
         current_drift: f64,
         error_signature: Option<String>,
     ) -> CircuitBreakerStatus {
+        let comparable = self.has_prior_observation && self.active_tool == Some(tool);
         self.active_tool = Some(tool);
 
         let delta_drift = (current_drift - self.last_drift_metric).abs();
         let same_error = match (&self.last_error_signature, &error_signature) {
             (Some(last), Some(curr)) => last == curr,
-            (None, Some(_)) => true,
+            (None, Some(_)) => false,
             _ => false,
         };
 
-        if delta_drift < self.drift_epsilon || same_error {
+        if comparable && (delta_drift < self.drift_epsilon || same_error) {
             self.consecutive_stagnant_steps += 1;
         } else {
-            self.consecutive_stagnant_steps = 0;
+            // Start a new observation streak; the first observation alone is normal.
+            self.consecutive_stagnant_steps = 1;
             self.status = CircuitBreakerStatus::Normal;
         }
 
+        self.has_prior_observation = true;
         self.last_drift_metric = current_drift;
         self.last_error_signature = error_signature;
 
-        if self.consecutive_stagnant_steps >= self.max_stagnant_iterations {
+        if comparable && self.consecutive_stagnant_steps >= self.max_stagnant_iterations {
             self.status = CircuitBreakerStatus::Tripped;
-        } else if self.consecutive_stagnant_steps > 0 {
+        } else if comparable && self.consecutive_stagnant_steps > 1 {
             self.status = CircuitBreakerStatus::Warning;
         }
 
@@ -315,5 +344,6 @@ impl AntiLoopCircuitBreaker {
         self.last_error_signature = None;
         self.status = CircuitBreakerStatus::Reset;
         self.active_tool = None;
+        self.has_prior_observation = false;
     }
 }
