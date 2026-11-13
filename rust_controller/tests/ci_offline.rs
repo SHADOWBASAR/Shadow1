@@ -118,3 +118,26 @@ async fn absent_solver_and_unsupported_spec_do_not_invent_evidence() {
     assert!(runner.verify_spec("fixture", "ensures true;").await.is_err());
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn bridge_checks_real_process_status_output_and_timeout() {
+    use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
+    use std::{path::Path, time::Duration, io::ErrorKind};
+    // Controlled subprocess fixtures; no installed solver or network needed.
+    for (script, expected) in [("printf 'sat\\n'", true), ("printf 'unsat\\n'", false)] {
+        let result = VmExecutionBridge::run_solver_command(
+            "/bin/sh", &["-c", script], Path::new("fixture.smt2"), Duration::from_secs(2)
+        ).await.unwrap();
+        assert_eq!(result.is_sat, expected);
+    }
+    for script in ["printf 'unknown\\n'", "printf 'unsat\\n'; exit 7", "printf 'sat\\nunsat\\n'", "printf '(error bad)\\n'"] {
+        let result = VmExecutionBridge::run_solver_command(
+            "/bin/sh", &["-c", script], Path::new("fixture.smt2"), Duration::from_secs(2)
+        ).await;
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::InvalidData);
+    }
+    let result = VmExecutionBridge::run_solver_command(
+        "/bin/sh", &["-c", "exec sleep 10"], Path::new("fixture.smt2"), Duration::from_millis(30)
+    ).await;
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::TimedOut);
+}

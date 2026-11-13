@@ -1,3 +1,7 @@
+## Solver-Bridge — 13.11.2026
+
+W3/W6: VmExecutionBridge nutzt denselben strikten Verdictparser wie ProverSmtRunner. Z3/cvc5 erhalten 180 Sekunden Timeout; Exitfehler/unknown/mehrdeutige Ausgabe liefern keinen Verdict. Unbelegte feste Versionslabels und die erzwungene optionale cvc5-SAT-Backendauswahl entfernt. Linux-Subprozessregression mit sat/unsat/unknown/Exitfehler/Timeout für Cloud-CI ergänzt. Teststatus vor Veröffentlichung ausstehend.
+
 ## Funktionsprüfung: Solver-Evidenz — 13.11.2026
 
 W3/W6: `ProverSmtRunner::verify_spec` akzeptierte unknown/fehlerhafte Ausgaben als Beweis und enthielt einen Textheuristik-Fallback; `verify_package` erfand bei fehlendem Binary ein Gegenbeispiel. Diese Pfade sind korrigiert. Cloud-CI43454181240 auf e4997f8 erfolgreich: alle vier Jobs grün; Controller 6 Tests bestanden, darunter die beiden neuen Solver-Regressionen. PARALLAX-Synthesedaten, Revela-Fallback und die getrennte VmExecutionBridge bleiben offene Folgeaufgaben. Keine Cloudmutation oder schwere lokale Ausführung.

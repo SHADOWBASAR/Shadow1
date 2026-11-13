@@ -106,55 +106,32 @@ impl VmExecutionBridge {
         smt2
     }
 
-    /// Executes Z3 against an SMT-LIB2 file or string.
-    pub async fn run_z3_solver(smt2_path: &Path) -> Result<SmtSolverResult, std::io::Error> {
+    /// Execute a solver with a bounded lifetime and fail closed on indeterminate output.
+    pub async fn run_solver_command(
+        executable: &str, args: &[&str], smt2_path: &Path, timeout: std::time::Duration,
+    ) -> Result<SmtSolverResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let output = tokio::process::Command::new("z3")
-            .arg("-smt2")
-            .arg(smt2_path)
-            .output()
-            .await;
-
-        let duration_ms = start.elapsed().as_millis() as u64;
-        match output {
-            Ok(out) => {
-                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                let is_sat = stdout.contains("sat") && !stdout.contains("unsat");
-                Ok(SmtSolverResult {
-                    is_sat,
-                    model_output: stdout,
-                    solver_backend: "Z3_v4.12".to_string(),
-                    duration_ms,
-                })
-            }
-            Err(e) => Err(e),
-        }
+        let output = tokio::time::timeout(timeout,
+            tokio::process::Command::new(executable).args(args).arg(smt2_path)
+                .kill_on_drop(true).output()
+        ).await.map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "solver timed out; no verdict"))??;
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let verified = crate::prover_smt::ProverSmtRunner::parse_smt_verdict(output.status.success(), &stdout)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        Ok(SmtSolverResult {
+            is_sat: !verified,
+            model_output: stdout,
+            solver_backend: executable.to_string(),
+            duration_ms: start.elapsed().as_millis() as u64,
+        })
     }
 
-    /// Executes cvc5 as independent second solver against the identical SMT-LIB2 file.
-    pub async fn run_cvc5_solver(smt2_path: &Path) -> Result<SmtSolverResult, std::io::Error> {
-        let start = std::time::Instant::now();
-        let output = tokio::process::Command::new("cvc5")
-            .arg("--lang=smt2")
-            .arg("--bv-sat-solver=cryptominisat")
-            .arg(smt2_path)
-            .output()
-            .await;
+    pub async fn run_z3_solver(smt2_path: &Path) -> Result<SmtSolverResult, std::io::Error> {
+        Self::run_solver_command("z3", &["-smt2"], smt2_path, std::time::Duration::from_secs(180)).await
+    }
 
-        let duration_ms = start.elapsed().as_millis() as u64;
-        match output {
-            Ok(out) => {
-                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                let is_sat = stdout.contains("sat") && !stdout.contains("unsat");
-                Ok(SmtSolverResult {
-                    is_sat,
-                    model_output: stdout,
-                    solver_backend: "cvc5_v1.1".to_string(),
-                    duration_ms,
-                })
-            }
-            Err(e) => Err(e),
-        }
+    pub async fn run_cvc5_solver(smt2_path: &Path) -> Result<SmtSolverResult, std::io::Error> {
+        Self::run_solver_command("cvc5", &["--lang=smt2"], smt2_path, std::time::Duration::from_secs(180)).await
     }
 
     /// Resolves the Move-2024 spec companion package path (sister-package or specs/ subdirectory).

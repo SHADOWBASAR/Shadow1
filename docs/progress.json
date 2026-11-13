@@ -99,6 +99,7 @@
       "Full solver-model to Movy seed to replay to memory chain not verified"
     ],
     "ci_run": 43454181240,
-    "controller_tests_passed": 6
+    "controller_tests_passed": 6,
+    "bridge_status": "shared strict verdict parser and bounded process runner implemented; cloud regression pending"
   }
 }
