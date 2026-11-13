@@ -1,5 +1,7 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
+> **Aktueller Vorrang — 13. November 2026:** Konten und Ressourcen ausschließlich aus [gcp-targets.json](../config/gcp-targets.json); Arbeitsstand aus [progress.json](progress.json), Aufgaben aus [coordination.json](coordination.json), tatsächliche Worktrees aus [WORKTREE_INDEX.json](../WORKTREE_INDEX.json). Aktuelle Zusammenführung: Abschnitt 36. Frühere Projektrollen, VM-Adressen, Crate-/Testsummen und Leistungsbehauptungen gelten nur für ihren historischen Nachweiszeitpunkt. [Funktionsvergleich](00-FUNCTION-RECONCILIATION.md) erhält alte Fähigkeiten als Prüfaufträge statt sie stillschweigend zu entfernen.
+
 **Verbindliche Architektur-Autorität (Single Source of Truth & Master Reference)**  
 **Stand:** 10. November 2026 (Fortschrittsnachtrag zu Plan v8.2; siehe [Abschnitt 28](#28-fortschritt-fehler-und-arbeitsplan-2026-11-10)) | **Historischer Lead-Architekt Prüfbericht:** Gemini 4 Argon (`Model: "pro"`)  
 **Geltungsbereich:** Core-Repository [C:\\Users\\User\\Desktop\\Shadow1](file:///C:/Users/User/Desktop/Shadow1) & Master-Worktree [C:\\Users\\User\\Desktop\\shadowworktree](file:///C:/Users/User/Desktop/shadowworktree)  
@@ -3241,3 +3243,26 @@ Die CI erzeugt einen Quellcodeindex mit Fingerprints und Python-AST-Prüfung, f�
 GitHub-Framework-Smoke `43447287179` auf `b828cb0` war erfolgreich: Movy, cvc5, Z3 und Revela wurden installiert und per CLI geprüft; der Prover-Build war übersprungen. Neue Main-Läufe werden dem exakten Integrationscommit zugeordnet. Für Codespaces wurde die fehlende OAuth-Berechtigung angefordert. Die lokale Docker-Engine läuft nicht, Ray ist im geprüften Environment nicht installiert und die geprüfte Azure-AKS-Liste war leer. Kein neuer kostenpflichtiger Cluster wurde angelegt.
 
 Native Unteragenten meldeten erschöpfte Credits. Die externe Foundry-Sol-Prüfung war tatsächlich erfolgreich; 328.964 kumulierte Inputtokens, davon 261.517 gecacht, zeigen aber hohen wiederholten Harness-Kontext. Kurze Rollenpakete und gezielter Abruf ersetzen das wiederholte Laden des vollständigen Masters und Skillkatalogs. Weitere KI-Endpunkte, Gemini-/Cosmos-Roundtrips und Ray-Worker gelten erst nach einem tatsächlichen Lauf als aktiv.
+
+
+## 36. Verbindliche Synchronisation, Funktionsvergleich und Cloudarbeit — 13.11.2026
+
+### 36.1 Grundbuch und aktuelle Quellen
+
+Dieses Dokument bleibt Architekturgrundbuch. Der kurze Hub führt zu Status, Aufgaben, Umgebung und Verträgen. Historische Kapitel bleiben nachvollziehbar; ihre Aussagen werden durch aktuelle Evidenz ergänzt. Die doppelte historische Abschnittsnummer 34 bleibt zur Linkkompatibilität erhalten; neue Entscheidungen stehen eindeutig in Abschnitt 36.
+
+### 36.2 Konten und Ressourcen
+
+Quelle: Fatma `shadow-9cd16-513712`; Datenziel: `silaeren2018@protonmail.com` / `shadow-511912`; geplante Runtime: `ersin@antifalsebounty.de` / `famous-analyzer-512614-f4`. `shadow-9cd16` ist ein früheres Ziel, kein aktueller Primary. Cloudkopien, finale Delta-/Restore-Abnahme und Kostenabschluss gehören Copilot. Runtime-Billing und aktuelle Ziel-VM sind gemäß Konfigurationsnachweis noch nicht betriebsbereit bestätigt. Keine historische IP als neue Runtime übernehmen. Azure-Endpunkte und Deployments benötigen eigene aktuelle Belege; alte Subscription-/Foundry-Namen werden nicht aus dem Archiv aktiviert.
+
+### 36.3 Vollständigkeit und Synchronisation
+
+Root-, Controller- und sieben Adapterpakete werden gemeinsam inventarisiert; Python, native Frameworks und Graphspeicher bleiben gleichwertige Bestandteile. Der Funktionsvergleich enthält historische Aussagen und aktuelle Pfad-/Hashbelege. Fehlende Pfade erfordern Suche nach Nachfolgern und Test der Fähigkeit. main ist die integrierte Codebasis; Worktrees sind begrenzte Arbeitsstände ohne automatische Löschungsübernahme. Azure-Repos-Synchronisation wird vor Änderungen auf Divergenz geprüft.
+
+### 36.4 Parallelisierung und Abnahme
+
+W1 Migration; W2 Cloudworker; W3 alle Frameworks einschließlich Movy, PARALLAX, cvc5/Z3; W4 Graphen/Sophia/Cognee/Wissensprojektionen; W5 vollständige Mathematik; W6 Index/CI/Telemetrie. Jeder Auftrag benennt Eigentümer, Pfade, Ausgangsrevision, Budget und Tests. Analyse, Containerdefinition und Offline-Evaluation laufen parallel zur Migration; Zielbetrieb wartet auf ihre Abnahme. Gemini und Foundry erhalten gezielte versionierte Wissenspakete; Rollen gelten erst nach tatsächlicher Übernahme als aktiv.
+
+### 36.5 Umsetzung und Telemetrie
+
+Stufen: Status synchronisieren → vollständige Verträge → Cloudimages und Telemetrie → positiver/negativer Referenzlauf → Framework-/Speichermatrix → adaptive Evaluation → kontrollierte Skalierung. Schwere Ausführung auf VM/Worker, Entwicklungsumgebung in Codespaces/VS Code. Jede Ausführung verbindet task_id, Commit, Image-Digest, run_id, Frameworkversion, Checkpoint, Input-/Outputhash, Status und Trace. Grüne Unit-CI ist kein vollständiger Runtime-Nachweis. Details und Abnahmekriterien stehen im Ausführungsplan und Funktionsvergleich.

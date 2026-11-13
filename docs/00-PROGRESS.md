@@ -1,3 +1,9 @@
+# Aktueller Übergabestand — 13. November 2026
+
+Main f02f654c4df9d8c237c7a3188d3d928f8be7d24c veröffentlicht; GitHub-CI43451979001 mit vier erfolgreichen Jobs geprüft. Master, Hub und Worktree-Index an aktuelle Quellen angepasst; historische Hub-/Indexfassungen unverändert archiviert. Funktionsvergleich trennt Pfadnachweise von Laufnachweisen. Azure-Abnahme, finale Migration und nativer vollständiger Regelkreis bleiben offen. Keine Cloudressourcen geändert.
+
+---
+
 # SHADOW â€“ Verbindlicher Arbeitsfortschritt
 
 Dieses Dokument ist der zentrale Ãœbergabestand fÃ¼r Codex Desktop, OpenClaw, VS Code und Cloud-Agenten. Architekturziele stehen im [Masterplan](00-MASTER-ARCHITECTURE-PLAN.md); nur tatsÃ¤chlich ausgefÃ¼hrte PrÃ¼fungen gelten als Nachweis. Maschinen lesen zuerst [progress.json](progress.json). Keine ZugangsschlÃ¼ssel, ausfÃ¼hrlichen Rohlogs oder vollstÃ¤ndigen Prompts hier ablegen.

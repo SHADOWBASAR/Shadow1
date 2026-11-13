@@ -253,13 +253,13 @@
         "KIDelegation mitTokenbudget+Usagebeleg"
       ],
       "dependencies": [],
-      "write_ownership": "scripts/indexing/, scripts/ci/, Regressionstests imCodexWorktree; Desktop-Code nurviaReviewpatch",
+      "write_ownership": "scripts/indexing/, scripts/ci/, telemetry contracts and reviewed documentation; canonical integration on main",
       "devops_id": 6,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6"
     }
   ],
   "platforms": {
-    "github_actions": "CI42859360949 and frameworks-smoke43447287179 successful on b828cb0553332cc6b2d48db07e1e0b32fe991d8f; prover build skipped",
+    "github_actions": "Four CI jobs successful on f02f654c4df9d8c237c7a3188d3d928f8be7d24c; run43451979001. Framework smoke remains a separate older revision.",
     "azure_devops": "Tasks1..6 created via authenticated REST; pipeline6 historical failure, local correction not yet cloudvalidated",
     "codespaces": "blocked: currentGitHubOAuth lacks codespace scope",
     "local_docker": "binaryinstalled, LinuxEnginenotrunning",

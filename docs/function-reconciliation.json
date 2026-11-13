@@ -1,0 +1,1361 @@
+{
+  "schema_version": 1,
+  "source_revision": "f02f654c4df9d8c237c7a3188d3d928f8be7d24c",
+  "method": "Historical WORKTREE_INDEX claims compared with current filesystem; no runtime equivalence inferred. Current files may contain uncommitted changes; hashes identify exact files.",
+  "historical_source": "docs/history/2026-11-13-before-reconciliation/WORKTREE_INDEX.json",
+  "components": [
+    {
+      "path": "rust_controller",
+      "historical_status": "DONE",
+      "historical_function": "High-Performance Concolic Fuzzing, SMT Prover, Invariant Synthesizer & Multi-Protocol Execution Kernel",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/main.rs",
+      "historical_status": "DONE",
+      "historical_function": "CLI entry point, orchestrates local subcommands and heavy runner dispatch",
+      "current_presence": true,
+      "current_sha256": "332381deaf83613ce063873c4cde03f4fb472cc94822f8a70a12679fe8a15d3a",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/lib.rs",
+      "historical_status": "DONE",
+      "historical_function": "Core library exposing invariant verifiers, concolic executors, and cloud sync bridges",
+      "current_presence": true,
+      "current_sha256": "77833ede326aa0d5b61ed70acb8209556dda29573473e54310cffe5283b16baf",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/generated_invariants.rs",
+      "historical_status": "DONE",
+      "historical_function": "Auto-synthesized invariant checkers for E1 x F2 x F1 (Oracle-Lag, Dust-Bypass, Flash-Loan)",
+      "current_presence": true,
+      "current_sha256": "c275d337a983d62a78178444e5fd1ac08132c48e81293129443ea07c1f96ca45",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/belobog_runner.rs",
+      "historical_status": "DONE",
+      "historical_function": "Harness and subprocess manager for Belobog / Movy type-aware concolic engine",
+      "current_presence": false,
+      "current_sha256": null,
+      "assessment": "missing_path_requires_function_mapping",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence.",
+      "available_in_reference_commit": false,
+      "policy": "historical_only_zero_belobog",
+      "candidate_successors": [
+        "rust_controller/src/framework_adapters.rs",
+        "crates/property-backends/src/vm_cascade.rs"
+      ],
+      "successor_equivalence": "not established; current symbols normalize_output and execute_cascade do not themselves prove subprocess execution"
+    },
+    {
+      "path": "rust_controller/src/prover_smt.rs",
+      "historical_status": "DONE",
+      "historical_function": "SMT-LIB2 generator and Z3/cvc5 driver for u256 bitvector and Q64.64 math constraints",
+      "current_presence": true,
+      "current_sha256": "cf5d17b5be1cfb6fc26e60050157f01619559ef087f8a8be577eb87295fe7175",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/parallax_fork.rs",
+      "historical_status": "DONE",
+      "historical_function": "Sui local-fork transaction simulator & mainnet checkpoint replayer",
+      "current_presence": true,
+      "current_sha256": "72b3b17f24267a50d530c659856a6744184149f39aaced915ba89675611d2cc4",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/multi_protocol_aggregator.rs",
+      "historical_status": "DONE",
+      "historical_function": "Cross-protocol state synchronizer (NAVI Prime, Cetus, Suilend, DeepBook v3)",
+      "current_presence": true,
+      "current_sha256": "f43a17588fc169d23b72801f181dc7fb7a1bd9060acca75d1a39cca08134e267",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/cloud_sync.rs",
+      "historical_status": "DONE",
+      "historical_function": "Telemetry and artifact uploader to GCP (Cloud Storage / BigQuery) and Azure Cosmos DB",
+      "current_presence": true,
+      "current_sha256": "2587d2d1d6697bedab8aaf146c806792140944efb2876bc796c1a7b6a396ca32",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/property_spec.rs",
+      "historical_status": "DONE",
+      "historical_function": "PropertySpec intermediate representation & 4-artifact compiler (Belobog, Sui Prover, Regression, Replay)",
+      "current_presence": true,
+      "current_sha256": "6fb64bb6f49ecdc18eb0efe79645f04fecfce5e7a5b921e0c05a55567aa58ac8",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/dual_graph.rs",
+      "historical_status": "DONE",
+      "historical_function": "Protocol Graph vs Execution Graph state with assertion_status tracking and upgrade delta handling",
+      "current_presence": true,
+      "current_sha256": "4d844e1f62d52781c4d37872e657a6d1e6b7037643ed946778b5cdbb6e988c31",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/accumulation_engine.rs",
+      "historical_status": "DONE",
+      "historical_function": "Temporal Accumulation Engine tracking 6 hidden patterns across 4 zoom levels with Delta_accum metric",
+      "current_presence": true,
+      "current_sha256": "3c3241a1741c66e00dc76f2c45d3595cc5ba3f66cf331f7f92f185315c5243d8",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/result_schema.rs",
+      "historical_status": "DONE",
+      "historical_function": "Normalized result schema separating execution_status from property_status with 7 release gates",
+      "current_presence": true,
+      "current_sha256": "327cc234bac9c0432a3bd6963292dfd0d1368bab60b491c5925878489879ad42",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/trigger_engine.rs",
+      "historical_status": "DONE",
+      "historical_function": "10 Deterministic Triggers and Argon Escalation Packet Generator (Deployment, PackageDiff, InvariantNearViolation, etc.)",
+      "current_presence": true,
+      "current_sha256": "a349be91554faef9d7366cf27e3aaf5281f3d31a89d2132caeeb7e87a4a2ca74",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/scheduler_mmode.rs",
+      "historical_status": "DONE",
+      "historical_function": "UCB1 Multi-Armed Bandit with 15% exploration, 5D MAP-Elites Pareto archive, and 8-state absorbing Markov machine",
+      "current_presence": true,
+      "current_sha256": "a2ea5f4e76bb438233d74a973d91027485b84c5fd850888a397739733e61ba2b",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/search_planner.rs",
+      "historical_status": "DONE",
+      "historical_function": "3-Tier Graph Filter shrinking combinatorial space from 4,060 to 796 high-probability missions without LLM calls",
+      "current_presence": true,
+      "current_sha256": "369de99258b8ba593d852c25319f06935005876ad31e8df9d1b7fd041c51f2bc",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/storage_router.rs",
+      "historical_status": "DONE",
+      "historical_function": "Multi-tier storage router managing 5 separated Knowledge Stores with NEO4J_FAILOVER and Kùzu/Sophia fallback",
+      "current_presence": true,
+      "current_sha256": "17a5c19bc097681c05a6f577e6cee97ee8fb6d6c5b77d82f34a38f7b97d6bd9c",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/vm_execution_bridge.rs",
+      "historical_status": "DONE",
+      "historical_function": "Async tokio process execution bridge for local/Docker Z3, cvc5, Belobog-cli, and sui move prove",
+      "current_presence": true,
+      "current_sha256": "b5a7993227dc3ecb141fbb366007939a035f014ad9fbdb25f160c82c3dd17963",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "rust_controller/src/framework_adapters.rs",
+      "historical_status": "DONE",
+      "historical_function": "High-level framework adapters, health-checks and dual-framework falsification orchestration",
+      "current_presence": true,
+      "current_sha256": "58a3093d289904376ac8baa3b4d113b2287cef700b877fa6ec7edb8994be64d6",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow",
+      "historical_status": "DONE",
+      "historical_function": "Python ADK Pipeline, 4-Layer Memory, Context Graphs, MCP Server & Combinatorial Verification",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/adk_canonical_pipeline.py",
+      "historical_status": "DONE",
+      "historical_function": "Master ADK workflow orchestrator executing the 10-step canonical verification pipeline",
+      "current_presence": true,
+      "current_sha256": "28b6e54212453995a0364820f1120a235bc21ef4498b684eed3adc5288f10357",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/asi_arch_swarm.py",
+      "historical_status": "DONE",
+      "historical_function": "8-Role multi-agent swarm controller (Chief Scientist, Skeptic, Math Agent, Economist, etc.)",
+      "current_presence": true,
+      "current_sha256": "a11dc5282b8fe6edc89cdad00151423d56b71840d47923b69c36c23fa3d6ff2c",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/cartography_and_4maps.py",
+      "historical_status": "DONE",
+      "historical_function": "Builder and maintainer of Program Map, State Map, Economic Map and Causal Map",
+      "current_presence": true,
+      "current_sha256": "0f81afe7e6da7482db5ae9c25499139e4f425899b696b57eb9316a25584df6c7",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/combinatorics_engine.py",
+      "historical_status": "DONE",
+      "historical_function": "Exhaustive composite vulnerability generator (E1..E6 x F1..F6 x C1..C6)",
+      "current_presence": true,
+      "current_sha256": "b0c3367666d5531fd8729a9737418192c6b2d09a78e90b739a2db106dc8f90d8",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/framework_execution_matrix.py",
+      "historical_status": "DONE",
+      "historical_function": "Capability dispatcher assigning verification tasks to the best of 7 heavy frameworks",
+      "current_presence": true,
+      "current_sha256": "849a907cc807f96bc71821047319cb95e0c284aaf098c3803ee9e03e76e044a4",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/gcp_cloud_bridge.py",
+      "historical_status": "DONE",
+      "historical_function": "ADC authentication, Vertex Context Caching, Cloud Code Assist, and Azure Foundry Router",
+      "current_presence": true,
+      "current_sha256": "5ffc76c48876181cfb4a5dfda7634533bc1125bde368c6b618998ec97fda3740",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/knowledge_store.py",
+      "historical_status": "DONE",
+      "historical_function": "5-Tier knowledge store interface (Doku, Code, Laufzeit, Verifikation, Graph)",
+      "current_presence": true,
+      "current_sha256": "d19a851845db43d567320e4bc2f37add1969efa52b9a6b1f1bac3144d39a474d",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/mcp_server.py",
+      "historical_status": "DONE",
+      "historical_function": "FastMCP Server exposing 12 defensive audit tools to Antigravity IDE and external clients",
+      "current_presence": true,
+      "current_sha256": "9536f5af307f029cea7c780625a6f6c271629bd893fc41c7e61aca8d3128a017",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/memory_graph.py",
+      "historical_status": "DONE",
+      "historical_function": "Graphnosis hot memory manager with Kùzu graph query engine",
+      "current_presence": true,
+      "current_sha256": "4851eecb4ebaba53c5ed9c1200802b2da02c50041946308683b4b384a3aaacda",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/real_framework_runner.py",
+      "historical_status": "DONE",
+      "historical_function": "Execution driver for real local and cloud tool binaries",
+      "current_presence": true,
+      "current_sha256": "371b2f4d0714772e159d9d0e100b2cb5d530a4c0c5ed71f8ac20555d25981733",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/search_pipeline.py",
+      "historical_status": "DONE",
+      "historical_function": "3-Tier search cascade (Tier 1 Local -> Tier 2 Vertex/Foundry -> Tier 3 gRPC/External)",
+      "current_presence": true,
+      "current_sha256": "d07dd5e43fbebca9ba8daf635b20a6aaa79c5b29158b39a2f0b98e49de86d389",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/triplet_matrix_and_control.py",
+      "historical_status": "DONE",
+      "historical_function": "UCB1 Contextual Bandit priority queue and pruning matrix for attack triplets",
+      "current_presence": true,
+      "current_sha256": "1c505632b0a84abe9ea222cb9cbd4dfa20d54696cc64e1cdeffa1b70c84b76ac",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/z3_formal_prover.py",
+      "historical_status": "DONE",
+      "historical_function": "Python Z3 formal prover bridge for BitVec, Int, and Real solvency proofs",
+      "current_presence": true,
+      "current_sha256": "1f65f57fe97ad03e1a428ca437bc9ffe27c6cae82974ffe8dfb6e86e8141ddca",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/anti_false_positive_validator.py",
+      "historical_status": "DONE",
+      "historical_function": "Adversarial skeptic enforcing dual-framework validation and falsification tests",
+      "current_presence": true,
+      "current_sha256": "fdd408748611978ce77a55ef3101d01425224da8b8944bcaac08bae6d822facf",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/property_spec.py",
+      "historical_status": "DONE",
+      "historical_function": "Python PropertySpec intermediate representation, 4-artifact compilation & Dual-Graph state engine",
+      "current_presence": true,
+      "current_sha256": "c99a1d0ecca26307ac6c722eafda42282ee201a82676dd9649294563ce0ec533",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "src/sui_audit_workflow/scheduler.py",
+      "historical_status": "DONE",
+      "historical_function": "Python UCB1 Multi-Armed Bandit, Anti-Loop Circuit Breaker, ToolArm, and 5 Knowledge Stores router",
+      "current_presence": true,
+      "current_sha256": "5e8833d7ca024905917776f3c924649243c2927ebcb5b66b1986ddbf0137d9fd",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform",
+      "historical_status": "DONE",
+      "historical_function": "Cloud Run Swarm Microservices, BigQuery DDL Ingest, GCS Sync & Remote Worker Bridges",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/adk_rust_coding_swarm.py",
+      "historical_status": "DONE",
+      "historical_function": "Autonomous Rust kernel and Move invariant generator with Cloud Code Assist & Foundry Router",
+      "current_presence": true,
+      "current_sha256": "ef88dffd93875f05c89d71fe846106613e50220c1fadbe033f6da9642374e79b",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/adk_swarm_app/main.py",
+      "historical_status": "DONE",
+      "historical_function": "FastAPI Cloud Run microservice exposing ADK Swarm endpoints & remote MCP gateway",
+      "current_presence": true,
+      "current_sha256": "2af7ede43ccb9638969306d5f9a59905b71e99c6c9e83ae2c8e239cf7f8f6e85",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/deploy_canonical_12node_graph.py",
+      "historical_status": "DONE",
+      "historical_function": "BigQuery Property Graph deployer for 12-node canonical context graph",
+      "current_presence": true,
+      "current_sha256": "a1ce50f732dcd422fc8186ff70b8911aacad9638272c508e46792592a86f83a7",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/bulk_corpus_bigquery_and_vertex_ingest.py",
+      "historical_status": "DONE",
+      "historical_function": "Ingestion pipeline for 54-pattern elite domain catalog and PDF knowledge into BigQuery & Vertex",
+      "current_presence": true,
+      "current_sha256": "f4dffaedc61eea76282e79c6e0817ffb9a56d2fa96da838901a6b04b2f146298",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/live_online_cyber_lake_ingest.py",
+      "historical_status": "DONE",
+      "historical_function": "Continuous harvester streaming Sui mainnet security diffs into BigQuery Cyber Lake",
+      "current_presence": true,
+      "current_sha256": "22e40c4efb60d66be5f44546852a5f927184f815201422474ad96e0aa6a32a5e",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/ray_distributed_verifier.py",
+      "historical_status": "DONE",
+      "historical_function": "Distributed Ray cluster driver for massive parallel concolic fuzzing across worker nodes",
+      "current_presence": true,
+      "current_sha256": "abeba3912a416cd203fd19e5184fd836b89e91679c8c26f86ec63115272bcd49",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/jetson_and_vm_edge_bridge.py",
+      "historical_status": "DONE",
+      "historical_function": "Zero-copy CUDA bitmap screening bridge between Jetson Orin Nano and cloud VM",
+      "current_presence": true,
+      "current_sha256": "ce95639bdf95f1ca6b84c030952b6c3b9308d41495db53395131db2925c4cbbe",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "cloud_platform/sync_all_68_patterns_to_bq.py",
+      "historical_status": "DONE",
+      "historical_function": "Synchronizes all 68 Domain Exploit Patterns (DOM-001..DOM-068) into BigQuery and routes to 5 Knowledge Stores",
+      "current_presence": true,
+      "current_sha256": "030fb26edd796fc39f9c874f601ced2bf112ff0fdb60e9fad97c3933e18e40f9",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "external_frameworks",
+      "historical_status": "DONE",
+      "historical_function": "Cloned & Integrated Heavy Analysis Frameworks (Move Prover, Belobog, Suilend, etc.)",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "external_frameworks/sui-prover",
+      "historical_status": "DONE",
+      "historical_function": "Asymptotic Sui Move Prover fork with Boogie backend and Z3 constraint solver",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "external_frameworks/sui-lending-protocol",
+      "historical_status": "DONE",
+      "historical_function": "Suilend smart contracts and TypeScript data setup harnesses for mainnet/testnet testing",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "external_frameworks/belobog",
+      "historical_status": "DONE",
+      "historical_function": "Type-aware concolic execution fuzzer for MoveVM smart contracts (to be wired into Movy)",
+      "current_presence": false,
+      "current_sha256": null,
+      "assessment": "missing_path_requires_function_mapping",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence.",
+      "available_in_reference_commit": false,
+      "policy": "historical_only_zero_belobog",
+      "candidate_successors": [
+        "rust_controller/src/framework_adapters.rs",
+        "crates/property-backends/src/vm_cascade.rs"
+      ],
+      "successor_equivalence": "not established; current symbols normalize_output and execute_cascade do not themselves prove subprocess execution"
+    },
+    {
+      "path": "packages",
+      "historical_status": "DONE",
+      "historical_function": "Move Packages, Mocks, and Invariant Test Targets (NAVI Prime, Cetus, Suilend)",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "packages/navi_prime_defensive_audit",
+      "historical_status": "DONE",
+      "historical_function": "Defensive invariant audit suite and test harness for NAVI Prime Lending & Vaults",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "packages/navi_prime_mock",
+      "historical_status": "DONE",
+      "historical_function": "Isolated mock package reproducing NAVI Prime state transitions for local tests",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs",
+      "historical_status": "DONE",
+      "historical_function": "Architecture Specifications, Runbooks, Memory Blueprints, and Navigation Hub",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "README.md",
+      "historical_status": "DONE",
+      "historical_function": "Master directory and system-wide semantic index of Project SHADOW",
+      "current_presence": true,
+      "current_sha256": "5b561c417a57db407d3af80fb75ba987b0a7e7015fc5e4c07438e1d2bcf6c617",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "00-NAVIGATION-HUB.md",
+      "historical_status": "DONE",
+      "historical_function": "Master navigation hub & entry point for all AIs, swarms, and human operators",
+      "current_presence": true,
+      "current_sha256": "c2b27f7dd2b67797c9abdfebd773bbdf8176f8ad37785359ed00f83ba8325fbd",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "WORKTREE_INDEX.json",
+      "historical_status": "DONE",
+      "historical_function": "Machine-readable AST and module dependency index",
+      "current_presence": true,
+      "current_sha256": "8cbb1da232b2798d0a560bc1f9de3f8c201ad46bcdde83282351263d37476e08",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "GEMINI.md",
+      "historical_status": "DONE",
+      "historical_function": "Global workspace directives & operational parameters for Gemini CLI & Antigravity IDE",
+      "current_presence": true,
+      "current_sha256": "724d20db21de96dff777cd1489c1bb3b84c43866da864f7a50b72e2ed01e2509",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": ".agents/rules/00-shadow-workspace-brain.md",
+      "historical_status": "DONE",
+      "historical_function": "Auto-loaded workspace rule enforcing 4 golden rules, hardware isolation & 3-pillar harness",
+      "current_presence": true,
+      "current_sha256": "0c1ae99cf96b93a6ef1639b80fb9f227b7982272355361f000596c1d24e6fa74",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "00-MASTER-ARCHITECTURE-PLAN.md",
+      "historical_status": "DONE",
+      "historical_function": "Comprehensive 24-section master plan including Section 24 (Mathematical Proof & Poisson Model), 10 frameworks & multi-tier storage architecture",
+      "current_presence": true,
+      "current_sha256": "17332e02f34f95c7d95e0e275876ac73bc932861b0a80437273dffafb0cc4a3e",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+      "historical_status": "DONE",
+      "historical_function": "Canonical Master Spec v3.0: 3-Tier System Model, PropertySpec 4-Artifact Compiler, 6-Layer Dual-Graph with Provenance, Temporal Accumulation Delta_{accum}, MMODE Solver Stack, 4-Layer Memory, 16-Crate Rust Workspace & Math Model",
+      "current_presence": true,
+      "current_sha256": "91b8e1af878b198af22b1f61426c9e86098b33a06a79fd18f9127f1374d4d01c",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
+      "historical_status": "DONE",
+      "historical_function": "Technical specification of all 10 frameworks & exact IPC/CLI calls for rust_controller",
+      "current_presence": true,
+      "current_sha256": "d5bc36eb07ff2eef91bd6a50f5ae1fc94964a79d62b7748554ade93218f0ee67",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md",
+      "historical_status": "DONE",
+      "historical_function": "Persistent memory blueprint for Google ADK RAG & Azure Foundry IQ Knowledge Stores",
+      "current_presence": true,
+      "current_sha256": "5a349a3cc9a382f20d46202e21610265c4107b8989697ee679396b2ae52b838b",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md",
+      "historical_status": "DONE",
+      "historical_function": "Real Sui & Move Vulnerability Databases (v2.0 Master): Real exploits (Cetus $223M, Nemo, Sui Bridge, NAVI Prime, Typus, Bucket), 9 taxonomy classes, 30 Move defect classes, 6 touch channels, Triplet Matrix (E x F x C), UCB1 Bandit, 68 domain patterns & 6-stage BigQuery Cyber Lake",
+      "current_presence": true,
+      "current_sha256": "33cb8a06dc9c1e505fc2a9dae0a151fa43edf6be4fec0512203c578845770fc8",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md",
+      "historical_status": "DONE",
+      "historical_function": "Tunneling & Remote Control Architecture (agy remote-control, code-tunnel, sidecars, MCP activation)",
+      "current_presence": true,
+      "current_sha256": "1e6d13eb302a36f6330b8f4a42c182925f6b25b74393a5f2300625b5c987d32a",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md",
+      "historical_status": "DONE",
+      "historical_function": "Full chat handover & progress ledger tracking DONE / PARTIAL / NEXT milestones",
+      "current_presence": true,
+      "current_sha256": "e803fbdac09c5d33d44277aadafccdfba9692bf6cdfc1c38186d43cf354da92a",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md",
+      "historical_status": "DONE",
+      "historical_function": "Detailed comparison and hybrid architecture for OpenClaw daemon vs OpenAI Codex CLI",
+      "current_presence": false,
+      "current_sha256": null,
+      "assessment": "absent_in_working_copy_present_in_reference_commit",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence.",
+      "available_in_reference_commit": true
+    },
+    {
+      "path": "docs/07_CODEX_GAP_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Codex CLI & Rust Controller Gap Analysis: All 6 Gaps Closed & Verified on GCP Spot VM",
+      "current_presence": true,
+      "current_sha256": "876f6f083ba0bdc0af1fdef16549986735738f3f0bf285c099df73dc521d7ab9",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "historical_status": "DONE",
+      "historical_function": "Unified Dual-Graph Storage, Neo4j 5.26+ Mirror, Anti-FP Cypher Gate & 5 Knowledge Stores",
+      "current_presence": true,
+      "current_sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md",
+      "historical_status": "DONE",
+      "historical_function": "Cross-Package & Multi-Tier Execution Master Guide for 16 Crates, Spot VM, Jetson & Foundry IQ",
+      "current_presence": true,
+      "current_sha256": "30b55df780030a844e84566f20c3160fa713ef77f6673f71670b81e7aee7301a",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+      "historical_status": "DONE",
+      "historical_function": "Canonical Verification & Markov System Specification (v4.0): 373,740 Function-Defect Matrix, 9x9 Absorbing Markov Chain & Multi-Tier Topology",
+      "current_presence": true,
+      "current_sha256": "358e2471b8a54821573d9be7989c0853150d3281982e36f007eb261af7889925",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Authoritative Final & Verification Report (v4.0): Formal proof of Move bugs (Cetus, balance::join Linter Guard), 373,740 BigQuery matrix, Neo4j dual-graph telemetry",
+      "current_presence": true,
+      "current_sha256": "5ebe231ce504c9bbdc11bfd85c188e1dc6bcd97278e0da1a592a01e442889b20",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+      "historical_status": "DONE",
+      "historical_function": "Consolidated Mathematical Specification (v5.0): 9-state Markov chain, 3-tier cascade space reduction, 10 micro-drain metrics in u256, 8-rule Anti-FP gate",
+      "current_presence": true,
+      "current_sha256": "14413ccf6e03d6b009a071a40cafab8aaf3fc3444b7b385ad4f6fa53378edec1",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+      "historical_status": "DONE",
+      "historical_function": "Canonical Domain Knowledge & Synthesis Audit (v5.0): Audit of 68 domain patterns, 30 defect classes, 5 cross-protocol attack combinations",
+      "current_presence": true,
+      "current_sha256": "98a2777c04b9ce7a7504f5cbace2b76108828a433566d860531da30128f13fef",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "historical_status": "DONE",
+      "historical_function": "Multi-Tier Storage & Persistence Audit (v5.1): GCS Buckets, 95 BigQuery tables, Jetson Orin NVMe, Ubuntu Neo4j 5.26+ and Spot VM snapshots",
+      "current_presence": true,
+      "current_sha256": "28b5542d263de1b4e5db1ed9bc4fa861407cd5ef6cda6f8bfdd8adbf670984ac",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/15_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md",
+      "historical_status": "DONE",
+      "historical_function": "Move Decompiler Analysis Matrix (v5.0): Deep-dive into Revela, Mysten Labs Disassembler, SuiGPT MAD, OtterSec movetool and MoveScan",
+      "current_presence": true,
+      "current_sha256": "b2e746b0ff16987a089f0bf2fc6811b7c464d3dcf106589bdd16bfbab8a84e67",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/16_MOVY_VS_BELOBOG_ARCHITECTURAL_STUDY_AND_DOMAIN_GAP_AUDIT.md",
+      "historical_status": "DONE",
+      "historical_function": "Movy vs. Belobog Comparative Study (v5.0): Type-guided greybox vs. concolic SMT inversion, memory footprints, UCB1 synergy, DOM-001 to DOM-075",
+      "current_presence": true,
+      "current_sha256": "f711cecb3b67c9cca81912e40fad09ca1c939d130a45c42c569ef60509e719f5",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/17_MASTER_CLUSTER_VERIFICATION_AND_ZERO_DAY_DISCOVERY_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Master Cluster Verification & Zero-Day Discovery Report (v5.2): Live multi-node verification, zero-day proofs across NAVI and Cetus",
+      "current_presence": true,
+      "current_sha256": "4cbbcfb2adaaca5dec6c31be64de150294a894aa5b65b47c81cbe8d09aa61aca",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/18_INTERCONNECTED_CROSS_PROTOCOL_GRAPH_AND_ZERO_DAY_ACTION_MATRIX.md",
+      "historical_status": "DONE",
+      "historical_function": "Cross-Protocol Interaction Matrix & Action Plan (v5.3): Full graph linkage of 16 findings ($6.68M TVL), Move Prover specs, Immunefi disclosure matrix",
+      "current_presence": true,
+      "current_sha256": "5b540626211c411e52f99d0743e73e85abedfed079873e0a7d81bdbf4302c4fb",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/19_ZERO_DAY_FORMAL_SPECIFICATIONS_AND_FALSIFICATION_PROOFS.md",
+      "historical_status": "DONE",
+      "historical_function": "Formal MSL Specifications & Z3 SMT Proofs (v5.4): Move Prover specs (spec module, ensures, aborts_if) for all zero-days with production patches",
+      "current_presence": true,
+      "current_sha256": "da56538f2cdc6ba1dd227e6db96e00165ed3d98a8343bf1672ab1cb098d2db61",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
+      "historical_status": "DONE",
+      "historical_function": "Canonical Catalog of all 24 Verified Findings & Zero-Days ($360.78M TVL Risk): Full technical inventory from Neo4j Master, witnesses, and root causes",
+      "current_presence": true,
+      "current_sha256": "2c9256ed84e256df1a569bec1d9d359865db99b1ca34b190d830abf66fb27ba2",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "historical_status": "DONE",
+      "historical_function": "System Operations, Disaster Recovery & Resync Guide (v5.5): SOP for backup pipelines, live disk snapshots without downtime, atomic resync",
+      "current_presence": true,
+      "current_sha256": "6129b628b03d8d25efae33d8134a03512373e560767acea9fe5e3acc1da5b89f",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/22_AUTONOMOUS_ZERO_DAY_DISCOVERY_AND_CROSS_PROTOCOL_FALSIFICATION_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Autonomous Zero-Day Discovery & Cross-Protocol Falsification (v5.6): 4 new unpatched zero-days ($150M reserve deadlock, xOracle DoS, limiter starvation)",
+      "current_presence": true,
+      "current_sha256": "2beccac9111db20d6c3939cdf396a78971318d5b846647f5fe08c202a6f0c002",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Multi-Dimensional Entangled Zero-Day Report (v5.7): 4 new phase-shifted, temporal, and composability zero-days ($360.78M TVL aggregate risk)",
+      "current_presence": true,
+      "current_sha256": "9b2a77a157b7cd84e33865a8b50108670e570071d49c79a8e35754e8560b86af",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/24_MULTI_VARIATE_SMT_BV_FORMAL_VERIFICATION_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Multi-Variate Non-Linear Constraint Engine Report: Z3 SMT-LIB2 bit-vector proofs, phantom solvency, and fixed-point scale overflow verification",
+      "current_presence": true,
+      "current_sha256": "3f19221e20f46025015ca2d057a4a5453b1c58964b1c5a0e5628b735c507e1f1",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/24_UNIFIED_OMNI_DIMENSIONAL_HYPER_AGENT_AND_FULL_AUDIT_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Unified Omni-Dimensional Hyper-Agent Architecture & Synthesis (v6.0): Convergence of 5 specialized agents into omni_dimensional_hyper_verifier",
+      "current_presence": true,
+      "current_sha256": "ff674f55a961fd9f3a55caa1a307ba43c95cdc1f499a0872bac0e8ba7371e4a4",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "docs/25_DEFINITIVE_OMNI_DIMENSIONAL_HYPER_VERIFICATION_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Definitive Omni-Dimensional Hyper-Verification Report (v7.0 Master): Complete formal verification across all 4 dimensions, 24 verified zero-days ($360.78M TVL), MSL specs and defensive patches",
+      "current_presence": false,
+      "current_sha256": null,
+      "assessment": "absent_in_working_copy_present_in_reference_commit",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence.",
+      "available_in_reference_commit": true
+    },
+    {
+      "path": "docs/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Definitive Deep-Audit & Zero-Day Verification Report (v8.0 Master): Complete formal verification of 8 new unpatched zero-days ($193.2M TVL new, $553.98M total TVL across 32 findings), MSL specs, Z3 SMT proofs and defensive patches",
+      "current_presence": false,
+      "current_sha256": null,
+      "assessment": "absent_in_working_copy_present_in_reference_commit",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence.",
+      "available_in_reference_commit": true
+    },
+    {
+      "path": "docs/27_DEEP_COMBINATORIAL_ORACLE_AND_LENDING_ZERO_DAYS_REPORT.md",
+      "historical_status": "DONE",
+      "historical_function": "Combinatorial & Oracle Zero-Days Report (v9.0 Master): 8 new unpatched zero-days ($307M TVL new, $860.98M total TVL across 40 findings), MSL specs, Z3 SMT proofs and defensive patches",
+      "current_presence": true,
+      "current_sha256": "ccdb99eed600a900721dc7baedc1a79f449a7ad087719c727466f6148825496f",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates",
+      "historical_status": "DONE",
+      "historical_function": "Modular 16-Crate Cargo Workspace with 6 Adapters, 6 Specialized Agent Modules, and Zwei-Welten GitHub/Azure Agent Profiles",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/domain",
+      "historical_status": "DONE",
+      "historical_function": "Core Sui types, addresses, object references and type tags",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/campaign-controller",
+      "historical_status": "DONE",
+      "historical_function": "Campaign finite state machine, lifecycle and budget accounting",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/capability-registry",
+      "historical_status": "DONE",
+      "historical_function": "Framework capability profiles, health checks and execution limits",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/scheduler",
+      "historical_status": "DONE",
+      "historical_function": "Priority task queue with 10 deterministic triggers and UCB1 bandit",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/graph-model",
+      "historical_status": "DONE",
+      "historical_function": "Strongly typed schema definitions for Protocol Graph and Execution Graph",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/graph-store",
+      "historical_status": "DONE",
+      "historical_function": "Storage adapters for Kùzu Embedded, Neo4j Bolt and BigQuery graph sync",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/graph-projection",
+      "historical_status": "DONE",
+      "historical_function": "In-memory bit-vector graph projection for sub-millisecond traversal",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/property-model",
+      "historical_status": "DONE",
+      "historical_function": "PropertySpec definition, AST constraints and JSON schema validation",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/property-backends",
+      "historical_status": "DONE",
+      "historical_function": "4-artifact compiler generating Belobog oracles, Sui Prover MSL specs, regression tests and replay scripts",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/search-planner",
+      "historical_status": "DONE",
+      "historical_function": "3-tier search cascade gating (Local hot cache -> Cloud knowledge -> Web search)",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/context-builder",
+      "historical_status": "DONE",
+      "historical_function": "Context assembler compiling minimal token evidence packets for LLMs",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/model-router",
+      "historical_status": "DONE",
+      "historical_function": "Task routing to Argon, Flash or local models based on complexity",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/evidence-store",
+      "historical_status": "DONE",
+      "historical_function": "Rkyv and Postcard serialized immutable proof and execution artifacts",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/validators",
+      "historical_status": "DONE",
+      "historical_function": "5-stage adversarial falsification gate eliminating false positives",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/replay",
+      "historical_status": "DONE",
+      "historical_function": "Isolated transaction execution and trace minimization via SimulateTransaction",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "crates/observability",
+      "historical_status": "DONE",
+      "historical_function": "OpenTelemetry traces, Prometheus metrics and audit logs",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "adapters/belobog",
+      "historical_status": "DONE",
+      "historical_function": "Containerized IPC adapter for Belobog / Movy concolic fuzzer",
+      "current_presence": false,
+      "current_sha256": null,
+      "assessment": "missing_path_requires_function_mapping",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence.",
+      "available_in_reference_commit": false,
+      "policy": "historical_only_zero_belobog",
+      "candidate_successors": [
+        "rust_controller/src/framework_adapters.rs",
+        "crates/property-backends/src/vm_cascade.rs"
+      ],
+      "successor_equivalence": "not established; current symbols normalize_output and execute_cascade do not themselves prove subprocess execution"
+    },
+    {
+      "path": "adapters/sui-prover",
+      "historical_status": "DONE",
+      "historical_function": "Subprocess adapter for Boogie / Z3 Asymptotic Sui Move Prover",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "adapters/sui-compiler",
+      "historical_status": "DONE",
+      "historical_function": "Authoritative Move compiler diagnostic and bytecode extractor",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "adapters/sui-simulation",
+      "historical_status": "DONE",
+      "historical_function": "Tonic gRPC HTTP/2 client for Sui fullnode transaction simulation",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "adapters/decompiler",
+      "historical_status": "DONE",
+      "historical_function": "Verichains revela_sui bytecode decompiler adapter",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "adapters/rust-fuzz",
+      "historical_status": "DONE",
+      "historical_function": "cargo-fuzz / libFuzzer harnesses for internal Rust parsers and adapters",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "agents/planner",
+      "historical_status": "DONE",
+      "historical_function": "ADK strategic campaign planner selecting hypotheses and tools",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "agents/specification-author",
+      "historical_status": "DONE",
+      "historical_function": "AI specification author generating MSL specs and Move test oracles",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "agents/framework-specialist",
+      "historical_status": "DONE",
+      "historical_function": "Tool output interpreter and verification error specialist",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "agents/skeptic",
+      "historical_status": "DONE",
+      "historical_function": "Adversarial skeptic verifying counterexamples and disproving false positives",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "agents/maintenance",
+      "historical_status": "DONE",
+      "historical_function": "Isolated adapter repair and package upgrade maintenance agent",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "Cargo.toml",
+      "historical_status": "DONE",
+      "historical_function": "Root Cargo Workspace manifest linking all 16 crates, 6 adapters, and 6 agent modules",
+      "current_presence": true,
+      "current_sha256": "e0a42e9b0490ecd964039923fa56f72c924eaf5678db24294244a27509159534",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "agents/domain-curator",
+      "historical_status": "DONE",
+      "historical_function": "Move security domain curator managing Groups 1-3 (MVD v3.0, Solodit, MoveScanner 12 templates, Cetus/Typus calibration pairs) with SHA-256 deduplication",
+      "current_presence": true,
+      "current_sha256": null,
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": ".github/agents/discovery.agent.md",
+      "historical_status": "DONE",
+      "historical_function": "Zwei-Welten Cloud Discovery Agent combining historical domain knowledge with new Sui protocols/assets",
+      "current_presence": true,
+      "current_sha256": "4d2bf551a6a35d681e19ae773825bb0c3e5a916ab397ddf34f14df1e3b5cace8",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": ".github/agents/combination-planner.agent.md",
+      "historical_status": "DONE",
+      "historical_function": "Zwei-Welten Combination Planner for 4D Triplet-Matrix (4,060 -> 796 missions) and E1 x F2 x F1 causal chains",
+      "current_presence": true,
+      "current_sha256": "9194518f1f0130ff32dd0926c2e8a6a10588c06605066d8d1dbc6dbb57803eb2",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": ".github/agents/validator-planner.agent.md",
+      "historical_status": "DONE",
+      "historical_function": "Zwei-Welten Validator Planner compiling PropertySpec validation plans for isolated sui-fork and 4-artifact backends",
+      "current_presence": true,
+      "current_sha256": "39d090b43b43bc77f86905c19fe7bf932d1db4fe2f4778a62c11e17698559b6d",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": ".github/agents/report.agent.md",
+      "historical_status": "DONE",
+      "historical_function": "Zwei-Welten Bounty Report Agent gated by 5-Stage Anti-FP Gate, Dual-Solver-Family Consensus, and 7-Factor Score >= 0.85",
+      "current_presence": true,
+      "current_sha256": "e38d686778f4b477f4e628f1867afe427114ea7593a816a7635e6e0d87762633",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": ".github/instructions/move-security.instructions.md",
+      "historical_status": "DONE",
+      "historical_function": "Copilot Move Security instructions enforcing Zwei-Welten isolation and structured JSON candidate schemas",
+      "current_presence": true,
+      "current_sha256": "3cff5bb0b4b1e2cf21a0d4e25c133405ecaf0c32bea6ddef6452160f5da6038b",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "azure/agent-definitions/lead-orchestrator.yaml",
+      "historical_status": "DONE",
+      "historical_function": "Azure AI Foundry Hosted Agent definition for Lead Orchestrator (A2A + Concurrent + Foundry State Store)",
+      "current_presence": true,
+      "current_sha256": "dd4f8579fa6d589b4a69e615c6f91b56ba2fe06db4dca6fe227f74910c0fbcd0",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "azure/agent-definitions/discovery-agent.yaml",
+      "historical_status": "DONE",
+      "historical_function": "Azure AI Foundry Hosted Agent definition for Discovery Agent",
+      "current_presence": true,
+      "current_sha256": "43fcca67da3a6594f7a6d3cb87e97327b9e07288aa17bfdf7897bd199f369bf0",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "azure/agent-definitions/combination-planner.yaml",
+      "historical_status": "DONE",
+      "historical_function": "Azure AI Foundry Hosted Agent definition for Combination Planner",
+      "current_presence": true,
+      "current_sha256": "182f49adf28b899edffc1161b4070428e469a86be0218371c51184b27bfd8201",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "azure/agent-definitions/validator-planner.yaml",
+      "historical_status": "DONE",
+      "historical_function": "Azure AI Foundry Hosted Agent definition for Validator Planner",
+      "current_presence": true,
+      "current_sha256": "1abfc34b0917372cec758baa8ac8485c469bb67a0b2dca90cf2b19a996885334",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    },
+    {
+      "path": "azure/agent-definitions/report-agent.yaml",
+      "historical_status": "DONE",
+      "historical_function": "Azure AI Foundry Hosted Agent definition for Report Agent",
+      "current_presence": true,
+      "current_sha256": "7cce14ec404dd6923e62a18dffea9ce2258206da66c285a42408adbbe2fe3820",
+      "assessment": "source_present_runtime_unverified",
+      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+    }
+  ],
+  "rust_packages": [
+    {
+      "manifest": "adapters/decompiler/Cargo.toml",
+      "name": "shadow-adapter-decompiler",
+      "workspace": "root"
+    },
+    {
+      "manifest": "adapters/rust-fuzz/Cargo.toml",
+      "name": "shadow-adapter-rust-fuzz",
+      "workspace": "root"
+    },
+    {
+      "manifest": "adapters/sui-compiler/Cargo.toml",
+      "name": "shadow-adapter-sui-compiler",
+      "workspace": "root"
+    },
+    {
+      "manifest": "adapters/sui-prover/Cargo.toml",
+      "name": "shadow-adapter-sui-prover",
+      "workspace": "root"
+    },
+    {
+      "manifest": "adapters/sui-simulation/Cargo.toml",
+      "name": "shadow-adapter-sui-simulation",
+      "workspace": "root"
+    },
+    {
+      "manifest": "agents/domain-curator/Cargo.toml",
+      "name": "shadow-agent-domain-curator",
+      "workspace": "root"
+    },
+    {
+      "manifest": "agents/framework-specialist/Cargo.toml",
+      "name": "shadow-agent-framework-specialist",
+      "workspace": "root"
+    },
+    {
+      "manifest": "agents/maintenance/Cargo.toml",
+      "name": "shadow-agent-maintenance",
+      "workspace": "root"
+    },
+    {
+      "manifest": "agents/planner/Cargo.toml",
+      "name": "shadow-agent-planner",
+      "workspace": "root"
+    },
+    {
+      "manifest": "agents/skeptic/Cargo.toml",
+      "name": "shadow-agent-skeptic",
+      "workspace": "root"
+    },
+    {
+      "manifest": "agents/specification-author/Cargo.toml",
+      "name": "shadow-agent-specification-author",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/campaign-controller/Cargo.toml",
+      "name": "shadow-campaign-controller",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/capability-registry/Cargo.toml",
+      "name": "shadow-capability-registry",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/context-builder/Cargo.toml",
+      "name": "shadow-context-builder",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/domain/Cargo.toml",
+      "name": "shadow-domain",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/evidence-store/Cargo.toml",
+      "name": "shadow-evidence-store",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/graph-model/Cargo.toml",
+      "name": "shadow-graph-model",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/graph-projection/Cargo.toml",
+      "name": "shadow-graph-projection",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/graph-store/Cargo.toml",
+      "name": "shadow-graph-store",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/model-router/Cargo.toml",
+      "name": "shadow-model-router",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/observability/Cargo.toml",
+      "name": "shadow-observability",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/property-backends/Cargo.toml",
+      "name": "shadow-property-backends",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/property-model/Cargo.toml",
+      "name": "shadow-property-model",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/replay/Cargo.toml",
+      "name": "shadow-replay",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/scheduler/Cargo.toml",
+      "name": "shadow-scheduler",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/search-planner/Cargo.toml",
+      "name": "shadow-search-planner",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates/validators/Cargo.toml",
+      "name": "shadow-validators",
+      "workspace": "root"
+    },
+    {
+      "manifest": "crates_movy_adapted/movy_adapter_dof/Cargo.toml",
+      "name": "movy_adapter_dof",
+      "workspace": "adapted"
+    },
+    {
+      "manifest": "crates_movy_adapted/movy_adapter_flash/Cargo.toml",
+      "name": "movy_adapter_flash",
+      "workspace": "adapted"
+    },
+    {
+      "manifest": "crates_movy_adapted/movy_adapter_graph/Cargo.toml",
+      "name": "movy_adapter_graph",
+      "workspace": "adapted"
+    },
+    {
+      "manifest": "crates_movy_adapted/movy_adapter_oracles/Cargo.toml",
+      "name": "movy_adapter_oracles",
+      "workspace": "adapted"
+    },
+    {
+      "manifest": "crates_movy_adapted/movy_adapter_orchestrator/Cargo.toml",
+      "name": "movy_adapter_orchestrator",
+      "workspace": "adapted"
+    },
+    {
+      "manifest": "crates_movy_adapted/movy_adapter_sequence/Cargo.toml",
+      "name": "movy_adapter_sequence",
+      "workspace": "adapted"
+    },
+    {
+      "manifest": "crates_movy_adapted/movy_adapter_smt/Cargo.toml",
+      "name": "movy_adapter_smt",
+      "workspace": "adapted"
+    },
+    {
+      "manifest": "rust_controller/Cargo.toml",
+      "name": "shadow-rust-controller",
+      "workspace": "controller"
+    }
+  ]
+}

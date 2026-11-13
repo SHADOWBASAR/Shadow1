@@ -137,7 +137,7 @@ Die letzte externe Sol-Prüfung funktionierte trotz erschöpfter nativer Credits
 5. **Verteilte Ausführung (W2/W6):** Container-Worker und Ray mit Messwerten skalieren; erst danach gegebenenfalls KubeRay. Fehler-/Wiederanlauf-, Ressourcen- und Datenkonsistenztests.
 6. **Betriebsfreigabe:** scopegebundene Zielregressionen, reproduzierbare Zeugen und unabhängiger Review. Kein Fund allein aufgrund eines Datenbanklabels.
 
-Bereits im Codex-Worktree korrigiert und gezielt geprüft: unsicherer Neo4j-Fallback, impliziter Kùzu-Reset, Sophia-DROP bei altem Schema und Nextest-JUnit-Pfad. Zusammen mit zugehörigen Graphprüfungen13Tests bestanden,1übersprungen; noch keine pauschale Aussage über alle Frameworks. Desktop-Produktcode bleibt bis zum Reviewpatch unverändert.
+Bereits im Codex-Worktree korrigiert und gezielt geprüft: unsicherer Neo4j-Fallback, impliziter Kùzu-Reset, Sophia-DROP bei altem Schema und Nextest-JUnit-Pfad. Zusammen mit zugehörigen Graphprüfungen13Tests bestanden,1übersprungen; noch keine pauschale Aussage über alle Frameworks. Die geprüften Änderungen wurden in main f02f654 integriert; Cloud-CI43451979001 ist für diesen Commit erfolgreich. Historische lokale Testsummen bleiben auf ihren jeweiligen Umfang begrenzt.
 
 ## 10. Aktuelle Nachweise und Quellen
 

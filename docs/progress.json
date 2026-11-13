@@ -33,10 +33,11 @@
     }
   },
   "github": {
-    "last_green_ci": 42859360949,
+    "last_green_ci": 43451979001,
     "framework_smoke": 43447287179,
     "framework_smoke_result": "success, fourCLItools; prover build skipped",
-    "head_tested": "b828cb0553332cc6b2d48db07e1e0b32fe991d8f"
+    "head_tested": "f02f654c4df9d8c237c7a3188d3d928f8be7d24c",
+    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43451979001"
   },
   "checks": {
     "memory_junit_graph_subset": "13 passed,1 skipped",
@@ -47,18 +48,17 @@
       "rust_root": 18,
       "rust_controller_offline": 4,
       "movy_adapter_regressions": 2,
-      "result": "passed locally; cloudcommit validation pending"
+      "result": "local counts recorded previously; all four cloud CI jobs successful on head_tested"
     }
   },
   "blockers": [
-    "one unified committed main still being prepared",
     "Codespaces OAuth lacks codespace scope",
     "local Docker engine not running; Ray absent in checked venv",
     "runtime project billing accounts closed; migration owner handles infra",
     "real native fork replay and full adaptive loop not yet verified"
   ],
   "next": [
-    "complete reviewed main integration and publish exact-commit CI evidence",
+    "Align Azure CI and knowledge projections to integrated main; classify outstanding local changes",
     "Copilot finish migration/cost acceptance",
     "claim W2/W4/W5 before edits; run one true fixture through all selected components"
   ],
@@ -69,11 +69,19 @@
     "artifacts/cutover-2026-11-13/"
   ],
   "main_integration": {
-    "status": "prepared for commit and cloud checks",
+    "status": "published; four GitHub CI jobs successful on recorded revision",
     "source": "latest Desktopmain plus reviewed additive Codex changes",
     "unrelated_deletions": "excluded",
     "selected_paths": 80,
     "precommit_credential_errors": 0,
     "rust_packages": 35
+  },
+  "documentation_reconciliation": {
+    "date": "2026-11-13",
+    "source_revision": "f02f654c4df9d8c237c7a3188d3d928f8be7d24c",
+    "comparison": "docs/function-reconciliation.json",
+    "historical_entries": 128,
+    "missing_paths": 6,
+    "runtime_equivalence": "not inferred"
   }
 }
