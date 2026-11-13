@@ -1,3 +1,7 @@
+## Cloud-Abnahme Solver-Bridge — 13.11.2026
+
+Codecommit 0c823109bb03560fb1eb610789d7db89e36dfaab: GitHub-CI43458541582 erfolgreich, alle vier Jobs. Linux-Subprozessregression prüft echte kontrollierte Prozesse, keine echte SMT-Inversion. `git grep` findet für run_z3_solver/run_cvc5_solver im Controller keine Aufrufer; generate_smt2_content nur im Test. Scheduler-Integration bleibt offen. Strukturvergleich ist keine vollständige Tiefenprüfung aller Mathematik-, Movy-, Graph- und Domänenwissensfunktionen.
+
 ## Solver-Bridge — 13.11.2026
 
 W3/W6: VmExecutionBridge nutzt denselben strikten Verdictparser wie ProverSmtRunner. Z3/cvc5 erhalten 180 Sekunden Timeout; Exitfehler/unknown/mehrdeutige Ausgabe liefern keinen Verdict. Unbelegte feste Versionslabels und die erzwungene optionale cvc5-SAT-Backendauswahl entfernt. Linux-Subprozessregression mit sat/unsat/unknown/Exitfehler/Timeout für Cloud-CI ergänzt. Teststatus vor Veröffentlichung ausstehend.
