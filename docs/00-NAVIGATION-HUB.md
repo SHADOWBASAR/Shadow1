@@ -27,3 +27,7 @@ Codebasis: `f02f654c4df9d8c237c7a3188d3d928f8be7d24c`. [Cloud-CI 43451979001](ht
 Fatma-Quelle: `shadow-9cd16-513712`; Protonmail-Datenziel: `shadow-511912`; geplante Ersin-Ausführung: `famous-analyzer-512614-f4`. Maßgeblich ist die Konfigurationsdatei, einschließlich Prüfdatum und Blockern. Migration und Abschaltung bleiben bei Copilot. W2/W4/W5 sind erst nach Übernahme tatsächlich besetzt.
 
 Der [unveränderte frühere Hub](history/2026-11-13-before-reconciliation/00-NAVIGATION-HUB.md) bewahrt alte Verweise und Behauptungen. Seine Projektzuordnung, Testsummen, Finding-Zahlen, VM-IP und Leistungswerte sind historische Angaben. Keine pauschale Live-Zertifizierung daraus ableiten.
+
+## Liveberichte und wiedergefundener Funktionsbestand
+
+[VM-Canary: Berichte und Logs](reports/live-canary-2026-11-13/README.md) · [Vault-Quellvergleich](reports/recovery-source-comparison-2026-11-13.json). Originalberichte dauerhaft im VM- und Desktop-Shadow1; SHA256 geprüft.

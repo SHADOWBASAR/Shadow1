@@ -1,0 +1,111 @@
+2026-11-13T16:18:48.970600Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000000b
+2026-11-13T16:18:48.971161Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000dee9
+2026-11-13T16:18:48.971589Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000001
+2026-11-13T16:18:48.972475Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000002
+2026-11-13T16:18:48.974218Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000003
+2026-11-13T16:18:48.974821Z  INFO movy_replay::env: Installing movy to 0x00000000000000000000000000000000000000000000000000000000deadbeef
+[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.
+2026-11-13T16:18:48.982122Z  INFO movy::sui::env: Loading inner types...
+2026-11-13T16:18:48.982186Z  INFO movy::sui::env: Resolved local deployment order: /mnt/disks/shadow-data/shadow_canary_pkg
+2026-11-13T16:18:48.982212Z  INFO movy::sui::env: Deploying the local package at /mnt/disks/shadow-data/shadow_canary_pkg
+2026-11-13T16:18:48.982219Z  INFO movy_replay::env: Compiling /mnt/disks/shadow-data/shadow_canary_pkg with non-test mode...
+[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/shadow_canary_pkg/sources/canary.move:28:9
+   │
+24 │     public fun create_pool<T>(ctx: &mut TxContext) {
+   │                ----------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+28 │         transfer::transfer(admin_cap, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                             │
+   │         │                             Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/shadow_canary_pkg/sources/canary.move:51:9
+   │
+45 │     public fun admin_withdraw<T>(_cap: &AdminCap, pool: &mut VaultPool<T>, amount: u64, ctx: &mut TxContext) {
+   │                -------------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+51 │         transfer::public_transfer(coin, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                               │
+   │         │                               Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+Please report feedback on the linter warnings at https://forums.sui.io
+
+2026-11-13T16:18:49.482925Z  INFO movy_replay::env: Compiled summary: Project(id=0x000000000000000000000000000000000000000000000000000000000000ca0a, name=shadow_canary_pkg, modules=[000000000000000000000000000000000000000000000000000000000000ca0a:canary], deps=[0x0000000000000000000000000000000000000000000000000000000000000001, 0x0000000000000000000000000000000000000000000000000000000000000002])
+2026-11-13T16:18:49.482957Z  INFO movy_replay::env: Compiling /mnt/disks/shadow-data/shadow_canary_pkg with test mode...
+[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/shadow_canary_pkg/sources/canary.move:28:9
+   │
+24 │     public fun create_pool<T>(ctx: &mut TxContext) {
+   │                ----------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+28 │         transfer::transfer(admin_cap, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                             │
+   │         │                             Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/shadow_canary_pkg/sources/canary.move:51:9
+   │
+45 │     public fun admin_withdraw<T>(_cap: &AdminCap, pool: &mut VaultPool<T>, amount: u64, ctx: &mut TxContext) {
+   │                -------------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+51 │         transfer::public_transfer(coin, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                               │
+   │         │                               Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+Please report feedback on the linter warnings at https://forums.sui.io
+
+2026-11-13T16:18:49.991856Z  INFO movy_replay::env: Compiled summary: Project(id=0x000000000000000000000000000000000000000000000000000000000000ca0a, name=shadow_canary_pkg, modules=[000000000000000000000000000000000000000000000000000000000000ca0a:canary, 000000000000000000000000000000000000000000000000000000000000ca0a:canary_tests], deps=[0x0000000000000000000000000000000000000000000000000000000000000001, 0x0000000000000000000000000000000000000000000000000000000000000002])
+2026-11-13T16:18:49.992329Z  INFO movy_replay::env: Doing a normal deployment to 0x000000000000000000000000000000000000000000000000000000000000ca0a...
+2026-11-13T16:18:50.026037Z  INFO movy_replay::env: Detected a movy_init at: 0x000000000000000000000000000000000000000000000000000000000000ca0a::canary_tests
+2026-11-13T16:18:50.032529Z  INFO movy_replay::env: Commiting movy_init effects...
+2026-11-13T16:18:50.033855Z  INFO movy::sui::env: Reload inner types...
+[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/shadow_canary_pkg/sources/canary.move:28:9
+   │
+24 │     public fun create_pool<T>(ctx: &mut TxContext) {
+   │                ----------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+28 │         transfer::transfer(admin_cap, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                             │
+   │         │                             Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/shadow_canary_pkg/sources/canary.move:51:9
+   │
+45 │     public fun admin_withdraw<T>(_cap: &AdminCap, pool: &mut VaultPool<T>, amount: u64, ctx: &mut TxContext) {
+   │                -------------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+51 │         transfer::public_transfer(coin, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                               │
+   │         │                               Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+Please report feedback on the linter warnings at https://forums.sui.io
+

@@ -1,0 +1,52 @@
+{
+  "method": "Filesystem and symbol comparison; archived code presence does not prove current runtime",
+  "sources_read": [
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md section26",
+    "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+    "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+    "docs/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md section9"
+  ],
+  "files": [
+    {
+      "path": "rust_controller/src/property_spec.rs",
+      "archive_path": "C:\\Users\\User\\Desktop\\_SHADOW_VAULT_ARCHIVE_20261107\\Shadow1_FULL_CURRENT_BACKUP_20261107\\rust_controller\\src\\property_spec.rs",
+      "archive_bytes": 11185,
+      "archive_sha256": "f0ddba212b7f12868a109aae5987253d140171d991a4d105bdb6ec74ba9aa6f4",
+      "current_exists": true,
+      "archive_symbols_absent_current": [],
+      "current_sha256": "6fb64bb6f49ecdc18eb0efe79645f04fecfce5e7a5b921e0c05a55567aa58ac8"
+    },
+    {
+      "path": "rust_controller/src/dual_graph.rs",
+      "archive_path": "C:\\Users\\User\\Desktop\\_SHADOW_VAULT_ARCHIVE_20261107\\Shadow1_FULL_CURRENT_BACKUP_20261107\\rust_controller\\src\\dual_graph.rs",
+      "archive_bytes": 9990,
+      "archive_sha256": "db715c7c63528900b2dba45f89c7444e1f797da415305d9b3a8ade0b42208799",
+      "current_exists": true,
+      "archive_symbols_absent_current": [
+        "generate_self_sorting_cypher_feedback_query",
+        "query_d2_d5_c3_upgrade_bypass"
+      ],
+      "current_sha256": "4d844e1f62d52781c4d37872e657a6d1e6b7037643ed946778b5cdbb6e988c31"
+    },
+    {
+      "path": "crates/property-backends/src/vm_cascade.rs",
+      "archive_path": "C:\\Users\\User\\Desktop\\_SHADOW_VAULT_ARCHIVE_20261107\\Shadow1_FULL_CURRENT_BACKUP_20261107\\crates\\property-backends\\src\\vm_cascade.rs",
+      "archive_bytes": 12874,
+      "archive_sha256": "6c546b1e2a2e7f264afeec758dbf36f8399ee941ac1b58c1f366cfd3680cfbb0",
+      "current_exists": true,
+      "archive_symbols_absent_current": [
+        "execute_cascade_movy_sovereign"
+      ],
+      "current_sha256": "c78981d81ba75bd94902149bd88b497ce50b2855ccacbc08920e14124280008c"
+    },
+    {
+      "path": "scripts/export_and_sync_movy_graphs.py",
+      "archive_path": "C:\\Users\\User\\Desktop\\_SHADOW_VAULT_ARCHIVE_20261107\\Shadow1_FULL_CURRENT_BACKUP_20261107\\scripts\\export_and_sync_movy_graphs.py",
+      "archive_bytes": 26527,
+      "archive_sha256": "ce73f7bc347858d69d23038bb0c2de2556e316cd52084836076acafe5db2d2fd",
+      "current_exists": false,
+      "archive_symbols_absent_current": [],
+      "current_sha256": null
+    }
+  ]
+}

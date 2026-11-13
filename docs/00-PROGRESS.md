@@ -1,3 +1,7 @@
+## Dauerhafte Laufartefakte und Vault-Vergleich — 13.11.2026
+
+Vier Canary-Artefakte aus tmp in VM-Shadow1/docs/reports/live-canary-2026-11-13 kopiert, nach Desktop übernommen und SHA256 geprüft; Hub verlinkt. Master26, DualGraph10, Fundbericht11 und Synthese9 gelesen. Vault07.11 vorhanden; zusätzliche Sovereign-Kaskade, Oracle-Artefakt und Graphfeedback-Symbole gegenüber aktuellem Code festgestellt. Vergleich mit Pfaden/Hashes in docs/reports/recovery-source-comparison-2026-11-13.json. Integration noch offen.
+
 ## Reale VM-Ausführung — 13.11.2026
 
 Movy-Canary auf laufender Fatma-VM: zunächst 1/2 bestanden, mit Objektmapping und passender Senderidentität 2/2. Bericht: docs/reports/live-canary-2026-11-13.json. Fixture prüft Objektübergabe, keine fachliche Invariante. Telemetrie aktiv ohne Restarts; Zähler stabil; keine laufenden Fuzzer oder Forklistener9002/9005 beobachtet. Ersin-Compute weiterhin Billing-blockiert. Migration bleibt bei Copilot.
