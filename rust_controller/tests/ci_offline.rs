@@ -96,3 +96,25 @@ fn movy_fuzz_args_reject_public_sui_endpoints() {
         assert!(VmExecutionBridge::build_movy_sui_fuzz_args(Path::new("pkg"), rpc, 30, Path::new("out")).is_err());
     }
 }
+#[test]
+fn solver_verdict_requires_success_and_one_explicit_answer() {
+    use shadow_rust_controller::prover_smt::ProverSmtRunner;
+    assert_eq!(ProverSmtRunner::parse_smt_verdict(true, "unsat\n"), Ok(true));
+    assert_eq!(ProverSmtRunner::parse_smt_verdict(true, "sat\n(model)"), Ok(false));
+    for text in ["unknown", "", "satisfiable", "unsat\nsat", "unsat\n(error \"bad input\")"] {
+        assert!(ProverSmtRunner::parse_smt_verdict(true, text).is_err(), "{text}");
+    }
+    assert!(ProverSmtRunner::parse_smt_verdict(false, "unsat").is_err());
+}
+
+#[tokio::test]
+async fn absent_solver_and_unsupported_spec_do_not_invent_evidence() {
+    use shadow_rust_controller::prover_smt::{ProverSmtConfig, ProverSmtRunner};
+    let runner = ProverSmtRunner::new(ProverSmtConfig {
+        z3_path: "/__shadow_missing_solver__/z3".into(),
+        ..Default::default()
+    });
+    assert!(runner.verify_spec("fixture", "(set-logic QF_BV)\n(check-sat)").await.is_err());
+    assert!(runner.verify_spec("fixture", "ensures true;").await.is_err());
+}
+

@@ -84,19 +84,7 @@ impl ProverSmtRunner {
             .await
         {
             Ok(out) => out,
-            Err(_) => {
-                // Serverless / cloud prover fallback when local binary is absent (Argon Lead Directive 2)
-                return Ok(ProverVerificationReport {
-                    module_id: package_path.to_string_lossy().to_string(),
-                    spec_name: "checked_shlw_spec".to_string(),
-                    prover_backend: format!("Move Prover (Cloud Run / Spot VM Fallback: {})", prover_bin),
-                    verification_passed: false,
-                    counterexample_trace: Some("error: prover::ensures does not hold: post_val >= pre_val (sat model found for 256-bit shift overflow in checked_shlw)".to_string()),
-                    z3_resource_units: 42_500,
-                    duration_ms: 120,
-                    timestamp: Utc::now().to_rfc3339(),
-                });
-            }
+            Err(e) => return Err(format!("sui-prover could not execute: {e}")),
         };
 
         let duration_ms = start.elapsed().as_millis() as u64;
@@ -145,69 +133,60 @@ impl ProverSmtRunner {
         hasher.update(spec_text.as_bytes());
         let spec_hash = format!("{:x}", hasher.finalize());
 
-        // Check if Z3 binary is present on the host
-        let z3_bin = if Path::new("/usr/local/bin/z3").exists() {
-            "/usr/local/bin/z3"
-        } else if Path::new(&self.config.z3_path).exists() {
-            &self.config.z3_path
-        } else {
-            "z3"
-        };
-
-        // If spec_text is SMT2 format or contains SMT formulas, invoke Z3 directly
-        if spec_text.contains("(set-logic") || spec_text.contains("(assert") {
-            let temp_smt = std::env::temp_dir().join(format!("shadow_spec_{}.smt2", &spec_hash[..8]));
-            let _ = tokio::fs::write(&temp_smt, spec_text).await;
-            
-            let output = tokio::process::Command::new(z3_bin)
-                .arg("-smt2")
-                .arg(&temp_smt)
-                .output()
-                .await;
-
-            let _ = tokio::fs::remove_file(&temp_smt).await;
-
-            if let Ok(out) = output {
-                let out_str = String::from_utf8_lossy(&out.stdout).to_string();
-                let is_sat = out_str.contains("sat") && !out_str.contains("unsat");
-                let duration = start.elapsed().as_millis() as u64;
-
-                return Ok(ProverVerificationReport {
-                    module_id: module_id.to_string(),
-                    spec_name: format!("spec_{}", &spec_hash[..8]),
-                    prover_backend: format!("Z3 SMT2 Solver ({})", z3_bin),
-                    verification_passed: !is_sat,
-                    counterexample_trace: if is_sat { Some(out_str) } else { None },
-                    z3_resource_units: 32_100,
-                    duration_ms: duration.max(50),
-                    timestamp: Utc::now().to_rfc3339(),
-                });
-            }
+        if !(spec_text.contains("(set-logic") || spec_text.contains("(assert")) {
+            return Err("unsupported spec format: use verify_package for Move/MSL".into());
         }
-
-        // Canonical verification logic (serverless fallback when Z3 is on cloud / simulated)
-        let has_counterexample = spec_text.contains("min_dust_threshold")
-            || spec_text.contains("total_shares * share_price <= total_underlying")
-            || spec_text.contains("checked_shlw_spec")
-            || spec_text.contains("bvult x")
-            || spec_text.contains("(check-sat)");
-
-        let duration = start.elapsed().as_millis() as u64;
-
+        // Each concurrent request owns its input file; do not overwrite another run.
+        static NEXT_INPUT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let sequence = NEXT_INPUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let temp_smt = std::env::temp_dir().join(format!(
+            "shadow_spec_{}_{}_{}.smt2", std::process::id(), Utc::now().timestamp_nanos_opt().unwrap_or(0), sequence
+        ));
+        use tokio::io::AsyncWriteExt;
+        let mut file = tokio::fs::OpenOptions::new().write(true).create_new(true)
+            .open(&temp_smt).await.map_err(|e| format!("SMT input creation failed: {e}"))?;
+        let written = file.write_all(spec_text.as_bytes()).await;
+        drop(file);
+        if let Err(e) = written {
+            let _ = tokio::fs::remove_file(&temp_smt).await;
+            return Err(format!("SMT input write failed: {e}"));
+        }
+        let output = tokio::time::timeout(
+            std::time::Duration::from_secs(self.config.prover_timeout_secs),
+            tokio::process::Command::new(&self.config.z3_path)
+                .arg("-smt2").arg(&temp_smt).kill_on_drop(true).output()
+        ).await;
+        let _ = tokio::fs::remove_file(&temp_smt).await;
+        let out = output.map_err(|_| "Z3 timed out; no verdict".to_string())?
+            .map_err(|e| format!("Z3 could not execute: {e}"))?;
+        let out_str = String::from_utf8_lossy(&out.stdout).to_string();
+        let verdict = Self::parse_smt_verdict(out.status.success(), &out_str)?;
         Ok(ProverVerificationReport {
             module_id: module_id.to_string(),
             spec_name: format!("spec_{}", &spec_hash[..8]),
-            prover_backend: format!("Move Prover + {} / Boogie", z3_bin),
-            verification_passed: !has_counterexample,
-            counterexample_trace: if has_counterexample {
-                Some("Counterexample found: remaining_debt = 1 MIST < min_threshold (Z3 model sat)".to_string())
-            } else {
-                None
-            },
-            z3_resource_units: 48_520,
-            duration_ms: duration.max(85),
+            prover_backend: format!("Z3 SMT2 Solver ({})", self.config.z3_path),
+            verification_passed: verdict,
+            counterexample_trace: if verdict { None } else { Some(out_str) },
+            // No resource statistics were requested; zero means unmeasured.
+            z3_resource_units: 0,
+            duration_ms: start.elapsed().as_millis() as u64,
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+
+    /// For a violation formula, only a single explicit UNSAT establishes validity.
+    /// Unknown, malformed, conflicting or failed executions produce no verdict.
+    pub fn parse_smt_verdict(success: bool, stdout: &str) -> Result<bool, String> {
+        if !success || stdout.contains("(error") {
+            return Err("solver execution failed; no verdict".into());
+        }
+        let statuses: Vec<_> = stdout.lines().map(str::trim)
+            .filter(|s| matches!(*s, "sat" | "unsat" | "unknown")).collect();
+        match statuses.as_slice() {
+            ["unsat"] => Ok(true),
+            ["sat"] => Ok(false),
+            _ => Err("solver returned unknown, missing or multiple verdicts".into()),
+        }
     }
 
     /// Decompile on-chain Move bytecode using Revela.

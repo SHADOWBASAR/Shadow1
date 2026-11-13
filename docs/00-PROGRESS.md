@@ -1,3 +1,7 @@
+## Funktionsprüfung: Solver-Evidenz — 13.11.2026
+
+W3/W6: `ProverSmtRunner::verify_spec` akzeptierte unknown/fehlerhafte Ausgaben als Beweis und enthielt einen Textheuristik-Fallback; `verify_package` erfand bei fehlendem Binary ein Gegenbeispiel. Diese Pfade sind korrigiert. Neue Offline-Regressionen werden auf GitHub geprüft; vor dem Lauf kein Erfolg behauptet. PARALLAX-Synthesedaten, Revela-Fallback und die getrennte VmExecutionBridge bleiben offene Folgeaufgaben. Keine Cloudmutation oder schwere lokale Ausführung.
+
 # Aktueller Übergabestand — 13. November 2026
 
 Main f02f654c4df9d8c237c7a3188d3d928f8be7d24c veröffentlicht; GitHub-CI43451979001 mit vier erfolgreichen Jobs geprüft. Master, Hub und Worktree-Index an aktuelle Quellen angepasst; historische Hub-/Indexfassungen unverändert archiviert. Funktionsvergleich trennt Pfadnachweise von Laufnachweisen. Azure-Abnahme, finale Migration und nativer vollständiger Regelkreis bleiben offen. Keine Cloudressourcen geändert.

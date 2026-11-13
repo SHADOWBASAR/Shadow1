@@ -83,5 +83,20 @@
     "historical_entries": 128,
     "missing_paths": 6,
     "runtime_equivalence": "not inferred"
+  },
+  "functional_audit": {
+    "status": "solver regression fix prepared; cloud run pending",
+    "owner": "Codex W3/W6",
+    "changes": [
+      "Missing prover returns execution error instead of fabricated counterexample",
+      "Only successful explicit unsat verifies violation formula",
+      "Configured solver path honored; timeout and unique input file enforced"
+    ],
+    "open": [
+      "Native PARALLAX methods currently generate synthetic checkpoint/replay data",
+      "Revela fallback generates fixed structures",
+      "vm_execution_bridge solver verdict parsing needs the same contract",
+      "Full solver-model to Movy seed to replay to memory chain not verified"
+    ]
   }
 }
