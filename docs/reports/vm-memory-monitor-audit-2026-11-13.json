@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-11-13",
+  "live_vm": {
+    "project": "shadow-9cd16-513712",
+    "zone": "europe-west3-a",
+    "instance": "instance-20261104-130247",
+    "ssh_account": "fatmabasar001@gmail.com",
+    "observed_hostname": "instance-20261104-130247",
+    "observed_vm_time_utc": "2026-11-13T20:07:59+00:00",
+    "connection": "gcloud compute ssh with explicit --project, --zone, and --account"
+  },
+  "scope": {
+    "mode": "read_only",
+    "sqlite_mode": "URI mode=ro",
+    "kuzu": "not opened",
+    "secrets": "No environment files or secret values read",
+    "changes": "No restarts, deployments, or VM mutations"
+  },
+  "sophia_sqlite": {
+    "files": [
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/sophia_anti_loop.db",
+        "size_bytes": 36864,
+        "tables": {"sophia_episodes": 3}
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+        "size_bytes": 6696960,
+        "tables": {
+          "calibration_pairs": 16,
+          "cognee_fp_penalties": 14,
+          "cognee_telemetry_events": 5250,
+          "domain_patterns": 75,
+          "graph_edges": 154,
+          "graph_nodes": 222,
+          "multi_defect_combinations": 485,
+          "propertyspec_templates": 20,
+          "sophia_episodes": 4781,
+          "sync_telemetry": 1,
+          "verified_findings_v4": 3185
+        }
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/asi_arch_memory.db",
+        "size_bytes": 0,
+        "status": "empty legacy path"
+      }
+    ],
+    "schema_observation": "Read-only sqlite_master inspection showed sophia episode schemas, graph nodes/edges, telemetry, patterns, templates, calibration, combinations, penalty, findings, and sync tables in the populated database."
+  },
+  "services": [
+    {"unit": "shadow-bridge-daemon.service", "state": "active/running", "description": "Project SHADOW Continuous TreeTracer Belobog Bridge Daemon"},
+    {"unit": "shadow-prometheus-exporter.service", "state": "active/running", "description": "Project SHADOW Prometheus Metrics Exporter"},
+    {"unit": "shadow-stage3-5-verifier.service", "state": "active/running", "description": "Project SHADOW Stage 3-5 Unified Verifier Daemon"},
+    {"unit": "shadow-telemetry-engine.service", "state": "active/running", "main_pid": 2327061, "exec_start": "/usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py"}
+  ],
+  "prometheus": {
+    "listeners": [
+      {"port": 9090, "process": "python3 pid 827", "path": "/metrics", "http_status": 200, "response_bytes": 12311},
+      {"port": 9101, "process": "python3 pid 827", "path": "/metrics", "http_status": 200, "response_bytes": 12311}
+    ],
+    "sampled_exported_metrics": {
+      "shadow_ram_used_bytes": 3131957248,
+      "shadow_movy_status": "reported 0 for sampled cetus_clmm, navi_prime, deepbook, and scallop_protocol targets",
+      "note": "These are values exposed by the custom exporter; they do not establish active Movy fuzzing."
+    }
+  },
+  "native_fork": {
+    "binary": {"path": "/usr/local/bin/sui-fork-real", "exists": true, "size_bytes": 94514912, "mtime_utc": "2026-11-02T01:34:46Z"},
+    "metadata": [
+      {"path": "/mnt/disks/shadow-data/sui_fork_data/fork_metadata.json", "checkpoint": 339738000},
+      {"path": "/mnt/disks/shadow-data/sui_fork_data_341905794/fork_metadata.json", "checkpoint": 341905794},
+      {"path": "/mnt/disks/shadow-data/checkpoint_full/fork_stores/sui_fork_data/fork_metadata.json", "checkpoint": 339738000},
+      {"path": "/mnt/disks/shadow-data/checkpoint_full/fork_stores/sui_mainnet_latest_fork/fork_metadata.json", "checkpoint": 341905794},
+      {"path": "/mnt/disks/shadow-data/sui_mainnet_latest_fork/fork_metadata.json", "checkpoint": 341905794}
+    ],
+    "listeners": {"9002": false, "9005": false},
+    "matching_process": false,
+    "systemd_unit": false,
+    "repo_script_reference": {
+      "path": "scripts/test_sui_fork_exec.py",
+      "command_shape": "timeout 5 /usr/local/bin/sui-fork start --checkpoint 339738000 --data-dir /mnt/disks/shadow-data/sui_fork_data --rpc-addr 127.0.0.1:9002",
+      "classification": "historical smoke-test script; not evidence of current execution and invokes sui-fork rather than sui-fork-real"
+    },
+    "conclusion": "Fork binary and checkpoint metadata are present, but no native fork process or listener was active during this audit; actual RPC replay is unverified."
+  },
+  "evidence_limits": [
+    "Prometheus endpoint availability and exported values were sampled once.",
+    "Only selected Sophia SQLite files matching the requested naming patterns within maxdepth 4 were inventoried.",
+    "Database row counts are read-only point-in-time counts, not integrity or application-level correctness validation.",
+    "No Kuzu store was opened, in accordance with the live-store safety constraint."
+  ]
+}

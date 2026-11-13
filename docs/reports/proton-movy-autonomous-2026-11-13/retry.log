@@ -1,0 +1,91 @@
+2026-11-13T20:16:47.751861Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000000b
+2026-11-13T20:16:47.752390Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000dee9
+2026-11-13T20:16:47.752802Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000001
+2026-11-13T20:16:47.753677Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000002
+2026-11-13T20:16:47.755315Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000003
+2026-11-13T20:16:47.755911Z  INFO movy_replay::env: Installing movy to 0x00000000000000000000000000000000000000000000000000000000deadbeef
+[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.
+2026-11-13T20:16:47.791143Z  INFO movy::sui::env: Loading inner types...
+2026-11-13T20:16:47.793310Z  INFO movy::sui::env: Resolved local deployment order: /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary
+2026-11-13T20:16:47.794936Z  INFO movy::sui::env: Deploying the local package at /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary
+2026-11-13T20:16:47.794947Z  INFO movy_replay::env: Compiling /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary with non-test mode...
+[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary/sources/canary.move:28:9
+   │
+24 │     public fun create_pool<T>(ctx: &mut TxContext) {
+   │                ----------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+28 │         transfer::transfer(admin_cap, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                             │
+   │         │                             Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary/sources/canary.move:51:9
+   │
+45 │     public fun admin_withdraw<T>(_cap: &AdminCap, pool: &mut VaultPool<T>, amount: u64, ctx: &mut TxContext) {
+   │                -------------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+51 │         transfer::public_transfer(coin, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                               │
+   │         │                               Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+Please report feedback on the linter warnings at https://forums.sui.io
+
+2026-11-13T20:16:48.253145Z  INFO movy_replay::env: Compiled summary: Project(id=0x000000000000000000000000000000000000000000000000000000000000ca0a, name=shadow_canary_pkg, modules=[000000000000000000000000000000000000000000000000000000000000ca0a:canary], deps=[0x0000000000000000000000000000000000000000000000000000000000000001, 0x0000000000000000000000000000000000000000000000000000000000000002])
+2026-11-13T20:16:48.253185Z  INFO movy_replay::env: Compiling /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary with test mode...
+[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary/sources/canary.move:28:9
+   │
+24 │     public fun create_pool<T>(ctx: &mut TxContext) {
+   │                ----------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+28 │         transfer::transfer(admin_cap, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                             │
+   │         │                             Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+warning[Lint W99001]: non-composable transfer to sender
+   ┌─ /mnt/disks/shadow-data/Shadow1/docs/reports/movy-autonomous-nI9OnfGx/canary/sources/canary.move:51:9
+   │
+45 │     public fun admin_withdraw<T>(_cap: &AdminCap, pool: &mut VaultPool<T>, amount: u64, ctx: &mut TxContext) {
+   │                -------------- Returning an object from a function, allows a caller to use the object and enables composability via programmable transactions.
+   ·
+51 │         transfer::public_transfer(coin, tx_context::sender(ctx));
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │         │                               │
+   │         │                               Transaction sender address coming from here
+   │         Transfer of an object to transaction sender address
+   │
+   = This warning can be suppressed with '#[allow(lint(self_transfer))]' applied to the 'module' or module member ('const', 'fun', or 'struct')
+
+Please report feedback on the linter warnings at https://forums.sui.io
+
+2026-11-13T20:16:48.652331Z  INFO movy_replay::env: Compiled summary: Project(id=0x000000000000000000000000000000000000000000000000000000000000ca0a, name=shadow_canary_pkg, modules=[000000000000000000000000000000000000000000000000000000000000ca0a:canary, 000000000000000000000000000000000000000000000000000000000000ca0a:canary_tests], deps=[0x0000000000000000000000000000000000000000000000000000000000000001, 0x0000000000000000000000000000000000000000000000000000000000000002])
+2026-11-13T20:16:48.669087Z  INFO movy_replay::env: Doing a normal deployment to 0x000000000000000000000000000000000000000000000000000000000000ca0a...
+2026-11-13T20:16:48.742944Z  INFO movy_replay::env: Detected a movy_init at: 0x000000000000000000000000000000000000000000000000000000000000ca0a::canary_tests
+2026-11-13T20:16:48.754548Z  INFO movy_replay::env: Commiting movy_init effects...
+2026-11-13T20:16:48.755948Z  INFO movy::sui::env: Reload inner types...
+=== objects after movy_init (4) ===
+deployer: 0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f
+attacker: 0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb
+0x09d769dd5b99800a663573d3b17a6611f5abd170929daddcb8d3bff796ab54c0  0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>  [owned by 0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb (attacker)]  v3
+0x63d9a65220318469fb169034d8a011eae3f014fed2a1f8c006183e2ece3c3975  0x000000000000000000000000000000000000000000000000000000000000ca0a::canary::VaultPool<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>  [shared (v3)]  v3
+0x6c373f72c0f545f1b3d1f8b4c564977469bdafa318545278e61be757ec5e44d5  0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeCap  [owned by 0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f (deployer)]  v2
+0xd726ecf6f7036ee3557cd6c7b93a49b231070e8eecada9cfa157e40e3f02e5d3  0x000000000000000000000000000000000000000000000000000000000000ca0a::canary::AdminCap  [owned by 0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f (deployer)]  v3
+
+=== test functions ===
+0x000000000000000000000000000000000000000000000000000000000000ca0a::canary_tests::test_canary_smoke()  [no args]
+0x000000000000000000000000000000000000000000000000000000000000ca0a::canary_tests::test_pool_interaction(&mut 0x000000000000000000000000000000000000000000000000000000000000ca0a::canary::VaultPool<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>, &0x000000000000000000000000000000000000000000000000000000000000ca0a::canary::AdminCap)  [needs args]

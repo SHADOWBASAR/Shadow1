@@ -1,3 +1,9 @@
+## Runtime-/Disaster-Recovery-Prüfung und Korrektur — 13.11.2026
+
+Proton-VM shadow-control vorhanden (12CPU/96GB); via IAP erreichbar, keine neue VM erstellt. Fünf Kopierplatten vorhanden, vier zusätzliche nicht gemountet; kein pauschales Mounten. QuelleSophia4.781Episoden/6.7MB, Zielkopie6.24MB: Delta bleibt W1. Telemetrie-IPC-Berechtigung dauerhaft korrigiert; Dienst aktiv, separater HTTP-Portkonflikt offen. Messung beider Prometheus-Endpunkte dauerhaft in Reports, Zähler auf Quelle im Kurzfenster unverändert.
+
+Fehlentscheidung korrigiert: zwei native Forkdienste kurz auf separaten Statekopien gestartet, danach auf Nutzerhinweis gestoppt. Docs09§7.0 beschreibt autonomen Movy-Fork/Snapshot ohne sui-fork-real/Shim. Movy-only-init auf Ziel ohne externe Forks erfolgreich; isolierte Paketkopie wegen Move.lock-Berechtigung nötig. Kein vollständiger Kampagnenstart behauptet. Legacy-Backupskript auf aktuelle Konfiguration/Env umgestellt; alter Katalogresync explizit gesperrt, nicht ausgeführt. OpenClaw-Review lief in Gatewaytimeout.
+
 ## Cloudabnahme und Erstsystem-Anpassung — 13.11.2026
 
 CI43497457905 auf6d5563b: alle vier Jobs erfolgreich; Python23, Controller7, Mathematik5, PropertyRestoration3. Jetson/Ubuntu mit bestehenden Verbindungsdaten lesend zugänglich. Jetsondienst seit30.10 aktiv, Originalcode/Backups gezielt gesichert und mit SHA256 inventarisiert. Diese alten Knoten müssen an heutige Verträge angepasst werden; kein unverändertes Reaktivieren oder paralleler Storewriter. Logs zeigen fehlenden Prover trotz bekannter Ergebnisrückschreibung: Herkunft offen. Historische Dienste nicht verändert.

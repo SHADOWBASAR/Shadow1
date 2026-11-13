@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "report_date": "2026-11-13",
+  "purpose": "Read-only Proton runtime restore inventory",
+  "identity": {
+    "active_account": "silaeren2018@protonmail.com",
+    "project_id": "shadow-511912",
+    "project_number": "303598591671",
+    "project_state": "ACTIVE",
+    "region": "europe-west3",
+    "zone": "europe-west3-a",
+    "identity_verified_by": "gcloud auth list --filter=status:ACTIVE --format=value(account)",
+    "project_verified_by": "gcloud projects describe shadow-511912",
+    "billing": {
+      "enabled": true,
+      "billing_account": "01DFDE-35B7F2-8045E3",
+      "verified_by": "gcloud billing projects describe shadow-511912"
+    }
+  },
+  "inventory": {
+    "instances": [
+      {
+        "name": "shadow-control",
+        "id": "7482193071176320407",
+        "status": "RUNNING",
+        "zone": "europe-west3-a",
+        "machine_type": "n2-custom-12-98304",
+        "public_ip": "35.198.129.183",
+        "service_account": "shadow-worker@shadow-511912.iam.gserviceaccount.com",
+        "attached_disk_count": 5
+      }
+    ],
+    "disks": [
+      {
+        "name": "shadow-control-boot",
+        "id": "6055429897795044366",
+        "size_gb": 250,
+        "type": "pd-balanced",
+        "status": "READY",
+        "attached_to": "shadow-control",
+        "boot": true,
+        "source_snapshot": "cutover-513712-control-boot-20261113",
+        "source_snapshot_id": "324688247724398965",
+        "license": "ubuntu-pro-2404-lts"
+      },
+      {
+        "name": "shadow-backup-prover-worker",
+        "id": "2813894259891667982",
+        "size_gb": 35,
+        "type": "pd-standard",
+        "status": "READY",
+        "attached_to": "shadow-control",
+        "boot": false,
+        "source_snapshot": "cutover-513712-disk-backup-prover-worker-20261113",
+        "source_snapshot_id": "9131778537988774174"
+      },
+      {
+        "name": "shadow-backup-heavy-worker",
+        "id": "2381654734111671310",
+        "size_gb": 30,
+        "type": "pd-standard",
+        "status": "READY",
+        "attached_to": "shadow-control",
+        "boot": false,
+        "source_snapshot": "cutover-513712-disk-backup-heavy-worker-20261113",
+        "source_snapshot_id": "2087339540352817438"
+      },
+      {
+        "name": "shadow-backup-revela-vm3",
+        "id": "342798681702564877",
+        "size_gb": 30,
+        "type": "pd-standard",
+        "status": "READY",
+        "attached_to": "shadow-control",
+        "boot": false,
+        "source_snapshot": "cutover-513712-disk-backup-revela-vm3-20261113",
+        "source_snapshot_id": "2658720003475069214"
+      },
+      {
+        "name": "shadow-heavy-data-recovered",
+        "id": "5084881990295651342",
+        "size_gb": 100,
+        "type": "pd-standard",
+        "status": "READY",
+        "attached_to": "shadow-control",
+        "boot": false,
+        "source_snapshot": "cutover-513712-shadow-heavy-data-recovered-20261111-20261113",
+        "source_snapshot_id": "3862390820176615708"
+      }
+    ],
+    "snapshots": [
+      {
+        "name": "cutover-513712-control-boot-20261113",
+        "id": "324688247724398965",
+        "status": "READY",
+        "size_gb": 250,
+        "source_project": "shadow-9cd16-513712",
+        "source_zone": "europe-west3-a",
+        "source_disk": "instance-20261104-130247",
+        "source_disk_id": "464557710302938853",
+        "destination_scope": "global snapshot",
+        "license": "ubuntu-pro-2404-lts"
+      },
+      {
+        "name": "cutover-513712-disk-backup-prover-worker-20261113",
+        "id": "9131778537988774174",
+        "status": "READY",
+        "size_gb": 35,
+        "source_project": "shadow-9cd16-513712",
+        "source_zone": "europe-west3-a",
+        "source_disk": "disk-backup-prover-worker",
+        "source_disk_id": "1995403901364795640"
+      },
+      {
+        "name": "cutover-513712-disk-backup-heavy-worker-20261113",
+        "id": "2087339540352817438",
+        "status": "READY",
+        "size_gb": 30,
+        "source_project": "shadow-9cd16-513712",
+        "source_zone": "europe-west3-a",
+        "source_disk": "disk-backup-heavy-worker",
+        "source_disk_id": "2382307663628662419"
+      },
+      {
+        "name": "cutover-513712-disk-backup-revela-vm3-20261113",
+        "id": "2658720003475069214",
+        "status": "READY",
+        "size_gb": 30,
+        "source_project": "shadow-9cd16-513712",
+        "source_zone": "europe-west3-a",
+        "source_disk": "disk-backup-revela-vm3",
+        "source_disk_id": "1427360241284478495"
+      },
+      {
+        "name": "cutover-513712-shadow-heavy-data-recovered-20261111-20261113",
+        "id": "3862390820176615708",
+        "status": "READY",
+        "size_gb": 100,
+        "source_project": "shadow-9cd16-513712",
+        "source_zone": "europe-west3-a",
+        "source_disk": "shadow-heavy-data-recovered-20261111",
+        "source_disk_id": "2610938827314414549"
+      }
+    ],
+    "project_owned_custom_images": [
+      {
+        "name": "archive-img-513712-img-belobog-worker1-boot-20261103",
+        "id": "8145277227871459612",
+        "status": "READY",
+        "size_gb": 10
+      },
+      {
+        "name": "archive-img-513712-img-belobog-worker1-data-20261103",
+        "id": "5753032546247727387",
+        "status": "READY",
+        "size_gb": 100
+      },
+      {
+        "name": "archive-img-513712-img-heavy-ssd-final-20261104",
+        "id": "4853439186400401691",
+        "status": "READY",
+        "size_gb": 100
+      },
+      {
+        "name": "archive-img-513712-img-heavy-worker-final-20261104",
+        "id": "7975822136476129562",
+        "status": "READY",
+        "size_gb": 30
+      },
+      {
+        "name": "archive-img-513712-img-prover-worker-final-20261104",
+        "id": "4250391280864680218",
+        "status": "READY",
+        "size_gb": 35
+      },
+      {
+        "name": "archive-img-513712-img-revela-vm3-20261103",
+        "id": "7069730903426816282",
+        "status": "READY",
+        "size_gb": 30
+      },
+      {
+        "name": "archive-snap-513712-shadow-control-boot-before-recover-7ae159c1",
+        "id": "5019612381615708441",
+        "status": "READY",
+        "size_gb": 250
+      },
+      {
+        "name": "archive-snap-513712-shadow-heavy-data-ssd-migration-20261111",
+        "id": "6126441031641291033",
+        "status": "READY",
+        "size_gb": 100
+      },
+      {
+        "name": "archive-snap-513712-snap-heavy-worker-513712",
+        "id": "7035487142060710169",
+        "status": "READY",
+        "size_gb": 30
+      },
+      {
+        "name": "archive-snap-513712-snap-prover-worker-513712",
+        "id": "1354905126549805336",
+        "status": "READY",
+        "size_gb": 35
+      },
+      {
+        "name": "archive-snap-513712-snap-revela-vm3-513712",
+        "id": "5881066418989652248",
+        "status": "READY",
+        "size_gb": 30
+      },
+      {
+        "name": "archive-snap-513712-snap-shadowworker-live-20261108",
+        "id": "8504782530465716504",
+        "status": "READY",
+        "size_gb": 30
+      }
+    ]
+  },
+  "assessment": {
+    "minimum_reversible_choice": "Use the already-running shadow-control instance and its five existing snapshot-derived attached disks; no restore or VM creation required.",
+    "eligible_boot_snapshot": {
+      "name": "cutover-513712-control-boot-20261113",
+      "id": "324688247724398965",
+      "status": "READY",
+      "source": "shadow-9cd16-513712/europe-west3-a/instance-20261104-130247",
+      "license": "Ubuntu Pro 24.04 LTS",
+      "source_disk_size_gb": 250
+    },
+    "source_constraints": [
+      "Snapshot source is in project shadow-9cd16-513712 and zone europe-west3-a; destination snapshot is global and already in shadow-511912.",
+      "Boot disk is Ubuntu Pro licensed; retain applicable image license terms on any recreated boot disk.",
+      "Current VM resides in europe-west3-a and already has all five restored disks attached.",
+      "Attached disks are pd-balanced (boot) and pd-standard (four data disks); no currently attached SSD disk type observed.",
+      "Project contains 12 READY project-owned archive images; gcloud output showed no sourceDisk/sourceDiskId for these images, so snapshot source records are clearer for restore provenance."
+    ],
+    "billing_rates": "Not queried or estimated.",
+    "resource_mutations": 0,
+    "billing_changes": 0,
+    "limitations": "Inventory confirms resource status and attachment metadata only; guest boot health and application functionality were not tested."
+  },
+  "evidence_commands": [
+    "gcloud auth list --filter=status:ACTIVE --format=value(account)",
+    "gcloud projects describe shadow-511912",
+    "gcloud billing projects describe shadow-511912",
+    "gcloud compute instances list --project=shadow-511912",
+    "gcloud compute disks list --project=shadow-511912",
+    "gcloud compute snapshots list --project=shadow-511912",
+    "gcloud compute images list --project=shadow-511912 --no-standard-images",
+    "gcloud compute instances describe shadow-control --project=shadow-511912 --zone=europe-west3-a"
+  ]
+}

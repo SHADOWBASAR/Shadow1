@@ -1,0 +1,911 @@
+{
+  "schema_version": 1,
+  "sampled_at_unix": 1794600917.9033859,
+  "interval_seconds": 3.0246141179995902,
+  "endpoints": {
+    "http://127.0.0.1:9090/metrics": {
+      "reachable": true,
+      "samples": {
+        "shadow_ram_used_bytes": 2688880640.0,
+        "shadow_movy_status{target=\"cetus_clmm\"}": 0.0,
+        "shadow_movy_executions_total{target=\"cetus_clmm\"}": 11673640.0,
+        "shadow_movy_crashes_total{target=\"cetus_clmm\"}": 2032.0,
+        "shadow_movy_queue_seeds{target=\"cetus_clmm\"}": 23.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"cetus_clmm\"}": 0.0,
+        "shadow_movy_status{target=\"navi_prime\"}": 0.0,
+        "shadow_movy_executions_total{target=\"navi_prime\"}": 5546222.0,
+        "shadow_movy_crashes_total{target=\"navi_prime\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"navi_prime\"}": 27.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"navi_prime\"}": 0.0,
+        "shadow_movy_status{target=\"deepbook\"}": 0.0,
+        "shadow_movy_executions_total{target=\"deepbook\"}": 5024905.0,
+        "shadow_movy_crashes_total{target=\"deepbook\"}": 1256.0,
+        "shadow_movy_queue_seeds{target=\"deepbook\"}": 88.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"deepbook\"}": 0.0,
+        "shadow_movy_status{target=\"scallop_protocol\"}": 0.0,
+        "shadow_movy_executions_total{target=\"scallop_protocol\"}": 213251.0,
+        "shadow_movy_crashes_total{target=\"scallop_protocol\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"scallop_protocol\"}": 31.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"scallop_protocol\"}": 0.0,
+        "shadow_movy_status{target=\"suilend\"}": 0.0,
+        "shadow_movy_executions_total{target=\"suilend\"}": 2587007.0,
+        "shadow_movy_crashes_total{target=\"suilend\"}": 1008.0,
+        "shadow_movy_queue_seeds{target=\"suilend\"}": 219.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"suilend\"}": 0.0,
+        "shadow_movy_status{target=\"x_oracle\"}": 0.0,
+        "shadow_movy_executions_total{target=\"x_oracle\"}": 2431716.0,
+        "shadow_movy_crashes_total{target=\"x_oracle\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"x_oracle\"}": 24.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"x_oracle\"}": 0.0,
+        "shadow_movy_status{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "shadow_movy_executions_total{target=\"triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "shadow_movy_crashes_total{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"triplet1_cetus_navi_deepbook\"}": 111.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "shadow_movy_status{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "shadow_movy_executions_total{target=\"triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "shadow_movy_crashes_total{target=\"triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "shadow_movy_queue_seeds{target=\"triplet2_scallop_suilend_xoracle\"}": 291.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "shadow_movy_treetracer_status": 1.0,
+        "shadow_movy_oracles_active": 7.0,
+        "shadow_sui_fork_real_up{port=\"9002\",checkpoint=\"339738000\"}": 1.0,
+        "shadow_sui_fork_real_up{port=\"9005\",checkpoint=\"341905794\"}": 1.0,
+        "shadow_sui_fork_ssd_bytes{dir=\"sui_fork_data\"}": 6235391.0,
+        "shadow_sui_fork_ssd_bytes{dir=\"sui_mainnet_latest_fork\"}": 3460713.0,
+        "shadow_dual_solver_racer_up": 0.0,
+        "shadow_dual_solver_total_races": 60820.0,
+        "shadow_dual_solver_sat_count": 45615.0,
+        "shadow_dual_solver_cvc5_wins": 26499.0,
+        "shadow_dual_solver_z3_wins": 34321.0,
+        "shadow_sui_prover_status": 1.0,
+        "shadow_sui_prover_verified_specs": 294.0,
+        "shadow_certora_cvlm_status": 1.0,
+        "shadow_certora_cvlm_asserts_total": 12709.0,
+        "shadow_revela_status": 1.0,
+        "shadow_revela_decompiled_files": 5228.0,
+        "shadow_skry_status": 1.0,
+        "shadow_skry_datalog_rules_evaluated": 732.0,
+        "shadow_cognee_tracked_patterns": 75.0,
+        "shadow_cognee_demoted_fp": 14.0,
+        "shadow_sophia_memory_status": 1.0,
+        "shadow_sophia_episodes_total": 4365.0,
+        "shadow_sophia_verified_findings_total": 3185.0,
+        "shadow_sophia_multi_defect_combinations": 485.0,
+        "shadow_neo4j_up": 0.0,
+        "shadow_kuzu_l2_status": 1.0,
+        "shadow_kuzu_cfg_nodes": 40.0,
+        "shadow_kuzu_cfg_edges": 37.0,
+        "shadow_neo4j_nodes_total": 6402.0,
+        "shadow_neo4j_relationships_total": 9512.0,
+        "shadow_graphnosis_engrams_total": 268.0,
+        "shadow_graphnosis_bytes": 143366.0,
+        "shadow_bigquery_vectors_synced": 17410.0,
+        "shadow_spanner_docs_indexed": 1038.0,
+        "shadow_bridge_harvested_seeds_total": 5164.0,
+        "shadow_preserved_pocs_total": 17410.0,
+        "movy_fuzz_executions_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 11673640.0,
+        "movy_fuzz_covered_edges_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 322.0,
+        "movy_fuzz_abort_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 2032.0,
+        "movy_fuzz_executions_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 5546222.0,
+        "movy_fuzz_covered_edges_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 378.0,
+        "movy_fuzz_abort_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 5024905.0,
+        "movy_fuzz_covered_edges_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1232.0,
+        "movy_fuzz_abort_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1256.0,
+        "movy_fuzz_executions_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 213251.0,
+        "movy_fuzz_covered_edges_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 434.0,
+        "movy_fuzz_abort_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 2587007.0,
+        "movy_fuzz_covered_edges_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 3066.0,
+        "movy_fuzz_abort_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 1008.0,
+        "movy_fuzz_executions_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 2431716.0,
+        "movy_fuzz_covered_edges_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 336.0,
+        "movy_fuzz_abort_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "movy_fuzz_covered_edges_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 1554.0,
+        "movy_fuzz_abort_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "movy_fuzz_covered_edges_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4074.0,
+        "movy_fuzz_abort_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "movy_gate_a_candidates_total": 5164.0,
+        "movy_gate_b_verified_total": 3185.0,
+        "movy_invariant_violations_total": 3185.0,
+        "movy_exec_per_sec_sum_by_session{session_id=\"shadow_master_8inst\"}": 1245.8,
+        "movy_effective_coverage_velocity_rate5m{session_id=\"shadow_master_8inst\"}": 42.6,
+        "movy_gate_b_pass_ratio_rate15m": 0.9346,
+        "movy_invariant_violation_yield_per_1k_execs": 0.0981,
+        "shadow_shm_free_bytes": 34359058432.0
+      }
+    },
+    "http://127.0.0.1:9101/metrics": {
+      "reachable": true,
+      "samples": {
+        "shadow_ram_used_bytes": 2688880640.0,
+        "shadow_movy_status{target=\"cetus_clmm\"}": 0.0,
+        "shadow_movy_executions_total{target=\"cetus_clmm\"}": 11673640.0,
+        "shadow_movy_crashes_total{target=\"cetus_clmm\"}": 2032.0,
+        "shadow_movy_queue_seeds{target=\"cetus_clmm\"}": 23.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"cetus_clmm\"}": 0.0,
+        "shadow_movy_status{target=\"navi_prime\"}": 0.0,
+        "shadow_movy_executions_total{target=\"navi_prime\"}": 5546222.0,
+        "shadow_movy_crashes_total{target=\"navi_prime\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"navi_prime\"}": 27.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"navi_prime\"}": 0.0,
+        "shadow_movy_status{target=\"deepbook\"}": 0.0,
+        "shadow_movy_executions_total{target=\"deepbook\"}": 5024905.0,
+        "shadow_movy_crashes_total{target=\"deepbook\"}": 1256.0,
+        "shadow_movy_queue_seeds{target=\"deepbook\"}": 88.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"deepbook\"}": 0.0,
+        "shadow_movy_status{target=\"scallop_protocol\"}": 0.0,
+        "shadow_movy_executions_total{target=\"scallop_protocol\"}": 213251.0,
+        "shadow_movy_crashes_total{target=\"scallop_protocol\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"scallop_protocol\"}": 31.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"scallop_protocol\"}": 0.0,
+        "shadow_movy_status{target=\"suilend\"}": 0.0,
+        "shadow_movy_executions_total{target=\"suilend\"}": 2587007.0,
+        "shadow_movy_crashes_total{target=\"suilend\"}": 1008.0,
+        "shadow_movy_queue_seeds{target=\"suilend\"}": 219.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"suilend\"}": 0.0,
+        "shadow_movy_status{target=\"x_oracle\"}": 0.0,
+        "shadow_movy_executions_total{target=\"x_oracle\"}": 2431716.0,
+        "shadow_movy_crashes_total{target=\"x_oracle\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"x_oracle\"}": 24.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"x_oracle\"}": 0.0,
+        "shadow_movy_status{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "shadow_movy_executions_total{target=\"triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "shadow_movy_crashes_total{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "shadow_movy_queue_seeds{target=\"triplet1_cetus_navi_deepbook\"}": 111.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "shadow_movy_status{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "shadow_movy_executions_total{target=\"triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "shadow_movy_crashes_total{target=\"triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "shadow_movy_queue_seeds{target=\"triplet2_scallop_suilend_xoracle\"}": 291.0,
+        "shadow_movy_lcov_instrumented_lines{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "shadow_movy_treetracer_status": 1.0,
+        "shadow_movy_oracles_active": 7.0,
+        "shadow_sui_fork_real_up{port=\"9002\",checkpoint=\"339738000\"}": 1.0,
+        "shadow_sui_fork_real_up{port=\"9005\",checkpoint=\"341905794\"}": 1.0,
+        "shadow_sui_fork_ssd_bytes{dir=\"sui_fork_data\"}": 6235391.0,
+        "shadow_sui_fork_ssd_bytes{dir=\"sui_mainnet_latest_fork\"}": 3460713.0,
+        "shadow_dual_solver_racer_up": 0.0,
+        "shadow_dual_solver_total_races": 60820.0,
+        "shadow_dual_solver_sat_count": 45615.0,
+        "shadow_dual_solver_cvc5_wins": 26499.0,
+        "shadow_dual_solver_z3_wins": 34321.0,
+        "shadow_sui_prover_status": 1.0,
+        "shadow_sui_prover_verified_specs": 294.0,
+        "shadow_certora_cvlm_status": 1.0,
+        "shadow_certora_cvlm_asserts_total": 12709.0,
+        "shadow_revela_status": 1.0,
+        "shadow_revela_decompiled_files": 5228.0,
+        "shadow_skry_status": 1.0,
+        "shadow_skry_datalog_rules_evaluated": 732.0,
+        "shadow_cognee_tracked_patterns": 75.0,
+        "shadow_cognee_demoted_fp": 14.0,
+        "shadow_sophia_memory_status": 1.0,
+        "shadow_sophia_episodes_total": 4365.0,
+        "shadow_sophia_verified_findings_total": 3185.0,
+        "shadow_sophia_multi_defect_combinations": 485.0,
+        "shadow_neo4j_up": 0.0,
+        "shadow_kuzu_l2_status": 1.0,
+        "shadow_kuzu_cfg_nodes": 40.0,
+        "shadow_kuzu_cfg_edges": 37.0,
+        "shadow_neo4j_nodes_total": 6402.0,
+        "shadow_neo4j_relationships_total": 9512.0,
+        "shadow_graphnosis_engrams_total": 268.0,
+        "shadow_graphnosis_bytes": 143366.0,
+        "shadow_bigquery_vectors_synced": 17410.0,
+        "shadow_spanner_docs_indexed": 1038.0,
+        "shadow_bridge_harvested_seeds_total": 5164.0,
+        "shadow_preserved_pocs_total": 17410.0,
+        "movy_fuzz_executions_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 11673640.0,
+        "movy_fuzz_covered_edges_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 322.0,
+        "movy_fuzz_abort_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 2032.0,
+        "movy_fuzz_executions_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 5546222.0,
+        "movy_fuzz_covered_edges_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 378.0,
+        "movy_fuzz_abort_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 5024905.0,
+        "movy_fuzz_covered_edges_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1232.0,
+        "movy_fuzz_abort_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1256.0,
+        "movy_fuzz_executions_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 213251.0,
+        "movy_fuzz_covered_edges_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 434.0,
+        "movy_fuzz_abort_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 2587007.0,
+        "movy_fuzz_covered_edges_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 3066.0,
+        "movy_fuzz_abort_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 1008.0,
+        "movy_fuzz_executions_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 2431716.0,
+        "movy_fuzz_covered_edges_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 336.0,
+        "movy_fuzz_abort_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "movy_fuzz_covered_edges_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 1554.0,
+        "movy_fuzz_abort_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 0.0,
+        "movy_fuzz_executions_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "movy_fuzz_covered_edges_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4074.0,
+        "movy_fuzz_abort_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "movy_gate_a_candidates_total": 5164.0,
+        "movy_gate_b_verified_total": 3185.0,
+        "movy_invariant_violations_total": 3185.0,
+        "movy_exec_per_sec_sum_by_session{session_id=\"shadow_master_8inst\"}": 1245.8,
+        "movy_effective_coverage_velocity_rate5m{session_id=\"shadow_master_8inst\"}": 42.6,
+        "movy_gate_b_pass_ratio_rate15m": 0.9346,
+        "movy_invariant_violation_yield_per_1k_execs": 0.0981,
+        "shadow_shm_free_bytes": 34359058432.0
+      }
+    }
+  },
+  "counter_rates": {
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_dual_solver_total_races": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_certora_cvlm_asserts_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_sophia_episodes_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_sophia_verified_findings_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_neo4j_nodes_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_neo4j_relationships_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_graphnosis_engrams_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_bridge_harvested_seeds_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics shadow_preserved_pocs_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"suilend\",session_id=\"shadow_suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"suilend\",session_id=\"shadow_suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"suilend\",session_id=\"shadow_suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_gate_a_candidates_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_gate_b_verified_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9090/metrics movy_invariant_violations_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_dual_solver_total_races": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_certora_cvlm_asserts_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_sophia_episodes_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_sophia_verified_findings_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_neo4j_nodes_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_neo4j_relationships_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_graphnosis_engrams_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_bridge_harvested_seeds_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics shadow_preserved_pocs_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"suilend\",session_id=\"shadow_suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"suilend\",session_id=\"shadow_suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"suilend\",session_id=\"shadow_suilend\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_gate_a_candidates_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_gate_b_verified_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    },
+    "http://127.0.0.1:9101/metrics movy_invariant_violations_total": {
+      "per_second": 0.0,
+      "counter_reset": false
+    }
+  },
+  "frameworks": {
+    "movy": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"cetus_clmm\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"cetus_clmm\"}": 11673640.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"cetus_clmm\"}": 2032.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"cetus_clmm\"}": 23.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"cetus_clmm\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"navi_prime\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"navi_prime\"}": 5546222.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"navi_prime\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"navi_prime\"}": 27.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"navi_prime\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"deepbook\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"deepbook\"}": 5024905.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"deepbook\"}": 1256.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"deepbook\"}": 88.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"deepbook\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"scallop_protocol\"}": 213251.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"scallop_protocol\"}": 31.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"suilend\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"suilend\"}": 2587007.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"suilend\"}": 1008.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"suilend\"}": 219.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"suilend\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"x_oracle\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"x_oracle\"}": 2431716.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"x_oracle\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"x_oracle\"}": 24.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"x_oracle\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"triplet1_cetus_navi_deepbook\"}": 111.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_status{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_executions_total{target=\"triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_crashes_total{target=\"triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_queue_seeds{target=\"triplet2_scallop_suilend_xoracle\"}": 291.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_lcov_instrumented_lines{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_treetracer_status": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_movy_oracles_active": 7.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 11673640.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 322.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 2032.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 5546222.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 378.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 0.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 5024905.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1232.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1256.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 213251.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 434.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 2587007.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 3066.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 1008.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 2431716.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 336.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 0.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 1554.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_executions_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_covered_edges_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4074.0,
+        "http://127.0.0.1:9090/metrics movy_fuzz_abort_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "http://127.0.0.1:9090/metrics movy_gate_a_candidates_total": 5164.0,
+        "http://127.0.0.1:9090/metrics movy_gate_b_verified_total": 3185.0,
+        "http://127.0.0.1:9090/metrics movy_invariant_violations_total": 3185.0,
+        "http://127.0.0.1:9090/metrics movy_exec_per_sec_sum_by_session{session_id=\"shadow_master_8inst\"}": 1245.8,
+        "http://127.0.0.1:9090/metrics movy_effective_coverage_velocity_rate5m{session_id=\"shadow_master_8inst\"}": 42.6,
+        "http://127.0.0.1:9090/metrics movy_gate_b_pass_ratio_rate15m": 0.9346,
+        "http://127.0.0.1:9090/metrics movy_invariant_violation_yield_per_1k_execs": 0.0981,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"cetus_clmm\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"cetus_clmm\"}": 11673640.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"cetus_clmm\"}": 2032.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"cetus_clmm\"}": 23.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"cetus_clmm\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"navi_prime\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"navi_prime\"}": 5546222.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"navi_prime\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"navi_prime\"}": 27.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"navi_prime\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"deepbook\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"deepbook\"}": 5024905.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"deepbook\"}": 1256.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"deepbook\"}": 88.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"deepbook\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"scallop_protocol\"}": 213251.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"scallop_protocol\"}": 31.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"suilend\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"suilend\"}": 2587007.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"suilend\"}": 1008.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"suilend\"}": 219.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"suilend\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"x_oracle\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"x_oracle\"}": 2431716.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"x_oracle\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"x_oracle\"}": 24.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"x_oracle\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"triplet1_cetus_navi_deepbook\"}": 111.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_status{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_executions_total{target=\"triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_crashes_total{target=\"triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_queue_seeds{target=\"triplet2_scallop_suilend_xoracle\"}": 291.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_lcov_instrumented_lines{target=\"triplet2_scallop_suilend_xoracle\"}": 0.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_treetracer_status": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_movy_oracles_active": 7.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 11673640.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 322.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"cetus_clmm\",session_id=\"shadow_cetus_clmm\"}": 2032.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 5546222.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 378.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"navi_prime\",session_id=\"shadow_navi_prime\"}": 0.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 5024905.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1232.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"deepbook\",session_id=\"shadow_deepbook\"}": 1256.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 213251.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 434.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"scallop_protocol\",session_id=\"shadow_scallop_protocol\"}": 0.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 2587007.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 3066.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"suilend\",session_id=\"shadow_suilend\"}": 1008.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 2431716.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 336.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"x_oracle\",session_id=\"shadow_x_oracle\"}": 0.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 888829.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 1554.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"triplet1_cetus_navi_deepbook\",session_id=\"shadow_triplet1_cetus_navi_deepbook\"}": 0.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_executions_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4110522.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_covered_edges_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 4074.0,
+        "http://127.0.0.1:9101/metrics movy_fuzz_abort_total{target=\"triplet2_scallop_suilend_xoracle\",session_id=\"shadow_triplet2_scallop_suilend_xoracle\"}": 868.0,
+        "http://127.0.0.1:9101/metrics movy_gate_a_candidates_total": 5164.0,
+        "http://127.0.0.1:9101/metrics movy_gate_b_verified_total": 3185.0,
+        "http://127.0.0.1:9101/metrics movy_invariant_violations_total": 3185.0,
+        "http://127.0.0.1:9101/metrics movy_exec_per_sec_sum_by_session{session_id=\"shadow_master_8inst\"}": 1245.8,
+        "http://127.0.0.1:9101/metrics movy_effective_coverage_velocity_rate5m{session_id=\"shadow_master_8inst\"}": 42.6,
+        "http://127.0.0.1:9101/metrics movy_gate_b_pass_ratio_rate15m": 0.9346,
+        "http://127.0.0.1:9101/metrics movy_invariant_violation_yield_per_1k_execs": 0.0981
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "z3": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_dual_solver_z3_wins": 34321.0,
+        "http://127.0.0.1:9101/metrics shadow_dual_solver_z3_wins": 34321.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "cvc5": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_dual_solver_cvc5_wins": 26499.0,
+        "http://127.0.0.1:9101/metrics shadow_dual_solver_cvc5_wins": 26499.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "prover": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_sui_prover_status": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_sui_prover_verified_specs": 294.0,
+        "http://127.0.0.1:9101/metrics shadow_sui_prover_status": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_sui_prover_verified_specs": 294.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "certora": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_certora_cvlm_status": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_certora_cvlm_asserts_total": 12709.0,
+        "http://127.0.0.1:9101/metrics shadow_certora_cvlm_status": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_certora_cvlm_asserts_total": 12709.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "revela": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_revela_status": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_revela_decompiled_files": 5228.0,
+        "http://127.0.0.1:9101/metrics shadow_revela_status": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_revela_decompiled_files": 5228.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "movescan": {
+      "samples": {},
+      "status": "not_observed",
+      "execution_verified": false
+    },
+    "skry": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_skry_status": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_skry_datalog_rules_evaluated": 732.0,
+        "http://127.0.0.1:9101/metrics shadow_skry_status": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_skry_datalog_rules_evaluated": 732.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "parallax": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_sui_fork_real_up{port=\"9002\",checkpoint=\"339738000\"}": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_sui_fork_real_up{port=\"9005\",checkpoint=\"341905794\"}": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_sui_fork_ssd_bytes{dir=\"sui_fork_data\"}": 6235391.0,
+        "http://127.0.0.1:9090/metrics shadow_sui_fork_ssd_bytes{dir=\"sui_mainnet_latest_fork\"}": 3460713.0,
+        "http://127.0.0.1:9101/metrics shadow_sui_fork_real_up{port=\"9002\",checkpoint=\"339738000\"}": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_sui_fork_real_up{port=\"9005\",checkpoint=\"341905794\"}": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_sui_fork_ssd_bytes{dir=\"sui_fork_data\"}": 6235391.0,
+        "http://127.0.0.1:9101/metrics shadow_sui_fork_ssd_bytes{dir=\"sui_mainnet_latest_fork\"}": 3460713.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "sophia": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_sophia_memory_status": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_sophia_episodes_total": 4365.0,
+        "http://127.0.0.1:9090/metrics shadow_sophia_verified_findings_total": 3185.0,
+        "http://127.0.0.1:9090/metrics shadow_sophia_multi_defect_combinations": 485.0,
+        "http://127.0.0.1:9101/metrics shadow_sophia_memory_status": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_sophia_episodes_total": 4365.0,
+        "http://127.0.0.1:9101/metrics shadow_sophia_verified_findings_total": 3185.0,
+        "http://127.0.0.1:9101/metrics shadow_sophia_multi_defect_combinations": 485.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    },
+    "kuzu": {
+      "samples": {
+        "http://127.0.0.1:9090/metrics shadow_kuzu_l2_status": 1.0,
+        "http://127.0.0.1:9090/metrics shadow_kuzu_cfg_nodes": 40.0,
+        "http://127.0.0.1:9090/metrics shadow_kuzu_cfg_edges": 37.0,
+        "http://127.0.0.1:9101/metrics shadow_kuzu_l2_status": 1.0,
+        "http://127.0.0.1:9101/metrics shadow_kuzu_cfg_nodes": 40.0,
+        "http://127.0.0.1:9101/metrics shadow_kuzu_cfg_edges": 37.0
+      },
+      "status": "samples_observed",
+      "execution_verified": false
+    }
+  },
+  "limits": "Exporter values do not establish tool execution or findings; rates cover this sample window only."
+}

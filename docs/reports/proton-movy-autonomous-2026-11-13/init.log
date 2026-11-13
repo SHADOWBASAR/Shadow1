@@ -1,0 +1,20 @@
+2026-11-13T20:16:09.031431Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000000b
+2026-11-13T20:16:09.036980Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000dee9
+2026-11-13T20:16:09.037400Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000001
+2026-11-13T20:16:09.038801Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000002
+2026-11-13T20:16:09.040487Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000003
+2026-11-13T20:16:09.041085Z  INFO movy_replay::env: Installing movy to 0x00000000000000000000000000000000000000000000000000000000deadbeef
+The application panicked (crashed).
+Message:  sui command failed: Other(
+   0: error while loading "/mnt/disks/shadow-data/shadow_canary_pkg/Move.lock": Permission denied (os error 13)
+   1: Permission denied (os error 13)
+
+Location:
+   crates/movy-sui/src/compile.rs:84
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.)
+Location: crates/movy/src/main.rs:25
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.

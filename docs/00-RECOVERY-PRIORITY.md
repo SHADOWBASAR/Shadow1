@@ -31,3 +31,10 @@ Nutzerkorrektur: Jetson-/PC-Bestände gehörten zum ersten verteilten System. Si
 Aktueller Jetson-Zyklus protokolliert fehlendes Proverprogramm und schreibt trotzdem drei bekannte Finding-IDs zurück. Diesen Ursprung vor Übernahme klären; alte VERIFIED-Labels werden nicht ungeprüft zu neuen Gate-Belegen. Der Dienst blieb unverändert. Neue Recovery-Schnittstelle ist cloudgetestet, aber noch nicht als Ersatzdienst ausgerollt.
 
 Gezielte Quellenkopien liegen lokal in Shadow1/artifacts/recovery-v10.1/jetson-originals; Manifest mit SHA256: docs/reports/jetson-recovery-inventory-2026-11-13.json. Historische Rohdateien wurden wegen möglicher alter Konfiguration nicht pauschal nach Git übertragen. Livebelege: docs/reports/recovery-jetson-controller-live.json.
+
+
+## 5. Movy-Autonomie vor historischen Forkdiensten
+
+Nutzerkorrektur und Docs09§7.0 sind für den Movy-Betrieb maßgeblich: eigener Snapshot/Objektloader und native replay-seed/trace-tx-Wege. Externe sui-fork-real-Listener und der alte Shim sind keine Startvoraussetzung für Movy. Zwei zu früh gestartete Laufzeitdienste wurden wieder gestoppt; Originalstates blieben unverändert. Vollständige Frameworkaktivierung muss aus Architektur und tatsächlichen Runnern folgen, nicht aus Portlisten.
+
+Aktuell benutzbare Runtime ist Proton shadow-511912/shadow-control per IAP. Keine neue VM erforderlich. Bestehende zusätzliche Datenträger nicht blind mounten; zuerst Quelle, UUID, Dateisystem und Mountziel prüfen. READY ist kein SQLite-/Graph-Wiederherstellungsnachweis; Quell-/Zieldelta mit Copilot abgleichen. Der alte Backupresync hat aktuelle Konfigurationsbezüge und Env-Zugangsdaten erhalten, bleibt wegen historischer Katalogpublikation standardmäßig deaktiviert.

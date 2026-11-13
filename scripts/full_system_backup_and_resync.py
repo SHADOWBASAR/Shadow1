@@ -18,20 +18,25 @@ from datetime import datetime, timezone
 from google.cloud import bigquery, storage
 from neo4j import GraphDatabase
 
-GCP_PROJECT = "shadow-9cd16"
-BQ_DATASET = "shadow_asi_arch"
-GCS_BUCKET = "shadow-9cd16-asi-arch-artifacts"
 
-JETSON_IP = "192.168.178.36"
-JETSON_USER = "or"
-JETSON_PASS = "Sila2018"
 
-UBUNTU_IP = "192.168.178.41"
-UBUNTU_USER = "ff"
-UBUNTU_PASS = "123"
 
-NEO4J_URI = "bolt://192.168.178.41:7687"
-NEO4J_AUTH = ("neo4j", "shadow2026!")
+
+from pathlib import Path
+
+# Current project mapping; historical backup code must not select an old account.
+_TARGETS = json.loads((Path(__file__).resolve().parents[1] / "config/gcp-targets.json").read_text(encoding="utf-8"))
+GCP_PROJECT = _TARGETS["project_id"]
+BQ_DATASET = os.environ.get("SHADOW_BQ_DATASET", "shadow_asi_arch")
+GCS_BUCKET = _TARGETS["buckets"]["artifacts"].removeprefix("gs://")
+JETSON_IP = os.environ.get("SHADOW_JETSON_HOST")
+JETSON_USER = os.environ.get("SHADOW_JETSON_USER")
+JETSON_PASS = os.environ.get("SHADOW_JETSON_PASSWORD")
+UBUNTU_IP = os.environ.get("SHADOW_UBUNTU_HOST")
+UBUNTU_USER = os.environ.get("SHADOW_UBUNTU_USER")
+UBUNTU_PASS = os.environ.get("SHADOW_UBUNTU_PASSWORD")
+NEO4J_URI = os.environ.get("NEO4J_URI")
+NEO4J_AUTH = (os.environ.get("NEO4J_USER"), os.environ.get("NEO4J_PASSWORD"))
 
 def get_all_findings():
     print("[1] Fetching all verified findings from Neo4j Master...")
@@ -275,6 +280,14 @@ def upload_full_backup_to_gcs():
         print(f"    -> gcloud docs sync note: {res_docs.stderr}")
 
 if __name__ == "__main__":
+    # This script republishes a historical catalogue. It is not a current verifier.
+    if os.environ.get("SHADOW_ENABLE_LEGACY_CATALOG_RESYNC") != "1":
+        raise SystemExit("Legacy catalogue resync disabled: review provenance and set SHADOW_ENABLE_LEGACY_CATALOG_RESYNC=1 explicitly.")
+    required = ["SHADOW_JETSON_HOST", "SHADOW_JETSON_USER", "SHADOW_JETSON_PASSWORD", "NEO4J_URI", "NEO4J_USER", "NEO4J_PASSWORD"]
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        raise SystemExit("Missing explicit configuration: " + ", ".join(missing))
+
     findings = get_all_findings()
     md_path, json_path = create_markdown_and_json_findings(findings)
     mirror_path = sync_to_bigquery(findings)

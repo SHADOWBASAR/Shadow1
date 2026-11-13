@@ -13,23 +13,18 @@
   },
   "source_project_id": "shadow-9cd16-513712",
   "source_project_number": "439916750811",
-  "vm_name": null,
+  "vm_name": "shadow-control",
   "source_vm_name": "instance-20261104-130247",
   "runtime": {
-    "project_id": "famous-analyzer-512614-f4",
-    "project_number": "464881812046",
-    "account": "ersin@antifalsebounty.de",
+    "project_id": "shadow-511912",
+    "project_number": "303598591671",
+    "account": "silaeren2018@protonmail.com",
+    "vm_name": "shadow-control",
+    "zone": "europe-west3-a",
     "access_verified": true,
-    "owner_role_verified": true,
-    "vm_name": null,
-    "billing_enabled": false,
-    "linked_billing_account": "018EAA-401BC5-D8CCAA",
-    "linked_account_open": false,
-    "other_visible_billing_account": "010E8A-13F8C1-445308",
-    "other_account_open": false,
-    "created_resources": 0,
-    "verification_date": "2026-11-13",
-    "status": "authentication verified; provisioning blocked by closed billing accounts"
+    "ssh_transport": "IAP",
+    "billing_enabled": true,
+    "status": "restored VM present; partial guest recovery, full framework pipeline pending"
   },
   "billing": {
     "linked_account": "01DFDE-35B7F2-8045E3",
@@ -51,5 +46,21 @@
     "destination_project": "shadow-511912",
     "source_shutdown_authorized_after_verified_migration": true,
     "source_shutdown_performed": false
+  },
+  "planned_ersin_runtime": {
+    "project_id": "famous-analyzer-512614-f4",
+    "project_number": "464881812046",
+    "account": "ersin@antifalsebounty.de",
+    "access_verified": true,
+    "owner_role_verified": true,
+    "vm_name": null,
+    "billing_enabled": false,
+    "linked_billing_account": "018EAA-401BC5-D8CCAA",
+    "linked_account_open": false,
+    "other_visible_billing_account": "010E8A-13F8C1-445308",
+    "other_account_open": false,
+    "created_resources": 0,
+    "verification_date": "2026-11-13",
+    "status": "authentication verified; provisioning blocked by closed billing accounts"
   }
 }

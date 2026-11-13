@@ -407,3 +407,8 @@ Quellenvergleich und Mathematik parallel; gezielte Wiederherstellung; Cloud-Vert
 Jetson und Ubuntu-PC gehören zum Erstsystem. Verfügbare Funktionen übernehmen, aber heutige Konto-/Ressourcenauflösung, versionierte Missionen, Ergebnisverdicts und Writerverantwortung anbinden. Keine historische Adresse als globale Defaultkonfiguration reaktivieren. Der laufende Jetsondienst und seine Daten bleiben bis zur geprüften Übergabe erhalten. Vor Umschaltung: bestehenden Writer kontrolliert abgeben, kompatible Speicherabnahme, danach einen neuen Writer starten; keine automatische geteilte Schreibhoheit.
 
 Erste Umsetzung auf main6d5563b cloudgeprüft: Python23, Controller7, Mathematik5, Compiler3 Tests; vier Jobs erfolgreich. Noch offen: vollständige signed-U256-Akkumulation, echte 4D-Archivnutzung, dynamischer Reward am produktiven Aufrufer, ausführbare PTBs und native Forktransportbindung, Graph-Exporter und durchgehender Regelkreis. Sieben erzeugte Artefaktarten sind Entwürfe mit RequiresAssumptions, keine bereits durch alle Tools kompilierten Programme.
+
+
+### § 6.7 Laufzeitkorrektur: Movy benötigt keinen externen Belobog-Fork
+
+Docs09§7.0 und aktuelle Nutzerkorrektur: Movy-eigener Loader/Snapshot/Replay ist zuerst zu aktivieren. Native Forkports sind keine zwingende Abhängigkeit. Alle anderen Frameworks anhand tatsächlicher Runner und Git-/Vault-Implementierungen anbinden. Proton shadow-control existiert und ist per IAP zugänglich; runtime mapping aktualisiert. Quelldaten und Zielkopie weisen Sophia-Delta auf; keine automatische Zusammenführung.

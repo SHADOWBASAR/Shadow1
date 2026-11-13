@@ -9,7 +9,7 @@
   "gcp_migration": {
     "source_project": "shadow-9cd16-513712",
     "project": "shadow-511912",
-    "runtime_project": "famous-analyzer-512614-f4",
+    "runtime_project": "shadow-511912",
     "owner": "GitHub Copilot",
     "codex_cloud_mutations": "handed off; no further cloud changes",
     "final_cutover": "pending Copilot final delta/other-source/restore acceptance",
@@ -148,5 +148,20 @@
       "jobs": "all four successful"
     },
     "legacy_adaptation": "Old Jetson service remains separate; no automatic activation of historical topology; map current schemas/accounts/policy before replacing service"
+  },
+  "runtime_recovery": {
+    "target": "shadow-511912/shadow-control",
+    "existing_vm_reused": true,
+    "new_vm_created": false,
+    "ssh": "IAP verified",
+    "telemetry_fix": "installed /etc/tmpfiles.d/shadow-ipc.conf assigning IPC dir to service User; restarted only telemetry",
+    "fork_correction": "Two transient fork services briefly started on copied states then STOPPED after user clarified Movy autonomous loader; not prerequisite for Movy",
+    "autonomous_init": "Canary movy sui test --only-init succeeded without localhost fork/shim; initial copied Move.lock permissions resolved in isolated working copy",
+    "source_sophia_episodes": 4781,
+    "source_sophia_bytes": 6696960,
+    "target_sophia_bytes": 6242304,
+    "delta_warning": "source and restored target differ; Copilot final delta required, no DB overwrite performed",
+    "openclaw": "bounded review requested, gateway timed out; no success or token savings asserted",
+    "full_pipeline": "not activated; compiled capabilities and actual service entrypoints must be aligned"
   }
 }
