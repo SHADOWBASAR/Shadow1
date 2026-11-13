@@ -23,7 +23,7 @@ use crate::generated_invariants::{
     LiquidationState, MultiBugCombinationResult, OraclePriceObservation,
 };
 use crate::parallax_fork::{ParallaxForkConfig, ParallaxForkRunner, ParallaxReplayReport};
-use crate::property_spec::PropertySpec;
+use crate::property_spec::{CompilerStatus, PropertySpec};
 use crate::prover_smt::{ProverSmtConfig, ProverSmtRunner, ProverVerificationReport};
 use crate::result_schema::{
     apply_phi_anti_fp_filter, AntiFpFilterReport, ExecutionStatus, NormalizedResult, PropertyStatus,
@@ -555,14 +555,40 @@ impl MultiProtocolAggregator {
         }
     }
 
-    /// Executes the full End-to-End Multi-Strategy Audit Workflow across all frameworks,
-    /// domain multi-bug combinations, Anti-Loop Circuit Breaker, Anti-FP Gate ($\Phi_{\text{filter}}$),
-    /// Dual-Graph state updates, and BigQuery `cloud_sync` streaming.
+    /// Attempts the multi-strategy workflow only when every artifact is supported.
+    /// The current metadata-only compiler stops this path before simulation or I/O.
     pub async fn execute_multi_strategy_audit(
         mission_id: &str,
         gcp_project: &str,
         dry_run: bool,
     ) -> Result<MultiStrategyAuditPipelineReport, String> {
+        let spec_combo = PropertySpec::new(
+            "PROP_MEGA_A1xD1xE1xF2xF1",
+            "Multi-bug invariant across Cetus checked_shlw, Hot-Potato receipt, Pyth oracle freshness, and liquidation dust",
+            "post_reserve >= pre_reserve + fee && (post_debt == 0 || post_debt >= min_dust)",
+        );
+        let compiled_artifacts = spec_combo.compile_all();
+        let required_artifacts = [
+            "concolic_oracle_code",
+            "movy_config",
+            "smt_theorem",
+            "sui_prover_msl_spec",
+            "certora_cvlm_rule",
+            "move_regression_test",
+            "parallax_replay_payload",
+        ];
+        if compiled_artifacts.compiler_status != CompilerStatus::Supported
+            || compiled_artifacts.artifact_statuses.len() != required_artifacts.len()
+            || required_artifacts.iter().any(|name| {
+                compiled_artifacts.artifact_statuses.get(*name) != Some(&CompilerStatus::Supported)
+            })
+        {
+            return Err(format!(
+                "PropertySpec artifacts are not all Supported (overall {:?}); no simulated or framework execution occurred",
+                compiled_artifacts.compiler_status
+            ));
+        }
+
         // 1. SearchPlanner 3-Tier Cascade Reduction & Trigger Evaluation
         let search_space_reduction = SearchPlanner::compute_cascade_reduction();
         let mut trigger_engine = TriggerEngine::default();
@@ -604,26 +630,20 @@ impl MultiProtocolAggregator {
         let _ = markov.transition(CampaignState::S2PropertySynthesized)?;
         let _ = markov.transition(CampaignState::S3MultiToolRunning)?;
 
-        // 3. Compile PropertySpecs into 4 Artifacts
-        let spec_combo = PropertySpec::new(
-            "PROP_MEGA_A1xD1xE1xF2xF1",
-            "Multi-bug invariant across Cetus checked_shlw, Hot-Potato receipt, Pyth oracle freshness, and liquidation dust",
-            "post_reserve >= pre_reserve + fee && (post_debt == 0 || post_debt >= min_dust)",
-        );
-        let _compiled_artifacts = spec_combo.compile_all();
-
         // 4. Dispatch Heavy Framework Runners (PARALLAX + Move Prover/Z3)
-        let parallax = ParallaxForkRunner::new(ParallaxForkConfig::default())
-            .replay_checkpoints(mission_id, None)
-            .await
-            .ok();
-        let prover = ProverSmtRunner::new(ProverSmtConfig::default())
-            .verify_spec(
-                "0xnavi_prime::market",
-                "spec liquidate { ensures post_debt == 0 || post_debt >= min_dust_threshold; }",
-            )
-            .await
-            .ok();
+        let parallax = Some(
+            ParallaxForkRunner::new(ParallaxForkConfig::default())
+                .replay_checkpoints(mission_id, None)
+                .await?,
+        );
+        let prover = Some(
+            ProverSmtRunner::new(ProverSmtConfig::default())
+                .verify_spec(
+                    "0xnavi_prime::market",
+                    "spec liquidate { ensures post_debt == 0 || post_debt >= min_dust_threshold; }",
+                )
+                .await?,
+        );
 
         let inputs = RawFrameworkInputs {
             parallax_report: parallax,

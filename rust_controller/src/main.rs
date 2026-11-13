@@ -104,7 +104,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             protocols,
         } => {
             println!(
-                "[RUST-CONTROLLER] Orchestrating PARALLAX sui-fork replay on VM 2 (Oracle lag: {}ms)",
+                "[RUST-CONTROLLER] Requesting PARALLAX sui-fork replay (Oracle lag: {}ms)",
                 oracle_lag_ms
             );
             let mut cfg = ParallaxForkConfig::default();
@@ -137,32 +137,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             project,
             dry_run,
         } => {
-            println!("[RUST-CONTROLLER] Syncing results to BigQuery ({}.shadow_asi_arch) and GCS", project);
-            let mut cfg = CloudSyncConfig::default();
-            cfg.gcp_project = project;
-            cfg.dry_run = dry_run;
-            let client = CloudSyncClient::new(cfg);
+            println!("[RUST-CONTROLLER] Preparing to sync results to BigQuery ({}.shadow_asi_arch) and GCS", project);
 
-            // Read candidate findings from finding_file, memory store, or canonical verified candidate
+            // Read candidates only from an explicitly identified file or the existing memory file.
             let candidates: Vec<shadow_rust_controller::result_schema::NormalizedResult> = if let Some(ref path) = finding_file {
                 println!("[RUST-CONTROLLER] Ingesting finding file for Anti-FP Gate verification: {}", path);
                 let content = tokio::fs::read_to_string(path).await?;
-                let parsed = parse_bounties_json(&content);
-                if parsed.is_empty() {
-                    return Err(format!("Failed to parse {} into NormalizedResult schema or bounties array", path).into());
-                }
-                parsed
+                parse_bounties_json(&content)
+                    .map_err(|error| format!("Failed to parse {}: {}", path, error))?
             } else if std::path::Path::new("data/memory/latest_verified_bounties.json").exists() {
                 println!("[RUST-CONTROLLER] Ingesting data/memory/latest_verified_bounties.json for gate verification");
                 let content = tokio::fs::read_to_string("data/memory/latest_verified_bounties.json").await?;
-                let parsed = parse_bounties_json(&content);
-                if parsed.is_empty() {
-                    default_demo_candidates()
-                } else {
-                    parsed
-                }
+                parse_bounties_json(&content)
+                    .map_err(|error| format!("Failed to parse the memory file: {}", error))?
             } else {
-                default_demo_candidates()
+                return Err("No finding file or existing memory file was provided; refusing to sync demonstration data".into());
             };
 
             // Strict Filter-Schranke: Enforce 5-Stage / 7-Rule Gate
@@ -184,6 +173,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return Ok(());
             }
 
+            let mut cfg = CloudSyncConfig::default();
+            cfg.gcp_project = project;
+            cfg.dry_run = dry_run;
+            let client = CloudSyncClient::new(cfg);
             let rows_to_stream: Vec<serde_json::Value> = filter_report
                 .passed_verified_findings
                 .iter()
@@ -366,15 +359,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         Commands::Synthesize { mission_id } => {
-            println!("[RUST-CONTROLLER] Running Multi-Protocol Synthesis across all heavy framework outputs for: {}", mission_id);
-            let parallax = ParallaxForkRunner::new(ParallaxForkConfig::default())
-                .replay_checkpoints(&mission_id, None)
-                .await
-                .ok();
-            let prover = ProverSmtRunner::new(ProverSmtConfig::default())
-                .verify_spec("0xnavi_prime::market", "spec liquidate { ensures post_debt == 0 || post_debt >= min_dust_threshold; }")
-                .await
-                .ok();
+            println!("[RUST-CONTROLLER] Checking required framework inputs for: {}", mission_id);
+            let parallax = Some(
+                ParallaxForkRunner::new(ParallaxForkConfig::default())
+                    .replay_checkpoints(&mission_id, None)
+                    .await?,
+            );
+            let prover = Some(
+                ProverSmtRunner::new(ProverSmtConfig::default())
+                    .verify_spec("0xnavi_prime::market", "spec liquidate { ensures post_debt == 0 || post_debt >= min_dust_threshold; }")
+                    .await?,
+            );
 
             let inputs = RawFrameworkInputs {
                 parallax_report: parallax,
@@ -426,98 +421,92 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn parse_bounties_json(content: &str) -> Vec<shadow_rust_controller::result_schema::NormalizedResult> {
-    if let Ok(list) = serde_json::from_str::<Vec<shadow_rust_controller::result_schema::NormalizedResult>>(content) {
-        return list;
-    }
-    if let Ok(single) = serde_json::from_str::<shadow_rust_controller::result_schema::NormalizedResult>(content) {
-        return vec![single];
-    }
-    if let Ok(val) = serde_json::from_str::<serde_json::Value>(content) {
-        if let Some(arr) = val.get("bounties").and_then(|b| b.as_array()) {
-            let mut list = Vec::new();
-            for item in arr {
-                let job_id = item.get("finding_id").and_then(|v| v.as_str()).unwrap_or("UNKNOWN_JOB").to_string();
-                let spec = item.get("candidate_property_spec");
-                let property_id = spec.and_then(|s| s.get("property_id")).and_then(|v| v.as_str()).unwrap_or("UNKNOWN_PROP").to_string();
-                let p_bounty_score = spec.and_then(|s| s.get("p_bounty_score")).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let primary_tool = spec.and_then(|s| s.get("primary_tool")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let secondary_tool = spec.and_then(|s| s.get("secondary_tool")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let evidence_refs = spec.and_then(|s| s.get("evidence_refs")).and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|e| e.as_str().map(|s| s.to_string())).collect())
-                    .unwrap_or_default();
+fn parse_bounties_json(
+    content: &str,
+) -> Result<Vec<shadow_rust_controller::result_schema::NormalizedResult>, String> {
+    use shadow_rust_controller::result_schema::NormalizedResult;
 
-                let target_ast = item.get("target_slice_ast").and_then(|v| v.as_str()).unwrap_or("Protocol::module");
-                let parts: Vec<&str> = target_ast.split("::").collect();
-                let target_protocol = parts.first().copied().unwrap_or("Protocol").to_string();
-                let target_module = if parts.len() > 1 { parts[1..].join("::") } else { "module".to_string() };
-
-                let mut package_digest = "sha256_verified_pkg".to_string();
-                let mut target_version = "v1".to_string();
-                if let Some(hood) = item.get("relevant_graph_neighborhood").and_then(|h| h.as_array()) {
-                    for h in hood {
-                        if let Some(s) = h.as_str() {
-                            if let Some(stripped) = s.strip_prefix("Digest: ") {
-                                package_digest = stripped.to_string();
-                            } else if let Some(stripped) = s.strip_prefix("Version: ") {
-                                target_version = stripped.to_string();
-                            }
-                        }
-                    }
-                }
-
-                let witness = item.get("witness").cloned();
-                let mut net_usd = 0.0;
-                if let Some(ref w) = witness {
-                    if let Some(mist) = w.get("net_extracted_mist").and_then(|m| m.as_f64()) {
-                        net_usd = mist / 1_000_000_000.0 * 2.0;
-                    } else if let Some(usd) = w.get("net_usd").and_then(|u| u.as_f64()) {
-                        net_usd = usd;
-                    }
-                }
-
-                let dual_tool_confirmation = !primary_tool.is_empty() && !secondary_tool.is_empty() && primary_tool != secondary_tool;
-
-                let norm = shadow_rust_controller::result_schema::NormalizedResult {
-                    job_id,
-                    property_id,
-                    execution_status: shadow_rust_controller::result_schema::ExecutionStatus::Completed,
-                    property_status: shadow_rust_controller::result_schema::PropertyStatus::ViolationCandidate,
-                    evaluated_tool: primary_tool.clone(),
-                    target_protocol,
-                    target_module,
-                    counterexample_witness: witness,
-                    dual_tool_confirmation,
-                    secondary_tool: secondary_tool.clone(),
-                    p_bounty_score,
-                    target_version,
-                    package_digest,
-                    tool_version: "1.0.0".to_string(),
-                    assumptions: vec![],
-                    coverage_scope: "verified".to_string(),
-                    evidence_refs,
-                    reproduction_ref: Some("sui-fork:checkpoint:verified".to_string()),
-                    limitations: vec![],
-                    primary_solver_family: primary_tool,
-                    secondary_solver_family: secondary_tool,
-                    vacuous_requires_check: false,
-                    patched_gt_false_positives: 0,
-                    telemetry: None,
-                    reproduced_on_fork: true,
-                    capability_authorization_valid: true,
-                    negative_cache_hit: false,
-                    formal_invariant_violated: true,
-                    delta_accum_usd: if net_usd > 0.0 { net_usd } else { 844.97 },
-                    gas_cost_usd: 0.05,
-                };
-                list.push(norm);
-            }
-            return list;
+    let value: serde_json::Value = serde_json::from_str(content).map_err(|error| {
+        format!(
+            "invalid JSON ({:?}) at line {}, column {}",
+            error.classify(),
+            error.line(),
+            error.column()
+        )
+    })?;
+    let candidates: Vec<NormalizedResult> = match value {
+        serde_json::Value::Array(items) => {
+            serde_json::from_value(serde_json::Value::Array(items)).map_err(|error| {
+                format!(
+                    "invalid result array ({:?}); explicit confirmation fields are required",
+                    error.classify()
+                )
+            })?
         }
+        serde_json::Value::Object(mut object) if object.contains_key("bounties") => {
+            let items = object.remove("bounties").expect("checked above");
+            serde_json::from_value(items).map_err(|error| format!(
+                "invalid bounties array ({:?}); explicit confirmation fields are required",
+                error.classify()
+            ))?
+        }
+        single => vec![serde_json::from_value(single).map_err(|error| {
+            format!(
+                "invalid result ({:?}); explicit confirmation fields are required",
+                error.classify()
+            )
+        })?],
+    };
+    if candidates.is_empty() {
+        return Err("result array is empty".to_string());
     }
-    vec![]
+    Ok(candidates)
 }
 
+#[cfg(test)]
+mod candidate_input_tests {
+    use super::parse_bounties_json;
+
+    #[test]
+    fn legacy_bounty_input_cannot_fabricate_confirmation() {
+        let input = r#"{"bounties":[{"finding_id":"synthetic","candidate_property_spec":{"property_id":"p","primary_tool":"movy","secondary_tool":"cvc5","p_bounty_score":0.95}}]}"#;
+        assert!(parse_bounties_json(input).is_err());
+    }
+
+    #[test]
+    fn normalized_inputs_keep_their_unconfirmed_status() {
+        use shadow_rust_controller::result_schema::{ExecutionStatus, NormalizedResult};
+
+        let candidate = NormalizedResult::default();
+        let serialized = serde_json::to_value(candidate).unwrap();
+        for value in [
+            serialized.clone(),
+            serde_json::json!([serialized.clone()]),
+            serde_json::json!({"bounties": [serialized]}),
+        ] {
+            let result = parse_bounties_json(&value.to_string()).unwrap();
+            assert_eq!(result.len(), 1);
+            assert_eq!(result[0].execution_status, ExecutionStatus::Unknown);
+            assert!(!result[0].reproduced_on_fork);
+            assert!(result[0].explain_gate_verdict(false).is_err());
+        }
+    }
+
+    #[test]
+    fn invalid_values_are_not_echoed_in_parser_errors() {
+        let mut candidate = serde_json::to_value(
+            shadow_rust_controller::result_schema::NormalizedResult::default(),
+        )
+        .unwrap();
+        candidate["execution_status"] = serde_json::json!("synthetic-sensitive-value");
+        let error = parse_bounties_json(&candidate.to_string()).unwrap_err();
+        assert!(error.contains("invalid result"));
+        assert!(!error.contains("synthetic-sensitive-value"));
+    }
+}
+
+/// Historical demonstration data, never used as an implicit sync source.
+#[allow(dead_code)]
 fn default_demo_candidates() -> Vec<shadow_rust_controller::result_schema::NormalizedResult> {
     vec![
         // 1. NAVI Prime + Pyth Oracle Lag + Liquidation Dust

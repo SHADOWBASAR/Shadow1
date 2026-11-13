@@ -1,8 +1,9 @@
 """Structured telemetry for Shadow runs -> Azure App Insights / Log Analytics.
 
-Emits one redacted JSON event per framework/gate run. Never logs prompts, source
-content, keys or user data. Export target and auth come from ENV only:
-  APPLICATIONINSIGHTS_CONNECTION_STRING  (optional; if unset, events are only printed)
+Emits one JSON event per framework/gate run. Callers must provide redacted
+fields; values are not scrubbed for prompts, source content, keys or user data.
+With APPLICATIONINSIGHTS_CONNECTION_STRING set, a span is submitted to the
+existing tracer, but delivery is not confirmed. Without it, events are only printed.
 
 The event contract is intentionally small and stable so dashboards and the Rust
 `observability` crate can rely on it.
@@ -55,6 +56,7 @@ def emit(event: RunEvent, *, stdout: bool = True) -> dict:
     payload = asdict(event.validate())
     conn = os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING")
     exported = False
+    export_status = "local_only"
     if conn:
         try:
             from azure.monitor.opentelemetry import configure_azure_monitor  # noqa: F401
@@ -64,9 +66,11 @@ def emit(event: RunEvent, *, stdout: bool = True) -> dict:
             with tracer.start_as_current_span("shadow.run") as span:
                 for k, v in payload.items():
                     span.set_attribute(f"shadow.{k}", v)
-            exported = True
+            export_status = "delivery_unconfirmed"
         except Exception as exc:  # export is best-effort; never crash a run
+            export_status = "error"
             payload["_export_error"] = type(exc).__name__
+    payload["_export_status"] = export_status
     if stdout:
         print(json.dumps({"shadow_event": payload, "exported": exported}))
     return payload

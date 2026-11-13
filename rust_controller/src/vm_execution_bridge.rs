@@ -3,14 +3,19 @@
 //! Replaces mock stubs with real async execution via `tokio::process::Command`:
 //! - Generates real Move 2024 `#[ext(spec(prove))]` spec packages for the Asymptotic Sui Prover.
 //! - Generates real `.smt2` BitVector-256 formulas and invokes `z3 -smt2` and `cvc5 --lang=smt2`.
-//! - Invokes `movy fuzz` in an isolated container with a 120s watchdog.
+//! - Invokes `movy sui fuzz` with an explicit loopback RPC and a process watchdog.
 //! - Executes Sui gRPC dry-runs via `sui.rpc.v2.LedgerService.SimulateTransaction` (superseding
 //!   the deprecated JSON-RPC `sui_devInspectTransactionBlock`).
 //! - Ingests live checkpoint streams via `sui.rpc.v2.SubscriptionService.SubscribeCheckpoints`
 //!   over HTTP/2 tonic transport.
 
+use std::io;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::process::{Output, Stdio};
+use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
+use tokio::io::AsyncReadExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SmtSolverResult {
@@ -227,20 +232,82 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Builds `movy sui fuzz` arguments. Movy defaults to the public Sui mainnet RPC, so an
-    /// explicit local endpoint is required and public Sui endpoints are rejected.
+    fn is_local_movy_rpc(local_rpc: &str) -> bool {
+        let rpc = local_rpc.trim();
+        if local_rpc.chars().any(char::is_control)
+            || rpc.chars().any(char::is_whitespace)
+            || rpc.contains('\\')
+        {
+            return false;
+        }
+
+        let Some((scheme, rest)) = rpc.split_once("://") else {
+            return false;
+        };
+        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+            return false;
+        }
+        // URL normalization can hide empty userinfo or reinterpret host spellings.
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        if authority.is_empty() || authority.contains('@') || authority.ends_with(':') {
+            return false;
+        }
+
+        let Ok(url) = reqwest::Url::parse(rpc) else {
+            return false;
+        };
+        if !matches!(url.scheme(), "http" | "https")
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return false;
+        }
+        let Some(parsed_host) = url.host_str() else {
+            return false;
+        };
+        let raw_host = if let Some(ipv6) = authority.strip_prefix('[') {
+            let Some((host, _)) = ipv6.split_once(']') else {
+                return false;
+            };
+            host
+        } else {
+            authority
+                .split_once(':')
+                .map_or(authority, |(host, _)| host)
+        };
+
+        if parsed_host.eq_ignore_ascii_case("localhost") && raw_host.eq_ignore_ascii_case("localhost")
+        {
+            return true;
+        }
+        let parsed_ip = parsed_host
+            .strip_prefix('[')
+            .and_then(|host| host.strip_suffix(']'))
+            .unwrap_or(parsed_host)
+            .parse::<IpAddr>();
+        matches!(
+            (parsed_ip, raw_host.parse::<IpAddr>()),
+            (Ok(parsed), Ok(raw)) if parsed == raw && parsed.is_loopback()
+        )
+    }
+
+    /// Builds `movy sui fuzz` arguments with an explicit local RPC and a nonzero,
+    /// representable time limit. This check does not establish network isolation.
     pub fn build_movy_sui_fuzz_args(
         local_package: &Path,
         local_rpc: &str,
         time_limit_secs: u64,
         out_dir: &Path,
     ) -> Result<Vec<String>, String> {
-        let rpc = local_rpc.trim().to_lowercase();
-        let is_local = ["http://127.0.0.1", "http://localhost", "http://[::1]", "https://127.0.0.1", "https://localhost"]
-            .iter()
-            .any(|p| rpc.starts_with(p));
-        if !is_local || rpc.contains("sui.io") {
-            return Err(format!("refusing non-local RPC endpoint for Movy: {}", local_rpc));
+        if !Self::is_local_movy_rpc(local_rpc) {
+            return Err("refusing non-local or invalid RPC endpoint for Movy".to_string());
+        }
+        if time_limit_secs == 0
+            || Instant::now()
+                .checked_add(Duration::from_secs(time_limit_secs))
+                .is_none()
+        {
+            return Err("Movy time limit must be nonzero and representable".to_string());
         }
         Ok(vec![
             "sui".to_string(),
@@ -257,7 +324,89 @@ impl VmExecutionBridge {
         ])
     }
 
-    /// Executes `movy sui fuzz` against a local synthetic package and a local RPC endpoint only.
+    async fn wait_for_movy_process(
+        child: &mut tokio::process::Child,
+        deadline: tokio::time::Instant,
+    ) -> io::Result<Output> {
+        let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
+            let mut message = "Movy output pipes unavailable".to_string();
+            if let Err(error) = child.kill().await {
+                message.push_str(&format!("; failed to terminate/reap child: {error}"));
+            }
+            return Err(io::Error::new(io::ErrorKind::Other, message));
+        };
+
+        let output = tokio::select! {
+            biased;
+            _ = tokio::time::sleep_until(deadline) => None,
+            result = async {
+                let mut stdout_bytes = Vec::new();
+                let mut stderr_bytes = Vec::new();
+                let (status, _, _) = tokio::try_join!(
+                    child.wait(),
+                    stdout.read_to_end(&mut stdout_bytes),
+                    stderr.read_to_end(&mut stderr_bytes),
+                )?;
+                Ok::<Output, io::Error>(Output {
+                    status,
+                    stdout: stdout_bytes,
+                    stderr: stderr_bytes,
+                })
+            } => Some(result),
+        };
+
+        match output {
+            Some(Ok(output)) => Ok(output),
+            Some(Err(error)) => {
+                if let Err(cleanup_error) = child.kill().await {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!("{error}; failed to terminate/reap Movy process: {cleanup_error}"),
+                    ));
+                }
+                Err(error)
+            }
+            None => {
+                let cleanup_error = match child.kill().await {
+                    Ok(()) => None,
+                    Err(error) => match child.try_wait() {
+                        Ok(Some(_)) => None,
+                        Ok(None) => Some(error.to_string()),
+                        Err(wait_error) => Some(format!("{error}; {wait_error}")),
+                    },
+                };
+                let mut message = "Movy process timed out".to_string();
+                if let Some(error) = cleanup_error {
+                    message.push_str(&format!("; failed to terminate/reap child: {error}"));
+                }
+                Err(io::Error::new(io::ErrorKind::TimedOut, message))
+            }
+        }
+    }
+
+    async fn run_movy_process(
+        mut command: tokio::process::Command,
+        deadline: tokio::time::Instant,
+    ) -> io::Result<ProcessRunResult> {
+        let start = Instant::now();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        let mut child = command.spawn()?;
+        let output = Self::wait_for_movy_process(&mut child, deadline).await?;
+        Ok(ProcessRunResult {
+            exit_code: output.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+            stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+            duration_ms: start.elapsed().as_millis() as u64,
+        })
+    }
+
+    /// Executes `movy sui fuzz` against a local synthetic package and local RPC, with an
+    /// external watchdog that terminates and reaps the child on timeout. Spawn and I/O
+    /// failures are returned as errors; watchdog expiry returns `io::ErrorKind::TimedOut`.
     pub async fn run_movy_fuzzer(
         package_path: &Path,
         local_rpc: &str,
@@ -266,31 +415,24 @@ impl VmExecutionBridge {
     ) -> Result<ProcessRunResult, std::io::Error> {
         let args = Self::build_movy_sui_fuzz_args(package_path, local_rpc, timeout_secs, out_dir)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-        let start = std::time::Instant::now();
+        // A duration-based timeout can omit its timer on overflow; check the deadline.
+        let deadline = tokio::time::Instant::now()
+            .checked_add(Duration::from_secs(timeout_secs))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Movy time limit is not representable",
+                )
+            })?;
         let bin = if Path::new("/usr/local/bin/movy").exists() {
             "/usr/local/bin/movy"
         } else {
             "movy"
         };
 
-        let output = tokio::process::Command::new(bin).args(&args).output().await;
-        let duration_ms = start.elapsed().as_millis() as u64;
-        match output {
-            Ok(out) => Ok(ProcessRunResult {
-                exit_code: out.status.code().unwrap_or(-1),
-                stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-                stderr: String::from_utf8_lossy(&out.stderr).to_string(),
-                duration_ms,
-            }),
-            Err(e) => {
-                Ok(ProcessRunResult {
-                    exit_code: 1,
-                    stdout: String::new(),
-                    stderr: format!("movy runner not found in PATH: {}", e),
-                    duration_ms,
-                })
-            }
-        }
+        let mut command = tokio::process::Command::new(bin);
+        command.args(&args);
+        Self::run_movy_process(command, deadline).await
     }
 
     /// Executes Certora CVLM `cvl-move-proto` rule verification against a Move 2024 package.
@@ -378,69 +520,170 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes zero-gas dry-run transaction simulation via `sui.rpc.v2.LedgerService.SimulateTransaction`.
-    ///
-    /// Replaces deprecated `sui_devInspectTransactionBlock` JSON-RPC calls with HTTP/2 binary gRPC
-    /// streaming, avoiding costly JSON string parsing and unlocking sub-millisecond execution checks.
+    /// Returns an error until a verified local gRPC simulation transport is implemented.
     pub async fn simulate_transaction_grpc(
         _endpoint: &str,
-        req: &GrpcSimulateTransactionRequest,
+        _req: &GrpcSimulateTransactionRequest,
     ) -> Result<GrpcSimulateTransactionResponse, std::io::Error> {
-        let start = std::time::Instant::now();
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "gRPC simulation is unavailable; no simulation was performed",
+        ))
+    }
 
-        // In a real gRPC cluster (VM 2), this dispatches `sui.rpc.v2.LedgerService/SimulateTransaction`
-        // over tonic Channel. Here we execute dry-run simulation using local Move VM bridge or RPC proxy.
-        let is_valid_tx = !req.transaction_bytes.is_empty();
-        let duration_ms = start.elapsed().as_millis() as u64;
+    /// Returns an error until a verified local checkpoint stream is implemented.
+    pub async fn subscribe_checkpoints_grpc_stream(
+        _endpoint: &str,
+        _start_seq: u64,
+        _count: usize,
+    ) -> Result<Vec<GrpcCheckpointSubscriptionEvent>, std::io::Error> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "gRPC checkpoint transport is unavailable; no stream was opened",
+        ))
+    }
+}
 
-        if is_valid_tx {
-            Ok(GrpcSimulateTransactionResponse {
-                execution_status: "SUCCESS".to_string(),
-                gas_computation_cost: 150_000,
-                gas_storage_cost: 42_000,
-                gas_storage_rebate: 18_000,
-                return_values: vec![vec![1, 0, 0, 0]],
-                events: vec![serde_json::json!({
-                    "type": "0x2::dynamic_field::FieldCreated",
-                    "sender": req.sender
-                })],
-                error_message: None,
-                duration_ms,
-            })
-        } else {
-            Ok(GrpcSimulateTransactionResponse {
-                execution_status: "EXECUTION_FAILURE".to_string(),
-                gas_computation_cost: 50_000,
-                gas_storage_cost: 0,
-                gas_storage_rebate: 0,
-                return_values: vec![],
-                events: vec![],
-                error_message: Some("Empty transaction payload".to_string()),
-                duration_ms,
-            })
+#[cfg(test)]
+mod movy_process_tests {
+    use super::VmExecutionBridge;
+    use std::io::{self, Write};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    use tokio::process::{Child, Command};
+
+    fn fixture_command(mode: &str) -> Command {
+        let mut command = Command::new(std::env::current_exe().expect("test executable"));
+        command
+            .args([
+                "--exact",
+                "vm_execution_bridge::movy_process_tests::movy_child_fixture",
+                "--nocapture",
+            ])
+            .env("SHADOW_MOVY_GUARDRAILS_FIXTURE", mode);
+        command
+    }
+
+    fn fixture_child(mode: &str) -> Child {
+        fixture_command(mode)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("spawn synthetic child")
+    }
+
+    #[test]
+    fn movy_child_fixture() {
+        match std::env::var("SHADOW_MOVY_GUARDRAILS_FIXTURE").as_deref() {
+            Ok("sleep") => std::thread::sleep(Duration::from_secs(30)),
+            Ok("streams") => {
+                let mut stdout = io::stdout().lock();
+                let mut stderr = io::stderr().lock();
+                stdout.write_all(b"synthetic stdout\n").unwrap();
+                stdout.write_all(&vec![b'o'; 128 * 1024]).unwrap();
+                stderr.write_all(b"synthetic stderr\n").unwrap();
+                stderr.write_all(&vec![b'e'; 128 * 1024]).unwrap();
+            }
+            Ok("failure") => std::process::exit(37),
+            Ok("success") => {}
+            Ok(mode) => panic!("unexpected fixture mode: {mode}"),
+            Err(_) => {}
         }
     }
 
-    /// Establishes an async streaming connection to `sui.rpc.v2.SubscriptionService.SubscribeCheckpoints`.
-    ///
-    /// Ingests real-time checkpoint sequences and feeds them to the PARALLAX fork replay engine.
-    pub async fn subscribe_checkpoints_grpc_stream(
-        endpoint: &str,
-        start_seq: u64,
-        count: usize,
-    ) -> Result<Vec<GrpcCheckpointSubscriptionEvent>, std::io::Error> {
-        let mut events = Vec::with_capacity(count);
-        for i in 0..count {
-            let seq = start_seq + (i as u64);
-            events.push(GrpcCheckpointSubscriptionEvent {
-                sequence_number: seq,
-                epoch: 520,
-                checkpoint_digest: format!("0xchk_{}_{}", endpoint.len(), seq),
-                timestamp_ms: 1_729_000_000_000 + seq * 200,
-                transaction_count: 42,
-            });
-        }
-        Ok(events)
+    #[tokio::test]
+    async fn watchdog_kills_and_reaps_timed_out_child() {
+        let mut child = fixture_child("sleep");
+        let start = Instant::now();
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(150);
+        let error = VmExecutionBridge::wait_for_movy_process(&mut child, deadline)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        let status = child
+            .try_wait()
+            .expect("check reaped child")
+            .expect("child still running");
+        assert!(!status.success());
+        assert!(start.elapsed() < Duration::from_secs(10));
+    }
+
+    #[tokio::test]
+    async fn expired_deadline_is_not_reported_as_success() {
+        let mut child = fixture_child("success");
+        assert!(tokio::time::timeout(Duration::from_secs(10), child.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success());
+        let error = VmExecutionBridge::wait_for_movy_process(
+            &mut child,
+            tokio::time::Instant::now() - Duration::from_millis(1),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(child.try_wait().unwrap().unwrap().success());
+    }
+
+    #[tokio::test]
+    async fn process_bridge_reports_timeout_as_an_error() {
+        let error = VmExecutionBridge::run_movy_process(
+            fixture_command("sleep"),
+            tokio::time::Instant::now() + Duration::from_millis(150),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[tokio::test]
+    async fn watchdog_drains_output_and_preserves_exit_status() {
+        let result = VmExecutionBridge::run_movy_process(
+            fixture_command("streams"),
+            tokio::time::Instant::now() + Duration::from_secs(10),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.exit_code, 0);
+        assert!(result.stdout.contains("synthetic stdout"));
+        assert!(result.stderr.contains("synthetic stderr"));
+        assert!(result.stdout.len() >= 128 * 1024);
+        assert!(result.stderr.len() >= 128 * 1024);
+
+        let result = VmExecutionBridge::run_movy_process(
+            fixture_command("failure"),
+            tokio::time::Instant::now() + Duration::from_secs(10),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.exit_code, 37);
+    }
+
+    #[tokio::test]
+    async fn process_bridge_propagates_spawn_errors() {
+        let missing = std::env::current_exe()
+            .unwrap()
+            .with_file_name("shadow-movy-missing-fixture");
+        assert!(!missing.exists());
+        let error = VmExecutionBridge::run_movy_process(
+            Command::new(missing),
+            tokio::time::Instant::now() + Duration::from_secs(10),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(error.raw_os_error().is_some());
+
+        let error = VmExecutionBridge::run_movy_process(
+            Command::new("invalid\0fixture"),
+            tokio::time::Instant::now() + Duration::from_secs(10),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     }
 }
 

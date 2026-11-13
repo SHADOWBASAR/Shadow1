@@ -15,6 +15,20 @@
     "final_cutover": "pending Copilot final delta/other-source/restore acceptance",
     "source_shutdown": "not performed by Codex"
   },
+  "p0_code_handoff": {
+    "tracks": ["W3", "W5", "W6"],
+    "owner": "GitHub Copilot",
+    "basis": "User confirmed Codex pauses the scoped paths",
+    "base_revision": "eb4dd9d956ab52b981bb2d221ff2e5cf27ba24f0",
+    "status": "local defensive recovery in progress; W1/W4 dependencies and VM authorization remain open",
+    "local_scope": "synthetic offline regression tests only; no cloud, Sui target, or real framework execution",
+    "local_validation": "60 targeted offline Rust tests and 3 Python mock tests passed; no end-to-end or target validation",
+    "current_limits": [
+      "PropertySpec emits metadata only and blocks the campaign before execution",
+      "PARALLAX and gRPC stub entry points fail closed; real transport and replay are not implemented",
+      "Cloud synchronization and graph feedback remain blocked on separate review and workstream dependencies"
+    ]
+  },
   "azure_devops": {
     "organization": "shadowbug",
     "project": "shadow",
@@ -58,10 +72,10 @@
     "real native fork replay and full adaptive loop not yet verified"
   ],
   "next": [
-    "P0 restore Vault Sovereign cascade, seven PropertySpec outputs and graph feedback/export; then run on VM with durable evidence",
+    "P0 complete verified PropertySpec semantics, framework execution and graph feedback/export; VM use requires separate authorization and durable evidence",
     "Align Azure CI and knowledge projections to integrated main; classify outstanding local changes",
     "Copilot finish migration/cost acceptance",
-    "claim W2/W4/W5 before edits; run one true fixture through all selected components"
+    "W5 local preparation is claimed; claim W2/W4 before edits and verify dependencies before an integrated synthetic fixture"
   ],
   "evidence": [
     "docs/reports/migration-to-proton-2026-11-13.json",
@@ -87,14 +101,14 @@
   },
   "functional_audit": {
     "status": "solver regression fix cloud verified; remaining integration gaps explicitly recorded",
-    "owner": "Codex W3/W6",
+    "owner": "Codex for historical solver work; GitHub Copilot for current W3/W6 local takeover",
     "changes": [
       "Missing prover returns execution error instead of fabricated counterexample",
       "Only successful explicit unsat verifies violation formula",
       "Configured solver path honored; timeout and unique input file enforced"
     ],
     "open": [
-      "Native PARALLAX methods currently generate synthetic checkpoint/replay data",
+      "Native PARALLAX and gRPC stub entry points now fail closed; real checkpoint transport and replay remain unimplemented",
       "Revela fallback generates fixed structures",
       "Full solver-model to Movy seed to replay to memory chain not verified",
       "Bridge solver wrappers have no controller production call sites in tracked Rust source; generator used by test only"
@@ -124,6 +138,6 @@
     "directive": "Recover documented existing functionality before proposing new architecture",
     "entrypoint": "docs/00-RECOVERY-PRIORITY.md",
     "sources": "docs/reports/recovery-source-comparison-2026-11-13.json",
-    "owner": "Codex W3/W6; W4 requires claim"
+    "owner": "GitHub Copilot W3/W5/W6 local takeover; W4 requires claim"
   }
 }

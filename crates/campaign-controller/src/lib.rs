@@ -68,60 +68,53 @@ mod tests {
         assert_eq!(fsm.current_state, CampaignState::S0IdleMonitoring);
     }
 
-    #[test]
-    fn test_continuous_falsification_engine_job_true_001() {
-        let job = get_job_true_001();
-        let outcome = ContinuousFalsificationEngine::process_audit_job(&job, None);
-
-        assert!(outcome.is_accepted_bounty);
-        assert_eq!(outcome.final_state, CampaignState::S8AcceptedBountyPayout);
-        assert!(outcome.total_bounty_score >= 0.85);
-        assert!(outcome.synthesized_artifacts.is_some());
-        assert!(outcome.cascade_result.is_some());
-        assert!(outcome.gate_report.is_some());
-    }
-
-    #[test]
-    fn test_continuous_falsification_engine_job_true_002() {
-        let job = get_job_true_002();
-        let outcome = ContinuousFalsificationEngine::process_audit_job(&job, None);
-
-        assert!(outcome.is_accepted_bounty);
-        assert_eq!(outcome.final_state, CampaignState::S8AcceptedBountyPayout);
-        assert!(outcome.total_bounty_score >= 0.85);
-    }
-
-    #[test]
-    fn test_continuous_falsification_engine_job_true_003() {
-        let job = get_job_true_003();
-        let outcome = ContinuousFalsificationEngine::process_audit_job(&job, None);
-
-        assert!(outcome.is_accepted_bounty);
-        assert_eq!(outcome.final_state, CampaignState::S8AcceptedBountyPayout);
-        assert!(outcome.total_bounty_score >= 0.85);
-    }
-
-    #[test]
-    fn test_continuous_falsification_engine_false_positive_absorbed_into_s7() {
-        // Job with identical solver family (Z3+Z3) must be rejected into S7
-        let job = get_job_false_001_identical_solvers();
-        let outcome = ContinuousFalsificationEngine::process_audit_job(&job, None);
-
+    fn assert_property_spec_blocked(outcome: CampaignExecutionOutcome) {
+        assert_eq!(outcome.final_state, CampaignState::S0IdleMonitoring);
+        assert_eq!(outcome.transitions_count, 0);
         assert!(!outcome.is_accepted_bounty);
-        assert_eq!(outcome.final_state, CampaignState::S7StateCleanedNegativeCache);
+        assert!(outcome.cascade_result.is_none());
+        assert!(outcome.gate_report.is_none());
+        assert_eq!(
+            outcome.synthesized_artifacts.unwrap().overall_status,
+            shadow_property_model::CompilerStatus::Unexpressible
+        );
+        assert!(outcome.execution_summary.contains("no framework execution or verification occurred"));
+    }
 
-        // Job with vacuous requires must be rejected into S7
-        let job_vac = get_job_false_002_vacuous_requires();
-        let outcome_vac = ContinuousFalsificationEngine::process_audit_job(&job_vac, None);
+    #[test]
+    fn test_continuous_falsification_engine_blocks_fixture_001() {
+        assert_property_spec_blocked(ContinuousFalsificationEngine::process_audit_job(
+            &get_job_true_001(),
+            None,
+        ));
+    }
 
-        assert!(!outcome_vac.is_accepted_bounty);
-        assert_eq!(outcome_vac.final_state, CampaignState::S7StateCleanedNegativeCache);
+    #[test]
+    fn test_continuous_falsification_engine_blocks_fixture_002() {
+        assert_property_spec_blocked(ContinuousFalsificationEngine::process_audit_job(
+            &get_job_true_002(),
+            None,
+        ));
+    }
 
-        // Job with zero/negative profit must be rejected into S7
-        let job_zero = get_job_false_003_zero_profit();
-        let outcome_zero = ContinuousFalsificationEngine::process_audit_job(&job_zero, None);
+    #[test]
+    fn test_continuous_falsification_engine_blocks_fixture_003() {
+        assert_property_spec_blocked(ContinuousFalsificationEngine::process_audit_job(
+            &get_job_true_003(),
+            None,
+        ));
+    }
 
-        assert!(!outcome_zero.is_accepted_bounty);
-        assert_eq!(outcome_zero.final_state, CampaignState::S7StateCleanedNegativeCache);
+    #[test]
+    fn test_continuous_falsification_engine_blocks_before_classifying_fixtures() {
+        for job in [
+            get_job_false_001_identical_solvers(),
+            get_job_false_002_vacuous_requires(),
+            get_job_false_003_zero_profit(),
+        ] {
+            assert_property_spec_blocked(ContinuousFalsificationEngine::process_audit_job(
+                &job, None,
+            ));
+        }
     }
 }
