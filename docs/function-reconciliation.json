@@ -1357,5 +1357,56 @@
       "name": "shadow-rust-controller",
       "workspace": "controller"
     }
-  ]
+  ],
+  "call_chain_audit": {
+    "revision": "e4997f8c87fae66a06afa06d244ec36986cd3820",
+    "owner": "Codex W3/W6",
+    "findings": [
+      {
+        "path": "rust_controller/src/prover_smt.rs",
+        "symbols": [
+          "verify_spec",
+          "verify_package",
+          "parse_smt_verdict"
+        ],
+        "state": "corrected_cloud_ci_verified",
+        "finding": "Removed fabricated fallback; unknown/error/multiple verdicts cannot verify; explicit solver config and timeout enforced."
+      },
+      {
+        "path": "rust_controller/src/parallax_fork.rs",
+        "symbols": [
+          "subscribe_checkpoints_grpc",
+          "replay_checkpoints"
+        ],
+        "state": "synthetic_not_native_runtime",
+        "finding": "Checkpoints are constructed in memory; divergence and extraction values are constants. main.rs invokes replay_checkpoints; actual native fork transport remains required."
+      },
+      {
+        "path": "rust_controller/src/vm_execution_bridge.rs",
+        "symbols": [
+          "simulate_transaction_grpc"
+        ],
+        "state": "stub",
+        "finding": "Endpoint ignored; nonempty transaction bytes produce fixed SUCCESS and gas values."
+      },
+      {
+        "path": "rust_controller/src/main.rs",
+        "symbols": [
+          "Commands::Synthesize"
+        ],
+        "state": "integration_gap",
+        "finding": "Synthesize passes raw Move spec text to verify_spec; corrected method rejects it. Compile spec package and use verify_package before claiming a working command."
+      },
+      {
+        "path": "rust_controller/src/main.rs",
+        "symbols": [
+          "apply_cognee_fp_penalty",
+          "reset_for_new_target"
+        ],
+        "state": "persistence_unverified",
+        "finding": "Inspected loop uses bandit penalty and circuit breaker. Sophia log label does not establish SQLite recall or persistence; Python Cognee engine exists separately."
+      }
+    ],
+    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43454181240"
+  }
 }

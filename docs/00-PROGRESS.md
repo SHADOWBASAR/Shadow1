@@ -1,6 +1,6 @@
 ## Funktionsprüfung: Solver-Evidenz — 13.11.2026
 
-W3/W6: `ProverSmtRunner::verify_spec` akzeptierte unknown/fehlerhafte Ausgaben als Beweis und enthielt einen Textheuristik-Fallback; `verify_package` erfand bei fehlendem Binary ein Gegenbeispiel. Diese Pfade sind korrigiert. Neue Offline-Regressionen werden auf GitHub geprüft; vor dem Lauf kein Erfolg behauptet. PARALLAX-Synthesedaten, Revela-Fallback und die getrennte VmExecutionBridge bleiben offene Folgeaufgaben. Keine Cloudmutation oder schwere lokale Ausführung.
+W3/W6: `ProverSmtRunner::verify_spec` akzeptierte unknown/fehlerhafte Ausgaben als Beweis und enthielt einen Textheuristik-Fallback; `verify_package` erfand bei fehlendem Binary ein Gegenbeispiel. Diese Pfade sind korrigiert. Cloud-CI43454181240 auf e4997f8 erfolgreich: alle vier Jobs grün; Controller 6 Tests bestanden, darunter die beiden neuen Solver-Regressionen. PARALLAX-Synthesedaten, Revela-Fallback und die getrennte VmExecutionBridge bleiben offene Folgeaufgaben. Keine Cloudmutation oder schwere lokale Ausführung.
 
 # Aktueller Übergabestand — 13. November 2026
 

@@ -25,3 +25,10 @@ Die sechs fehlenden Pfade sind konkret zugeordnet: `belobog_runner.rs`, `externa
 W6 synchronisiert Status und Cloud-CI. W3 verfolgt Framework-Aufrufe bis zum tatsächlichen Prozess und Output. W4 prüft Speicher-Roundtrips und gemeinsame KnowledgeRevision. W5 prüft Modellannahmen und Nutzen gegen feste Baseline. W2 bereitet die Cloudworker vor; produktive Aktivierung hängt an W1 und Runtime-Abnahme. Offline-Verträge und Tests müssen nicht auf die Migration warten.
 
 Für jede offene Funktion wird ein Ergebnis ergänzt: erhalten, ersetzt (mit Nachfolger), fehlend oder ungeklärt; dazu Commit/Dateihash, Testkommando, Lauf-URL und verantwortliche Aufgabe. Automatische Gleichwertigkeitsbehauptungen sind ausgeschlossen.
+
+
+## 4. Aufrufkettenprüfung und erste Korrektur
+
+Am Codecommit e4997f8 wurde der Prover-Fallback korrigiert: kein erfundenes Gegenbeispiel bei fehlendem Binary, kein Beweis bei unknown/Fehler/mehrdeutiger Ausgabe. Konfigurierter Z3-Pfad, Timeout und getrennte temporäre Eingaben werden berücksichtigt. [Cloud-CI43454181240](https://github.com/SHADOWBASAR/Shadow1/actions/runs/43454181240) bestätigt vier erfolgreiche Jobs einschließlich sechs Controller-Regressionen.
+
+Die weiterverfolgten Aufrufketten stehen in function-reconciliation.json unter call_chain_audit. Offene Integrationslücken: PARALLAX erzeugt Checkpoint-/Replaydaten synthetisch; simulate_transaction_grpc ignoriert den Endpoint; der Synthesize-Befehl übergibt Move-Text an den SMT-Einstieg und benötigt einen echten Spec-Package-Compiler; Sophia-/Cognee-Bezeichnungen im Controller beweisen keine persistente Anbindung. Diese Fähigkeiten sind weder gelöscht noch als funktionierend freigegeben.

@@ -33,11 +33,11 @@
     }
   },
   "github": {
-    "last_green_ci": 43451979001,
+    "last_green_ci": 43454181240,
     "framework_smoke": 43447287179,
     "framework_smoke_result": "success, fourCLItools; prover build skipped",
-    "head_tested": "f02f654c4df9d8c237c7a3188d3d928f8be7d24c",
-    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43451979001"
+    "head_tested": "e4997f8c87fae66a06afa06d244ec36986cd3820",
+    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43454181240"
   },
   "checks": {
     "memory_junit_graph_subset": "13 passed,1 skipped",
@@ -85,7 +85,7 @@
     "runtime_equivalence": "not inferred"
   },
   "functional_audit": {
-    "status": "solver regression fix prepared; cloud run pending",
+    "status": "solver regression fix cloud verified; remaining integration gaps explicitly recorded",
     "owner": "Codex W3/W6",
     "changes": [
       "Missing prover returns execution error instead of fabricated counterexample",
@@ -97,6 +97,8 @@
       "Revela fallback generates fixed structures",
       "vm_execution_bridge solver verdict parsing needs the same contract",
       "Full solver-model to Movy seed to replay to memory chain not verified"
-    ]
+    ],
+    "ci_run": 43454181240,
+    "controller_tests_passed": 6
   }
 }
