@@ -1,3 +1,7 @@
+## Main-Veröffentlichung und Quellenabgleich
+
+Code-/Dokustand8d93252 aufGitHubmain, Cloud-CI43505072695 alle vier Jobs erfolgreich. Gemeinsamer Editor-Einstieg: docs/00-EDITOR-HANDOFF.md, verlinkt in README/AGENTS/GEMINI/Copilot/Hub. Source-Target-Report: acht Dateien, RepoHEAD und MovyCheckout identisch; Ziel-SQLite-Zählung immutable ohneWAL und damit kein konsistentes Live-Delta. Bericht docs/reports/source-target-runtime-delta-2026-11-13.json. Keine Datenbankkopie/Überschreibung vorgenommen.
+
 ## Tatsächliche Framework-Batchausführung und Graph-Roundtrip
 
 Zwei native Movy-Fuzzkampagnen aufProton ohne externen Fork abgeschlossen: NAVI22276Exec, Scallop2516Exec; je0Objectives. Native Sui-Prover-Kalibrierung liefert checked_shlw-Gegenbeispiele und besteht sichere Referenz/repay-Prüfung. Movy exportiert8Module28Funktionen27Calls8Structs; echter Kuzu-Import in separatem Store mit28/27 bestätigt. Identifizierte harte Monitoringwerte entfernt und run_id-Serien aus tatsächlichen Logs exponiert. Berichte: docs/reports/live-framework-batch-2026-11-13/. Rustgraph-Crates derzeit überwiegend Modelle; konkretes BackendPythonKuzu0.11.3. Reset im Syncaufruf deaktiviert. BigQuery-Kopiedatasets enthalten Graph, kanonische Projektion ist unvollständig; zentrale Datasetzuordnung ergänzt. Vollständiger Loop und Schema-/Provenienzabgleich bleiben offen.

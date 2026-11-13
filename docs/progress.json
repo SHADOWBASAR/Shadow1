@@ -33,11 +33,11 @@
     }
   },
   "github": {
-    "last_green_ci": 43497457905,
+    "last_green_ci": 43505072695,
     "framework_smoke": 43447287179,
     "framework_smoke_result": "success, fourCLItools; prover build skipped",
-    "head_tested": "6d5563b237d02bbbb2951e6d873a41acec675605",
-    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43497457905"
+    "head_tested": "8d93252b538294a32fe177b4e94584ab6b8e8b70",
+    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43505072695"
   },
   "checks": {
     "memory_junit_graph_subset": "13 passed,1 skipped",
@@ -54,7 +54,6 @@
   "blockers": [
     "Codespaces OAuth lacks codespace scope",
     "local Docker engine not running; Ray absent in checked venv",
-    "runtime project billing accounts closed; migration owner handles infra",
     "real native fork replay and full adaptive loop not yet verified"
   ],
   "next": [
@@ -162,7 +161,8 @@
     "target_sophia_bytes": 6242304,
     "delta_warning": "source and restored target differ; Copilot final delta required, no DB overwrite performed",
     "openclaw": "bounded review requested, gateway timed out; no success or token savings asserted",
-    "full_pipeline": "not activated; compiled capabilities and actual service entrypoints must be aligned"
+    "full_pipeline": "not activated; compiled capabilities and actual service entrypoints must be aligned",
+    "source_target_code": "8 audited files + repo heads + Movy source revision match; memory base-file counts differ, target WAL excluded, no consistent live delta asserted"
   },
   "live_framework_batch": {
     "run_id": "live-movy-batch-mjDoe9cv",
@@ -185,5 +185,6 @@
   "graph_backend_audit": "docs/reports/kuzu-rust-backend-audit-2026-11-13.json",
   "runtime_source_authority": "Last live Fatma VM; historical Git and Vault are supplementary recovery references",
   "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
-  "controller_wiring_gap": "selected UCB arm does not match direct prover invocation; Nov7 dispatch and actual result propagation need restoration"
+  "controller_wiring_gap": "selected UCB arm does not match direct prover invocation; Nov7 dispatch and actual result propagation need restoration",
+  "source_target_delta_report": "docs/reports/source-target-runtime-delta-2026-11-13.json"
 }

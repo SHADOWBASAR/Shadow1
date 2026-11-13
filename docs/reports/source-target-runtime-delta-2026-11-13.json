@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-11-13",
+  "purpose": "Read-only final-delta comparison between the currently designated authoritative Fatma source VM and the Proton target VM.",
+  "source": {
+    "project": "shadow-9cd16-513712",
+    "instance": "instance-20261104-130247",
+    "zone": "europe-west3-a",
+    "account": "fatmabasar001@gmail.com",
+    "ssh": "gcloud compute ssh with explicit --project, --zone, and --account"
+  },
+  "target": {
+    "project": "shadow-511912",
+    "instance": "shadow-control",
+    "zone": "europe-west3-a",
+    "account": "silaeren2018@protonmail.com",
+    "ssh": "gcloud compute ssh with explicit --project, --zone, --account, and --tunnel-through-iap"
+  },
+  "scope": {
+    "mode": "read_only",
+    "only_local_report_written": "docs/reports/source-target-runtime-delta-2026-11-13.json",
+    "sqlite": "Read-only row counts; target read used immutable URI mode because ordinary read-only CLI open rejected the live file.",
+    "database_export_or_copy": false,
+    "secrets_or_environment_values": "Not read or recorded",
+    "source_shutdown_or_target_mutation": false
+  },
+  "repository_and_movy_checkout": {
+    "source_shadow1_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+    "target_shadow1_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+    "source_movy_checkout": {
+      "path": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+      "head": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+      "cargo_toml_sha256": "8168101a12ffaf66c686fdd6488b85aa8c39d9bae59999ce5056d1c054e14ead"
+    },
+    "target_movy_checkout": {
+      "path": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+      "head": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+      "cargo_toml_sha256": "8168101a12ffaf66c686fdd6488b85aa8c39d9bae59999ce5056d1c054e14ead"
+    },
+    "checkout_assessment": "The source Movy Cargo checkout exists at targeted maxdepth and matches the target checkout revision and Cargo.toml digest."
+  },
+  "artifact_comparison": [
+    {
+      "path": "/usr/local/bin/movy",
+      "source_bytes": 129797224,
+      "source_sha256": "c66f151bb4ec86a2b526ff9f0990ff50042951e5ab4bdf7f254c363a18f0bffc",
+      "target_bytes": 129797224,
+      "target_sha256": "c66f151bb4ec86a2b526ff9f0990ff50042951e5ab4bdf7f254c363a18f0bffc",
+      "status": "identical"
+    },
+    {
+      "path": "/usr/local/bin/shadow_stage3_to_5_verifier.py",
+      "source_bytes": 39854,
+      "source_sha256": "c7f40a5d64e7998bfd55c2578c44dceadac325fe96b4fde7e4175ea44d44c3dc",
+      "target_bytes": 39854,
+      "target_sha256": "c7f40a5d64e7998bfd55c2578c44dceadac325fe96b4fde7e4175ea44d44c3dc",
+      "status": "identical"
+    },
+    {
+      "path": "/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py",
+      "source_bytes": 34448,
+      "source_sha256": "3d7291e075d18bbe31e164e76ab746eabe058d6147a11b036787a6c9101228b7",
+      "target_bytes": 34448,
+      "target_sha256": "3d7291e075d18bbe31e164e76ab746eabe058d6147a11b036787a6c9101228b7",
+      "status": "identical"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/Shadow1/rust_controller/src/framework_adapters.rs",
+      "source_bytes": 34892,
+      "source_sha256": "a563a94240350248b44893962110cbfd76f266b58ddde97bf1ff35ab5b5340e1",
+      "target_bytes": 34892,
+      "target_sha256": "a563a94240350248b44893962110cbfd76f266b58ddde97bf1ff35ab5b5340e1",
+      "status": "identical"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/Shadow1/rust_controller/src/property_spec.rs",
+      "source_bytes": 11185,
+      "source_sha256": "f0ddba212b7f12868a109aae5987253d140171d991a4d105bdb6ec74ba9aa6f4",
+      "target_bytes": 11185,
+      "target_sha256": "f0ddba212b7f12868a109aae5987253d140171d991a4d105bdb6ec74ba9aa6f4",
+      "status": "identical"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/Shadow1/rust_controller/src/scheduler.rs",
+      "source_bytes": 11678,
+      "source_sha256": "1e640d1ad26a8661f0ff48c4b0388ba1779a379b466cce663c12b96f1ac4b4e2",
+      "target_bytes": 11678,
+      "target_sha256": "1e640d1ad26a8661f0ff48c4b0388ba1779a379b466cce663c12b96f1ac4b4e2",
+      "status": "identical"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py",
+      "source_bytes": 32985,
+      "source_sha256": "8c3d7d15b04c404c22e773e6a8cd2a09f96b75018ced9d9a71e74ad002cf8586",
+      "target_bytes": 32985,
+      "target_sha256": "8c3d7d15b04c404c22e773e6a8cd2a09f96b75018ced9d9a71e74ad002cf8586",
+      "status": "identical"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/real_dual_solver_smt_racer.py",
+      "source_bytes": 20828,
+      "source_sha256": "12f4998fdc18e8e570329be3bc87d444a57b0ab99c58aad381b958169f204800",
+      "target_bytes": 20828,
+      "target_sha256": "12f4998fdc18e8e570329be3bc87d444a57b0ab99c58aad381b958169f204800",
+      "status": "identical"
+    }
+  ],
+  "sqlite_main_memory": {
+    "source": {
+      "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "bytes": 6737920,
+      "query_mode": "sqlite3 -readonly",
+      "rows": {
+        "sophia_episodes": 4828,
+        "cognee_telemetry_events": 5297,
+        "graph_nodes": 222,
+        "graph_edges": 154,
+        "domain_patterns": 75,
+        "propertyspec_templates": 20,
+        "calibration_pairs": 16,
+        "multi_defect_combinations": 485,
+        "cognee_fp_penalties": 14,
+        "verified_findings_v4": 3185,
+        "sync_telemetry": 1
+      }
+    },
+    "target": {
+      "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "bytes": 6291456,
+      "query_mode": "SQLite immutable read-only URI against the database file; no writable open. Immutable mode bypasses locking and ignores active WAL state, so counts describe the base database file only.",
+      "rows": {
+        "sophia_episodes": 4409,
+        "cognee_telemetry_events": 4878,
+        "graph_nodes": 196,
+        "graph_edges": 128,
+        "domain_patterns": 75,
+        "propertyspec_templates": 20,
+        "calibration_pairs": 16,
+        "multi_defect_combinations": 485,
+        "cognee_fp_penalties": 14,
+        "verified_findings_v4": 3185,
+        "sync_telemetry": 1
+      }
+    },
+    "apparent_source_minus_target_base_file_rows": {
+      "sophia_episodes": 419,
+      "cognee_telemetry_events": 419,
+      "graph_nodes": 26,
+      "graph_edges": 26,
+      "domain_patterns": 0,
+      "propertyspec_templates": 0,
+      "calibration_pairs": 0,
+      "multi_defect_combinations": 0,
+      "cognee_fp_penalties": 0,
+      "verified_findings_v4": 0,
+      "sync_telemetry": 0
+    },
+    "byte_delta_source_minus_target": 446464,
+    "assessment": "The source has higher observed base-file counts for episodes (+419), telemetry events (+419), graph nodes (+26), and graph edges (+26); other listed counts match. Target immutable-mode reads ignore any active WAL, so these are lower-bound/staleness indicators only and cannot be treated as the consistent live row delta or a final migration delta. A normal mode=ro target open was attempted but SQLite reported an attempt to write a readonly database; no data was changed."
+  },
+  "delta_summary": {
+    "requested_deployed_and_source_code_files_missing_on_target": [],
+    "requested_files_with_hash_or_size_mismatch": [],
+    "requested_files_all_match": true,
+    "database_requires_owner_final_delta_review": true,
+    "database_counts_are_not_consistent_live_totals": true,
+    "monitoring_scripts": "The two monitoring scripts were explicitly compared and are byte-identical; no missing migration is inferred from a nonmatching monitoring file.",
+    "migration_owner": "GitHub Copilot retains responsibility for final database delta and migration acceptance."
+  },
+  "limitations": [
+    "This compares only the explicitly requested artifacts and the located Movy Cargo checkout; it is not a full VM filesystem, service configuration, or provenance audit.",
+    "The source and target databases are live and can change. The source counts used a normal SQLite read-only open. The target counts used immutable mode because normal read-only open failed; immutable mode ignores active WAL and provides base-file-only counts. These counts are not a transactionally consistent live comparison and may be stale/lower than target live totals.",
+    "No database was exported, copied, overwritten, or modified."
+  ]
+}

@@ -25,3 +25,7 @@ Letzter Fatma-VM-Stand ist die Runtime-Wiederherstellungsquelle. Git29/30.10 und
 ## Arbeitskopien sicher aktualisieren
 
 Im vorhandenen Checkout zuerst `git status --short --branch`, dann `git fetch origin`. Bei sauberem main `git pull --ff-only origin main`. Bei lokalen Änderungen oder abweichendem Branch erst Änderungen zuordnen und bewahren; kein reset/clean/pauschaler Merge. Neue Arbeit von aktuellem main ableiten, einen Writer pro Pfad behalten. Ein offener Editor aktualisiert seinen KI-Chatkontext nicht automatisch: diesen Einstieg erneut laden.
+
+## Geprüfte Veröffentlichung
+
+[Cloud-CI43505072695](https://github.com/SHADOWBASAR/Shadow1/actions/runs/43505072695) ist auf Code-/Dokurevision8d93252 erfolgreich. [Fatma/Ziel-Abgleich](reports/source-target-runtime-delta-2026-11-13.json): acht geprüfte Dateien, RepositoryHEAD und MovySourcecommit identisch; Speicherdelta wegen WAL nicht als vollständig konsistent festgestellt.
