@@ -1,5 +1,7 @@
 # Gemeinsamer Arbeitsstand für VS Code, Copilot, Antigravity und Codex
 
+**Verbindliche Umsetzung:** [Implementierungsplan](../implementation_plan.md) → [Anforderungs-/Nachweismatrix](implementation-traceability.json) → [Master §37](00-MASTER-ARCHITECTURE-PLAN.md#37-verbindlicher-abgleich-mit-dem-aktuellen-implementierungsplan). [Befundindex](discovery-evidence-index.json). Vor einer neuen Aktion den offenen Übergang nachschlagen.
+
 Stand: 13. November 2026. GitHub-main ist der gemeinsame Integrationszweig. `implementation_plan.md` bleibt Implementierungsgrundlage; docs/00-MASTER-ARCHITECTURE-PLAN.md das Architekturgrundbuch.
 
 ## Zuerst lesen

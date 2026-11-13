@@ -1,5 +1,7 @@
 # SHADOW — Navigation und aktueller Nachweisstand
 
+**Verbindliche Umsetzung:** [Implementierungsplan](../implementation_plan.md) → [Anforderungs-/Nachweismatrix](implementation-traceability.json) → [Master §37](00-MASTER-ARCHITECTURE-PLAN.md#37-verbindlicher-abgleich-mit-dem-aktuellen-implementierungsplan). [Befundindex](discovery-evidence-index.json). Vor einer neuen Aktion den offenen Übergang nachschlagen.
+
 [Gemeinsamer Editor-/KI-Stand auf main](00-EDITOR-HANDOFF.md) · [Tatsächliche Framework-Batchausführung](reports/live-framework-batch-2026-11-13/README.md).
 
 > [!IMPORTANT]

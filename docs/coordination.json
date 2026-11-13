@@ -308,5 +308,12 @@
     },
     "mutation_rule": "Only assigned local source paths; remote actions and commits by coordinator"
   },
-  "next_framework_action": "Restore selected-arm dispatcher and pass actual process output into gates/storage; see historical-controller-framework-map report"
+  "next_framework_action": "Restore selected-arm dispatcher and pass actual process output into gates/storage; see historical-controller-framework-map report",
+  "implementation_authority": {
+    "plan": "implementation_plan.md",
+    "traceability": "docs/implementation-traceability.json",
+    "findings": "docs/discovery-evidence-index.json",
+    "master_section": 37,
+    "full_loop_accepted": false
+  }
 }

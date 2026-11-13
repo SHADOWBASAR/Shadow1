@@ -1,5 +1,8 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
+> [!IMPORTANT]
+> **Aktuelle Umsetzung verbindlich:** [implementation_plan.md](../implementation_plan.md), [Anforderungs-/Nachweismatrix](implementation-traceability.json) und Abschnitt37 zusammen lesen. Neue Umsetzung richtet sich nach dem aktuellen Plan; historische Fork-/Konto-/Statusangaben nicht als aktuelle Vorgabe übernehmen.
+
 > **Aktuelle Quellenpriorität:** Der letzte erhaltene Fatma-VM-Betriebsstand ist die maßgebliche Runtimequelle. Git29/30.10 und Vault07.11 erklären die Entwicklung und ergänzen fehlende Fähigkeiten. Eine ältere Zielkopie wird erst nach dem Quellen-/Zielabgleich als vollständig behandelt. Keine pauschale Rücksetzung auf den Anfangsstand.
 
 > [!IMPORTANT]
@@ -3274,3 +3277,26 @@ W1 Migration; W2 Cloudworker; W3 alle Frameworks einschließlich Movy, PARALLAX,
 ### 36.5 Umsetzung und Telemetrie
 
 Stufen: Status synchronisieren → vollständige Verträge → Cloudimages und Telemetrie → positiver/negativer Referenzlauf → Framework-/Speichermatrix → adaptive Evaluation → kontrollierte Skalierung. Schwere Ausführung auf VM/Worker, Entwicklungsumgebung in Codespaces/VS Code. Jede Ausführung verbindet task_id, Commit, Image-Digest, run_id, Frameworkversion, Checkpoint, Input-/Outputhash, Status und Trace. Grüne Unit-CI ist kein vollständiger Runtime-Nachweis. Details und Abnahmekriterien stehen im Ausführungsplan und Funktionsvergleich.
+
+
+## 37. Verbindlicher Abgleich mit dem aktuellen Implementierungsplan
+
+### 37.1 Quellen und Zuständigkeit
+
+`implementation_plan.md` bleibt zentrale Umsetzungsvorgabe, dieser Master das Architekturgrundbuch. Aktuelle Nutzerkorrekturen werden in beide übertragen. Tatsächliche Ergebnisse stehen in progress.json und den verlinkten Berichten. Maßgebliche Runtimequelle ist die letzte Fatma-VM; Git29/30.10 und Vault07.11 erklären die Entwicklung. Aktuelles Ziel und gefüllte Datasets ausschließlich aus config/gcp-targets.json auflösen. Keine zweite Migration neben W1.
+
+### 37.2 Vollständiger Funktionsumfang bleibt verbindlich
+
+Rust-Controller und Crates, Python-Module, externe Framework-Repositories und angepasste Adapter gemeinsam verbinden. Movys eigener Loader/Snapshot/Replay ist maßgeblich; externe Forks und Shim nicht voraussetzen. Alle dokumentierten CLI-Fähigkeiten gegen den konkreten Source-/Binary-Stand prüfen. U256/QF_BV, UCB/FSM, MAP-Elites/Pareto, Zeitfenster, Multi-Tier/Multi-Hop und kalibrierte Zeugenmodelle behalten ihre getrennten Bedeutungen.
+
+### 37.3 Gesamter Graph und Speicherloop
+
+AST/CFG/CPG, Call/Type/Taint, Domänen-, Protokoll- und Ausführungsbeziehungen mit IDs, Typen, Paketversion und Herkunft erhalten. Der neue28/27-Movy-Graph ist nur ein real geprüfter Teilgraph. Kuzu/Python ist das konkrete Backend; Rustmodelle ersetzen keine Speicheranbindung. Neo4j-PC, Jetson-Gedächtnis, Sophia/Cognee/PUMA/Graphnosis und BigQuery/Spanner bleiben im Umfang. Neue Writer erfordern kontrollierte Übergabe; keine impliziten Resets oder Gleichsetzung unterschiedlicher Stores.
+
+### 37.4 Nachweise und nächste offenen Übergänge
+
+Native Movy-Kampagnen, Prover-Kalibrierung, Graph-Roundtrip und Recovery-Interface sind einzeln geprüft. Nicht abgeschlossen sind: ausgewählterUCB-Arm→tatsächlicherRunner→Gate→Storage, vollständige Verbraucherbindung auf gefüllte Cloudtabellen, konsistentes WAL-/Live-Delta und ein ganzer Regelkreis mit anschließender veränderter Auswahl. Sieben Artefaktarten sind teilweise Entwürfe, keine bereits vollständig ausführbare Multiframework-Pipeline. Keine neuen verifizierten Bounties aus Test-/Modellwerten ableiten.
+
+### 37.5 Keine erneute Grundaufnahme ohne Anlass
+
+[Anforderungs-/Nachweismatrix](implementation-traceability.json) verknüpft jeden Bereich mit Planabschnitt, Status, Belegen und Restarbeit. [Befundindex](discovery-evidence-index.json) macht vorhandene Reports auffindbar. Wiederholte Prüfung nur bei geänderter Quelle/Eingabe, Fehler oder konkreter Beleglücke. Gitmain ist gemeinsame Basis; Berichte dauerhaft im Projekt, geteilte KI-Übergabe über docs/00-EDITOR-HANDOFF.md.

@@ -59,5 +59,12 @@
   "rule": "Only claim and edit owned paths; evidence before completion; no duplicate cloud mutations.",
   "priority_directive": "docs/00-RECOVERY-PRIORITY.md",
   "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
-  "latest_runtime_authority": "Fatma current source VM; verify target deltas"
+  "latest_runtime_authority": "Fatma current source VM; verify target deltas",
+  "implementation_authority": {
+    "plan": "implementation_plan.md",
+    "traceability": "docs/implementation-traceability.json",
+    "findings": "docs/discovery-evidence-index.json",
+    "master_section": 37,
+    "full_loop_accepted": false
+  }
 }

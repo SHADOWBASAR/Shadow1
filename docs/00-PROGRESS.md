@@ -1,3 +1,7 @@
+## Aktuellen Implementierungsplan verbindlich in Master/Hub übernommen
+
+Master37 und Einstiegshinweise ergänzen Planvorgaben. Ältere zwingende Forkport-Vorgabe in Plan5.6 direkt korrigiert. Zehn Anforderungsbereiche mit Planabschnitt, tatsächlichen Belegen und offenen Übergängen in docs/implementation-traceability.json; Befundindex docs/discovery-evidence-index.json. Alle verlinkten lokalen Nachweise geprüft. Vollständiger Systemloop ausdrücklich noch nicht abgenommen.
+
 ## Main-Veröffentlichung und Quellenabgleich
 
 Code-/Dokustand8d93252 aufGitHubmain, Cloud-CI43505072695 alle vier Jobs erfolgreich. Gemeinsamer Editor-Einstieg: docs/00-EDITOR-HANDOFF.md, verlinkt in README/AGENTS/GEMINI/Copilot/Hub. Source-Target-Report: acht Dateien, RepoHEAD und MovyCheckout identisch; Ziel-SQLite-Zählung immutable ohneWAL und damit kein konsistentes Live-Delta. Bericht docs/reports/source-target-runtime-delta-2026-11-13.json. Keine Datenbankkopie/Überschreibung vorgenommen.

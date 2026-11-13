@@ -1,0 +1,107 @@
+{
+  "date": "2026-11-13",
+  "purpose": "Discoverability index; individual reports retain scope/date/limitations. Not a certification of all claims.",
+  "reports": [
+    {
+      "path": "docs/reports/framework-monitoring-2026-11-13.json",
+      "bytes": 55039,
+      "sha256": "d73404b04cdf4c0a8258819470282c9470f627c3bea5d48ea5245ac3cbc33fa5"
+    },
+    {
+      "path": "docs/reports/graph-continuity-audit-2026-11-13.json",
+      "bytes": 10161,
+      "sha256": "4593fedc8a1d94d2fa043a2c69f0a727817263842a753f8254d1cf6f4f14035d"
+    },
+    {
+      "path": "docs/reports/historical-controller-framework-map-2026-11-13.json",
+      "bytes": 11758,
+      "sha256": "bf17f56e475ccf90062911038ca066b771a1b383c46cab1a4b415b1892a60be8"
+    },
+    {
+      "path": "docs/reports/jetson-recovery-inventory-2026-11-13.json",
+      "bytes": 2452,
+      "sha256": "27b540800e3030355f2a7d7db6c767e73570e05723f6e6a8895517945cd6d4a6"
+    },
+    {
+      "path": "docs/reports/kuzu-rust-backend-audit-2026-11-13.json",
+      "bytes": 5793,
+      "sha256": "108b27f05a3dcba71b9127c8d047db9be2c41193af45c609666de7013d776dfb"
+    },
+    {
+      "path": "docs/reports/live-canary-2026-11-13.json",
+      "bytes": 1516,
+      "sha256": "20385cf97a5ae6f1d9c3e601a243c5cc27ebe3dd6c202c8282ea77b751c804d2"
+    },
+    {
+      "path": "docs/reports/migration-to-proton-2026-11-13.json",
+      "bytes": 7787,
+      "sha256": "593006948332b4a8a06f0b3707cfe98ecffd5456fa09e499731148fc9cc8e663"
+    },
+    {
+      "path": "docs/reports/project-location-audit-2026-11-13.json",
+      "bytes": 5270,
+      "sha256": "4a31bbd29e89b232394975f6a32713889f95d74e408391e4a87e01a41e63ef8f"
+    },
+    {
+      "path": "docs/reports/proton-framework-monitoring-2026-11-13.json",
+      "bytes": 55041,
+      "sha256": "6b63caa81ed444dd7f909edcf22874d255f280762d866d32203dfaefb4111ccc"
+    },
+    {
+      "path": "docs/reports/proton-runtime-options-2026-11-13.json",
+      "bytes": 9343,
+      "sha256": "de8d8491e63f10e741dc014bdf333c98c1381cca99682d2167e448d020cf7cb7"
+    },
+    {
+      "path": "docs/reports/recovery-edge-readonly-inventory.json",
+      "bytes": 2381,
+      "sha256": "6819b04408233da036866b833d2d5e20aee6b850f56a0d5a5fd0b38a8228cefb"
+    },
+    {
+      "path": "docs/reports/recovery-edge-shadow-files.json",
+      "bytes": 1112,
+      "sha256": "d632d73c351db9411cbbf3e235f639b31c71a5fd2a150cac1ea081b9240b2cbb"
+    },
+    {
+      "path": "docs/reports/recovery-edge-tcp-probes.json",
+      "bytes": 533,
+      "sha256": "23801b23a0d21b365f34c8d40fc451f85e559b7511b5fe2b2f39e849dd4c8758"
+    },
+    {
+      "path": "docs/reports/recovery-jetson-controller-live.json",
+      "bytes": 3967,
+      "sha256": "167359b8321b246b6d7f02c570daa754b006bc3760ac2f53b227fdec75dc55ca"
+    },
+    {
+      "path": "docs/reports/recovery-source-comparison-2026-11-13.json",
+      "bytes": 2628,
+      "sha256": "5dff0722810fd69ae0b13dc745ff947d779fc2c2ba52f98882c41a0d0ab89aa3"
+    },
+    {
+      "path": "docs/reports/source-target-runtime-delta-2026-11-13.json",
+      "bytes": 8341,
+      "sha256": "300e7d29541721ee7d03b4a2cc07bbf73b4af5de046a5cef518a97ebe318f57e"
+    },
+    {
+      "path": "docs/reports/status-token-2026-11-13.json",
+      "bytes": 5238,
+      "sha256": "2c0eed0daf89939fda777769aaa63c45da52022e1675a25ff77d0b49c71c2879"
+    },
+    {
+      "path": "docs/reports/storage-import-audit-2026-11-13.json",
+      "bytes": 9866,
+      "sha256": "0d228f6a19ddb4c4afe566ef9931084364b7e59216a295bac61f6c56a3cac171"
+    },
+    {
+      "path": "docs/reports/target-framework-entrypoints-2026-11-13.json",
+      "bytes": 6219,
+      "sha256": "bfed644086cc707711c59e78c85aa8ef6a9632a4df00d3e9848e5e0488d85b31"
+    },
+    {
+      "path": "docs/reports/vm-memory-monitor-audit-2026-11-13.json",
+      "bytes": 4901,
+      "sha256": "361c4cb681baf5db0898e817b022a789dcc968f38e70cfdda9c17e64c85aea02"
+    }
+  ],
+  "durable_native_evidence": "artifacts/recovery-v10.1/native-evidence.tar.gz"
+}

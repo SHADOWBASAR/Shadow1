@@ -1,5 +1,8 @@
 # PROJECT SHADOW — Kanonischer Master-Implementierungs-, Mathematik-Korrektur- & Closed-Loop-Plan (v10.1)
 
+> [!IMPORTANT]
+> **Verbindliche Zusammenführung:** Dieser Implementierungsplan bestimmt die aktuellen Umsetzungsschritte innerhalb der Architektur. Master §37, Hub und Editor-Übergabe müssen denselben Stand verwenden. Historische Kapitel sind keine aktuelle Aktivierungsanweisung. Planvorgaben und geprüfte Ergebnisse werden in `docs/implementation-traceability.json` zugeordnet. Der gesamte Regelkreis ist noch nicht abgenommen; vorhandene Werkzeuge und Teilnachweise sind keine Vollständigkeitszertifizierung.
+
 **Aktives Zielkonto & Cloud-Projekt (`config/gcp-targets.json`):** `silaeren2018@protonmail.com` $\longrightarrow$ **`shadow-511912`** (`europe-west3`)  
 **Lokaler Projekt-Workspace:** [`c:/Users/User/Desktop/Shadow1`](file:///c:/Users/User/Desktop/Shadow1)  
 **Autoritative Referenzdokumente:** [`00-MASTER-ARCHITECTURE-PLAN.md`](file:///c:/Users/User/Desktop/Shadow1/docs/00-MASTER-ARCHITECTURE-PLAN.md) &bull; [`docs/06`](file:///c:/Users/User/Desktop/Shadow1/docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md) &bull; [`docs/10`](file:///c:/Users/User/Desktop/Shadow1/docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md) &bull; [`docs/11`](file:///c:/Users/User/Desktop/Shadow1/docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md) &bull; [`docs/12`](file:///c:/Users/User/Desktop/Shadow1/docs/12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md) &bull; [`docs/13`](file:///c:/Users/User/Desktop/Shadow1/docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md) &bull; [`docs/15`](file:///c:/Users/User/Desktop/Shadow1/docs/15_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md) &bull; [`docs/16`](file:///c:/Users/User/Desktop/Shadow1/docs/16_MOVY_VS_BELOBOG_ARCHITECTURAL_STUDY_AND_DOMAIN_GAP_AUDIT.md) &bull; [`docs/70` (`.user_uploaded`)](file:///C:/Users/User/.gemini/antigravity/brain/f1926db1-6df4-40ef-88ce-43e63fb72646/.user_uploaded/media_1794177765992_79868d37.md)  
@@ -374,7 +377,7 @@ Aktuell gibt [`crates/property-backends/src/compiler.rs`](file:///c:/Users/User/
    ```
 
 ### § 5.6 Phase 5: Geschlossener 4-Phasen-Regelkreis & Live-Log-Diagnose
-Ausführung eines vollständigen End-to-End-Verifikationszyklus (`Cognitive 1` Recall & 796 CPG-Filter $\to$ `Cognitive 2` 7-Artefakt-Synthese + Pyth PTB $\to$ `Exec` Movy v0.0.4 + Dual-Solver `Z3`/`cvc5` + `sui-prover` $\to$ `Cognitive 3` 10-Prädikat-Gate `A -> B -> D -> C` + Reverse-ETL in Sophia III, Cognee ECL, Kùzu L2, Neo4j L3, Spanner & BigQuery `shadow-511912`) mit kontinuierlichem Live-Monitoring der Logs, gRPC-Streams (`:9002`/`:9005`) und Prometheus-Metriken (`:9090`/`:9101`).
+Ausführung eines vollständigen End-to-End-Verifikationszyklus (`Cognitive 1` Recall & 796 CPG-Filter $\to$ `Cognitive 2` 7-Artefakt-Synthese + Pyth PTB $\to$ `Exec` Movy v0.0.4 + Dual-Solver `Z3`/`cvc5` + `sui-prover` $\to$ `Cognitive 3` 10-Prädikat-Gate `A -> B -> D -> C` + Reverse-ETL in Sophia III, Cognee ECL, Kùzu L2, Neo4j L3, Spanner & BigQuery `shadow-511912`) mit kontinuierlichem Live-Monitoring der tatsächlichen Movy-Loader-/Snapshot-/Replaypfade und Prometheus-Metriken (`:9090`/`:9101`). Externe Forkports `:9002`/`:9005` sind keine Voraussetzung für Movy; deren Einsatz ist nur für einen gesondert begründeten Validierungspfad zulässig (siehe §6.7).
 
 
 ## Kapitel 6: Verbindliche Umsetzung v10.1 — Wiederherstellung und verteilte Rollen
