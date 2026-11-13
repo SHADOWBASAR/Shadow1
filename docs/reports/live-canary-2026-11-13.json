@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "functions": [
+    {
+      "function": "0x000000000000000000000000000000000000000000000000000000000000ca0a::canary_tests::test_canary_smoke",
+      "outcome": {
+        "kind": "ok"
+      }
+    },
+    {
+      "function": "0x000000000000000000000000000000000000000000000000000000000000ca0a::canary_tests::test_pool_interaction",
+      "outcome": {
+        "kind": "ok"
+      }
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "ok": 2,
+    "sequence_build_failure": 0,
+    "execution_failure": 0,
+    "oracle_crash": 0
+  },
+  "lcov": "SF:/mnt/disks/shadow-data/shadow_canary_pkg/sources/canary.move\nFN:45,admin_withdraw\nFN:24,create_pool\nFN:39,deposit\nFN:54,emergency_upgrade\nFN:1,unit_test_poison\nFNDA:0,admin_withdraw\nFNDA:0,create_pool\nFNDA:0,deposit\nFNDA:0,emergency_upgrade\nFNDA:0,unit_test_poison\nFNF:5\nFNH:0\nDA:1,0\nDA:24,0\nDA:25,0\nDA:26,0\nDA:28,0\nDA:30,0\nDA:31,0\nDA:32,0\nDA:33,0\nDA:34,0\nDA:36,0\nDA:39,0\nDA:40,0\nDA:41,0\nDA:42,0\nDA:45,0\nDA:46,0\nDA:47,0\nDA:48,0\nDA:49,0\nDA:50,0\nDA:51,0\nDA:54,0\nDA:55,0\nDA:56,0\nLF:25\nLH:0\nend_of_record\nSF:/mnt/disks/shadow-data/shadow_canary_pkg/tests/movy.move\nFN:8,movy_init\nFN:21,test_canary_smoke\nFN:26,test_pool_interaction\nFN:2,unit_test_poison\nFNDA:0,movy_init\nFNDA:1,test_canary_smoke\nFNDA:1,test_pool_interaction\nFNDA:0,unit_test_poison\nFNF:4\nFNH:2\nDA:2,0\nDA:8,0\nDA:12,0\nDA:14,0\nDA:15,0\nDA:17,0\nDA:21,0\nDA:22,1\nDA:26,0\nDA:27,1\nDA:28,1\nLF:11\nLH:3\nend_of_record\n"
+}

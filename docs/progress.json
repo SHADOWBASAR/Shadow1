@@ -101,5 +101,17 @@
     "ci_run": 43454181240,
     "controller_tests_passed": 6,
     "bridge_status": "cloud CI passed, controlled Linux subprocess regression included"
+  },
+  "live_vm_canary": {
+    "date": "2026-11-13",
+    "project": "shadow-9cd16-513712",
+    "vm": "instance-20261104-130247",
+    "remote_artifacts": "/tmp/shadow-live-canary-jXeVLtFx",
+    "before": "1ok/1sequence_build_failure",
+    "after": "2ok/0failures",
+    "change": "explicit object mappings; attacker=deployer for fixture-owned AdminCap",
+    "limits": "fixture smoke/borrowing only; no business invariant or full loop proof",
+    "report": "docs/reports/live-canary-2026-11-13.json",
+    "runtime": "telemetry active without restarts; fuzz processes absent; native fork listeners absent; Ersin billing still blocked"
   }
 }

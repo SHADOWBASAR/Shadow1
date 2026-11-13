@@ -1,3 +1,7 @@
+## Reale VM-Ausführung — 13.11.2026
+
+Movy-Canary auf laufender Fatma-VM: zunächst 1/2 bestanden, mit Objektmapping und passender Senderidentität 2/2. Bericht: docs/reports/live-canary-2026-11-13.json. Fixture prüft Objektübergabe, keine fachliche Invariante. Telemetrie aktiv ohne Restarts; Zähler stabil; keine laufenden Fuzzer oder Forklistener9002/9005 beobachtet. Ersin-Compute weiterhin Billing-blockiert. Migration bleibt bei Copilot.
+
 ## Cloud-Abnahme Solver-Bridge — 13.11.2026
 
 Codecommit 0c823109bb03560fb1eb610789d7db89e36dfaab: GitHub-CI43458541582 erfolgreich, alle vier Jobs. Linux-Subprozessregression prüft echte kontrollierte Prozesse, keine echte SMT-Inversion. `git grep` findet für run_z3_solver/run_cvc5_solver im Controller keine Aufrufer; generate_smt2_content nur im Test. Scheduler-Integration bleibt offen. Strukturvergleich ist keine vollständige Tiefenprüfung aller Mathematik-, Movy-, Graph- und Domänenwissensfunktionen.
