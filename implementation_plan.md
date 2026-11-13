@@ -400,3 +400,10 @@ Rollenbindung: logische Rolle, ausführender Knoten, Status. Auftragskontext: ta
 ### § 6.5 Umsetzung und Abnahme
 
 Quellenvergleich und Mathematik parallel; gezielte Wiederherstellung; Cloud-Vertragstests und Speicherrundläufe; vollständiger Referenzloop; Original-/Ersatzknoten prüfen; danach skalieren. Positiv/Negativ-Kalibrierfälle, korrekte Objektzuordnung plus echte Invariante, Solverunknown/Timeout/Fehler/Konflikt, nativer Replay, Graphprovenienz, Erfahrung über Neustart, Upgradeinvalidierung und Knotenausfall werden nachgewiesen. Berichte dauerhaft in Shadow1 oder verlinktem Artefaktspeicher; tmp nur Arbeitsverzeichnis. Dashboard enthält tatsächlichen Knoten, Revision, Tool, Datenalter und Ressourcen. Keine exakte Desktop-Tokenzahl ohne Usagequelle behaupten.
+
+
+### § 6.6 Anpassung der alten Knoten und Umsetzungsergebnis
+
+Jetson und Ubuntu-PC gehören zum Erstsystem. Verfügbare Funktionen übernehmen, aber heutige Konto-/Ressourcenauflösung, versionierte Missionen, Ergebnisverdicts und Writerverantwortung anbinden. Keine historische Adresse als globale Defaultkonfiguration reaktivieren. Der laufende Jetsondienst und seine Daten bleiben bis zur geprüften Übergabe erhalten. Vor Umschaltung: bestehenden Writer kontrolliert abgeben, kompatible Speicherabnahme, danach einen neuen Writer starten; keine automatische geteilte Schreibhoheit.
+
+Erste Umsetzung auf main6d5563b cloudgeprüft: Python23, Controller7, Mathematik5, Compiler3 Tests; vier Jobs erfolgreich. Noch offen: vollständige signed-U256-Akkumulation, echte 4D-Archivnutzung, dynamischer Reward am produktiven Aufrufer, ausführbare PTBs und native Forktransportbindung, Graph-Exporter und durchgehender Regelkreis. Sieben erzeugte Artefaktarten sind Entwürfe mit RequiresAssumptions, keine bereits durch alle Tools kompilierten Programme.

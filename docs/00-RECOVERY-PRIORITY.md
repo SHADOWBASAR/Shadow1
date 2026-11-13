@@ -22,3 +22,12 @@ Stand: 13. November 2026. Nutzerauftrag: früher mehrfach funktionierendes Syste
 Vor Neuentwicklung zuerst aktuelles main, Vault07.11, Clusterbackup30.10 und erhaltene VM-Implementierung vergleichen. Neuere Korrekturen erhalten; kein pauschales Überschreiben. Belobog bleibt historisch. Fehlende aktuelle Listener oder Stubcode widerlegen den früheren Betrieb nicht. Archivcode und historische Berichte allein beweisen umgekehrt keine heutige Funktionsfähigkeit.
 
 W3/W6 bei Codex; W4 erst nach Claim. Copilot behält Migration, Abschaltung und Kostenabschluss. Analyse und Codeabgleich warten nicht auf deren Abschluss. Aufgabe ist erst nach Integration und Laufnachweis erledigt. Laufartefakte dauerhaft unter Shadow1 ablegen und im Hub verlinken; tmp nur als Arbeitsverzeichnis.
+
+
+## 4. Wichtig: Erstsystem-Funktionen an heutiges System anpassen
+
+Nutzerkorrektur: Jetson-/PC-Bestände gehörten zum ersten verteilten System. Sie liefern Funktionen und Daten zur Wiederherstellung, keine unveränderte neue Deploymentkonfiguration. Am 13.11. lesend bestätigt: Jetson-Userdienst aktiv seit30.10 ohne Restarts, Sophia/Cognee/Graphnosis-Dateien und readable_backup vorhanden; Ubuntu-Neo4j-Ports erreichbar. Neue Rollen-, Konto-, Schema- und Evidenzverträge müssen vor Umstellung integriert werden. Alte Writer dürfen nicht parallel mit neuen dieselben Stores beschreiben.
+
+Aktueller Jetson-Zyklus protokolliert fehlendes Proverprogramm und schreibt trotzdem drei bekannte Finding-IDs zurück. Diesen Ursprung vor Übernahme klären; alte VERIFIED-Labels werden nicht ungeprüft zu neuen Gate-Belegen. Der Dienst blieb unverändert. Neue Recovery-Schnittstelle ist cloudgetestet, aber noch nicht als Ersatzdienst ausgerollt.
+
+Gezielte Quellenkopien liegen lokal in Shadow1/artifacts/recovery-v10.1/jetson-originals; Manifest mit SHA256: docs/reports/jetson-recovery-inventory-2026-11-13.json. Historische Rohdateien wurden wegen möglicher alter Konfiguration nicht pauschal nach Git übertragen. Livebelege: docs/reports/recovery-jetson-controller-live.json.

@@ -1,0 +1,12 @@
+[
+  {
+    "host": "192.168.178.41",
+    "authenticated": true,
+    "inventory": "ff-System-Product-Name\nx86_64\n/home/ff/.config/sui-shadow-codex\n/home/ff/.config/Code/Backups\n/home/ff/.claude/backups\n/home/ff/shadow1\n/home/ff/shadow_env\n/home/ff/.local/share/sui-shadow-audit\n/home/ff/Schreibtisch/shadow\n"
+  },
+  {
+    "host": "192.168.178.36",
+    "authenticated": true,
+    "inventory": "or\naarch64\n/home/or/vscode-backup-20260909\n/home/or/Neuer_Ordner_1/hyper_vortex_rust_core/aura_backups\n/home/or/Neuer_Ordner_1/aura_backups\n/home/or/Omage-lcof-prod/verax_vault_full/verax-holo-backup-1779389966\n/home/or/Omage-lcof-prod/verax_vault_full/verax-holo-backup-1779390264\n/home/or/Omage-lcof-prod/rootcon_native/rootcon_gui_backup\n/home/or/Omage-lcof-prod/rootcon_native/rootcon_true_backup\n/home/or/Omage-lcof-prod/backups_before_export_20260610_185030\n/home/or/Omage-lcof-prod/ASI-System-Verstaendnis/cloud-run-backup\n/home/or/Omage-lcof-prod/ASI-System-Verstaendnis/backup_13_05\n/home/or/Omage-lcof-prod/aura_backups\n/home/or/Omage-lcof-prod/AURA_1TB_BACKUP\n/home/or/Omage-lcof-prod/backups_before_export_20260610_185031\n/home/or/Omage-lcof-prod/verax-holo-backup-1779389966\n/home/or/Omage-lcof-prod/verax-holo-backup-1779390264\n/home/or/verax-holo-backup-21mai\n/home/or/shadow1\n/home/or/shadow1/readable_backup\n/home/or/shadow\n/home/or/shadow/src/sui_shadow_audit_workflow.egg-info\n/home/or/backup_orin_hadacore_20260422\n/home/or/haki-sui-shadow\n/home/or/haki-sui-shadow/runtime-logs/adx-shadow-telemetry-batches\n/home/or/haki-sui-shadow/runtime-logs/testnet-shadow-runs\n/home/or/haki-sui-shadow/runtime-logs/final-shadow-gate-20260825T143225Z\n/home/or/haki-sui-shadow/apps/shadow-runner\n/home/or/haki-sui-shadow/crates/shadow-engine\n/home/or/haki-sui-shadow/services/shadow-functions\n/home/or/JETSON BACKUP SEPTEMBER 2026\n/home/or/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/backups_before_export_20260610_185030\n/home/or/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/aura_backups\n/home/or/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/AURA_1TB_BACKUP\n/home/or/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/backups_before_export_20260610_185031\n/home/or/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/verax-holo-backup-1779389966\n/home/or/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/verax-holo-backup-1779390264\n"
+  }
+]

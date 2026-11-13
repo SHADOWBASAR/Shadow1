@@ -1,0 +1,48 @@
+{
+  "read_only_remote": true,
+  "raw_files": "artifacts/recovery-v10.1/jetson-originals (not uploaded to Git; may contain historical configuration)",
+  "files": [
+    {
+      "remote": "/home/or/shadow1/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "local": "artifacts/recovery-v10.1/jetson-originals/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "sha256": "94dffde497edee06e0c3b23723240623c656ea2b8decbbcc34d87826760fbdea",
+      "bytes": 8928
+    },
+    {
+      "remote": "/home/or/shadow1/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "local": "artifacts/recovery-v10.1/jetson-originals/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "sha256": "501aae0b6ba7b2d165ad5f96badd46543374ffdb4c448d668918a5d29ab72523",
+      "bytes": 31041
+    },
+    {
+      "remote": "/home/or/shadow1/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "local": "artifacts/recovery-v10.1/jetson-originals/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06",
+      "bytes": 23585
+    },
+    {
+      "remote": "/home/or/shadow1/readable_backup/PROVENANCE_GAPS.md",
+      "local": "artifacts/recovery-v10.1/jetson-originals/readable_backup/PROVENANCE_GAPS.md",
+      "sha256": "9fc3ecdeeb65bc28c94ae04d8881ae4fd5d13bf1d16d4a190543360413e13601",
+      "bytes": 867
+    },
+    {
+      "remote": "/home/or/shadow1/rust_controller/src/scheduler.rs",
+      "local": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/scheduler.rs",
+      "sha256": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+      "bytes": 10795
+    },
+    {
+      "remote": "/home/or/shadow1/rust_controller/src/property_spec.rs",
+      "local": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/property_spec.rs",
+      "sha256": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+      "bytes": 5952
+    },
+    {
+      "remote": "/home/or/shadow1/rust_controller/src/multi_protocol_aggregator.rs",
+      "local": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/multi_protocol_aggregator.rs",
+      "sha256": "8eae88c2f9575a93e81777b6f9c2c81579d62b432cc2f8dc0a12eab187ec5767",
+      "bytes": 52754
+    }
+  ]
+}

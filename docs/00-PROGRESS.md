@@ -1,3 +1,7 @@
+## Cloudabnahme und Erstsystem-Anpassung — 13.11.2026
+
+CI43497457905 auf6d5563b: alle vier Jobs erfolgreich; Python23, Controller7, Mathematik5, PropertyRestoration3. Jetson/Ubuntu mit bestehenden Verbindungsdaten lesend zugänglich. Jetsondienst seit30.10 aktiv, Originalcode/Backups gezielt gesichert und mit SHA256 inventarisiert. Diese alten Knoten müssen an heutige Verträge angepasst werden; kein unverändertes Reaktivieren oder paralleler Storewriter. Logs zeigen fehlenden Prover trotz bekannter Ergebnisrückschreibung: Herkunft offen. Historische Dienste nicht verändert.
+
 ## Umsetzung v10.1 — parallele Wiederherstellung
 
 R2/R3/R4 durch tatsächlich gestartete Spezialisten umgesetzt: gedämpfte Banditstatistik, Feedback ohne erfundene Pulls, Circuit-Breaker, FSM-Kanten, geprüfte Integer-Akkumulation; typisierte sieben Artefaktentwürfe, Graphfeedback und evidenzabhängige Sovereign-Kaskade; persistenter Python-Recall/Feedbackpfad mit Jetson-CLI. Lokal Edge8Tests bestanden und Controllercheck bestanden; neue Cloudabnahme ausstehend. Jetson/Ubuntu TCP erreichbar, SSH mit vorhandener Schlüsselanmeldung abgewiesen. Native Replay-/PTB-Bindung, volle U256-Migration und kompletter Regelkreis bleiben offen.

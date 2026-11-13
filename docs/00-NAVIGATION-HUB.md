@@ -37,3 +37,5 @@ Der [unveränderte frühere Hub](history/2026-11-13-before-reconciliation/00-NAV
 ## Liveberichte und wiedergefundener Funktionsbestand
 
 [VM-Canary: Berichte und Logs](reports/live-canary-2026-11-13/README.md) · [Vault-Quellvergleich](reports/recovery-source-comparison-2026-11-13.json). Originalberichte dauerhaft im VM- und Desktop-Shadow1; SHA256 geprüft.
+
+[Jetson-/PC-Livebelege und gesicherte Quellen](reports/jetson-recovery-inventory-2026-11-13.json): Erstsystem an heutige Verträge anpassen, siehe Wiederherstellungsauftrag §4.

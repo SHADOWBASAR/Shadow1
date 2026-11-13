@@ -33,11 +33,11 @@
     }
   },
   "github": {
-    "last_green_ci": 43458541582,
+    "last_green_ci": 43497457905,
     "framework_smoke": 43447287179,
     "framework_smoke_result": "success, fourCLItools; prover build skipped",
-    "head_tested": "0c823109bb03560fb1eb610789d7db89e36dfaab",
-    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43458541582"
+    "head_tested": "6d5563b237d02bbbb2951e6d873a41acec675605",
+    "ci_url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/43497457905"
   },
   "checks": {
     "memory_junit_graph_subset": "13 passed,1 skipped",
@@ -127,11 +127,11 @@
     "owner": "Codex W3/W6; W4 requires claim"
   },
   "implementation_v10_1": {
-    "status": "implemented_slices_pending_cloud",
+    "status": "first recovery slices cloud verified; full integration pending",
     "math": "discounted statistics, normalized feedback, breaker, legal FSM and checked integer accumulation",
     "framework": "typed draft artifacts and evidence-gated cascade restored; native binding remains pending",
     "edge": "persistent recall/feedback CLI and single-writer role binding",
-    "live_connectivity": "Jetson22 Ubuntu22/7687 reachable; key-only SSH authentication rejected",
+    "live_connectivity": "SSH authenticated on Jetson and Ubuntu using existing configured credentials; original Jetson service active since 30Oct; Neo4j ports reachable",
     "remaining": [
       "Native replay transport and executable PTB binding",
       "Typed compiler handles only bounded U256 comparison predicates",
@@ -139,6 +139,14 @@
       "Legacy memory writers not under new exclusive lock",
       "Neo4j authentication and protected tunnels not revalidated",
       "Full integrated framework-to-memory loop not executed"
-    ]
+    ],
+    "tests": {
+      "python": 23,
+      "controller_offline": 7,
+      "math_recovery": 5,
+      "property_restoration": 3,
+      "jobs": "all four successful"
+    },
+    "legacy_adaptation": "Old Jetson service remains separate; no automatic activation of historical topology; map current schemas/accounts/policy before replacing service"
   }
 }
