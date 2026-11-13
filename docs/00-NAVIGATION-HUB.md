@@ -1,5 +1,11 @@
 # SHADOW — Navigation und aktueller Nachweisstand
 
+> [!IMPORTANT]
+> **P0 — WIEDERHERSTELLUNG DES BEREITS MEHRFACH BETRIEBENEN SYSTEMS.** Der Nutzer bestätigt mehrfachen früheren Betrieb. Master §26 und die Audit-/Fundberichte vom 30.10. dokumentieren frühere Ausführungen; die Synthese §9 beschreibt den weiterentwickelten Stand vom 07.11. Die zugehörigen Vault-Dateien sind vorhanden und mit Hashes erfasst. Fehlende Funktionen im heutigen Checkout werden zuerst gegen diese Bestände abgeglichen und gezielt wiederhergestellt. Die vorhandene Architektur wird nicht erneut als unentwickeltes Konzept behandelt. Historischer Betrieb und heutige Betriebsabnahme werden getrennt erfasst; frühere Finding-Labels ersetzen keine aktuellen Zeugen.
+>
+> **Nächste Umsetzung:** Sovereign-Kaskade → sieben PropertySpec-Ausgaben → Graphfeedback und Export → realer VM-Lauf mit dauerhaftem Bericht. Neue Architekturplanung nur für nachgewiesene Lücken. Referenzen: [Wiederherstellungsauftrag](00-RECOVERY-PRIORITY.md), [Quellvergleich](reports/recovery-source-comparison-2026-11-13.json), [dauerhafte Liveberichte](reports/live-canary-2026-11-13/README.md).
+
+
 Stand: 13. November 2026. Architekturgrundbuch ist der Master; Betriebsstatus steht in progress.json. Historische Aussagen sind keine aktuellen Laufnachweise.
 
 ## 1. Kurzer Einstieg für Menschen und Agenten

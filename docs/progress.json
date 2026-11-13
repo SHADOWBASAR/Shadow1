@@ -58,6 +58,7 @@
     "real native fork replay and full adaptive loop not yet verified"
   ],
   "next": [
+    "P0 restore Vault Sovereign cascade, seven PropertySpec outputs and graph feedback/export; then run on VM with durable evidence",
     "Align Azure CI and knowledge projections to integrated main; classify outstanding local changes",
     "Copilot finish migration/cost acceptance",
     "claim W2/W4/W5 before edits; run one true fixture through all selected components"
@@ -115,5 +116,14 @@
     "runtime": "telemetry active without restarts; fuzz processes absent; native fork listeners absent; Ersin billing still blocked",
     "durable_report_directory": "docs/reports/live-canary-2026-11-13/"
   },
-  "recovery_source_comparison": "docs/reports/recovery-source-comparison-2026-11-13.json"
+  "recovery_source_comparison": "docs/reports/recovery-source-comparison-2026-11-13.json",
+  "priority_recovery": {
+    "priority": "P0",
+    "status": "source_found_restore_pending",
+    "user_confirmation": "System functioned repeatedly before regression",
+    "directive": "Recover documented existing functionality before proposing new architecture",
+    "entrypoint": "docs/00-RECOVERY-PRIORITY.md",
+    "sources": "docs/reports/recovery-source-comparison-2026-11-13.json",
+    "owner": "Codex W3/W6; W4 requires claim"
+  }
 }

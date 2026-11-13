@@ -144,7 +144,9 @@
       ],
       "write_ownership": "rust_controller/framework adapters nur in eigenem Branch; keine Migration",
       "devops_id": 3,
-      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3"
+      "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3",
+      "priority": "P0",
+      "next_action": "Restore missing Sovereign cascade and seven-artifact compiler from compared Vault sources, preserve recent fixes"
     },
     {
       "id": "W4",
@@ -288,5 +290,11 @@
     "compute": "17/17 READYwithsourceIDs; guestrestore testpending",
     "cost_shutdown": "notperformed byCodex; user requiresmoveErsinfirst; Copilotownsfinaldecision",
     "extra_sources": "Vertex/Discovery export notcomplete; references/Secrets/KMS/DeveloperConnect needfinalinventory"
+  },
+  "priority_recovery": {
+    "priority": "P0",
+    "document": "docs/00-RECOVERY-PRIORITY.md",
+    "status": "source_found_restore_pending",
+    "owner": "Codex W3/W6"
   }
 }

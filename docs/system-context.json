@@ -1,5 +1,6 @@
 {
   "read_order": [
+    "docs/00-RECOVERY-PRIORITY.md",
     "docs/coordination.json",
     "config/gcp-targets.json",
     "config/system-contracts.json",
@@ -55,5 +56,6 @@
     }
   ],
   "source_index_summary": "artifacts/system-index-desktop/summary.json",
-  "rule": "Only claim and edit owned paths; evidence before completion; no duplicate cloud mutations."
+  "rule": "Only claim and edit owned paths; evidence before completion; no duplicate cloud mutations.",
+  "priority_directive": "docs/00-RECOVERY-PRIORITY.md"
 }

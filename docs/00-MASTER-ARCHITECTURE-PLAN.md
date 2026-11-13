@@ -1,5 +1,11 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
+> [!IMPORTANT]
+> **P0 — WIEDERHERSTELLUNG DES BEREITS MEHRFACH BETRIEBENEN SYSTEMS.** Der Nutzer bestätigt mehrfachen früheren Betrieb. Master §26 und die Audit-/Fundberichte vom 30.10. dokumentieren frühere Ausführungen; die Synthese §9 beschreibt den weiterentwickelten Stand vom 07.11. Die zugehörigen Vault-Dateien sind vorhanden und mit Hashes erfasst. Fehlende Funktionen im heutigen Checkout werden zuerst gegen diese Bestände abgeglichen und gezielt wiederhergestellt. Die vorhandene Architektur wird nicht erneut als unentwickeltes Konzept behandelt. Historischer Betrieb und heutige Betriebsabnahme werden getrennt erfasst; frühere Finding-Labels ersetzen keine aktuellen Zeugen.
+>
+> **Nächste Umsetzung:** Sovereign-Kaskade → sieben PropertySpec-Ausgaben → Graphfeedback und Export → realer VM-Lauf mit dauerhaftem Bericht. Neue Architekturplanung nur für nachgewiesene Lücken. Referenzen: [Wiederherstellungsauftrag](00-RECOVERY-PRIORITY.md), [Quellvergleich](reports/recovery-source-comparison-2026-11-13.json), [dauerhafte Liveberichte](reports/live-canary-2026-11-13/README.md).
+
+
 > **Aktueller Vorrang — 13. November 2026:** Konten und Ressourcen ausschließlich aus [gcp-targets.json](../config/gcp-targets.json); Arbeitsstand aus [progress.json](progress.json), Aufgaben aus [coordination.json](coordination.json), tatsächliche Worktrees aus [WORKTREE_INDEX.json](../WORKTREE_INDEX.json). Aktuelle Zusammenführung: Abschnitt 36. Frühere Projektrollen, VM-Adressen, Crate-/Testsummen und Leistungsbehauptungen gelten nur für ihren historischen Nachweiszeitpunkt. [Funktionsvergleich](00-FUNCTION-RECONCILIATION.md) erhält alte Fähigkeiten als Prüfaufträge statt sie stillschweigend zu entfernen.
 
 **Verbindliche Architektur-Autorität (Single Source of Truth & Master Reference)**  

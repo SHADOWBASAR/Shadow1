@@ -1,3 +1,7 @@
+# WICHTIG: P0 Wiederherstellung vor neuer Architekturplanung
+
+Der Nutzer bestätigt mehrfachen früheren Betrieb. Historische Ausführungsberichte und vorhandene Vault-Implementierungen sind verbindliche Wiederherstellungsquellen. Auftrag und Reihenfolge: docs/00-RECOVERY-PRIORITY.md. In Master, Hub, Maschinenkontext und Koordination hervorgehoben. Quellen gefunden; Integration und erneuter vollständiger Lauf noch offen.
+
 ## Dauerhafte Laufartefakte und Vault-Vergleich — 13.11.2026
 
 Vier Canary-Artefakte aus tmp in VM-Shadow1/docs/reports/live-canary-2026-11-13 kopiert, nach Desktop übernommen und SHA256 geprüft; Hub verlinkt. Master26, DualGraph10, Fundbericht11 und Synthese9 gelesen. Vault07.11 vorhanden; zusätzliche Sovereign-Kaskade, Oracle-Artefakt und Graphfeedback-Symbole gegenüber aktuellem Code festgestellt. Vergleich mit Pfaden/Hashes in docs/reports/recovery-source-comparison-2026-11-13.json. Integration noch offen.
