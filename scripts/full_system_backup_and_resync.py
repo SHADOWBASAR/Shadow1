@@ -27,7 +27,7 @@ from pathlib import Path
 # Current project mapping; historical backup code must not select an old account.
 _TARGETS = json.loads((Path(__file__).resolve().parents[1] / "config/gcp-targets.json").read_text(encoding="utf-8"))
 GCP_PROJECT = _TARGETS["project_id"]
-BQ_DATASET = os.environ.get("SHADOW_BQ_DATASET", "shadow_asi_arch")
+BQ_DATASET = os.environ.get("SHADOW_BQ_DATASET", _TARGETS["datasets"]["knowledge"])
 GCS_BUCKET = _TARGETS["buckets"]["artifacts"].removeprefix("gs://")
 JETSON_IP = os.environ.get("SHADOW_JETSON_HOST")
 JETSON_USER = os.environ.get("SHADOW_JETSON_USER")

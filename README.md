@@ -1,5 +1,7 @@
 # Project SHADOW: Sui Move Autonomous Formal Verification & Bug Bounty Engine
 
+Aktueller gemeinsamer Stand für VS Code, Copilot, Antigravity und Codex: [Editor-Übergabe](docs/00-EDITOR-HANDOFF.md).
+
 ## Aktueller Arbeitsstand und gemeinsame Ausführung
 
 Der Architekturtext beschreibt Ziele und historische Stände. Aktuell geprüfte Ergebnisse stehen in [docs/progress.json](docs/progress.json) und [docs/00-PROGRESS.md](docs/00-PROGRESS.md). Gemeinsame Aufgaben: [docs/coordination.json](docs/coordination.json), Ablauf: [docs/00-EXECUTION-AND-COORDINATION.md](docs/00-EXECUTION-AND-COORDINATION.md). Projekt-/Konten-/Bucket-Zuordnungen werden aus [config/gcp-targets.json](config/gcp-targets.json) gelesen.

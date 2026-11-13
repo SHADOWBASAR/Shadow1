@@ -1,0 +1,147 @@
+[warning] Found explicit Sui dependencies in navi_prime_mock: Sui. Consider using implicit dependencies instead for better prover compatibility.
+From https://github.com/MystenLabs/sui
+ + 4dc64e07b...3c96bdcd6 akichidis/fix-observer-to-validator-promotion -> origin/akichidis/fix-observer-to-validator-promotion  (forced update)
+ * [new branch]          capy/antithesis-double-spend-50pct-10copies -> origin/capy/antithesis-double-spend-50pct-10copies
+ * [new branch]          capy/antithesis-rpc-recovery-budget-600s -> origin/capy/antithesis-rpc-recovery-budget-600s
+ * [new branch]          capy/simtest-safe-mode-recovery -> origin/capy/simtest-safe-mode-recovery
+ * [new branch]          capy/simtest-wal-log-cleanup -> origin/capy/simtest-wal-log-cleanup
+ + 023bf99e0...adbbf1058 cgswords/move-toml-lints -> origin/cgswords/move-toml-lints  (forced update)
+ * [new branch]          cgswords/v5-materialized-type-size -> origin/cgswords/v5-materialized-type-size
+ * [new branch]          dario/gas-publish-charge -> origin/dario/gas-publish-charge
+ * [new branch]          dario/gas-surplus-tests -> origin/dario/gas-surplus-tests
+   681aca4f6..9dc25070c  devnet                  -> origin/devnet
+   681aca4f6..9dc25070c  framework/devnet        -> origin/framework/devnet
+ + 16d2dc1e0...9dc25070c framework/testnet       -> origin/framework/testnet  (forced update)
+ + 396fdf06e...f4466c842 gh-pages                -> origin/gh-pages  (forced update)
+ * [new branch]          johnjmartin/capy/simtest-safe-mode-recovery -> origin/johnjmartin/capy/simtest-safe-mode-recovery
+ * [new branch]          johnjmartin/testnet-th-release-fix -> origin/johnjmartin/testnet-th-release-fix
+ * [new branch]          jonas/secp256r1-strict-public-keys -> origin/jonas/secp256r1-strict-public-keys
+ + 34047f997...3f62883e5 joy/fix-header-check    -> origin/joy/fix-header-check  (forced update)
+ + e4780362a...a04436a80 joy/tighten-grpc-zklogin -> origin/joy/tighten-grpc-zklogin  (forced update)
+   407e2722f..920312ec5  main                    -> origin/main
+ * [new branch]          mlogan/move-tests-framework-cache -> origin/mlogan/move-tests-framework-cache
+ * [new branch]          mlogan/simtest-speedups -> origin/mlogan/simtest-speedups
+ * [new branch]          mlogan/test-job-balance -> origin/mlogan/test-job-balance
+ * [new branch]          mlogan/test-junit-timings -> origin/mlogan/test-junit-timings
+ + cfde481a6...41329728f mlogan/test-speed       -> origin/mlogan/test-speed  (forced update)
+ + f7375b576...bcaa40368 nickv/epoch-fields      -> origin/nickv/epoch-fields  (forced update)
+ + 53d68a053...785b5eaf5 nickv/epoch-not-found   -> origin/nickv/epoch-not-found  (forced update)
+ + 5e4597eb5...e8062904a nickv/epoch-system-state -> origin/nickv/epoch-system-state  (forced update)
+ + dcac59791...b5ec6c654 nickv/fullnode-packages-by-checkpoint -> origin/nickv/fullnode-packages-by-checkpoint  (forced update)
+ + 8b5c4a3a5...4ee10508b nickv/getpackage-bound-checks -> origin/nickv/getpackage-bound-checks  (forced update)
+ + 4f9274eb7...20f254171 nickv/getpackage-system-versions -> origin/nickv/getpackage-system-versions  (forced update)
+ + 9d5a22fe4...9721a1925 nickv/list-object-versions -> origin/nickv/list-object-versions  (forced update)
+ * [new branch]          nickv/list-object-versions-fullnode -> origin/nickv/list-object-versions-fullnode
+ + c56c0a38b...6a98d256e nickv/list-system-packages -> origin/nickv/list-system-packages  (forced update)
+ + 8a6afda2b...864ae0487 nickv/list-system-packages-graphql -> origin/nickv/list-system-packages-graphql  (forced update)
+ + 859b594f5...57d4bc0b2 nickv/object-max-version -> origin/nickv/object-max-version  (forced update)
+ * [new branch]          nickv/object-removed-error -> origin/nickv/object-removed-error
+ + b4634f1bd...93bc0e832 nickv/object-versions-rpc -> origin/nickv/object-versions-rpc  (forced update)
+ + 4f028fc0e...7f21927a6 nickv/objects-v2        -> origin/nickv/objects-v2  (forced update)
+ + cdfdc306c...c7bd7c1bc nickv/package-member-not-found -> origin/nickv/package-member-not-found  (forced update)
+ + 333b2fcd0...51e58962d nickv/package-versions-checkpoint -> origin/nickv/package-versions-checkpoint  (forced update)
+ + 6de0b5d44...b6a82059f nickv/package-versions-cursors -> origin/nickv/package-versions-cursors  (forced update)
+ + 9ee6fd391...df6ebad44 nickv/pinned-read-bounds -> origin/nickv/pinned-read-bounds  (forced update)
+ + 69fc5aaff...81c478445 nickv/postgres-migration-integration -> origin/nickv/postgres-migration-integration  (forced update)
+   12f3ab78f..0b521dfb4  releases/sui-v1.83.0-release -> origin/releases/sui-v1.83.0-release
+   9dc25070c..e83d69069  releases/sui-v1.84.0-release -> origin/releases/sui-v1.84.0-release
+ + d92d10fef...f122ea753 steka/pool-byte-cap     -> origin/steka/pool-byte-cap  (forced update)
+ + d03d3df59...69bdc8f35 steka/pool-dedup-owned-object -> origin/steka/pool-dedup-owned-object  (forced update)
+ + 0e0ede4cb...9dc25070c testnet                 -> origin/testnet  (forced update)
+   11eda3e76..29143db27  tlee/predict-v5-examples -> origin/tlee/predict-v5-examples
+ * [new branch]          xun/account-policy-design-doc -> origin/xun/account-policy-design-doc
+ + 0ff85d6a3...c4fb047ca xun/delete-object-funds-checker -> origin/xun/delete-object-funds-checker  (forced update)
+ * [new tag]             devnet-v1.84.0          -> devnet-v1.84.0
+ * [new tag]             sui_v1.84.1_1794596234_release -> sui_v1.84.1_1794596234_release
+ * [new tag]             testnet-v1.84.0         -> testnet-v1.84.0
+ * [new tag]             sui_v1.84.1_1794346673_release -> sui_v1.84.1_1794346673_release
+ * [new tag]             sui_v1.84.1_1794357850_release -> sui_v1.84.1_1794357850_release
+ * [new tag]             sui_v1.84.1_1794422428_release -> sui_v1.84.1_1794422428_release
+ * [new tag]             sui_v1.84.1_1794454702_release -> sui_v1.84.1_1794454702_release
+ * [new tag]             sui_v1.84.1_1794465622_release -> sui_v1.84.1_1794465622_release
+ * [new tag]             sui_v1.85.0_1794174681_ci -> sui_v1.85.0_1794174681_ci
+ * [new tag]             sui_v1.85.0_1794272081_ci -> sui_v1.85.0_1794272081_ci
+ * [new tag]             sui_v1.85.0_1794282495_ci -> sui_v1.85.0_1794282495_ci
+ * [new tag]             sui_v1.85.0_1794347647_ci -> sui_v1.85.0_1794347647_ci
+ * [new tag]             sui_v1.85.0_1794358439_ci -> sui_v1.85.0_1794358439_ci
+ * [new tag]             sui_v1.85.0_1794369040_ci -> sui_v1.85.0_1794369040_ci
+ * [new tag]             sui_v1.85.0_1794422909_ci -> sui_v1.85.0_1794422909_ci
+ * [new tag]             sui_v1.85.0_1794444700_ci -> sui_v1.85.0_1794444700_ci
+ * [new tag]             sui_v1.85.0_1794455502_ci -> sui_v1.85.0_1794455502_ci
+ * [new tag]             sui_v1.85.0_1794466231_ci -> sui_v1.85.0_1794466231_ci
+ * [new tag]             sui_v1.85.0_1794509787_ci -> sui_v1.85.0_1794509787_ci
+ * [new tag]             sui_v1.85.0_1794530988_ci -> sui_v1.85.0_1794530988_ci
+ * [new tag]             sui_v1.85.0_1794541756_ci -> sui_v1.85.0_1794541756_ci
+ * [new tag]             sui_v1.85.0_1794585086_ci -> sui_v1.85.0_1794585086_ci
+ * [new tag]             sui_v1.85.0_1794596870_ci -> sui_v1.85.0_1794596870_ci
+🔄 lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check
+error: prover::ensures does not hold
+   ┌─ ./sources/navi_prime_specs.move:38:5
+   │
+38 │     ensures(overflow == true);
+   │     ^^^^^^^^^^^^^^^^^^^^^^^^^
+   │
+   =     at ./sources/navi_prime_specs.move:35: checked_shlw_cetus_edge_case_spec
+   =         n = 6277101735386680763835789423207666416102355444464034512896u256
+   =     at ./sources/navi_prime_specs.move:25: checked_shlw_spec
+   =         overflow#1#0 = false
+   =         res#1#0 = 0u256
+   =     at ./sources/navi_prime_specs.move:26: checked_shlw_spec
+   =         p = true
+   =         q = true
+   =     at prover/sources/prover.move:33: implies
+   =         result = true
+   =     at ./sources/navi_prime_specs.move:26: checked_shlw_spec
+   =         result_1 = 0u256
+   =         result_2 = false
+   =     at ./sources/navi_prime_specs.move:36: checked_shlw_cetus_edge_case_spec
+   =         overflow#1#0 = false
+   =     at ./sources/navi_prime_specs.move:38: checked_shlw_cetus_edge_case_spec
+
+❌ lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check (1.1s)
+🔄 lending_pool_specs::checked_shlw_safe_spec_Check
+[1A[2K✅ lending_pool_specs::checked_shlw_safe_spec_Check
+🔄 lending_pool_specs::checked_shlw_spec_Check
+error: prover::ensures does not hold
+   ┌─ ./sources/navi_prime_specs.move:26:5
+   │
+26 │     ensures(implies(!overflow, (n >> 192) == 0));
+   │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │
+   =     at ./sources/navi_prime_specs.move:24: checked_shlw_spec
+   =         n = 633825300114114700748351602689u256
+   =     at ./sources/navi_prime_specs.move:25: checked_shlw_spec
+   =         n = 633825300114114700748351602689u256
+   =     at ./../navi_prime_mock/sources/navi_prime.move:56: checked_shlw
+   =         result_1 = 11692013098647223345629478661748710901321169895424u256
+   =         result_2 = false
+   =     at ./sources/navi_prime_specs.move:25: checked_shlw_spec
+   =         overflow#1#0 = false
+   =         res#1#0 = 11692013098647223345629478661748710901321169895424u256
+   =     at ./sources/navi_prime_specs.move:26: checked_shlw_spec
+   =         p = true
+   =         q = false
+   =     at prover/sources/prover.move:33: implies
+   =         result = false
+   =     at ./sources/navi_prime_specs.move:26: checked_shlw_spec
+
+❌ lending_pool_specs::checked_shlw_spec_Check (1.5s)
+🔄 lending_pool_specs::repay_flash_loan_spec_Check
+[1A[2K✅ lending_pool_specs::repay_flash_loan_spec_Check
+🔄 lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume
+[1A[2K✅ lending_pool_specs::checked_shlw_cetus_edge_case_spec_Assume
+🔄 lending_pool_specs::checked_shlw_safe_spec_Assume
+[1A[2K✅ lending_pool_specs::checked_shlw_safe_spec_Assume
+🔄 lending_pool_specs::checked_shlw_spec_Assume
+[1A[2K✅ lending_pool_specs::checked_shlw_spec_Assume
+🔄 lending_pool_specs::repay_flash_loan_spec_Assume
+[1A[2K✅ lending_pool_specs::repay_flash_loan_spec_Assume
+🔄 lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck
+[1A[2K✅ lending_pool_specs::checked_shlw_cetus_edge_case_spec_SpecNoAbortCheck
+🔄 lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck
+[1A[2K✅ lending_pool_specs::checked_shlw_safe_spec_SpecNoAbortCheck
+🔄 lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck
+[1A[2K✅ lending_pool_specs::checked_shlw_spec_SpecNoAbortCheck
+🔄 lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck
+[1A[2K✅ lending_pool_specs::repay_flash_loan_spec_SpecNoAbortCheck
+exiting with verification errors

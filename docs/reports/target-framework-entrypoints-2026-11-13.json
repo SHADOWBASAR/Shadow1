@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-11-13",
+  "target": {
+    "project": "shadow-511912",
+    "instance": "shadow-control",
+    "zone": "europe-west3-a",
+    "connection": "gcloud compute ssh with explicit target project/account/zone and --tunnel-through-iap",
+    "observed_at_utc": "2026-11-13T20:20:05Z",
+    "repo_path": "/mnt/disks/shadow-data/Shadow1",
+    "repo_revision": "a1a0df417b7eedc99553ff2125047e83d785d071",
+    "mode": "read_only"
+  },
+  "architecture_reference": {
+    "document": "docs/09_MOVY_20_CRATES_16_SHADOW_CRATES_UND_7_ADAPTER_VOLLSPEZIFIKATION.md",
+    "section": "7.0",
+    "contract": "Movy's native CLI loaders/snapshot and replay are the intended path; standalone sui-fork listeners and JSON-RPC shims are not required for the native Movy run.",
+    "master_context": "The current runtime recovery record says the isolated movy sui test --only-init canary succeeded without localhost fork/shim, while full pipeline activation remains open."
+  },
+  "installed_movy": {
+    "path": "/usr/local/bin/movy",
+    "size_bytes": 129797224,
+    "mtime_utc": "2026-11-08T01:20:05Z",
+    "version_flag": "--version is unsupported",
+    "top_level_help_commands": ["sui", "analysis"],
+    "sui_fuzz_help_flags_observed": ["-r/--rpc", "-g/--graphql", "--graphql-deployment", "--checkpoint", "--histories", "--objects", "--locals", "--onchain-fallback", "--install-dir", "--extra-sources", "--privilege-functions", "--lcov"],
+    "sui_fuzz_help_flags_not_observed": ["--object-mapping", "--test-ty", "--flash"],
+    "critical_short_flag_semantics": {
+      "-f": "--force-removal (force removal of output directory)",
+      "-g": "--graphql (GraphQL fallback)"
+    }
+  },
+  "existing_entrypoints": {
+    "movy_direct": {
+      "entrypoint": "/usr/local/bin/movy sui <subcommand>",
+      "verified_subcommands_from_help": ["fuzz", "test"],
+      "root_reported_canary": "movy sui test --only-init succeeded on target without a localhost fork/shim; this audit did not rerun it.",
+      "source_vs_binary": "The binary exposes native GraphQL/RPC, checkpoint, history, object, local package, extra-source, install-dir, and coverage options. Presence in help establishes CLI support, not that every path has been exercised."
+    },
+    "movy_autonomous_args_builder": {
+      "source": "rust_controller/src/framework_adapters.rs::UnifiedFrameworkController::build_movy_autonomous_cli_args (line 306)",
+      "behavior": "Builds movy sui fuzz arguments; chooses quicknode,none,https://fullnode.mainnet.sui.io:443 when RPC is empty/default/localhost:9000; adds GraphQL, deployment, checkpoint, histories, locals, objects or mappings, test types, and custom flags.",
+      "mismatches": [
+        "It adds -f intending a multi-protocol flashloan amplifier, but installed Movy interprets -f as --force-removal of the output directory.",
+        "It can emit --object-mapping and --test-ty, neither of which appears in installed movy sui fuzz --help.",
+        "The builder does not itself establish that an emitted command has run successfully."
+      ]
+    },
+    "legacy_full_orchestrator": {
+      "path": "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py",
+      "status": "present; not invoked",
+      "behavior": "Defines eight Movy fuzz target commands and supervision/restart logic for Movy targets and a Python solver racer.",
+      "mismatches": [
+        "Its Movy command strings use -r http://127.0.0.1:9000; that local endpoint was not listening during this audit.",
+        "They use -f, which the installed Movy binary defines as --force-removal, not FlashWrapper.",
+        "The orchestration file is a legacy start recipe, not evidence the Movy/solver jobs are currently running."
+      ],
+      "solver_script_reference": "/mnt/disks/shadow-data/real_dual_solver_smt_racer.py",
+      "solver_script_exists": true
+    },
+    "stage3_to_5_verifier": {
+      "unit": "shadow-stage3-5-verifier.service",
+      "state": "active/running",
+      "main_pid": 821,
+      "exec_start": "/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py",
+      "scope_from_script_header": ["Revela", "MoveScanner", "Skry second witness", "macro-math"],
+      "limit": "Service state proves this daemon is running; it does not establish execution of the full Movy-to-framework-to-memory chain."
+    }
+  },
+  "framework_source_alignment": {
+    "flashwrapper": "No Movy FlashWrapper implementation was found in the target tracked Rust source. FlashWrapper matches found were confined to external_frameworks/belobog. The Movy adapter emits -f, whose actual installed meaning is force-removal.",
+    "dynamic_field": "The target Rust controller has CetusDynamicTickDecoder in framework_adapters.rs to decode supplied BCS bytes. The inspected target source did not show it loading dynamic fields from chain state. Movy's installed CLI offers GraphQL support flags, which is the native state-loading entrypoint to exercise separately.",
+    "dual_solver": "No tracked symbol named real_dual_solver_smt_racer was found. rust_controller/src/prover_smt.rs contains a cvc5-first then Z3 fallback implementation; separately, the legacy orchestrator references an external Python racer script. These are distinct code paths and do not prove the Python racer is running.",
+    "upstream_movy_source": "The target repo has no upstream_frameworks/movy directory. The installed binary is therefore not source-matched to an upstream Movy tree in this checkout.",
+    "movy_process": "No movy process was present at the observation point."
+  },
+  "safety_and_limits": {
+    "fork_services": "No fork requirement assumed; the docs' native Movy loader/snapshot path supersedes standalone fork activation for this task.",
+    "actions_taken": "Read-only inspection only. No command runner, framework campaign, service restart, deployment, database write, or repository mutation was performed.",
+    "secrets": "No environment files, environment-variable dumps, or credential values included in this report.",
+    "next_existing_entrypoint": "Root is starting a bounded direct Movy campaign with safe unique output/build paths and without -f; this report does not initiate or duplicate that run."
+  }
+}

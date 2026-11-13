@@ -57,5 +57,7 @@
   ],
   "source_index_summary": "artifacts/system-index-desktop/summary.json",
   "rule": "Only claim and edit owned paths; evidence before completion; no duplicate cloud mutations.",
-  "priority_directive": "docs/00-RECOVERY-PRIORITY.md"
+  "priority_directive": "docs/00-RECOVERY-PRIORITY.md",
+  "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
+  "latest_runtime_authority": "Fatma current source VM; verify target deltas"
 }

@@ -461,6 +461,38 @@ class KuzuCpgEngine:
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return rows, elapsed_ms
 
+    def query_as(self, cypher: str, output_format: str = "rows", params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Export a real query result without discarding its names or native types.
+
+        Optional Arrow/Pandas/NetworkX/PyG dependencies are loaded by Kuzu only
+        for the requested conversion. Missing backends/dependencies are errors.
+        """
+        converters = {"pandas": "get_as_df", "arrow": "get_as_arrow",
+                      "networkx": "get_as_networkx", "pyg": "get_as_torch_geometric"}
+        if output_format not in ("rows", *converters):
+            raise ValueError(f"Unsupported graph output format: {output_format}")
+        if self.conn is None:
+            raise RuntimeError("Kuzu backend is unavailable")
+        start = time.perf_counter()
+        result = self.conn.execute(cypher, params or {})
+        if isinstance(result, list):
+            for item in result:
+                item.close()
+            raise ValueError("query_as requires a single statement")
+        try:
+            columns = result.get_column_names()
+            types = [str(value) for value in result.get_column_data_types()]
+            if output_format == "rows":
+                data = []
+                while result.has_next():
+                    data.append(result.get_next())
+            else:
+                data = getattr(result, converters[output_format])()
+            return {"format": output_format, "columns": columns, "column_types": types,
+                    "data": data, "elapsed_ms": (time.perf_counter() - start) * 1000}
+        finally:
+            result.close()
+
     def benchmark_latency(self) -> Dict[str, Any]:
         """Verify that Cypher query latency meets the < 5 ms requirement."""
         if self.conn is None:

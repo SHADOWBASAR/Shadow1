@@ -1,5 +1,7 @@
 # P0 — Vorhandenen SHADOW-Betrieb wiederherstellen
 
+> **Aktuelle Quellenpriorität:** Der letzte erhaltene Fatma-VM-Betriebsstand ist die maßgebliche Runtimequelle. Git29/30.10 und Vault07.11 erklären die Entwicklung und ergänzen fehlende Fähigkeiten. Eine ältere Zielkopie wird erst nach dem Quellen-/Zielabgleich als vollständig behandelt. Keine pauschale Rücksetzung auf den Anfangsstand.
+
 Stand: 13. November 2026. Nutzerauftrag: früher mehrfach funktionierendes System anhand vorhandener Quellen wiederherstellen und auf der VM weiterbetreiben.
 
 ## 1. Ausgangspunkt und Belege

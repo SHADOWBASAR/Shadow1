@@ -1,0 +1,66 @@
+{
+  "source_sqlite": "/mnt/disks/shadow-data/Shadow1/docs/reports/live-movy-batch-mjDoe9cv/graph/navi.sqlite3",
+  "source_export_sha256": "2d6f1e5220c8512830fbcfa0e31ad91762a145d1122b9e7694da73aab76feed6",
+  "kuzu_store": "/mnt/disks/shadow-data/Shadow1/docs/reports/live-movy-batch-mjDoe9cv/graph/native-kuzu-formats-v2",
+  "native_function_nodes": 28,
+  "native_call_edges": 27,
+  "formats": {
+    "rows": {
+      "status": "converted",
+      "columns": [
+        "a",
+        "r",
+        "b"
+      ],
+      "column_types": [
+        "NODE",
+        "REL",
+        "NODE"
+      ]
+    },
+    "pandas": {
+      "status": "converted",
+      "columns": [
+        "a",
+        "r",
+        "b"
+      ],
+      "column_types": [
+        "NODE",
+        "REL",
+        "NODE"
+      ]
+    },
+    "arrow": {
+      "status": "converted",
+      "columns": [
+        "a",
+        "r",
+        "b"
+      ],
+      "column_types": [
+        "NODE",
+        "REL",
+        "NODE"
+      ]
+    },
+    "networkx": {
+      "status": "converted",
+      "columns": [
+        "a",
+        "r",
+        "b"
+      ],
+      "column_types": [
+        "NODE",
+        "REL",
+        "NODE"
+      ]
+    },
+    "pyg": {
+      "status": "dependency_missing",
+      "error_type": "ModuleNotFoundError"
+    }
+  },
+  "limits": "Real native call graph only. Does not reconstruct CFG/DFG or merge existing production/edge/cloud graphs."
+}

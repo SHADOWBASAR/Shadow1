@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "report_date": "2026-11-13",
+  "title": "BigQuery graph continuity audit",
+  "identity": {
+    "active_account": "silaeren2018@protonmail.com",
+    "target_project": "shadow-511912",
+    "target_project_number": "303598591671",
+    "location": "europe-west3",
+    "verified_by": "gcloud auth list --filter=status:ACTIVE --format=value(account)"
+  },
+  "scope": {
+    "read_only": true,
+    "inspected": "BigQuery dataset/table metadata only: dataset and table listings, schemas, metadata row counts, last modified times.",
+    "other_stores": "Jetson, workstation local graph databases, Neo4j, Kuzu, Sophia, Cognee, Spanner, and application graph contents were not inspected in this task."
+  },
+  "target_datasets": [
+    {
+      "dataset": "shadow_asi_arch",
+      "location": "europe-west3",
+      "tables": [
+        {"name":"canonical_function_nodes","exists":true,"rows":12447,"schema":["node_id STRING REQUIRED","module_id STRING NULLABLE","function_name STRING NULLABLE","visibility STRING NULLABLE","is_entry BOOLEAN NULLABLE","takes_mut_state BOOLEAN NULLABLE","created_at TIMESTAMP NULLABLE"]},
+        {"name":"canonical_module_nodes","exists":true,"rows":1217,"schema":["node_id STRING REQUIRED","package_id STRING NULLABLE","module_name STRING NULLABLE","is_verified BOOLEAN NULLABLE","has_hot_potatoes BOOLEAN NULLABLE","bytecode_hash STRING NULLABLE","created_at TIMESTAMP NULLABLE"]},
+        {"name":"dual_graph_nodes","exists":true,"rows":0,"schema":["node_id STRING REQUIRED","graph_plane STRING REQUIRED","map_layer STRING REQUIRED","node_label STRING REQUIRED","protocol_name STRING REQUIRED","package_version STRING REQUIRED","channel STRING REQUIRED","title STRING REQUIRED","properties_json STRING REQUIRED","content_sha256 STRING REQUIRED","updated_at TIMESTAMP REQUIRED"]},
+        {"name":"dual_graph_edges","exists":true,"rows":0,"schema":["edge_id STRING REQUIRED","source_id STRING REQUIRED","target_id STRING REQUIRED","edge_type STRING REQUIRED","channel STRING REQUIRED","properties_json STRING REQUIRED","updated_at TIMESTAMP REQUIRED"]},
+        {"name":"triplet_4d_missions","exists":true,"rows":4,"schema":["mission_id STRING REQUIRED","tier STRING REQUIRED","producer_class STRING REQUIRED","propagator_class STRING REQUIRED","monetizer_class STRING REQUIRED","shared_channel STRING REQUIRED","target_protocol STRING REQUIRED","old_package_version STRING REQUIRED","new_package_version STRING REQUIRED","oracle_invariant_spec STRING REQUIRED","assigned_framework STRING REQUIRED","bounty_quality_score FLOAT REQUIRED","bandit_ucb_score FLOAT REQUIRED","status STRING REQUIRED","updated_at TIMESTAMP REQUIRED"]},
+        {"name":"verified_invariants","exists":false,"rows":null,"schema":null}
+      ]
+    },
+    {
+      "dataset": "shadow_asi_arch_from_513712_20261113",
+      "location": "europe-west3",
+      "label": "migration=from-513712-20261113",
+      "tables": [
+        {"name":"canonical_function_nodes","exists":true,"rows":12447,"schema":["node_id STRING NULLABLE","module_id STRING NULLABLE","function_name STRING NULLABLE","visibility STRING NULLABLE","is_entry BOOLEAN NULLABLE","takes_mut_state BOOLEAN NULLABLE","created_at TIMESTAMP NULLABLE"]},
+        {"name":"canonical_module_nodes","exists":true,"rows":1217,"schema":["node_id STRING NULLABLE","package_id STRING NULLABLE","module_name STRING NULLABLE","is_verified BOOLEAN NULLABLE","has_hot_potatoes BOOLEAN NULLABLE","bytecode_hash STRING NULLABLE","created_at TIMESTAMP NULLABLE"]},
+        {"name":"dual_graph_nodes","exists":true,"rows":4749,"schema":["content_sha256 STRING NULLABLE","properties_json STRING NULLABLE","package_version STRING NULLABLE","node_id STRING NULLABLE","protocol_name STRING NULLABLE","node_label STRING NULLABLE","title STRING NULLABLE","map_layer STRING NULLABLE","channel STRING NULLABLE","graph_plane STRING NULLABLE"]},
+        {"name":"dual_graph_edges","exists":true,"rows":5009,"schema":["properties_json STRING NULLABLE","channel STRING NULLABLE","edge_type STRING NULLABLE","target_id STRING NULLABLE","source_id STRING NULLABLE","edge_id STRING NULLABLE"]},
+        {"name":"triplet_4d_missions","exists":true,"rows":796,"schema":["status STRING NULLABLE","bandit_ucb_score FLOAT NULLABLE","bounty_quality_score FLOAT NULLABLE","oracle_invariant_spec STRING NULLABLE","new_package_version STRING NULLABLE","propagator_class STRING NULLABLE","target_protocol STRING NULLABLE","shared_channel STRING NULLABLE","monetizer_class STRING NULLABLE","mission_id STRING NULLABLE","old_package_version STRING NULLABLE","producer_class STRING NULLABLE","assigned_framework STRING NULLABLE","tier STRING NULLABLE"]},
+        {"name":"verified_invariants","exists":true,"rows":52165,"schema":["job_id STRING REQUIRED","property_id STRING NULLABLE","target_protocol STRING NULLABLE","target_module STRING NULLABLE","evaluated_tool STRING NULLABLE","secondary_tool STRING NULLABLE","p_bounty_score FLOAT NULLABLE","package_digest STRING NULLABLE","status STRING NULLABLE","execution_status STRING NULLABLE","property_status STRING NULLABLE","counterexample_witness JSON NULLABLE","dual_tool_confirmation BOOLEAN NULLABLE","target_version STRING NULLABLE","tool_version STRING NULLABLE","coverage_scope STRING NULLABLE","primary_solver_family STRING NULLABLE","secondary_solver_family STRING NULLABLE","verified_at TIMESTAMP NULLABLE","raw_payload JSON NULLABLE"]}
+      ]
+    },
+    {
+      "dataset": "sui_security_graph_from_513712_20261113",
+      "location": "europe-west3",
+      "label": "migration=from-513712-20261113",
+      "tables": [
+        {"name":"graph_nodes","exists":true,"rows":4712,"schema":["node_id STRING NULLABLE","node_label STRING NULLABLE","title STRING NULLABLE","properties_json JSON NULLABLE","content_sha256 STRING NULLABLE"]},
+        {"name":"graph_edges","exists":true,"rows":4992,"schema":["edge_id STRING NULLABLE","source_id STRING NULLABLE","target_id STRING NULLABLE","edge_type STRING NULLABLE","properties_json JSON NULLABLE"]}
+      ]
+    },
+    {"dataset":"sui_security_graph","exists":false,"scope":"Queried in target project shadow-511912; dataset not present."}
+  ],
+  "source_target_row_count_map": [
+    {"source_project":"shadow-9cd16-513712","source_dataset":"shadow_asi_arch","source_table":"canonical_function_nodes","source_rows":12447,"source_bytes":1036991,"target_dataset":"shadow_asi_arch_from_513712_20261113","target_rows":12447},
+    {"source_project":"shadow-9cd16-513712","source_dataset":"shadow_asi_arch","source_table":"canonical_module_nodes","source_rows":1217,"source_bytes":137371,"target_dataset":"shadow_asi_arch_from_513712_20261113","target_rows":1217},
+    {"source_project":"shadow-9cd16-513712","source_dataset":"shadow_asi_arch","source_table":"dual_graph_nodes","source_rows":4749,"source_bytes":1261686,"target_dataset":"shadow_asi_arch_from_513712_20261113","target_rows":4749},
+    {"source_project":"shadow-9cd16-513712","source_dataset":"shadow_asi_arch","source_table":"dual_graph_edges","source_rows":5009,"source_bytes":731938,"target_dataset":"shadow_asi_arch_from_513712_20261113","target_rows":5009},
+    {"source_project":"shadow-9cd16-513712","source_dataset":"shadow_asi_arch","source_table":"triplet_4d_missions","source_rows":796,"source_bytes":314105,"target_dataset":"shadow_asi_arch_from_513712_20261113","target_rows":796},
+    {"source_project":"shadow-9cd16-513712","source_dataset":"shadow_asi_arch","source_table":"verified_invariants","source_rows":52165,"source_bytes":47869611,"target_dataset":"shadow_asi_arch_from_513712_20261113","target_rows":52165},
+    {"source_project":"shadow-9cd16-513712","source_dataset":"sui_security_graph","source_table":"graph_nodes","source_rows":4712,"source_bytes":764414,"target_dataset":"sui_security_graph_from_513712_20261113","target_rows":4712},
+    {"source_project":"shadow-9cd16-513712","source_dataset":"sui_security_graph","source_table":"graph_edges","source_rows":4992,"source_bytes":581013,"target_dataset":"sui_security_graph_from_513712_20261113","target_rows":4992}
+  ],
+  "assessment": {
+    "copied_dataset_row_counts_match_local_source_metadata": true,
+    "full_graph_sync_proven": false,
+    "canonical_graph_continuity_status": "partial: copied dataset table row counts match sampled source metadata; canonical datasets remain incomplete.",
+    "limits": [
+      "Row-count parity is not content identity. No row hashes, key reconciliation, view SQL comparison, or cross-store consistency check was performed.",
+      "Canonical shadow_asi_arch has dual_graph_nodes=0, dual_graph_edges=0, triplet_4d_missions=4 vs copied 796, and no verified_invariants table.",
+      "Target canonical dataset sui_security_graph is absent; copied graph nodes and edges exist only in sui_security_graph_from_513712_20261113.",
+      "Schema differences are visible between the copied and canonical tables for function/module nullability, graph field set/nullability, and mission nullability/updated_at. Local source evidence did not capture source schemas, so source-schema equivalence is not asserted.",
+      "docs/reports/migration-to-proton-2026-11-13.json includes a historical nested BigQuery status with billingNotEnabled/zero copies and earlier direction labels. Those entries conflict with current metadata and are not evidence of current target state."
+    ]
+  },
+  "evidence": {
+    "target_metadata_commands": [
+      "gcloud auth list --filter=status:ACTIVE --format=value(account)",
+      "bq ls --project_id=shadow-511912 --format=prettyjson",
+      "bq ls --project_id=shadow-511912 --format=prettyjson shadow-511912:<dataset>",
+      "bq show --project_id=shadow-511912 --format=prettyjson shadow-511912:<dataset>.<table>"
+    ],
+    "source_local_evidence": "C:/Users/User/.codex/worktrees/devops-bootstrap/Shadow1/artifacts/storage-audit-2026-11-13/bq-table-counts.json; source project and dataset labels explicitly recorded there.",
+    "local_report": "docs/reports/storage-import-audit-2026-11-13.json",
+    "metadata_reads_only": true,
+    "bigquery_query_jobs_created": 0,
+    "mutations": 0,
+    "secrets_printed": 0
+  }
+}

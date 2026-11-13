@@ -62,5 +62,12 @@
     "created_resources": 0,
     "verification_date": "2026-11-13",
     "status": "authentication verified; provisioning blocked by closed billing accounts"
+  },
+  "datasets": {
+    "knowledge": "shadow_asi_arch_from_513712_20261113",
+    "security_graph": "sui_security_graph_from_513712_20261113",
+    "canonical_projection": "shadow_asi_arch",
+    "canonical_projection_status": "incomplete: dual_graph_nodes/edges empty, missions4; do not assume parity",
+    "binding_verified_on": "2026-11-13"
   }
 }

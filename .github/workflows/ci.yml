@@ -43,6 +43,7 @@ jobs:
             tests/test_ci_stage_summary.py \
             tests/test_memory_preservation.py \
             tests/test_edge_recovery.py \
+            tests/test_campaign_evidence.py \
             tests/test_ci_junit_collection.py \
             tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid \
             tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields \

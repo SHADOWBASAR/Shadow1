@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-13",
+  "scope": "Read-only bounded audit of Rust graph/context crates and Python Kuzu/SQLite graph implementations",
+  "conclusion": {
+    "rust_needed": "Not to obtain actual embedded Kuzu I/O in the inspected code: the existing Python edge_memory.kuzu_cpg_engine uses kuzu.Database/Connection and executes Cypher when the optional kuzu import succeeds. Rust would be needed only for a Rust-native backend/API, integration with the Rust controller without Python, or type-safe graph serialization/projection beyond the current skeletons.",
+    "rust_crates_status": "The named Rust graph-store, graph-model, graph-projection, context-builder, and movy_adapter_graph packages are schema/data structures, not operational Kuzu adapters or connected graph services.",
+    "real_backend_vs_placeholder": "Python edge_memory.kuzu_cpg_engine.py contains actual embedded-Kuzu schema creation, seed population, query execution, and finding upsert code. Python src/sui_audit_workflow/memory_graph.py is SQLite-backed graph storage plus BigQuery DDL/.gai JSON exporters and an optional Neo4j Bolt bridge. No Rust Kuzu driver/backend exists in the assigned crates."
+  },
+  "evidence": [
+    {"path":"crates/graph-store/Cargo.toml", "finding":"Only serde and serde_json dependencies; no Kuzu, Neo4j, BigQuery or storage-client dependency."},
+    {"path":"crates/graph-store/src/lib.rs", "finding":"Only KnowledgeStoreKind and DataPlaneMode enums; no traits, connections, reads, writes, routing logic, or backend implementations."},
+    {"path":"crates/graph-model/src/lib.rs", "finding":"Only AssertionStatus, GraphPlane, ProvenanceMetadata types; not the advertised complete graph schema."},
+    {"path":"crates/graph-projection/src/lib.rs", "finding":"BitVectorProjection::new allocates a zeroed adjacency vector; no edge insertion, traversal, projection source, or persistence."},
+    {"path":"crates/context-builder/src/lib.rs", "finding":"Only MAX_CONTEXT_PACKET_TOKENS and MinimalAiContextPacket struct; no assembler, token counting, graph query, or output validation."},
+    {"path":"crates_movy_adapted/movy_adapter_graph/src/lib.rs", "finding":"Only StructuralEdgeType and GraphTelemetryEdge structs; no Movy input, Kuzu/Neo4j/Spanner/BigQuery client, exporter, or call site in crate."},
+    {"path":"edge_memory/kuzu_cpg_engine.py", "finding":"Optional import kuzu; when installed, creates embedded Database and Connection and initializes node/edge tables. populate_seed_data writes fixture-like hard-coded canonical classes/protocols plus optional catalog/triplets; query calls connection.execute; upsert_dual_graph_finding writes graph records. Thus real engine path is present, but operation is conditional on the Python Kuzu package and does not prove data/live run by itself."},
+    {"path":"src/sui_audit_workflow/memory_graph.py", "finding":"SophiaEpisodicMemory opens sqlite3; CogneePropertyGraph writes/queries SQLite tables; export_bigquery_property_graph_ddl and export_gai_json generate/export formats and do not themselves connect to BigQuery or Kuzu. Neo4jMirrorBridge uses neo4j GraphDatabase Bolt when driver/connectivity works; failover returns [] (does not execute arbitrary Cypher against SQLite)."},
+    {"path":"edge_memory/sync_unified_multi_graph.py", "finding":"Calls KuzuCpgEngine but passes reset_existing=True; destructive database reset behavior exists in this path. Avoid this entry point against durable data without correcting/controlling reset."},
+    {"path":"edge_memory/init_jetson_edge.py", "finding":"Calls KuzuCpgEngine.populate_seed_data using optional local domain catalog and generated mission list; this is a concrete Kuzu caller, not evidence that it ran on current target."},
+    {"path":"edge_memory/jetson_shadow_daemon.py", "finding":"Instantiates Kuzu engine and attempts Neo4j connection; docs/progress says historical Jetson service is active but has not been automatically replaced and full framework-to-memory loop remains unverified."},
+    {"path":"src/sui_audit_workflow/mcp_server.py", "finding":"Verified bounty/context path instantiates Neo4jMirrorBridge and queries it; local SQLite failover deliberately withholds candidates and returns empty list."}
+  ],
+  "placeholders_and_claim_limits": [
+    "Rust crate README descriptions overstate code in this snapshot; declarations and schemas are not functioning adapters.",
+    "Hard-coded seed catalog/protocol/mission values and benchmark query names in Kuzu engine are seed/demo inputs; they do not establish live protocol ingestion or measured latency. The <5ms claim requires runtime measurement on the actual target and dataset.",
+    "Kuzu upsert_dual_graph_finding labels records CONFIRMED/Verified based on the caller's invocation and stores supplied values; this method alone does not validate the evidence gates.",
+    "No project dependency declaration for Kuzu was found in inspected manifests (pyproject dependencies and requirements-jetson are not declaring kuzu); optional import can therefore silently disable the engine unless provisioned separately.",
+    "No end-to-end Rust graph caller or Rust->Kuzu FFI/IPC bridge was found in the assigned Rust crates.",
+    "Progress document explicitly records full integrated framework-to-memory loop not executed; therefore distinguish source-level real backend implementation from currently verified operational path."
+  ],
+  "recommendation": "First restore/use the concrete Python Kuzu path and verify the package/runtime, non-destructive DB target, ingestion, query results and durable run evidence. Build a Rust adapter only if a specific Rust controller call path, deployment constraint, or ownership boundary requires Rust-native graph I/O; the current Rust crates do not yet add that capability."
+}

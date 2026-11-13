@@ -163,5 +163,27 @@
     "delta_warning": "source and restored target differ; Copilot final delta required, no DB overwrite performed",
     "openclaw": "bounded review requested, gateway timed out; no success or token savings asserted",
     "full_pipeline": "not activated; compiled capabilities and actual service entrypoints must be aligned"
-  }
+  },
+  "live_framework_batch": {
+    "run_id": "live-movy-batch-mjDoe9cv",
+    "project": "shadow-511912",
+    "vm": "shadow-control",
+    "report": "docs/reports/live-framework-batch-2026-11-13/README.md",
+    "navi_executions": 22276,
+    "scallop_executions": 2516,
+    "objectives": 0,
+    "native_prover": "two checked_shlw counterexamples; patched reference and flashloan repayment pass",
+    "native_graph": "8modules28functions27calls8structs",
+    "monitoring": "measured run_id series exposed; fixed/floored metrics removed with backup",
+    "runtime": "bounded runs completed, no continuous campaign claimed",
+    "native_evidence_archive": {
+      "path": "artifacts/recovery-v10.1/native-evidence.tar.gz",
+      "sha256": "d26177267df4d0b6a7d0c86256724ef345f86abee8180d50f8a3bbe244f3554a"
+    },
+    "kuzu_formats": "rows/pandas/arrow/networkx verified on actual native export; PyG dependency absent"
+  },
+  "graph_backend_audit": "docs/reports/kuzu-rust-backend-audit-2026-11-13.json",
+  "runtime_source_authority": "Last live Fatma VM; historical Git and Vault are supplementary recovery references",
+  "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
+  "controller_wiring_gap": "selected UCB arm does not match direct prover invocation; Nov7 dispatch and actual result propagation need restoration"
 }

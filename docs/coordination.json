@@ -307,5 +307,6 @@
       "R5": "Codex cloud CI"
     },
     "mutation_rule": "Only assigned local source paths; remote actions and commits by coordinator"
-  }
+  },
+  "next_framework_action": "Restore selected-arm dispatcher and pass actual process output into gates/storage; see historical-controller-framework-map report"
 }

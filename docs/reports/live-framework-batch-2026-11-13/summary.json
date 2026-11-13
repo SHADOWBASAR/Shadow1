@@ -1,0 +1,43 @@
+{
+  "run_id": "live-movy-batch-mjDoe9cv",
+  "sampled_at_unix": 1794601836.0230002,
+  "campaigns": [
+    {
+      "target": "navi_prime_defensive_audit",
+      "log": "/mnt/disks/shadow-data/Shadow1/docs/reports/live-movy-batch-mjDoe9cv/navi_prime_defensive_audit/run.log",
+      "log_sha256": "bae64044295377133ccea39d9420712c9eb0c26bf0d18fbeca918d6a947a37d8",
+      "last_heartbeat": {
+        "corpus": 7,
+        "objectives": 0,
+        "executions": 22276,
+        "executions_per_second": 370.2
+      },
+      "finding_verified": false,
+      "whitelist_aborts_observed": 0
+    },
+    {
+      "target": "scallop_protocol",
+      "log": "/mnt/disks/shadow-data/Shadow1/docs/reports/live-movy-batch-mjDoe9cv/scallop_protocol/run.log",
+      "log_sha256": "5bc84d0773f91606dd5ed63a12833dd57aaac5c2ea6edbb6977598fd575b2353",
+      "last_heartbeat": {
+        "corpus": 8,
+        "objectives": 0,
+        "executions": 2516,
+        "executions_per_second": 41.74
+      },
+      "finding_verified": false,
+      "whitelist_aborts_observed": 1201
+    }
+  ],
+  "prover": {
+    "log": "/mnt/disks/shadow-data/Shadow1/docs/reports/live-movy-batch-mjDoe9cv/prover/run.log",
+    "checks": {
+      "lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check": "failed",
+      "lending_pool_specs::checked_shlw_safe_spec_Check": "passed",
+      "lending_pool_specs::checked_shlw_spec_Check": "failed",
+      "lending_pool_specs::repay_flash_loan_spec_Check": "passed"
+    },
+    "classification": "historical_mock_calibration"
+  },
+  "limits": "Last-heartbeat rate is historical, not current throughput. Objectives are not verified findings."
+}

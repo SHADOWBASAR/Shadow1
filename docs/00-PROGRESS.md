@@ -1,3 +1,7 @@
+## Tatsächliche Framework-Batchausführung und Graph-Roundtrip
+
+Zwei native Movy-Fuzzkampagnen aufProton ohne externen Fork abgeschlossen: NAVI22276Exec, Scallop2516Exec; je0Objectives. Native Sui-Prover-Kalibrierung liefert checked_shlw-Gegenbeispiele und besteht sichere Referenz/repay-Prüfung. Movy exportiert8Module28Funktionen27Calls8Structs; echter Kuzu-Import in separatem Store mit28/27 bestätigt. Identifizierte harte Monitoringwerte entfernt und run_id-Serien aus tatsächlichen Logs exponiert. Berichte: docs/reports/live-framework-batch-2026-11-13/. Rustgraph-Crates derzeit überwiegend Modelle; konkretes BackendPythonKuzu0.11.3. Reset im Syncaufruf deaktiviert. BigQuery-Kopiedatasets enthalten Graph, kanonische Projektion ist unvollständig; zentrale Datasetzuordnung ergänzt. Vollständiger Loop und Schema-/Provenienzabgleich bleiben offen.
+
 ## Runtime-/Disaster-Recovery-Prüfung und Korrektur — 13.11.2026
 
 Proton-VM shadow-control vorhanden (12CPU/96GB); via IAP erreichbar, keine neue VM erstellt. Fünf Kopierplatten vorhanden, vier zusätzliche nicht gemountet; kein pauschales Mounten. QuelleSophia4.781Episoden/6.7MB, Zielkopie6.24MB: Delta bleibt W1. Telemetrie-IPC-Berechtigung dauerhaft korrigiert; Dienst aktiv, separater HTTP-Portkonflikt offen. Messung beider Prometheus-Endpunkte dauerhaft in Reports, Zähler auf Quelle im Kurzfenster unverändert.

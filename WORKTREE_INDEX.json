@@ -31,5 +31,8 @@
     "Worktree heads are observation snapshots, not permanent current pointers.",
     "No automatic reset, clean, stash or removal of another agents changes."
   ],
-  "rust_package_count": 35
+  "rust_package_count": 35,
+  "main_ref": "refs/heads/main",
+  "revision_resolution": "git rev-parse main (recorded observed heads are historical snapshots)",
+  "editor_handoff": "docs/00-EDITOR-HANDOFF.md"
 }

@@ -1,5 +1,7 @@
 # SHADOW — Navigation und aktueller Nachweisstand
 
+[Gemeinsamer Editor-/KI-Stand auf main](00-EDITOR-HANDOFF.md) · [Tatsächliche Framework-Batchausführung](reports/live-framework-batch-2026-11-13/README.md).
+
 > [!IMPORTANT]
 > **P0 — WIEDERHERSTELLUNG DES BEREITS MEHRFACH BETRIEBENEN SYSTEMS.** Der Nutzer bestätigt mehrfachen früheren Betrieb. Master §26 und die Audit-/Fundberichte vom 30.10. dokumentieren frühere Ausführungen; die Synthese §9 beschreibt den weiterentwickelten Stand vom 07.11. Die zugehörigen Vault-Dateien sind vorhanden und mit Hashes erfasst. Fehlende Funktionen im heutigen Checkout werden zuerst gegen diese Bestände abgeglichen und gezielt wiederhergestellt. Die vorhandene Architektur wird nicht erneut als unentwickeltes Konzept behandelt. Historischer Betrieb und heutige Betriebsabnahme werden getrennt erfasst; frühere Finding-Labels ersetzen keine aktuellen Zeugen.
 >

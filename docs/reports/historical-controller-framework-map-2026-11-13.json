@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "scope": "Read-only historical control-path audit of 2026-10-29/30 Git, the extracted 2026-10-30 cluster backup, the 2026-11-07 full backup, and current Desktop source. No old scripts were executed.",
+  "required_documents_read": [
+    "docs/progress.json",
+    "docs/system-context.json",
+    "docs/coordination.json",
+    "config/system-contracts.json",
+    "docs/reports/recovery-source-comparison-2026-11-13.json"
+  ],
+  "git_evidence": [
+    {
+      "commit": "f8461050e0c05b52b132fd3169870ca5f8246b6b",
+      "author_timestamp": "2026-10-29T18:04:12+01:00",
+      "paths": [
+        "rust_controller/src/property_spec.rs",
+        "rust_controller/src/dual_graph.rs",
+        "rust_controller/src/accumulation_engine.rs",
+        "rust_controller/src/result_schema.rs"
+      ]
+    },
+    {
+      "commit": "d3e358106e59b4338320c78dc3012230a26a861e",
+      "author_timestamp": "2026-10-29T19:06:52+01:00",
+      "paths": [
+        "rust_controller/src/scheduler.rs",
+        "rust_controller/src/framework_adapters.rs",
+        "rust_controller/src/lib.rs"
+      ]
+    },
+    {
+      "commit": "b7fd1a7ce804c2a6dfb9067448abf99aba9c520c",
+      "author_timestamp": "2026-10-29T19:16:06+01:00",
+      "paths": [
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/trigger_engine.rs",
+        "rust_controller/src/search_planner.rs",
+        "rust_controller/src/storage_router.rs"
+      ]
+    },
+    {
+      "commit": "3e4e3ec21da879fa9554d8899c453af04f4410a3",
+      "author_timestamp": "2026-10-29T22:20:08+01:00",
+      "paths": [
+        "rust_controller/src/belobog_runner.rs",
+        "rust_controller/src/prover_smt.rs"
+      ]
+    },
+    {
+      "commit": "9f1d692451ece648ddaf6e0e9697704ce9f28185",
+      "author_timestamp": "2026-10-29T23:01:03+01:00",
+      "paths": [
+        "rust_controller/src/main.rs",
+        "rust_controller/src/scheduler.rs",
+        "rust_controller/src/multi_protocol_aggregator.rs"
+      ]
+    },
+    {
+      "commit": "d1f38aeda7a30ca4f22d4d068e685488f4f32f68",
+      "author_timestamp": "2026-10-30T00:35:30+01:00",
+      "paths": [
+        "crates/campaign-controller/src/lib.rs",
+        "crates/scheduler/src/lib.rs",
+        "rust_controller/src/main.rs",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/framework_adapters.rs"
+      ]
+    },
+    {
+      "commit": "cd0094a3dddc50f8eae4feaede7c92f39c69ffbc",
+      "author_timestamp": "2026-10-30T23:38:56+01:00",
+      "subject": "backup: pre-revert current working state"
+    }
+  ],
+  "control_path_comparison": {
+    "oct30_extracted_backup": {
+      "files": [
+        "rust_controller/src/main.rs",
+        "rust_controller/src/scheduler.rs",
+        "rust_controller/src/framework_adapters.rs",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/trigger_engine.rs"
+      ],
+      "main_flow": [
+        "main::Daemon loop checks TriggerEngine and SearchPlanner",
+        "scheduler::Ucb1Bandit::select_arm_with_reason selects selected_arm",
+        "PropertySpec::compile_all builds property artifacts",
+        "VmExecutionBridge::run_sui_prover_cli is called unconditionally; selected_arm does not select the VM/framework branch",
+        "MultiProtocolAggregator::execute_multi_strategy_audit runs afterward",
+        "StorageRouter::write_verified_finding writes gated findings",
+        "nonempty findings call Ucb1Bandit::update_reward(selected_arm, 0.95); empty findings call apply_cognee_fp_penalty(selected_arm, 3)",
+        "AntiLoopCircuitBreaker::record_step uses selected_arm and a fixed 0.94 score"
+      ],
+      "evidence_lines": {
+        "main.rs": {
+          "select_arm": 319,
+          "fixed_sui_prover": 342,
+          "update_reward": 372,
+          "fp_penalty": 374,
+          "record_step": 377
+        },
+        "scheduler.rs": {
+          "select_arm_with_reason": "method defined; dispatch consumer absent in this snapshot"
+        },
+        "framework_adapters.rs": {
+          "UnifiedFrameworkController": "runner mapping, output normalization, and CLI argument builders; no execute/dispatch method"
+        }
+      },
+      "sha256": {
+        "main.rs": "32278B38975E054DF7EA3B542E8313D2C4A67FB9C25E02E5E66AA768CF99B568",
+        "scheduler.rs": "BC83FEB35368C5937B71EE4B42257CA1639A5582BA01DF8616223FB5EA7632FD",
+        "framework_adapters.rs": "982DC063F62192077C1C243D57064ACED5064407AFE038E8BB488428807D52B6",
+        "vm_execution_bridge.rs": "CF587B16444DC40DF8A26DA9F5B105E495120630C31369C2264C95E55829F9CE",
+        "trigger_engine.rs": "DB64DC1811D92BB00A69E9C132DB385269632C25CC3A4ADD0033783A649F3D04"
+      }
+    },
+    "nov7_full_backup": {
+      "main_flow_delta": [
+        "Adds MarkovCampaignMachine, MapElitesArchive, MarkovInvariantSynthesizer state in main",
+        "adds match selected_arm dynamic routing to run_movy_fuzzer, run_belobog_concolic, run_certora_cvlm, run_revela_and_movescanner, run_skry_datalog_and_knowdit, or ParallaxForkRunner::replay_checkpoints; default branch runs Sui prover",
+        "still sends the resulting bridge output only to a length/status log before MultiProtocolAggregator; the shown bridge result is not passed to the aggregator",
+        "keeps fixed update_reward(selected_arm, 0.95), apply_cognee_fp_penalty(selected_arm, 3), and record_step(selected_arm, 0.94, None), so feedback values are not derived from framework metrics in this path"
+      ],
+      "evidence_lines": {
+        "main.rs": {
+          "dynamic_match": 367,
+          "movy": 369,
+          "belobog": 372,
+          "certora": 381,
+          "revela": 388,
+          "skry": 391,
+          "parallax": 393,
+          "default_sui_prover": 406,
+          "aggregator": 423,
+          "update_reward": 446,
+          "penalty": 475,
+          "record_step": 481
+        },
+        "movy_dual_solver_sync_orchestrator.py": {
+          "sync_movy_graphs_to_neo4j_and_kuzu": 184,
+          "inject_smt_witnesses_into_ipc_and_queues": 337,
+          "run_single_pass": 622,
+          "run_single_pass_graph_sync_call": 625,
+          "run_single_pass_witness_injection_call": 626
+        },
+        "export_and_sync_movy_graphs.py": {
+          "export_and_merge_sqlite": 47,
+          "export_per_target_internal_graphs": 231,
+          "sync_to_neo4j_and_kuzu": 368
+        }
+      },
+      "sha256": {
+        "main.rs": "2DAD616F28C9F80C574C9FBBEB6FF37F6130E77EC5372EE538040C1C640B96EE",
+        "scheduler.rs": "1E640D1AD26A8661F0FF48C4B0388BA1779A379B466CCE663C12B96F1AC4B4E2",
+        "framework_adapters.rs": "DA380ADB7B48FF6639B8CEFA7B4A7319D9C0015B2EED0DF7742371AFD143A848",
+        "vm_execution_bridge.rs": "09021F9DFCEC89C1FF80D9539F8CA29C0062487452C965CC9F9EF6C667C1D452",
+        "trigger_engine.rs": "F770CAA23C3D4233ABCD4E067E1206AEA7A32E2326EB59B18EBB3493EA9645E2",
+        "property_spec.rs": "F0DDBA212B7F12868A109AAE5987253D140171D991A4D105BDB6EC74BA9AA6F4"
+      }
+    },
+    "current_desktop_source": {
+      "main_flow_delta_from_nov7": "selected-arm dynamic match and the Movy/Belobog/Revela/Skry/Parallax calls are absent from current main; current main calls run_sui_prover_cli directly, then aggregator. It still selects selected_arm and updates/penalizes that arm based on gate outcome.",
+      "evidence_lines": {
+        "main.rs": {
+          "select_arm": 298,
+          "fixed_sui_prover": 321,
+          "aggregator": 329,
+          "update_reward": 351,
+          "fp_penalty": 353,
+          "record_step": 356
+        }
+      },
+      "vm_execution_call_sites": [
+        "main.rs:321 run_sui_prover_cli",
+        "all other listed VM bridge functions have definitions but no production callsite in rust_controller/src; framework_adapters.rs:760 build_movy_autonomous_cli_args occurs in a test"
+      ],
+      "unified_adapter_status": "UnifiedFrameworkController defines runner names, resolve_knowledge_store, normalize_output, and argument builders; no runtime execute method/caller found in tracked Rust controller sources."
+    }
+  },
+  "graph_and_feedback_boundary": {
+    "nov7_python_sidecars": [
+      "scripts/export_and_sync_movy_graphs.py exports Movy repo/call/type graph data, merges per-target data into shadow_unified_graph.sqlite3, emits per-target movy_internal_graph.json, and syncs the graph to Neo4j/Kuzu.",
+      "scripts/movy_dual_solver_sync_orchestrator.py has graph sync, SMT witness injection into IPC/queues, crash/POC consolidation, execution metrics, status export, and run_single_pass orchestration."
+    ],
+    "rust_to_python_connection": "No Rust controller call/import of these scripts found; they are separately runnable Python programs in the Nov7 archive. No shown Rust main path consumes the Python graph export or IPC witness-injection output. Rust's apply_cognee_fp_penalty name is a local scheduler mutation, not a demonstrated Python/Cognee feedback round-trip."
+  },
+  "external_frameworks_inventory": {
+    "head_tracked_files": 2635,
+    "missing_from_current_desktop_working_tree": 0,
+    "missing_from_oct30_extracted_cluster_backup": 2635,
+    "missing_from_nov7_full_backup": 1,
+    "nov7_missing_example": "external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/supra_rule/Move.lock",
+    "head_top_level_projects": {
+      "sui-prover": 1284,
+      "deepbookv3": 811,
+      "sui-lending-protocol": 430,
+      "cetus-clmm-interface": 89,
+      "integer-mate": 21
+    },
+    "current_manifest_inventory": {
+      "Cargo.toml": 11,
+      "Move.toml": 53
+    },
+    "scope_note": "HEAD inventory was counted using git ls-tree; filesystem comparisons checked every tracked external_frameworks path. The Oct30 extracted cluster backup contains controller, data, cloud_platform, docs, scripts, but no external_frameworks source tree."
+  },
+  "entrypoints": {
+    "rust_controller": {
+      "manifest": "rust_controller/Cargo.toml",
+      "package": "shadow-rust-controller",
+      "binary": "shadow-rust-controller",
+      "binary_path": "rust_controller/src/main.rs",
+      "library": "shadow_rust_controller",
+      "library_path": "rust_controller/src/lib.rs"
+    },
+    "framework_cli_bridges": [
+      "VmExecutionBridge::run_sui_prover_cli",
+      "VmExecutionBridge::run_certora_cvlm",
+      "VmExecutionBridge::run_movy_fuzzer",
+      "VmExecutionBridge::run_cvl_move_proto",
+      "VmExecutionBridge::run_ityfuzz_sui_fuzzer",
+      "VmExecutionBridge::simulate_transaction_grpc",
+      "VmExecutionBridge::subscribe_checkpoints_grpc_stream"
+    ],
+    "external_framework_cli_example": "external_frameworks/sui-prover/crates/sui-prover is a Cargo package; the Move projects are package roots identified by Move.toml. External framework sources are not Cargo workspace members of the root project; rust_controller is separately manifested."
+  },
+  "interpretation_limits": [
+    "Commit timestamps establish Git object author dates, not proof that archived sources executed on that date.",
+    "Backup file presence and static call structure do not prove tools ran or findings were validated.",
+    "The current Desktop checkout was dirty before this audit in unrelated paths; no files outside this assigned report were changed."
+  ],
+  "runtime_authority": "Fatma LAST runtime is the authoritative live-runtime baseline. Oct30 Git and the Oct30/Nov7 backups are historical source-wiring evidence only, not an exclusive claim about the deployed runtime."
+}

@@ -1,0 +1,6 @@
+# Versions exercised in the isolated target graph environment
+kuzu==0.11.3
+pandas==3.1.1
+pyarrow==26.0.1
+networkx==3.7
+# PyG is optional and not installed/verified in this batch.

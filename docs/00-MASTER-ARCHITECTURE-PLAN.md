@@ -1,5 +1,7 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
+> **Aktuelle Quellenpriorität:** Der letzte erhaltene Fatma-VM-Betriebsstand ist die maßgebliche Runtimequelle. Git29/30.10 und Vault07.11 erklären die Entwicklung und ergänzen fehlende Fähigkeiten. Eine ältere Zielkopie wird erst nach dem Quellen-/Zielabgleich als vollständig behandelt. Keine pauschale Rücksetzung auf den Anfangsstand.
+
 > [!IMPORTANT]
 > **P0 — WIEDERHERSTELLUNG DES BEREITS MEHRFACH BETRIEBENEN SYSTEMS.** Der Nutzer bestätigt mehrfachen früheren Betrieb. Master §26 und die Audit-/Fundberichte vom 30.10. dokumentieren frühere Ausführungen; die Synthese §9 beschreibt den weiterentwickelten Stand vom 07.11. Die zugehörigen Vault-Dateien sind vorhanden und mit Hashes erfasst. Fehlende Funktionen im heutigen Checkout werden zuerst gegen diese Bestände abgeglichen und gezielt wiederhergestellt. Die vorhandene Architektur wird nicht erneut als unentwickeltes Konzept behandelt. Historischer Betrieb und heutige Betriebsabnahme werden getrennt erfasst; frühere Finding-Labels ersetzen keine aktuellen Zeugen.
 >
