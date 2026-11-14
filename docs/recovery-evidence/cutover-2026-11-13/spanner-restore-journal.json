@@ -1,0 +1,242 @@
+{
+  "source_project": "shadow-9cd16-513712",
+  "target_project": "shadow-511912",
+  "target_instance": "shadow-spanner-free",
+  "source_manifest_sha256": "a838194b6a8d84581e7fab2814067ab1ffa8d90afc2486a4a513fa4027cee259",
+  "source_export": "artifacts\\cutover-2026-11-13\\spanner-export-20261113T103450Z",
+  "created_at": "2026-11-13T10:36:27.932937+00:00",
+  "complete": true,
+  "databases": {
+    "cymbal": {
+      "target": "projects/shadow-511912/instances/shadow-spanner-free/databases/cymbal_from_513712",
+      "tables": {
+        "Orders": {
+          "loaded": true,
+          "rows": 100,
+          "source_sha256": "05a2a57e6201d739df21e90222f3a4d7578e11f50e05fafff7739bdb32d18bbd",
+          "verified_rows": 100,
+          "target_sha256": "05a2a57e6201d739df21e90222f3a4d7578e11f50e05fafff7739bdb32d18bbd",
+          "content_equal": true
+        },
+        "OrderItems": {
+          "loaded": true,
+          "rows": 500,
+          "source_sha256": "4c8052c1a84e3051029598d8bad72b0a892a13fb5b77c6802ed4802579c4f8bb",
+          "verified_rows": 500,
+          "target_sha256": "4c8052c1a84e3051029598d8bad72b0a892a13fb5b77c6802ed4802579c4f8bb",
+          "content_equal": true
+        },
+        "Payments": {
+          "loaded": true,
+          "rows": 100,
+          "source_sha256": "5499fa67c1c18c91cc3621663172dcdf07c13b6acaa6c270fd53ba5f97b977cf",
+          "verified_rows": 100,
+          "target_sha256": "5499fa67c1c18c91cc3621663172dcdf07c13b6acaa6c270fd53ba5f97b977cf",
+          "content_equal": true
+        },
+        "Products": {
+          "loaded": true,
+          "rows": 50,
+          "source_sha256": "02a689cf4c3e351f7bb766efa73b3097d2002bbdeb763601bc751aa9cad7147b",
+          "verified_rows": 50,
+          "target_sha256": "02a689cf4c3e351f7bb766efa73b3097d2002bbdeb763601bc751aa9cad7147b",
+          "content_equal": true
+        },
+        "Users": {
+          "loaded": true,
+          "rows": 50,
+          "source_sha256": "e614b7bcf984483e45e780aad24a26927d86862eddef7da6b4da3e4d3b32b553",
+          "verified_rows": 50,
+          "target_sha256": "e614b7bcf984483e45e780aad24a26927d86862eddef7da6b4da3e4d3b32b553",
+          "content_equal": true
+        },
+        "Addresses": {
+          "loaded": true,
+          "rows": 50,
+          "source_sha256": "ef530a443e92dc1cb36b96b3567de12b7ec030b43fd5e60095319b906aaf7f15",
+          "verified_rows": 50,
+          "target_sha256": "ef530a443e92dc1cb36b96b3567de12b7ec030b43fd5e60095319b906aaf7f15",
+          "content_equal": true
+        },
+        "ShoppingCarts": {
+          "loaded": true,
+          "rows": 100,
+          "source_sha256": "379331f84f30f98bd548cae3a32039d980e2f3d743bba3ce283ad1f3438ca691",
+          "verified_rows": 100,
+          "target_sha256": "379331f84f30f98bd548cae3a32039d980e2f3d743bba3ce283ad1f3438ca691",
+          "content_equal": true
+        }
+      },
+      "phases": {
+        "tables_created_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/cymbal_from_513712/operations/_auto_op_bac7fada607775a5",
+        "tables_created": "done",
+        "indexes_and_constraints_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/cymbal_from_513712/operations/_auto_op_e544ca98aa06ae4e",
+        "indexes_and_constraints": "done",
+        "property_graphs_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/cymbal_from_513712/operations/_auto_op_b3b5da6115139acf",
+        "property_graphs": "done"
+      },
+      "create_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/cymbal_from_513712/operations/_auto_op_426f8d07709d6853",
+      "owned_created": true,
+      "verification_read_timestamp": "2026-11-13T10:42:52.675655Z",
+      "graph_query": {
+        "metadata": {
+          "rowType": {
+            "fields": [
+              {
+                "name": "node_count",
+                "type": {
+                  "code": "INT64"
+                }
+              }
+            ]
+          },
+          "undeclaredParameters": {}
+        },
+        "rows": [
+          [
+            "350"
+          ]
+        ]
+      },
+      "ddl_statement_count": 18,
+      "source_ddl_statement_count": 18,
+      "ddl_exact_equal": true,
+      "complete": true
+    },
+    "shadow_unified_graph": {
+      "target": "projects/shadow-511912/instances/shadow-spanner-free/databases/shadow_graph_from_513712",
+      "tables": {
+        "DocEntityEdge": {
+          "loaded": true,
+          "rows": 0,
+          "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "verified_rows": 0,
+          "target_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "content_equal": true
+        },
+        "DocFile": {
+          "loaded": true,
+          "rows": 0,
+          "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "verified_rows": 0,
+          "target_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "content_equal": true
+        },
+        "DocParagraph": {
+          "loaded": true,
+          "rows": 0,
+          "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "verified_rows": 0,
+          "target_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "content_equal": true
+        },
+        "DocSeqEdge": {
+          "loaded": true,
+          "rows": 0,
+          "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "verified_rows": 0,
+          "target_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "content_equal": true
+        },
+        "FrameworkExecution": {
+          "loaded": true,
+          "rows": 5,
+          "source_sha256": "fb0f74fd52142a82cc8c12bfd07ee0c4d60cd710e217a748495fcd87bcab76ee",
+          "verified_rows": 5,
+          "target_sha256": "fb0f74fd52142a82cc8c12bfd07ee0c4d60cd710e217a748495fcd87bcab76ee",
+          "content_equal": true
+        },
+        "GraphEdge": {
+          "loaded": true,
+          "rows": 1999,
+          "source_sha256": "f0ee89a36df40493313bf270fdeac3486afdd4536313f099dc9de062e8b86509",
+          "verified_rows": 1999,
+          "target_sha256": "f0ee89a36df40493313bf270fdeac3486afdd4536313f099dc9de062e8b86509",
+          "content_equal": true
+        },
+        "GraphNode": {
+          "loaded": true,
+          "rows": 1670,
+          "source_sha256": "353324b08502ede24f772646160779c697da6c2a3170bd4564d78f83e215259f",
+          "verified_rows": 1670,
+          "target_sha256": "353324b08502ede24f772646160779c697da6c2a3170bd4564d78f83e215259f",
+          "content_equal": true
+        },
+        "ShadowDocumentationIndex": {
+          "loaded": true,
+          "rows": 19,
+          "source_sha256": "64d057d6191dd294535f32e3c716cb9a38e12115726e90bd1e5caa939cd4dbc5",
+          "verified_rows": 19,
+          "target_sha256": "64d057d6191dd294535f32e3c716cb9a38e12115726e90bd1e5caa939cd4dbc5",
+          "content_equal": true
+        },
+        "SystemEntity": {
+          "loaded": true,
+          "rows": 0,
+          "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "verified_rows": 0,
+          "target_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "content_equal": true
+        },
+        "VerifiedFinding": {
+          "loaded": true,
+          "rows": 542,
+          "source_sha256": "b95e1ccc0ba64a4824b357585d956f893ac5a0dae4cc15e63572552f90b41807",
+          "verified_rows": 542,
+          "target_sha256": "b95e1ccc0ba64a4824b357585d956f893ac5a0dae4cc15e63572552f90b41807",
+          "content_equal": true
+        },
+        "sui_live_object_locks": {
+          "loaded": true,
+          "rows": 0,
+          "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "verified_rows": 0,
+          "target_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "content_equal": true
+        }
+      },
+      "phases": {
+        "tables_created_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/shadow_graph_from_513712/operations/_auto_op_6bc21341f4a41c0c",
+        "tables_created": "done",
+        "indexes_and_constraints_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/shadow_graph_from_513712/operations/_auto_op_da19644498c22477",
+        "indexes_and_constraints": "done",
+        "property_graphs_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/shadow_graph_from_513712/operations/_auto_op_302416cfd7809dff",
+        "property_graphs": "done"
+      },
+      "create_operation": "projects/shadow-511912/instances/shadow-spanner-free/databases/shadow_graph_from_513712/operations/_auto_op_f8b55ec98c22e274",
+      "owned_created": true,
+      "verification_read_timestamp": "2026-11-13T10:45:15.833004Z",
+      "graph_query": {
+        "metadata": {
+          "rowType": {
+            "fields": [
+              {
+                "name": "node_count",
+                "type": {
+                  "code": "INT64"
+                }
+              }
+            ]
+          },
+          "undeclaredParameters": {}
+        },
+        "rows": [
+          [
+            "1670"
+          ]
+        ]
+      },
+      "ddl_statement_count": 15,
+      "source_ddl_statement_count": 15,
+      "ddl_exact_equal": true,
+      "complete": true
+    }
+  },
+  "free_instance_metadata": {
+    "expireTime": "2027-01-20T21:37:07.974042Z",
+    "expireBehavior": "REMOVE_AFTER_GRACE_PERIOD"
+  },
+  "preexisting_databases": [
+    "shadow_state_db"
+  ]
+}

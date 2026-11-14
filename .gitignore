@@ -58,3 +58,6 @@ data/corpus/function_defect_eval_space_373740.jsonl.gz
 # Local vendor tools and runtime distributions
 tools/
 scratch/
+
+# Raw recovery working copies are published through docs/recovery-evidence/manifest.json
+/artifacts/recovery-v10.1/

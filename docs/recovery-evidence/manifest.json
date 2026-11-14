@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-14",
+  "purpose": "Grok and shared editors can inspect preserved historical source and receipts. History is not current activation guidance.",
+  "files": [
+    {
+      "source": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\cutover-2026-11-13\\compute-copy-summary.json",
+      "published": "docs/recovery-evidence/cutover-2026-11-13/compute-copy-summary.json",
+      "sha256": "e62d172b4ae289ab10a972ec9085b676d7a622b243591fe44487e69a2308b732",
+      "bytes": 362
+    },
+    {
+      "source": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\cutover-2026-11-13\\gcs-metadata-archive-receipt.json",
+      "published": "docs/recovery-evidence/cutover-2026-11-13/gcs-metadata-archive-receipt.json",
+      "sha256": "7e2f847bd9f6d9f13dffd2b07491e610fed583169361c4ef2e3b129562f31d6f",
+      "bytes": 496
+    },
+    {
+      "source": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\cutover-2026-11-13\\gcs-soft-deleted-preserved.json",
+      "published": "docs/recovery-evidence/cutover-2026-11-13/gcs-soft-deleted-preserved.json",
+      "sha256": "c22b970d14a01b2200c101330b8a4acce3df17c89ac8711d1e499fd771069580",
+      "bytes": 3849
+    },
+    {
+      "source": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\cutover-2026-11-13\\spanner-restore-journal.json",
+      "published": "docs/recovery-evidence/cutover-2026-11-13/spanner-restore-journal.json",
+      "sha256": "796c09fb0f02a0d4bde102d1a0efe2e3101d01ddcfeffb10fd771f7274a250be",
+      "bytes": 10035
+    },
+    {
+      "source": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1\\artifacts\\cutover-2026-11-13\\bq-cutover.json",
+      "published": "docs/recovery-evidence/cutover-2026-11-13/bq-cutover.json",
+      "sha256": "4b1853bc2ea450583814b7d7144d754e2b16431c85bd95126a5736628f044bb8",
+      "bytes": 207606
+    },
+    {
+      "source": "artifacts/recovery-v10.1/jetson-originals/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "published": "docs/recovery-evidence/jetson-originals/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06",
+      "bytes": 23585
+    },
+    {
+      "source": "artifacts/recovery-v10.1/jetson-originals/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "published": "docs/recovery-evidence/jetson-originals/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "sha256": "501aae0b6ba7b2d165ad5f96badd46543374ffdb4c448d668918a5d29ab72523",
+      "bytes": 31041
+    },
+    {
+      "source": "artifacts/recovery-v10.1/jetson-originals/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "published": "docs/recovery-evidence/jetson-originals/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "sha256": "94dffde497edee06e0c3b23723240623c656ea2b8decbbcc34d87826760fbdea",
+      "bytes": 8928
+    },
+    {
+      "source": "artifacts/recovery-v10.1/jetson-originals/readable_backup/PROVENANCE_GAPS.md",
+      "published": "docs/recovery-evidence/jetson-originals/readable_backup/PROVENANCE_GAPS.md",
+      "sha256": "9fc3ecdeeb65bc28c94ae04d8881ae4fd5d13bf1d16d4a190543360413e13601",
+      "bytes": 867
+    },
+    {
+      "source": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/multi_protocol_aggregator.rs",
+      "published": "docs/recovery-evidence/jetson-originals/rust_controller/src/multi_protocol_aggregator.rs",
+      "sha256": "8eae88c2f9575a93e81777b6f9c2c81579d62b432cc2f8dc0a12eab187ec5767",
+      "bytes": 52754
+    },
+    {
+      "source": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/property_spec.rs",
+      "published": "docs/recovery-evidence/jetson-originals/rust_controller/src/property_spec.rs",
+      "sha256": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+      "bytes": 5952
+    },
+    {
+      "source": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/scheduler.rs",
+      "published": "docs/recovery-evidence/jetson-originals/rust_controller/src/scheduler.rs",
+      "sha256": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+      "bytes": 10795
+    },
+    {
+      "source": "artifacts/recovery-v10.1/native-evidence.tar.gz",
+      "published": "docs/recovery-evidence/native-evidence-2026-11-13.tar.gz",
+      "sha256": "d26177267df4d0b6a7d0c86256724ef345f86abee8180d50f8a3bbe244f3554a",
+      "bytes": 2398035
+    }
+  ]
+}

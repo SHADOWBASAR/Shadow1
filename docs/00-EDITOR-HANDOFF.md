@@ -31,3 +31,7 @@ Im vorhandenen Checkout zuerst `git status --short --branch`, dann `git fetch or
 ## Geprüfte Veröffentlichung
 
 [Cloud-CI43505072695](https://github.com/SHADOWBASAR/Shadow1/actions/runs/43505072695) ist auf Code-/Dokurevision8d93252 erfolgreich. [Fatma/Ziel-Abgleich](reports/source-target-runtime-delta-2026-11-13.json): acht geprüfte Dateien, RepositoryHEAD und MovySourcecommit identisch; Speicherdelta wegen WAL nicht als vollständig konsistent festgestellt.
+
+## Grok: vollständiger gemeinsamer Projektzugriff
+
+Aktueller Code, externe Frameworkquellen, Crates, Adapter, Plan und Berichte liegen auf main. [Wiedergefundene Referenzquellen und Kopierbelege](recovery-evidence/README.md) sind nun ebenfalls versioniert; das Manifest verknüpft Originale und veröffentlichte Kopien per SHA256. Historischen Code nicht ungeprüft ausführen. Repository ist PRIVATE: Grok benötigt autorisierten Repositoryzugriff; kein Schlüssel wird dafür in Dokumente geschrieben und die Sichtbarkeit wurde nicht geändert.

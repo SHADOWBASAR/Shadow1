@@ -1,0 +1,11 @@
+{
+  "source": "shadow-9cd16-513712",
+  "target": "shadow-511912",
+  "tasks": 17,
+  "verified_ready_immutable_source_id": 17,
+  "errors": [],
+  "pending": [],
+  "shutdown_performed": false,
+  "source_deleted": false,
+  "verification_limit": "Compute READY, immutable source ID and logical disk size; no full block checksum or guest restore test yet"
+}

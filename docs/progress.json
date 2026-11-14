@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-13",
+  "updated_at": "2026-11-14",
   "canonical_progress": "docs/00-PROGRESS.md",
   "master": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "context": "docs/system-context.json",
@@ -193,5 +193,14 @@
     "findings": "docs/discovery-evidence-index.json",
     "master_section": 37,
     "full_loop_accepted": false
+  },
+  "github_project_publication": {
+    "date": "2026-11-14",
+    "tracked_files_before_publication": 5041,
+    "additional_references": "docs/recovery-evidence/manifest.json",
+    "credentials_scan": "new reference files and archive payloads passed pattern checks",
+    "visibility": "PRIVATE; Grok requires authorized repository access",
+    "full_runtime_disks": "cloud snapshots, not Git",
+    "migration_copy": "paused until this publication; no new GCS mutation started"
   }
 }

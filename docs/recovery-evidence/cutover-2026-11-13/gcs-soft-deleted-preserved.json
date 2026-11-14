@@ -1,0 +1,76 @@
+{
+  "summary": {
+    "soft_deleted_original_generations": 3,
+    "payloads_preserved": 3,
+    "bytes_preserved": 36184892,
+    "source_restores": 0,
+    "source_overwrites": 0,
+    "original_deleted_generations_still_soft_deleted": true,
+    "historic_payload_preserved_via_identical_survivor": true
+  },
+  "objects": [
+    {
+      "original_source_bucket": "shadow-513712-asi-arch-artifacts",
+      "soft_deleted_metadata": {
+        "name": "backups/20261030/advanced_domain_catalog.json",
+        "generation": "1793803659122588",
+        "size": "492156",
+        "md5Hash": "bIHSsx3fHuVybRd7H/6zFA==",
+        "crc32c": "tW33pQ==",
+        "softDeleteTime": "2026-11-07T20:54:07.119Z",
+        "hardDeleteTime": "2026-11-14T20:54:07.119Z"
+      },
+      "preservation_method": "copy of checksum-identical surviving generation; no source restore",
+      "surviving_original_generation": "1794084847109160",
+      "surviving_target_replica_generation": "1794566146742487",
+      "historical_target_uri": "gs://shadow-511912-import-513712-asi-arch-artifacts/_source_soft_deleted/95b94af84d17bd5f4405a3e47e17d040f00d03c8af773fc0f06dde67782093dc/1793803659122588",
+      "historical_target_generation": "1794566375407231",
+      "readback_sha256": "ef5eaeb478dc5e9fc97585adcce759a3caa078ddc5e27a8cc9d5861e6b76e072",
+      "readback_size": 492156,
+      "deleted_size_md5_crc_match_surviving": true,
+      "historical_target_readback_md5_equal_deleted": true
+    },
+    {
+      "original_source_bucket": "shadow-513712-asi-arch-artifacts",
+      "soft_deleted_metadata": {
+        "name": "backups/latest_full/shadow_full_cluster_backup_20261030.tar.gz",
+        "generation": "1793803661337705",
+        "size": "35635488",
+        "md5Hash": "8E8ix/0LrIKxv2CtpmxIJQ==",
+        "crc32c": "DHzeew==",
+        "softDeleteTime": "2026-11-07T20:53:44.387Z",
+        "hardDeleteTime": "2026-11-14T20:53:44.387Z"
+      },
+      "preservation_method": "copy of checksum-identical surviving generation; no source restore",
+      "surviving_original_generation": "1794084824354523",
+      "surviving_target_replica_generation": "1794566147308734",
+      "historical_target_uri": "gs://shadow-511912-import-513712-asi-arch-artifacts/_source_soft_deleted/f42e7970db69f0970767e69ee52d53fa3ddec7dd77cc5c4c470a3bbb392d1a98/1793803661337705",
+      "historical_target_generation": "1794566376851504",
+      "readback_sha256": "3e38df58aa56b4741330904c85f4c1743a4ac73a3969dc99afced67c2dab84d0",
+      "readback_size": 35635488,
+      "deleted_size_md5_crc_match_surviving": true,
+      "historical_target_readback_md5_equal_deleted": true
+    },
+    {
+      "original_source_bucket": "shadow-513712-asi-arch-artifacts",
+      "soft_deleted_metadata": {
+        "name": "bootstrap/UNIVERSAL_SWARM_REGISTRY.json",
+        "generation": "1793803661193926",
+        "size": "57248",
+        "md5Hash": "43eAP765hqa7or8o1MXYww==",
+        "crc32c": "uXQgfQ==",
+        "softDeleteTime": "2026-11-07T20:53:58.789Z",
+        "hardDeleteTime": "2026-11-14T20:53:58.789Z"
+      },
+      "preservation_method": "copy of checksum-identical surviving generation; no source restore",
+      "surviving_original_generation": "1794084838775685",
+      "surviving_target_replica_generation": "1794566147998847",
+      "historical_target_uri": "gs://shadow-511912-import-513712-asi-arch-artifacts/_source_soft_deleted/892230a7285a7d1501236414280ae48c1fc01972ac5b4dcac8af86fac531b92a/1793803661193926",
+      "historical_target_generation": "1794566388998598",
+      "readback_sha256": "a53fcad0469f71e254ec1998bf7a3a874a6f607946116acf9d040ae59e9aeb1b",
+      "readback_size": 57248,
+      "deleted_size_md5_crc_match_surviving": true,
+      "historical_target_readback_md5_equal_deleted": true
+    }
+  ]
+}
