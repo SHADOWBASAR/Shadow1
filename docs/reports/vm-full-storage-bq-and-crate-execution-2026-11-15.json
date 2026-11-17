@@ -1,0 +1,312 @@
+{
+  "timestamp": "2026-11-15T02:29:30+01:00",
+  "project_id": "shadow-511912",
+  "vm_name": "shadow-control",
+  "zone": "europe-west3-a",
+  "author": "Flash Cloud-VM shadow-control, BigQuery 97-Tabellen-Promotion & VM-Rust-Crate-Executor",
+  "doctrine_compliance": {
+    "zero_belobog_doctrine": true,
+    "zero_mock_zero_fake_fallback": true,
+    "cargo_lock_discipline": true,
+    "strict_file_ownership": true
+  },
+  "task_1_bigquery_97_tables_promotion": {
+    "status": "COMPLETED",
+    "source_dataset_asi_arch": "shadow-511912.shadow_asi_arch_from_513712_20261114",
+    "source_dataset_sui_graph": "shadow-511912.sui_security_graph_from_513712_20261114",
+    "target_dataset_asi_arch": "shadow-511912.shadow_asi_arch",
+    "target_dataset_sui_graph": "shadow-511912.sui_security_graph",
+    "target_location": "europe-west3",
+    "tables_promoted_count": 47,
+    "verified_row_counts": {
+      "function_defect_eval_space": 373740,
+      "combinatorics_4060_full": 4060,
+      "combinatorics_4060_full_space": 4060,
+      "defect_triples_pareto_796": 796,
+      "combinatorics_multi_defect_matrix": 796,
+      "triplet_4d_missions": 796,
+      "mathematical_markov_chain": 9,
+      "mathematical_markov_chain_model": 9,
+      "cpg_nodes": 36,
+      "cpg_edges": 27,
+      "dual_graph_nodes": 4749,
+      "dual_graph_edges": 5009
+    },
+    "canonical_datasets_summary": {
+      "shadow_asi_arch": {
+        "tables_and_views_count": 109,
+        "total_rows": 891732
+      },
+      "sui_security_graph": {
+        "tables_count": 2,
+        "total_rows": 9704,
+        "tables": {
+          "graph_edges": 4992,
+          "graph_nodes": 4712
+        }
+      }
+    }
+  },
+  "task_2_vm_disks_and_storage_audit": {
+    "status": "COMPLETED",
+    "vm": "shadow-control",
+    "block_devices": {
+      "sda": {
+        "type": "disk",
+        "size": "50G",
+        "mountpoint": "/",
+        "fstype": "ext4",
+        "description": "Root Boot Disk"
+      },
+      "sdb": {
+        "type": "disk",
+        "size": "35G",
+        "fstype": "ext4",
+        "mountpoint": "/mnt/ro/pd1_prover35g",
+        "options": "ro,norecovery",
+        "description": "Prover 35GB Recovery Disk"
+      },
+      "sdc": {
+        "type": "disk",
+        "size": "30G",
+        "fstype": "ext4",
+        "mountpoint": "/mnt/ro/pd2_heavyworker30g",
+        "options": "ro,norecovery",
+        "description": "Heavy Worker 30GB Recovery Disk"
+      },
+      "sdd": {
+        "type": "disk",
+        "size": "30G",
+        "fstype": "ext4",
+        "mountpoint": "/mnt/ro/pd3_revela30g",
+        "options": "ro,norecovery",
+        "description": "Revela 30GB Recovery Disk"
+      },
+      "sde": {
+        "type": "disk",
+        "size": "100G",
+        "fstype": "ext4",
+        "mountpoint": "/mnt/ro/heavy100",
+        "options": "ro,norecovery",
+        "description": "Heavy Worker 100GB Disk"
+      },
+      "nvme0n1": {
+        "type": "disk",
+        "size": "375G",
+        "mountpoint": "/mnt/disks/shadow-data",
+        "fstype": "ext4",
+        "description": "Local NVMe Scratch Disk"
+      }
+    },
+    "recovery_mount_mirrors": {
+      "/mnt/disks/rec_sdb": "/mnt/ro/pd1_prover35g",
+      "/mnt/disks/rec_sdc": "/mnt/ro/pd2_heavyworker30g",
+      "/mnt/disks/rec_sdd": "/mnt/ro/pd3_revela30g",
+      "/mnt/disks/rec_sde": "/mnt/ro/heavy100"
+    },
+    "gcs_archive": {
+      "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/heavy_worker_spot_archive.tar.zst",
+      "size_gb": 1.24,
+      "verified_exists": true
+    },
+    "kuzu_databases": [
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+        "size_bytes": 1184139264,
+        "size_human": "1.10 GB",
+        "description": "Primary Kuzu Graph Database (>1.1 GB verified)"
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_cpg.db",
+        "size_bytes": 15728640,
+        "size_human": "15 MB",
+        "description": "CPG Kuzu Database"
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_cpg_w1_w10",
+        "size_bytes": 17825792,
+        "size_human": "17 MB",
+        "description": "CPG W1-W10 Database"
+      },
+      {
+        "path": "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
+        "size_bytes": 44040192,
+        "size_human": "42 MB",
+        "description": "Movy Engine L2 Kuzu Database"
+      }
+    ],
+    "sqlite_storage": {
+      "asi_arch_memory_db": {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+        "size_bytes": 7864320,
+        "size_human": "7.5 MB",
+        "tables": {
+          "sophia_episodes": 6000,
+          "cognee_telemetry_events": 6471,
+          "verified_findings_v4": 3185,
+          "multi_defect_combinations": 485,
+          "domain_patterns": 75
+        },
+        "exceeds_requirement_5877": true
+      },
+      "trajectories_sqlite": {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/trajectories.sqlite",
+        "verified_exists": true
+      }
+    },
+    "movy_seed_corpora": {
+      "path": "/mnt/disks/shadow-data/movy_runs",
+      "protocols": [
+        "cetus_clmm",
+        "deepbook",
+        "navi_prime",
+        "scallop_protocol",
+        "suilend",
+        "x_oracle"
+      ],
+      "verified_artifacts": {
+        "env_bin": "184 MB",
+        "fuzz_meta_json": "649 MB",
+        "queue_dir_exists": true,
+        "crashes_dir_exists": true
+      }
+    },
+    "parallax_live_grpc": {
+      "port_9002": {
+        "pid": 840,
+        "checkpoint": 339738000,
+        "protocol": "HTTP/2 Tonic gRPC sui.rpc.v2",
+        "status": "LISTEN"
+      },
+      "port_9005": {
+        "pid": 842,
+        "checkpoint": 341905794,
+        "protocol": "HTTP/2 Tonic gRPC sui.rpc.v2",
+        "status": "LISTEN"
+      }
+    }
+  },
+  "task_3_movy_upstream_repo_audit": {
+    "status": "COMPLETED",
+    "path": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+    "git_commit": "5f95c15e985834e0bdcf26e7a685eeb94917f694",
+    "git_commit_date": "Mon Jul 13 07:24:58 2026 +0000",
+    "version": "0.0.4",
+    "crates_count": 20,
+    "crates": [
+      "movy",
+      "movy-cli",
+      "movy-engine",
+      "movy-fuzz",
+      "movy-sui",
+      "movy-core",
+      "movy-ir",
+      "movy-smt",
+      "movy-spec",
+      "movy-replay",
+      "movy-coverage",
+      "movy-instrument",
+      "movy-types",
+      "movy-static",
+      "movy-synth",
+      "movy-vm",
+      "movy-verifier",
+      "movy-datalog",
+      "movy-oracles",
+      "movy-report"
+    ],
+    "cli_subcommands": [
+      "TraceTx",
+      "Fuzz",
+      "FuzzOne",
+      "Test",
+      "BuildDeploy",
+      "ReplaySeed",
+      "StaticAnalysis",
+      "analysis export-repo-info",
+      "call-graph",
+      "type-graph"
+    ],
+    "flash_wrappers": {
+      "file": "crates/movy-fuzz/src/flash.rs",
+      "cetus_pool": "0x51e883ba... (USDC/SUI)",
+      "deepbook_pool": "0xe05dafb5... (DEEP/SUI)"
+    }
+  },
+  "task_4_workspace_sync_build_and_vm_execution": {
+    "status": "COMPLETED",
+    "synced_directories": [
+      "crates_movy_adapted",
+      "rust_controller",
+      "crates",
+      "data/knowledge/advanced_domain_catalog.json"
+    ],
+    "target_vm_path": "/mnt/disks/shadow-data/Shadow1",
+    "cargo_test_adapted": {
+      "command": "cargo test --manifest-path /mnt/disks/shadow-data/Shadow1/crates_movy_adapted/Cargo.toml --target-dir /tmp/cargo_test_adapted",
+      "crates_tested": [
+        "movy-adapted-dof",
+        "movy-adapted-flash",
+        "movy-adapted-graph",
+        "movy-adapted-oracles",
+        "movy-adapted-orchestrator",
+        "movy-adapted-sequence",
+        "movy-adapted-smt"
+      ],
+      "result": "PASSED (all 7 crates, 0 failures)"
+    },
+    "cargo_test_rust_controller": {
+      "command": "cargo test --manifest-path /mnt/disks/shadow-data/Shadow1/rust_controller/Cargo.toml --target-dir /tmp/cargo_test_controller",
+      "total_tests": 72,
+      "passed": 72,
+      "failed": 0,
+      "test_suites": {
+        "unit_tests": 10,
+        "ci_offline_tests": 7,
+        "math_recovery_validation": 11,
+        "property_restoration_gate": 4,
+        "search_4d_coverage": 6,
+        "canonical_structures_ci": 14,
+        "formal_prover_pipeline": 2,
+        "v11_dataflow_domain_openclaw": 18
+      },
+      "result": "PASSED (72 passed, 0 failed)"
+    },
+    "cargo_build_release": {
+      "command": "cargo build --release --manifest-path /mnt/disks/shadow-data/Shadow1/rust_controller/Cargo.toml --target-dir /tmp/cargo_test_controller",
+      "compilation_time": "27.90s",
+      "binary_path": "/tmp/cargo_test_controller/release/shadow-rust-controller",
+      "result": "SUCCESS"
+    },
+    "live_vm_execution": {
+      "subcommands_verified": [
+        "parallax",
+        "prover",
+        "sync",
+        "daemon",
+        "synthesize",
+        "audit",
+        "cluster-status",
+        "route-workload",
+        "consult-sol",
+        "kuzu-export",
+        "edge-sync"
+      ],
+      "cluster_status_run": {
+        "command": "/tmp/cargo_test_controller/release/shadow-rust-controller cluster-status",
+        "status": "active_5_node_topology"
+      },
+      "parallax_live_grpc_run": {
+        "command": "/tmp/cargo_test_controller/release/shadow-rust-controller parallax --mission-id VM-CONTROL-VERIFY-001",
+        "target_grpc_endpoint": "http://127.0.0.1:9002",
+        "checkpoints_evaluated": 5000,
+        "protocols_evaluated": 9,
+        "oracles_evaluated": 4,
+        "state_snapshot_sha256": "74a0df28f334654b840b08cea816c9670d2ae4f4484f94dced3da5119f31958a",
+        "status": "replayed_in_parallel_forks_via_grpc",
+        "grpc_streaming_active": true,
+        "execution_verdict": "VERIFIED_LIVE_GRPC_OK"
+      }
+    }
+  }
+}

@@ -1,3 +1,63 @@
-# SHADOW — kanonischer Einstieg
+# SHADOW — Navigation und aktueller Nachweisstand (Stand: 16. November 2026)
 
-Das aktuelle Dokument liegt unter [docs/00-NAVIGATION-HUB.md](docs/00-NAVIGATION-HUB.md). Dieser Einstieg vermeidet doppelte Master-/Hub-Versionen. Aktueller Arbeitsstand: [docs/progress.json](docs/progress.json).
+**Verbindliche Umsetzung:** [Implementierungsplan (v11.8)](implementation_plan.md) → [Anforderungs-/Nachweismatrix](docs/implementation-traceability.json) → [Master §37–§44](docs/00-MASTER-ARCHITECTURE-PLAN.md#37-verbindlicher-abgleich-mit-dem-aktuellen-implementierungsplan). [Befundindex](docs/discovery-evidence-index.json). Vor einer neuen Aktion den offenen Übergang nachschlagen.
+
+[v11.8 Live-Verifikation: Closed-Loop Episoden/Neo4j, 10 Hydrierte Movy-Worker, 4-Parallel SMT, Prover & Skry (16.11.2026)](docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json) · [69 Deduplizierte Findings & PoCs](docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json) · [v11.7 Live Crash-Triage & 8 Frameworks](docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json) · [v11.6 Live-Verifikation: 208/208 VM-Rust-Tests & 8/8 Movy-Worker ZERO_PANICS (15.11.2026)](docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json) · [Gemeinsamer Editor-/KI-Stand auf main](docs/00-EDITOR-HANDOFF.md) · [Phase 1A: Jetson 12-JSON Rescue & Orphan-Stop (15.11.2026)](docs/reports/phase1-jetson-rescue-2026-11-15.json) · [Movy-vs-Belobog Crash-Forensik & 35 Rust-Manifeste (15.11.2026)](docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json) · [Master W1–W6, N1–N10 & System-Contracts Abgleich (15.11.2026)](docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json) · [AST/TreeTracer/MoveScanner/Skry Intelligence (15.11.2026)](docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json) · [8-Framework Multi-Protokoll & TreeTracer PoCs (15.11.2026)](docs/reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json) · [Soll/Ist/Nachweis Audit-Matrix (15.11.2026)](docs/reports/soll-ist-nachweis-audit-matrix-2026-11-15.json) · [Movy Capability-Chain & Framework-Routing (15.11.2026)](docs/reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json) · [Storage/Jetson/VM/Buckets Forensik (15.11.2026)](docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json) · [VM Storage, BigQuery 109-Tabellen & Rust-Crate Live-Bericht (15.11.2026)](docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json) · [Phase 6: 80/80 VM-Rust-Tests & 8-Framework Closed-Loop (15.11.2026)](docs/reports/phase6-vm-8framework-closed-loop-2026-11-15.json) · [Live CPU/RAM/Prozesse/Systemd & 5-Node Graph-Integritätsbericht (15.11.2026)](docs/reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json) · [Phase 7 & 8: 6 BQ-TVFs, 5-Speicher-Ring, Prometheus & System-Index (15.11.2026)](docs/reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json) · [Web/GitHub-MCP Movy/Belobog/Pyth-Audit (15.11.2026)](docs/reports/web-github-mcp-movy-belobog-pyth-audit-2026-11-15.json) · [Downloads & 00-Docs Extraktionsbericht (15.11.2026)](docs/reports/downloads-and-00-docs-deep-extraction-2026-11-15.json) · [PARALLAX & Live-Loop Bericht (14.11.2026)](docs/reports/vm-parallax-and-live-loop-2026-11-14.json) · [Wave-2 Report 1: Docs 06–15 Deep Gaps Audit (15.11.2026)](docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json) · [Wave-2 Report 2: Real PoCs Validation Pipeline (15.11.2026)](docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json) · [Wave-2 Report 3: Sui Audit & Jetson Data Map (15.11.2026)](docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json) · [Wave-2 Report 4: Downloads/Desktop & Codex Worktree Diff (15.11.2026)](docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json) · [Wave-2 Report 5: Live VM Kùzu, Neo4j & Movy Forensics (15.11.2026)](docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json) · [Wave-2 Report 6: Cloud Spanner & DevOps Observability Debug (15.11.2026)](docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json) · [Wave-2 Report 7: Fatma Backup & Shadow SCP RO Audit (15.11.2026)](docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json).
+
+> [!NOTE]
+> **PDF-Provenienz & Downloads-Referenzwerke:**
+> - Die PDF-Datei `audit bericht frameowrk funtkone.pdf` (`7,49 MB`, 31 Seiten) ist forensisch verifiziert als der **1:1 Microsoft Print-to-PDF-Export** von [`docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md`](70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md) (`101 KB`, 676 Zeilen).
+> - Das Master-Dokument `Optimierte Move-Verifikations- & Cloud-Pipeline.md` (`1,15 MB`, 1.067 Zeilen) definiert die kanonische PhD-Grade-Spezifikation für den geschlossenen Kognitionszyklus (`Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`), die 4D-Suchraumreduktion (`373.740` $\to$ `4.060` $\to$ `796`), das Pyth Hermes 4-Stufen Pull-Oracle Hot-Potato Injektionsmuster und das absorbierende 9-Zustände Markov-Modell.
+> - Das Referenzdokument `SHADOW_COMBINATION_MASTER_REPORT.pdf` definiert die 20-Befunde-Kombinationsmatrix mit **`21.679` Gesamtkombinationen** (\$164,08M TVL-Risiko, 26 P1-Bounty-reife Kombinationen).
+> - Sämtliche Umsetzungsdetails inkl. der Vereinheitlichung der 3 Kùzu-Stores (`kuzu_db`, `kuzu_cpg.db`, `kuzu_l2_db`), der 8 Skry-Datalog-Kanten (`W1..W10`), der Cognee-ECL $\to$ UCB1-Bandit-Steuerung und der chirurgischen Vault-`07.11.`-Crate-Wiederherstellung sind im [Implementierungsplan v11.5](../implementation_plan.md) (Kapitel 1–23, Phasen 0–5) verankert.
+
+> [!IMPORTANT]
+> **VERIFIZIERTER SYSTEMZUSTAND (15.11.2026) — 5-SPEICHER-RING, KOMPAKTIERTE KÙZU CPG (`30,83 MB`), PARALLAX FORKS, 601 MOVY-SYMBOLE & UCB1 ANTI-STARVATION AKTIV:**
+> 1. **BigQuery (`shadow-511912.shadow_asi_arch`, `europe-west3`):** **109 Tabellen/Views (`891.732` Zeilen, `96` Kernobjekte + `6` Graph-TVFs)** inkl. `function_defect_eval_space` (**`373.740` Zeilen**, lokal: `data/corpus/function_defect_eval_space_373740.jsonl.gz`), `combinatorics_4060_full` (**`4.060`**), `defect_triples_pareto_796` (**`796`**), `mathematical_markov_chain` (**`9`**), `dual_graph_nodes` (`4.749`), `dual_graph_edges` (`5.009`); `sui_security_graph` (**`9.704` Zeilen**).
+> 2. **Cloud-VM `shadow-control` (`shadow-511912`, `europe-west3-a`, 12 vCPUs, 96,5 GB RAM, `/dev/shm` 32 GB, `/dev/root` von `95 %` auf `67 %` / `82 GB` frei entlastet, NVMe + 4 RO-Recovery-Disks `/mnt/ro/pd1..heavy100`):**
+>    - Primäre Kùzu-DB `/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db` verlustfrei von `1,10 GB` (`1.184.139.264` Bytes MVCC-Tombstones) auf **`30,83 MB` (`32.325.632` Bytes)** kompaktiert (`13.537.412` 4-Hop-Pfade identisch, 4-Hop-Latenz **`27,34 ms`**) + vereinheitlicht mit `kuzu_cpg.db` / `kuzu_l2_db` (8 Skry-Datalog-Kanten `WRITES_SHARED..WRAPS_OBJECT` & `W1..W10` Cypher-Gewichte) + GCS `heavy_worker_spot_archive.tar.zst` (**`1,24 GB`**).
+>    - Sophia III SQLite `asi_arch_memory.db` (**`7,5 MB`**, **`6.105` `sophia_episodes`**, **`6.576` `cognee_telemetry_events`**, **`3.185` `verified_findings_v4`**, **`485` `multi_defect_combinations`**, **`75` `domain_patterns`**, **`0` ungeclampte `cognee_fp_penalties`**).
+>    - Movy Snapshot-Corpora unter `/mnt/disks/shadow-data/movy_runs/*/output_latest/`: **`184 MB` `env.bin`** (`CachedSnapshot`) & **`649 MB` `fuzz_meta.json`** (alle `24` `args.json` mit `"force_removal": false` gesichert).
+>    - PARALLAX HTTP/2 Tonic gRPC (`sui-fork-real`) live auf `:9002` (CP `339738000`) und `:9005` (CP `341905794`).
+>    - Rust-Crates, Movy-8-Worker (`ZERO_PANICS`) & 601 Symbole: `crates_movy_adapted` (**22/22 grün**), Root-Workspace (**53/53 grün**), `rust_controller` (**133/133 grün** $\implies$ **208/208 VM-Rust-Tests**; lokal `130/130`), VM-`pytest` (**25 passed**), **8/8 persistente Movy-Worker aktiv** (`shadow_movy_active_processes 8`, `:9101`), `audit --mission-id MISSION-4D-001 --dry-run` Exit `0`.
+> 3. **Ubuntu PC (`192.168.178.41:7474` / `:7687`) & Jetson Orin Nano (`192.168.178.36`):**
+>    - Neo4j (`/home/ff/neo4j/data`, **`776 MB`**) hält live **`2.119` Knoten** (`801` `MissionTripletNode`, `489` `MultiDefectComboNode`, `82` `DomainPatternNode`, `20` `PropertySpecTemplateNode`, `30` `DefectClassNode`) und **`456` Kanten** (**`0` Belobog-/Rule-9-Verstöße**).
+>    - Jetson hält `/home/or/shadow1/data/memory/kuzu_db` (**`135,6 MB`**) + `sync_delta_log.jsonl` (**`125,6 MB`**) + 5 `knowledge_stores/`; der veraltete 30.10.-Daemon (`PID 684804`) ist gestoppt und alle `15` Dateien (`12` Invarianten-JSONs) aus `verifikationswissen/` sind mit 3-Wege-SHA256-Match nach Windows und `shadow-control` gerettet ([`phase1-jetson-rescue-2026-11-15.json`](reports/phase1-jetson-rescue-2026-11-15.json)).
+
+Stand: 15. November 2026. Architekturgrundbuch ist der Master (`docs/00-MASTER-ARCHITECTURE-PLAN.md`); Betriebsstatus steht in `docs/progress.json`.
+
+## 1. Kurzer Einstieg für Menschen und Agenten
+
+1. [Fortschritt](progress.json) und [Aufgaben](coordination.json) lesen.
+2. [Konten und Ressourcen](../config/gcp-targets.json) für jeden Cloudauftrag explizit auflösen.
+3. [Worktrees](../WORKTREE_INDEX.json) und Ausgangscommit prüfen.
+4. [Schnittstellen](../config/system-contracts.json), relevante Symbole und nur den benötigten Masterabschnitt lesen.
+
+## 2. Architektur und vollständiger Funktionsvergleich
+
+- [Master](00-MASTER-ARCHITECTURE-PLAN.md): aktueller Vorrangblock und Abschnitt 36; ältere Kapitel bleiben erhalten.
+- [Ausführung und Koordination](00-EXECUTION-AND-COORDINATION.md): Frameworks, Graphen, Mathematik, Cloud und Abnahmen.
+- [Historisch/aktuell: Funktionsvergleich](00-FUNCTION-RECONCILIATION.md) und [JSON](function-reconciliation.json).
+- [Rust-/Movy-Spezifikation](09_MOVY_20_CRATES_16_SHADOW_CRATES_UND_7_ADAPTER_VOLLSPEZIFIKATION.md): historischer Anspruch, gegen Code und Lauf prüfen.
+- [VM- und Datenflussaudit](70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md): Befunde mit ihrem jeweiligen Prüfzeitpunkt lesen.
+- [Graphen und Domänenwissen](10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md).
+
+## 3. Geprüfter Integrationsstand
+
+Codebasis: `f02f654c4df9d8c237c7a3188d3d928f8be7d24c`. [Cloud-CI 43451979001](https://github.com/SHADOWBASAR/Shadow1/actions/runs/43451979001) erfolgreich: Python, Rust-Hauptworkspace, Controller und Movy-Adapter. Das belegt nicht den vollständigen nativen VM-Regelkreis. Azure-Abnahme dieses Standes bleibt offen.
+
+## 4. Quellen, Zuständigkeit und historische Navigation
+
+Fatma-Quelle: `shadow-9cd16-513712`; Protonmail-Datenziel: `shadow-511912`; geplante Ersin-Ausführung: `famous-analyzer-512614-f4`. Maßgeblich ist die Konfigurationsdatei, einschließlich Prüfdatum und Blockern. Migration und Abschaltung bleiben bei Copilot. W2/W4/W5 sind erst nach Übernahme tatsächlich besetzt.
+
+Der [unveränderte frühere Hub](history/2026-11-13-before-reconciliation/00-NAVIGATION-HUB.md) bewahrt alte Verweise und Behauptungen. Seine Projektzuordnung, Testsummen, Finding-Zahlen, VM-IP und Leistungswerte sind historische Angaben. Keine pauschale Live-Zertifizierung daraus ableiten.
+
+## Liveberichte und wiedergefundener Funktionsbestand
+
+[Plan v12.0 & v11.9: Live-Fixes `8/9` Arme `exit=0`, Anti-FP Gate `+5` (`3.211`), `:9000`+`w9`/`w10` (`11` `movy`), Vault `32..69b`, `/dev/shm` `7 %`, `4` RO Disks, SMT `43.296` Races](docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json) · [Plan v11.8: Closed-Loop Episoden/Neo4j (`6.798`/`7.992`/`3.206`, `9.236` Knoten), `10` Hydrierte Movy-Worker (`52,7 GB` RAM / `29 GB` `/dev/shm`), `4`-Parallel SMT (`18.624` Races), `cetus_clmm_specs` Prover & `skry` (`15`/`22` Fact-Dateien)](docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json) · [Plan v11.7: Live Crash-Forensik (`5.164` Witnesses), 8 Frameworks in `/usr/local/bin/`, CPU/RAM/SHM & OpenClaw Cognitive Audit](docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json) · [Plan v11.6: Vollständige Cloud-VM Unifikation (`208/208` Rust-Tests, `8/8` Worker `ZERO_PANICS`)](docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json).
+
+[VM-Canary: Berichte und Logs](reports/live-canary-2026-11-13/README.md) · [Vault-Quellvergleich](reports/recovery-source-comparison-2026-11-13.json). Originalberichte dauerhaft im VM- und Desktop-Shadow1; SHA256 geprüft.
+
+[Jetson-/PC-Livebelege und gesicherte Quellen](reports/jetson-recovery-inventory-2026-11-13.json): Erstsystem an heutige Verträge anpassen, siehe Wiederherstellungsauftrag §4.
+
+[Für Grok/Editoren veröffentlichte Wiederherstellungsquellen und Rohbelege](recovery-evidence/README.md).

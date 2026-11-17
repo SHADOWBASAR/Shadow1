@@ -1,0 +1,133 @@
+{
+  "report_metadata": {
+    "report_id": "audit-fatma-backup-and-shadow-scp-ro-2026-11-15",
+    "generated_at_utc": "2026-11-15T15:30:00Z",
+    "auditor": "Argon Lead Architect (verified local backup inspection)",
+    "doctrine_compliance": {
+      "zero_belobog": true,
+      "zero_mock": true,
+      "read_only_inspection": true
+    }
+  },
+  "fatma_backup_20261114": {
+    "root_path": "C:\\Users\\User\\Desktop\\FATMA_BACKUP_20261114",
+    "total_files": 3095,
+    "total_size_mb": 4416.38,
+    "projects": {
+      "shadow-9cd16-513712": {
+        "files": 1519,
+        "size_mb": 4411.18,
+        "buckets": {
+          "shadow-513712-disk-and-vm-backups": {
+            "files": 9,
+            "size_mb": 4341.16,
+            "highlights": [
+              "heavy_worker_spot_archive.tar.zst (1177.84 MB) + .listing.txt (27.42 MB)",
+              "prover_worker_spot_archive.tar.zst (1884.94 MB) + .listing.txt (46.70 MB)",
+              "revela_vm3_archive.tar.zst (1177.84 MB) + .listing.txt (26.35 MB)",
+              "vm_configs/{belobog_worker1_config.json (9.4 KB), heavy_worker_config.json (28.8 KB), prover_worker_config.json (26.5 KB)}"
+            ]
+          },
+          "shadow-513712-asi-arch-artifacts": {
+            "files": 89,
+            "size_mb": 36.83,
+            "highlights": [
+              "backups/latest_full/shadow_full_cluster_backup_20261030.tar.gz (34,800.3 KB)",
+              "backups/20261030/advanced_domain_catalog.json (492,156 B -> 75 patterns, identical size to Shadow1)",
+              "rag_corpus/advanced_domain_catalog.json (162,646 B -> 68 patterns legacy)",
+              "bootstrap/UNIVERSAL_SWARM_REGISTRY.json (55.9 KB)"
+            ]
+          },
+          "shadow-knowledge-base-513712": {
+            "files": 1027,
+            "size_mb": 17.95,
+            "highlights": [
+              "backups/backup_20261101_v2_full_cluster_vms_seeds_and_findings/local_controller/docs/ (historical docs 24..57, quarantine catalogs)",
+              "transcript_full.jsonl (1,597.2 KB) & transcript.jsonl (939.1 KB)",
+              "07graphaufbau.pdf, 08graphstrukturen funktioenn.pdf, 09 dom#nenwissen alle quellen.pdf, 10 rust crates und fehlende struktur agenten.pdf"
+            ]
+          },
+          "shadow-513712-asi-knowledge": {
+            "files": 355,
+            "size_mb": 11.79
+          }
+        },
+        "spanner_backup_shadow1": {
+          "files": 20,
+          "size_mb": 2.55,
+          "highlights": [
+            "shadow_unified_graph/{GraphNode.json (513.1 KB), GraphEdge.json (541.0 KB), VerifiedFinding.json (240.2 KB), ShadowDocumentationIndex.json (11.8 KB), ddl.sql (5.3 KB)}",
+            "cymbal/{Products.json (1182.5 KB), OrderItems.json, Payments.json, Orders.json, ShoppingCarts.json, Addresses.json, ddl.sql}"
+          ]
+        }
+      },
+      "other_projects": {
+        "shadow-9cd16": {"files": 1478, "size_mb": 0.43},
+        "apt-perception-513712-u2": {"files": 17, "size_mb": 0.03},
+        "gen-lang-client-0323099186": {"files": 17, "size_mb": 0.03},
+        "project-c51b7129-766b-48dc-9b8": {"files": 17, "size_mb": 0.02}
+      }
+    }
+  },
+  "shadow_scp_ro": {
+    "root_path": "C:\\Users\\User\\Desktop\\shadow_scp_ro",
+    "total_files": 9236,
+    "total_size_mb": 2161.77,
+    "top_directories": {
+      "checkpoint_full": {"files": 9227, "size_mb": 1975.47},
+      "cetus_env_parts": {"files": 3, "size_mb": 183.37},
+      "registry": {"files": 5, "size_mb": 2.71}
+    },
+    "env_snapshots_inventory": {
+      "cetus_clmm": {
+        "env_bin_mb": 183.37,
+        "fuzz_meta_json_mb": 648.64,
+        "movy_internal_graph_json_mb": 648.64,
+        "checkpoint": 341905794,
+        "epoch": 1304,
+        "force_removal_in_args_json": true
+      },
+      "deepbook": {
+        "env_bin_mb": 7.27,
+        "fuzz_meta_json_mb": 40.58,
+        "movy_internal_graph_json_mb": 40.58,
+        "checkpoint": 341905794,
+        "epoch": 1304
+      },
+      "navi_prime": {
+        "env_bin_mb": 0.73,
+        "fuzz_meta_json_mb": 26.98,
+        "movy_internal_graph_json_mb": 26.98,
+        "checkpoint": 341905794
+      },
+      "suilend": {
+        "env_bin_mb": 0.70,
+        "fuzz_meta_json_mb": 17.46,
+        "movy_internal_graph_json_mb": 17.46
+      },
+      "x_oracle": {
+        "env_bin_mb": 0.34,
+        "fuzz_meta_json_mb": 14.38,
+        "movy_internal_graph_json_mb": 14.38
+      },
+      "scallop_protocol": {
+        "env_bin_mb": 0.0,
+        "movy_internal_graph_json_mb": 1.54,
+        "note": "Missing genuine env.bin and fuzz_meta.json in backup snapshot; explains 742 KB stub on VM"
+      },
+      "triplet1_cetus_navi_deepbook": {
+        "env_bin_mb": 0.0,
+        "movy_internal_graph_json_mb": 1.65
+      },
+      "triplet2_scallop_suilend_xoracle": {
+        "env_bin_mb": 0.0,
+        "movy_internal_graph_json_mb": 1.54
+      }
+    },
+    "critical_findings": [
+      "Historical args.json across env_snapshots contained force_removal: true, confirming why output directories were wiped whenever Movy restarted without TargetStateManifest preservation.",
+      "Genuine mainnet env.bin + fuzz_meta.json snapshots exist in shadow_scp_ro for cetus_clmm (183.37 MB env / 648.64 MB meta), deepbook (7.27 MB / 40.58 MB), navi_prime (0.73 MB / 26.98 MB), suilend (0.70 MB / 17.46 MB), and x_oracle (0.34 MB / 14.38 MB), alongside full Move source+build trees (navi_prime_defensive_audit, deepbookv3, scallop_protocol, cetus_clmm, sui_x_oracle, suilend_defensive_audit, move-stl, integer-mate).",
+      "scallop_protocol, triplet1, and triplet2 lack pre-hydrated env.bin + fuzz_meta.json in shadow_scp_ro and must be initialized from Move source packages + PARALLAX :9002/:9005 gRPC."
+    ]
+  }
+}

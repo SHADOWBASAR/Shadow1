@@ -1,15 +1,24 @@
 # 10: ARCHITEKTUR & DATENFLUSS DES GESCHLOSSENEN DOMÄNENWISSENS- & KOGNITIONS-REGELKREISES (SILAEREN BUCKETS, BQ AI, SPANNER, KÙZU, COGNEE, SOPHIA III & NEO4J)
 
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
+
 **Project SHADOW — Closed-Loop Cognitive Architecture & Domain Knowledge Federation**  
 **Stand:** 08. November 2026 | **Lead-Architekt Prüfbericht:** Gemini 4 Argon (`Model: "pro"`)  
-**Geltungsbereich:** GCS `shadow-9cd16`, BigQuery AI (`shadow-9cd16-513712.shadow_asi_arch`), Cloud Spanner (`MovyAuditGraph`), Kùzu L2, Cognee ECL, Sophia III, Neo4j L3, GMP/OTLP
+**Geltungsbereich:** GCS `shadow-511912`, BigQuery AI (`shadow-511912.shadow_asi_arch`), Cloud Spanner (`ShadowUnifiedGraph`) [Historische Quelle: `shadow-9cd16-513712`], Kùzu L2, Cognee ECL, Sophia III, Neo4j L3, GMP/OTLP
 
 ---
 
 ## 🧭 EINLEITUNG (LEITGEDANKE, ZWECK, KONTEXT, ZUSAMMENFASSUNG & ZUSAMMENHÄNGENDE DOKUMENTE)
 
 ### Leitgedanke (Executive Summary)
-Das Leitprinzip des kognitiven Regelkreises von Project SHADOW lautet: **„Domänenwissen (`DOM-001`..`DOM-075` aus `gs://shadow-knowledge-base-513712`), BigQuery AI (`373.740` / `737k` $\to 4\text{D} = 4.096 \to 796$ Triplets) und der direkt durch Movy v0.0.4 (`movy analysis export-repo-info`, `call-graph`, `type-graph`) gespeiste Kùzu CPG (`W1`–`W10`) fließen deterministisch in die Rust-Invarianten-Synthese (`property_spec.rs` & `generated_invariants.rs`) zurück, steuern Movy v0.0.4 und die formalen Zweitzeugen (`sui-prover`, `Certora CVLM`, `Z3/cvc5`) und speisen jede Telemetrie- und Verifikationsmetrik über Prometheus (`:9090`/`:9101`) zurück in Cloud Spanner, BigQuery AI, Sophia III und Neo4j.“**
+Das Leitprinzip des kognitiven Regelkreises von Project SHADOW lautet: **„Domänenwissen (`DOM-001`..`DOM-075` aus `gs://shadow-knowledge-base-511912`), BigQuery AI (`373.740` / `737k` $\to 4\text{D} = 4.096 \to 796$ Triplets) und der direkt durch Movy v0.0.4 (`movy analysis export-repo-info`, `call-graph`, `type-graph`) gespeiste Kùzu CPG (`W1`–`W10`) fließen deterministisch in die Rust-Invarianten-Synthese (`property_spec.rs` & `generated_invariants.rs`) zurück, steuern Movy v0.0.4 und die formalen Zweitzeugen (`sui-prover`, `Certora CVLM`, `Z3/cvc5`) und speisen jede Telemetrie- und Verifikationsmetrik über Prometheus (`:9090`/`:9101`) zurück in Cloud Spanner, BigQuery AI, Sophia III und Neo4j.“**
 
 ### Zweck des Dokuments
 Dieses Dokument spezifiziert die vollständige Architektur und den lückenlosen Datenfluss des geschlossenen Domänenwissens- und Kognitions-Regelkreises von Project SHADOW (inklusive der aus [`C:\Users\User\Desktop\_SHADOW_VAULT_ARCHIVE_20261107\`](file:///C:/Users/User/Desktop/_SHADOW_VAULT_ARCHIVE_20261107/) wiederhergestellten Module `export_and_sync_movy_graphs.py`, `document_corpus.py`, `document_cloud_index.py`, `memory_graph.py`, `gcp_cloud_bridge.py` und `shadow_prometheus_exporter.py`).
@@ -25,7 +34,7 @@ Es beschreibt, wie historisches und webbasiertes Sicherheitswissen über BigQuer
 ### Kontext & Der geschlossene Kreislauf (`Cognitive 1 -> Cognitive 2 -> Rust Invariant Synthesis -> Movy v0.0.4 & SMT -> Prometheus & Cognitive 3`)
 Ein statischer Fuzzer scheitert an komplexen DeFi-Invarianzräumen, da er blind im $2^{256}$-Raum sucht. Reine KI-Modelle halluzinieren, wenn sie keinen formalsprachlichen Gegenbeweis erhalten.
 Project SHADOW überwindet beide Schwächen durch einen **selbstkalibrierenden, geschlossenen Regelkreis**:
-1. **Wissens-Akquise (`silaeren2018` / `gs://shadow-knowledge-base-513712`):** 1.027 RAG-Dateien (MVD v3.0 mit 1.100+ Findings, Zellic, OtterSec, Cetus/Typus/Bluefin Audits) + `document_corpus.py` & `document_cloud_index.py` werden in `advanced_domain_catalog.json` (**75 Muster `DOM-001`..`DOM-075`**) und 30 Defektklassen ($A_1 \dots F_5$) verdichtet.
+1. **Wissens-Akquise (`silaeren2018` / `gs://shadow-knowledge-base-511912`):** 1.027 RAG-Dateien (MVD v3.0 mit 1.100+ Findings, Zellic, OtterSec, Cetus/Typus/Bluefin Audits) + `document_corpus.py` & `document_cloud_index.py` werden in `advanced_domain_catalog.json` (**75 Muster `DOM-001`..`DOM-075`**) und 30 Defektklassen ($A_1 \dots F_5$) verdichtet.
 2. **Native Graph-Extraktion durch Movy v0.0.4 & Kombinatorische Reduktion (Der 4D-Trichter):**  
    `movy analysis export-repo-info`, `movy analysis call-graph` und `movy analysis type-graph` (`export_and_sync_movy_graphs.py`) speisen alle Funktionen, Structs und gewichteten Kanten (`W1`–`W10`) in SQLite (`shadow_unified_graph.sqlite3`) und KùzuDB L2 CPG ein; zusammen mit BigQuery AI ($737.280 \to 4\text{D} = 4.096$) wird der Suchraum auf **796 fokussierte Multi-Hop Prüfaufträge** reduziert ($180{,}5\times$ Speedup gegenüber Neo4j).
 3. **Rust-Invarianten-Synthese (`property_spec.rs`, `generated_invariants.rs`, `dual_graph.rs`):**  
@@ -46,7 +55,7 @@ Project SHADOW überwindet beide Schwächen durch einen **selbstkalibrierenden, 
 >   - `§1.2` Zweck des Dokuments (`Zeilen 14–17`)
 >   - `§1.3` Zusammenhängende Dokumente (Cross-Document Navigation) (`Zeilen 18–23`)
 >   - `§1.4` Kontext & Der geschlossene Kreislauf (`Zeilen 24–36`)
-> - **Kapitel 2: Schicht 1: `silaeren2018` (`shadow-9cd16`) GCS-Buckets & 75 Domänenmuster (`DOM-001`..`DOM-075`)** (`Zeilen 63–92`)
+> - **Kapitel 2: Schicht 1: `silaeren2018` [Historische Quelle: `shadow-9cd16` -> Kanonisch: `shadow-511912`] GCS-Buckets & 75 Domänenmuster (`DOM-001`..`DOM-075`)** (`Zeilen 63–92`)
 > - **Kapitel 3: Schicht 2: BigQuery AI (737k Trichter) & Cloud Spanner ISO GQL (`MovyAuditGraph`)** (`Zeilen 93–136`)
 > - **Kapitel 4: Schicht 3: Kùzu Embedded L2 CPG (< 15 µs, 180,5x Speedup) & Knowdit SQLite** (`Zeilen 137–151`)
 > - **Kapitel 5: Schicht 4: Cognee 4D Cognitive ECL & Negativ-Cache Bestrafung** (`Zeilen 152–162`)
@@ -61,7 +70,7 @@ Project SHADOW überwindet beide Schwächen durch einen **selbstkalibrierenden, 
 
 ---
 
-## 🗄️ 2. SCHICHT 1: `silaeren2018` (`shadow-9cd16`) GCS-BUCKETS & 75 DOMÄNENMUSTER (`DOM-001`..`DOM-075`)
+## 🗄️ 2. SCHICHT 1: `silaeren2018` [Historische Quelle: `shadow-9cd16` -> Kanonisch: `shadow-511912`] GCS-BUCKETS & 75 DOMÄNENMUSTER (`DOM-001`..`DOM-075`)
 
 Die historische Wissensbasis aus dem ursprünglichen Phase-1-Projekt (`silaeren2018@protonmail.com` / `shadow-9cd16`) bildet das fundamentale Ground-Truth-Fundament:
 
@@ -86,7 +95,7 @@ Die historische Wissensbasis aus dem ursprünglichen Phase-1-Projekt (`silaeren2
      - `DOM-075`: GraphQL Indexer Event Emission Divergence (\$500k Lag).
 3. **`calibration_pairs` (16 Ground-Truth Paare):**
    - 16 historische Verwundbarkeiten mit bekannten Exploits und gepatchtem Code (NAVI Supply-Cap Bypass, Cetus `checked_shlw` Überlauf, Scallop Deadlock).
-4. **`shadow-9cd16.sui_security_graph` (GCS & BQ Export):**
+4. **`shadow-511912.sui_security_graph` (GCS & BQ Export) [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`]:**
    - 4.992 Kanten und 4.712 Knoten zur formalen Repräsentation historischer Mainnet-Beziehungen.
 
 ---
@@ -119,7 +128,7 @@ CREATE PROPERTY GRAPH MovyAuditGraph
   );
 ```
 
-### 3.3 Die 6 BigQuery AI Graph Table-Valued Functions (TVFs) in `shadow-9cd16-513712.shadow_asi_arch`
+### 3.3 Die 6 BigQuery AI Graph Table-Valued Functions (TVFs) in `shadow-511912.shadow_asi_arch` [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`]
 1. **`tvf_detect_cyclic_exploit_chains(min_weight FLOAT64)`:**  
    Identifiziert geschlossene Zyklen zwischen Flashloan-, Swapping- und Lending-Modulen zur Erkennung von Amplifikationspfaden ($441{,}98\times$).
 2. **`tvf_shortest_path_to_capability(obj_filter STRING)`:**  
@@ -242,7 +251,7 @@ groups:
                                               ▼
                       ┌──────────────────────────────────────────────┐
                       │    Bare-Metal Execution Plane (/dev/shm)     │
-                      │ 8x Movy Fuzzer       5x Belobog Fuzzer       │
+                      │ 8x Movy Fuzzer       [Belobog Decommissioned]│
                       │ Dual SMT Racer (Z3 vs cvc5)  sui-fork-real   │
                       └──────────────────────┬───────────────────────┘
                                              │ Crashes & Traces
@@ -275,16 +284,16 @@ Neben den 14 bestehenden MCP-Tools (`check_schemas`, `validate_artifact_json`, `
 
 | # | Neues MCP-Tool | Parameter | Datenfluss & Cloud-API-Anbindung |
 | :--- | :--- | :--- | :--- |
-| **15** | **`get_live_prometheus_and_vm_telemetry`** | `include_per_session: bool = True`, `promql_filter: str \| None = None` | Fragt live `:9090/metrics` (`shadow_prometheus_exporter.py`), `/dev/shm/shadow_ipc/live_telemetry_state.json` sowie die Google Cloud Monitoring API (`monitoring.googleapis.com/v3/projects/shadow-9cd16-513712/timeSeries`) ab und liefert CPU/RAM (`RSS`/`VSZ`), `movy_fuzz_executions_total`, `movy_gate_b_pass_ratio_rate15m` und `/dev/shm`-Auslastung zurück. |
+| **15** | **`get_live_prometheus_and_vm_telemetry`** | `include_per_session: bool = True`, `promql_filter: str \| None = None` | Fragt live `:9090/metrics` (`shadow_prometheus_exporter.py`), `/dev/shm/shadow_ipc/live_telemetry_state.json` sowie die Google Cloud Monitoring API (`monitoring.googleapis.com/v3/projects/shadow-511912/timeSeries`) ab und liefert CPU/RAM (`RSS`/`VSZ`), `movy_fuzz_executions_total`, `movy_gate_b_pass_ratio_rate15m` und `/dev/shm`-Auslastung zurück. |
 | **16** | **`orchestrate_movy_full_capabilities`** | `mode: Literal["status", "export_repo_info", "static_analysis", "trace_tx", "replay_seed", "generate_custom_oracles"]`, `target_package: str` | Steuert alle nativen Movy-Subkommandos (`movy sui fuzz --flash`, `movy sui trace-tx`, `movy sui replay-seed --trace`, `movy sui test --machine-output`, `movy analysis export-repo-info`, `movy sui static-analysis`) und kompiliert `--extra-sources` (`movy::oracle::crash_because`) für xOracle/Multi-Protokoll-Kampagnen. |
-| **17** | **`run_bigquery_ai_ml_suite`** | `ai_function: Literal["AI.GENERATE", "AI.DETECT_ANOMALIES", "AI.KEY_DRIVERS", "AI.SCORE", "TVF_ALL_6"]`, `protocol_filter: str \| None = None` | Nutzt die Data-Agent-Kit BigQuery AI & ML Skills (`AI.GENERATE` für strukturierte Invarianten-Extraktion, `AI.DETECT_ANOMALIES` TimesFM auf Fuzzer-Telemetrie-Zeitreihen, `AI.KEY_DRIVERS` für Abort-Ursachen-Attribution, `AI.SCORE` für Triplet-Priorisierung sowie alle 6 Graph-TVFs in `shadow-9cd16-513712.shadow_asi_arch`). |
+| **17** | **`run_bigquery_ai_ml_suite`** | `ai_function: Literal["AI.GENERATE", "AI.DETECT_ANOMALIES", "AI.KEY_DRIVERS", "AI.SCORE", "TVF_ALL_6"]`, `protocol_filter: str \| None = None` | Nutzt die Data-Agent-Kit BigQuery AI & ML Skills (`AI.GENERATE` für strukturierte Invarianten-Extraktion, `AI.DETECT_ANOMALIES` TimesFM auf Fuzzer-Telemetrie-Zeitreihen, `AI.KEY_DRIVERS` für Abort-Ursachen-Attribution, `AI.SCORE` für Triplet-Priorisierung sowie alle 6 Graph-TVFs in `shadow-511912.shadow_asi_arch` [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`]). |
 | **18** | **`interact_gemini_argon_and_flash`** | `model: Literal["gemini-4-argon", "gemini-3.8-flash", "gemini-3.5-flash-lite"]`, `prompt: str`, `previous_interaction_id: str \| None = None` | Nutzt die aktuelle `google-genai >= 2.30.1` Interactions API (`client.interactions.create(model=..., input=..., previous_interaction_id=...)`) mit `gemini-4-argon` für formale Architektur-/Beweis-Synthese und `gemini-3.8-flash` für schnelle Trace-Triage. |
 
 ### 11.2 Durchgängige Optimierung des Datenflusses (`L0` bis `L9`)
-1. **`L0` (`/dev/shm` RAM-Plane, 60 GiB):** Hält `/dev/shm/movy_rocks_cache` (28 GiB `RocksCachedStore` mit allen DeFi Shared Objects & Dynamic Fields), `/dev/shm/shadow_ipc/solver_witnesses.json`, `/dev/shm/movy_belobog_bridge_seeds.json` (`441.98x` 5-Hop-Seeds) und `/dev/shm/shadow_ipc/metrics.prom` mit Null Disk-I/O-Latenz.
+1. **`L0` (`/dev/shm` RAM-Plane, 60 GiB):** Hält `/dev/shm/movy_rocks_cache` (28 GiB `RocksCachedStore` mit allen DeFi Shared Objects & Dynamic Fields), `/dev/shm/shadow_ipc/solver_witnesses.json`, `/dev/shm/movy_concolic_bridge_seeds.json [Historical: movy_belobog_bridge_seeds.json]` (`441.98x` 5-Hop-Seeds) und `/dev/shm/shadow_ipc/metrics.prom` mit Null Disk-I/O-Latenz.
 2. **`L1`–`L3` (Lokale Graph- & Gedächtnis-Plane):** `movy analysis export-repo-info` schreibt Call-/Struct-Graphen in `shadow_unified_graph.sqlite3`; `movy_dual_solver_sync_orchestrator.py` spiegelt sie als Single-Writer nach Kùzu L2 (`< 15 µs`), `asi_arch_memory.db` (`Sophia III` & `Cognee 4D ECL`) und Neo4j (`:7687`).
 3. **`L4`–`L7` (Sovereign Execution & 8-Regel Anti-FP Gate):** Movy v0.0.4 Instanzen (mit `--flash` 5 Venues, `--extra-sources`, `--histories`, `--privilege-functions`, `--cache-db /dev/shm/movy_rocks_cache` und allen 7 nativen Oracles) + Dual-Solver (`Z3 4.11.2` + `cvc5 1.4.2`) + `sui-prover 1.5.3` + `Certora CVLM` + `sui-fork-real` (`:9002` / `:9005`).
-4. **`L8`–`L9` (Cloud Ledger, GMP Observability & Gemini 4 Argon Kognition):** Verifizierte Findings ($\ge 93{,}46\%$ Bayesian Gate B) fließen transaktional in Cloud Spanner (`MovyAuditGraph`) und BigQuery AI (`shadow-9cd16-513712.shadow_asi_arch`), während Prometheus GMP (`:9090` $\to$ `otelopscol` $\to$ `telemetry.googleapis.com:443`) und `sui-shadow-audit-local` den Regelkreis in Echtzeit überwachen.
+4. **`L8`–`L9` (Cloud Ledger, GMP Observability & Gemini 4 Argon Kognition):** Verifizierte Findings ($\ge 93{,}46\%$ Bayesian Gate B) fließen transaktional in Cloud Spanner (`MovyAuditGraph`) und BigQuery AI (`shadow-511912.shadow_asi_arch`), während Prometheus GMP (`:9090` $\to$ `otelopscol` $\to$ `telemetry.googleapis.com:443`) und `sui-shadow-audit-local` den Regelkreis in Echtzeit überwachen.
 
 ---
 
@@ -294,8 +303,8 @@ Neben den 14 bestehenden MCP-Tools (`check_schemas`, `validate_artifact_json`, `
 1. **Stufe 1 — Nativer Movy-Graph-Export & `W1–W10` Gewichtung (`export_and_sync_movy_graphs.py`):**
    - Ruft `/usr/local/bin/movy analysis call-graph`, `movy analysis type-graph` und `movy analysis export-repo-info` für alle Target-Pakete auf.
    - Klassifiziert jeden Funktionsknoten und jede Call-Kante deterministisch in die 10 mathematischen Risikoklassen `W1` bis `W10` (`W3 = 0.96` Q64.64/RAY Math, `W5 = 0.94` Flash-Loan Callback, `W1 = 0.92` Oracle Freshness, `W8 = 0.89` Dynamic Object Field, `W2 = 0.88` Share/Coin Accounting) und synchronisiert sie in `shadow_unified_graph.sqlite3`, KùzuDB (`data/memory/kuzu_db`) und `/dev/shm/shadow_ipc/movy_kuzu_weighted_graph.json`.
-2. **Stufe 2 — Domänenwissen (`gs://shadow-knowledge-base-513712` + `DOM-001`..`DOM-075`) + BigQuery AI + Cloud Spanner:**
-   - `document_corpus.py` und `document_cloud_index.py` (wiederhergestellt aus `Shadow1_FULL_CURRENT_BACKUP_20261107/src/sui_audit_workflow/`) verknüpfen die 1.027 RAG-Dokumente und 75 Domänenmuster mit den 6 BigQuery AI Graph-TVFs (`shadow-9cd16-513712.shadow_asi_arch`) und Cloud Spanner (`shadow1.shadow_unified_graph`).
+2. **Stufe 2 — Domänenwissen (`gs://shadow-knowledge-base-511912` + `DOM-001`..`DOM-075`) + BigQuery AI + Cloud Spanner:**
+   - `document_corpus.py` und `document_cloud_index.py` (wiederhergestellt aus `Shadow1_FULL_CURRENT_BACKUP_20261107/src/sui_audit_workflow/`) verknüpfen die 1.027 RAG-Dokumente und 75 Domänenmuster mit den 6 BigQuery AI Graph-TVFs (`shadow-511912.shadow_asi_arch`) und Cloud Spanner (`shadow1.shadow_unified_graph`).
 3. **Stufe 3 — Rückfluss in Rust- & Move-Invarianten (`property_spec.rs`, `generated_invariants.rs`, `dual_graph.rs`):**
    - `dual_graph.rs` (`generate_self_sorting_cypher_feedback_query`) weist jedem Kùzu-/Neo4j-Pfad automatisch `movy_v0_0_4_concolic_seeded` als primären Verifikator und `certora_cvlm_parametric` / `sui_prover_boogie_cex` als Zweitzeugen zu.
    - `property_spec.rs` kompiliert jede Invariante simultan in 7 Artefakte (inkl. `--extra-sources` `0xdeadbeef::oracle::crash_because` & `MovyContext` Pre-/Post-Hooks, 256-Bit `QF_BV` SMT-LIB2 Theorem, `sui-prover` MSL und `Certora CVLM` Rules).
@@ -354,7 +363,7 @@ Project SHADOW trennt Gedächtnis und Wissen in fünf spezialisierte, orthogonal
 | **1** | **Graphwissen** | KùzuDB L2 (`data/memory/kuzu_db`), Cloud Spanner `MovyAuditGraph`, Neo4j `:7687` | Call-Graph, Struct-Abhängigkeiten, 8 Datalog-Kantentypen, `W1–W10` Risikogewichte, Leontief-Kontagionsmatrix. Persistent & transaktional synchronisiert. |
 | **2** | **Laufzeitwissen** | `/dev/shm/shadow/checkpoint_full`, `RocksCachedStore` (`/dev/shm/movy_rocks_cache`) | Pre-hydrierte Mainnet Shared Objects (`Clock 0x6`, Cetus Pools, NAVI Storage), Dynamic Fields, In-Memory Cached BCS State. Zero Disk I/O. |
 | **3** | **Verifikationswissen** | SQLite `asi_arch_memory.db`, BigQuery AI `verified_findings_v4_catalog`, Blake3 Deduplication Store | Gate B $\ge 93{,}46\,\%$ Verifikations-Historie, SMT Gegenbeispiele, PoC-Ausführungsbäume (`TreeTracer`), Negativ-Cache für abgewiesene False Positives. |
-| **4** | **Dokuwissen** | `gs://shadow-knowledge-base-513712` (1.027 RAG-Dokumente), DocumentCorpus, Cloud Index | 75 Domänenmuster `DOM-001`..`DOM-075`, historische Audits (Zellic, OtterSec, CertiK), MVD v3.0 Schwachstellen-Katalog. |
+| **4** | **Dokuwissen** | `gs://shadow-knowledge-base-511912` (1.027 RAG-Dokumente), DocumentCorpus, Cloud Index | 75 Domänenmuster `DOM-001`..`DOM-075`, historische Audits (Zellic, OtterSec, CertiK), MVD v3.0 Schwachstellen-Katalog. |
 | **5** | **Codewissen** | `upstream_frameworks/movy/crates`, `Shadow1/crates/`, `rust_controller/`, Move 2024 ASTs | Disassemblierte Move-Bytecodes, Stackless CFGs aus Revela, MSL-Spezifikationen, CVLM-Manifeste, Invarianten-Vorlagen. |
 
 ### 13.4 Die 8 System-Leitungen (`L1` bis `L8`) des geschlossenen Regelkreises
@@ -379,3 +388,26 @@ Die Datenzirkulation zwischen den Wissensspeichern, den 10 Frameworks und den Cl
 6. **`L6` — Heavy Compute Concolic Execution:** Parallele Ausführung von 20 bis 100 Offline-Movy-Workern auf `/dev/shm` (1,002 s/Run), gekoppelt mit Z3 SMT-Invertierung (500 ms) und sui-prover / cvc5 differentialen Gegenbeweisen.
 7. **`L7` — Bayesian 2-Witness Verification & Anti-FP Gate:** Jeder Treffer durchläuft das 8-Regel Anti-FP Gate (`anti_fp_gate.rs`), Blake3-Deduplizierung und den Bayesianischen Konjunktions-Beweis ($P(V \mid E_1 \land E_2) = \mathbf{93{,}4615\%}$).
 8. **`L8` — Reverse-ETL & Telemetry Feedback:** Verifizierte Funde werden atomar nach Cloud Spanner (`MovyAuditGraph`), BigQuery AI (`verified_findings_v4_catalog`), Sophia III (`asi_arch_memory.db`) und Neo4j (`:7687`) zurückgespiegelt; `monitor.rs` und `shadow_prometheus_exporter.py` publizieren alle Metriken an Prometheus (`:9090` / `:9101`).
+
+
+> [!NOTE]
+> **Kùzu Single-Writer Lock & Multi-Tier Schema:**
+> Im Embedded L2 CPG (`edge_memory/kuzu_cpg_engine.py`) erfordert Kùzu strikte Single-Writer-Sperren. Parallele Schreibzugriffe aus Rust und Python müssen serialisiert werden. Das Cloud Spanner Schema heißt kanonisch `ShadowUnifiedGraph` (in Abgrenzung zum historischen Entwurf `MovyAuditGraph`). Gemäß Master-Plan v11.3 Phase 4 wird die künstliche 75-Muster-Beschränkung (`DOM-001..DOM-075`) und Modulo-Synthese in `sync_unified_multi_graph.py` vollständig aufgehoben, um direkt die echten BigQuery-Exporte (373.740 Evaluationsraum, 4.060 unbeschränkte Tripel, 485 Kombos, 405K BQAI-Findings) einzuspeisen.
+
+---
+
+## 14. Plan v11.7 — Live-Verifikation von OpenClaw, Sophia III, `/dev/shm`-Cache, Dual-Solver SMT & Gate-A-Isolation (15.11.2026)
+
+- **Referenzbericht:** [`docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json`](reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json)
+- **OpenClaw Gateway (`ws://127.0.0.1:18789`, `openclaw-gateway.service`):** SQLite-Verbindung im `/dev/shm/shadow_ram_cache` auf `?immutable=1` und `pgrep`-Pattern auf `^/usr/local/bin/movy sui fuzz` korrigiert. Das Live-WS-Ping liefert nun fehlerfrei `verdict: "COGNITIVE_ACTIVE"`, `sophia_iii: {episodes: 6000, cognee_events: 6471, verified_findings_v4: 3185, 11 Tabellen}`, `active_movy_workers: 8` und `sui_fork_ports: [9002, 9005]`.
+- **`/dev/shm` RAM-Cache, SMT-Queue & Pyth-Hermes-Befund:** `/dev/shm` nutzt `7,7 GB / 32 GB` (`24 %`) inklusive `function_defect_eval_space_373740.jsonl.gz` (`3.658.332 B`), `asi_arch_memory.db` (`10.248.192 B`) und `kuzu_l2_db` (`115 MB`). In `smt_queue/` liegen `96.614` `.smt2`-Formeln (`5/5` parallel `sat`/`sat` zwischen `Z3 4.11.2` [`18,3–25,1 ms`] und `cvc5 1.4.2` [`11,3–14,3 ms`]). Da `hermes.pyth.network` auf `shadow-control` `HTTP/2 401 unauthorized` zurückgab, werden VAA-Präfixe für `x_oracle`/`navi_prime`/`scallop_protocol`/`triplet1` lokal injiziert bzw. gecacht; im `move-scanner` isoliert `os.path.realpath()` nun auch den Symlink `suilend` $\to$ `suilend_defensive_audit` (`gate_a_calibration_only: true`).
+
+---
+
+## 15. Plan v11.8 — Verifizierte Episoden-, Cognee- & Neo4j-Loop-Rückspiegelung, `/dev/shm` `29 GB` Hydration & `69`-Cluster-Trichter (16.11.2026)
+
+- **Referenzbericht:** [`docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json`](reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json)
+- **Echtes Speicher- & Graph-Wachstum auf `shadow-control`:**
+  - **Sophia III & Cognee ECL (`asi_arch_memory.db`):** `sophia_episodes` stieg von `6.000` auf **`6.798`** (`+798`), `cognee_telemetry_events` von `6.471` auf **`7.992`** (`+1.521`), `verified_findings_v4` von `3.185` auf **`3.206`** (`+21`).
+  - **Neo4j L3 (`:7474` / `:7687`):** Hält live **`9.236` Knoten** und **`10.985` Beziehungen**; **`796` `MissionTripletNode`** besucht (`max_visits: 5`, `avg_ucb1: 0,6908`) und **`793` `ExecutionTargetNode`** besucht über alle `8` Framework-Arme (`4–5` Visits je Arm).
+- **`/dev/shm`-Hydration, `4`-Parallel SMT & Fatma-Trichter-Abgleich:** `/dev/shm` skaliert auf **`29 / 32 GB` (`91 %`, `29.616 MB` Shared)** bei **`52.675 / 96.550 MB` RAM** und Load **`19.73`**, `4`-fach paralleles `real_dual_solver_smt_racer.py` steht bei **`18.624` Races (`13.968` SAT)**; Trichter-Abgleich `405.312` BQAI $\to$ `373.740` Matrix $\to$ `52.185` `verified_invariants` $\to$ `3.185/3.206` SQLite $\to$ **`69` deduplizierte Cluster** ([`deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json`](reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json)), Fatma-Datenbestand `shadow-9cd16-513712 -> shadow-511912` (`896.481` BQ / `5.185` Spanner / `1.480` GCS) vollständig dokumentiert.

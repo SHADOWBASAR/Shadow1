@@ -1,14 +1,15 @@
 -- ============================================================================
 -- Project SHADOW: Advanced Graph Functions & Multi-Stage Cross-Protocol Discovery
--- Target Dataset: `shadow-9cd16.shadow_asi_arch` (Region: europe-west3)
+-- Target Dataset: `shadow-511912.shadow_asi_arch` (Region: europe-west3)
 -- Integrates:
 --   1. Group 1: `domain_group1_move_findings` (1,188 real-world Move findings)
---   2. Group 2: `property_spec_templates` (20 formal 4-artifact PropertySpec templates)
+--   2. Group 2: `property_spec_templates` (20 formal PropertySpec templates)
 --   3. Group 3: `domain_group3_calibration_pairs` (16 vuln/patched ground-truth pairs)
 --   4. Multi-Defect Catalog: `combinatorics_485_multi_defect_catalog` (485 combinations:
 --      435 2-defect pairs + 40 3-defect causal triplets + 10 4/5-defect cross-protocol chains)
 --   5. 4-Map Property Graph: `map1_program_nodes`, `map2_state_object_nodes`,
 --      `map3_economic_and_oracle_nodes`, `map4_accumulation_and_epoch_nodes` + edge tables
+--   6. UCB1 Bandit Arm BI Telemetry & Performance View
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -16,7 +17,7 @@
 --    Traverses `map1_program_nodes` -[edge_ptb_composability]-> `map1_program_nodes`
 --    -[edge_oracle_and_pool_coupling]-> `map3_economic_and_oracle_nodes`
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE TABLE FUNCTION `shadow-9cd16.shadow_asi_arch.tvf_multi_hop_flash_loan_paths`(
+CREATE OR REPLACE TABLE FUNCTION `shadow-511912.shadow_asi_arch.tvf_multi_hop_flash_loan_paths`(
   entry_protocol_filter STRING,
   min_lag_seconds INT64
 ) AS (
@@ -37,14 +38,14 @@ CREATE OR REPLACE TABLE FUNCTION `shadow-9cd16.shadow_asi_arch.tvf_multi_hop_fla
       * IF(econ.bad_debt_dust_threshold <= 0.0, 2.5, 1.0),
       3
     ) AS composite_exploitability_index
-  FROM `shadow-9cd16.shadow_asi_arch.map1_program_nodes` p1
-  JOIN `shadow-9cd16.shadow_asi_arch.edge_ptb_composability` e_ptb
+  FROM `shadow-511912.shadow_asi_arch.map1_program_nodes` p1
+  JOIN `shadow-511912.shadow_asi_arch.edge_ptb_composability` e_ptb
     ON p1.node_id = e_ptb.src_node_id
-  JOIN `shadow-9cd16.shadow_asi_arch.map1_program_nodes` p2
+  JOIN `shadow-511912.shadow_asi_arch.map1_program_nodes` p2
     ON e_ptb.dst_node_id = p2.node_id
-  JOIN `shadow-9cd16.shadow_asi_arch.edge_oracle_and_pool_coupling` e_orac
+  JOIN `shadow-511912.shadow_asi_arch.edge_oracle_and_pool_coupling` e_orac
     ON p2.node_id = e_orac.src_node_id
-  JOIN `shadow-9cd16.shadow_asi_arch.map3_economic_and_oracle_nodes` econ
+  JOIN `shadow-511912.shadow_asi_arch.map3_economic_and_oracle_nodes` econ
     ON e_orac.dst_node_id = econ.node_id
   WHERE (entry_protocol_filter = '*' OR p1.protocol_name = entry_protocol_filter)
     AND econ.observed_lag_seconds >= min_lag_seconds
@@ -56,7 +57,7 @@ CREATE OR REPLACE TABLE FUNCTION `shadow-9cd16.shadow_asi_arch.tvf_multi_hop_fla
 --    - 40 Triplets: Top 40 3-Defect Causal Chains (Producer -> Propagator -> Monetizer)
 --    - 10 Mega-Chains: 4-Bug / 5-Bug Cross-Protocol Chains (Cetus + NAVI + DeepBook + Pyth/Supra)
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE TABLE `shadow-9cd16.shadow_asi_arch.combinatorics_485_multi_defect_catalog` AS
+CREATE OR REPLACE TABLE `shadow-511912.shadow_asi_arch.combinatorics_485_multi_defect_catalog` AS
 WITH pairs_435 AS (
   SELECT
     CONCAT('MD-PAIR-', LPAD(CAST(ROW_NUMBER() OVER (ORDER BY c1.class_id, c2.class_id) AS STRING), 3, '0')) AS multi_defect_id,
@@ -86,8 +87,8 @@ WITH pairs_435 AS (
       + (IF(c1.causal_role = 'producer' AND c2.causal_role = 'monetizer', 0.20, 0.05)),
       4
     ) AS ucb1_priority_score
-  FROM `shadow-9cd16.shadow_asi_arch.move_defect_classes_30` c1
-  JOIN `shadow-9cd16.shadow_asi_arch.move_defect_classes_30` c2
+  FROM `shadow-511912.shadow_asi_arch.move_defect_classes_30` c1
+  JOIN `shadow-511912.shadow_asi_arch.move_defect_classes_30` c2
     ON c1.class_id < c2.class_id
 ),
 triplets_40 AS (
@@ -104,7 +105,7 @@ triplets_40 AS (
     'Pyth_Pull_v2 + Supra_DORA' AS oracle_feeds,
     bounty_quality_score AS p_bounty_score,
     ucb1_bandit_score AS ucb1_priority_score
-  FROM `shadow-9cd16.shadow_asi_arch.combinatorics_multi_defect_matrix`
+  FROM `shadow-511912.shadow_asi_arch.combinatorics_multi_defect_matrix`
   QUALIFY ROW_NUMBER() OVER (ORDER BY bounty_quality_score DESC, ucb1_bandit_score DESC, combo_id) <= 40
 ),
 megachains_10 AS (
@@ -148,7 +149,7 @@ SELECT * FROM megachains_10;
 --      Stage 3: `domain_group3_calibration_pairs` (16 positive/negative ground-truth pairs)
 --      Stage 4: `combinatorics_485_multi_defect_catalog` (485 multi-defect combinations)
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW `shadow-9cd16.shadow_asi_arch.view_cross_protocol_bug_discovery_4stage` AS
+CREATE OR REPLACE VIEW `shadow-511912.shadow_asi_arch.view_cross_protocol_bug_discovery_4stage` AS
 WITH stage1_group1_agg AS (
   SELECT
     move_defect_class,
@@ -157,7 +158,7 @@ WITH stage1_group1_agg AS (
     STRING_AGG(DISTINCT protocol_name, ', ' ORDER BY protocol_name LIMIT 6) AS historical_protocols,
     ARRAY_AGG(finding_id ORDER BY finding_id LIMIT 1)[OFFSET(0)] AS representative_finding_id,
     ARRAY_AGG(pattern_code ORDER BY finding_id LIMIT 1)[OFFSET(0)] AS representative_pattern_code
-  FROM `shadow-9cd16.shadow_asi_arch.domain_group1_move_findings`
+  FROM `shadow-511912.shadow_asi_arch.domain_group1_move_findings`
   GROUP BY move_defect_class
 ),
 stage2_group2_specs AS (
@@ -166,11 +167,11 @@ stage2_group2_specs AS (
     ARRAY_AGG(template_id ORDER BY template_id LIMIT 1)[OFFSET(0)] AS primary_template_id,
     ARRAY_AGG(property_id ORDER BY template_id LIMIT 1)[OFFSET(0)] AS primary_property_id,
     ARRAY_AGG(transition_scope ORDER BY template_id LIMIT 1)[OFFSET(0)] AS transition_scope,
-    ARRAY_AGG(artifact1_belobog_oracle ORDER BY template_id LIMIT 1)[OFFSET(0)] AS belobog_oracle_spec,
+    ARRAY_AGG(artifact1_movy_oracle ORDER BY template_id LIMIT 1)[OFFSET(0)] AS movy_oracle_spec,
     ARRAY_AGG(artifact2_sui_prover_ext_spec ORDER BY template_id LIMIT 1)[OFFSET(0)] AS sui_prover_spec,
     ARRAY_AGG(artifact3_move_regression_test ORDER BY template_id LIMIT 1)[OFFSET(0)] AS move_regression_test_spec,
     ARRAY_AGG(artifact4_parallax_replay_rpc ORDER BY template_id LIMIT 1)[OFFSET(0)] AS parallax_replay_spec
-  FROM `shadow-9cd16.shadow_asi_arch.property_spec_templates`
+  FROM `shadow-511912.shadow_asi_arch.property_spec_templates`
   WHERE compiler_status = 'SUPPORTED'
   GROUP BY move_defect_class
 ),
@@ -182,8 +183,8 @@ stage3_group3_calib AS (
     ARRAY_AGG(c.patched_package_digest ORDER BY c.historical_loss_usd DESC LIMIT 1)[OFFSET(0)] AS patched_package_digest,
     MAX(c.patched_false_positive_count) AS max_patched_fp_count,
     ARRAY_AGG(c.verification_backends ORDER BY c.historical_loss_usd DESC LIMIT 1)[OFFSET(0)] AS calibrated_backends
-  FROM `shadow-9cd16.shadow_asi_arch.domain_group3_calibration_pairs` c
-  JOIN `shadow-9cd16.shadow_asi_arch.property_spec_templates` t
+  FROM `shadow-511912.shadow_asi_arch.domain_group3_calibration_pairs` c
+  JOIN `shadow-511912.shadow_asi_arch.property_spec_templates` t
     ON c.template_id = t.template_id
   GROUP BY t.move_defect_class
 )
@@ -209,14 +210,14 @@ SELECT
   COALESCE(s3_prod.vuln_package_digest, s3_mon.vuln_package_digest, '0x1eabed72c53feb38_vuln_v1') AS old_package_version,
   COALESCE(s3_prod.patched_package_digest, s3_mon.patched_package_digest, '0x1eabed72c53feb38_patched_v2') AS new_package_version,
   COALESCE(s3_prod.max_patched_fp_count, 0) AS patched_fp_count,
-  COALESCE(s3_prod.calibrated_backends, 'Belobog_Concolic + Z3_BV256 + Parallax_Fork') AS assigned_frameworks,
-  COALESCE(s2_prod.belobog_oracle_spec, 'shadow_oracles::assert_composite_solvency()') AS belobog_oracle_spec,
+  COALESCE(s3_prod.calibrated_backends, 'Movy_Sovereign_Core + Z3_BV256 + Parallax_Fork') AS assigned_frameworks,
+  COALESCE(s2_prod.movy_oracle_spec, 'shadow_oracles::assert_composite_solvency()') AS movy_oracle_spec,
   COALESCE(s2_prod.sui_prover_spec, '#[ext(spec(prove))] fun verify_cross_protocol_invariant()') AS sui_prover_spec,
   CONCAT('cvlm::manifest::rule!("', md.defect_signature, '", ', md.cross_protocol_chain, ')') AS certora_cvlm_rule,
   CONCAT('ityfuzz_sui::concolic_hook!("', md.defect_signature, '", channel="', md.touch_channel, '")') AS ityfuzz_hook_spec,
   md.p_bounty_score,
   md.ucb1_priority_score
-FROM `shadow-9cd16.shadow_asi_arch.combinatorics_485_multi_defect_catalog` md
+FROM `shadow-511912.shadow_asi_arch.combinatorics_485_multi_defect_catalog` md
 LEFT JOIN stage1_group1_agg s1_prod ON md.producer_class = s1_prod.move_defect_class
 LEFT JOIN stage1_group1_agg s1_prop ON md.propagator_class = s1_prop.move_defect_class
 LEFT JOIN stage1_group1_agg s1_mon  ON md.monetizer_class = s1_mon.move_defect_class
@@ -229,7 +230,7 @@ LEFT JOIN stage3_group3_calib s3_mon  ON md.monetizer_class = s3_mon.move_defect
 -- 4. TABLE-VALUED FUNCTION: Derive Prioritized Cross-Protocol 4D Missions
 --    Directly callable by `rust_controller` & ADK Swarm
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE TABLE FUNCTION `shadow-9cd16.shadow_asi_arch.tvf_derive_cross_protocol_4d_missions`(
+CREATE OR REPLACE TABLE FUNCTION `shadow-511912.shadow_asi_arch.tvf_derive_cross_protocol_4d_missions`(
   min_bounty_score FLOAT64,
   max_missions INT64
 ) AS (
@@ -254,16 +255,53 @@ CREATE OR REPLACE TABLE FUNCTION `shadow-9cd16.shadow_asi_arch.tvf_derive_cross_
     new_package_version,
     patched_fp_count,
     assigned_frameworks,
-    belobog_oracle_spec,
+    movy_oracle_spec,
     sui_prover_spec,
     certora_cvlm_rule,
     ityfuzz_hook_spec,
     p_bounty_score,
     ucb1_priority_score
-  FROM `shadow-9cd16.shadow_asi_arch.view_cross_protocol_bug_discovery_4stage`
+  FROM `shadow-511912.shadow_asi_arch.view_cross_protocol_bug_discovery_4stage`
   WHERE p_bounty_score >= min_bounty_score
     AND patched_fp_count = 0
   QUALIFY ROW_NUMBER() OVER (
     ORDER BY p_bounty_score DESC, ucb1_priority_score DESC, total_supporting_group1_findings DESC
   ) <= max_missions
 );
+
+-- ----------------------------------------------------------------------------
+-- 5. UCB1 BANDIT ARM BI TELEMETRY & PERFORMANCE VIEW
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `shadow-511912.shadow_asi_arch.ucb1_bandit_arm_bi_telemetry` (
+  run_id STRING NOT NULL,
+  source_revision STRING NOT NULL,
+  mission_id STRING NOT NULL,
+  d1_protocol STRING NOT NULL,
+  d2_triplet STRING NOT NULL,
+  arm_name STRING NOT NULL,
+  discounted_pulls FLOAT64 NOT NULL,
+  empirical_mean FLOAT64 NOT NULL,
+  exploration_bonus FLOAT64 NOT NULL,
+  cognee_penalty FLOAT64 NOT NULL,
+  ucb_score FLOAT64 NOT NULL,
+  measured_reward FLOAT64 NOT NULL,
+  coverage_delta_bps INT64 NOT NULL,
+  witness_status STRING NOT NULL,
+  duration_ms INT64 NOT NULL,
+  timestamp_utc STRING NOT NULL
+);
+
+CREATE OR REPLACE VIEW `shadow-511912.shadow_asi_arch.v_ucb1_bandit_arm_performance` AS
+SELECT
+  arm_name,
+  COUNT(*) AS total_pulls,
+  ROUND(AVG(measured_reward), 4) AS avg_measured_reward,
+  ROUND(AVG(ucb_score), 4) AS avg_ucb_score,
+  ROUND(AVG(empirical_mean), 4) AS current_empirical_mean,
+  ROUND(AVG(cognee_penalty), 4) AS avg_cognee_penalty,
+  ROUND(AVG(coverage_delta_bps), 1) AS avg_coverage_delta_bps,
+  ROUND(AVG(duration_ms), 1) AS avg_duration_ms,
+  COUNTIF(witness_status = 'WITNESS_FOUND' OR witness_status = 'SAT') AS orthogonal_witness_count,
+  MAX(timestamp_utc) AS last_active_utc
+FROM `shadow-511912.shadow_asi_arch.ucb1_bandit_arm_bi_telemetry`
+GROUP BY arm_name;

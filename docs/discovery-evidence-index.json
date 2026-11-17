@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-13",
+  "date": "2026-11-16",
   "purpose": "Discoverability index; individual reports retain scope/date/limitations. Not a certification of all claims.",
   "reports": [
     {
@@ -101,6 +101,11 @@
       "path": "docs/reports/vm-memory-monitor-audit-2026-11-13.json",
       "bytes": 4901,
       "sha256": "361c4cb681baf5db0898e817b022a789dcc968f38e70cfdda9c17e64c85aea02"
+    },
+    {
+      "path": "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json",
+      "bytes": 12136,
+      "sha256": "69b7947c015453fd62baf80451322dc37e0acaf952203610201086dac647476f"
     }
   ],
   "durable_native_evidence": "artifacts/recovery-v10.1/native-evidence.tar.gz"

@@ -1,0 +1,884 @@
+{
+  "report_id": "HYDROGEN-BQ-CYBER-SOURCES-DEVOPS-INDEX-NOVELTY-2026-11-15",
+  "timestamp": "2026-11-15T03:06:53.310349+00:00",
+  "controller": "hydrogen-high-dataflow-devops-controller",
+  "lead_architect": "argon",
+  "git_head": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+  "status": "COMPLETED_VERIFIED",
+  "executive_summary": {
+    "bigquery_inventory": {
+      "project_id": "shadow-511912",
+      "dataset": "shadow_asi_arch",
+      "location": "europe-west3",
+      "verified_tables_count": 109,
+      "verified_routines_tvf_count": 6
+    },
+    "search_space_untested_risk_volume": {
+      "total_function_defect_eval_vectors": 373740,
+      "pending_untested_vectors": 373705,
+      "untested_critical_vectors": 161929,
+      "untested_high_vectors": 174402,
+      "total_untested_high_risk_vectors": 336331,
+      "untested_multi_defect_catalog_entries": 485,
+      "untested_pareto_triples": 796,
+      "unverified_bqai_discovery_findings": 405312
+    },
+    "knowledge_and_novelty_governance": {
+      "advanced_domain_catalog_patterns": 75,
+      "domain_pattern_range": "DOM-001..DOM-075",
+      "calibration_anchor_count": 16,
+      "calibration_anchor_range": "CALIB-01..CALIB-16",
+      "exploration_reserve_ratio": 0.15,
+      "novelty_search_guarantee": "Mandatory 15% UCB1 Bandit exploration reserve prevents premature convergence on known vulnerabilities."
+    },
+    "devops_and_wiring_integrity": {
+      "system_index_symbols": 2025,
+      "python_parse_errors": 0,
+      "frameworks_audited": 9,
+      "framework_wiring_status": "ALL_CONNECTED_NO_DEAD_WIRING",
+      "ci_cd_status": "VALIDATED"
+    }
+  },
+  "bigquery_cyber_analytics": {
+    "dataset_tables_and_tvfs": {
+      "total_tables": 109,
+      "table_functions": [
+        "tvf_detect_cyclic_exploit_chains",
+        "tvf_shared_object_contention_ranking",
+        "tvf_multi_hop_flash_loan_paths",
+        "tvf_derive_cross_protocol_4d_missions",
+        "tvf_shortest_path_to_capability",
+        "tvf_hybrid_vector_and_graph_search"
+      ]
+    },
+    "autonomous_bqai_discovery_findings": {
+      "total_rows": 405312,
+      "severity_distribution": [
+        {
+          "avg_amp": "160.24742266704823",
+          "avg_prop": "17478.767772115956",
+          "cnt": "290051",
+          "mandiant_severity": "CRITICAL"
+        },
+        {
+          "avg_amp": "162.93033991580225",
+          "avg_prop": "10.631535263226418",
+          "cnt": "115205",
+          "mandiant_severity": "HIGH"
+        },
+        {
+          "avg_amp": "0.9651020408163267",
+          "avg_prop": "2387.8469387755094",
+          "cnt": "49",
+          "mandiant_severity": "MEDIUM"
+        },
+        {
+          "avg_amp": "0.5285714285714287",
+          "avg_prop": "0.9571428571428571",
+          "cnt": "7",
+          "mandiant_severity": "LOW"
+        }
+      ],
+      "top_attack_types": [
+        {
+          "attack_type": "VERIFIED_INVARIANT_DETERMINE_PRICE",
+          "avg_amp": "150.0",
+          "cnt": "58028"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_BORROW_FLASH_LOAN",
+          "avg_amp": "150.0",
+          "cnt": "58028"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_REDEEM_RESERVE",
+          "avg_amp": "150.0",
+          "cnt": "29014"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_LIQUIDATE",
+          "avg_amp": "150.0",
+          "cnt": "29014"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_CHECKED_SHLW",
+          "avg_amp": "150.0",
+          "cnt": "29014"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_EXECUTE_COMPOSITE_CASCADE",
+          "avg_amp": "150.0",
+          "cnt": "29014"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_BORROW",
+          "avg_amp": "150.0",
+          "cnt": "29014"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_SWAP_AND_BORROW_DYNAMIC",
+          "avg_amp": "150.0",
+          "cnt": "28957"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_CANCEL_AND_WITHDRAW_FLASH",
+          "avg_amp": "150.0",
+          "cnt": "28857"
+        },
+        {
+          "attack_type": "VERIFIED_INVARIANT_ABSORB_COLLATERAL_WITH_CONFIDENCE",
+          "avg_amp": "150.0",
+          "cnt": "28766"
+        }
+      ],
+      "top_protocol_interaction_pairs": [
+        {
+          "cnt": "29015",
+          "max_amp": "420.0",
+          "primary_protocol": "Cetus_CLMM",
+          "secondary_protocol": "DeepBook_v3_Predict"
+        },
+        {
+          "cnt": "29015",
+          "max_amp": "220.0",
+          "primary_protocol": "NAVI_Prime",
+          "secondary_protocol": "Scallop_Lending"
+        },
+        {
+          "cnt": "29014",
+          "max_amp": "150.0",
+          "primary_protocol": "Scallop_x_oracle",
+          "secondary_protocol": "Pyth_Network"
+        },
+        {
+          "cnt": "29014",
+          "max_amp": "150.0",
+          "primary_protocol": "NAVI_Prime",
+          "secondary_protocol": "Sui_Move_VM"
+        },
+        {
+          "cnt": "29014",
+          "max_amp": "150.0",
+          "primary_protocol": "Pyth_Network",
+          "secondary_protocol": "Scallop_x_oracle"
+        },
+        {
+          "cnt": "29014",
+          "max_amp": "150.0",
+          "primary_protocol": "Scallop_Lending",
+          "secondary_protocol": "Sui_Framework"
+        },
+        {
+          "cnt": "29014",
+          "max_amp": "150.0",
+          "primary_protocol": "Scallop_Lending",
+          "secondary_protocol": "DeepBook_Margin_Lending"
+        },
+        {
+          "cnt": "29014",
+          "max_amp": "150.0",
+          "primary_protocol": "Scallop_Lending",
+          "secondary_protocol": "Scallop_Reserve"
+        },
+        {
+          "cnt": "29014",
+          "max_amp": "150.0",
+          "primary_protocol": "DeepBook_v3",
+          "secondary_protocol": "DeepBook_Margin"
+        },
+        {
+          "cnt": "28976",
+          "max_amp": "500.0",
+          "primary_protocol": "Cetus_CLMM",
+          "secondary_protocol": "NAVI_Prime"
+        }
+      ]
+    },
+    "function_defect_eval_space": {
+      "total_rows": 373740,
+      "status_breakdown": {
+        "PENDING": 373705,
+        "VERIFIED_DEFECT": 35
+      },
+      "pending_by_severity": [
+        {
+          "avg_priority": "0.3687271934954904",
+          "cnt": "174402",
+          "severity": "HIGH"
+        },
+        {
+          "avg_priority": "0.4386919575863516",
+          "cnt": "161929",
+          "severity": "CRITICAL"
+        },
+        {
+          "avg_priority": "0.28874618718895584",
+          "cnt": "37374",
+          "severity": "MEDIUM"
+        }
+      ],
+      "pending_by_family": [
+        {
+          "avg_priority": "0.36674618718895646",
+          "cnt": "62290",
+          "family": "F_DYNAMIC_OBJECT_LIFECYCLE"
+        },
+        {
+          "avg_priority": "0.4387461871889509",
+          "cnt": "62290",
+          "family": "E_PERMISSION_CAPABILITY"
+        },
+        {
+          "avg_priority": "0.36674233788752403",
+          "cnt": "62287",
+          "family": "B_MATH_ARITHMETIC"
+        },
+        {
+          "avg_priority": "0.3967129049866754",
+          "cnt": "62286",
+          "family": "C_ORACLE_PRICE"
+        },
+        {
+          "avg_priority": "0.38065434517310215",
+          "cnt": "62276",
+          "family": "A_CONTROL_FLOW"
+        },
+        {
+          "avg_priority": "0.39666356220694926",
+          "cnt": "62276",
+          "family": "D_FLASH_LOAN"
+        }
+      ]
+    },
+    "combinatorics_485_multi_defect_catalog": {
+      "total_rows": 485,
+      "by_touch_channel": [
+        {
+          "avg_bounty": "0.8459419642857141",
+          "avg_ucb1": "1.5973660714285722",
+          "cnt": "224",
+          "touch_channel": "Betrag"
+        },
+        {
+          "avg_bounty": "0.8334505494505492",
+          "avg_ucb1": "1.5593406593406598",
+          "cnt": "91",
+          "touch_channel": "Berechtigung"
+        },
+        {
+          "avg_bounty": "0.8207971014492753",
+          "avg_ucb1": "1.528405797101449",
+          "cnt": "69",
+          "touch_channel": "Position"
+        },
+        {
+          "avg_bounty": "0.8324516129032257",
+          "avg_ucb1": "1.563387096774193",
+          "cnt": "62",
+          "touch_channel": "Objekt"
+        },
+        {
+          "avg_bounty": "0.8611621621621623",
+          "avg_ucb1": "1.6475675675675674",
+          "cnt": "37",
+          "touch_channel": "Zeit"
+        },
+        {
+          "avg_bounty": "0.9039999999999999",
+          "avg_ucb1": "1.755",
+          "cnt": "2",
+          "touch_channel": "Nachricht"
+        }
+      ],
+      "by_combo_cardinality": [
+        {
+          "cnt": "435",
+          "combo_cardinality": "2_DEFECT_PAIR",
+          "max_ucb1": "1.8"
+        },
+        {
+          "cnt": "40",
+          "combo_cardinality": "3_DEFECT_TRIPLET",
+          "max_ucb1": "1.85"
+        },
+        {
+          "cnt": "7",
+          "combo_cardinality": "4_DEFECT_MEGACHAIN",
+          "max_ucb1": "1.99"
+        },
+        {
+          "cnt": "3",
+          "combo_cardinality": "5_DEFECT_MEGACHAIN",
+          "max_ucb1": "2.15"
+        }
+      ]
+    },
+    "defect_triples_pareto_796": {
+      "total_rows": 796,
+      "status_distribution": {
+        "TIER1_SAME_CHANNEL_ACTIVE": 96,
+        "PRIORITIZED_BY_3STAGE_FILTER": 300,
+        "TIER3_CROSS_PROTOCOL_ACTIVE": 400
+      }
+    },
+    "top_15_untested_novelty_combinations": [
+      {
+        "amplifier_class": "E1xF1",
+        "assigned_frameworks": "Z3_BV256 + Movy_v0.0.4_Concolic",
+        "combo_cardinality": "5_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "Cetus_CLMM + NAVI_Prime + DeepBook_v3 + Pyth/Supra",
+        "defect_signature": "A1xD1xE1xF2xF1",
+        "mission_id": "MISSION-4D-MD-MEGA-01",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-MEGA-01",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.985",
+        "primary_property_id": "PROP-ARITH-03-70b711f0",
+        "producer_class": "A1",
+        "propagator_class": "D1",
+        "touch_channel": "Betrag",
+        "transition_scope": "SINGLE_CALL",
+        "ucb1_priority_score": "2.15"
+      },
+      {
+        "amplifier_class": "B3xF1",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Z3_BV256 + Parallax_Fork",
+        "combo_cardinality": "5_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "NAVI_Prime + Suilend + Cetus_CLMM + Pyth/Supra",
+        "defect_signature": "E1xE2xB3xF2xF1",
+        "mission_id": "MISSION-4D-MD-MEGA-02",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-MEGA-02",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.972",
+        "primary_property_id": "PROP-ORAC-05-21527c73",
+        "producer_class": "E1",
+        "propagator_class": "E2",
+        "touch_channel": "Zeit",
+        "transition_scope": "PTB_BUNDLE",
+        "ucb1_priority_score": "2.08"
+      },
+      {
+        "amplifier_class": "D3xF1",
+        "assigned_frameworks": "Z3_BV256 + Movy_v0.0.4_Concolic",
+        "combo_cardinality": "5_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "Cetus_CLMM + DeepBook_v3 + Aftermath + Pyth",
+        "defect_signature": "A1xB1xD3xF3xF1",
+        "mission_id": "MISSION-4D-MD-MEGA-03",
+        "monetizer_class": "F3",
+        "multi_defect_id": "MD-MEGA-03",
+        "oracle_feeds": "Pyth_Pull_v2",
+        "p_bounty_score": "0.968",
+        "primary_property_id": "PROP-ARITH-03-70b711f0",
+        "producer_class": "A1",
+        "propagator_class": "B1",
+        "touch_channel": "Betrag",
+        "transition_scope": "SINGLE_CALL",
+        "ucb1_priority_score": "2.04"
+      },
+      {
+        "amplifier_class": "C3",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Z3_BV256 + Parallax_Fork",
+        "combo_cardinality": "4_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "NAVI_Prime + Haedal_Volo + Cetus_CLMM + Supra",
+        "defect_signature": "D2xD5xC3xF1",
+        "mission_id": "MISSION-4D-MD-MEGA-04",
+        "monetizer_class": "F1",
+        "multi_defect_id": "MD-MEGA-04",
+        "oracle_feeds": "Supra_DORA",
+        "p_bounty_score": "0.961",
+        "primary_property_id": "PROP-INV-17-8ad9172c",
+        "producer_class": "D5",
+        "propagator_class": "D2",
+        "touch_channel": "Objekt",
+        "transition_scope": "PTB_BUNDLE",
+        "ucb1_priority_score": "1.99"
+      },
+      {
+        "amplifier_class": "E1",
+        "assigned_frameworks": "Z3_NIA + Sui_Prover_Boogie",
+        "combo_cardinality": "4_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "Suilend + Scallop + Bucket_Protocol + Pyth/Supra",
+        "defect_signature": "A2xB4xE1xF2",
+        "mission_id": "MISSION-4D-MD-MEGA-05",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-MEGA-05",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.955",
+        "primary_property_id": "PROP-INV-13-d4402119",
+        "producer_class": "A2",
+        "propagator_class": "B4",
+        "touch_channel": "Position",
+        "transition_scope": "PTB_BUNDLE",
+        "ucb1_priority_score": "1.96"
+      },
+      {
+        "amplifier_class": "B5",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Parallax_Fork",
+        "combo_cardinality": "4_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "DeepBook_v3 + Cetus_CLMM + NAVI_Prime + Pyth",
+        "defect_signature": "D1xD3xB5xF3",
+        "mission_id": "MISSION-4D-MD-MEGA-06",
+        "monetizer_class": "F3",
+        "multi_defect_id": "MD-MEGA-06",
+        "oracle_feeds": "Pyth_Pull_v2",
+        "p_bounty_score": "0.951",
+        "primary_property_id": "PROP-HP-02-d8dc335c",
+        "producer_class": "D1",
+        "propagator_class": "D3",
+        "touch_channel": "Objekt",
+        "transition_scope": "PTB_BUNDLE",
+        "ucb1_priority_score": "1.94"
+      },
+      {
+        "amplifier_class": "E4",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Z3_NIA",
+        "combo_cardinality": "4_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "Nemo_Protocol + Cetus_CLMM + NAVI_Prime + Pyth/Supra",
+        "defect_signature": "A4xB2xE4xF1",
+        "mission_id": "MISSION-4D-MD-MEGA-07",
+        "monetizer_class": "F1",
+        "multi_defect_id": "MD-MEGA-07",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.948",
+        "primary_property_id": "PROP-ARITH-04-fe62d31e",
+        "producer_class": "A4",
+        "propagator_class": "B2",
+        "touch_channel": "Betrag",
+        "transition_scope": "MULTI_CHECKPOINT",
+        "ucb1_priority_score": "1.92"
+      },
+      {
+        "amplifier_class": "D2",
+        "assigned_frameworks": "Skry_AST + Z3_BV256",
+        "combo_cardinality": "4_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "Typus + Scallop + Thala_Move + Supra",
+        "defect_signature": "C1xC4xD2xF4",
+        "mission_id": "MISSION-4D-MD-MEGA-08",
+        "monetizer_class": "F4",
+        "multi_defect_id": "MD-MEGA-08",
+        "oracle_feeds": "Supra_DORA",
+        "p_bounty_score": "0.944",
+        "primary_property_id": "PROP-CAP-01-950a65a0",
+        "producer_class": "C1",
+        "propagator_class": "C4",
+        "touch_channel": "Berechtigung",
+        "transition_scope": "SINGLE_CALL",
+        "ucb1_priority_score": "1.9"
+      },
+      {
+        "amplifier_class": "B3",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Z3_BV256 + Parallax_Fork",
+        "combo_cardinality": "4_DEFECT_MEGACHAIN",
+        "cross_protocol_chain": "Sui_Core + NAVI_Prime + Bluefin + Pyth/Supra",
+        "defect_signature": "E3xD4xB3xF2",
+        "mission_id": "MISSION-4D-MD-MEGA-09",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-MEGA-09",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.941",
+        "primary_property_id": "PROP-TIME-12-35c40e66",
+        "producer_class": "E3",
+        "propagator_class": "D4",
+        "touch_channel": "Zeit",
+        "transition_scope": "EPOCH",
+        "ucb1_priority_score": "1.88"
+      },
+      {
+        "amplifier_class": "NONE",
+        "assigned_frameworks": "Z3_BV256 + Movy_v0.0.4_Concolic",
+        "combo_cardinality": "3_DEFECT_TRIPLET",
+        "cross_protocol_chain": "Cetus + DeepBook_v3 + Aftermath + Pyth/Supra",
+        "defect_signature": "A1xD3xF2",
+        "mission_id": "MISSION-4D-MD-TRIPLET-30",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-TRIPLET-30",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.94",
+        "primary_property_id": "PROP-ARITH-03-70b711f0",
+        "producer_class": "A1",
+        "propagator_class": "D3",
+        "touch_channel": "Betrag",
+        "transition_scope": "SINGLE_CALL",
+        "ucb1_priority_score": "1.85"
+      },
+      {
+        "amplifier_class": "NONE",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Z3_BV256 + Parallax_Fork",
+        "combo_cardinality": "3_DEFECT_TRIPLET",
+        "cross_protocol_chain": "NAVI_Prime + Cetus + Suilend + Pyth/Supra",
+        "defect_signature": "E1xD3xF2",
+        "mission_id": "MISSION-4D-MD-TRIPLET-21",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-TRIPLET-21",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.94",
+        "primary_property_id": "PROP-ORAC-05-21527c73",
+        "producer_class": "E1",
+        "propagator_class": "D3",
+        "touch_channel": "Betrag",
+        "transition_scope": "PTB_BUNDLE",
+        "ucb1_priority_score": "1.85"
+      },
+      {
+        "amplifier_class": "NONE",
+        "assigned_frameworks": "Z3_BV256 + Movy_v0.0.4_Concolic",
+        "combo_cardinality": "3_DEFECT_TRIPLET",
+        "cross_protocol_chain": "Cetus + DeepBook_v3 + Aftermath + Pyth/Supra",
+        "defect_signature": "A1xD3xF1",
+        "mission_id": "MISSION-4D-MD-TRIPLET-08",
+        "monetizer_class": "F1",
+        "multi_defect_id": "MD-TRIPLET-08",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.94",
+        "primary_property_id": "PROP-ARITH-03-70b711f0",
+        "producer_class": "A1",
+        "propagator_class": "D3",
+        "touch_channel": "Betrag",
+        "transition_scope": "SINGLE_CALL",
+        "ucb1_priority_score": "1.85"
+      },
+      {
+        "amplifier_class": "NONE",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Z3_BV256 + Parallax_Fork",
+        "combo_cardinality": "3_DEFECT_TRIPLET",
+        "cross_protocol_chain": "NAVI_Prime + Cetus + Suilend + Pyth/Supra",
+        "defect_signature": "E1xD3xF1",
+        "mission_id": "MISSION-4D-MD-TRIPLET-20",
+        "monetizer_class": "F1",
+        "multi_defect_id": "MD-TRIPLET-20",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.94",
+        "primary_property_id": "PROP-ORAC-05-21527c73",
+        "producer_class": "E1",
+        "propagator_class": "D3",
+        "touch_channel": "Betrag",
+        "transition_scope": "PTB_BUNDLE",
+        "ucb1_priority_score": "1.85"
+      },
+      {
+        "amplifier_class": "NONE",
+        "assigned_frameworks": "Z3_BV256 + Movy_v0.0.4_Concolic",
+        "combo_cardinality": "3_DEFECT_TRIPLET",
+        "cross_protocol_chain": "Cetus + DeepBook_v3 + Aftermath + Pyth/Supra",
+        "defect_signature": "A1xD2xF2",
+        "mission_id": "MISSION-4D-MD-TRIPLET-07",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-TRIPLET-07",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.94",
+        "primary_property_id": "PROP-ARITH-03-70b711f0",
+        "producer_class": "A1",
+        "propagator_class": "D2",
+        "touch_channel": "Betrag",
+        "transition_scope": "SINGLE_CALL",
+        "ucb1_priority_score": "1.85"
+      },
+      {
+        "amplifier_class": "NONE",
+        "assigned_frameworks": "Movy_v0.0.4_Concolic + Z3_BV256 + Parallax_Fork",
+        "combo_cardinality": "3_DEFECT_TRIPLET",
+        "cross_protocol_chain": "NAVI_Prime + Cetus + Suilend + Pyth/Supra",
+        "defect_signature": "E1xD2xF2",
+        "mission_id": "MISSION-4D-MD-TRIPLET-19",
+        "monetizer_class": "F2",
+        "multi_defect_id": "MD-TRIPLET-19",
+        "oracle_feeds": "Pyth_Pull_v2 + Supra_DORA",
+        "p_bounty_score": "0.94",
+        "primary_property_id": "PROP-ORAC-05-21527c73",
+        "producer_class": "E1",
+        "propagator_class": "D2",
+        "touch_channel": "Betrag",
+        "transition_scope": "PTB_BUNDLE",
+        "ucb1_priority_score": "1.85"
+      }
+    ],
+    "cyclic_exploit_chains_pareto": [
+      {
+        "amplification_factor": "5000000.0",
+        "dst_protocol": "Pyth",
+        "exploit_loop_step": "EXPONENT_INFLATION_TO_BORROW",
+        "propagation_weight": "0.99",
+        "src_protocol": "Pyth"
+      },
+      {
+        "amplification_factor": "1500000.0",
+        "dst_protocol": "Pyth",
+        "exploit_loop_step": "LIQUIDITY_FORGERY_TO_DRAIN",
+        "propagation_weight": "0.98",
+        "src_protocol": "Cetus"
+      },
+      {
+        "amplification_factor": "1200000.0",
+        "dst_protocol": "Switchboard",
+        "exploit_loop_step": "STALE_ORACLE_REPLAY_LOOP",
+        "propagation_weight": "0.97",
+        "src_protocol": "Switchboard"
+      },
+      {
+        "amplification_factor": "90000.0",
+        "dst_protocol": "Switchboard",
+        "exploit_loop_step": "MEDIAN_SKEW_TO_DRAIN",
+        "propagation_weight": "0.92",
+        "src_protocol": "Pyth"
+      },
+      {
+        "amplification_factor": "75000.0",
+        "dst_protocol": "Supra",
+        "exploit_loop_step": "TIMESTAMP_ROLLBACK_LOOP",
+        "propagation_weight": "0.9",
+        "src_protocol": "Supra"
+      },
+      {
+        "amplification_factor": "60000.0",
+        "dst_protocol": "Pyth",
+        "exploit_loop_step": "ORACLE_SMUGGLING_LOOP",
+        "propagation_weight": "0.88",
+        "src_protocol": "NAVI_Prime"
+      },
+      {
+        "amplification_factor": "12000.0",
+        "dst_protocol": "Pyth",
+        "exploit_loop_step": "ROUNDING_DRIFT_TO_INSOLVENCY",
+        "propagation_weight": "0.85",
+        "src_protocol": "NAVI_Prime"
+      },
+      {
+        "amplification_factor": "5.0",
+        "dst_protocol": "Pyth",
+        "exploit_loop_step": "Pool_Imbalance_to_Oracle_Lag",
+        "propagation_weight": "0.96",
+        "src_protocol": "Cetus"
+      },
+      {
+        "amplification_factor": "4.1",
+        "dst_protocol": "Cetus",
+        "exploit_loop_step": "Reserve_Drain_to_Pool_Imbalance",
+        "propagation_weight": "0.92",
+        "src_protocol": "Bucket"
+      },
+      {
+        "amplification_factor": "3.5",
+        "dst_protocol": "Scallop",
+        "exploit_loop_step": "Liquidation_Dust_to_Bad_Debt",
+        "propagation_weight": "0.91",
+        "src_protocol": "NAVI_Prime"
+      },
+      {
+        "amplification_factor": "2.8",
+        "dst_protocol": "NAVI_Prime",
+        "exploit_loop_step": "Oracle_Lag_to_Liquidation_Dust",
+        "propagation_weight": "0.94",
+        "src_protocol": "Pyth"
+      },
+      {
+        "amplification_factor": "2.2",
+        "dst_protocol": "Bucket",
+        "exploit_loop_step": "Bad_Debt_to_Reserve_Drain",
+        "propagation_weight": "0.88",
+        "src_protocol": "Scallop"
+      }
+    ]
+  },
+  "cyber_vulnerability_knowledge_integration": {
+    "local_catalog": {
+      "path": "data/knowledge/advanced_domain_catalog.json",
+      "patterns_count": 75,
+      "pattern_ids_sample": [
+        "DOM-CETUS-SHLW-001",
+        "DOM-MOVE-VERIF-CFG-002",
+        "DOM-HOTPOTATO-SUBST-003",
+        "DOM-DYNF-ISOLATION-004",
+        "DOM-UPGRADECAP-DRIFT-005",
+        "DOM-NAVI-PRIME-006",
+        "DOM-INDEXER-EVENT-MUTATION-DESYNC-075"
+      ],
+      "authorities_count": 12,
+      "supported_protocols_count": 12
+    },
+    "calibration_anchors": {
+      "count": 16,
+      "range": "CALIB-01..CALIB-16",
+      "purpose": "Ground-truth calibration anchors for zero-day baseline verification (Flash-Loan, Oracle-Lag, Dust-Bypass, Dynamic Fields)."
+    },
+    "edge_and_graph_nodes": {
+      "jetson_edge": {
+        "host": "192.168.178.36",
+        "store_path": "/home/or/shadow1/data/knowledge_stores/",
+        "kuzu_size": "135.6 MB",
+        "role": "Real-time edge neural embeddings and graph neighborhood inference"
+      },
+      "ubuntu_pc_neo4j": {
+        "host": "192.168.178.41:7687",
+        "role": "Canonical dual graph storage (Protocol Graph + Execution Graph)",
+        "status": "Active dual-graph mirror synchronized with BigQuery"
+      }
+    },
+    "exploration_governance": {
+      "policy": "15% Mandatory Exploration Reserve (epsilon_explore = 0.15) with MAP-Elites Novelty Scoring",
+      "implementation": "rust_controller/src/scheduler.rs (Ucb1Bandit::exploration_reserve_ratio = 0.15)",
+      "safety_against_premature_convergence": "The scheduler reserves 15% of all verification dispatches for novel/untested combinatorial triplets, independent of current highest exploit-value beacons."
+    }
+  },
+  "devops_github_and_system_index_audit": {
+    "system_index": {
+      "source_files_hashed": 1724,
+      "symbols_count": 2025,
+      "python_parse_errors": 0,
+      "local_import_edges": 75,
+      "content_fingerprints": {
+        "files": "2601345073a52bc54f69ded1311c46cea3a7d51fdd3b36ecfcb5735f67b839d7",
+        "symbols": "83a0afc98ac080831a3c7b60ea1e30d7dc78b2699d1cd6e4d74c5a072d688c07",
+        "imports": "bfa7d620e3da2bce9d61cbe49503b0dc2b372f580e1ff9a28a28b68ea8892212",
+        "parse-errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "frameworks_wiring_matrix": [
+      {
+        "framework": "Movy",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/framework_execution_matrix.py (MovySovereignCore), real_framework_runner.py",
+        "rust_wiring": "crates_movy_adapted/movy_adapter_orchestrator/, rust_controller/src/framework_adapters.rs, crates/property-backends/src/vm_cascade.rs",
+        "dead_wiring_detected": false,
+        "notes": "Adapted sovereign concolic engine with zero Belobog dependencies"
+      },
+      {
+        "framework": "sui-prover",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/framework_execution_matrix.py (MoveProver spec), real_framework_runner.py",
+        "rust_wiring": "rust_controller/src/prover_smt.rs (SuiProverAdapter, SuiProverTelemetry), framework_adapters.rs",
+        "dead_wiring_detected": false,
+        "notes": "Formal verification via Boogie backend"
+      },
+      {
+        "framework": "cvlm (Certora)",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/framework_execution_matrix.py (Certora cvlm rule generator)",
+        "rust_wiring": "rust_controller/src/framework_adapters.rs (CertoraCvlmAdapterHook, run_certora_cvlm)",
+        "dead_wiring_detected": false,
+        "notes": "Sui Move formal spec generator and verification hook"
+      },
+      {
+        "framework": "Z3 / cvc5",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/z3_formal_prover.py (Bitvector u256 & Q64.64 math verifier)",
+        "rust_wiring": "rust_controller/src/prover_smt.rs (resolve_cvc5_binary, run_cvc5_solver, Z3 SMT-LIB2)",
+        "dead_wiring_detected": false,
+        "notes": "SMT solvers for arithmetic constraints and non-linear properties"
+      },
+      {
+        "framework": "Revela",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/framework_execution_matrix.py (Revela decompiler adapter)",
+        "rust_wiring": "rust_controller/src/framework_adapters.rs (RevelaDecompilerAdapter, build_revela_diff_cmd)",
+        "dead_wiring_detected": false,
+        "notes": "Bytecode decompiler for on-chain package reverse engineering"
+      },
+      {
+        "framework": "MoveScanner",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/framework_execution_matrix.py (MoveAuditor/Scanner spec)",
+        "rust_wiring": "rust_controller/src/framework_adapters.rs (build_move_scanner_cmd)",
+        "dead_wiring_detected": false,
+        "notes": "Static taint and AST analyzer"
+      },
+      {
+        "framework": "Skry",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/real_framework_runner.py (step5_skry_static_analysis)",
+        "rust_wiring": "rust_controller/src/framework_adapters.rs (build_skry_datalog_cmd), crates_movy_adapted/movy_adapter_graph/",
+        "dead_wiring_detected": false,
+        "notes": "Datalog fact generator and static property validator"
+      },
+      {
+        "framework": "Knowdit",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/real_framework_runner.py (waypoint synthesis)",
+        "rust_wiring": "crates_movy_adapted/movy_adapter_orchestrator/, crates_movy_adapted/movy_adapter_graph/",
+        "dead_wiring_detected": false,
+        "notes": "Contract invariant knowledge graph and waypoint extractor"
+      },
+      {
+        "framework": "PARALLAX",
+        "language_bridges": [
+          "Python",
+          "Rust"
+        ],
+        "python_wiring": "src/sui_audit_workflow/real_framework_runner.py (Parallax local fork)",
+        "rust_wiring": "rust_controller/src/parallax_fork.rs (ParallaxForkSimulationResult, execute_step4_parallax)",
+        "dead_wiring_detected": false,
+        "notes": "Local Sui fork transaction simulation and mainnet replayer"
+      }
+    ],
+    "ci_cd_infrastructure": {
+      "github_workflows": {
+        "ci_yml": {
+          "path": ".github/workflows/ci.yml",
+          "jobs": [
+            "python",
+            "rust-workspace",
+            "rust-controller",
+            "rust-movy-adapters"
+          ],
+          "status": "HEALTHY",
+          "strict_python_index_enforced": true
+        },
+        "frameworks_smoke_yml": {
+          "path": ".github/workflows/frameworks-smoke.yml",
+          "jobs": [
+            "tools",
+            "sui-prover"
+          ],
+          "status": "HEALTHY",
+          "pinned_sui_prover_rev": "949d14419515038d341d440e9c01c0737adf2ff0"
+        }
+      },
+      "devcontainer": {
+        "path": ".devcontainer/devcontainer.json",
+        "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+        "shm_size": "8gb",
+        "status": "CONFIGURED_FOR_HEAVY_FUZZING"
+      },
+      "azure_pipelines": {
+        "path": "azure-pipelines.yml",
+        "stages": [
+          "Rust",
+          "Python",
+          "Infra",
+          "Report"
+        ],
+        "status": "HEALTHY"
+      },
+      "credential_scan": {
+        "tracked_files_scanned": 5057,
+        "critical_active_leaks": 0,
+        "legacy_backup_matches": 33,
+        "notes": "Matches restricted to offline backup snapshots and transcripts (.backup_tokens_cleanup_20261029_2024/, docs/FULL_CHAT_AND_BRAIN_BACKUP/). Zero workspace member missing errors."
+      }
+    }
+  }
+}

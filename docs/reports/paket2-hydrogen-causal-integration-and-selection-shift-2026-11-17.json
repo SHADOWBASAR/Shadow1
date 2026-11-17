@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "report_id": "paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17",
+  "tasks": ["B1", "C1", "C2", "C3", "D2"],
+  "primary_subagent_before_error": {
+    "conversation_id": "1123b307-d098-412e-ab6d-d576b989463a",
+    "role": "Hydrogen-Controller-Knowledge-B1-C-D2",
+    "status": "errored_at_2026-11-17T01:02:14Z",
+    "error": "unknown model key MODEL_PLACEHOLDER_M528: model not found",
+    "verified_contributions_adopted_before_error": [
+      "Re-verified VM Rust workspace + crates_movy_adapted + rust_controller test suites and 35/35 Paket-3 Python tests.",
+      "Reconciled kuzu_db 12,458 vs 12,436 function delta (= 22 MOD_NAVI_PRIME_DEFENSIVE_AUDIT/MOD_NAVI_PRIME_MOCK nodes).",
+      "Verified live Neo4j :7474 2/3/4-hop Cypher queries (160-1370ms), Cloud Spanner ShadowUnifiedGraph (GraphNode=1670, GraphEdge=1999, VerifiedFinding=542), BigQuery shadow_asi_arch (109 objects: 100 tables, 9 views) & sui_security_graph (2 objects).",
+      "Diagnosed VM SA shadow-worker lacking spanner.instances.list IAM while direct instance/db queries succeed.",
+      "Identified NameError: name 'ROOT_DIR' is not defined in src/sui_audit_workflow/mcp_server.py during record-feedback."
+    ]
+  },
+  "lead_coordinator_completion": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+  "completed_at_utc": "2026-11-17T02:07:30Z",
+  "fixes_implemented_and_verified": [
+    {
+      "id": "B1-PROVER-EXDEV-SPEC-CLASSIFIER-AND-SLICE-D",
+      "files": [
+        "rust_controller/src/main.rs",
+        "rust_controller/src/vm_execution_bridge.rs"
+      ],
+      "changes": [
+        "Auto-normalized sqlite:// URLs without ?mode= in VmExecutionBridge::build_movy_analysis_export_repo_info_args & main.rs (eliminating SeaORM sqlite error 14 on fresh DB).",
+        "Co-located generate_dynamic_companion_spec_package under /mnt/disks/shadow-data/tmp_prover/companion_specs (same ext4 FS as sui-prover --install-dir) to eliminate Move.lock Invalid cross-device link (os error 18).",
+        "Fixed integer floor-div truncation in verify_prop_oracle_freshness and added 'error: prover::ensures does not hold' spacing + permission/EXDEV checks in is_build_or_cli_error."
+      ],
+      "local_tests": "rust_controller --tests --lib: 152 passed, 0 failed; workspace: 53 passed; crates_movy_adapted: 22 passed",
+      "vm_tests": "rust_controller --tests --lib: 155 passed, 0 failed (incl. test_formal_prover_smt); workspace: 53 passed; crates_movy_adapted: 22 passed",
+      "live_vm_post_cutover_evidence": "shadow-rust-controller PID 2371765 (/proc/2371765/exe sha256 e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0) executed Sui_Move_Prover on DeepBook_v3 and scallop_protocol -> status=Completed, process_exit=0, verdict=Verified, paths=3 (0 EXDEV os error 18). Note: Parallel Slice D repo_export_or_revela still hits exit=101 on scallop_protocol local Move 2024 bytecode (.mv deadc0de magic for revela) without blocking Sui_Move_Prover."
+    },
+    {
+      "id": "C2-MCP-COGNEE-FEEDBACK-PERSISTENCE",
+      "files": [
+        "src/sui_audit_workflow/mcp_server.py",
+        "tests/test_mcp_cognee_feedback.py"
+      ],
+      "changes": [
+        "Defined ROOT_DIR = Path(__file__).resolve().parents[2], implemented atomic .tmp.<pid> + fsync + os.replace persistence for cognee_feedback.json, and surfaced explicit sqlite_error / cognee_json_error fields.",
+        "Pinned mcp==1.28.1 + networkx/pandas/pyarrow in VM .venv and installed /usr/local/bin/sui-audit-workflow & /usr/local/bin/sui-shadow-audit-mcp."
+      ],
+      "tests": "Local pytest: 91 passed, 2 skipped (live Ubuntu Neo4j / optional local kuzu); VM pytest: 79 passed, 0 failed, 0 skipped; live MCP stdio_client verified 16 tools, sophia_episodes=7312, query_defensive_knowledge('oracle freshness', top_k=2) -> 2 matches."
+    },
+    {
+      "id": "B2-C2-RACER-ORCHESTRATOR-ATOMICITY-AND-EDGE-MEMORY",
+      "files": [
+        "scripts/real_dual_solver_smt_racer.py",
+        "scripts/movy_dual_solver_sync_orchestrator.py",
+        "scripts/foundry_subagent_router.py",
+        "scripts/shadow_movy_l0_l9_engine.py",
+        "scripts/knowdit_rex_ityfuzz_graph_engine.py",
+        "scripts/monitoring/shadow_prometheus_exporter.py",
+        "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py"
+      ],
+      "changes": [
+        "Converted solver_racing_metrics.json, SHM_WITNESS_PATH, and witness_{n}.json writes in real_dual_solver_smt_racer.py (sha256 31bcc797...) to atomic temp + fsync + os.replace, eliminating JSON Expecting value race errors and legacy belobog_runs scans.",
+        "Fixed WORKSPACE_DIR resolution in movy_dual_solver_sync_orchestrator.py (sha256 7643cda5...) so /usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon cleanly imports edge_memory and syncs Kuzu L2 Engine (calls=3253, structs=308, skry_edges=172) + Neo4j L3 (nodes=10644, rels=17590).",
+        "Replaced hardcoded Azure Foundry literal in foundry_subagent_router.py with env lookup AZURE_FOUNDRY_API_KEY and clamped UCB1 FP penalty in knowdit_rex_ityfuzz_graph_engine.py to -0.35 (within [-0.40, -0.15])."
+      ]
+    },
+    {
+      "id": "D2-CONTROLLED-MULTI-DAEMON-CUTOVER",
+      "running_services": {
+        "shadow-rust-controller.service": {
+          "pid": 2371765,
+          "exe_sha256": "e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0",
+          "backup_sha256": "f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c"
+        },
+        "shadow-movy-orchestrator.service": {
+          "pid": 2443202,
+          "script_sha256": "7643cda5c7adfb9c9d25c52d70286810cd2dac98c0b74f38229cea9c78fc34c9",
+          "child_racer_sha256": "31bcc797460531550e9bb98249f61d7eaa21a3acc98c3ce501db2a197775dbd1",
+          "all_8_movy_workers_exe_sha256": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+          "force_removal_used": false,
+          "all_8_eval_json_emit_executions_total": true
+        }
+      },
+      "post_cutover_regression_counts": {
+        "exdev_os_error_18": 0,
+        "slice_d_sqlite_101_on_cetus_and_deepbook": 0,
+        "metrics_json_expecting_value_race": 0
+      },
+      "persistent_selection_shift_observed": "DAEMON ITERATION 2 & 6 show DeepBook_v3::fat_loop::u128_to_hex_string_fixed_length hydrating total_visits=203->208 and fb_offset=-0.4000, shifting mission_score 0.5000 -> 0.0500 across controller restarts."
+    }
+  ]
+}

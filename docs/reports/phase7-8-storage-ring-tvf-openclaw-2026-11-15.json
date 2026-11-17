@@ -1,0 +1,356 @@
+{
+  "report_title": "Project SHADOW \u2014 Phase 7 & 8 Verification Report",
+  "timestamp_utc": "2026-11-15T02:32:00Z",
+  "verification_agent": "Flash Phase-7-8 5-Storage-Ring Sync, 4 BigQuery TVFs, OpenClaw Sol & Full Regression Verifier",
+  "zero_belobog_enforced": true,
+  "phase_7": {
+    "bigquery_tvfs": {
+      "project_id": "shadow-511912",
+      "dataset": "shadow_asi_arch",
+      "location": "europe-west3",
+      "account": "silaeren2018@protonmail.com",
+      "canonical_routines_verified": [
+        {
+          "name": "tvf_detect_cyclic_exploit_chains",
+          "type": "TABLE FUNCTION",
+          "status": "VERIFIED_LIVE"
+        },
+        {
+          "name": "tvf_shortest_path_to_capability",
+          "type": "TABLE FUNCTION",
+          "status": "VERIFIED_LIVE"
+        },
+        {
+          "name": "tvf_shared_object_contention_ranking",
+          "type": "TABLE FUNCTION",
+          "status": "VERIFIED_LIVE"
+        },
+        {
+          "name": "tvf_hybrid_vector_and_graph_search",
+          "type": "TABLE FUNCTION",
+          "status": "VERIFIED_LIVE"
+        },
+        {
+          "name": "tvf_multi_hop_flash_loan_paths",
+          "type": "TABLE FUNCTION",
+          "status": "VERIFIED_LIVE"
+        },
+        {
+          "name": "tvf_derive_cross_protocol_4d_missions",
+          "type": "TABLE FUNCTION",
+          "status": "VERIFIED_LIVE"
+        }
+      ],
+      "live_query_samples": {
+        "tvf_detect_cyclic_exploit_chains": [
+          {
+            "amplification_factor": "2.2",
+            "dst_protocol": "Bucket",
+            "exploit_loop_step": "Bad_Debt_to_Reserve_Drain",
+            "propagation_weight": "0.88",
+            "src_protocol": "Scallop"
+          },
+          {
+            "amplification_factor": "4.1",
+            "dst_protocol": "Cetus",
+            "exploit_loop_step": "Reserve_Drain_to_Pool_Imbalance",
+            "propagation_weight": "0.92",
+            "src_protocol": "Bucket"
+          },
+          {
+            "amplification_factor": "2.8",
+            "dst_protocol": "NAVI_Prime",
+            "exploit_loop_step": "Oracle_Lag_to_Liquidation_Dust",
+            "propagation_weight": "0.94",
+            "src_protocol": "Pyth"
+          },
+          {
+            "amplification_factor": "5.0",
+            "dst_protocol": "Pyth",
+            "exploit_loop_step": "Pool_Imbalance_to_Oracle_Lag",
+            "propagation_weight": "0.96",
+            "src_protocol": "Cetus"
+          },
+          {
+            "amplification_factor": "1500000.0",
+            "dst_protocol": "Pyth",
+            "exploit_loop_step": "LIQUIDITY_FORGERY_TO_DRAIN",
+            "propagation_weight": "0.98",
+            "src_protocol": "Cetus"
+          }
+        ],
+        "tvf_shortest_path_to_capability": [
+          {
+            "access_mode": "exclusive_mut",
+            "entry_function": "instant_unstake",
+            "is_consensus_shared": "true",
+            "protocol": "Volo_LST",
+            "target_object_type": "VoloUnstakeBuffer",
+            "visibility": "public_entry"
+          },
+          {
+            "access_mode": "exclusive_mut",
+            "entry_function": "absorb_undercollateralized",
+            "is_consensus_shared": "true",
+            "protocol": "Bucket",
+            "target_object_type": "BucketTankState",
+            "visibility": "public_entry"
+          },
+          {
+            "access_mode": "exclusive_mut",
+            "entry_function": "borrow",
+            "is_consensus_shared": "true",
+            "protocol": "NAVI_Prime",
+            "target_object_type": "CrossMarginPoolState",
+            "visibility": "public_entry"
+          },
+          {
+            "access_mode": "exclusive_mut",
+            "entry_function": "swap_multi_asset",
+            "is_consensus_shared": "true",
+            "protocol": "Aftermath",
+            "target_object_type": "AftermathMultiAssetPool",
+            "visibility": "public_entry"
+          },
+          {
+            "access_mode": "exclusive_mut",
+            "entry_function": "swap_exact_input_split",
+            "is_consensus_shared": "true",
+            "protocol": "Aftermath",
+            "target_object_type": "RouterState",
+            "visibility": "public_entry"
+          }
+        ],
+        "tvf_shared_object_contention_ranking": [
+          {
+            "contention_risk_tier": "CRITICAL_STARVATION_RISK",
+            "in_degree_centrality": "3940",
+            "lock_contention_ms": "98.3",
+            "lock_starvation_risk_score": "3873.02",
+            "object_type": "SharedObject",
+            "protocol": "Scallop"
+          },
+          {
+            "contention_risk_tier": "CRITICAL_STARVATION_RISK",
+            "in_degree_centrality": "2810",
+            "lock_contention_ms": "84.1",
+            "lock_starvation_risk_score": "2363.21",
+            "object_type": "DynamicObjectField_DOF",
+            "protocol": "Bucket"
+          },
+          {
+            "contention_risk_tier": "CRITICAL_STARVATION_RISK",
+            "in_degree_centrality": "4820",
+            "lock_contention_ms": "115.8",
+            "lock_starvation_risk_score": "5581.56",
+            "object_type": "SharedObject",
+            "protocol": "Suilend"
+          },
+          {
+            "contention_risk_tier": "CRITICAL_STARVATION_RISK",
+            "in_degree_centrality": "14320",
+            "lock_contention_ms": "210.4",
+            "lock_starvation_risk_score": "30129.28",
+            "object_type": "SharedObject",
+            "protocol": "Cetus"
+          },
+          {
+            "contention_risk_tier": "CRITICAL_STARVATION_RISK",
+            "in_degree_centrality": "1980",
+            "lock_contention_ms": "65.2",
+            "lock_starvation_risk_score": "1290.96",
+            "object_type": "DynamicField_DF",
+            "protocol": "NAVI_Prime"
+          }
+        ],
+        "tvf_hybrid_vector_and_graph_search": [
+          {
+            "coupled_oracle_feed": null,
+            "distance": "0.0",
+            "move_function": "verify_control_flow",
+            "pattern_code": "DOM-MOVE-VERIF-CFG-002",
+            "protocol": "Sui_Core",
+            "severity": "CRITICAL",
+            "target_state_type": "BytecodePackageObject"
+          },
+          {
+            "coupled_oracle_feed": null,
+            "distance": "0.0",
+            "move_function": "verify_control_flow",
+            "pattern_code": "DOM-MOVE-VERIF-CFG-002",
+            "protocol": "Sui_Core",
+            "severity": "CRITICAL",
+            "target_state_type": "BytecodePackageObject"
+          },
+          {
+            "coupled_oracle_feed": null,
+            "distance": "0.0",
+            "move_function": "verify_control_flow",
+            "pattern_code": "DOM-MOVE-VERIF-CFG-002",
+            "protocol": "Sui_Core",
+            "severity": "CRITICAL",
+            "target_state_type": "BytecodePackageObject"
+          },
+          {
+            "coupled_oracle_feed": null,
+            "distance": "0.0",
+            "move_function": "verify_control_flow",
+            "pattern_code": "DOM-MOVE-VERIF-CFG-002",
+            "protocol": "Sui_Core",
+            "severity": "CRITICAL",
+            "target_state_type": "BytecodePackageObject"
+          },
+          {
+            "coupled_oracle_feed": null,
+            "distance": "0.0",
+            "move_function": "update_fee_tier",
+            "pattern_code": "DOM-CAPABILITY-LEAK-022",
+            "protocol": "DeepBook_v3",
+            "severity": "CRITICAL",
+            "target_state_type": "GovernanceState"
+          }
+        ]
+      }
+    },
+    "5_storage_ring_sync": {
+      "mode": "lossless_reset_existing_false",
+      "sync_script": "scripts/sync_pc_jetson_memory.py",
+      "sync_result": {
+        "neo4j": {
+          "lan_endpoint": "bolt://192.168.178.41:7687",
+          "tcp_probe": "SUCCESS (Port 7687 open)",
+          "python_driver_status": "ToolUnavailable (neo4j package not in local python env, port alive)",
+          "master_vm_neo4j_nodes": 2107,
+          "master_vm_neo4j_relationships": 456
+        },
+        "kuzu": {
+          "status": "Synchronized",
+          "local_path": "data/memory/kuzu_db",
+          "cloud_vm_size_bytes": 1184139264,
+          "jetson_size_bytes": 142188544
+        },
+        "cognee_sophia": {
+          "status": "Synchronized",
+          "db_path": "data/memory/asi_arch_memory.db",
+          "sophia_episodes": 5418,
+          "cognee_domain_patterns": 75,
+          "verified_findings": 3185,
+          "trajectories_count": 2
+        },
+        "jetson_hardware_mesh": {
+          "connected": true,
+          "status": "Online",
+          "primary_lan": {
+            "ip": "192.168.178.36",
+            "port": 22,
+            "reachable": true
+          },
+          "fallback_usb": {
+            "ip": "10.42.0.61",
+            "port": 22,
+            "reachable": false
+          },
+          "active_endpoint": "ssh://or@192.168.178.36:22",
+          "device": "Jetson Orin Nano (6-core ARM cortex-a78ae, 8GB RAM, 1024-core Ampere GPU)"
+        },
+        "bigquery_spanner_ring": {
+          "bigquery_tables_views": 109,
+          "bigquery_rows": 891732,
+          "spanner_instance": "shadow-spanner-l2",
+          "spanner_database": "ShadowUnifiedGraph"
+        }
+      }
+    }
+  },
+  "phase_8": {
+    "openclaw_gpt_6_1_sol": {
+      "gateway_endpoint": "http://127.0.0.1:18789 / ws://127.0.0.1:18789",
+      "tcp_probe": "Offline / ToolUnavailable (port 18789 closed on host)",
+      "controller_profile_test": "PASSED (test_openclaw_sol_bridge_ports_and_puma_hygiene via rust_controller)",
+      "verification_status": "Puma hygiene & profile routing verified; offline gateway handled gracefully without panic"
+    },
+    "prometheus_metrics_shadow_control": {
+      "host": "shadow-control (europe-west3-a, shadow-511912)",
+      "endpoints": [
+        "http://127.0.0.1:9090/metrics",
+        "http://127.0.0.1:9101/metrics"
+      ],
+      "belobog_active_metrics": 0,
+      "zero_belobog_confirmed": true,
+      "key_metrics": {
+        "shadow_movy_executions_total": {
+          "cetus_clmm": 11673640,
+          "navi_prime": 5546222,
+          "deepbook": 5024905,
+          "scallop_protocol": 213251,
+          "suilend": 2587007,
+          "x_oracle": 2431716,
+          "triplet1_cetus_navi_deepbook": 888829,
+          "triplet2_scallop_suilend_xoracle": 4110522,
+          "total_sum": 32476092
+        },
+        "shadow_sui_fork_real_up": {
+          "port_9002_checkpoint_339738000": 1,
+          "port_9005_checkpoint_341905794": 1
+        },
+        "shadow_verified_findings_total": 3185,
+        "shadow_dual_solver": {
+          "total_races": 60820,
+          "sat_count": 45615,
+          "cvc5_wins": 26499,
+          "z3_wins": 34321
+        }
+      }
+    },
+    "canonical_system_index": {
+      "command": "python scripts/indexing/build_system_index.py --strict-python",
+      "schema_version": 1,
+      "files_indexed": 8725,
+      "missing_tracked_files": 0,
+      "source_files_hashed": 1722,
+      "symbols_indexed": 2025,
+      "python_parse_errors": 0,
+      "parsers": {
+        "python_ast": 1051,
+        "rust_lexical": 974
+      },
+      "status": "GREEN (0 Python AST Parse Errors)"
+    },
+    "rust_controller_integration_suite": {
+      "command": "cargo test --manifest-path rust_controller/Cargo.toml --test v11_dataflow_domain_openclaw",
+      "passed": 18,
+      "failed": 0,
+      "ignored": 0,
+      "tests": [
+        "test_dom_073_move2024_macro_balance_conservation",
+        "test_canonical_14_protocols",
+        "test_dom_070_aftermath_perp_clearinghouse",
+        "test_dom_075_graphql_indexer_consistency",
+        "test_dom_069_volo_lst_exchange_rate",
+        "test_dom_071_bluefin_isolated_margin",
+        "test_dom_072_typus_bid_vault",
+        "test_dom_074_move2024_enum_variant_deserialization",
+        "test_canonical_30_defect_classes",
+        "test_canonical_grpc_ports_and_storage_router",
+        "test_live_movy_and_parallax_signatures",
+        "test_domain_pattern_dispatcher_75",
+        "test_search_planner_cross_protocol_link",
+        "test_property_spec_pyth_4step_ptb_prefix",
+        "test_advanced_domain_catalog_75_patterns",
+        "test_smt_bitvector_to_bcs_seed_generation",
+        "test_openclaw_sol_bridge_ports_and_puma_hygiene",
+        "test_cluster_coordinator_real_topology"
+      ]
+    },
+    "pytest_canonical_suites": {
+      "passed": 17,
+      "failed": 0,
+      "suites": [
+        "tests/test_scheduler.py",
+        "tests/test_edge_recovery.py",
+        "tests/test_rust_controller_pipeline.py",
+        "tests/test_property_spec.py"
+      ]
+    }
+  }
+}

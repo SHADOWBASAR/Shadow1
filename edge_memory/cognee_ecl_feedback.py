@@ -20,6 +20,14 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+try:
+    from .kuzu_cpg_engine import acquire_edge_writer_lock
+except (ImportError, ValueError):
+    try:
+        from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+    except (ImportError, ValueError):
+        from kuzu_cpg_engine import acquire_edge_writer_lock
+
 
 @dataclass
 class NormalizedExecutionResult:
@@ -27,7 +35,7 @@ class NormalizedExecutionResult:
     target_package: str
     target_module: str
     target_function: str
-    tool_name: str  # "belobog", "sui_prover", "z3_cvc5", "parallax_fork"
+    tool_name: str  # "movy_fuzz", "movy_concolic", "sui_prover", "certora_cvlm", "z3_cvc5", "revela_diff", "move_scanner", "skry_datalog"
     execution_status: str  # "SUCCESS", "TIMEOUT", "CRASH", "REVERT"
     property_status: str  # "VERIFIED", "FALSIFIED", "CONTRADICTED", "UNKNOWN"
     counterexample: Optional[Dict[str, Any]] = None
@@ -47,6 +55,7 @@ class CognifiedFeedbackInsight:
     harness_repair_rule: Optional[str]
     consecutive_contradictions: int
     timestamp: float = field(default_factory=time.time)
+    tool_name: Optional[str] = None
 
 
 class CogneeEclFeedbackEngine:
@@ -119,12 +128,13 @@ class CogneeEclFeedbackEngine:
             harness_rule = "relax_postcondition_or_verify_revert_semantics"
             base_penalty = -0.08
 
-        # 3x CONTRADICTED amplifies penalty exponentially
+        # 3x CONTRADICTED amplifies penalty, bounded to canonical [-0.40, -0.15] window
         penalty_multiplier = 1.0
         if curr_count >= 3:
-            penalty_multiplier = 2.5  # Heavy UCB1 penalty for stagnant strategy arm
+            penalty_multiplier = 2.5  # Guided UCB1 penalty for stagnant strategy arm
 
-        calculated_penalty = round(base_penalty * penalty_multiplier, 4)
+        raw_penalty = round(base_penalty * penalty_multiplier, 4)
+        calculated_penalty = max(-0.40, min(-0.15, raw_penalty))
 
         insight_id = f"COG-{int(time.time()*1000)}-{len(self.insights):03d}-{abs(hash(strategy_arm)) % 10000:04d}"
         return CognifiedFeedbackInsight(
@@ -139,12 +149,15 @@ class CogneeEclFeedbackEngine:
         )
 
     def load(self, insight: CognifiedFeedbackInsight) -> Dict[str, Any]:
-        """Step 3: Load feedback into penalty map, harness registry, and persist to disk."""
+        """Step 3: Load feedback into penalty map with gamma=0.95 temporal decay and [-0.40, -0.15] clamp."""
         self.insights.append(insight)
 
-        # Update cumulative strategy penalty
+        # Update cumulative strategy penalty with temporal decay (gamma = 0.95) to prevent arm starvation
         prev_penalty = self.strategy_penalties.get(insight.strategy_arm, 0.0)
-        self.strategy_penalties[insight.strategy_arm] = round(prev_penalty + insight.ucb1_penalty_delta, 4)
+        decayed_prev = prev_penalty * 0.95
+        cumulative = round(decayed_prev + insight.ucb1_penalty_delta, 4)
+        clamped_cumulative = max(-0.40, min(-0.15, cumulative))
+        self.strategy_penalties[insight.strategy_arm] = clamped_cumulative
 
         if insight.harness_repair_rule and insight.harness_repair_rule not in self.harness_repair_rules:
             self.harness_repair_rules.append(insight.harness_repair_rule)
@@ -171,20 +184,22 @@ class CogneeEclFeedbackEngine:
         return self.strategy_penalties.get(strategy_arm, 0.0)
 
     def save_feedback(self) -> bool:
-        """Persist feedback state to disk."""
+        """Persist feedback state to disk under writer lock."""
+        lock_path = Path(self.storage_path).parent / "edge_recovery.writer.lock"
         Path(self.storage_path).parent.mkdir(parents=True, exist_ok=True)
         try:
-            data = {
-                "format": "Cognee-ECL-v1",
-                "timestamp": time.time(),
-                "strategy_penalties": self.strategy_penalties,
-                "consecutive_contradictions": self.consecutive_contradiction_counts,
-                "harness_repair_rules": self.harness_repair_rules,
-                "total_insights_count": len(self.insights),
-                "insights": [asdict(i) for i in self.insights[-50:]],  # Keep last 50
-            }
-            with open(self.storage_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
+            with acquire_edge_writer_lock(lock_path):
+                data = {
+                    "format": "Cognee-ECL-v1",
+                    "timestamp": time.time(),
+                    "strategy_penalties": self.strategy_penalties,
+                    "consecutive_contradictions": self.consecutive_contradiction_counts,
+                    "harness_repair_rules": self.harness_repair_rules,
+                    "total_insights_count": len(self.insights),
+                    "insights": [asdict(i) for i in self.insights[-50:]],  # Keep last 50
+                }
+                with open(self.storage_path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2)
             return True
         except Exception as e:
             print(f"[Cognee ECL Save Error]: {e}")
@@ -200,7 +215,12 @@ class CogneeEclFeedbackEngine:
             self.strategy_penalties = data.get("strategy_penalties", {})
             self.consecutive_contradiction_counts = data.get("consecutive_contradictions", {})
             self.harness_repair_rules = data.get("harness_repair_rules", [])
-            self.insights = [CognifiedFeedbackInsight(**item) for item in data.get("insights", [])]
+            allowed = set(CognifiedFeedbackInsight.__dataclass_fields__.keys())
+            self.insights = [
+                CognifiedFeedbackInsight(**{k: v for k, v in item.items() if k in allowed})
+                for item in data.get("insights", [])
+                if isinstance(item, dict)
+            ]
             return True
         except Exception as e:
             print(f"[Cognee ECL Load Error]: {e}")
@@ -211,7 +231,7 @@ if __name__ == "__main__":
     engine = CogneeEclFeedbackEngine()
     test_run = {
         "run_id": "TEST-RUN-001",
-        "tool_name": "belobog",
+        "tool_name": "movy_fuzz",
         "execution_status": "SUCCESS",
         "property_status": "CONTRADICTED",
         "error_message": "Counterexample found: admin emergency pause flag was set.",

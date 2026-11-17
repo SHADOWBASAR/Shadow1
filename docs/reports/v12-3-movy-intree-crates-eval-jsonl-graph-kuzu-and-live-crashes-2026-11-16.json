@@ -1,0 +1,168 @@
+{
+  "report_id": "v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16",
+  "generated_at": "2026-11-16T20:53:00+01:00",
+  "lead_architect": "Argon (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+  "hydrogen_swarm_agents": {
+    "hydrogen_1_forensic_cross_verifier": "96824026-5428-4f0f-b3bf-a8aefb39b5e1",
+    "hydrogen_2_movy_intree_integrator": "ce963e15-5b7f-4434-b811-30271bcd3ff3",
+    "hydrogen_3_graph_kuzu_corpus_crash_specialist": "e995fb1f-ee03-48e8-8cb7-d3a46a5e27df"
+  },
+  "strict_constraints_enforced": {
+    "banned_flawed_scripts_excluded": [
+      "shadow_stage3_to_5_verifier.py",
+      "launch_high_capacity_cluster.sh",
+      "launch_verified_master_cluster.py",
+      "belobog_to_z3_closed_loop_bridge.py"
+    ],
+    "movy_force_removal_flag_f": false,
+    "zero_belobog_active_daemon_doctrine": true
+  },
+  "phase_1_movy_intree_crate_integration": {
+    "status": "COMPLETED_AND_VERIFIED",
+    "vm_source_root": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+    "local_source_root": "c:/Users/User/Desktop/Shadow1/external_frameworks/movy",
+    "reference_belobog_root": "c:/Users/User/Desktop/Shadow1/external_frameworks/belobog",
+    "compiled_binary_paths": [
+      "/usr/local/bin/movy",
+      "/mnt/disks/shadow-data/bin/movy"
+    ],
+    "compiled_binary_size_bytes": 131072000,
+    "compiler_verification": {
+      "cargo_build_release_p_movy_exit_code": 0,
+      "cargo_test_release_p_movy": "3 passed; 0 failed",
+      "cargo_test_release_p_movy_fuzz": "passed; 0 failed"
+    },
+    "five_root_cause_fixes_in_tree": [
+      {
+        "fix_id": "FIX-1-GRAPHQL-HYDRATION",
+        "file": "crates/movy/src/sui/fuzz.rs",
+        "description": "Removed 'false &&' in 'let inner = if false && self.graphql', re-enabling GraphQlDatabase::new_mystens(meta.checkpoint) under CachedStore when -g is passed."
+      },
+      {
+        "fix_id": "FIX-2-QUEUE-PRESERVATION-AND-2048-CAP",
+        "file": "crates/movy-fuzz/src/operations/sui_fuzz.rs",
+        "description": "Removed destructive std::fs::remove_file(&p) on queue/ seeds during startup migration, raised corpus seed loading limit from 128 to 2048, and wrapped execution in catch_unwind."
+      },
+      {
+        "fix_id": "FIX-3-BELOBOG-EVALUATION-METRICS-STREAMING",
+        "file": "crates/movy-fuzz/src/operations/sui_fuzz.rs",
+        "description": "Integrated Belobog EvaluationMetrics (instructions_sum, seeds_counts, abort_seeds, crashes_count, cycle, timestamp) streaming every 10 cycles to <output_dir>/eval.jsonl and eval.json."
+      },
+      {
+        "fix_id": "FIX-4-SOLVER-ZERO-PANIC-AND-ADAPTIVE-TIMEOUT",
+        "file": "crates/movy-fuzz/src/solver.rs",
+        "description": "Replaced panic! calls on non-numeric/out-of-bounds parameters with debug! + continue; added adaptive 1000ms / 5000ms Z3 solver timeout for U128/U256 bitvectors."
+      },
+      {
+        "fix_id": "FIX-5-ORACLES-AND-5VENUE-FLASHWRAPPER",
+        "files": [
+          "crates/movy-fuzz/src/oracles/sui/infinite_loop.rs",
+          "crates/movy-fuzz/src/flash.rs"
+        ],
+        "description": "Enforced backward-branch check (*target <= pc) and collection filter in InfiniteLoopOracle; synchronized 5-venue FlashWrapper (Cetus, DeepBookV3, Scallop, Navi, Suilend) + Pyth pull-oracle PTB prefix."
+      }
+    ],
+    "live_eval_jsonl_telemetry_sample": {
+      "x_oracle": {
+        "cycle": 79530,
+        "instructions_sum": 77496,
+        "seeds_counts": 2049,
+        "crashes_count": 0
+      },
+      "scallop_protocol": {
+        "cycle": 24280,
+        "instructions_sum": 22895,
+        "seeds_counts": 1420,
+        "crashes_count": 0
+      },
+      "suilend": {
+        "cycle": 500,
+        "instructions_sum": 476,
+        "seeds_counts": 409,
+        "crashes_count": 79
+      },
+      "triplet2_scallop_suilend_xoracle": {
+        "cycle": 170,
+        "instructions_sum": 170,
+        "seeds_counts": 581,
+        "crashes_count": 27
+      },
+      "total_preserved_queue_seeds_across_8_targets": 5081
+    }
+  },
+  "phase_2_orchestrator_graph_and_kuzu_hydration": {
+    "status": "COMPLETED_AND_VERIFIED",
+    "bug_a_orchestrator_objects_fix": {
+      "file": "scripts/movy_dual_solver_sync_orchestrator.py",
+      "description": "Fixed tokens[1] truncation bug in get_harvested_onchain_args(); now passes all 280 On-Chain Object IDs from movy_cli_objects_args.txt + 10 CANONICAL_ROOT_OBJECTS (290 total unique objects) + -g --graphql-deployment without -f.",
+      "harvested_objects_count": 280,
+      "canonical_root_objects_count": 10,
+      "total_unique_objects_passed": 290
+    },
+    "bug_b_knowdit_sqlite_graph_merge": {
+      "target_db": "/mnt/disks/shadow-data/movy_runs/shadow_unified_graph.sqlite3",
+      "contracts": 179,
+      "functions": 1824,
+      "calls": 3253,
+      "structs": 308,
+      "neo4j_l3_nodes": 9751,
+      "neo4j_l3_relationships": 17402
+    },
+    "bug_c_kuzu_move_function_node_hydration": {
+      "source_jsonl": "data/corpus/canonical_function_nodes_bulk.jsonl",
+      "primary_kuzu_db": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+      "l2_kuzu_db": "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
+      "move_function_node_count": 12436
+    }
+  },
+  "phase_3_live_crash_triage_and_multi_framework_verification": {
+    "status": "COMPLETED_AND_VERIFIED",
+    "crash_replay_verification": [
+      {
+        "target": "cetus_clmm",
+        "seed_path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/0.json",
+        "command": "/usr/local/bin/movy sui replay-seed --seed .../cetus_clmm/output_latest/crashes/0.json --env local --meta .../cetus_clmm/metadata.json --trace",
+        "abort_location": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::config::delete_fee_tier (inst 11)",
+        "abort_code": 2,
+        "gate_a_classification": "PRODUCTION_MAINNET_DEFI"
+      },
+      {
+        "target": "deepbook",
+        "seed_path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/crashes/0.json",
+        "command": "/usr/local/bin/movy sui replay-seed --seed .../deepbook/output_latest/crashes/0.json --env local --meta .../deepbook/metadata.json --trace",
+        "abort_location": "0x2c8d603bcab589f9125da004864c72d9ce46b577f458abc080884bd17e8b43bf::pool::load_inner_mut (inst 15, via borrow_flashloan_base)",
+        "abort_code": 12,
+        "gate_a_classification": "PRODUCTION_MAINNET_DEFI"
+      }
+    ],
+    "dual_solver_smt2_verification": {
+      "dom_suilend_flashloan_risk.smt2": { "z3": "sat (0)", "cvc5": "sat (0)" },
+      "dom_suilend_invariant.smt2": { "z3": "sat (0)", "cvc5": "sat (0)" },
+      "dom_suilend_obligation_borrow.smt2": { "z3": "sat (0)", "cvc5": "sat (0)" },
+      "dom_suilend_reserve_update.smt2": { "z3": "sat (0)", "cvc5": "sat (0)" }
+    },
+    "sui_prover_formal_verification": {
+      "shadow_formal_specs": {
+        "cetus_clmm_math_u256_checked_shlw": "COUNTEREXAMPLE_CONFIRMED (n = 6277101735386680763835789423207666416102355444464034512897u256, shift >= 256)",
+        "deepbook_solvency_add_check_sound_spec": "SUCCESS"
+      },
+      "cetus_clmm_specs": {
+        "add_check_sound_spec_Check": "SUCCESS",
+        "checked_shlw_spec_Check": "FAILED (Counterexample n = 1u256)"
+      }
+    },
+    "static_and_decompiler_frameworks": {
+      "revela": "33 target mainnet modules from /mnt/ro/heavy100/defi_mainnet_mv decompiled with 0 errors",
+      "move_scanner": "224 raw findings across 12 templates; 84 balance::join lints filtered by Rule 8; key findings in CAP-01, ARITH-03, FLASH-05, SHARE-08",
+      "skry": "80 findings on decompiled mainnet sources + 21 findings on cetus_clmm sources (incl. duplicated-branch-body in tick_math::get_tick_at_sqrt_price)"
+    }
+  },
+  "workspace_and_vm_rust_test_totals": {
+    "local_root_workspace_tests": "78/78 passed (35 test suites)",
+    "local_crates_movy_adapted_tests": "22/22 passed",
+    "local_rust_controller_tests": "143/143 passed",
+    "vm_rust_controller_tests": "146/146 passed",
+    "vm_crates_movy_adapted_tests": "22/22 passed",
+    "vm_root_workspace_tests": "35/35 suites passed"
+  }
+}

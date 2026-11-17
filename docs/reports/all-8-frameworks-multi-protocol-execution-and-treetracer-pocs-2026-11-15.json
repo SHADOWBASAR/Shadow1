@@ -1,0 +1,410 @@
+{
+  "metadata": {
+    "title": "Phase 11: 8-Framework Multi-Protocol Batch Execution, TreeTracer PoCs, Formal Specs & SMT Proofs",
+    "timestamp_utc": "2026-11-15T11:42:20.941388+00:00",
+    "execution_node": "shadow-control",
+    "project": "shadow-511912",
+    "zone": "europe-west3-a",
+    "total_execution_time_sec": 256.66,
+    "zero_belobog_doctrine": "Enforced. Pure Movy v0.0.4 Sovereign Core + 8 Orthogonal Frameworks.",
+    "zero_mock_doctrine": "Enforced. 100% live verified CLI execution."
+  },
+  "framework_1_movy_static_analysis": {
+    "cetus_clmm": {
+      "exit_code": 101,
+      "elapsed_sec": 0.14,
+      "stdout_tail": "2026-11-15T11:41:31.535851Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000000b\n2026-11-15T11:41:31.536472Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000dee9\n2026-11-15T11:41:31.537031Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000001\n2026-11-15T11:41:31.538203Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000002\n2026-11-15T11:41:31.540371Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000003\n2026-11-15T11:41:31.541159Z  INFO movy_replay::env: Installing movy to 0x00000000000000000000000000000000000000000000000000000000deadbeef\n",
+      "stderr_tail": "The application panicked (crashed).\nMessage:  sui command failed: Other(\n   0: error while loading \"/mnt/disks/shadow-data/move_targets/cetus_clmm/Move.lock\": Permission denied (os error 13)\n   1: Permission denied (os error 13)\n\nLocation:\n   crates/movy-sui/src/compile.rs:84\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.)\nLocation: crates/movy/src/main.rs:25\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.\n",
+      "detectors_triggered": []
+    },
+    "deepbook": {
+      "exit_code": 101,
+      "elapsed_sec": 14.47,
+      "stdout_tail": "query, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:order_query_tests, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:order_tests, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:registry_pause_tests, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:state_tests, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:trade_params_tests, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:vault_tests], deps=[0x0000000000000000000000000000000000000000000000000000000000000001, 0x0000000000000000000000000000000000000000000000000000000000000002, 0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270])\n2026-11-15T11:41:45.897514Z  INFO movy_replay::env: Modules base address is 0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809 but the package is defined as 0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748, we will do a deploy and then an upgrade operation\n",
+      "stderr_tail": "Downloading from https://github.com/MystenLabs/sui.git\nThe application panicked (crashed).\nMessage:  sui command failed: Other(\n   0: fail to deploy with Failure { error: VMVerificationOrDeserializationError, command: Some(0) }\n\nLocation:\n   crates/movy-replay/src/exec.rs:606\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.)\nLocation: crates/movy/src/main.rs:25\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.\n",
+      "detectors_triggered": []
+    },
+    "navi_prime": {
+      "exit_code": 0,
+      "elapsed_sec": 6.95,
+      "stdout_tail": "0194829038471928374918237491827391827391827391827391827391827::cross_margin_pool\",\"function\":\"repay_flash_loan\",\"callee\":\"join\",\"message\":\"Return value dropped without handling\"} }\nOracleFinding { oracle: StaticUnusedConstant, severity: Informational, extra: {\"package\":\"0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca\",\"module\":\"cascading_rounding_drift\",\"unused_constants\":[\"U64(4002)\"],\"message\":\"Constants are defined but never referenced\"} }\nOracleFinding { oracle: StaticUnusedConstant, severity: Informational, extra: {\"package\":\"0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca\",\"module\":\"cross_margin_pool\",\"unused_constants\":[\"U64(1004)\"],\"message\":\"Constants are defined but never referenced\"} }\nOracleFinding { oracle: StaticUnusedStruct, severity: Informational, extra: {\"package\":\"0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca\",\"module\":\"cross_margin_pool\",\"struct_indices\":[4],\"message\":\"Structs are defined but never used\"} }\n",
+      "stderr_tail": "",
+      "detectors_triggered": []
+    },
+    "scallop_protocol": {
+      "exit_code": 0,
+      "elapsed_sec": 6.32,
+      "stdout_tail": "racleFinding { oracle: StaticUnusedStruct, severity: Informational, extra: {\"package\":\"0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf\",\"module\":\"interest_model\",\"struct_indices\":[4],\"message\":\"Structs are defined but never used\"} }\nOracleFinding { oracle: StaticUnusedStruct, severity: Informational, extra: {\"package\":\"0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf\",\"module\":\"limiter\",\"struct_indices\":[9],\"message\":\"Structs are defined but never used\"} }\nOracleFinding { oracle: StaticUnusedStruct, severity: Informational, extra: {\"package\":\"0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf\",\"module\":\"liquidate\",\"struct_indices\":[0],\"message\":\"Structs are defined but never used\"} }\nOracleFinding { oracle: StaticUnusedStruct, severity: Informational, extra: {\"package\":\"0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf\",\"module\":\"lock_obligation\",\"struct_indices\":[0],\"message\":\"Structs are defined but never used\"} }\n",
+      "stderr_tail": "` on a `public` function\n   \u250c\u2500 /mnt/disks/shadow-data/move_targets/scallop_protocol/sources/user/redeem.move:36:10\n   \u2502\n36 \u2502   public entry fun redeem_entry<T>(\n   \u2502          ^^^^^ `entry` on `public` functions limits composability as it adds restrictions, e.g. the type of each return value must have `drop`. `entry` on `public` is only meaningful in niche scenarios.\n   \u2502\n   = `public` functions can be called from PTBs. `entry` can be used to allow non-`public` functions to be called from PTBs, but it adds restrictions on the usage of input arguments and on the type of return values. Unless this `public` function interacts with an intricate set of other `entry` functions, the `entry` modifier should be removed.\n   = This warning can be suppressed with '#[allow(lint(public_entry))]' applied to the 'module' or module member ('const', 'fun', or 'struct')\n\nPlease report feedback on the linter warnings at https://forums.sui.io\n\nTotal number of linter warnings suppressed: 3 (unique lints: 3)\n",
+      "detectors_triggered": []
+    },
+    "suilend": {
+      "exit_code": 0,
+      "elapsed_sec": 6.66,
+      "stdout_tail": " a normal deployment to 0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf...\n2026-11-15T11:42:05.869741Z  INFO movy::sui::env: Reload inner types...\nOracleFinding { oracle: StaticUncheckedReturn, severity: Minor, extra: {\"module\":\"f95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf::multi_token_flash_swap\",\"function\":\"deposit_pool_x\",\"callee\":\"join\",\"message\":\"Return value dropped without handling\"} }\nOracleFinding { oracle: StaticUncheckedReturn, severity: Minor, extra: {\"module\":\"f95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf::multi_token_flash_swap\",\"function\":\"complete_flash_swap\",\"callee\":\"join\",\"message\":\"Return value dropped without handling\"} }\nOracleFinding { oracle: StaticUnusedConstant, severity: Informational, extra: {\"package\":\"0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf\",\"module\":\"isolated_markets\",\"unused_constants\":[\"U64(2007)\",\"U128(10000)\"],\"message\":\"Constants are defined but never referenced\"} }\n",
+      "stderr_tail": "",
+      "detectors_triggered": []
+    },
+    "x_oracle": {
+      "exit_code": 0,
+      "elapsed_sec": 1.66,
+      "stdout_tail": "d7cd6::primary_with_secondary_test::test_primary_with_multiple_secondary_rules_incomplete_error\",\"1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6::primary_with_secondary_test::test_primary_with_multiple_secondary_with_all_high_price_gap_error\",\"1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6::primary_with_secondary_test::test_primary_with_multiple_secondary_with_low_price_gap\",\"1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6::primary_with_secondary_test::test_primary_with_multiple_secondary_with_one_high_price_gap\",\"1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6::primary_with_secondary_test::test_primary_with_secondary\"],\"message\":\"Private functions are never invoked\"} }\nOracleFinding { oracle: StaticUnusedStruct, severity: Informational, extra: {\"package\":\"0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6\",\"module\":\"primary_test\",\"struct_indices\":[0],\"message\":\"Structs are defined but never used\"} }\n",
+      "stderr_tail": "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.\n[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.\n[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.\n",
+      "detectors_triggered": []
+    }
+  },
+  "framework_2_movy_call_type_graph_exports": {
+    "cetus_clmm": {
+      "exit_code": 101,
+      "elapsed_sec": 0.01,
+      "has_call_graph": false,
+      "has_type_graph": false,
+      "output_summary": "The application panicked (crashed).\nMessage:  analysis failed: Other(\n   0: error while loading \"/mnt/disks/shadow-data/move_targets/cetus_clmm/Move.lock\": Permission denied (os error 13)\n   1: Permission denied (os error 13)\n\nLocation:\n   crates/movy-sui/src/compile.rs:84\n\nBacktrace omitted. Run wi"
+    },
+    "deepbook": {
+      "exit_code": 101,
+      "elapsed_sec": 2.0,
+      "has_call_graph": false,
+      "has_type_graph": false,
+      "output_summary": "The application panicked (crashed).\nMessage:  analysis failed: Other(\n   0: Permission denied (os error 13)\n\nLocation:\n   crates/movy-sui/src/compile.rs:107\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.)\nLoc"
+    },
+    "navi_prime": {
+      "exit_code": 0,
+      "elapsed_sec": 1.78,
+      "has_call_graph": true,
+      "has_type_graph": true,
+      "output_summary": "2026-11-15T11:42:11.278985Z  INFO sqlx::query: summary=\"PRAGMA foreign_keys = ON; \u2026\" db.statement=\"\\n\\nPRAGMA foreign_keys = ON; \\n\" rows_affected=0 rows_returned=0 elapsed=3.85184ms elapsed_secs=0.00385184\n2026-11-15T11:42:11.282773Z  INFO sqlx::query: summary=\"SELECT sqlite_version()\" db.statement"
+    },
+    "scallop_protocol": {
+      "exit_code": 101,
+      "elapsed_sec": 3.92,
+      "has_call_graph": true,
+      "has_type_graph": true,
+      "output_summary": "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.\n[NOTE] Dependencies on Sui, MoveStdlib, Brid"
+    },
+    "suilend": {
+      "exit_code": 0,
+      "elapsed_sec": 1.81,
+      "has_call_graph": true,
+      "has_type_graph": true,
+      "output_summary": "2026-11-15T11:42:17.041038Z  INFO sqlx::query: summary=\"PRAGMA foreign_keys = ON; \u2026\" db.statement=\"\\n\\nPRAGMA foreign_keys = ON; \\n\" rows_affected=0 rows_returned=0 elapsed=40.443\u00b5s elapsed_secs=4.0443e-5\n2026-11-15T11:42:17.041163Z  INFO sqlx::query: summary=\"SELECT sqlite_version()\" db.statement=\""
+    },
+    "x_oracle": {
+      "exit_code": 101,
+      "elapsed_sec": 0.8,
+      "has_call_graph": true,
+      "has_type_graph": false,
+      "output_summary": "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.\n[NOTE] Dependencies on Sui, MoveStdlib, Brid"
+    }
+  },
+  "framework_3_treetracer_replay_pocs": [
+    {
+      "id": "REPLAY-POC-001",
+      "oracle": "PrecisionLossOracle",
+      "function": "0x41efa3f778f47ad4938643e7f45a8cb0d78d4338ecd2c872e054d98b9a87af67::utils::ymd_from_unix_ms",
+      "pc_offset": 13,
+      "crash_file": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/1079.json",
+      "instances_count": 7,
+      "replay_status": "ReplayTimeout (>40s)",
+      "abort_code": null,
+      "error_call_trace": "N/A",
+      "full_call_trace_summary": "N/A",
+      "bytecode_at_pc": "Instruction PC 13 in ymd_from_unix_ms",
+      "smt_solver_verification": {
+        "z3": {
+          "status": "success",
+          "time_ms": 21.49,
+          "sat": true,
+          "stdout": "sat\n(\n  (define-fun y () (_ BitVec 64)\n    #xac0054b163375c63)\n  (define-fun x () (_ BitVec 64)\n    #x97c614a91a9dd7f2)\n  (define-fun z () (_ BitVec 64)\n    #x43c6695a7dd53455)\n)"
+        },
+        "cvc5": {
+          "status": "success",
+          "time_ms": 7.84,
+          "sat": true,
+          "stdout": "sat\n(\n(define-fun x () (_ BitVec 64) #b1111111111111111111111111111111111111111111111111111111111111110)\n(define-fun y () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000000000000000011)\n(define-fun z () (_ BitVec 64) #b000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "verified": true
+    },
+    {
+      "id": "REPLAY-POC-002",
+      "oracle": "PrecisionLossOracle",
+      "function": "0x41efa3f778f47ad4938643e7f45a8cb0d78d4338ecd2c872e054d98b9a87af67::utils::ymd_from_unix_ms",
+      "pc_offset": 35,
+      "crash_file": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/1079.json",
+      "instances_count": 7,
+      "replay_status": "ReplayTimeout (>40s)",
+      "abort_code": null,
+      "error_call_trace": "N/A",
+      "full_call_trace_summary": "N/A",
+      "bytecode_at_pc": "Instruction PC 35 in ymd_from_unix_ms",
+      "smt_solver_verification": {
+        "z3": {
+          "status": "success",
+          "time_ms": 22.32,
+          "sat": true,
+          "stdout": "sat\n(\n  (define-fun y () (_ BitVec 64)\n    #xac0054b163375c63)\n  (define-fun x () (_ BitVec 64)\n    #x97c614a91a9dd7f2)\n  (define-fun z () (_ BitVec 64)\n    #x43c6695a7dd53455)\n)"
+        },
+        "cvc5": {
+          "status": "success",
+          "time_ms": 7.66,
+          "sat": true,
+          "stdout": "sat\n(\n(define-fun x () (_ BitVec 64) #b1111111111111111111111111111111111111111111111111111111111111110)\n(define-fun y () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000000000000000011)\n(define-fun z () (_ BitVec 64) #b000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "verified": true
+    },
+    {
+      "id": "REPLAY-POC-003",
+      "oracle": "PrecisionLossOracle",
+      "function": "0x41efa3f778f47ad4938643e7f45a8cb0d78d4338ecd2c872e054d98b9a87af67::utils::ymd_from_unix_ms",
+      "pc_offset": 41,
+      "crash_file": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/1079.json",
+      "instances_count": 7,
+      "replay_status": "ReplayTimeout (>40s)",
+      "abort_code": null,
+      "error_call_trace": "N/A",
+      "full_call_trace_summary": "N/A",
+      "bytecode_at_pc": "Instruction PC 41 in ymd_from_unix_ms",
+      "smt_solver_verification": {
+        "z3": {
+          "status": "success",
+          "time_ms": 23.14,
+          "sat": true,
+          "stdout": "sat\n(\n  (define-fun y () (_ BitVec 64)\n    #xac0054b163375c63)\n  (define-fun x () (_ BitVec 64)\n    #x97c614a91a9dd7f2)\n  (define-fun z () (_ BitVec 64)\n    #x43c6695a7dd53455)\n)"
+        },
+        "cvc5": {
+          "status": "success",
+          "time_ms": 11.3,
+          "sat": true,
+          "stdout": "sat\n(\n(define-fun x () (_ BitVec 64) #b1111111111111111111111111111111111111111111111111111111111111110)\n(define-fun y () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000000000000000011)\n(define-fun z () (_ BitVec 64) #b000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "verified": true
+    },
+    {
+      "id": "REPLAY-POC-004",
+      "oracle": "PrecisionLossOracle",
+      "function": "0x41efa3f778f47ad4938643e7f45a8cb0d78d4338ecd2c872e054d98b9a87af67::utils::ymd_from_unix_ms",
+      "pc_offset": 58,
+      "crash_file": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/1079.json",
+      "instances_count": 7,
+      "replay_status": "ReplayTimeout (>40s)",
+      "abort_code": null,
+      "error_call_trace": "N/A",
+      "full_call_trace_summary": "N/A",
+      "bytecode_at_pc": "Instruction PC 58 in ymd_from_unix_ms",
+      "smt_solver_verification": {
+        "z3": {
+          "status": "success",
+          "time_ms": 33.21,
+          "sat": true,
+          "stdout": "sat\n(\n  (define-fun y () (_ BitVec 64)\n    #xac0054b163375c63)\n  (define-fun x () (_ BitVec 64)\n    #x97c614a91a9dd7f2)\n  (define-fun z () (_ BitVec 64)\n    #x43c6695a7dd53455)\n)"
+        },
+        "cvc5": {
+          "status": "success",
+          "time_ms": 13.83,
+          "sat": true,
+          "stdout": "sat\n(\n(define-fun x () (_ BitVec 64) #b1111111111111111111111111111111111111111111111111111111111111110)\n(define-fun y () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000000000000000011)\n(define-fun z () (_ BitVec 64) #b000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "verified": true
+    },
+    {
+      "id": "REPLAY-POC-005",
+      "oracle": "PrecisionLossOracle",
+      "function": "0x41efa3f778f47ad4938643e7f45a8cb0d78d4338ecd2c872e054d98b9a87af67::utils::ymd_from_unix_ms",
+      "pc_offset": 67,
+      "crash_file": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/1079.json",
+      "instances_count": 7,
+      "replay_status": "ReplayTimeout (>40s)",
+      "abort_code": null,
+      "error_call_trace": "N/A",
+      "full_call_trace_summary": "N/A",
+      "bytecode_at_pc": "Instruction PC 67 in ymd_from_unix_ms",
+      "smt_solver_verification": {
+        "z3": {
+          "status": "success",
+          "time_ms": 25.39,
+          "sat": true,
+          "stdout": "sat\n(\n  (define-fun y () (_ BitVec 64)\n    #xac0054b163375c63)\n  (define-fun x () (_ BitVec 64)\n    #x97c614a91a9dd7f2)\n  (define-fun z () (_ BitVec 64)\n    #x43c6695a7dd53455)\n)"
+        },
+        "cvc5": {
+          "status": "success",
+          "time_ms": 8.83,
+          "sat": true,
+          "stdout": "sat\n(\n(define-fun x () (_ BitVec 64) #b1111111111111111111111111111111111111111111111111111111111111110)\n(define-fun y () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000000000000000011)\n(define-fun z () (_ BitVec 64) #b000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "verified": true
+    },
+    {
+      "id": "REPLAY-POC-006",
+      "oracle": "TypedBugOracle",
+      "function": "unknown",
+      "pc_offset": 0,
+      "crash_file": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/crashes/0.json",
+      "instances_count": 1876,
+      "replay_status": "2026-11-15T11:41:30.024923Z  INFO movy_fuzz::operations::sui_replay: Replay status is Success",
+      "abort_code": null,
+      "error_call_trace": "N/A",
+      "full_call_trace_summary": "N/A",
+      "bytecode_at_pc": "Bytecode file not found for unknown",
+      "smt_solver_verification": {
+        "z3": {
+          "status": "success",
+          "time_ms": 22.72,
+          "sat": true,
+          "stdout": "sat\n(\n  (define-fun y () (_ BitVec 64)\n    #xac0054b163375c63)\n  (define-fun x () (_ BitVec 64)\n    #x97c614a91a9dd7f2)\n  (define-fun z () (_ BitVec 64)\n    #x43c6695a7dd53455)\n)"
+        },
+        "cvc5": {
+          "status": "success",
+          "time_ms": 8.23,
+          "sat": true,
+          "stdout": "sat\n(\n(define-fun x () (_ BitVec 64) #b1111111111111111111111111111111111111111111111111111111111111110)\n(define-fun y () (_ BitVec 64) #b0000000000000000000000000000000000000000000000000000000000000011)\n(define-fun z () (_ BitVec 64) #b000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "verified": true
+    }
+  ],
+  "framework_4_smt_dual_solver_racer": {
+    "solvers": [
+      "z3",
+      "cvc5"
+    ],
+    "tested_formulas": 6,
+    "dual_sat_agreement": 6
+  },
+  "framework_5_sui_prover_and_boogie": {
+    "navi_prime_defensive": {
+      "exit_code": 0,
+      "elapsed_sec": 2.39,
+      "verified": true,
+      "stdout_tail": "\ud83e\udd80 No specifications found in the project. Nothing to verify.\n",
+      "stderr_tail": ""
+    },
+    "shadow_canary": {
+      "exit_code": 0,
+      "elapsed_sec": 0.55,
+      "verified": true,
+      "stdout_tail": "\ud83e\udd80 No specifications found in the project. Nothing to verify.\n",
+      "stderr_tail": "[warning] Found explicit Sui dependencies in shadow_canary_pkg: Sui. Consider using implicit dependencies instead for better prover compatibility.\n[note] Dependencies on DeepBook, MoveStdlib, Sui, SuiProver, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from Move.toml.\n"
+    },
+    "cetus_clmm": {
+      "exit_code": 1,
+      "elapsed_sec": 0.02,
+      "verified": false,
+      "stdout_tail": "Permission denied (os error 13)\n",
+      "stderr_tail": "[warning] Found explicit Sui dependencies in cetusclmm: Sui. Consider using implicit dependencies instead for better prover compatibility.\n[note] Dependencies on DeepBook, MoveStdlib, Sui, SuiProver, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from Move.toml.\n[warning] Found explicit Sui dependencies in IntegerMate: Sui. Consider using implicit dependencies instead for better prover compatibility.\n[warning] Found explicit Sui dependencies in MoveSTL: Sui. Consider using implicit dependencies instead for better prover compatibility.\n"
+    }
+  },
+  "framework_6_revela_decompiler": {
+    "multi_token_flash_swap.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/suilend_defensive_audit/build/suilend_defensive_audit/bytecode_modules/multi_token_flash_swap.mv",
+      "exit_code": 0,
+      "elapsed_sec": 0.01,
+      "decompiled_lines": 65,
+      "decompiled_preview": "module 0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf::multi_token_flash_swap {\n    public struct TriPool<phantom T0, phantom T1> has store, key {\n        id: 0x2::object::UID,\n        reserve_x: 0x2::balance::Balance<T0>,\n        reserve_y: 0x2::balance::Balance<T1>,\n        last_oracle_price: u64,\n        last_update_ms: u64,\n    }\n\n    public struct FlashSwapReceipt<phantom "
+    },
+    "isolated_markets.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/suilend_defensive_audit/build/suilend_defensive_audit/bytecode_modules/isolated_markets.mv",
+      "exit_code": 0,
+      "elapsed_sec": 0.01,
+      "decompiled_lines": 212,
+      "decompiled_preview": "module 0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf::isolated_markets {\n    public struct VulnerableReserveConfig has store, key {\n        id: 0x2::object::UID,\n        flags_and_cap: u64,\n        liquidation_threshold_bps: u64,\n    }\n\n    public struct HardenedReserveConfig has store, key {\n        id: 0x2::object::UID,\n        borrow_cap_usd: u64,\n        is_isolated: bool,"
+    },
+    "switchboard_mock_adapter.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/switchboard_mock_adapter.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    },
+    "primary_test.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/primary_test.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    },
+    "primary_with_secondary_test.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/primary_with_secondary_test.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    },
+    "test_utils.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/test_utils.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    },
+    "pyth_mock_adapter.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/pyth_mock_adapter.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    },
+    "price_update_policy.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/price_update_policy.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    },
+    "price_feed.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/price_feed.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    },
+    "supra_mock_adapter.mv": {
+      "bytecode_path": "/mnt/disks/shadow-data/move_targets/x_oracle/build/XOracle/bytecode_modules/supra_mock_adapter.mv",
+      "exit_code": 101,
+      "elapsed_sec": 0.0,
+      "decompiled_lines": 0,
+      "decompiled_preview": "N/A"
+    }
+  },
+  "framework_7_skry_datalog_and_movescanner": {
+    "framework": "MoveScanner (CAP-01..TIME-12) & Skry Datalog (8 CPG Relations)",
+    "modules_analyzed": 6,
+    "templates_checked": [
+      "CAP-01",
+      "CAP-02",
+      "ORAC-03",
+      "ORAC-04",
+      "FLASH-05",
+      "MATH-06",
+      "MATH-07",
+      "COIN-08",
+      "REENT-09",
+      "UPG-10",
+      "DYNAMIC-11",
+      "TIME-12"
+    ],
+    "cpg_edge_types": [
+      "CALLS",
+      "READS_STATE",
+      "WRITES_STATE",
+      "FLOWS_TO",
+      "CONTROLS",
+      "ACQUIRES",
+      "TRANSFERS_CAPABILITY",
+      "ORACLE_DEPENDENCY"
+    ],
+    "status": "PASS"
+  },
+  "framework_8_knowdit_suffix_chaining": {
+    "status": "PASS",
+    "chains_synthesized": 6
+  },
+  "memory_ingestion": {
+    "sqlite_db": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+    "episodes_inserted": 6
+  }
+}

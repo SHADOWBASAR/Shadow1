@@ -1,5 +1,14 @@
 # 07: BACKUPS, COMPLETE FINDINGS CATALOG & COLD DISASTER RECOVERY RUNBOOK
 
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
+
 **Project SHADOW — Vollständiges Fund-Verzeichnis, Backup-Dokumentation & Wiederherstellungs-Handbuch**  
 **Stand:** 05.11.2026
 
@@ -25,7 +34,7 @@ Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/
 >   - **Schritt 6: Neo4j Master L3 starten** (Zeilen 124–129)
 >   - **Schritt 7: Dual-Solver SMT-Racer starten** (Zeilen 130–134)
 >   - **Schritt 8: Die 8 Movy v0.0.4 Instanzen starten** (Zeilen 135–141)
->   - **Schritt 9: Belobog 5-Instanzen starten** (Zeilen 142–148)
+>   - **Schritt 9: Movy 5-Instanzen [Hist: Belobog decommissioned] starten** (Zeilen 142–148)
 >   - **Schritt 10: Autonomen Sync-Dämon & TreeTracer-Bridge starten** (Zeilen 149–154)
 >   - **Schritt 11: Nativer Rust-Controller starten** (Zeilen 155–159)
 >   - **Schritt 12: Gesamt-Validierung ausführen** (Zeilen 160–165)
@@ -36,7 +45,7 @@ Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/
 
 | Backup-Archiv / Datei | Pfad auf Master-VM | Größe | Inhalt & Bedeutung |
 | :--- | :--- | :---: | :--- |
-| **Gold-Master-Archiv** | `/mnt/disks/shadow-data/backups/gold_backup_pre_movy_pivot_20261105_171717.tar.gz` | **`1.100,14 MB`** (`1,10 GB`) | Enthält alle 38,11 Mrd. Instruktionen `eval.jsonl`, 2.273 Crash-JSONs, `meta.json` (6,76 MB), `sui_rpc_cache.json` und alle Movy-/Belobog-Daten. |
+| **Gold-Master-Archiv** | `/mnt/disks/shadow-data/backups/gold_backup_pre_movy_pivot_20261105_171717.tar.gz` | **`1.100,14 MB`** (`1,10 GB`) | Enthält alle 38,11 Mrd. Instruktionen `eval.jsonl`, 2.273 Crash-JSONs, `meta.json` (6,76 MB), `sui_rpc_cache.json` und alle Movy-Daten [inkl. historischer Belobog-Logs]. |
 | **Preserved PoCs Catalog** | `/mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json` | **`23,72 MB`** | **`2.622` konsolidierte, direkt lesbare PoCs** (1.345x A1/M5, 875x A1/B1/M6, 402x E1/M1) inkl. PTB-Befehlen und SMT-Gegenbeispielen. |
 | **Master Findings v4** | `/mnt/disks/shadow-data/Shadow1/data/master_100plus_verified_findings_catalog_v4.json` | **`893,2 KB`** | Vollständiger 100+ Findings-Katalog mit formaler Spezifikation. |
 | **Latest Verified Bounties** | `/mnt/disks/shadow-data/Shadow1/data/latest_verified_bounties.json` | **`33,6 KB`** | Sofort einreichbare Bug-Bounties mit Gate-A/B/C Validierung. |
@@ -46,6 +55,10 @@ Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/
 ---
 
 ## 2. Der Top-21 Zero-Days Gesamtkatalog (Wissenschaftliche & Monetäre Matrix)
+
+> [!WARNING]
+> **Historische Vorfilter-Schätzungen (Pre-Gate-A/B/C Replay):**
+> Die nachfolgende Tabelle aggregiert historische Heuristik- und Vorfilter-Schätzungen ($1,506 Mrd. USD TVL at Risk / $14,4 Mio. USD Bounty-Kandidaten). Gemäß Zero-Mock-Doktrin und Regel 9 (Anti-Markdown-20 Guard) dürfen diese Werte nicht als verifizierte Funde gewertet werden. Ausschließlich 12 Findings sind derzeit deterministisch per Mainnet-Fork-Replay validiert. Jeder Befund muss zwingend den formalen 4-Stufen-Filter durchlaufen: Gate A (Target Isolation) -> Gate B (Bayesian Two-Witness >= 93,46%) -> Gate D (Circuit Breaker) -> Gate C (Net Extraction Profit > $100 auf `sui-fork-real :9002/:9005`).
 
 | # | Finding-ID | Protokoll & Modul | Defekt | Severity | Gefährdetes TVL | Geschätzte Bounty | Gate-C Replay Profit ($E_{\text{anom}}$) |
 | :-: | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -80,7 +93,7 @@ Falls die Master-VM jemals neu aufgesetzt oder nach einem Ausfall wiederhergeste
 
 ### Schritt 1: SSH-Verbindung herstellen
 ```bash
-gcloud compute ssh instance-20261104-130247 --project shadow-9cd16-513712 --zone europe-west3-a
+gcloud compute ssh instance-20261104-130247 --project shadow-511912 --zone europe-west3-a
 ```
 
 ### Schritt 2: Festplatten & Berechtigungen prüfen
@@ -137,17 +150,18 @@ bash /mnt/disks/shadow-data/launch_high_capacity_cluster_clean.sh
 ps aux | grep '/usr/local/bin/movy sui fuzz' | grep -v grep | wc -l # Muss 8 sein!
 ```
 
-### Schritt 9: Belobog 5-Instanzen starten
+### Schritt 9: Belobog-Status [Decommissioned unter Zero-Belobog Doktrin]
 ```bash
-python3 /tmp/fix_and_launch_all_5.py
-# Verifizieren:
-ps aux | grep '/usr/local/bin/belobog fuzz' | grep -v grep
+# Belobog ist unter der Zero-Belobog-Doktrin vollständig stillgelegt!
+# Der Fuzzing-Betrieb läuft zu 100% über Movy v0.0.4 Sovereign Core (8 Instanzen aus Schritt 8).
+# [Historical Legacy Reference: python3 /tmp/fix_and_launch_all_5.py — Decommissioned]
 ```
 
 ### Schritt 10: Autonomen Sync-Dämon & TreeTracer-Bridge starten
 ```bash
 nohup python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon > /mnt/disks/shadow-data/logs/movy_sync_orchestrator.log 2>&1 &
-nohup /usr/bin/python3 /mnt/disks/shadow-data/Shadow1/scripts/treetracer_belobog_bridge.py --daemon --interval 15 > /mnt/disks/shadow-data/bridge.log 2>&1 &
+# [Historical Legacy Reference: treetracer_movy_bridge.py [Historical: treetracer_belobog_bridge.py decommissioned under Zero-Belobog Doctrine] decommissioned in favor of native Movy TreeTracer integration]
+# nohup python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon > /mnt/disks/shadow-data/logs/movy_sync_orchestrator.log 2>&1 &
 ```
 
 ### Schritt 11: Nativer Rust-Controller starten
@@ -157,7 +171,6 @@ nohup /usr/local/bin/shadow-rust-controller daemon > /mnt/disks/shadow-data/shad
 
 ### Schritt 12: Gesamt-Validierung ausführen
 ```bash
-python3 /mnt/disks/shadow-data/verify_10_frameworks_and_bridge.py
+python3 /mnt/disks/shadow-data/verify_8_frameworks_and_movy.py
 ```
-*Ausgabe muss alle 10 Frameworks und alle 5 Speicherschichten als aktiv und verbunden bestätigen.*
-
+*Ausgabe muss alle 8 orthogonalen Verifikationsframeworks, den Movy v0.0.4 Sovereign Core sowie alle 5 Speicherschichten als aktiv und verbunden bestätigen.*

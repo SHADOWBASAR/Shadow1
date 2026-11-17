@@ -1,10 +1,19 @@
 # 13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
 # Vollständiges Domänenwissen-Audit & Multi-Protokoll-Defektkombinations-Synthesebericht
 **Project SHADOW — Autonomous Sui Move Bug Bounty & Formal Verification Engine**  
 **Dokument-ID:** `SHADOW-DOC-13-DOMAIN-SYNTHESIS`  
 **Datum:** 2026-10-30 | **Status:** Kanonisch / Verifiziert (Production Release v5.0)  
 **Lead Architect & Chief Scientist:** Argon  
-**GCP & BigQuery Context:** `shadow-9cd16` (Primary) / `shadow-511912` (Fallback) | Dataset: `shadow_asi_arch`  
+**GCP & BigQuery Context:** `shadow-511912` (Kanonisch & Primär) | Dataset: `shadow_asi_arch` [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`]  
 **Storage & Hardware Topologie:** Neo4j 5.26+ (`bolt://192.168.178.41:7687`) | Kùzu Graphnosis Embedded (`192.168.178.36`) | GCP Spot VM 1 (`35.242.243.240`) & Spot VM 2 (`34.159.159.59`)  
 
 ---
@@ -47,7 +56,7 @@ Das System überwindet den fundamentalen Engpass konventioneller Web3-Sicherheit
 
 ### 2.1 Verifikation aller 68 Domänenmuster (`DOM-001` bis `DOM-068`)
 
-Alle 68 Domänenmuster aus `data/knowledge/advanced_domain_catalog.json` und der BigQuery Cyber Lake Tabelle `shadow-9cd16.shadow_asi_arch.domain_group1_move_findings` wurden auf Konsistenz bezüglich Protokoll, Touch Channel, Move-Defektklasse und Schweregrad auditiert.
+Alle 68 Domänenmuster aus `data/knowledge/advanced_domain_catalog.json` und der BigQuery Cyber Lake Tabelle `shadow-511912.shadow_asi_arch.domain_group1_move_findings` wurden auf Konsistenz bezüglich Protokoll, Touch Channel, Move-Defektklasse und Schweregrad auditiert.
 
 #### Protokoll- und Orakel-Verteilung der 68 Muster:
 - **NAVI Prime (11 Muster):** `DOM-NAVI-PRIME-006`, `DOM-PYTH-EXP-MISMATCH-016`, `DOM-XORACLE-MEDIAN-019`, `DOM-PTB-GAS-SMUGGLING-024`, `DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032`, `DOM-NAVI-E1-F2-F1-COMPOSITE-043`, `DOM-SUPRA-XORACLE-DECIMALS-053`, `DOM-NAVI-PRIME-ORACLE-039`, `DOM-NAVI-PRIME-CROSS-040`, `DOM-NAVI-PRIME-FLASH-041`, `DOM-NAVI-PRIME-LST-051`.
@@ -121,7 +130,7 @@ $$\sum \text{Tier-1 Same-Channel Triplets} = 35 + 20 + 20 + 10 + 10 + 1 = \mathb
 ### 2.3 Verifikation der 373.740er BigQuery Kombinationsmatrix
 
 Die vollständige Evaluierungsmatrix aus $12.458 \text{ Move-Funktionen} \times 30 \text{ Defektklassen} = \mathbf{373.740 \text{ Evaluierungsvektoren}}$ ist in BigQuery materialisiert:
-- **Primäre Tabelle:** `shadow-9cd16.shadow_asi_arch.function_defect_eval_space`
+- **Primäre Tabelle:** `shadow-511912.shadow_asi_arch.function_defect_eval_space`
 - **Fallback Tabelle:** `shadow-511912.shadow_asi_arch.function_defect_eval_space`
 - **Partitionierung & Clustering:** `["family", "defect_class_id", "status"]`
 - **Materialisierungsmetrik:** 15 Streaming-Batches in 442,5 Sekunden geladen.
@@ -173,7 +182,7 @@ flowchart LR
   $$\text{Invariant: } \forall \text{obl} \in \text{Obligations}: \quad (\text{remaining\_debt}(\text{obl}) = 0) \lor (\text{remaining\_debt}(\text{obl}) \ge \text{MIN\_DUST\_THRESHOLD})$$
   $$\text{Witness: } \text{obl\_id} = \text{0xscallop\_obl\_7a9f44b2}, \quad \text{pre\_debt} = 10 \text{ SUI}, \quad \text{repaid} = 9{,}99999994 \text{ SUI}, \quad \text{remaining} = 60 \text{ MIST}$$
 - **Disjunkte Evaluierungs-Werkzeuge:**
-  - Primär: **Belobog Concolic MoveVM** (invertiert Branch in Bytecode, findet Pfad $0 < \text{debt} < 100.000$).
+  - Primär: **Movy v0.0.4 Concolic Engine** (invertiert Branch in Bytecode, findet Pfad $0 < \text{debt} < 100.000$) [Hist: Belobog decommissioned].
   - Sekundär: **cvc5 SMT Solver** (Theorie `QF_ABV` / Bitvektoren, beweist Unlösbarkeit der Liquidator-Profit-Ungleichung).
 - **Ökonomischer Schaden $\Delta_{\text{accum}}$:**
   - Netto-Schaden: **\$412.500 USD** (über akkumulierte uneinbringliche Pool-Schulden).
@@ -216,7 +225,7 @@ flowchart LR
   $$\text{Witness: } \text{bottle\_uid} = \text{0xbucket\_bottle\_991c4d0a}, \quad \text{child\_id} = \text{0xchild\_fe4188b0}, \quad \text{abort} = \text{EDOFNotFound on Sweep}$$
 - **Disjunkte Evaluierungs-Werkzeuge:**
   - Primär: **Sui Move Prover** (spezifiziertes Prover-Modul `specs/bucket_specs.move`).
-  - Sekundär: **Belobog Concolic MoveVM** (synthetisiert konkreten PTB-Trace mit verwaistem Child-Objekt).
+  - Sekundär: **Movy v0.0.4 Concolic Engine** (synthetisiert konkreten PTB-Trace mit verwaistem Child-Objekt) [Hist: Belobog decommissioned].
 - **Ökonomischer Schaden $\Delta_{\text{accum}}$:**
   - Netto-Schaden: **\$890.000 USD** (dauerhaft blockierte Sicherheiten im Tank-Vault).
   - Transaktions-Gaskosten: $310.000 \text{ MIST} \approx \mathbf{\$0{,}62 \text{ USD}}$.
@@ -235,7 +244,7 @@ flowchart LR
   $$\text{Invariant: } \text{receipt}.\text{pool\_id} == \text{object::id}(\text{pool}) \quad \land \quad \text{reserve}_{\text{post}} \ge \text{reserve}_{\text{pre}} + \text{fee}$$
   $$\text{Witness: } \text{pool\_a} = \text{0xcetus\_usdc\_sui}, \quad \text{pool\_b} = \text{0xcetus\_usdc\_usdt}, \quad \text{borrowed} = 500.000 \text{ USDC}, \quad \text{extracted} = \$650.000 \text{ USD}$$
 - **Disjunkte Evaluierungs-Werkzeuge:**
-  - Primär: **Belobog Concolic MoveVM** (überwindet Quittungsprüfung durch Substitution).
+  - Primär: **Movy v0.0.4 Concolic Engine** (überwindet Quittungsprüfung durch Substitution) [Hist: Belobog decommissioned].
   - Sekundär: **cvc5 SMT Solver** (Bitvektortheorie für Q64.64 Festkomma-Arithmetik).
 - **Ökonomischer Schaden $\Delta_{\text{accum}}$:**
   - Netto-Schaden: **\$650.000 USD** (unbesicherter Liquiditätsabzug).

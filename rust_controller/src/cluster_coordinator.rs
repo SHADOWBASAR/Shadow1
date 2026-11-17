@@ -30,6 +30,8 @@ pub struct ClusterNodeInfo {
     pub role: ClusterNodeRole,
     pub primary_ip: String,
     pub vpc_internal_ip: Option<String>,
+    #[serde(default)]
+    pub secondary_ip: Option<String>,
     pub port_mappings: HashMap<String, u16>,
     pub allowed_frameworks: Vec<String>,
     pub forbidden_frameworks: Vec<String>,
@@ -66,6 +68,7 @@ impl Default for ClusterCoordinator {
                 role: ClusterNodeRole::UbuntuPcGraphServer,
                 primary_ip: "192.168.178.41".to_string(),
                 vpc_internal_ip: None,
+                secondary_ip: None,
                 port_mappings: [
                     ("neo4j_bolt".to_string(), 7687),
                     ("neo4j_http".to_string(), 7474),
@@ -78,14 +81,15 @@ impl Default for ClusterCoordinator {
             },
         );
 
-        // 2. GCP Spot VM 1: Heavy Fuzzer
+        // 2. GCP Spot VM 1: Heavy Fuzzer (shadow-control)
         nodes.insert(
             ClusterNodeRole::GcpVm1HeavyFuzzer,
             ClusterNodeInfo {
-                name: "shadow-heavy-worker-spot (VM 1)".to_string(),
+                name: "shadow-control (VM 1)".to_string(),
                 role: ClusterNodeRole::GcpVm1HeavyFuzzer,
-                primary_ip: "35.242.243.240".to_string(),
+                primary_ip: "136.92.3.59".to_string(),
                 vpc_internal_ip: Some("10.156.0.2".to_string()),
+                secondary_ip: Some("35.242.243.240".to_string()),
                 port_mappings: [
                     ("tunnel_neo4j_bolt".to_string(), 7687),
                     ("ssh".to_string(), 22),
@@ -105,6 +109,7 @@ impl Default for ClusterCoordinator {
                 role: ClusterNodeRole::GcpVm2ProverCluster,
                 primary_ip: "35.246.204.23".to_string(),
                 vpc_internal_ip: Some("10.156.0.3".to_string()),
+                secondary_ip: None,
                 port_mappings: [
                     ("tunnel_neo4j_bolt".to_string(), 7687),
                     ("ssh".to_string(), 22),
@@ -125,7 +130,7 @@ impl Default for ClusterCoordinator {
             },
         );
 
-        // 4. Jetson Orin Nano: Edge Supervisor
+        // 4. Jetson Orin Nano: Edge Supervisor (Dual-IP: 192.168.178.36 LAN primär + 10.42.0.61 USB Fallback)
         nodes.insert(
             ClusterNodeRole::JetsonEdgeSupervisor,
             ClusterNodeInfo {
@@ -133,8 +138,10 @@ impl Default for ClusterCoordinator {
                 role: ClusterNodeRole::JetsonEdgeSupervisor,
                 primary_ip: "192.168.178.36".to_string(),
                 vpc_internal_ip: None,
+                secondary_ip: Some("10.42.0.61".to_string()),
                 port_mappings: [
-                    ("ssh".to_string(), 22),
+                    ("ssh_lan".to_string(), 22),
+                    ("ssh_usb".to_string(), 22),
                 ].into_iter().collect(),
                 allowed_frameworks: vec!["ucb1_bandit".to_string(), "sophia_iii".to_string(), "anti_loop".to_string()],
                 forbidden_frameworks: vec![],
@@ -143,18 +150,22 @@ impl Default for ClusterCoordinator {
             },
         );
 
-        // 5. Windows Host: Control Plane
+        // 5. Windows Host: Control Plane & OpenClaw Gateway (127.0.0.1:18790 Clean & :18789 Legacy)
         nodes.insert(
             ClusterNodeRole::WindowsControlPlane,
             ClusterNodeInfo {
                 name: "Windows Host Control Plane".to_string(),
                 role: ClusterNodeRole::WindowsControlPlane,
-                primary_ip: "192.168.178.69".to_string(),
+                primary_ip: "127.0.0.1".to_string(),
                 vpc_internal_ip: None,
+                secondary_ip: Some("192.168.178.69".to_string()),
                 port_mappings: [
+                    ("openclaw_active".to_string(), 18790),
+                    ("openclaw_legacy".to_string(), 18789),
+                    ("openclaw_foundry".to_string(), 18766),
                     ("ide".to_string(), 3000),
                 ].into_iter().collect(),
-                allowed_frameworks: vec!["antigravity".to_string(), "orchestrator".to_string()],
+                allowed_frameworks: vec!["antigravity".to_string(), "orchestrator".to_string(), "openclaw".to_string()],
                 forbidden_frameworks: vec![],
                 memory_gb: 16.0,
                 is_online: true,
@@ -167,7 +178,98 @@ impl Default for ClusterCoordinator {
 
 impl ClusterCoordinator {
     pub fn new() -> Self {
-        Self::default()
+        let mut coordinator = Self::default();
+        coordinator.probe_nodes_online();
+        coordinator
+    }
+
+    /// Performs real non-blocking `TcpStream::connect_timeout` (150ms) probes across all nodes
+    /// in parallel using scoped threads to set `is_online` accurately.
+    pub fn probe_nodes_online(&mut self) {
+        use std::net::{SocketAddr, TcpStream};
+        use std::time::Duration;
+
+        let timeout = Duration::from_millis(150);
+
+        std::thread::scope(|s| {
+            let mut handles = Vec::new();
+            for info in self.nodes.values_mut() {
+                let ip = info.primary_ip.clone();
+                let sec_ip = info.secondary_ip.clone();
+                let ports: Vec<u16> = info.port_mappings.values().copied().collect();
+                handles.push((info, s.spawn(move || {
+                    for port in &ports {
+                        let addr_str = format!("{}:{}", ip, port);
+                        if let Ok(sock_addr) = addr_str.parse::<SocketAddr>() {
+                            if TcpStream::connect_timeout(&sock_addr, timeout).is_ok() {
+                                return true;
+                            }
+                        }
+                    }
+                    if let Some(ref s_ip) = sec_ip {
+                        for port in &ports {
+                            let addr_str = format!("{}:{}", s_ip, port);
+                            if let Ok(sock_addr) = addr_str.parse::<SocketAddr>() {
+                                if TcpStream::connect_timeout(&sock_addr, timeout).is_ok() {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    false
+                })));
+            }
+            for (info, handle) in handles {
+                info.is_online = handle.join().unwrap_or(false);
+            }
+        });
+    }
+
+    /// Synchronizes edge memory between PC and Jetson via `.venv` Python `scripts/sync_pc_jetson_memory.py`.
+    pub fn sync_pc_and_jetson_edge(&self) -> Result<serde_json::Value, String> {
+        let python_candidates = [
+            ".venv/Scripts/python.exe",
+            ".venv/bin/python3",
+            "../.venv/Scripts/python.exe",
+            "../.venv/bin/python3",
+            "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
+            "/home/or/shadow1/.venv/bin/python",
+            "python3",
+            "python",
+        ];
+        let py_bin = python_candidates
+            .iter()
+            .find(|p| std::path::Path::new(p).exists())
+            .copied()
+            .unwrap_or("python");
+
+        let script_candidates = [
+            "scripts/sync_pc_jetson_memory.py",
+            "../scripts/sync_pc_jetson_memory.py",
+            "/mnt/disks/shadow-data/Shadow1/scripts/sync_pc_jetson_memory.py",
+            "/home/or/shadow1/scripts/sync_pc_jetson_memory.py",
+        ];
+        let script_path = script_candidates
+            .iter()
+            .find(|p| std::path::Path::new(p).exists())
+            .copied()
+            .unwrap_or("scripts/sync_pc_jetson_memory.py");
+
+        let output = std::process::Command::new(py_bin)
+            .arg(script_path)
+            .output()
+            .map_err(|e| format!("Failed to invoke sync_pc_jetson_memory.py: {}", e))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+
+        Ok(serde_json::json!({
+            "status": if output.status.success() { "SUCCESS" } else { "PARTIAL_OR_FAILED" },
+            "exit_code": output.status.code().unwrap_or(-1),
+            "stdout": stdout.to_string(),
+            "stderr": stderr.to_string(),
+            "synced_at": chrono::Utc::now().to_rfc3339(),
+        }))
     }
 
     /// Determines the optimal cluster node to execute a given verification framework.
@@ -177,11 +279,16 @@ impl ClusterCoordinator {
 
         if f_lower.contains("prover") || f_lower.contains("z3") || f_lower.contains("cvc5") || f_lower.contains("movy") || f_lower.contains("revela") {
             let vm2 = self.nodes.get(&ClusterNodeRole::GcpVm2ProverCluster).ok_or("VM 2 not registered")?;
+            let pkg_path = if mission_id.starts_with("packages/") {
+                mission_id.to_string()
+            } else {
+                format!("packages/{}", mission_id)
+            };
             return Ok(WorkloadDispatchDecision {
                 target_node: ClusterNodeRole::GcpVm2ProverCluster,
                 node_ip: vm2.primary_ip.clone(),
                 framework: format!("Formal Prover / SMT ({})", framework),
-                execution_command: format!("sui-prover prove --mission {} --solver z3,cvc5", mission_id),
+                execution_command: format!("sui-prover --path {}", pkg_path),
                 tunnel_port: 7687,
                 isolation_notes: "Executed on VM 2 Prover Cluster.".to_string(),
             });

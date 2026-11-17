@@ -1,0 +1,366 @@
+{
+  "timestamp": "2026-11-15T15:25:00Z",
+  "project_id": "shadow-511912",
+  "auditor": "Argon Lead Architect / Verification Subagent",
+  "audit_version": "1.0.0",
+  "doctrine": "Zero-Belobog & Zero-Mock Canonical Verification",
+  "cloud_spanner_audit": {
+    "instance": {
+      "id": "shadow-spanner-free",
+      "display_name": "SHADOW Spanner Free Trial",
+      "config": "regional-europe-west3",
+      "resource_location": "europe-west3",
+      "state": "READY",
+      "edition": "ENTERPRISE",
+      "instance_type": "FREE_INSTANCE",
+      "processing_units": 100,
+      "expire_time": "2027-01-20T21:37:07.974042Z",
+      "expire_behavior": "REMOVE_AFTER_GRACE_PERIOD"
+    },
+    "databases": [
+      {
+        "database_id": "shadow_graph_from_513712",
+        "state": "READY",
+        "database_dialect": "GOOGLE_STANDARD_SQL",
+        "created_at": "2026-11-13T10:42:56.785093Z",
+        "version_retention_period": "1h",
+        "encryption": "GOOGLE_DEFAULT_ENCRYPTION",
+        "property_graphs": [
+          {
+            "name": "ShadowUnifiedGraph",
+            "node_tables": ["GraphNode"],
+            "edge_tables": ["GraphEdge"],
+            "live_gql_node_count": 1670,
+            "verification_status": "VERIFIED_LIVE_GQL_QUERY_OK"
+          },
+          {
+            "name": "ShadowDocsKnowledgeGraph",
+            "node_tables": ["DocParagraph", "SystemEntity"],
+            "edge_tables": ["DocEntityEdge"],
+            "live_gql_node_count": 0,
+            "verification_status": "EMPTY_SCHEMA_READY"
+          }
+        ],
+        "tables": {
+          "GraphNode": {
+            "row_count": 1670,
+            "primary_key": "node_id STRING(128)",
+            "schema_verified": true
+          },
+          "GraphEdge": {
+            "row_count": 1999,
+            "primary_key": "edge_id STRING(128)",
+            "foreign_keys": ["FK to GraphNode(node_id) on source and target"],
+            "schema_verified": true
+          },
+          "VerifiedFinding": {
+            "row_count": 542,
+            "primary_key": "finding_id STRING(128)",
+            "schema_verified": true
+          },
+          "FrameworkExecution": {
+            "row_count": 5,
+            "primary_key": "exec_id STRING(128)",
+            "schema_verified": true
+          },
+          "ShadowDocumentationIndex": {
+            "row_count": 19,
+            "primary_key": "doc_id STRING(128)",
+            "schema_verified": true
+          },
+          "DocEntityEdge": {
+            "row_count": 0,
+            "primary_key": "edge_id STRING(128)",
+            "schema_verified": true
+          },
+          "DocFile": {
+            "row_count": 0,
+            "primary_key": "doc_id STRING(64)",
+            "schema_verified": true
+          },
+          "DocParagraph": {
+            "row_count": 0,
+            "primary_key": "chunk_id STRING(64)",
+            "schema_verified": true
+          },
+          "DocSeqEdge": {
+            "row_count": 0,
+            "primary_key": "edge_id STRING(128)",
+            "schema_verified": true
+          },
+          "SystemEntity": {
+            "row_count": 0,
+            "primary_key": "entity_id STRING(64)",
+            "schema_verified": true
+          },
+          "sui_live_object_locks": {
+            "row_count": 0,
+            "primary_key": "object_id STRING(66)",
+            "schema_verified": true
+          }
+        },
+        "total_rows": 4235,
+        "restore_provenance": {
+          "source_project": "shadow-9cd16-513712",
+          "journal_path": "docs/recovery-evidence/cutover-2026-11-13/spanner-restore-journal.json",
+          "export_tar_gz": "artifacts/cutover-2026-11-14/spanner/spanner-export-20261114T043720Z.tar.gz",
+          "sha256": "f585d34fcbc4ecb6990d6e91c3d88230852e252e31b5d3a6b266a224c03025f6",
+          "checksum_parity": true
+        }
+      },
+      {
+        "database_id": "shadow_state_db",
+        "state": "READY",
+        "database_dialect": "GOOGLE_STANDARD_SQL",
+        "created_at": "2026-10-22T21:37:16.181641Z",
+        "version_retention_period": "1h",
+        "property_graphs": [],
+        "tables": {
+          "sui_live_object_locks": {
+            "row_count": 2,
+            "rows": [
+              {
+                "object_id": "0x0000000000000000000000000000000000000000000000000000000000000006",
+                "version": 782699262,
+                "locked_by_ptb": "PTB-SUI-CLOCK-EPOCH-1288-VERIFY",
+                "lock_timestamp": "2026-10-22T21:37:22.277129446Z"
+              },
+              {
+                "object_id": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+                "version": 1288001,
+                "locked_by_ptb": "PTB-DEEPBOOK-V3-FLASHLOAN-GUARD",
+                "lock_timestamp": "2026-10-22T21:37:22.277129446Z"
+              }
+            ]
+          }
+        },
+        "total_rows": 2
+      },
+      {
+        "database_id": "cymbal_from_513712",
+        "state": "READY",
+        "database_dialect": "GOOGLE_STANDARD_SQL",
+        "created_at": "2026-11-13T10:36:34.305129Z",
+        "version_retention_period": "1h",
+        "property_graphs": [
+          {
+            "name": "ECommerceGraph",
+            "node_tables": ["Addresses", "Orders", "Payments", "Products", "Users"],
+            "edge_tables": ["OrderItems", "ShoppingCarts"],
+            "live_gql_node_count": 350,
+            "verification_status": "VERIFIED_LIVE_GQL_QUERY_OK"
+          }
+        ],
+        "tables": {
+          "Orders": {"row_count": 100},
+          "OrderItems": {"row_count": 500},
+          "Payments": {"row_count": 100},
+          "Products": {"row_count": 50},
+          "Users": {"row_count": 50},
+          "Addresses": {"row_count": 50},
+          "ShoppingCarts": {"row_count": 100}
+        },
+        "total_rows": 950
+      }
+    ],
+    "schema_specification_comparison": {
+      "expected_in_doc10": "MovyAuditGraph with tables (SpannerSeedPool, DomainSeedRegistry, MoveFunctionNode, AuditFindingsLedger, MoveTypeDependencyEdge)",
+      "actual_in_cloud_spanner": "ShadowUnifiedGraph with tables (GraphNode, GraphEdge) plus VerifiedFinding, FrameworkExecution, ShadowDocumentationIndex",
+      "gap_analysis": "The schema specified in docs/10 Section 3.2 was a theoretical proposal. The deployed and validated production schema is generalized (GraphNode, GraphEdge) in ShadowUnifiedGraph, matching Neo4j/Kuzu graph models.",
+      "rust_controller_integration": "rust_controller communicates with BigQuery (shadow_asi_arch) and GCS directly via cloud_sync.rs and storage_router.rs. Spanner serves as an external read/query graph layer populated via reverse-ETL, not directly bound in the core Rust sync hot-path."
+    }
+  },
+  "observability_and_debugging_gap_audit": {
+    "vm_instance": "shadow-control (europe-west3-a, internal IP 10.156.0.2)",
+    "ops_agent_status": {
+      "fluent_bit": "ACTIVE_RUNNING (PID 2194, Memory: 81.6M, CPU: 16.7s)",
+      "otel_collector": "ACTIVE_RUNNING (PID 1949, Memory: 206.9M, CPU: 4m43s)",
+      "config_file": "/etc/google-cloud-ops-agent/config.yaml"
+    },
+    "critical_gaps_identified": [
+      {
+        "id": "GAP-OBS-01",
+        "severity": "CRITICAL",
+        "title": "Ops Agent Log Ingestion Path Omission",
+        "description": "Ops Agent config.yaml only monitors /var/log/shadow/*.log, /mnt/disks/shadow-data/movy_runs/*.log, and /mnt/disks/shadow-data/movy_dual_solver_orchestrator.log. It completely omits /mnt/disks/shadow-data/shadow-rust-controller.log, which is the primary log output of shadow-rust-controller.service, and /mnt/disks/shadow-data/logs/*.log (containing daemon logs).",
+        "consequence": "If rust_controller encounters an internal panic, SMT timeout, or network sync failure, it is invisible in Cloud Logging."
+      },
+      {
+        "id": "GAP-OBS-02",
+        "severity": "CRITICAL",
+        "title": "Systemd Journald Missing Ingestion Receiver",
+        "description": "Six systemd services (shadow-stage3-5-verifier, shadow-telemetry-engine, sui-fork-339738000, sui-fork-341905794, shadow-movy-engine, sui-rpc-shim) emit stdout/stderr directly to systemd journal. Ops Agent has no journald receiver configured in config.yaml; it only ingests rsyslog syslog, leaving unit-level crashes unmonitored.",
+        "consequence": "Crashes in the Sui Fork RPCs or Python verification engines do not produce alertable Cloud Logging entries."
+      },
+      {
+        "id": "GAP-OBS-03",
+        "severity": "CRITICAL",
+        "title": "Watchdog Prometheus Metrics Isolated in Ramdisk",
+        "description": "shadow_ops_auto_error_watchdog.py monitors movy_runs/*.log and exports alerts to /dev/shm/shadow_ipc/ops_watchdog_alerts.json and metrics to /dev/shm/shadow_ipc/ops_watchdog.prom. However, Ops Agent only scrapes ports :9101 and :9090. Neither exporter reads or serves /dev/shm/shadow_ipc/ops_watchdog.prom.",
+        "consequence": "The 20 active alerts detected by the watchdog (including 6 CLI crashes and 14 stub env.bin warnings) are trapped in /dev/shm and never delivered to Cloud Monitoring."
+      },
+      {
+        "id": "GAP-OBS-04",
+        "severity": "HIGH",
+        "title": "Silent Subprocess Execution Failure (Unexpected Argument)",
+        "description": "Live inspection of /mnt/disks/shadow-data/movy_runs/ revealed that 6 targets (sui_x_oracle.log, navi_prime_defensive_audit.log, integer_mate.log, suilend_defensive_audit.log, token.log, test_coin.log) constantly fail on launch with: 'error: unexpected argument https://graphql.mainnet.sui.io/graphql found. Usage: movy sui fuzz [OPTIONS]'. The Python caller ignores the exit code and loops endlessly.",
+        "consequence": "Subprocesses fail immediately without testing the targets, while the system appears to be running normally (ALL_8_RUNNING)."
+      },
+      {
+        "id": "GAP-OBS-05",
+        "severity": "HIGH",
+        "title": "Missing GCE Instance Auto-Healing and Healthcheck Probes",
+        "description": "GCE Compute Engine has no application-level health check configured on ports :9101, :9090, :9002, or :9005. If processes deadlock or hang, GCE reports the VM as HEALTHY.",
+        "consequence": "Silent starvation or deadlock cannot trigger automated VM recovery or alerts."
+      },
+      {
+        "id": "GAP-OBS-06",
+        "severity": "MEDIUM",
+        "title": "Anti-FP Gate Rejection Telemetry Blindness",
+        "description": "Anti-FP Gate C rejections ('REJECTED_GATE_C_NET_EXTRACTION_LOW: net extraction $0.00 <= $100.0') are logged as normal text lines without dedicated Prometheus metric counters or structured error tags.",
+        "consequence": "Operators cannot distinguish between zero findings generated vs all findings rejected by Gate C."
+      }
+    ],
+    "active_watchdog_alerts_live_read": {
+      "timestamp": "2026-11-15T15:22:43Z",
+      "total_alerts": 20,
+      "critical_count": 0,
+      "warning_count": 20,
+      "cli_argument_errors": [
+        "sui_x_oracle.log",
+        "navi_prime_defensive_audit.log",
+        "integer_mate.log",
+        "suilend_defensive_audit.log",
+        "token.log",
+        "test_coin.log"
+      ],
+      "stub_env_bin_warnings": [
+        "navi_prime/env.bin (254 KB)",
+        "movy_suilend_live/env.bin (255 KB)",
+        "movy_scallop_protocol_live/env.bin (742 KB)",
+        "movy_navi_prime_live/env.bin (254 KB)",
+        "x_oracle/env.bin (266 KB)",
+        "triplet2_scallop_suilend_xoracle/env.bin (380 KB)",
+        "triplet1_cetus_navi_deepbook/env.bin (371 KB)",
+        "scallop_protocol/env.bin (363 KB)",
+        "movy_triplet2_scallop_suilend_xoracle_live/env.bin (705 KB)",
+        "movy_cetus_clmm_live/env.bin (342 KB)",
+        "movy_triplet1_cetus_navi_deepbook_live/env.bin (511 KB)",
+        "movy_deepbook_live/env.bin (277 KB)",
+        "suilend/env.bin (258 KB)",
+        "movy_x_oracle_live/env.bin (266 KB)"
+      ]
+    }
+  },
+  "devops_github_azure_codespaces_inventory": {
+    "github_actions_workflows": [
+      {
+        "file": ".github/workflows/ci.yml",
+        "trigger": "push to main, pull_request",
+        "jobs": [
+          {
+            "name": "python",
+            "runner": "ubuntu-latest",
+            "timeout_minutes": 15,
+            "actions": [
+              "build fingerprinted source index (scripts/indexing/build_system_index.py --strict-python)",
+              "install requirements-dev.txt",
+              "pytest selected offline tests (test_ci_stage_summary.py, test_memory_preservation.py, test_edge_recovery.py, test_campaign_evidence.py, test_ci_junit_collection.py, test_audit_schemas.py)",
+              "publish JUnit XML (artifacts/test-results/python.xml)"
+            ]
+          },
+          {
+            "name": "rust-workspace",
+            "runner": "ubuntu-latest",
+            "timeout_minutes": 30,
+            "actions": [
+              "cargo check --locked --workspace",
+              "cargo test --locked --workspace --all-targets"
+            ]
+          },
+          {
+            "name": "rust-controller",
+            "runner": "ubuntu-latest",
+            "timeout_minutes": 30,
+            "actions": [
+              "cargo check --locked --manifest-path rust_controller/Cargo.toml",
+              "cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline --test math_recovery --test property_restoration"
+            ]
+          },
+          {
+            "name": "rust-movy-adapters",
+            "runner": "ubuntu-latest",
+            "timeout_minutes": 30,
+            "actions": [
+              "cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml"
+            ]
+          }
+        ]
+      },
+      {
+        "file": ".github/workflows/frameworks-smoke.yml",
+        "trigger": "workflow_dispatch, push to scripts/install_frameworks.sh",
+        "jobs": [
+          {
+            "name": "tools",
+            "runner": "ubuntu-latest",
+            "timeout_minutes": 15,
+            "actions": ["bash scripts/install_frameworks.sh (Movy, cvc5, Z3, Revela offline smoke)"]
+          },
+          {
+            "name": "sui-prover",
+            "runner": "ubuntu-latest",
+            "timeout_minutes": 60,
+            "actions": ["build asymptotic sui-prover @ 949d14419515038d341d440e9c01c0737adf2ff0"]
+          }
+        ]
+      }
+    ],
+    "codespaces_devcontainer": {
+      "file": ".devcontainer/devcontainer.json",
+      "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+      "run_args": ["--shm-size=8gb"],
+      "features": ["ghcr.io/devcontainers/features/rust:1"],
+      "post_create_command": "python -m pip install --upgrade pip && pip install -r requirements-dev.txt && pip install pyarrow networkx && bash scripts/install_frameworks.sh",
+      "gaps": [
+        "No gcloud / IAP tunnel tooling installed in devcontainer",
+        "No Spanner or Neo4j local test container/emulator configured",
+        "No Sui CLI or sui-prover dependencies (z3, boogie) pre-cached"
+      ]
+    },
+    "ci_runners_and_junit_collectors": {
+      "runner_script": "scripts/ci/run_checks.py",
+      "supported_lanes": ["rust", "python-unit", "integration"],
+      "runners": ["cargo", "nextest"],
+      "junit_reports_published": [
+        "artifacts/test-results/python.xml",
+        "artifacts/test-results/rust-root.xml",
+        "artifacts/test-results/rust-controller.xml",
+        "artifacts/test-results/rust-adapters.xml"
+      ],
+      "credential_hygiene": "Strips AZURE_OPENAI_API_KEY, AZURE_FOUNDRY_API_KEY, SHADOW_FOUNDRY_KEY, GEMINI_API_KEY, GOOGLE_API_KEY, OPENCLAW_GATEWAY_TOKEN before running tests to enforce zero unauthorized egress."
+    },
+    "missing_automation_and_probes": [
+      {
+        "category": "Continuous Live VM Healthcheck",
+        "probe": "IAP-tunneled HTTP/gRPC health probe against :9101 (Prometheus), :9090 (Telemetry), :9002 (Fork CP 339738000), :9005 (Fork CP 341905794), :18789 (OpenClaw), :7687 (Neo4j)",
+        "priority": "HIGH"
+      },
+      {
+        "category": "Automated Alerting Webhook",
+        "probe": "Discord/Slack/Email notification triggered on Cloud Monitoring alert when watchdog alert count > 0 or error logs detected",
+        "priority": "HIGH"
+      },
+      {
+        "category": "Ops Agent Journald Bridge",
+        "probe": "Fluent-bit systemd input plugin in /etc/google-cloud-ops-agent/config.yaml for unit logs",
+        "priority": "CRITICAL"
+      },
+      {
+        "category": "Movy CLI Argument Validator",
+        "probe": "Pre-flight validation script preventing 'unexpected argument' crashes before spawning child processes",
+        "priority": "CRITICAL"
+      }
+    ]
+  }
+}

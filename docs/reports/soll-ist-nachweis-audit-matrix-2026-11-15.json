@@ -1,0 +1,625 @@
+{
+  "metadata": {
+    "report_id": "SOLL-IST-NACHWEIS-AUDIT-MATRIX-2026-11-15",
+    "generated_at": "2026-11-15T13:42:00+01:00",
+    "coordinator": "Argon High Coordinator (Chief Scientist & Lead Verification Coordinator)",
+    "packages_covered": [
+      "Paket A: System-Architektur, Infrastruktur, 8-Framework-Matrix, Storage & Runtime-Bridges",
+      "Paket B: Mathematische Modelle (Kombinatorik 16^3 vs C(30,3)->796, 373.740 vs 373.520 vs 737.280, 9x9 Markov-Kette, Bayes-Gate, Anti-FP Rules 1-9, CEGIS, MCTS/Beam Search, MAP-Elites, UCB1/D-UCB Bandit, M1-M8/P1-P8, W1-W10, T1-T4, Poisson ROI)",
+      "Paket E: Domänenwissen (68 vs 75 Patterns, 30 Defektklassen, 6 Touch-Kanäle, 3 Kausalrollen, 16 Kalibrierungspaare, 20 PropertySpec-Templates, 9 Semantische Protokoll-Kanten vs 8 Execution-Kanten vs 8 Skry-Datalog-Kanten, Findings-Versöhnung)"
+    ],
+    "reference_documents_audited": [
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\00-MASTER-ARCHITECTURE-PLAN.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\00-MASTER-EXTENSION-PLAN-v1.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\00-EXECUTION-AND-COORDINATION.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\00-STATUS-UND-TOKENBERICHT-2026-11-13.md",
+      "c:\\Users\\User\\Desktop\\Shadow1\\docs\\00-TAGESSTATUS-UND-FEHLER-LEDGER.md",
+      "c:\\Users\\User\\Downloads\\report_graphs_spanner_pipelines.md",
+      "c:\\Users\\User\\Downloads\\SHADOW_STATUS_AND_EXECUTION_PLAN.md",
+      "c:\\Users\\User\\Downloads\\Optimierte Move-Verifikations- & Cloud-Pipeline.md",
+      "c:\\Users\\User\\Downloads\\media_1794179487541_481f337a.md"
+    ],
+    "codebase_scopes_audited": [
+      "c:\\Users\\User\\Desktop\\Shadow1\\rust_controller\\src\\",
+      "c:\\Users\\User\\Desktop\\Shadow1\\crates_movy_adapted\\",
+      "c:\\Users\\User\\Desktop\\Shadow1\\crates\\",
+      "c:\\Users\\User\\Desktop\\Shadow1\\scripts\\",
+      "c:\\Users\\User\\Desktop\\Shadow1\\py_Verify_bridge\\ (Verzeichnis fehlt; reale Python-Brücken in edge_memory/ und src/sui_audit_workflow/)",
+      "c:\\Users\\User\\Desktop\\Shadow1\\edge_memory\\",
+      "c:\\Users\\User\\Desktop\\Shadow1\\src\\sui_audit_workflow\\",
+      "c:\\Users\\User\\Desktop\\Shadow1\\data\\ & config\\"
+    ],
+    "allowed_status_values": [
+      "nachgewiesen funktionsfähig",
+      "vorhanden, aber nicht aufgerufen",
+      "aufgerufen, aber Ergebnis nicht übernommen",
+      "nur spezifiziert",
+      "Test fehlt",
+      "technisch blockiert",
+      "widersprüchlich dokumentiert",
+      "im geprüften Bestand nicht gefunden"
+    ],
+    "summary_counts_by_status": {
+      "nachgewiesen funktionsfähig": 24,
+      "vorhanden, aber nicht aufgerufen": 7,
+      "aufgerufen, aber Ergebnis nicht übernommen": 5,
+      "nur spezifiziert": 6,
+      "Test fehlt": 2,
+      "technisch blockiert": 3,
+      "widersprüchlich dokumentiert": 8,
+      "im geprüften Bestand nicht gefunden": 3
+    }
+  },
+  "paket_a_architecture_and_infrastructure": [
+    {
+      "id": "A-01",
+      "requirement": "Zero-Belobog-Doktrin: Vollständige Entfernung von Belobog zugunsten von Movy v0.0.4 Sovereign Core + 8 orthogonalen Verifikations-Frameworks",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27-38)",
+        "docs/00-MASTER-EXTENSION-PLAN-v1.md (§2.1)",
+        "docs/00-EXECUTION-AND-COORDINATION.md (§2.1)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§1)"
+      ],
+      "contradicting_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§5.1: Belobog als Fuzzer #1)",
+        "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md (§6: Belobog Active 10/10)",
+        "docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md (§5)",
+        "Downloads/report_graphs_spanner_pipelines.md (§3.2)",
+        "Downloads/SHADOW_STATUS_AND_EXECUTION_PLAN.md",
+        "Downloads/media_1794179487541_481f337a.md",
+        "crates/property-backends/README.md:4"
+      ],
+      "ist_implementation": "Im aktiven Rust-Code (`rust_controller/src/`, `crates_movy_adapted/`) ist Belobog vollständig entfernt; `canonical_master_vm_slices()` und `sovereign_normalized_commands_and_contracts_contain_no_belobog()` prüfen explizit `!contains(\"belobog\")`. Allerdings enthalten ältere Referenzdokumente (`10_...`, `11_...`, `13_...`, 3 Download-Dateien) sowie `crates/property-backends/README.md:4` und historische Skripte (`cloud_platform/generate_synthetic_iot_telemetry.py:66`) noch Belobog-Referenzen.",
+      "nachweis_files": [
+        "rust_controller/src/scheduler.rs:14-60",
+        "crates_movy_adapted/movy_adapter_orchestrator/src/lib.rs:234-240",
+        "crates/property-backends/src/vm_cascade.rs:322-333",
+        "crates/property-backends/README.md:4"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-02",
+      "requirement": "Movy v0.0.4 Sovereign Core mit 8 kanonischen CLI-Subcommands und 7 Adapter-Crates (strikt ohne nacktes `-f` Flag; nutzt `-l`, `--install-dir`, `--extra-sources`, `-o`, `--flash`)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.2, §36)",
+        "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md (F-01)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§5.1)"
+      ],
+      "ist_implementation": "Alle 7 Adapter-Crates (`movy_adapter_flash`, `movy_adapter_sequence`, `movy_adapter_dof`, `movy_adapter_smt`, `movy_adapter_oracles`, `movy_adapter_graph`, `movy_adapter_orchestrator`) existieren unter `crates_movy_adapted/` und sind in `rust_controller/Cargo.toml:26-32` eingebunden. `MovySubcommand::to_cli_args()` baut die 8 Subcommands (`sui fuzz`, `sui test`, `sui fuzz-one --trace`, `sui replay-seed --trace`, `sui static-analysis`, `analysis export-repo-info`, `analysis call-graph`, `analysis type-graph`) und testet, dass niemals `-f` emittiert wird.",
+      "nachweis_files": [
+        "crates_movy_adapted/Cargo.toml:1-11",
+        "crates_movy_adapted/movy_adapter_orchestrator/src/lib.rs:75-209",
+        "rust_controller/src/vm_execution_bridge.rs:587-619"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-03",
+      "requirement": "7-stufige Movy Auto-Supply-Pipeline (Step 0 Target-Ingest -> Step 1 Call/Type-Graph -> Step 2 Object/Checkpoint Pinning -> Step 3 Kùzu CPG & Skry Datalog -> Step 4 Sophia III UCB1 Selection -> Step 5 Autonomous Oracle Generation -> Step 6 Execution Loop)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§36.2)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§3.3)"
+      ],
+      "ist_implementation": "`MovyAutoSupplyManifest::generate_for_target` in `rust_controller/src/vm_execution_bridge.rs:621-687` erzeugt das Manifest und die `autonomous_oracle.move`-Spezifikation (Steps 1-6). Allerdings wird `generate_for_target` nur in Tests (`vm_execution_bridge.rs:956`) aufgerufen, nicht im produktiven `main.rs`-Orchestrator-Loop.",
+      "nachweis_files": [
+        "rust_controller/src/vm_execution_bridge.rs:621-687",
+        "rust_controller/src/vm_execution_bridge.rs:956",
+        "rust_controller/src/main.rs:146-700"
+      ],
+      "status": "vorhanden, aber nicht aufgerufen"
+    },
+    {
+      "id": "A-04",
+      "requirement": "Dual-Solver 256-Bit QF_BV SMT Racer (cvc5 1.4.2 `--bitblast=eager` parallel gegen Z3 4.13.4/4.11.2, first valid `sat`/`unsat` wins)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.2, §36.3)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§5.1)"
+      ],
+      "ist_implementation": "In Rust (`rust_controller/src/prover_smt.rs:196-254`, `execute_dual_solver_race_smt2` via `std::thread::scope`) und in Python (`src/sui_audit_workflow/smt_bridge.py:298-406`, `race_smt2_solvers` via `ThreadPoolExecutor`) als echter Subprozess-Racer implementiert.",
+      "nachweis_files": [
+        "rust_controller/src/prover_smt.rs:196-254",
+        "src/sui_audit_workflow/smt_bridge.py:298-406",
+        "crates_movy_adapted/movy_adapter_smt/src/lib.rs:1-145"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-05",
+      "requirement": "Pure HTTP/2 gRPC Checkpoint-Simulation (`sui.rpc.v2.TransactionExecutionService/SimulateTransaction` auf Port 9002 / 9005 ohne JSON-RPC-Shim im kritischen Pfad)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.1, §37.4)",
+        "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md (C-05)"
+      ],
+      "ist_implementation": "`simulate_transaction_grpc` in `rust_controller/src/vm_execution_bridge.rs:794-836` führt zwar einen echten TCP-Connect-Check (`probe_tcp_endpoint`) durch und meldet ehrlich `Offline`, wenn der Port geschlossen ist; bei erreichbarem Port gibt die Funktion jedoch ein hartcodiertes synthetisches `TransactionSimulationResult` (`computation_cost_mist: 750_000`) zurück statt echte Tonic HTTP/2 Protobuf-Frames zu senden. Zudem ruft `scripts/run_full_10_framework_verification.py:55-96` weiterhin JSON-RPC (`sui_getLatestCheckpointSequenceNumber`) per `urllib` auf.",
+      "nachweis_files": [
+        "rust_controller/src/vm_execution_bridge.rs:794-836",
+        "rust_controller/src/live_runners.rs:342-377",
+        "scripts/run_full_10_framework_verification.py:55-96"
+      ],
+      "status": "aufgerufen, aber Ergebnis nicht übernommen"
+    },
+    {
+      "id": "A-06",
+      "requirement": "5-Tier Hybrid Storage Hierarchy (L1 `/dev/shm` RAM-Disk <=32 GiB RocksDB Cache, L2 Kùzu Embedded CPG, L2.5 SQLite WAL `sophia_episodic.db`, L3 Cloud Spanner `shadow-graph-db` / Neo4j Failover, L4 BigQuery `sui_shadow_analytics`)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.1, §27.4)",
+        "Downloads/report_graphs_spanner_pipelines.md (§2.1)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§3.2)"
+      ],
+      "ist_implementation": "L2 Kùzu (`edge_memory/kuzu_cpg_engine.py`), L2.5 SQLite WAL (`edge_memory/sophia_episodic_memory.py` mit `PRAGMA journal_mode=WAL`) und L1 Budget-Guard (`validate_shm_rocks_cache_budget` <= 32 GiB in `movy_adapter_orchestrator/src/lib.rs:65-71`) sind funktionsfähig. L3 Spanner und L4 BigQuery DDL-Generatoren existieren (`edge_memory/bigquery_exporter.py`, `src/sui_audit_workflow/spanner_graph_store.py`), während `crates/graph-store/src/lib.rs:1-18` lediglich 2 Enums (`KnowledgeStoreKind`, `DataPlaneMode`) ohne Router-Logik enthält.",
+      "nachweis_files": [
+        "edge_memory/kuzu_cpg_engine.py:1-1180",
+        "edge_memory/sophia_episodic_memory.py:1-320",
+        "src/sui_audit_workflow/spanner_graph_store.py:1-210",
+        "edge_memory/bigquery_exporter.py:1-260",
+        "crates/graph-store/src/lib.rs:1-18"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-07",
+      "requirement": "4-Slice CPU-Pinning auf Master-VM `instance-20261104-130247` (`34.107.93.237`, 12 vCPUs, 96 GiB RAM, `/dev/shm/shadow/checkpoint_full` Read-Only)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.1)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§3.1)"
+      ],
+      "ist_implementation": "`canonical_master_vm_slices()` in `crates_movy_adapted/movy_adapter_orchestrator/src/lib.rs:21-62` definiert Slice A (CPU 0-1), Slice B (CPU 2-5), Slice C (CPU 6-9) und Slice D (CPU 10-11) inkl. Unit-Test für lückenlose 12-Core-Belegung und Read-Only `/dev/shm` Mount.",
+      "nachweis_files": [
+        "crates_movy_adapted/movy_adapter_orchestrator/src/lib.rs:21-62",
+        "crates_movy_adapted/movy_adapter_orchestrator/src/lib.rs:218-231"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-08",
+      "requirement": "GCP Projekt-ID & Cloud-Topologie (`shadow-511912` vs. `shadow-9cd16` vs. `project-90372b28-7288-4642-a28`)",
+      "soll_sources": [
+        "AGENTS.md (Rule 5: `config/gcp-targets.json` -> `shadow-511912`)",
+        "docs/00-EXECUTION-AND-COORDINATION.md (§2.2)",
+        "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md (W1 Cloud-Migration)"
+      ],
+      "contradicting_sources": [
+        "crates/property-backends/README.md:8 (`shadow-9cd16`)",
+        "Downloads/SHADOW_STATUS_AND_EXECUTION_PLAN.md (`shadow-9cd16`)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (`shadow-9cd16` / `shadow-511912`)"
+      ],
+      "ist_implementation": "`config/gcp-targets.json:1-28` definiert verbindlich `active_project_id = \"shadow-511912\"` und `deprecated_project_ids = [\"shadow-9cd16\", \"project-90372b28-7288-4642-a28\"]`. Dennoch verweisen `crates/property-backends/README.md:8` und mehrere Download-Spezifikationen noch auf `shadow-9cd16`.",
+      "nachweis_files": [
+        "config/gcp-targets.json:1-28",
+        "crates/property-backends/README.md:8"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-09",
+      "requirement": "Python-Verifikationsverzeichnis `py_Verify_bridge/`",
+      "soll_sources": [
+        "Nutzer-Auftrag / Architektur-Spezifikation (`py_Verify_bridge/`)"
+      ],
+      "ist_implementation": "Ein Verzeichnis namens `py_Verify_bridge/` existiert im gesamten Workspace `c:\\Users\\User\\Desktop\\Shadow1\\` nicht. Die Python-Verifikations- und Graph-Bridges liegen stattdessen in `edge_memory/` (`kuzu_cpg_engine.py`, `sophia_episodic_memory.py`, `cognee_ecl_feedback.py`, `sync_unified_multi_graph.py`) und `src/sui_audit_workflow/` (`smt_bridge.py`, `spanner_graph_store.py`).",
+      "nachweis_files": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "src/sui_audit_workflow/smt_bridge.py"
+      ],
+      "status": "im geprüften Bestand nicht gefunden"
+    },
+    {
+      "id": "A-10",
+      "requirement": "Deklarative Lifecycle-Hooks (`.agents/hooks.json` mit `session_init_spanner_kuzu_sync.sh`, `inject_cognitive_state.py`, `pre_tool_wal_guard.py`, `post_tool_direct_mirror.py`, `verify_cognitive_exec_cycle.py`, `prevent_premature_stop.py`)",
+      "soll_sources": [
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§2)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§36.4)"
+      ],
+      "ist_implementation": "Weder `.agents/hooks.json` noch das Verzeichnis `scripts/hooks/` existieren im Dateisystem.",
+      "nachweis_files": [
+        "scripts/"
+      ],
+      "status": "im geprüften Bestand nicht gefunden"
+    },
+    {
+      "id": "A-11",
+      "requirement": "Edge-Device Hardware-Konnektivität (Jetson Orin Nano `192.168.178.151`, OpenClaw `GPT-6.1-Sol` Gateway `127.0.0.1:18789`, Mobile RPA Port `9099`)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.1, §33)",
+        "docs/00-STATUS-UND-TOKENBERICHT-2026-11-13.md (§3)",
+        "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md (I-01, I-02)"
+      ],
+      "ist_implementation": "`JetsonPcBridge` (`rust_controller/src/jetson_pc_bridge.rs:58-340`), `OpenClawGateway` (`rust_controller/src/openclaw_gateway.rs:64-210`) und `MobileDeviceController` (`rust_controller/src/mobile_device_controller.rs:50-140`) prüfen per echtem TCP-Socket-Probe ohne Fake-Success (`Offline`/`WithheldUnverified` bei Nichterreichbarkeit). Laut Live-Telemetrie (`docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md`) sind Jetson (`192.168.178.151:22/50055`) und OpenClaw (`127.0.0.1:18789`) vom lokalen Host aus aktuell physisch/netzwerkseitig nicht erreichbar (`Offline`).",
+      "nachweis_files": [
+        "rust_controller/src/jetson_pc_bridge.rs:58-340",
+        "rust_controller/src/openclaw_gateway.rs:64-210",
+        "rust_controller/src/mobile_device_controller.rs:50-140"
+      ],
+      "status": "technisch blockiert",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-12",
+      "requirement": "4-Artifact / 5-Artifact PropertySpec Compiler (`PropertySpecCompiler` -> Concolic Oracle, Asymptotic Sui Prover Spec, Certora CVLM Rule, Move `#[test]`, PARALLAX Replay Payload)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§25.6)",
+        "crates/property-backends/src/lib.rs"
+      ],
+      "ist_implementation": "`PropertySpecCompiler` in `crates/property-backends/src/compiler.rs` und `rust_controller/src/property_spec.rs` kompiliert `PropertySpec`-Modelle deterministisch in alle 5 Zielartefakte und ist durch Unit-Tests (`test_property_spec_compiler_generates_all_5_artifacts`) abgesichert.",
+      "nachweis_files": [
+        "crates/property-backends/src/lib.rs:18-48",
+        "crates/property-backends/src/compiler.rs:1-210",
+        "rust_controller/src/property_spec.rs:1-420"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "A-13",
+      "requirement": "VM Execution Cascade (`VmExecutionCascadePipeline`: Legacy `execute_cascade` vs. Zero-Mock `execute_cascade_movy_sovereign`)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§25.6, §36)",
+        "docs/00-EXECUTION-AND-COORDINATION.md (§2.1)"
+      ],
+      "ist_implementation": "In `crates/property-backends/src/vm_cascade.rs` existieren zwei Methoden: Die ältere `execute_cascade` (Zeilen 154-235) nutzt bei fehlenden Argumenten (`None`) noch synthetische `unwrap_or_else`-Defaults (`reproduced: true`, `gross: 845_000_000`), während die neuere `execute_cascade_movy_sovereign` (Zeilen 252-298) strikt Zero-Mock-konform arbeitet (`ready_for_gate_review = false` bei fehlender Solver- oder Ökonomie-Evidenz).",
+      "nachweis_files": [
+        "crates/property-backends/src/vm_cascade.rs:154-235",
+        "crates/property-backends/src/vm_cascade.rs:252-334"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    }
+  ],
+  "paket_b_mathematical_models_and_algorithms": [
+    {
+      "id": "B-01",
+      "requirement": "Ungeordnete Defekt-Tripel C(30,3) = 4.060 und 3-Tier Kùzu-Reduktion auf 796 Pareto-Tripel (Tier 1: 96 Same-Channel [35+20+20+10+10+1], Tier 2: 300 Kausal Producer 9 x Propagator 8 x Monetizer 7 = 504 -> 300, Tier 3: 400 Cross-Protocol Bridges; 80,39% Reduktion)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§1.2, §3.1)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.3, §27.3)",
+        "Downloads/report_graphs_spanner_pipelines.md (§2.2)"
+      ],
+      "ist_implementation": "`TOTAL_UNCONSTRAINED_DEFECT_TRIPLES = 4060` und `TOTAL_PARETO_DEFECT_TRIPLES = 796` sind in `rust_controller/src/search_space_4d.rs:24-25` definiert. `SearchPlanner::compute_cascade_reduction()` in `rust_controller/src/search_planner.rs:115-121` berechnet exakt `(96, 300, 400, 796)` und wird in `main.rs:325` sowie `multi_protocol_aggregator.rs:124` aufgerufen. In Python implementiert `edge_memory/kuzu_cpg_engine.py:926-982` `prune_30_defect_triplets_to_796()`.",
+      "nachweis_files": [
+        "rust_controller/src/search_space_4d.rs:24-35",
+        "rust_controller/src/search_planner.rs:115-121",
+        "edge_memory/kuzu_cpg_engine.py:926-982",
+        "scripts/verify_doc10_exhaustive_math.py:15-55"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-02",
+      "requirement": "Geordnete Makro-Kombinationen 16^3 = 4.096 (über 16 Makro-Defektklassen) vs. C(30,3) = 4.060",
+      "soll_sources": [
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§4.1: 16^3 = 4.096 geordnete Tripel)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.3: erwähnt sowohl 16^3 = 4.096 als auch C(30,3) = 4.060)"
+      ],
+      "ist_implementation": "Das Modell `16^3 = 4.096` ist in den Architektur- und Pipeline-Dokumenten als geordnetes 16-Klassen-Markov-Modell spezifiziert, während der Rust-Code (`search_space_4d.rs`, `search_planner.rs`) und der Kùzu-Filter (`kuzu_cpg_engine.py`) ausschließlich mit `C(30,3) = 4.060 -> 796` über den 30 feingranularen Defektklassen (`A1..F5`) rechnen.",
+      "nachweis_files": [
+        "rust_controller/src/search_space_4d.rs:21-35",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md:1085-1120"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "nur spezifiziert"
+    },
+    {
+      "id": "B-03",
+      "requirement": "Evaluationsraum-Dimensionierung: 12.458 Funktionen x 30 Defektklassen = 373.740 vs. 4.060 x 92 = 373.520 vs. 4.096 x 180 = 737.280 -> 56.028 (Gate A) -> 1.868 (Gate B)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§1.2: 12.458 x 30 = 373.740)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.3: 4.060 x 92 = 373.520 und 737.280 -> 56.028 -> 1.868; §38.3: 373.740)",
+        "docs/00-EXECUTION-AND-COORDINATION.md (§6.2: dokumentiert den Widerspruch 373.520->796 = 99,79% vs. 80,39%)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§4.1: 737.280 -> 56.028 -> 1.868)"
+      ],
+      "ist_implementation": "Im Rust-Code (`rust_controller/src/search_space_4d.rs:21-29`) ist exakt `TOTAL_EVAL_FUNCTIONS = 12_458 * TOTAL_DEFECT_PREDICATES = 30 => TOTAL_FUNCTION_DEFECT_EVAL_SPACE = 373_740` implementiert und per `const _ASSERT_EVAL_SPACE` geprüft. Die Zahlen `373.520` und `737.280 -> 56.028 -> 1.868` existieren nur in Dokumenten.",
+      "nachweis_files": [
+        "rust_controller/src/search_space_4d.rs:21-35",
+        "docs/00-EXECUTION-AND-COORDINATION.md:188-206"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-04",
+      "requirement": "Absorbierende 9x9 Markov-Kette (S0..S8; S0..S6 transient, S7 CLEANED_NEGATIVE_CACHE und S8 ACCEPTED_BOUNTY absorbierend; Fundamentalmatrix N = (I - Q)^(-1), E[Steps] = 3,529 vs. 4,12)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§4.1, §4.2, §9.1)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.4)"
+      ],
+      "contradicting_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.4 Überschrift spricht von '8 Zuständen', Tabelle hat 9 Zustände S0..S8, und in Zeilen S4..S6 sind die Spaltenwerte um 1 Spalte verschoben gegenüber docs/10_... §4.1)",
+        "docs/10_... §4.2 nennt E[Steps]=4,12, während §9.1 exakt N*1 = 3,529 berechnet"
+      ],
+      "ist_implementation": "`CampaignState` (`S0Idle`..`S8AcceptedBounty`) und `DirichletMarkovPolicy` in `rust_controller/src/scheduler_mmode.rs:12-386` implementieren die 9x9 Übergangsmatrix `transition_matrix()`, die 7x7 Fundamentalmatrix `fundamental_matrix_n()` mittels Gauß-Jordan-Inversion von `(I - Q)`, `expected_steps_to_absorption()` und `absorption_probabilities_b()`. `scripts/verify_doc10_exhaustive_math.py` beweist `E[Steps | S0] = 3.529086`. Im produktiven Ablauf (`multi_protocol_aggregator.rs:18-35`) wird jedoch die deterministische `MarkovCampaignMachine` genutzt, während `DirichletMarkovPolicy` nur in Unit-Tests (`scheduler_mmode.rs:495-555`) aufgerufen wird.",
+      "nachweis_files": [
+        "rust_controller/src/scheduler_mmode.rs:12-445",
+        "rust_controller/src/scheduler_mmode.rs:495-555",
+        "scripts/verify_doc10_exhaustive_math.py:60-140"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "vorhanden, aber nicht aufgerufen"
+    },
+    {
+      "id": "B-05",
+      "requirement": "Persistent-POMDP Formalismus M = <S, O, A, T, Z, R, gamma, M> für kognitive Agenten-Steuerung",
+      "soll_sources": [
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§2)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§36.4)"
+      ],
+      "ist_implementation": "Das episodische Gedächtnis $M$ ist als SQLite-WAL-Store (`edge_memory/sophia_episodic_memory.py`) und der Discount-Faktor $\\gamma = 0.95$ im Bandit (`rust_controller/src/scheduler.rs:101`) implementiert; ein vollständiger POMDP-Belief-State-Updater über Beobachtungsfunktion $Z(o | s', a)$ existiert im Code nicht.",
+      "nachweis_files": [
+        "edge_memory/sophia_episodic_memory.py:1-320",
+        "rust_controller/src/scheduler.rs:92-215"
+      ],
+      "status": "nur spezifiziert"
+    },
+    {
+      "id": "B-06",
+      "requirement": "Bayes'sches Multi-Tool-Corroboration-Gate (Gate B >= 93,46% bei Prior P(V)=0,15 und 2 orthogonalen Zeugen mit TPR=0,90, FPR=0,10)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§5.2, §9.2)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.5, §27.5)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§4.2)"
+      ],
+      "ist_implementation": "`compute_two_witness_posterior(0.15, 0.90, 0.10, 0.90, 0.10)` in `rust_controller/src/result_schema.rs:430-445` berechnet exakt `(0.15 * 0.81) / (0.15 * 0.81 + 0.85 * 0.01) = 0.93461538... >= 0.9346`. `StrictGateVerdict` (`result_schema.rs:458-507`) erzwingt `gate_b_posterior >= 0.9346` sowie mindestens 2 orthogonale Tool-Familien.",
+      "nachweis_files": [
+        "rust_controller/src/result_schema.rs:430-507",
+        "scripts/verify_doc10_exhaustive_math.py:142-175"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-07",
+      "requirement": "Strikte 4-Gate-Kaskade (Gate A Structural Anti-FP, Gate B Bayes >= 93,46%, Gate D Economic Circuit Breaker, Gate C Net Extraction > $100 exkl. Self-Equity) & 9 Anti-FP-Regeln (Rules 1-9 inkl. Rule 8 Balance::join Idiom & Rule 9 Markdown-20 Static Catalog)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§25.2, §27.5, §38)",
+        "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md (§2)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§4.2)"
+      ],
+      "ist_implementation": "`explain_gate_verdict()` und `apply_phi_anti_fp_filter()` in `rust_controller/src/result_schema.rs:160-376` implementieren alle 9 Anti-FP-Regeln (`REJECTED_RULE9_MARKDOWN20_STATIC_CATALOG` Zeile 164, Rules 1-7 Zeilen 210-305, `REJECTED_RULE8_BALANCE_JOIN_IDIOM` Zeilen 307-320) und werden in `main.rs:210, 548, 675` sowie `multi_protocol_aggregator.rs:29` produktiv aufgerufen.",
+      "nachweis_files": [
+        "rust_controller/src/result_schema.rs:160-376",
+        "rust_controller/src/result_schema.rs:458-507",
+        "rust_controller/src/main.rs:210"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-08",
+      "requirement": "CEGIS (Counterexample-Guided Inductive Synthesis: Z3/cvc5 SMT-Gegenbeispiel -> BCS-Seed-Synthese -> Movy Replay -> Invarianten-Verfeinerung)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§25.4, §36.3)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§4.3)"
+      ],
+      "ist_implementation": "`generate_bcs_seed_from_smt_model()` (`rust_controller/src/prover_smt.rs:256-270`) und `bridge_smt_witness_to_movy_seed()` (`rust_controller/src/vm_execution_bridge.rs:538-584`) konvertieren SMT-Gegenbeispiele in deterministische Movy-Replay-Seeds. Eine vollautomatische rückgekoppelte Neu-Synthese von Move-Spezifikationen aus fehlgeschlagenen Replays in einer geschlossenen Induktionsschleife wird im `main.rs`-Loop jedoch nicht iterativ aufgerufen.",
+      "nachweis_files": [
+        "rust_controller/src/prover_smt.rs:256-270",
+        "rust_controller/src/vm_execution_bridge.rs:538-584"
+      ],
+      "status": "vorhanden, aber nicht aufgerufen",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-09",
+      "requirement": "MCTS (Monte Carlo Tree Search) / Beam Search für Multi-Step PTB Sequence Synthesis",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§25.3, §29)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§4)"
+      ],
+      "ist_implementation": "Beam-Search-artiges Top-K-Pruning nach Risiko-Score ist in `SearchPlanner::synthesize_adaptive_defect_combinations` (`rust_controller/src/search_planner.rs:188-250`) und `generate_self_sorting_cypher_query` (`dual_graph.rs:160-210`) implementiert. Ein echter Monte-Carlo-Tree-Search-Algorithmus (UCT-Baumsuche mit Rollouts und Backpropagation über PTB-AST-Knoten) existiert im geprüften Codebestand nicht.",
+      "nachweis_files": [
+        "rust_controller/src/search_planner.rs:188-250",
+        "rust_controller/src/dual_graph.rs:160-210"
+      ],
+      "status": "nur spezifiziert"
+    },
+    {
+      "id": "B-10",
+      "requirement": "MAP-Elites Quality-Diversity Archiv (3D-Grid `(drift_bin, cov_bin, gas_bin)` vs. 4D-Suchraum `(Protocol, Triplet, ObjectMapping, TypeParam/Seed)` sowie 5D- und 10D-Pareto-Fitnessvektoren)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.6, §28: M5)",
+        "docs/00-EXECUTION-AND-COORDINATION.md (§6.1: dokumentiert Diskrepanz 3D-Bins vs. 4D-Suchraum)"
+      ],
+      "ist_implementation": "`MapElitesFitness` (5D: `[C_edge, S_novel, I_drift, R_repro, -K_cost]`, `scheduler_mmode.rs:78-101`), `MapElitesFitness10D` (10D Pareto-Dominanz, `scheduler_mmode.rs:137-175`) und `MapElitesArchive` (`scheduler_mmode.rs:178-252` mit `insert()` und `insert_4d_mission()`) sind implementiert und getestet. Wie in `00-EXECUTION-AND-COORDINATION.md` §6.1 vermerkt, projiziert `insert_4d_mission()` die 4D-Mission intern auf das 3D-Bin-Tupel `(drift_bin, cov_bin, gas_bin)`.",
+      "nachweis_files": [
+        "rust_controller/src/scheduler_mmode.rs:78-252",
+        "rust_controller/src/search_space_4d.rs:37-180",
+        "docs/00-EXECUTION-AND-COORDINATION.md:175-187"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-11",
+      "requirement": "Discounted Contextual UCB1 Bandit (8 kanonische ToolArms, gamma = 0,95, 15% Exploration-Reserve, Anti-Starvation Penalty Clamping Delta_UCB1 in [-0,40, -0,15])",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§5.1)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.2, §27.5, §37.4)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§2, §4.3)"
+      ],
+      "ist_implementation": "`Ucb1Bandit` in `rust_controller/src/scheduler.rs:92-261` implementiert die 8 `ToolArm`-Varianten (`MovyFuzz`, `MovyConcolic`, `SuiProver`, `CertoraCvlm`, `Z3SmtRacer`, `RevelaDiff`, `MoveScanner`, `SkryDatalog`), `discount_gamma = 0.95`, `exploration_reserve_ratio = 0.15` und das Clamping `clamped_delta = raw_penalty.clamp(-0.40, -0.15)` (gespiegelt in `edge_memory/cognee_ecl_feedback.py:135-160`). In `main.rs` wird der gewählte UCB1-Arm zwar berechnet und geloggt, steuert aber die nachfolgende Live-Runner-Ausführung noch nicht in einer vollständig geschlossenen Produktionsschleife (`00-MASTER` §37.4).",
+      "nachweis_files": [
+        "rust_controller/src/scheduler.rs:14-261",
+        "edge_memory/cognee_ecl_feedback.py:135-160",
+        "rust_controller/src/main.rs:315-420"
+      ],
+      "status": "aufgerufen, aber Ergebnis nicht übernommen",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-12",
+      "requirement": "8 Mathematische Kernmodule M1-M8 / P1-P8 (P1 Tropical Semiring Bellmann-Ford, P2 Submodular Facility Location, P3 Sinkhorn-Knopp Optimal Transport, P4 Non-Backtracking Hashimoto Spectral Matrix, P5 Hawkes Self-Exciting Process, P6 SPRT Sequential Probability Ratio Test, P7 Constant-Product Slippage Derivative, P8 Matroid Intersection)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§28)",
+        "docs/00-MASTER-EXTENSION-PLAN-v1.md (§3)"
+      ],
+      "ist_implementation": "In `rust_controller/src/math_Verifier.rs` und `rust_controller/src/advanced_math_engines.rs` als echte mathematische Algorithmen implementiert und durch Unit-Tests verifiziert, im Haupt-Daemon (`main.rs`) jedoch überwiegend nur für Telemetrie-Reports statt zur harten Laufzeit-Filterung aufgerufen.",
+      "nachweis_files": [
+        "rust_controller/src/math_Verifier.rs:1-450",
+        "rust_controller/src/advanced_math_engines.rs:1-520"
+      ],
+      "status": "vorhanden, aber nicht aufgerufen",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-13",
+      "requirement": "10 Quantitative Wirtschaftlichkeits-Engines W1-W10 (inkl. W9 Flash-Loan Optimal Sizing Closed-Form L* = sqrt(R_x * R_y * f * (1 - f)) - R_x und W10 Game-Theoretic Priority Gas Auction Equilibrium)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§30)",
+        "docs/00-MASTER-EXTENSION-PLAN-v1.md (§4)"
+      ],
+      "ist_implementation": "Alle 10 Wirtschaftsmodule W1-W10 sind in `rust_controller/src/economic_engines.rs:1-380` mathematisch implementiert und mit Unit-Tests versehen; im produktiven `main.rs`-Orchestrator werden sie derzeit jedoch nicht direkt in der Gate-C-Entscheidung aufgerufen.",
+      "nachweis_files": [
+        "rust_controller/src/economic_engines.rs:1-380"
+      ],
+      "status": "vorhanden, aber nicht aufgerufen",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-14",
+      "requirement": "Temporale Multi-Epoch-Akkumulationsmodelle T1-T4 (N-Step Epoch Compounding, Multi-Pool Fan-Out, Gas-Amortized Thresholds, Dust/Rebate Siphoning)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§6)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§25.5)"
+      ],
+      "ist_implementation": "In `rust_controller/src/temporal_accumulation.rs:1-260` und `crates/property-backends/src/vm_cascade.rs:108-135` (`NetAccumulationAssessment::compute`) implementiert und getestet.",
+      "nachweis_files": [
+        "rust_controller/src/temporal_accumulation.rs:1-260",
+        "crates/property-backends/src/vm_cascade.rs:108-135"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "B-15",
+      "requirement": "Inhomogenes Poisson-Entdeckungs- & ROI-Modell (Lambda = sum lambda_k(T) = 2,65 erwartete Bugs, P(N >= 1) = 1 - e^(-2,65) = 92,93%, E[Gross] = $173.500 vs. $257.500)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§8, §9.4)"
+      ],
+      "contradicting_sources": [
+        "docs/10_... §8.2 beziffert den gewichteten Erwartungswert in einer Zeile mit $257.500 und in §8.2/§9.4 exakt mit 0,25*250k + 1,10*85k + 1,30*15k = $175.500 bzw. nach Cloud-Kosten ($2.000) Net EV = $173.500"
+      ],
+      "ist_implementation": "Die exakte Rechnung (`Lambda = 2.65`, `P(N >= 1) = 0.929349`, `Gross EV = $175,500`, `Net EV = $173,500`) ist in `scripts/verify_doc10_exhaustive_math.py:177-215` implementiert und verifiziert, aber nicht als Laufzeit-Modul in `rust_controller/src/` eingebunden.",
+      "nachweis_files": [
+        "scripts/verify_doc10_exhaustive_math.py:177-215",
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md:455-520"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "vorhanden, aber nicht aufgerufen"
+    }
+  ],
+  "paket_e_domain_knowledge_and_graphs": [
+    {
+      "id": "E-01",
+      "requirement": "Domänenwissen-Katalog: 68 kanonische Patterns (`DOM-001`..`DOM-068`) vs. 75 kanonische Patterns (`DOM-001`..`DOM-075`, erweitert um 7 Cross-Design-Synthese-Patterns `DOM-069`..`DOM-075`)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§1.1: 68 Patterns)",
+        "docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md (§1: 68 Patterns)",
+        "Downloads/report_graphs_spanner_pipelines.md (§4: 68 Patterns)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.1 / §38: 75 Patterns)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§3.2: 75 Patterns)"
+      ],
+      "ist_implementation": "`data/knowledge/advanced_domain_catalog.json` enthält exakt 75 Patterns (`DOM-001` bis `DOM-075`). `edge_memory/sync_unified_multi_graph.py:114-148` lädt alle 75 Patterns (`load_canonical_75_patterns()`) und stellt zur Abwärtskompatibilität den Alias `load_canonical_68_patterns = load_canonical_75_patterns` bereit.",
+      "nachweis_files": [
+        "data/knowledge/advanced_domain_catalog.json:1-950",
+        "edge_memory/sync_unified_multi_graph.py:114-148"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "E-02",
+      "requirement": "30 atomare Move-Defektklassen (`A1..A5`, `B1..B5`, `C1..C5`, `D1..D5`, `E1..E5`, `F1..F5`), 6 Shared-Object Touch-Kanäle (7+6+6+5+5+1 = 30) und 3 Kausalrollen (9 Producer, 8 Propagator, 7 Monetizer, 6 Neutral)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§3.1)",
+        "docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md (§2)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.3)"
+      ],
+      "ist_implementation": "Vollständig in `rust_controller/src/search_planner.rs:12-125`, `edge_memory/kuzu_cpg_engine.py:926-982` und `edge_memory/sync_unified_multi_graph.py:150-210` implementiert und durch Unit-Tests verifiziert.",
+      "nachweis_files": [
+        "rust_controller/src/search_planner.rs:12-125",
+        "edge_memory/kuzu_cpg_engine.py:926-982",
+        "edge_memory/sync_unified_multi_graph.py:150-210"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "E-03",
+      "requirement": "16 Ground-Truth Kalibrierungspaare (`CALIB-01`..`CALIB-16`: 8 historische Exploits wie Cetus $223M, Nemo $2.4M, Typus $3.44M + 8 gepatchte Negativ-Kontrollen) & 20 formale PropertySpec-Templates (`CAP-01..03`, `CON-04..06`, `lin-07..09`, `PAR-10..12`, `UPG-13..14`, `shd-15..16`, `INV-17..20`)",
+      "soll_sources": [
+        "docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md (§3, §4)",
+        "Downloads/report_graphs_spanner_pipelines.md (§4)"
+      ],
+      "ist_implementation": "Sowohl die 16 Kalibrierungspaare als auch die 20 PropertySpec-Templates sind in `edge_memory/sync_unified_multi_graph.py:60-240` und `rust_controller/src/property_spec.rs` hinterlegt und werden in Kùzu L2 und SQLite synchronisiert.",
+      "nachweis_files": [
+        "edge_memory/sync_unified_multi_graph.py:60-240",
+        "rust_controller/src/property_spec.rs:1-420"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "E-04",
+      "requirement": "9 Semantische Protokoll-Graph-Kantentypen (`CALLS`, `READS`, `WRITES`, `ACQUIRES_MUT`, `REQUIRES_CAPABILITY`, `DEPENDS_ON`, `UPGRADES_TO`, `IMPLEMENTS_PROPERTY`, `PRICED_BY`) & 8 Execution-Graph-Kantentypen (`TESTS`, `USES_TOOL_VERSION`, `COMPILES_TO`, `EXECUTED_BY`, `PRODUCES_CANDIDATE`, `CORROBORATES_FINDING`, `CORROBORATED_BY`, `REPLAYED_ON_SNAPSHOT`)",
+      "soll_sources": [
+        "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md (§2.1, §2.2)",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§24.1)"
+      ],
+      "ist_implementation": "In `rust_controller/src/dual_graph.rs:10-165` und `edge_memory/kuzu_cpg_engine.py:372-377` (`DualGraphEdge` mit generischem Feld `edge_type STRING`) sowie `src/sui_audit_workflow/spanner_graph_store.py` als generische String-Relationen modelliert, jedoch nicht als 9 bzw. 8 eigenständige, streng typisierte Kùzu-`REL TABLE`-Schemata angelegt.",
+      "nachweis_files": [
+        "rust_controller/src/dual_graph.rs:10-165",
+        "edge_memory/kuzu_cpg_engine.py:372-377",
+        "src/sui_audit_workflow/spanner_graph_store.py:40-120"
+      ],
+      "status": "vorhanden, aber nicht aufgerufen",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "E-05",
+      "requirement": "8 Skry-Datalog / Kùzu CPG Struktur-Kantentabellen (`WRITES_SHARED`, `READS_FEED`, `GUARDS`, `UPGRADED_FROM`, `PINNED_TO`, `TAKES_CAP`, `CHECKS_SENDER`, `WRAPS_OBJECT`) und 4 native Kùzu-Exportformate (`get_as_df`, `get_as_arrow`, `get_as_networkx`, `get_as_torch_geometric`)",
+      "soll_sources": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§27.3)",
+        "Downloads/report_graphs_spanner_pipelines.md (§2.2, §5)",
+        "Downloads/Optimierte Move-Verifikations- & Cloud-Pipeline.md (§3.2)"
+      ],
+      "ist_implementation": "Alle 8 Skry-Datalog-Kantentabellen sind in `edge_memory/kuzu_cpg_engine.py:378-419` als echte Kùzu `REL TABLE` DDL definiert und in Zeilen 800-856 mit Cypher-Abfragen verknüpft. Alle 4 Exportformate (`get_as_df`, `get_as_arrow`, `get_as_networkx`, `get_as_torch_geometric`) sind in `edge_memory/kuzu_cpg_engine.py:1069-1174` implementiert.",
+      "nachweis_files": [
+        "edge_memory/kuzu_cpg_engine.py:378-419",
+        "edge_memory/kuzu_cpg_engine.py:800-856",
+        "edge_memory/kuzu_cpg_engine.py:1069-1174"
+      ],
+      "status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "E-06",
+      "requirement": "Findings-Katalog & Zero-Day-Versöhnung (24 Entangled Zero-Days [$360,78M TVL] in Doc 23 vs. 56 Findings [$1,497B TVL] in `ALL_56_VERIFIED_FINDINGS.json` vs. 405.312 Raw -> 69 Cluster -> Top-12 unfixed verifizierte Findings mit ausführbaren Move-Harnesses)",
+      "soll_sources": [
+        "docs/23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md (24 Zero-Day Findings)",
+        "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§38)",
+        "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md"
+      ],
+      "ist_implementation": "Die historischen Reports (`23_...` mit 24 Findings und `data/findings/ALL_56_VERIFIED_FINDINGS.json` mit 56 Findings) enthielten teilweise statische Markdown-20-Lints (Rule 9), `Balance::join`-Idiome (Rule 8) sowie unvollständige On-Chain-Replays. Die vollständige Deduplizierung und Versöhnung ist in `docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json` sowie `scripts/run_12_poc_harnesses_and_reconcile.py` durchgeführt: 405.312 Rohsignale -> 69 deduplizierte Cluster -> Top-12 unfixed verifizierte Findings mit kompilierten Move-PoC-Harnesses unter `tests/poc_harnesses/sources/`.",
+      "nachweis_files": [
+        "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json:1-420",
+        "scripts/run_12_poc_harnesses_and_reconcile.py:1-310",
+        "data/findings/ALL_56_VERIFIED_FINDINGS.json"
+      ],
+      "status": "widersprüchlich dokumentiert",
+      "secondary_status": "nachgewiesen funktionsfähig"
+    },
+    {
+      "id": "E-07",
+      "requirement": "Move 2024 Target-Inkompatibilitäten & Upstream-Blocker (`cetus-clmm` Duplicate-Alias / `sui-prover` Move-2024 Parser-Fehlschlag bei 14/25 Targets)",
+      "soll_sources": [
+        "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md (§4)",
+        "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md (B-02, B-03)"
+      ],
+      "ist_implementation": "In `rust_controller/src/prover_smt.rs` und `docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md` ehrlich als Upstream-Compiler-/Prover-Blocker (`ToolUnavailable` / `CompilationError`) erfasst, ohne Fake-Fallback.",
+      "nachweis_files": [
+        "rust_controller/src/prover_smt.rs:95-190",
+        "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md:45-95"
+      ],
+      "status": "technisch blockiert"
+    }
+  ]
+}

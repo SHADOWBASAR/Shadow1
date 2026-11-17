@@ -1,0 +1,62 @@
+{
+  "source_name": "Move Audit Resources & Checklists (SharkTeam & Zellic)",
+  "version": "1.2.0",
+  "publishers": ["SharkTeam", "Zellic"],
+  "focus_domains": [
+    "Capability Safety",
+    "Linear Type Resource Conservation",
+    "Object Ownership & Sharing Patterns",
+    "PTB Composition Integrity",
+    "Math Boundary Conditions",
+    "Package Upgrade Forward Compatibility"
+  ],
+  "verification_checklists": [
+    {
+      "checklist_section": "1. Capabilities & Permissions",
+      "items": [
+        "Does any public or entry function accept AdminCap without asserting ownership?",
+        "Are Capabilities declared with only key (never store), preventing public_transfer?",
+        "Are One-Time Witnesses (OTWs) dropped immediately in module initializers?"
+      ],
+      "shadow_coverage": "Covered by Defect Class C2 (Capability Leaking) and Rules 1, 4, 7 in validation_gate.rs"
+    },
+    {
+      "checklist_section": "2. Object Storage & Dynamic Fields",
+      "items": [
+        "Are Dynamic Fields deleted before parent UID is destroyed with object::delete?",
+        "Do composite keys in Table/Bag prevent BCS serialization collision across different types?",
+        "Is there an unbounded collection that could hit transaction gas limits (50 SUI)?"
+      ],
+      "shadow_coverage": "Covered by Defect Classes D1, D3, D4; verified by Belobog and Revela AST decompiler"
+    },
+    {
+      "checklist_section": "3. Mathematical Invariants",
+      "items": [
+        "Are all intermediate products widened to u128 or u256 before division?",
+        "Does integer division truncate to zero in ways that allow free operations or lock funds?",
+        "Are bitshifts explicitly bounded by bit-width (< 64, < 128, < 256)?",
+        "Are fixed-point conversions checked against numerator << 32 bit overflow?"
+      ],
+      "shadow_coverage": "Covered by Defect Classes A1..A5; formally proven via Z3 QF_BV bitvector logic"
+    },
+    {
+      "checklist_section": "4. Temporal & Oracle Synchronization",
+      "items": [
+        "Is clock::timestamp_ms checked against maximum staleness thresholds?",
+        "Does the system handle clock skew where source_timestamp_ms > onchain_timestamp_ms gracefully?",
+        "Are confidence intervals and negative exponents verified on Pyth/Switchboard feeds?"
+      ],
+      "shadow_coverage": "Covered by Defect Classes E1, E2; formally modeled via temporal desync automata"
+    },
+    {
+      "checklist_section": "5. Package Upgrade & Migration Safety",
+      "items": [
+        "Do historical V1 entrypoints enforce assert_version(CURRENT_VERSION) on shared objects?",
+        "Are upgraded dynamic field schemas backwards-compatible with legacy bytecode?",
+        "Are deprecated functions removed from public visibility or guarded against legacy execution?"
+      ],
+      "shadow_coverage": "Covered by Defect Classes D2, D5, C3 (Triplet D2-D5-C3 UCB1 Rank #1)"
+    }
+  ]
+}
+

@@ -18,6 +18,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+try:
+    from .kuzu_cpg_engine import acquire_edge_writer_lock
+except (ImportError, ValueError):
+    try:
+        from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+    except (ImportError, ValueError):
+        from kuzu_cpg_engine import acquire_edge_writer_lock
+
 
 @dataclass
 class SophiaEpisode:
@@ -159,29 +167,31 @@ class SophiaEpisodicMemory:
         ep_id = f"EP-{hashlib.sha256(f'{topology_hash}:{invariant_id}'.encode()).hexdigest()[:16].upper()}"
         created_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
-        with self._get_connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO sophia_episodes (
-                    episode_id, topology_hash, invariant_id, target_descriptor,
-                    verdict, confidence, tokens_saved_estimate, hit_count,
-                    created_at, notes, cot_trajectory, negative_cache
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
-                ON CONFLICT(topology_hash, invariant_id) DO UPDATE SET
-                    verdict = excluded.verdict,
-                    confidence = excluded.confidence,
-                    notes = excluded.notes,
-                    cot_trajectory = excluded.cot_trajectory,
-                    negative_cache = excluded.negative_cache,
-                    hit_count = hit_count + 1;
-                """,
-                (
-                    ep_id, topology_hash, invariant_id, target_descriptor,
-                    verdict, confidence, tokens_saved_estimate,
-                    created_at, notes, cot_trajectory, is_neg,
-                ),
-            )
-            conn.commit()
+        lock_path = Path(self.db_path).parent / "edge_recovery.writer.lock"
+        with acquire_edge_writer_lock(lock_path):
+            with self._get_connection() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO sophia_episodes (
+                        episode_id, topology_hash, invariant_id, target_descriptor,
+                        verdict, confidence, tokens_saved_estimate, hit_count,
+                        created_at, notes, cot_trajectory, negative_cache
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                    ON CONFLICT(topology_hash, invariant_id) DO UPDATE SET
+                        verdict = excluded.verdict,
+                        confidence = excluded.confidence,
+                        notes = excluded.notes,
+                        cot_trajectory = excluded.cot_trajectory,
+                        negative_cache = excluded.negative_cache,
+                        hit_count = hit_count + 1;
+                    """,
+                    (
+                        ep_id, topology_hash, invariant_id, target_descriptor,
+                        verdict, confidence, tokens_saved_estimate,
+                        created_at, notes, cot_trajectory, is_neg,
+                    ),
+                )
+                conn.commit()
 
         return SophiaEpisode(
             episode_id=ep_id,

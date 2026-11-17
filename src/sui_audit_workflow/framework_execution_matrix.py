@@ -1,7 +1,7 @@
 """Framework Tool, Function, Data-Flow & ObjectId/PackageId Execution Matrix.
 
-Defines the non-linear execution graph between the 7 verification frameworks:
-Belobog, Move Prover, Certora, Move Auditor, Revela, Z3/cvc5, PARALLAX sui-fork,
+Defines the non-linear execution graph between the 7+ verification frameworks:
+Movy Sovereign Core, Move Prover, Certora cvlm, Move Auditor, Revela, Z3/cvc5, PARALLAX Tonic gRPC,
 and BigQuery Property Graph / Dataproc Spark.
 
 Maps real on-chain PackageIds, SharedObjectIds, and OracleFeedIds for the 9 target
@@ -69,7 +69,18 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
             "flash_loan::borrow",
             "flash_loan::repay",
         ],
-        associated_dom_patterns=["DOM-NAVI-001", "DOM-NAVI-002", "DOM-NAVI-003"],
+        associated_dom_patterns=[
+            "DOM-NAVI-PRIME-006",
+            "DOM-NAVI-E1-F2-F1-COMPOSITE-043",
+            "DOM-NAVI-PRIME-ORACLE-039",
+            "DOM-NAVI-PRIME-CROSS-040",
+            "DOM-NAVI-PRIME-FLASH-041",
+            "DOM-NAVI-PRIME-LST-051",
+            "DOM-PYTH-EXP-MISMATCH-016",
+            "DOM-XORACLE-MEDIAN-019",
+            "DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+            "DOM-SUPRA-XORACLE-DECIMALS-053",
+        ],
         vulnerability_channels=["Betrag", "Position", "Zeit"],
     ),
     "Cetus_CLMM": ProtocolOnChainProfile(
@@ -89,7 +100,12 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
             "pool::remove_liquidity",
             "pool::flash_swap",
         ],
-        associated_dom_patterns=["DOM-CETUS-001", "DOM-CETUS-002", "DOM-CETUS-SHLW-001"],
+        associated_dom_patterns=[
+            "DOM-CETUS-SHLW-001",
+            "DOM-CETUS-FEE-GROWTH-029",
+            "DOM-CETUS-Q64-REM-DRIFT-044",
+            "DOM-CETUS-TICK-SPACING-047",
+        ],
         vulnerability_channels=["Betrag", "Zeit"],
     ),
     "Suilend": ProtocolOnChainProfile(
@@ -106,7 +122,15 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
             "lending_market::borrow",
             "lending_market::liquidate",
         ],
-        associated_dom_patterns=["DOM-SUILEND-001"],
+        associated_dom_patterns=[
+            "DOM-HOTPOTATO-SUBST-003",
+            "DOM-SUILEND-OBLIGATION-007",
+            "DOM-ORACLE-CONF-WIDE-020",
+            "DOM-SUILEND-CTOKEN-REDEMPTION-030",
+            "DOM-SUILEND-RESERVE-CONTENTION-045",
+            "DOM-SUILEND-ISOLATED-048",
+            "DOM-PYTH-SWITCHBOARD-FALLBACK-052",
+        ],
         vulnerability_channels=["Position", "Berechtigung"],
     ),
     "DeepBook_v3": ProtocolOnChainProfile(
@@ -123,7 +147,13 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
             "pool::swap_exact_base_for_quote",
             "pool::claim_rebates",
         ],
-        associated_dom_patterns=["DOM-DEEPBOOK-001"],
+        associated_dom_patterns=[
+            "DOM-DEEPBOOK-MATCHING-010",
+            "DOM-CAPABILITY-LEAK-022",
+            "DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+            "DOM-DEEPBOOK-ORPHAN-045",
+            "DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+        ],
         vulnerability_channels=["Betrag", "Objekt"],
     ),
     "Scallop": ProtocolOnChainProfile(
@@ -136,7 +166,15 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
         },
         oracle_feeds_consumed=["Pyth_SUI_USD", "Supra_SUI_USD", "Switchboard_SUI_USD"],
         primary_entry_functions=["borrow::borrow", "repay::repay", "liquidate::liquidate"],
-        associated_dom_patterns=["DOM-SCALLOP-001"],
+        associated_dom_patterns=[
+            "DOM-SCALLOP-ISOLATED-008",
+            "DOM-SUPRA-TIMESTAMP-018",
+            "DOM-REENTRANCY-DYNAMIC-026",
+            "DOM-SCALLOP-OBLIGATION-KEY-033",
+            "DOM-SCALLOP-FLASH-RECEIPT-WITNESS-046",
+            "DOM-SCALLOP-ORACLE-DEVIATION-049",
+            "DOM-MOVE-BAG-HETERO-COLLISION-054",
+        ],
         vulnerability_channels=["Position", "Zeit"],
     ),
     "Bucket_Protocol": ProtocolOnChainProfile(
@@ -149,7 +187,14 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
         },
         oracle_feeds_consumed=["Pyth_SUI_USD", "Switchboard_SUI_USD"],
         primary_entry_functions=["buck::borrow", "buck::tank_deposit", "buck::redeem"],
-        associated_dom_patterns=["DOM-BUCKET-001"],
+        associated_dom_patterns=[
+            "DOM-DYNF-ISOLATION-004",
+            "DOM-BUCKET-BOTTLE-009",
+            "DOM-DOWNGRADE-PIN-025",
+            "DOM-BUCKET-BOTTLE-RECOVERY-034",
+            "DOM-BUCKET-DUST-046",
+            "DOM-BUCKET-DOF-ORPHAN-048",
+        ],
         vulnerability_channels=["Betrag", "Position"],
     ),
     "Aftermath": ProtocolOnChainProfile(
@@ -162,7 +207,15 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
         },
         oracle_feeds_consumed=["Pyth_SUI_USD"],
         primary_entry_functions=["swap::swap_exact_in", "staked_sui_vault::request_stake"],
-        associated_dom_patterns=["DOM-AFTERMATH-001"],
+        associated_dom_patterns=[
+            "DOM-UPGRADECAP-DRIFT-005",
+            "DOM-AFTERMATH-AF-LP-012",
+            "DOM-AFTERMATH-FARM-STAKE-036",
+            "DOM-AFTERMATH-PERP-MARGIN-042",
+            "DOM-AFTERMATH-AMM-044",
+            "DOM-AFTERMATH-ROUTER-052",
+            "DOM-AFTERMATH-BUILDER-FEE-070",
+        ],
         vulnerability_channels=["Betrag", "Objekt"],
     ),
     "Turbos": ProtocolOnChainProfile(
@@ -175,7 +228,11 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
         },
         oracle_feeds_consumed=[],
         primary_entry_functions=["swap_router::swap_a_b", "pool_manager::add_liquidity"],
-        associated_dom_patterns=["DOM-TURBOS-001"],
+        associated_dom_patterns=[
+            "DOM-TURBOS-SQRT-PRICE-013",
+            "DOM-TURBOS-SWAP-ROUTER-FEE-037",
+            "DOM-TURBOS-TICK-BITMAP-DESYNC-050",
+        ],
         vulnerability_channels=["Betrag", "Zeit"],
     ),
     "Kriya": ProtocolOnChainProfile(
@@ -187,8 +244,94 @@ SUI_PROTOCOL_REGISTRY: dict[str, ProtocolOnChainProfile] = {
         },
         oracle_feeds_consumed=["Pyth_SUI_USD", "Supra_SUI_USD"],
         primary_entry_functions=["spot_dex::swap_token_x", "perps::open_position"],
-        associated_dom_patterns=["DOM-KRIYA-001"],
+        associated_dom_patterns=[
+            "DOM-KRIYA-SLIPPAGE-011",
+            "DOM-KRIYA-CLMM-Q32-OVERFLOW-049",
+        ],
         vulnerability_channels=["Position", "Nachricht"],
+    ),
+    "Typus": ProtocolOnChainProfile(
+        protocol_name="Typus Finance Real-Yield Options & Bids",
+        package_id="0x32168e37aa4bb5c81d87e0fa0c0423c94f54eb1308a0d01449839446d333068f",
+        package_versions=["v1", "v2"],
+        core_shared_objects={
+            "TypusVault": "0x098f98a72b021217ca3fe68922a192990109c6984e91504b4b63c65d38f94218",
+        },
+        oracle_feeds_consumed=["Pyth_SUI_USD"],
+        primary_entry_functions=["vault::bid", "vault::exercise", "vault::update_v2"],
+        associated_dom_patterns=["DOM-TYPUS-ORACLE-ASSERT-039"],
+        vulnerability_channels=["Berechtigung", "Zeit"],
+    ),
+    "Haedal_Volo": ProtocolOnChainProfile(
+        protocol_name="Haedal & Volo Liquid Staking Protocols",
+        package_id="0xbde3f209b972f5930d8521ea38a52aff3a6ddf84030d26d85eb804cf32684803",
+        package_versions=["v1", "v2"],
+        core_shared_objects={
+            "StakingPool": "0x4b63c65d38f94218a93f1a584030d26d85eb804cf326848037b989a31a9829f0",
+        },
+        oracle_feeds_consumed=[],
+        primary_entry_functions=["stake::stake", "stake::unstake_instant", "vault::legacy_stake"],
+        associated_dom_patterns=[
+            "DOM-HAEDAL-STAKE-014",
+            "DOM-VOLO-VALIDATOR-015",
+            "DOM-HAEDAL-VAULT-LEGACY-041",
+            "DOM-HAEDAL-LST-STAKE-042",
+            "DOM-VOLO-LST-UNSTAKE-043",
+            "DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+            "DOM-VOLO-VAULT-OPCAP-069",
+        ],
+        vulnerability_channels=["Betrag", "Zeit"],
+    ),
+    "Bluefin": ProtocolOnChainProfile(
+        protocol_name="Bluefin Exchange Isolated & Cross Margined Perpetuals",
+        package_id="0x386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca191bfbc00",
+        package_versions=["v1", "v2"],
+        core_shared_objects={
+            "MarginBank": "0x5c1b6d136b19bf170f28a347fedd1e15b910e892fddfb2e43728cc323298626b",
+        },
+        oracle_feeds_consumed=["Pyth_SUI_USD", "Switchboard_SUI_USD"],
+        primary_entry_functions=["margin_bank::deposit", "margin_bank::transfer_margin", "perps::liquidate"],
+        associated_dom_patterns=[
+            "DOM-BLUEFIN-MARGIN-BANK-071",
+            "DOM-BLUEFIN-LIQUIDATION-HAIRCUT-072",
+        ],
+        vulnerability_channels=["Position", "Betrag"],
+    ),
+    "Sui_Bridge": ProtocolOnChainProfile(
+        protocol_name="Sui Native Bridge Protocol",
+        package_id="0x000000000000000000000000000000000000000000000000000000000000000b",
+        package_versions=["v1"],
+        core_shared_objects={
+            "BridgeState": "0x000000000000000000000000000000000000000000000000000000000000000b",
+        },
+        oracle_feeds_consumed=[],
+        primary_entry_functions=["bridge::initiate_transfer", "bridge::execute_token_transfer"],
+        associated_dom_patterns=[
+            "DOM-EVENT-TAMPER-023",
+            "DOM-SUI-BRIDGE-CUSTODY-028",
+            "DOM-SUI-BRIDGE-NONCE-050",
+        ],
+        vulnerability_channels=["Nachricht", "Berechtigung"],
+    ),
+    "Sui_Core": ProtocolOnChainProfile(
+        protocol_name="Sui Move Core Framework & VM Bytecode Engine",
+        package_id="0x0000000000000000000000000000000000000000000000000000000000000002",
+        package_versions=["v1", "v2"],
+        core_shared_objects={
+            "Clock": "0x0000000000000000000000000000000000000000000000000000000000000006",
+            "SuiSystemState": "0x0000000000000000000000000000000000000000000000000000000000000005",
+        },
+        oracle_feeds_consumed=[],
+        primary_entry_functions=["clock::timestamp_ms", "tx_context::epoch", "tx_context::sender"],
+        associated_dom_patterns=[
+            "DOM-MOVE-VERIF-CFG-002",
+            "DOM-WITNESS-OTW-021",
+            "DOM-MOVE-DEREF-MUT-LOSS-035",
+            "DOM-ZELLIC-CFG-DEAD-LOOP-038",
+            "DOM-MOVE2024-MACRO-NONLOCAL-RETURN-073",
+            "DOM-MOVE2024-ENUM-VARIANT-DESYNC-074",
+        ],
+        vulnerability_channels=["Objekt", "Berechtigung"],
     ),
 }
 
@@ -245,7 +388,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         output_schema_type="MoveAssemblyFormat",
         oracle_hole="Produces custom Move assembly without high-level typing semantics.",
         filled_by_agent_or_upstream="Security Researcher performs byte-level mutation for verifier bugs.",
-        downstream_consumers=["belobog_cross_package", "bytecode_verifier_auditor"],
+        downstream_consumers=["movy_sovereign_core", "bytecode_verifier_auditor"],
     ),
     "shadow_mad_ai_engine": FrameworkToolSpec(
         framework_id="shadow_mad_ai_engine",
@@ -256,7 +399,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         output_schema_type="VerifiedRecompilableMoveSource",
         oracle_hole="Potential LLM semantic drift or hallucination if unconstrained.",
         filled_by_agent_or_upstream="Validated by sui move build and unit tests against original bytecode.",
-        downstream_consumers=["tree_sitter_move", "move_prover", "certora_sui_prover", "belobog_cross_package"],
+        downstream_consumers=["tree_sitter_move", "move_prover", "certora_cvlm", "movy_sovereign_core"],
     ),
     "revela_decompiler": FrameworkToolSpec(
         framework_id="revela_decompiler",
@@ -267,7 +410,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         output_schema_type="DecompiledMoveAST",
         oracle_hole="Blind to package upgrade semantic diffs and cross-module capability flows.",
         filled_by_agent_or_upstream="Code Cartographer (Atlas) translates AST into Map 1 (Program Map).",
-        downstream_consumers=["tree_sitter_move", "belobog_cross_package", "move_prover"],
+        downstream_consumers=["tree_sitter_move", "movy_sovereign_core", "move_prover"],
     ),
     "tree_sitter_move": FrameworkToolSpec(
         framework_id="tree_sitter_move",
@@ -289,13 +432,13 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         output_schema_type="SMTModelSatisfyingAssignments",
         oracle_hole="Requires algebraic constraints translated from Move functions into SMT-LIB2 format.",
         filled_by_agent_or_upstream="Math Agent (Euler) extracts formulas and writes exact U256 constraints.",
-        downstream_consumers=["belobog_cross_package", "move_prover"],
+        downstream_consumers=["movy_sovereign_core", "move_prover"],
     ),
-    "belobog_cross_package": FrameworkToolSpec(
-        framework_id="belobog_cross_package",
-        tool_name="belobog",
-        binary_path="/opt/belobog/target/release/belobog",
-        default_cli_flags=["--cross-package", "--timeout", "600", "--concolic", "--max-depth", "12"],
+    "movy_sovereign_core": FrameworkToolSpec(
+        framework_id="movy_sovereign_core",
+        tool_name="movy",
+        binary_path="/usr/local/bin/movy",
+        default_cli_flags=["sui", "fuzz", "--max-depth", "12", "--trace"],
         required_inputs=["PackageId", "SharedObjectId", "EconomicInvariantRules", "SMTModelSatisfyingAssignments"],
         output_schema_type="ConcolicFuzzBreachTrace",
         oracle_hole="Understands only bytecode/type validity; blind to economic solvency invariants.",
@@ -311,12 +454,12 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         output_schema_type="BoogieProofResult",
         oracle_hole="Proves deductive logic, but cannot invent specifications or deduce protocol invariants.",
         filled_by_agent_or_upstream="Protocol Economist + Math Agent formulate #[mode(spec)] properties.",
-        downstream_consumers=["certora_sui_prover", "evidence_store"],
+        downstream_consumers=["certora_cvlm", "evidence_store"],
     ),
-    "certora_sui_prover": FrameworkToolSpec(
-        framework_id="certora_sui_prover",
-        tool_name="certoraRun",
-        binary_path="/usr/local/bin/certoraRun",
+    "certora_cvlm": FrameworkToolSpec(
+        framework_id="certora_cvlm",
+        tool_name="cvlm",
+        binary_path="/usr/local/bin/cvlm",
         default_cli_flags=["--spec", "invariants.cvl", "--rule_sanity"],
         required_inputs=["DecompiledMoveAST", "CVL_ConservationRules"],
         output_schema_type="CVLVerificationReport",
@@ -326,9 +469,9 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
     ),
     "parallax_sui_fork": FrameworkToolSpec(
         framework_id="parallax_sui_fork",
-        tool_name="sui-fork-runner",
-        binary_path="/opt/shadow/bin/sui-fork-runner",
-        default_cli_flags=["--checkpoint-replay", "--dry-run-superposition", "--threads", "32"],
+        tool_name="sui-fork-grpc",
+        binary_path="grpc://127.0.0.1:9002",
+        default_cli_flags=["sui.rpc.v2.ReplayService", "ReplayCheckpoint", "--grpc-port", "9002"],
         required_inputs=["CheckpointSeq", "SharedObjectId", "CandidatePTBSequence", "ConcolicFuzzBreachTrace"],
         output_schema_type="SimulatedNetExtractionReport",
         oracle_hole="Requires realistic market state and net extraction evaluation criteria (E_anom).",
@@ -391,7 +534,7 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
             "framework": "revela_decompiler",
             "command": f"revela --disassemble --package {profile.package_id} --output-dir /tmp/{protocol_key}_ast",
             "inputs": {"package_id": profile.package_id},
-            "feeds_into": ["tree_sitter_move", "belobog_cross_package", "move_prover"],
+            "feeds_into": ["tree_sitter_move", "movy_sovereign_core", "move_prover"],
         },
         {
             "stage": 2,
@@ -402,14 +545,14 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
                 "channels": profile.vulnerability_channels,
                 "dom_patterns": profile.associated_dom_patterns,
             },
-            "feeds_into": ["belobog_cross_package", "move_prover"],
+            "feeds_into": ["movy_sovereign_core", "move_prover"],
         },
         {
             "stage": 3,
-            "framework": "belobog_cross_package",
+            "framework": "movy_sovereign_core",
             "command": (
-                f"belobog --cross-package --package-id {profile.package_id} "
-                f"--shared-object {primary_shared} --concolic --max-depth 12"
+                f"movy sui fuzz --package-id {profile.package_id} "
+                f"--shared-object {primary_shared} --trace --max-depth 12"
             ),
             "inputs": {
                 "package_id": profile.package_id,
@@ -422,8 +565,8 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
             "stage": 4,
             "framework": "parallax_sui_fork",
             "command": (
-                f"sui-fork-runner --checkpoint-replay --dry-run-superposition "
-                f"--package {profile.package_id} --shared-object {primary_shared}"
+                f"grpcurl -plaintext -d '{{\"package_id\":\"{profile.package_id}\",\"shared_object\":\"{primary_shared}\"}}' "
+                f"127.0.0.1:9002 sui.rpc.v2.ReplayService/ReplayTransaction"
             ),
             "inputs": {
                 "package_id": profile.package_id,

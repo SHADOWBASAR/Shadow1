@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "report_id": "vm-parallax-and-live-loop-2026-11-14",
+  "verified_at_utc": "2026-11-14T18:03:35Z",
+  "target_environment": {
+    "project_id": "shadow-511912",
+    "project_number": "303598591671",
+    "vm_name": "shadow-control",
+    "zone": "europe-west3-a",
+    "ssh_transport": "IAP (Base64-encoded bash execution)",
+    "zero_belobog_enforced": true,
+    "zero_mock_enforced": true,
+    "w1_source_project_touched": false
+  },
+  "phase_a_pre_implementation_audit": {
+    "audit_subagent": "vm-flash-auditor (b7b52d16-ac9e-4e85-9cf0-453c2baf66a1)",
+    "binaries_verified": {
+      "sui": {
+        "path": "/usr/local/bin/sui",
+        "version": "sui 1.82.3-bf4073918ed3"
+      },
+      "sui_fork_real": {
+        "path": "/usr/local/bin/sui-fork-real",
+        "version": "sui-fork 1.82.3-bf4073918ed3",
+        "subcommands": [
+          "start",
+          "advance-clock",
+          "advance-checkpoint",
+          "status"
+        ]
+      },
+      "movy": {
+        "path": "/usr/local/bin/movy",
+        "size_bytes": 129797224,
+        "sui_subcommands": [
+          "trace-tx",
+          "fuzz",
+          "fuzz-one",
+          "test",
+          "build-deploy",
+          "replay-seed",
+          "static-analysis"
+        ],
+        "analysis_subcommands": [
+          "type-graph",
+          "call-graph",
+          "export-repo-info"
+        ]
+      },
+      "cvc5": {
+        "target_binary": "/mnt/disks/shadow-data/bin/cvc5",
+        "active_symlink": "/usr/local/bin/cvc5",
+        "version": "cvc5 1.4.2 [git 282d5e0 on branch HEAD]",
+        "legacy_system_binary": "/usr/bin/cvc5 (1.1.2, bypassed)"
+      },
+      "z3": {
+        "path": "/usr/local/bin/z3",
+        "target_binary": "/mnt/disks/shadow-data/bin/z3",
+        "version": "Z3 version 4.11.2 - 64 bit"
+      },
+      "sui_prover": {
+        "path": "/usr/local/bin/sui-prover",
+        "binary_path": "/mnt/disks/shadow-data/bin/sui-prover-bin",
+        "version": "sui-prover 1.5.3",
+        "boogie_path": "/usr/local/bin/boogie",
+        "boogie_version": "Boogie program verifier version 3.5.8.0"
+      },
+      "revela": {
+        "path": "/usr/local/bin/revela",
+        "version": "move-decompiler 1.0.1-alpha"
+      }
+    },
+    "pre_repair_defects_found": [
+      "sui-rpc-shim.service was in a systemd crash loop (>5,913 restarts) because /mnt/disks/shadow-data/bin/sui_rpc_shim.py had been quarantined to /mnt/disks/shadow-data/quarantine_deprecated_mocks/sui_rpc_shim.py.disabled",
+      "PARALLAX / sui-fork-real had valid RocksDB fork directories (/mnt/disks/shadow-data/sui_fork_data at CP 339738000 and /mnt/disks/shadow-data/sui_fork_data_341905794 at CP 341905794) but lacked systemd units and ports :9002 / :9005 were not listening",
+      "shadow-prometheus-exporter.service (/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py:509-510) spawned a secondary thread attempting to bind :9090, colliding (OSError Errno 98) with shadow-telemetry-engine.service (/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:57)",
+      "Active telemetry/verifier scripts still referenced /mnt/disks/shadow-data/belobog_runs, belobog_* metric names, sqlite3 timeout=1.0 without WAL, and /usr/bin/cvc5 (1.1.2) with --bv-sat-solver=cryptominisat (unsupported on cvc5 1.4.2 build)"
+    ]
+  },
+  "phase_b_repairs_and_live_activation": {
+    "shim_crash_loop_remediation": {
+      "service": "sui-rpc-shim.service",
+      "actions": [
+        "sudo systemctl stop sui-rpc-shim.service",
+        "sudo systemctl disable sui-rpc-shim.service"
+      ],
+      "post_state": {
+        "active": "inactive",
+        "enabled": "disabled"
+      }
+    },
+    "cvc5_1_4_2_activation": {
+      "symlink": "/usr/local/bin/cvc5 -> /mnt/disks/shadow-data/bin/cvc5",
+      "verified_version": "cvc5 1.4.2 [git 282d5e0 on branch HEAD]",
+      "cli_flag_fix": "Removed unsupported --bv-sat-solver=cryptominisat option in /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py so cvc5 1.4.2 solves QF_BV 256-bit formulas with exit_code 0"
+    },
+    "parallax_sui_fork_services": {
+      "cp_339738000": {
+        "unit": "/etc/systemd/system/sui-fork-339738000.service",
+        "listen_addr": "127.0.0.1:9002",
+        "data_dir": "/mnt/disks/shadow-data/sui_fork_data",
+        "protocol": "Pure HTTP/2 Tonic gRPC (sui.rpc.v2.LedgerService, server: sui-fork/1.82.3-bf4073918ed3)",
+        "active": "active",
+        "enabled": "enabled",
+        "status_probe_json": {
+          "epoch": 1296,
+          "checkpoint_sequence_number": 339738000,
+          "timestamp_ms": 1793354342613,
+          "timestamp": "2026-10-30 09:59:02 UTC",
+          "forked_at_checkpoint": 339738000
+        },
+        "http2_grpc_headers": {
+          "content-type": "application/grpc",
+          "x-sui-chain-id": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+          "x-sui-chain": "mainnet",
+          "x-sui-epoch": "1296",
+          "x-sui-checkpoint-height": "339738000",
+          "server": "sui-fork/1.82.3-bf4073918ed3"
+        }
+      },
+      "cp_341905794": {
+        "unit": "/etc/systemd/system/sui-fork-341905794.service",
+        "listen_addr": "127.0.0.1:9005",
+        "data_dir": "/mnt/disks/shadow-data/sui_fork_data_341905794",
+        "protocol": "Pure HTTP/2 Tonic gRPC (sui.rpc.v2.LedgerService, server: sui-fork/1.82.3-bf4073918ed3)",
+        "active": "active",
+        "enabled": "enabled",
+        "status_probe_json": {
+          "epoch": 1302,
+          "checkpoint_sequence_number": 341905794,
+          "timestamp_ms": 1793879931593,
+          "timestamp": "2026-11-05 11:58:51 UTC",
+          "forked_at_checkpoint": 341905794
+        },
+        "http2_grpc_headers": {
+          "content-type": "application/grpc",
+          "x-sui-chain-id": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+          "x-sui-chain": "mainnet",
+          "x-sui-epoch": "1302",
+          "x-sui-checkpoint-height": "341905794",
+          "server": "sui-fork/1.82.3-bf4073918ed3"
+        }
+      }
+    },
+    "telemetry_and_zero_belobog_remediation": {
+      "backups_created": [
+        "/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py.bak.20261114",
+        "/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py.bak.20261114",
+        "/usr/local/bin/shadow_stage3_to_5_verifier.py.bak.20261114",
+        "/mnt/disks/shadow-data/Shadow1/scripts/shadow_stage3_to_5_verifier.py.bak.20261114"
+      ],
+      "port_separation": {
+        "0.0.0.0:9090": "shadow-telemetry-engine.service (/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py) - conflict-free",
+        "0.0.0.0:9101": "shadow-prometheus-exporter.service (/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py) - dedicated exporter port"
+      },
+      "sqlite_concurrency": "open_sqlite_wal(db_path) with timeout=30.0, PRAGMA journal_mode=WAL, PRAGMA busy_timeout=30000",
+      "belobog_metric_count_9090": 0,
+      "belobog_metric_count_9101": 0
+    },
+    "sophia_iii_sqlite_audit": {
+      "db_path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "mode": "read-only (?immutable=1), zero destructive writes",
+      "size_bytes": 7028736,
+      "table_count": 11,
+      "row_counts": {
+        "calibration_pairs": 16,
+        "cognee_fp_penalties": 14,
+        "cognee_telemetry_events": 5655,
+        "domain_patterns": 75,
+        "graph_edges": 154,
+        "graph_nodes": 222,
+        "multi_defect_combinations": 485,
+        "propertyspec_templates": 20,
+        "sophia_episodes": 5185,
+        "sync_telemetry": 1,
+        "verified_findings_v4": 3185
+      }
+    }
+  },
+  "phase_c_end_to_end_closed_loop": {
+    "isolated_shm_workspace": "/dev/shm/shadow_e2e_v11",
+    "c1_static_analysis_and_decompilation": {
+      "movy_export_repo_info_canary": {
+        "command": "/usr/local/bin/movy analysis export-repo-info --package /dev/shm/shadow_e2e_v11/shadow_canary_pkg --test-mode --database-url sqlite:///dev/shm/shadow_e2e_v11/repo_info_canary.sqlite3?mode=rwc",
+        "exit_code": 0,
+        "duration_ms": 1115.0,
+        "sqlite_sha256": "e00820f833779932380fa4a9df99e518b92a2c73a5cc8343747f81f989ef5382",
+        "populated_tables": {
+          "contract": 9,
+          "contract_functions": 25,
+          "function": 25,
+          "function_call": 20,
+          "move_function_metadata": 9,
+          "move_struct": 2,
+          "move_struct_ability": 3
+        }
+      },
+      "movy_export_repo_info_navi_prime": {
+        "command": "/usr/local/bin/movy analysis export-repo-info --package /dev/shm/shadow_e2e_v11/packages/navi_prime_mock --database-url sqlite:///dev/shm/shadow_e2e_v11/repo_info_navi_prime.sqlite3?mode=rwc",
+        "exit_code": 0,
+        "duration_ms": 7817.37,
+        "sqlite_sha256": "bc5993e77a629dcb86a0d3323cbc7a0dc76a31cefa0e7f17ba9304a5b7e53312",
+        "populated_tables": {
+          "contract": 2,
+          "contract_functions": 12,
+          "function": 12,
+          "function_call": 3,
+          "move_function_metadata": 10,
+          "move_struct": 2,
+          "move_struct_ability": 2
+        }
+      },
+      "movy_dot_visualizers_note": {
+        "call_graph_exit_code": 101,
+        "type_graph_exit_code": 101,
+        "honest_observation": "movy analysis call-graph/type-graph are visualization-only DOT helpers (CLI help explicitly notes: 'The audit pipeline uses export-repo-info instead'); passing a directory yields IsADirectory while export-repo-info extracts all 20/3 function_call edges and struct abilities cleanly into SQLite."
+      },
+      "revela_decompiler": {
+        "command": "/usr/local/bin/revela --bytecode /dev/shm/shadow_e2e_v11_r2/flat_mv/canary.mv",
+        "exit_code": 0,
+        "duration_ms": 5.87,
+        "decompiled_lines": 44,
+        "recovered_items": [
+          "public struct AdminCap has store, key",
+          "public struct VaultPool<phantom T0> has key",
+          "public fun admin_withdraw<T0>",
+          "public fun create_pool<T0>",
+          "public fun deposit<T0>",
+          "public fun emergency_upgrade<T0>"
+        ]
+      }
+    },
+    "c2_movy_execution_fuzz_and_replay_on_parallax": {
+      "movy_sui_test_only_init_9002": {
+        "exit_code": 0,
+        "duration_ms": 1290.3,
+        "discovered_object_mappings": [
+          "0xca0a::canary::VaultPool<0x2::sui::SUI>/0x63d9a65220318469fb169034d8a011eae3f014fed2a1f8c006183e2ece3c3975",
+          "0xca0a::canary::AdminCap/0xd726ecf6f7036ee3557cd6c7b93a49b231070e8eecada9cfa157e40e3f02e5d3"
+        ]
+      },
+      "movy_sui_test_parallax_9002_cp339738000": {
+        "rpc": "http://127.0.0.1:9002",
+        "checkpoint": 339738000,
+        "exit_code": 0,
+        "duration_ms": 1559.71,
+        "report_sha256": "ee2bfc674633a9d715d785c4cfd83358613bb3475abfc6f4107fa626c3de7edf",
+        "summary": {
+          "total": 2,
+          "ok": 2,
+          "sequence_build_failure": 0,
+          "execution_failure": 0,
+          "oracle_crash": 0
+        }
+      },
+      "movy_sui_test_parallax_9005_cp341905794": {
+        "rpc": "http://127.0.0.1:9005",
+        "checkpoint": 341905794,
+        "exit_code": 0,
+        "duration_ms": 1507.55,
+        "report_sha256": "ee2bfc674633a9d715d785c4cfd83358613bb3475abfc6f4107fa626c3de7edf",
+        "summary": {
+          "total": 2,
+          "ok": 2,
+          "sequence_build_failure": 0,
+          "execution_failure": 0,
+          "oracle_crash": 0
+        }
+      },
+      "movy_sui_fuzz_12s_parallax_9002": {
+        "rpc": "http://127.0.0.1:9002",
+        "checkpoint": 339738000,
+        "time_limit_sec": 12,
+        "seed": 20261114,
+        "exit_code": 0,
+        "duration_ms": 13694.45,
+        "cycles_completed": 17,
+        "executions_total": 3282,
+        "exec_per_sec": 271.1,
+        "corpus_seeds": 6,
+        "objectives": 0,
+        "code_feedback_edges": "41/16384",
+        "stability": "1/1 (100%)",
+        "lcov_bytes": 873,
+        "lcov_sha256": "902b5d1a189141158ee4f2874dfe3e33d70595e8e9bfce5b8e7c9165c2080b02",
+        "generated_artifacts_count": 22
+      },
+      "movy_sui_replay_seed_trace": {
+        "seed_replayed": "/dev/shm/shadow_e2e_v11_r2/fuzz_out/queue/0.json",
+        "seed_sha256": "2e1c92e5bf0e2dffd1242118bc8bd48c0e780c91d82453cef1fb76adae7b6281",
+        "exit_code": 0,
+        "duration_ms": 4202.06,
+        "status": "Replay status is Success",
+        "lcov_bytes": 879,
+        "lcov_sha256": "faea5bd002c67f8d160b97ba4f1f48bbf921dabd1d90b88cb9abca318d355474"
+      }
+    },
+    "c3_dual_solver_qfbv_256_checked_shlw": {
+      "sat_violation_probe": {
+        "invariant": "256-bit checked_shlw(n, 64) buggy overflow limit allows n = 1 << 192 while (n << 64) >> 64 != n",
+        "smt2_sha256": "fbd029c97303d2d77ab087070795eb89050c259c180d007a6def62592b3d4f74",
+        "winner": "cvc5_1.4.2",
+        "cvc5_1_4_2": {
+          "command": "/usr/local/bin/cvc5 --produce-models checked_shlw_256bit_violation.smt2",
+          "exit_code": 0,
+          "duration_ms": 9.46,
+          "verdict": "sat",
+          "witness_n_hex": "0x0000000000000001000000000000000000000000000000000000000000000000",
+          "witness_shifted_hex": "0x0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "z3_4_11_2": {
+          "command": "/usr/local/bin/z3 checked_shlw_256bit_violation.smt2",
+          "exit_code": 0,
+          "duration_ms": 13.21,
+          "verdict": "sat",
+          "witness_n_hex": "0x0000000000000001000000000000000000000000000000000000000000000000",
+          "witness_shifted_hex": "0x0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "unsat_repaired_guard_proof": {
+        "invariant": "Repaired checked_shlw_safe(n, 64) with (n >> 192) == 0 guarantees lossless shift ((n << 64) >> 64) == n",
+        "smt2_sha256": "0173e3292d40deb2e5826c394e336870321c374d90726b37051e89f2a6932fe2",
+        "winner": "cvc5_1.4.2",
+        "cvc5_1_4_2": {
+          "exit_code": 0,
+          "duration_ms": 6.16,
+          "verdict": "unsat"
+        },
+        "z3_4_11_2": {
+          "exit_code": 0,
+          "duration_ms": 13.56,
+          "verdict": "unsat"
+        }
+      }
+    },
+    "c4_sui_prover_and_runtime_telemetry": {
+      "sui_prover_1_5_3": {
+        "package": "/dev/shm/shadow_e2e_v11/packages/navi_prime_mock_specs",
+        "exit_code": 1,
+        "duration_ms": 34437.33,
+        "proved_specs": [
+          "lending_pool_specs::checked_shlw_safe_spec_Check",
+          "lending_pool_specs::repay_flash_loan_spec_Check",
+          "all 4 _Assume and 4 _SpecNoAbortCheck goals"
+        ],
+        "disproved_vulnerable_specs_with_counterexamples": [
+          {
+            "spec": "lending_pool_specs::checked_shlw_cetus_edge_case_spec_Check",
+            "duration_s": 1.0,
+            "counterexample": "n = 6277101735386680763835789423207666416102355444464034512896u256 (1 << 192), overflow = false, res = 0u256"
+          },
+          {
+            "spec": "lending_pool_specs::checked_shlw_spec_Check",
+            "duration_s": 1.4,
+            "counterexample": "n = 633825300114114700748351602689u256, overflow = false, res = 11692013098647223345629478661748710901321169895424u256"
+          }
+        ]
+      },
+      "live_ports_and_sockets": {
+        "127.0.0.1:9002": "sui-fork-real (sui-fork-339738000.service, PID 1423600)",
+        "127.0.0.1:9005": "sui-fork-real (sui-fork-341905794.service, PID 1423603)",
+        "0.0.0.0:9090": "python3 shadow_closed_loop_and_telemetry_engine.py (shadow-telemetry-engine.service)",
+        "0.0.0.0:9101": "python3 shadow_prometheus_exporter.py (shadow-prometheus-exporter.service)",
+        "127.0.0.1:18789": "python3 openclaw_gateway_daemon.py (openclaw-gateway.service)",
+        "*:20201": "otelopscol (google-cloud-ops-agent)",
+        "0.0.0.0:20202": "fluent-bit (google-cloud-ops-agent)"
+      },
+      "systemd_services_final_status": {
+        "sui-fork-339738000.service": {
+          "active": "active",
+          "enabled": "enabled"
+        },
+        "sui-fork-341905794.service": {
+          "active": "active",
+          "enabled": "enabled"
+        },
+        "shadow-prometheus-exporter.service": {
+          "active": "active",
+          "enabled": "enabled"
+        },
+        "shadow-telemetry-engine.service": {
+          "active": "active",
+          "enabled": "enabled"
+        },
+        "shadow-stage3-5-verifier.service": {
+          "active": "active",
+          "enabled": "enabled"
+        },
+        "openclaw-gateway.service": {
+          "active": "active",
+          "enabled": "enabled"
+        },
+        "google-cloud-ops-agent.service": {
+          "active": "active",
+          "enabled": "enabled"
+        },
+        "sui-rpc-shim.service": {
+          "active": "inactive",
+          "enabled": "disabled"
+        }
+      },
+      "prometheus_endpoints_verified": {
+        "http://127.0.0.1:9090/metrics": {
+          "reachable": true,
+          "line_count": 108,
+          "belobog_occurrences": 0,
+          "highlights": [
+            "sui_fork_checkpoint 339738000",
+            "sui_fork_9002_listening 1",
+            "sophia_episodes_total 5242"
+          ]
+        },
+        "http://127.0.0.1:9101/metrics": {
+          "reachable": true,
+          "line_count": 177,
+          "belobog_occurrences": 0,
+          "highlights": [
+            "shadow_sui_fork_real_up{port=\"9002\",checkpoint=\"339738000\"} 1",
+            "shadow_sui_fork_real_up{port=\"9005\",checkpoint=\"341905794\"} 1",
+            "shadow_movy_treetracer_status 1",
+            "shadow_sophia_memory_status 1",
+            "shadow_sophia_verified_findings_total 3185",
+            "shadow_sophia_multi_defect_combinations 485"
+          ]
+        }
+      }
+    }
+  }
+}

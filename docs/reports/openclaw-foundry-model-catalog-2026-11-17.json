@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "at_utc": "2026-11-17T00:08:02.976518+00:00",
+  "profile": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\openclaw.json",
+  "backup": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\openclaw.json.before-foundry-catalog-20261117",
+  "source_file": "User Desktop credential document; extracted model names/hosts only",
+  "azure_resource": "shadow1-resource",
+  "resource_group": "shadow",
+  "deployment_state": "Succeeded for all three added models and router",
+  "api_smoke": "artifacts/jobs/v13-background-2026-11-17/foundry-authenticated-model-smoke-sanitized.json",
+  "models_added": [
+    {
+      "id": "gpt-6.1-sol",
+      "name": "SHADOW Foundry Sol 6.1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "contextWindow": 1050000,
+      "contextTokens": 922000,
+      "maxTokens": 16384
+    },
+    {
+      "id": "DeepSeek-V4.1-Flash",
+      "name": "SHADOW Foundry DeepSeek Flash",
+      "reasoning": true,
+      "input": [
+        "text"
+      ],
+      "contextWindow": 1000000,
+      "maxTokens": 16384
+    },
+    {
+      "id": "Kimi-K3.1-Pro",
+      "name": "SHADOW Foundry Kimi Pro",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "contextWindow": 1000000,
+      "maxTokens": 16384
+    }
+  ],
+  "default_model_unchanged": {
+    "primary": "shadow-foundry/model-router"
+  },
+  "router_context_retained": false,
+  "router_limit_reason": "Previous assumption of unrestricted pool superseded by actual routing configuration.",
+  "large_payload_test_performed": false,
+  "references": [
+    "https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-router",
+    "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure",
+    "https://docs.openclaw.ai/gateway/config-tools/custom-providers"
+  ],
+  "validation": "Final config valid:true; all four catalog entries available:true; actual Sol OpenClaw reviewer status ok with contextTokens922000.",
+  "sol_api": "openai-responses",
+  "sol_responses_tool_smoke": "artifacts/jobs/v13-background-2026-11-17/sol-responses-tool-smoke.json",
+  "sol_chat_tools_limitation": "Actual Chat Completions tool+reasoning invocation rejected HTTP400; same endpoint Responses function_call returned HTTP200.",
+  "router_context_corrected": {
+    "contextWindow": 1000000,
+    "contextTokens": 922000,
+    "maxTokens": 16384,
+    "previous_contextWindow": 128000,
+    "basis": "Actual ARM preview GET properties.routing confirms explicitly configured long-context subset; conservative shared input cap based on GPT input limit. No routing deployment mutation."
+  },
+  "router_routing_verified": {
+    "api_version": "2025-10-01-preview",
+    "mode": "balanced",
+    "models": [
+      "DeepSeek-V4.1-Flash",
+      "gpt-6.1-sol",
+      "gpt-6-astra",
+      "gpt-6-sol",
+      "gpt-6-luna",
+      "gpt-5.5"
+    ],
+    "rate_limit_tpm": 500000,
+    "rate_limit_rpm": 500,
+    "scope": "Only router subset, not all names are separate deployments."
+  },
+  "sol_actual_agent_verified": "2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+  "rate_limit_note": "Native context capacity and per-minute throughput are distinct. No near-limit request tested; 500k router TPM remains unchanged."
+}

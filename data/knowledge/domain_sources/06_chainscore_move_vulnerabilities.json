@@ -1,0 +1,48 @@
+{
+  "source_name": "Chainscore Move Vulnerability Database",
+  "version": "1.2.0",
+  "publisher": "Chainscore Labs",
+  "total_patterns": 128,
+  "ecosystem": "Sui Move & Aptos Move",
+  "focus_areas": [
+    "Sui Storage Rebate Fund Siphoning",
+    "Resource Double-Spend / Hot Potato Swapping",
+    "Validator Staking Epoch Transition Arbitrage",
+    "Dynamic Field Orphan Exhaustion"
+  ],
+  "curated_patterns": [
+    {
+      "pattern_id": "CHAINSCORE-SUI-01",
+      "name": "Storage Rebate Wash Volume Arbitrage",
+      "mwc_id": "MWC-118",
+      "defect_class": "B2",
+      "description": "Exploiting Sui's storage rebate mechanism by writing oversized dynamic fields during low gas epochs and burning them during high rebate epochs to siphon network subsidies.",
+      "shadow_pendant": "DOM-DEEPBOOK-REBATE-SUPPRESSION-WASH-064"
+    },
+    {
+      "pattern_id": "CHAINSCORE-SUI-02",
+      "name": "Sub-Dust Debt Share Burning Desync",
+      "mwc_id": "MWC-105",
+      "defect_class": "A1",
+      "description": "Repaying debt amounts below the dust threshold burns caller's coins while zero debt shares are subtracted from the ledger due to integer division truncation.",
+      "shadow_pendant": "DOM-DEEPBOOK-MARGIN-REPAY-ZERO-SHARES-072"
+    },
+    {
+      "pattern_id": "CHAINSCORE-SUI-03",
+      "name": "Validator Epoch Slashing Invariant Violation",
+      "mwc_id": "MWC-134",
+      "defect_class": "A1",
+      "description": "LST exchange rate logic assumes monotonically non-decreasing exchange rates, causing permanent aborts when validator slashing drops the rate below 1.0.",
+      "shadow_pendant": "DOM-LST-SLASHING-BRICK-PERMANENT-063"
+    },
+    {
+      "pattern_id": "CHAINSCORE-SUI-04",
+      "name": "Unbounded Tick Spacing Iteration Gas DoS",
+      "mwc_id": "MWC-126",
+      "defect_class": "D4",
+      "description": "CLMM swap loops iterating through uninitialized tick bitmap words can be forced by attackers to consume full 50 SUI transaction gas, halting trade execution.",
+      "shadow_pendant": "DOM-CETUS-TICK-SPACING-047"
+    }
+  ]
+}
+

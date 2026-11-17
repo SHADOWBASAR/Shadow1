@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-DEFI-ACCOUNTING-001",
+  "record_id": "KNOW-SUI-DEFI-ACCOUNTING-001",
+  "kind": "defensive_root_cause",
+  "title": "Model DeFi accounting invariants per protocol",
+  "summary": "DeFi state transitions should preserve the protocol's own accounting rules for shares, collateral, debt, fees, and liquidations. Reusing assumptions from another protocol can hide insolvency, rounding, or supply-drift defects.",
+  "domains": ["defi_accounting", "accounting_arithmetic", "object_model"],
+  "defensive_guidance": "Write down the intended economic invariant for each protocol object, then test share issuance/redemption, collateral/debt accounting, fee ordering, and liquidation eligibility with synthetic boundary cases. Separate protocol policy from generic implementation patterns.",
+  "sources": [
+    {
+      "source_id": "SRC-DXD-DEFI-CHECKLIST",
+      "publisher": "DXD Labs",
+      "canonical_url": "https://github.com/DXD-LABS/dxd-audit-kit-smartcontract",
+      "revision": "d47f66fc967153fb9f9d6dd6312122db40ee2d61",
+      "content_sha256": "0c9d3b0cf1d088643b797c425d45c93f68c748f21542ba0203a42463666ab71d",
+      "license": "MIT",
+      "license_status": "verified",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [
+    {
+      "type": "depends-on-oracle",
+      "target_record_id": "KNOW-SUI-ORACLE-INTEGRITY-001"
+    },
+    {
+      "type": "supported-by",
+      "target_record_id": "KNOW-SUI-PTB-INVARIANT-001"
+    }
+  ],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

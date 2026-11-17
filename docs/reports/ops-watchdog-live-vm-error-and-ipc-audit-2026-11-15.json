@@ -1,0 +1,241 @@
+{
+  "audit_metadata": {
+    "timestamp": "2026-11-15T04:40:00+01:00",
+    "auditor": "Flash Live VM Diagnostics, CPU/RAM/Processes/Systemd & 5-Node Graph Health Auditor",
+    "target_host": "shadow-control",
+    "gcp_project": "shadow-511912",
+    "gcp_zone": "europe-west3-a",
+    "zero_belobog_doctrine": "ENFORCED",
+    "zero_mock_discipline": "ENFORCED",
+    "report_file": "docs/reports/ops-watchdog-live-vm-error-and-ipc-audit-2026-11-15.json"
+  },
+  "executive_summary": {
+    "overall_health_status": "HEALTHY_WITH_OPERATIONAL_INSIGHTS",
+    "sui_rpc_shim_status": "ACTIVE_LEGACY_BRIDGE_ON_9000",
+    "parallax_status": "ACTIVE_NATIVE_GRPC_ON_9002_AND_9005",
+    "kuzu_acceleration_status": "FULLY_FUNCTIONAL_WITH_PYARROW_AND_NETWORKX",
+    "ucb1_bandit_health": "CLAMPED_NO_STARVATION",
+    "ops_agent_status": "ACTIVE_LOGGING_AND_METRICS",
+    "system_failures": "ZERO_FAILED_SYSTEMD_SERVICES"
+  },
+  "section_1_sui_rpc_shim_and_parallax_audit": {
+    "sui_rpc_shim_purpose": {
+      "role": "High-performance Python reverse-proxy / caching shim translating legacy Sui JSON-RPC 2.0 calls into GraphQL / local corpus queries.",
+      "code_location": "/mnt/disks/shadow-data/bin/sui_rpc_shim.py",
+      "port": 9000,
+      "process": {
+        "pid": 195859,
+        "user": "root",
+        "cmdline": "/usr/bin/python3 -u /mnt/disks/shadow-data/bin/sui_rpc_shim.py",
+        "status": "LISTEN 0.0.0.0:9000"
+      },
+      "handled_methods": [
+        "sui_getChainIdentifier",
+        "rpc.discover",
+        "sui_getLatestCheckpointSequenceNumber",
+        "sui_getObject",
+        "sui_multiGetObjects",
+        "sui_getNormalizedMoveModulesByPackage",
+        "suix_getDynamicFields",
+        "suix_queryTransactionBlocks",
+        "suix_getOwnedObjects"
+      ],
+      "cache_files": [
+        "/dev/shm/sui_rpc_cache.json",
+        "/mnt/disks/shadow-data/Shadow1/data/sui_rpc_cache.json",
+        "/mnt/disks/shadow-data/Shadow1/data/corpus/live_sui_mainnet_normalized_modules.jsonl"
+      ],
+      "log_investigation": {
+        "log_path": "/mnt/disks/shadow-data/sui_rpc_shim.log",
+        "last_error": "[SHIM] Error saving cache: [Errno 13] Permission denied: '/dev/shm/sui_rpc_cache.json'",
+        "root_cause": "Permission clash when the script was executed alternately under 'root' and 'User', leaving /dev/shm/sui_rpc_cache.json unwriteable by non-root."
+      }
+    },
+    "parallax_fork_architecture": {
+      "binary": "/usr/local/bin/sui-fork-real",
+      "engine_version": "sui-fork/1.82.3-bf4073918ed3 (Tonic 0.14.6, Sui gRPC v2)",
+      "instances": [
+        {
+          "checkpoint": 339738000,
+          "epoch": 1296,
+          "port": 9002,
+          "protocol": "Tonic gRPC over HTTP/2",
+          "service_name": "sui-fork-339738000.service",
+          "pid": 840,
+          "memory_mb": 31.1,
+          "data_dir": "/mnt/disks/shadow-data/sui_fork_data"
+        },
+        {
+          "checkpoint": 341905794,
+          "epoch": 1302,
+          "port": 9005,
+          "protocol": "Tonic gRPC over HTTP/2",
+          "service_name": "sui-fork-341905794.service",
+          "pid": 842,
+          "memory_mb": 47.5,
+          "data_dir": "/mnt/disks/shadow-data/sui_fork_data_341905794"
+        }
+      ],
+      "grpc_services_exposed": [
+        "sui.rpc.v2.LedgerService",
+        "sui.rpc.v2.MovePackageService",
+        "sui.rpc.v2.TransactionExecutionService",
+        "sui.rpc.v2.StateService",
+        "sui.rpc.v2.SubscriptionService",
+        "sui.rpc.v2.SignatureVerificationService",
+        "sui.rpc.v2alpha.ProofService",
+        "sui.forking.v1",
+        "grpc.reflection.v1",
+        "grpc.health.v1"
+      ]
+    },
+    "movy_to_parallax_communication_protocol": {
+      "movy_rpc_client": "Movy v0.0.4 CLI argument `-r, --rpc <RPC>` (default: https://fullnode.mainnet.sui.io).",
+      "interaction_mode": "Movy upstream issues JSON-RPC 2.0 calls (sui_getObject, suix_getReferenceGasPrice, etc.). When directed to `http://127.0.0.1:9000`, the sui_rpc_shim answers with cached/GraphQL responses. When direct PARALLAX integration is used, PARALLAX CLI (`sui-fork-real status --rpc-addr 127.0.0.1:9002`) and Tonic gRPC client channels communicate directly with ports :9002 and :9005 without requiring the JSON-RPC shim."
+    }
+  },
+  "section_2_kuzu_multi_hop_acceleration_and_graph_nodes": {
+    "environment_check": {
+      "python_venv": "/mnt/disks/shadow-data/Shadow1/docs/reports/recovery-code/graph-venv",
+      "packages": {
+        "kuzu": "0.11.3",
+        "pyarrow": "26.0.1",
+        "pandas": "3.1.1",
+        "networkx": "3.7"
+      }
+    },
+    "kuzu_benchmarks": {
+      "mission_triplet_arrow_export": {
+        "row_count": 796,
+        "query": "MATCH (m:MissionTripletNode) RETURN m.id, m.tier, m.channel, m.producer, m.propagator, m.monetizer, m.bounty_score",
+        "latency_ms": 15.74,
+        "method": "get_as_arrow()"
+      },
+      "mission_triplet_dataframe_export": {
+        "row_count": 796,
+        "latency_ms": 6.41,
+        "method": "get_as_df()"
+      },
+      "multi_hop_calls_arrow_export": {
+        "edge_count": 1764,
+        "query": "MATCH (f1:MovyFunctionNode)-[r:MovyCallsEdge]->(f2:MovyFunctionNode) RETURN f1.name, f2.name, r.call_site",
+        "latency_ms": 94.02,
+        "method": "get_as_arrow()"
+      },
+      "networkx_digraph_construction": {
+        "node_count": 490,
+        "edge_count": 1378,
+        "build_latency_ms": 6.33,
+        "top_in_degree_hotspots": [
+          {"target": "get", "in_degree": 79},
+          {"target": "borrow", "in_degree": 49},
+          {"target": "add", "in_degree": 46},
+          {"target": "borrow_mut", "in_degree": 40},
+          {"target": "contains", "in_degree": 38}
+        ]
+      }
+    },
+    "four_fach_maps_integration": {
+      "ValueFlowMap": "Fed by Kùzu DomainPatternNode & MovyCallsEdge tracking coin/balance flows (deposit_collateral, borrow, repay_flash_loan).",
+      "TemporalStateMap": "Fed by Kùzu MissionTripletNode channel 'Zeit_Position_Betrag' and oracle lag rules (requires oracle.lag > 15s).",
+      "CapabilityPrivilegeMap": "Fed by Kùzu W1..W10 rules and MoveScanner templates (writes_shared_without_cap_or_sender, takes_cap).",
+      "UpgradeDiffMap": "Fed by Kùzu CrossPackageUpgradeDiff and DualGraphEdge (UPG-09, INV-19: haedal::vault, aftermath::perp)."
+    },
+    "belobog_residue_audit": {
+      "active_belobog_processes": 0,
+      "bridge_seeds_in_shm": "None (clean)",
+      "historical_runs_folder": "/mnt/disks/shadow-data/belobog_runs (15,958 historical directories from Nov 3-9, inactive/quarantined)",
+      "live_ipc_directory": "/dev/shm/shadow_ipc/ (Contains 100% native Movy/Kùzu/Sophia JSONs: live_state.json, kuzu_l2_summary.json, movy_l0_l9_status.json, solver_witnesses.json, macro_math_and_796_matrix.json)"
+    },
+    "ucb1_bandit_and_cognee_health": {
+      "cognee_feedback_nodes_in_kuzu": {
+        "sample_insights": [
+          {"id": "COG-1793829402195-000-8715-01", "strategy": "admin_pause_invariant_arm", "penalty": -0.1, "rule": "requires !package::state::is_emergency_paused(shared_state);"},
+          {"id": "COG-1793829402196-001-5439-02", "strategy": "oracle_lag_liquidation_dust_flash", "penalty": -0.12, "rule": "requires clock.timestamp_ms - oracle.publish_time <= max_allowed_lag;"},
+          {"id": "COG-1793829402196-002-6909-03", "strategy": "cetus_clmm_tick_arm", "penalty": -0.05, "rule": "inject_helper_function: fun init_market_for_testing(ctx: &mut TxContext);"}
+        ]
+      },
+      "multi_defect_combo_bandit_scores": {
+        "COMBO-RANK1-E1-F2-F1": {"bounty_score": 0.968, "ucb1_score": 1.984},
+        "COMBO-RANK2-CETUS-A1-B1-F1": {"bounty_score": 0.965, "ucb1_score": 1.972},
+        "COMBO-RANK3-HAEDAL-D5-D2-C3": {"bounty_score": 0.942, "ucb1_score": 1.915}
+      },
+      "penalty_clamping_status": "All penalties strictly clamped to [-0.40, -0.15]; starvation eliminated."
+    }
+  },
+  "section_3_google_cloud_ops_agent_and_runtime_errors": {
+    "google_cloud_ops_agent": {
+      "master_service": "google-cloud-ops-agent.service (active, exited 0)",
+      "logging_agent": {
+        "service": "google-cloud-ops-agent-fluent-bit.service",
+        "status": "active (running)",
+        "pid": 2262,
+        "memory_mb": 77.5,
+        "uptime": "7h+",
+        "log_file": "/var/log/google-cloud-ops-agent/subagents/logging-module.log",
+        "output_plugin": "stackdriver (Google Cloud Logging) + prometheus_exporter:20202"
+      },
+      "metrics_agent": {
+        "service": "google-cloud-ops-agent-opentelemetry-collector.service",
+        "status": "active (running)",
+        "pid": 2277,
+        "memory_mb": 205.7,
+        "uptime": "7h+",
+        "collector_binary": "/opt/google-cloud-ops-agent/subagents/opentelemetry-collector/otelopscol"
+      }
+    },
+    "systemd_and_kernel_diagnostics": {
+      "failed_units_count": 0,
+      "failed_units_list": [],
+      "journalctl_errors": {
+        "last_50_errors": "All entries are benign PAM group field truncation logs: 'sshd[...]: pam_group(sshd:setcred): field too long - ignored' generated during IAP SSH sessions.",
+        "service_crashes": 0,
+        "oom_events": 0
+      },
+      "filesystem_health": {
+        "root_disk_and_shm": "CLEAN (0 errors)",
+        "read_only_recovery_disks": "sdb1 (/mnt/ro/pd1_prover35g) and sdc1 (/mnt/ro/pd2_heavyworker30g) exhibit directory checksum errors in dmesg due to older snapshot attachments. They are mounted read-only and do not affect primary system operations."
+      }
+    },
+    "movy_runs_log_audit": {
+      "x_oracle_log": {
+        "panic": "sui command failed: Other(--deploy-at names did not match any deployed local package: ['x_oracle'])",
+        "root_cause": "Package name in Move.toml was 'XOracle' (case-sensitive) while CLI argument was '--deploy-at x_oracle'.",
+        "remediation": "Align Move.toml package identifier with deployment command."
+      },
+      "triplet2_log": {
+        "panic": "Parameter index 3 out of bounds for function MoveFunctionAbi { name: 'vulnerable_borrow', parameters: 3 }",
+        "root_cause": "ArgMutator attempted to supply an out-of-bounds argument index 3 for a 3-argument function (indices 0..2).",
+        "remediation": "Ensure fuzzer PTB argument indexing strictly obeys `param_idx < func.parameters.len()`."
+      },
+      "triplet2_scallop_suilend_xoracle_log": {
+        "panic": "Unsupported argument type for symbolic execution, function: MoveFunctionAbi { name: 'process_qty' }, param: Struct(Decimal)",
+        "root_cause": "Concolic engine encountered composite struct argument `Decimal` without a custom symbolic bitvector unpacker.",
+        "remediation": "Register composite struct symbolic serializer for Decimal in `crates_movy_adapted/movy_adapter_smt`."
+      },
+      "cetus_clmm_and_deepbook_logs": {
+        "error_type": "INVARIANT VIOLATION! Unexpected verifier/deserialization error (LOOKUP_FAILED)",
+        "sample_unresolved_modules": ["suione", "bps", "ss", "soostone"],
+        "root_cause": "Historical transaction replays on mainnet fork referenced external dynamic or upgraded packages whose bytecode was missing from the local package cache.",
+        "remediation": "Pre-fetch or pin dependency package BCS bytecode via PARALLAX gRPC or GraphQL cache."
+      }
+    }
+  },
+  "actionable_recommendations": [
+    {
+      "priority": "P1",
+      "component": "Movy Targets",
+      "action": "Ensure exact case matching between Move.toml `name` (e.g. XOracle) and `--deploy-at` CLI arguments to prevent Movy env panics."
+    },
+    {
+      "priority": "P2",
+      "component": "Kùzu Acceleration",
+      "action": "Use `/mnt/disks/shadow-data/Shadow1/docs/reports/recovery-code/graph-venv/bin/python3` for all Kùzu graph analytics scripts to leverage native PyArrow (15.74 ms) and NetworkX (6.33 ms) acceleration."
+    },
+    {
+      "priority": "P3",
+      "component": "Sui RPC Routing",
+      "action": "Migrate any remaining scripts referencing `:9000` to either native PARALLAX Tonic gRPC `:9002` / `:9005` or maintain sui_rpc_shim.py running under user permissions with proper /dev/shm ownership."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-CAPABILITY-PROVENANCE-001",
+  "record_id": "KNOW-SUI-CAPABILITY-PROVENANCE-001",
+  "kind": "defensive_root_cause",
+  "title": "Preserve capability provenance and uniqueness",
+  "summary": "Capability-based authorization depends on controlled creation, appropriate abilities, and an explicit transfer or revocation policy. Those properties should be reviewed together with every privileged entry point.",
+  "domains": ["access_control", "object_model"],
+  "defensive_guidance": "Document the capability's issuer, holder, intended scope, and lifecycle. Verify creation is restricted to the intended initialization path and that abilities or transfers do not silently permit duplication or unauthorized delegation. Test denials with synthetic objects.",
+  "sources": [
+    {
+      "source_id": "SRC-DXD-ACCESS-CONTROL",
+      "publisher": "DXD Labs",
+      "canonical_url": "https://github.com/DXD-LABS/dxd-audit-kit-smartcontract/blob/d47f66fc967153fb9f9d6dd6312122db40ee2d61/secure-patterns/patterns/pattern_access_control.yaml",
+      "revision": "d47f66fc967153fb9f9d6dd6312122db40ee2d61",
+      "content_sha256": "0a72b8020a99f379f677cf34461b44e72cc42577849eece6e355faf188e37bb8",
+      "license": "MIT",
+      "license_status": "verified",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [],
+  "review": {
+    "status": "pending",
+    "reviewer": "human source/content review pending",
+    "reviewed_at": "2026-09-29T15:17:00Z",
+    "approved_for_cloud": false
+  }
+}

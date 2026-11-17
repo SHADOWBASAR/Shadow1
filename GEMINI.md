@@ -16,31 +16,14 @@ Kandidaten, Schätzwerte und synthetische Ergebnisse nie als verifizierte Funde 
 
 ---
 
-## 1. Zero-Belobog Doktrin (Strikte Systemregel)
-> [!IMPORTANT]
-> **ZERO-BELOBOG DOCTRINE:** Wir nutzen Belobog nicht mehr (`wir nutzen belobog nicht mehr, wir lassen belobog erstmal raus`). Aktives Fuzzing und Concolic-Execution erfolgen ausschließlich über **Movy v0.0.4 Sovereign Core (20 Crates & CLI-Subcommands)** zusammen mit den **8 orthogonalen Verifikationsframeworks**:
-> 1. **Movy v0.0.4 Sovereign Core** (`movy sui fuzz`, `movy sui test`, `movy sui fuzz-one --trace`, `movy sui replay-seed --trace`, `movy sui static-analysis`, `movy analysis export-repo-info`, `call-graph`, `type-graph`)
-> 2. **Asymptotic `sui-prover` v1.5.3 + Boogie v3.5.8** (MSL Formal Bytecode Verification, `#[ext(spec(prove))]`)
-> 3. **Certora `cvlm`** (`cvl-move-proto`, Invarianten & Horn Clauses)
-> 4. **Dual-Solver 256-Bit `QF_BV` SMT Racer** (`cvc5 1.4.2` + `Z3 4.11.2/4.13.4`, ~10 Hz Boundary Solving)
-> 5. **`Revela` Decompiler** (Stackless CFG Recovery & $V_1 \to V_n$ Upgrade Diffs)
-> 6. **`MoveScanner`** (12 kanonische Sicherheits-Templates `CAP-01..TIME-12`)
-> 7. **`Skry` Datalog** (Soufflé/Ascent relationale Fakten-Extraktion & 8 strukturelle Kantentypen)
-> 8. **`Knowdit` / ReX / ItyFuzz** (AST/Semantische Wissensgraphen & Suffix-Chaining)
-> 9. **`PARALLAX / sui-fork-real`** (Pure HTTP/2 Tonic gRPC Ports `:9002` CP 339738000 & `:9005` CP 341905794)
+## 1. Autoritative Systemregeln (Dedupliziert -> AGENTS.md)
+> [!NOTE]
+> Die vollständige **Zero-Belobog-Doktrin**, der geschlossene **4-Phasen-Regelkreis (`Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`)**, der **4D-Suchraum** (`4.060 → 796` Tripel, `373.740` Matrix, `ConcreteExecutionSeed4D`), das **UCB1 Anti-Starvation Clamping** ($\Delta \text{UCB1} \in [-0.40, -0.15]$) sowie die **Multi-Node Speicher-Topologie** (`shadow-511912.shadow_asi_arch` BigQuery `europe-west3`, `shadow-control` `/mnt/disks/shadow-data`, Ubuntu-PC Neo4j `192.168.178.41`, Jetson `192.168.178.36`, OpenClaw `ws://127.0.0.1:18789`) sind **einmalig und autoritativ in [AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md)** definiert, um Doppelpflege und Widersprüche zu vermeiden.
 
 ---
 
-## 2. Der Interleaved Closed-Loop Kognitionszyklus
-Die Verifikation und Wissenssynthese folgt dem strikten **`Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`** Regelkreis:
-- **Phase 1 (COGNITIVE 1 — Static Extraktion & Recall):** Episodischer Abruf aus Cognee & Cloud Spanner, Revela Stackless CFG, MoveScanner Templates, Skry Datalog Fakten (`1.420+`), Target Isolation Gate (`Gate A`). Output: `796` CPG-Ziele.
-- **Phase 2 (COGNITIVE 2 — Invarianten-Planung & Spec-Synthese):** Bipartites semantisches Matching (Knowdit), 4-Stufen Pyth Hermes Pull-Oracle PTB Prefix Injection (`wormhole::parse_and_verify` $\to$ `pyth::create_price_infos_hot_potato` $\to$ `pyth::update_single_price_feed` $\to$ `pyth::destroy`), `property_spec.rs` (7-Artefakt-Compiler).
-- **Phase 3 (EXEC — Parallele Movy Execution & SMT Inversion):** Parallele Movy v0.0.4 Worker auf `/dev/shm` Zero-Copy Snapshots, TreeTracer Pfadaufzeichnung, cvc5/Z3 SMT Pfadinversion, Sui Prover Differenzialbeweise.
-- **Phase 4 (COGNITIVE 3 — Gate B, Mirroring & Reverse-ETL):** Bayesian Two-Witness Gate (`Gate B` $\ge 93,46\%$), Anti-Loop Circuit Breaker (`Gate D`), Net Exploitation Check (`Gate C` $> \$100$), Reverse-ETL Rückspiegelung in Cloud Spanner (`ShadowUnifiedGraph`), BigQuery AI (`shadow-9cd16-513712.shadow_asi_arch`), Cognee ECL ($\Delta \text{UCB1} \in [-0.15, -0.40]$) und Sophia III SQLite (`asi_arch_memory.db`).
-
----
-
-## 3. Direkte Direktiven für Gemini
-1. **Keine Spekulation ohne Quellcode-Beweis:** Prüfe stets die kanonischen Dokumente und den tatsächlichen Quellcode.
-2. **Keine unautorisierten Ressourcen-Änderungen:** Lokaler PC bleibt Control-Plane; schwere Jobs laufen mit Zero-Copy `/dev/shm` und gRPC.
-3. **Subagenten & Nachrichten:** Wichtige Ergebnisse immer per `send_message` an den übergeordneten Agenten melden.
+## 2. Gemini-spezifische Ausführungs- & Synchronisationsdirektiven (v11.9)
+1. **Kanonische Pflicht-Updates:** Nach jedem Implementierungs-, VM-Diagnose- oder Subagenten-Schritt müssen `docs/progress.json`, `docs/system-context.json`, `docs/coordination.json`, `docs/00-PROGRESS.md`, `docs/00-EDITOR-HANDOFF.md`, `docs/00-MASTER-ARCHITECTURE-PLAN.md` und `implementation_plan.md` aktualisiert und per `python -m json.tool` + `git status` verifiziert werden.
+2. **Cloud-VM-First & Movy Snapshot-Schutz:** Schwere Builds, Tests (v11.9 nachgewiesen: **`193/193`** VM-Rust-Tests über `rust_controller` `136`, `crates_movy_adapted` `22`, Workspace `35`; lokal `133/133`) und `9`-Arm-Framework-Läufe inkl. `Knowdit_Semantics` erfolgen direkt auf `shadow-control` (`shadow-511912`, `europe-west3-a`). Movy v0.0.4 darf niemals mit `-f` auf aktiven Output-Ordnern gestartet werden (`/dev/shm` `7 %` bei `0` Timestamp-Leak-Ordnern); PARALLAX `:9002/:9005` dient ausschließlich Stage-3-Replay (`Gate C`), nicht `/dev/shm`-Fuzz-Workern.
+3. **Subagenten- & Gate-Disziplin:** Recherche- und Code-Subagenten arbeiten strikt faktisch (Web/GitHub/VM-Logs), ohne synthetische Ergebnisse oder ungeprüfte Pfade als verifiziert auszugeben. `Gate A` trennt strikt `CALIBRATION_HARNESS` von `PRODUCTION_MAINNET_DEFI`, und `Rule 9` blockiert statische Markdown-20-Katalogzeilen (`REJECTED_RULE9_MARKDOWN20_STATIC_CATALOG`).
+4. **Aktueller v11.9-Stand:** Siehe [v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json](file:///C:/Users/User/Desktop/Shadow1/docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json) (Vault `32..69b` wiederhergestellt, `4` RO Recovery-Disks `/mnt/ro/*`, `0` Neo4j Null-Targets bei `793` Nodes, `33.744` SMT-Races).

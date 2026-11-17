@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-11-17T00:46:35+01:00",
+  "accepted_at": "2026-11-17T00:55:30+01:00",
+  "status": "accepted_by_argon_in_progress",
+  "lead_coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+  "authority": "Existing implementation_plan.md v13 and section31.6; additive execution handoff",
+  "handoff_md": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md",
+  "handoff_sha256": "828cc34433635934a0fb83992d23b8ecdb8973217bd509b187d09875f69e2b4c",
+  "source_reports": [
+    "docs/reports/background-execution-2026-11-17.json",
+    "docs/reports/paket2-integration-2026-11-17.json",
+    "docs/reports/paket3-verification-2026-11-17.json"
+  ],
+  "target_config": "config/gcp-targets.json",
+  "controller_inventory": {
+    "rs_files": 22,
+    "declared_modules": [
+      "accumulation_engine",
+      "cloud_sync",
+      "cluster_coordinator",
+      "dual_graph",
+      "framework_adapters",
+      "monitor",
+      "multi_protocol_aggregator",
+      "parallax_fork",
+      "property_spec",
+      "prover_smt",
+      "result_schema",
+      "scheduler",
+      "scheduler_mmode",
+      "search_planner",
+      "search_space_4d",
+      "storage_router",
+      "trigger_engine",
+      "validation_gate",
+      "vm_execution_bridge",
+      "generated_invariants"
+    ],
+    "runtime_coverage_proven": false
+  },
+  "ownership": {
+    "antigravity": "user-directed ARGON and claimed workers",
+    "openclaw": "Codex oversight; reuse existing jobs",
+    "migration_cost_shutdown": "GitHub Copilot W1 exclusive"
+  },
+  "tasks": [
+    {
+      "id": "S1",
+      "task": "Required local/GitHub/VM source and state completeness",
+      "proposed_owner": "Antigravity inventory/integration owner after claim",
+      "status": "handoff_prepared_not_execution_verified",
+      "acceptance": "Scoped manifests, source/patch hashes, missing/changed classification, consistent state inventory and actual process binding"
+    },
+    {
+      "id": "A1",
+      "task": "Movy metadata compatibility",
+      "proposed_owner": "Framework owner",
+      "claimed_owner": "226c9663-8e59-4a53-a752-a334fc377e7a (Hydrogen-Movy-InTree-F5)",
+      "status": "in_progress (E0609 in input.rs:528 fixed & 7/7 movy-fuzz lib tests passed; reconciling sui_fuzz.rs local/VM hash & atomic dump_json)",
+      "acceptance": "Resolve E0609 semantically; actual movy-fuzz tests"
+    },
+    {
+      "id": "A2",
+      "task": "Reproducible toolchain",
+      "proposed_owner": "Framework owner",
+      "claimed_owner": "226c9663-8e59-4a53-a752-a334fc377e7a (Hydrogen-Movy-InTree-F5)",
+      "status": "in_progress",
+      "acceptance": "Clean pinned build with lockfile and patches"
+    },
+    {
+      "id": "B1",
+      "task": "Controller and Python dispatch",
+      "proposed_owner": "Controller owner",
+      "claimed_owner": "f5e84dcf-872f-4635-be83-c0215b5ad6d3 (Hydrogen-Integration-F0-F4)",
+      "status": "in_progress",
+      "acceptance": "20 modules mapped to callers; complete dispatch and return"
+    },
+    {
+      "id": "B2",
+      "task": "All framework capabilities",
+      "proposed_owner": "Framework owners",
+      "claimed_owner": "226c9663-8e59-4a53-a752-a334fc377e7a (Hydrogen-Movy-InTree-F5)",
+      "status": "in_progress",
+      "acceptance": "Real CLI contracts and per-capability smokes"
+    },
+    {
+      "id": "C1",
+      "task": "Domain graph schema",
+      "proposed_owner": "Knowledge owner",
+      "claimed_owner": "f5e84dcf-872f-4635-be83-c0215b5ad6d3 (Hydrogen-Integration-F0-F4)",
+      "status": "in_progress",
+      "acceptance": "Stable IDs, typed directed edges, provenance and roundtrip"
+    },
+    {
+      "id": "C2",
+      "task": "Persistent cognitive feedback",
+      "proposed_owner": "Knowledge/controller owners",
+      "claimed_owner": "f5e84dcf-872f-4635-be83-c0215b5ad6d3 (Hydrogen-Integration-F0-F4)",
+      "status": "in_progress",
+      "acceptance": "Restart persistence and counterfactual selection effect; invalidation"
+    },
+    {
+      "id": "C3",
+      "task": "Edge/PC and fallback",
+      "proposed_owner": "Knowledge/ops owners",
+      "claimed_owner": "f5e84dcf-872f-4635-be83-c0215b5ad6d3 (Hydrogen-Integration-F0-F4)",
+      "status": "in_progress",
+      "acceptance": "Explicit actual worker; consistent writer ownership"
+    },
+    {
+      "id": "D1",
+      "task": "Live diagnosis during integration",
+      "proposed_owner": "Ops reviewer",
+      "claimed_owner": "2d3febc8-2704-46c1-ab2e-589136955efe (Hydrogen-Ops-Watchdog)",
+      "status": "in_progress (Baseline ops-agent-offline-chain-and-fork-verification-2026-11-17.json recorded; verifying Cloud Logging/Monitoring ingestion)",
+      "acceptance": "New application event and metric visible in cloud"
+    },
+    {
+      "id": "D2",
+      "task": "Controlled controller cutover",
+      "proposed_owner": "Runtime owner",
+      "claimed_owner": "f5e84dcf-872f-4635-be83-c0215b5ad6d3 (Hydrogen-Integration-F0-F4)",
+      "status": "in_progress (POST_PID=2539933 aligned to f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c; completing post-cutover mission verification)",
+      "acceptance": "Tests, consistent backup, actual process digest and mission"
+    },
+    {
+      "id": "D3",
+      "task": "Reference acceptance and recovery",
+      "proposed_owner": "Independent reviewer",
+      "claimed_owner": "2d3febc8-2704-46c1-ab2e-589136955efe (Hydrogen-Ops-Watchdog)",
+      "status": "in_progress",
+      "acceptance": "Vulnerable/patched controls, replay, isolated restore"
+    },
+    {
+      "id": "E1",
+      "task": "Codespaces devcontainer",
+      "proposed_owner": "CI owner",
+      "claimed_owner": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+      "status": "in_progress (gh codespace list rc=0 verified for improved-cod-xrrj5xr74qqwf664g)",
+      "acceptance": "Existing codespace and pinned focused checks"
+    },
+    {
+      "id": "E2",
+      "task": "DevOps evidence pipeline",
+      "proposed_owner": "CI owner",
+      "claimed_owner": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+      "status": "in_progress",
+      "acceptance": "Exact revision, JUnit, artifacts and deploy digest"
+    },
+    {
+      "id": "E3",
+      "task": "GitLab supplemental jobs",
+      "proposed_owner": "CI owner",
+      "claimed_owner": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+      "status": "blocked_pending_glpat_or_runner_credentials",
+      "acceptance": "Actual authenticated runner job before expansion"
+    }
+  ],
+  "full_loop_accepted": false,
+  "notes": [
+    "Paket2/Paket3 finished; full-system acceptance remains open.",
+    "Native Movy tests blocked despite standalone tests.",
+    "Paket2 lists differing local/VM hashes while asserting equality: reconcile actual artifact digests before deploy."
+  ],
+  "updated_at": "2026-11-17T01:19:05+01:00",
+  "devops_connection_status": "verified pipeline2 GitHub binding and preview; no build queued"
+}

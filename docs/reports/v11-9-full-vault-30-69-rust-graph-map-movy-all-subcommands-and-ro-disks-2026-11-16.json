@@ -1,0 +1,214 @@
+{
+  "report_version": "v11.9",
+  "generated_at": "2026-11-16T15:05:00+01:00",
+  "plan_version": "v11.9 (Vault 32-69b Restoration, /dev/shm Leak Fix, 4 RO Disks, 9-Arm Rust Graph Map & Live Movy/Frameworks Verification)",
+  "vm_host": "shadow-control (shadow-511912, europe-west3-a, --tunnel-through-iap)",
+  "vault_and_scripts_restoration": {
+    "vault_docs_copied_range": "32..69b (31 files from _SHADOW_VAULT_ARCHIVE_20261107; doc 66 absent in Vault; doc 60 is 60_SELECTIVE_RECOVERY_MANIFEST.csv; two 69 docs present)",
+    "local_docs_30_79_count": 34,
+    "quarantined_excluded": [
+      "ALL_56_VERIFIED_FINDINGS.json"
+    ],
+    "scripts_restored": [
+      "scripts/shadow_movy_l0_l9_engine.py",
+      "scripts/real_dual_solver_smt_racer.py (22403 B synced from VM)",
+      "scripts/sui_rpc_shim.py",
+      "scripts/hooks/*.ps1|*.sh (12 hooks)",
+      "scripts/hooks/session_init_spanner_kuzu_sync.sh",
+      "scripts/hooks/inject_cognitive_state.py"
+    ]
+  },
+  "storage_and_ro_recovery_disks": {
+    "dev_shm_before": "32G used / 32G total (100% ENOSPC; 74 timestamped shadow_movy_workers leak dirs)",
+    "dev_shm_after": "2.2G used / 30G avail / 32G total (7%)",
+    "dev_shm_worker_dirs_live": [
+      "cetus_clmm",
+      "deepbook",
+      "install_cetus_clmm"
+    ],
+    "dev_shm_timestamped_leak_dirs_count": 0,
+    "telemetry_metrics_endpoint": "http://127.0.0.1:9090/metrics -> HTTP 200",
+    "ro_mounts_fstab_noload": {
+      "/mnt/ro/pd1_prover35g": "/dev/sdb1 (34G total, 13G used, 22G avail)",
+      "/mnt/ro/pd2_heavyworker30g": "/dev/sdc1 (29G total, 17G used, 13G avail)",
+      "/mnt/ro/pd3_revela30g": "/dev/sdd1 (29G total, 17G used, 13G avail)",
+      "/mnt/ro/heavy100": "/dev/sde (99G total, 75G used, 24G avail)"
+    },
+    "checkpoint_full_inventory": {
+      "path": "/mnt/disks/shadow-data/checkpoint_full",
+      "packages": 18,
+      "env_snapshots": 24,
+      "shared_objects": 160,
+      "dynamic_fields": 120
+    }
+  },
+  "rust_kernel_updates_and_builds": {
+    "modified_source_files_sha256_vm": {
+      "rust_controller/src/main.rs": "0f99d066325521da87e0dd008df54b5a3f2f5662ca6c0d27a5124341d41fac28",
+      "rust_controller/src/vm_execution_bridge.rs": "9af329d2e7ff26cdacb28dfa76108d39e2e3f78050015f64c456bffa126dce1e",
+      "rust_controller/src/search_planner.rs": "654fc134f186b76d3313b77c90c8af647a671369fb8fa72a5d3575caed1f48a0",
+      "rust_controller/src/storage_router.rs": "9b6b8daf0eb14ceec2e07d0cf590837d90b9f0442b33ad38c9067fb105cc0e61",
+      "rust_controller/src/scheduler.rs": "9afd83f5e69abbd86d1071b13fc740cff081f08b981d36b4298c08c2d624fe63",
+      "rust_controller/src/framework_adapters.rs": "8dc0bcf427b6f561afd65678f27a660ac69783e49808c5024a92bc2cf98ec190",
+      "rust_controller/src/search_space_4d.rs": "b759531a23f5fb76a13b941f2cdcc79ca8ddc26c11a21f2faab6245fee9a8043"
+    },
+    "modified_test_files_sha256_vm": {
+      "rust_controller/tests/test_4d_search_space_and_ucb1.rs": "6477441baa1c9a3779132e1e3b17d194862c0f14e836ba3612a04a0c9cbf122c",
+      "rust_controller/tests/ucb1_exploration.rs": "fae469d427ad255ca4f5e5fda9aac1e797dcc97ce7a534b35d17b9cda7104edc"
+    },
+    "canonical_tool_arms": 9,
+    "knowdit_arm": "ToolArm::Knowdit (Knowdit_Semantics)",
+    "local_cargo_test_rust_controller": "133 passed; 0 failed; 0 ignored (13 suites)",
+    "vm_cargo_test_rust_controller": "136 passed; 0 failed (17.05s, 14 suites incl. test_formal_prover_smt 2 tests)",
+    "vm_cargo_test_crates_movy_adapted": "22 passed; 0 failed (0.35s)",
+    "vm_cargo_test_root_workspace": "35 passed; 0 failed (1.64s)",
+    "vm_cargo_test_total_across_3_runs": "193 passed; 0 failed",
+    "vm_release_build_secs": 23.7,
+    "installed_binary": "/usr/local/bin/shadow-rust-controller",
+    "installed_binary_sha256": "ea4136025f21cca12a2988cbabfa81f37869ec5d4795ccb059cb1d45c3be0d5b",
+    "systemd_unit": "/etc/systemd/system/shadow-rust-controller.service (User=User, log=/mnt/disks/shadow-data/shadow-rust-controller.log, active (running))"
+  },
+  "live_daemon_and_9_arms": {
+    "daemon_1iter_dry_run_rc": 0,
+    "daemon_startup_observed": "Hydrated 796 Neo4j visit counts | Tiers: T1=96, T2=300, T3=400",
+    "property_spec_synthesis_observed": "sophia_skipped=1..5, jetson_matched=true/false, kuzu_w_hints=0..2, preconditions=2..6",
+    "live_arms_observed_in_daemon_log": [
+      "Movy_Fuzzer (exit=0, 27972ms on deepbook, witness=true, reward=0.8340, Anti-FP Gate: 0 verified / 1 rejected)",
+      "Movy_Concolic (exit=101, 10-13ms, reward=0.4900)",
+      "Sui_Move_Prover (exit=0 1895ms reward=0.6050; exit=1 16034ms reward=0.3400)",
+      "Certora_cvlm (exit=0, 50-53ms, reward=0.6400)",
+      "Z3_cvc5_SMT (exit=0, 19-23ms, witness=true, reward=1.0000, Anti-FP Gate: 0 verified / 1 rejected)",
+      "Revela_Decompiler (exit=2, 1-2ms, reward=0.4600)",
+      "MoveScanner_Templates (exit=0, 66-67ms, reward=0.5950)",
+      "Skry_Datalog_CPG (exit=127, 1167ms, reward=0.5150)",
+      "Knowdit_Semantics (exit=0, 446ms, reward=0.6400)"
+    ],
+    "vm_load_average": "16.45, 17.63, 17.33",
+    "vm_ram_used_mb": 25595,
+    "vm_ram_total_mb": 96550,
+    "vm_ram_available_mb": 70955,
+    "active_movy_top_procs_observed": 9
+  },
+  "live_stores_and_frameworks": {
+    "neo4j": {
+      "execution_target_null_id_or_ucb1": 0,
+      "execution_target_nodes": 793,
+      "execution_target_last_arm_distribution": {
+        "Z3_cvc5_SMT": 102,
+        "Certora_cvlm": 100,
+        "Revela_Decompiler": 100,
+        "Skry_Datalog_CPG": 100,
+        "MoveScanner_Templates": 99,
+        "Sui_Move_Prover": 98,
+        "Movy_Concolic": 97,
+        "Movy_Fuzzer": 95,
+        "Knowdit_Semantics": 2
+      },
+      "mission_triplet_nodes_total": 2387,
+      "mission_triplet_visited": 796,
+      "mission_triplet_max_visits": 5,
+      "move_function_nodes": 1824,
+      "movy_function_nodes": 1223,
+      "verified_finding_nodes": 542,
+      "cognee_feedback_nodes": 492,
+      "multi_defect_combo_nodes": 489,
+      "finding_candidate_nodes": 179,
+      "dual_graph_nodes": 175,
+      "domain_pattern_nodes": 94,
+      "property_spec_template_nodes": 20
+    },
+    "sqlite_asi_arch_memory_db": {
+      "sophia_episodes_step4": 6897,
+      "sophia_episodes_daemon_iter14": 6900,
+      "cognee_telemetry_events_step4": 8567,
+      "cognee_telemetry_events_daemon_iter14": 8583,
+      "verified_findings_v4": 3206,
+      "multi_defect_combinations": 489,
+      "domain_patterns": 82
+    },
+    "smt_racer_cvc5_vs_z3": {
+      "total_races": 33744,
+      "sat_count": 25308,
+      "cvc5_wins": 17735,
+      "z3_wins": 16009
+    },
+    "framework_live_checks_sudo_user": {
+      "movy_sui_static_analysis": "rc=0 (4844.85ms)",
+      "movy_analysis_export_repo_info": "rc=0 (3377.2ms; 35 modules, 517 functions, 385 call edges, 86 structs)",
+      "movy_analysis_call_graph_and_type_graph_raw_mv": "CLI expects serialized module payload rather than raw .mv bytecode header (PartialVMError BAD_MAGIC on tick_math.mv)",
+      "sui_prover_cetus_clmm_specs": "checked_shlw_spec_Check FAIL (1.6s counterexample), div_round_monotonic_spec_Check PASS, Assume & SpecNoAbortCheck PASS after chmod a+rwX",
+      "knowdit": "rc=0 (417.68ms, 6 slices)",
+      "move_scanner_scan": "rc=0 (64.91ms)",
+      "revela_tick_math_mv": "rc=0 (74.32ms)",
+      "skry_no_llm": "rc=0/40 rules capgraph.mmd (996.96ms)",
+      "cvlm_verify_help": "rc=0"
+    }
+  },
+  "v12_0_live_fixes_and_9arm_verification": {
+    "verified_at": "2026-11-16T16:36:00+01:00",
+    "fixes_applied": [
+      "vm_execution_bridge.rs::discover_move_bytecode_files: added has_valid_move_magic (0xa11ceb0b) check + fallback to /mnt/disks/shadow-data/shadow_canary_pkg/build",
+      "vm_execution_bridge.rs::resolve_target_package_and_snapshot: excluded 1-byte dot-lockfiles (.NN.json, size < 32 B) and selected newest real crash JSON (plus deepbook/cetus snapshot fallback)",
+      "vm_execution_bridge.rs::resolve_spec_companion_package: fallback to /mnt/disks/shadow-data/move_targets/{cetus_clmm_specs,navi_prime_mock_specs}",
+      "vm_execution_bridge.rs::run_movy_concolic_with_context: clean replay-seed -s -e -m --trace (no blocking --fuzz/-l) + sui test --only-init",
+      "vm_execution_bridge.rs::decompile_bytecode_revela: single -b <file.mv> eliminating clap exit=2",
+      "main.rs: SuiMoveProver (❌/exiting with verification errors), MovyConcolic (├─/└─/MoveAbort), MoveScanner (finding_id/EligibleMainnet), Skry (ignore ast=127 when cpg=0; capgraph.mmd/[HIGH]/[LOW]), Knowdit (stderr active slices + valid .mv call-graph/type-graph), Anti-FP Rule 4 (capability_authorization_valid) & Z3 secondary MovyConcolic/MoveScanner fallback"
+    ],
+    "build_and_tests": {
+      "local_rust_controller_cargo_test": "133 passed; 0 failed (14 suites)",
+      "vm_rust_controller_cargo_test": "136 passed; 0 failed (15 suites)",
+      "vm_release_build_secs": 25.95,
+      "installed_binary_sha256": "0fccffad6058020f41f2bfebc45f68080c37ad5467a64ed82dbd8c7c38a6cb67"
+    },
+    "live_services_and_endpoints": {
+      "sui_rpc_shim_9000": "listening on 0.0.0.0:9000 (sui_getLatestCheckpointSequenceNumber -> 341905794)",
+      "parallax_9002": "listening on 127.0.0.1:9002 (CP 339738000)",
+      "parallax_9005": "listening on 127.0.0.1:9005 (CP 341905794)",
+      "public_mainnet_graphql": "reachable (checkpoint 345891280)",
+      "openclaw_18789": "WS handshake HTTP/1.1 101 Switching Protocols",
+      "pyth_hermes": "unauthorized HTTP egress without auth on VM (local deterministic Pyth prefix/buffers active)",
+      "hydrated_workers_added": {
+        "w9_clmm_hydrated": "99.4% CPU, 1.27 GB RSS, 12143 execs, 35.99 exec/s (0 extra shm via symlinks)",
+        "w10_orderbook_hydrated": "99.4% CPU, 1.26 GB RSS, 12144 execs, 35.92 exec/s (0 extra shm via symlinks)"
+      },
+      "vm_movy_procs_count": 11,
+      "vm_load_average": "18.90, 19.10, 18.09",
+      "vm_ram_used_mb": 28963,
+      "vm_ram_available_mb": 67587,
+      "vm_shm_pct": 7
+    },
+    "live_9_arm_rotation_after_v12_restart": {
+      "Movy_Fuzzer": "exit=0 (35891ms)",
+      "Movy_Concolic": "exit=124 timeout (90002ms) on 184M+649M cetus_clmm snapshot; standalone deepbook/crashes/1255.json (7.3M+41M) replay-seed --trace rc=0 verified with full call tree",
+      "Sui_Move_Prover": "exit=0 (16636ms, witness=true, reward=0.8550, Anti-FP Gate 1 verified)",
+      "Certora_cvlm": "exit=0 (50ms)",
+      "Z3_cvc5_SMT": "exit=0 (27ms, witness=true, reward=1.0000, Anti-FP Gate 1 verified)",
+      "Revela_Decompiler": "exit=0 (37ms; fixed exit=2)",
+      "MoveScanner_Templates": "exit=0 (59ms, witness=true, reward=0.9450, Anti-FP Gate 1 verified)",
+      "Skry_Datalog_CPG": "exit=0 (1310ms, witness=true, reward=0.9340, Anti-FP Gate 1 verified; fixed exit=127)",
+      "Knowdit_Semantics": "exit=0 (519ms, witness=true, reward=0.9400, Anti-FP Gate 1 verified)"
+    },
+    "live_stores_and_writeback": {
+      "anti_fp_gate_verified_new_rows": 5,
+      "new_verified_finding_ids": [
+        "JOB-EXEC-3-1794843129104 (Scallop | PROP_DYN_SCALLOP_MARGIN_POOL_123)",
+        "JOB-EXEC-5-1794843167233 (Bucket_Protocol | PROP_DYN_BUCKET_PROTOCOL_PRICING_244)",
+        "JOB-EXEC-7-1794843291775 (NAVI_Prime | PROP_DYN_NAVI_PRIME_POOL_VALUATION_FLOW_TESTS_290)",
+        "JOB-EXEC-8-1794843311122 (Haedal_Volo | PROP_DYN_HAEDAL_VOLO_DESK_359)",
+        "JOB-EXEC-9-1794843329567 (Scallop | PROP_DYN_SCALLOP_NESTED_PURE_OK_651)"
+      ],
+      "writeback_channels": "BigQuery: streamed_to_bigquery + Neo4j(true) + Kuzu + SophiaSQLite",
+      "sqlite_sophia_episodes": 6960,
+      "sqlite_cognee_telemetry_events": 8883,
+      "sqlite_verified_findings_v4": 3211,
+      "neo4j_nodes": 9337,
+      "neo4j_rels": 11186,
+      "smt_racer_total_races": 43296,
+      "smt_racer_sat_count": 32472,
+      "smt_racer_cvc5_wins": 23013,
+      "smt_racer_z3_wins": 20283,
+      "raw_crash_files_on_disk": 11926,
+      "consolidated_pocs": 24177
+    }
+  }
+}

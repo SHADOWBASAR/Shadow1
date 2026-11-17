@@ -1,18 +1,166 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-14",
-  "canonical_progress": "docs/00-PROGRESS.md",
+  "updated_at": "2026-11-17T00:52:00+01:00",
+  "canonical_progress": "v12.3 Full In-Tree Movy Crates Integration, Graph/Kuzu Hydration & Multi-Framework Live Crash Verification Completed on shadow-control (Hydrogen-1/2/3 Swarm): /usr/local/bin/movy (125MB) compiled in-tree with GraphQL hydration (-g), 2048-seed queue preservation (5,081 active queue seeds), Belobog EvaluationMetrics streaming (eval.jsonl: x_oracle 77,496 instructions_sum at cycle 79,530), 5-venue FlashWrapper & Zero-Panic solver.rs; movy_dual_solver_sync_orchestrator.py passes all 280+10=290 On-Chain Object IDs; shadow_unified_graph.sqlite3 rehydrated (179 contracts / 1,824 functions / 3,253 calls / 308 structs, Neo4j 9,751 nodes / 17,402 rels); kuzu_db & kuzu_l2_db hydrated with 12,436 MoveFunctionNodes; local Cargo tests 78+22+143=243 passed & VM 35+22+146=203 passed; live crash replay verified on cetus_clmm/0.json (MoveAbort delete_fee_tier code 2) & deepbook/0.json (MoveAbort pool::load_inner_mut code 12) + 4/4 Z3/cvc5 SMT2 sat + sui-prover cetus checked_shlw counterexample.",
   "master": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "context": "docs/system-context.json",
   "tasks": "docs/coordination.json",
   "contracts": "config/system-contracts.json",
+  "latest_verification_2026_11_15": {
+    "soll_ist_nachweis_audit_matrix": "docs/reports/soll-ist-nachweis-audit-matrix-2026-11-15.json",
+    "movy_capability_chain_and_framework_routing_audit": "docs/reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json",
+    "storage_jetson_vm_buckets_historical_forensics": "docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json",
+    "rejected_invalid_catalog": "ALL_56_VERIFIED_FINDINGS.json is explicitly rejected (contains static docs/20 rows violating Rule 9 REJECTED_RULE9_MARKDOWN20_STATIC_CATALOG, balance::join lints violating Rule 8, and mock entries violating Gate A)",
+    "report": "docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json",
+    "carbon_vm_full_cluster_activation_report": "docs/reports/carbon-vm-full-12cpu-94gbram-cluster-activation-2026-11-15.json",
+    "carbon_vm_movescanner_skry_treetracer_adaptive_report": "docs/reports/carbon-vm-movescanner-skry-treetracer-adaptive-2026-11-15.json",
+    "live_diagnostics_report": "docs/reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json",
+    "phase6_report": "docs/reports/phase6-vm-8framework-closed-loop-2026-11-15.json",
+    "phase7_8_report": "docs/reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json",
+    "web_github_audit_report": "docs/reports/web-github-mcp-movy-belobog-pyth-audit-2026-11-15.json",
+    "downloads_extraction_report": "docs/reports/downloads-and-00-docs-deep-extraction-2026-11-15.json",
+    "parallax_report": "docs/reports/vm-parallax-and-live-loop-2026-11-14.json",
+    "hierarchical_controllers": [
+      "argon-high-coordinator",
+      "carbon-high-execution-controller",
+      "hydrogen-high-dataflow-devops-controller"
+    ],
+    "automated_system_index": {
+      "files": 8725,
+      "source_files_hashed": 1722,
+      "symbols": 2025,
+      "python_ast_symbols": 1051,
+      "rust_lexical_symbols": 974,
+      "local_python_import_edges": 75,
+      "missing_tracked_files": 0,
+      "python_parse_errors": 0
+    },
+    "prometheus_live_metrics": {
+      "belobog_metrics_count": 0,
+      "shadow_movy_executions_total": 32476092,
+      "shadow_dual_solver_sat_count": 45615,
+      "shadow_dual_solver_total_races": 60820,
+      "cvc5_wins": 26499,
+      "z3_wins": 34321,
+      "shadow_sophia_verified_findings_total": 3185,
+      "shadow_sui_fork_real_up_9002": 1,
+      "shadow_sui_fork_real_up_9005": 1
+    },
+    "bigquery_shadow_asi_arch": {
+      "project": "shadow-511912",
+      "location": "europe-west3",
+      "tables_and_views": 109,
+      "total_rows": 891732,
+      "function_defect_eval_space": 373740,
+      "combinatorics_4060_full": 4060,
+      "defect_triples_pareto_796": 796,
+      "mathematical_markov_chain": 9,
+      "sui_security_graph_rows": 9704
+    },
+    "vm_shadow_control_storage": {
+      "kuzu_db_bytes_pre_compaction": 1184139264,
+      "kuzu_db_bytes_compacted": 32325632,
+      "kuzu_db_bytes": 92786688,
+      "kuzu_db_mb": 88.49,
+      "kuzu_4hop_paths_verified": 13537412,
+      "kuzu_4hop_latency_ms": 27.34,
+      "kuzu_w1_w10_total_ms": 13.28,
+      "kuzu_cpg_nodes": {
+        "FunctionNode": 1895,
+        "ContractNode": 139,
+        "StructNode": 299,
+        "SharedObjectNode": 333,
+        "ProtocolNode": 14,
+        "DefectClassNode": 30,
+        "MissionTripletNode": 796,
+        "MultiDefectComboNode": 485,
+        "CogneeFeedbackNode": 21,
+        "DualGraphNode": 200,
+        "MovyFunctionNode": 769
+      },
+      "kuzu_skry_8_edges": {
+        "WRITES_SHARED": 1001,
+        "READS_FEED": 217,
+        "GUARDS": 31,
+        "UPGRADED_FROM": 13,
+        "PINNED_TO": 13,
+        "TAKES_CAP": 135,
+        "CHECKS_SENDER": 453,
+        "WRAPS_OBJECT": 299,
+        "CALLS": 5044,
+        "MovyCallsEdge": 1764
+      },
+      "root_disk_use_percent": 67,
+      "root_disk_free_gb": 82,
+      "sophia_episodes": 6105,
+      "cognee_telemetry_events": 6576,
+      "verified_findings_v4": 3185,
+      "multi_defect_combinations": 485,
+      "domain_patterns": 75,
+      "unclamped_cognee_fp_penalties": 0,
+      "movy_env_bin_mb": 184,
+      "movy_fuzz_meta_mb": 649,
+      "ro_recovery_disks_mounted": [
+        "/mnt/ro/pd1_prover35g",
+        "/mnt/ro/pd2_heavyworker30g",
+        "/mnt/ro/pd3_revela30g",
+        "/mnt/ro/heavy100"
+      ],
+      "live_cpu_load_avg": [
+        0.14,
+        0.15,
+        0.23
+      ],
+      "live_ram_total_mb": 96550,
+      "live_ram_available_mb": 93404,
+      "dev_shm_gb": 32
+    },
+    "ubuntu_pc_neo4j": {
+      "host": "192.168.178.41",
+      "store_mb": 776,
+      "nodes": 2119,
+      "edges": 456,
+      "belobog_or_rule9_violations": 0
+    },
+    "jetson_orin_nano": {
+      "host": "192.168.178.36",
+      "kuzu_db_mb": 135.6,
+      "sync_delta_log_mb": 125.6,
+      "knowledge_stores": 5,
+      "vertex_ai_references_in_controller": 0,
+      "unclamped_cognee_fp_penalties": 0
+    },
+    "movy_upstream_audit": {
+      "commit": "5f95c15e985834e0bdcf26e7a685eeb94917f694",
+      "crates": 20,
+      "public_symbols": 601,
+      "public_functions": 355,
+      "public_structs": 195,
+      "public_enums": 35,
+      "public_traits": 16,
+      "fork_wipe_cause_fixed": "Removed -f (--force-removal) on shared output dirs; using CachedSnapshot (env.bin) and RocksCachedStore read-only",
+      "wormhole_mainnet_pkg_fixed": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+      "pyth_5_arg_fee_coin_fixed": "GasCoinSplitFee(1) passed as 4th arg before Clock(0x6) in pyth::update_single_price_feed"
+    },
+    "vm_rust_crate_execution": {
+      "crates_movy_adapted_tests": "22 passed, 0 failed",
+      "rust_controller_local_tests": "83 passed, 0 failed",
+      "rust_controller_vm_tests": "86 passed, 0 failed",
+      "workspace_crates_vm_tests": "30 passed, 0 failed (all 16 workspace crates incl. 5 restored Vault 2026-11-07 crates)",
+      "release_binary": "/mnt/disks/shadow-data/bin/shadow-rust-controller",
+      "release_binary_bytes": 8732024,
+      "release_binary_sha256": "e59b043039bebf9de7a05c4d3a46d09fa8e81402bc72a7707fda5f1545c8f397",
+      "live_parallax_grpc_run": "Native Tonic HTTP/2 gRPC (sui.rpc.v2beta2), 0% hardcoded invariants, dynamic 5-Memory-Ring & 8-framework closed loop verified on 127.0.0.1:9002 (CP 339738000) and :9005 (CP 341905794)"
+    },
+    "v11_9_full_vault_rust_graph_map_movy_and_ro_disks": "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json"
+  },
   "gcp_migration": {
     "source_project": "shadow-9cd16-513712",
     "project": "shadow-511912",
     "runtime_project": "shadow-511912",
-    "owner": "GitHub Copilot",
-    "codex_cloud_mutations": "handed off; no further cloud changes",
-    "final_cutover": "pending Copilot final delta/other-source/restore acceptance",
+    "owner": "Codex copy lanes per explicit user request 2026-11-14; cost/shutdown handoff retained",
+    "codex_cloud_mutations": "authorized additive source-to-Proton copying resumed after GitHub publication",
+    "final_cutover": "GCS/BigQuery/live VM data copy lanes executing; full acceptance not yet complete",
     "source_shutdown": "not performed by Codex"
   },
   "azure_devops": {
@@ -191,8 +339,9 @@
     "plan": "implementation_plan.md",
     "traceability": "docs/implementation-traceability.json",
     "findings": "docs/discovery-evidence-index.json",
-    "master_section": 37,
-    "full_loop_accepted": false
+    "master_section": 45,
+    "full_loop_accepted": false,
+    "latest_report": "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json"
   },
   "github_project_publication": {
     "date": "2026-11-14",
@@ -201,6 +350,456 @@
     "credentials_scan": "new reference files and archive payloads passed pattern checks",
     "visibility": "PRIVATE; Grok requires authorized repository access",
     "full_runtime_disks": "cloud snapshots, not Git",
-    "migration_copy": "paused until this publication; no new GCS mutation started"
+    "migration_copy": "GitHub main e3134f0 published first; actual copy lanes resumed"
+  },
+  "migration_execution_2026_11_14": {
+    "source": "shadow-9cd16-513712",
+    "target": "shadow-511912",
+    "lanes": {
+      "gcs": "copy_fatma_bucket_delta",
+      "bigquery": "copy_bigquery_latest",
+      "vm_memory": "copy_vm_memory_delta",
+      "spanner": "root strong-read export in progress"
+    },
+    "source_deletion": false,
+    "source_shutdown": false
+  },
+  "research_engine_v11_3_reconciliation_2026_11_15": {
+    "plan_version": "v11.8 (Closed-Loop Episodes + Neo4j Graph Loop + 10 Hydrated Movy Workers + 4-Parallel SMT + Cetus Prover Specs + Skry Datalog Facts + 69 Dedup Findings Funnel)",
+    "plan_path": "implementation_plan.md",
+    "master_section": 44,
+    "active_execution_sequence": {
+      "phase_0": "COMPLETED (cc7a03bb & 8c5e43ab): Track 0A Docs 06-15/70 Deep Gaps Audit & Track 0B Codex 6-File Import / 5-Drift Sync",
+      "phase_1": "COMPLETED (c2e303db & phase1-vm-storage-kuzu-obs-2026-11-15.json): Phase 1A Jetson 12-JSON rescue & PID 684804 stopped; Phase 1B Kuzu compacted 1.10 GB -> 30.83 MB and unified CPG (88.49 MB, 11 node tables, all 8 Skry Datalog edges, W1..W10 in 13.28 ms total), /dev/root 95% -> 67% (82 GB free)",
+      "phase_2": "COMPLETED (phase2-movy-sovereign-patches-and-snapshots-2026-11-15.json & v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json): Movy Sovereign Core Patches across 9 files (/usr/local/bin/movy SHA256 aedff4410dd42b7eae7f27632ce359f91758a719b0a03405f3443455afb6031c, >64 KB snapshot fast-restore + 8 MB BufReader for 649 MB fuzz_meta.json, infinite_loop.rs 3-part key + stdlib filter, object_data.rs:224/246 guards, corpus vs queue dir separation, sched.rs exec_time fallback) + persistent Movy workers verified with ZERO_PANICS",
+      "phase_3": "COMPLETED (phase3a-rust-tonic-grpc-dynamic-invariants-2026-11-15.json, phase3b-vm-rust-build-and-test-2026-11-15.json & v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json): 100% Native Tonic HTTP/2 gRPC (:9002/:9005), 0% Hardcoded Invariants, Vault 07.11. 5-Crate Restoration, 208/208 VM Rust tests green (133/133 rust_controller, 53/53 root workspace, 22/22 crates_movy_adapted; local 130/130)",
+      "phase_4": "COMPLETED (v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json): Real Graph & 5-Memory-Ring Ingestion (Neo4j bolt://127.0.0.1:7687 ONLINE_SYNCED; Kuzu L2 < 2 ms across 5 Cypher queries [0.363..1.624 ms]; VM pytest 25 passed; MISSION-4D-001 audit --dry-run exit 0 with 10 confirmed, 6 contradicted, 37.5% rejection rate)",
+      "phase_5": "VERIFIED LIVE ON shadow-control (v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json): 8/8 concurrent persistent Movy fuzzers running with ZERO_PANICS, Prometheus :9101 reporting shadow_movy_active_processes 8",
+      "phase_6_v11_7_live_audit": "COMPLETED (v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json): 15/15 framework CLIs unified in /usr/local/bin/; 5,164 non-dot crash JSONs (4,993 unique SHA256; 3,288 PRODUCTION_MAINNET_DEFI vs 1,876 CALIBRATION_HARNESS) separated from 12,065 1-byte lockfiles and 1,694 queue seeds; OpenClaw WS :18789 COGNITIVE_ACTIVE; AGENTS.md & GEMINI.md deduplicated",
+      "phase_7_v11_8_closed_loop_and_ram_scaleup": "COMPLETED & VERIFIED LIVE (v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json): Closed-loop Rust daemon (main.rs, storage_router.rs, vm_execution_bridge.rs) compiled & tested on VM (cargo test rc=0 across rust_controller, crates_movy_adapted, root Cargo.toml; release build 15.92s rc=0). SQLite asi_arch_memory.db live growth confirmed: sophia_episodes 6,000 -> 6,798 (+798), cognee_telemetry_events 6,471 -> 7,992 (+1,521), verified_findings_v4 3,185 -> 3,206 (+21, write_verified_finding BigQuery early-return removed). Neo4j :7474 live graph 9,236 nodes / 10,985 relationships with 796 MissionTripletNode visited (max_visits=5, avg_ucb1=0.6908) and 793 ExecutionTargetNode visited across all 8 tool arms. shadow-movy-orchestrator.service (10 active systemd units total) + /dev/shm/shadow/hydrated_master_snapshot (env.bin 192,286,305 B + fuzz_meta.json 680,215,759 B) + w9_clmm_hydrated (1.27 GB RSS, 98.3% CPU) & w10_orderbook_hydrated (1.26 GB RSS, 97.8% CPU) -> 10 active Movy worker targets (18 movy sui fuzz procs, ZERO -f), VM load 19.73, RAM 52,675/96,550 MB, /dev/shm 29/32 GB (91%). 4-parallel real_dual_solver_smt_racer.py reached 18,624 total races / 13,968 SAT witnesses. Skry SKRY_NO_LLM=1 dumped 15 Cetus (.facts.md + capgraph.mmd, 1,331.1 ms) & 22 DeepBook (.facts.md + capgraph.mmd, 40,940.8 ms) fact files; sui-prover (TMPDIR EXDEV & CWD fixes) verified cetus_clmm_specs & navi_prime_mock_specs; move-scanner (rc=0, 209 findings, 36 Rule-8 FPs filtered), knowdit (rc=0, 6 slices), cvlm (rc=0). Funnel reconciled: 405,312 BQAI -> 373,740 Matrix -> 52,185 verified_invariants -> 3,185/3,206 SQLite -> 69 deduplicated unfixed findings (docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json); Fatma migration shadow-9cd16-513712 -> shadow-511912 verified (896,481 BQ rows, 5,185 Spanner rows, 1,480 GCS objects)."
+    },
+    "four_node_sha256_sync_status": {
+      "rust_core_local_vs_vm_shadow_control": "VERIFIED_UNIFIED (Plan v11.8 main.rs, storage_router.rs, vm_execution_bridge.rs synced bit-for-bit to shadow-control; VM cargo test rc=0 across all crates, release build rc=0 in 15.92s, /usr/local/bin/shadow-rust-controller active at --poll-interval-secs 15)",
+      "python_scripts_local_vs_vm": "VERIFIED (shadow-movy-orchestrator.service + 4-way parallel real_dual_solver_smt_racer.py + OpenClaw WS :18789 active; Neo4j 9,236 nodes / 10,985 rels; SQLite 6,798 / 7,992 / 3,206)",
+      "jetson_192_168_178_36": "RESCUED_AND_STOPPED (c2e303db: PID 684804 stopped & disabled; all 15 files / 12 invariant JSONs rescued with 3-way SHA256 match to Windows and shadow-control)",
+      "git_working_tree_vs_codex": "v11.8 verification report & canonical docs/JSONs synced on main while strictly preserving W1 Copilot migration ownership"
+    },
+    "belobog_vs_movy_forensic_proof": {
+      "belobog_runs_89gb": "15,956 dirs total: 15,915 (99.74%) completely empty (0 traces/0 crashes), 41 dirs on synthetic sui_move_eval benchmark -> 0% real Mainnet exploits",
+      "movy_runs_crashes": "5,164 real Move VM crash files: 2,486 TypedBugOracle abort code 999 witnesses + 2,678 InfiniteLoopOracle false crashes in 0x2::vec_map::get_idx_opt (1,998) and 0x2::vec_set::insert (680); live v11.7 Gate A split: 3,288 PRODUCTION_MAINNET_DEFI (cetus_clmm 2,032 + deepbook 1,256) vs 1,876 CALIBRATION_HARNESS (suilend 1,008 + triplet2 868) + 12,065 1-byte .NN.json lockfiles",
+      "infinite_loop_oracle_bug_pinpointed": "external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/infinite_loop.rs:31 uses 3-part key (address::module::function_name) in open_frame while line 56 uses 2-part key (address::module) in before_instruction, so branch_counts.remove(&key) never clears on function entry"
+    },
+    "reports": [
+      "docs/reports/phase1-jetson-rescue-2026-11-15.json",
+      "docs/reports/phase1-vm-storage-kuzu-obs-2026-11-15.json",
+      "docs/reports/phase2-movy-sovereign-patches-and-snapshots-2026-11-15.json",
+      "docs/reports/phase3a-rust-tonic-grpc-dynamic-invariants-2026-11-15.json",
+      "docs/reports/phase3b-vm-rust-build-and-test-2026-11-15.json",
+      "docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json",
+      "docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json",
+      "docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json",
+      "docs/reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json",
+      "docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json",
+      "docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json",
+      "docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json",
+      "docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json",
+      "docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json",
+      "docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json",
+      "docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json",
+      "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+      "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json",
+      "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
+      "docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json"
+    ],
+    "plan_v11_9_live_verification_2026_11_16": {
+      "report": "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json",
+      "vault_docs_restored_32_69b": 31,
+      "docs_30_79_local_count": 34,
+      "dev_shm_pct_after_fix": 7,
+      "dev_shm_timestamped_leak_dirs": 0,
+      "ro_recovery_disks_mounted": 4,
+      "checkpoint_full_packages": 18,
+      "canonical_tool_arms": 9,
+      "knowdit_arm_live_visits_in_neo4j": 2,
+      "neo4j_execution_target_nulls": 0,
+      "local_rust_controller_tests": "133 passed; 0 failed",
+      "vm_rust_tests_across_3_runs": "193 passed; 0 failed (136 rust_controller + 22 crates_movy_adapted + 35 workspace)",
+      "vm_release_build_secs": 23.7,
+      "sqlite_sophia_episodes": 6900,
+      "sqlite_cognee_events": 8583,
+      "sqlite_verified_findings_v4": 3206,
+      "smt_racer_total_races": 33744,
+      "smt_racer_sat_count": 25308
+    },
+    "plan_v12_0_live_fixes_2026_11_16": {
+      "verified_at": "2026-11-16T16:36:00+01:00",
+      "fixes_applied": [
+        "vm_execution_bridge.rs::discover_move_bytecode_files: added has_valid_move_magic (0xa11ceb0b) check + fallback to /mnt/disks/shadow-data/shadow_canary_pkg/build",
+        "vm_execution_bridge.rs::resolve_target_package_and_snapshot: excluded 1-byte dot-lockfiles (.NN.json, size < 32 B) and selected newest real crash JSON (plus deepbook/cetus snapshot fallback)",
+        "vm_execution_bridge.rs::resolve_spec_companion_package: fallback to /mnt/disks/shadow-data/move_targets/{cetus_clmm_specs,navi_prime_mock_specs}",
+        "vm_execution_bridge.rs::run_movy_concolic_with_context: clean replay-seed -s -e -m --trace (no blocking --fuzz/-l) + sui test --only-init",
+        "vm_execution_bridge.rs::decompile_bytecode_revela: single -b <file.mv> eliminating clap exit=2",
+        "main.rs: SuiMoveProver (❌/exiting with verification errors), MovyConcolic (├─/└─/MoveAbort), MoveScanner (finding_id/EligibleMainnet), Skry (ignore ast=127 when cpg=0; capgraph.mmd/[HIGH]/[LOW]), Knowdit (stderr active slices + valid .mv call-graph/type-graph), Anti-FP Rule 4 (capability_authorization_valid) & Z3 secondary MovyConcolic/MoveScanner fallback"
+      ],
+      "build_and_tests": {
+        "local_rust_controller_cargo_test": "133 passed; 0 failed (14 suites)",
+        "vm_rust_controller_cargo_test": "136 passed; 0 failed (15 suites)",
+        "vm_release_build_secs": 25.95,
+        "installed_binary_sha256": "0fccffad6058020f41f2bfebc45f68080c37ad5467a64ed82dbd8c7c38a6cb67"
+      },
+      "live_services_and_endpoints": {
+        "sui_rpc_shim_9000": "listening on 0.0.0.0:9000 (sui_getLatestCheckpointSequenceNumber -> 341905794)",
+        "parallax_9002": "listening on 127.0.0.1:9002 (CP 339738000)",
+        "parallax_9005": "listening on 127.0.0.1:9005 (CP 341905794)",
+        "public_mainnet_graphql": "reachable (checkpoint 345891280)",
+        "openclaw_18789": "WS handshake HTTP/1.1 101 Switching Protocols",
+        "pyth_hermes": "unauthorized HTTP egress without auth on VM (local deterministic Pyth prefix/buffers active)",
+        "hydrated_workers_added": {
+          "w9_clmm_hydrated": "99.4% CPU, 1.27 GB RSS, 12143 execs, 35.99 exec/s (0 extra shm via symlinks)",
+          "w10_orderbook_hydrated": "99.4% CPU, 1.26 GB RSS, 12144 execs, 35.92 exec/s (0 extra shm via symlinks)"
+        },
+        "vm_movy_procs_count": 11,
+        "vm_load_average": "18.90, 19.10, 18.09",
+        "vm_ram_used_mb": 28963,
+        "vm_ram_available_mb": 67587,
+        "vm_shm_pct": 7
+      },
+      "live_9_arm_rotation_after_v12_restart": {
+        "Movy_Fuzzer": "exit=0 (35891ms)",
+        "Movy_Concolic": "exit=124 timeout (90002ms) on 184M+649M cetus_clmm snapshot; standalone deepbook/crashes/1255.json (7.3M+41M) replay-seed --trace rc=0 verified with full call tree",
+        "Sui_Move_Prover": "exit=0 (16636ms, witness=true, reward=0.8550, Anti-FP Gate 1 verified)",
+        "Certora_cvlm": "exit=0 (50ms)",
+        "Z3_cvc5_SMT": "exit=0 (27ms, witness=true, reward=1.0000, Anti-FP Gate 1 verified)",
+        "Revela_Decompiler": "exit=0 (37ms; fixed exit=2)",
+        "MoveScanner_Templates": "exit=0 (59ms, witness=true, reward=0.9450, Anti-FP Gate 1 verified)",
+        "Skry_Datalog_CPG": "exit=0 (1310ms, witness=true, reward=0.9340, Anti-FP Gate 1 verified; fixed exit=127)",
+        "Knowdit_Semantics": "exit=0 (519ms, witness=true, reward=0.9400, Anti-FP Gate 1 verified)"
+      },
+      "live_stores_and_writeback": {
+        "anti_fp_gate_verified_new_rows": 5,
+        "new_verified_finding_ids": [
+          "JOB-EXEC-3-1794843129104 (Scallop | PROP_DYN_SCALLOP_MARGIN_POOL_123)",
+          "JOB-EXEC-5-1794843167233 (Bucket_Protocol | PROP_DYN_BUCKET_PROTOCOL_PRICING_244)",
+          "JOB-EXEC-7-1794843291775 (NAVI_Prime | PROP_DYN_NAVI_PRIME_POOL_VALUATION_FLOW_TESTS_290)",
+          "JOB-EXEC-8-1794843311122 (Haedal_Volo | PROP_DYN_HAEDAL_VOLO_DESK_359)",
+          "JOB-EXEC-9-1794843329567 (Scallop | PROP_DYN_SCALLOP_NESTED_PURE_OK_651)"
+        ],
+        "writeback_channels": "BigQuery: streamed_to_bigquery + Neo4j(true) + Kuzu + SophiaSQLite",
+        "sqlite_sophia_episodes": 6960,
+        "sqlite_cognee_telemetry_events": 8883,
+        "sqlite_verified_findings_v4": 3211,
+        "neo4j_nodes": 9337,
+        "neo4j_rels": 11186,
+        "smt_racer_total_races": 43296,
+        "smt_racer_sat_count": 32472,
+        "smt_racer_cvc5_wins": 23013,
+        "smt_racer_z3_wins": 20283,
+        "raw_crash_files_on_disk": 11926,
+        "consolidated_pocs": 24177
+      }
+    }
+  },
+  "current_phase": "v12.3_IN_TREE_MOVY_CRATES_AND_GRAPH_KUZU_LIVE_CRASHES_VERIFIED",
+  "forensic_audit_pre_revert_20261030": {
+    "status": "COMPLETED",
+    "subagent_hydrogen": "96824026-5428-4f0f-b3bf-a8aefb39b5e1",
+    "verified_5node_oct30_topology": {
+      "jetson_orin_nano": "192.168.178.36:22 (8GB RAM + 15GB Swap, 456GB NVMe, shadow-rust-controller daemon --mode edge PID 684804 + edge_memory/)",
+      "ubuntu_pc": "192.168.178.41:7687 (Neo4j 5.26+ Dual-Graph Server + Kuzu CPG + Reverse SSH Tunnels to VM1 & VM2)",
+      "gcp_vm1_heavy_fuzzer": "35.242.243.240 (31GB RAM + 15GB Swap = 46GB, Belobog Native + movy-sui-stds v6 0x1..0x3 + 7 patched crates + 10 Oracles + PARALLAX)",
+      "gcp_vm2_prover_cluster": "35.246.204.23 (15GB RAM, Asymptotic sui-prover v1.5.3 + Boogie 3.5.8 + Z3 + cvc5 + Movy analysis + Revela + rust_controller, STRICTLY NO BELOBOG)",
+      "windows_control_plane": "192.168.178.69 (src/sui_audit_workflow 19 modules + 16-Crate Workspace + 6 Adapters + 6 Agents + data/corpus 373,740 eval space)"
+    },
+    "restored_from_pre_revert_and_nov07": [
+      "external_frameworks/belobog (all crates, 7 custom enhancements, 10 oracles, Move test-data)",
+      "adapters/belobog",
+      "data/knowledge/codex_cli_model_router_synthesis_artifact.json (restored 10,076B from truncated 2,921B)",
+      "data/knowledge/codex_model_router_8_couplings_specs.json (restored 63,436B from truncated 57,056B)",
+      "data/knowledge/belobog_type_graph_v4.json (2.24MB) + movy_callgraph.dot + movy_typegraph.dot",
+      "data/knowledge/domain_sources/* (8 files) + data/knowledge/kuzu_store/shadow_kuzu_v4_db",
+      "data/memory/cognee_feedback.json (merged 292 insights)",
+      "WORKTREE_INDEX.json (merged 51.1KB)",
+      "docs/70..72 + SHADOW_MULTI_TIER_PIPELINE... + SHADOW_SYSTEM_RESTORATION... + SWARM_ZERO_SHOT_BOOTSTRAP.md",
+      "rust_controller/src/{framework_adapters.rs, multi_protocol_aggregator.rs, parallax_fork.rs, dual_graph.rs, trigger_engine.rs, property_spec.rs, generated_invariants.rs, vm_execution_bridge.rs, main.rs} (143/143 local & 146/146 VM cargo tests green)",
+      "src/sui_audit_workflow/mcp_server.py (867 lines, all 15 tools active)"
+    ],
+    "identified_vm_bottlenecks_to_fix_in_phase3": [
+      "Bug A (FIXED in Phase 2A): movy_dual_solver_sync_orchestrator.py tokens[1] truncation bug fixed -> 280+10=290 On-Chain Object IDs passed",
+      "Bug B (FIXED in Phase 2B): shadow_unified_graph.sqlite3 rehydrated to 179 contracts / 1,824 functions / 3,253 calls / 308 structs",
+      "Bug C (FIXED in Phase 2B): kuzu_db & kuzu_l2_db MoveFunctionNode hydrated to 12,436 nodes from canonical_function_nodes_bulk.jsonl",
+      "Bug D (FIXED in Phase 1-3): Real Mainnet Root Shared Objects & -g GraphQL hydration active across 8 targets",
+      "Banned flawed scripts: shadow_stage3_to_5_verifier.py, launch_high_capacity_cluster.sh, belobog_to_z3_closed_loop_bridge.py"
+    ]
+  },
+  "movy_vs_belobog_crate_forensics_v12_3": {
+    "report": "docs/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json",
+    "external_frameworks_restored": [
+      "external_frameworks/belobog",
+      "external_frameworks/movy"
+    ],
+    "root_causes_fixed_and_compiled_in_movy_crates": [
+      "1. crates_movy_adapted/ (7 crates) were standalone serde helpers; all Belobog enhancements are now compiled directly in-tree into /usr/local/bin/movy (125MB).",
+      "2. crates/movy/src/sui/fuzz.rs: removed 'false &&' in 'if false && self.graphql', re-enabling GraphQlDatabase::new_mystens(meta.checkpoint) under CachedStore when -g is passed.",
+      "3. crates/movy-fuzz/src/flash.rs & sui_fuzz.rs: enabled 5-venue FlashWrapper (Cetus, DeepBookV3, Scallop, Navi, Suilend) + Pyth pull-oracle PTB prefix.",
+      "4. crates/movy-fuzz/src/operations/sui_fuzz.rs: integrated Belobog's EvaluationMetrics (instructions_sum, seeds_counts, abort_seeds, crashes_count, cycle) streaming every 10 cycles to eval.jsonl and eval.json.",
+      "5. crates/movy-fuzz/src/operations/sui_fuzz.rs: removed destructive std::fs::remove_file on queue/ and raised seed loading cap from 128 to 2048 (5,081 active seeds preserved across 8 queues)."
+    ],
+    "phase3_live_crashes_and_multi_framework_proofs": {
+      "cetus_clmm_crash_0_replay": "MoveAbort 0x1eabed72...::config::delete_fee_tier (inst 11, code 2) [PRODUCTION_MAINNET_DEFI]",
+      "deepbook_crash_0_replay": "MoveAbort 0x2c8d603b...::pool::load_inner_mut (inst 15, code 12) [PRODUCTION_MAINNET_DEFI]",
+      "smt2_z3_cvc5_suilend_4_theorems": "4/4 sat (exit code 0) in both Z3 and cvc5",
+      "sui_prover_cetus_checked_shlw": "Counterexample confirmed (n = 6277101735386680763835789423207666416102355444464034512897u256, shift >= 256)",
+      "sui_prover_deepbook_solvency": "add_check_sound_spec_Check SUCCESS",
+      "revela_decompiler": "33 target mainnet bytecode modules decompiled with 0 errors",
+      "move_scanner": "224 raw findings across 12 templates (84 Rule-8 balance::join lints filtered)",
+      "skry_static_analysis": "80 findings on decompiled mainnet sources + 21 findings on cetus_clmm sources"
+    }
+  },
+  "codex_architecture_platform_review_2026_11_16": {
+    "at": "2026-11-16T21:41:02+01:00",
+    "owner": "Codex W6 independent review",
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "status": "review_complete_integration_not_accepted",
+    "scope": "old plan, current evolving plan, master, CI and read-only VM snapshot",
+    "master_rewrite": "deferred until parallel v13 handoff; preserve other editor changes"
+  },
+  "codex_storage_review_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "status": "review_complete_no_backend_change",
+    "at": "2026-11-16T21:52:56+01:00",
+    "metrics_and_backend_claims_require_reconciliation": true
+  },
+  "codex_external_coordination_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "state": "handoff_prepared_target_instance_pending",
+    "at": "2026-11-16T22:14:05+01:00"
+  },
+  "codex_antigravity_target_confirmed_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "selected": "VM Framework Implementation And Debugging",
+    "dispatch": "not_sent_user_input_interruption",
+    "at": "2026-11-16T22:18:38+01:00"
+  },
+  "codex_antigravity_handoff_delivered_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "state": "delivered_to_selected_desktop_conversation_working_observed",
+    "proof": "docs/reports/antigravity-handoff-working-2026-11-16.png",
+    "at": "2026-11-16T22:23:25+01:00"
+  },
+  "argon_codex_handoff_accepted_2026_11_16": {
+    "at": "2026-11-16T22:25:30+01:00",
+    "lead_agent_id": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+    "state": "accepted_and_3_packages_dispatched",
+    "packages": {
+      "PAKET-1-HYDROGEN-STORAGE": "ce963e15-5b7f-4434-b811-30271bcd3ff3",
+      "PAKET-2-HYDROGEN-INTEGRATION": "e995fb1f-ee03-48e8-8cb7-d3a46a5e27df",
+      "PAKET-3-FLASH-VERIFICATION": "f3edf3b3-6f47-4235-86b1-00a37cdfa38b (with read-only auditors 09c48b2f-042f-4494-adbb-c12f6ee5142c & 96824026-5428-4f0f-b3bf-a8aefb39b5e1)"
+    }
+  },
+  "codex_antigravity_monitor_and_reuse_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "status": "monitoring_two_agents_storage_report_complete",
+    "at": "2026-11-16T22:44:48+01:00"
+  },
+  "codex_own_framework_control_audit_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "section": "self_framework_control_audit",
+    "status": "source_and_vm_review_complete_material_binding_gaps",
+    "at": "2026-11-16T23:06:02+01:00"
+  },
+  "codex_live_controller_binary_mismatch_2026_11_16": {
+    "priority": "P0",
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "status": "verified_running_exe_differs_installed",
+    "pid": 859,
+    "at": "2026-11-16T23:09:00+01:00"
+  },
+  "codex_antigravity_current_login_blocker_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "status": "current_ui_requires_signin_self_audit_not_delivered",
+    "at": "2026-11-16T23:11:32+01:00"
+  },
+  "codex_integrated_plan_review_2026_11_16": {
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "status": "old_plan_retained_added_chapters_reviewed_delta_guidance_prepared",
+    "sha256": "88fef92d706782da84bdfcbaf9deee36ec9ec7d45e64290f19239db0cf05d584",
+    "at": "2026-11-16T23:40:44+01:00"
+  },
+  "codex_paket1_plan_addendum_2026_11_16": {
+    "section": "implementation_plan.md31.6",
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "append_only_verified": true,
+    "at": "2026-11-16T23:46:37+01:00"
+  },
+  "codex_internal_browser_plan_handoff_2026_11_16": {
+    "at": "2026-11-16T23:57:24+01:00",
+    "status": "pending_confirmation_no_duplicate_send",
+    "report": "docs/reports/architecture-platform-review-2026-11-16-codex.json"
+  },
+  "argon_section_31_6_plan_acceptance_review_2026_11_16": {
+    "at": "2026-11-16T23:58:20+01:00",
+    "section": "implementation_plan.md §31.6",
+    "full_loop_accepted": false,
+    "paket1_status": "inventory_and_quarantine_accepted_scope_qualified",
+    "paket2_3_status": "no_output_json_yet_subagents_interrupted_by_MODEL_PLACEHOLDER_M322_and_server_restart",
+    "p0_gate": "running PID 859 exe 0fccffad... != installed /usr/local/bin/shadow-rust-controller d42d441d...; requires source-bound controlled cutover and F0-F6 closure"
+  },
+  "codex_v13_execute_directive_2026_11_17": {
+    "at": "2026-11-17T00:22:18+01:00",
+    "status": "execution_authorized_argon_message_send_requested",
+    "coordination_key": "v13_execution_lead_2026_11_17",
+    "report": "docs/reports/background-execution-2026-11-17.json"
+  },
+  "background_execution_reconciliation_2026_11_17": {
+    "updated_at": "2026-11-17T00:52:00+01:00",
+    "durable_report": "docs/reports/background-execution-2026-11-17.json",
+    "session_id": "agent:shadow-coordinator:delegation:bd7a1530-d078-48a3-b4cf-4ef90d59fcb3",
+    "coordination_claim": "docs/coordination.json background_execution_2026_11_17 (initially dispatch_prepared)",
+    "actual_jobs": [
+      {
+        "lane": "PAKET-2-INTEGRATION",
+        "runId": "ac0ff0fe-fea4-42ed-8d77-3670e6444e55",
+        "child": "agent:shadow-framework-engineer:subagent:cf5cbdb6-885e-4fd6-8828-47a4e6ff50c0",
+        "status": "done",
+        "note": "completed OK; 3 changed paths verified by local sha256 (property_spec 9EEC7DE1...CB0F8, sui_fuzz BD0187A5...B2BAB, frameworks.json 6E327CD0...56E60)",
+        "output": "docs/reports/paket2-integration-2026-11-17.json (valid JSON)"
+      },
+      {
+        "lane": "PAKET-3-VERIFICATION",
+        "runId": "3c91b902-1df3-42bb-9738-ac4e8c975e6d",
+        "child": "agent:shadow-evidence-reviewer:subagent:e254c622-50b7-4a8a-a277-274b9b83a458",
+        "status": "done",
+        "runtime_s": 546,
+        "tokens": 84730,
+        "output": "docs/reports/paket3-verification-2026-11-17.json (valid JSON, len 15979)"
+      }
+    ],
+    "paket3_measured": {
+      "item1_p0_f0_binding": "CONFIRMED (raw IAP SSH, no restart)",
+      "item2_python_tests": "35 tests: 29 passed / 5 failed / 1 skipped (local host; kuzu/z3/cvc5/pandas missing locally)",
+      "item3_persistent_feedback": "PRESENT_AND_MEASURED (live Neo4j: 793 ExecutionTargetNode visits 1..19, ucb1 0.49..1.15; 796 MissionTripletNode bands 1.65..1.984)",
+      "item4_index_honesty": "CONFIRMED lexical/AST index, NOT semantic call graph, NOT execution proof",
+      "whole_system_acceptance": false
+    },
+    "stale_statuses_corrected": true,
+    "ids_preserved": true,
+    "focused_tests_this_lane": "PAKET2: property_spec 8/0 + rust_controller lib 50/0 + integration 37/0 + F6 harness 2/0. PAKET3: 35 python tests 29/5/1 (local). Guardrail/fixture + partial only, not production/full-loop proof.",
+    "cutover": {
+      "restart_executed": false,
+      "assessment": "safe but not executed; aligns running PID 859 (deleted 0fccffad) with installed d42d441d after specialist tests + state preservation"
+    },
+    "full_loop_accepted": false,
+    "next_action": "both children done and folded; remaining concrete blockers: (1) resolve E0609 input.rs:528 out-of-scope edit blocking movy-fuzz compile; (2) rustc 1.100.0/ethnum 1.5.3 clean-revision rebuild; (3) run kuzu/z3 tests in VM/CI; (4) classify adapters/belobog untracked; (5) owner decision on controlled cutover of d42d441d",
+    "paket2_measured": {
+      "changed_paths_verified_local": true,
+      "property_spec_rs": "B2E8712F...E71FE -> 9EEC7DE1...CB0F8",
+      "sui_fuzz_rs": "E38620FB...AA0A7 -> BD0187A5...B2BAB (byte-identical to canonical VM copy; canonical VM file untouched)",
+      "frameworks_json": "24C78C82...9752F -> 6E327CD0...56E60 (movy.patch_bundle.digest fddc4724...697fd)",
+      "unchanged_owned": "prover_smt.rs F9868630...AD2BD; framework_adapters.rs 2D22E011...6596D",
+      "checks": {
+        "cargo_test_lib_property_spec": "8 passed / 0 failed (5 new F1/F2/F3 tests)",
+        "cargo_test_lib_rust_controller": "50 passed / 0 failed",
+        "integration": "37 passed / 0 failed (property_restoration 4, test_canonical_structures 14, v11_dataflow_domain_openclaw 19)",
+        "f6_standalone_harness": "2 passed / 0 failed (serde-only mirror)",
+        "config_frameworks_json": "valid JSON"
+      },
+      "blockers": [
+        "movy-fuzz crate does not compile on VM: E0609 no field functions on &FuzzMetadata at crates/movy-fuzz/src/input.rs:528 - out-of-scope uncommitted edit by another lane (meta.rs FuzzMetadata has no functions field); zero errors reference sui_fuzz.rs; cannot fix in this lane",
+        "Clean-revision rebuild impossible: VM only toolchain rustc 1.100.0 fails building dep ethnum 1.5.3 (E0512); warm 42G target built with older now-absent rustc; no toolchain pin file"
+      ],
+      "vm": "shadow-control /mnt/disks/shadow-data/upstream_frameworks/movy @ 5f95c158... cargo 1.100.0 12 vCPU",
+      "full_loop_accepted": false
+    },
+    "both_children_settled": true
+  },
+  "antigravity_vm_handoff_2026_11_17": {
+    "status": "prepared_for_user_handoff_not_dispatched",
+    "updated_at": "2026-11-17T01:19:05+01:00",
+    "document": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md",
+    "task_manifest": "docs/reports/antigravity-vm-execution-handoff-2026-11-17.json",
+    "instruction": "User hands off to Antigravity; no remote dispatch asserted. Existing claims/plan apply.",
+    "w1_untouched": true,
+    "local_git_vm_completeness": "Explicit full required-scope manifests and source/state/process verification added; not yet executed",
+    "platform_setup": "Use verified DevOps connection; finish Codespaces/GitLab with real jobs and evidence"
+  },
+  "openclaw_vm_python_backends_2026_11_17": {
+    "owner": "Codex via OpenClaw shadow-framework-engineer",
+    "status": "completed_current_snapshot_vm_4_passed",
+    "updated_at": "2026-11-17T00:50:10+01:00",
+    "session_id": "6daef2eb-5ab2-40ff-8fb4-d0018d4e118d",
+    "scope": "Run four backend-dependent Paket3 tests on existing VM; minimal real defect fixes only within exact owned paths",
+    "claimed_paths": [
+      "edge_memory/kuzu_cpg_engine.py",
+      "tests/test_v11_dataflow_domain_openclaw.py",
+      "docs/reports/openclaw-vm-python-backends-2026-11-17.json"
+    ],
+    "non_overlap": "Do not edit ARGON-owned controller/workflow/Movy files or existing Paket2/Paket3 reports. If newer claim overlaps, stop editing and report.",
+    "deployment": "No service restart or production data reset; isolated test data and pinned test source only.",
+    "session_key": "agent:shadow-framework-engineer:explicit:6daef2eb-5ab2-40ff-8fb4-d0018d4e118d",
+    "initial_result": "VM: 4 passed; export test only checks keys, real 4-format output unverified",
+    "followup": "Strengthen actual format/content tests; isolated VM venv may install pandas/pyarrow/networkx; production source and stores preserved",
+    "followup_session_id": "fdcf5f11-907f-4791-a640-4c624127f65d",
+    "followup_model": "shadow-foundry/DeepSeek-V4.1-Flash",
+    "actual_model": "shadow-foundry/gpt-6.1-sol via Responses",
+    "result": "4 passed, 0failed,0skipped; current test e66f87f5 source retained and hashes match",
+    "report": "docs/reports/openclaw-vm-python-backends-2026-11-17.json",
+    "evidence": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source",
+    "full_loop_accepted": false
+  },
+  "openclaw_devops_github_binding_2026_11_17": {
+    "owner": "Codex via OpenClaw shadow-azure-devops",
+    "status": "completed_verified_connection_and_preview_not_build",
+    "session_id": "309bc3ea-8a46-4682-abbc-27b04386d440",
+    "updated_at": "2026-11-17T01:06:22+01:00",
+    "organization": "https://dev.azure.com/shadowbug",
+    "project": "shadow",
+    "repository": "SHADOWBASAR/Shadow1",
+    "scope": "Reconcile and connect existing GitHub source and Azure pipeline; no duplicate migration or blanket push",
+    "claimed_paths": [
+      "docs/reports/openclaw-devops-github-binding-2026-11-17.json"
+    ],
+    "remote_changes_authorized": "Reuse/repair GitHub service connection and pipeline repository binding; validate exact repository/branch/YAML; no deployment",
+    "at": "2026-11-17T01:16:51+01:00",
+    "service_connection_id": "a56082c1-112e-47fa-ae31-4263fbb29e80",
+    "pipeline_id": 2,
+    "pipeline_url": "https://dev.azure.com/shadowbug/shadow/_build?definitionId=2",
+    "remote_ref": "refs/heads/main",
+    "remote_sha_verified": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "yaml": "/azure-pipelines.yml",
+    "report": "docs/reports/openclaw-devops-github-binding-2026-11-17.json",
+    "independent_readback": "artifacts/jobs/v13-background-2026-11-17/devops-root-readback-sanitized.json",
+    "build_or_deploy_started": false,
+    "existing_pipeline_1_preserved": true
+  },
+  "openclaw_foundry_models_2026_11_17": {
+    "status": "configured_and_validated_small_api_and_actual_sol_agent_verified",
+    "at": "2026-11-17T01:16:51+01:00",
+    "report": "docs/reports/openclaw-foundry-model-catalog-2026-11-17.json",
+    "router_contextWindow": 1000000,
+    "router_contextTokens": 922000,
+    "router_subset_verified": true,
+    "router_tpm": 500000,
+    "separate_models": [
+      "gpt-6.1-sol",
+      "DeepSeek-V4.1-Flash",
+      "Kimi-K3.1-Pro"
+    ],
+    "sol_api": "openai-responses",
+    "sol_actual_agent_session": "2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+    "large_payload_test_performed": false
+  },
+  "gitlab_codespaces_setup_2026_11_17": {
+    "status": "cli_installed_waiting_gitlab_device_authorization",
+    "cli_version": "1.130.0",
+    "scope": "user profile",
+    "host": "gitlab.com",
+    "github_token_role": "Private repository source/import only; not GitLab API authentication",
+    "oauth_session_id": 37013,
+    "remote_project_created": false,
+    "runner_verified": false,
+    "codespace": "improved-cod-xrrj5xr74qqwf664g",
+    "codespace_initial_state": "Shutdown",
+    "codespace_ssh_probe": "submitted",
+    "source_of_truth": "SHADOWBASAR/Shadow1 GitHub"
   }
 }

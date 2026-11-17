@@ -1,6 +1,6 @@
 {
   "schema_version": "3.0.0-canonical-two-worlds",
-  "generated_at": "2026-10-29T23:10:06Z",
+  "generated_at": "2026-11-17T01:21:59Z",
   "generator": "ADKRustCodingSwarm + OpenAI Codex CLI + Azure AI Foundry model-router",
   "two_worlds_policy": {
     "document_ref": "Die entscheidende Trennung - Zwei Welten.md",
@@ -10,33 +10,9 @@
   },
   "azure_model_router_telemetry": {
     "configured_deployment": "model-router",
-    "routed_model": "gpt-5.5-2026-04-24",
+    "routed_model": "model-router",
     "rate_limit_tpm": 500000,
-    "usage": {
-      "completion_tokens": 882,
-      "completion_tokens_details": {
-        "accepted_prediction_tokens": 0,
-        "audio_tokens": 0,
-        "reasoning_tokens": 67,
-        "rejected_prediction_tokens": 0
-      },
-      "latency_checkpoint": {
-        "engine_tbt_ms": 8,
-        "engine_ttft_ms": 773,
-        "engine_ttlt_ms": 7547,
-        "pre_inference_ms": 80,
-        "service_tbt_ms": 8,
-        "service_ttft_ms": 937,
-        "service_ttlt_ms": 7706,
-        "user_visible_ttft_ms": 857
-      },
-      "prompt_tokens": 207,
-      "prompt_tokens_details": {
-        "audio_tokens": 0,
-        "cached_tokens": 0
-      },
-      "total_tokens": 1089
-    }
+    "usage": {}
   },
   "total_couplings": 8,
   "couplings": [
@@ -114,12 +90,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall a: Asset :: oracle_price(a) > 0 && oracle_timestamp(a) + max_staleness >= now();",
-          "certora_cvlm_clause": "rule oracle_fresh_positive(a) { require supportedAsset(a); assert price(a) > 0 && timestamp(a) + MAX_STALENESS >= now; }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -132,13 +104,13 @@
           "property_id": "COUPLING-01-NAVI-ORACLE",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-01-NAVI-ORACLE)\n// Coupling: NAVI <-> Oracle | Triplet: E1 x E2 x B3\nmodule specs::spec_coupling_01_navi_oracle;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::oracle_router::get_dual_oracle_price))]\npublic fun prove_coupling_01_navi_oracle(pre_val: u64, post_val: u64) {\n    requires(clock_timestamp_ms >= oracle_publish_time_ms);\n    requires(oracle_price_usd > 0);\n    requires(decimal_exponent_normalized == true);\n    ensures(post_val >= pre_val);\n    asserts(clock_timestamp_ms - oracle_publish_time_ms <= 15000 && (oracle_conf * 10000) <= (oracle_price * 200));\n    // Azure Model Router Clause: assert forall a: Asset :: oracle_price(a) > 0 && oracle_timestamp(a) + max_staleness >= now();\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-01-NAVI-ORACLE)\n// Coupling: NAVI <-> Oracle | Triplet: E1 x E2 x B3\nmodule specs::spec_coupling_01_navi_oracle;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::oracle_router::get_dual_oracle_price))]\npublic fun prove_coupling_01_navi_oracle(pre_val: u64, post_val: u64) {\n    requires(clock_timestamp_ms >= oracle_publish_time_ms);\n    requires(oracle_price_usd > 0);\n    requires(decimal_exponent_normalized == true);\n    ensures(post_val >= pre_val);\n    asserts(clock_timestamp_ms - oracle_publish_time_ms <= 15000 && (oracle_conf * 10000) <= (oracle_price * 200));\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-01-NAVI-ORACLE",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-01-NAVI-ORACLE)\n// Coupling: NAVI <-> Oracle | Triplet: E1 x E2 x B3\nmodule shadow_cvlm::rule_coupling_01_navi_oracle {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_01_navi_oracle() {\n        rule(b\"check_coupling_01_navi_oracle\");\n        cvlm_assert!(clock_timestamp_ms - oracle_publish_time_ms <= 15000 && (oracle_conf * 10000) <= (oracle_price * 200));\n        // Azure Model Router CVLM Clause: rule oracle_fresh_positive(a) { require supportedAsset(a); assert price(a) > 0 && timestamp(a) + MAX_STALENESS >= now; }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-01-NAVI-ORACLE)\n// Coupling: NAVI <-> Oracle | Triplet: E1 x E2 x B3\nmodule shadow_cvlm::rule_coupling_01_navi_oracle {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_01_navi_oracle() {\n        rule(b\"check_coupling_01_navi_oracle\");\n        cvlm_assert!(clock_timestamp_ms - oracle_publish_time_ms <= 15000 && (oracle_conf * 10000) <= (oracle_price * 200));\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-01-NAVI-ORACLE",
@@ -172,7 +144,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "d8ddcc0d336e066ecf7d218940b4646ca06ffe744c0dce108cb8c363e38db974",
+        "sanitized_payload_sha256": "654a6db0c38a7528ff6b9cd66b9c3c60d9cc05f8e6e2c63a6486287a2fafbcdb",
         "violations": []
       }
     },
@@ -250,12 +222,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall s: Swap :: executed(s) ==> amount_out(s) >= min_out(s) && pool_invariant_preserved(s);",
-          "certora_cvlm_clause": "rule dex_swap_slippage_invariant(s) { require executed(s); assert amountOut(s) >= minOut(s) && preservesPoolInvariant(s); }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -268,13 +236,13 @@
           "property_id": "COUPLING-02-NAVI-CETUS-DEEPBOOK",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-02-NAVI-CETUS-DEEPBOOK)\n// Coupling: NAVI <-> Cetus/DeepBook | Triplet: A1 x B5 x F3\nmodule specs::spec_coupling_02_navi_cetus_deepbook;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = cetus::pool::flash_swap_and_collateral_check))]\npublic fun prove_coupling_02_navi_cetus_deepbook(pre_val: u64, post_val: u64) {\n    requires(cetus_val_u256 < (1u256 << 192));\n    requires(twap_window_sec >= 300);\n    ensures(post_val >= pre_val);\n    asserts(abs_diff(spot_price_q64, twap_price_q64) * 10000 <= twap_price_q64 * max_slippage_bps && post_k >= pre_k);\n    // Azure Model Router Clause: assert forall s: Swap :: executed(s) ==> amount_out(s) >= min_out(s) && pool_invariant_preserved(s);\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-02-NAVI-CETUS-DEEPBOOK)\n// Coupling: NAVI <-> Cetus/DeepBook | Triplet: A1 x B5 x F3\nmodule specs::spec_coupling_02_navi_cetus_deepbook;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = cetus::pool::flash_swap_and_collateral_check))]\npublic fun prove_coupling_02_navi_cetus_deepbook(pre_val: u64, post_val: u64) {\n    requires(cetus_val_u256 < (1u256 << 192));\n    requires(twap_window_sec >= 300);\n    ensures(post_val >= pre_val);\n    asserts(abs_diff(spot_price_q64, twap_price_q64) * 10000 <= twap_price_q64 * max_slippage_bps && post_k >= pre_k);\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-02-NAVI-CETUS-DEEPBOOK",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-02-NAVI-CETUS-DEEPBOOK)\n// Coupling: NAVI <-> Cetus/DeepBook | Triplet: A1 x B5 x F3\nmodule shadow_cvlm::rule_coupling_02_navi_cetus_deepbook {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_02_navi_cetus_deepbook() {\n        rule(b\"check_coupling_02_navi_cetus_deepbook\");\n        cvlm_assert!(abs_diff(spot_price_q64, twap_price_q64) * 10000 <= twap_price_q64 * max_slippage_bps && post_k >= pre_k);\n        // Azure Model Router CVLM Clause: rule dex_swap_slippage_invariant(s) { require executed(s); assert amountOut(s) >= minOut(s) && preservesPoolInvariant(s); }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-02-NAVI-CETUS-DEEPBOOK)\n// Coupling: NAVI <-> Cetus/DeepBook | Triplet: A1 x B5 x F3\nmodule shadow_cvlm::rule_coupling_02_navi_cetus_deepbook {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_02_navi_cetus_deepbook() {\n        rule(b\"check_coupling_02_navi_cetus_deepbook\");\n        cvlm_assert!(abs_diff(spot_price_q64, twap_price_q64) * 10000 <= twap_price_q64 * max_slippage_bps && post_k >= pre_k);\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-02-NAVI-CETUS-DEEPBOOK",
@@ -308,7 +276,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "73e297a7fa772975667bf428ca5be5837275ac1077bbad369fe5819387a3c944",
+        "sanitized_payload_sha256": "480e6a1f5e45ea721996665768a1bb1ccddd163042c2cf84dc1485969c370815",
         "violations": []
       }
     },
@@ -373,12 +341,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall r: Route :: routed(r) ==> final_receiver(r) == intended_receiver(r) && total_out(r) >= quoted_min_out(r);",
-          "certora_cvlm_clause": "rule router_receiver_and_minout(r) { require routed(r); assert finalReceiver(r) == intendedReceiver(r) && totalOut(r) >= quotedMinOut(r); }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -391,13 +355,13 @@
           "property_id": "COUPLING-03-NAVI-AGGREGATOR-ROUTER",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-03-NAVI-AGGREGATOR-ROUTER)\n// Coupling: NAVI <-> Aggregator/Router | Triplet: A2 x C4 x B2\nmodule specs::spec_coupling_03_navi_aggregator_router;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::router::swap_and_repay_route))]\npublic fun prove_coupling_03_navi_aggregator_router(pre_val: u64, post_val: u64) {\n    requires(quoted_amount_out > 0);\n    requires(min_amount_out > 0);\n    ensures(post_val >= pre_val);\n    asserts(executed_amount_out >= min_amount_out && route_abort_rolls_back_all_hops == true);\n    // Azure Model Router Clause: assert forall r: Route :: routed(r) ==> final_receiver(r) == intended_receiver(r) && total_out(r) >= quoted_min_out(r);\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-03-NAVI-AGGREGATOR-ROUTER)\n// Coupling: NAVI <-> Aggregator/Router | Triplet: A2 x C4 x B2\nmodule specs::spec_coupling_03_navi_aggregator_router;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::router::swap_and_repay_route))]\npublic fun prove_coupling_03_navi_aggregator_router(pre_val: u64, post_val: u64) {\n    requires(quoted_amount_out > 0);\n    requires(min_amount_out > 0);\n    ensures(post_val >= pre_val);\n    asserts(executed_amount_out >= min_amount_out && route_abort_rolls_back_all_hops == true);\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-03-NAVI-AGGREGATOR-ROUTER",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-03-NAVI-AGGREGATOR-ROUTER)\n// Coupling: NAVI <-> Aggregator/Router | Triplet: A2 x C4 x B2\nmodule shadow_cvlm::rule_coupling_03_navi_aggregator_router {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_03_navi_aggregator_router() {\n        rule(b\"check_coupling_03_navi_aggregator_router\");\n        cvlm_assert!(executed_amount_out >= min_amount_out && route_abort_rolls_back_all_hops == true);\n        // Azure Model Router CVLM Clause: rule router_receiver_and_minout(r) { require routed(r); assert finalReceiver(r) == intendedReceiver(r) && totalOut(r) >= quotedMinOut(r); }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-03-NAVI-AGGREGATOR-ROUTER)\n// Coupling: NAVI <-> Aggregator/Router | Triplet: A2 x C4 x B2\nmodule shadow_cvlm::rule_coupling_03_navi_aggregator_router {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_03_navi_aggregator_router() {\n        rule(b\"check_coupling_03_navi_aggregator_router\");\n        cvlm_assert!(executed_amount_out >= min_amount_out && route_abort_rolls_back_all_hops == true);\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-03-NAVI-AGGREGATOR-ROUTER",
@@ -429,7 +393,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "ec4db36626bd5716f7bf2af9a8ad6cf8d311e7db20b1c545d09e0e274fad1fca",
+        "sanitized_payload_sha256": "72fd0321b10fbfc2f895713810cfd169d69b9720d5b301db341b4be88fe9eacb",
         "violations": []
       }
     },
@@ -497,12 +461,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall v: Vault :: total_assets(v) >= total_shares(v) * min_share_price(v) && share_accounting_conserved(v);",
-          "certora_cvlm_clause": "rule vault_share_accounting(v) { assert totalAssets(v) >= totalShares(v) * minSharePrice(v) && shareAccountingConserved(v); }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -515,13 +475,13 @@
           "property_id": "COUPLING-04-NAVI-VAULTS",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-04-NAVI-VAULTS)\n// Coupling: NAVI <-> Vaults | Triplet: A5 x B1 x A4\nmodule specs::spec_coupling_04_navi_vaults;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::reserve::deposit_and_mint_ctoken_shares))]\npublic fun prove_coupling_04_navi_vaults(pre_val: u64, post_val: u64) {\n    requires(pre_total_shares > 0);\n    requires(pre_total_assets > 0);\n    ensures(post_val >= pre_val);\n    asserts(post_total_assets * pre_total_shares >= pre_total_assets * post_total_shares && minted_shares > 0);\n    // Azure Model Router Clause: assert forall v: Vault :: total_assets(v) >= total_shares(v) * min_share_price(v) && share_accounting_conserved(v);\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-04-NAVI-VAULTS)\n// Coupling: NAVI <-> Vaults | Triplet: A5 x B1 x A4\nmodule specs::spec_coupling_04_navi_vaults;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::reserve::deposit_and_mint_ctoken_shares))]\npublic fun prove_coupling_04_navi_vaults(pre_val: u64, post_val: u64) {\n    requires(pre_total_shares > 0);\n    requires(pre_total_assets > 0);\n    ensures(post_val >= pre_val);\n    asserts(post_total_assets * pre_total_shares >= pre_total_assets * post_total_shares && minted_shares > 0);\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-04-NAVI-VAULTS",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-04-NAVI-VAULTS)\n// Coupling: NAVI <-> Vaults | Triplet: A5 x B1 x A4\nmodule shadow_cvlm::rule_coupling_04_navi_vaults {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_04_navi_vaults() {\n        rule(b\"check_coupling_04_navi_vaults\");\n        cvlm_assert!(post_total_assets * pre_total_shares >= pre_total_assets * post_total_shares && minted_shares > 0);\n        // Azure Model Router CVLM Clause: rule vault_share_accounting(v) { assert totalAssets(v) >= totalShares(v) * minSharePrice(v) && shareAccountingConserved(v); }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-04-NAVI-VAULTS)\n// Coupling: NAVI <-> Vaults | Triplet: A5 x B1 x A4\nmodule shadow_cvlm::rule_coupling_04_navi_vaults {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_04_navi_vaults() {\n        rule(b\"check_coupling_04_navi_vaults\");\n        cvlm_assert!(post_total_assets * pre_total_shares >= pre_total_assets * post_total_shares && minted_shares > 0);\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-04-NAVI-VAULTS",
@@ -554,7 +514,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "658e3f3ea3a72119af7c3e87ea69452b818bc9336f15e632e0a8832653620e4b",
+        "sanitized_payload_sha256": "1f6d7333b4f74e91133f9ebd567cacd98eda6c3bec3569fd6a56c9e26ac21c70",
         "violations": []
       }
     },
@@ -621,12 +581,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall l: Liquidation :: executed(l) ==> health_factor_before(l) < liquidation_threshold && health_factor_after(l) >= health_factor_before(l);",
-          "certora_cvlm_clause": "rule liquidation_eligibility_improves_health(l) { require executed(l); assert hfBefore(l) < LIQ_THRESHOLD && hfAfter(l) >= hfBefore(l); }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -639,13 +595,13 @@
           "property_id": "COUPLING-05-NAVI-LIQUIDATION",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-05-NAVI-LIQUIDATION)\n// Coupling: NAVI <-> Liquidation | Triplet: E1 x B3 x F2\nmodule specs::spec_coupling_05_navi_liquidation;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::lending::execute_liquidation))]\npublic fun prove_coupling_05_navi_liquidation(pre_val: u64, post_val: u64) {\n    requires(health_factor_bps < 10000);\n    requires(pre_debt_mist >= 100000);\n    ensures(post_val >= pre_val);\n    asserts((post_debt_mist == 0 || post_debt_mist >= 100000) && repaid_debt_mist * 10000 <= pre_debt_mist * close_factor_bps);\n    // Azure Model Router Clause: assert forall l: Liquidation :: executed(l) ==> health_factor_before(l) < liquidation_threshold && health_factor_after(l) >= health_factor_before(l);\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-05-NAVI-LIQUIDATION)\n// Coupling: NAVI <-> Liquidation | Triplet: E1 x B3 x F2\nmodule specs::spec_coupling_05_navi_liquidation;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::lending::execute_liquidation))]\npublic fun prove_coupling_05_navi_liquidation(pre_val: u64, post_val: u64) {\n    requires(health_factor_bps < 10000);\n    requires(pre_debt_mist >= 100000);\n    ensures(post_val >= pre_val);\n    asserts((post_debt_mist == 0 || post_debt_mist >= 100000) && repaid_debt_mist * 10000 <= pre_debt_mist * close_factor_bps);\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-05-NAVI-LIQUIDATION",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-05-NAVI-LIQUIDATION)\n// Coupling: NAVI <-> Liquidation | Triplet: E1 x B3 x F2\nmodule shadow_cvlm::rule_coupling_05_navi_liquidation {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_05_navi_liquidation() {\n        rule(b\"check_coupling_05_navi_liquidation\");\n        cvlm_assert!((post_debt_mist == 0 || post_debt_mist >= 100000) && repaid_debt_mist * 10000 <= pre_debt_mist * close_factor_bps);\n        // Azure Model Router CVLM Clause: rule liquidation_eligibility_improves_health(l) { require executed(l); assert hfBefore(l) < LIQ_THRESHOLD && hfAfter(l) >= hfBefore(l); }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-05-NAVI-LIQUIDATION)\n// Coupling: NAVI <-> Liquidation | Triplet: E1 x B3 x F2\nmodule shadow_cvlm::rule_coupling_05_navi_liquidation {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_05_navi_liquidation() {\n        rule(b\"check_coupling_05_navi_liquidation\");\n        cvlm_assert!((post_debt_mist == 0 || post_debt_mist >= 100000) && repaid_debt_mist * 10000 <= pre_debt_mist * close_factor_bps);\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-05-NAVI-LIQUIDATION",
@@ -677,7 +633,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "54f9d7a751bcdaf6d396c87d3c2fa29aa040e440e06c8a479c9337dabde33061",
+        "sanitized_payload_sha256": "444e5f98dc26a397d1985ad9f5da1fb52da7b6dd84cfc4c9366c230973729ea3",
         "violations": []
       }
     },
@@ -745,12 +701,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall f: FlashLoan :: completed(f) ==> repaid_amount(f) >= principal(f) + fee(f) && no_unsettled_debt(f);",
-          "certora_cvlm_clause": "rule flashloan_atomic_repayment(f) { require completed(f); assert repaidAmount(f) >= principal(f) + fee(f) && noUnsettledDebt(f); }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -763,13 +715,13 @@
           "property_id": "COUPLING-06-NAVI-FLASH-LOANS",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-06-NAVI-FLASH-LOANS)\n// Coupling: NAVI <-> Flash Loans | Triplet: D1 x B5 x F1\nmodule specs::spec_coupling_06_navi_flash_loans;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::lending::flash_repay_with_receipt))]\npublic fun prove_coupling_06_navi_flash_loans(pre_val: u64, post_val: u64) {\n    requires(borrowed_amount_mist > 0);\n    requires(receipt_has_no_drop_or_store_ability == true);\n    ensures(post_val >= pre_val);\n    asserts(receipt_pool_id == target_pool_id && post_reserve_mist >= pre_reserve_mist + fee_amount_mist);\n    // Azure Model Router Clause: assert forall f: FlashLoan :: completed(f) ==> repaid_amount(f) >= principal(f) + fee(f) && no_unsettled_debt(f);\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-06-NAVI-FLASH-LOANS)\n// Coupling: NAVI <-> Flash Loans | Triplet: D1 x B5 x F1\nmodule specs::spec_coupling_06_navi_flash_loans;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::lending::flash_repay_with_receipt))]\npublic fun prove_coupling_06_navi_flash_loans(pre_val: u64, post_val: u64) {\n    requires(borrowed_amount_mist > 0);\n    requires(receipt_has_no_drop_or_store_ability == true);\n    ensures(post_val >= pre_val);\n    asserts(receipt_pool_id == target_pool_id && post_reserve_mist >= pre_reserve_mist + fee_amount_mist);\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-06-NAVI-FLASH-LOANS",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-06-NAVI-FLASH-LOANS)\n// Coupling: NAVI <-> Flash Loans | Triplet: D1 x B5 x F1\nmodule shadow_cvlm::rule_coupling_06_navi_flash_loans {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_06_navi_flash_loans() {\n        rule(b\"check_coupling_06_navi_flash_loans\");\n        cvlm_assert!(receipt_pool_id == target_pool_id && post_reserve_mist >= pre_reserve_mist + fee_amount_mist);\n        // Azure Model Router CVLM Clause: rule flashloan_atomic_repayment(f) { require completed(f); assert repaidAmount(f) >= principal(f) + fee(f) && noUnsettledDebt(f); }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-06-NAVI-FLASH-LOANS)\n// Coupling: NAVI <-> Flash Loans | Triplet: D1 x B5 x F1\nmodule shadow_cvlm::rule_coupling_06_navi_flash_loans {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_06_navi_flash_loans() {\n        rule(b\"check_coupling_06_navi_flash_loans\");\n        cvlm_assert!(receipt_pool_id == target_pool_id && post_reserve_mist >= pre_reserve_mist + fee_amount_mist);\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-06-NAVI-FLASH-LOANS",
@@ -801,7 +753,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "6497b734951bf38547e3c3ddfd1d05d305a162de1fd0e22f1b7a62c64dc1130c",
+        "sanitized_payload_sha256": "e73c9a89d6b53675aecb45f22c429c8eea325c982133bbf487e9c892971b93dc",
         "violations": []
       }
     },
@@ -867,12 +819,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall w: WrappedAsset :: minted(w) - burned(w) <= locked_underlying(w) && bridge_domain_authenticated(w);",
-          "certora_cvlm_clause": "rule wrapped_asset_backing(w) { assert minted(w) - burned(w) <= lockedUnderlying(w) && bridgeDomainAuthenticated(w); }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -885,13 +833,13 @@
           "property_id": "COUPLING-07-NAVI-BRIDGES-WRAPPED-ASSETS",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-07-NAVI-BRIDGES-WRAPPED-ASSETS)\n// Coupling: NAVI <-> Bridges/Wrapped Assets | Triplet: A3 x F4 x F5\nmodule specs::spec_coupling_07_navi_bridges_wrapped_assets;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::lending::deposit_bridged_collateral))]\npublic fun prove_coupling_07_navi_bridges_wrapped_assets(pre_val: u64, post_val: u64) {\n    requires(asset_decimals in [6, 8, 9]);\n    requires(bridge_message_nonce_unconsumed == true);\n    ensures(post_val >= pre_val);\n    asserts(backing_custody_balance >= minted_wrapped_supply && normalized_amount_18dec == raw_amount * (10 ** (18 - asset_decimals)));\n    // Azure Model Router Clause: assert forall w: WrappedAsset :: minted(w) - burned(w) <= locked_underlying(w) && bridge_domain_authenticated(w);\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-07-NAVI-BRIDGES-WRAPPED-ASSETS)\n// Coupling: NAVI <-> Bridges/Wrapped Assets | Triplet: A3 x F4 x F5\nmodule specs::spec_coupling_07_navi_bridges_wrapped_assets;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::lending::deposit_bridged_collateral))]\npublic fun prove_coupling_07_navi_bridges_wrapped_assets(pre_val: u64, post_val: u64) {\n    requires(asset_decimals in [6, 8, 9]);\n    requires(bridge_message_nonce_unconsumed == true);\n    ensures(post_val >= pre_val);\n    asserts(backing_custody_balance >= minted_wrapped_supply && normalized_amount_18dec == raw_amount * (10 ** (18 - asset_decimals)));\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-07-NAVI-BRIDGES-WRAPPED-ASSETS",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-07-NAVI-BRIDGES-WRAPPED-ASSETS)\n// Coupling: NAVI <-> Bridges/Wrapped Assets | Triplet: A3 x F4 x F5\nmodule shadow_cvlm::rule_coupling_07_navi_bridges_wrapped_assets {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_07_navi_bridges_wrapped_assets() {\n        rule(b\"check_coupling_07_navi_bridges_wrapped_assets\");\n        cvlm_assert!(backing_custody_balance >= minted_wrapped_supply && normalized_amount_18dec == raw_amount * (10 ** (18 - asset_decimals)));\n        // Azure Model Router CVLM Clause: rule wrapped_asset_backing(w) { assert minted(w) - burned(w) <= lockedUnderlying(w) && bridgeDomainAuthenticated(w); }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-07-NAVI-BRIDGES-WRAPPED-ASSETS)\n// Coupling: NAVI <-> Bridges/Wrapped Assets | Triplet: A3 x F4 x F5\nmodule shadow_cvlm::rule_coupling_07_navi_bridges_wrapped_assets {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_07_navi_bridges_wrapped_assets() {\n        rule(b\"check_coupling_07_navi_bridges_wrapped_assets\");\n        cvlm_assert!(backing_custody_balance >= minted_wrapped_supply && normalized_amount_18dec == raw_amount * (10 ** (18 - asset_decimals)));\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-07-NAVI-BRIDGES-WRAPPED-ASSETS",
@@ -923,7 +871,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "b7fababd7fa5505d60e29be1c4330d22d7aaa5f57b5d7354b6441ba2652a5134",
+        "sanitized_payload_sha256": "865c8ae5be4c61b79262d9293d29c8824abe14a0289a1020dc7ae210dec83bfb",
         "violations": []
       }
     },
@@ -987,12 +935,8 @@
         }
       },
       "azure_model_router_synthesis": {
-        "routed_model": "gpt-5.5-2026-04-24",
-        "ai_clauses": {
-          "move_2024_prover_clause": "assert forall o: SharedObject :: upgraded(o) ==> layout_compatible(o) && authority_preserved(o) && invariant_preserved(o);",
-          "certora_cvlm_clause": "rule upgrade_legacy_shared_objects(o) { require upgraded(o); assert layoutCompatible(o) && authorityPreserved(o) && invariantPreserved(o); }",
-          "needs_sandbox_validation": true
-        }
+        "routed_model": "model-router",
+        "ai_clauses": {}
       },
       "compiled_artifacts": {
         "belobog_oracle": {
@@ -1005,13 +949,13 @@
           "property_id": "COUPLING-08-NAVI-UPGRADE-LEGACY-SHARED-OBJECTS",
           "target_artifact": "SUI_MOVE_PROVER_SPEC",
           "compiler_status": "SUPPORTED",
-          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-08-NAVI-UPGRADE-LEGACY-SHARED-OBJECTS)\n// Coupling: NAVI Upgrade <-> Legacy SharedObjects | Triplet: D2 x D5 x C3\nmodule specs::spec_coupling_08_navi_upgrade_legacy_shared_objects;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::storage::assert_valid_package_version))]\npublic fun prove_coupling_08_navi_upgrade_legacy_shared_objects(pre_val: u64, post_val: u64) {\n    requires(current_package_version >= 2);\n    ensures(post_val >= pre_val);\n    asserts(storage_version == current_package_version && legacy_entrypoint_invocation_aborts == true);\n    // Azure Model Router Clause: assert forall o: SharedObject :: upgraded(o) ==> layout_compatible(o) && authority_preserved(o) && invariant_preserved(o);\n}\n"
+          "msl_code": "// AUTO-GENERATED MOVE 2024 ASYMPTOTIC SUI PROVER SPEC (COUPLING-08-NAVI-UPGRADE-LEGACY-SHARED-OBJECTS)\n// Coupling: NAVI Upgrade <-> Legacy SharedObjects | Triplet: D2 x D5 x C3\nmodule specs::spec_coupling_08_navi_upgrade_legacy_shared_objects;\n#[ext(spec_only)]\nuse prover::prover::{requires, ensures, asserts, old};\n\n#[ext(spec(prove, target = navi_prime::storage::assert_valid_package_version))]\npublic fun prove_coupling_08_navi_upgrade_legacy_shared_objects(pre_val: u64, post_val: u64) {\n    requires(current_package_version >= 2);\n    ensures(post_val >= pre_val);\n    asserts(storage_version == current_package_version && legacy_entrypoint_invocation_aborts == true);\n}\n"
         },
         "certora_cvlm_rule": {
           "property_id": "COUPLING-08-NAVI-UPGRADE-LEGACY-SHARED-OBJECTS",
           "target_artifact": "CERTORA_CVLM_RULE",
           "compiler_status": "SUPPORTED",
-          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-08-NAVI-UPGRADE-LEGACY-SHARED-OBJECTS)\n// Coupling: NAVI Upgrade <-> Legacy SharedObjects | Triplet: D2 x D5 x C3\nmodule shadow_cvlm::rule_coupling_08_navi_upgrade_legacy_shared_objects {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_08_navi_upgrade_legacy_shared_objects() {\n        rule(b\"check_coupling_08_navi_upgrade_legacy_shared_objects\");\n        cvlm_assert!(storage_version == current_package_version && legacy_entrypoint_invocation_aborts == true);\n        // Azure Model Router CVLM Clause: rule upgrade_legacy_shared_objects(o) { require upgraded(o); assert layoutCompatible(o) && authorityPreserved(o) && invariantPreserved(o); }\n    }\n}\n"
+          "cvlm_code": "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE (COUPLING-08-NAVI-UPGRADE-LEGACY-SHARED-OBJECTS)\n// Coupling: NAVI Upgrade <-> Legacy SharedObjects | Triplet: D2 x D5 x C3\nmodule shadow_cvlm::rule_coupling_08_navi_upgrade_legacy_shared_objects {\n    use cvlm::manifest::rule;\n    use cvlm::asserts::cvlm_assert;\n\n    public fun check_coupling_08_navi_upgrade_legacy_shared_objects() {\n        rule(b\"check_coupling_08_navi_upgrade_legacy_shared_objects\");\n        cvlm_assert!(storage_version == current_package_version && legacy_entrypoint_invocation_aborts == true);\n    }\n}\n"
         },
         "regression_test": {
           "property_id": "COUPLING-08-NAVI-UPGRADE-LEGACY-SHARED-OBJECTS",
@@ -1043,7 +987,7 @@
         "structured_json_enforced": true,
         "needs_sandbox_validation": true,
         "requires_human_approval": true,
-        "sanitized_payload_sha256": "164f91145b4e2648ad7a22f59bcd5493e53920f78af48da8735c4d984624ab22",
+        "sanitized_payload_sha256": "8835cf4d9f39543b338187cdb0dff2cccb2689f2af8ec3a92db8c6abb43ffc77",
         "violations": []
       }
     }

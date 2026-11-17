@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "source_commit": "1f26491",
+  "source_state": "current_working_tree_including_untracked_source_and_docs",
+  "history_policy": "incremental_branch_on_existing_azure_main_no_force_push",
+  "files_copied": 3315,
+  "excluded_files_count": 596,
+  "excluded_categories": [
+    "credentials_and_local_agent_config",
+    "build_outputs_and_caches",
+    "database_files_and_runtime_backups",
+    "large_corpus_exports",
+    "ad_hoc_scratch"
+  ],
+  "credential_defaults_removed": [
+    "cloud_platform/adk_rust_coding_swarm.py",
+    "scripts/foundry_subagent_router.py"
+  ],
+  "doc_credential_example_replaced": true,
+  "excluded_large_data_retained_locally": true,
+  "remote_base_commit": "93be842eff2ac2340a48e65c7b3f51f352e47909",
+  "remote_changes_preserved": true,
+  "legacy_history_already_present_remotely": true
+}

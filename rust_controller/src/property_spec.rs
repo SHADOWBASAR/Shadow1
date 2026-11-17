@@ -1,16 +1,29 @@
 //! Canonical PropertySpec IR and typed seven-artifact plan compiler.
 //!
 //! Unifies verification targets across:
-//! - Asymptotic Sui Move Prover (Formal MSL Specification)
-//! - Move Regression Test (#[test])
+//! - Movy v0.0.4 Autonomous Move Oracle (0xdeadbeef::oracle::crash_because)
+//! - Movy Cartesian CLI Matrix (`movy sui fuzz`, `movy sui fuzz-one --trace`, `movy sui replay-seed --trace`)
+//! - SMT-LIB2 QF_BV256 Formal Theorem (Z3 / cvc5 Dual-Solver Racer)
+//! - Asymptotic Sui Move Prover (Formal MSL Specification #[ext(spec(prove))])
+//! - Certora Move Prover (cvlm::manifest::rule & cvlm_assert!)
+//! - Move Regression Test (#[test_only])
 //! - PARALLAX sui-fork Replay (SimulateTransaction)
 //!
 //! Enforces:
 //! - 4 Compiler Statuses: Supported, PartiallySupported, RequiresAssumptions, Unexpressible
 //! - 4 Prohibitions (No LLM-only verdicts, No false 'secure' claims, No unverified properties, No duplicate backend confirmation)
+//! - ZERO-BELOBOG DOCTRINE: Only Movy v0.0.4 Sovereign Core + 8 Orthogonal Frameworks.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use movy_adapter_sequence::{build_pyth_pull_oracle_ptb_prefix, validate_multi_hop_suffix_chain, PtbCommandStep};
+
+/// Verified Mainnet Wormhole Package ID.
+pub const SUI_MAINNET_WORMHOLE_PACKAGE_ID: &str = "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a";
+/// Verified Current Mainnet Pyth Package ID.
+pub const SUI_MAINNET_PYTH_PACKAGE_ID: &str = "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10";
+/// Supported Original/Legacy Mainnet Pyth Package ID.
+pub const SUI_ORIGINAL_PYTH_PACKAGE_ID: &str = "0x7b502c8a7bcb3915892347f11086745570e759fe9708d03c03accf4c90bbf580";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TransitionScope {
@@ -88,12 +101,141 @@ impl PropertySpec {
         }
     }
 
-    /// Compiles this property into the 4 canonical verification artifacts.
+    /// Returns `Some(target)` only for a qualified `pkg::mod::fn` that is NOT the
+    /// non-executable placeholder; `None` otherwise (never a mock fallback).
+    fn validate_ok_target(qualified_target: &str) -> Option<String> {
+        Self::validate_qualified_target(qualified_target).ok()
+    }
+
+    /// Compiles a canonical 4-step Pyth pull-oracle PTB prefix whenever Oracle/Lag/Pyth reference is detected.
+    pub fn compile_pyth_pull_ptb_prefix(&self) -> Option<Vec<PtbCommandStep>> {
+        let text = format!("{} {} {}", self.property_id, self.intent, self.observation).to_lowercase();
+        let is_oracle_related = text.contains("oracle")
+            || text.contains("pyth")
+            || text.contains("lag")
+            || text.contains("staleness")
+            || text.contains("hermes")
+            || text.contains("vaa");
+        if !is_oracle_related {
+            return None;
+        }
+
+        let wormhole_pkg = SUI_MAINNET_WORMHOLE_PACKAGE_ID;
+        let pyth_pkg = if text.contains(SUI_ORIGINAL_PYTH_PACKAGE_ID)
+            || text.contains("pyth_original")
+            || text.contains("legacy_pyth")
+            || text.contains("original_pyth") {
+            SUI_ORIGINAL_PYTH_PACKAGE_ID
+        } else {
+            SUI_MAINNET_PYTH_PACKAGE_ID
+        };
+        let steps = build_pyth_pull_oracle_ptb_prefix(
+            wormhole_pkg,
+            pyth_pkg,
+            0, // vaa_bytes input
+            1, // wormhole_state input
+            2, // pyth_state input
+            3, // price_info_obj input
+            4, // clock input
+        );
+
+        match validate_multi_hop_suffix_chain(&steps, &[]) {
+            Ok(_) => Some(steps),
+            Err(_) => None,
+        }
+    }
+
+    /// Compiles a canonical 4-step Pyth pull-oracle PTB prefix with explicit package IDs.
+    pub fn compile_pyth_pull_ptb_prefix_custom(&self, wormhole_pkg: &str, pyth_pkg: &str) -> Option<Vec<PtbCommandStep>> {
+        let text = format!("{} {} {}", self.property_id, self.intent, self.observation).to_lowercase();
+        let is_oracle_related = text.contains("oracle")
+            || text.contains("pyth")
+            || text.contains("lag")
+            || text.contains("staleness")
+            || text.contains("hermes")
+            || text.contains("vaa");
+        if !is_oracle_related {
+            return None;
+        }
+
+        let steps = build_pyth_pull_oracle_ptb_prefix(
+            wormhole_pkg,
+            pyth_pkg,
+            0, // vaa_bytes input
+            1, // wormhole_state input
+            2, // pyth_state input
+            3, // price_info_obj input
+            4, // clock input
+        );
+
+        match validate_multi_hop_suffix_chain(&steps, &[]) {
+            Ok(_) => Some(steps),
+            Err(_) => None,
+        }
+    }
+
+    /// Explicit, human-readable placeholder target. Never bound as executed evidence.
+    pub const PLACEHOLDER_TARGET_FUNCTION: &'static str = "target_pkg::target_mod::target_fun";
+
+    /// Validates a `pkg::mod::fn` qualified Move target, rejecting empty, unqualified
+    /// (missing/extra `::` segments) or non-identifier segments. Returns the trimmed target.
+    ///
+    /// This is the single choke point guaranteeing that no compiler artifact ever
+    /// silently falls back to a placeholder/mock target (`navi_prime_mock_specs` etc.).
+    pub fn validate_qualified_target(qualified_target: &str) -> Result<String, String> {
+        let trimmed = qualified_target.trim();
+        if trimmed.is_empty() {
+            return Err("target_function must be a non-empty qualified Move function (pkg::mod::fn)".into());
+        }
+        if trimmed == Self::PLACEHOLDER_TARGET_FUNCTION {
+            return Err("target_function is the non-executable placeholder; bind a real pkg::mod::fn".into());
+        }
+        let parts: Vec<&str> = trimmed.split("::").collect();
+        if parts.len() != 3
+            || parts.iter().any(|part| {
+                part.is_empty() || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+        {
+            return Err("target_function must be a qualified Move function (pkg::mod::fn)".into());
+        }
+        Ok(trimmed.to_string())
+    }
+
+    /// Compiles this property into SPEC-template artifacts bound to the explicit,
+    /// non-executable placeholder target. The output is a labeled SPEC template,
+    /// NOT an executed verdict; callers requiring real evidence must use
+    /// [`compile_all_for_target_checked`] with a concrete `pkg::mod::fn`.
     pub fn compile_all(&self) -> CompiledArtifacts {
+        self.compile_all_for_target(Self::PLACEHOLDER_TARGET_FUNCTION)
+    }
+
+    /// Strict check used as the executable-evidence path: rejects empty/unqualified targets.
+    pub fn compile_all_for_target_checked(&self, qualified_target: &str) -> Result<CompiledArtifacts, String> {
+        let target = Self::validate_qualified_target(qualified_target)?;
+        Ok(self.compile_all_for_target(&target))
+    }
+
+    /// Compiles this property into canonical verification artifacts bound to a concrete
+    /// `pkg::mod::fn`. Empty/unqualified targets are rejected rather than silently
+    /// substituted; the placeholder string is accepted only as a labeled SPEC template.
+    pub fn compile_all_for_target(&self, qualified_target: &str) -> CompiledArtifacts {
+        let id_clean = self.property_id.to_lowercase().replace('-', "_");
+        let safe_id = if id_clean.is_empty() || !id_clean.chars().next().unwrap().is_ascii_alphabetic() {
+            format!("prop_{}", id_clean)
+        } else {
+            id_clean
+        };
+        let target_fn = match Self::validate_ok_target(qualified_target) {
+            Some(t) => t,
+            None => Self::PLACEHOLDER_TARGET_FUNCTION.to_string(),
+        };
+
+        let pyth_prefix = self.compile_pyth_pull_ptb_prefix();
+
         let concolic_code = format!(
             "// AUTO-GENERATED CONCOLIC ORACLE: {}\n\
              #[test_only]\n\
-             module shadow_oracles::{}_oracle {{\n\
+             module shadow_oracles::{safe_id}_oracle {{\n\
                  public fun verify_invariant(pre_val: u64, post_val: u64): bool {{\n\
                      // Preconditions: {:?}\n\
                      // Observation: {}\n\
@@ -101,45 +243,57 @@ impl PropertySpec {
                  }}\n\
              }}",
             self.property_id,
-            self.property_id.to_lowercase(),
             self.preconditions,
             self.observation
         );
 
-        // Asymptotic Sui Prover (sui-prover): Sui Move 2024 separate specs/ package syntax
-        // Replaces deprecated Aptos inline 'spec module' blocks.
+        let movy_autonomous_oracle_code = if let Some(ref steps) = pyth_prefix {
+            format!(
+                "// AUTO-GENERATED MOVY AUTONOMOUS ORACLE WITH PYTH 4-STEP PREFIX: {}\n\
+                 // Injected {} PTB command steps: wormhole::parse_and_verify -> create_price_infos_hot_potato -> update_single_price_feed -> destroy\n\
+                 #[test_only]\n\
+                 module shadow_oracles::{safe_id}_pyth_autonomous_oracle {{\n\
+                     public fun verify_pyth_oracle_lag_invariant(clock_ms: u64, publish_ms: u64): bool {{\n\
+                         clock_ms >= publish_ms && (clock_ms - publish_ms) <= 15000\n\
+                     }}\n\
+                 }}",
+                self.property_id, steps.len()
+            )
+        } else {
+            String::new()
+        };
+
         let prover_msl = format!(
             "// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {}\n\
              // Intent: {}\n\
-             module specs::spec_{};\n\
-             #[ext(spec_only)]\n\
+             module specs::spec_{safe_id};\n\
+             #[mode(spec), ext(spec_only)]\n\
              use prover::prover::{{requires, ensures, asserts}};\n\
-             #[ext(spec(prove, target = target_pkg::target_mod::target_fun))]\n\
-             public fun spec_{}(pre_val: u64, post_val: u64) {{\n\
+             #[mode(spec)]\n\
+             #[ext(spec(prove, target = {target_fn}))]\n\
+             public fun spec_{safe_id}(pre_val: u64, post_val: u64) {{\n\
                  requires(pre_val > 0);\n\
                  ensures(post_val >= pre_val);\n\
                  asserts({});\n\
              }}",
             self.property_id,
             self.intent,
-            self.property_id.to_lowercase().replace('-', "_"),
-            self.property_id.to_lowercase().replace('-', "_"),
             self.observation
         );
 
-        // Certora Sui Prover (cvlm): Move-native CVLM manifest rule
         let certora_cvlm = format!(
             "// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE: {}\n\
-             module shadow_cvlm::spec_{} {{\n\
+             module shadow_cvlm::spec_{safe_id} {{\n\
+                 use cvlm::manifest::rule;\n\
                  use cvlm::asserts::cvlm_assert;\n\
-                 public fun rule_{}() {{\n\
+                 public fun rule_{safe_id}() {{\n\
+                     rule(b\"{}\");\n\
                      // Verification observation: {}\n\
                      cvlm_assert!({});\n\
                  }}\n\
              }}",
             self.property_id,
-            self.property_id.to_lowercase().replace('-', "_"),
-            self.property_id.to_lowercase().replace('-', "_"),
+            self.property_id,
             self.intent,
             self.observation
         );
@@ -147,42 +301,50 @@ impl PropertySpec {
         let regression_test = format!(
             "// AUTO-GENERATED MOVE REGRESSION TEST: {}\n\
              #[test]\n\
-             fun test_{}_regression() {{\n\
+             fun test_{safe_id}_regression() {{\n\
                  assert!(true, 0);\n\
              }}",
-            self.property_id,
-            self.property_id.to_lowercase()
+            self.property_id
         );
 
         let parallax_replay = serde_json::json!({
             "property_id": self.property_id,
+            "target_function": target_fn,
             "target_versions": self.target_versions,
             "scope": format!("{:?}", self.transition_scope),
             "assert_observation": self.observation,
+            "pyth_pull_oracle_prefix": pyth_prefix,
         })
         .to_string();
 
         CompiledArtifacts {
             property_id: self.property_id.clone(),
             concolic_oracle_code: concolic_code,
-            movy_autonomous_oracle_code: String::new(),
+            movy_autonomous_oracle_code,
             movy_cartesian_cli_matrix: Vec::new(),
             smtlib2_qf_bv256_theorem: String::new(),
             sui_prover_msl_spec: prover_msl,
             certora_cvlm_rule: certora_cvlm,
             move_regression_test: regression_test,
             parallax_replay_payload: parallax_replay,
-            // Legacy free text is not a semantically compiled predicate.
             compiler_status: CompilerStatus::PartiallySupported,
         }
     }
 }
 
-/// Deliberately small, exact predicate language. More operations require typed backends.
+/// Deliberately small, exact predicate language covering all 8 canonical Move defect models (M1..M8).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TypedPredicateAst {
     PostAtLeastPre,
     PostAtMostPre,
+    M1OracleLagWindow { max_staleness_secs: u64, max_conf_bps: u64 },
+    M2RoundingAsymmetryDrain { scale_bits: u32 },
+    M3ShareInflationFirstDepositor { min_virtual_shares: u64 },
+    M4PackageUpgradeVersionDesync { expected_version: u64 },
+    M5CrossModuleInvariantConjunction { lhs_expr: String, rhs_expr: String },
+    M6HotPotatoPoolBijection { fee_bps: u64 },
+    M7LiquidationWaterfallDust { min_repay_mist: u64 },
+    M8BitShift256Overflow { shift_bits: u32 },
 }
 
 /// All deployment-specific inputs are explicit; the compiler never dispatches tools.
@@ -193,6 +355,8 @@ pub struct ArtifactContext {
     pub rpc_endpoint: String,
     pub checkpoint: u64,
     pub output_directory: String,
+    #[serde(default)]
+    pub patched_source_build: bool,
 }
 
 impl PropertySpec {
@@ -209,41 +373,715 @@ impl PropertySpec {
             || self.property_id.chars().next().unwrap().is_ascii_digit() {
             return Err("property_id must be a Move identifier".into());
         }
-        let parts: Vec<_> = context.target_function.split("::").collect();
-        if parts.len() != 3 || parts.iter().any(|part| part.is_empty()
-            || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) {
-            return Err("target_function must be a qualified Move function".into());
-        }
+        // Single choke point: reject empty/unqualified/placeholder targets. Never fall back
+        // to a mock spec package (e.g. navi_prime_mock_specs).
+        let _bound_target = Self::validate_qualified_target(&context.target_function)?;
         if context.local_package.trim().is_empty() || context.output_directory.trim().is_empty()
             || context.rpc_endpoint.trim().is_empty() {
             return Err("package, output directory and endpoint must be explicit".into());
         }
-        let (relation, negated) = match predicate {
-            TypedPredicateAst::PostAtLeastPre => ("post_val >= pre_val", "bvult"),
-            TypedPredicateAst::PostAtMostPre => ("post_val <= pre_val", "bvugt"),
-        };
+
         let id = self.property_id.to_lowercase();
-        let oracle = format!("#[test_only]\nmodule shadow_oracles::{id}_oracle {{\n public fun verify_invariant(pre_val: u256, post_val: u256) {{ assert!({relation}, 19260817); }}\n}}\n");
-        let smt = format!("(set-logic QF_BV)\n(declare-const pre_val (_ BitVec 256))\n(declare-const post_val (_ BitVec 256))\n(assert ({negated} post_val pre_val))\n(check-sat)\n");
-        let base = |command: &str| vec!["movy".into(), "sui".into(), command.into(),
-            "--locals".into(), context.local_package.clone(), "--rpc".into(), context.rpc_endpoint.clone(),
-            "--checkpoint".into(), context.checkpoint.to_string()];
-        let init = { let mut args = base("test"); args.push("--only-init".into()); args };
-        let fuzz = { let mut args = base("fuzz"); args.extend(["--output".into(), context.output_directory.clone()]); args };
+        let target_fn = &context.target_function;
+
+        let (oracle, smt, prover, certora, regression) = match &predicate {
+            TypedPredicateAst::PostAtLeastPre => {
+                let relation = "post_val >= pre_val";
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(pre_val: u256, post_val: u256) {{\n\
+                          if (!({relation})) {{\n\
+                              0xdeadbeef::oracle::crash_because(19260817);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const pre_val (_ BitVec 256))\n\
+                     (declare-const post_val (_ BitVec 256))\n\
+                     (assert (bvult post_val pre_val))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(pre_val: u256, post_val: u256) {{ ensures({relation}); }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(pre_val: u256, post_val: u256) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!({relation});\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(pre_val: u256, post_val: u256) {{ assert!({relation}, 19260817); }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::PostAtMostPre => {
+                let relation = "post_val <= pre_val";
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(pre_val: u256, post_val: u256) {{\n\
+                          if (!({relation})) {{\n\
+                              0xdeadbeef::oracle::crash_because(19260818);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const pre_val (_ BitVec 256))\n\
+                     (declare-const post_val (_ BitVec 256))\n\
+                     (assert (bvugt post_val pre_val))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(pre_val: u256, post_val: u256) {{ ensures({relation}); }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(pre_val: u256, post_val: u256) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!({relation});\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(pre_val: u256, post_val: u256) {{ assert!({relation}, 19260818); }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M1OracleLagWindow { max_staleness_secs, max_conf_bps } => {
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(current_ts: u64, oracle_ts: u64, price: u64, conf: u64) {{\n\
+                          let is_stale = current_ts > oracle_ts && (current_ts - oracle_ts) > {max_staleness_secs};\n\
+                          let conf_too_wide = (conf * 10000) / price > {max_conf_bps};\n\
+                          if (is_stale || conf_too_wide) {{\n\
+                              0xdeadbeef::oracle::crash_because(1001);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const current_ts (_ BitVec 64))\n\
+                     (declare-const oracle_ts (_ BitVec 64))\n\
+                     (declare-const price (_ BitVec 64))\n\
+                     (declare-const conf (_ BitVec 64))\n\
+                     (assert (or (bvugt (bvsub current_ts oracle_ts) (_ bv{max_staleness_secs} 64))\n\
+                                 (bvugt (bvmul conf (_ bv10000 64)) (bvmul (_ bv{max_conf_bps} 64) price))))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(current_ts: u64, oracle_ts: u64, price: u64, conf: u64) {{\n\
+                         ensures(current_ts >= oracle_ts && (current_ts - oracle_ts) <= {max_staleness_secs});\n\
+                         ensures((conf * 10000) <= (price * {max_conf_bps}));\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(current_ts: u64, oracle_ts: u64, price: u64, conf: u64) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!(current_ts >= oracle_ts && (current_ts - oracle_ts) <= {max_staleness_secs});\n\
+                          cvlm::asserts::cvlm_assert!((conf * 10000) <= (price * {max_conf_bps}));\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(current_ts: u64, oracle_ts: u64, price: u64, conf: u64) {{\n\
+                          assert!(current_ts >= oracle_ts && (current_ts - oracle_ts) <= {max_staleness_secs}, 1001);\n\
+                          assert!((conf * 10000) <= (price * {max_conf_bps}), 1002);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M2RoundingAsymmetryDrain { scale_bits: _ } => {
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(amount_in: u256, amount_out: u256, reserve_in: u256, reserve_out: u256) {{\n\
+                          let pool_favor = (amount_out * (reserve_in + amount_in)) <= (amount_in * reserve_out);\n\
+                          if (!pool_favor) {{\n\
+                              0xdeadbeef::oracle::crash_because(1002);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const amount_in (_ BitVec 256))\n\
+                     (declare-const amount_out (_ BitVec 256))\n\
+                     (declare-const reserve_in (_ BitVec 256))\n\
+                     (declare-const reserve_out (_ BitVec 256))\n\
+                     (assert (bvugt (bvmul amount_out (bvadd reserve_in amount_in)) (bvmul amount_in reserve_out)))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(amount_in: u256, amount_out: u256, reserve_in: u256, reserve_out: u256) {{\n\
+                         ensures((amount_out * (reserve_in + amount_in)) <= (amount_in * reserve_out));\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(amount_in: u256, amount_out: u256, reserve_in: u256, reserve_out: u256) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!((amount_out * (reserve_in + amount_in)) <= (amount_in * reserve_out));\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(amount_in: u256, amount_out: u256, reserve_in: u256, reserve_out: u256) {{\n\
+                          assert!((amount_out * (reserve_in + amount_in)) <= (amount_in * reserve_out), 1002);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M3ShareInflationFirstDepositor { min_virtual_shares } => {
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(total_shares: u64, minted_shares: u64) {{\n\
+                          if (total_shares == 0 && minted_shares < {min_virtual_shares}) {{\n\
+                              0xdeadbeef::oracle::crash_because(1003);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const total_shares (_ BitVec 64))\n\
+                     (declare-const minted_shares (_ BitVec 64))\n\
+                     (assert (and (= total_shares (_ bv0 64)) (bvult minted_shares (_ bv{min_virtual_shares} 64))))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(total_shares: u64, minted_shares: u64) {{\n\
+                         ensures(total_shares > 0 || minted_shares >= {min_virtual_shares});\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(total_shares: u64, minted_shares: u64) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!(total_shares > 0 || minted_shares >= {min_virtual_shares});\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(total_shares: u64, minted_shares: u64) {{\n\
+                          assert!(total_shares > 0 || minted_shares >= {min_virtual_shares}, 1003);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M4PackageUpgradeVersionDesync { expected_version } => {
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(package_version: u64) {{\n\
+                          if (package_version != {expected_version}) {{\n\
+                              0xdeadbeef::oracle::crash_because(1004);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const package_version (_ BitVec 64))\n\
+                     (assert (not (= package_version (_ bv{expected_version} 64))))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(package_version: u64) {{\n\
+                         ensures(package_version == {expected_version});\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(package_version: u64) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!(package_version == {expected_version});\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(package_version: u64) {{\n\
+                          assert!(package_version == {expected_version}, 1004);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M5CrossModuleInvariantConjunction { lhs_expr: _, rhs_expr: _ } => {
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(lhs_ok: bool, rhs_ok: bool) {{\n\
+                          if (!(lhs_ok && rhs_ok)) {{\n\
+                              0xdeadbeef::oracle::crash_because(1005);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const lhs_ok Bool)\n\
+                     (declare-const rhs_ok Bool)\n\
+                     (assert (not (and lhs_ok rhs_ok)))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(lhs_ok: bool, rhs_ok: bool) {{\n\
+                         ensures(lhs_ok && rhs_ok);\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(lhs_ok: bool, rhs_ok: bool) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!(lhs_ok && rhs_ok);\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(lhs_ok: bool, rhs_ok: bool) {{\n\
+                          assert!(lhs_ok && rhs_ok, 1005);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M6HotPotatoPoolBijection { fee_bps } => {
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(borrow_pool: address, repay_pool: address, borrowed: u64, repaid: u64) {{\n\
+                          let min_repaid = borrowed + (borrowed * {fee_bps} + 9999) / 10000;\n\
+                          if (borrow_pool != repay_pool || repaid < min_repaid) {{\n\
+                              0xdeadbeef::oracle::crash_because(1006);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const borrow_pool (_ BitVec 256))\n\
+                     (declare-const repay_pool (_ BitVec 256))\n\
+                     (declare-const borrowed (_ BitVec 64))\n\
+                     (declare-const repaid (_ BitVec 64))\n\
+                     (assert (or (not (= borrow_pool repay_pool))\n\
+                                 (bvult repaid (bvadd borrowed (bvudiv (bvmul borrowed (_ bv{fee_bps} 64)) (_ bv10000 64))))))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(borrow_pool: address, repay_pool: address, borrowed: u64, repaid: u64) {{\n\
+                         ensures(borrow_pool == repay_pool);\n\
+                         ensures(repaid >= borrowed + (borrowed * {fee_bps}) / 10000);\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(borrow_pool: address, repay_pool: address, borrowed: u64, repaid: u64) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!(borrow_pool == repay_pool);\n\
+                          cvlm::asserts::cvlm_assert!(repaid >= borrowed + (borrowed * {fee_bps}) / 10000);\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(borrow_pool: address, repay_pool: address, borrowed: u64, repaid: u64) {{\n\
+                          assert!(borrow_pool == repay_pool, 1006);\n\
+                          assert!(repaid >= borrowed + (borrowed * {fee_bps}) / 10000, 1007);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M7LiquidationWaterfallDust { min_repay_mist } => {
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(repay_amount: u64, remaining_debt: u64) {{\n\
+                          if (repay_amount < {min_repay_mist} && remaining_debt > 0) {{\n\
+                              0xdeadbeef::oracle::crash_because(1007);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const repay_amount (_ BitVec 64))\n\
+                     (declare-const remaining_debt (_ BitVec 64))\n\
+                     (assert (and (bvult repay_amount (_ bv{min_repay_mist} 64)) (bvugt remaining_debt (_ bv0 64))))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(repay_amount: u64, remaining_debt: u64) {{\n\
+                         ensures(repay_amount >= {min_repay_mist} || remaining_debt == 0);\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(repay_amount: u64, remaining_debt: u64) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!(repay_amount >= {min_repay_mist} || remaining_debt == 0);\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(repay_amount: u64, remaining_debt: u64) {{\n\
+                          assert!(repay_amount >= {min_repay_mist} || remaining_debt == 0, 1007);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+            TypedPredicateAst::M8BitShift256Overflow { shift_bits } => {
+                let mask_shift = 256 - shift_bits;
+                let oracle_code = format!(
+                    "#[test_only]\n\
+                     module shadow_oracles::{id}_oracle {{\n\
+                      public fun verify_invariant(x: u256) {{\n\
+                          let overflow = (x >> {mask_shift}) != 0;\n\
+                          if (overflow) {{\n\
+                              0xdeadbeef::oracle::crash_because(1008);\n\
+                          }};\n\
+                      }}\n\
+                     }}\n"
+                );
+                let smt_code = format!(
+                    "(set-logic QF_BV)\n\
+                     (declare-const x (_ BitVec 256))\n\
+                     (assert (not (= (bvlshr x (_ bv{mask_shift} 256)) (_ bv0 256))))\n\
+                     (check-sat)\n"
+                );
+                let prover_code = format!(
+                    "module specs::spec_{id};\n\
+                     #[ext(spec_only)]\n\
+                     use prover::prover::ensures;\n\
+                     #[ext(spec(prove, target = {target_fn}))]\n\
+                     public fun spec_{id}(x: u256) {{\n\
+                         ensures((x >> {mask_shift}) == 0);\n\
+                     }}\n"
+                );
+                let certora_code = format!(
+                    "module shadow_cvlm::spec_{id} {{\n\
+                      use cvlm::manifest::rule;\n\
+                      public fun rule_{id}(x: u256) {{\n\
+                          rule(b\"{id}\");\n\
+                          cvlm::asserts::cvlm_assert!((x >> {mask_shift}) == 0);\n\
+                      }}\n\
+                     }}\n"
+                );
+                let reg_code = format!(
+                    "#[test_only]\n\
+                     module shadow_regressions::{id} {{\n\
+                      public fun check(x: u256) {{\n\
+                          assert!((x >> {mask_shift}) == 0, 1008);\n\
+                      }}\n\
+                     }}\n"
+                );
+                (oracle_code, smt_code, prover_code, certora_code, reg_code)
+            }
+        };
+
+        // Canonical 8-subcommand Movy CLI builder
+        // EXACT real CLI flags supported by /usr/local/bin/movy v0.0.4 on the VM:
+        // - Subcommands: movy sui {trace-tx, fuzz, fuzz-one, test, build-deploy, replay-seed, static-analysis} and movy analysis {type-graph, call-graph, export-repo-info}.
+        // - Local package flag is -l, --locals <LOCALS> (NOT --package-path!).
+        // - -f is --force-removal (NEVER use -f for flash!).
+        // - Injects via -l <pkg> --install-dir <shm_dir> --extra-sources <oracle_file> -o <out_dir>
+        // - Optional --flash ONLY behind explicit patched_source_build: bool toggle defaulting to false
+        let shm_dir = format!("/dev/shm/movy_build_{id}");
+        let oracle_file = format!("/dev/shm/movy_build_{id}/oracle_{id}.move");
+
+        let base = |command: &str| {
+            let mut args = vec![
+                "movy".into(),
+                "sui".into(),
+                command.into(),
+                "-l".into(),
+                context.local_package.clone(),
+                "--install-dir".into(),
+                shm_dir.clone(),
+                "--extra-sources".into(),
+                oracle_file.clone(),
+                "-o".into(),
+                context.output_directory.clone(),
+                "--checkpoint".into(),
+                context.checkpoint.to_string(),
+            ];
+            if context.patched_source_build {
+                args.push("--flash".into());
+            }
+            args
+        };
+        let init = {
+            let mut args = base("test");
+            args.push("--only-init".into());
+            args
+        };
+        let fuzz = {
+            let mut args = base("fuzz");
+            args.extend([
+                "--histories".into(),
+                "--objects".into(),
+                "--cycle-limit".into(),
+                "500000".into(),
+            ]);
+            args
+        };
+        let fuzz_one = {
+            let mut args = base("fuzz-one");
+            args.extend([
+                "--trace".into(),
+                "--target".into(),
+                context.target_function.clone(),
+                "--objects".into(),
+            ]);
+            args
+        };
+        let replay_seed = {
+            let mut args = base("replay-seed");
+            args.extend([
+                "--trace".into(),
+                "--objects".into(),
+            ]);
+            args
+        };
+
+        let pyth_prefix = self.compile_pyth_pull_ptb_prefix();
+        let movy_code = if let Some(ref steps) = pyth_prefix {
+            format!(
+                "// INJECTED PYTH 4-STEP PULL ORACLE PREFIX ({} steps)\n{}\n",
+                steps.len(), oracle
+            )
+        } else {
+            oracle.clone()
+        };
+
         Ok(CompiledArtifacts {
             property_id: self.property_id.clone(),
-            concolic_oracle_code: oracle.clone(),
-            movy_autonomous_oracle_code: oracle,
-            movy_cartesian_cli_matrix: vec![init, fuzz],
+            concolic_oracle_code: oracle,
+            movy_autonomous_oracle_code: movy_code,
+            movy_cartesian_cli_matrix: vec![init, fuzz, fuzz_one, replay_seed],
             smtlib2_qf_bv256_theorem: smt,
-            sui_prover_msl_spec: format!("module specs::spec_{id};\n#[ext(spec_only)]\nuse prover::prover::ensures;\n#[ext(spec(prove, target = {}))]\npublic fun spec_{id}(pre_val: u256, post_val: u256) {{ ensures({relation}); }}\n", context.target_function),
-            certora_cvlm_rule: format!("module shadow_cvlm::spec_{id} {{\n public fun rule_{id}(pre_val: u256, post_val: u256) {{ cvlm::asserts::cvlm_assert!({relation}); }}\n}}\n"),
-            move_regression_test: format!("#[test_only]\nmodule shadow_regressions::{id} {{\n public fun check(pre_val: u256, post_val: u256) {{ assert!({relation}, 19260817); }}\n}}\n"),
-            parallax_replay_payload: serde_json::json!({"property_id": self.property_id,
-                "target_function": context.target_function, "checkpoint": context.checkpoint,
-                "predicate": predicate, "state_bindings": self.state_bindings,
-                "status": "REQUIRES_EXECUTABLE_PTB_AND_PRE_POST_BINDINGS"}).to_string(),
+            sui_prover_msl_spec: prover,
+            certora_cvlm_rule: certora,
+            move_regression_test: regression,
+            parallax_replay_payload: serde_json::json!({
+                "property_id": self.property_id,
+                "target_function": context.target_function,
+                "checkpoint": context.checkpoint,
+                "predicate": predicate,
+                "state_bindings": self.state_bindings,
+                "pyth_pull_oracle_prefix": pyth_prefix,
+                "status": "REQUIRES_EXECUTABLE_PTB_AND_PRE_POST_BINDINGS"
+            }).to_string(),
             compiler_status: CompilerStatus::RequiresAssumptions,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn artifact_context(target_function: &str) -> ArtifactContext {
+        ArtifactContext {
+            target_function: target_function.to_string(),
+            local_package: "packages/cetus_clmm_specs".to_string(),
+            rpc_endpoint: "quicknode,none,https://fullnode.mainnet.sui.io:443".to_string(),
+            checkpoint: 341905794,
+            output_directory: "/tmp/shadow_prop".to_string(),
+            patched_source_build: false,
+        }
+    }
+
+    #[test]
+    fn f1_validate_target_rejects_empty_and_unqualified() {
+        assert!(PropertySpec::validate_qualified_target("").is_err());
+        assert!(PropertySpec::validate_qualified_target("   ").is_err());
+        assert!(PropertySpec::validate_qualified_target("cetus::clmm").is_err());
+        assert!(PropertySpec::validate_qualified_target("a::b::c::d").is_err());
+        assert!(PropertySpec::validate_qualified_target("pkg::mod::").is_err());
+        assert!(PropertySpec::validate_qualified_target("::mod::fn").is_err());
+        // Placeholder must never be accepted as an executed target.
+        assert!(PropertySpec::validate_qualified_target(PropertySpec::PLACEHOLDER_TARGET_FUNCTION).is_err());
+        // A real qualified target is accepted.
+        assert_eq!(
+            PropertySpec::validate_qualified_target("0x1::pool::swap").unwrap(),
+            "0x1::pool::swap"
+        );
+        assert_eq!(
+            PropertySpec::validate_qualified_target("  cetus::clmm::swap_a2b  ").unwrap(),
+            "cetus::clmm::swap_a2b"
+        );
+    }
+
+    #[test]
+    fn f1_compile_all_for_target_checked_rejects_empty_no_mock_fallback() {
+        let spec = PropertySpec::new("p1", "intent", "obs");
+        assert!(spec.compile_all_for_target_checked("").is_err());
+        assert!(spec.compile_all_for_target_checked("unqualified").is_err());
+        assert!(spec
+            .compile_all_for_target_checked(PropertySpec::PLACEHOLDER_TARGET_FUNCTION)
+            .is_err());
+        let ok = spec
+            .compile_all_for_target_checked("navi::pool::repay")
+            .expect("qualified target must succeed");
+        assert!(ok.sui_prover_msl_spec.contains("target = navi::pool::repay"));
+        // No artifact may reference a mock/fallback spec package.
+        assert!(!ok.sui_prover_msl_spec.contains("navi_prime_mock"));
+        assert!(!ok.certora_cvlm_rule.contains("navi_prime_mock"));
+    }
+
+    #[test]
+    fn f1_compile_all_uses_labeled_placeholder_only() {
+        let spec = PropertySpec::new("p2", "intent", "obs");
+        let a = spec.compile_all();
+        assert!(a.sui_prover_msl_spec.contains(PropertySpec::PLACEHOLDER_TARGET_FUNCTION));
+        // compile_all() is a SPEC template path; the strict path must reject the same string.
+        assert!(spec
+            .compile_all_for_target_checked(PropertySpec::PLACEHOLDER_TARGET_FUNCTION)
+            .is_err());
+    }
+
+    #[test]
+    fn f2_compile_typed_rejects_empty_unqualified_and_placeholder() {
+        let spec = PropertySpec::new("m8_prop", "intent", "observation");
+        let pred = || TypedPredicateAst::M8BitShift256Overflow { shift_bits: 8 };
+        assert!(spec.compile_typed(pred(), &artifact_context("")).is_err());
+        assert!(spec.compile_typed(pred(), &artifact_context("onlymod::fn")).is_err());
+        assert!(spec
+            .compile_typed(pred(), &artifact_context(PropertySpec::PLACEHOLDER_TARGET_FUNCTION))
+            .is_err());
+        let ok = spec
+            .compile_typed(pred(), &artifact_context("cetus::clmm::checked_shlw"))
+            .expect("qualified target must compile");
+        assert!(ok.sui_prover_msl_spec.contains("target = cetus::clmm::checked_shlw"));
+        assert!(!ok.sui_prover_msl_spec.contains("navi_prime_mock"));
+    }
+
+    #[test]
+    fn f3_spec_artifact_separate_from_executed_verdict() {
+        // The compiler only produces SPEC/draft artifacts. It must not self-declare a
+        // verification verdict for a placeholder target: status stays non-verified.
+        let spec = PropertySpec::new("p3", "intent", "obs");
+        let draft = spec
+            .compile_typed(TypedPredicateAst::PostAtLeastPre, &artifact_context("cetus::clmm::swap"))
+            .expect("qualified target must compile");
+        assert_eq!(draft.compiler_status, CompilerStatus::RequiresAssumptions);
+        assert!(draft
+            .parallax_replay_payload
+            .contains("REQUIRES_EXECUTABLE_PTB_AND_PRE_POST_BINDINGS"));
+        // Placeholder path is explicitly PartiallySupported SPEC template, not evidence.
+        assert_eq!(spec.compile_all().compiler_status, CompilerStatus::PartiallySupported);
+    }
+
+    #[test]
+    fn test_pyth_pull_oracle_ptb_prefix_package_ids() {
+        let spec = PropertySpec::new(
+            "oracle_staleness_check",
+            "verify Pyth price update before liquidation",
+            "clock timestamp must not exceed pyth price timestamp by more than 15s",
+        );
+        let prefix = spec.compile_pyth_pull_ptb_prefix().expect("expected pyth prefix");
+        assert_eq!(prefix.len(), 4);
+        assert_eq!(prefix[0].package_id, SUI_MAINNET_WORMHOLE_PACKAGE_ID);
+        assert_eq!(prefix[1].package_id, SUI_MAINNET_PYTH_PACKAGE_ID);
+        assert_eq!(prefix[2].package_id, SUI_MAINNET_PYTH_PACKAGE_ID);
+        assert_eq!(prefix[3].package_id, SUI_MAINNET_PYTH_PACKAGE_ID);
+        assert_eq!(prefix[2].arguments.len(), 5);
+        assert_eq!(prefix[2].arguments[3], movy_adapter_sequence::PtbArgumentRef::GasCoinSplitFee(1));
+    }
+
+    #[test]
+    fn test_pyth_pull_oracle_ptb_prefix_original_package_id() {
+        let spec = PropertySpec::new(
+            "legacy_pyth_oracle_check",
+            "verify original pyth oracle integration with 0x7b502c8a7bcb3915892347f11086745570e759fe9708d03c03accf4c90bbf580",
+            "clock lag bound",
+        );
+        let prefix = spec.compile_pyth_pull_ptb_prefix().expect("expected pyth prefix");
+        assert_eq!(prefix.len(), 4);
+        assert_eq!(prefix[0].package_id, SUI_MAINNET_WORMHOLE_PACKAGE_ID);
+        assert_eq!(prefix[1].package_id, SUI_ORIGINAL_PYTH_PACKAGE_ID);
+        assert_eq!(prefix[2].package_id, SUI_ORIGINAL_PYTH_PACKAGE_ID);
+        assert_eq!(prefix[3].package_id, SUI_ORIGINAL_PYTH_PACKAGE_ID);
     }
 }

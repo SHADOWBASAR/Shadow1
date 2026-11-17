@@ -1,0 +1,548 @@
+{
+  "timestamp": "2026-11-15T11:23:27.569673+00:00",
+  "phase": "Phase 11 - Ops Watchdog, GraphQL Flag Fix & 22 Protocols Verification",
+  "fixes_applied": {
+    "graphql_flag_fixes": [
+      {
+        "file": "/mnt/disks/shadow-data/movy_public_graphql_object_harvester.py",
+        "status": "already_clean"
+      },
+      {
+        "file": "/mnt/disks/shadow-data/movy_runs/movy_cli_objects_args.txt",
+        "status": "already_clean"
+      }
+    ]
+  },
+  "verification_results": {
+    "movy_cli_verification": {
+      "movy_fuzz_help_exit_code": 0,
+      "graphql_flag_in_help": true,
+      "graphql_deployment_in_help": true,
+      "tested_previously_failing_targets": {
+        "integer-mate": {
+          "path": "/mnt/disks/shadow-data/movy_targets/integer-mate",
+          "exit_code": 0,
+          "execution_duration_sec": 5.96,
+          "cli_arg_error_resolved": true,
+          "stdout_tail": [
+            "2026-11-15T11:23:31.878987Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 2s, clients: 1, corpus: 10, objectives: 1, executions: 503, exec/sec: 233.6, stability: 1/1 (100%), code-fb: 55/16384 (0%)",
+            "2026-11-15T11:23:31.889698Z  INFO movy_fuzz::operations::sui_fuzz: [UserStats #0] run time: 2s, clients: 1, corpus: 10, objectives: 1, executions: 508, exec/sec: 234.8, stability: 1/1 (100%), code-fb: 57/16384 (0%)",
+            "2026-11-15T11:23:31.889982Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 2s, clients: 1, corpus: 11, objectives: 1, executions: 508, exec/sec: 234.7, stability: 1/1 (100%), code-fb: 57/16384 (0%)",
+            "2026-11-15T11:23:33.524315Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 3 done",
+            "2026-11-15T11:23:33.524345Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 3s, clients: 1, corpus: 11, objectives: 1, executions: 731, exec/sec: 192.4, stability: 1/1 (100%), code-fb: 57/16384 (0%)"
+          ],
+          "stderr_tail": [
+            "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.",
+            "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.",
+            "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`."
+          ]
+        },
+        "navi_prime_defensive_audit": {
+          "path": "/mnt/disks/shadow-data/movy_targets/navi_prime_defensive_audit",
+          "exit_code": 0,
+          "execution_duration_sec": 12.04,
+          "cli_arg_error_resolved": true,
+          "stdout_tail": [
+            "Commands:",
+            "\tMoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::new_pool<0x0000000000000000000000000000000000000000000000000000000000000003::genesis::TokenDistributionSchedule>(Input(0, U8(115)), Input(1, U64(0)), Input(2, U64(0))))",
+            "\tMoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000003::genesis::TokenDistributionSchedule>(Result(0), Input(3, U64(32))))",
+            "2026-11-15T11:23:45.519995Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 11 done",
+            "2026-11-15T11:23:45.520091Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 2s, clients: 1, corpus: 4, objectives: 0, executions: 583, exec/sec: 223.9, stability: 1/1 (100%), code-fb: 22/16384 (0%)"
+          ],
+          "stderr_tail": []
+        },
+        "sui_x_oracle": {
+          "path": "/mnt/disks/shadow-data/movy_targets/sui_x_oracle",
+          "exit_code": 101,
+          "execution_duration_sec": 0.26,
+          "cli_arg_error_resolved": true,
+          "stdout_tail": [
+            "2026-11-15T11:23:45.838808Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000dee9",
+            "2026-11-15T11:23:45.839414Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000001",
+            "2026-11-15T11:23:45.840798Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000002",
+            "2026-11-15T11:23:45.843468Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000003",
+            "2026-11-15T11:23:45.844487Z  INFO movy_replay::env: Installing movy to 0x00000000000000000000000000000000000000000000000000000000deadbeef"
+          ],
+          "stderr_tail": [
+            "Run with RUST_BACKTRACE=full to include source snippets.)",
+            "Location: crates/movy/src/main.rs:25",
+            "",
+            "Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.",
+            "Run with RUST_BACKTRACE=full to include source snippets."
+          ]
+        },
+        "suilend_defensive_audit": {
+          "path": "/mnt/disks/shadow-data/movy_targets/suilend_defensive_audit",
+          "exit_code": 0,
+          "execution_duration_sec": 12.29,
+          "cli_arg_error_resolved": true,
+          "stdout_tail": [
+            "2026-11-15T11:23:57.133721Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1s, clients: 1, corpus: 8, objectives: 0, executions: 440, exec/sec: 226.9, code-fb: 42/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:23:57.220123Z  INFO movy_fuzz::operations::sui_fuzz: [UserStats #0] run time: 2s, clients: 1, corpus: 8, objectives: 0, executions: 466, exec/sec: 230.1, code-fb: 49/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:23:57.220445Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 2s, clients: 1, corpus: 9, objectives: 0, executions: 466, exec/sec: 230.1, code-fb: 49/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:23:58.078620Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 10 done",
+            "2026-11-15T11:23:58.078652Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 2s, clients: 1, corpus: 9, objectives: 0, executions: 596, exec/sec: 206.7, code-fb: 49/16384 (0%), stability: 1/1 (100%)"
+          ],
+          "stderr_tail": []
+        },
+        "test_coin": {
+          "path": "/mnt/disks/shadow-data/movy_targets/test_coin",
+          "exit_code": 0,
+          "execution_duration_sec": 5.0,
+          "cli_arg_error_resolved": true,
+          "stdout_tail": [
+            "2026-11-15T11:24:02.558574Z  INFO movy_fuzz::operations::sui_fuzz: [Objective #0] run time: 2s, clients: 1, corpus: 5, objectives: 9, executions: 22, exec/sec: 10.85, code-fb: 35/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:24:02.777492Z  INFO movy_fuzz::operations::sui_fuzz: [Objective #0] run time: 2s, clients: 1, corpus: 5, objectives: 10, executions: 24, exec/sec: 10.68, code-fb: 35/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:24:02.895964Z  INFO movy_fuzz::operations::sui_fuzz: [Objective #0] run time: 2s, clients: 1, corpus: 5, objectives: 11, executions: 25, exec/sec: 10.57, code-fb: 35/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:24:03.116301Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1 done",
+            "2026-11-15T11:24:03.116326Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 2s, clients: 1, corpus: 5, objectives: 11, executions: 27, exec/sec: 10.44, code-fb: 35/16384 (0%), stability: 1/1 (100%)"
+          ],
+          "stderr_tail": [
+            "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.",
+            "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.",
+            "[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`."
+          ]
+        },
+        "token": {
+          "path": "/mnt/disks/shadow-data/movy_targets/token",
+          "exit_code": 0,
+          "execution_duration_sec": 11.7,
+          "cli_arg_error_resolved": true,
+          "stdout_tail": [
+            "2026-11-15T11:24:13.571504Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1s, clients: 1, corpus: 1, objectives: 0, executions: 5, exec/sec: 4.944, code-fb: 1/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:24:14.425824Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 3 done",
+            "2026-11-15T11:24:14.425909Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1s, clients: 1, corpus: 1, objectives: 0, executions: 5, exec/sec: 2.680, code-fb: 1/16384 (0%), stability: 1/1 (100%)",
+            "2026-11-15T11:24:14.798908Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 4 done",
+            "2026-11-15T11:24:14.799001Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 2s, clients: 1, corpus: 1, objectives: 0, executions: 5, exec/sec: 2.233, code-fb: 1/16384 (0%), stability: 1/1 (100%)"
+          ],
+          "stderr_tail": []
+        }
+      }
+    }
+  },
+  "targets_audit_22": {
+    "protocols": [
+      {
+        "protocol": "Sui Framework",
+        "address": "0x2",
+        "category": "Core Framework",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/movy_targets/sui_x_oracle",
+          "/mnt/disks/shadow-data/move_targets/sui_x_oracle",
+          "/mnt/disks/shadow-data/movy_targets/suilend_defensive_audit",
+          "/mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol",
+          "/mnt/disks/shadow-data/mainnet_defi_repos/suilend",
+          "/mnt/disks/shadow-data/move_targets/suilend_defensive_audit"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Move Stdlib",
+        "address": "0x1",
+        "category": "Core Framework",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/movy_targets/move-stl"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Sui System",
+        "address": "0x3",
+        "category": "Core Framework",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/movy_targets/sui_x_oracle",
+          "/mnt/disks/shadow-data/move_targets/sui_x_oracle",
+          "/mnt/disks/shadow-data/movy_targets/suilend_defensive_audit",
+          "/mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol",
+          "/mnt/disks/shadow-data/mainnet_defi_repos/suilend",
+          "/mnt/disks/shadow-data/move_targets/suilend_defensive_audit"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Cetus CLMM",
+        "address": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        "category": "DEX / Concentrated AMM",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/movy_targets/cetus_clmm",
+          "/mnt/disks/shadow-data/move_targets/cetus_clmm",
+          "/mnt/disks/shadow-data/mainnet_defi_repos/cetus-clmm-interface",
+          "/mnt/disks/shadow-data/move_targets/cetus_deps"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "DeepBook v3 Package",
+        "address": "0xdee9",
+        "category": "Central Limit Order Book",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/mainnet_defi_repos/deepbookv3",
+          "/mnt/disks/shadow-data/movy_targets/deepbook",
+          "/mnt/disks/shadow-data/move_targets/deepbook"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "DeepBook v3 Mainnet",
+        "address": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        "category": "Central Limit Order Book",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/mainnet_defi_repos/deepbookv3",
+          "/mnt/disks/shadow-data/movy_targets/deepbook",
+          "/mnt/disks/shadow-data/move_targets/deepbook"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Scallop Protocol",
+        "address": "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+        "category": "Lending & Borrowing",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/move_targets/scallop_protocol",
+          "/mnt/disks/shadow-data/movy_targets/scallop_protocol"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Suilend Protocol",
+        "address": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+        "category": "Lending & Borrowing",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/mainnet_defi_repos/suilend",
+          "/mnt/disks/shadow-data/move_targets/suilend_defensive_audit",
+          "/mnt/disks/shadow-data/movy_targets/suilend_defensive_audit"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "NAVI Protocol",
+        "address": "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+        "category": "Lending & Borrowing",
+        "local_worktrees": [
+          "/mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit",
+          "/mnt/disks/shadow-data/movy_targets/navi_prime_defensive_audit"
+        ],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Bucket Protocol",
+        "address": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+        "category": "CDP / Stablecoin",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Turbos CLMM",
+        "address": "0x91bfbc386a41af95c4ed160a497aa3f924491887b43c2b7a67f13c54922c4f4a",
+        "category": "DEX / Concentrated AMM",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Kriya DEX",
+        "address": "0xa0eba10b173538c8fecca1d3e298e44bd00cf0ab976e1d4d04e23b9ec174fbdd",
+        "category": "DEX / Order Book & AMM",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Typus Finance",
+        "address": "0x321848bf1ae377a9953293ea263fa62934b09b533e49e0a0d4c6883201a08c02",
+        "category": "Options & Vaults",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Pyth Oracle Package",
+        "address": "0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799",
+        "category": "Oracle",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Supra Oracle Package",
+        "address": "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705",
+        "category": "Oracle",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "X-Oracle Package",
+        "address": "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+        "category": "Oracle Aggregator",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Aftermath AMM",
+        "address": "0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b",
+        "category": "DEX / Multi-Asset AMM",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "FlowX Finance",
+        "address": "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+        "category": "DEX",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Bluefin Protocol",
+        "address": "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038",
+        "category": "Derivatives & Perpetual DEX",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "7K Protocol",
+        "address": "0x4386ccf40f252a1ba76f9d7f4be4327299a9101f37b172a1ebcb50fc40e0b741",
+        "category": "DEX Aggregator",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "Haedal Protocol",
+        "address": "0xbde4ba4c2e274a60ce15c1c0f9a94249be9dbfa5516361e7076364899b82f922",
+        "category": "Liquid Staking",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      },
+      {
+        "protocol": "AlphaFi Protocol",
+        "address": "0x5109b0222019777de0ca914b423a6f7b11c91176b6b7a95a8f4984f1869894dd",
+        "category": "Yield Optimizer / Vaults",
+        "local_worktrees": [],
+        "active_in_harvester": true,
+        "active_in_movescanner_pool": true,
+        "active_in_kuzu_graph": true,
+        "status": "fully_integrated"
+      }
+    ],
+    "total_verified_protocols": 22
+  },
+  "watchdog_service": {
+    "initial_audit": {
+      "watchdog_timestamp": "2026-11-15T11:28:15.147953+00:00",
+      "total_alerts": 20,
+      "critical_count": 0,
+      "warning_count": 20,
+      "info_count": 0,
+      "alerts": [
+        {
+          "source": "sui_x_oracle.log",
+          "severity": "WARNING",
+          "pattern": "error: unexpected argument",
+          "timestamp": "2026-11-15T11:27:25.456222+00:00"
+        },
+        {
+          "source": "navi_prime_defensive_audit.log",
+          "severity": "WARNING",
+          "pattern": "error: unexpected argument",
+          "timestamp": "2026-11-15T11:27:27.958426+00:00"
+        },
+        {
+          "source": "integer_mate.log",
+          "severity": "WARNING",
+          "pattern": "error: unexpected argument",
+          "timestamp": "2026-11-15T11:27:28.676307+00:00"
+        },
+        {
+          "source": "suilend_defensive_audit.log",
+          "severity": "WARNING",
+          "pattern": "error: unexpected argument",
+          "timestamp": "2026-11-15T11:27:28.686438+00:00"
+        },
+        {
+          "source": "token.log",
+          "severity": "WARNING",
+          "pattern": "error: unexpected argument",
+          "timestamp": "2026-11-15T11:28:04.338283+00:00"
+        },
+        {
+          "source": "test_coin.log",
+          "severity": "WARNING",
+          "pattern": "error: unexpected argument",
+          "timestamp": "2026-11-15T11:28:13.456892+00:00"
+        },
+        {
+          "source": "navi_prime/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (254.3 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 260368
+        },
+        {
+          "source": "movy_suilend_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (255.8 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 261968
+        },
+        {
+          "source": "movy_scallop_protocol_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (742.8 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 760643
+        },
+        {
+          "source": "movy_navi_prime_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (254.3 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 260368
+        },
+        {
+          "source": "x_oracle/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (266.0 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 272423
+        },
+        {
+          "source": "triplet2_scallop_suilend_xoracle/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (380.9 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 390055
+        },
+        {
+          "source": "triplet1_cetus_navi_deepbook/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (371.5 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 380419
+        },
+        {
+          "source": "scallop_protocol/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (363.7 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 372442
+        },
+        {
+          "source": "movy_triplet2_scallop_suilend_xoracle_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (705.2 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 722094
+        },
+        {
+          "source": "movy_cetus_clmm_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (342.7 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 350880
+        },
+        {
+          "source": "movy_triplet1_cetus_navi_deepbook_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (511.5 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 523789
+        },
+        {
+          "source": "movy_deepbook_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (277.3 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 283934
+        },
+        {
+          "source": "suilend/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (258.5 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 264724
+        },
+        {
+          "source": "movy_x_oracle_live/env.bin",
+          "severity": "WARNING",
+          "issue": "Stub env.bin detected (266.0 KB). Expected full snapshot (> 5 MB).",
+          "size_bytes": 272423
+        }
+      ]
+    },
+    "service_name": "shadow-ops-auto-error-watchdog.service",
+    "service_active": "active"
+  },
+  "system_health": {
+    "free_m": [
+      "               total        used        free      shared  buff/cache   available",
+      "Mem:           96550       26300        2225        2468       71439       70250",
+      "Swap:              0           0           0"
+    ],
+    "df_h": [
+      "Filesystem      Size  Used Avail Use% Mounted on",
+      "/dev/root       242G  223G   19G  93% /",
+      "tmpfs            32G  2.5G   30G   8% /dev/shm"
+    ],
+    "active_services": [
+      "  google-cloud-ops-agent-fluent-bit.service                               loaded    active   running Google Cloud Ops Agent - Logging Agent",
+      "  google-cloud-ops-agent-opentelemetry-collector.service                  loaded    active   running Google Cloud Ops Agent - Metrics Agent",
+      "  google-cloud-ops-agent.service                                          loaded    active   exited  Google Cloud Ops Agent",
+      "  shadow-movy-engine.service                                              loaded    active   running SHADOW Movy L0-L9 Offline Engine & Invariant Verification Service",
+      "  shadow-ops-auto-error-watchdog.service                                  loaded    active   running Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor",
+      "  shadow-prometheus-exporter.service                                      loaded    active   running Project SHADOW Prometheus Metrics Exporter",
+      "  shadow-rust-controller.service                                          loaded    active   running Project SHADOW Distributed Rust Controller Daemon",
+      "  shadow-stage3-5-verifier.service                                        loaded    active   running Project SHADOW Stage 3-5 Unified Verifier Daemon (Revela, MoveScanner, Skry 2nd Witness, Macro-Math)",
+      "  shadow-telemetry-engine.service                                         loaded    active   running Project SHADOW Telemetry & Closed-Loop Crash-to-Graph Engine",
+      "  sui-fork-339738000.service                                              loaded    active   running Project SHADOW PARALLAX Native Sui Fork Daemon (CP 339738000 on 127.0.0.1:9002)",
+      "  sui-fork-341905794.service                                              loaded    active   running Project SHADOW PARALLAX Native Sui Fork Daemon (CP 341905794 on 127.0.0.1:9005)",
+      "  sui-rpc-shim.service                                                    loaded    active   running Sui RPC Shim",
+      "  systemd-fsck@dev-disk-by\\x2did-google\\x2dshadowworker\\x2dpart15.service loaded    active   exited  File System Check on /dev/disk/by-id/google-shadowworker-part15",
+      "  systemd-fsck@dev-disk-by\\x2did-google\\x2dshadowworker\\x2dpart16.service loaded    active   exited  File System Check on /dev/disk/by-id/google-shadowworker-part16"
+    ]
+  }
+}

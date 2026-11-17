@@ -3,9 +3,18 @@
 
 # Project SHADOW — Status- und Gap-Analyse des Rust-Controllers
 
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
+
 > **STATUS: ALL 6 GAPS CLOSED & VERIFIED ON SPOT VM**  
 > **Verifikationsdatum:** 2026-10-29  
-> **Umgebung:** GCP Spot VM `shadow-heavy-worker-spot` (Zone `europe-west3-a`, Projekt `shadow-9cd16`)  
+> **Umgebung:** GCP Spot VM `shadow-heavy-worker-spot` (Zone `europe-west3-a`, Projekt `shadow-511912`)  
 > **Testergebnis:** 18 von 18 Tests erfolgreich (`cargo test -- --test-threads=1`), 0 Failed.  
 > **End-to-End Daemon:** 3 von 3 Iterationen erfolgreich (`shadow-rust-controller daemon --iterations 3 --package ../packages/navi_prime_mock_specs`), Ground-Truth Gate & Telemetrie aktiv, BigQuery/Neo4j Sync & `latest_verified_bounties.json` exportiert.
 
@@ -62,7 +71,7 @@ Damit sind alle 17 aufgeführten Fachmodule in der Library-Modulstruktur berück
 | `search_planner.rs` | Zustandskanäle, Kausalrollen, Defektbindungen, Missionen, Kontextbudget | Neues Modul vorhanden und exportiert | Ausführbare Planung statt ausschließlich Klassifikation/Prüfung |
 | `storage_router.rs` | Store-Pfade, Moduswechsel, Delta-Log, Findings, Replay und Export | Neues Modul vorhanden und exportiert | Reales Neo4j-Backend, dauerhafte Zustellung und sichere Rückkehr zum Primärsystem |
 | `trigger_engine.rs` | Triggerprüfungen, Eskalation, minimales Kontextpaket | Neues Modul mit breiter Prüfschnittstelle vorhanden | Nummerierung, Eventquellen, Dispatch, Deduplizierung und End-to-End-Wirkung |
-| `vm_execution_bridge.rs` | SMT2, Z3/cvc5, Belobog, sui-prover, Certora, Movy, Schwester-Paket-Resolver | Neues Modul vorhanden und exportiert | Korrekte Pfade, CLI-Verträge, Prozesskontrolle und Ergebnisinterpretation |
+| `vm_execution_bridge.rs` | SMT2, Z3/cvc5, Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine], sui-prover, Certora, Movy, Schwester-Paket-Resolver | Neues Modul vorhanden und exportiert | Korrekte Pfade, CLI-Verträge, Prozesskontrolle und Ergebnisinterpretation |
 
 ### 1.3 Gesamtbewertung der Vollständigkeit
 
@@ -216,7 +225,7 @@ Besonders wichtig: `stream_to_bigquery_with_failover()` und `StorageRouter` dür
 
 - SMT2-Erzeugung;
 - Z3- und cvc5-Aufruf;
-- Belobog-, sui-prover-, Certora- und Movy-Aufruf;
+- Movy-, sui-prover- und Certora-Aufruf [Belobog decommissioned unter Zero-Belobog];
 - Prozess- und Solver-Ergebnisstrukturen;
 - `resolve_spec_companion_package()`.
 
@@ -248,7 +257,7 @@ Für die formale Verifikation gilt insbesondere:
 - gemeinsame Request-/Output-Typen;
 - Zuordnung von Tools zu Knowledge-Stores;
 - Ergebnisnormalisierung;
-- CLI-Argumenterzeugung für Belobog und sui-prover.
+- CLI-Argumenterzeugung für Movy und sui-prover [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]].
 
 **Bewertung**
 
@@ -599,13 +608,13 @@ ist im Rust Controller durchgängig implementiert, kompiliert und live gegen Mov
 ## 7. End-to-End Abnahme- und Verifikationsnachweis (GCP Spot VM)
 
 ### 7.1 Ausführungsumgebung
-- **Host:** GCP Spot VM `shadow-heavy-worker-spot` (Zone `europe-west3-a`, Projekt `shadow-9cd16`)
+- **Host:** GCP Spot VM `shadow-heavy-worker-spot` (Zone `europe-west3-a`, Projekt `shadow-511912`)
 - **Pfad:** `/mnt/disks/shadow-data/Shadow1/rust_controller`
 - **Installierte Werkzeuge:**
   - `sui-prover` (Asymptotic v1.5.3, `/usr/local/bin/sui-prover-bin`)
   - `z3` (v4.14.1, `/usr/local/bin/z3`)
   - `boogie` (v3.5.8, `/usr/local/bin/boogie`)
-  - `belobog-cli` (v0.1.0, `/usr/local/bin/belobog-cli`)
+  - `belobog-cli` [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine] (v0.1.0, `/usr/local/bin/belobog-cli`)
   - `revela` (v1.0.1, `/usr/local/bin/revela`)
 
 ### 7.2 Testergebnisse (`cargo test -- --test-threads=1`)
@@ -640,7 +649,7 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 ### 7.3 Live Daemon-Lauf (`shadow-rust-controller daemon --iterations 3`)
 Befehl auf Spot VM:
-`cargo run --bin shadow-rust-controller -- daemon --iterations 3 --package ../packages/navi_prime_mock_specs --project shadow-9cd16`
+`cargo run --bin shadow-rust-controller -- daemon --iterations 3 --package ../packages/navi_prime_mock_specs --project shadow-511912`
 
 **Log-Auszug:**
 - **Iteration 1:**

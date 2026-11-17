@@ -1,0 +1,827 @@
+{
+  "report_id": "storage-jetson-vm-buckets-historical-forensics-2026-11-15",
+  "generated_at": "2026-11-15T12:47:00Z",
+  "auditor": "shadow-flash-forensic-auditor",
+  "mode": "100%_READ_ONLY_FORENSICS",
+  "executive_summary": {
+    "jetson_root_ssd_full": false,
+    "jetson_root_usage_summary": "/dev/nvme0n1p1 (WDC WDS500G2B0C-00PXH0, 456G total): 158G used (168,982,675,456 bytes), 276G available (295,604,588,544 bytes), 37% used, 5% inode usage. NOT full.",
+    "jetson_missing_or_divergent_data_summary": "Jetson /home/or/shadow1/data (387M) only has 4 subdirectories: memory (382M), knowledge_stores (5.0M), knowledge (424K), bigquery_mirror (48K). Missing compared to shadow-control (/mnt/disks/shadow-data/Shadow1/data): corpus (46M, incl. function_defect_eval_space_373740.jsonl.gz), seeds (412K), findings (12K), eval (16K), cosmos_mirror (28K), telemetry (12K), and all_preserved_pocs_and_validated_findings.json (148M). Furthermore, Jetson kuzu_db (269,852,672 bytes / 257.35 MiB) only contains 6 DualGraphNode rows and 0 rows in all other 17 node/rel tables, and asi_arch_memory.db on Jetson is only 385,024 bytes (17 sophia_episodes, 160 graph_nodes, 92 graph_edges) vs 9,400,320 bytes on shadow-control.",
+    "ubuntu_pc_storage_and_neo4j_summary": "Root SSD /dev/sda3 (212G) is at 18% (35G used, 167G free), while secondary 1TB HDD /dev/sdb (/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c) is at 98% (848G used, 22G free) holding 600G+ of historical backups (cloud-storage 145G, JETSON BACKUP SEPTEMBER 2026 139G, GCP_Cloud_Exports 98G, Shadow backup 81G, haki-sui-shadow-jetson-2026-08-22 61G). Live Neo4j 5.26.0 in /home/ff/neo4j/data (775M: 4.6M databases, 771M transactions) contains 2,128 nodes across 19 labels and 456 relationships across 23 relationship types.",
+    "shadow_control_and_historical_architecture_summary": "shadow-control root disk /dev/sda1 (242G) is at 94% (225G used, only 17G free) because /mnt/disks/shadow-data is a directory on /dev/sda1 holding 89G belobog_runs, 39G logs, 31G upstream_frameworks, 14G movy_runs, 14G Shadow1, 4.2G backups, and 4.2G legacy_vm_archives. The 4 recovery disks (/dev/sdb1 35G, /dev/sdc 100G, /dev/sdd1 30G, /dev/sde1 30G) are attached to shadow-control; empty mount stubs exist at /mnt/ro/{heavy100,pd1_prover35g,pd2_heavyworker30g,pd3_revela30g}."
+  },
+  "section_1_jetson_orin_nano": {
+    "host": "192.168.178.36",
+    "user": "or",
+    "disk_model": "WDC WDS500G2B0C-00PXH0 (NVMe 465.8G)",
+    "is_disk_full": false,
+    "filesystems": [
+      {
+        "filesystem": "/dev/nvme0n1p1",
+        "mountpoint": "/",
+        "fstype": "ext4",
+        "uuid": "7445e27f-a2e7-4679-89fc-0232a7b7ecdd",
+        "size_human": "456G",
+        "size_bytes": 489529253888,
+        "used_human": "158G",
+        "used_bytes": 168982675456,
+        "avail_human": "276G",
+        "avail_bytes": 295604588544,
+        "use_percent": "37%",
+        "inodes_total": 30433280,
+        "inodes_used": 1387418,
+        "inodes_free": 29045862,
+        "inode_use_percent": "5%"
+      },
+      {
+        "filesystem": "tmpfs",
+        "mountpoint": "/dev/shm",
+        "size_human": "3.7G",
+        "size_bytes": 3924557824,
+        "used_bytes": 151552,
+        "avail_bytes": 3924406272,
+        "use_percent": "1%"
+      },
+      {
+        "filesystem": "/dev/nvme0n1p10",
+        "mountpoint": "/boot/efi",
+        "fstype": "vfat",
+        "size_human": "63M",
+        "size_bytes": 66059264,
+        "used_bytes": 116736,
+        "avail_bytes": 65942528,
+        "use_percent": "1%"
+      }
+    ],
+    "home_or_top_directories": {
+      "/home/or/JETSON BACKUP SEPTEMBER 2026": "48G",
+      "/home/or/haki-sui-shadow": "11G",
+      "/home/or/backup_orin_hadacore_20260422": "11G",
+      "/home/or/Omage-lcof-prod": "8.4G",
+      "/home/or/.vscode-server": "5.5G",
+      "/home/or/Neuer_Ordner_1": "4.9G",
+      "/home/or/JetPack_7.2.1_Linux_JETSON_ORIN_NANO_TARGETS": "4.7G",
+      "/home/or/.nuget": "4.1G",
+      "/home/or/.local": "4.0G",
+      "/home/or/cloud-forensic-20260603": "2.0G",
+      "/home/or/.rustup": "1.6G",
+      "/home/or/.npm": "1.3G",
+      "/home/or/.cache": "1.1G",
+      "/home/or/nvidia_wheels": "925M",
+      "/home/or/shadow1": "806M",
+      "/home/or/shadow": "785M",
+      "/home/or/data": "12K"
+    },
+    "shadow1_breakdown": {
+      "/home/or/shadow1/data": "387M",
+      "/home/or/shadow1/rust_controller": "378M (18 original .rs files in src/, Oct 31 00:01)",
+      "/home/or/shadow1/.venv": "38M",
+      "/home/or/shadow1/readable_backup": "1.6M",
+      "/home/or/shadow1/docs": "1.4M",
+      "/home/or/shadow1/edge_memory": "252K",
+      "/home/or/shadow1/packages": "68K"
+    },
+    "shadow1_data_subdirectories": {
+      "present_on_jetson": {
+        "/home/or/shadow1/data/memory": {
+          "size_human": "382M",
+          "files": {
+            "kuzu_db": {
+              "size_bytes": 269852672,
+              "mtime": "2026-11-15T13:42",
+              "node_counts": {
+                "DualGraphNode": 6,
+                "all_other_17_tables": 0
+              }
+            },
+            "sync_delta_log.jsonl": {
+              "size_bytes": 129474331,
+              "mtime": "2026-11-15T13:42"
+            },
+            "asi_arch_memory.db": {
+              "size_bytes": 385024,
+              "mtime": "2026-11-15T03:05",
+              "table_counts": {
+                "sophia_episodes": 17,
+                "graph_nodes": 160,
+                "graph_edges": 92,
+                "domain_patterns": 68,
+                "propertyspec_templates": 20,
+                "calibration_pairs": 16,
+                "multi_defect_combinations": 485,
+                "cognee_fp_penalties": 13
+              }
+            },
+            "graphnosis.gai": {
+              "size_bytes": 145413,
+              "mtime": "2026-10-30T00:54"
+            },
+            "test_kuzu_db": {
+              "size_bytes": 16384,
+              "mtime": "2026-11-07T21:58"
+            },
+            "cognee_feedback.json": {
+              "size_bytes": 11582,
+              "mtime": "2026-11-15T03:05"
+            },
+            "latest_verified_bounties.json": {
+              "size_bytes": 3697,
+              "mtime": "2026-11-15T13:42"
+            },
+            "move_rules.metta": {
+              "size_bytes": 3472,
+              "mtime": "2026-10-30T00:02"
+            }
+          }
+        },
+        "/home/or/shadow1/data/knowledge_stores": {
+          "size_human": "5.0M",
+          "stores": {
+            "codewissen": {
+              "canonical_function_nodes_bulk.jsonl": 2898343,
+              "canonical_module_nodes_bulk.jsonl": 323449,
+              "STORE_MANIFEST.json": 183
+            },
+            "dokuwissen": {
+              "advanced_domain_catalog.json": 427431,
+              "multimodal_10pdf_synthesis.json": 10731,
+              "real_world_framework_capabilities.json": 8108,
+              "STORE_MANIFEST.json": 183
+            },
+            "graphwissen": {
+              "bigquery_property_graph.sql": 1158,
+              "STORE_MANIFEST.json": 185
+            },
+            "laufzeitwissen": {
+              "live_sui_mainnet_normalized_modules.jsonl": 1450596,
+              "kb3_laufzeitwissen_live.jsonl": 693,
+              "STORE_MANIFEST.json": 191
+            },
+            "verifikationswissen": {
+              "12_invariant_jsons": [
+                "accounting-arithmetic.json (1567B)",
+                "bridge-messaging.json (1492B)",
+                "capability-provenance.json (1565B)",
+                "defi-accounting.json (1655B)",
+                "indexing-consistency.json (1408B)",
+                "oracle-data-integrity.json (1565B)",
+                "package-upgrade-invariants.json (1586B)",
+                "protocol-limits-availability.json (1500B)",
+                "ptb-state-invariants.json (1536B)",
+                "shared-object-authorization.json (1441B)",
+                "testing-formal-verification.json (1507B)",
+                "testing-methodology.json (1411B)"
+              ],
+              "README.md": 496,
+              "SOURCES.md": 3184,
+              "STORE_MANIFEST.json": 201
+            }
+          }
+        },
+        "/home/or/shadow1/data/knowledge": {
+          "size_human": "424K"
+        },
+        "/home/or/shadow1/data/bigquery_mirror": {
+          "size_human": "48K"
+        }
+      },
+      "missing_on_jetson_compared_to_shadow_control_and_windows": [
+        "data/corpus (46M on shadow-control, incl. function_defect_eval_space_373740.jsonl.gz)",
+        "data/seeds (412K on shadow-control)",
+        "data/findings (12K on shadow-control)",
+        "data/eval (16K on shadow-control)",
+        "data/cosmos_mirror (28K on shadow-control)",
+        "data/telemetry (12K on shadow-control)",
+        "data/all_preserved_pocs_and_validated_findings.json (148M on shadow-control)",
+        "data/master_100plus_verified_findings_catalog_v4.json (896K on shadow-control)",
+        "data/memory/kuzu_cpg.db (15M on shadow-control)",
+        "data/memory/kuzu_cpg_w1_w10 (17M on shadow-control)",
+        "data/memory/sophia_anti_loop.db (36K on shadow-control)",
+        "Full graph tables in data/memory/kuzu_db (Jetson kuzu_db has 269.85 MB file size from WAL/page allocation, but only 6 DualGraphNode rows and 0 MissionTripletNode/MovyFunctionNode/MultiDefectComboNode rows, whereas shadow-control kuzu_db has 2,816 nodes and 2,082 edges)"
+      ],
+      "other_shadow_folders_on_jetson": {
+        "/home/or/shadow": "785M legacy Oct 2026 workspace containing data/eval and data/knowledge (80K)",
+        "/home/or/data": "12K stub containing empty memory/ dir",
+        "/home/or/haki-sui-shadow": "11G August 2026 workspace with runtime-logs, shadow-runner, shadow-engine",
+        "/home/or/JETSON BACKUP SEPTEMBER 2026": "48G backup containing haki-sui-shadow, Omage-lcof-prod, auroranew"
+      }
+    }
+  },
+  "section_2_ubuntu_pc_and_neo4j": {
+    "host": "192.168.178.41",
+    "user": "ff",
+    "filesystems": [
+      {
+        "filesystem": "/dev/sda3",
+        "model": "TOSHIBA Q300 (223.6G SSD)",
+        "mountpoint": "/",
+        "fstype": "ext4",
+        "size_human": "212G",
+        "size_bytes": 227494621184,
+        "used_human": "35G",
+        "used_bytes": 37422407680,
+        "avail_human": "167G",
+        "avail_bytes": 178441568256,
+        "use_percent": "18%"
+      },
+      {
+        "filesystem": "/dev/sdb",
+        "model": "TOSHIBA MQ04ABF100V (931.5G HDD)",
+        "mountpoint": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c",
+        "fstype": "ext4",
+        "size_human": "916G",
+        "size_bytes": 983351140352,
+        "used_human": "848G",
+        "used_bytes": 909914849280,
+        "avail_human": "22G",
+        "avail_bytes": 23409270784,
+        "use_percent": "98%"
+      },
+      {
+        "filesystem": "/dev/sdc1",
+        "model": "INTENSO (119.2G USB/SSD)",
+        "mountpoint": "unmounted",
+        "fstype": "exfat",
+        "size_human": "119.2G"
+      }
+    ],
+    "neo4j_instance": {
+      "version": "5.26.0 (Standalone installation in /home/ff/neo4j, PID in /home/ff/neo4j/run/neo4j.pid)",
+      "uri_bolt": "bolt://192.168.178.41:7687",
+      "uri_http": "http://192.168.178.41:7474",
+      "total_dir_size": "939M (/home/ff/neo4j)",
+      "data_dir_path": "/home/ff/neo4j/data",
+      "data_dir_size": "775M",
+      "databases_dir_size": "4.6M (/home/ff/neo4j/data/databases/neo4j)",
+      "transactions_dir_size": "771M (/home/ff/neo4j/data/transactions/neo4j: neostore.transaction.db.3 = 268,447,094 bytes, neostore.transaction.db.4 = 268,435,456 bytes, checkpoint.0 = 1,048,576 bytes)",
+      "total_nodes": 2128,
+      "total_relationships": 456,
+      "labels_19": [
+        "AgentNode",
+        "CalibrationPairNode",
+        "CogneeFeedbackNode",
+        "CpgNode",
+        "DefectClassNode",
+        "DomainPatternNode",
+        "DualGraphNode",
+        "Finding",
+        "FindingCandidateNode",
+        "FrameworkExecutionNode",
+        "FrameworkNode",
+        "HeartbeatTelemetry",
+        "MissionTripletNode",
+        "MultiDefectComboNode",
+        "PropertySpecTemplateNode",
+        "ProtocolNode",
+        "TaintFlow",
+        "VerifiedBounty",
+        "VerifiedFinding",
+        "__MigrationNode"
+      ],
+      "node_counts_by_label_combination": {
+        "['__MigrationNode', 'MissionTripletNode']": 796,
+        "['MissionTripletNode']": 5,
+        "['__MigrationNode', 'MultiDefectComboNode']": 485,
+        "['MultiDefectComboNode']": 4,
+        "['Finding']": 202,
+        "['__MigrationNode', 'DualGraphNode']": 161,
+        "['DualGraphNode']": 29,
+        "['FindingCandidateNode']": 143,
+        "['__MigrationNode', 'FindingCandidateNode']": 1,
+        "['__MigrationNode', 'DomainPatternNode']": 68,
+        "['DomainPatternNode']": 14,
+        "['CogneeFeedbackNode']": 38,
+        "['__MigrationNode', 'CogneeFeedbackNode']": 24,
+        "['__MigrationNode', 'DefectClassNode']": 30,
+        "['ProtocolNode']": 23,
+        "['VerifiedBounty']": 21,
+        "['__MigrationNode', 'PropertySpecTemplateNode']": 20,
+        "['__MigrationNode', 'CalibrationPairNode']": 16,
+        "['__MigrationNode', 'CpgNode']": 12,
+        "['VerifiedFinding']": 10,
+        "['HeartbeatTelemetry']": 7,
+        "['FrameworkNode']": 7,
+        "['FrameworkExecutionNode']": 7,
+        "['TaintFlow']": 3,
+        "['__MigrationNode', 'TaintFlow']": 1,
+        "['AgentNode']": 1
+      },
+      "aggregated_canonical_label_totals": {
+        "MissionTripletNode": 801,
+        "MultiDefectComboNode": 489,
+        "Finding": 202,
+        "DualGraphNode": 190,
+        "FindingCandidateNode": 144,
+        "DomainPatternNode": 82,
+        "CogneeFeedbackNode": 62,
+        "DefectClassNode": 30,
+        "ProtocolNode": 23,
+        "VerifiedBounty": 21,
+        "PropertySpecTemplateNode": 20,
+        "CalibrationPairNode": 16,
+        "CpgNode": 12,
+        "VerifiedFinding": 10,
+        "HeartbeatTelemetry": 7,
+        "FrameworkNode": 7,
+        "FrameworkExecutionNode": 7,
+        "TaintFlow": 4,
+        "AgentNode": 1
+      },
+      "relationship_types_23_and_counts": {
+        "DUAL_GRAPH_EDGE": 92,
+        "TARGETS_PROTOCOL": 50,
+        "COMPOSED_INTO": 34,
+        "CAUSAL_SEED_FEED": 30,
+        "DETECTED_BY": 30,
+        "PROVED_BY": 30,
+        "REPRESENTED_IN_DUAL_GRAPH": 29,
+        "CORROBORATES_FINDING": 26,
+        "PRODUCES_CANDIDATE": 21,
+        "CONFIRMED_BY": 20,
+        "FORMAL_MSL_SPEC_FEED": 14,
+        "DECOMPILED_BY": 14,
+        "CPG_EDGE": 9,
+        "CORROBORATED_BY": 8,
+        "VERIFIED_BY_FUZZER": 7,
+        "VERIFIED_BY_PROVER": 7,
+        "AUDITED_BY_DECOMPILER": 7,
+        "AFFECTS_POOL": 6,
+        "BELONGS_TO_TRIPLET": 6,
+        "PART_OF_COMBO": 4,
+        "TAINT_SOURCE_OF": 4,
+        "TAINT_SINKS_INTO": 4,
+        "AUDITED_BY": 4
+      }
+    },
+    "historical_backups_on_ubuntu_pc_1tb_hdd": {
+      "mountpoint": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c",
+      "relevant_archives_and_folders": {
+        "cloud-storage": "145G",
+        "JETSON BACKUP SEPTEMBER 2026": "139G",
+        "GCP_Cloud_Exports": "98G",
+        "Shadow backup": "81G",
+        "haki-sui-shadow-jetson-2026-08-22": "61G",
+        "aura-complete-export": "40G",
+        "jetson-docker-backup-2026-08-21": "32G",
+        "omega_rust_kai_v14": "28G",
+        "haki-sui-shadow": "19G",
+        "vscode-azure-clean-recovery-20260906-141715": "14G",
+        "backup_orin_hadacore_20260422": "11G",
+        "lcof-a100_amd64.tar.zst": "9.5G",
+        "Omage-lcof-prod": "8.4G",
+        "binaries_backup": "6.7G",
+        "azure-backup-20260827T003948Z": "5.8G",
+        "jetson_may_backup": "5.0G"
+      }
+    }
+  },
+  "section_3_cloud_vm_shadow_control_and_gcp_storage": {
+    "vm_instance": {
+      "name": "shadow-control",
+      "project": "shadow-511912",
+      "zone": "europe-west3-a",
+      "machine_type": "n2-custom-12-98304 (12 vCPU, 96 GB RAM)",
+      "internal_ip": "10.156.0.2",
+      "status": "RUNNING"
+    },
+    "root_filesystem_and_shm": {
+      "/dev/sda1 (/)": {
+        "size_human": "242G",
+        "used_human": "225G",
+        "avail_human": "17G",
+        "use_percent": "94%",
+        "critical_note": "/mnt/disks/shadow-data is NOT a separate mounted disk; it lives directly on the 250GB root boot disk (/dev/sda1), consuming ~210GB of the 225GB used!"
+      },
+      "/dev/shm": {
+        "size_human": "32G",
+        "used_human": "52K",
+        "avail_human": "32G",
+        "use_percent": "1%"
+      }
+    },
+    "attached_disks_5": [
+      {
+        "gcp_disk_name": "shadow-control-boot",
+        "device": "/dev/sda (partition /dev/sda1)",
+        "size_gb": 250,
+        "type": "pd-balanced",
+        "mounted_on": "/ (225G used / 242G, 94%)",
+        "role": "Active boot + /mnt/disks/shadow-data primary storage"
+      },
+      {
+        "gcp_disk_name": "shadow-backup-prover-worker",
+        "device": "/dev/sdb (partition /dev/sdb1)",
+        "size_gb": 35,
+        "type": "pd-standard",
+        "used_gb": "13G / 34G (37%)",
+        "ro_stub": "/mnt/ro/pd1_prover35g (unmounted by default; inspected via /mnt/ro_inspect_sdb1)",
+        "historical_role": "Former Worker 2 (Prover & Movy Worker, shadow-worker2-mesh.service)",
+        "key_contents": [
+          "/home/User/workspace/continuous_worker2_prover_movy_daemon.py",
+          "/home/User/workspace/verify_shadow_invariants_dual_solver.py",
+          "/home/User/workspace/movy_analysis.sqlite3 (675,840 bytes: 3 contracts, 35 functions, 35 function_calls, 33 move_function_metadata)",
+          "/home/User/workspace/shadow_formal_specs",
+          "/home/User/.move/https___github_com_solendprotocol_pyth-crosschain_git_sui-contract-mainnet (Pyth crosschain Sui mainnet contracts)",
+          "/home/User/Shadow1/data/belobog_cache.lmdb",
+          "/sui-prover.log.2026-11-02 (15,591,053 bytes)"
+        ]
+      },
+      {
+        "gcp_disk_name": "shadow-heavy-data-recovered",
+        "device": "/dev/sdc (raw ext4 filesystem)",
+        "size_gb": 100,
+        "type": "pd-standard",
+        "used_gb": "75G / 99G (76%)",
+        "ro_stub": "/mnt/ro/heavy100 (unmounted by default; inspected via /mnt/ro_inspect_sdc)",
+        "historical_role": "Former 100GB data disk mounted at /mnt/disks/shadow-data on shadow-heavy-worker-spot (VM 3 / Heavy Worker)",
+        "key_contents": [
+          "Shadow1/ (47G, of which 45G is external_frameworks: movy, belobog, deepbookv3 with vendor/pyth_lazer_mainnet, sui-lending-protocol with register-pyth-price-feed.ts, and 1.3G rust_controller)",
+          "swapfile (17G / 17,179,869,184 bytes)",
+          "user_rustup (5.2G) & user_cargo (4.8G, incl. rocksdb-0.22.0 / librocksdb-sys-0.16.0+8.10.0)",
+          "docker/volumes/89716590ff514f04095a9edfa5e32da1021e5c1ff7d92a302073748082053e10/_data (518M Neo4j 5.26.32 container /shadow-neo4j data volume)",
+          "backups/shadow_cluster_vault_20261101 (324M)",
+          "vm3_decompiler (303M) & CodewissenStore/ (18M: ast_diffs, canonical_modules, 41 decompiled_sources, smt_witnesses)",
+          "Shadow1/data/memory/kuzu_db (29,777,920 bytes, Nov 3) & asi_arch_memory.db (417,792 bytes: 160 graph_nodes, 92 graph_edges, 485 multi_defect_combinations, 68 domain_patterns, 20 propertyspec_templates, 16 calibration_pairs)",
+          "db/mdbx.dat (64M) & test_db/mdbx.dat (64M) & sui_fork_data/ (3.4M, fork_metadata.json, rpc_store, seed_manifest.json)",
+          "defi_mainnet_mv/ (1.3M bytecode .mv files incl. 0x04e20ddf...__pyth.mv and 0xc2d49bf5...__adaptor_pyth.mv)",
+          "Launcher scripts: launch_heavy_fuzzer_daemon.sh, launch_heavy_suite.sh, start_heavy_penta.sh, start_heavy_quad.sh, start_heavy_tri.sh, start_vm3_decompiler_diffing.sh"
+        ]
+      },
+      {
+        "gcp_disk_name": "shadow-backup-revela-vm3",
+        "device": "/dev/sdd (partition /dev/sdd1)",
+        "size_gb": 30,
+        "type": "pd-standard",
+        "used_gb": "17G / 29G (57%)",
+        "ro_stub": "/mnt/ro/pd3_revela30g (inspected via /mnt/ro_inspect_sdd1)",
+        "historical_role": "Former boot disk of VM 3 (shadow-heavy-worker-spot / Revela & Belobog Fuzzer host)",
+        "key_contents": [
+          "/etc/systemd/system/belobog-fuzzer.service (ExecStart=/mnt/disks/shadow-data/start_heavy_tri.sh, After=sui-rpc-shim.service)",
+          "/etc/systemd/system/shadow-vm3-decompiler-diffing.service (ExecStart=/bin/bash /mnt/disks/shadow-data/start_vm3_decompiler_diffing.sh)",
+          "/home/User (1.9G: sui_rpc_shim.py, patch_executor_protocol.py, .move cache)"
+        ]
+      },
+      {
+        "gcp_disk_name": "shadow-backup-heavy-worker",
+        "device": "/dev/sde (partition /dev/sde1)",
+        "size_gb": 30,
+        "type": "pd-standard",
+        "used_gb": "17G / 29G (58%)",
+        "ro_stub": "/mnt/ro/pd2_heavyworker30g (inspected via /mnt/ro_inspect_sde1)",
+        "historical_role": "Later snapshot of the 30GB boot disk of shadow-heavy-worker-spot (up to Nov 4 06:59 UTC)",
+        "key_contents": [
+          "/tmp/shadow_neo4j_inspect.json & /tmp/remote_neo4j_diag.sh (proving Docker container /shadow-neo4j ran neo4j:5.26-community mounted on /mnt/disks/shadow-data/docker/volumes/89716590ff514f04095a9edfa5e32da1021e5c1ff7d92a302073748082053e10/_data)",
+          "/etc/systemd/system/belobog-fuzzer.service & shadow-vm3-decompiler-diffing.service"
+        ]
+      }
+    ],
+    "shadow_data_directory_sizes": {
+      "/mnt/disks/shadow-data/belobog_runs": "89G (15,958 run directories + 30G heavy_multitarget + 5.2G onchain_defi_ptb_live + 5.1G onchain_defi_ptb)",
+      "/mnt/disks/shadow-data/logs": "39G",
+      "/mnt/disks/shadow-data/upstream_frameworks": "31G",
+      "/mnt/disks/shadow-data/Shadow1": "14G (incl. 1.2G data/memory, 148M all_preserved_pocs_and_validated_findings.json, 46M data/corpus)",
+      "/mnt/disks/shadow-data/movy_runs": "14G (incl. env.bin, fuzz_meta.json, knowdit_*.sqlite3, shadow_unified_graph.sqlite3, smt_queue, logs)",
+      "/mnt/disks/shadow-data/backups": "4.2G (gold_backup_pre_movy_pivot_20261105_171717.tar.gz = 4.2G, gold_backup_pre_movy_pivot_.tar.gz = 84M)",
+      "/mnt/disks/shadow-data/legacy_vm_archives": "4.2G (heavy_worker_spot_archive.tar.zst = 1,235,053,334B, prover_worker_spot_archive.tar.zst = 1,976,504,655B, revela_vm3_archive.tar.zst = 1,235,053,334B)",
+      "/mnt/disks/shadow-data/backup_96gb_before_unification_20261107": "2.3G (1.6G rust_controller, 139M bin, 220K crates_movy_adapted, plus 60+ orchestration/validation Python scripts from Nov 7)",
+      "/mnt/disks/shadow-data/checkpoint_full": "2.3G (env_snapshots for 15 targets, packages, shared_objects, fork_stores, belobog_state, registry)",
+      "/mnt/disks/shadow-data/rust_controller": "1.4G",
+      "/mnt/disks/shadow-data/movy_engine": "571M",
+      "/mnt/disks/shadow-data/shadow_migration_bundle_20261104.tar.zst": "566M (593,084,025 bytes)",
+      "/mnt/disks/shadow-data/databases": "521M (neo4j_data local Neo4j store)",
+      "/mnt/disks/shadow-data/belobog_productive_worktrees": "329M",
+      "/mnt/disks/shadow-data/movy_runs_backup_pre_objects_20261105": "223M",
+      "/mnt/disks/shadow-data/movy_targets": "151M",
+      "/mnt/disks/shadow-data/bin": "147M",
+      "/mnt/disks/shadow-data/move_targets": "145M",
+      "/mnt/disks/shadow-data/shadow_binaries_bundle.tar.zst": "111M (115,885,061 bytes)"
+    },
+    "shadow_control_databases_audit": {
+      "kuzu_db_primary": {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+        "size_bytes": 1103626240,
+        "wal_size_bytes": 3460300,
+        "node_tables": {
+          "MissionTripletNode": 796,
+          "MovyFunctionNode": 769,
+          "MultiDefectComboNode": 485,
+          "MovyStructNode": 224,
+          "DualGraphNode": 200,
+          "MovyModuleNode": 111,
+          "DomainPatternNode": 68,
+          "FunctionNode": 68,
+          "DefectClassNode": 30,
+          "CogneeFeedbackNode": 21,
+          "PropertySpecTemplateNode": 20,
+          "CalibrationPairNode": 16,
+          "ProtocolNode": 8,
+          "MoveModuleNode": 0,
+          "MoveFunctionNode": 0,
+          "ExecutionNode": 0,
+          "SharedObjectNode": 0
+        },
+        "rel_tables": {
+          "MovyCallsEdge": 1764,
+          "MovyDefinesStructEdge": 224,
+          "DualGraphEdge": 92,
+          "CausalChainEdge": 2,
+          "RequiresCapEdge": 0,
+          "MutatesSharedEdge": 0,
+          "VerifiedByEdge": 0,
+          "StructuralVulnEdge": 0,
+          "CallsRel": 0,
+          "CallsEdge": 0
+        },
+        "total_nodes": 2816,
+        "total_edges": 2082
+      },
+      "kuzu_cpg_db": {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_cpg.db",
+        "size_bytes": 15167488,
+        "node_counts": {
+          "VerifiedBounty": 21,
+          "Protocol": 13,
+          "CpgNode": 12,
+          "DefectClass": 10,
+          "MarkovState": 9,
+          "Function": 5,
+          "TaintFlow": 4,
+          "Module": 4,
+          "OracleFeed": 4,
+          "SecurityProperty": 3,
+          "AuditJob": 1,
+          "TestNode": 1,
+          "Finding": 1
+        }
+      },
+      "kuzu_cpg_w1_w10": {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_cpg_w1_w10",
+        "size_bytes": 17821696,
+        "counts": {
+          "MissionTripletNode": 796,
+          "DefectClassNode": 30,
+          "SharedObjectNode": 10,
+          "FunctionNode": 10,
+          "ProtocolNode": 8,
+          "StructuralVulnEdge": 10,
+          "MutatesSharedEdge": 10,
+          "CausalChainEdge": 2
+        }
+      },
+      "asi_arch_memory_db": {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+        "symlink": "/mnt/disks/shadow-data/asi_arch_memory.db",
+        "size_bytes": 9400320,
+        "table_counts": {
+          "cognee_telemetry_events": 8132,
+          "sophia_episodes": 7667,
+          "verified_findings_v4": 3191,
+          "multi_defect_combinations": 485,
+          "graph_nodes": 222,
+          "graph_edges": 154,
+          "domain_patterns": 75,
+          "propertyspec_templates": 20,
+          "calibration_pairs": 16,
+          "cognee_fp_penalties": 14,
+          "sync_telemetry": 1
+        }
+      },
+      "shadow_unified_graph_sqlite3": {
+        "path": "/mnt/disks/shadow-data/movy_runs/shadow_unified_graph.sqlite3",
+        "symlink": "/mnt/disks/shadow-data/shadow_unified_graph.sqlite3",
+        "size_bytes": 987136,
+        "table_counts": {
+          "unified_verified_findings": 2160,
+          "function_call": 37,
+          "function": 19,
+          "contract_functions": 19,
+          "contract": 12,
+          "move_struct": 9,
+          "move_struct_ability": 9,
+          "move_function_metadata": 9,
+          "belobog_concolic_state": 7,
+          "sqlite_sequence": 6
+        }
+      },
+      "knowdit_per_protocol_sqlite3": {
+        "/mnt/disks/shadow-data/movy_runs/knowdit_cetus_clmm.sqlite3": {
+          "size_bytes": 356352,
+          "contract": 32,
+          "function": 500,
+          "function_call": 346,
+          "move_function_metadata": 478,
+          "move_struct": 84,
+          "move_struct_ability": 184
+        },
+        "/mnt/disks/shadow-data/movy_runs/knowdit_deepbook.sqlite3": {
+          "size_bytes": 438272,
+          "contract": 42,
+          "function": 603,
+          "function_call": 1489,
+          "move_function_metadata": 519,
+          "move_struct": 75,
+          "move_struct_ability": 166
+        },
+        "/mnt/disks/shadow-data/movy_runs/knowdit_scallop_protocol.sqlite3": {
+          "size_bytes": 499712,
+          "contract": 78,
+          "function": 599,
+          "function_call": 1280,
+          "move_function_metadata": 517,
+          "move_struct": 126,
+          "move_struct_ability": 234
+        },
+        "/mnt/disks/shadow-data/movy_runs/knowdit_x_oracle.sqlite3": {
+          "size_bytes": 204800,
+          "contract": 12,
+          "function": 56,
+          "function_call": 70,
+          "move_function_metadata": 33,
+          "move_struct": 9,
+          "move_struct_ability": 14
+        },
+        "/mnt/disks/shadow-data/movy_runs/knowdit_suilend_defensive_audit.sqlite3": {
+          "size_bytes": 196608,
+          "contract": 7,
+          "function": 38,
+          "function_call": 41,
+          "move_function_metadata": 26,
+          "move_struct": 6,
+          "move_struct_ability": 10
+        },
+        "/mnt/disks/shadow-data/movy_runs/knowdit_navi_prime_defensive_audit.sqlite3": {
+          "size_bytes": 192512,
+          "contract": 8,
+          "function": 28,
+          "function_call": 27,
+          "move_function_metadata": 15,
+          "move_struct": 8,
+          "move_struct_ability": 12
+        }
+      }
+    },
+    "gcp_snapshots_10": [
+      {
+        "name": "cutover-513712-control-boot-20261113",
+        "disk_size_gb": 250,
+        "storage_bytes": 38083757888,
+        "src_disk": "instance-20261104-130247"
+      },
+      {
+        "name": "cutover-513712-control-boot-20261114",
+        "disk_size_gb": 250,
+        "storage_bytes": 836865216,
+        "src_disk": "instance-20261104-130247"
+      },
+      {
+        "name": "cutover-513712-disk-backup-heavy-worker-20261113",
+        "disk_size_gb": 30,
+        "storage_bytes": 7746050752,
+        "src_disk": "disk-backup-heavy-worker"
+      },
+      {
+        "name": "cutover-513712-disk-backup-heavy-worker-20261114",
+        "disk_size_gb": 30,
+        "storage_bytes": 0,
+        "src_disk": "disk-backup-heavy-worker"
+      },
+      {
+        "name": "cutover-513712-disk-backup-prover-worker-20261113",
+        "disk_size_gb": 35,
+        "storage_bytes": 5902452416,
+        "src_disk": "disk-backup-prover-worker"
+      },
+      {
+        "name": "cutover-513712-disk-backup-prover-worker-20261114",
+        "disk_size_gb": 35,
+        "storage_bytes": 0,
+        "src_disk": "disk-backup-prover-worker"
+      },
+      {
+        "name": "cutover-513712-disk-backup-revela-vm3-20261113",
+        "disk_size_gb": 30,
+        "storage_bytes": 7376918144,
+        "src_disk": "disk-backup-revela-vm3"
+      },
+      {
+        "name": "cutover-513712-disk-backup-revela-vm3-20261114",
+        "disk_size_gb": 30,
+        "storage_bytes": 0,
+        "src_disk": "disk-backup-revela-vm3"
+      },
+      {
+        "name": "cutover-513712-shadow-heavy-data-recovered-20261111-20261113",
+        "disk_size_gb": 100,
+        "storage_bytes": 18218882880,
+        "src_disk": "shadow-heavy-data-recovered-20261111"
+      },
+      {
+        "name": "cutover-513712-shadow-heavy-data-recovered-20261111-20261114",
+        "disk_size_gb": 100,
+        "storage_bytes": 0,
+        "src_disk": "shadow-heavy-data-recovered-20261111"
+      }
+    ],
+    "gcs_buckets_15": [
+      {
+        "name": "gs://shadow-511912-import-513712-disk-and-vm-backups",
+        "location": "EUROPE-WEST3",
+        "key_contents": "26 objects (4.15 GiB): heavy_worker_spot_archive.tar.zst (1.24 GB), prover_worker_spot_archive.tar.zst (1.98 GB), revela_vm3_archive.tar.zst (1.24 GB), spanner exports (20261113 & 20261114), fatma-export-2026-11-14-01/asi_arch_memory.db (7.29 MB), vm_configs/*.json"
+      },
+      {
+        "name": "gs://shadow-511912-from-fatma-20261114",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Full mirror of shadow-9cd16-513712 buckets incl. shadow_full_cluster_backup_20261030.tar.gz (35.6 MB), docs 01..21, bootstrap, prompt-data"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-asi-arch-artifacts",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Architecture plans, docs 01..21, backups/20261030, shadow_full_cluster_backup_20261030.tar.gz (35.6 MB)"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-asi-knowledge",
+        "location": "EUROPE-WEST3",
+        "key_contents": "ASI_CLOUD_KNOWLEDGE_BASE (01..04), docs 07..46, FULL_CHAT_AND_BRAIN_BACKUP transcripts"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-knowledge-base",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Knowledge base markdowns (00..33), PDFs (07..10), JSONL chunks"
+      },
+      {
+        "name": "gs://shadow-511912-asi-arch-artifacts",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Original Oct 21-22 architecture docs and 10 PDFs"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-5246af42959b",
+        "location": "EUROPE-WEST3",
+        "key_contents": "2 objects (793.76 KiB): Vertex AI prompt-data"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-e5d2119351c2",
+        "location": "EUROPE-WEST3",
+        "key_contents": "2 objects (165 B): migration write-probe"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-legacy-ai-platform",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Legacy AI platform artifacts"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-legacy-import-content",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Legacy import content"
+      },
+      {
+        "name": "gs://shadow-511912-import-513712-legacy-videos",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Legacy video assets"
+      },
+      {
+        "name": "gs://303598591671_762348979_europe_west3_import",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Import staging bucket"
+      },
+      {
+        "name": "gs://303598591671_762348979_europe_west3_import_content",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Import content bucket"
+      },
+      {
+        "name": "gs://run-sources-shadow-511912-europe-west3",
+        "location": "EUROPE-WEST3",
+        "key_contents": "Cloud Run source deployments"
+      },
+      {
+        "name": "gs://videosjijo",
+        "location": "US",
+        "key_contents": "Legacy US video bucket"
+      }
+    ]
+  },
+  "section_4_historical_architecture_reconstruction": {
+    "1_where_thousands_of_graph_nodes_and_edges_lived": {
+      "cloud_spanner_and_sync": "sync_spanner_unified_graph.py (lines 1-95) harvested all 6 core Move target directories (/mnt/disks/shadow-data/move_targets/{cetus_clmm,deepbook,scallop_protocol,x_oracle,navi_prime_defensive_audit,suilend_defensive_audit}) + 543 confirmed findings from master_100plus_verified_findings_catalog_v4.json to populate Spanner (shadow_unified_graph) with 6 Protocols, 11 SharedObjects, 102 Modules, 1,801 Functions, 301 Structs (2,221 structural nodes) plus 8 Kùzu structural edge types, TreeTracer call trees, and Knowdit edges.",
+      "movy_and_knowdit_sqlite_graphs": "On Worker 2 (/dev/sdb1, continuous_worker2_prover_movy_daemon.py & shadow_prove_movy_existing_db.sh) and later on shadow-control (/mnt/disks/shadow-data/movy_runs/knowdit_*.sqlite3), `movy analysis export-repo-info --package <pkg> --database-url sqlite://<db>?mode=rwc` populated per-protocol SQLite databases totaling 179 contracts, 1,824 functions, 3,253 function_call edges, 1,588 move_function_metadata rows, 308 move_structs, and 620 move_struct_abilities across the 6 protocols, while shadow_unified_graph.sqlite3 stored 2,160 unified_verified_findings.",
+      "kuzu_and_fuzz_meta_graphs": "On shadow-control, /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db (1.10 GB) holds 2,816 nodes (796 MissionTripletNode, 769 MovyFunctionNode, 485 MultiDefectComboNode, 224 MovyStructNode, 200 DualGraphNode, 111 MovyModuleNode, 68 DomainPatternNode, 68 FunctionNode, 30 DefectClassNode, 21 CogneeFeedbackNode, 20 PropertySpecTemplateNode, 16 CalibrationPairNode, 8 ProtocolNode) and 2,082 edges (1,764 MovyCallsEdge, 224 MovyDefinesStructEdge, 92 DualGraphEdge, 2 CausalChainEdge). Additionally, each Movy target directory contains `movy_internal_graph.json` and `fuzz_meta.json` (up to 649 MB for cetus_clmm, 41 MB for deepbook, 22 MB for scallop/triplets) plus `/mnt/disks/shadow-data/belobog_type_graph_v4.json` (2.2 MB).",
+      "neo4j_docker_to_ubuntu_pc_evolution": "In the old 3-VM cluster (/dev/sde1/tmp/shadow_neo4j_inspect.json and /dev/sdc/docker/volumes/89716590...), Neo4j 5.26.32 ran as Docker container `/shadow-neo4j` on `shadow-heavy-worker-spot` (`0.0.0.0:7474->7474`, `0.0.0.0:7687->7687`) backed by the 100GB disk `/dev/sdc`. Later it was synced via `sync_and_audit_all_5_tiers.py` and `migrate_neo4j_to_pc.py` to the standalone Neo4j 5.26.0 server on Ubuntu PC (`192.168.178.41:7687`, now holding 2,128 nodes and 456 edges)."
+    },
+    "2_how_belobog_cases_were_loaded_and_executed": {
+      "systemd_and_launchers": "On VM 3 (`shadow-heavy-worker-spot`, `/dev/sdd1` & `/dev/sdc`), `belobog-fuzzer.service` depended on `sui-rpc-shim.service` (`http://127.0.0.1:9000`) and `sui-fork start --checkpoint 339738000 --data-dir /mnt/disks/shadow-data/sui_fork_data --rpc-addr 127.0.0.1:9002`.",
+      "two_execution_modes": [
+        "Source Mode (`launch_heavy_fuzzer_daemon.sh`, `start_heavy_penta.sh`): `/usr/local/bin/belobog fuzz --attacker 0xa773c4... --output /mnt/disks/shadow-data/belobog_runs/heavy_multitarget --rpc http://127.0.0.1:9000 --debug-code-coverage 65536 --debug-eval-metrics --time-limit 86400 source --folder <5 DeFi package folders>`.",
+        "Onchain PTB Mode (`launch_heavy_suite.sh`, `launch_belobog_onchain.py`): `/usr/local/bin/belobog fuzz ... --cache-db /mnt/disks/shadow-data/belobog_fork_db --rpc http://127.0.0.1:9000 ... onchain --ptb-objects --struct-tags 0x2::sui::SUI --checkpoint 339738000 (or 341905794) --address <protocol_pkg_ids> --object <shared_pool_market_clock_ids>` with `SUI_GRAPHQL_URL=https://graphql.mainnet.sui.io/graphql`."
+      ],
+      "on_disk_ caches_and_outputs": "Belobog cached on-chain objects in MDBX databases (`mdbx.dat` 64 MB each in `/mnt/disks/shadow-data/belobog_fork_db`, `belobog_cache_onchain_v6`, `belobog_cache_onchain_ssd`, `belobog_cache_cetus`, and `/dev/sdc/db/mdbx.dat`) and LMDB (`Shadow1/data/belobog_cache.lmdb`), writing `meta.json`, `eval.json`, `eval.jsonl`, and `crashes/0.json` across 15,958 run folders in `/mnt/disks/shadow-data/belobog_runs` (89 GB total) and 12,193 preserved entries in `all_preserved_pocs_and_validated_findings.json` (148 MB)."
+    },
+    "3_how_rocksdb_and_movy_snapshots_were_loaded": {
+      "rocksdb_and_fork_stores": "Movy's `movy-sui` / `movy-replay` crates compiled against `rocksdb-0.22.0` (`librocksdb-sys-0.16.0+8.10.0`, verified on `/dev/sdc/user_cargo`) provide `RocksCachedStore` (`open_cf_for_read_only`) and `DexForkedReplayStore`. Physical fork stores reside in `/mnt/disks/shadow-data/sui_fork_data` (8.1 MB, CP 339738000), `/mnt/disks/shadow-data/sui_fork_data_341905794` (4.2 MB, CP 341905794), and `/mnt/disks/shadow-data/sui_mainnet_latest_fork` (3.4 MB), each containing `fork_metadata.json`, `seed_manifest.json`, and `rpc_store/`.",
+      "movy_snapshot_persistence_and_shm_hydration": "Movy v0.0.4 serializes pre-indexed BCS object graphs and Move environments into `env.bin` (`CachedSnapshot`, 184 MB for `cetus_clmm`, 7.3 MB for `deepbook`, 255K–743K for other targets) and `fuzz_meta.json` (649 MB for `cetus_clmm`, 41 MB for `deepbook`, 12M–22M for other targets) inside `/mnt/disks/shadow-data/movy_runs/<target>/output_latest/`. `hydrate_checkpoint_full.py` copies all 15 target snapshots (`env.bin`, `fuzz_meta.json`, `movy_internal_graph.json`, `args.json`), 22 target packages, and object registries (`sui_mainnet_live_registry.json`, `harvested_mainnet_objects.json`, `movy_cli_objects_args.txt`) into `/mnt/disks/shadow-data/checkpoint_full` (2.3 GB) and zero-copy RAM disk `/dev/shm/shadow/checkpoint_full` so parallel Movy workers load snapshots without `-f` (`--force-removal`)."
+    },
+    "4_how_pyth_hermes_data_was_loaded_and_injected": {
+      "on_disk_artifacts_in_old_vms": "On Worker 2 (`/dev/sdb1`), `/home/User/.move/https___github_com_solendprotocol_pyth-crosschain_git_sui-contract-mainnet` provided the Pyth crosschain Move sources. On Heavy Worker (`/dev/sdc`), `/mnt/ro_inspect_sdc/defi_mainnet_mv/` held mainnet bytecode modules `0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91__pyth.mv` and `0xc2d49bf5e75d2258ee5563efa527feb6155de7ac6f6bf025a23ee88cd12d5a83__adaptor_pyth.mv`, alongside `external_frameworks/deepbookv3/vendor/pyth_lazer_mainnet` and `sui-lending-protocol/mainnet-data-setup/register-pyth-price-feed.ts`.",
+      "ptb_prefix_and_clock_injection": "Live price feed objects (`x_oracle::PriceInfoObject`, Sui Clock `0x6`, and `live_clock_timestamp.json` in `/mnt/disks/shadow-data/movy_runs/`) were harvested via `movy_public_graphql_object_harvester.py`. In `rust_controller/src/property_spec.rs` (lines 19, 105-261, 874-935) and `crates_movy_adapted/movy_adapter_sequence`, `compile_pyth_pull_ptb_prefix()` calls `build_pyth_pull_oracle_ptb_prefix()` to inject the 4-step Pyth Hermes Pull-Oracle PTB prefix (`wormhole::vaa::parse_and_verify` -> `pyth::pyth::create_price_infos_hot_potato` -> `pyth::pyth::update_single_price_feed` -> `pyth::hot_potato_vector::destroy`) and generates `verify_pyth_oracle_lag_invariant(clock_ms, publish_ms)` inside `ptb_seeds_all.json` (6.68 MB in `/mnt/disks/shadow-data/movy_runs/ptb_seeds_all.json`)."
+    }
+  }
+}

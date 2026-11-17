@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-BRIDGE-MESSAGING-001",
+  "record_id": "KNOW-SUI-BRIDGE-MESSAGING-001",
+  "kind": "sanitized_incident",
+  "title": "Validate message origin and replay boundaries",
+  "summary": "Bridge and messaging systems need explicit checks for origin, sequence, nonce, destination domain, and mint/burn consistency. Replay or domain mismatches can create unauthorized duplication or stale-state acceptance.",
+  "domains": ["bridge_messaging", "indexing_consistency"],
+  "defensive_guidance": "Document the allowed source domain, enforce message uniqueness, and test duplicate, reordered, stale, and cross-domain synthetic messages. Treat every inbound payload as untrusted until origin and replay constraints are verified.",
+  "sources": [
+    {
+      "source_id": "SRC-SUI-BRIDGE-DOCS",
+      "publisher": "Sui Docs (Mysten Labs)",
+      "canonical_url": "https://docs.sui.io/concepts/sui-bridge",
+      "revision": "c9955672aa501238a847387cb23546b38aef57ae",
+      "content_sha256": "e7649f23e64b2fdc8de11b15e4655289d3ba33471419cf67c5ec2de05e6e4b55",
+      "license": "Apache-2.0",
+      "license_status": "verified",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [
+    {
+      "type": "supported-by",
+      "target_record_id": "KNOW-SUI-INDEXING-CONSISTENCY-001"
+    }
+  ],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

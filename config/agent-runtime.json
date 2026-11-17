@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-11-13",
+  "global_agents_dir": "~/.codex/agents",
+  "roles": [
+    "shadow-coordinator",
+    "shadow-gcp-operator",
+    "shadow-azure-devops",
+    "shadow-framework-engineer",
+    "shadow-knowledge-engineer",
+    "shadow-indexer",
+    "shadow-evidence-reviewer"
+  ],
+  "mcp_server": "shadow_openclaw",
+  "tools": {
+    "codex_run_agent": {
+      "backend": "Codex CLI",
+      "profiles": [
+        "shadow-foundry",
+        "shadow-foundry-sol"
+      ],
+      "read_only_default": true,
+      "workspace_write_requires": "allow_write=true",
+      "verified": [
+        "MCP_CODEX_OK",
+        "SOL_SUBAGENT_OK",
+        "configuration file read",
+        "AGENT_WRITE_OK write/readback"
+      ]
+    },
+    "openclaw_run_agent": {
+      "backend": "OpenClaw gateway",
+      "status": "health_verified_agent_probe_timed_out",
+      "endpoint": "http://127.0.0.1:18790/v1/chat/completions",
+      "last_successful_agent_date": "2026-11-11"
+    }
+  },
+  "profiles": {
+    "shadow-foundry": "Foundry model-router through local Responses compatibility bridge",
+    "shadow-foundry-sol": "gpt-6.1-sol through native APIM Responses API"
+  },
+  "scope": "Global runtime kept outside repository; caller supplies workspace and bounded task. Native Codex agents inherit parent provider and permissions.",
+  "context_probe": {
+    "before_input_tokens": 85774,
+    "scoped_input_tokens": 13585,
+    "cache_claim": "No guarantee for other tasks; multi-turn totals depend on tool calls."
+  },
+  "credentials": "Windows DPAPI; no secrets in project JSON/MD",
+  "current_token_report": "docs/reports/status-token-2026-11-13.json"
+}

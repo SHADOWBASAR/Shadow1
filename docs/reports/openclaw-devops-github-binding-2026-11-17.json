@@ -1,0 +1,88 @@
+{
+  "schema": "shadow.openclaw.devops-github-binding/1.0",
+  "date": "2026-11-17",
+  "task": "Connect Azure DevOps org shadowbug / project shadow to SHADOW GitHub repository SHADOWBASAR/Shadow1",
+  "status": "completed_verified",
+  "identity": {
+    "azure_cli_user": "ersin@antifalsebounty.de",
+    "tenant_id": "6cabe8a6-7f86-4312-8ba6-f54e37ddc8a3",
+    "subscription_id": "c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a",
+    "devops_org": "shadowbug",
+    "devops_project": "shadow",
+    "devops_project_id": "faddf46f-87db-4e8b-ad07-d29fe0c20deb",
+    "devops_authenticated_user": "erisn basar",
+    "devops_authenticated_user_id": "8c1c09af-5511-6b22-ae85-c22d332c37fe",
+    "auth_method": "Azure CLI AAD token for Azure DevOps resource scope (499b84ac-1321-427f-aa17-267ca6975798); az devops CLI itself was NOT authorized (TF400813), REST with AAD token works"
+  },
+  "github_source": {
+    "repo": "SHADOWBASAR/Shadow1",
+    "remote_origin": "https://github.com/SHADOWBASAR/Shadow1.git",
+    "visibility": "private",
+    "branch": "refs/heads/main",
+    "branch_sha": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "yaml_path": "/azure-pipelines.yml",
+    "yaml_blob_sha_at_remote_main": "3024359c7c9ec89cba10ea3439bc4ee54b3044c3",
+    "yaml_present_at_remote_ref": true,
+    "verified_by": "git ls-remote origin refs/heads/main + git rev-parse origin/main:azure-pipelines.yml"
+  },
+  "pre_existing_state": {
+    "service_connections_before": 0,
+    "azure_repo": { "id": "c59898aa-2593-4dce-bea8-9f6935d11844", "name": "shadow", "type": "TfsGit" },
+    "pipelines_before": [
+      { "id": 1, "name": "shadow-ci", "repo_type": "TfsGit", "repo_name": "shadow", "yaml": "/azure-pipelines.yml", "status": "unchanged" }
+    ],
+    "github_app_installation_present": false
+  },
+  "changes": {
+    "service_connection": {
+      "action": "created",
+      "id": "a56082c1-112e-47fa-ae31-4263fbb29e80",
+      "name": "SHADOWBASAR-GitHub",
+      "type": "github",
+      "auth_scheme": "PersonalAccessToken",
+      "url": "https://github.com",
+      "isReady": true,
+      "project_ref": "shadow",
+      "credential_storage": "stored in Azure DevOps service connection only; credential value never printed, never written to repo/report/log"
+    },
+    "pipeline": {
+      "action": "created",
+      "id": 2,
+      "name": "shadow-ci-github",
+      "process_type": 2,
+      "yaml_filename": "/azure-pipelines.yml",
+      "repository_type": "GitHub",
+      "repository_name": "SHADOWBASAR/Shadow1",
+      "repository_url": "https://github.com/SHADOWBASAR/Shadow1.git",
+      "default_branch": "refs/heads/main",
+      "connected_service_id": "a56082c1-112e-47fa-ae31-4263fbb29e80",
+      "fetch_depth": "1",
+      "report_build_status": true
+    }
+  },
+  "tests": {
+    "connection_and_repo_access_and_yaml_binding": {
+      "method": "POST /shadow/_apis/pipelines/2/preview (previewRun=true) over the new GitHub service connection",
+      "result": "preview_OK",
+      "final_yaml_length": 6319,
+      "contains_stages": true,
+      "meaning": "Azure DevOps resolved /azure-pipelines.yml directly from SHADOWBASAR/Shadow1@refs/heads/main through the new service connection -> connection + repo access + YAML binding validated end-to-end"
+    },
+    "definition_readback": {
+      "result": "ok",
+      "repo_type": "GitHub",
+      "repo_name": "SHADOWBASAR/Shadow1",
+      "connected_service_id_confirmed": "a56082c1-112e-47fa-ae31-4263fbb29e80"
+    },
+    "endpoint_readback": { "result": "ok", "isReady": true, "count": 1 },
+    "existing_pipeline_1_untouched": true,
+    "not_performed": ["deployment", "build queue/run", "billing", "migration", "new repo lineage", "git reset/clean/blanket commit/push"]
+  },
+  "readiness": "ready",
+  "blockers": [],
+  "notes": [
+    "Installed DevOps MCP (@azure-devops/mcp, org shadowbug, --domains core,repositories,builds,work,wiki) advertises NO pipeline/definition or service-connection tools; those operations were performed via native Azure DevOps REST as permitted fallback.",
+    "az devops CLI extension present but its azcli identity is unauthorized (TF400813); REST with an AAD token for the DevOps resource scope succeeded.",
+    "Pipeline id=1 (shadow-ci, Azure Repos) left intact; new GitHub-bound pipeline added as id=2 rather than mutating the Azure-Repos definition."
+  ]
+}

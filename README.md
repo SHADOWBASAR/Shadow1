@@ -265,4 +265,9 @@ movy sui replay-seed --trace --seed-file /mnt/disks/shadow-data/movy_runs/cetus/
 
 ---
 
+## 10. Verifizierter Stand Plan v11.9 (16.11.2026)
+- **Vault & Skripte:** `31` Dateien `docs/32..69b` (lokal `34` Dateien in `30..79`) plus `scripts/shadow_movy_l0_l9_engine.py`, `real_dual_solver_smt_racer.py` (`22.403 B`), `sui_rpc_shim.py` und `scripts/hooks/*` wiederhergestellt.
+- **`shadow-control` Storage & `/dev/shm`:** `/dev/shm`-Leak in `vm_execution_bridge.rs` behoben (`100 % -> 7 %`, `2,2 GB / 32 GB`, `0` Timestamp-Ordner), alle `4` `/mnt/ro/*` Recovery-Disks read-only gemountet (`fstab` `ro,noload`).
+- **`9`-Arm-Rust-Kernel & Live-Verifikation:** Lokal `133/133` (`rust_controller`), VM `193/193` (`136+22+35`), Release-Binary aktiv (`shadow-rust-controller.service`); alle `9` Arme inkl. `Knowdit_Semantics` live im Daemon; Neo4j `793` `ExecutionTargetNode` mit `0` Nulls; Sophia `6.900`, Cognee `8.583`, SMT Racer `33.744` Races / `25.308` SAT ([Bericht](file:///C:/Users/User/Desktop/Shadow1/docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json)).
+
 *Für alle operativen Workflows und Sequenzdiagramme konsultiere stets [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md).*

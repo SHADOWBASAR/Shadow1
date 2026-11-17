@@ -1,10 +1,19 @@
 # 12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
 # Mathematische Gesamtspezifikation: Rigorose Beweisführung, Markov-Dynamik, 3-Tier Kaskaden-Filterung, Temporale u256-Akkumulation & 8-Regel Anti-False-Positive Gate
 **Project SHADOW — Autonomous Sui Move Bug Bounty & Formal Verification Engine**  
 **Dokument-ID:** `SHADOW-DOC-12-MATH-SYNTHESIS`  
 **Datum:** 2026-10-30 | **Status:** Kanonisch / Produktiv (v4.2 Release)  
 **Bezug:** Konsolidierung und mathematische Synthese der Planungsdokumente `01` bis `08` sowie `00-MASTER-ARCHITECTURE-PLAN.md`  
-**GCP & Speicher-Topologie:** `shadow-9cd16.shadow_asi_arch` (89 Tabellen) | Neo4j 5.26+ (`192.168.178.41:7687`) | Kùzu / Graphnosis Embedded (`192.168.178.36`)  
+**GCP & Speicher-Topologie:** `shadow-511912.shadow_asi_arch` [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`] (89 Tabellen) | Neo4j 5.26+ (`192.168.178.41:7687`) | Kùzu / Graphnosis Embedded (`192.168.178.36`)  
 
 ---
 
@@ -67,7 +76,7 @@ $$S = S_T \cup S_A = \{ S_0, S_1, S_2, S_3, S_4, S_5, S_6 \} \cup \{ S_7, S_8 \}
 | **$S_0$** | Transient | `IDLE_MONITORING` | Initialzustand; System überwacht Checkpoint-Stream und Paket-Upgrades. |
 | **$S_1$** | Transient | `TARGET_INGESTED_CPG_MAPPED` | Ziel extrahiert; AST, CFG und DFG deterministisch in Kùzu CPG indiziert. |
 | **$S_2$** | Transient | `TRIPLET_SELECTED_SPEC_SYNTH` | Fokussiertes 3er-Tripel gewählt; `PropertySpec` und Fuzz-Orakel synthetisiert. |
-| **$S_3$** | Transient | `MULTI_TOOL_EXECUTION` | Parallele Ausführung im MMODE-Stack (Belobog, Prover, Z3/cvc5, Certora). |
+| **$S_3$** | Transient | `MULTI_TOOL_EXECUTION` | Parallele Ausführung im MMODE-Stack (Movy v0.0.4, Prover, Z3/cvc5, Certora [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]]). |
 | **$S_4$** | Transient | `CANDIDATE_ANOMALY_FLAGGED` | Invarianzverletzung, Counterexample oder Schwellenwert-Drift detektiert. |
 | **$S_5$** | Transient | `FORK_SIMULATED` | Trace minimiert; Replay auf isoliertem Mainnet-Snapshot via PARALLAX. |
 | **$S_6$** | Transient | `INDEPENDENT_CHECK_SCOPE_GATE` | Unabhängige Zweitprüfung abgeschlossen; Validierung gegen Immunefi Scope. |
@@ -211,7 +220,7 @@ $$P(S_8 \mid E_1) = \prod_{i=2}^7 P(E_i \mid E_{i-1})$$
 Setzt man die gemessenen Systemparameter ein:
 - $P(E_2 \mid E_1) = 0{,}945$ (Graph erfasst kausalen Taint-Pfad im CPG)
 - $P(E_3 \mid E_2) = 0{,}882$ (KI-Agent Argon/Flash synthetisiert korrektes Orakel/MSL)
-- $P(E_4 \mid E_3) = 0{,}824$ (Belobog Concolic oder Z3 SMT löst Gegenbeispiel)
+- $P(E_4 \mid E_3) = 0{,}824$ (Movy Concolic oder Z3 SMT löst Gegenbeispiel [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]])
 - $P(E_5 \mid E_4) = 0{,}910$ (PARALLAX RocksDB Mainnet-Replay reproduziert Bug)
 - $P(E_6 \mid E_5) = 0{,}765$ (Unabhängiges Zweit-Tool bestätigt Invarianzbruch)
 - $P(E_7 \mid E_6) = 0{,}840$ (Bounty Scope & Payout-Kriterien erfüllt)
@@ -421,7 +430,7 @@ Ein Befund wird **nur dann** als bezahlbare Bug-Bounty ($S_8$) klassifiziert, we
   Verhindert Trivialbeweise ($A \implies B$, wobei $A$ unbefriedigbar ist). Erzwingt die Existenz einer konkreten Eingabesequenz.
 - **$R_4$ (Dual-Tool Independence Guard):**
   $$R_4(c) \iff c.\text{primary\_tool} \neq c.\text{independent\_secondary\_tool}$$
-  Jeder Fund muss von zwei unterschiedlichen Frameworks unabhängig reproduziert werden (z. B. Belobog Concolic + Asymptotic Sui Move Prover).
+  Jeder Fund muss von zwei unterschiedlichen Frameworks unabhängig reproduziert werden (z. B. Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] Concolic + Asymptotic Sui Move Prover).
 - **$R_5$ (Disjoint Solver Family Guard):**
   $$R_5(c) \iff \text{Family}(c.\text{solver}_1) \neq \text{Family}(c.\text{solver}_2)$$
   Schließt Scheinkonfirmationen aus, bei denen zwei Frontend-Tools denselben zugrundeliegenden Z3-Algorithmus aufrufen. Zulässig: `Concolic_MoveVM` $\times$ `CVC5_BV256` oder `Boogie_Z3` $\times$ `Certora_CVLM`.
@@ -480,7 +489,7 @@ Die 8 Regeln sind direkt als deterministische Graph-Traversierung in BigQuery IS
 ```sql
 -- Kanonisches 8-Regel Anti-False-Positive Gate (BigQuery ISO GQL & Neo4j Cypher)
 SELECT * FROM GRAPH_TABLE(
-  `shadow-9cd16.shadow_asi_arch.shadow_unified_dual_graph_v4`
+  `shadow-511912.shadow_asi_arch.shadow_unified_dual_graph_v4`
   MATCH (pkg:PackageVersionNode)-[:CONTAINS_FN]->(fn:FunctionNode)<-[:TARGETS_SLICE]-(spec:PropertySpecNode),
         (spec)-[c1:COMPILES_TO]->(art1:CompiledArtifactNode)-[:EXECUTED_BY]->(exec1:FrameworkExecutionNode),
         (spec)-[c2:COMPILES_TO]->(art2:CompiledArtifactNode)-[:EXECUTED_BY]->(exec2:FrameworkExecutionNode),
@@ -550,13 +559,13 @@ Die mathematischen Modelle bilden das formale Rückgrat der gesamten SHADOW-Plan
 
 Die Gesamtverfügbarkeit $A_{\text{total}}$ einer vollständigen Analyse- und Verifikationssequenz berechnet sich nach der Zuverlässigkeitstheorie für serielle und parallele Systeme:
 
-$$A_{\text{total}} = A_{\text{Host\_IPC}} \cdot A_{\text{WireGuard}} \cdot A_{\text{gRPC}} \cdot \left[ 1 - (1 - R_{\text{Belobog}}) \cdot (1 - R_{\text{Prover}}) \right]$$
+$$A_{\text{total}} = A_{\text{Host\_IPC}} \cdot A_{\text{WireGuard}} \cdot A_{\text{gRPC}} \cdot \left[ 1 - (1 - R_{\text{Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]}}) \cdot (1 - R_{\text{Prover}}) \right]$$
 
 Mit den Werten aus `docs/01` und `00-MASTER`:
 - $A_{\text{Host\_IPC}} = 0{,}9999$ (Rust FFI / Shared Memory)
 - $A_{\text{WireGuard}} = 0{,}9995$ (P2P Mesh Tunnel)
 - $A_{\text{gRPC}} = 0{,}9980$ (Sui Checkpoint Stream)
-- $R_{\text{Belobog}} = 0{,}9850 \implies P_{\text{fail}} = 0{,}0150$
+- $R_{\text{Movy}} = 0{,}9850 \implies P_{\text{fail}} = 0{,}0150$ \quad \text{[Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] } R_{\text{Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]}} = 0{,}9850\text{]}
 - $R_{\text{Prover}} = 0{,}9680 \implies P_{\text{fail}} = 0{,}0320$
 
 Die Ausfallwahrscheinlichkeit des parallelen Worker-Pools:

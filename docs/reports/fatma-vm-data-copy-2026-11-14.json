@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-14",
+  "status": "source_export_complete_target_transfer_blocked",
+  "source": {
+    "project": "shadow-9cd16-513712",
+    "instance": "instance-20261104-130247",
+    "account": "fatmabasar001@gmail.com",
+    "export_directory": "/mnt/disks/shadow-data/Shadow1/docs/reports/fatma-export-2026-11-14-01",
+    "sqlite_method": "SQLite backup API from normal mode=ro connection, executed as owning User; WAL-aware live snapshot; source databases not modified",
+    "sqlite_backups": [
+      {"file":"asi_arch_memory.db","bytes":7290880,"sha256":"b87a6ee957e1cd8f4b98e295b173b73135603245617e6b6b778ce18cca07fc70","integrity_check":"ok","rows":{"sophia_episodes":5418,"cognee_telemetry_events":5887,"graph_nodes":222,"graph_edges":154,"domain_patterns":75,"propertyspec_templates":20,"calibration_pairs":16,"multi_defect_combinations":485,"cognee_fp_penalties":14,"verified_findings_v4":3185,"sync_telemetry":1}},
+      {"file":"sophia_anti_loop.db","bytes":36864,"sha256":"3342185d671cef4da164bbbc49d6a620310bfd3bfa628e038755bcddc8ce2da7","integrity_check":"ok","rows":{"sophia_episodes":3,"graph_nodes":0,"graph_edges":0}}
+    ],
+    "stable_json_exports": [
+      {"file":"cognee_memory.json","bytes":675,"sha256":"40fbefb571b7a24dbf073488a7a7cf9300af200182f2c4da26b8bd17bfa1849f","stable_before_after":true},
+      {"file":"cognee_feedback.json","bytes":18577,"sha256":"5b4ba37cb1ed39f44b70018c36238afedcd9e06bf88decac4b294987277bcf13","stable_before_after":true},
+      {"file":"dual_graph_verification_report.json","bytes":15504,"sha256":"28143887b57d5a3138f52b30bf51daa6593fff74a1c25d8a025f16d73583756d","stable_before_after":true},
+      {"file":"multi_graph_sync_ledger.json","bytes":1087,"sha256":"679f6b27d955ea631455070c3a6bde8de1f4a5b0973776c76bdc166b0e9aa633","stable_before_after":true}
+    ],
+    "excluded": [{"file":"kuzu_cpg.db","reason":"Kuzu binary, not SQLite; SQLite backup was not applicable and no raw live-store copy was attempted."}]
+  },
+  "target": {
+    "project": "shadow-511912",
+    "instance": "shadow-control",
+    "account": "silaeren2018@protonmail.com",
+    "zone": "europe-west3-a",
+    "status_observed": "TERMINATED",
+    "destination_directory": "/mnt/disks/shadow-data/Shadow1/data/imports/fatma-2026-11-14-01",
+    "transfer_status": "not_attempted; IAP SSH could not connect while VM was terminated",
+    "destination_hash_verification": "not_run",
+    "destination_sqlite_integrity_check": "not_run"
+  },
+  "safety": {
+    "source_shutdown": false,
+    "service_restarts": false,
+    "target_start_or_other_state_change": false,
+    "existing_target_database_overwritten": false,
+    "secrets_recorded": false
+  },
+  "limitation": "This is a verified source export, not a completed source-to-target transfer or handoff. The stopped target VM prevented destination byte/hash and SQLite validation."
+}

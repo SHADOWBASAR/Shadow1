@@ -1,0 +1,275 @@
+{
+  "timestamp": "2026-11-02T22:36:18Z",
+  "phase": "Phase 2 (Worker 2 Real Closed-Loop Bridge, 256-Bit QF_BV, Move 2024 MSL/CVLM & Spec-Mutation)",
+  "worker1_ip": "34.58.47.181",
+  "worker2_ip": "35.242.243.240",
+  "total_traces_processed": 4,
+  "results": [
+    {
+      "trace_meta": {
+        "source_type": "crash",
+        "run_id": "source_invariants_1",
+        "file_name": "0.json",
+        "full_path": "/mnt/disks/shadow-data/belobog_runs/source_invariants_1/crashes/0.json"
+      },
+      "spec_bundle": {
+        "spec_id": "BELOBOG_source_invariants_1_0_0",
+        "target_pkg": "0x0788040eae293447ce16fcd702f32b427f2d94211af963ad7ce40cee876b191b",
+        "target_mod": "cross_margin_pool",
+        "target_fn": "deposit_collateral",
+        "category": "CROSS_MARGIN_COLLATERAL_SOLVENCY_256",
+        "msl_code_snippet": "// ============================================================================\n// MOVE 2024 ASYMPTOTIC PROVER SPECIFICATION (PropertySpec Artifact #2A)\n// Spec ID: BELOBOG_source_invariants_1_0_0\n// Target: 0x0788040eae293447ce16fcd702f32b427f2d9421",
+        "cvlm_code_snippet": "// ============================================================================\n// CERTORA CVLM SPECIFICATION (PropertySpec Artifact #2B)\n// Spec ID: BELOBOG_source_invariants_1_0_0_cvlm\n// Module: feedback_specs::belobog_source_invariants_1_0_0_cvlm"
+      },
+      "worker2_solving": {
+        "spec_id": "BELOBOG_source_invariants_1_0_0",
+        "msl_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_source_invariants_1_0_0_spec.move",
+        "cvlm_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_source_invariants_1_0_0_cvlm.move",
+        "smt2_violation_path": "/home/User/workspace/smt_specs/BELOBOG_source_invariants_1_0_0_violation.smt2",
+        "racing": {
+          "z3": {
+            "stdout": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+            "stderr": "",
+            "time_ms": 602.69,
+            "exit_code": 0
+          },
+          "cvc5": {
+            "stdout": "sat\n(\n(define-fun borrowed_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun fee_rate_q64 () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun repaid_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun pool_reserve_before () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000)\n(define-fun pool_reserve_after () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111111111111111111111111111111111111111111111111111111111111)\n(define-fun fee_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun required_repayment () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100)\n)",
+            "stderr": "",
+            "time_ms": 199.45,
+            "exit_code": 0,
+            "fallback_used": true,
+            "cmd": "cvc5 --lang=smt2 --produce-models /home/User/workspace/smt_specs/BELOBOG_source_invariants_1_0_0_violation.smt2"
+          },
+          "winner": "cvc5"
+        },
+        "violation_z3_sat": true,
+        "violation_cvc5_sat": true,
+        "violation_model_raw": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+        "guarded_z3_unsat": true,
+        "guarded_cvc5_unsat": true,
+        "mutant_z3_sat": true,
+        "mutant_cvc5_sat": true,
+        "mutants_survived": 0,
+        "vacuous_requires_check": false,
+        "verified_targets": 1
+      },
+      "worker1_seed_injection": {
+        "injected": true,
+        "remote_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_source_invariants_1_0_0.json",
+        "verification": "-rw-r--r-- 1 User User 5.1K Nov  2 22:36 /mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_source_invariants_1_0_0.json",
+        "model_variables": [
+          "required_repayment",
+          "borrowed_amount",
+          "fee_rate_q64",
+          "pool_reserve_before",
+          "fee_amount",
+          "repaid_amount",
+          "pool_reserve_after"
+        ],
+        "ptb_inputs_count": 7
+      }
+    },
+    {
+      "trace_meta": {
+        "source_type": "crash",
+        "run_id": "source_invariants_3",
+        "file_name": "0.json",
+        "full_path": "/mnt/disks/shadow-data/belobog_runs/source_invariants_3/crashes/0.json"
+      },
+      "spec_bundle": {
+        "spec_id": "BELOBOG_source_invariants_3_0_1",
+        "target_pkg": "0xa0d399d19b1ab3fa351a92e048ec608c694b7269f2bf8565f36ee98c0496640e",
+        "target_mod": "cross_margin_pool",
+        "target_fn": "deposit_collateral",
+        "category": "CROSS_MARGIN_COLLATERAL_SOLVENCY_256",
+        "msl_code_snippet": "// ============================================================================\n// MOVE 2024 ASYMPTOTIC PROVER SPECIFICATION (PropertySpec Artifact #2A)\n// Spec ID: BELOBOG_source_invariants_3_0_1\n// Target: 0xa0d399d19b1ab3fa351a92e048ec608c694b7269",
+        "cvlm_code_snippet": "// ============================================================================\n// CERTORA CVLM SPECIFICATION (PropertySpec Artifact #2B)\n// Spec ID: BELOBOG_source_invariants_3_0_1_cvlm\n// Module: feedback_specs::belobog_source_invariants_3_0_1_cvlm"
+      },
+      "worker2_solving": {
+        "spec_id": "BELOBOG_source_invariants_3_0_1",
+        "msl_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_source_invariants_3_0_1_spec.move",
+        "cvlm_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_source_invariants_3_0_1_cvlm.move",
+        "smt2_violation_path": "/home/User/workspace/smt_specs/BELOBOG_source_invariants_3_0_1_violation.smt2",
+        "racing": {
+          "z3": {
+            "stdout": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+            "stderr": "",
+            "time_ms": 367.91,
+            "exit_code": 0
+          },
+          "cvc5": {
+            "stdout": "sat\n(\n(define-fun borrowed_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun fee_rate_q64 () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun repaid_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun pool_reserve_before () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000)\n(define-fun pool_reserve_after () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111111111111111111111111111111111111111111111111111111111111)\n(define-fun fee_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun required_repayment () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100)\n)",
+            "stderr": "",
+            "time_ms": 191.74,
+            "exit_code": 0,
+            "fallback_used": true,
+            "cmd": "cvc5 --lang=smt2 --produce-models /home/User/workspace/smt_specs/BELOBOG_source_invariants_3_0_1_violation.smt2"
+          },
+          "winner": "cvc5"
+        },
+        "violation_z3_sat": true,
+        "violation_cvc5_sat": true,
+        "violation_model_raw": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+        "guarded_z3_unsat": true,
+        "guarded_cvc5_unsat": true,
+        "mutant_z3_sat": true,
+        "mutant_cvc5_sat": true,
+        "mutants_survived": 0,
+        "vacuous_requires_check": false,
+        "verified_targets": 1
+      },
+      "worker1_seed_injection": {
+        "injected": true,
+        "remote_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_source_invariants_3_0_1.json",
+        "verification": "-rw-r--r-- 1 User User 5.1K Nov  2 22:36 /mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_source_invariants_3_0_1.json",
+        "model_variables": [
+          "required_repayment",
+          "borrowed_amount",
+          "fee_rate_q64",
+          "pool_reserve_before",
+          "fee_amount",
+          "repaid_amount",
+          "pool_reserve_after"
+        ],
+        "ptb_inputs_count": 7
+      }
+    },
+    {
+      "trace_meta": {
+        "source_type": "crash",
+        "run_id": "heavy_multitarget",
+        "file_name": "0.json",
+        "full_path": "/mnt/disks/shadow-data/belobog_runs/heavy_multitarget/crashes/0.json"
+      },
+      "spec_bundle": {
+        "spec_id": "BELOBOG_heavy_multitarget_0_2",
+        "target_pkg": "0x135a52f32b2cd62c71f71635befc3277f6e95a810d3e1b448a38868c0dd69427",
+        "target_mod": "cross_margin_pool",
+        "target_fn": "deposit_collateral",
+        "category": "CROSS_MARGIN_COLLATERAL_SOLVENCY_256",
+        "msl_code_snippet": "// ============================================================================\n// MOVE 2024 ASYMPTOTIC PROVER SPECIFICATION (PropertySpec Artifact #2A)\n// Spec ID: BELOBOG_heavy_multitarget_0_2\n// Target: 0x135a52f32b2cd62c71f71635befc3277f6e95a810d",
+        "cvlm_code_snippet": "// ============================================================================\n// CERTORA CVLM SPECIFICATION (PropertySpec Artifact #2B)\n// Spec ID: BELOBOG_heavy_multitarget_0_2_cvlm\n// Module: feedback_specs::belobog_heavy_multitarget_0_2_cvlm\n// "
+      },
+      "worker2_solving": {
+        "spec_id": "BELOBOG_heavy_multitarget_0_2",
+        "msl_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_heavy_multitarget_0_2_spec.move",
+        "cvlm_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_heavy_multitarget_0_2_cvlm.move",
+        "smt2_violation_path": "/home/User/workspace/smt_specs/BELOBOG_heavy_multitarget_0_2_violation.smt2",
+        "racing": {
+          "z3": {
+            "stdout": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+            "stderr": "",
+            "time_ms": 366.54,
+            "exit_code": 0
+          },
+          "cvc5": {
+            "stdout": "sat\n(\n(define-fun borrowed_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun fee_rate_q64 () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun repaid_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun pool_reserve_before () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000)\n(define-fun pool_reserve_after () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111111111111111111111111111111111111111111111111111111111111)\n(define-fun fee_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun required_repayment () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100)\n)",
+            "stderr": "",
+            "time_ms": 194.41,
+            "exit_code": 0,
+            "fallback_used": true,
+            "cmd": "cvc5 --lang=smt2 --produce-models /home/User/workspace/smt_specs/BELOBOG_heavy_multitarget_0_2_violation.smt2"
+          },
+          "winner": "cvc5"
+        },
+        "violation_z3_sat": true,
+        "violation_cvc5_sat": true,
+        "violation_model_raw": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+        "guarded_z3_unsat": true,
+        "guarded_cvc5_unsat": true,
+        "mutant_z3_sat": true,
+        "mutant_cvc5_sat": true,
+        "mutants_survived": 0,
+        "vacuous_requires_check": false,
+        "verified_targets": 1
+      },
+      "worker1_seed_injection": {
+        "injected": true,
+        "remote_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_heavy_multitarget_0_2.json",
+        "verification": "-rw-r--r-- 1 User User 5.1K Nov  2 22:36 /mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_heavy_multitarget_0_2.json",
+        "model_variables": [
+          "required_repayment",
+          "borrowed_amount",
+          "fee_rate_q64",
+          "pool_reserve_before",
+          "fee_amount",
+          "repaid_amount",
+          "pool_reserve_after"
+        ],
+        "ptb_inputs_count": 7
+      }
+    },
+    {
+      "trace_meta": {
+        "source_type": "crash",
+        "run_id": "source_invariants_2",
+        "file_name": "0.json",
+        "full_path": "/mnt/disks/shadow-data/belobog_runs/source_invariants_2/crashes/0.json"
+      },
+      "spec_bundle": {
+        "spec_id": "BELOBOG_source_invariants_2_0_3",
+        "target_pkg": "0xf64d134cfa55164787db53e70ece6c40396f7ee91453ee7cca5f71aa136431b0",
+        "target_mod": "cross_margin_pool",
+        "target_fn": "deposit_collateral",
+        "category": "CROSS_MARGIN_COLLATERAL_SOLVENCY_256",
+        "msl_code_snippet": "// ============================================================================\n// MOVE 2024 ASYMPTOTIC PROVER SPECIFICATION (PropertySpec Artifact #2A)\n// Spec ID: BELOBOG_source_invariants_2_0_3\n// Target: 0xf64d134cfa55164787db53e70ece6c40396f7ee9",
+        "cvlm_code_snippet": "// ============================================================================\n// CERTORA CVLM SPECIFICATION (PropertySpec Artifact #2B)\n// Spec ID: BELOBOG_source_invariants_2_0_3_cvlm\n// Module: feedback_specs::belobog_source_invariants_2_0_3_cvlm"
+      },
+      "worker2_solving": {
+        "spec_id": "BELOBOG_source_invariants_2_0_3",
+        "msl_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_source_invariants_2_0_3_spec.move",
+        "cvlm_path": "/home/User/workspace/feedback_msl_specs/BELOBOG_source_invariants_2_0_3_cvlm.move",
+        "smt2_violation_path": "/home/User/workspace/smt_specs/BELOBOG_source_invariants_2_0_3_violation.smt2",
+        "racing": {
+          "z3": {
+            "stdout": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+            "stderr": "",
+            "time_ms": 394.96,
+            "exit_code": 0
+          },
+          "cvc5": {
+            "stdout": "sat\n(\n(define-fun borrowed_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun fee_rate_q64 () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun repaid_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001)\n(define-fun pool_reserve_before () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000)\n(define-fun pool_reserve_after () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111111111111111111111111111111111111111111111111111111111111)\n(define-fun fee_amount () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010)\n(define-fun required_repayment () (_ BitVec 256) #b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100)\n)",
+            "stderr": "",
+            "time_ms": 201.35,
+            "exit_code": 0,
+            "fallback_used": true,
+            "cmd": "cvc5 --lang=smt2 --produce-models /home/User/workspace/smt_specs/BELOBOG_source_invariants_2_0_3_violation.smt2"
+          },
+          "winner": "cvc5"
+        },
+        "violation_z3_sat": true,
+        "violation_cvc5_sat": true,
+        "violation_model_raw": "sat\n(\n  (define-fun required_repayment () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun borrowed_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_rate_q64 () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun pool_reserve_before () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffeffffffffffe)\n  (define-fun fee_amount () (_ BitVec 256)\n    #x0000000000000000000000000000000000000000000000000000000000000000)\n  (define-fun repaid_amount () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n  (define-fun pool_reserve_after () (_ BitVec 256)\n    #x000000000000000000000000000000000000000000000000ffffe00000000000)\n)",
+        "guarded_z3_unsat": true,
+        "guarded_cvc5_unsat": true,
+        "mutant_z3_sat": true,
+        "mutant_cvc5_sat": true,
+        "mutants_survived": 0,
+        "vacuous_requires_check": false,
+        "verified_targets": 1
+      },
+      "worker1_seed_injection": {
+        "injected": true,
+        "remote_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_source_invariants_2_0_3.json",
+        "verification": "-rw-r--r-- 1 User User 5.1K Nov  2 22:36 /mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/z3_sat_seed_BELOBOG_source_invariants_2_0_3.json",
+        "model_variables": [
+          "required_repayment",
+          "borrowed_amount",
+          "fee_rate_q64",
+          "pool_reserve_before",
+          "fee_amount",
+          "repaid_amount",
+          "pool_reserve_after"
+        ],
+        "ptb_inputs_count": 7
+      }
+    }
+  ],
+  "summary": {
+    "all_mutants_survived_zero": true,
+    "vacuous_requires_checks_refuted": true,
+    "total_verified_targets": 4,
+    "total_sat_seeds_injected_to_worker1": 4
+  }
+}

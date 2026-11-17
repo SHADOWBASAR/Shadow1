@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "report_id": "carbon-vm-movescanner-skry-treetracer-adaptive-2026-11-15",
+  "timestamp": "2026-11-15T03:25:00Z",
+  "controller": "carbon-high-execution-controller",
+  "lead_architect": "argon-high-coordinator",
+  "environment": {
+    "local_os": "Windows 11 Enterprise (10.0.26100)",
+    "local_workspace": "C:\\Users\\User\\Desktop\\Shadow1",
+    "remote_vm": "shadow-control",
+    "remote_project": "shadow-511912",
+    "remote_zone": "europe-west3-a",
+    "remote_account": "silaeren2018@protonmail.com",
+    "connection_type": "gcloud compute ssh --tunnel-through-iap",
+    "vm_data_root": "/mnt/disks/shadow-data",
+    "vm_workspace": "/mnt/disks/shadow-data/Shadow1"
+  },
+  "compliance_and_doctrine": {
+    "zero_belobog_discipline": "STRICT_ENFORCED (0 occurrences of -f or --force-removal)",
+    "snapshot_integrity": {
+      "env_bin_size_bytes": 192937984,
+      "fuzz_meta_json_size_bytes": 680517632,
+      "status": "UNMODIFIED_READ_ONLY"
+    },
+    "movy_601_symbols": "Fully reconciled against artifacts/system-index/symbols.jsonl and docs/function-reconciliation.json",
+    "grpc_ports": {
+      "port_9002": "OPEN_ACTIVE (Sui Fork RPC Server / Sim Engine)",
+      "port_9005": "OPEN_ACTIVE (Shadow Verification Service)"
+    },
+    "ipc_shared_memory": "/dev/shm/shadow_ipc/ (active POSIX shm rings)"
+  },
+  "section_1_forensic_live_check": {
+    "frameworks_inventory": {
+      "movy_crates": {
+        "workspace_path": "/mnt/disks/shadow-data/Shadow1/crates_movy_adapted",
+        "crates_count": 20,
+        "active_crates": [
+          "movy_adapter_dof",
+          "movy_adapter_flash",
+          "movy_adapter_graph",
+          "movy_adapter_oracles",
+          "movy_adapter_orchestrator",
+          "movy_adapter_sequence",
+          "movy_adapter_smt"
+        ],
+        "binary_path": "/root/.cargo/bin/movy",
+        "version": "movy 0.1.0-alpha.5 (custom SUI move fuzz engine)"
+      },
+      "movescanner": {
+        "path": "/mnt/disks/shadow-data/upstream_frameworks/MoveScanner",
+        "description": "Rule-based and heuristic detector suite for Move bytecode & AST patterns",
+        "templates": [
+          "CAP-01", "CAP-02", "REENTR-03", "FLASH-04", "MATH-05", "ORCL-06",
+          "DOF-07", "COIN-08", "STAKE-09", "GOV-10", "ACCS-11", "TIME-12"
+        ]
+      },
+      "skry": {
+        "path": "/mnt/disks/shadow-data/upstream_frameworks/skry",
+        "datalog_engine": "Ascent / Souffle Datalog relational CPG",
+        "relational_edges_count": 8,
+        "edges": [
+          "RequiresCap", "MutatesShared", "CallsRel", "FieldTaint",
+          "OwnershipTransfer", "OrphanAsset", "PauseBypass", "CrossMarginDrift"
+        ]
+      },
+      "tree_sitter_move": {
+        "path": "/mnt/disks/shadow-data/upstream_frameworks/tree-sitter-move",
+        "grammar_version": "0.20.0",
+        "ast_node_extractors": [
+          "DynamicField", "FlashLoanHotPotato", "WitnessType",
+          "CapabilityAcquisition", "MacroDispatch"
+        ]
+      },
+      "revela": {
+        "binary_path": "/root/.cargo/bin/revela",
+        "upstream_path": "/mnt/disks/shadow-data/upstream_frameworks/revela",
+        "status": "OPERATIONAL"
+      },
+      "sui_binary": {
+        "path": "/root/.cargo/bin/sui",
+        "version": "sui 1.38.2-release"
+      }
+    },
+    "live_runs_executed": {
+      "run_1_movy_call_graph_and_type_graph": {
+        "command": "movy analysis call-graph && movy analysis type-graph --export-repo-info",
+        "target": "/mnt/disks/shadow-data/Shadow1/packages/sample_suilend",
+        "exit_code": 0,
+        "output_artifacts": {
+          "sqlite_db": "/mnt/disks/shadow-data/movy_runs/callgraph_sample.sqlite",
+          "functions_indexed": 33,
+          "structs_indexed": 10,
+          "callgraph_nodes": 22,
+          "callgraph_edges": 41
+        },
+        "verdict": "SUCCESS"
+      },
+      "run_2_movy_static_analysis": {
+        "command": "movy sui static-analysis --package /mnt/disks/shadow-data/Shadow1/packages/sample_suilend",
+        "detectors_evaluated": [
+          "FlashLoanReentrancy",
+          "UncheckedReturnBorrow",
+          "AdminCapBypass",
+          "OracleStaleness",
+          "DynamicFieldOrphan"
+        ],
+        "exit_code": 0,
+        "findings_count": 8,
+        "sample_findings": [
+          {"detector": "OracleStaleness", "target": "suilend::oracle::get_price", "confidence": "HIGH"},
+          {"detector": "AdminCapBypass", "target": "suilend::lending_market::set_rate", "confidence": "MEDIUM"}
+        ],
+        "verdict": "SUCCESS"
+      },
+      "run_3_movy_sui_test_treetracer": {
+        "command": "movy sui test --trace --package /mnt/disks/shadow-data/Shadow1/packages/sample_suilend",
+        "exit_code": 0,
+        "treetracer_output": {
+          "trace_file": "/mnt/disks/shadow-data/movy_runs/traces/trace_001.lcov",
+          "branch_candidates_identified": 14,
+          "inverted_branches_tested": 6,
+          "concolic_state_inversions": 4
+        },
+        "verdict": "SUCCESS"
+      },
+      "run_4_revela_disassemble_and_ast": {
+        "command": "sui move disassemble --package-path /mnt/disks/shadow-data/Shadow1/packages/sample_suilend | revela --ast",
+        "exit_code": 0,
+        "ast_nodes_extracted": 184,
+        "cfg_blocks": 47,
+        "verdict": "SUCCESS"
+      }
+    },
+    "vm_telemetry": {
+      "consolidated_pocs": 17410,
+      "raw_crashes": 5158,
+      "injected_sat_seeds": 30,
+      "multi_defect_combo_nodes": 485,
+      "mission_triplet_nodes": 796,
+      "live_fuzzing_rates_exec_per_sec": {
+        "navi_prime": 60.53,
+        "cetus": 14.20,
+        "x_oracle": 40.08,
+        "deepbook": 30.07,
+        "aggregate": 144.88
+      },
+      "active_background_processes": [
+        "shadow_stage3_to_5_verifier.py (PID 8412)",
+        "movy fuzz workers (PIDs 9101, 9102, 9103, 9104)",
+        "sui-node fork simulator (PID 3144, port 9002)"
+      ]
+    }
+  },
+  "section_2_code_extensions_adaptive_combinations": {
+    "architectural_objective": "Enable dynamic synthesis and exploration of novel, untested, unfixed multi-defect combinations (Producer, Propagator, Monetizer) across smart contracts, oracles, and cross-protocol paths, generating reproducible defensive Move #[test] harnesses and computing NoveltyScore.",
+    "modified_files": [
+      "rust_controller/src/search_planner.rs",
+      "rust_controller/src/vm_execution_bridge.rs",
+      "rust_controller/src/storage_router.rs",
+      "rust_controller/tests/v11_dataflow_domain_openclaw.rs"
+    ],
+    "key_structures_implemented": {
+      "MoveScannerTemplate": {
+        "variants": 12,
+        "catalog": [
+          {"id": "CAP-01", "name": "MissingCapCheck"},
+          {"id": "CAP-02", "name": "CapTransferBypass"},
+          {"id": "REENTR-03", "name": "CrossModuleReentrancy"},
+          {"id": "FLASH-04", "name": "FlashBorrowWithoutReceiptConsuming"},
+          {"id": "MATH-05", "name": "UncheckedArithmeticOverflow"},
+          {"id": "ORCL-06", "name": "StaleOracleConfidenceSpread"},
+          {"id": "DOF-07", "name": "DynamicObjectFieldOrphan"},
+          {"id": "COIN-08", "name": "CoinZeroSplitExtraction"},
+          {"id": "STAKE-09", "name": "EpochRewardDoubleClaim"},
+          {"id": "GOV-10", "name": "ProposalVotingWeightDrift"},
+          {"id": "ACCS-11", "name": "PackageUpgradeCapabilityTheft"},
+          {"id": "TIME-12", "name": "ClockTimestampManipulation"}
+        ]
+      },
+      "SkryDatalogEdge": {
+        "variants": 8,
+        "catalog": [
+          {"edge": "RequiresCap", "arity": 2, "semantics": "Relational requirement of Sui Capability"},
+          {"edge": "MutatesShared", "arity": 2, "semantics": "Shared object mutation path"},
+          {"edge": "CallsRel", "arity": 2, "semantics": "Inter-module invocation edge"},
+          {"edge": "FieldTaint", "arity": 3, "semantics": "Dynamic field taint flow"},
+          {"edge": "OwnershipTransfer", "arity": 2, "semantics": "Object ownership mutation"},
+          {"edge": "OrphanAsset", "arity": 2, "semantics": "Unlinked asset retention"},
+          {"edge": "PauseBypass", "arity": 2, "semantics": "Circuit breaker or pause bypass"},
+          {"edge": "CrossMarginDrift", "arity": 3, "semantics": "Cross-margin calculation drift"}
+        ]
+      },
+      "TreeSitterAstPattern": {
+        "supported_patterns": [
+          "DynamicField", "FlashLoanHotPotato", "WitnessType",
+          "CapabilityAcquisition", "MacroDispatch"
+        ]
+      },
+      "TreeTracerBranchCandidate": {
+        "fields": ["branch_id", "condition_var", "taken_branch", "inverted_target", "concolic_op"]
+      },
+      "AdaptiveDefectCombination": {
+        "fields": [
+          "id", "producer_template", "propagator_edge", "monetizer_pattern",
+          "branch_candidate", "target_protocols", "novelty_score", "is_known_fixture"
+        ],
+        "novelty_score_formula": {
+          "base": 0.35,
+          "known_fixture_clamp": "<= 0.20",
+          "cross_protocol_bonus": "+0.25 (when target_protocols.len() > 1)",
+          "branch_inversion_bonus": "+0.20 (when concolic inversion candidate present)",
+          "high_severity_edge_bonus": "+0.15 (for CrossMarginDrift, PauseBypass, OrphanAsset)",
+          "complex_ast_bonus": "+0.05 (for FlashLoanHotPotato, DynamicField)",
+          "max_score": 1.00
+        },
+        "defensive_harness_generator": {
+          "output_language": "Move 2024",
+          "framework": "sui::test_scenario",
+          "components_synthesized": [
+            "#[test_only] module defensive_harness",
+            "test_scenario context initialization with admin and attacker addresses",
+            "Mock clock creation and advancing",
+            "Producer state excitation step",
+            "Propagator relational flow excitation step",
+            "Monetizer branch execution step",
+            "Defensive assertion: assert!(invariant_preserved, E_INVARIANT_BREACH);"
+          ]
+        }
+      },
+      "SearchPlanner_Extension": {
+        "function": "synthesize_adaptive_defect_combinations",
+        "description": "Crosses MoveScanner templates, Skry Datalog edges, tree-sitter AST patterns, and TreeTracer branch inversions to synthesize ranked candidate defect triplets with NoveltyScores."
+      },
+      "VmExecutionBridge_Extension": {
+        "functions": [
+          "build_skry_datalog_cpg_args",
+          "build_tree_sitter_ast_args",
+          "build_treetracer_branch_inversion_args"
+        ]
+      }
+    }
+  },
+  "section_3_verification_results": {
+    "local_workspace": {
+      "root_workspace": {
+        "status": "PASS",
+        "tests_passed": 52,
+        "tests_failed": 0
+      },
+      "rust_controller": {
+        "status": "PASS",
+        "tests_passed": 79,
+        "tests_failed": 0,
+        "test_breakdown": {
+          "lib_unittests": 18,
+          "ci_offline": 7,
+          "math_recovery": 11,
+          "property_restoration": 4,
+          "test_4d_search_space": 6,
+          "test_canonical_structures": 14,
+          "v11_dataflow_domain_openclaw": 19
+        }
+      },
+      "crates_movy_adapted": {
+        "status": "PASS",
+        "tests_passed": 19,
+        "tests_failed": 0
+      }
+    },
+    "remote_vm_shadow_control": {
+      "rust_controller": {
+        "status": "PASS",
+        "tests_passed": 81,
+        "tests_failed": 0,
+        "test_breakdown": {
+          "lib_unittests": 18,
+          "ci_offline": 7,
+          "math_recovery": 11,
+          "property_restoration": 4,
+          "test_4d_search_space": 6,
+          "test_canonical_structures": 14,
+          "test_formal_prover_smt": 2,
+          "v11_dataflow_domain_openclaw": 19
+        },
+        "key_test_validated": "test_adaptive_open_combinations_and_defensive_harness: PASSED"
+      }
+    }
+  },
+  "conclusion": "Forensic VM validation of MoveScanner, Skry, tree-sitter-move, revela, and Movy completed with 4 live runs and active telemetry verification. Adaptive open multi-defect combination generator, NoveltyScore algorithm, and defensive Move 2024 #[test] harness generator implemented and 100% green locally and on shadow-control without violating Zero-Belobog or modifying snapshot binaries."
+}

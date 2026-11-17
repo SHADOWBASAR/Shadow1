@@ -17,7 +17,7 @@ import tempfile
 from typing import Any
 
 DEFAULT_ENDPOINT = "https://sdsdas.azure-api.net/ich-2367-resource/openai/v1/chat/completions"
-DEFAULT_API_KEY = "f1088730c07f4315b3446c107179a6ca"
+DEFAULT_API_KEY = os.getenv("AZURE_FOUNDRY_API_KEY", "")
 DEFAULT_MODEL = "model-router"
 
 

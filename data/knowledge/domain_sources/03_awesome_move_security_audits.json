@@ -1,0 +1,110 @@
+{
+  "source_name": "Awesome-Move-Security Public Audit Reports Archive",
+  "version": "1.3.0",
+  "repository": "https://github.com/Monethic/awesome-move-security",
+  "focus_protocols": [
+    "Scallop Lending",
+    "Cetus CLMM",
+    "Suilend Lending",
+    "Bucket Protocol",
+    "Kriya DEX",
+    "NAVI Protocol",
+    "DeepBook v3"
+  ],
+  "audit_firms": [
+    "Zellic",
+    "OtterSec",
+    "MoveBit",
+    "Certora"
+  ],
+  "protocol_audit_corpus": [
+    {
+      "protocol": "Scallop Lending",
+      "firm": "OtterSec & Zellic",
+      "audited_modules": [
+        "contracts/protocol/sources/market/reserve.move",
+        "contracts/protocol/sources/market/market.move",
+        "contracts/protocol/sources/user/liquidate.move",
+        "contracts/protocol/sources/evaluator/evaluator.move",
+        "contracts/sui_x_oracle"
+      ],
+      "known_public_findings": [
+        {
+          "finding_id": "OTTER-SCALLOP-01",
+          "severity": "CRITICAL",
+          "title": "Collateral Flash Loan Fee Bypass in Unasserted Repayment Receipt",
+          "impact": "Flash borrowing collateral bypassed fee accumulation",
+          "status": "Fixed in v1.2"
+        },
+        {
+          "finding_id": "ZELLIC-SCALLOP-02",
+          "severity": "HIGH",
+          "title": "Stale Price Tolerance in Volatile Pyth Updates",
+          "impact": "Stale prices permitted borrowing against under-collateralized assets",
+          "status": "Fixed with explicit confidence bounds"
+        }
+      ],
+      "shadow_comparison": {
+        "verified_new_gaps": [
+          "DOM-SCALLOP-RESERVE-DEADLOCK-009 (Accrued revenue permanent lock)",
+          "DOM-SCALLOP-LIQUIDATE-CAP-PTB-BYPASS-070 (20% cap bypassed via 10 PTB calls)",
+          "DOM-SCALLOP-CROSS-DECIMAL-18TO6-OVERFLOW-071 (10^18 << 32 u64 overflow abort 0x101)",
+          "DOM-SCALLOP-STALE-PRICE-EXACT-SECOND-062 (Exact second timestamp parity lock)"
+        ]
+      }
+    },
+    {
+      "protocol": "Cetus CLMM",
+      "firm": "MoveBit & OtterSec",
+      "audited_modules": [
+        "sui/cetus_clmm/sources/math/clmm_math.move",
+        "sui/cetus_clmm/sources/math/tick_math.move",
+        "sui/cetus_clmm/sources/pool.move",
+        "integer-mate/sources/math_u256.move"
+      ],
+      "known_public_findings": [
+        {
+          "finding_id": "MOVEBIT-CETUS-01",
+          "severity": "CRITICAL",
+          "title": "Historical checked_shlw Bitmask Inversion ($223M Exploit)",
+          "impact": "Oversized mask allowed unchecked left-shift overflow, minting free liquidity",
+          "status": "Patched post-exploit (May 2025)"
+        }
+      ],
+      "shadow_comparison": {
+        "verified_new_gaps": [
+          "DOM-CETUS-TICK-BOUNDARY-OVERFLOW-ABORT-073 (MAX_SQRT_PRICE_X64 yields tick_high = 443637 > max_tick)",
+          "DOM-CETUS-SWAP-ASYMMETRIC-LIMIT-ABORT-075 (compute_swap_step crashes on current == target for !a2b)",
+          "DOM-CETUS-TICK-SPACING-047 (Negative tick floor vs truncated shift desync)"
+        ]
+      }
+    },
+    {
+      "protocol": "DeepBook v3",
+      "firm": "Zellic & OtterSec",
+      "audited_modules": [
+        "packages/deepbook/sources/state/history.move",
+        "packages/deepbook_margin/sources/margin_manager.move",
+        "packages/propbook/sources/oracle_lane/oracle_lane.move"
+      ],
+      "known_public_findings": [
+        {
+          "finding_id": "ZELLIC-DEEPBOOK-01",
+          "severity": "HIGH",
+          "title": "Dynamic Field Storage Reclamation Denial of Service",
+          "impact": "Orphaned order nodes consumed excessive storage fund rebates",
+          "status": "Mitigated with clean_up routines"
+        }
+      ],
+      "shadow_comparison": {
+        "verified_new_gaps": [
+          "DOM-DEEPBOOK-MARGIN-REPAY-ZERO-SHARES-072 (Sub-dust debt div truncates to 0; zombie dust lock)",
+          "DOM-PROPBOOK-ORACLE-CLOCK-SKEW-DEADLOCK-074 (T_source > T_onchain silent drop & ERawSpotNotFound deadlock)",
+          "DOM-DEEPBOOK-REBATE-SUPPRESSION-WASH-064 (0% flash wash volume honest maker rebate siphon)"
+        ]
+      }
+    }
+  ],
+  "calibration_utility": "Validates our scanner precision: Differentiates previously disclosed and fixed bugs (which serve as calibration anchors) from genuine zero-days currently unpatched on mainnet."
+}
+

@@ -1,0 +1,39 @@
+{
+  "source_project": "shadow-9cd16-513712",
+  "target_project": "shadow-511912",
+  "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/cutover/20261114/spanner/spanner-export-20261114T043720Z.tar.gz",
+  "bytes": 483970,
+  "source_sha256": "f585d34fcbc4ecb6990d6e91c3d88230852e252e31b5d3a6b266a224c03025f6",
+  "target_readback_sha256": "f585d34fcbc4ecb6990d6e91c3d88230852e252e31b5d3a6b266a224c03025f6",
+  "complete_portable_copy": true,
+  "live_db_restore_this_run": false,
+  "source_export_summary": {
+    "source_project": "shadow-9cd16-513712",
+    "destination_project": "shadow-511912",
+    "kind": "portable_export_not_live_restore",
+    "complete": true,
+    "directory": "artifacts\\cutover-2026-11-14\\spanner\\spanner-export-20261114T043720Z",
+    "archive": "artifacts\\cutover-2026-11-14\\spanner\\spanner-export-20261114T043720Z.tar.gz",
+    "archive_bytes": 483970,
+    "archive_sha256": "f585d34fcbc4ecb6990d6e91c3d88230852e252e31b5d3a6b266a224c03025f6",
+    "databases": [
+      {
+        "name": "cymbal",
+        "read_timestamp": "2026-11-14T04:37:22.849264Z",
+        "tables": 7,
+        "rows": 950
+      },
+      {
+        "name": "shadow_unified_graph",
+        "read_timestamp": "2026-11-14T04:37:29.078732Z",
+        "tables": 11,
+        "rows": 4235
+      }
+    ]
+  },
+  "prior_restored_source_comparison": {
+    "all18_data_and_schema_hashes_match": true,
+    "prior_manifest_sha256": "a838194b6a8d84581e7fab2814067ab1ffa8d90afc2486a4a513fa4027cee259",
+    "limit": "Historical restore target hashes were verified13Nov; no fresh live-target table hash comparison claimed"
+  }
+}

@@ -244,6 +244,8 @@ pub struct SovereignCascadeAssessment {
     pub prover_result: Option<SuiProverZ3ExecutionRecord>,
     pub measured_net_mist: Option<i128>,
     pub ready_for_gate_review: bool,
+    pub normalized_commands: Vec<String>,
+    pub artifact_contracts: BTreeMap<String, String>,
 }
 
 impl VmExecutionCascadePipeline {
@@ -258,13 +260,39 @@ impl VmExecutionCascadePipeline {
         let movy_valid = movy_record.reproduced && movy_record.invariant_breached
             && movy_record.oracle_assertions_checked > 0
             && movy_record.lcov_branch_coverage_bps > 0;
-        let prover_valid = prover_run.as_ref().map_or(false, |p|
+        let prover_valid = prover_run.as_ref().is_some_and(|p|
             p.counterexample_found && p.is_sat && !p.spec_proved && !p.vacuous_requires
             && !p.counterexample_model.is_empty() && !p.solver_family.trim().is_empty());
+
+        let target_module = prover_run.as_ref().map(|p| p.target_module.as_str()).unwrap_or("target_module");
+        let target_fn = prover_run.as_ref().map(|p| p.target_function.as_str()).unwrap_or("target_function");
+
+        let normalized_commands = vec![
+            format!("movy sui fuzz -l fixtures/{} --install-dir /dev/shm/movy_build_{} --extra-sources specs/autonomous_oracle.move -o runs/{} --objects objects.json --cycle-limit 10000000", target_module, job_id, job_id),
+            format!("movy sui fuzz-one --trace -l fixtures/{} --seed {}", target_module, movy_record.seed_id),
+            format!("movy sui replay-seed --trace -l fixtures/{} --seed {}", target_module, movy_record.seed_id),
+            format!("sui-prover --path specs/{}_{}.move", target_module, target_fn),
+            format!("cvc5 --lang=smt2 specs/{}_{}.smt2", target_module, target_fn),
+            format!("z3 -smt2 specs/{}_{}.smt2", target_module, target_fn),
+            format!("parallax replay --ptb artifacts/{}.ptb --endpoint pure-grpc://127.0.0.1:9002", job_id),
+        ];
+
+        let mut artifact_contracts = BTreeMap::new();
+        artifact_contracts.insert("movy_fuzz".to_string(), "Movy v0.0.4 Sovereign Core live-object tracking & LCOV coverage".to_string());
+        artifact_contracts.insert("movy_trace".to_string(), "Movy single-seed trace execution with TreeTracer branch logging".to_string());
+        artifact_contracts.insert("movy_replay".to_string(), "Movy deterministic seed replay verifying invariant breaches".to_string());
+        artifact_contracts.insert("sui_prover".to_string(), "Asymptotic sui-prover v1.5.3 MSL formal specification verification".to_string());
+        artifact_contracts.insert("dual_solver".to_string(), "Dual-Solver 256-Bit QF_BV SMT Racer (cvc5 1.4.2 + Z3 4.11.2)".to_string());
+        artifact_contracts.insert("parallax_replay".to_string(), "PARALLAX pure HTTP/2 gRPC checkpoint replay on Port 9002/9005".to_string());
+
         SovereignCascadeAssessment {
-            job_id: job_id.to_string(), movy_replay: movy_record,
-            prover_result: prover_run, measured_net_mist: net,
-            ready_for_gate_review: movy_valid && prover_valid && net.map_or(false, |v| v > 0),
+            job_id: job_id.to_string(),
+            movy_replay: movy_record,
+            prover_result: prover_run,
+            measured_net_mist: net,
+            ready_for_gate_review: movy_valid && prover_valid && net.is_some_and(|v| v > 0),
+            normalized_commands,
+            artifact_contracts,
         }
     }
 }
@@ -288,5 +316,19 @@ mod sovereign_tests {
             "arithmetic", MovySeedReplayRecord::default(), None, Some((u64::MAX, 0, 0)));
         assert_eq!(report.measured_net_mist, Some(i128::from(u64::MAX)));
         assert!(!report.ready_for_gate_review);
+    }
+
+    #[test]
+    fn sovereign_normalized_commands_and_contracts_contain_no_belobog() {
+        let report = VmExecutionCascadePipeline::execute_cascade_movy_sovereign(
+            "test-job", MovySeedReplayRecord::default(), None, None);
+        assert!(!report.normalized_commands.is_empty());
+        for cmd in &report.normalized_commands {
+            assert!(!cmd.contains("belobog"), "normalized commands must obey zero-belobog doctrine");
+            assert!(!cmd.split_whitespace().any(|tok| tok == "-f"), "cli arguments must not contain bare -f flag");
+        }
+        for desc in report.artifact_contracts.values() {
+            assert!(!desc.contains("belobog"));
+        }
     }
 }

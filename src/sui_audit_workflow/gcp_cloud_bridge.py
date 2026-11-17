@@ -92,7 +92,7 @@ AGENT_ROLE_POLICIES: tuple[AgentRolePolicy, ...] = (
         provider="gcp_vertex_and_antigravity",
         escalation_trigger="framework_oracle_hole_or_adapter_repair",
         max_calls_per_campaign=30,
-        responsibility="Writes Belobog invariant oracles, Move Prover specs, and local fork test harnesses.",
+        responsibility="Writes Movy v0.0.4 invariant oracles, Move Prover specs, and local fork test harnesses.",
     ),
     AgentRolePolicy(
         role_id="search_scientist",
@@ -133,7 +133,7 @@ class CloudCodeAssistConfig:
 
     api_endpoint: str = "cloudaicompanion.googleapis.com"
     service_name: str = "cloud_code_assist"
-    enabled_projects: tuple[str, ...] = ("shadow-9cd16", "shadow-511912")
+    enabled_projects: tuple[str, ...] = ("shadow-511912", "shadow-9cd16")
     features: tuple[str, ...] = (
         "code_generation",
         "code_explanation",
@@ -260,7 +260,7 @@ class AzureFoundryModelRouter:
         self.endpoint = (
             endpoint
             or os.getenv("AZURE_FOUNDRY_ENDPOINT")
-            or "https://sdsdas.azure-api.net/ich-2367-resource/openai/v1/chat/completions"
+            or "https://ki.azure-api.net/shadow1-resource/openai/v1/chat/completions"
         ).rstrip("/")
         if self.endpoint.endswith("/openai/v1/chat/completions"):
             self.chat_completions_url = self.endpoint
@@ -288,7 +288,7 @@ class AzureFoundryModelRouter:
                         pass
             except Exception:
                 pass
-        self._api_key = resolved_key or "f1088730c07f4315b3446c107179a6ca"
+        self._api_key = resolved_key
         self.routes = AZURE_FOUNDRY_MODEL_ROUTES
 
     @property
@@ -379,9 +379,9 @@ class ThreeLayerMemoryAndSearchBridge:
 
     def __init__(
         self,
-        gcp_project_primary: str = "shadow-9cd16",
+        gcp_project_primary: str = "shadow-511912",
         gcp_project_secondary: str = "shadow-511912",
-        bigquery_dataset: str = "sui_shadow_asi_arch",
+        bigquery_dataset: str = "shadow_asi_arch",
         azure_foundry_endpoint: str | None = None,
         azure_foundry_api_key: str | None = None,
         code_assist_config: CloudCodeAssistConfig | None = None,
@@ -421,14 +421,50 @@ class ThreeLayerMemoryAndSearchBridge:
         backend: str = "azure_model_router",
         system_prompt: str = "You are a specialized Sui Move Multi-Protocol Security Worker in Project SHADOW.",
         max_tokens: int = 1500,
+        model_deployment: str = "model-router",
+        framework: Optional[str] = None,
+        **kwargs: Any,
     ) -> dict[str, Any]:
-        """Execute LLM reasoning or AI Search directly via Azure Model Router (500k TPM) or GCP Vertex AI / AI Search."""
-        if backend == "azure_model_router":
+        """Execute LLM reasoning or AI Search directly via OpenClaw Sol, Azure Model Router, or GCP Vertex AI."""
+        if backend == "openclaw_gpt61_sol":
+            from .openclaw_sol_client import OpenClawSolClient
+            client = OpenClawSolClient()
+            res = client.query_sol_gpt61(
+                prompt=task_prompt,
+                system_prompt=system_prompt,
+                max_tokens=max_tokens,
+            )
+            res["zero_belobog_doctrine"] = "Belobog permanently excluded. Movy v0.0.4 Sovereign Core active."
+            return res
+
+        if backend == "openclaw_gateway":
+            from .openclaw_sol_client import OpenClawSolClient
+            client = OpenClawSolClient()
+            res = client.run_openclaw_agent(
+                task=task_prompt,
+            )
+            res["zero_belobog_doctrine"] = "Belobog permanently excluded. Movy v0.0.4 Sovereign Core active."
+            return res
+
+        if backend in ("azure_model_router", "azure_gpt61_sol"):
             import tempfile
-            api_key = self.azure_router_config._api_key or os.getenv("AZURE_FOUNDRY_API_KEY", "") or "f1088730c07f4315b3446c107179a6ca"
+            api_key = (
+                self.azure_router_config._api_key
+                or os.getenv("AZURE_FOUNDRY_API_KEY", "")
+                or os.getenv("SHADOW_FOUNDRY_KEY", "")
+            )
+            if not api_key:
+                return {
+                    "backend": backend,
+                    "status": "SkippedNoCredentials",
+                    "error": "No Azure Foundry API key configured in environment.",
+                    "response": "",
+                    "zero_belobog_doctrine": "Belobog permanently excluded. Movy v0.0.4 Sovereign Core active.",
+                }
+            effective_model = "gpt-6.1-sol" if backend == "azure_gpt61_sol" else model_deployment
             url = self.azure_router_config.chat_completions_url
             body = {
-                "model": "model-router",
+                "model": effective_model,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": task_prompt},
@@ -471,15 +507,29 @@ class ThreeLayerMemoryAndSearchBridge:
                     data = json.loads(proc.stdout)
                     if "choices" in data and data["choices"]:
                         return {
-                            "backend": "azure_model_router",
-                            "configured_deployment": "model-router",
-                            "routed_model": data.get("model", "model-router"),
+                            "backend": backend,
+                            "configured_deployment": effective_model,
+                            "routed_model": data.get("model", effective_model),
                             "rate_limit_tpm": self.azure_router_config.rate_limit_tpm,
                             "response": data["choices"][0]["message"].get("content", ""),
                             "usage": data.get("usage", {}),
+                            "status": "SUCCESS",
+                            "zero_belobog_doctrine": "Belobog permanently excluded. Movy v0.0.4 Sovereign Core active.",
                         }
-                    raise RuntimeError(f"Azure model-router error payload: {proc.stdout[:400]}")
-                raise RuntimeError(f"curl exit {proc.returncode}: {proc.stderr[:300]}")
+                    return {
+                        "backend": backend,
+                        "status": "Failed",
+                        "error": f"Azure response error: {proc.stdout[:400]}",
+                        "response": "",
+                        "zero_belobog_doctrine": "Belobog permanently excluded. Movy v0.0.4 Sovereign Core active.",
+                    }
+                return {
+                    "backend": backend,
+                    "status": "ToolUnavailable",
+                    "error": f"curl exit {proc.returncode}: {proc.stderr[:300]}",
+                    "response": "",
+                    "zero_belobog_doctrine": "Belobog permanently excluded. Movy v0.0.4 Sovereign Core active.",
+                }
             finally:
                 if tf_path and os.path.exists(tf_path):
                     try:
@@ -544,12 +594,12 @@ class ThreeLayerMemoryAndSearchBridge:
                             pass
 
         # GCP Vertex AI or Vertex AI Search (Discovery Engine) via OAuth
-        # Prefer Ersin-basar@gmx.de (owner of shadow-9cd16) then active account
+        # Prefer silaeren2018@protonmail.com (owner of canonical shadow-511912) then active account
         token = ""
         for acct_cmd in (
-            "gcloud auth print-access-token --account=Ersin-basar@gmx.de",
-            "gcloud auth print-access-token",
             "gcloud auth print-access-token --account=silaeren2018@protonmail.com",
+            "gcloud auth print-access-token",
+            "gcloud auth print-access-token --account=Ersin-basar@gmx.de",
         ):
             try:
                 token = subprocess.check_output(acct_cmd, shell=True, text=True).strip()

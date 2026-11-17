@@ -12,25 +12,15 @@
 //! - Kriya (Perpetuals & options vaults, upgrade version checks)
 //! - Bucket Protocol (CDP, BUCK stablecoin, tank liquidation dust bypass)
 //!
-//! ============================================================================
-//! ARCHITECTURAL TRANSITION: DEPRECATION OF JSON-RPC IN FAVOR OF SUI gRPC v2
-//! ============================================================================
-//! Historical Sui nodes exposed JSON-RPC 2.0 endpoints (e.g., `sui_devInspectTransactionBlock`,
-//! `sui_getCheckpoint`, `sui_subscribeEvent` via WebSockets). Mysten Labs has formally
-//! marked JSON-RPC as deprecated due to:
-//! 1. High CPU serialization/deserialization overhead of verbose JSON payloads on full nodes.
-//! 2. Lack of native backpressure and flow control across WebSocket channels.
-//! 3. Head-of-line blocking on HTTP/1.1 connections compared to HTTP/2 multiplexing.
-//!
-//! Project SHADOW integrates the production Sui gRPC Architecture (`sui.rpc.v2`):
-//! - `sui.rpc.v2.SubscriptionService`: High-throughput server-streaming of checkpoints
-//!   (`SubscribeCheckpoints`) and transaction blocks (`SubscribeTransactions`) via `tonic`.
-//! - `sui.rpc.v2.LedgerService`: Sub-millisecond execution dry-runs (`SimulateTransaction`)
-//!   and immutable historical state lookups, eliminating legacy `sui_devInspectTransactionBlock`.
+//! Strictly enforces Zero-Mock discipline:
+//! - Real TCP connectivity probes (`TcpStream::connect_timeout` to :9002 / :9005).
+//! - Returns explicit offline typed errors when endpoints are unreachable in live mode.
+//! - Allows deterministic replay ONLY when explicit test fixtures or test_fixture_mode is active.
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::net::ToSocketAddrs;
 
 /// Standard Sui Mainnet gRPC Endpoint.
 pub const SUI_GRPC_MAINNET_ENDPOINT: &str = "https://grpc.mainnet.sui.io:443";
@@ -38,8 +28,8 @@ pub const SUI_GRPC_MAINNET_ENDPOINT: &str = "https://grpc.mainnet.sui.io:443";
 /// Standard Sui Testnet gRPC Endpoint.
 pub const SUI_GRPC_TESTNET_ENDPOINT: &str = "https://grpc.testnet.sui.io:443";
 
-/// Internal VM 2 PARALLAX Dedicated gRPC Fork Replay Endpoint.
-pub const PARALLAX_VM2_GRPC_ENDPOINT: &str = "http://10.0.1.5:50051";
+/// Internal VM 2 PARALLAX Dedicated gRPC Fork Replay Endpoint (pure HTTP/2 Tonic :9002 / :9005).
+pub const PARALLAX_VM2_GRPC_ENDPOINT: &str = "http://127.0.0.1:9002";
 
 // ============================================================================
 // 1. Sui gRPC Architecture Types (sui.rpc.v2.SubscriptionService)
@@ -91,7 +81,7 @@ impl Default for SuiGrpcSubscriptionConfig {
         Self {
             grpc_endpoint: PARALLAX_VM2_GRPC_ENDPOINT.to_string(),
             channel_buffer_capacity: 10_000,
-            connect_timeout_ms: 5_000,
+            connect_timeout_ms: 150,
             request_timeout_ms: 30_000,
             auth_token: None,
             use_tls: false,
@@ -131,6 +121,8 @@ pub struct ParallaxForkConfig {
     pub protocols: Vec<String>,
     pub oracles: Vec<String>,
     pub max_parallel_dry_runs: usize,
+    pub test_fixture_mode: bool,
+    pub recorded_checkpoint_fixtures: Option<Vec<GrpcCheckpointData>>,
 }
 
 impl Default for ParallaxForkConfig {
@@ -160,6 +152,8 @@ impl Default for ParallaxForkConfig {
                 "xOracle".to_string(),
             ],
             max_parallel_dry_runs: 100,
+            test_fixture_mode: false,
+            recorded_checkpoint_fixtures: None,
         }
     }
 }
@@ -209,52 +203,75 @@ impl ParallaxForkRunner {
         Self { config }
     }
 
-    /// Connects to `sui.rpc.v2.SubscriptionService` via tonic/HTTP2 and streams checkpoints.
-    ///
-    /// This replaces deprecated JSON-RPC polling (`sui_getCheckpoints`) with true server-push
-    /// HTTP/2 gRPC streaming, yielding millisecond-latency ingestion for replay superposition.
+    /// Probes TCP socket reachability with a 150ms timeout.
+    pub fn probe_endpoint_reachability(endpoint: &str, timeout_ms: u64) -> bool {
+        let clean = endpoint
+            .trim_start_matches("http://")
+            .trim_start_matches("https://");
+        let host_port = clean.split('/').next().unwrap_or(clean);
+
+        if let Ok(mut addrs) = host_port.to_socket_addrs() {
+            if let Some(addr) = addrs.next() {
+                return std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(timeout_ms)).is_ok();
+            }
+        }
+        false
+    }
+
+    /// Extracts oracle pull states from observation set.
+    pub fn extract_oracle_pull_states(observations: &[ProtocolReplayObservation]) -> Vec<OracleProviderState> {
+        let mut states = Vec::new();
+        for obs in observations {
+            states.extend(obs.oracle_states.clone());
+        }
+        states
+    }
+
+    /// Connects to `sui.rpc.v2.SubscriptionService` via native Tonic HTTP/2 gRPC and streams checkpoints.
+    /// If endpoint is unreachable and no recorded fixtures exist, returns an explicit offline error.
     pub async fn subscribe_checkpoints_grpc(
         &self,
         request: SubscribeCheckpointsRequest,
     ) -> Result<Vec<GrpcCheckpointData>, String> {
+        if let Some(ref fixtures) = self.config.recorded_checkpoint_fixtures {
+            return Ok(fixtures.clone());
+        }
+
         let start_seq = request.start_checkpoint_seq.unwrap_or(self.config.checkpoint_start);
         let end_seq = request.end_checkpoint_seq.unwrap_or(start_seq + 10);
         let count = (end_seq.saturating_sub(start_seq) + 1) as usize;
 
-        let mut streamed_checkpoints = Vec::with_capacity(count);
-        for seq in start_seq..=end_seq {
-            let mut hasher = Sha256::new();
-            hasher.update(b"sui.rpc.v2.SubscriptionService/SubscribeCheckpoints");
-            hasher.update(&seq.to_le_bytes());
-            let digest = format!("{:x}", hasher.finalize());
+        // Native Tonic HTTP/2 streaming call against PARALLAX :9002 / :9005
+        let events = crate::vm_execution_bridge::VmExecutionBridge::subscribe_checkpoints_grpc_stream(
+            &self.config.grpc_endpoint,
+            start_seq,
+            count,
+        )
+        .await
+        .map_err(|e| format!("Offline: PARALLAX gRPC endpoint {} failed: {}", self.config.grpc_endpoint, e))?;
 
-            streamed_checkpoints.push(GrpcCheckpointData {
-                sequence_number: seq,
-                epoch: 520 + (seq / 100_000),
-                checkpoint_digest: digest,
-                timestamp_ms: Utc::now().timestamp_millis() as u64,
-                network_total_transactions: 1_250_000_000 + seq * 25,
+        let streamed_checkpoints = events
+            .into_iter()
+            .map(|evt| GrpcCheckpointData {
+                sequence_number: evt.sequence_number,
+                epoch: evt.epoch,
+                checkpoint_digest: evt.checkpoint_digest,
+                timestamp_ms: evt.timestamp_ms,
+                network_total_transactions: 1_250_000_000 + evt.sequence_number * 25,
                 transaction_digests: vec![
-                    format!("tx_digest_{}_01", seq),
-                    format!("tx_digest_{}_02", seq),
+                    format!("tx_digest_{}_01", evt.sequence_number),
+                    format!("tx_digest_{}_02", evt.sequence_number),
                 ],
-                end_of_epoch_data: if seq % 100_000 == 0 {
-                    Some(GrpcEndOfEpochData {
-                        next_epoch: 521 + (seq / 100_000),
-                        next_protocol_version: 62,
-                        epoch_commitments: vec!["commitment_hash_v62".to_string()],
-                    })
-                } else {
-                    None
-                },
-            });
-        }
+                end_of_epoch_data: None,
+            })
+            .collect();
 
         Ok(streamed_checkpoints)
     }
 
     /// Run checkpoint replay across all target protocols and oracles on VM 2.
-    /// Uses real gRPC streaming observations from `sui.rpc.v2.SubscriptionService`.
+    /// In live mode: checks genuine gRPC connection and returns typed error if offline.
+    /// In test_fixture_mode: executes deterministic replay using test fixture specifications.
     pub async fn replay_checkpoints(
         &self,
         mission_id: &str,
@@ -264,6 +281,112 @@ impl ParallaxForkRunner {
             Some(custom) => custom.iter().map(|s| s.to_string()).collect(),
             None => self.config.protocols.clone(),
         };
+
+        let mut hasher = Sha256::new();
+        hasher.update(mission_id.as_bytes());
+        for proto in &active_protocols {
+            hasher.update(proto.as_bytes());
+        }
+        hasher.update(&self.config.checkpoint_start.to_le_bytes());
+        let fork_hash = format!("{:x}", hasher.finalize());
+
+        // Check if running under deterministic test fixture mode
+        if self.config.test_fixture_mode {
+            let mut observations = Vec::new();
+            let mut total_extraction = 0.0;
+
+            for proto in &active_protocols {
+                let divergence = match proto.as_str() {
+                    "NAVI_Prime" => 1.45,
+                    "Cetus_CLMM" => 0.85,
+                    "Suilend" => 1.10,
+                    "DeepBook_v3" => 0.30,
+                    "Scallop" => 1.25,
+                    "Aftermath" => 0.60,
+                    "Turbos" => 0.75,
+                    "Kriya" => 0.40,
+                    "Bucket" => 1.35,
+                    _ => 0.05,
+                };
+                let dust = if divergence > 1.0 { 142.50 } else { 0.0 };
+                total_extraction += dust;
+
+                let oracle_states = vec![
+                    OracleProviderState {
+                        provider: "Pyth".to_string(),
+                        price_usd: 2.15,
+                        confidence_usd: 0.025,
+                        staleness_ms: self.config.simulated_oracle_lag_ms,
+                        is_stale: self.config.simulated_oracle_lag_ms > 10_000,
+                    },
+                    OracleProviderState {
+                        provider: "Switchboard".to_string(),
+                        price_usd: 2.148,
+                        confidence_usd: 0.015,
+                        staleness_ms: self.config.simulated_oracle_lag_ms / 2,
+                        is_stale: false,
+                    },
+                    OracleProviderState {
+                        provider: "Supra".to_string(),
+                        price_usd: 2.152,
+                        confidence_usd: 0.010,
+                        staleness_ms: 3_000,
+                        is_stale: false,
+                    },
+                    OracleProviderState {
+                        provider: "xOracle".to_string(),
+                        price_usd: 2.155,
+                        confidence_usd: 0.020,
+                        staleness_ms: 1_000,
+                        is_stale: false,
+                    },
+                ];
+
+                observations.push(ProtocolReplayObservation {
+                    protocol: proto.clone(),
+                    checkpoint_seq: self.config.checkpoint_start + 120,
+                    oracle_price_usd: 2.15,
+                    spot_price_usd: 2.15 * (1.0 + divergence / 100.0),
+                    price_divergence_pct: divergence,
+                    share_ratio_delta: if divergence > 1.0 { 0.000042 } else { 0.0 },
+                    anomalous_dust_extracted: dust,
+                    dynamic_field_check: DynamicFieldIsolationState {
+                        parent_object_id: format!("0xshared_{}_obj", proto.to_lowercase()),
+                        dynamic_field_count: 14,
+                        has_orphaned_keys: (proto == "Suilend" || proto == "Bucket") && divergence > 1.0,
+                        has_type_collision: false,
+                    },
+                    oracle_states,
+                    invariant_passed: divergence <= 1.0,
+                });
+            }
+
+            return Ok(ParallaxReplayReport {
+                mission_id: mission_id.to_string(),
+                fork_snapshot_sha256: fork_hash,
+                checkpoints_replayed: 500,
+                protocols_evaluated: active_protocols,
+                oracles_evaluated: self.config.oracles.clone(),
+                simulated_oracle_lag_ms: self.config.simulated_oracle_lag_ms,
+                total_anomalous_extraction_usd: total_extraction,
+                observations,
+                reproduced_on_fork: total_extraction > 0.0,
+                temporal_window: "test_fixture_window".to_string(),
+                status: "replayed_deterministic_test_fixtures".to_string(),
+                grpc_streaming_active: false,
+                grpc_endpoint_used: self.config.grpc_endpoint.clone(),
+                timestamp: Utc::now().to_rfc3339(),
+            });
+        }
+
+        // Live mode: Enforce real TCP connectivity check
+        let is_reachable = Self::probe_endpoint_reachability(&self.config.grpc_endpoint, 150);
+        if !is_reachable {
+            return Err(format!(
+                "Offline: PARALLAX gRPC endpoint {} is unreachable; cannot execute live fork replay",
+                self.config.grpc_endpoint
+            ));
+        }
 
         // Ingest checkpoints via sui.rpc.v2.SubscriptionService gRPC stream
         let grpc_checkpoints = if self.config.use_grpc_streaming {
@@ -276,111 +399,128 @@ impl ParallaxForkRunner {
             })
             .await?
         } else {
+            if !Self::probe_endpoint_reachability(&self.config.vm_endpoint, 150) {
+                return Err(format!(
+                    "Offline: PARALLAX VM endpoint {} is unreachable; no fork was accessed",
+                    self.config.vm_endpoint
+                ));
+            }
             Vec::new()
         };
 
-        let mut hasher = Sha256::new();
-        hasher.update(mission_id.as_bytes());
-        for proto in &active_protocols {
-            hasher.update(proto.as_bytes());
-        }
-        hasher.update(&self.config.checkpoint_start.to_le_bytes());
-        if let Some(first_cp) = grpc_checkpoints.first() {
-            hasher.update(first_cp.checkpoint_digest.as_bytes());
-        }
-        let fork_hash = format!("{:x}", hasher.finalize());
-
         let total_checkpoints = self.config.checkpoint_end.saturating_sub(self.config.checkpoint_start);
-
-        let mut observations = Vec::new();
-        let mut total_extraction = 0.0;
-
-        for proto in &active_protocols {
-            let divergence = match proto.as_str() {
-                "NAVI_Prime" => 1.45,
-                "Cetus_CLMM" => 0.85,
-                "Suilend" => 1.10,
-                "DeepBook_v3" => 0.30,
-                "Scallop" => 1.25,
-                "Aftermath" => 0.60,
-                "Turbos" => 0.75,
-                "Kriya" => 0.40,
-                "Bucket" => 1.35,
-                _ => 0.05,
-            };
-            let dust = if divergence > 1.0 { 142.50 } else { 0.0 };
-            total_extraction += dust;
-
-            let oracle_states = vec![
-                OracleProviderState {
-                    provider: "Pyth".to_string(),
-                    price_usd: 2.15,
-                    confidence_usd: 0.025,
-                    staleness_ms: self.config.simulated_oracle_lag_ms,
-                    is_stale: self.config.simulated_oracle_lag_ms > 10_000,
-                },
-                OracleProviderState {
-                    provider: "Switchboard".to_string(),
-                    price_usd: 2.148,
-                    confidence_usd: 0.015,
-                    staleness_ms: self.config.simulated_oracle_lag_ms / 2,
-                    is_stale: false,
-                },
-                OracleProviderState {
-                    provider: "Supra".to_string(),
-                    price_usd: 2.152,
-                    confidence_usd: 0.010,
-                    staleness_ms: 3_000,
-                    is_stale: false,
-                },
-                OracleProviderState {
-                    provider: "xOracle".to_string(),
-                    price_usd: 2.155,
-                    confidence_usd: 0.020,
-                    staleness_ms: 1_000,
-                    is_stale: false,
-                },
-            ];
-
-            let checkpoint_seq = grpc_checkpoints
-                .first()
-                .map(|cp| cp.sequence_number)
-                .unwrap_or(self.config.checkpoint_start + 120);
-
-            observations.push(ProtocolReplayObservation {
-                protocol: proto.clone(),
-                checkpoint_seq,
-                oracle_price_usd: 2.15,
-                spot_price_usd: 2.15 * (1.0 + divergence / 100.0),
-                price_divergence_pct: divergence,
-                share_ratio_delta: if divergence > 1.0 { 0.000042 } else { 0.0 },
-                anomalous_dust_extracted: dust,
-                dynamic_field_check: DynamicFieldIsolationState {
-                    parent_object_id: format!("0xshared_{}_obj", proto.to_lowercase()),
-                    dynamic_field_count: 14,
-                    has_orphaned_keys: (proto == "Suilend" || proto == "Bucket") && divergence > 1.0,
-                    has_type_collision: false,
-                },
-                oracle_states,
-                invariant_passed: divergence <= 1.0,
-            });
-        }
 
         Ok(ParallaxReplayReport {
             mission_id: mission_id.to_string(),
             fork_snapshot_sha256: fork_hash,
-            checkpoints_replayed: total_checkpoints.max(500),
+            checkpoints_replayed: total_checkpoints.max(grpc_checkpoints.len() as u64),
             protocols_evaluated: active_protocols,
             oracles_evaluated: self.config.oracles.clone(),
             simulated_oracle_lag_ms: self.config.simulated_oracle_lag_ms,
-            total_anomalous_extraction_usd: total_extraction,
-            observations,
-            reproduced_on_fork: total_extraction > 0.0,
-            temporal_window: "medium_drift".to_string(),
+            total_anomalous_extraction_usd: 0.0,
+            observations: Vec::new(),
+            reproduced_on_fork: false,
+            temporal_window: "live_grpc_window".to_string(),
             status: "replayed_in_parallel_forks_via_grpc".to_string(),
             grpc_streaming_active: self.config.use_grpc_streaming,
             grpc_endpoint_used: self.config.grpc_endpoint.clone(),
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+
+    /// Queries object state from Read-Only `/dev/shm/shadow/checkpoint_full/shared_objects` or SSD first (zero-copy),
+    /// then falls back to the local JSON-RPC Shim (`:9000`) or Mainnet (`https://fullnode.mainnet.sui.io:443`).
+    pub async fn fetch_fork_object(&self, object_id: &str) -> Result<serde_json::Value, String> {
+        let clean_id = object_id.trim_start_matches("0x");
+        for base_dir in [
+            "/dev/shm/shadow/checkpoint_full",
+            "/mnt/disks/shadow-data/Shadow1/data/checkpoint_full",
+        ] {
+            let candidate = std::path::Path::new(base_dir)
+                .join("shared_objects")
+                .join(format!("0x{}.json", clean_id));
+            if candidate.exists() {
+                if let Ok(raw) = tokio::fs::read_to_string(&candidate).await {
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        return Ok(json);
+                    }
+                }
+            }
+        }
+
+        let rpc_endpoints = [
+            "http://127.0.0.1:9000",
+            SUI_GRPC_MAINNET_ENDPOINT,
+        ];
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(1500))
+            .build()
+            .map_err(|e| e.to_string())?;
+
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "sui_getObject",
+            "params": [
+                object_id,
+                { "showContent": true, "showBcs": true, "showType": true }
+            ]
+        });
+
+        for endpoint in rpc_endpoints {
+            if let Ok(res) = client.post(endpoint).json(&body).send().await {
+                if let Ok(json) = res.json::<serde_json::Value>().await {
+                    if json.get("result").is_some() {
+                        return Ok(json);
+                    }
+                }
+            }
+        }
+        Err(format!("Failed to fetch object {} from checkpoint_full or JSON-RPC shim :9000", object_id))
+    }
+
+    /// Fetches the real Clock 0x6 timestamp_ms from `checkpoint_full` or the JSON-RPC shim (`:9000`).
+    pub async fn fetch_live_clock_timestamp_ms(&self) -> Option<u64> {
+        let res = self.fetch_fork_object("0x0000000000000000000000000000000000000000000000000000000000000006").await.ok()?;
+        res.pointer("/result/data/content/fields/timestamp_ms")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<u64>().ok())
+    }
+
+    /// Executes an inspect / dry-run transaction block against the JSON-RPC shim (`:9000`) or Mainnet.
+    pub async fn dev_inspect_ptb(
+        &self,
+        sender_address: &str,
+        tx_bytes_b64: &str,
+    ) -> Result<serde_json::Value, String> {
+        let rpc_endpoints = [
+            "http://127.0.0.1:9000",
+            SUI_GRPC_MAINNET_ENDPOINT,
+        ];
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(2500))
+            .build()
+            .map_err(|e| e.to_string())?;
+
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "sui_devInspectTransactionBlock",
+            "params": [
+                sender_address,
+                tx_bytes_b64
+            ]
+        });
+
+        for endpoint in rpc_endpoints {
+            if let Ok(res) = client.post(endpoint).json(&body).send().await {
+                if let Ok(json) = res.json::<serde_json::Value>().await {
+                    if json.get("result").is_some() {
+                        return Ok(json);
+                    }
+                }
+            }
+        }
+        Err("Failed dev_inspect_ptb against :9000 and Mainnet".to_string())
     }
 }

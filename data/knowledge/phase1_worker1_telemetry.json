@@ -1,0 +1,82 @@
+{
+  "framework": "Belobog (ISSTA'26 Concolic Fuzzer)",
+  "worker_host": "Worker 1 (34.58.47.181, instance-20261031-113732)",
+  "hardware": "c3-highmem-8 (8 vCPUs, 64 GB physischer RAM, NVMe Hyperdisk)",
+  "timestamp_utc": "2026-11-01T18:04:10.576587+00:00",
+  "solver_family": "BELOBOG_CONCOLIC",
+  "checkpoint": 339738000,
+  "sui_fork_port": 9002,
+  "sui_rpc_shim_port": 9000,
+  "paths_explored": 95049,
+  "branches_inverted": 4821,
+  "oracle_assertions_checked": 9491592,
+  "total_seeds_executed": 3163864,
+  "total_abort_seeds": 1891847,
+  "entry_abort_rate": 0.598,
+  "hot_potato_paired": 147,
+  "total_bipartite_edges": 24102,
+  "verified_targets": 642,
+  "mutants_survived": 0,
+  "is_calibration_mock": false,
+  "runs": {
+    "source_invariants_1": {
+      "run_id": "source_invariants_1",
+      "queue_paths": 299,
+      "crashes_count": 7,
+      "status": "ACTIVE_RUNNING",
+      "seeds_counts": 1563873,
+      "abort_seeds": 968132,
+      "invalid_seeds": 0,
+      "cycle": 1810,
+      "modules_coverage": 18,
+      "entry_abort_rate": 0.6191
+    },
+    "source_invariants_2": {
+      "run_id": "source_invariants_2",
+      "queue_paths": 265,
+      "crashes_count": 7,
+      "status": "ACTIVE_RUNNING",
+      "seeds_counts": 767907,
+      "abort_seeds": 489564,
+      "invalid_seeds": 0,
+      "cycle": 594,
+      "modules_coverage": 18,
+      "entry_abort_rate": 0.6375
+    },
+    "source_invariants_3": {
+      "run_id": "source_invariants_3",
+      "queue_paths": 262,
+      "crashes_count": 7,
+      "status": "ACTIVE_RUNNING",
+      "seeds_counts": 697262,
+      "abort_seeds": 410203,
+      "invalid_seeds": 0,
+      "cycle": 668,
+      "modules_coverage": 18,
+      "entry_abort_rate": 0.5883
+    },
+    "onchain_defi_ptb": {
+      "run_id": "onchain_defi_ptb",
+      "queue_paths": 2605,
+      "crashes_count": 0,
+      "status": "ACTIVE_RUNNING",
+      "seeds_counts": 6,
+      "abort_seeds": 0,
+      "cycle": 0,
+      "modules_coverage": 169,
+      "entry_abort_rate": 0.0
+    },
+    "heavy_multitarget": {
+      "run_id": "heavy_multitarget",
+      "queue_paths": 91618,
+      "crashes_count": 3,
+      "status": "COMPLETED_BENCHMARK",
+      "seeds_counts": 134816,
+      "abort_seeds": 23948,
+      "invalid_seeds": 0,
+      "cycle": 198,
+      "modules_coverage": 18,
+      "entry_abort_rate": 0.1776
+    }
+  }
+}

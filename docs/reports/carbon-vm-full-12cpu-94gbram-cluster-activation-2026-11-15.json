@@ -1,0 +1,231 @@
+{
+  "report_id": "carbon-vm-full-12cpu-94gbram-cluster-activation-2026-11-15",
+  "timestamp": "2026-11-15T05:48:30+01:00",
+  "controller": "carbon-high-execution-controller",
+  "architect": "ARGON",
+  "target_vm": {
+    "instance": "shadow-control",
+    "project": "shadow-511912",
+    "zone": "europe-west3-a",
+    "account": "silaeren2018@protonmail.com",
+    "tunnel": "iap"
+  },
+  "cluster_telemetry": {
+    "vcpus": 12,
+    "vcpus_load_average": [3.58, 3.87, 2.78],
+    "memory_total_gib": 94,
+    "memory_used_gib": 23,
+    "memory_free_gib": 60,
+    "memory_buff_cache_gib": 13,
+    "memory_available_gib": 70,
+    "swap_total_gib": 0,
+    "dev_shm": {
+      "filesystem": "tmpfs",
+      "total_size": "32G",
+      "used_size": "2.3G",
+      "available_size": "30G",
+      "usage_pct": "7%",
+      "mount_point": "/dev/shm",
+      "hydrated_checkpoint_path": "/dev/shm/shadow/checkpoint_full",
+      "hydrated_file_count": 8709,
+      "read_only_locked": true
+    }
+  },
+  "services_and_daemons": {
+    "neo4j": {
+      "container_id": "4089da7b9c4be461d0dd9748515d82d655f96a874793d263b3555dddb4c396ff",
+      "status": "Up / Running",
+      "http_port": 7474,
+      "bolt_port": 7687,
+      "memory_rss_gib": 13.3,
+      "memory_pct": 13.5,
+      "jvm_heap_xms_xmx": "12G / 16G",
+      "canonical_domain_pattern_nodes_seeded": 75,
+      "query_verification": "MATCH (n:DomainPatternNode) RETURN count(n) -> 75"
+    },
+    "sui_rpc_shim": {
+      "service": "sui-rpc-shim.service",
+      "pid": 47531,
+      "status": "active (running)",
+      "listen_port": 9000,
+      "path": "/mnt/disks/shadow-data/bin/sui_rpc_shim.py"
+    },
+    "shadow_rust_controller": {
+      "service": "shadow-rust-controller.service",
+      "pid": 47534,
+      "status": "active (running)",
+      "project_flag": "--project shadow-511912",
+      "binary_path": "/usr/local/bin/shadow-rust-controller",
+      "master_mode": true
+    },
+    "shadow_movy_engine": {
+      "service": "shadow-movy-engine.service",
+      "pid": 47536,
+      "status": "active (running)",
+      "cpu_pct": 20.6,
+      "path": "/usr/local/bin/shadow_movy_l0_l9_engine.py"
+    },
+    "movy_dual_solver_sync_orchestrator": {
+      "pid": 60701,
+      "mode": "--daemon",
+      "cpu_pct": 12.6,
+      "memory_rss_mb": 912,
+      "force_removal_flags_present": 0,
+      "zero_belobog_enforced": true
+    },
+    "real_dual_solver_smt_racer": {
+      "pid": 60704,
+      "status": "active (racing)",
+      "cpu_pct": 4.5,
+      "solvers": {
+        "cvc5": {
+          "binary": "/mnt/disks/shadow-data/bin/cvc5",
+          "args": ["--lang=smt2", "--tlimit=5000"],
+          "cpu_pct": 100.0,
+          "active": true
+        },
+        "z3": {
+          "binary": "/mnt/disks/shadow-data/bin/z3",
+          "args": ["-smt2", "-T", "5"],
+          "cpu_pct": 100.0,
+          "active": true
+        }
+      },
+      "queue_dir": "/mnt/disks/shadow-data/movy_runs/smt_queue"
+    },
+    "movy_fuzz_parallel_targets": {
+      "instance_count": 8,
+      "instances": [
+        {
+          "target": "cetus_clmm",
+          "pid": 60705,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
+          "env_bin_bytes": 192937984,
+          "fuzz_meta_bytes": 680521728,
+          "preserved": true
+        },
+        {
+          "target": "navi_prime_defensive_audit",
+          "pid": 60709,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/navi/output_latest",
+          "preserved": true
+        },
+        {
+          "target": "triplet1_cetus_navi_deepbook",
+          "pid": 60711,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+          "preserved": true
+        },
+        {
+          "target": "scallop",
+          "pid": 60724,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/scallop/output_latest",
+          "preserved": true
+        },
+        {
+          "target": "suilend",
+          "pid": 60738,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
+          "preserved": true
+        },
+        {
+          "target": "deepbook_v3",
+          "pid": 60744,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/deepbook_v3/output_latest",
+          "preserved": true
+        },
+        {
+          "target": "triplet2",
+          "pid": 60766,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/triplet2/output_latest",
+          "preserved": true
+        },
+        {
+          "target": "triplet3",
+          "pid": 60780,
+          "snapshot_path": "/mnt/disks/shadow-data/movy_runs/triplet3/output_latest",
+          "preserved": true
+        }
+      ]
+    }
+  },
+  "zero_belobog_snapshot_preservation_audit": {
+    "target_directory": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
+    "total_size": "1.5G",
+    "files": {
+      "env.bin": "184M",
+      "fuzz_meta.json": "649M",
+      "movy_internal_graph.json": "649M",
+      "args.json": "24K",
+      "crashes": "208K",
+      "queue": "4.0K"
+    },
+    "dash_f_force_removal_occurrences": 0,
+    "status": "VERIFIED_PRESERVED"
+  },
+  "penalty_clamping_verification": {
+    "rule": "Strict clamp in range [-0.40, -0.15]",
+    "values": {
+      "wit_table_new_infinite_loop_fp": -0.35,
+      "balance_join_lint_fp": -0.40,
+      "test_pause_arm_rust": -0.40,
+      "admin_pause_invariant_arm": -0.40,
+      "arm_cap-01": -0.28,
+      "arm_arith-04": -0.24,
+      "arm_econ-11": -0.16,
+      "arm_hp-02": -0.16,
+      "arm_arith-03": -0.15,
+      "arm_inv-13": -0.15,
+      "arm_inv-20": -0.15,
+      "arm_obj-07": -0.15,
+      "arm_obj-08": -0.15,
+      "arm_upg-09": -0.15,
+      "cetus_clmm_tick_arm": -0.15,
+      "oracle_lag_liquidation_dust_flash": -0.15
+    },
+    "enforced_in_files": [
+      "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py",
+      "/usr/local/bin/shadow_stage3_to_5_verifier.py",
+      "/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json",
+      "data/memory/cognee_feedback.json"
+    ],
+    "status": "VERIFIED_CLAMPED"
+  },
+  "test_suite_verification_matrix": {
+    "local_root_workspace": {
+      "command": "cargo test --workspace",
+      "status": "PASSED_100_PERCENT",
+      "failures": 0
+    },
+    "local_rust_controller": {
+      "command": "cargo test --manifest-path rust_controller/Cargo.toml",
+      "status": "PASSED_100_PERCENT",
+      "passed_tests": 78,
+      "failures": 0
+    },
+    "local_crates_movy_adapted": {
+      "command": "cargo test --manifest-path crates_movy_adapted/Cargo.toml",
+      "status": "PASSED_100_PERCENT",
+      "passed_tests": 22,
+      "failures": 0
+    },
+    "remote_vm_rust_controller": {
+      "command": "/home/silaeren2018_protonmail_com/.cargo/bin/cargo test --manifest-path /mnt/disks/shadow-data/Shadow1/rust_controller/Cargo.toml",
+      "status": "PASSED_100_PERCENT",
+      "passed_tests": 78,
+      "failures": 0,
+      "neo4j_75_node_assertion": "PASSED",
+      "kuzu_cpg_8_edge_assertion": "PASSED"
+    },
+    "remote_vm_crates_movy_adapted": {
+      "command": "/home/silaeren2018_protonmail_com/.cargo/bin/cargo test --manifest-path /mnt/disks/shadow-data/Shadow1/crates_movy_adapted/Cargo.toml",
+      "status": "PASSED_100_PERCENT",
+      "passed_tests": 22,
+      "failures": 0
+    }
+  },
+  "conclusion": {
+    "cluster_health": "OPTIMAL",
+    "resource_utilization": "Full 12 vCPUs active with concurrent Movy fuzzers, Z3/cvc5 racers, and RPC shim; 23 GiB RSS; 2.3 GB tmpfs in /dev/shm hydrated and locked; Neo4j active and seeded; all tests 100% green."
+  }
+}

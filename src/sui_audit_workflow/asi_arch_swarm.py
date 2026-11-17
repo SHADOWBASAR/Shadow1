@@ -374,7 +374,7 @@ class ASIArchSwarmCoordinator:
         Bucket, Aftermath, Turbos, Kriya), assets, and oracles (Pyth, Switchboard, Supra, xOracle),
         and outputs synthesized multi-protocol exploit candidates.
         """
-        belobog = raw_outputs.get("belobog", {})
+        belobog = raw_outputs.get("movy") or raw_outputs.get("belobog", {})
         parallax = raw_outputs.get("parallax", {})
         prover = raw_outputs.get("prover", {})
         auditor = raw_outputs.get("auditor", {})

@@ -1,17 +1,29 @@
 {
   "name": "shadow1",
   "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "runArgs": [
+    "--shm-size=8gb"
+  ],
   "customizations": {
     "vscode": {
       "extensions": [
         "ms-python.python",
         "ms-python.vscode-pylance",
+        "rust-lang.rust-analyzer",
         "github.copilot"
       ]
     }
   },
   "features": {
-    "ghcr.io/devcontainers/features/rust:1": { "profile": "minimal" }
+    "ghcr.io/devcontainers/features/rust:1": {
+      "profile": "default"
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
+    }
   },
-  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r requirements-dev.txt && bash scripts/install_frameworks.sh"
+  "remoteEnv": {
+    "PATH": "${containerEnv:HOME}/.shadow-tools/bin:${containerEnv:PATH}"
+  },
+  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r requirements-dev.txt && pip install kuzu z3-solver pandas pyarrow networkx && bash scripts/install_frameworks.sh"
 }

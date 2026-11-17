@@ -45,6 +45,9 @@ jobs:
             tests/test_edge_recovery.py \
             tests/test_campaign_evidence.py \
             tests/test_ci_junit_collection.py \
+            tests/test_framework_source_index.py \
+            tests/test_property_spec.py \
+            tests/test_mcp_cognee_feedback.py \
             tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid \
             tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields \
             tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields \
@@ -90,7 +93,7 @@ jobs:
       - name: Check controller
         run: cargo check --locked --manifest-path rust_controller/Cargo.toml
       - name: Run offline controller tests
-        run: cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline --test math_recovery --test property_restoration
+        run: cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw
   rust-movy-adapters:
     runs-on: ubuntu-latest
     timeout-minutes: 30

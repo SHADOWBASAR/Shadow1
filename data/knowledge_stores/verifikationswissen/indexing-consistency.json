@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-INDEXING-CONSISTENCY-001",
+  "record_id": "KNOW-SUI-INDEXING-CONSISTENCY-001",
+  "kind": "invariant",
+  "title": "Treat indexers as derived state",
+  "summary": "Search or event indexers are derived projections and can lag, omit deleted data, or reorder observation relative to authoritative state. Consumers should not treat index contents as the source of truth without freshness and deletion checks.",
+  "domains": ["indexing_consistency", "testing_methodology"],
+  "defensive_guidance": "Compare projected records against the authoritative source, test stale and deleted cases, and document freshness windows and retry behavior. Require synthetic replay tests for any logic that depends on an indexer rather than source state.",
+  "sources": [
+    {
+      "source_id": "SRC-SUI-CONCEPTS-INDEXING",
+      "publisher": "Sui Docs (Mysten Labs)",
+      "canonical_url": "https://docs.sui.io/concepts/events",
+      "revision": "c9955672aa501238a847387cb23546b38aef57ae",
+      "content_sha256": "e7649f23e64b2fdc8de11b15e4655289d3ba33471419cf67c5ec2de05e6e4b55",
+      "license": "Apache-2.0",
+      "license_status": "verified",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

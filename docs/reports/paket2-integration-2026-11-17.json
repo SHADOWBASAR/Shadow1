@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "report": "paket2-integration",
+  "lane": "PAKET-2-INTEGRATION",
+  "owner": "shadow-framework-engineer (subagent)",
+  "own_session": "agent:shadow-framework-engineer:subagent:cf5cbdb6-885e-4fd6-8828-47a4e6ff50c0",
+  "requester_session": "agent:shadow-coordinator:delegation:bd7a1530-d078-48a3-b4cf-4ef90d59fcb3",
+  "date": "2026-11-17",
+  "timezone": "Europe/Berlin",
+  "supersedes_interrupted_agent": "e995fb1f-ee03-48e8-8cb7-d3a46a5e27df",
+
+  "scope": {
+    "owned_paths": [
+      "rust_controller/src/property_spec.rs",
+      "rust_controller/src/prover_smt.rs",
+      "rust_controller/src/framework_adapters.rs",
+      "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+      "config/frameworks.json"
+    ],
+    "forbidden_paths_untouched": [
+      "tests/**",
+      "scripts/indexing/**",
+      "graph/memory/python/**",
+      "validation_gate.rs",
+      "vm_execution_bridge.rs",
+      "src/sui_audit_workflow/**",
+      "main.rs",
+      "search_space_4d.rs"
+    ],
+    "no_commit_push": true,
+    "no_store_reset": true,
+    "no_new_vm": true
+  },
+
+  "changed_paths": [
+    {
+      "path": "rust_controller/src/property_spec.rs",
+      "change": "Added PLACEHOLDER_TARGET_FUNCTION const, validate_qualified_target() single choke point, compile_all_for_target_checked() strict path, validate_ok_target() private helper; compile_all_for_target no longer substitutes placeholder for empty/mock target; compile_typed routed through validate_qualified_target. Added #[cfg(test)] F1/F2/F3 tests.",
+      "input_sha256": "B2E8712FC6EBCEDD8F65C9C05536DD2DD101F97C4D11180679F05FB5828E71FE",
+      "output_sha256": "9EEC7DE1CDB5F8EA0D2C14FFE8CF275ADE04D122848EC81C9CC88EBDD5ACB0F8"
+    },
+    {
+      "path": "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+      "change": "Added F6 wiring doc-comment above fuzz() and #[cfg(test)] mod f6_metrics_tests (2 tests: fields independent / not proxy-derived; serde all-fields-distinct). Metrics separated from real sources (instructions_sum <- executor.instructions_executed(); coverage_hits <- line_coverage_hits(); executions_total <- state.executions(); abort_seeds <- executor.abort_executions()).",
+      "input_sha256": "E38620FB119A5097720ECEB86558669A1C9CC4EB242722B48FC08D03FC2AA0A7",
+      "output_sha256": "BD0187A56046425BDC83AD21CB408EA5D972FD7BA677A282DC547FB4F2DB2BAB",
+      "vm_canonical_copy_sha256": "476AB5DE162B295D84F500698A3AC4E5A4C47B863C9DF1AD7DA17ED7CCB5C79B",
+      "vm_canonical_identical_to_local": true
+    },
+    {
+      "path": "config/frameworks.json",
+      "change": "Added movy.patch_bundle block (upstream_revision, upstream_tag v0.0.4, patched_file_count 6, patch_digest, manifest path, binary_sha256_observed).",
+      "input_sha256": "24C78C8293425E5F3A25674E305C3F1CE6FC01098D90933DE64882AE35B9752F",
+      "output_sha256": "6E327CD0A7A7489D4384E1D82939F9A8A0429DE69E661226C0CC6885EC256E60",
+      "json_validated": true
+    }
+  ],
+
+  "unchanged_owned_paths": [
+    {
+      "path": "rust_controller/src/prover_smt.rs",
+      "sha256": "F9868630002A02F41D5BBA44A461F3E661AF4380F90AF55F64322C002E5AD2BD",
+      "note": "No edits made in this lane; hash equals pre-edit (staged from predecessor)."
+    },
+    {
+      "path": "rust_controller/src/framework_adapters.rs",
+      "sha256": "2D22E01170736CE90727124746E00C06E34EFDEAA19CA4BF1EDC337D0176596D",
+      "note": "No edits made in this lane; hash equals pre-edit (staged from predecessor)."
+    }
+  ],
+
+  "checks": [
+    {
+      "id": "property_spec_f1_f2_f3",
+      "command": "cargo test --lib property_spec -- --nocapture (CARGO_TARGET_DIR=target_w2_rust)",
+      "result": "ok. 8 passed; 0 failed",
+      "new_tests": [
+        "property_spec::tests::f1_validate_target_rejects_empty_and_unqualified",
+        "property_spec::tests::f1_compile_all_for_target_checked_rejects_empty_no_mock_fallback",
+        "property_spec::tests::f1_compile_all_uses_labeled_placeholder_only",
+        "property_spec::tests::f2_compile_typed_rejects_empty_unqualified_and_placeholder",
+        "property_spec::tests::f3_spec_artifact_separate_from_executed_verdict"
+      ]
+    },
+    {
+      "id": "rust_controller_full_lib",
+      "command": "cargo test --lib (CARGO_TARGET_DIR=target_w2_rust)",
+      "result": "ok. 50 passed; 0 failed"
+    },
+    {
+      "id": "rust_controller_integration",
+      "command": "cargo test --test property_restoration --test test_canonical_structures --test v11_dataflow_domain_openclaw",
+      "result": "ok. property_restoration 4 passed; test_canonical_structures 14 passed; v11_dataflow_domain_openclaw 19 passed; 0 failed"
+    },
+    {
+      "id": "f6_standalone_harness",
+      "command": "cargo test (docs/reports/_f6_standalone, mirrored EvaluationMetrics + F6 tests, serde only)",
+      "result": "ok. 2 passed; 0 failed",
+      "note": "Standalone mirror used because the full movy-fuzz crate is un-compilable due to an out-of-scope input.rs edit (see blockers)."
+    },
+    {
+      "id": "frameworks_json_parse",
+      "command": "python json.load config/frameworks.json",
+      "result": "valid JSON; movy.patch_bundle.digest = fddc472456c8b1e74574b40d523dd41f7c3923857ff06810e0c1075d455697fd"
+    }
+  ],
+
+  "blockers": [
+    {
+      "id": "movy_fuzz_crate_uncompilable",
+      "severity": "high",
+      "file": "crates/movy-fuzz/src/input.rs:528",
+      "error": "E0609: no field `functions` on type `&FuzzMetadata`",
+      "root_cause": "An out-of-scope uncommitted edit to input.rs references meta.functions, but the working meta.rs FuzzMetadata struct no longer declares `functions` (it has function_scores/target_functions/etc.). This is another lane's in-progress mutation, not caused by this lane's sui_fuzz.rs addition.",
+      "evidence": "cargo test -p movy-fuzz --lib --no-run on VM reports exactly 1 hard error, at input.rs:528; zero errors reference sui_fuzz.rs.",
+      "impact": "movy-fuzz lib test harness cannot be built, so f6_metrics_tests cannot be executed inside the real crate.",
+      "not_fixed": "input.rs / meta.rs are outside this lane's owned paths; left untouched per constraint."
+    },
+    {
+      "id": "clean_revision_rebuild_impossible",
+      "severity": "medium",
+      "detail": "A detached git worktree at pinned revision 5f95c158... fails to build on the VM's only installed toolchain (stable rustc 1.100.0): dependency ethnum 1.5.3 fails with E0512 (cannot transmute between different sizes). The warm 42G target dir was built with an older rustc that is no longer installed. No rust-toolchain file pins a version.",
+      "impact": "Verification of F6 inside the real crate cannot proceed on this VM until either a compatible toolchain is restored or the out-of-scope input.rs edit is reconciled.",
+      "not_fixed": "Toolchain install / dependency pinning is outside this lane's bounded scope."
+    }
+  ],
+
+  "vm_execution": {
+    "vm": "shadow-control",
+    "project": "shadow-511912",
+    "zone": "europe-west3-a",
+    "access": "IAP ssh (verified: CONNECTED, Linux 7.0.0-1017-gcp, 12 vCPU, 94 GiB)",
+    "movy_workspace": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+    "movy_workspace_revision": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+    "warm_target_dir_size": "42G",
+    "vm_cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+    "note": "Only isolated scratch used: /mnt/disks/shadow-data/_paket2_scratch (created + worktree removed). No other writer's files modified during VM work."
+  },
+
+  "patch_bundle": {
+    "manifest": "config/_movy_patch_bundle.manifest",
+    "patch_digest": "fddc472456c8b1e74574b40d523dd41f7c3923857ff06810e0c1075d455697fd",
+    "file_count": 6,
+    "upstream_revision": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+    "upstream_tag": "v0.0.4",
+    "binary_sha256_observed": "aedff4410dd42b7eae7f27632ce359f91758a719b0a03405f3443455afb6031c"
+  },
+
+  "doctrine": {
+    "spec_vs_executed_verdict": "kept separate (F3 test asserts SPEC artifact and executed verdict are distinct)",
+    "zero_belobog": true,
+    "movy_active_execution_engine": true,
+    "synthetic_fixtures_labeled": true,
+    "no_semantic_success_from_sat_line_counts_or_constants": true
+  }
+}

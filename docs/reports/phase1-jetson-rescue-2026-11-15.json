@@ -1,0 +1,232 @@
+{
+  "report_type": "PHASE_1_JETSON_RESCUE_VERIFICATION",
+  "timestamp_utc": "2026-11-15T15:46:25.060965+00:00",
+  "status": "SUCCESS",
+  "summary": {
+    "rescued_file_count": 15,
+    "invariant_json_count": 12,
+    "support_file_count": 3,
+    "all_hashes_matched_3way": true,
+    "all_jsons_parsed_cleanly": true,
+    "jetson_orphan_terminated": true
+  },
+  "jetson_orphan_process_termination": {
+    "target_command": "/home/or/shadow1/rust_controller/target/release/shadow-rust-controller daemon --mode edge --poll-interval-secs 60",
+    "initial_pid": 684804,
+    "initial_parent_pid": 4552,
+    "initial_start_time": "Oct30 ? 01:23:11",
+    "termination_actions": [
+      "pkill -9 -f shadow-rust-controller",
+      "systemctl --user stop shadow-rust-controller",
+      "systemctl --user disable shadow-rust-controller"
+    ],
+    "post_termination_pgrep_output": "",
+    "systemctl_is_enabled": "not-found",
+    "systemctl_is_active": "inactive",
+    "systemctl_user_is_enabled": "disabled",
+    "systemctl_user_is_active": "inactive",
+    "status": "CONFIRMED_TERMINATED_NO_RUNNING_CONTROLLER"
+  },
+  "jetson_situational_memory_telemetry": {
+    "node": "Jetson Orin Nano (192.168.178.36)",
+    "directory": "/home/or/shadow1/data/memory/",
+    "files": {
+      "asi_arch_memory.db": 385024,
+      "asi_arch_memory.db-shm": 32768,
+      "asi_arch_memory.db-wal": 0,
+      "cognee_feedback.json": 11582,
+      "graphnosis.gai": 145413,
+      "kuzu_db": 269852672,
+      "latest_verified_bounties.json": 3697,
+      "move_rules.metta": 3472,
+      "sync_delta_log.jsonl": 130463584,
+      "test_kuzu_db": 16384
+    }
+  },
+  "knowledge_stores_diff_jetson_vs_local": {
+    "jetson_total_files": 27,
+    "local_total_files_post_sync": 15,
+    "jetson_only_files_remaining": [
+      "/home/or/shadow1/data/knowledge_stores/codewissen/STORE_MANIFEST.json",
+      "/home/or/shadow1/data/knowledge_stores/codewissen/canonical_function_nodes_bulk.jsonl",
+      "/home/or/shadow1/data/knowledge_stores/codewissen/canonical_module_nodes_bulk.jsonl",
+      "/home/or/shadow1/data/knowledge_stores/dokuwissen/STORE_MANIFEST.json",
+      "/home/or/shadow1/data/knowledge_stores/dokuwissen/advanced_domain_catalog.json",
+      "/home/or/shadow1/data/knowledge_stores/dokuwissen/multimodal_10pdf_synthesis.json",
+      "/home/or/shadow1/data/knowledge_stores/dokuwissen/real_world_framework_capabilities.json",
+      "/home/or/shadow1/data/knowledge_stores/graphwissen/STORE_MANIFEST.json",
+      "/home/or/shadow1/data/knowledge_stores/graphwissen/bigquery_property_graph.sql",
+      "/home/or/shadow1/data/knowledge_stores/laufzeitwissen/STORE_MANIFEST.json",
+      "/home/or/shadow1/data/knowledge_stores/laufzeitwissen/kb3_laufzeitwissen_live.jsonl",
+      "/home/or/shadow1/data/knowledge_stores/laufzeitwissen/live_sui_mainnet_normalized_modules.jsonl"
+    ],
+    "synced_directory": "verifikationswissen (15 files rescued & synchronized)"
+  },
+  "synchronized_files_triad_verification": {
+    "README.md": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/README.md",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/README.md",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/README.md",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/README.md",
+      "size_bytes": 496,
+      "sha256": "8bc4f1e00d50d99dddf0815cd6cf07e69e2e5e09b1c64f68379e3fb1eb2f5f9c",
+      "hash_verified_triad": true,
+      "json_clean_parse": "N/A (Markdown)",
+      "parsed_item_count": null
+    },
+    "SOURCES.md": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/SOURCES.md",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/SOURCES.md",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/SOURCES.md",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/SOURCES.md",
+      "size_bytes": 3184,
+      "sha256": "3b577005e1db167cd8dc65622d532271d1a63e6739aedfd28eae0850b7c60680",
+      "hash_verified_triad": true,
+      "json_clean_parse": "N/A (Markdown)",
+      "parsed_item_count": null
+    },
+    "STORE_MANIFEST.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json",
+      "size_bytes": 201,
+      "sha256": "8f0f4659ba29f4a6bc126fecce7db1906fe3d03879e19b86dfca15a6fefa9500",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 4
+    },
+    "accounting-arithmetic.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/accounting-arithmetic.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/accounting-arithmetic.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/accounting-arithmetic.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/accounting-arithmetic.json",
+      "size_bytes": 1567,
+      "sha256": "b986ad079665eea43fae08e3934487d40163d8ce8b2a0168b660d9d2c8518a74",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "bridge-messaging.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/bridge-messaging.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/bridge-messaging.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/bridge-messaging.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/bridge-messaging.json",
+      "size_bytes": 1492,
+      "sha256": "485e0866116befb63c80f9d23e52c648350195d8af3c7e880521b0a1bd113ee6",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "capability-provenance.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/capability-provenance.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/capability-provenance.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/capability-provenance.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/capability-provenance.json",
+      "size_bytes": 1565,
+      "sha256": "0c4e194087da738333a24446447a3d200fe30f20a3c0b60eeb5e3c275c3a9ef2",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "defi-accounting.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/defi-accounting.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/defi-accounting.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/defi-accounting.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/defi-accounting.json",
+      "size_bytes": 1655,
+      "sha256": "bedcc531a7bbf320c8f8c4eab2ae2102e72c3d2b98377b8ea0bc98f8ecfe8a4f",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "indexing-consistency.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/indexing-consistency.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/indexing-consistency.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/indexing-consistency.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/indexing-consistency.json",
+      "size_bytes": 1408,
+      "sha256": "d079cb93c603c883611f2ca95c4b0b4fcb974179d26abc36f8a99da1ad052b42",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "oracle-data-integrity.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/oracle-data-integrity.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/oracle-data-integrity.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/oracle-data-integrity.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/oracle-data-integrity.json",
+      "size_bytes": 1565,
+      "sha256": "ad948451a4076dd6ef658702aea1c885767750fcf9fc235cfece95781444336c",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "package-upgrade-invariants.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/package-upgrade-invariants.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/package-upgrade-invariants.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/package-upgrade-invariants.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/package-upgrade-invariants.json",
+      "size_bytes": 1586,
+      "sha256": "1b7072d00aefc18b74dfbebe201b91d201e177c6a7e0f893117b66d8a1c2351a",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "protocol-limits-availability.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/protocol-limits-availability.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/protocol-limits-availability.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/protocol-limits-availability.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/protocol-limits-availability.json",
+      "size_bytes": 1500,
+      "sha256": "97c6201deff96f292fab88fe01a4f8eeb1220d6a8acb440cc8cf18236c1fa888",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "ptb-state-invariants.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/ptb-state-invariants.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/ptb-state-invariants.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/ptb-state-invariants.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/ptb-state-invariants.json",
+      "size_bytes": 1536,
+      "sha256": "dfcb9634a58c9deee45ea76df41ff07f7d39452476e5491929d6fec8302b4fb5",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "shared-object-authorization.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/shared-object-authorization.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/shared-object-authorization.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/shared-object-authorization.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/shared-object-authorization.json",
+      "size_bytes": 1441,
+      "sha256": "63d0093afd59e0f2b1ea8f016d3ab95699b5c296bafbe71deb74ad935485b4ec",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "testing-formal-verification.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/testing-formal-verification.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/testing-formal-verification.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/testing-formal-verification.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/testing-formal-verification.json",
+      "size_bytes": 1507,
+      "sha256": "b30e68a93c84fd7044c37a44d9e200b6a30b58139be17b44f0aa5cb379534902",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    },
+    "testing-methodology.json": {
+      "relative_path": "data/knowledge_stores/verifikationswissen/testing-methodology.json",
+      "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/testing-methodology.json",
+      "local_path": "c:/Users/User/Desktop/Shadow1/data/knowledge_stores/verifikationswissen/testing-methodology.json",
+      "cloud_vm_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/verifikationswissen/testing-methodology.json",
+      "size_bytes": 1411,
+      "sha256": "37d8f4f6d3524e8f82bfcbff1a3d183fc0c5ba1a89dc6351eeca0d9064af826b",
+      "hash_verified_triad": true,
+      "json_clean_parse": true,
+      "parsed_item_count": 11
+    }
+  }
+}

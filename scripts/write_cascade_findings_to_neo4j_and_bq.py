@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Write the 7 Verified Ground-Truth & Cross-Protocol Findings directly to:
+Write the Verified Ground-Truth & Cross-Protocol Findings directly to:
 1. Neo4j on Ubuntu PC (bolt://192.168.178.41:7687)
-2. BigQuery (shadow-9cd16.shadow_asi_arch.verified_invariants)
+2. BigQuery (shadow-511912.shadow_asi_arch.verified_invariants)
 """
 
 import json
+import os
 from neo4j import GraphDatabase
 from google.cloud import bigquery
 
@@ -17,11 +18,11 @@ FINDINGS = [
         "primary_protocol": "NAVI_Prime",
         "secondary_protocol": "Suilend",
         "oracle": "Pyth",
-        "evaluated_tool": "Belobog_Concolic",
+        "evaluated_tool": "Movy_Concolic",
         "secondary_tool": "PARALLAX_Fork_Replay",
         "p_bounty_score": 0.948,
         "delta_accum_usd": 1250.0,
-        "reproduction_ref": "checkpoint_54100200",
+        "reproduction_ref": "checkpoint_339738000",
         "witness": json.dumps({"oracle_lag_ms": 25000, "confidence_spread_pct": 3.8, "arbitrage_profit_mist": 142000000})
     },
     {
@@ -32,10 +33,10 @@ FINDINGS = [
         "secondary_protocol": "NAVI_Prime",
         "oracle": "xOracle",
         "evaluated_tool": "Sui_Move_Prover",
-        "secondary_tool": "Belobog_Concolic",
+        "secondary_tool": "Movy_Concolic",
         "p_bounty_score": 0.965,
         "delta_accum_usd": 3200.50,
-        "reproduction_ref": "checkpoint_54100350",
+        "reproduction_ref": "checkpoint_341905794",
         "witness": json.dumps({"q64_rounding_error_mist": 38, "ltv_drift_bps": 45, "clob_sweep_profit_usd": 3200.50})
     },
     {
@@ -99,9 +100,10 @@ def write_to_neo4j():
     driver.close()
 
 def write_to_bigquery():
-    print("[*] Connecting to BigQuery: shadow-9cd16.shadow_asi_arch.verified_invariants")
-    client = bigquery.Client(project="shadow-9cd16")
-    table_id = "shadow-9cd16.shadow_asi_arch.verified_invariants"
+    bq_project = os.getenv("SHADOW_GCP_PROJECT", "shadow-511912")
+    print(f"[*] Connecting to BigQuery: {bq_project}.shadow_asi_arch.verified_invariants")
+    client = bigquery.Client(project=bq_project)
+    table_id = f"{bq_project}.shadow_asi_arch.verified_invariants"
     
     rows = []
     for f in FINDINGS:

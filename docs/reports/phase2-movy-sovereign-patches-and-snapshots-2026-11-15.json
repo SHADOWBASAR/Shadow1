@@ -1,0 +1,287 @@
+{
+  "timestamp": "2026-11-15T17:10:28Z",
+  "movy_roots_found": [
+    "/mnt/disks/shadow-data/upstream_frameworks/movy",
+    "/mnt/disks/shadow-data/Shadow1/external_frameworks/movy",
+    "/mnt/disks/shadow-data/Shadow1/external_frameworks",
+    "/mnt/disks/shadow-data/upstream_frameworks"
+  ],
+  "patches_status": {
+    "/mnt/disks/shadow-data/upstream_frameworks/movy": {
+      "infinite_loop_rs": {
+        "path": "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui/infinite_loop.rs",
+        "sha256": "cb553925322fa28644728e9bdd130c4ac3b397f0c49b56e0ab9dbaea4dd61e66",
+        "has_3part_key": true,
+        "has_stdlib_filter": true
+      },
+      "fuzz_rs": {
+        "path": "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy/src/sui/fuzz.rs",
+        "sha256": "ee6441e0ba3bf62224f9631b2eb0ffe804474f8cd4352962639084a5b74062a6",
+        "has_fast_restore": true
+      },
+      "solver_rs": {
+        "path": "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/solver.rs",
+        "sha256": "feb2bacb8b6cd5210d80efb60a659984000760fa3792379ce18ae213088520bf"
+      }
+    },
+    "/mnt/disks/shadow-data/Shadow1/external_frameworks/movy": {
+      "infinite_loop_rs": {
+        "path": "/mnt/disks/shadow-data/Shadow1/external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/infinite_loop.rs",
+        "sha256": "53ff11fd3664bc2729f832aaf03ce20e196b0f0b87358bdac5cbf77e09866904",
+        "has_3part_key": true,
+        "has_stdlib_filter": true
+      },
+      "solver_rs": {
+        "path": "/mnt/disks/shadow-data/Shadow1/external_frameworks/movy/crates/movy-fuzz/src/solver.rs",
+        "sha256": "3149942e7482430edcef3c8e3105c8c5c6d22603292388b10de93c6c4bf0fa76"
+      }
+    },
+    "/mnt/disks/shadow-data/Shadow1/external_frameworks": {},
+    "/mnt/disks/shadow-data/upstream_frameworks": {}
+  },
+  "movy_binary": {
+    "path": "/usr/local/bin/movy",
+    "size_bytes": 130272784,
+    "sha256": "64b234d746691823d8f7725d878ced8144fa0e1c64c460c4b19f24237203a14f",
+    "help_ok": true
+  },
+  "snapshot_count": 24,
+  "total_env_bin_mb": 197.78,
+  "total_fuzz_meta_mb": 995.22,
+  "all_force_removal_false": true,
+  "all_graphql_disabled": true,
+  "snapshots": [
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs",
+      "env_bin_bytes": 0,
+      "fuzz_meta_bytes": 0,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": false
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/cetus_clmm",
+      "env_bin_bytes": 317791,
+      "fuzz_meta_bytes": 14904572,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/out",
+      "env_bin_bytes": 317791,
+      "fuzz_meta_bytes": 14904571,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output",
+      "env_bin_bytes": 317791,
+      "fuzz_meta_bytes": 14904571,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
+      "env_bin_bytes": 192286305,
+      "fuzz_meta_bytes": 680215759,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/deepbook/out",
+      "env_bin_bytes": 280195,
+      "fuzz_meta_bytes": 12166253,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
+      "env_bin_bytes": 7621834,
+      "fuzz_meta_bytes": 42546525,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_cetus_clmm_live",
+      "env_bin_bytes": 350880,
+      "fuzz_meta_bytes": 17605180,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_deepbook_live",
+      "env_bin_bytes": 283934,
+      "fuzz_meta_bytes": 12222629,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_navi_prime_live",
+      "env_bin_bytes": 260368,
+      "fuzz_meta_bytes": 12317835,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_scallop_protocol_live",
+      "env_bin_bytes": 760643,
+      "fuzz_meta_bytes": 22973166,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_suilend_live",
+      "env_bin_bytes": 261968,
+      "fuzz_meta_bytes": 12343525,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_triplet1_cetus_navi_deepbook_live",
+      "env_bin_bytes": 523789,
+      "fuzz_meta_bytes": 23014889,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_triplet2_scallop_suilend_xoracle_live",
+      "env_bin_bytes": 722094,
+      "fuzz_meta_bytes": 22481987,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/movy_x_oracle_live",
+      "env_bin_bytes": 272423,
+      "fuzz_meta_bytes": 12454401,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": {
+        "Plain": "https://fullnode.mainnet.sui.io:443"
+      },
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/navi_prime/output",
+      "env_bin_bytes": 261573,
+      "fuzz_meta_bytes": 12380892,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_cp341905794",
+      "env_bin_bytes": 261573,
+      "fuzz_meta_bytes": 12380894,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest",
+      "env_bin_bytes": 260368,
+      "fuzz_meta_bytes": 12317833,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/out",
+      "env_bin_bytes": 348155,
+      "fuzz_meta_bytes": 16172774,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
+      "env_bin_bytes": 372442,
+      "fuzz_meta_bytes": 16351996,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
+      "env_bin_bytes": 264724,
+      "fuzz_meta_bytes": 12353483,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+      "env_bin_bytes": 380419,
+      "fuzz_meta_bytes": 17495018,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
+      "env_bin_bytes": 390055,
+      "fuzz_meta_bytes": 16598466,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    },
+    {
+      "target_dir": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
+      "env_bin_bytes": 272423,
+      "fuzz_meta_bytes": 12454402,
+      "force_removal": false,
+      "graphql": null,
+      "grpc": "{'Plain': 'http://127.0.0.1:9002'}",
+      "snapshot_ready": true
+    }
+  ]
+}

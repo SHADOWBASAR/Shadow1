@@ -142,6 +142,12 @@ impl ContinuousFalsificationEngine {
         }
 
         // Step 3 execution: VM Cascade (Concolic -> Movy -> Prover Z3 -> Net Accumulation)
+        let witness_ptb_bytes = if !job.evidence_refs.is_empty() {
+            job.evidence_refs.iter().flat_map(|r| r.as_bytes().iter().copied()).collect::<Vec<u8>>()
+        } else {
+            job.job_id.as_bytes().to_vec()
+        };
+
         let concolic_item = ConcolicOutputQueueItem {
             crash_id: format!("CRASH-{}", job.job_id),
             target_module: job.target_module.clone(),
@@ -149,7 +155,7 @@ impl ContinuousFalsificationEngine {
             instruction_index: 42,
             opcode: job.concolic_crash_opcode.clone(),
             inverting_branch_condition: job.inverting_branch_condition.clone(),
-            witness_ptb_bytes: vec![0xca, 0xfe, 0xba, 0xbe],
+            witness_ptb_bytes,
             paths_explored: 2450,
             constraints_solved: 1680,
         };

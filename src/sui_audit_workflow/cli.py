@@ -88,9 +88,23 @@ def _parser() -> argparse.ArgumentParser:
 
     eval_cmd = commands.add_parser(
         "eval-corpus",
-        help="Initialize persistent ASI-Arch Sophia-3/Cognee graph and run synthetic evaluation.",
+        help="Initialize persistent ASI-Arch Sophia-3/Cognee graph and run labeled calibration synthetic evaluation.",
     )
-    eval_cmd.add_argument("--project-id", default="shadow-9cd16")
+    eval_cmd.add_argument("--project-id", default="shadow-511912")
+
+    fb_cmd = commands.add_parser(
+        "record-feedback",
+        help="Record causal Cognee ECL & Sophia III feedback into cognee_feedback.json and asi_arch_memory.db.",
+    )
+    fb_cmd.add_argument("target_id", help="Pattern, module, or tool arm identifier (e.g. Cetus::pool::swap or Movy_Fuzzer).")
+    fb_cmd.add_argument(
+        "--verdict",
+        choices=("CONTRADICTED", "HARNESS_TYPE_BLOCK", "CONFIRMED"),
+        default="CONTRADICTED",
+    )
+    fb_cmd.add_argument("--reason", default="Contradicted or unproductive iteration")
+    fb_cmd.add_argument("--hint", default="")
+    fb_cmd.add_argument("--penalty-delta", type=float, default=-0.25)
     return parser
 
 
@@ -149,7 +163,23 @@ def main(argv: list[str] | None = None) -> int:
         return _setup_search(args)
     if args.command == "eval-corpus":
         return _eval_corpus(args)
+    if args.command == "record-feedback":
+        return _record_feedback(args)
     return _validate_artifact(args.artifact, args.path)
+
+
+def _record_feedback(args: argparse.Namespace) -> int:
+    from .mcp_server import record_cognee_feedback
+
+    res = record_cognee_feedback(
+        pattern_or_module_id=args.target_id,
+        verdict=args.verdict,
+        failure_reason=args.reason,
+        harness_repair_hint=args.hint,
+        ucb1_penalty_delta=args.penalty_delta,
+    )
+    print(json.dumps(res, indent=2))
+    return 0 if res.get("status") == "success" else 1
 
 
 def _eval_corpus(args: argparse.Namespace) -> int:
@@ -169,6 +199,10 @@ def _eval_corpus(args: argparse.Namespace) -> int:
         lines = [
             "# Synthetic Evaluation & ASI-Arch Readiness Report",
             "",
+            "> **[CALIBRATION_HARNESS]**: This report measures offline synthetic retrieval recall only.",
+            "> It is NOT native Movy/Revela/Prover execution evidence and never certifies production findings.",
+            "",
+            "- **Classification**: `CALIBRATION_SYNTHETIC_BENCHMARK`",
             f"- **Total Queries**: {eval_report['total_queries']}",
             f"- **Passed Queries**: {eval_report['passed_queries']}",
             f"- **Citation Recall**: {eval_report['recall'] * 100:.1f}%",
@@ -188,7 +222,7 @@ def _eval_corpus(args: argparse.Namespace) -> int:
             lines.append(f"| `{r['query_id']}` | {r['query']} | `{exp}` | `{ret}` | {status} |")
         eval_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(
-            f"Evaluation complete: {eval_report['passed_queries']}/{eval_report['total_queries']} "
+            f"[CALIBRATION_SYNTHETIC_BENCHMARK] Evaluation complete: {eval_report['passed_queries']}/{eval_report['total_queries']} "
             f"queries passed (Recall={eval_report['recall']:.2f}, Fitness={eval_report['asi_arch_fitness']['composite_score']})."
         )
         return 0 if eval_report["all_passed"] else 1

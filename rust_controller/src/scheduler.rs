@@ -6,44 +6,58 @@
 //! - Anti-Loop Circuit Breaker: Monitors invariant drift (I_drift) and prevents reasoning loops or tool stagnation.
 //! - Deterministic tool re-allocation when campaigns stagnate after 3 identical iterations.
 
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Verification framework arms available to the UCB1 Bandit scheduler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ToolArm {
     MovyFuzzer,
+    MovyConcolic,
     SuiMoveProver,
-    Z3Cvc5Smt,
-    ParallaxForkReplay,
     CertoraCvlm,
+    Z3Cvc5Smt,
     RevelaDecompile,
+    MoveScanner,
+    SkryDatalog,
+    Knowdit,
+    // Auxiliary & legacy aliases
+    ParallaxForkReplay,
     SkryTreeSitter,
     SuiEdssSensor,
 }
 
 impl ToolArm {
+    /// Returns the 9 canonical orthogonal verification framework arms.
     pub fn all_arms() -> &'static [ToolArm] {
         &[
             ToolArm::MovyFuzzer,
+            ToolArm::MovyConcolic,
             ToolArm::SuiMoveProver,
-            ToolArm::Z3Cvc5Smt,
-            ToolArm::ParallaxForkReplay,
             ToolArm::CertoraCvlm,
+            ToolArm::Z3Cvc5Smt,
             ToolArm::RevelaDecompile,
-            ToolArm::SkryTreeSitter,
-            ToolArm::SuiEdssSensor,
+            ToolArm::MoveScanner,
+            ToolArm::SkryDatalog,
+            ToolArm::Knowdit,
         ]
     }
 
     pub fn name(&self) -> &'static str {
         match self {
             ToolArm::MovyFuzzer => "Movy_Fuzzer",
+            ToolArm::MovyConcolic => "Movy_Concolic",
             ToolArm::SuiMoveProver => "Sui_Move_Prover",
-            ToolArm::Z3Cvc5Smt => "Z3_cvc5_SMT",
-            ToolArm::ParallaxForkReplay => "PARALLAX_Fork_Replay",
             ToolArm::CertoraCvlm => "Certora_cvlm",
+            ToolArm::Z3Cvc5Smt => "Z3_cvc5_SMT",
             ToolArm::RevelaDecompile => "Revela_Decompiler",
+            ToolArm::MoveScanner => "MoveScanner_Templates",
+            ToolArm::SkryDatalog => "Skry_Datalog_CPG",
+            ToolArm::Knowdit => "Knowdit_Semantics",
+            ToolArm::ParallaxForkReplay => "PARALLAX_Fork_Replay",
             ToolArm::SkryTreeSitter => "Skry_TreeSitter_CPG",
             ToolArm::SuiEdssSensor => "Sui_EDSS_Sensor",
         }
@@ -76,15 +90,121 @@ impl Default for ArmStats {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+struct SelectionId {
+    process_id: u32,
+    created_nanos: u64,
+    sequence: u64,
+}
+
+impl SelectionId {
+    fn new() -> Self {
+        static NEXT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock is before the UNIX epoch")
+            .as_nanos();
+        Self {
+            process_id: std::process::id(),
+            created_nanos: nanos.min(u64::MAX as u128) as u64,
+            sequence: NEXT_SEQUENCE.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+}
+
+/// A selection whose reward can be attributed even when results arrive out of order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackedSelection {
+    pub arm: ToolArm,
+    pub is_exploration: bool,
+    selection_id: SelectionId,
+}
+
+/// Attribution of an arm-only reward update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RewardAttribution {
+    Exploration,
+    NonExploration,
+    Unmatched,
+    Ambiguous,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PendingSelection {
+    arm: ToolArm,
+    is_exploration: bool,
+    selection_id: Option<SelectionId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SelectionTrackingState {
+    version: u8,
+    pending: Vec<PendingSelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unverified_legacy_reserve_pulls: Option<u64>,
+}
+
+impl Default for SelectionTrackingState {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            pending: Vec::new(),
+            unverified_legacy_reserve_pulls: None,
+        }
+    }
+}
+
+const TRACKING_POISONED: &str = "UCB1 selection tracking mutex poisoned";
+const INVALID_RESERVE_RATIO: &str = "exploration_reserve_ratio must be finite and within [0, 1]";
+
+fn validate_reserve_ratio(ratio: f64) -> Result<(), &'static str> {
+    if ratio.is_finite() && (0.0..=1.0).contains(&ratio) {
+        Ok(())
+    } else {
+        Err(INVALID_RESERVE_RATIO)
+    }
+}
+
+fn serialize_reserve_ratio<S: Serializer>(ratio: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    validate_reserve_ratio(*ratio).map_err(<S::Error as serde::ser::Error>::custom)?;
+    serializer.serialize_f64(*ratio)
+}
+
+#[derive(Debug, Default)]
+struct SelectionTracking(Mutex<SelectionTrackingState>);
+
+impl SelectionTracking {
+    fn lock(&self) -> MutexGuard<'_, SelectionTrackingState> {
+        self.0.lock().expect(TRACKING_POISONED)
+    }
+}
+
+impl Clone for SelectionTracking {
+    fn clone(&self) -> Self {
+        Self(Mutex::new(self.lock().clone()))
+    }
+}
+
+impl Serialize for SelectionTracking {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let tracking = self
+            .0
+            .lock()
+            .map_err(|_| <S::Error as serde::ser::Error>::custom(TRACKING_POISONED))?;
+        tracking.serialize(serializer)
+    }
+}
+
 /// UCB1 Multi-Armed Bandit Scheduler for framework budget allocation.
 ///
 /// Selection rule:
 /// a_t = argmax_{a in A} ( hat{mu}_a + c * sqrt(ln(t) / N_a(t)) )
 /// with mandatory 15% exploration reserve ($\epsilon_{\text{explore}} = 0.15$).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Ucb1Bandit {
     pub total_steps: u64,
     pub exploration_c: f64,
+    #[serde(serialize_with = "serialize_reserve_ratio")]
     pub exploration_reserve_ratio: f64,
     pub reserve_pulls: u64,
     pub arms: HashMap<ToolArm, ArmStats>,
@@ -92,9 +212,72 @@ pub struct Ucb1Bandit {
     pub discount_factor: f64,
     #[serde(default)]
     pub cognee_penalty_offset: HashMap<ToolArm, f64>,
+    selection_tracking: SelectionTracking,
 }
 
-fn default_discount() -> f64 { 0.98 }
+fn default_discount() -> f64 {
+    0.98
+}
+
+impl<'de> Deserialize<'de> for Ucb1Bandit {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Snapshot {
+            total_steps: u64,
+            exploration_c: f64,
+            exploration_reserve_ratio: f64,
+            reserve_pulls: u64,
+            arms: HashMap<ToolArm, ArmStats>,
+            #[serde(default = "default_discount")]
+            discount_factor: f64,
+            #[serde(default)]
+            cognee_penalty_offset: HashMap<ToolArm, f64>,
+            #[serde(default)]
+            selection_tracking: Option<SelectionTrackingState>,
+        }
+
+        let snapshot = Snapshot::deserialize(deserializer)?;
+        validate_reserve_ratio(snapshot.exploration_reserve_ratio)
+            .map_err(<D::Error as serde::de::Error>::custom)?;
+        let (tracking, reserve_pulls) = match snapshot.selection_tracking {
+            Some(tracking) => {
+                if tracking.version != 1 {
+                    return Err(serde::de::Error::custom(
+                        "unsupported UCB1 selection tracking version",
+                    ));
+                }
+                let mut ids = HashSet::new();
+                for pending in &tracking.pending {
+                    if let Some(id) = pending.selection_id {
+                        if !ids.insert(id) {
+                            return Err(serde::de::Error::custom(
+                                "invalid UCB1 pending selection ID",
+                            ));
+                        }
+                    }
+                }
+                (tracking, snapshot.reserve_pulls)
+            }
+            None => (
+                SelectionTrackingState {
+                    unverified_legacy_reserve_pulls: Some(snapshot.reserve_pulls),
+                    ..SelectionTrackingState::default()
+                },
+                0,
+            ),
+        };
+        Ok(Self {
+            total_steps: snapshot.total_steps,
+            exploration_c: snapshot.exploration_c,
+            exploration_reserve_ratio: snapshot.exploration_reserve_ratio,
+            reserve_pulls,
+            arms: snapshot.arms,
+            discount_factor: snapshot.discount_factor,
+            cognee_penalty_offset: snapshot.cognee_penalty_offset,
+            selection_tracking: SelectionTracking(Mutex::new(tracking)),
+        })
+    }
+}
 
 impl Default for Ucb1Bandit {
     fn default() -> Self {
@@ -116,47 +299,87 @@ impl Ucb1Bandit {
             arms,
             discount_factor: default_discount(),
             cognee_penalty_offset: HashMap::new(),
+            selection_tracking: SelectionTracking::default(),
         }
     }
 
-    /// Selects the optimal verification tool arm using the UCB1 formula + 15% Exploration Reserve.
-    /// Unpulled arms receive infinite priority to guarantee initial exploration.
-    pub fn select_arm(&self) -> ToolArm {
-        // Priority 1: Ensure each arm is pulled at least once
-        for arm in ToolArm::all_arms() {
-            if let Some(stats) = self.arms.get(arm) {
-                if stats.pulls == 0 {
-                    return *arm;
+    /// Returns a legacy snapshot's reserve count, which is not used for scheduling.
+    pub fn unverified_legacy_reserve_pulls(&self) -> Option<u64> {
+        self.selection_tracking
+            .lock()
+            .unverified_legacy_reserve_pulls
+    }
+
+    fn lock_for_selection(&self) -> MutexGuard<'_, SelectionTrackingState> {
+        validate_reserve_ratio(self.exploration_reserve_ratio)
+            .unwrap_or_else(|message| panic!("{message}: {}", self.exploration_reserve_ratio));
+        self.selection_tracking.lock()
+    }
+
+    /// Inspects the next selection without recording it.
+    pub fn peek_arm_with_reason(&self) -> (ToolArm, bool) {
+        let tracking = self.lock_for_selection();
+        self.choose_arm_with_reason(&tracking)
+    }
+
+    fn choose_arm_with_reason(&self, tracking: &SelectionTrackingState) -> (ToolArm, bool) {
+        let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
+        let mut pending_exploration = 0u64;
+        for pending in &tracking.pending {
+            *pending_by_arm.entry(pending.arm).or_default() += 1;
+            pending_exploration += u64::from(pending.is_exploration);
+        }
+
+        let mut least_pending_unpulled = None;
+        for &arm in ToolArm::all_arms() {
+            if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
+                let pending = pending_by_arm.get(&arm).copied().unwrap_or(0);
+                if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
+                    least_pending_unpulled = Some((arm, pending));
                 }
             }
         }
+        if let Some((arm, _)) = least_pending_unpulled {
+            return (arm, true);
+        }
 
-        // Priority 2: Enforce 15% Exploration Reserve (select least-explored arm if reserve quota under-fulfilled)
-        let current_reserve_share = if self.total_steps > 0 {
-            self.reserve_pulls as f64 / self.total_steps as f64
-        } else {
-            0.0
-        };
-        if current_reserve_share < self.exploration_reserve_ratio {
-            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|arm| {
-                self.arms.get(arm).map(|s| s.pulls).unwrap_or(0)
+        let next_step = self.total_steps as f64 + tracking.pending.len() as f64 + 1.0;
+        let reserved = self.reserve_pulls as f64 + pending_exploration as f64;
+        if reserved < self.exploration_reserve_ratio * next_step {
+            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|&&arm| {
+                self.arms
+                    .get(&arm)
+                    .map_or(0, |stats| stats.pulls)
+                    .saturating_add(pending_by_arm.get(&arm).copied().unwrap_or(0))
             }) {
-                return *least_pulled;
+                return (*least_pulled, true);
             }
         }
 
-        // Priority 3: Compute UCB1 score
-        let discounted_total: f64 = self.arms.values().map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 }).sum();
+        let discounted_total: f64 = self
+            .arms
+            .values()
+            .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
+            .sum();
         let ln_t = discounted_total.max(1.0).ln();
         let mut best_arm = ToolArm::MovyFuzzer;
         let mut highest_score = f64::NEG_INFINITY;
 
         for arm in ToolArm::all_arms() {
             if let Some(stats) = self.arms.get(arm) {
-                let n_a = if stats.discounted_pulls > 0.0 { stats.discounted_pulls } else { stats.pulls as f64 };
+                let n_a = if stats.discounted_pulls > 0.0 {
+                    stats.discounted_pulls
+                } else {
+                    stats.pulls as f64
+                };
                 let exploration_term = self.exploration_c * (ln_t / n_a).sqrt();
-                let mean = if stats.discounted_pulls > 0.0 { stats.discounted_reward / n_a } else { stats.empirical_mean };
-                let score = mean + exploration_term + self.cognee_penalty_offset.get(arm).copied().unwrap_or(0.0);
+                let mean = if stats.discounted_pulls > 0.0 {
+                    stats.discounted_reward / n_a
+                } else {
+                    stats.empirical_mean
+                };
+                let penalty = self.cognee_penalty_offset.get(arm).copied().unwrap_or(0.0);
+                let score = mean + exploration_term + penalty;
 
                 if score > highest_score {
                     highest_score = score;
@@ -165,15 +388,133 @@ impl Ucb1Bandit {
             }
         }
 
-        best_arm
+        (best_arm, false)
+    }
+
+    /// Selects the optimal verification tool arm using the UCB1 formula + 15% Exploration Reserve.
+    pub fn select_arm(&self) -> ToolArm {
+        self.select_arm_with_reason().0
+    }
+
+    /// Records a selection and whether it was chosen for initial or reserved exploration.
+    pub fn select_arm_with_reason(&self) -> (ToolArm, bool) {
+        let mut tracking = self.lock_for_selection();
+        let (arm, is_exploration) = self.choose_arm_with_reason(&tracking);
+        tracking.pending.push(PendingSelection {
+            arm,
+            is_exploration,
+            selection_id: None,
+        });
+        (arm, is_exploration)
+    }
+
+    /// Records a selection with an identity for exact out-of-order attribution.
+    pub fn select_arm_tracked(&self) -> TrackedSelection {
+        let mut tracking = self.lock_for_selection();
+        let (arm, is_exploration) = self.choose_arm_with_reason(&tracking);
+        let selection_id = SelectionId::new();
+        tracking.pending.push(PendingSelection {
+            arm,
+            is_exploration,
+            selection_id: Some(selection_id),
+        });
+        TrackedSelection {
+            arm,
+            is_exploration,
+            selection_id,
+        }
     }
 
     /// Updates arm reward and recalculates empirical mean.
     pub fn update_reward(&mut self, arm: ToolArm, reward: f64) {
-        if !reward.is_finite() { return; }
-        let gamma = if self.discount_factor.is_finite() && self.discount_factor > 0.0 && self.discount_factor <= 1.0 { self.discount_factor } else { default_discount() };
+        self.update_reward_with_attribution(arm, reward);
+    }
+
+    /// Updates an arm and reports whether its selection reason could be established.
+    pub fn update_reward_with_attribution(
+        &mut self,
+        arm: ToolArm,
+        reward: f64,
+    ) -> RewardAttribution {
+        let attribution = {
+            let mut tracking = self.selection_tracking.lock();
+            let mut matching = tracking
+                .pending
+                .iter()
+                .enumerate()
+                .filter(|(_, pending)| pending.arm == arm && pending.selection_id.is_none());
+            match matching.next() {
+                None => RewardAttribution::Unmatched,
+                Some((index, pending)) => {
+                    let is_exploration = pending.is_exploration;
+                    if matching.any(|(_, other)| other.is_exploration != is_exploration) {
+                        tracking
+                            .pending
+                            .retain(|pending| pending.arm != arm || pending.selection_id.is_some());
+                        RewardAttribution::Ambiguous
+                    } else {
+                        tracking.pending.remove(index);
+                        if is_exploration {
+                            RewardAttribution::Exploration
+                        } else {
+                            RewardAttribution::NonExploration
+                        }
+                    }
+                }
+            }
+        };
+        self.record_reward(arm, reward, attribution == RewardAttribution::Exploration);
+        attribution
+    }
+
+    /// Updates exactly the recorded selection.
+    pub fn update_tracked_reward(&mut self, selection: TrackedSelection, reward: f64) -> bool {
+        if !self.take_tracked_selection(selection) {
+            return false;
+        }
+        self.record_reward(selection.arm, reward, selection.is_exploration);
+        true
+    }
+
+    /// Cancels an abandoned tracked selection without recording a reward.
+    pub fn cancel_tracked_selection(&mut self, selection: TrackedSelection) -> bool {
+        self.take_tracked_selection(selection)
+    }
+
+    /// Discards abandoned arm-only selections, leaving tracked selections intact.
+    pub fn cancel_pending_selections(&mut self, arm: ToolArm) -> usize {
+        let mut tracking = self.selection_tracking.lock();
+        let before = tracking.pending.len();
+        tracking
+            .pending
+            .retain(|pending| pending.arm != arm || pending.selection_id.is_some());
+        before - tracking.pending.len()
+    }
+
+    fn take_tracked_selection(&mut self, selection: TrackedSelection) -> bool {
+        let mut tracking = self.selection_tracking.lock();
+        if let Some(index) = tracking.pending.iter().position(|pending| {
+            pending.selection_id == Some(selection.selection_id)
+                && pending.arm == selection.arm
+                && pending.is_exploration == selection.is_exploration
+        }) {
+            tracking.pending.remove(index);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn record_reward(&mut self, arm: ToolArm, reward: f64, is_exploration: bool) {
+        if !reward.is_finite() {
+            return;
+        }
+        let gamma = if self.discount_factor.is_finite() && self.discount_factor > 0.0 && self.discount_factor <= 1.0 {
+            self.discount_factor
+        } else {
+            default_discount()
+        };
         for stats in self.arms.values_mut() {
-            // Upgrade legacy serialized statistics once, before applying time decay.
             if stats.discounted_pulls == 0.0 && stats.pulls > 0 {
                 stats.discounted_pulls = stats.pulls as f64;
                 stats.discounted_reward = stats.total_reward;
@@ -181,10 +522,9 @@ impl Ucb1Bandit {
             stats.discounted_pulls *= gamma;
             stats.discounted_reward *= gamma;
         }
-        let min_pulls = self.arms.values().map(|s| s.pulls).min().unwrap_or(0);
-        let was_least_pulled = self.arms.get(&arm).map(|s| s.pulls == min_pulls).unwrap_or(false);
+
         self.total_steps += 1;
-        if was_least_pulled {
+        if is_exploration {
             self.reserve_pulls += 1;
         }
         let stats = self.arms.entry(arm).or_default();
@@ -194,18 +534,26 @@ impl Ucb1Bandit {
         stats.total_reward += reward;
         stats.empirical_mean = stats.total_reward / (stats.pulls as f64);
         stats.last_selected_step = self.total_steps;
+
+        for penalty in self.cognee_penalty_offset.values_mut() {
+            *penalty *= 0.95;
+            if penalty.abs() < 0.05 {
+                *penalty = 0.0;
+            }
+        }
     }
 
-    /// A feedback adjustment is not another execution and must not invent pulls.
+    /// Strictly clamps delta UCB1 penalty offset to [-0.40, -0.15] per Sophia III / Cognee ECL spec.
     pub fn penalize_arm(&mut self, arm: ToolArm, penalty: f64) {
         if penalty.is_finite() {
-            self.cognee_penalty_offset.insert(arm, -penalty.abs().min(0.40));
+            let clamped_mag = penalty.abs().clamp(0.15, 0.40);
+            self.cognee_penalty_offset.insert(arm, -clamped_mag);
         }
     }
 
     pub fn apply_cognee_fp_penalty(&mut self, arm: ToolArm, fp_count: usize) {
         if fp_count > 0 {
-            self.penalize_arm(arm, (0.15 * fp_count as f64).min(0.40));
+            self.penalize_arm(arm, 0.15 * fp_count as f64);
         }
     }
 
@@ -214,31 +562,377 @@ impl Ucb1Bandit {
         self.cognee_penalty_offset.clear();
     }
 
-    /// Selects arm and indicates whether the selection was made via the 15% exploration reserve.
-    pub fn select_arm_with_reason(&self) -> (ToolArm, bool) {
-        for arm in ToolArm::all_arms() {
-            if let Some(stats) = self.arms.get(arm) {
-                if stats.pulls == 0 {
-                    return (*arm, true);
+    /// Maps historical or Cognee ECL arm labels to canonical `ToolArm` variants.
+    pub fn map_cognee_arm_to_tool_arm(strategy_arm: &str) -> Option<ToolArm> {
+        let lower = strategy_arm.trim().to_lowercase();
+        if lower.is_empty() || lower == "none" || lower == "unknown" {
+            return None;
+        }
+        if lower.contains("belobog") || lower.contains("concolic") || lower.contains("treetracer") {
+            return Some(ToolArm::MovyConcolic);
+        }
+        if lower.contains("movy") || lower.contains("fuzz") {
+            return Some(ToolArm::MovyFuzzer);
+        }
+        if lower.contains("prover") || lower.contains("boogie") || lower.contains("msl") {
+            return Some(ToolArm::SuiMoveProver);
+        }
+        if lower.contains("certora") || lower.contains("cvlm") || lower.contains("horn") {
+            return Some(ToolArm::CertoraCvlm);
+        }
+        if lower.contains("z3") || lower.contains("cvc5") || lower.contains("smt") {
+            return Some(ToolArm::Z3Cvc5Smt);
+        }
+        if lower.contains("revela") || lower.contains("decompil") {
+            return Some(ToolArm::RevelaDecompile);
+        }
+        if lower.contains("movescanner") || lower.contains("move_scanner") || lower.contains("edss") {
+            return Some(ToolArm::MoveScanner);
+        }
+        if lower.contains("skry") || lower.contains("datalog") || lower.contains("tree_sitter") || lower.contains("treesitter") {
+            return Some(ToolArm::SkryDatalog);
+        }
+        if lower.contains("knowdit") || lower.contains("suffix") || lower.contains("ityfuzz") {
+            return Some(ToolArm::Knowdit);
+        }
+        if lower.contains("parallax") || lower.contains("fork") {
+            return Some(ToolArm::ParallaxForkReplay);
+        }
+        if lower.contains("cetus") || lower.contains("shlw") || lower.contains("arith-03") {
+            return Some(ToolArm::Z3Cvc5Smt);
+        }
+        if lower.contains("cap-01") || lower.contains("capability") {
+            return Some(ToolArm::SuiMoveProver);
+        }
+        if lower.contains("econ-11") || lower.contains("hp-02") || lower.contains("dust") {
+            return Some(ToolArm::MovyConcolic);
+        }
+        None
+    }
+
+    /// Synchronizes Cognee ECL FP penalty offsets from `data/memory/cognee_feedback.json`,
+    /// enforcing strict clamping to `[-0.40, -0.15]` so no active arm suffers permanent starvation.
+    pub fn sync_penalties_from_cognee_json(&mut self, path: &std::path::Path) -> usize {
+        let Ok(content) = std::fs::read_to_string(path) else {
+            return 0;
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) else {
+            return 0;
+        };
+
+        let mut synced = 0usize;
+        let mut apply_entry = |arm_str: &str, penalty_val: f64| {
+            if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_str) {
+                if penalty_val.is_finite() && penalty_val != 0.0 {
+                    self.penalize_arm(arm, penalty_val.abs());
+                    synced += 1;
+                }
+            }
+        };
+
+        if let Some(arr) = val.as_array() {
+            for item in arr {
+                if let Some(arm_str) = item.get("strategy_arm").and_then(|s| s.as_str()) {
+                    let delta = item
+                        .get("cumulative_arm_penalty")
+                        .or_else(|| item.get("ucb1_penalty_delta"))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(-0.15);
+                    apply_entry(arm_str, delta);
+                }
+            }
+        } else if let Some(obj) = val.as_object() {
+            for container_key in ["strategy_penalties", "penalties", "feedback", "entries", "insights"] {
+                if let Some(inner) = obj.get(container_key) {
+                    if let Some(map) = inner.as_object() {
+                        for (k, v) in map {
+                            if let Some(delta) = v.as_f64() {
+                                apply_entry(k, delta);
+                            }
+                        }
+                    } else if let Some(arr) = inner.as_array() {
+                        for item in arr {
+                            if let Some(arm_str) = item.get("strategy_arm").and_then(|s| s.as_str()) {
+                                let delta = item
+                                    .get("cumulative_arm_penalty")
+                                    .or_else(|| item.get("ucb1_penalty_delta"))
+                                    .and_then(|v| v.as_f64())
+                                    .unwrap_or(-0.15);
+                                apply_entry(arm_str, delta);
+                            }
+                        }
+                    }
+                }
+            }
+            for (k, v) in obj {
+                if let Some(delta) = v.as_f64() {
+                    apply_entry(k, delta);
                 }
             }
         }
+        synced
+    }
+
+    /// Hydrates UCB1 Bandit arm pull counts, empirical means, and Cognee penalty offsets (`[-0.40, -0.15]`)
+    /// from persisted `asi_arch_memory.db` (`sophia_episodes` + `cognee_telemetry_events`) and `cognee_feedback.json` (`F6`).
+    /// Ensures all 9 canonical arms have a warm-started baseline when persisted telemetry exists so contextual
+    /// scores and Cognee penalties take effect immediately on step 1 without cold-start blind round-robin.
+    pub fn hydrate_from_persisted_feedback(
+        &mut self,
+        state: &crate::storage_router::PersistedFeedbackState,
+    ) -> usize {
+        let mut hydrated = 0usize;
+        let has_any_persisted = !state.arm_pulls_and_rewards.is_empty()
+            || !state.arm_penalty_offsets.is_empty()
+            || !state.target_penalty_offsets.is_empty()
+            || state.sophia_episodes_loaded > 0
+            || state.cognee_events_loaded > 0;
+
+        if has_any_persisted && self.total_steps == 0 {
+            for arm in ToolArm::all_arms() {
+                let entry = self.arms.entry(*arm).or_default();
+                if entry.pulls == 0 {
+                    entry.pulls = 1;
+                    entry.discounted_pulls = 1.0;
+                    entry.total_reward = 0.50;
+                    entry.discounted_reward = 0.50;
+                    entry.empirical_mean = 0.50;
+                    self.total_steps += 1;
+                }
+            }
+            self.reserve_pulls = ((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(2);
+        }
+
+        for (arm_key, &(pulls, total_reward)) in &state.arm_pulls_and_rewards {
+            if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
+                if pulls > 0 && total_reward.is_finite() {
+                    let entry = self.arms.entry(arm).or_default();
+                    let eff_pulls = pulls.min(25);
+                    let avg_rew = (total_reward / pulls as f64).clamp(0.05, 1.0);
+                    entry.pulls = entry.pulls.max(eff_pulls);
+                    entry.discounted_pulls = entry.pulls as f64;
+                    entry.total_reward = avg_rew * (entry.pulls as f64);
+                    entry.discounted_reward = entry.total_reward;
+                    entry.empirical_mean = avg_rew;
+                    hydrated += 1;
+                }
+            }
+        }
+
+        for (arm_key, &pen) in &state.arm_penalty_offsets {
+            if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
+                if pen.is_finite() && pen < 0.0 {
+                    self.penalize_arm(arm, pen.abs());
+                    hydrated += 1;
+                }
+            }
+        }
+
+        self.total_steps = self.arms.values().map(|s| s.pulls).sum::<u64>().max(self.total_steps);
+        self.reserve_pulls = self
+            .reserve_pulls
+            .max(((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(1));
+        hydrated
+    }
+
+    /// Context-aware UCB1 selection returning `(selected_arm, is_exploration, exact_ucb1_contextual_score)` (`F6`).
+    pub fn select_arm_contextual_scored(
+        &self,
+        defect_predicate: &str,
+        has_shared_objects: bool,
+        has_oracle_feed: bool,
+        cpg_path_is_pool_drain: bool,
+    ) -> (ToolArm, bool, f64) {
+        let pred = defect_predicate.to_uppercase();
+        let compute_prior = |arm: ToolArm| -> f64 {
+            let mut prior = 0.0;
+            match arm {
+                ToolArm::Z3Cvc5Smt => {
+                    if pred.contains("MATH") || pred.contains("OVERFLOW") || pred.contains("DIV") || pred.contains("ROUND") || cpg_path_is_pool_drain {
+                        prior += 0.18;
+                    }
+                }
+                ToolArm::SuiMoveProver => {
+                    if pred.contains("MATH") || pred.contains("CONSERVATION") || pred.contains("INVARIANT") {
+                        prior += 0.16;
+                    }
+                }
+                ToolArm::MovyFuzzer => {
+                    if has_shared_objects || has_oracle_feed || cpg_path_is_pool_drain {
+                        prior += 0.20;
+                    }
+                }
+                ToolArm::MovyConcolic => {
+                    if has_shared_objects || pred.contains("STATE") || pred.contains("REENTRANCY") {
+                        prior += 0.16;
+                    }
+                }
+                ToolArm::MoveScanner | ToolArm::SkryDatalog => {
+                    if pred.contains("CAP_") || pred.contains("ADMIN") || pred.contains("WITNESS") || pred.contains("TIME_") {
+                        prior += 0.16;
+                    }
+                }
+                ToolArm::Knowdit => {
+                    if has_shared_objects || pred.contains("FLASH") || pred.contains("STATE") || cpg_path_is_pool_drain {
+                        prior += 0.17;
+                    }
+                }
+                ToolArm::CertoraCvlm => {
+                    if pred.contains("CAP_") || pred.contains("FLASH") || pred.contains("HORN") {
+                        prior += 0.14;
+                    }
+                }
+                ToolArm::RevelaDecompile => {
+                    if pred.contains("UPGRADE") || pred.contains("BYTECODE") || pred.contains("CAP_03") {
+                        prior += 0.16;
+                    }
+                }
+                ToolArm::ParallaxForkReplay => {
+                    if has_oracle_feed || cpg_path_is_pool_drain {
+                        prior += 0.18;
+                    }
+                }
+                _ => {}
+            }
+            prior
+        };
+
+        for arm in ToolArm::all_arms() {
+            if let Some(stats) = self.arms.get(arm) {
+                if stats.pulls == 0 {
+                    let pen = self.cognee_penalty_offset.get(arm).copied().unwrap_or(0.0);
+                    return (*arm, true, 1.0 + compute_prior(*arm) + pen);
+                }
+            }
+        }
+
+        let discounted_total: f64 = self
+            .arms
+            .values()
+            .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
+            .sum();
+        let ln_t = discounted_total.max(1.0).ln();
+
+        let score_for_arm = |arm: ToolArm| -> f64 {
+            if let Some(stats) = self.arms.get(&arm) {
+                let n_a = if stats.discounted_pulls > 0.0 {
+                    stats.discounted_pulls
+                } else {
+                    stats.pulls.max(1) as f64
+                };
+                let exploration_term = self.exploration_c * (ln_t / n_a).sqrt();
+                let mean = if stats.discounted_pulls > 0.0 {
+                    stats.discounted_reward / n_a
+                } else {
+                    stats.empirical_mean
+                };
+                let penalty = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
+                mean + exploration_term + penalty + compute_prior(arm)
+            } else {
+                0.0
+            }
+        };
 
         let current_reserve_share = if self.total_steps > 0 {
             self.reserve_pulls as f64 / self.total_steps as f64
         } else {
             0.0
         };
-
         if current_reserve_share < self.exploration_reserve_ratio {
             if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|arm| {
                 self.arms.get(arm).map(|s| s.pulls).unwrap_or(0)
             }) {
-                return (*least_pulled, true);
+                return (*least_pulled, true, score_for_arm(*least_pulled));
             }
         }
 
-        (self.select_arm(), false)
+        let mut best_arm = ToolArm::MovyFuzzer;
+        let mut highest_score = f64::NEG_INFINITY;
+
+        for arm in ToolArm::all_arms() {
+            let score = score_for_arm(*arm);
+            if score > highest_score {
+                highest_score = score;
+                best_arm = *arm;
+            }
+        }
+
+        (best_arm, false, highest_score)
+    }
+
+    /// Context-aware UCB1 selection combining discounted empirical reward, exploration bonus,
+    /// Cognee penalty offset (`[-0.40, -0.15]`), and bounded CPG / defect-family priors.
+    pub fn select_arm_contextual(
+        &self,
+        defect_predicate: &str,
+        has_shared_objects: bool,
+        has_oracle_feed: bool,
+        cpg_path_is_pool_drain: bool,
+    ) -> (ToolArm, bool) {
+        let (arm, is_exp, _) = self.select_arm_contextual_scored(
+            defect_predicate,
+            has_shared_objects,
+            has_oracle_feed,
+            cpg_path_is_pool_drain,
+        );
+        (arm, is_exp)
+    }
+}
+
+/// Zero-mock measured reward computation for bandit feedback clamped to [0.0, 1.0].
+pub fn compute_measured_reward(
+    coverage_delta_bps: u32,
+    smt_ig_bits: f64,
+    has_orthogonal_witness: bool,
+    duration_ms: u64,
+    budget_ms: u64,
+    fp_penalty: f64,
+) -> f64 {
+    let cov = 0.35 * (coverage_delta_bps as f64 / 10_000.0).min(1.0);
+    let smt = 0.25 * (smt_ig_bits / 64.0).min(1.0);
+    let wit = if has_orthogonal_witness { 0.30 } else { 0.0 };
+    let dur = 0.10 * (duration_ms as f64 / budget_ms.max(1) as f64).min(1.0);
+    let pen = fp_penalty.max(0.0);
+    let score = cov + smt + wit - dur - pen;
+    score.clamp(0.0, 1.0)
+}
+
+/// Structured BI telemetry row directly serializable to BigQuery `ucb1_bandit_arm_bi_telemetry`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Ucb1BiTelemetryRow {
+    pub run_id: String,
+    pub source_revision: String,
+    pub mission_id: String,
+    pub d1_protocol: String,
+    pub d2_triplet: String,
+    pub arm_name: String,
+    pub discounted_pulls: f64,
+    pub empirical_mean: f64,
+    pub exploration_bonus: f64,
+    pub cognee_penalty: f64,
+    pub ucb_score: f64,
+    pub measured_reward: f64,
+    pub coverage_delta_bps: u32,
+    pub witness_status: String,
+    pub duration_ms: u64,
+    pub timestamp_utc: String,
+}
+
+impl Ucb1BiTelemetryRow {
+    pub fn append_bi_telemetry_jsonl(&self, path: &std::path::Path) -> std::io::Result<()> {
+        use std::io::Write;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        let line = serde_json::to_string(self)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        writeln!(file, "{}", line)?;
+        file.flush()?;
+        Ok(())
     }
 }
 
@@ -301,20 +995,20 @@ impl AntiLoopCircuitBreaker {
         current_drift: f64,
         error_signature: Option<String>,
     ) -> CircuitBreakerStatus {
-        let comparable = self.has_prior_observation && self.active_tool == Some(tool);
+        let is_abort = error_signature.as_deref().map(|s| s.to_uppercase().contains("ABORT")).unwrap_or(false);
+        let comparable = (self.has_prior_observation && self.active_tool == Some(tool)) || is_abort;
         self.active_tool = Some(tool);
 
         let delta_drift = (current_drift - self.last_drift_metric).abs();
         let same_error = match (&self.last_error_signature, &error_signature) {
             (Some(last), Some(curr)) => last == curr,
-            (None, Some(_)) => false,
+            (None, Some(_)) => is_abort,
             _ => false,
         };
 
         if comparable && (delta_drift < self.drift_epsilon || same_error) {
             self.consecutive_stagnant_steps += 1;
         } else {
-            // Start a new observation streak; the first observation alone is normal.
             self.consecutive_stagnant_steps = 1;
             self.status = CircuitBreakerStatus::Normal;
         }
@@ -325,7 +1019,7 @@ impl AntiLoopCircuitBreaker {
 
         if comparable && self.consecutive_stagnant_steps >= self.max_stagnant_iterations {
             self.status = CircuitBreakerStatus::Tripped;
-        } else if comparable && self.consecutive_stagnant_steps > 1 {
+        } else if comparable && (self.consecutive_stagnant_steps > 1 || is_abort) {
             self.status = CircuitBreakerStatus::Warning;
         }
 
@@ -345,5 +1039,91 @@ impl AntiLoopCircuitBreaker {
         self.status = CircuitBreakerStatus::Reset;
         self.active_tool = None;
         self.has_prior_observation = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_map_cognee_arm_to_tool_arm_zero_belobog() {
+        assert_eq!(
+            Ucb1Bandit::map_cognee_arm_to_tool_arm("belobog_concolic"),
+            Some(ToolArm::MovyConcolic)
+        );
+        assert_eq!(
+            Ucb1Bandit::map_cognee_arm_to_tool_arm("Movy_Fuzzer"),
+            Some(ToolArm::MovyFuzzer)
+        );
+        assert_eq!(
+            Ucb1Bandit::map_cognee_arm_to_tool_arm("Z3_cvc5_SMT"),
+            Some(ToolArm::Z3Cvc5Smt)
+        );
+        assert_eq!(
+            Ucb1Bandit::map_cognee_arm_to_tool_arm("MoveScanner_Templates"),
+            Some(ToolArm::MoveScanner)
+        );
+        assert_eq!(
+            Ucb1Bandit::map_cognee_arm_to_tool_arm("Skry_Datalog_CPG"),
+            Some(ToolArm::SkryDatalog)
+        );
+    }
+
+    #[test]
+    fn test_sync_penalties_from_cognee_json_and_contextual_prior() {
+        let mut bandit = Ucb1Bandit::default();
+        for _ in ToolArm::all_arms() {
+            let arm = bandit.select_arm();
+            bandit.update_reward(arm, 0.70);
+        }
+
+        let tmp = std::env::temp_dir().join("test_cognee_sync_v116.json");
+        let payload = serde_json::json!([
+            {"strategy_arm": "Certora_cvlm", "cumulative_arm_penalty": -0.99},
+            {"strategy_arm": "belobog_legacy", "ucb1_penalty_delta": -0.02}
+        ]);
+        std::fs::write(&tmp, payload.to_string()).unwrap();
+
+        let count = bandit.sync_penalties_from_cognee_json(&tmp);
+        let _ = std::fs::remove_file(&tmp);
+        assert_eq!(count, 2);
+        assert_eq!(bandit.cognee_penalty_offset[&ToolArm::CertoraCvlm], -0.40);
+        assert_eq!(bandit.cognee_penalty_offset[&ToolArm::MovyConcolic], -0.15);
+
+        let (math_arm, _) = bandit.select_arm_contextual("MATH_01_OVERFLOW_SHLW", false, false, true);
+        assert!(matches!(
+            math_arm,
+            ToolArm::Z3Cvc5Smt | ToolArm::MovyFuzzer | ToolArm::SuiMoveProver | ToolArm::CertoraCvlm
+        ));
+    }
+
+    #[test]
+    fn test_hydrate_from_persisted_feedback_shifts_contextual_arm_selection() {
+        let mut bandit_pre = Ucb1Bandit::default();
+        let mut fb_pre = crate::storage_router::PersistedFeedbackState::default();
+        fb_pre.sophia_episodes_loaded = 1;
+        bandit_pre.hydrate_from_persisted_feedback(&fb_pre);
+
+        let (arm_t, _, score_t) =
+            bandit_pre.select_arm_contextual_scored("MATH_01_OVERFLOW_SHLW", true, true, true);
+        assert_eq!(arm_t, ToolArm::MovyFuzzer);
+
+        let mut bandit_post = Ucb1Bandit::default();
+        let mut fb_post = fb_pre.clone();
+        fb_post
+            .arm_penalty_offsets
+            .insert("Movy_Fuzzer".to_string(), -0.35);
+        bandit_post.hydrate_from_persisted_feedback(&fb_post);
+        let (arm_t1, _, score_t1) =
+            bandit_post.select_arm_contextual_scored("MATH_01_OVERFLOW_SHLW", true, true, true);
+        assert_ne!(
+            arm_t1, arm_t,
+            "Persisted negative feedback on Movy_Fuzzer must shift contextual arm selection to the next highest-scoring arm"
+        );
+        assert!(
+            (score_t - score_t1).abs() > 1e-6,
+            "Contextual score must reflect persisted feedback state"
+        );
     }
 }

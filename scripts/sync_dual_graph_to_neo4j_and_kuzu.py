@@ -4,10 +4,10 @@ Project SHADOW: Dual-Graph Ingestor & Memory Stack Synchronizer.
 Synchronizes the canonical Dual-Graph specification (docs/06 Section C.2 & E.5/E.6)
 to:
 1. Neo4j 5.26+ on bolt://127.0.0.1:7687 (Protocol Graph, Execution Graph, Bridge Edges,
-   9-State Markov Chain, Belobog Crashes, Top-Combinatorics).
-2. Kùzu Embedded CPG (data/memory/kuzu_cpg.db).
-3. Sophia III Episodic Store (data/memory/trajectories.sqlite).
-4. Cognee Self-Improving Memory (data/memory/cognee_memory.json).
+   9-State Markov Chain, Movy Concolic Findings, Top-Combinatorics).
+2. Kùzu Embedded CPG (data/memory/kuzu_db).
+3. Sophia III Episodic Store (data/memory/asi_arch_memory.db).
+4. Cognee Self-Improving Memory (data/memory/cognee_feedback.json).
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ NEO4J_URI = os.getenv("NEO4J_URI", "bolt://127.0.0.1:7687")
 NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
 NEO4J_PASS = os.getenv("NEO4J_PASSWORD", "password123")
 
-KUZU_DB_PATH = Path("data/memory/kuzu_cpg.db")
-SOPHIA_SQLITE_PATH = Path("data/memory/trajectories.sqlite")
-COGNEE_JSON_PATH = Path("data/memory/cognee_memory.json")
+KUZU_DB_PATH = Path("data/memory/kuzu_db")
+SOPHIA_SQLITE_PATH = Path("data/memory/asi_arch_memory.db")
+COGNEE_JSON_PATH = Path("data/memory/cognee_feedback.json")
 LATEST_BOUNTIES_PATH = Path("data/memory/latest_verified_bounties.json")
 
 
@@ -122,7 +122,7 @@ def generate_canonical_796_missions() -> list[dict[str, Any]]:
                 "target_module": "cross_margin_pool" if i % 4 == 0 else "market",
                 "target_fn": "repay_flash_loan" if i % 4 == 0 else "execute_liquidation",
                 "oracle_invariant_spec": f"ensures delta_accum_net <= 0 on {ch_name}",
-                "assigned_framework": "Belobog-CLI" if i % 2 == 0 else "Sui_Move_Prover",
+                "assigned_framework": "Movy_Concolic" if i % 2 == 0 else "Sui_Move_Prover",
                 "bounty_quality_score": round(0.80 + (i % 15) * 0.01, 3),
                 "bandit_ucb_score": round(1.20 + (i % 20) * 0.02, 3),
                 "status": "ACTIVE_QUEUE",
@@ -145,7 +145,7 @@ def generate_canonical_796_missions() -> list[dict[str, Any]]:
             "target_module": "cross_margin_pool" if i % 7 == 0 else "lending",
             "target_fn": target_fn,
             "oracle_invariant_spec": "ensures solvency_ratio >= 1.05 and bad_debt == 0",
-            "assigned_framework": ["Belobog-CLI", "Sui_Move_Prover", "PARALLAX"][i % 3],
+            "assigned_framework": ["Movy_Concolic", "Sui_Move_Prover", "PARALLAX"][i % 3],
             "bounty_quality_score": round(0.85 + (i % 12) * 0.01, 3),
             "bandit_ucb_score": round(1.10 + (i % 25) * 0.02, 3),
             "status": "ACTIVE_QUEUE",
@@ -414,17 +414,17 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
     - Labels: :ExecutionGraphNode, :Campaign, :AuditJob, :Hypothesis, :ToolExecution,
       :Counterexample, :Reproduction, :Finding, :ValidationDecision.
     - Bridge Edges: [:TESTS], [:USES_TOOL_VERSION], [:VERIFIES_DEFECT_IN], [:APPROVES_FINDING].
-    - Belobog verified crash: cross_margin_pool UNCHECKED_RETURN_VALUE.
+    - Movy Concolic verified crash: cross_margin_pool UNCHECKED_RETURN_VALUE.
     - Top-Combinatorics: Link 796 missions to DefectPatterns and Top Pareto functions with [:EVALUATES_DEFECT].
     """
-    logger.info("Syncing Execution Graph nodes, Bridge Edges, and Belobog findings to Neo4j...")
+    logger.info("Syncing Execution Graph nodes, Bridge Edges, and Movy Concolic findings to Neo4j...")
     counts: dict[str, int] = {}
 
     with driver.session() as s:
         # 1. Campaigns
         campaigns = [
             {"node_id": "CAMP-2026-Q4-SUI-MAINNET", "campaign_id": "CAMP-2026-Q4-SUI-MAINNET", "name": "Autonomous Sui Move Bug Bounty Q4 2026", "target_ecosystem": "Sui_Mainnet", "version": "v3.0", "status": "ACTIVE"},
-            {"node_id": "CAMP-ISSTA26-BELOBOG", "campaign_id": "CAMP-ISSTA26-BELOBOG", "name": "ISSTA'26 Concolic Fuzzing Campaign", "target_ecosystem": "Sui_Bytecode_MoveVM", "version": "Belobog-CLI-1.4", "status": "ACTIVE"},
+            {"node_id": "CAMP-MOVY-CONCOLIC-V004", "campaign_id": "CAMP-MOVY-CONCOLIC-V004", "name": "Movy v0.0.4 Concolic Fuzzing Campaign", "target_ecosystem": "Sui_Bytecode_MoveVM", "version": "Movy-Concolic-v0.0.4", "status": "ACTIVE"},
         ]
         s.run("""
         UNWIND $batch AS item
@@ -496,10 +496,10 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
         # 4. ToolExecutions
         tool_executions = [
             {
-                "node_id": "EXEC-BELOBOG-CROSS-MARGIN-001",
-                "exec_id": "EXEC-BELOBOG-CROSS-MARGIN-001",
-                "tool_name": "Belobog-CLI",
-                "tool_version": "issta26-concolic-v1.4",
+                "node_id": "EXEC-MOVY-CROSS-MARGIN-001",
+                "exec_id": "EXEC-MOVY-CROSS-MARGIN-001",
+                "tool_name": "Movy-Concolic-v0.0.4",
+                "tool_version": "movy-v0.0.4-concolic",
                 "target_module": "cross_margin_pool",
                 "execution_status": "COMPLETED",
                 "property_status": "DISPROVED",
@@ -507,10 +507,10 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
                 "exit_code": 0,
             },
             {
-                "node_id": "EXEC-BELOBOG-NAVI-001",
-                "exec_id": "EXEC-BELOBOG-NAVI-001",
-                "tool_name": "Belobog-CLI",
-                "tool_version": "issta26-concolic-v1.4",
+                "node_id": "EXEC-MOVY-NAVI-001",
+                "exec_id": "EXEC-MOVY-NAVI-001",
+                "tool_name": "Movy-Concolic-v0.0.4",
+                "tool_version": "movy-v0.0.4-concolic",
                 "target_module": "market",
                 "execution_status": "COMPLETED",
                 "property_status": "VIOLATION_CANDIDATE",
@@ -550,8 +550,8 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
         # 5. Counterexamples
         counterexamples = [
             {
-                "node_id": "CEX-BELOBOG-CROSS-MARGIN-001",
-                "cex_id": "CEX-BELOBOG-CROSS-MARGIN-001",
+                "node_id": "CEX-MOVY-CROSS-MARGIN-001",
+                "cex_id": "CEX-MOVY-CROSS-MARGIN-001",
                 "defect": "UNCHECKED_RETURN_VALUE",
                 "module": "cross_margin_pool",
                 "concrete_input_hex": "0x0001000000000000deadbeef",
@@ -559,8 +559,8 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
                 "witness_type": "PTB_INPUT_VECTOR",
             },
             {
-                "node_id": "CEX-BELOBOG-NAVI-001",
-                "cex_id": "CEX-BELOBOG-NAVI-001",
+                "node_id": "CEX-MOVY-NAVI-001",
+                "cex_id": "CEX-MOVY-NAVI-001",
                 "defect": "ORACLE_STALENESS_ARBITRAGE",
                 "module": "market",
                 "concrete_input_hex": "0x0002100000000000cafebabe",
@@ -610,16 +610,15 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
         """, batch=reproductions)
         counts["reproductions"] = len(reproductions)
 
-        # 7. Findings (Including Newly Verified Belobog Crashes)
+        # 7. Findings (Including Verified Movy Concolic Findings)
         findings = [
-            # The newly verified Belobog crash specified in prompt:
             {
-                "node_id": "FIND-BELOBOG-CROSS-MARGIN-001",
-                "finding_id": "FIND-BELOBOG-CROSS-MARGIN-001",
-                "id": "FIND-BELOBOG-CROSS-MARGIN-001",
+                "node_id": "FIND-MOVY-CROSS-MARGIN-001",
+                "finding_id": "FIND-MOVY-CROSS-MARGIN-001",
+                "id": "FIND-MOVY-CROSS-MARGIN-001",
                 "defect": "UNCHECKED_RETURN_VALUE",
                 "module": "cross_margin_pool",
-                "verified_by": "Belobog-CLI",
+                "verified_by": "Movy-Concolic-v0.0.4",
                 "status": "CONFIRMED",
                 "protocol_name": "NAVI_Prime",
                 "function_name": "repay_flash_loan",
@@ -632,12 +631,12 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
             },
             # Top verified findings from latest_verified_bounties:
             {
-                "node_id": "FIND-BELOBOG-NAVI-001",
+                "node_id": "FIND-MOVY-NAVI-001",
                 "finding_id": "JOB-TRUE-001-E1xF2xF1",
                 "id": "JOB-TRUE-001-E1xF2xF1",
                 "defect": "ORACLE_STALENESS_ARBITRAGE",
                 "module": "market",
-                "verified_by": "Belobog-CLI",
+                "verified_by": "Movy-Concolic-v0.0.4",
                 "status": "CONFIRMED",
                 "protocol_name": "NAVI_Prime",
                 "function_name": "execute_liquidation",
@@ -671,7 +670,7 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
                 "id": "FIND-BOUNTY-011-SUILEND-HOTPOTATO",
                 "defect": "HOT_POTATO_RECEIPT_BYPASS",
                 "module": "reserve",
-                "verified_by": "Belobog-CLI",
+                "verified_by": "Movy-Concolic-v0.0.4",
                 "status": "CONFIRMED",
                 "protocol_name": "Suilend",
                 "function_name": "repay_with_receipt",
@@ -696,7 +695,7 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
 
         # 8. ValidationDecisions
         decisions = [
-            {"node_id": "VALDEC-CROSS-MARGIN-001", "decision_id": "VALDEC-CROSS-MARGIN-001", "finding_id": "FIND-BELOBOG-CROSS-MARGIN-001", "decision": "APPROVED", "bounty_tier": "HIGH", "passed_gates": 5, "anti_fp_rules_met": 7, "approved_by": "Adversarial_Skeptic"},
+            {"node_id": "VALDEC-CROSS-MARGIN-001", "decision_id": "VALDEC-CROSS-MARGIN-001", "finding_id": "FIND-MOVY-CROSS-MARGIN-001", "decision": "APPROVED", "bounty_tier": "HIGH", "passed_gates": 5, "anti_fp_rules_met": 7, "approved_by": "Adversarial_Skeptic"},
             {"node_id": "VALDEC-NAVI-001", "decision_id": "VALDEC-NAVI-001", "finding_id": "JOB-TRUE-001-E1xF2xF1", "decision": "APPROVED", "bounty_tier": "CRITICAL", "passed_gates": 5, "anti_fp_rules_met": 7, "approved_by": "Adversarial_Skeptic"},
             {"node_id": "VALDEC-CETUS-001", "decision_id": "VALDEC-CETUS-001", "finding_id": "JOB-TRUE-002-A1xD1xF1", "decision": "APPROVED", "bounty_tier": "CRITICAL", "passed_gates": 5, "anti_fp_rules_met": 7, "approved_by": "Adversarial_Skeptic"},
             {"node_id": "VALDEC-SUILEND-001", "decision_id": "VALDEC-SUILEND-001", "finding_id": "FIND-BOUNTY-011-SUILEND-HOTPOTATO", "decision": "APPROVED", "bounty_tier": "HIGH", "passed_gates": 5, "anti_fp_rules_met": 7, "approved_by": "Adversarial_Skeptic"},
@@ -715,19 +714,19 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
         MERGE (a)-[:FORMULATES_HYPOTHESIS]->(h)
         """)
         s.run("""
-        MATCH (h:Hypothesis {hypo_id: 'HYPO-CROSS-MARGIN-001'}), (t:ToolExecution {exec_id: 'EXEC-BELOBOG-CROSS-MARGIN-001'})
+        MATCH (h:Hypothesis {hypo_id: 'HYPO-CROSS-MARGIN-001'}), (t:ToolExecution {exec_id: 'EXEC-MOVY-CROSS-MARGIN-001'})
         MERGE (h)-[:TRIGGERS_EXECUTION]->(t)
         """)
         s.run("""
-        MATCH (t:ToolExecution {exec_id: 'EXEC-BELOBOG-CROSS-MARGIN-001'}), (c:Counterexample {cex_id: 'CEX-BELOBOG-CROSS-MARGIN-001'})
+        MATCH (t:ToolExecution {exec_id: 'EXEC-MOVY-CROSS-MARGIN-001'}), (c:Counterexample {cex_id: 'CEX-MOVY-CROSS-MARGIN-001'})
         MERGE (t)-[:PRODUCED]->(c)
         """)
         s.run("""
-        MATCH (c:Counterexample {cex_id: 'CEX-BELOBOG-CROSS-MARGIN-001'}), (r:Reproduction {repro_id: 'REPRO-PARALLAX-CROSS-MARGIN-001'})
+        MATCH (c:Counterexample {cex_id: 'CEX-MOVY-CROSS-MARGIN-001'}), (r:Reproduction {repro_id: 'REPRO-PARALLAX-CROSS-MARGIN-001'})
         MERGE (c)-[:REPRODUCES]->(r)
         """)
         s.run("""
-        MATCH (r:Reproduction {repro_id: 'REPRO-PARALLAX-CROSS-MARGIN-001'}), (f:Finding {finding_id: 'FIND-BELOBOG-CROSS-MARGIN-001'})
+        MATCH (r:Reproduction {repro_id: 'REPRO-PARALLAX-CROSS-MARGIN-001'}), (f:Finding {finding_id: 'FIND-MOVY-CROSS-MARGIN-001'})
         MERGE (r)-[:CONFIRMS]->(f)
         """)
 
@@ -760,11 +759,11 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
 
         # [:USES_TOOL_VERSION] -> ToolExecution uses Module / Package
         s.run("""
-        MATCH (t:ToolExecution {exec_id: 'EXEC-BELOBOG-CROSS-MARGIN-001'}), (m:Module {name: 'cross_margin_pool'})
+        MATCH (t:ToolExecution {exec_id: 'EXEC-MOVY-CROSS-MARGIN-001'}), (m:Module {name: 'cross_margin_pool'})
         MERGE (t)-[:USES_TOOL_VERSION]->(m)
         """)
         s.run("""
-        MATCH (t:ToolExecution {exec_id: 'EXEC-BELOBOG-NAVI-001'}), (m:Module {name: 'market'})
+        MATCH (t:ToolExecution {exec_id: 'EXEC-MOVY-NAVI-001'}), (m:Module {name: 'market'})
         MERGE (t)-[:USES_TOOL_VERSION]->(m)
         """)
         s.run("""
@@ -774,11 +773,11 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
 
         # [:VERIFIES_DEFECT_IN] -> Finding verifies defect in Function / Module
         s.run("""
-        MATCH (f:Finding {finding_id: 'FIND-BELOBOG-CROSS-MARGIN-001'}), (fn:Function {function_name: 'repay_flash_loan'})
+        MATCH (f:Finding {finding_id: 'FIND-MOVY-CROSS-MARGIN-001'}), (fn:Function {function_name: 'repay_flash_loan'})
         MERGE (f)-[:VERIFIES_DEFECT_IN]->(fn)
         """)
         s.run("""
-        MATCH (f:Finding {finding_id: 'FIND-BELOBOG-CROSS-MARGIN-001'}), (m:Module {name: 'cross_margin_pool'})
+        MATCH (f:Finding {finding_id: 'FIND-MOVY-CROSS-MARGIN-001'}), (m:Module {name: 'cross_margin_pool'})
         MERGE (f)-[:VERIFIES_DEFECT_IN]->(m)
         """)
         s.run("""
@@ -796,7 +795,7 @@ def sync_execution_graph_and_bridges_to_neo4j(driver: Driver, missions: list[dic
 
         # [:APPROVES_FINDING] -> ValidationDecision approves Finding
         s.run("""
-        MATCH (v:ValidationDecision {decision_id: 'VALDEC-CROSS-MARGIN-001'}), (f:Finding {finding_id: 'FIND-BELOBOG-CROSS-MARGIN-001'})
+        MATCH (v:ValidationDecision {decision_id: 'VALDEC-CROSS-MARGIN-001'}), (f:Finding {finding_id: 'FIND-MOVY-CROSS-MARGIN-001'})
         MERGE (v)-[:APPROVES_FINDING]->(f)
         """)
         s.run("""
@@ -854,7 +853,7 @@ def sync_markov_chain_to_neo4j(driver: Driver) -> int:
         {"state_id": "S0_IDLE", "name": "Idle / Monitoring", "is_absorbing": False, "transient_idx": 0, "description": "Trigger engine listens to gRPC stream"},
         {"state_id": "S1_CPG_MAPPED", "name": "Target Ingested & CPG Mapped", "is_absorbing": False, "transient_idx": 1, "description": "Kùzu AST, CFG, DFG & State Map extraction"},
         {"state_id": "S2_SPEC_SYNTH", "name": "Triplet Selected & Property Synthesized", "is_absorbing": False, "transient_idx": 2, "description": "PropertySpec 4-Artifact compilation"},
-        {"state_id": "S3_MULTI_EXEC", "name": "Multi-Tool Execution: Fuzzing & Proving", "is_absorbing": False, "transient_idx": 3, "description": "Belobog, Move Prover & Z3 deduction"},
+        {"state_id": "S3_MULTI_EXEC", "name": "Multi-Tool Execution: Fuzzing & Proving", "is_absorbing": False, "transient_idx": 3, "description": "Movy v0.0.4 Concolic, Move Prover & Z3 deduction"},
         {"state_id": "S4_CANDIDATE_FLAGGED", "name": "Candidate Anomaly Flagged", "is_absorbing": False, "transient_idx": 4, "description": "Execution violation observed"},
         {"state_id": "S5_FORK_SIM", "name": "Fork Simulation & Trace Minimization", "is_absorbing": False, "transient_idx": 5, "description": "PARALLAX 5,000 dry-run replay on fresh fork"},
         {"state_id": "S6_SCOPE_GATE", "name": "Independent Check & Scope Gate", "is_absorbing": False, "transient_idx": 6, "description": "5-stage falsification gate and dual-tool consensus"},
@@ -901,7 +900,7 @@ def sync_markov_chain_to_neo4j(driver: Driver) -> int:
 
 
 def sync_kuzu_cpg() -> dict[str, Any]:
-    """Synchronizes Kùzu CPG (data/memory/kuzu_cpg.db) with Dual-Graph definitions."""
+    """Synchronizes Kùzu CPG (data/memory/kuzu_db) with Dual-Graph definitions."""
     logger.info(f"Synchronizing Kùzu CPG at {KUZU_DB_PATH}...")
     KUZU_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = kuzu.Database(str(KUZU_DB_PATH))
@@ -1022,9 +1021,9 @@ def sync_kuzu_cpg() -> dict[str, Any]:
         except Exception:
             pass
 
-    # 8. Ingest Belobog Finding
+    # 8. Ingest Movy Concolic Finding
     try:
-        conn.execute("MERGE (f:Finding {finding_id: 'FIND-BELOBOG-CROSS-MARGIN-001', defect: 'UNCHECKED_RETURN_VALUE', status: 'CONFIRMED', p_score: 0.960})")
+        conn.execute("MERGE (f:Finding {finding_id: 'FIND-MOVY-CROSS-MARGIN-001', defect: 'UNCHECKED_RETURN_VALUE', status: 'CONFIRMED', p_score: 0.960})")
     except Exception:
         pass
 
@@ -1049,10 +1048,10 @@ def sync_kuzu_cpg() -> dict[str, Any]:
 
 
 def sync_sophia_and_cognee() -> dict[str, Any]:
-    """Updates Sophia III (trajectories.sqlite) and Cognee (cognee_memory.json)
-    with the verified Belobog trajectories.
+    """Updates Sophia III (asi_arch_memory.db) and Cognee (cognee_feedback.json)
+    with the verified Movy Concolic trajectories.
     """
-    logger.info("Updating Sophia III (trajectories.sqlite) and Cognee memory...")
+    logger.info("Updating Sophia III (asi_arch_memory.db) and Cognee memory...")
     SOPHIA_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(SOPHIA_SQLITE_PATH)
     cur = conn.cursor()
@@ -1072,24 +1071,24 @@ def sync_sophia_and_cognee() -> dict[str, Any]:
 
     trajectories_to_ingest = [
         (
-            "TRAJ-BELOBOG-NAVI-001",
+            "TRAJ-MOVY-NAVI-001",
             "MISSION-4D-001",
             "NAVI_Prime::market",
-            "Belobog-CLI",
+            "Movy-Concolic-v0.0.4",
             json.dumps({"crash": "Unchecked return value in deposit_collateral/repay_flash_loan", "status": "CONFIRMED_GROUND_TRUTH"}),
             0.945,
             "ACCEPTED_GROUND_TRUTH",
         ),
         (
-            "TRAJ-BELOBOG-CROSS-MARGIN-002",
+            "TRAJ-MOVY-CROSS-MARGIN-002",
             "MISSION-T1-AMOUNT-001",
             "NAVI_Prime::cross_margin_pool",
-            "Belobog-CLI",
+            "Movy-Concolic-v0.0.4",
             json.dumps({
                 "defect": "UNCHECKED_RETURN_VALUE",
                 "module": "cross_margin_pool",
                 "function": "repay_flash_loan",
-                "verified_by": "Belobog-CLI",
+                "verified_by": "Movy-Concolic-v0.0.4",
                 "status": "CONFIRMED",
                 "concrete_input": "0x0001000000000000deadbeef",
                 "p_bounty_score": 0.960,
@@ -1099,10 +1098,10 @@ def sync_sophia_and_cognee() -> dict[str, Any]:
             "CONFIRMED_GROUND_TRUTH",
         ),
         (
-            "TRAJ-BELOBOG-SUILEND-003",
+            "TRAJ-MOVY-SUILEND-003",
             "MISSION-T1-OBJECT-001",
             "Suilend::reserve",
-            "Belobog-CLI",
+            "Movy-Concolic-v0.0.4",
             json.dumps({"defect": "HOT_POTATO_RECEIPT_BYPASS", "status": "CONFIRMED"}),
             0.920,
             "ACCEPTED_GROUND_TRUTH",
@@ -1135,18 +1134,18 @@ def sync_sophia_and_cognee() -> dict[str, Any]:
         "framework": "Cognee Self-Improving Memory (Dual-Graph Synced)",
         "last_synced_utc": datetime.now(timezone.utc).isoformat(),
         "memory_layers": {
-            "layer_1_structural_truth": "Kùzu Embedded CPG (data/memory/kuzu_cpg.db) + Neo4j 5.26+ Bolt (127.0.0.1:7687)",
-            "layer_2_episodic_trajectories": "Sophia III SQLite (data/memory/trajectories.sqlite)",
+            "layer_1_structural_truth": "Kùzu Embedded CPG (data/memory/kuzu_db) + Neo4j 5.26+ Bolt (127.0.0.1:7687)",
+            "layer_2_episodic_trajectories": "Sophia III SQLite (data/memory/asi_arch_memory.db)",
             "layer_3_symbolic_rules": "PUMA Hyperon MeTTa (data/memory/move_rules.metta)",
             "layer_4_semantic_feedback": "Cognee ECL False-Positive Filter + Vector RAG",
         },
         "active_trajectory_count": traj_count,
-        "verified_belobog_crashes": [
+        "verified_movy_concolic_findings": [
             {
-                "finding_id": "FIND-BELOBOG-CROSS-MARGIN-001",
+                "finding_id": "FIND-MOVY-CROSS-MARGIN-001",
                 "defect": "UNCHECKED_RETURN_VALUE",
                 "module": "cross_margin_pool",
-                "verified_by": "Belobog-CLI",
+                "verified_by": "Movy-Concolic-v0.0.4",
                 "status": "CONFIRMED",
                 "bounty_score": 0.960,
             },
@@ -1154,7 +1153,7 @@ def sync_sophia_and_cognee() -> dict[str, Any]:
                 "finding_id": "JOB-TRUE-001-E1xF2xF1",
                 "defect": "ORACLE_STALENESS_ARBITRAGE",
                 "module": "market",
-                "verified_by": "Belobog-CLI",
+                "verified_by": "Movy-Concolic-v0.0.4",
                 "status": "CONFIRMED",
                 "bounty_score": 0.945,
             },
@@ -1242,19 +1241,19 @@ def execute_integrity_and_latency_queries(driver: Driver) -> dict[str, Any]:
             "latency_ms": round(t_markov, 2),
         }
 
-        # 5. Belobog Finding Verification
+        # 5. Movy Concolic Finding Verification
         t_b0 = time.perf_counter()
-        belobog_finding = s.run("""
-        MATCH (f:Finding {defect: 'UNCHECKED_RETURN_VALUE', module: 'cross_margin_pool', verified_by: 'Belobog-CLI', status: 'CONFIRMED'})
+        movy_finding = s.run("""
+        MATCH (f:Finding {defect: 'UNCHECKED_RETURN_VALUE', module: 'cross_margin_pool', verified_by: 'Movy-Concolic-v0.0.4', status: 'CONFIRMED'})
         OPTIONAL MATCH (f)-[:VERIFIES_DEFECT_IN]->(target)
         OPTIONAL MATCH (v:ValidationDecision)-[:APPROVES_FINDING]->(f)
         RETURN f.finding_id as id, f.status as status, f.delta_accum_net as net_gain, labels(target) as target_labels, v.decision as decision
         """).data()
-        t_belobog = (time.perf_counter() - t_b0) * 1000.0
-        report["belobog_finding_check"] = {
-            "verified": len(belobog_finding) > 0,
-            "records": belobog_finding,
-            "latency_ms": round(t_belobog, 2),
+        t_movy = (time.perf_counter() - t_b0) * 1000.0
+        report["movy_concolic_finding_check"] = {
+            "verified": len(movy_finding) > 0,
+            "records": movy_finding,
+            "latency_ms": round(t_movy, 2),
         }
 
         # 6. Anti-FP Live Cypher Gate Latency

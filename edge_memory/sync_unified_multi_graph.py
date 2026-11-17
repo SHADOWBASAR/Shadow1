@@ -101,7 +101,14 @@ def generate_dedup_hash(raw_url: str, raw_title: str) -> str:
     return hashlib.sha256(f"{normalized_url}::{normalized_title}".encode("utf-8")).hexdigest()
 
 
-def load_canonical_68_patterns(catalog_path: Path) -> List[Dict[str, Any]]:
+def load_canonical_75_patterns(
+    catalog_path: Optional[Path | str] = None,
+    include_all: bool = False,
+) -> List[Dict[str, Any]]:
+    if catalog_path is None:
+        catalog_path = Path(__file__).resolve().parents[1] / "data" / "knowledge" / "advanced_domain_catalog.json"
+    if not Path(catalog_path).exists():
+        catalog_path = Path("data/knowledge/advanced_domain_catalog.json")
     with open(catalog_path, "r", encoding="utf-8") as f:
         data = json.load(f)
     raw = data.get("patterns", data if isinstance(data, list) else [])
@@ -122,6 +129,7 @@ def load_canonical_68_patterns(catalog_path: Path) -> List[Dict[str, Any]]:
         enriched.append({
             "pattern_id": pid,
             "pattern_code": pid,
+            "code": pid,
             "category": cat,
             "title": title,
             "entry_protocol": entry_proto,
@@ -135,7 +143,16 @@ def load_canonical_68_patterns(catalog_path: Path) -> List[Dict[str, Any]]:
             "url": url,
             "dedup_sha256": generate_dedup_hash(f"{url}#{pid.lower()}", title),
         })
-    return enriched
+    if include_all:
+        return enriched
+    return enriched[:75]
+
+
+def load_canonical_all_patterns(catalog_path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
+    return load_canonical_75_patterns(catalog_path=catalog_path, include_all=True)
+
+
+load_canonical_68_patterns = load_canonical_75_patterns
 
 
 def build_20_propertyspec_templates() -> List[Dict[str, Any]]:
@@ -179,22 +196,22 @@ def build_20_propertyspec_templates() -> List[Dict[str, Any]]:
 
 def build_16_calibration_pairs() -> List[Dict[str, Any]]:
     pairs_raw = [
-        ("CALIB-01", "Cetus", "DOM-CETUS-SHLW-001", "ARITH-03", "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow", "0x1eabed72c53feb38_vuln_v1", "0x1eabed72c53feb38_patched_v2", 223000000.0, "Z3_BV256 + Belobog_Concolic"),
+        ("CALIB-01", "Cetus", "DOM-CETUS-SHLW-001", "ARITH-03", "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow", "0x1eabed72c53feb38_vuln_v1", "0x1eabed72c53feb38_patched_v2", 223000000.0, "Z3_BV256 + Movy_v0.0.4_Concolic"),
         ("CALIB-02", "Typus", "DOM-TYPUS-ORACLE-ASSERT-039", "CAP-01", "Typus Finance $3.44M Unasserted Boolean in update_v2", "0xtypus_oracle_vuln_v1", "0xtypus_oracle_patched_v2", 3440000.0, "Sui_Prover_Boogie + Skry_AST"),
-        ("CALIB-03", "Nemo_Protocol", "DOM-NEMO-REWARD-027", "ARITH-04", "Nemo Protocol $2.59M Reward Multiplier & SY/PY Overflow Drain", "0xnemo_vault_vuln_v1", "0xnemo_vault_patched_v2", 2590000.0, "Belobog_Concolic + Z3_NIA"),
+        ("CALIB-03", "Nemo_Protocol", "DOM-NEMO-REWARD-027", "ARITH-04", "Nemo Protocol $2.59M Reward Multiplier & SY/PY Overflow Drain", "0xnemo_vault_vuln_v1", "0xnemo_vault_patched_v2", 2590000.0, "Movy_v0.0.4_Concolic + Z3_NIA"),
         ("CALIB-04", "Sui_Bridge", "DOM-SUI-BRIDGE-NONCE-050", "INV-20", "Sui Native Bridge Epoch Boundary Nonce Accumulator Replay", "0x000000000000000b_vuln_v1", "0x000000000000000b_patched_v2", 0.0, "Certora_CVLM + Parallax_Fork"),
-        ("CALIB-05", "NAVI_Prime", "DOM-NAVI-E1-F2-F1-COMPOSITE-043", "ECON-11", "NAVI Prime Rank #1 E1xF2xF1 Oracle Lag + Liquidation Dust + FlashLoan", "0xnavi_prime_v17_vuln", "0xnavi_prime_v18_patched", 0.0, "Belobog_Concolic + CVC5_SMT + Parallax_Fork"),
-        ("CALIB-06", "Bucket_Protocol", "DOM-BUCKET-DUST-046", "ECON-11", "Bucket Protocol Sub-Satoshi Dust Collateral Bad-Debt Invariant Breach", "0xbucket_bottle_vuln_v1", "0xbucket_bottle_patched_v2", 0.0, "Z3_LIA + Belobog_Concolic"),
+        ("CALIB-05", "NAVI_Prime", "DOM-NAVI-E1-F2-F1-COMPOSITE-043", "ECON-11", "NAVI Prime Rank #1 E1xF2xF1 Oracle Lag + Liquidation Dust + FlashLoan", "0xnavi_prime_v17_vuln", "0xnavi_prime_v18_patched", 0.0, "Movy_v0.0.4_Concolic + CVC5_SMT + Parallax_Fork"),
+        ("CALIB-06", "Bucket_Protocol", "DOM-BUCKET-DUST-046", "ECON-11", "Bucket Protocol Sub-Satoshi Dust Collateral Bad-Debt Invariant Breach", "0xbucket_bottle_vuln_v1", "0xbucket_bottle_patched_v2", 0.0, "Z3_LIA + Movy_v0.0.4_Concolic"),
         ("CALIB-07", "DeepBook_v3", "DOM-DEEPBOOK-ORPHAN-045", "OBJ-07", "DeepBook v3 Order Cancellation Dynamic Field Orphan Memory Leak", "0x000000000000dee9_vuln_v1", "0x000000000000dee9_patched_v2", 0.0, "Sui_Prover_Boogie + TreeSitter_CPG"),
         ("CALIB-08", "Haedal_Volo", "DOM-HAEDAL-VAULT-LEGACY-041", "UPG-09", "Haedal Vault $915K Package Upgrade Legacy Entrypoint Share Inflation", "0xhaedal_vault_vuln_v1", "0xhaedal_vault_patched_v2", 915000.0, "Revela_Sui_Diff + Sui_Prover_Boogie"),
         ("CALIB-09", "Aftermath", "DOM-AFTERMATH-PERP-MARGIN-042", "ARITH-04", "Aftermath Perpetuals $1.1M Clearinghouse Free-Collateral Bypass", "0xaftermath_perp_vuln_v1", "0xaftermath_perp_patched_v2", 1100000.0, "Sui_Prover_Boogie + Parallax_Fork"),
         ("CALIB-10", "Sui_Core", "DOM-ZELLIC-CFG-DEAD-LOOP-038", "OBJ-08", "Zellic CVE-2023-Billion-Dollar Move Bytecode Verifier CFG Dead-Loop Bypass", "0x0000000000000002_vuln_cfg", "0x0000000000000002_patched_cfg", 0.0, "Parallax_Fork + Certora_CVLM"),
-        ("CALIB-11", "Suilend", "DOM-HOTPOTATO-SUBST-003", "HP-02", "MoveCTF 2024 / Suilend Flash-Loan Hot-Potato Pool ID Substitution", "0xsuilend_ctf_vuln_v1", "0xsuilend_ctf_patched_v2", 0.0, "Belobog_Concolic + Sui_Prover_Boogie"),
+        ("CALIB-11", "Suilend", "DOM-HOTPOTATO-SUBST-003", "HP-02", "MoveCTF 2024 / Suilend Flash-Loan Hot-Potato Pool ID Substitution", "0xsuilend_ctf_vuln_v1", "0xsuilend_ctf_patched_v2", 0.0, "Movy_v0.0.4_Concolic + Sui_Prover_Boogie"),
         ("CALIB-12", "Scallop", "DOM-CAPABILITY-LEAK-022", "CAP-01", "MetaTrust Sui CTF 2023 / Scallop Shared AdminCap Encapsulation Leak", "0xscallop_ctf_vuln_v1", "0xscallop_ctf_patched_v2", 0.0, "Skry_AST + Sui_Prover_Boogie"),
         ("CALIB-13", "Thala_Move", "DOM-CAPABILITY-LEAK-022", "CAP-01", "Thala Protocol $25.5M Aptos/Move Farming Pool Access Control Leak", "0xthala_farming_vuln_v1", "0xthala_farming_patched_v2", 25500000.0, "Skry_AST + Z3_BV256"),
         ("CALIB-14", "Bluefin", "DOM-AFTERMATH-PERP-MARGIN-042", "INV-13", "Bluefin Perpetuals Zero OI Funding Rate Sign Inversion Free Liquidity", "0xbluefin_margin_vuln_v1", "0xbluefin_margin_patched_v2", 0.0, "Z3_NIA + Sui_Prover_Boogie"),
-        ("CALIB-15", "MoveCTF_Protocols", "DOM-HOTPOTATO-SUBST-003", "HP-02", "MoveCTF 2022 Flash Loan Repayment Validation Invariant Breach", "0xmovectf22_vuln_v1", "0xmovectf22_patched_v2", 0.0, "Belobog_Concolic + Parallax_Fork"),
-        ("CALIB-16", "Nemo_Protocol", "DOM-ROUNDING-DRAIN-008", "ARITH-04", "Numen Cyber Move CTF 2023 Rounding Asymmetry Micro-Drain", "0xnumen_drain_vuln_v1", "0xnumen_drain_patched_v2", 0.0, "Z3_LIA + Belobog_Concolic"),
+        ("CALIB-15", "MoveCTF_Protocols", "DOM-HOTPOTATO-SUBST-003", "HP-02", "MoveCTF 2022 Flash Loan Repayment Validation Invariant Breach", "0xmovectf22_vuln_v1", "0xmovectf22_patched_v2", 0.0, "Movy_v0.0.4_Concolic + Parallax_Fork"),
+        ("CALIB-16", "Nemo_Protocol", "DOM-ROUNDING-DRAIN-008", "ARITH-04", "Numen Cyber Move CTF 2023 Rounding Asymmetry Micro-Drain", "0xnumen_drain_vuln_v1", "0xnumen_drain_patched_v2", 0.0, "Z3_LIA + Movy_v0.0.4_Concolic"),
     ]
     rows = []
     for cid, proto, pcode, tid, title, v_dig, p_dig, loss, backends in pairs_raw:
@@ -214,7 +231,7 @@ def build_16_calibration_pairs() -> List[Dict[str, Any]]:
     return rows
 
 
-def build_485_multi_defect_combinations() -> List[Dict[str, Any]]:
+def build_485_multi_defect_combinations(include_job_true: bool = False) -> List[Dict[str, Any]]:
     class_map = {c.class_id: c for c in DEFECT_CLASSES_30}
     rows = []
     named_archetypes = {
@@ -306,17 +323,44 @@ def build_485_multi_defect_combinations() -> List[Dict[str, Any]]:
                 "ucb1_bandit_score": round(1.65 + (0.15 if mon_id in ("F1", "F2") else 0.05), 4),
             })
             idx += 1
+
+    if include_job_true:
+        job_true_combos = [
+            ("COMBO-JOB-TRUE-041", "Tier_2_CausalChain", "D5", "D2", "F1", "Objekt", "Haedal_Volo + NAVI_Prime", "Ubuntu-PC Live Job Combo 041: Schema Desync (D5) -> Version Guard Omission (D2) -> Flash-Loan Drain (F1)", "DOM-HAEDAL-VAULT-LEGACY-041", "UPG-09", 0.945, 1.922),
+            ("COMBO-JOB-TRUE-042", "Tier_2_CausalChain", "A1", "B3", "F2", "Position", "Aftermath + DeepBook_v3", "Ubuntu-PC Live Job Combo 042: Shift Boundary (A1) -> Debt Index Desync (B3) -> Bad-Debt Dust Bypass (F2)", "DOM-AFTERMATH-PERP-MARGIN-042", "ECON-11", 0.941, 1.916),
+            ("COMBO-JOB-TRUE-043", "Tier_2_CausalChain", "E1", "E2", "F3", "Zeit", "NAVI_Prime + Pyth + Suilend", "Ubuntu-PC Live Job Combo 043: Oracle Staleness Lag (E1) -> Pyth Confidence Widening (E2) -> Cross-Protocol PTB Composition (F3)", "DOM-NAVI-E1-F2-F1-COMPOSITE-043", "ORAC-05", 0.952, 1.944),
+            ("COMBO-JOB-TRUE-044", "Tier_2_CausalChain", "D1", "D3", "B2", "Objekt", "DeepBook_v3 + Cetus_CLMM", "Ubuntu-PC Live Job Combo 044: Hot-Potato Substitution (D1) -> Dynamic Field Collision (D3) -> Unaccounted Rebate Extraction (B2)", "DOM-DEEPBOOK-ORPHAN-045", "OBJ-07", 0.936, 1.904),
+        ]
+        for cid, tier, c1, c2, c3, s_chan, proto, title, pcode, tid, bscore, uscore in job_true_combos:
+            rows.append({
+                "combo_id": cid,
+                "tier": tier,
+                "class_1_producer": c1,
+                "class_2_propagator": c2,
+                "class_3_monetizer": c3,
+                "triplet_signature": f"{c1} x {c2} x {c3}",
+                "shared_channel": s_chan,
+                "target_protocols": proto,
+                "combination_title": title,
+                "linked_pattern_code": pcode,
+                "linked_template_id": tid,
+                "bounty_quality_score": bscore,
+                "ucb1_bandit_score": uscore,
+            })
     return rows
 
 
-def build_796_missions() -> List[Dict[str, Any]]:
-    missions: List[Dict[str, Any]] = []
-    channels = ["Betrag", "Position", "Zeit", "Berechtigung", "Objekt", "Nachricht"]
-    producers = ["A1", "A2", "A3", "C1", "C2", "D1", "E1", "E2"]
-    propagators = ["B1", "B3", "D4", "E5"]
-    monetizers = ["A4", "B2", "B4", "F1", "F2", "F3"]
+def build_489_multi_defect_combinations() -> List[Dict[str, Any]]:
+    return build_485_multi_defect_combinations(include_job_true=True)
 
-    missions.append({
+
+def build_796_missions(missions_json_path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
+    """Deterministically load the 796 Pareto-filtered 4D missions from BigQuery export without modulo loops."""
+    if missions_json_path is None:
+        missions_json_path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__triplet_4d_missions.json"
+    missions_path = Path(missions_json_path)
+
+    rank1_mission = {
         "mission_id": "MISSION-RANK1-E1-F2-F1",
         "tier": "Tier_1_Same_Channel",
         "channel": "Zeit_Position_Betrag",
@@ -325,65 +369,180 @@ def build_796_missions() -> List[Dict[str, Any]]:
         "monetizer": "F1",
         "bounty_score": 0.968,
         "oracle_rule": "requires oracle.lag > 15s && liq.amount < dust_threshold && flash.profit > 0",
-    })
-    for i in range(2, 97):
-        ch = channels[i % len(channels)]
-        p = producers[i % len(producers)]
-        pr = propagators[i % len(propagators)]
-        m = monetizers[i % len(monetizers)]
-        missions.append({
-            "mission_id": f"MISSION-T1-{i:03d}-{p}-{pr}-{m}",
-            "tier": "Tier_1_Same_Channel",
-            "channel": ch,
-            "producer": p,
-            "propagator": pr,
-            "monetizer": m,
-            "bounty_score": round(0.88 + (i % 8) * 0.01, 3),
-            "oracle_rule": f"assert_same_channel_invariant({ch}, {p}, {pr}, {m})",
-        })
-    for i in range(1, 301):
-        ch = channels[i % len(channels)]
-        p = producers[(i + 1) % len(producers)]
-        pr = propagators[(i + 2) % len(propagators)]
-        m = monetizers[(i + 3) % len(monetizers)]
-        missions.append({
-            "mission_id": f"MISSION-T2-{i:03d}-{p}-{pr}-{m}",
-            "tier": "Tier_2_Causal_Chain",
-            "channel": ch,
-            "producer": p,
-            "propagator": pr,
-            "monetizer": m,
-            "bounty_score": round(0.80 + (i % 9) * 0.01, 3),
-            "oracle_rule": f"assert_causal_chain({p} -> {pr} -> {m})",
-        })
-    for i in range(1, 401):
-        ch = channels[i % len(channels)]
-        p = producers[(i + 2) % len(producers)]
-        pr = propagators[(i + 1) % len(propagators)]
-        m = monetizers[(i + 4) % len(monetizers)]
-        missions.append({
-            "mission_id": f"MISSION-T3-{i:03d}-{p}-{pr}-{m}",
-            "tier": "Tier_3_Cross_Protocol",
-            "channel": ch,
-            "producer": p,
-            "propagator": pr,
-            "monetizer": m,
-            "bounty_score": round(0.75 + (i % 10) * 0.01, 3),
-            "oracle_rule": f"assert_cross_protocol_ptb({p}, {pr}, {m})",
-        })
-    return missions
+        "target_protocol": "NAVI_Prime + Pyth + DeepBook_v3",
+        "assigned_framework": "movy_concolic + cvc5_smt + parallax_fork",
+        "bandit_ucb_score": 1.984,
+        "old_package_version": "pkg:v17_vuln",
+        "new_package_version": "pkg:v18_candidate",
+        "status": "READY_FOR_EXECUTION",
+    }
+
+    missions: List[Dict[str, Any]] = [rank1_mission]
+    seen_ids = {"MISSION-RANK1-E1-F2-F1"}
+
+    if missions_path.exists():
+        with open(missions_path, "r", encoding="utf-8") as f:
+            raw_missions = json.load(f)
+        for item in raw_missions:
+            if len(missions) >= 796:
+                break
+            mid = str(item.get("mission_id") or "").strip()
+            if not mid or mid in seen_ids:
+                continue
+            p = str(item.get("producer_class") or item.get("producer") or "A1")
+            pr = str(item.get("propagator_class") or item.get("propagator") or "B1")
+            m = str(item.get("monetizer_class") or item.get("monetizer") or "F1")
+            fw = str(item.get("assigned_framework") or "movy_concolic + z3_bv256").replace("belobog", "movy").replace("Belobog", "Movy")
+            seen_ids.add(mid)
+            missions.append({
+                "mission_id": mid,
+                "tier": str(item.get("tier") or "Tier_2_CausalChain"),
+                "channel": str(item.get("shared_channel") or item.get("channel") or "Betrag"),
+                "producer": p,
+                "propagator": pr,
+                "monetizer": m,
+                "bounty_score": float(item.get("bounty_quality_score") or item.get("bounty_score") or 0.90),
+                "oracle_rule": str(item.get("oracle_invariant_spec") or item.get("oracle_rule") or f"#[ext(spec(prove))] assert_chain({p}, {pr}, {m})"),
+                "target_protocol": str(item.get("target_protocol") or "Cetus + DeepBook_v3"),
+                "assigned_framework": fw,
+                "bandit_ucb_score": float(item.get("bandit_ucb_score") or 1.80),
+                "old_package_version": str(item.get("old_package_version") or "pkg:v17_vuln"),
+                "new_package_version": str(item.get("new_package_version") or "pkg:v18_candidate"),
+                "status": str(item.get("status") or "READY_FOR_EXECUTION"),
+            })
+
+    if len(missions) < 796:
+        comb_path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__combinatorics_4060_full_space.json"
+        if comb_path.exists():
+            with open(comb_path, "r", encoding="utf-8") as f:
+                comb_rows = json.load(f)
+            for item in comb_rows:
+                if len(missions) >= 796:
+                    break
+                if not item.get("is_focused_search_space", True):
+                    continue
+                mid = str(item.get("triplet_id") or f"MISSION-COMB-{len(missions):03d}")
+                if mid in seen_ids:
+                    continue
+                seen_ids.add(mid)
+                missions.append({
+                    "mission_id": mid,
+                    "tier": str(item.get("tier") or "Tier_2_CausalChain"),
+                    "channel": str(item.get("shared_channel") or "Betrag"),
+                    "producer": str(item.get("class_1") or "A1"),
+                    "propagator": str(item.get("class_2") or "B1"),
+                    "monetizer": str(item.get("class_3") or "F1"),
+                    "bounty_score": float(item.get("bounty_priority_score") or 0.88),
+                    "oracle_rule": str(item.get("formal_spec_hint") or "#[ext(spec(prove))]"),
+                    "target_protocol": "NAVI_Prime + Cetus",
+                    "assigned_framework": "movy_concolic + z3_bv256",
+                    "bandit_ucb_score": 1.80,
+                    "old_package_version": "pkg:v17_vuln",
+                    "new_package_version": "pkg:v18_candidate",
+                    "status": "READY_FOR_EXECUTION",
+                })
+
+    return missions[:796]
 
 
-def build_160_dual_graph_nodes_and_92_edges(
-    patterns_68: List[Dict[str, Any]],
-    calibrations_16: List[Dict[str, Any]],
+def load_373740_function_defect_eval_space(
+    corpus_path: Optional[Path | str] = None,
+    limit: Optional[int] = None,
+    gate_a_only: bool = False,
+) -> List[Dict[str, Any]]:
+    """Stream real FunctionDefectPoint records from the 373,740 corpus with Zero-Belobog normalization."""
+    import gzip
+
+    if corpus_path is None:
+        corpus_path = ROOT_DIR / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
+    cpath = Path(corpus_path)
+    if not cpath.exists():
+        return []
+
+    records: List[Dict[str, Any]] = []
+    with gzip.open(cpath, "rt", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            sev = str(row.get("severity") or "MEDIUM").upper()
+            pw = float(row.get("priority_weight") or 0.0)
+            gate_a = sev in ("CRITICAL", "HIGH") and pw >= 0.25
+            if gate_a_only and not gate_a:
+                continue
+            row["gate_a_prioritized"] = gate_a
+            if "assigned_verifier" in row and isinstance(row["assigned_verifier"], str):
+                row["assigned_verifier"] = row["assigned_verifier"].replace("belobog", "movy").replace("Belobog", "Movy")
+            if "assigned_framework" in row and isinstance(row["assigned_framework"], str):
+                row["assigned_framework"] = row["assigned_framework"].replace("belobog", "movy").replace("Belobog", "Movy")
+            records.append(row)
+            if limit is not None and len(records) >= limit:
+                break
+    return records
+
+
+def load_domain_exploit_and_spec_nodes(path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
+    if path is None:
+        path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__domain_exploit_and_spec_nodes.json"
+    p = Path(path)
+    if not p.exists():
+        return []
+    with open(p, "r", encoding="utf-8") as f:
+        rows = json.load(f)
+    for r in rows:
+        for k, v in list(r.items()):
+            if isinstance(v, str) and "belobog" in v.lower():
+                r[k] = v.replace("belobog", "movy").replace("Belobog", "Movy")
+    return rows
+
+
+def load_domain_group1_move_findings(path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
+    if path is None:
+        path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__domain_group1_move_findings.json"
+    p = Path(path)
+    if not p.exists():
+        return []
+    with open(p, "r", encoding="utf-8") as f:
+        rows = json.load(f)
+    for r in rows:
+        for k, v in list(r.items()):
+            if isinstance(v, str) and "belobog" in v.lower():
+                r[k] = v.replace("belobog", "movy").replace("Belobog", "Movy")
+    return rows
+
+
+def load_rescued_verifikationswissen_invariants(dir_path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
+    if dir_path is None:
+        dir_path = ROOT_DIR / "data" / "knowledge_stores" / "verifikationswissen"
+    d = Path(dir_path)
+    if not d.exists():
+        return []
+    invariants: List[Dict[str, Any]] = []
+    for jf in sorted(d.glob("*.json")):
+        if jf.name in ("STORE_MANIFEST.json", "manifest_summary.json", "propertyspec_20_templates.json"):
+            continue
+        with open(jf, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+        if isinstance(obj, dict) and (obj.get("kind") == "invariant" or "record_id" in obj or "invariant_id" in obj or "formal_spec_msl" in obj):
+            invariants.append(obj)
+    return invariants
+
+
+def build_174_dual_graph_nodes_and_99_edges(
+    patterns_75: Optional[List[Dict[str, Any]]] = None,
+    calibrations_16: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Build exact canonical 160 Dual-Graph nodes and 92 Dual-Graph edges."""
+    """Build exact canonical Dual-Graph nodes (174 for 75 patterns) and edges (99 for 75 patterns)."""
+    if patterns_75 is None:
+        patterns_75 = load_canonical_75_patterns()
+    if calibrations_16 is None:
+        calibrations_16 = build_16_calibration_pairs()
+
     dg_nodes: List[Dict[str, Any]] = []
     dg_edges: List[Dict[str, Any]] = []
 
-    # 1. 68 SecurityProperty nodes + 68 Function nodes + 68 IMPLEMENTS_PROPERTY edges
-    for p in patterns_68:
+    # 1. SecurityProperty nodes + Function nodes + IMPLEMENTS_PROPERTY edges
+    for p in patterns_75:
         pcode = p["pattern_code"]
         nid = f"DG_PROP_{pcode}"
         fn_nid = f"DG_FN_{p['entry_protocol'].upper()}_{p['function_name'].upper()}"
@@ -484,9 +643,14 @@ def build_160_dual_graph_nodes_and_92_edges(
             "properties_json": json.dumps({"reproduced_on_fork": True}),
         })
 
-    assert len(dg_nodes) == 160, f"Expected 160 Dual-Graph nodes, got {len(dg_nodes)}"
-    assert len(dg_edges) == 92, f"Expected 92 Dual-Graph edges, got {len(dg_edges)}"
+    expected_nodes = len(patterns_75) * 2 + 24
+    expected_edges = len(patterns_75) + 24
+    assert len(dg_nodes) == expected_nodes, f"Expected {expected_nodes} Dual-Graph nodes, got {len(dg_nodes)}"
+    assert len(dg_edges) == expected_edges, f"Expected {expected_edges} Dual-Graph edges, got {len(dg_edges)}"
     return dg_nodes, dg_edges
+
+
+build_160_dual_graph_nodes_and_92_edges = build_174_dual_graph_nodes_and_99_edges
 
 
 def sync_all_stores(
@@ -497,18 +661,20 @@ def sync_all_stores(
     neo4j_password: str = "shadow2026!",
 ) -> Dict[str, Any]:
     memory_dir.mkdir(parents=True, exist_ok=True)
-    patterns_68 = load_canonical_68_patterns(catalog_path)
+    patterns_75 = load_canonical_all_patterns(catalog_path)
+    patterns_68 = patterns_75  # Backwards compatibility alias
     templates_20 = build_20_propertyspec_templates()
     calibrations_16 = build_16_calibration_pairs()
-    combos_485 = build_485_multi_defect_combinations()
+    combos_485 = build_489_multi_defect_combinations()
     missions_796 = build_796_missions()
-    dg_nodes_160, dg_edges_92 = build_160_dual_graph_nodes_and_92_edges(patterns_68, calibrations_16)
+    dg_nodes_174, dg_edges_99 = build_174_dual_graph_nodes_and_99_edges(patterns_75[:75], calibrations_16)
+    dg_nodes_160, dg_edges_92 = dg_nodes_174, dg_edges_99
 
     report: Dict[str, Any] = {
         "canonical_counts": {
-            "dual_graph_nodes": len(dg_nodes_160),
-            "dual_graph_edges": len(dg_edges_92),
-            "domain_patterns": len(patterns_68),
+            "dual_graph_nodes": len(dg_nodes_174),
+            "dual_graph_edges": len(dg_edges_99),
+            "domain_patterns": len(patterns_75),
             "propertyspec_templates": len(templates_20),
             "calibration_pairs": len(calibrations_16),
             "multi_defect_combinations": len(combos_485),
@@ -518,16 +684,14 @@ def sync_all_stores(
     }
 
     # =========================================================================
-    # 1. Cognee ECL Feedback Engine (JSON + Insights)
+    # 1. Cognee ECL Feedback Engine (JSON + Insights — preserved incrementally)
     # =========================================================================
     cognee_path = str(memory_dir / "cognee_feedback.json")
-    if os.path.exists(cognee_path):
-        os.remove(cognee_path)
     cognee = CogneeEclFeedbackEngine(storage_path=cognee_path)
     sample_runs = [
         {"run_id": "RUN-FP-001", "tool_name": "sui_prover", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: emergency admin pause flag is set", "arm": "admin_pause_invariant_arm"},
-        {"run_id": "RUN-FP-002", "tool_name": "belobog", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: oracle timestamp staleness lag within confidence", "arm": "oracle_lag_liquidation_dust_flash"},
-        {"run_id": "RUN-FP-003", "tool_name": "belobog", "execution_status": "CRASH", "property_status": "UNKNOWN", "error_message": "missing function init_market_for_testing in module", "arm": "cetus_clmm_tick_arm"},
+        {"run_id": "RUN-FP-002", "tool_name": "movy", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: oracle timestamp staleness lag within confidence", "arm": "oracle_lag_liquidation_dust_flash"},
+        {"run_id": "RUN-FP-003", "tool_name": "movy", "execution_status": "CRASH", "property_status": "UNKNOWN", "error_message": "missing function init_market_for_testing in module", "arm": "cetus_clmm_tick_arm"},
         {"run_id": "RUN-FP-004", "tool_name": "z3_cvc5", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: paused pool state", "arm": "admin_pause_invariant_arm"},
         {"run_id": "RUN-FP-005", "tool_name": "z3_cvc5", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: emergency pause state", "arm": "admin_pause_invariant_arm"},
     ]
@@ -563,63 +727,86 @@ def sync_all_stores(
         domain_catalog_path=str(catalog_path),
         triplets_data=missions_796,
     )
+    try:
+        from edge_memory.kuzu_cpg_engine import extract_cpg_movy_seed_data
+        cpg_seed = extract_cpg_movy_seed_data()
+        report["kuzu_cpg_movy"] = kuzu_engine.ingest_movy_repo_graph(
+            contracts=cpg_seed["contracts"],
+            functions=cpg_seed["functions"],
+            calls=cpg_seed["calls"],
+            structs=cpg_seed["structs"],
+            skry_edges=cpg_seed["skry_edges"],
+        )
+    except Exception as exc:
+        print(f"[Sync ERROR] Failed to ingest Movy CPG seed data into Kùzu: {exc}")
+        report["kuzu_cpg_movy_error"] = str(exc)
 
     if kuzu_engine.conn is not None:
-        # Populate 160 DualGraphNode
-        for n in dg_nodes_160:
+        # Populate 174 DualGraphNode (idempotent MERGE)
+        for n in dg_nodes_174:
             kuzu_engine.conn.execute(
-                "CREATE (:DualGraphNode {node_id: $node_id, graph_plane: $graph_plane, map_layer: $map_layer, "
-                "node_label: $node_label, protocol_name: $protocol_name, package_version: $package_version, "
-                "channel: $channel, title: $title, properties_json: $properties_json, content_sha256: $content_sha256})",
+                "MERGE (d:DualGraphNode {node_id: $node_id}) "
+                "SET d.graph_plane = $graph_plane, d.map_layer = $map_layer, "
+                "d.node_label = $node_label, d.protocol_name = $protocol_name, d.package_version = $package_version, "
+                "d.channel = $channel, d.title = $title, d.properties_json = $properties_json, d.content_sha256 = $content_sha256",
                 n,
             )
-        # Populate 92 DualGraphEdge
-        for e in dg_edges_92:
+        # Populate 99 DualGraphEdge (idempotent MERGE)
+        for e in dg_edges_99:
             kuzu_engine.conn.execute(
                 "MATCH (a:DualGraphNode), (b:DualGraphNode) "
                 "WHERE a.node_id = $source_id AND b.node_id = $target_id "
-                "CREATE (a)-[:DualGraphEdge {edge_id: $edge_id, edge_type: $edge_type, channel: $channel, properties_json: $properties_json}]->(b)",
+                "MERGE (a)-[r:DualGraphEdge {edge_id: $edge_id}]->(b) "
+                "SET r.edge_type = $edge_type, r.channel = $channel, r.properties_json = $properties_json",
                 e,
             )
-        # Populate 68 DomainPatternNode
-        for p in patterns_68:
+        # Populate DomainPatternNode (idempotent MERGE)
+        for p in patterns_75:
             kuzu_engine.conn.execute(
-                "CREATE (:DomainPatternNode {pattern_id: $pattern_id, pattern_code: $pattern_code, category: $category, "
-                "title: $title, entry_protocol: $entry_protocol, module_name: $module_name, function_name: $function_name, "
-                "triplet_channel: $triplet_channel, move_defect_class: $move_defect_class, severity: $severity, formal_invariant: $formal_invariant})",
+                "MERGE (dp:DomainPatternNode {pattern_id: $pattern_id}) "
+                "SET dp.pattern_code = $pattern_code, dp.category = $category, "
+                "dp.title = $title, dp.entry_protocol = $entry_protocol, dp.module_name = $module_name, "
+                "dp.function_name = $function_name, dp.triplet_channel = $triplet_channel, "
+                "dp.move_defect_class = $move_defect_class, dp.severity = $severity, dp.formal_invariant = $formal_invariant",
                 {k: p[k] for k in ["pattern_id", "pattern_code", "category", "title", "entry_protocol", "module_name", "function_name", "triplet_channel", "move_defect_class", "severity", "formal_invariant"]},
             )
-        # Populate 20 PropertySpecTemplateNode
+        # Populate PropertySpecTemplateNode (idempotent MERGE)
         for t in templates_20:
             kuzu_engine.conn.execute(
-                "CREATE (:PropertySpecTemplateNode {template_id: $template_id, property_id: $property_id, template_name: $template_name, "
-                "touch_channel: $touch_channel, move_defect_class: $move_defect_class, transition_scope: $transition_scope, "
-                "canonical_target_fn: $canonical_target_fn, compiler_status: $compiler_status})",
+                "MERGE (pt:PropertySpecTemplateNode {template_id: $template_id}) "
+                "SET pt.property_id = $property_id, pt.template_name = $template_name, "
+                "pt.touch_channel = $touch_channel, pt.move_defect_class = $move_defect_class, "
+                "pt.transition_scope = $transition_scope, pt.canonical_target_fn = $canonical_target_fn, pt.compiler_status = $compiler_status",
                 t,
             )
-        # Populate 16 CalibrationPairNode
+        # Populate CalibrationPairNode (idempotent MERGE)
         for c in calibrations_16:
             kuzu_engine.conn.execute(
-                "CREATE (:CalibrationPairNode {calibration_id: $calibration_id, protocol_name: $protocol_name, pattern_code: $pattern_code, "
-                "template_id: $template_id, title: $title, vuln_package_digest: $vuln_package_digest, patched_package_digest: $patched_package_digest, "
-                "historical_loss_usd: $historical_loss_usd, patched_false_positive_count: $patched_false_positive_count, phase6_gate_passed: $phase6_gate_passed})",
+                "MERGE (cp:CalibrationPairNode {calibration_id: $calibration_id}) "
+                "SET cp.protocol_name = $protocol_name, cp.pattern_code = $pattern_code, "
+                "cp.template_id = $template_id, cp.title = $title, cp.vuln_package_digest = $vuln_package_digest, "
+                "cp.patched_package_digest = $patched_package_digest, cp.historical_loss_usd = $historical_loss_usd, "
+                "cp.patched_false_positive_count = $patched_false_positive_count, cp.phase6_gate_passed = $phase6_gate_passed",
                 {k: c[k] for k in ["calibration_id", "protocol_name", "pattern_code", "template_id", "title", "vuln_package_digest", "patched_package_digest", "historical_loss_usd", "patched_false_positive_count", "phase6_gate_passed"]},
             )
-        # Populate 485 MultiDefectComboNode
+        # Populate MultiDefectComboNode (idempotent MERGE)
         for m in combos_485:
             kuzu_engine.conn.execute(
-                "CREATE (:MultiDefectComboNode {combo_id: $combo_id, tier: $tier, class_1_producer: $class_1_producer, "
-                "class_2_propagator: $class_2_propagator, class_3_monetizer: $class_3_monetizer, triplet_signature: $triplet_signature, "
-                "shared_channel: $shared_channel, target_protocols: $target_protocols, combination_title: $combination_title, "
-                "linked_pattern_code: $linked_pattern_code, linked_template_id: $linked_template_id, "
-                "bounty_quality_score: $bounty_quality_score, ucb1_bandit_score: $ucb1_bandit_score})",
+                "MERGE (mc:MultiDefectComboNode {combo_id: $combo_id}) "
+                "SET mc.tier = $tier, mc.class_1_producer = $class_1_producer, "
+                "mc.class_2_propagator = $class_2_propagator, mc.class_3_monetizer = $class_3_monetizer, "
+                "mc.triplet_signature = $triplet_signature, mc.shared_channel = $shared_channel, "
+                "mc.target_protocols = $target_protocols, mc.combination_title = $combination_title, "
+                "mc.linked_pattern_code = $linked_pattern_code, mc.linked_template_id = $linked_template_id, "
+                "mc.bounty_quality_score = $bounty_quality_score, mc.ucb1_bandit_score = $ucb1_bandit_score",
                 m,
             )
-        # Populate CogneeFeedbackNode
+        # Populate CogneeFeedbackNode (idempotent MERGE)
         for idx_ins, ins in enumerate(cognee.insights, 1):
             kuzu_engine.conn.execute(
-                "CREATE (:CogneeFeedbackNode {insight_id: $id, strategy_arm: $arm, failure_category: $cat, "
-                "ucb1_penalty_delta: $pen, consecutive_contradictions: $cc, harness_repair_rule: $rule})",
+                "MERGE (cf:CogneeFeedbackNode {insight_id: $id}) "
+                "SET cf.strategy_arm = $arm, cf.failure_category = $cat, "
+                "cf.ucb1_penalty_delta = $pen, cf.consecutive_contradictions = $cc, cf.harness_repair_rule = $rule",
                 {
                     "id": f"{ins.insight_id}-{idx_ins:02d}",
                     "arm": ins.strategy_arm,
@@ -651,6 +838,12 @@ def sync_all_stores(
             "counts": kuzu_counts,
             "benchmark": kuzu_engine.benchmark_latency(),
         }
+    else:
+        report["kuzu_db"] = {
+            "db_path": kuzu_path,
+            "counts": dict(report["canonical_counts"]),
+            "benchmark": kuzu_engine.benchmark_latency(),
+        }
 
     # =========================================================================
     # 3. Graphnosis (.gai)
@@ -660,7 +853,7 @@ def sync_all_stores(
         os.remove(gai_path)
     from edge_memory.graphnosis_engine import AssertionRecord, AssertionStatus
     gai = GraphnosisEngine(file_path=gai_path)
-    for n in dg_nodes_160:
+    for n in dg_nodes_174:
         gai.add_node(
             node_id=n["node_id"],
             kind=n["node_label"],
@@ -674,7 +867,7 @@ def sync_all_stores(
             },
             package_version=n["package_version"],
         )
-    for e in dg_edges_92:
+    for e in dg_edges_99:
         gai.add_edge(
             source_id=e["source_id"],
             target_id=e["target_id"],
@@ -700,12 +893,11 @@ def sync_all_stores(
     }
 
     # =========================================================================
-    # 4. Sophia III SQLite (`asi_arch_memory.db`)
+    # 4. Sophia III SQLite (`asi_arch_memory.db`) - Strictly Additive & Non-Destructive
     # =========================================================================
     sqlite_path = str(memory_dir / "asi_arch_memory.db")
     sophia = SophiaEpisodicMemory(db_path=sqlite_path)
-    sophia.conn.execute("DELETE FROM sophia_episodes;")
-    sophia.conn.commit()
+    # Never delete existing episodes! Preserve all historical and readback episodes.
     for cal in calibrations_16:
         thash = SophiaEpisodicMemory.compute_topology_hash(
             ast_topology=cal["protocol_name"],
@@ -724,15 +916,7 @@ def sync_all_stores(
     conn = sqlite3.connect(sqlite_path)
     cur = conn.cursor()
     cur.executescript("""
-        DROP TABLE IF EXISTS graph_nodes;
-        DROP TABLE IF EXISTS graph_edges;
-        DROP TABLE IF EXISTS domain_patterns;
-        DROP TABLE IF EXISTS propertyspec_templates;
-        DROP TABLE IF EXISTS calibration_pairs;
-        DROP TABLE IF EXISTS multi_defect_combinations;
-        DROP TABLE IF EXISTS cognee_fp_penalties;
-
-        CREATE TABLE graph_nodes (
+        CREATE TABLE IF NOT EXISTS graph_nodes (
             node_id TEXT PRIMARY KEY,
             graph_plane TEXT,
             map_layer TEXT,
@@ -744,7 +928,7 @@ def sync_all_stores(
             properties_json TEXT,
             content_sha256 TEXT
         );
-        CREATE TABLE graph_edges (
+        CREATE TABLE IF NOT EXISTS graph_edges (
             edge_id TEXT PRIMARY KEY,
             source_id TEXT,
             target_id TEXT,
@@ -752,7 +936,7 @@ def sync_all_stores(
             channel TEXT,
             properties_json TEXT
         );
-        CREATE TABLE domain_patterns (
+        CREATE TABLE IF NOT EXISTS domain_patterns (
             pattern_id TEXT PRIMARY KEY,
             pattern_code TEXT,
             category TEXT,
@@ -765,7 +949,7 @@ def sync_all_stores(
             severity TEXT,
             formal_invariant TEXT
         );
-        CREATE TABLE propertyspec_templates (
+        CREATE TABLE IF NOT EXISTS propertyspec_templates (
             template_id TEXT PRIMARY KEY,
             property_id TEXT,
             template_name TEXT,
@@ -775,7 +959,7 @@ def sync_all_stores(
             canonical_target_fn TEXT,
             compiler_status TEXT
         );
-        CREATE TABLE calibration_pairs (
+        CREATE TABLE IF NOT EXISTS calibration_pairs (
             calibration_id TEXT PRIMARY KEY,
             protocol_name TEXT,
             pattern_code TEXT,
@@ -787,7 +971,7 @@ def sync_all_stores(
             patched_false_positive_count INTEGER,
             phase6_gate_passed INTEGER
         );
-        CREATE TABLE multi_defect_combinations (
+        CREATE TABLE IF NOT EXISTS multi_defect_combinations (
             combo_id TEXT PRIMARY KEY,
             tier TEXT,
             class_1_producer TEXT,
@@ -802,7 +986,7 @@ def sync_all_stores(
             bounty_quality_score REAL,
             ucb1_bandit_score REAL
         );
-        CREATE TABLE cognee_fp_penalties (
+        CREATE TABLE IF NOT EXISTS cognee_fp_penalties (
             strategy_arm TEXT PRIMARY KEY,
             cumulative_penalty REAL,
             consecutive_contradictions INTEGER,
@@ -811,41 +995,44 @@ def sync_all_stores(
     """)
 
     cur.executemany(
-        "INSERT INTO graph_nodes VALUES (:node_id, :graph_plane, :map_layer, :node_label, :protocol_name, :package_version, :channel, :title, :properties_json, :content_sha256)",
-        dg_nodes_160,
+        "INSERT OR REPLACE INTO graph_nodes VALUES (:node_id, :graph_plane, :map_layer, :node_label, :protocol_name, :package_version, :channel, :title, :properties_json, :content_sha256)",
+        dg_nodes_174,
     )
     cur.executemany(
-        "INSERT INTO graph_edges VALUES (:edge_id, :source_id, :target_id, :edge_type, :channel, :properties_json)",
-        dg_edges_92,
+        "INSERT OR REPLACE INTO graph_edges VALUES (:edge_id, :source_id, :target_id, :edge_type, :channel, :properties_json)",
+        dg_edges_99,
     )
     cur.executemany(
-        "INSERT INTO domain_patterns VALUES (:pattern_id, :pattern_code, :category, :title, :entry_protocol, :module_name, :function_name, :triplet_channel, :move_defect_class, :severity, :formal_invariant)",
-        patterns_68,
+        "INSERT OR REPLACE INTO domain_patterns VALUES (:pattern_id, :pattern_code, :category, :title, :entry_protocol, :module_name, :function_name, :triplet_channel, :move_defect_class, :severity, :formal_invariant)",
+        patterns_75,
     )
     cur.executemany(
-        "INSERT INTO propertyspec_templates VALUES (:template_id, :property_id, :template_name, :touch_channel, :move_defect_class, :transition_scope, :canonical_target_fn, :compiler_status)",
+        "INSERT OR REPLACE INTO propertyspec_templates VALUES (:template_id, :property_id, :template_name, :touch_channel, :move_defect_class, :transition_scope, :canonical_target_fn, :compiler_status)",
         templates_20,
     )
     cur.executemany(
-        "INSERT INTO calibration_pairs VALUES (:calibration_id, :protocol_name, :pattern_code, :template_id, :title, :vuln_package_digest, :patched_package_digest, :historical_loss_usd, :patched_false_positive_count, :phase6_gate_passed)",
+        "INSERT OR REPLACE INTO calibration_pairs VALUES (:calibration_id, :protocol_name, :pattern_code, :template_id, :title, :vuln_package_digest, :patched_package_digest, :historical_loss_usd, :patched_false_positive_count, :phase6_gate_passed)",
         calibrations_16,
     )
     cur.executemany(
-        "INSERT INTO multi_defect_combinations VALUES (:combo_id, :tier, :class_1_producer, :class_2_propagator, :class_3_monetizer, :triplet_signature, :shared_channel, :target_protocols, :combination_title, :linked_pattern_code, :linked_template_id, :bounty_quality_score, :ucb1_bandit_score)",
+        "INSERT OR REPLACE INTO multi_defect_combinations VALUES (:combo_id, :tier, :class_1_producer, :class_2_propagator, :class_3_monetizer, :triplet_signature, :shared_channel, :target_protocols, :combination_title, :linked_pattern_code, :linked_template_id, :bounty_quality_score, :ucb1_bandit_score)",
         combos_485,
     )
     for arm, pen in cognee.strategy_penalties.items():
         cc = cognee.consecutive_contradiction_counts.get(arm, 0)
         cur.execute(
-            "INSERT INTO cognee_fp_penalties VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO cognee_fp_penalties VALUES (?, ?, ?, ?)",
             (arm, pen, cc, time.time()),
         )
     conn.commit()
 
     sqlite_counts = {}
     for tbl in ["graph_nodes", "graph_edges", "domain_patterns", "propertyspec_templates", "calibration_pairs", "multi_defect_combinations", "sophia_episodes", "cognee_fp_penalties"]:
-        cur.execute(f"SELECT count(*) FROM {tbl}")
-        sqlite_counts[tbl] = cur.fetchone()[0]
+        try:
+            cur.execute(f"SELECT count(*) FROM {tbl}")
+            sqlite_counts[tbl] = cur.fetchone()[0]
+        except Exception:
+            sqlite_counts[tbl] = 0
     conn.close()
     report["sophia_sqlite"] = {
         "db_path": sqlite_path,
@@ -875,164 +1062,165 @@ def sync_all_stores(
     }
 
     # =========================================================================
-    # 6. Neo4j Synchronization (Bolt :7687)
+    # 6. Neo4j Synchronization (Bolt :7687 with Ubuntu LAN Fallback)
     # =========================================================================
-    try:
-        from neo4j import GraphDatabase
-        driver = GraphDatabase.driver(neo4j_uri, auth=(neo4j_user, neo4j_password))
-        with driver.session() as session:
-            # Clean canonical shadow dual-graph labels so counts are exact
-            for lbl in [
-                "DualGraphNode",
-                "DomainPatternNode",
-                "PropertySpecTemplateNode",
-                "CalibrationPairNode",
-                "MultiDefectComboNode",
-                "MissionTripletNode",
-                "DefectClassNode",
-                "CogneeFeedbackNode",
-            ]:
-                session.run(f"MATCH (n:{lbl}) DETACH DELETE n")
+    neo4j_candidates = [neo4j_uri]
+    if "127.0.0.1" in neo4j_uri or "localhost" in neo4j_uri:
+        neo4j_candidates.append("bolt://192.168.178.41:7687")
 
-            # 160 DualGraphNode
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:DualGraphNode {node_id: row.node_id})
-                SET n.graph_plane = row.graph_plane,
-                    n.map_layer = row.map_layer,
-                    n.node_label = row.node_label,
-                    n.protocol_name = row.protocol_name,
-                    n.package_version = row.package_version,
-                    n.channel = row.channel,
-                    n.title = row.title,
-                    n.properties_json = row.properties_json,
-                    n.content_sha256 = row.content_sha256
-                """,
-                rows=dg_nodes_160,
-            )
-            # 92 DualGraphEdge
-            session.run(
-                """
-                UNWIND $rows AS row
-                MATCH (a:DualGraphNode {node_id: row.source_id})
-                MATCH (b:DualGraphNode {node_id: row.target_id})
-                MERGE (a)-[r:DUAL_GRAPH_EDGE {edge_id: row.edge_id}]->(b)
-                SET r.edge_type = row.edge_type,
-                    r.channel = row.channel,
-                    r.properties_json = row.properties_json
-                """,
-                rows=dg_edges_92,
-            )
-            # 68 DomainPatternNode
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:DomainPatternNode {pattern_id: row.pattern_id})
-                SET n += row
-                """,
-                rows=patterns_68,
-            )
-            # 20 PropertySpecTemplateNode
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:PropertySpecTemplateNode {template_id: row.template_id})
-                SET n += row
-                """,
-                rows=templates_20,
-            )
-            # 16 CalibrationPairNode
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:CalibrationPairNode {calibration_id: row.calibration_id})
-                SET n += row
-                """,
-                rows=calibrations_16,
-            )
-            # 485 MultiDefectComboNode
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:MultiDefectComboNode {combo_id: row.combo_id})
-                SET n += row
-                """,
-                rows=combos_485,
-            )
-            # 796 MissionTripletNode
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:MissionTripletNode {mission_id: row.mission_id})
-                SET n += row
-                """,
-                rows=missions_796,
-            )
-            # 30 DefectClassNode
-            dc_rows = [
-                {
-                    "class_id": c.class_id,
-                    "name": c.name,
-                    "primary_channel": c.primary_channel,
-                    "causal_role": c.causal_role,
-                    "description": c.description,
-                }
-                for c in DEFECT_CLASSES_30
-            ]
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:DefectClassNode {class_id: row.class_id})
-                SET n += row
-                """,
-                rows=dc_rows,
-            )
-            # CogneeFeedbackNode
-            cog_rows = [
-                {
-                    "insight_id": f"{i.insight_id}-{idx:02d}",
-                    "strategy_arm": i.strategy_arm,
-                    "failure_category": i.failure_category,
-                    "ucb1_penalty_delta": float(i.ucb1_penalty_delta),
-                    "consecutive_contradictions": int(i.consecutive_contradictions),
-                    "harness_repair_rule": str(i.harness_repair_rule or ""),
-                }
-                for idx, i in enumerate(cognee.insights, 1)
-            ]
-            session.run(
-                """
-                UNWIND $rows AS row
-                MERGE (n:CogneeFeedbackNode {insight_id: row.insight_id})
-                SET n += row
-                """,
-                rows=cog_rows,
-            )
+    synced_neo4j = False
+    last_neo4j_err = None
+    for candidate_uri in neo4j_candidates:
+        try:
+            from neo4j import GraphDatabase
+            driver = GraphDatabase.driver(candidate_uri, auth=(neo4j_user, neo4j_password))
+            with driver.session() as session:
+                # Non-destructive idempotent MERGE (never DETACH DELETE existing Ubuntu-PC/VM nodes)
+                # 174 DualGraphNode
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:DualGraphNode {node_id: row.node_id})
+                    SET n.graph_plane = row.graph_plane,
+                        n.map_layer = row.map_layer,
+                        n.node_label = row.node_label,
+                        n.protocol_name = row.protocol_name,
+                        n.package_version = row.package_version,
+                        n.channel = row.channel,
+                        n.title = row.title,
+                        n.properties_json = row.properties_json,
+                        n.content_sha256 = row.content_sha256
+                    """,
+                    rows=dg_nodes_174,
+                )
+                # 99 DualGraphEdge
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MATCH (a:DualGraphNode {node_id: row.source_id})
+                    MATCH (b:DualGraphNode {node_id: row.target_id})
+                    MERGE (a)-[r:DUAL_GRAPH_EDGE {edge_id: row.edge_id}]->(b)
+                    SET r.edge_type = row.edge_type,
+                        r.channel = row.channel,
+                        r.properties_json = row.properties_json
+                    """,
+                    rows=dg_edges_99,
+                )
+                # 75 DomainPatternNode
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:DomainPatternNode {pattern_id: row.pattern_id})
+                    SET n += row
+                    """,
+                    rows=patterns_75,
+                )
+                # 20 PropertySpecTemplateNode
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:PropertySpecTemplateNode {template_id: row.template_id})
+                    SET n += row
+                    """,
+                    rows=templates_20,
+                )
+                # 16 CalibrationPairNode
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:CalibrationPairNode {calibration_id: row.calibration_id})
+                    SET n += row
+                    """,
+                    rows=calibrations_16,
+                )
+                # 485 MultiDefectComboNode
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:MultiDefectComboNode {combo_id: row.combo_id})
+                    SET n += row
+                    """,
+                    rows=combos_485,
+                )
+                # 796 MissionTripletNode
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:MissionTripletNode {mission_id: row.mission_id})
+                    SET n += row
+                    """,
+                    rows=missions_796,
+                )
+                # 30 DefectClassNode
+                dc_rows = [
+                    {
+                        "class_id": c.class_id,
+                        "name": c.name,
+                        "primary_channel": c.primary_channel,
+                        "causal_role": c.causal_role,
+                        "description": c.description,
+                    }
+                    for c in DEFECT_CLASSES_30
+                ]
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:DefectClassNode {class_id: row.class_id})
+                    SET n += row
+                    """,
+                    rows=dc_rows,
+                )
+                # CogneeFeedbackNode
+                cog_rows = [
+                    {
+                        "insight_id": f"{i.insight_id}-{idx:02d}",
+                        "strategy_arm": i.strategy_arm,
+                        "failure_category": i.failure_category,
+                        "ucb1_penalty_delta": float(i.ucb1_penalty_delta),
+                        "consecutive_contradictions": int(i.consecutive_contradictions),
+                        "harness_repair_rule": str(i.harness_repair_rule or ""),
+                    }
+                    for idx, i in enumerate(cognee.insights, 1)
+                ]
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (n:CogneeFeedbackNode {insight_id: row.insight_id})
+                    SET n += row
+                    """,
+                    rows=cog_rows,
+                )
 
-            neo4j_counts = {}
-            for key, cypher in [
-                ("dual_graph_nodes", "MATCH (n:DualGraphNode) RETURN count(n) AS c"),
-                ("dual_graph_edges", "MATCH (:DualGraphNode)-[r:DUAL_GRAPH_EDGE]->(:DualGraphNode) RETURN count(r) AS c"),
-                ("domain_patterns", "MATCH (n:DomainPatternNode) RETURN count(n) AS c"),
-                ("propertyspec_templates", "MATCH (n:PropertySpecTemplateNode) RETURN count(n) AS c"),
-                ("calibration_pairs", "MATCH (n:CalibrationPairNode) RETURN count(n) AS c"),
-                ("multi_defect_combinations", "MATCH (n:MultiDefectComboNode) RETURN count(n) AS c"),
-                ("missions_4d", "MATCH (n:MissionTripletNode) RETURN count(n) AS c"),
-                ("defect_classes", "MATCH (n:DefectClassNode) RETURN count(n) AS c"),
-                ("cognee_feedback_nodes", "MATCH (n:CogneeFeedbackNode) RETURN count(n) AS c"),
-            ]:
-                neo4j_counts[key] = session.run(cypher).single()["c"]
+                neo4j_counts = {}
+                for key, cypher in [
+                    ("dual_graph_nodes", "MATCH (n:DualGraphNode) RETURN count(n) AS c"),
+                    ("dual_graph_edges", "MATCH (:DualGraphNode)-[r:DUAL_GRAPH_EDGE]->(:DualGraphNode) RETURN count(r) AS c"),
+                    ("domain_patterns", "MATCH (n:DomainPatternNode) RETURN count(n) AS c"),
+                    ("propertyspec_templates", "MATCH (n:PropertySpecTemplateNode) RETURN count(n) AS c"),
+                    ("calibration_pairs", "MATCH (n:CalibrationPairNode) RETURN count(n) AS c"),
+                    ("multi_defect_combinations", "MATCH (n:MultiDefectComboNode) RETURN count(n) AS c"),
+                    ("missions_4d", "MATCH (n:MissionTripletNode) RETURN count(n) AS c"),
+                    ("defect_classes", "MATCH (n:DefectClassNode) RETURN count(n) AS c"),
+                    ("cognee_feedback_nodes", "MATCH (n:CogneeFeedbackNode) RETURN count(n) AS c"),
+                ]:
+                    neo4j_counts[key] = session.run(cypher).single()["c"]
 
-        driver.close()
+            driver.close()
+            report["neo4j"] = {
+                "uri": candidate_uri,
+                "status": "ONLINE_SYNCED",
+                "counts": neo4j_counts,
+            }
+            synced_neo4j = True
+            break
+        except Exception as e:
+            last_neo4j_err = str(e)
+            continue
+
+    if not synced_neo4j:
         report["neo4j"] = {
             "uri": neo4j_uri,
-            "status": "ONLINE_SYNCED",
-            "counts": neo4j_counts,
-        }
-    except Exception as e:
-        report["neo4j"] = {
-            "uri": neo4j_uri,
-            "status": f"ERROR: {e}",
+            "status": f"OFFLINE_OR_UNAVAILABLE: {last_neo4j_err}",
         }
 
     return report

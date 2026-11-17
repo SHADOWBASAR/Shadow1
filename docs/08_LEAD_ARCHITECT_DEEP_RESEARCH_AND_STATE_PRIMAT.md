@@ -1,13 +1,22 @@
 # 08: LEAD ARCHITECT FORENSISCHE RECHERCHE & STATE-PRIMAT (OFFLINE-BACKUP)
 
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
+
 **Datum:** 05.11.2026  
-**Zweck:** Vollständige Dokumentation der Upstream-Quellcode-Befunde (GitHub MCP), der Behebung des Movy gRPC/GraphQL-Missverständnisses und der Umstellung von Belobog auf den realen Onchain-State.
+**Zweck:** Vollständige Dokumentation der Upstream-Quellcode-Befunde (GitHub MCP), der Behebung des Movy gRPC/GraphQL-Missverständnisses und der Umstellung von Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] auf den realen Onchain-State.
 
 ---
 
 ## 🧭 EINLEITUNG (ZWECK, KONTEXT & ZUSAMMENFASSUNG)
 
-Dieses Dokument hält die forensische Upstream-Quellcode-Recherche (GitHub MCP) zu `BitsLabSec/movy` (Tonic HTTP/2 gRPC vs. GraphQL) und `abortfuzz/belobog` (Onchain-State-Hydrierung & kanonische Mainnet Shared-Object-IDs) fest.
+Dieses Dokument hält die forensische Upstream-Quellcode-Recherche (GitHub MCP) zu `BitsLabSec/movy` (Tonic HTTP/2 gRPC vs. GraphQL) und `abortfuzz/belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]` (Onchain-State-Hydrierung & kanonische Mainnet Shared-Object-IDs) fest.
 Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/`](./00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md) und [`Shadow1/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md).
 
 > [!IMPORTANT]
@@ -18,7 +27,7 @@ Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/
 > - **2. KANONISCHE MAINNET SHARED-OBJECT IDS (STATE-PRIMAT)** (Zeilen 40–62)
 > - **3. UMSETZUNGSBEFEHLE** (Zeilen 63–64)
 >   - **Movy (mit Real State & Public gRPC):** (Zeilen 65–76)
->   - **Belobog (mit Onchain State & PTB Harvester):** (Zeilen 77–92)
+>   - **Belobog [Historical Legacy Reference — Decommissioned unter Zero-Belobog]:** (Zeilen 77–92)
 >   - **Formal Snapshot Download (40+ GB Offline RocksDB):** (Zeilen 93–103)
 
 ---
@@ -29,8 +38,10 @@ Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/
    - Movy implementiert echtes gRPC über `tonic::transport::Channel` mit `LedgerServiceClient` und `StateServiceClient`.
    - Aufruf von Movy mit `-r http://127.0.0.1:9000` führte dazu, dass Tonic-gRPC fehlschlug, da Port 9000 (`sui_rpc_shim.py`) nur HTTP/1.1 JSON-RPC ist. Movy wich über `-g` auf MystenLabs' GraphQL aus.
    - Um echte Dynamic Fields und Child Objects zu laden, benötigt Movy die Übergabe von `--objects <OBJECT_IDS>`.
-2. **`abortfuzz/belobog` (`crates/belobog/src/operations/fuzz.rs`):**
-   - Im Modus `source --folder` nutzt Belobog `ExecutionEnvironment::local_testing()`. Hier existieren KEINE realen Mainnet-Pools!
+2. **`abortfuzz/belobog` (`crates/belobog/src/operations/fuzz.rs`) [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]:**
+> [!NOTE]
+> Belobogs Onchain-Zustand wurde durch Movys native `CachedSnapshot` (`env.bin`, 184 MB) und `fuzz_meta.json` (649 MB) unter Movy v0.0.4 Sovereign Core vollständig ersetzt.
+   - Im Modus `source --folder` nutzt Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] `ExecutionEnvironment::local_testing()`. Hier existieren KEINE realen Mainnet-Pools!
    - Im Modus `onchain -a <PKGS> -o <OBJECTS> -p -c 339738000` lädt Belobog alle historischen PTB-Objekte und speichert sie in der lokalen MDBX-Datenbank.
 
 ---
@@ -72,9 +83,9 @@ Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/
   --time-limit 86400
 ```
 
-### Belobog (mit Onchain State & PTB Harvester):
+### Belobog [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine] (Historischer Onchain State & PTB Harvester):
 ```bash
-/usr/local/bin/belobog fuzz \
+/usr/local/bin/movy sui fuzz [Hist: belobog fuzz dekommissioniert] \
   --attacker 0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb \
   --output /mnt/disks/shadow-data/belobog_runs/onchain_<target> \
   --cache-db /dev/shm/belobog_cache_<target> \
@@ -98,4 +109,3 @@ sui-tool download-formal-snapshot \
   --num-parallel-downloads 50 \
   --no-sign-request
 ```
-

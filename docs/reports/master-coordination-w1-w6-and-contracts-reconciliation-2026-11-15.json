@@ -1,0 +1,158 @@
+{
+  "report_id": "master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15",
+  "generated_at": "2026-11-15T15:28:30+01:00",
+  "author": "hydrogen-high-dataflow-devops-controller (synthesized and verified by Argon Lead Architect)",
+  "mode": "100%_CANONICAL_COORDINATION_AND_CONTRACTS_RECONCILIATION",
+  "section_1_azure_devops_w1_to_w6_and_n1_to_n10_mapping": {
+    "devops_organization": "shadowbug",
+    "devops_project": "shadow",
+    "workstreams": [
+      {
+        "track": "W1",
+        "devops_id": 1,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/1",
+        "title": "W1 Migration und Kostenabschluss nach Protonmail",
+        "owner": "GitHub Copilot (final cost/shutdown); Codex source-copy lanes completed 2026-11-14",
+        "mapped_packages": "Strictly isolated from Paket A..E; Argon/Carbon/Hydrogen read config/gcp-targets.json (shadow-511912) and never duplicate W1 cloud migration.",
+        "status": "destination_import_complete_verify_before_source_delete"
+      },
+      {
+        "track": "W2",
+        "devops_id": 2,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/2",
+        "title": "W2 Worker-Images, Container, Ray und Kubernetes-Orchestrierung",
+        "owner": "Carbon Execution Controller + Infra Worker (claimed under v11.2)",
+        "mapped_packages": ["Paket A (Runtime & StateManifest)", "Paket B (Multi-Core Movy & 8 Frameworks)"],
+        "master_n_packages": ["N4 (Sui-State- und Replay-Schicht)", "N8 (Cloud-Jobs, Ray/Dataproc)"],
+        "status": "in_progress_vm_12vcpu_94gbram_verified_ray_actor_upgrade_planned"
+      },
+      {
+        "track": "W3",
+        "devops_id": 3,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3",
+        "title": "W3 Framework-Vertraege und echte Ausfuehrungspfade",
+        "owner": "Codex + Carbon Execution Controller (jointly coordinated)",
+        "mapped_packages": ["Paket A (Runtime & TargetStateManifest)", "Paket B (601/611 Movy Symbols, InfiniteLoopOracle fix, 8 Frameworks)", "Paket C (8-Stage Seed Admission & PropertySpec)"],
+        "master_n_packages": ["N1 (Controller-Reaktivierung)", "N2 (7-Artefakt-Compiler)", "N3 (8-Framework-Ausfuehrungsadapter)"],
+        "status": "in_progress_76_rust_controller_tests_green_movy_manifest_hydration_next"
+      },
+      {
+        "track": "W4",
+        "devops_id": 4,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/4",
+        "title": "W4 Multi-Graph-, Gedachtnis- und Wissenskorpus-Synchronisation",
+        "owner": "Hydrogen Dataflow Controller",
+        "mapped_packages": ["Paket D (5-Speicher-Ring: BigQuery, Spanner, Neo4j Ubuntu PC, Kuzu VM+Jetson, Sophia III/Cognee)", "Paket E (Domain Knowledge DOM-001..075, 4-Node Sync)"],
+        "master_n_packages": ["N5 (Wissenskorpus & 4-Maps)", "N6 (Graph- und Memory-Schichten)"],
+        "status": "in_progress_local_and_vm_synced_jetson_and_git_sync_scheduled"
+      },
+      {
+        "track": "W5",
+        "devops_id": 5,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5",
+        "title": "W5 Mathematische Modelle, Kalibrierung und adaptive Steuerung",
+        "owner": "Argon Lead Architect + Carbon Execution Controller",
+        "mapped_packages": ["Paket C (CEGIS, Z3/cvc5 Planning, TypedPredicateAst)", "Paket D (4D MAP-Elites, 9x9 Markov Empirical Matrix, D-UCB1 gamma=0.95, 2-Witness Bayes Gate B >= 93.46%, Rule 8 & Rule 9)"],
+        "master_n_packages": ["N7 (Mathematische Kernschicht)", "N9 (Evaluations- und Kalibrierungs-Gate)"],
+        "status": "in_progress_math_recovery_tests_green_empirical_calibration_active"
+      },
+      {
+        "track": "W6",
+        "devops_id": 6,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6",
+        "title": "W6 Vollstaendiger Systemindex, CI/Testgates und Cloud-Telemetrie",
+        "owner": "Codex + Hydrogen Dataflow Controller",
+        "mapped_packages": ["Paket A (Systemd/Watchdog Hygiene)", "Paket D (GMP/Prometheus :9090/:9101, 4-Node SHA256 Sync Ledger, JUnit/Nextest CI)"],
+        "master_n_packages": ["N10 (Systemindex, CI & Telemetrie)"],
+        "status": "in_progress"
+      }
+    ]
+  },
+  "section_2_p0_recovery_items_verification": {
+    "source_document": "docs/00-RECOVERY-PRIORITY.md",
+    "items": [
+      {
+        "id": "P0-1",
+        "symbol": "execute_cascade_movy_sovereign",
+        "file": "crates/property-backends/src/vm_cascade.rs:255-298",
+        "status": "RESTORED_AND_TESTED",
+        "evidence": "3 unit tests in sovereign_tests pass; enforces Zero-Belobog, rejects missing solver/economic evidence, preserves full u64->i128 range."
+      },
+      {
+        "id": "P0-2",
+        "symbol": "CompiledArtifacts (7-artifact compiler incl. movy_autonomous_oracle_code, movy_cartesian_cli_matrix, smtlib2_qf_bv256_theorem)",
+        "file": "rust_controller/src/property_spec.rs:1-942",
+        "status": "RESTORED_AND_SYNCED_TO_VM",
+        "evidence": "SHA256 2bc1794834a9a904d9facc9334f3f44cced5b260397037d857ce69e051718d58 verified identical on local Windows and Cloud-VM shadow-control; includes 4-step Pyth Hermes pull-oracle PTB prefix."
+      },
+      {
+        "id": "P0-3",
+        "symbol": "generate_self_sorting_cypher_feedback_query & query_d2_d5_c3_upgrade_bypass",
+        "file": "rust_controller/src/graph_innards.rs:160-241",
+        "status": "RESTORED_IN_GRAPH_INNARDS",
+        "evidence": "Both functions implemented in graph_innards.rs with movy_v0_0_4_concolic_seeded primary tool assignment."
+      },
+      {
+        "id": "P0-4",
+        "symbol": "scripts/export_and_sync_movy_graphs.py",
+        "file": "scripts/export_and_sync_movy_graphs.py",
+        "status": "RESTORED_LOCALLY_NEEDS_VM_AND_JETSON_SYNC",
+        "evidence": "Local Windows has updated v11 SHA256 be15f2325f655ff444fea81e14537e61967a6ceaceda5bff21524fdbb3d1f636; VM currently has Vault SHA256 ce73f7bc347858d69d23038bb0c2de2556e316cd52084836076acafe5db2d2fd."
+      },
+      {
+        "id": "P0-5",
+        "symbol": "Single-writer RoleBinding & EdgeRecoveryLoop",
+        "file": "edge_memory/recovery_loop.py & tests/test_edge_recovery.py",
+        "status": "RESTORED_AND_TESTED_LOCALLY_NEEDS_JETSON_CUTOVER",
+        "evidence": "All 5 pytest tests in tests/test_edge_recovery.py pass; Jetson Orin Nano still runs legacy Oct 30 PID 684804 and requires controlled cutover."
+      }
+    ]
+  },
+  "section_3_domain_graphs_vs_kuzu_representations_and_math_gaps": {
+    "domain_graph_models_vs_kuzu_api": {
+      "domain_graph_models": [
+        "AST (tree-sitter-move Concrete Syntax Tree)",
+        "CFG (Revela Stackless Bytecode Control-Flow Graph)",
+        "DFG / CPG (Data-Flow & Code Property Graph in Kuzu L2)",
+        "Call-Graph (movy analysis call-graph)",
+        "Type-Graph (movy analysis type-graph: abilities key/store/copy/drop, Hot-Potato 0-abilities)",
+        "Taint-Graph (Skry Datalog 8 deterministic edge types: WRITES_SHARED, READS_FEED, GUARDS, UPGRADED_FROM, PINNED_TO, TAKES_CAP, CHECKS_SENDER, WRAPS_OBJECT)",
+        "Protocol- vs. Execution-Dual-Graph (9 semantic protocol edges vs. 8 runtime execution edges)",
+        "4 Functional Maps (Program Map, State/SharedObject Map, Economic/Oracle Map, Temporal/Verifier Map)"
+      ],
+      "kuzu_query_result_api_representations": [
+        "get_as_df() -> Pandas DataFrame",
+        "get_as_arrow() -> PyArrow RecordBatch / Table (Zero-Copy IPC over /dev/shm)",
+        "get_as_networkx() -> NetworkX DiGraph",
+        "get_as_torch_geometric() -> PyTorch Geometric HeteroData (optional, requires torch_geometric)"
+      ]
+    },
+    "five_observed_math_gaps_in_system_contracts_and_remediation": [
+      {
+        "gap_id": "MATH-GAP-1",
+        "contract_note": "MAP-Elites code currently 3 bins (Drift/Coverage/Gas) vs 4D plan",
+        "remediation_in_v11": "Implemented ConcreteExecutionSeed4D in rust_controller/src/search_space_4d.rs and insert_4d_mission((D1_Protocol, D2_DefectTriple796, D3_SharedObjectPool, D4_TypeParamSeed)) alongside 5D/10D Pareto fitness vectors in scheduler_mmode.rs."
+      },
+      {
+        "gap_id": "MATH-GAP-2",
+        "contract_note": "Markov class is manual state controller not probabilistic transition matrix",
+        "remediation_in_v11": "AbsorbingMarkovSystem in crates/campaign-controller/src/markov.rs computes N = (I - Q)^(-1), expected steps E[T] = N * 1 = 3.529, and absorption probabilities B = N * R (P(S8|S0) = 7.43%, P(S8|E1) = 41.20%), linked to ContinuousFalsificationStateMachine."
+      },
+      {
+        "gap_id": "MATH-GAP-3",
+        "contract_note": "UCB1 implemented; discount/regime update not fully proven",
+        "remediation_in_v11": "Discounted UCB1 (gamma = 0.95) with anti-starvation floor (Delta UCB1 clamped to [-0.40, -0.15]) and 15% exploration reserve (epsilon = 0.15) enforced in scheduler.rs and cognee_ecl_feedback.py."
+      },
+      {
+        "gap_id": "MATH-GAP-4",
+        "contract_note": "estimated score*1000 stored as delta is not measurement",
+        "remediation_in_v11": "Replaced synthetic score*1000 proxy in storage_router.rs and vm_cascade.rs with measured_net_mist (Option<i128>) and delta_accum_usd - gas_cost_usd - attacker_self_equity_usd."
+      },
+      {
+        "gap_id": "MATH-GAP-5",
+        "contract_note": "Bayes 93.46% depends on TPR/FPR/independence assumptions; not a constant finding confidence",
+        "remediation_in_v11": "Gate B requires solver_family_1 != solver_family_2 (Rule 4 & Rule 5), calibrated domain prior p0 = 0.15 (preventing cold-start p0 = 0.01 failure at 45.00%), and per-tool empirical TPR/FPR tracking on CalibrationPairNodes (CALIB-01..16)."
+      }
+    ]
+  }
+}

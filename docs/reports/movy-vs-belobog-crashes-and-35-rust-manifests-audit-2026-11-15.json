@@ -1,0 +1,257 @@
+{
+  "report_id": "movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15",
+  "generated_at": "2026-11-15T15:28:00+01:00",
+  "author": "carbon-high-execution-controller (synthesized and verified by Argon Lead Architect)",
+  "mode": "100%_READ_ONLY_FORENSICS_AND_MANIFEST_RECONCILIATION",
+  "section_1_belobog_runs_vs_movy_runs_forensics": {
+    "belobog_runs_on_shadow_control": {
+      "path": "/mnt/disks/shadow-data/belobog_runs",
+      "total_disk_usage_gb": 89.0,
+      "total_directories": 15956,
+      "empty_run_directories_count": 15931,
+      "empty_run_pattern": "run_0010e199_0xcetus_clmm .. run_fff002d7_packages_navi_prime_mock (files=[], crashes=0, queue=0)",
+      "named_campaign_directories_count": 25,
+      "eval_jsonl_bloat_breakdown": {
+        "archive_gold_20261103/onchain_defi_ptb_222438/eval.jsonl": "37.0 GB (crashes=0)",
+        "heavy_multitarget/eval.jsonl": "29.0 GB",
+        "archive_gold_20261103/source_invariants_2_222905/eval.jsonl": "5.8 GB (crashes=0)",
+        "onchain_defi_ptb_live/eval.jsonl": "5.2 GB",
+        "onchain_defi_ptb/eval.jsonl_plus_log_bak": "4.8 GB (3.7 GB eval.jsonl + 1.1 GB .log.bak, crashes=0)"
+      },
+      "crash_files_inspection": {
+        "folders_with_crashes_0_json": 11,
+        "folders_list": [
+          "heavy_multitarget",
+          "onchain_defi_ptb_live",
+          "real_cetus_clmm",
+          "real_navi",
+          "real_suilend",
+          "source_invariants_1",
+          "source_invariants_2",
+          "source_invariants_3",
+          "suilend_defi",
+          "turbos_clmm",
+          "typus_dov"
+        ],
+        "exact_payload_in_all_11_files": {
+          "ptb": {
+            "inputs": [],
+            "commands": []
+          },
+          "outcome": {
+            "events_verdict": "Ok",
+            "events": {
+              "data": []
+            },
+            "effects": {
+              "V2": {
+                "status": "Success"
+              }
+            }
+          }
+        },
+        "root_cause": "Belobog config.json had no_builtin_oracles: true and flash: null; it wrote a single empty 0-command Success transaction as 0.json on startup and produced 0 real crashes across all 15,956 directories."
+      }
+    },
+    "movy_runs_on_shadow_control": {
+      "path": "/mnt/disks/shadow-data/movy_runs/*/output_latest",
+      "total_crash_files": 5164,
+      "campaigns": {
+        "cetus_clmm": {
+          "env_bin_mb": 192.29,
+          "fuzz_meta_json_mb": 649.0,
+          "crash_files": 2032,
+          "oracle_breakdown": {
+            "PrecisionLossOracle_Medium": {
+              "count": 35,
+              "function": "0x41efa3f7d863574351518229e69745d8b21662c91d6328c6fb087570503e0d3a::utils::ymd_from_unix_ms",
+              "pcs": [13, 35, 41, 58, 67],
+              "op": "Mul"
+            },
+            "InfiniteLoopOracle_Major_Protocol": {
+              "count": 27,
+              "functions": [
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::factory::new_pool_key (pc=36, 45)",
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::utils::new_pool_key (pc=36, 45)"
+              ]
+            },
+            "InfiniteLoopOracle_Major_Stdlib_Noise": {
+              "count": 1998,
+              "function": "0x0000000000000000000000000000000000000000000000000000000000000002::vec_map::get_idx_opt (pc=29)",
+              "cause": "Key mismatch bug in InfiniteLoopOracle::open_frame vs before_instruction (infinite_loop.rs:31 vs :56)"
+            }
+          }
+        },
+        "deepbook": {
+          "env_bin_mb": 7.62,
+          "fuzz_meta_json_mb": 16.09,
+          "crash_files": 1256,
+          "oracle_breakdown": {
+            "InfiniteLoopOracle_Major_Protocol": {
+              "balance_manager::withdraw_with_proof (pc=13)": 1,
+              "pool::load_inner_mut (pc=10)": 285,
+              "pool::load_inner (pc=10)": 15,
+              "balance_manager::validate_trader (pc=5)": 275
+            },
+            "InfiniteLoopOracle_Major_Stdlib_Noise": {
+              "0x0000000000000000000000000000000000000000000000000000000000000002::vec_set::insert (pc=5)": 680
+            }
+          }
+        },
+        "suilend": {
+          "env_bin_mb": 0.26,
+          "fuzz_meta_json_mb": 0.43,
+          "crash_files": 1008,
+          "oracle_breakdown": {
+            "TypedBugOracle_Critical_DOM_SUILEND_ISOLATED_048": 891,
+            "TypedBugOracle_Critical_Isolated_borrow_cap_bypassed": 117
+          },
+          "target_classification": "TRACK_S_SYNTHETIC_CALIBRATION (executed against local 0xf95b0614...::isolated_markets::vulnerable_update_reserve_limit with VulnerableReserveConfig, NOT unmodified Mainnet LendingMarket SharedObject)"
+        },
+        "triplet2_scallop_suilend_xoracle": {
+          "env_bin_mb": 0.39,
+          "fuzz_meta_json_mb": 0.65,
+          "crash_files": 868,
+          "oracle_breakdown": {
+            "TypedBugOracle_Critical_DOM_SUILEND_ISOLATED_048": 768,
+            "TypedBugOracle_Critical_Isolated_borrow_cap_bypassed": 100
+          },
+          "target_classification": "TRACK_S_SYNTHETIC_CALIBRATION"
+        },
+        "navi_prime": {
+          "env_bin_mb": 0.26,
+          "crash_files": 0,
+          "cause": "Missing hydrated Mainnet SharedObjects (Storage, Pool, IncentiveV2/V3, PriceOracle) in env.bin"
+        },
+        "scallop_protocol": {
+          "env_bin_mb": 0.37,
+          "crash_files": 0,
+          "cause": "Missing hydrated Mainnet SharedObjects (Market, Version, CoinDecimalsRegistry, xOraclePriceFeed) in env.bin"
+        },
+        "triplet1_cetus_navi_deepbook": {
+          "env_bin_mb": 0.38,
+          "crash_files": 0,
+          "cause": "Missing hydrated Mainnet SharedObjects in env.bin"
+        },
+        "x_oracle": {
+          "env_bin_mb": 0.37,
+          "crash_files": 0,
+          "cause": "Missing hydrated Mainnet SharedObjects (XOraclePriceFeed, PythPriceInfoObject, SupraOracleHolder) in env.bin"
+        }
+      }
+    }
+  },
+  "section_2_infinite_loop_oracle_root_cause_and_fix": {
+    "file": "external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/infinite_loop.rs",
+    "lines": "23-86",
+    "exact_bug_discovered": {
+      "open_frame_line_31": "let key = format!(\"{}::{}\", frame.module, frame.function_name);",
+      "before_instruction_line_56": "let key = format!(\"{}::{}\", func.0, func.1);",
+      "explanation": "In open_frame (line 31), key hashes 3 components ('address::module::function_name'), whereas in before_instruction (line 56), key only hashes 2 components ('func.0::func.1' = 'address::module', omitting 'func.2' = 'function_name'). Therefore self.branch_counts.remove(&key) in open_frame NEVER matches the key inserted in before_instruction! Branch counts accumulate across the entire fuzzing campaign rather than per frame call, triggering a false InfiniteLoopOracle Major crash every 1,000 branches in heavily called stdlib containers like 0x2::vec_map::get_idx_opt (1,998 crashes) and 0x2::vec_set::insert (680 crashes)."
+    },
+    "canonical_fix_specification": {
+      "fix_1_key_alignment": "Use format!(\"{}::{}::{}\", func.0, func.1, func.2) in before_instruction (line 56) and matching canonical (address, module, function) tuple in open_frame (line 31) so branch_counts resets on every frame entry.",
+      "fix_2_stdlib_container_exclusion": "Skip 0x1::vector::*, 0x2::vec_map::*, 0x2::vec_set::*, 0x2::table::*, 0x2::linked_table::* unless iteration count within a single frame exceeds 10,000, preserving real protocol loop detection in factory::new_pool_key and pool::load_inner_mut."
+    }
+  },
+  "section_3_35_rust_manifests_and_4_node_sync_matrix": {
+    "total_cargo_manifests_in_repo": 35,
+    "groups": {
+      "root_workspace_crates_16": [
+        "crates/domain/Cargo.toml",
+        "crates/campaign-controller/Cargo.toml",
+        "crates/capability-registry/Cargo.toml",
+        "crates/scheduler/Cargo.toml",
+        "crates/graph-model/Cargo.toml",
+        "crates/graph-store/Cargo.toml",
+        "crates/graph-projection/Cargo.toml",
+        "crates/property-model/Cargo.toml",
+        "crates/property-backends/Cargo.toml",
+        "crates/search-planner/Cargo.toml",
+        "crates/context-builder/Cargo.toml",
+        "crates/model-router/Cargo.toml",
+        "crates/evidence-store/Cargo.toml",
+        "crates/validators/Cargo.toml",
+        "crates/replay/Cargo.toml",
+        "crates/observability/Cargo.toml"
+      ],
+      "root_workspace_adapters_5": [
+        "adapters/sui-prover/Cargo.toml",
+        "adapters/sui-compiler/Cargo.toml",
+        "adapters/sui-simulation/Cargo.toml",
+        "adapters/decompiler/Cargo.toml",
+        "adapters/rust-fuzz/Cargo.toml"
+      ],
+      "root_workspace_agents_6": [
+        "agents/domain-curator/Cargo.toml",
+        "agents/planner/Cargo.toml",
+        "agents/specification-author/Cargo.toml",
+        "agents/framework-specialist/Cargo.toml",
+        "agents/skeptic/Cargo.toml",
+        "agents/maintenance/Cargo.toml"
+      ],
+      "standalone_controller_1": [
+        "rust_controller/Cargo.toml (links shadow-domain, shadow-model-router, movy_adapter_smt, movy_adapter_sequence)"
+      ],
+      "crates_movy_adapted_7": [
+        "crates_movy_adapted/movy_adapter_flash/Cargo.toml",
+        "crates_movy_adapted/movy_adapter_sequence/Cargo.toml",
+        "crates_movy_adapted/movy_adapter_dof/Cargo.toml",
+        "crates_movy_adapted/movy_adapter_smt/Cargo.toml",
+        "crates_movy_adapted/movy_adapter_oracles/Cargo.toml",
+        "crates_movy_adapted/movy_adapter_graph/Cargo.toml",
+        "crates_movy_adapted/movy_adapter_orchestrator/Cargo.toml"
+      ]
+    },
+    "four_node_sha256_synchronization_status": {
+      "rust_controller/src/scheduler.rs": {
+        "local_windows_sha256": "b4a88c10b2b2c3c990ca9734d20e65ddf4bc31406fffad29f7cd4da4ad2b6d77",
+        "cloud_vm_shadow_control_sha256": "b4a88c10b2b2c3c990ca9734d20e65ddf4bc31406fffad29f7cd4da4ad2b6d77",
+        "jetson_orin_nano_sha256": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+        "sync_verdict": "LOCAL_AND_VM_SYNCED__JETSON_STALE_OCT30"
+      },
+      "rust_controller/src/property_spec.rs": {
+        "local_windows_sha256": "2bc1794834a9a904d9facc9334f3f44cced5B260397037d857ce69e051718d58",
+        "cloud_vm_shadow_control_sha256": "2bc1794834a9a904d9facc9334f3f44cced5b260397037d857ce69e051718d58",
+        "jetson_orin_nano_sha256": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+        "sync_verdict": "LOCAL_AND_VM_SYNCED__JETSON_STALE_OCT30"
+      },
+      "rust_controller/src/vm_execution_bridge.rs": {
+        "local_windows_sha256": "b7adaaca939c20b3c0786ea6c42ba4252469a0ae130eb21579b5ebecb52dd7c0",
+        "cloud_vm_shadow_control_sha256": "b7adaaca939c20b3c0786ea6c42ba4252469a0ae130eb21579b5ebecb52dd7c0",
+        "jetson_orin_nano_sha256": "legacy_oct30_version",
+        "sync_verdict": "LOCAL_AND_VM_SYNCED__JETSON_STALE_OCT30"
+      },
+      "crates/domain/src/lib.rs": {
+        "local_windows_sha256": "f378e3621eb2454def6556479e28cc6de2e783d55435e35b029e492b31a11078",
+        "cloud_vm_shadow_control_sha256": "f378e3621eb2454def6556479e28cc6de2e783d55435e35b029e492b31a11078",
+        "jetson_orin_nano_sha256": "missing_on_jetson",
+        "sync_verdict": "LOCAL_AND_VM_SYNCED__MISSING_ON_JETSON"
+      },
+      "crates/model-router/src/lib.rs": {
+        "local_windows_sha256": "bbe80ea861722fffe6b41ab95789128fa1240deb542532c2cab5debc79a78936",
+        "cloud_vm_shadow_control_sha256": "bbe80ea861722fffe6b41ab95789128fa1240deb542532c2cab5debc79a78936",
+        "jetson_orin_nano_sha256": "missing_on_jetson",
+        "sync_verdict": "LOCAL_AND_VM_SYNCED__MISSING_ON_JETSON"
+      },
+      "edge_memory/kuzu_cpg_engine.py": {
+        "local_windows_sha256": "c134f87386f17e5ae6fdadfd06f98cc18795a0b4443432912937b21255c83b41",
+        "cloud_vm_shadow_control_sha256": "b4518b1a96b032e3e1c4825e2cbae988ed504e9c64762d749cd182a29904a82a",
+        "jetson_orin_nano_sha256": "legacy_oct30_version",
+        "sync_verdict": "DIVERGENT_ACROSS_LOCAL_VM_AND_JETSON"
+      },
+      "scripts/export_and_sync_movy_graphs.py": {
+        "local_windows_sha256": "be15f2325f655ff444fea81e14537e61967a6ceaceda5bff21524fdbb3d1f636",
+        "cloud_vm_shadow_control_sha256": "ce73f7bc347858d69d23038bb0c2de2556e316cd52084836076acafe5db2d2fd",
+        "jetson_orin_nano_sha256": "missing_on_jetson",
+        "sync_verdict": "LOCAL_UPDATED_V11__VM_HAS_VAULT_NOV07__MISSING_ON_JETSON"
+      },
+      "git_head_commit": {
+        "local_windows_main": "e3134f0 (plus 88 uncommitted modified files and 79 untracked files from Nov 14-15)",
+        "codex_worktree": "04559be (C:/Users/User/.codex/worktrees/devops-bootstrap/Shadow1 on branch codex/devops-bootstrap)",
+        "cloud_vm_shadow_control": "a1a0df4 (2026-10-30 commit + direct tar-synced files)",
+        "jetson_orin_nano": "2026-10-30 state (PID 684804 running since Fri 2026-10-30 01:31:20 CET)"
+      }
+    }
+  }
+}

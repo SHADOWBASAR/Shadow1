@@ -28,6 +28,8 @@ pub enum TriggerType {
     Stagnation,
     SearchGap,
     ReasoningEscalation,
+    BigQueryAnomaly,
+    CausalGraphExpansion,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -303,6 +305,44 @@ impl TriggerEngine {
             candidate_property_spec,
             sophia_trajectory_and_negative_cache,
             strict_output_schema: strict_output_schema.into(),
+        }
+    }
+
+    /// 11. BigQueryAnomalyTrigger (T11): AI.DETECT_ANOMALIES (TimesFM 2.5) + Continuous Query detects drift >= 0.95
+    pub fn check_bigquery_anomaly(&self, protocol_name: &str, pool_id: &str, anomaly_prob: f64) -> Option<TriggerEvent> {
+        if anomaly_prob >= 0.95 {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::BigQueryAnomaly,
+                target_package: protocol_name.to_string(),
+                target_module: Some(pool_id.to_string()),
+                payload_metric: anomaly_prob,
+                message: format!(
+                    "BigQuery AI.DETECT_ANOMALIES (TimesFM 2.5) probability {:.4} >= 0.95 on {}::{} -> Triggering 1,024-PTB PARALLAX Micro-Drain test",
+                    anomaly_prob, protocol_name, pool_id
+                ),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 12. CausalGraphExpansionTrigger (T12): Producer defect reaches VIOLATION_CANDIDATE -> Auto-expand Propagator -> Monetizer via StateObjectNode
+    pub fn check_causal_graph_expansion(&self, producer_fn: &str, propagator_fn: &str, monetizer_fn: &str, auto_priority_score: f64) -> Option<TriggerEvent> {
+        if !producer_fn.is_empty() && !propagator_fn.is_empty() && !monetizer_fn.is_empty() && auto_priority_score > 0.0 {
+            Some(TriggerEvent {
+                trigger_type: TriggerType::CausalGraphExpansion,
+                target_package: format!("{}->{}->{}", producer_fn, propagator_fn, monetizer_fn),
+                target_module: Some(producer_fn.to_string()),
+                payload_metric: auto_priority_score,
+                message: format!(
+                    "CausalGraphExpansionTrigger (T12): Auto-combo {} -> {} -> {} queued (score {:.4})",
+                    producer_fn, propagator_fn, monetizer_fn, auto_priority_score
+                ),
+                timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
+            })
+        } else {
+            None
         }
     }
 }

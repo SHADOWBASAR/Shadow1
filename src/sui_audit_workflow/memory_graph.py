@@ -1181,6 +1181,13 @@ class Neo4jMirrorBridge:
         self.failover_active = False
         self._init_driver()
 
+    @property
+    def verification_source_status(self) -> str:
+        """Typed status per Zero-Fake-Fallback: 'live_neo4j_verified' when connected, 'offline_withheld' when offline."""
+        if self.failover_active or self._driver is None:
+            return "offline_withheld"
+        return "live_neo4j_verified"
+
     def _init_driver(self) -> None:
         try:
             from neo4j import GraphDatabase

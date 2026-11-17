@@ -450,6 +450,344 @@ pub fn evaluate_multi_bug_combination(
 }
 
 // ============================================================================
+// 5. State Structures and Verifiers for Advanced Invariants (DOM-069..DOM-075)
+// ============================================================================
+
+/// State for DOM-069: Volo LST Epoch Exchange Rate Jump & OperatorCap Quota.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VoloLstEpochJumpState {
+    pub epoch_pre: u64,
+    pub epoch_post: u64,
+    pub exchange_rate_pre: f64,
+    pub exchange_rate_post: f64,
+    pub max_allowed_jump_pct: f64,
+    pub withdrawal_amount: u64,
+    pub max_single_withdrawal_quota: u64,
+    pub operator_cap_id: String,
+}
+
+pub fn verify_dom_069_volo_lst_epoch_jump(state: &VoloLstEpochJumpState) -> Result<(), String> {
+    if state.withdrawal_amount > state.max_single_withdrawal_quota {
+        return Err(format!(
+            "DOM-069 Violation: withdrawal_amount {} exceeds max_single_withdrawal_quota {}",
+            state.withdrawal_amount, state.max_single_withdrawal_quota
+        ));
+    }
+    if state.exchange_rate_pre <= 0.0 || state.exchange_rate_post <= 0.0 {
+        return Err("DOM-069 Violation: Non-positive exchange rate observed".to_string());
+    }
+    let jump_pct = ((state.exchange_rate_post - state.exchange_rate_pre).abs() / state.exchange_rate_pre) * 100.0;
+    if jump_pct > state.max_allowed_jump_pct {
+        return Err(format!(
+            "DOM-069 Violation: Exchange rate jump {:.4}% exceeds threshold {:.4}%",
+            jump_pct, state.max_allowed_jump_pct
+        ));
+    }
+    Ok(())
+}
+
+/// State for DOM-070: Aftermath PERP Negative Builder Fee & Free Collateral Extraction.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AftermathPerpClearinghouseState {
+    pub builder_fee_rate: f64,
+    pub max_allowed_fee: f64,
+    pub deposited_collateral: u64,
+    pub credited_margin: u64,
+    pub fee_credit_rebate: f64,
+}
+
+pub fn verify_dom_070_aftermath_free_collateral(state: &AftermathPerpClearinghouseState) -> Result<(), String> {
+    if state.builder_fee_rate < 0.0 {
+        return Err(format!(
+            "DOM-070 Violation: Negative builder fee rate {} causes collateral credit inflation",
+            state.builder_fee_rate
+        ));
+    }
+    if state.builder_fee_rate > state.max_allowed_fee {
+        return Err(format!(
+            "DOM-070 Violation: Builder fee rate {} exceeds max allowed fee {}",
+            state.builder_fee_rate, state.max_allowed_fee
+        ));
+    }
+    if state.credited_margin > state.deposited_collateral && state.fee_credit_rebate > 0.0 {
+        return Err(format!(
+            "DOM-070 Violation: Credited margin {} exceeds deposited collateral {} via rebate {}",
+            state.credited_margin, state.deposited_collateral, state.fee_credit_rebate
+        ));
+    }
+    Ok(())
+}
+
+/// State for DOM-071: Bluefin v2 Sub-Account Isolated Margin Cascade.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BluefinSubAccountMarginState {
+    pub caller: String,
+    pub primary_account_owner: String,
+    pub is_trade_dispatch_only: bool,
+    pub withdrawal_amount: u64,
+    pub margin_bank_balance: u64,
+    pub isolated_position_margin: u64,
+    pub liquidation_threshold_margin: u64,
+}
+
+pub fn verify_dom_071_bluefin_subaccount_margin(state: &BluefinSubAccountMarginState) -> Result<(), String> {
+    if state.withdrawal_amount > 0 && state.caller != state.primary_account_owner {
+        return Err(format!(
+            "DOM-071 Violation: Sub-account delegate '{}' attempted unauthorized margin bank withdrawal of {} (owner: '{}')",
+            state.caller, state.withdrawal_amount, state.primary_account_owner
+        ));
+    }
+    if !state.is_trade_dispatch_only && state.caller != state.primary_account_owner {
+        return Err(format!(
+            "DOM-071 Violation: SubAccountCap delegation leak for caller '{}'",
+            state.caller
+        ));
+    }
+    if state.isolated_position_margin < state.liquidation_threshold_margin && state.withdrawal_amount > 0 {
+        return Err(format!(
+            "DOM-071 Violation: Cascading undercollateralization in isolated margin: {} < threshold {}",
+            state.isolated_position_margin, state.liquidation_threshold_margin
+        ));
+    }
+    Ok(())
+}
+
+/// State for DOM-072: Typus Bid Vault Strike/Expiration Guard & Bluefin Liquidation Haircut.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TypusBidVaultStrikeState {
+    pub strike_price_usd: f64,
+    pub spot_price_usd: f64,
+    pub expiration_timestamp_ms: u64,
+    pub current_timestamp_ms: u64,
+    pub bid_amount: u64,
+    pub liquidator_bonus: u64,
+    pub protocol_penalty: u64,
+    pub liquidated_collateral_value: u64,
+    pub position_debt: u64,
+}
+
+pub fn verify_dom_072_typus_strike_guard(state: &TypusBidVaultStrikeState) -> Result<(), String> {
+    if state.current_timestamp_ms >= state.expiration_timestamp_ms && state.bid_amount > 0 {
+        return Err(format!(
+            "DOM-072 Violation: Post-expiration bid deposit accepted at t={} (expiration: {})",
+            state.current_timestamp_ms, state.expiration_timestamp_ms
+        ));
+    }
+    if state.liquidator_bonus + state.protocol_penalty > state.liquidated_collateral_value.saturating_sub(state.position_debt) {
+        return Err(format!(
+            "DOM-072 Violation: Haircut waterfall leak: bonus ({}) + penalty ({}) > net equity ({})",
+            state.liquidator_bonus, state.protocol_penalty, state.liquidated_collateral_value.saturating_sub(state.position_debt)
+        ));
+    }
+    Ok(())
+}
+
+/// State for DOM-073: Move 2024 `inline fun` Macro Non-Local Return Invariant Bypass.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Move2024MacroNonLocalReturnState {
+    pub lambda_has_non_local_return: bool,
+    pub pre_balance: u64,
+    pub post_balance: u64,
+    pub lock_acquired: bool,
+    pub lock_released: bool,
+    pub post_assertion_executed: bool,
+}
+
+pub fn verify_dom_073_macro_non_local_return(state: &Move2024MacroNonLocalReturnState) -> Result<(), String> {
+    if state.lambda_has_non_local_return && (!state.post_assertion_executed || !state.lock_released) {
+        return Err(format!(
+            "DOM-073 Violation: Macro non-local return skipped critical invariant / lock release! (post_assert: {}, lock_released: {})",
+            state.post_assertion_executed, state.lock_released
+        ));
+    }
+    if state.lock_acquired && !state.lock_released {
+        return Err("DOM-073 Violation: Lock acquired but never released due to macro early exit".to_string());
+    }
+    if state.post_balance < state.pre_balance && !state.post_assertion_executed {
+        return Err(format!(
+            "DOM-073 Violation: Balance depletion ({} -> {}) with bypassed post assertion",
+            state.pre_balance, state.post_balance
+        ));
+    }
+    Ok(())
+}
+
+/// State for DOM-074: Move 2024 Enum Variant Upgrade Deserialization Discrepancy.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Move2024EnumVariantDesyncState {
+    pub old_package_variant_count: u32,
+    pub new_package_variant_count: u32,
+    pub stored_variant_tag: u32,
+    pub dynamic_field_bcs_bytes: Vec<u8>,
+    pub deserialization_successful: bool,
+    pub fallback_wildcard_triggered: bool,
+}
+
+pub fn verify_dom_074_enum_variant_desync(state: &Move2024EnumVariantDesyncState) -> Result<(), String> {
+    if state.stored_variant_tag >= state.old_package_variant_count && !state.deserialization_successful {
+        return Err(format!(
+            "DOM-074 Violation: Deserialization failed for newly added variant tag {} in historical package context (max old: {})",
+            state.stored_variant_tag, state.old_package_variant_count
+        ));
+    }
+    if state.fallback_wildcard_triggered {
+        return Err(format!(
+            "DOM-074 Violation: Unhandled enum variant tag {} triggered fallback wildcard freeze",
+            state.stored_variant_tag
+        ));
+    }
+    if !state.deserialization_successful {
+        return Err(format!(
+            "DOM-074 Violation: Dynamic field containing enum variant tag {} failed BCS decode",
+            state.stored_variant_tag
+        ));
+    }
+    Ok(())
+}
+
+/// State for DOM-075: Off-Chain Indexer Event vs Dynamic Field Mutation Desync.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IndexerEventMutationDesyncState {
+    pub dynamic_field_mutated: bool,
+    pub shared_object_mutated: bool,
+    pub balance_delta: i64,
+    pub event_emitted: bool,
+    pub event_type_tag: Option<String>,
+}
+
+pub fn verify_dom_075_indexer_event_desync(state: &IndexerEventMutationDesyncState) -> Result<(), String> {
+    if (state.dynamic_field_mutated || state.shared_object_mutated || state.balance_delta != 0) && !state.event_emitted {
+        return Err(format!(
+            "DOM-075 Violation: State mutation occurred (dynamic_field: {}, shared_obj: {}, balance_delta: {}) without event emission!",
+            state.dynamic_field_mutated, state.shared_object_mutated, state.balance_delta
+        ));
+    }
+    Ok(())
+}
+
+/// Unified dispatcher verifying domain pattern invariants across the full 75-pattern catalog.
+pub fn verify_domain_pattern_invariant(pattern_id: &str, payload: &serde_json::Value) -> Result<bool, String> {
+    let p_upper = pattern_id.to_uppercase();
+    if p_upper.contains("069") || p_upper.contains("VOLO-VAULT-OPCAP") {
+        let s: VoloLstEpochJumpState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-069 Payload error: {}", e))?;
+        verify_dom_069_volo_lst_epoch_jump(&s).map(|_| true)
+    } else if p_upper.contains("070") || p_upper.contains("AFTERMATH-BUILDER-FEE") {
+        let s: AftermathPerpClearinghouseState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-070 Payload error: {}", e))?;
+        verify_dom_070_aftermath_free_collateral(&s).map(|_| true)
+    } else if p_upper.contains("071") || p_upper.contains("BLUEFIN-MARGIN-BANK") {
+        let s: BluefinSubAccountMarginState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-071 Payload error: {}", e))?;
+        verify_dom_071_bluefin_subaccount_margin(&s).map(|_| true)
+    } else if p_upper.contains("072") || p_upper.contains("BLUEFIN-LIQUIDATION") || p_upper.contains("TYPUS") {
+        let s: TypusBidVaultStrikeState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-072 Payload error: {}", e))?;
+        verify_dom_072_typus_strike_guard(&s).map(|_| true)
+    } else if p_upper.contains("073") || p_upper.contains("MACRO-NONLOCAL-RETURN") {
+        let s: Move2024MacroNonLocalReturnState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-073 Payload error: {}", e))?;
+        verify_dom_073_macro_non_local_return(&s).map(|_| true)
+    } else if p_upper.contains("074") || p_upper.contains("ENUM-VARIANT") {
+        let s: Move2024EnumVariantDesyncState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-074 Payload error: {}", e))?;
+        verify_dom_074_enum_variant_desync(&s).map(|_| true)
+    } else if p_upper.contains("075") || p_upper.contains("INDEXER-EVENT") {
+        let s: IndexerEventMutationDesyncState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-075 Payload error: {}", e))?;
+        verify_dom_075_indexer_event_desync(&s).map(|_| true)
+    } else if p_upper.contains("048") || p_upper.contains("BUCKET") {
+        let s: BucketDofOrphanState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-048 Payload error: {}", e))?;
+        verify_dom_bucket_dof_orphan_048(&s).map(|_| true).map_err(|e| e.to_string())
+    } else if p_upper.contains("038") || p_upper.contains("ZELLIC") {
+        let s: ZellicCfgDeadLoopState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-038 Payload error: {}", e))?;
+        verify_dom_zellic_cfg_dead_loop_038(&s).map(|_| true).map_err(|e| e.to_string())
+    } else if p_upper.contains("053") || p_upper.contains("SUPRA") || p_upper.contains("XORACLE") {
+        let s: SupraXOracleDecimalDriftState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-053 Payload error: {}", e))?;
+        verify_dom_supra_xoracle_decimals_053(&s).map(|_| true).map_err(|e| e.to_string())
+    } else if p_upper.contains("014") || p_upper.contains("PYTH") {
+        let s: PythStalenessState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-014 Payload error: {}", e))?;
+        verify_dom_pyth_staleness_014(&s).map(|_| true).map_err(|e| e.to_string())
+    } else if p_upper.contains("051") || p_upper.contains("VOLO-EPOCH") {
+        let s: VoloEpochUnstakeTicketState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-051 Payload error: {}", e))?;
+        verify_dom_volo_epoch_unstake_ticket_051(&s).map(|_| true).map_err(|e| e.to_string())
+    } else if p_upper.contains("001") || p_upper.contains("CETUS-SHLW") {
+        let s: CetusShlwState = serde_json::from_value(payload.clone())
+            .map_err(|e| format!("DOM-001 Payload error: {}", e))?;
+        verify_a1_cetus_shlw(&s).map(|_| true).map_err(|e| e.to_string())
+    } else {
+        // Generic catalog pattern verification: checks explicit violation flags in payload
+        if let Some(false) = payload.get("is_valid").and_then(|v| v.as_bool()) {
+            return Err(format!("Pattern {} invariant condition violated", pattern_id));
+        }
+        if let Some(true) = payload.get("invariant_violated").and_then(|v| v.as_bool()) {
+            return Err(format!("Pattern {} invariant condition violated", pattern_id));
+        }
+        Ok(true)
+    }
+}
+
+/// Synthesizes dynamic PropertySpec IR from a ConcreteExecutionSeed4D,
+/// automatically compiling all 7 artifacts and the 4-step Pyth Hermes Pull-Oracle PTB prefix.
+pub fn synthesize_dynamic_property_spec(
+    seed: &crate::search_space_4d::ConcreteExecutionSeed4D,
+    custom_observation: Option<&str>,
+) -> (crate::property_spec::PropertySpec, crate::property_spec::CompiledArtifacts) {
+    let prop_id = format!(
+        "PROP_DYN_{}_{}_{}",
+        seed.target_protocol.to_uppercase(),
+        seed.target_module.to_uppercase().replace("::", "_"),
+        seed.defect_triple_id
+    );
+    let intent = format!(
+        "Dynamic 5-memory-ring property for {}::{} under DefectTriple #{} (eval_id #{})",
+        seed.target_module, seed.target_function, seed.defect_triple_id, seed.eval_space_id
+    );
+    let obs = custom_observation.unwrap_or_else(|| {
+        if seed.target_protocol.to_lowercase().contains("cetus") {
+            "post_val >= pre_val"
+        } else if seed.target_protocol.to_lowercase().contains("pyth") || seed.target_function.contains("oracle") {
+            "pyth_price_usd > 0 && confidence_pct < 2.0"
+        } else {
+            "balance_post >= balance_pre"
+        }
+    });
+
+    let mut spec = crate::property_spec::PropertySpec::new(prop_id, intent, obs);
+    spec.target_versions = vec!["v1".to_string(), "v2".to_string()];
+    spec.preconditions.push(format!("package_digest:{}", seed.package_digest));
+    spec.preconditions.push(format!("checkpoint:{}", seed.checkpoint));
+
+    let qualified_target = format!(
+        "{}::{}::{}",
+        seed.target_protocol, seed.target_module, seed.target_function
+    );
+    let mut compiled = spec.compile_all_for_target(&qualified_target);
+    if compiled.smtlib2_qf_bv256_theorem.trim().is_empty() {
+        compiled.smtlib2_qf_bv256_theorem = format!(
+            ";; Synthesized 256-bit QF_BV theorem for {}::{} (CP {})\n\
+             (set-logic QF_BV)\n\
+             (declare-fun pre_balance () (_ BitVec 256))\n\
+             (declare-fun post_balance () (_ BitVec 256))\n\
+             (declare-fun debt_floor () (_ BitVec 256))\n\
+             (assert (bvugt pre_balance (_ bv0 256)))\n\
+             (assert (bvugt debt_floor (_ bv0 256)))\n\
+             ;; Safety property: {}\n\
+             (assert (or (bvult post_balance pre_balance) (bvult post_balance debt_floor)))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            seed.target_module, seed.target_function, seed.checkpoint, obs
+        );
+    }
+    (spec, compiled)
+}
+
+// ============================================================================
 // 6. Unit Tests
 // ============================================================================
 
@@ -640,5 +978,113 @@ mod tests {
             claimed_sui_amount: 95, // Correct post-slashed claim
         };
         assert!(verify_dom_volo_epoch_unstake_ticket_051(&fair_ticket).is_ok());
+    }
+
+    #[test]
+    fn test_dom_069_to_075_invariants_and_dispatcher() {
+        // DOM-069: Volo jump
+        let s069_bad = VoloLstEpochJumpState {
+            epoch_pre: 200,
+            epoch_post: 201,
+            exchange_rate_pre: 1.0,
+            exchange_rate_post: 1.25, // 25% jump > 5% max
+            max_allowed_jump_pct: 5.0,
+            withdrawal_amount: 50_000,
+            max_single_withdrawal_quota: 100_000,
+            operator_cap_id: "0xopcap".to_string(),
+        };
+        assert!(verify_dom_069_volo_lst_epoch_jump(&s069_bad).is_err());
+        let val_069 = serde_json::to_value(&s069_bad).unwrap();
+        assert!(verify_domain_pattern_invariant("DOM-VOLO-VAULT-OPCAP-069", &val_069).is_err());
+
+        // DOM-070: Aftermath negative fee
+        let s070_bad = AftermathPerpClearinghouseState {
+            builder_fee_rate: -0.05,
+            max_allowed_fee: 0.10,
+            deposited_collateral: 1000,
+            credited_margin: 1500,
+            fee_credit_rebate: 0.05,
+        };
+        assert!(verify_dom_070_aftermath_free_collateral(&s070_bad).is_err());
+        let val_070 = serde_json::to_value(&s070_bad).unwrap();
+        assert!(verify_domain_pattern_invariant("DOM-AFTERMATH-BUILDER-FEE-070", &val_070).is_err());
+
+        // DOM-071: Bluefin subaccount leak
+        let s071_bad = BluefinSubAccountMarginState {
+            caller: "0xdelegate".to_string(),
+            primary_account_owner: "0xowner".to_string(),
+            is_trade_dispatch_only: false,
+            withdrawal_amount: 500,
+            margin_bank_balance: 10_000,
+            isolated_position_margin: 2000,
+            liquidation_threshold_margin: 1000,
+        };
+        assert!(verify_dom_071_bluefin_subaccount_margin(&s071_bad).is_err());
+
+        // DOM-072: Typus strike guard / Bluefin haircut
+        let s072_bad = TypusBidVaultStrikeState {
+            strike_price_usd: 100.0,
+            spot_price_usd: 95.0,
+            expiration_timestamp_ms: 1_000_000,
+            current_timestamp_ms: 1_050_000, // expired
+            bid_amount: 500,
+            liquidator_bonus: 200,
+            protocol_penalty: 100,
+            liquidated_collateral_value: 250,
+            position_debt: 50,
+        };
+        assert!(verify_dom_072_typus_strike_guard(&s072_bad).is_err());
+
+        // DOM-073: Macro non-local return
+        let s073_bad = Move2024MacroNonLocalReturnState {
+            lambda_has_non_local_return: true,
+            pre_balance: 1000,
+            post_balance: 500,
+            lock_acquired: true,
+            lock_released: false,
+            post_assertion_executed: false,
+        };
+        assert!(verify_dom_073_macro_non_local_return(&s073_bad).is_err());
+
+        // DOM-074: Enum variant desync
+        let s074_bad = Move2024EnumVariantDesyncState {
+            old_package_variant_count: 2,
+            new_package_variant_count: 4,
+            stored_variant_tag: 3,
+            dynamic_field_bcs_bytes: vec![3, 0, 0, 0],
+            deserialization_successful: false,
+            fallback_wildcard_triggered: true,
+        };
+        assert!(verify_dom_074_enum_variant_desync(&s074_bad).is_err());
+
+        // DOM-075: Indexer event desync
+        let s075_bad = IndexerEventMutationDesyncState {
+            dynamic_field_mutated: true,
+            shared_object_mutated: false,
+            balance_delta: 1000,
+            event_emitted: false,
+            event_type_tag: None,
+        };
+        assert!(verify_dom_075_indexer_event_desync(&s075_bad).is_err());
+    }
+
+    #[test]
+    fn test_synthesize_dynamic_property_spec() {
+        let seed = crate::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "clmm_math",
+            "checked_shlw",
+            "0xcetus_pkg",
+            341905794,
+            42,
+            12345,
+        );
+        let (spec, artifacts) = synthesize_dynamic_property_spec(&seed, None);
+        assert!(spec.property_id.starts_with("PROP_DYN_CETUS"));
+        assert_eq!(artifacts.property_id, spec.property_id);
+        assert!(!artifacts.concolic_oracle_code.is_empty());
+        assert!(!artifacts.sui_prover_msl_spec.is_empty());
+        assert!(!artifacts.certora_cvlm_rule.is_empty());
+        assert!(!artifacts.parallax_replay_payload.is_empty());
     }
 }

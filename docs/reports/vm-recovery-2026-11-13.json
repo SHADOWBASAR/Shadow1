@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-13",
+  "project": "shadow-9cd16-513712",
+  "storage_account": "silaeren2018@protonmail.com",
+  "vm": "instance-20261104-130247",
+  "zone": "europe-west3-a",
+  "recovery": {
+    "date": "2026-11-13",
+    "boot_failure": "systemd-fsck /dev/disk/by-label/UEFI failed; /boot/efi dependency failed",
+    "attachments_before": "artifacts/vm-recovery-2026-11-13/attachments-before.json",
+    "boot_log": "artifacts/vm-recovery-2026-11-13/serial-boot.log",
+    "safety_snapshot": "shadow-control-boot-before-recovery-20261113 READY",
+    "status": "boot_repaired_and_reboot_verified",
+    "cause": "duplicate filesystem labels on attached read-only backup OS disks; main fstab used LABEL=UEFI/BOOT/cloudimg-rootfs",
+    "repair": "fstab uses unique /dev/disk/by-id/google-shadowworker-part{1,16,15}; original /etc/fstab.shadow-before-recovery-20261113 retained",
+    "disk_attachments": "all five restored; four backup/data disks READ_ONLY",
+    "reboot_boot_id_before": "3f35e53f-9852-43b7-b05c-d95479d85e49",
+    "reboot_boot_id_after": "7c507bd1-6911-4241-8fcf-9e9fa81424c7",
+    "system_status": "running",
+    "fstab_validation": "no errors or warnings",
+    "recovery_mounts": [
+      "/mnt/shadow-recovery/prover",
+      "/mnt/shadow-recovery/heavy",
+      "/mnt/shadow-recovery/revela",
+      "/mnt/shadow-recovery/heavy-data"
+    ],
+    "mount_options": "ro,norecovery (requested ro,noload), not persisted across reboot",
+    "framework_probe": {
+      "rustc": "1.99.1",
+      "cargo": "1.99.1",
+      "python": "3.12.3",
+      "movy": "sui/analysis help executed; exact v0.0.4 source revision not yet verified",
+      "z3": "4.11.2",
+      "cvc5": "1.1.2 (master target 1.4.2 differs)",
+      "revela": "move-decompiler 1.0.1-alpha help executed",
+      "sui_prover": "help executed; exact version not yet verified"
+    },
+    "solver_smoke": "4/4 local 256-bit QF_BV sat/unsat checks passed across Z3/cvc5",
+    "evidence_dir": "artifacts/vm-recovery-2026-11-13"
+  },
+  "migration_limits": {
+    "core_buckets": "prior hash comparison verified 1351 objects / 4515125532 bytes; target buckets re-listed today",
+    "legacy_media": "19 objects / 135884234 bytes previously blocked by source accountDisabled; no new successful copy today",
+    "backup_os_images": "3/4 November snapshots are historical; equivalence to later source OS changes unverified"
+  },
+  "devops_junit": "local repair and 2 regression tests passed; not yet pushed or rerun in Azure"
+}

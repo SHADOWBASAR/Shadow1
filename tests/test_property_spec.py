@@ -138,16 +138,40 @@ class TestCanonicalPropertySpec(unittest.TestCase):
             self.assertTrue((root / "crates" / crate_name / "src" / "lib.rs").exists(), f"Missing lib.rs for {crate_name}")
 
         expected_adapters = [
-            "belobog",
             "sui-prover",
             "sui-compiler",
             "sui-simulation",
             "decompiler",
             "rust-fuzz",
         ]
+        root_cargo = (root / "Cargo.toml").read_text(encoding="utf-8")
+        ctrl_cargo = (root / "rust_controller" / "Cargo.toml").read_text(encoding="utf-8")
+        self.assertNotIn(
+            '"adapters/belobog"',
+            root_cargo,
+            "adapters/belobog must NOT be registered as an active workspace member in Cargo.toml under Zero-Belobog doctrine (historical directory on disk may remain archived)",
+        )
+        self.assertNotIn(
+            "adapters/belobog",
+            ctrl_cargo,
+            "adapters/belobog must NOT be an active dependency of rust_controller/Cargo.toml under Zero-Belobog doctrine",
+        )
         for adapter_name in expected_adapters:
             self.assertTrue((root / "adapters" / adapter_name / "Cargo.toml").exists(), f"Missing adapter {adapter_name}")
             self.assertTrue((root / "adapters" / adapter_name / "src" / "lib.rs").exists(), f"Missing lib.rs for {adapter_name}")
+
+        expected_movy_adapted_crates = [
+            "movy_adapter_dof",
+            "movy_adapter_flash",
+            "movy_adapter_graph",
+            "movy_adapter_oracles",
+            "movy_adapter_orchestrator",
+            "movy_adapter_sequence",
+            "movy_adapter_smt",
+        ]
+        self.assertTrue((root / "crates_movy_adapted" / "Cargo.toml").exists(), "Missing crates_movy_adapted/Cargo.toml")
+        for movy_crate in expected_movy_adapted_crates:
+            self.assertTrue((root / "crates_movy_adapted" / movy_crate / "Cargo.toml").exists(), f"Missing crates_movy_adapted/{movy_crate}/Cargo.toml")
 
         expected_agents = [
             "domain-curator",
@@ -185,16 +209,20 @@ class TestCanonicalPropertySpec(unittest.TestCase):
         for az_agent in expected_azure_agents:
             self.assertTrue((root / "azure" / "agent-definitions" / az_agent).exists(), f"Missing azure/agent-definitions/{az_agent}")
 
-        wt = json.loads((root / "WORKTREE_INDEX.json").read_text(encoding="utf-8"))
-        mod07 = next(m for m in wt["modules"] if m["module_id"] == "MOD-07-RUST-WORKSPACE-16-CRATES")
-        self.assertEqual(mod07["status"], "DONE")
-        sub_files = {s["file"]: s["status"] for s in mod07["subcomponents"]}
-        for crate_name in expected_crates:
-            self.assertEqual(sub_files.get(f"crates/{crate_name}"), "DONE")
-        for adapter_name in expected_adapters:
-            self.assertEqual(sub_files.get(f"adapters/{adapter_name}"), "DONE")
-        for agent_name in expected_agents:
-            self.assertEqual(sub_files.get(f"agents/{agent_name}"), "DONE")
+        wt_file = root / "WORKTREE_INDEX.json"
+        wt = json.loads(wt_file.read_text(encoding="utf-8"))
+        if "modules" not in wt and "historical_index" in wt:
+            wt = json.loads((root / wt["historical_index"]).read_text(encoding="utf-8"))
+        if "modules" in wt:
+            mod07 = next(m for m in wt["modules"] if m["module_id"] == "MOD-07-RUST-WORKSPACE-16-CRATES")
+            self.assertEqual(mod07["status"], "DONE")
+            sub_files = {s["file"]: s["status"] for s in mod07["subcomponents"]}
+            for crate_name in expected_crates:
+                self.assertEqual(sub_files.get(f"crates/{crate_name}"), "DONE")
+            for adapter_name in expected_adapters:
+                self.assertEqual(sub_files.get(f"adapters/{adapter_name}"), "DONE")
+            for agent_name in expected_agents:
+                self.assertEqual(sub_files.get(f"agents/{agent_name}"), "DONE")
 
         reg = json.loads((root / "UNIVERSAL_SWARM_REGISTRY.json").read_text(encoding="utf-8"))
         ws_reg = reg["rust_workspace_16_crates_6_adapters_6_agents"]

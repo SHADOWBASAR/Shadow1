@@ -71,7 +71,7 @@ class AssertionRecord:
     subject_node_id: str
     invariant_rule: str
     status: AssertionStatus
-    provenance: str  # "AST_PARSER", "BELOBOG", "SUI_PROVER", "PARALLAX_REPLAY", "ARGON_SWARM"
+    provenance: str  # "AST_PARSER", "MOVY_FUZZ", "MOVY_CONCOLIC", "SUI_PROVER", "PARALLAX_REPLAY", "ARGON_SWARM"
     confidence: float = 1.0
     counterexample: Optional[Dict[str, Any]] = None
     history: List[Dict[str, Any]] = field(default_factory=list)

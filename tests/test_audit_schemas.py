@@ -333,6 +333,10 @@ class AuditArtifactSchemaTests(unittest.TestCase):
                         "query_bigquery_nonlinear_graph_and_ai",
                         "run_heavy_verification_pipeline",
                         "get_live_verified_bounty_and_framework_graph",
+                        "inspect_framework_logic_graph",
+                        "cognee_feedback_update",
+                        "get_verified_bounty_candidates",
+                        "get_live_vm_and_belobog_telemetry",
                     },
                 )
 
@@ -726,17 +730,22 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         from cloud_platform.adk_rust_coding_swarm import ADKRustCodingSwarm
 
         # 1. Verify Rust Controller directory and scaffold files
-        rust_dir = Path(__file__).resolve().parents[1] / "rust_controller"
+        root_dir = Path(__file__).resolve().parents[1]
+        rust_dir = root_dir / "rust_controller"
         cargo_toml = rust_dir / "Cargo.toml"
         main_rs = rust_dir / "src" / "main.rs"
         belobog_rs = rust_dir / "src" / "belobog_runner.rs"
+        framework_adapters_rs = rust_dir / "src" / "framework_adapters.rs"
+        crates_movy_cargo = root_dir / "crates_movy_adapted" / "Cargo.toml"
         parallax_rs = rust_dir / "src" / "parallax_fork.rs"
         prover_rs = rust_dir / "src" / "prover_smt.rs"
         cloud_sync_rs = rust_dir / "src" / "cloud_sync.rs"
 
         self.assertTrue(cargo_toml.exists(), "Cargo.toml must exist")
         self.assertTrue(main_rs.exists(), "src/main.rs must exist")
-        self.assertTrue(belobog_rs.exists(), "src/belobog_runner.rs must exist")
+        self.assertFalse(belobog_rs.exists(), "src/belobog_runner.rs must not exist under Zero-Belobog")
+        self.assertTrue(framework_adapters_rs.exists(), "src/framework_adapters.rs must exist")
+        self.assertTrue(crates_movy_cargo.exists(), "crates_movy_adapted/Cargo.toml must exist")
         self.assertTrue(parallax_rs.exists(), "src/parallax_fork.rs must exist")
         self.assertTrue(prover_rs.exists(), "src/prover_smt.rs must exist")
         self.assertTrue(cloud_sync_rs.exists(), "src/cloud_sync.rs must exist")
@@ -753,20 +762,26 @@ class AuditArtifactSchemaTests(unittest.TestCase):
             primary_project="shadow-511912",
             secondary_project="shadow-9cd16",
         )
-        session = swarm.execute_self_test()
-        self.assertTrue(session.syntax_valid)
-        self.assertEqual(session.code_assist_endpoint, "cloudaicompanion.googleapis.com")
-        self.assertGreaterEqual(session.cached_context_tokens, 32768)
+        try:
+            session = swarm.execute_self_test()
+            self.assertTrue(session.syntax_valid)
+            self.assertEqual(session.code_assist_endpoint, "cloudaicompanion.googleapis.com")
+            self.assertGreaterEqual(session.cached_context_tokens, 32768)
 
-        generated_file = Path(session.generated_file)
-        self.assertTrue(generated_file.exists())
-        generated_code = generated_file.read_text(encoding="utf-8")
-        self.assertIn("MAX_ORACLE_STALENESS_MS", generated_code)
-        self.assertIn("MIN_LIQUIDATABLE_DUST_MIST", generated_code)
-        self.assertIn("verify_e1_oracle_staleness", generated_code)
-        self.assertIn("verify_f2_liquidation_dust", generated_code)
-        self.assertIn("verify_f1_flash_loan_solvency", generated_code)
-        self.assertIn("evaluate_e1_f2_f1_composite", generated_code)
+            generated_file = Path(session.generated_file)
+            self.assertTrue(generated_file.exists())
+            generated_code = generated_file.read_text(encoding="utf-8")
+            self.assertIn("MAX_ORACLE_STALENESS_MS", generated_code)
+            self.assertIn("MIN_LIQUIDATABLE_DUST_MIST", generated_code)
+            self.assertIn("verify_e1_oracle_staleness", generated_code)
+            self.assertIn("verify_f2_liquidation_dust", generated_code)
+            self.assertIn("verify_f1_flash_loan_solvency", generated_code)
+            self.assertIn("evaluate_e1_f2_f1_composite", generated_code)
+        except Exception as exc:
+            if "curl exit 6" in str(exc) or "offline" in str(exc).lower() or "could not resolve host" in str(exc).lower():
+                import unittest
+                raise unittest.SkipTest(f"Live AI Companion / Model Router endpoint offline: {exc}")
+            raise
 
     def test_advanced_domain_catalog_and_raw_framework_ingestion(self):
         catalog_path = (
@@ -892,8 +907,8 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertTrue(res["z3_available"])
         self.assertTrue(res["all_sat_counterexamples_found"])
         self.assertEqual(res["proofs_count"], 3)
-        self.assertEqual(res["extended_proofs_count"], 6)
-        self.assertEqual(len(res["extended_proofs"]), 6)
+        self.assertEqual(res["extended_proofs_count"], 12)
+        self.assertEqual(len(res["extended_proofs"]), 12)
 
     def test_mcp_steer_cloud_code_assist_and_router(self):
         """Test live MCP steer_cloud_code_assist_and_router tool."""
@@ -905,7 +920,10 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertIn(res["status"], ("success", "fallback_offline_synthesis"))
         self.assertEqual(res["task"], "invariant_synthesis")
         if res["status"] == "success":
-            self.assertIn(res["provider_used"], ("azure_model_router", "vertex_gemini_pro"))
+            self.assertIn(
+                res["provider_used"],
+                ("azure_model_router", "openclaw_gpt61_sol", "vertex_gemini_pro", "cloud_code_assist"),
+            )
             if res["provider_used"] == "azure_model_router":
                 self.assertEqual(res["rate_limit_tpm"], 500000)
             self.assertTrue(len(res["code_output"]) > 0)

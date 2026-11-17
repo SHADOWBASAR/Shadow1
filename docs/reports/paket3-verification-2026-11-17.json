@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "report": "paket3-verification-2026-11-17",
+  "lane": "PAKET-3-VERIFICATION",
+  "owner_takeover_of": [
+    "f3edf3b3-6f47-4235-86b1-00a37cdfa38b",
+    "09c48b2f-042f-4494-adbb-c12f6ee5142c"
+  ],
+  "generated_at_utc": "2026-11-17T00:30:00Z",
+  "independent_verification": true,
+  "constraints_respected": {
+    "no_restart": true,
+    "no_commit_push": true,
+    "no_migration": true,
+    "no_new_vm": true,
+    "no_store_reset": true,
+    "no_edits_to": [
+      "rust_controller/src/**",
+      "external_frameworks/movy/**",
+      "config/frameworks.json",
+      "docs/reports/background-execution-2026-11-17.json"
+    ],
+    "heavy_build_excluded_legacy_helpers_not_run": true
+  },
+  "input_digests_sha256": {
+    "artifact_index_summary": "CD31EC2C9023DED6DFF9245F29EDBDC0847B64DC4F6D0217740C7E9FBC81BB75",
+    "tests/test_framework_source_index.py": "EC8EED0ED8FA858929395FE89958D46E28BAFD28C93803A9BE77F0DC6214053A",
+    "tests/test_phase4_real_graph_ingestion.py": "A57FCD39ECF9B2E6953EFF39D16DD2BA4FB48628AB6A9F54C44440E5FBE62017",
+    "tests/test_property_spec.py": "4A14BB9E0BB5131F209F0B6089A6E470FC6C3ADCA391138F72242B0ABEF0C03A",
+    "tests/test_scheduler.py": "E3F5B71C4D66CB70E18017F5774BC190E018F5CB274F4EC2563F6EE8D5E7A745",
+    "tests/test_rust_controller_pipeline.py": "1F087F9BE9D8ECF3B19642EBAB11E698D783451F2F07D86DDF982E5CAEB79E15",
+    "tests/test_v11_dataflow_domain_openclaw.py": "D47343428156B99447CCC46436EE660812F9F63E29AE2AE2E3924BAA293A9C0C",
+    "tests/test_ci_junit_collection.py": "16D8965D8591A6327606CB48D1D61BED94567B2FBCFA8991D4B336458718F878"
+  },
+  "item1_p0_f0_binding": {
+    "claim": "Running PID exe sha256 (deleted, started 2026-11-16T18:49:49Z) != installed /usr/local/bin/shadow-rust-controller (installed 18:55:28Z) = fresh HEAD build",
+    "status": "CONFIRMED_INDEPENDENTLY",
+    "method": "gcloud compute ssh shadow-control --tunnel-through-iap (project shadow-511912, zone europe-west3-a), raw /proc + sha256sum + systemd evidence",
+    "running_process": {
+      "pid": 859,
+      "cmdline": "/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912",
+      "proc_start_utc": "2026-11-16T18:49:49Z",
+      "exe_link": "/mnt/disks/shadow-data/bin/shadow-rust-controller (deleted)",
+      "exe_sha256_via_proc_pid_exe": "0fccffad6058020f41f2bfebc45f68080c37ad5467a64ed82dbd8c7c38a6cb67",
+      "maps_confirms_deleted_inode": true,
+      "note": "readable only via sudo -n on VM; non-root user gets Permission denied on /proc/859/exe"
+    },
+    "installed_binary": {
+      "path": "/usr/local/bin/shadow-rust-controller",
+      "sha256": "d42d441d87de5a777d2453491cf21764e1e3bc2209c3a25a71f0cccdc8a0429f",
+      "bytes": 8703272,
+      "mtime_utc": "2026-11-16T18:55:28Z"
+    },
+    "staged_binary": {
+      "path": "/mnt/disks/shadow-data/bin/shadow-rust-controller",
+      "sha256": "d42d441d87de5a777d2453491cf21764e1e3bc2209c3a25a71f0cccdc8a0429f",
+      "mtime_utc": "2026-11-16T18:55:28Z"
+    },
+    "fresh_build_target": {
+      "path": "/mnt/disks/shadow-data/Shadow1/rust_controller/target/release/shadow-rust-controller",
+      "sha256": "d42d441d87de5a777d2453491cf21764e1e3bc2209c3a25a71f0cccdc8a0429f",
+      "mtime_utc": "2026-11-16T18:54:42Z",
+      "note": "byte-identical to installed + staged binary; built 46s before install"
+    },
+    "vm_source_head": {
+      "repo": "/mnt/disks/shadow-data/Shadow1/rust_controller",
+      "git_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+      "commit_date": "2026-10-30T10:22:55+01:00",
+      "note": "HEAD commit subject: docs: update 00-NAVIGATION-HUB with 2026-10-30 cluster verification status"
+    },
+    "systemd_unit": {
+      "name": "shadow-rust-controller.service",
+      "ExecStart": "/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912",
+      "ActiveEnterTimestamp": "2026-11-16T18:49:49Z",
+      "MainPID": 859
+    },
+    "conclusion": "BINDING GAP CONFIRMED: running PID 859 executes the now-deleted previous binary (0fccffad...) mapped at start 18:49:49Z. The installed/staged binary and the fresh build target all equal d42d441d... (fresh build of VM source HEAD a1a0df4, built 18:54:42, installed 18:55:28). The running process predates the install; it will only adopt the new binary on next (controlled) restart. No restart was performed. This is a controlled-cutover requirement, NOT a running-equals-installed equality.",
+    "what_is_verified": ["installed binary == staged binary == fresh build target (d42d441d)"],
+    "what_is_not_verified": ["that d42d441d was actually built from a1a0df4 by a reproducible re-build (only mtime/identity chain + byte-equality established; no rebuild performed per no-heavy-build/no-restart constraint)"]
+  },
+  "item2_python_functional_tests": {
+    "env": {
+      "python": "3.13.14 (local Windows host)",
+      "pytest": "9.2.0",
+      "missing_local_modules": ["kuzu", "z3", "cvc5", "pandas"],
+      "note": "The SHADOW functional/reference environment with kuzu/z3/cvc5/pandas lives on the GCP VM / CI, not on this local host. Tests requiring those modules cannot pass locally."
+    },
+    "command": "python -m pytest tests/test_framework_source_index.py tests/test_phase4_real_graph_ingestion.py tests/test_property_spec.py tests/test_scheduler.py tests/test_rust_controller_pipeline.py tests/test_v11_dataflow_domain_openclaw.py tests/test_ci_junit_collection.py -v --junitxml=scratch/paket3/junit-python.xml",
+    "result": "35 tests: 29 passed, 5 failed, 1 skipped (41.36s)",
+    "junit": {"path": "scratch/paket3/junit-python.xml", "sha256": "FA995986B18AEF9D88BD49E8C92F16CBD511106A513D0263B5FD42EFD1F1EB49", "errors": 0, "failures": 5, "skipped": 1, "tests": 35},
+    "console_log": {"path": "scratch/paket3/pytest-console.log", "sha256": "7CCC6F791B48426E05FEDAEA6DEAD3F1F8E0D883FFBF588FBE7787524C90C871"},
+    "per_test": {
+      "PASS": [
+        "test_framework_source_index.py (6 passed, 1 skipped: symlink unavailable on Windows)",
+        "test_phase4_real_graph_ingestion.py (4 passed)",
+        "test_property_spec.py (5 passed of 6)",
+        "test_scheduler.py (5 passed)",
+        "test_rust_controller_pipeline.py (1 passed)",
+        "test_v11_dataflow_domain_openclaw.py (7 passed of 11)",
+        "test_ci_junit_collection.py (2 passed)"
+      ],
+      "FAIL": [
+        {
+          "test": "test_property_spec.py::test_16_crate_workspace_6_adapters_6_agents_and_zwei_welten_sync",
+          "error": "AssertionError: belobog adapter directory must NOT exist under Zero-Belobog doctrine",
+          "root_cause": "REAL WORKING-TREE OBSERVATION: adapters/belobog/ exists on disk (untracked, git status '??'). Not a code defect; a doctrine/working-tree state breach in the local checkout.",
+          "classification": "real_observation_not_env"
+        },
+        {
+          "test": "test_v11_dataflow_domain_openclaw.py::test_kuzu_canonical_30_defect_classes_and_14_protocols",
+          "error": "KeyError: 'protocols'",
+          "root_cause": "ENV: kuzu python module absent -> edge_memory/kuzu_cpg_engine.py sets kuzu=None -> conn None -> populate_seed_data() returns {'error':'kuzu not connected'} -> KeyError. Requires kuzu VM/CI env.",
+          "classification": "env_missing_dependency"
+        },
+        {
+          "test": "test_v11_dataflow_domain_openclaw.py::test_kuzu_movy_ingest_and_8_skry_tables",
+          "error": "KeyError: 'contracts'",
+          "root_cause": "ENV: same kuzu absence -> ingest_movy_repo_graph returns {'error':'kuzu not connected'}.",
+          "classification": "env_missing_dependency"
+        },
+        {
+          "test": "test_v11_dataflow_domain_openclaw.py::test_kuzu_dual_graph_and_4_formats_export",
+          "error": "assert 'ERROR' in ('OK','UPSERTED')",
+          "root_cause": "ENV: same kuzu absence -> upsert_dual_graph_finding returns {'status':'ERROR','reason':'kuzu not connected'} (engine line ~1050). Also needs pandas for 4-format export.",
+          "classification": "env_missing_dependency"
+        },
+        {
+          "test": "test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074",
+          "error": "assert 'Z3_UNAVAILABLE' == 'SAT_COUNTEREXAMPLE_FOUND'",
+          "root_cause": "ENV: z3 python module absent -> Z3FormalProver reports Z3_UNAVAILABLE.",
+          "classification": "env_missing_dependency"
+        }
+      ]
+    },
+    "honesty_note": "None of the 5 failures are established code defects on the evidence available. 4 are missing-local-dependency artifacts (kuzu/z3/pandas). 1 is a real working-tree doctrine observation (adapters/belobog present). Passing tests were genuinely executed; no success inferred from constants/SAT/line counts.",
+    "next_action_suggested": "Re-run the kuzu/z3-dependent tests inside the VM/CI python env (kuzu + z3 + cvc5 + pandas installed) to obtain an environment-complete result; classify the adapters/belobog working-tree state against Zero-Belobog doctrine."
+  },
+  "item3_persistent_selection_change_feedback": {
+    "status": "PRESENT_AND_MEASURED",
+    "mechanism_source": [
+      "rust_controller/src/scheduler.rs: Ucb1Bandit::select_arm_contextual score = discounted_reward/n + c*sqrt(ln t / n) + cognee_penalty_offset[arm] + contextual_prior; discounted_pulls/reward with gamma=0.98",
+      "rust_controller/src/main.rs:335: storage_router.fetch_live_neo4j_visit_and_ucb1_map().await hydrates node_visit_counts for the 796 4D missions",
+      "rust_controller/src/storage_router.rs:1254: fetch_live_neo4j_visit_and_ucb1_map"
+    ],
+    "measured_local_unit_tests": "tests/test_scheduler.py PASSED (test_bandit_converges_to_high_reward_arm, test_bandit_initial_exploration, test_circuit_breaker_*, test_knowledge_store_routing)",
+    "measured_live_evidence_neo4j": {
+      "server": "Neo4j 5.26.32 community @ bolt://127.0.0.1:7687 on shadow-control",
+      "graph_size": {"nodes": 10223, "relationships": 17535},
+      "ExecutionTargetNode": {
+        "count": 793,
+        "visit_count_range": [1, 19],
+        "visit_count_avg": 3.7617,
+        "distinct_visit_count_values": 16,
+        "ucb1_range": [0.49, 1.15],
+        "ucb1_avg": 0.7479,
+        "distinct_ucb1_values": 31,
+        "top_examples": [
+          {"target_key": "Turbos::margin_manager::liquidate", "visit_count": 19, "ucb1": 1.15, "last_reward": 1.0, "last_arm": "Z3_cvc5_SMT"},
+          {"target_key": "Suilend::rewarder::rewards_growth_global", "visit_count": 18, "ucb1": 0.634, "last_reward": 0.484, "last_arm": "Movy_Fuzzer"},
+          {"target_key": "DeepBook_v3::margin_manager::risk_ratio_core", "visit_count": 17, "ucb1": 1.005, "last_reward": 0.855, "last_arm": "Sui_Move_Prover"}
+        ]
+      },
+      "MissionTripletNode": {
+        "count": 796,
+        "bandit_ucb_score_range": [1.65, 1.984],
+        "bandit_ucb_score_avg": 1.7464,
+        "distinct_bandit_ucb_score_values": 84
+      },
+      "CogneeFeedbackNode": {"count": 544, "keys": ["strategy_arm", "ucb1_penalty_delta", "consecutive_contradictions", "failure_category"]}
+    },
+    "measured_live_evidence_sqlite_and_telemetry": {
+      "cognee_fp_penalties_table": "asi_arch_memory.db: per-arm persisted penalties differ and update over time, e.g. Movy_Fuzzer -0.15, Sui_Move_Prover -0.18, Certora_cvlm -0.22, Revela_Decompiler -0.20, MoveScanner_Templates -0.16, Skry_Datalog_CPG -0.18 (updated_at 1794775282...)",
+      "ucb1_bi_telemetry_jsonl": {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/ucb1_bi_telemetry.jsonl",
+        "lines": 10700,
+        "distinct_measured_rewards": ">=21 distinct values (1.0, 0.425, 0.596, 0.56, 0.555, 0.53, 0.515, 0.49, 0.64, 0.46, 0.595, 0.225, 0.484, 0.34, 0.945, 0.855, 0.616, 0.934, 0.94, ...) - NOT constant",
+        "arm_name_distribution_non_uniform": {"Z3_cvc5_SMT": 2261, "Movy_Concolic": 1284, "Sui_Move_Prover": 1251, "Revela_Decompiler": 1230, "Skry_Datalog_CPG": 1188, "MoveScanner_Templates": 1169, "Movy_Fuzzer": 1112, "Certora_cvlm": 1081, "Knowdit_Semantics": 109},
+        "cognee_penalty_values": {"0.0": 10368, "-0.1425": 305, "-0.0898...": 15, "-0.0566...": 12}
+      },
+      "live_daemon_log": "shadow-rust-controller.log shows rotating [UCB1 Scheduler] Contextual arm selections (Movy_Fuzzer/Movy_Concolic/Sui_Move_Prover/Z3_cvc5_SMT/Certora_cvlm/Revela_Decompiler/MoveScanner_Templates/Skry_Datalog_CPG/Knowdit_Semantics) and diverse per-execution rewards"
+    },
+    "conclusion": "Persisted feedback is present and discriminative (non-constant visit counts 1-19, ucb1 0.49-1.15, per-arm penalties, 21+ distinct measured rewards), and it demonstrably feeds mission/arm selection (fetch_live_neo4j_visit_and_ucb1_map -> node_visit_counts; score = mean + explore + cognee_penalty + prior).",
+    "honest_caveat": "This is measured evidence that selection varies and is feedback-driven. A strict causal A/B experiment (freeze feedback, measure selection distribution shift, then unfreeze) was NOT executed. Do not overclaim a proven counterfactual 'shift' beyond the mechanism + observed non-constant distributions."
+  },
+  "item4_index_honesty": {
+    "artifact": "artifacts/indexing/movy-framework-source-20261116/summary.json",
+    "status": "CONFIRMED_LEXICAL_AST_INDEX_NOT_SEMANTIC_CALL_GRAPH_NOT_EXECUTION_PROOF",
+    "evidence": {
+      "declared_parsers": {"python_ast": 1279, "rust_lexical": 1233},
+      "symbols_jsonl": "AST symbol rows (kind=FunctionDef, parser=python_ast, line/end_line) - declarations only, NO call edges",
+      "framework_symbols_jsonl": "rust_lexical rows (kind=struct/fn, line) - lexical, unresolved",
+      "imports_jsonl": "python import statements with resolution=external_or_dynamic, to=null - import references, not a resolved call graph",
+      "parse_errors_jsonl": "empty (0)",
+      "summary_limits": ["No runtime verification", "Rust symbols are lexical", "External imports are not wiring failures", "no execution, no behavioural/runtime coverage claim"]
+    },
+    "conclusion": "The summary/artifacts are a lexical/AST symbol + import index over source text. There are no resolved call-graph edges (no CALLS relationships over resolved callees) and no execution/trace records. It is NOT a semantic call graph and NOT execution proof.",
+    "note": "summary.json differs from run.log final line in some counters (symbols 2512 vs 2510; source_files_hashed 1889 vs 168; framework source_files_hashed 407 vs 168); both self-describe as source-only. Recorded as an internal-consistency observation, not a functional defect."
+  },
+  "changed_paths": [
+    "docs/reports/paket3-verification-2026-11-17.json (created)",
+    "scratch/paket3/junit-python.xml (created)",
+    "scratch/paket3/pytest-console.log (created)"
+  ],
+  "evidence_paths": [
+    "docs/reports/paket3-verification-2026-11-17.json",
+    "scratch/paket3/junit-python.xml",
+    "scratch/paket3/pytest-console.log"
+  ],
+  "blockers": [
+    "Local host lacks kuzu/z3/cvc5/pandas; kuzu+z3-dependent tests cannot pass locally (must run in VM/CI python env).",
+    "/proc/859/exe readable only via sudo -n on shadow-control (non-root Permission denied).",
+    "Neo4j requires NEO4J_PASSWORD (default shadow2026! in storage_router); default creds unauth failed, env creds used."
+  ],
+  "next_action": [
+    "Run the 4 kuzu/z3-dependent tests inside the VM/CI python environment for an environment-complete result.",
+    "Schema no restart: schedule a controlled cutover so running PID 859 adopts d42d441d (owner decision; out of this lane's authority).",
+    "Classify adapters/belobog untracked working-tree state against Zero-Belobog doctrine.",
+    "Optional stricter item-3 test: freeze/unfreeze persisted feedback to measure a counterfactual selection-distribution shift."
+  ],
+  "whole_system_acceptance": false
+}

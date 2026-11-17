@@ -1,0 +1,282 @@
+{
+  "report_id": "PAKET-A1-A2-B2-MOVY-TOOLCHAIN-AND-8FRAMEWORKS",
+  "owner": "c083ca39-5fc9-40c5-b651-6dd33df915f0",
+  "coordinator": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+  "timestamp_utc": "2026-11-17T01:30:00Z",
+  "git_head": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+  "target_vm": "shadow-control (project=shadow-511912, zone=europe-west3-a)",
+  "paket_a1_movy_unification": {
+    "upstream_repo": "https://github.com/BitsLabSec/movy",
+    "upstream_tag": "v0.0.4",
+    "upstream_commit_vm": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+    "local_path": "external_frameworks/movy",
+    "vm_path": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+    "bidirectional_merge_summary": [
+      "Preserved local sui_fuzz.rs (596 lines, atomic dump_json, cycle=cycle, coverage_hits/executions_total, cycle%50 reload, 3 f6_metrics_tests) and fixed 2 clipped comment chars observed on VM.",
+      "Synced local input.rs (729 lines, TargetedSolverWitness + 2 unit tests) to VM.",
+      "Preserved VM Zero-Panic fixes across mutators (arg.rs, havoc.rs, object_data.rs, sequence.rs, utils.rs), sched.rs (cycles().max(1), weight=1.0), meta.rs (M3/Q64.64/2^192/IPC solver_witnesses), sequence/append.rs (modulo coin split), movy-sui-stds/build.rs, protocol_config.move, sui/fuzz.rs (Zero-Belobog fast-restore), sui/env.rs, sui/prepare.rs, export_repo_info.rs, and movy-types/input.rs.",
+      "Restored local self.flash + inject_m1_m8_and_witnesses in mutators/arg.rs and self.flash in mutators/sequence.rs on top of VM Zero-Panic checks.",
+      "Removed unused VM-only /mnt/disks/shadow-data/Shadow1/crates_movy_adapted/* path deps from Movy Cargo.toml, movy-fuzz/Cargo.toml, and movy-fuzz/src/lib.rs (verified rust_controller imports crates_movy_adapted directly; 0 callers of movy_fuzz::adapter_* exist)."
+    ],
+    "total_modified_files_vs_upstream": 31,
+    "hash_mismatches_local_vs_vm": 0,
+    "key_sha256_local_and_vm": {
+      "Cargo.toml": "53e87da9319d471a29cea3e76a6b2b127eff83d40da5b8aa22441931a3022279",
+      "Cargo.lock": "c6c4b9e08f8a83815d6650df82905bc624d1557acbb26f8f8a79c4e1e6f33a92",
+      "crates/movy-fuzz/Cargo.toml": "adaa9a6971140b2ad80851c49b2a741ce84e4684d60b341e3dd10a30144d6eaf",
+      "crates/movy-fuzz/src/lib.rs": "169925d7d33246c33b3baad8d3e2ed504976d6b0ef9db1a0348f3bb3394321b5",
+      "crates/movy-fuzz/src/input.rs": "502e2b12393e632588d96e61d22d0f3877b08e7145ecf70fbed9322d78a4f988",
+      "crates/movy-fuzz/src/operations/sui_fuzz.rs": "edf46835ddc6e309844191256c5231985ac17cad2413859726c1a57491410b97",
+      "crates/movy-fuzz/src/solver.rs": "de5805f08d62e5fa179d7d247305183af94889dc7301413288c0e4a00672680a",
+      "crates/movy-fuzz/src/executor.rs": "da5326ba35fa37ab4a39e8e2fb11c80938bbe932ecb51f14170475169983191d",
+      "crates/movy-replay/src/tracer/fuzz.rs": "c15a52e0300e0981d55992e16c00517bf5c4b681fa5664e0199e29399fab7a6f",
+      "crates/movy-fuzz/src/mutators/arg.rs": "38480c3e8e356991f9f83ae2c461b7b55c5b93b549084dd58421e49c2247572d",
+      "crates/movy-fuzz/src/mutators/sequence.rs": "c759a9e0d1e532ba562cf638d0d2f79cf01d721e9797693b1a7a6f5c97369e24"
+    },
+    "patch_bundle": {
+      "patch_file": "patches/movy_v13_intree.patch",
+      "patch_file_bytes": 223237,
+      "patch_file_sha256": "97057af7317361db32556994bb38c728c60d8c19cb1f698cf30612464e1b0891",
+      "git_apply_check_vs_5f95c158": "PASS (RC=0)",
+      "manifest_file": "config/_movy_patch_bundle.manifest",
+      "manifest_digest": "a80c6303a2355f8d5b3dd9e336ae8e1b488353d35e1355f960c2c381fafe52a7",
+      "frameworks_json_updated": true
+    },
+    "tests_and_install": {
+      "movy_fuzz_lib_tests": {"command": "cargo test --release -p movy-fuzz --lib", "rc": 0, "passed": 9, "failed": 0, "ignored": 0},
+      "movy_replay_lib_tests": {"command": "cargo test --release -p movy-replay --lib", "rc": 0, "passed": 5, "failed": 0, "ignored": 0, "tracer_fuzz_filter": "1 passed, 0 failed, 4 filtered out"},
+      "installed_binary_sha256": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+      "installed_paths": ["/usr/local/bin/movy", "/mnt/disks/shadow-data/bin/movy"],
+      "backups": ["/usr/local/bin/movy.bak", "/usr/local/bin/movy.bak_20261108", "/mnt/disks/shadow-data/bin/movy.bak"],
+      "bounded_scallop_run_no_force": {
+        "rc": 0,
+        "eval_json": {"instructions_sum": 15408, "coverage_hits": 0, "executions_total": 68, "seeds_counts": 3, "abort_seeds": 53, "crashes_count": 0, "cycle": 20, "timestamp": 1794877820725},
+        "eval_jsonl_records": 7
+      },
+      "cutover_plan": {
+        "live_movy_workers_pre_cutover_pids": [1245091, 1245093, 1245107, 1245121, 1245148, 1245149, 1245151, 1245177],
+        "live_movy_workers_proc_exe": "/usr/local/bin/movy (deleted)",
+        "live_movy_workers_proc_sha256": "35f069fbe8aaccc689647830cbfdda40c4df47c3d5aff84b7f02e1ad171b87d2",
+        "live_orchestrator_service_pid": 1245083,
+        "live_orchestrator_exec_start": "/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon",
+        "live_orchestrator_sha256": "22b5d1d3e82a290b26888fc5cd0d20d018c0e231460a696bcd25a61ba356bba9",
+        "synced_repo_orchestrator_sha256": "a55bbbbf142ea9186737a43d2177213a64caa4515ec89b3ef3bcba909f1c1ff5",
+        "recommended_cutover_steps": [
+          "1. Copy synced scripts/movy_dual_solver_sync_orchestrator.py (a55bbbbf...) to /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py (or point systemd ExecStart to Shadow1/scripts/movy_dual_solver_sync_orchestrator.py).",
+          "2. Restart shadow-movy-orchestrator.service via systemctl restart so daemon injects schema-valid 0x/MakeMoveVec SMT seeds.",
+          "3. Rolling-restart the 8 movy sui fuzz worker processes (WITHOUT -f, preserving env.bin/fuzz_meta.json/corpus/queue) so all workers bind /usr/local/bin/movy eb7ba308... and emit coverage_hits + executions_total."
+        ]
+      }
+    }
+  },
+  "paket_a2_ethnum_e0512_and_bug2": {
+    "rustc_version": "rustc 1.100.0 (0ef1bc386 2026-11-09), LLVM 23.1.5",
+    "root_cause": "Local external_frameworks/movy/Cargo.lock locked ethnum 1.5.2 (same as upstream 5f95c158), whose src/error.rs:16 executes unsafe { mem::transmute(()) } to construct core::num::TryFromIntError. rustc 1.100.0 changed TryFromIntError size from 0 bits to 8 bits, triggering E0512. ethnum 1.5.3 replaced the transmute with safe u8::try_from(-1i8).unwrap_err() and compiles cleanly on rustc 1.100.0.",
+    "repro_command_e0512": "cargo check --release in /mnt/disks/shadow-data/scratch/ethnum_152_repro with ethnum = \"=1.5.2\" -> error[E0512]: source type `()` (0 bits), target type `TryFromIntError` (8 bits)",
+    "reproducible_fix": "Pinned ethnum = \">=1.5.3\" in external_frameworks/movy/Cargo.toml [workspace.dependencies] and ethnum = { workspace = true } in crates/movy-fuzz/Cargo.toml, plus Cargo.lock locked to ethnum 1.5.3 (checksum 40404c3f5f511ec4da6fe866ddf6a717c309fdbb69fbbad7b0f3edab8f2e835f).",
+    "clean_target_verification": {
+      "target_dir": "/mnt/disks/shadow-data/scratch/movy_clean_target_verify",
+      "check_cmd": "cargo check --release --target-dir /mnt/disks/shadow-data/scratch/movy_clean_target_verify -p movy-fuzz -p movy",
+      "check_rc": 0,
+      "build_cmd": "cargo build --release --target-dir /mnt/disks/shadow-data/scratch/movy_clean_target_verify --bin movy",
+      "build_rc": 0,
+      "clean_binary_sha256": "6bb3647558ba6aa18adec25b9e0a141ac3f758e39270f657a3c0ed0731d874d6",
+      "cleaned_up_after_proof": true,
+      "disk_free_after_cleanup": "28G / 242G (89% used)"
+    },
+    "live_ops_bug2_diagnosis": {
+      "symptom": "movy analysis export-repo-info --database-url sqlite:///tmp/_diag_repo.sqlite3 --package /mnt/disks/shadow-data/move_targets/scallop_protocol panicked at crates/movy-sui/src/compile.rs:107 with Permission denied (os error 13).",
+      "root_causes": [
+        "1. In /mnt/disks/shadow-data/move_targets/scallop_protocol (and dependencies ../libs/*, ../test_coin, ../sui_x_oracle/x_oracle) plus cetus_clmm_specs, Move.lock has mode -rw------- (0600 User:User) and build/ScallopProtocol has mode 0755 User:User, blocking any non-User SSH/agent account.",
+        "2. export-repo-info (export_call_graph.rs:39, export_package_structure.rs:101) passes &BuildIsolation::default() (install_dir: None) without --install-dir redirection.",
+        "3. SQLx sqlite:// URLs require ?mode=rwc when creating a new DB file (without it, repo.rs:82 fails with sqlite error code 14).",
+        "4. Verified resolution: running as sudo -u User with ?mode=rwc succeeded RC=0 (Repo info exported: 78 module(s), 599 function(s), 1280 call edge(s), 126 struct(s), 517 function metadata row(s))."
+      ]
+    }
+  },
+  "paket_b2_orchestrator_seed_and_sync": {
+    "file": "scripts/movy_dual_solver_sync_orchestrator.py",
+    "sha256_local_and_shadow1_vm": "a55bbbbf142ea9186737a43d2177213a64caa4515ec89b3ef3bcba909f1c1ff5",
+    "defects_fixed": [
+      "Normalized SMT-LIB2 hex (#x...) and binary (#b...) via normalize_smt_hex_to_0x_u256() into 0x-prefixed U256 hex for ruint/alloy_primitives serde.",
+      "Replaced empty commands: [] (ignored by sui_fuzz.rs:236) with valid MakeMoveVec commands over Input(i) indices.",
+      "Replaced Vec<String> findings ([\"SMT_DUAL_SOLVER_SAT_...\"]) with valid OracleFinding structs ({oracle, severity, extra}).",
+      "Replaced arbitrary-keyed magic_number_pool (would crash MoveAddress::from_str().unwrap() at input.rs:561) with {}.",
+      "Fixed nonexistent /mnt/disks/shadow-data/movy_targets/* -> /mnt/disks/shadow-data/move_targets/*, added PARALLAX_RPC=http://127.0.0.1:9002 + HARVESTED_ONCHAIN_ARGS + exact /movy_runs/{target}/ worker matching, Neo4j DROP CONSTRAINT contract_module_id IF EXISTS, sys.path WORKSPACE_DIR insert for edge_memory, and graceful lock_held_by_active_writer handling for Kuzu read_only probes.",
+      "Used dot-prefixed atomic temp files + os.replace when writing Movy queue seeds and SHM IPC files."
+    ],
+    "verification": {
+      "pytest_orchestrator": "tests/test_v11_dataflow_domain_openclaw.py -> 6 passed, 4 skipped (incl. test_movy_dual_solver_orchestrator PASSED)",
+      "vm_sync_graph_pass": "contracts=179, functions=1824, calls=3253, structs=308, neo4j_synced=true (nodes=10533, rels=17586), kuzu_synced=true",
+      "vm_replay_seed_on_generated_sat_seed": "RC=0 (Replay status is Success) on /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/{env.bin,fuzz_meta.json}"
+    }
+  },
+  "movy_8_subcommands_matrix": [
+    {
+      "subcommand": "movy sui fuzz",
+      "backend_mode": "In-memory /dev/shm CachedSnapshot (env.bin + fuzz_meta.json fast-restore when !force_removal; optional -r PARALLAX RPC / GraphQL for initial preparation)",
+      "cli_example": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol --deploy-at ScallopProtocol:0xefe8... --checkpoint 342286025 --install-dir /tmp/a1_scallop_build -o /tmp/a1_scallop_verify/output_latest --cycle-limit 21 --time-limit 45",
+      "rc": 0,
+      "observed_output": "Cycle 1..20 executed, eval.json cycle=20 instructions_sum=15408 executions_total=68 abort_seeds=53 seeds_counts=3 crashes_count=0; 7 eval.jsonl lines"
+    },
+    {
+      "subcommand": "movy sui test",
+      "backend_mode": "Pre-seeded CachedStore (/mnt/disks/shadow-data/movy_runs/cetus_clmm + deepbook env.bin) + MoveVM execution + TestRunReport JSON v3",
+      "cli_example": "/usr/local/bin/movy sui test -l /mnt/disks/shadow-data/upstream_frameworks/movy/test-data/counter --install-dir /tmp/b2_test_build --machine-output /tmp/b2_test_report.json -t",
+      "rc": 0,
+      "observed_output": "TestRunReport v3 emitted: counter_tests::test_counter_smoke ok; test_increment_typed execution_failure (InvalidLinkage)"
+    },
+    {
+      "subcommand": "movy sui fuzz-one --trace",
+      "backend_mode": "Single-function MoveVM fuzz+trace execution using pre-seeded CachedStore; --include-functions requires <module>::<function> selector",
+      "cli_example": "/usr/local/bin/movy sui fuzz-one -l /mnt/disks/shadow-data/upstream_frameworks/movy/test-data/counter --install-dir /tmp/b2_fuzzone_build --include-functions counter::counter::increment --trace",
+      "rc": 0,
+      "observed_output": "ok 0xa520...::counter::increment"
+    },
+    {
+      "subcommand": "movy sui replay-seed --trace",
+      "backend_mode": "Pure local CachedSnapshot (env.bin + fuzz_meta.json) + MoveVM + TreeTracer (zero RPC required)",
+      "cli_example": "/usr/local/bin/movy sui replay-seed -s /tmp/b2_orch_generated_seed.json -e .../scallop_protocol/.../env.bin -m .../fuzz_meta.json --trace (and cetus_clmm crashes/0.json)",
+      "rc": 0,
+      "observed_output": "SAT witness seed: Replay status is Success (RC=0); cetus_clmm crashes/0.json: ExecutionError: ABORTED in config::delete_fee_tier with full_call_trace + error_call_trace (RC=0)"
+    },
+    {
+      "subcommand": "movy sui static-analysis",
+      "backend_mode": "Native Move bytecode static analysis on compiled package (supports --install-dir)",
+      "cli_example": "/usr/local/bin/movy sui static-analysis -l /mnt/disks/shadow-data/upstream_frameworks/movy/test-data/counter --install-dir /tmp/b2_static_build -o /tmp/b2_static_out",
+      "rc": 0,
+      "observed_output": "Static analysis finished with 5 findings -> /tmp/b2_static_out/static_analysis.json (StaticUncheckedReturn, Minor)"
+    },
+    {
+      "subcommand": "movy analysis export-repo-info",
+      "backend_mode": "Native package compilation (BuildIsolation::default(), no --install-dir!) + knowdit-repo-model SQLx SQLite export",
+      "cli_example": "/usr/local/bin/movy analysis export-repo-info --database-url \"sqlite:///tmp/_b2_diag_counter.sqlite3?mode=rwc\" --package .../test-data/counter (and sudo -u User on scallop_protocol)",
+      "rc": 0,
+      "observed_output": "counter: 3 modules, 5 functions, 2 call edges, 1 struct, 3 function metadata rows. scallop_protocol (as sudo -u User): 78 modules, 599 functions, 1280 call edges, 126 structs, 517 metadata rows (non-User fails compile.rs:107 Permission denied)."
+    },
+    {
+      "subcommand": "movy analysis call-graph",
+      "backend_mode": "Native Move bytecode module reader (requires canonical 0xA11CEB0B .mv header)",
+      "cli_example": "/usr/local/bin/movy analysis call-graph -m /mnt/ro/heavy100/defi_mainnet_mv/0x1eab...__pool.mv -o /tmp/b2_pool_cg.dot",
+      "rc": 0,
+      "observed_output": "Full DOT call graph generated for 0x1eab..b2fb::pool. Fails RC=101 BAD_MAGIC on local deadc0de-header .mv builds."
+    },
+    {
+      "subcommand": "movy analysis type-graph",
+      "backend_mode": "Native Move bytecode module reader (requires canonical 0xA11CEB0B .mv header)",
+      "cli_example": "/usr/local/bin/movy analysis type-graph -m /mnt/ro/heavy100/defi_mainnet_mv/0x1eab...__pool.mv -o /tmp/b2_pool_tg.dot",
+      "rc": 0,
+      "observed_output": "Full DOT type graph generated for 0x1eab..b2fb::pool (Function + Type nodes). Fails RC=101 BAD_MAGIC on local deadc0de-header .mv builds."
+    }
+  ],
+  "orthogonal_frameworks_matrix": [
+    {
+      "framework": "Movy Sovereign Core",
+      "checkout_version_patches": "upstream 5f95c158 (v0.0.4) + 31 unified patches (patches/movy_v13_intree.patch, manifest a80c6303..., ethnum >= 1.5.3)",
+      "real_cli": "/usr/local/bin/movy (sha256 eb7ba308..., mirrored at /mnt/disks/shadow-data/bin/movy)",
+      "input_schema": "Move Package (-l + Move.toml) / MoveFuzzInput JSON (0x U256, MakeMoveVec/Call, OracleFinding, magic_number_pool) / .mv (0xA11CEB0B)",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs", "rust_controller/src/search_space_4d.rs", "rust_controller/src/framework_adapters.rs", "scripts/movy_dual_solver_sync_orchestrator.py"],
+      "output_schema": "eval.json + eval.jsonl, TestRunReport v3 JSON, static_analysis.json, DOT call/type graphs, SQLite knowdit-repo-model",
+      "process_status": "Rebuilt & installed atomically (eb7ba308...); 8 active worker PIDs 1245091..1245177 still on pre-cutover 35f069fb... pending coordinated restart",
+      "technical_verdict": "VERIFIED_OPERATIONAL",
+      "errors_and_timeouts": "Non-User SSH fails export-repo-info on 0600/0755 User-owned move_targets (compile.rs:107 Permission denied); call-graph/type-graph reject deadc0de local .mv with BAD_MAGIC",
+      "evidence": "movy-fuzz 9/9 passed, movy-replay 5/5 passed, clean-target RC=0, all 8 subcommands RC=0 on valid inputs"
+    },
+    {
+      "framework": "Asymptotic sui-prover + Boogie",
+      "checkout_version_patches": "/mnt/disks/shadow-data/upstream_frameworks/sui-prover (rev 949d14419515038d341d440e9c01c0737adf2ff0); sui-prover 1.5.3 + Boogie 3.5.8.0",
+      "real_cli": "/usr/local/bin/sui-prover (wrapper setting BOOGIE_EXE=/usr/local/bin/boogie, Z3_EXE, TMPDIR, /dev/shm rewrite -> /usr/local/bin/sui-prover-bin) / /usr/local/bin/boogie",
+      "input_schema": "Move package with #[spec(prove)] / #[ext(spec(prove))] + SuiProver/MoveStdlib/Sui dependencies (note: explicit Sui in Move.toml disables implicit SuiProver)",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:959-1001", "rust_controller/src/prover_smt.rs:144-276", "rust_controller/src/search_space_4d.rs:412"],
+      "output_schema": "Prover verification status per spec, Boogie/Z3 model counterexamples (e.g. n = 1u256), sui-prover.log",
+      "process_status": "Installed & verified functional",
+      "technical_verdict": "VERIFIED_OPERATIONAL",
+      "errors_and_timeouts": "In-place run on move_targets/cetus_clmm_specs fails Permission denied (os error 13) on 0600 Move.lock for non-User SSH; writable copy verifies cleanly (and reproduces counterexample n=1u256 on checked_shlw_spec_Check; cetus_clmm + cetus_deps builds cleanly with 'No specifications found').",
+      "evidence": "sui-prover 1.5.3 & boogie /version 3.5.8.0; /tmp/b2_sui_specs_test Verification successful; /tmp/b2_prover_test counterexample"
+    },
+    {
+      "framework": "Certora cvlm",
+      "checkout_version_patches": "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto (rev c0984704cf7dfdbf3360f6a578922836b5a88c89; only Move spec libs cvlm/ + certora_sui_summaries/)",
+      "real_cli": "/usr/local/bin/cvlm (52-line custom Python regex script; certoraSuiProver / certoraRun binary NOT installed)",
+      "input_schema": "--package <dir> [--rule <name>] (Move.toml + sources/*.move); Python regex counts cvlm_assert!, assert!, #[rule], ghost",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:1061", "rust_controller/src/search_space_4d.rs:299-413", "rust_controller/src/framework_adapters.rs:391"],
+      "output_schema": "JSON stdout with status='VERIFIED_SPECS' whenever Move.toml exists (even with explicit_cvlm_rules=0!)",
+      "process_status": "STUBBED (no formal prover executed)",
+      "technical_verdict": "BLOCKED_BY_MISSING_CERTORA_PROVER_BINARY_REGEX_STUB_ONLY",
+      "errors_and_timeouts": "Returns false-green VERIFIED_SPECS on cetus_clmm despite explicit_cvlm_rules: 0 and never executes sui-prover or certoraSuiProver.",
+      "evidence": "Inspected full /usr/local/bin/cvlm and cvl-move-proto directory tree"
+    },
+    {
+      "framework": "Z3 & cvc5 Dual-Solver Racer",
+      "checkout_version_patches": "z3 4.11.2 (64-bit); cvc5 1.4.2 (git 282d5e0 on branch HEAD)",
+      "real_cli": "/usr/local/bin/z3 -smt2 [-T:<s>] <file.smt2> ; /usr/local/bin/cvc5 --lang=smt2 --produce-models [--tlimit=<ms>] <file.smt2>",
+      "input_schema": "SMT-LIB2 (.smt2, e.g. QF_BV 256-bit arithmetic, overflow, rounding, UFNIA)",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:602-610", "rust_controller/src/prover_smt.rs:40-104", "scripts/movy_dual_solver_sync_orchestrator.py", "/mnt/disks/shadow-data/real_dual_solver_smt_racer.py"],
+      "output_schema": "sat / unsat / unknown / timeout + SMT-LIB2 model (#x... from Z3, #b... from cvc5)",
+      "process_status": "Active daemon / live racing (92,656+ races recorded in solver_racing_metrics.json)",
+      "technical_verdict": "VERIFIED_OPERATIONAL",
+      "errors_and_timeouts": "cvc5 --tlimit=500/--tlimit=1000 aborts with SIGABRT (RC=134, core dumped) on hard QF_NIA/nonlinear timeout rather than clean exit 0; z3 -T:1 cleanly exits RC=0 printing timeout; z3 (try-for smt 50) & cvc5 --tlimit=500 on UFNIA cleanly return unknown RC=0.",
+      "evidence": "Tested sat_u256_overflow.smt2, unsat_u256_safe_add.smt2, unknown_ufnia.smt2, unknown_instant_check.smt2, unsat_u256_rounding.smt2"
+    },
+    {
+      "framework": "Revela Decompiler",
+      "checkout_version_patches": "/mnt/disks/shadow-data/upstream_frameworks/sui-revela (rev a4b8b2145678e0105a3c5cf85fd8f44126edb2d5; move-decompiler 1.0.1-alpha)",
+      "real_cli": "/usr/local/bin/revela -b <file.mv> [--disable-variable-declaration-optimization]",
+      "input_schema": "Compiled Move bytecode (.mv) with canonical 0xA11CEB0B header",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:2766", "rust_controller/src/search_space_4d.rs:319", "rust_controller/src/prover_smt.rs:147"],
+      "output_schema": "Decompiled Move source to stdout",
+      "process_status": "Installed & verified on canonical mainnet .mv modules",
+      "technical_verdict": "VERIFIED_ON_MAINNET_MV_FAILS_BAD_MAGIC_ON_LOCAL_2024_MV",
+      "errors_and_timeouts": "All 11/11 Cetus Mainnet modules (acl, clmm_math, config, factory, partner, pool, position, rewarder, tick, tick_math, utils) and 8/8 Sui Bridge modules succeeded RC=0 individually; 14/14 locally compiled cetus_clmm Move 2024 modules failed RC=101 (PartialVMError BAD_MAGIC due to deadc0de header).",
+      "evidence": "Per-module exit codes collected for all 11 Cetus Mainnet, 8 Bridge, and 14 local cetus_clmm .mv files"
+    },
+    {
+      "framework": "MoveScanner",
+      "checkout_version_patches": "/mnt/disks/shadow-data/bin/move-scanner (MoveScanner_v1.0_12Templates custom Python regex tool)",
+      "real_cli": "/usr/local/bin/move-scanner [--target <dir>] [--output <json>]",
+      "input_schema": "Directory containing Move sources/*.move",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:2555", "rust_controller/src/search_space_4d.rs:331", "rust_controller/src/framework_adapters.rs:97"],
+      "output_schema": "JSON findings across 12 templates CAP-01..TIME-12 + Rule-8 balance::join filtering + gate_a_calibration_only flag",
+      "process_status": "Active custom Python implementation",
+      "technical_verdict": "VERIFIED_CUSTOM_REGEX_SCANNER_WITH_GATE_A_SEPARATION",
+      "errors_and_timeouts": "Regex heuristic scanner (non-AST/non-bytecode); cetus_clmm yielded 14 files / 209 findings (36 Rule-8 filtered, gate_a_calibration_only: false); suilend_defensive_audit yielded 2 files / 30 findings (24 filtered, gate_a_calibration_only: true).",
+      "evidence": "Tested on move_targets/cetus_clmm and move_targets/suilend_defensive_audit"
+    },
+    {
+      "framework": "Skry Datalog Analyzer",
+      "checkout_version_patches": "/mnt/disks/shadow-data/upstream_frameworks/skry (rev 382f9cf226c036fa617aca98be579e334b8dcff2)",
+      "real_cli": "/usr/local/bin/skry <package_dir> [--skip-tests] (forces SKRY_NO_LLM=1 if no DEEPSEEK_API_KEY, passes -r .../skry/rules)",
+      "input_schema": "Move source directory + .hy rule files + tree-sitter-sui-move grammar",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:2197", "rust_controller/src/search_space_4d.rs:341"],
+      "output_schema": "Relational Datalog facts / rule violations",
+      "process_status": "DEGRADED_FOR_NON_USER_SSH",
+      "technical_verdict": "BLOCKED_FOR_NON_USER_BY_HOME_USER_SYMLINK_PERMS",
+      "errors_and_timeouts": "skry --help passes RC=0, but running analysis as non-User raises PermissionError: [Errno 13] because third-party/sui/external-crates symlinks to /home/User/.move/... inside 0750 /home/User.",
+      "evidence": "Verified ls -ld /home/User (drwxr-x---) and validate_environment error traceback"
+    },
+    {
+      "framework": "Knowdit / ReX / ItyFuzz Bridge",
+      "checkout_version_patches": "/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py (182 lines)",
+      "real_cli": "/usr/local/bin/knowdit [--help] (ignores CLI target arguments; runs fixed main() pipeline)",
+      "input_schema": "Hardcoded 6 DEFI_OBJECTS (cetus_pool_sui_usdc, scallop_obligation_main, deepbook_balance_manager, pyth_price_info, navi_storage_reserve, suilend_lending_market)",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:2236", "rust_controller/src/search_space_4d.rs:389-694", "rust_controller/src/main.rs:1009"],
+      "output_schema": "Neo4j ProtocolNode/DeFiSharedObject/DefectClassNode sync, /dev/shm/ityfuzz_snapshots/active_4096_slices.json, Sophia SQLite sophia_episodes & cognee_fp_penalties, /dev/shm/shadow_ipc/live_state.json",
+      "process_status": "Custom integration bridge active for User account; fails Step 2 for non-User SSH",
+      "technical_verdict": "STATIC_OBJECT_BRIDGE_ONLY_NOT_TARGET_PARAMETERIZED_AND_NON_USER_LOCKED",
+      "errors_and_timeouts": "Step 1 Neo4j sync succeeds; Step 2 raises PermissionError: [Errno 13] on User-owned /dev/shm/ityfuzz_snapshots/active_4096_slices.json when run as non-User. Ignores package_path argument.",
+      "evidence": "Read full 182-line script and executed /usr/local/bin/knowdit"
+    },
+    {
+      "framework": "PARALLAX / sui-fork-real",
+      "checkout_version_patches": "/usr/local/bin/sui-fork-real (managed by systemd services sui-fork-339738000.service and sui-fork-341905794.service)",
+      "real_cli": "sui-fork-real status --rpc-addr 127.0.0.1:9002|9005 --json ; HTTP/2 Tonic gRPC endpoints",
+      "input_schema": "Sui gRPC v2 HTTP/2 requests + checkpoint snapshot state",
+      "callers": ["rust_controller/src/vm_execution_bridge.rs:1799", "rust_controller/src/parallax_fork.rs:32", "rust_controller/src/framework_adapters.rs:761", "scripts/movy_dual_solver_sync_orchestrator.py"],
+      "output_schema": "JSON status (epoch, checkpoint_sequence_number, timestamp) & HTTP/2 Tonic gRPC frames",
+      "process_status": "LIVE LISTENERS on 127.0.0.1:9002 (PID 869, Epoch 1296, CP 339738000) and 127.0.0.1:9005 (PID 870, Epoch 1302, CP 341905794)",
+      "technical_verdict": "VERIFIED_LIVE",
+      "errors_and_timeouts": "Rejects HTTP/1.1 requests with HTTP 400 Bad Request as expected for pure Tonic HTTP/2; completes HTTP/2 SETTINGS handshake (39 bytes) on both ports. (grpcurl binary not installed on VM.)",
+      "evidence": "ss -tulpn, sui-fork-real status --json on both ports, raw HTTP/2 SETTINGS probe"
+    }
+  ]
+}

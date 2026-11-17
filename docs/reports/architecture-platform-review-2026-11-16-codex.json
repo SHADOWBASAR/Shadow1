@@ -1,0 +1,513 @@
+{
+  "schema_version": 1,
+  "at": "2026-11-16T21:41:02+01:00",
+  "kind": "independent_review",
+  "revision": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+  "working_tree": "contains substantial parallel staged and unstaged changes; current content not attributable to HEAD alone",
+  "sources": [
+    "C:/Users/User/Desktop/implementation_plan alt.md",
+    "C:/Users/User/Desktop/implementation_plan1.md",
+    "C:/Users/User/Desktop/implemntaion plan neu.md",
+    "C:/Users/User/Desktop/REALE ARCHITEKTUR.md",
+    "implementation_plan.md",
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md"
+  ],
+  "source_caveat": "current implementation_plan.md expanded to section5 v13 during review",
+  "architecture": {
+    "preserve": [
+      "PC Neo4j domain/defect graph",
+      "Jetson recall, selection and feedback logical role",
+      "Python sui_audit_workflow MCP/ADK and five knowledge stores",
+      "Rust policy/controller and actual native framework hooks",
+      "typed multihop PTBs and multitier routing"
+    ],
+    "reconcile": [
+      "domain pattern catalogs 75 vs94 by IDs and provenance",
+      "progress full_loop_accepted false vs context true",
+      "historical addresses vs central current configuration",
+      "single writer and failover for stateful stores"
+    ]
+  },
+  "code_findings": [
+    {
+      "file": "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+      "line": 346,
+      "finding": "instructions_sum accumulates line coverage hit count with minimum1, not per-opcode executions; abort_seeds assigned total state.executions()"
+    },
+    {
+      "file": "external_frameworks/movy/crates/movy-fuzz/src/input.rs",
+      "line": 95,
+      "finding": "real witness file loader exists; injection at266 distributes loaded values across all meta.functions; target/type/state binding needs review"
+    },
+    {
+      "file": "src/sui_audit_workflow/mcp_server.py",
+      "line": 713,
+      "finding": "registered Cognee feedback tool exists; actual client/runtime policy consumption remains to be traced"
+    }
+  ],
+  "automation": {
+    "present": [
+      "devcontainer",
+      "GitHub Python/root Rust/controller/adapted crate CI",
+      "framework install/help smoke",
+      "Azure YAML JUnit and artifact publication"
+    ],
+    "not_proven": [
+      "current revision remote CI success",
+      "full framework fixture execution",
+      "VM telemetry integrated with pipeline gates",
+      "Codespaces usable authorization now"
+    ],
+    "recommended": "one shared check implementation, Codespaces development, one authoritative release pipeline, GCP heavy workers, event based evidence and task ownership"
+  },
+  "vm_snapshot": {
+    "project": "shadow-511912",
+    "account": "silaeren2018@protonmail.com",
+    "vm": "shadow-control",
+    "zone": "europe-west3-a",
+    "transport": "IAP",
+    "reported_guest_time": "20:39:31",
+    "load_1_5_15": [
+      14.48,
+      15.0,
+      15.16
+    ],
+    "ram_total_mb": 96550,
+    "ram_used_mb": 25692,
+    "shm_used_mb": 28,
+    "process_counts": {
+      "movy": 8,
+      "z3": 4,
+      "cvc5": 4
+    },
+    "active_named_units": [
+      "shadow-prometheus-exporter",
+      "shadow-telemetry-engine",
+      "shadow-rust-controller",
+      "shadow-movy-engine",
+      "shadow-movy-orchestrator",
+      "shadow-ops-auto-error-watchdog",
+      "shadow-stage3-5-verifier",
+      "openclaw-gateway",
+      "sui-fork-339738000",
+      "sui-fork-341905794"
+    ],
+    "monitoring_caveat": "generic prometheus/grafana-server/node_exporter inactive, custom exporter active; HTTP localhost9090/-/ready returned404; scrape/series freshness not proven",
+    "service_caveat": "active service names do not prove correct script selection or framework correctness; stage3-5 unit must be checked against v12.3 exclusion list"
+  },
+  "delegation": {
+    "native_specialists": "two Luna read-only analyses completed",
+    "openclaw": "bounded read-only review sent through existing MCP; gateway timed out, completion unknown, no retry",
+    "usage": "no measured aggregate token savings claimed"
+  },
+  "actions": "no framework code changes, restarts, migrations or deployment; report and own coordination/progress entries only",
+  "storage_review": {
+    "at": "2026-11-16T21:52:56+01:00",
+    "scope": "read-only storage/crate/metric review; no backend change",
+    "current_plan_lines": 2107,
+    "findings": {
+      "rocksdb": "real upstream and local RocksCachedStore exists; no constructor use found in scoped CLI fuzz/replay source; active selected local path CachedStore with GraphQL or EmptyStore",
+      "snapshots": "env.bin is BCS snapshot; fuzz_meta.json metadata; physical sizes, checkpoint archives, RAM and persistent cache are distinct; historical multiGB total neither rejected nor independently remeasured",
+      "obsolete_belobog": "historical JSON/cache assets are recovery references, not current production store design; JSON control/events are not automatically obsolete and /dev/shm JSON does not itself prove zero-copy",
+      "workspace_packages": [
+        "movy",
+        "movy-analysis",
+        "movy-aptos",
+        "movy-fork-tests",
+        "movy-fuzz",
+        "movy-replay",
+        "movy-static-analysis",
+        "movy-sui",
+        "movy-sui-stds",
+        "movy-types"
+      ],
+      "metrics": "VM source independently has same coverage-based instructions_sum and total-executions abort_seeds assignment as local source. No precise actual execution count inferred from pasted21.6M claim. Deployed binary source equivalence not proved by this read.",
+      "checkpoint_binding": "observed9movy processes, one checkpoint339738000 and8checkpoint342286025; binding each witness to replay checkpoint remains required"
+    },
+    "source_refs": [
+      "external_frameworks/movy/crates/movy/src/sui/fuzz.rs:96-141",
+      "external_frameworks/movy/crates/movy/src/sui/replay.rs:49-82",
+      "external_frameworks/movy/crates/movy-sui/src/database/file.rs:45-85",
+      "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs:346-360",
+      "implementation_plan.md:641-695",
+      "implementation_plan.md:1981-1983"
+    ],
+    "upstream_source": "https://raw.githubusercontent.com/BitsLabSec/movy/master/crates/movy-sui/src/database/file.rs",
+    "acceptance": "trace domain/defect graph and persistent recall -> policy -> typed native Movy inputs -> real execution -> gated result -> persistent feedback -> changed next selection; cover all relevant packages by role, not selected patch count",
+    "next_action": "reconcile current plan backend assumptions with actual factories and revision-pinned binary evidence before any cache conversion; preserve parallel editor changes"
+  },
+  "external_coordination_handoff": {
+    "at": "2026-11-16T22:23:25+01:00",
+    "user_update": "User reports new Antigravity sign-in and working access; previous credit message is not treated as current account entitlement",
+    "ui_targets": [
+      "Antigravity / VM Framework Implementation And Debugging / window853806",
+      "Antigravity IDE / Shadow1 / window133804"
+    ],
+    "selection": "User confirmed Antigravity desktop VM Framework Implementation And Debugging, window853806",
+    "verified_access": {
+      "devops_wiki_query": "project shadow returns empty wiki list",
+      "codespaces_cli": "403; codespace OAuth scope missing",
+      "gitlab": "existing GitHub-import tab found; content read failed, import status unverified"
+    },
+    "delegation": {
+      "foundry_codex_cli": "bounded read-only DevOps task submitted through profile shadow-foundry; timed out, completion unknown; no blind retry",
+      "openclaw": "previous review timeout unresolved"
+    },
+    "ready_assignment": {
+      "lead": "ARGON in user-selected Antigravity session",
+      "first_action": "Consume existing report storage_review and current implementation plan; do not reread entire historical corpus",
+      "parallel_packages": [
+        {
+          "role": "HYDROGEN storage",
+          "output": "actual target/checkpoint/cache/backstore manifest; no RocksDB conversion until factory and runtime evidence"
+        },
+        {
+          "role": "HYDROGEN integration",
+          "output": "causal path PC Neo4j/domain knowledge + Python/MCP/memory -> policy -> native Movy -> feedback; claim exact files before changes"
+        },
+        {
+          "role": "FLASH/CLAUDE verification",
+          "output": "independent metric semantics check and shared CI job for real fixture, source revision and artifacts"
+        }
+      ],
+      "limits": "No duplicate migration, blanket resets, source deletion, new subscriptions, unreviewed global activation or broad merge; preserve current writer work",
+      "acceptance": "measured full mission alters next selection after persisted feedback; completed test counts alone insufficient"
+    },
+    "dispatch_state": "delivered_to_selected_desktop_conversation_working_observed",
+    "latest_ui_observation": "Selected desktop conversation reachable; separate web remote-control session observed Fatma account with offline instance. These observations do not override user report of new sign-in.",
+    "proof": "docs/reports/antigravity-handoff-working-2026-11-16.png",
+    "delivery_method": "native Windows computer-use sky window2; full screenshot observations resolved prior stale input state",
+    "conversation_id": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+    "acknowledgement": "message bubble and Working plus Cancel/Stop observed; agent task IDs and results not yet received",
+    "latest_own_audit_handoff": "Own review saved under self_framework_control_audit. New direct UI paste attempt blocked by PickerHost overlay; root previously Unknown agent termination. No successful delivery of this new audit claimed.",
+    "current_ui_blocker": {
+      "at": "2026-11-16T23:11:32+01:00",
+      "observation": "Antigravity window now shows Welcome to Antigravity / Continue with Google; previous conversation root reported Unknown agent execution terminated. No active coordinated progress inferred from earlier Working screenshot.",
+      "new_self_audit_delivery": "not delivered; current findings remain in self_framework_control_audit and docs/progress.json",
+      "resume_packet": "Resume existing package ownership only; read self_framework_control_audit F0-F6 and vm_source_and_running_binary_check first; no full restoration rerun. Bind tested source to active binary; correct target-linked specs and witness metrics; verify actual Python/Rust/graph/worker trace."
+    }
+  },
+  "monitoring_and_reuse_update": {
+    "at": "2026-11-16T22:44:48+01:00",
+    "monitoring": "current-turn screen/file observations about45s apart; no persistent background automation claimed",
+    "observed_agent_ids": {
+      "storage": "ce963e15-5b7f-4434-b811-30271bcd3ff3",
+      "integration": "e995fb1f-ee03-48e8-8cb7-d3a46a5e27df",
+      "verification": "f3edf3b3-6f47-4235-86b1-00a37cdfa38b"
+    },
+    "latest_observation": "Paket1 JSON status COMPLETED; UI shows2subagents running; no Paket2/3 JSON observed yet",
+    "preexisting_reports_reconciled": [
+      "v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+      "v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json",
+      "v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json",
+      "v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json"
+    ],
+    "reuse_instruction": "Reuse completed builds/tests, storage writeback, graph hydration, native patches where revision and scope match; only delta work/tests",
+    "followups": {
+      "token_platform_rules": "sent to conversation; lead response observed after Send now",
+      "preexisting_report_delta": "queued, not yet separately acknowledged",
+      "backup_vm_clarification": "written and Send now clicked; awaiting visible acknowledgement"
+    },
+    "backup_vm_scope": "Targeted compare/restore of missing knowledge, memory, controller/crates and external framework capabilities to configured VM; preserve newer code/data; no duplicate migration or active Belobog; native Movy integration",
+    "checkpoint_caveat": "CLI==fuzz_meta is insufficient without actual backstore/fork/witness state binding"
+  },
+  "self_framework_control_audit": {
+    "at": "2026-11-16T23:06:02+01:00",
+    "author": "Codex own read-only source/JSON/VM audit, not merely agent claims",
+    "reference_backup": "C:/Users/User/Desktop/Shadow1_FULL_BACKUP_20261030_PRE_REVERT",
+    "revision": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "source_sha256": {
+      "src/sui_audit_workflow/real_framework_runner.py": "e7e2aecd92e3e08e128ba73a30c4a60f7074dd3b03bccf3d7f55e61a7ae61809",
+      "src/sui_audit_workflow/cli.py": "e8819039c10ff894e30659f98ad1c3924d607fa1d4d1cd8a4c7120bb0b1271c3",
+      "rust_controller/src/main.rs": "c6060ce6fe9bca92fdf656ad1f0365516c2dad75b9f3fb8b09ff5c1929c7afac",
+      "rust_controller/src/vm_execution_bridge.rs": "7fab554b72286e3ca32f19131e07106531dda3ccabd93984d9aa4db0f35e9348",
+      "config/frameworks.json": "24c78c8293425e5f3a25674e305c3f1ce6fc01098d90933de64882ae35b9752f"
+    },
+    "backup_comparison": {
+      "python_workflow": "All19 backup Python modules exist locally; all old function names retained. AST name presence is not behavioral equivalence.",
+      "edge_memory": "All8 backup Python modules exist locally; old sync function names build_160_dual_graph_nodes_and_92_edges/load_canonical_68_patterns absent; possible intentional replacement, no blind restore prescribed.",
+      "original_external_dirs": [
+        "belobog",
+        "cetus-clmm-interface",
+        "deepbookv3",
+        "integer-mate",
+        "sui-lending-protocol",
+        "sui-prover"
+      ],
+      "current_external_dirs": [
+        "belobog",
+        "cetus-clmm-interface",
+        "deepbookv3",
+        "integer-mate",
+        "movy",
+        "sui-lending-protocol",
+        "sui-prover"
+      ],
+      "git_distribution": "git status reports ?? external_frameworks/movy/; git ls-files --stage external_frameworks/movy empty. Customized local Movy source will not automatically be supplied by root Git checkout."
+    },
+    "own_vm_observation": {
+      "target": "shadow-511912/shadow-control/europe-west3-a via IAP, silaeren2018@protonmail.com",
+      "upstream_dirs": [
+        "Sui_Move_to_Knowledge_Graph",
+        "belobog",
+        "cvl-move-proto",
+        "ityfuzz",
+        "move-fuzz",
+        "movy",
+        "skry",
+        "sui-prover",
+        "sui-revela"
+      ],
+      "shadow_external_dirs": "same7directorynames as current local external_frameworks",
+      "move_target_packages": [
+        "cetus_clmm",
+        "cetus_clmm_specs",
+        "deepbook",
+        "feedback_msl_specs",
+        "navi_prime",
+        "navi_prime_defensive_audit",
+        "scallop_protocol",
+        "shadow_formal_specs",
+        "suilend",
+        "suilend_defensive_audit",
+        "test_coin",
+        "token",
+        "x_oracle"
+      ],
+      "target_source_caveat": "scallop_protocol has Move.toml but0 top-level sources/*.move; bytecode/on-chain availability must be resolved separately, not called complete source integration",
+      "preserved_mainnet_bytecode": "/mnt/ro/heavy100/defi_mainnet_mv:273.mv files"
+    },
+    "material_findings": [
+      {
+        "id": "F0",
+        "priority": "P0",
+        "source": "VM own sudo sha256sum /proc/859/exe /usr/local/bin/shadow-rust-controller",
+        "finding": "Running controller executable differs from installed executable. Two VM controller source trees also differ; Shadow1 working-directory source hashes match local audited files.",
+        "acceptance": "A single intended revision/build must be running and pass persisted-feedback mission after controlled cutover; disk presence/test totals are insufficient."
+      },
+      {
+        "id": "F1",
+        "priority": "P0",
+        "source": "rust_controller/src/vm_execution_bridge.rs:630-671",
+        "finding": "Spec companion resolver accepts sister/specs directory existence, then generic canonical fallbacks including navi_prime_mock_specs; no demonstrated target module/digest binding in resolver.",
+        "acceptance": "Production mission cannot silently use a mock or unrelated formal package; calibration is separately labeled."
+      },
+      {
+        "id": "F2",
+        "priority": "P0",
+        "source": "rust_controller/src/vm_execution_bridge.rs:709-777",
+        "finding": "Generated spec Move.toml has empty dependencies; target protocol/module/function only inserted in comments. Oracle branch assumes freshness then ensures same; lending branch assumes desired dust condition then ensures it.",
+        "acceptance": "Standalone arithmetic/template proof is model/calibration evidence until linked to real target code/state; no generic proof may certify target behavior."
+      },
+      {
+        "id": "F3",
+        "priority": "P0",
+        "source": "rust_controller/src/main.rs:649-667",
+        "finding": "Prover counterexample detected by output substring; counterexample may coerce failing exit to0, witness_present=true; coverage_estimate fixed0.85/0.30, paths_explored output line count.",
+        "acceptance": "Keep process status, formal verdict and actual witness separately; no synthetic coverage/path measures as execution evidence."
+      },
+      {
+        "id": "F4",
+        "priority": "P1",
+        "source": "rust_controller/src/vm_execution_bridge.rs:2557-2585",
+        "finding": "Decompiler helper discovers up to5.mv files but executes only mv_files[0]; a separate earlier bulk report does not show this mission path covers all requested modules.",
+        "acceptance": "Explicit requested module set, per-module results and provenance; verify actual CLI against installed version."
+      },
+      {
+        "id": "F5",
+        "priority": "P1",
+        "source": "config/frameworks.json; git status external_frameworks/movy",
+        "finding": "Registry source_paths for Movy empty; customized local source is untracked. Install help/readiness vs active custom VM binary must be reconciled.",
+        "acceptance": "Review/publish immutable source or pinned patch bundle; CI consumes same source/patch digest as deployed binary."
+      },
+      {
+        "id": "F6",
+        "priority": "P1",
+        "source": "src/sui_audit_workflow/real_framework_runner.py; src/sui_audit_workflow/cli.py:155-160",
+        "finding": "Python runner exports inspection/parsing/invariant verification functions; CLI evaluation calls run_synthetic_evaluation. Its presence does not establish native Movy/Revela/Prover dispatch in production.",
+        "acceptance": "Trace actual production call chain with real input/output IDs; retain synthetic evaluator strictly as labeled calibration."
+      }
+    ],
+    "framework_evidence_matrix": [
+      {
+        "framework": "Movy",
+        "present": "local10-package checkout + VM upstream",
+        "recorded": "v12.3 build/fuzz/replay",
+        "remaining": "source publication, true metrics, typed feedback/state binding"
+      },
+      {
+        "framework": "Sui Prover/Boogie",
+        "present": "vendored source and VM spec packages",
+        "recorded": "v12.3 arithmetic proofs/counterexamples",
+        "remaining": "target-linked specs, nonvacuity, exact verdict/witness handling"
+      },
+      {
+        "framework": "Revela",
+        "present": "VM sui-revela source +273.mv",
+        "recorded": "v12.3 33decompiled modules",
+        "remaining": "mission module completeness and versioned code/bytecode binding"
+      },
+      {
+        "framework": "Z3/cvc5",
+        "present": "active native processes",
+        "recorded": "v12.3 four SAT pairs",
+        "remaining": "path/argument/state binding; SAT is not economic replay"
+      },
+      {
+        "framework": "Certora/CVLM",
+        "present": "VM cvl-move-proto checkout",
+        "recorded": "no accepted Certora run in inspected v12.3 phase3",
+        "remaining": "operational runner/spec fixture and actual verdict"
+      },
+      {
+        "framework": "MoveScanner/Skry",
+        "present": "Skry VM checkout; report records tool outputs",
+        "recorded": "v12.3 scanner224raw;Skry80+21 candidates",
+        "remaining": "real source/version and target-filtered structured events, candidates not findings"
+      },
+      {
+        "framework": "Knowdit/ReX/ItyFuzz",
+        "present": "Knowdit graph data and VM ityfuzz checkout",
+        "recorded": "graph hydration",
+        "remaining": "separate capability contracts and actual semantic/seed-transfer runs"
+      },
+      {
+        "framework": "PARALLAX",
+        "present": "native fork units previously observed active",
+        "recorded": "Movy replay reports",
+        "remaining": "same PTB/state on actual pinned native fork with measured impact"
+      }
+    ],
+    "live_logging": {
+      "own_observation": "Ops Agent ActiveState active; rust controller, telemetry engine, orchestrator and exporter active; stage3-5 inactive",
+      "journal_access": "sudo-n query succeeded; five recent telemetry records observed, so application logs are present. Ops Agent config exists and custom receiver paths/types observed. Cloud ingestion/freshness and cross-phase correlation remain unverified.",
+      "stream_sample": "telemetry engine logged rising cycles995970->1005260 and reported aborts5105220->5161481; these labels inherit unresolved counter semantics, not accepted execution metrics",
+      "unit_outputs": {
+        "rust_controller": "append",
+        "movy_orchestrator": "append",
+        "telemetry_engine": "journal",
+        "prometheus_exporter": "journal"
+      },
+      "ops_agent_config": "file receivers include /var/log/shadow/*.log, /mnt/disks/shadow-data/movy_runs/*.log, orchestrator log, JSON/JSONL receivers, artifacts/telemetry/*.jsonl; hostmetrics and prometheus receiver types present",
+      "remaining": "verify enabled receiver/pipeline coverage for actual nested eval.jsonl/mission logs and cloud ingestion freshness; mission/task/commit/checkpoint correlation across Python, Rust, graphs and workers"
+    },
+    "exclusions": {
+      "sources": [
+        "C:/Users/User/Desktop/REALE ARCHITEKTUR.md:470,479",
+        "implementation_plan.md:1790",
+        "v12.3 strict_constraints_enforced"
+      ],
+      "banned_active_helpers": [
+        "shadow_stage3_to_5_verifier.py",
+        "launch_high_capacity_cluster.sh",
+        "launch_verified_master_cluster.py",
+        "belobog_to_z3_closed_loop_bridge.py"
+      ],
+      "correction": "No Codex directive authorized reactivation; specific exclusions override generic preserve-runtime wording. Native cognitive phases and valid solver feedback remain allowed."
+    },
+    "antigravity_state": "Newest root UI reports Unknown: Agent execution terminated due to error; Paket1 JSON complete, no Paket2/3 JSON found at own check. Do not claim all work complete or blind-spawn replacements.",
+    "vm_source_and_running_binary_check": {
+      "at": "2026-11-16T23:09:00+01:00",
+      "unit_working_directory": "/mnt/disks/shadow-data/Shadow1",
+      "local_and_vm_Shadow1_main_rs_sha256": "c6060ce6fe9bca92fdf656ad1f0365516c2dad75b9f3fb8b09ff5c1929c7afac",
+      "local_and_vm_Shadow1_vm_execution_bridge_rs_sha256": "7fab554b72286e3ca32f19131e07106531dda3ccabd93984d9aa4db0f35e9348",
+      "other_vm_controller_copy": {
+        "path": "/mnt/disks/shadow-data/rust_controller",
+        "main_rs_sha256": "2f23b45afed4117aed46259c87b6373441180053abb947b31c212356b1024686",
+        "vm_execution_bridge_rs_sha256": "cf587b16444dc40df8a26da9f5b105e495120630c31369c2264c95e55829f9ce"
+      },
+      "running_controller": {
+        "pid": 859,
+        "exe_sha256": "0fccffad6058020f41f2bfebc45f68080c37ad5467a64ed82dbd8c7c38a6cb67"
+      },
+      "installed_usr_local_bin_sha256": "d42d441d87de5a777d2453491cf21764e1e3bc2209c3a25a71f0cccdc8a0429f",
+      "verdict": "RUNNING_BINARY_DIFFERS_FROM_INSTALLED_BINARY",
+      "implication": "New source/build/install success does not prove active daemon uses that build. Source provenance of each binary still needs binding.",
+      "required_action": "Existing integration owner: bind intended source/patch digest to tested binary, preserve/pause stateful writes safely, controlled service reload/restart, verify new PID/exe hash plus full mission/feedback. Do not blindly restart known unaccepted artifacts."
+    }
+  },
+  "integrated_plan_reconciliation": {
+    "at": "2026-11-16T23:40:44+01:00",
+    "plan": "implementation_plan.md",
+    "sha256": "88fef92d706782da84bdfcbaf9deee36ec9ec7d45e64290f19239db0cf05d584",
+    "lines": 2107,
+    "old_plan_retention": {
+      "old_lines": 1433,
+      "unchanged_old_lines": 1432,
+      "only_changed_old_line": "title",
+      "missing_old_section_headings": []
+    },
+    "review_coverage": {
+      "older_chapters": "Previously delegated complete older-plan review, now exact text retention independently verified",
+      "additions": "Foundry reviewer read chapters24-31, lines1437-2107; actual returned review received, response_id chatcmpl_a61803fa-2ebd-4580-87e7-023198ad8d1c",
+      "parent_checks": "Own full chapter31 reading plus source/exclusion/VM evidence in self_framework_control_audit; external recommendations independently qualified"
+    },
+    "conclusion": "Use current integrated plan as comprehensive baseline; do not replace or restart completed work. Execution needs scoped evidence and precedence clarification.",
+    "required_clarifications": [
+      "Native Movy packages, root/controller/adapted crates retain distinct purposes; test packages/type models do not each require runtime instantiation.",
+      "Later exclusion clause1790 governs over historical repair/reactivation instructions: stage3-5, both highcluster launchers and Belobog-Z3 bridge remain excluded.",
+      "RocksCachedStore is an available backend, not the observed active CLI store; backend switch and latency/zero-copy claims require explicit evidence.",
+      "Source, tested binary, installed binary and running process must be bound; running-vs-installed mismatch is a P0 cutover gate.",
+      "Target-linked Move specs, exact verdict/witness parsing and measured metrics required; generic/mock specs remain calibration.",
+      "Local solver.rs266 still has unsupported-type panic; compare with intended VM patch; handle Unsupported explicitly, never silently drop constraints.",
+      "12,458 and12,436 need population/revision/source mapping, not arbitrary equalization; test counts likewise need suite/time/source identity.",
+      "Codespaces/GitHub/DevOps appear in plan; GitLab has0mentions and needs a specific verified supplementary role. Foundry IQ/Gemini Enterprise retrieval role not explicitly named; keep tooling role distinct from core architecture."
+    ],
+    "argon_delta_prompt": "Current integrated Shadow1 plan is the baseline. Reuse completed v11.6-v12.3 work by source digest; backups only fill demonstrated capability gaps. First reconcile actual external framework checkouts/README/patches and package-specific roles, then trace Python/MCP/domain-graph/memory -> policy -> native Movy/verification -> persistent feedback. Fix only observed gaps with exact current CLI flags. Exclude the4named legacy helpers even if historical sections propose them. Bind tested source/patch bundle to installed AND running exe; controlled cutover then real mission/feedback. Treat model/template proofs and proxies as calibration, not findings/coverage. Use Codespaces for repeatable development, common GitHub/DevOps check commands and artifacts; GitLab only for verified runner/import advantage with one source lineage. Report per package completed_reused, remaining_gap, change, evidence, deployed/running hashes, blocker; concise JSON/MD deltas, no new audit/agent wave.",
+    "plan_changed": false
+  },
+  "w6_framework_index_result": {
+    "external_agent": "OpenClaw shadow-framework-engineer / Foundry model-router",
+    "gateway_callback": "timed out, but actual session tail subsequently showed model.completed done and session.ended success; no duplicate task run",
+    "changed_paths": [
+      "scripts/indexing/build_system_index.py",
+      "tests/test_framework_source_index.py"
+    ],
+    "parent_review_fixes": "Reject payload roots/data artifacts; parse real Cargo TOML, prune excluded paths and refuse symlink manifest reads; keep source-only opt-in",
+    "validation": {
+      "focused_tests": 7,
+      "passed": 6,
+      "skipped": 1,
+      "skip_reason": "Windows symlink unavailable",
+      "actual_source_smoke": "10Cargo packages,1445Rust/Python lexical/AST symbols,447files,0Python parse errors"
+    },
+    "artifact": "artifacts/indexing/movy-framework-source-20261116/summary.json",
+    "limitations": [
+      "Not semantic Rust call graph/runtime proof",
+      "No cloud CI run claimed",
+      "No root/native/adapter purpose conflation"
+    ],
+    "current_instruction": "Plan-only review now; no further code or VM changes"
+  },
+  "paket1_review_and_plan_addendum": {
+    "at": "2026-11-16T23:46:37+01:00",
+    "package": "paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16",
+    "accepted_scope": "Store/checkpoint inventory and helper quarantine documentation; reuse completed work",
+    "not_accepted_scope": [
+      "full replay correctness",
+      "exclusive semantic writer/failover",
+      "atomic eval.json replacement",
+      "unmeasured latency/zero-copy/100% integrity claims",
+      "complete cognitive loop"
+    ],
+    "source_check": "sui_fuzz.rs54-56 directly creates/writes JSON, no rename/replace in observed function",
+    "plan_before_sha256": "88fef92d706782da84bdfcbaf9deee36ec9ec7d45e64290f19239db0cf05d584",
+    "plan_after_sha256": "f2621aaff71208b08f3f6680e6ac63fae7d7dadee8554e1d9429b774273788e4",
+    "original_plan_bytes_preserved": 383060,
+    "append_only_verified": true,
+    "section": "31.6",
+    "master": "append-only reference added",
+    "full_loop_acceptance": "progress/context now false until actual evidence",
+    "argon_delivery": "Internal browser send requested; confirmation pending, not accepted as completed."
+  },
+  "internal_browser_plan_handoff": {
+    "at": "2026-11-16T23:57:24+01:00",
+    "surface": "Codex internal browser / Antigravity Remote Control",
+    "account_observed": "sketchupersin@gmail.com",
+    "conversation": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+    "action": "Plan31.6/Paket1 review message entered in remote Message input and Send clicked",
+    "observed_state": "Working + Cancel Sending Message; input emptied; no server acknowledgement or result yet",
+    "delivery": "pending_confirmation_no_duplicate_send",
+    "screenshot": "docs/reports/antigravity-internal-browser-handoff-2026-11-16.png"
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "report_metadata": {
+    "title": "Pyth Hermes Live Probe, Secret Configuration Audit, Movy Cache Inventory, and Protocol Addresses",
+    "timestamp_utc": "2026-11-15T03:35:00Z",
+    "auditor": "Flash Phase-6 Cloud-VM & Hardware Bridge Specialist (Argon / Carbon)",
+    "verification_nodes": [
+      {
+        "node_id": "shadow-control",
+        "project": "shadow-511912",
+        "zone": "europe-west3-a",
+        "account": "silaeren2018@protonmail.com",
+        "primary_disk": "/mnt/disks/shadow-data"
+      },
+      {
+        "node_id": "jetson-orin-nano",
+        "lan_ip": "192.168.178.36",
+        "user": "or",
+        "edge_role": "local_kuzu_and_memory_node"
+      }
+    ],
+    "zero_mock_enforcement": "Strictly verified via live run_command CLI executions. Zero synthetic or simulated data."
+  },
+  "pyth_hermes_live_probe": {
+    "target_url": "https://hermes.pyth.network/v2/updates/price/latest?ids[]=0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744",
+    "execution_node": "shadow-control",
+    "command_executed": "curl -i -sS 'https://hermes.pyth.network/v2/updates/price/latest?ids[]=0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744'",
+    "http_status_code": 401,
+    "http_status_message": "Unauthorized",
+    "http_version": "HTTP/2",
+    "response_headers": {
+      "date": "Sun, 15 Nov 2026 03:32:05 GMT",
+      "content-type": "text/plain; charset=utf-8",
+      "content-length": "12",
+      "cf-ray": "a5ab2900aff1b752-FRA",
+      "cf-cache-status": "DYNAMIC",
+      "server": "cloudflare"
+    },
+    "response_body_raw": "unauthorized\n",
+    "probe_without_query_params": {
+      "command": "curl -i -sS 'https://hermes.pyth.network/v2/updates/price/latest'",
+      "http_status_code": 400,
+      "http_status_message": "Bad Request",
+      "response_body_raw": "Failed to deserialize query string: missing field ids[]\n"
+    },
+    "probe_root_endpoint": {
+      "command": "curl -i -sS 'https://hermes.pyth.network/'",
+      "http_status_code": 404,
+      "http_status_message": "Not Found"
+    },
+    "technical_analysis": "The public Pyth Hermes v2 gateway (hermes.pyth.network) is active behind Cloudflare in Frankfurt (FRA). Parameter validation succeeds (missing ids[] produces HTTP 400 Bad Request), but querying valid price feed IDs without authentication returns HTTP 401 Unauthorized ('unauthorized'). Public Hermes v2 endpoints now enforce API keys / rate-limiting or authenticated ingress. In production, price updates on Sui are retrieved via relayer PTBs with Wormhole VAA verification on-chain, or authenticated endpoints."
+  },
+  "env_and_secret_configurations": {
+    "shadow_control_env": {
+      "path": "/mnt/disks/shadow-data/Shadow1/.env",
+      "exists": true,
+      "contents_redacted": {
+        "PROJECT_ID": "shadow-9cd16-513712",
+        "GEMINI_FOLDER_TRUST": "true",
+        "GEMINI_YOLO_MODE": "true"
+      },
+      "oracle_keys_present": false,
+      "private_keys_present": false
+    },
+    "defi_repo_templates": {
+      "path": "/mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol/.env.example",
+      "exists": true,
+      "contents_template": {
+        "SECRET_KEY": "<your key>",
+        "SUI_NETWORK_TYPE": "devnet"
+      }
+    },
+    "security_status": "CLEAN. No plaintext private keys, seed phrases, or sensitive Hermes API keys are hardcoded in environment files or source trees. Replay operations rely entirely on Sui RPC states, GraphQL endpoints, and on-chain verified state."
+  },
+  "jetson_hardware_probe": {
+    "host": "192.168.178.36",
+    "port": 22,
+    "tcp_socket_reachable": true,
+    "latency_ms": 3.12,
+    "ssh_test_command": "ssh -o BatchMode=yes or@192.168.178.36",
+    "ssh_exit_code": 255,
+    "ssh_stderr": "Permission denied (publickey,password).",
+    "status": "REACHABLE_AUTH_REQUIRED",
+    "notes": "Jetson Orin Nano is active and answering TCP SYN on port 22. Interactive authentication or authorized_keys provisioning from local operator workstation is required for unattended automated SSH execution."
+  },
+  "movy_cache_inventory": {
+    "base_path": "/mnt/disks/shadow-data/movy_runs/",
+    "targets": {
+      "cetus_clmm": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
+        "env_bin_bytes": 184320000,
+        "env_bin_human": "184 MB",
+        "fuzz_meta_json_human": "649 MB",
+        "movy_internal_graph_json_human": "649 MB",
+        "crashes_dir_size_human": "208 KB",
+        "zero_belobog_status": "Strict Movy v0.0.4 CachedSnapshot; preserved without -f flag"
+      },
+      "deepbook": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
+        "env_bin_human": "7.3 MB",
+        "fuzz_meta_json_human": "41 MB"
+      },
+      "navi_prime": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest",
+        "env_bin_human": "255 KB",
+        "fuzz_meta_json_human": "12 MB"
+      },
+      "scallop_protocol": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
+        "env_bin_human": "364 KB",
+        "fuzz_meta_json_human": "16 MB"
+      },
+      "suilend": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
+        "env_bin_human": "259 KB",
+        "fuzz_meta_json_human": "12 MB",
+        "crashes_dir_size_human": "100 KB"
+      },
+      "triplet1_cetus_navi_deepbook": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+        "env_bin_human": "372 KB",
+        "fuzz_meta_json_human": "17 MB"
+      },
+      "triplet2_scallop_suilend_xoracle": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
+        "env_bin_human": "381 KB",
+        "fuzz_meta_json_human": "16 MB",
+        "crashes_dir_size_human": "68 KB"
+      },
+      "x_oracle": {
+        "output_path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
+        "env_bin_human": "267 KB",
+        "fuzz_meta_json_human": "12 MB"
+      }
+    },
+    "total_cached_data_size": "> 4.9 GB across all persistent fuzzer states"
+  },
+  "verified_protocol_addresses_and_network_state": {
+    "sui_network": "mainnet",
+    "rpc_endpoint": "https://fullnode.mainnet.sui.io:443",
+    "graphql_endpoint": "https://graphql.mainnet.sui.io/graphql",
+    "latest_harvested_checkpoint": 342286025,
+    "epoch": 1303,
+    "clock_object_id": "0x0000000000000000000000000000000000000000000000000000000000000006",
+    "clock_digest": "2Qm34CdfEuainTi88boDqMCHecNnx5vTCN1C51wJ9wUi",
+    "clock_timestamp_ms": 1793971010672,
+    "verified_package_ids": {
+      "cetus_clmm_v15": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+      "deepbook_v2": "0xdee9",
+      "deepbook_v3": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+      "scallop_protocol": "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+      "suilend": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+      "navi_protocol": "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+      "bucket_protocol": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+      "turbos_finance": "0x91bfbc386a41af95c4ed160a497aa3f924491887b43c2b7a67f13c54922c4f4a",
+      "kriya_dex": "0xa0eba10b173538c8fecca1d3e298e44bd00cf0ab976e1d4d04e23b9ec174fbdd",
+      "typus_finance": "0x321848bf1ae377a9953293ea263fa62934b09b533e49e0a0d4c6883201a08c02",
+      "pyth_network": "0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799",
+      "supra_dora": "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705",
+      "switchboard": "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+      "aftermath": "0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b",
+      "volo_liquid_staking": "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+      "haedal_liquid_staking": "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038",
+      "bluefin": "0x4386ccf40f252a1ba76f9d7f4be4327299a9101f37b172a1ebcb50fc40e0b741",
+      "nemo": "0xbde4ba4c2e274a60ce15c1c0f9a94249be9dbfa5516361e7076364899b82f922"
+    }
+  }
+}

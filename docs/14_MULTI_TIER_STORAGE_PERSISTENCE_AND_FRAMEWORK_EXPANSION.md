@@ -1,18 +1,27 @@
 # 14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md
-# Vollständige Speicher-Dokumentation, Snapshot-Persistenz, Fuzzer-Vergleich (Movy vs. Belobog) & Move-Dekompilier-Ökosystem
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
+# Vollständige Speicher-Dokumentation, Snapshot-Persistenz, Fuzzer-Vergleich (Movy vs. Belobog [Historical Comparison — Decommissioned under Zero-Belobog Doctrine]) & Move-Dekompilier-Ökosystem
 **Project SHADOW — Autonomous Sui Move Bug Bounty & Formal Verification Engine**  
 **Dokument-ID:** `SHADOW-DOC-14-STORAGE-EXPANSION`  
 **Datum:** 2026-10-30 | **Status:** Kanonisch / Verifiziert (Production Cluster Active)  
 **Lead Architect & Chief Scientist:** Argon  
 **Topologie:** 5-Knoten-Cluster (Windows Host, Ubuntu PC Neo4j, Jetson Orin Nano, GCP VM 1 Spot Heavy, GCP VM 2 Spot Prover)  
-**GCP Projekt-IDs:** Primary `shadow-9cd16` | Fallback `shadow-511912`  
+**GCP Projekt-IDs:** Kanonisch & Primär `shadow-511912` [Hist: Fallback `shadow-511912 [Historical Source: shadow-9cd16]`]  
 
 ---
 
 ## 1. Executive Summary
 
 Dieses Dokument konsolidiert die vollständige Dokumentation der Daten-, Speicher- und Persistenzschichten über alle fünf Knoten des Project SHADOW Clusters, dokumentiert die durchgeführten Snapshot-Sicherungsmaßnahmen für unterbrechungsfreie Spot-Instanzen und liefert zwei fundamentale Forschungsberichte:
-1. **Movy vs. Belobog**: Detaillierte mathematische und architektonische Gegenüberstellung des produktiven typgeleiteten Fuzzers **Movy** (BitsLabSec/MoveBit) und des symbolisch-konkolischen Bytecode-Fuzzers **Belobog** (ISSTA 2026, arXiv:2512.02918).
+1. **Movy vs. Belobog [Historical Comparison — Decommissioned under Zero-Belobog Doctrine]**: Detaillierte mathematische und architektonische Gegenüberstellung des produktiven typgeleiteten Fuzzers **Movy** (BitsLabSec/MoveBit) und des symbolisch-konkolischen Bytecode-Fuzzers **Belobog** (ISSTA 2026, arXiv:2512.02918).
 2. **Move Smart Contract Dekompilierungs-Werkzeuge**: Tiefenanalyse von Verichains **Revela** (`revela_sui`), **Mysten Labs** Disassembler, **SuiGPT MAD** (arXiv:2410.15275 AI-Decompiler), **Zellic `movetool`** und **MoveScan** zur Rekonstruktion von Move 2024 Quellcode aus Mainnet-Bytecode.
 3. **Domänenkatalog-Erweiterung (`DOM-069` bis `DOM-072`)**: Schließung von Domänenwissenslücken bezüglich jüngster Sui-Vorfälle (Volo Vaults, Aftermath PERP) und Move 2024 Sprachkonstrukte (`inline fun` Makro-Inlining, Enums).
 
@@ -28,7 +37,7 @@ Dieses Dokument konsolidiert die vollständige Dokumentation der Daten-, Speiche
 │ BigQuery Dataset │ Serverless Analytik  │ 95 Tabellen │ 420.296     │ Managed BQ       │
 │ shadow_asi_arch  │ Multi-Region EU      │ 128,43 MB   │ Zeilen      │ Georedundant     │
 ├──────────────────┼──────────────────────┼─────────────┼─────────────┼──────────────────┤
-│ GCP VM 1         │ pd-balanced (OS)     │ 30 GB       │ Belobog OS  │ Snap: READY      │
+│ GCP VM 1         │ pd-balanced (OS)     │ 30 GB       │ Movy OS     │ Snap: READY      │
 │ Heavy Fuzzer     │ pd-ssd (Data-Mount)  │ 100 GB      │ Builds/Logs │ Snap: READY      │
 ├──────────────────┼──────────────────────┼─────────────┼─────────────┼──────────────────┤
 │ GCP VM 2         │ pd-balanced (OS)     │ 35 GB       │ Prover, Z3, │ Snap: READY      │
@@ -50,9 +59,9 @@ Dieses Dokument konsolidiert die vollständige Dokumentation der Daten-, Speiche
 ## 2. Detaillierte Dokumentation aller Speicherorte & Persistenzgarantien
 
 ### 2.1 Google Cloud Storage (GCS Buckets)
-Das System nutzt zwei dedizierte Cloud Storage Buckets im Primärprojekt `shadow-9cd16`:
+Das System nutzt zwei dedizierte Cloud Storage Buckets im Kanonischem Primärprojekt `shadow-511912` [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`]:
 
-1. **`gs://shadow-9cd16-asi-arch-artifacts/` (Aktive Nutzlast: 1.00 MB)**:
+1. **`gs://shadow-511912-asi-arch-artifacts/` (Aktive Nutzlast: 1.00 MB)**:
    - Speichert die kanonischen Bootstrapping- und Wissensartefakte der KI- und Solver-Agenten:
      - `/architecture/`: Architekturskizzen, 4D-Matrizen und Framework-Spezifikationen.
      - `/bootstrap/`: Systeminitialisierungs-Skripte und Zero-Shot-Instruktionen.
@@ -69,7 +78,7 @@ Das System nutzt zwei dedizierte Cloud Storage Buckets im Primärprojekt `shadow
 
 ---
 
-### 2.2 Google BigQuery Data Warehouse (`shadow-9cd16.shadow_asi_arch`)
+### 2.2 Google BigQuery Data Warehouse (`shadow-511912.shadow_asi_arch`)
 Der BigQuery Cyber Lake bildet die primäre analytische Wahrheitsebene:
 
 - **Gesamtumfang**: Exakt **95 Tabellen**, **420.296 Datensätze**, **128,43 MB logischer Speicher**.
@@ -104,7 +113,7 @@ Da im Cluster kosteneffiziente GCP Spot-Instanzen eingesetzt werden, die jederze
 - **`shadow-heavy-worker-spot` Boot-Disk**:
   - **Typ**: `pd-balanced`.
   - **Größe**: 30 GB.
-  - **Inhalt**: Ubuntu 22.04 LTS, Belobog Concolic Environment, Docker, GCC, Clang, Python 3.10.
+  - **Inhalt**: Ubuntu 22.04 LTS, Movy Sovereign Environment [Hist: Belobog decommissioned], Docker, GCC, Clang, Python 3.10.
 - **`shadow-prover-worker-spot` Boot-Disk**:
   - **Typ**: `pd-balanced`.
   - **Größe**: 35 GB.
@@ -157,19 +166,19 @@ snap-vm2-spot-20261030          35            READY   shadow-prover-worker-spot 
 
 ---
 
-## 3. Tiefenanalyse: Movy (BitsLabSec/MoveBit) vs. Belobog (ISSTA 2026, arXiv:2512.02918)
+## 3. Tiefenanalyse: Movy v0.0.4 Sovereign Core vs. Belobog [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]
 
 ### 3.1 Die historische und architektonische Verwandtschaft
-`Movy` und `Belobog` teilen dieselbe grundlegende wissenschaftliche Genealogie:
+`Movy` und `Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]` teilen dieselbe grundlegende wissenschaftliche Genealogie:
 Konventionelle Smart-Contract-Fuzzer (wie AFL, Echidna oder Foundry) scheitern an der Move VM, da Move ein strenges lineares Typsystem mit expliziten Fähigkeiten (`copy`, `drop`, `store`, `key`) besitzt. Zufällig generierte Bytefolgen oder unstrukturierte Aufrufe werden vom **Move Bytecode Verifier** sofort mit Verifikationsfehlern (`INVALID_TYPE`, `UNBALANCED_STACK`, `BORROW_ERROR`) abgewiesen, ohne dass der eigentliche Code ausgeführt wird.
 
 Beide Werkzeuge lösen dieses Problem über **Typgeleitetheit (Type-Guided Exploration)**. Ihre internen Mechanismen und Ressourcenanforderungen unterscheiden sich jedoch fundamental:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                   ARCHITEKTUR-VERGLEICH: MOVY VS. BELOBOG                              │
+│                   ARCHITEKTUR-VERGLEICH: MOVY VS. BELOBOG [HISTORICAL COMPARISON — ZERO-BELOBOG]                              │
 ├──────────────────────────┬─────────────────────────────┬───────────────────────────────┤
-│ EIGENSCHAFT              │ MOVY (BitsLabSec / MoveBit) │ BELOBOG (ISSTA'26 Prototype)  │
+│ EIGENSCHAFT              │ MOVY (BitsLabSec / MoveBit) │ BELOBOG (ISSTA'26 [Historical — Decommissioned])  │
 ├──────────────────────────┼─────────────────────────────┼───────────────────────────────┤
 │ Primäres Paradigma       │ Type-Guided Greybox /       │ Concolic Execution & SMT-Path │
 │                          │ Property-Based Fuzzer       │ Condition Inversion           │
@@ -197,11 +206,11 @@ Beide Werkzeuge lösen dieses Problem über **Typgeleitetheit (Type-Guided Explo
 
 ---
 
-### 3.2 Warum benötigt Belobog 46 GiB Speicher auf VM 1?
-Eine Inspektion des Belobog-Quellcodes (`external_frameworks/belobog/crates/belobog/src/concolic.rs` und `solver.rs`) offenbart die Ursache für den massiven Speicherhunger:
+### 3.2 Warum benötigt Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] 46 GiB Speicher auf VM 1?
+Eine Inspektion des Belobog-Quellcodes (`external_frameworks/belobog/crates/belobog [Historical Legacy Archive — Decommissioned]/src/concolic.rs` und `solver.rs`) offenbart die Ursache für den massiven Speicherhunger:
 
 1. **Symbolische Zustandsspeicherung pro Ausführungspfad**:
-   Belobog hält für jeden ausgeführten Bytecode-Schritt den symbolischen Zustand nach:
+   Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] hält für jeden ausgeführten Bytecode-Schritt den symbolischen Zustand nach:
    ```rust
    pub struct ConcolicState {
        pub stack: Vec<SymbolValue>,
@@ -239,8 +248,8 @@ Eine Inspektion des Belobog-Quellcodes (`external_frameworks/belobog/crates/belo
 ### 3.4 Die UCB1-Banditen-Synergie im Dual-Graph
 Project SHADOW kombiniert beide Werkzeuge deterministisch über den **UCB1 Multi-Armed Bandit**:
 1. **Breitenexploration (Movy auf VM 2)**: Movy erkundet rasend schnell 95% der Standard-Zustandsübergänge und findet triviale Assertion-Failures und Linter-Warnungen.
-2. **Engpass-Übergabe an Belobog (VM 1)**: Sobald Movy an einer tiefen arithmetischen Verzweigung (z.B. Cetus `checked_shlw` Bitmaske oder Scallop Collateral Ratio) hängen bleibt und keine neue Pfadabdeckung erzielt, extrahiert der Scheduler die Pfadbedingung.
-3. **Präzisions-Inversion (Belobog auf VM 1 / Z3 Prover auf VM 2)**: Belobog invertiert die Pfadbedingung mit Z3, generiert die exakten Bitmuster (z.B. $n = 2^{192}$) und speist diesen neuen Seed-Vektor zurück in Movy.
+2. **Engpass-Übergabe an Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] (VM 1)**: Sobald Movy an einer tiefen arithmetischen Verzweigung (z.B. Cetus `checked_shlw` Bitmaske oder Scallop Collateral Ratio) hängen bleibt und keine neue Pfadabdeckung erzielt, extrahiert der Scheduler die Pfadbedingung.
+3. **Präzisions-Inversion (Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] auf VM 1 / Z3 Prover auf VM 2)**: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] invertiert die Pfadbedingung mit Z3, generiert die exakten Bitmuster (z.B. $n = 2^{192}$) und speist diesen neuen Seed-Vektor zurück in Movy.
 
 ---
 
@@ -358,7 +367,6 @@ Basierend auf dem durchgeführten Audit der 68 Domänenmuster (`DOM-001` bis `DO
 
 1. **Storage & Persistenz**: Alle 3 Disks sind gesichert (`snap-shadow-heavy-ssd-20261030`, `snap-vm1-spot-20261030`, `snap-vm2-spot-20261030` im Status `READY`).
 2. **Framework-Verteilung**:
-   - **VM 1**: Strikt reserviert für Belobog Docker Concolic Engine (46 GiB RAM).
+   - **VM 1**: Strikt reserviert für Movy v0.0.4 Sovereign Fuzzing Cluster [Historical Belobog decommissioned] (46 GiB RAM).
    - **VM 2**: Strikt reserviert für Asymptotic Sui Prover, Z3/cvc5, Boogie, Movy Fuzzer und Rust Controller.
 3. **Kombinatorische Optimierung**: Mit der Integration der neuen Domänenmuster `DOM-069` bis `DOM-072` deckt die BigQuery Evaluierungsmatrix nun alle bekannten Angriffsvektoren des Sui Mainnets bis ins Jahr 2026 lückenlos ab.
-

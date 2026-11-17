@@ -1,0 +1,35 @@
+{
+  "source_name": "web3-sec-ai-prompts / move-patterns Vulnerability Corpus",
+  "version": "1.1.0",
+  "repository": "https://github.com/pantheraudits/web3-sec-ai-prompts",
+  "total_curated_prompts": 1141,
+  "ecosystem": "Move (Sui / Aptos)",
+  "purpose": "Prompt-ready calibration prompts and pattern-matching rules for AI validator agents, enforcing strict anti-hallucination and falsification testing.",
+  "calibrated_prompt_templates": [
+    {
+      "prompt_id": "PROMPT-MOVE-MATH-01",
+      "target_class": "A1_INTEGER_OVERFLOW_OR_SHIFT_WRAP",
+      "prompt_text": "Analyze the Move function for bit-shift operators (<<, >>) and integer multiplications. Verify whether intermediate expressions can exceed the register bit-width (u64, u128, u256) or wrap when shifted by variable offsets. If an overflow guard exists, verify whether the bitmask matches the exact threshold rather than an inverted mask (e.g. 0x1 << 192 vs 0xFFFFFFFFFFFFFFFF << 192). Require an SMT bitvector counterexample.",
+      "validation_standard": "Must produce concrete input values (bitvector assignment) proving overflow or abort."
+    },
+    {
+      "prompt_id": "PROMPT-MOVE-ORACLE-02",
+      "target_class": "E1_ORACLE_STALENESS_OR_CLOCK_SKEW",
+      "prompt_text": "Inspect all interactions with sui::clock::Clock (0x6). Check whether source_timestamp_ms is compared strictly (<=) with onchain_timestamp_ms without allowing a tolerance window for consensus jitter. Determine if a failure silently exits (return;) or causes an unresolvable downstream abort (e.g. ERawSpotNotFound).",
+      "validation_standard": "Must prove that clock skew leads to silent dropped state or permanent settlement deadlock."
+    },
+    {
+      "prompt_id": "PROMPT-MOVE-PTB-03",
+      "target_class": "F2_PTB_MULTI_COMMAND_CLOSE_FACTOR_BYPASS",
+      "prompt_text": "Examine lending protocol liquidation routines. Check whether close factor caps (e.g. 20% max close per call) are enforced globally across an entire Programmable Transaction Block (PTB) or only locally per invocation. If only locally, construct a sequence of 5 to 10 sequential MoveCall commands chaining liquidation on the same Obligation.",
+      "validation_standard": "Must demonstrate cumulative liquidation percentage exceeding the protocol's intended close factor in 1 atomic block."
+    },
+    {
+      "prompt_id": "PROMPT-MOVE-UPGRADE-04",
+      "target_class": "D2_D5_C3_PACKAGE_UPGRADE_LEGACY_BYPASS",
+      "prompt_text": "Cross-reference the previous package bytecode (V1) with the upgraded package (V2). Identify any public or entry functions in V1 that take &mut references to shared objects without checking an internal version field (assert!(obj.version == CURRENT_VERSION)). Construct a PTB calling V1 bytecode on the migrated V2 shared object.",
+      "validation_standard": "Must prove reachability of legacy entrypoint with upgraded object state without version abort."
+    }
+  ]
+}
+

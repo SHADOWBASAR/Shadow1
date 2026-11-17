@@ -63,10 +63,11 @@ from sui_audit_workflow.property_spec import (
 
 RUST_CONTROLLER_DIR = PROJECT_ROOT / "rust_controller"
 GENERATED_INVARIANTS_PATH = RUST_CONTROLLER_DIR / "src" / "generated_invariants.rs"
+SELF_TEST_GENERATED_INVARIANTS_PATH = PROJECT_ROOT / "artifacts" / "telemetry" / "self_test_generated_invariants.rs"
 EIGHT_COUPLINGS_OUTPUT_PATH = PROJECT_ROOT / "data" / "knowledge" / "codex_model_router_8_couplings_specs.json"
 CODEX_SYNTHESIS_ARTIFACT_PATH = PROJECT_ROOT / "data" / "knowledge" / "codex_cli_model_router_synthesis_artifact.json"
 CODEX_CMD_PATH = Path(r"C:\Users\User\AppData\Roaming\npm\codex.cmd")
-DEFAULT_AZURE_API_KEY = "f1088730c07f4315b3446c107179a6ca"
+DEFAULT_AZURE_API_KEY = os.getenv("AZURE_FOUNDRY_API_KEY", "")
 
 
 # ============================================================================
@@ -1176,7 +1177,7 @@ mod tests {
         5. Synthesize `rust_controller/src/generated_invariants.rs` and verify syntax (without local cargo!).
         """
         start = time.perf_counter()
-        target_path = output_path or GENERATED_INVARIANTS_PATH
+        target_path = output_path or SELF_TEST_GENERATED_INVARIANTS_PATH
         target_path.parent.mkdir(parents=True, exist_ok=True)
 
         # 1. Probe ADC & Cloud connectivity

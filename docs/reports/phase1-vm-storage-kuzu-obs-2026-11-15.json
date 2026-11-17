@@ -1,0 +1,330 @@
+{
+  "timestamp": "2026-11-15T17:03:17Z",
+  "kuzu_cpg_engine_py_sha256": "1b0135e150d726018215c4002545762c12aabe3f785f58c79157d2c1863030b5",
+  "kuzu_db_path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+  "kuzu_db_bytes": 92786688,
+  "kuzu_db_mb": 88.49,
+  "ingested_stats": [
+    {
+      "sqlite": "/mnt/disks/shadow-data/shadow_unified_graph.sqlite3",
+      "stats": {
+        "contracts_ingested": 12,
+        "functions_ingested": 19,
+        "calls_ingested": 37,
+        "structs_ingested": 9,
+        "skry_writes_shared": 15,
+        "skry_reads_feed": 0,
+        "skry_guards": 0,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 2,
+        "skry_checks_sender": 16,
+        "skry_wraps_object": 4,
+        "contracts": 12,
+        "functions": 19,
+        "calls": 37,
+        "structs": 9,
+        "skry_edges": 39
+      }
+    },
+    {
+      "sqlite": "/mnt/disks/shadow-data/Shadow1/docs/reports/live-movy-batch-mjDoe9cv/graph/navi.sqlite3",
+      "stats": {
+        "contracts_ingested": 8,
+        "functions_ingested": 28,
+        "calls_ingested": 27,
+        "structs_ingested": 8,
+        "skry_writes_shared": 16,
+        "skry_reads_feed": 2,
+        "skry_guards": 0,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 0,
+        "skry_checks_sender": 12,
+        "skry_wraps_object": 7,
+        "contracts": 8,
+        "functions": 28,
+        "calls": 27,
+        "structs": 8,
+        "skry_edges": 39
+      }
+    },
+    {
+      "sqlite": "/mnt/disks/shadow-data/movy_runs/knowdit_scallop_protocol.sqlite3",
+      "stats": {
+        "contracts_ingested": 78,
+        "functions_ingested": 599,
+        "calls_ingested": 1280,
+        "structs_ingested": 126,
+        "skry_writes_shared": 371,
+        "skry_reads_feed": 76,
+        "skry_guards": 12,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 71,
+        "skry_checks_sender": 176,
+        "skry_wraps_object": 52,
+        "contracts": 78,
+        "functions": 599,
+        "calls": 1280,
+        "structs": 126,
+        "skry_edges": 760
+      }
+    },
+    {
+      "sqlite": "/mnt/disks/shadow-data/movy_runs/knowdit_cetus_clmm.sqlite3",
+      "stats": {
+        "contracts_ingested": 32,
+        "functions_ingested": 500,
+        "calls_ingested": 346,
+        "structs_ingested": 84,
+        "skry_writes_shared": 188,
+        "skry_reads_feed": 34,
+        "skry_guards": 12,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 12,
+        "skry_checks_sender": 57,
+        "skry_wraps_object": 51,
+        "contracts": 32,
+        "functions": 500,
+        "calls": 346,
+        "structs": 84,
+        "skry_edges": 356
+      }
+    },
+    {
+      "sqlite": "/mnt/disks/shadow-data/movy_runs/knowdit_deepbook.sqlite3",
+      "stats": {
+        "contracts_ingested": 42,
+        "functions_ingested": 603,
+        "calls_ingested": 1489,
+        "structs_ingested": 75,
+        "skry_writes_shared": 331,
+        "skry_reads_feed": 73,
+        "skry_guards": 7,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 36,
+        "skry_checks_sender": 153,
+        "skry_wraps_object": 49,
+        "contracts": 42,
+        "functions": 603,
+        "calls": 1489,
+        "structs": 75,
+        "skry_edges": 651
+      }
+    },
+    {
+      "sqlite": "/mnt/disks/shadow-data/movy_runs/knowdit_suilend_defensive_audit.sqlite3",
+      "stats": {
+        "contracts_ingested": 7,
+        "functions_ingested": 38,
+        "calls_ingested": 41,
+        "structs_ingested": 6,
+        "skry_writes_shared": 31,
+        "skry_reads_feed": 0,
+        "skry_guards": 0,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 0,
+        "skry_checks_sender": 15,
+        "skry_wraps_object": 6,
+        "contracts": 7,
+        "functions": 38,
+        "calls": 41,
+        "structs": 6,
+        "skry_edges": 54
+      }
+    },
+    {
+      "sqlite": "/mnt/disks/shadow-data/movy_runs/knowdit_x_oracle.sqlite3",
+      "stats": {
+        "contracts_ingested": 12,
+        "functions_ingested": 56,
+        "calls_ingested": 70,
+        "structs_ingested": 9,
+        "skry_writes_shared": 33,
+        "skry_reads_feed": 30,
+        "skry_guards": 0,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 14,
+        "skry_checks_sender": 12,
+        "skry_wraps_object": 5,
+        "contracts": 12,
+        "functions": 56,
+        "calls": 70,
+        "structs": 9,
+        "skry_edges": 96
+      }
+    },
+    {
+      "sqlite": "/mnt/disks/shadow-data/movy_runs/knowdit_navi_prime_defensive_audit.sqlite3",
+      "stats": {
+        "contracts_ingested": 8,
+        "functions_ingested": 28,
+        "calls_ingested": 27,
+        "structs_ingested": 8,
+        "skry_writes_shared": 16,
+        "skry_reads_feed": 2,
+        "skry_guards": 0,
+        "skry_upgraded_from": 1,
+        "skry_pinned_to": 1,
+        "skry_takes_cap": 0,
+        "skry_checks_sender": 12,
+        "skry_wraps_object": 7,
+        "contracts": 8,
+        "functions": 28,
+        "calls": 27,
+        "structs": 8,
+        "skry_edges": 39
+      }
+    }
+  ],
+  "kuzu_node_counts": {
+    "FunctionNode": 1895,
+    "ContractNode": 139,
+    "StructNode": 299,
+    "SharedObjectNode": 333,
+    "ProtocolNode": 14,
+    "DefectClassNode": 30,
+    "MissionTripletNode": 796,
+    "MultiDefectComboNode": 485,
+    "CogneeFeedbackNode": 21,
+    "DualGraphNode": 200,
+    "MovyFunctionNode": 769
+  },
+  "kuzu_edge_counts": {
+    "WRITES_SHARED": 1001,
+    "READS_FEED": 217,
+    "GUARDS": 31,
+    "UPGRADED_FROM": 13,
+    "PINNED_TO": 13,
+    "TAKES_CAP": 135,
+    "CHECKS_SENDER": 453,
+    "WRAPS_OBJECT": 299,
+    "CALLS": 5044,
+    "CallsEdge": 0,
+    "CausalChainEdge": 4,
+    "MovyCallsEdge": 1764
+  },
+  "benchmark_sub_5ms": {
+    "Rank #1 Mission Lookup": {
+      "query": "MATCH (m:MissionTripletNode) WHERE m.id = 'MISSION-RANK1-E1-F2-F1' RETURN m.id, m.bounty_score",
+      "elapsed_ms": 0.381,
+      "row_count": 1,
+      "passed_sub_5ms": true,
+      "sample": [
+        [
+          "MISSION-RANK1-E1-F2-F1",
+          0.968
+        ]
+      ]
+    },
+    "Defect Classes by Channel": {
+      "query": "MATCH (d:DefectClassNode) WHERE d.primary_channel = 'Betrag' RETURN d.class_id, d.name",
+      "elapsed_ms": 0.62,
+      "row_count": 9,
+      "passed_sub_5ms": true,
+      "sample": [
+        [
+          "A1",
+          "U256/U128 Shift Overflow Boundary"
+        ],
+        [
+          "A2",
+          "Division-Before-Multiplication Truncation"
+        ]
+      ]
+    },
+    "Causal Reachability 2-Hop": {
+      "query": "MATCH (d1:DefectClassNode)-[:CausalChainEdge]->(d2:DefectClassNode) RETURN d1.class_id, d2.class_id",
+      "elapsed_ms": 1.67,
+      "row_count": 4,
+      "passed_sub_5ms": true,
+      "sample": [
+        [
+          "E1",
+          "F2"
+        ],
+        [
+          "E1",
+          "F2"
+        ]
+      ]
+    },
+    "Canonical Protocol Lookup": {
+      "query": "MATCH (p:ProtocolNode) WHERE p.name = 'NAVI_Prime' RETURN p.id, p.package_address",
+      "elapsed_ms": 0.649,
+      "row_count": 1,
+      "passed_sub_5ms": true,
+      "sample": [
+        [
+          "PROTO-NAVI",
+          "0x5c4794e6"
+        ]
+      ]
+    },
+    "DualGraph Count": {
+      "query": "MATCH (n:DualGraphNode) RETURN count(n)",
+      "elapsed_ms": 0.659,
+      "row_count": 1,
+      "passed_sub_5ms": true,
+      "sample": [
+        [
+          200
+        ]
+      ]
+    },
+    "overall_passed": true
+  },
+  "w1_w10_total_ms": 13.28,
+  "w1_w10_results": {
+    "W1_shared_object_writes": {
+      "rows": 25,
+      "elapsed_ms": 1.633
+    },
+    "W2_oracle_feed_reads": {
+      "rows": 25,
+      "elapsed_ms": 0.974
+    },
+    "W3_capability_takes": {
+      "rows": 25,
+      "elapsed_ms": 0.932
+    },
+    "W4_version_guards": {
+      "rows": 25,
+      "elapsed_ms": 1.07
+    },
+    "W5_sender_checks": {
+      "rows": 25,
+      "elapsed_ms": 1.129
+    },
+    "W6_upgrade_diffs": {
+      "rows": 13,
+      "elapsed_ms": 0.91
+    },
+    "W7_object_wrapping": {
+      "rows": 25,
+      "elapsed_ms": 1.075
+    },
+    "W8_multi_hop_call": {
+      "rows": 25,
+      "elapsed_ms": 1.107
+    },
+    "W9_causal_defect_chain": {
+      "rows": 4,
+      "elapsed_ms": 1.694
+    },
+    "W10_ucb1_bandit_self_sort": {
+      "rows": 485,
+      "elapsed_ms": 2.607
+    }
+  },
+  "df_h": "Filesystem      Size  Used Avail Use% Mounted on\n/dev/root       242G  161G   82G  67% /\n/dev/root       242G  161G   82G  67% /\n",
+  "parallax_9002_listening": true,
+  "parallax_9005_listening": true,
+  "prometheus_9090_listening": true,
+  "prometheus_9101_listening": true
+}

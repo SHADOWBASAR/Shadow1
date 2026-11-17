@@ -71,8 +71,35 @@ stages:
             displayName: Check Rust controller
           - script: cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml
             displayName: Adapted crate regression tests
-          - script: cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline
-            displayName: Synthetic controller graph and math tests
+          - script: |
+              set -e
+              mkdir -p "$(Build.ArtifactStagingDirectory)/rust-evidence"
+              cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw | tee "$(Build.ArtifactStagingDirectory)/rust-evidence/controller-tests.log"
+            displayName: Controller graph, math, and contract tests
+            env:
+              CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+          - script: |
+              python3 - <<'PY' > "$(Build.ArtifactStagingDirectory)/rust-evidence/build-digest.json"
+              import hashlib, json, os, pathlib
+              locks = ["Cargo.lock", "rust_controller/Cargo.lock", "crates_movy_adapted/Cargo.lock"]
+              print(json.dumps({
+                  "build_id": os.environ.get("BUILD_ID", ""),
+                  "commit": os.environ.get("BUILD_COMMIT", ""),
+                  "branch": os.environ.get("BUILD_SOURCEBRANCH", ""),
+                  "lockfile_sha256": {
+                      p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
+                      for p in locks if pathlib.Path(p).exists()
+                  },
+              }, indent=2))
+              PY
+            displayName: Record Rust build revision and lockfile digest
+            condition: always()
+            env:
+              BUILD_COMMIT: $(Build.SourceVersion)
+              BUILD_ID: $(Build.BuildId)
+          - publish: $(Build.ArtifactStagingDirectory)/rust-evidence
+            artifact: rust-evidence
+            condition: succeededOrFailed()
   - stage: Python
     displayName: Selected offline Python tests
     dependsOn: []
@@ -99,7 +126,13 @@ stages:
               python -m pytest
               tests/test_ci_stage_summary.py
               tests/test_memory_preservation.py
+              tests/test_edge_recovery.py
+              tests/test_campaign_evidence.py
               tests/test_ci_junit_collection.py
+              tests/test_framework_source_index.py
+              tests/test_mcp_cognee_feedback.py
+              tests/test_property_spec.py
+              tests/test_scheduler.py
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields
@@ -109,8 +142,9 @@ stages:
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_record_validates_source_uri_and_review_time
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_seed_is_blocked_from_cloud_until_approved
               tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_dry_run_does_not_connect_to_azure
+              tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_local_mcp_tools_over_in_memory_transport
               --junitxml=$(Build.ArtifactStagingDirectory)/junit.xml
-            displayName: Selected schema and report tests
+            displayName: Selected offline schema, graph, and report tests
           - task: PublishTestResults@2
             condition: succeededOrFailed()
             inputs:
@@ -118,6 +152,9 @@ stages:
               testRunTitle: pytest
               failTaskOnFailedTests: true
               failTaskOnMissingResultsFile: true
+          - publish: $(Build.ArtifactStagingDirectory)/junit.xml
+            artifact: python-junit
+            condition: succeededOrFailed()
   - stage: Infra
     displayName: Bicep validation
     dependsOn: []

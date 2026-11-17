@@ -51,6 +51,22 @@ pub struct MissionDimensions {
     pub type_seed_digest: String,
 }
 
+impl MissionDimensions {
+    pub fn new(
+        protocol_sector: impl Into<String>,
+        defect_triplet: [String; 3],
+        shared_object_topology: impl Into<String>,
+        type_arg_seed: impl Into<String>,
+    ) -> Self {
+        Self {
+            protocol_version: protocol_sector.into(),
+            defect_triplet,
+            object_mapping_digest: shared_object_topology.into(),
+            type_seed_digest: type_arg_seed.into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct BehaviorDescriptor {
     pub state_channel: u8,
@@ -68,6 +84,22 @@ pub struct MapElitesFitness {
     pub gas_cost_inverted: f64,   // -K_cost
 }
 
+impl MapElitesFitness {
+    pub fn dominates_5d(&self, other: &Self) -> bool {
+        let ge = self.edge_coverage >= other.edge_coverage
+            && self.novel_states >= other.novel_states
+            && self.invariant_drift >= other.invariant_drift
+            && self.reproducibility_rate >= other.reproducibility_rate
+            && self.gas_cost_inverted >= other.gas_cost_inverted;
+        let gt = self.edge_coverage > other.edge_coverage
+            || self.novel_states > other.novel_states
+            || self.invariant_drift > other.invariant_drift
+            || self.reproducibility_rate > other.reproducibility_rate
+            || self.gas_cost_inverted > other.gas_cost_inverted;
+        ge && gt
+    }
+}
+
 /// A Pareto-optimal candidate execution trace stored in the MAP-Elites grid.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParetoTrace {
@@ -78,13 +110,16 @@ pub struct ParetoTrace {
 }
 
 /// 5D MAP-Elites Archive storing the fittest PTB sequences across behavioral cells,
-/// plus the non-dominated **10D M-Mode Pareto Front** (`pareto_front_10d`).
+/// plus the non-dominated **10D M-Mode Pareto Front** (`pareto_front_10d`)
+/// and the 4D mission index `missions_4d`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MapElitesArchive {
     pub grid: HashMap<(usize, usize, usize), ParetoTrace>,
     #[serde(default)]
     pub pareto_front_10d: Vec<ParetoTrace10D>,
     pub total_evaluations: u64,
+    #[serde(default)]
+    pub missions_4d: HashMap<MissionDimensions, Vec<ParetoTrace>>,
 }
 
 impl Default for MapElitesArchive {
@@ -93,6 +128,7 @@ impl Default for MapElitesArchive {
             grid: HashMap::new(),
             pareto_front_10d: Vec::new(),
             total_evaluations: 0,
+            missions_4d: HashMap::new(),
         }
     }
 }
@@ -196,7 +232,161 @@ impl MapElitesArchive {
         self.pareto_front_10d.push(candidate);
         true
     }
+
+    /// Inserts a candidate trace into the 4D mission index maintaining the 5D non-dominated Pareto frontier.
+    pub fn insert_4d_mission(
+        &mut self,
+        dims: MissionDimensions,
+        _descriptor: BehaviorDescriptor,
+        trace: ParetoTrace,
+    ) -> bool {
+        self.total_evaluations += 1;
+        let frontier = self.missions_4d.entry(dims).or_default();
+        if frontier.iter().any(|existing| existing.fitness.dominates_5d(&trace.fitness)) {
+            return false;
+        }
+        frontier.retain(|existing| !trace.fitness.dominates_5d(&existing.fitness));
+        frontier.push(trace);
+        true
+    }
+
+    /// Returns the non-dominated Pareto frontier for a 4D mission bin.
+    pub fn pareto_frontier_for_mission(&self, dims: &MissionDimensions) -> &[ParetoTrace] {
+        self.missions_4d.get(dims).map(|v| v.as_slice()).unwrap_or(&[])
+    }
 }
+
+/// Dirichlet-Prior Markov Policy over 9 states (7 transient S0..S6, 2 absorbing S7 Verified, S8 RefutedQuarantined).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DirichletMarkovPolicy {
+    pub counts: [[u64; 9]; 9],
+    pub alpha: f64,
+}
+
+impl Default for DirichletMarkovPolicy {
+    fn default() -> Self {
+        Self::new(1.0)
+    }
+}
+
+impl DirichletMarkovPolicy {
+    pub fn new(alpha: f64) -> Self {
+        Self {
+            counts: [[0; 9]; 9],
+            alpha,
+        }
+    }
+
+    pub fn record_transition(&mut self, from_state: usize, to_state: usize) {
+        if from_state < 9 && to_state < 9 {
+            self.counts[from_state][to_state] += 1;
+        }
+    }
+
+    pub fn transition_matrix(&self) -> [[f64; 9]; 9] {
+        let mut p = [[0.0f64; 9]; 9];
+        // Transient states 0..6
+        for i in 0..7 {
+            let mut row_sum = 0.0;
+            for j in 0..9 {
+                row_sum += self.counts[i][j] as f64 + self.alpha;
+            }
+            for j in 0..9 {
+                p[i][j] = (self.counts[i][j] as f64 + self.alpha) / row_sum;
+            }
+        }
+        // Absorbing state 7 (Verified)
+        p[7][7] = 1.0;
+        // Absorbing state 8 (RefutedQuarantined)
+        p[8][8] = 1.0;
+        p
+    }
+
+    /// Solves fundamental matrix N = (I - Q)^(-1) for the 7 transient states via 7x7 Gauss-Jordan elimination with partial pivoting.
+    pub fn fundamental_matrix_n(&self) -> Option<[[f64; 7]; 7]> {
+        let p = self.transition_matrix();
+        let mut a = [[0.0f64; 14]; 7];
+        for i in 0..7 {
+            for j in 0..7 {
+                let q_ij = p[i][j];
+                a[i][j] = if i == j { 1.0 - q_ij } else { -q_ij };
+            }
+            a[i][7 + i] = 1.0;
+        }
+
+        for col in 0..7 {
+            let mut max_val = a[col][col].abs();
+            let mut max_row = col;
+            for row in (col + 1)..7 {
+                let val = a[row][col].abs();
+                if val > max_val {
+                    max_val = val;
+                    max_row = row;
+                }
+            }
+
+            if max_val < 1e-12 {
+                return None; // Singular matrix
+            }
+
+            if max_row != col {
+                a.swap(col, max_row);
+            }
+
+            let pivot = a[col][col];
+            for j in 0..14 {
+                a[col][j] /= pivot;
+            }
+
+            for row in 0..7 {
+                if row != col {
+                    let factor = a[row][col];
+                    if factor.abs() > 1e-15 {
+                        for j in 0..14 {
+                            a[row][j] -= factor * a[col][j];
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut n = [[0.0f64; 7]; 7];
+        for i in 0..7 {
+            for j in 0..7 {
+                n[i][j] = a[i][7 + j];
+            }
+        }
+        Some(n)
+    }
+
+    pub fn expected_steps_to_absorption(&self) -> Option<[f64; 7]> {
+        let n = self.fundamental_matrix_n()?;
+        let mut steps = [0.0f64; 7];
+        for i in 0..7 {
+            steps[i] = n[i].iter().sum();
+        }
+        Some(steps)
+    }
+
+    pub fn absorption_probabilities_b(&self) -> Option<[[f64; 2]; 7]> {
+        let n = self.fundamental_matrix_n()?;
+        let p = self.transition_matrix();
+        let mut b = [[0.0f64; 2]; 7];
+        for i in 0..7 {
+            for k in 0..2 {
+                let mut sum = 0.0;
+                for j in 0..7 {
+                    let r_jk = p[j][7 + k];
+                    sum += n[i][j] * r_jk;
+                }
+                b[i][k] = sum;
+            }
+        }
+        Some(b)
+    }
+}
+
+pub type MarkovStateMachine = MarkovCampaignMachine;
 
 /// 9-State Markov Campaign Controller tracking execution steps and enforcing time budgets.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -226,11 +416,17 @@ impl MarkovCampaignMachine {
         }
 
         use CampaignState::*;
-        let allowed = matches!((self.current_state, next),
-            (S0Idle, S1Mapped) | (S1Mapped, S2PropertySynthesized) |
-            (S2PropertySynthesized, S3MultiToolRunning) | (S3MultiToolRunning, S4AnomalyFlagged) |
-            (S4AnomalyFlagged, S5ForkSimulation) | (S5ForkSimulation, S6IndependentCheck) |
-            (S6IndependentCheck, S8AcceptedBounty)) || next == S7NegativeCache;
+        let allowed = match (self.current_state, next) {
+            (S0Idle, S1Mapped) => true,
+            (S0Idle, _) => false, // Reject illegal jumps like S0 -> S7 or S0 -> S8!
+            (S1Mapped, S2PropertySynthesized) | (S1Mapped, S7NegativeCache) => true,
+            (S2PropertySynthesized, S3MultiToolRunning) | (S2PropertySynthesized, S7NegativeCache) => true,
+            (S3MultiToolRunning, S4AnomalyFlagged) | (S3MultiToolRunning, S7NegativeCache) => true,
+            (S4AnomalyFlagged, S5ForkSimulation) | (S4AnomalyFlagged, S7NegativeCache) => true,
+            (S5ForkSimulation, S6IndependentCheck) | (S5ForkSimulation, S7NegativeCache) => true,
+            (S6IndependentCheck, S8AcceptedBounty) | (S6IndependentCheck, S7NegativeCache) => true,
+            _ => false,
+        };
         if !allowed {
             return Err(format!("Illegal campaign transition {:?} -> {:?}", self.current_state, next));
         }

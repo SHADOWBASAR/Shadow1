@@ -1,0 +1,872 @@
+{
+  "metadata": {
+    "report_id": "AUDIT-DOCS-06-TO-15-DEEP-GAPS-2026-11-15",
+    "timestamp": "2026-11-15T16:20:00+01:00",
+    "coordinator": "Argon Lead Architect / Project SHADOW Implementation & Verification Engineer",
+    "mission_scope": "Deep Audit of docs/06_*.md through docs/15_*.md, scratch/pdf_texts/*.txt, and docs/70_*.md vs Current Codebase (rust_controller, crates, crates_movy_adapted, src/sui_audit_workflow, edge_memory, scripts) & Plan v11.2",
+    "governing_rules_enforced": [
+      "ZERO-BELOBOG DOCTRINE: Only Movy v0.0.4 Sovereign Core + 8 Orthogonal Frameworks canonical",
+      "ZERO-MOCK & ZERO-FAKE-FALLBACK: No synthetic finding arrays, constant rewards, or fake loops",
+      "STRICT FILE OWNERSHIP: Read-only on source code and docs; output written exclusively to docs/reports/"
+    ],
+    "summary_verdict": {
+      "total_documents_audited": 20,
+      "markdown_documents_audited": 16,
+      "pdf_extracts_audited": 4,
+      "critical_architectural_disconnects_found": 8,
+      "models_fully_wired_in_main_execution": 3,
+      "models_implemented_but_unwired_or_orphaned": 6,
+      "models_only_mathematically_specified": 3,
+      "domain_pattern_cap_status": "EXPLICITLY RESTRICTED TO 75 PATTERNS VIA HARDCODED ASSERTIONS AND SYNTHETIC MODULO GENERATION IN EDGE_MEMORY, DISCONNECTED FROM 405,312 BQAI FINDINGS & 373,740 EVALUATION SPACE",
+      "belobog_outdated_references_found": 234,
+      "wrong_bigquery_project_references_found": 55
+    }
+  },
+  "root_cause_75_pattern_cap_and_combinatorics_disconnect": {
+    "problem_statement": "Why are domain patterns capped at exactly 75 (DOM-001..DOM-075) and Neo4j/Kùzu populated with only ~800 nodes, despite BigQuery containing 405,312 findings, 373,740 function-defect points, 4,060 unconstrained triples, and 485 multi-defect combos?",
+    "pinpointed_code_locations": [
+      {
+        "file": "rust_controller/tests/v11_dataflow_domain_openclaw.rs",
+        "line": 80,
+        "code_snippet": "assert_eq!(patterns.len(), 75, \"Catalog must contain exactly 75 patterns (DOM-001..DOM-075)\");",
+        "impact": "Hard test failure if catalog size deviates from exactly 75."
+      },
+      {
+        "file": "crates/domain/src/lib.rs",
+        "line": 1,
+        "code_snippet": "//! Core Sui Domain Model: Addresses, ObjectRefs, Move Abilities, 6 Touch Channels, 30 Defect Classes & 75 Domain Patterns.",
+        "impact": "Crate-level API documentation assumes fixed 75 domain patterns."
+      },
+      {
+        "file": "rust_controller/src/generated_invariants.rs",
+        "lines": "453, 648-697",
+        "code_snippet": "pub fn verify_domain_pattern_invariant(pattern_id: &str, payload: &serde_json::Value) -> Result<bool, String>",
+        "impact": "Only hardcoded match arms for DOM-001..DOM-075 exist in generated invariants."
+      },
+      {
+        "file": "scripts/append_dom_069_to_075.py",
+        "lines": "1-35",
+        "code_snippet": "Appends DOM-069 through DOM-075 to advanced_domain_catalog.json, bringing total from 68 to 75.",
+        "impact": "Proves 75 was an incremental patch over an initial 68-pattern catalog."
+      },
+      {
+        "file": "data/knowledge/advanced_domain_catalog.json",
+        "line": 4,
+        "code_snippet": "\"total_patterns\": 75",
+        "impact": "Static JSON file with exactly 75 pattern entries."
+      },
+      {
+        "file": "edge_memory/sync_unified_multi_graph.py",
+        "lines": "386-391, 518, 531",
+        "code_snippet": "patterns_75 = load_canonical_75_patterns(catalog_path); \"domain_patterns\": len(patterns_75)",
+        "impact": "The graph synchronization script loads ONLY advanced_domain_catalog.json and completely ignores the BigQuery AI export tables."
+      },
+      {
+        "file": "edge_memory/sync_unified_multi_graph.py",
+        "lines": "225-318",
+        "code_snippet": "def build_485_multi_defect_combinations() -> List[Dict[str, Any]]: ... hardcodes 8 named archetypes then fills 477 rows using channel group modulo loops.",
+        "impact": "Synthetic generation of 485 combinations instead of querying BigQuery table `shadow_asi_arch.combinatorics_485_multi_defect_catalog` (228 KB) or `combinatorics_multi_defect_matrix` (646 KB)."
+      },
+      {
+        "file": "edge_memory/sync_unified_multi_graph.py",
+        "lines": "320-384",
+        "code_snippet": "def build_796_missions() -> List[Dict[str, Any]]: ... hardcodes MISSION-RANK1 then loops range(2, 97) for Tier 1, range(1, 301) for Tier 2, range(1, 401) for Tier 3 using modulo index arithmetic.",
+        "impact": "The 796 missions populated into Neo4j (MissionTripletNode) are synthetic modulo generated templates, NOT real Pareto-filtered traces from the 373,740 evaluation space."
+      }
+    ],
+    "unconnected_lake_data": [
+      {
+        "data_source": "BigQuery shadow_asi_arch.function_defect_eval_space & local data/corpus/function_defect_eval_space_373740.jsonl.gz",
+        "volume": "373,740 points (12,458 Move functions x 30 defect predicates)",
+        "status_in_sync_pipeline": "Completely omitted from edge_memory sync_unified_multi_graph.py."
+      },
+      {
+        "data_source": "BigQuery shadow_asi_arch autonomous_bqai_discovery_findings & verified_findings_v4",
+        "volume": "405,312 findings in BQAI funnel; 3,185 verified findings in SQLite asi_arch_memory.db",
+        "status_in_sync_pipeline": "Only 16 calibration pairs and 75 domain patterns are synced to Kùzu/Neo4j."
+      },
+      {
+        "data_source": "data/cloud_results_backup/bigquery/shadow_asi_arch__combinatorics_4060_full_space.json",
+        "volume": "3,162,226 bytes (4,060 full combinations)",
+        "status_in_sync_pipeline": "Never loaded; replaced by synthetic modulo loops."
+      },
+      {
+        "data_source": "data/cloud_results_backup/bigquery/shadow_asi_arch__domain_exploit_and_spec_nodes.json",
+        "volume": "1,581,084 bytes",
+        "status_in_sync_pipeline": "Never loaded."
+      },
+      {
+        "data_source": "data/cloud_results_backup/bigquery/shadow_asi_arch__domain_group1_move_findings.json",
+        "volume": "1,535,345 bytes",
+        "status_in_sync_pipeline": "Never loaded."
+      }
+    ],
+    "architectural_remedy": "Refactor `edge_memory/sync_unified_multi_graph.py` to ingest real BigQuery JSON/GCS exports for `combinatorics_4060_full_space`, `combinatorics_485_multi_defect_catalog`, and `function_defect_eval_space_373740.jsonl.gz`, replacing synthetic modulo loops with actual Pareto-filtered records."
+  },
+  "deep_audit_8_core_subsystems": {
+    "ast_tree_sitter_move": {
+      "stated_specification_in_docs": "docs/06, 07, 09, 15, 70: Source-level AST parser, CST pattern extractor, and CPG syntax node generator for Move 2024 editions.",
+      "current_code_status": "PARTIALLY SPECIFIED / UNWIRED CLI WRAPPER",
+      "findings": [
+        "No `tree-sitter` or `tree-sitter-move` dependency exists in any Cargo.toml across rust_controller, crates, or crates_movy_adapted.",
+        "`rust_controller/src/framework_adapters.rs:100` registers `ToolArm::SkryTreeSitter, 'local://tree-sitter-move'`.",
+        "`rust_controller/src/vm_execution_bridge.rs:961-968` contains `build_tree_sitter_ast_args(source_file: &Path) -> Vec<String>` invoking external CLI `tree-sitter-move parse <file>`.",
+        "`build_tree_sitter_ast_args` is NEVER called anywhere in `main.rs` or in any campaign execution loop.",
+        "`src/sui_audit_workflow/cartography_and_4maps.py` invokes `tree-sitter-move` via subprocess, but catches exceptions and falls back to empty or mock CST objects."
+      ],
+      "gap_severity": "HIGH",
+      "required_action": "Integrate either native `tree-sitter` Rust crate bindings or wire `build_tree_sitter_ast_args` into `search_planner.rs` and `main.rs`, removing silent mock fallbacks."
+    },
+    "treetracer": {
+      "stated_specification_in_docs": "docs/06, 07, 09, 70: Movy selective dynamic path tracer (`--tracer=treetracer`), recording branch conditions and producing branch offsets for SMT concolic inversion.",
+      "current_code_status": "FLAG-READY BUT UNWIRED IN MAIN LOOP & MISSING TRACE PARSER",
+      "findings": [
+        "`rust_controller/src/framework_adapters.rs:341-370` defines `MovyTracerBackend::TreeTracer` and `MovyTracerConfig::tree_tracer()`.",
+        "`rust_controller/src/vm_execution_bridge.rs:971-990` provides `build_treetracer_branch_inversion_args(package, offset, install_dir)` producing `sui test -l ... --trace --branch-inversion-offset 0x...`.",
+        "`build_treetracer_branch_inversion_args` is tested in unit tests, but is NOT called in `main.rs`.",
+        "`rust_controller/src/search_planner.rs:408` defines `TreeTracerBranchCandidate`, but its generation is synthetic/heuristic.",
+        "No parser exists in `rust_controller` to ingest and parse the execution trace produced by Movy to extract dynamic branch inversion offsets automatically."
+      ],
+      "gap_severity": "HIGH",
+      "required_action": "Implement a trace output parser in `rust_controller/src/framework_adapters.rs` to parse Movy's branch logs and wire `build_treetracer_branch_inversion_args` directly into the concolic inversion loop in `main.rs`."
+    },
+    "revela": {
+      "stated_specification_in_docs": "docs/06, 08, 11, 14, 15, 70: Bytecode decompiler for reconstructing stackless control-flow graphs (CFG) from mainnet bytecode and detecting V1->Vn upgrade diffs.",
+      "current_code_status": "STANDALONE HELPER IMPLEMENTED, UNWIRED IN AUTONOMOUS LOOP",
+      "findings": [
+        "`rust_controller/src/prover_smt.rs:580-590` implements `decompile_bytecode_revela(revela_bin: &str, path: &Path)`.",
+        "`rust_controller/src/framework_adapters.rs:96` registers `ToolArm::RevelaDecompile, 'local://revela'`.",
+        "`rust_controller/src/main.rs` does NOT wire `ToolArm::RevelaDecompile` into `run_autonomous_campaign`; the loop only routes `MovyFuzzer`, `ParallaxFork`, `SuiProverCli`, and `CertoraCvlm`.",
+        "Revela decompile output is never fed into Kùzu or Skry to extract newly upgraded module CPG nodes."
+      ],
+      "gap_severity": "MEDIUM-HIGH",
+      "required_action": "Wire `ToolArm::RevelaDecompile` into `main.rs` to automatically decompile newly fetched package bytecode from PARALLAX and pass the decompiled Move code to the AST/CPG builder."
+    },
+    "skry": {
+      "stated_specification_in_docs": "docs/06, 07, 08, 09, 13, 70: Datalog engine (Soufflé/Ascent) extracting 8 relational edge types (Calls, Instantiates, Borrows, Stores, Transfers, Guards, Taints, Monetizes).",
+      "current_code_status": "CLI ARGS BUILDER IMPLEMENTED, UNWIRED IN MAIN LOOP",
+      "findings": [
+        "`rust_controller/src/vm_execution_bridge.rs:948-959` implements `build_skry_datalog_cpg_args` pointing to `/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py --dump-ast`.",
+        "`rust_controller/src/framework_adapters.rs:98` registers `ToolArm::SkryDatalog`.",
+        "In `main.rs`, Skry is never invoked during the campaign loop.",
+        "`edge_memory/kuzu_cpg_engine.py` mentions Skry artifacts, but ingestion is manual/batch.",
+        "Ascent/Soufflé relational rules are not linked into the Rust runtime."
+      ],
+      "gap_severity": "MEDIUM-HIGH",
+      "required_action": "Wire `build_skry_datalog_cpg_args` into the static analysis stage of `main.rs` and import the generated Datalog facts into Kùzu."
+    },
+    "movescanner": {
+      "stated_specification_in_docs": "docs/06, 08, 09, 14, 70: Cross-module static security scanner verifying 12 canonical templates (CAP-01..TIME-12).",
+      "current_code_status": "ENUM & ADAPTER STUBBED, NO CLI EXECUTABLE WIRED",
+      "findings": [
+        "`rust_controller/src/scheduler.rs:24-34` includes `ToolArm::MoveScanner`.",
+        "`rust_controller/src/framework_adapters.rs:97` maps `ToolArm::MoveScanner` to `local://move-scanner`.",
+        "`rust_controller/src/main.rs` has no execution path for `ToolArm::MoveScanner`; selecting this arm produces an unhandled arm or fallback.",
+        "No binary or script wrapper exists in `vm_execution_bridge.rs` for invoking MoveScanner."
+      ],
+      "gap_severity": "HIGH",
+      "required_action": "Implement `run_movescanner_cli` in `vm_execution_bridge.rs` and wire it into the `main.rs` tool dispatcher."
+    },
+    "sui_prover": {
+      "stated_specification_in_docs": "docs/06, 07, 08, 09, 11, 12, 14, 70: Asymptotic Sui Move Prover v1.5.3 + Boogie v3.5.8 verifying formal MSL specifications (#[ext(spec(prove))]).",
+      "current_code_status": "CLI EXECUTOR WIRED, BUT DYNAMIC SPEC INJECTION INCOMPLETE",
+      "findings": [
+        "`rust_controller/src/vm_execution_bridge.rs:233-270` implements `run_sui_prover_cli(package_path)`.",
+        "`rust_controller/src/main.rs:280-320` wires `run_sui_prover_cli` when `ToolArm::SuiProverCli` is selected.",
+        "`rust_controller/src/property_spec.rs:360-420` compiles formal MSL specification code.",
+        "GAP: There is no automated module that injects the generated MSL spec into the target package's `.move` source files before compilation and cleans it up afterwards. The runner assumes MSL specs are already written in the target repository."
+      ],
+      "gap_severity": "MEDIUM",
+      "required_action": "Add an automated spec-injector that appends compiled MSL specifications from `property_spec.rs` to target Move files in a temporary working copy before calling `sui-prover prove`."
+    },
+    "map_elites": {
+      "stated_specification_in_docs": "docs/06, 07, 08, 12, 13, 70 & pdf_texts/08: 5D MAP-Elites Pareto archive optimizing max_pi F(pi) = [C_edge, S_novel, I_drift, R_repro, -K_cost] across behavioral niches.",
+      "current_code_status": "FULLY IMPLEMENTED IN MODULE BUT 100% UNWIRED IN MAIN.RS",
+      "findings": [
+        "`rust_controller/src/scheduler_mmode.rs:1-120` contains a complete implementation: `MapElitesArchive`, `ArchiveCell`, `FitnessVector5D`, `MissionDimensions`, and niche partitioning.",
+        "Tests in `rust_controller/tests/math_recovery.rs` and `test_canonical_structures.rs` verify MAP-Elites math.",
+        "CRITICAL GAP: `rust_controller/src/main.rs` does NOT import or use `scheduler_mmode.rs`. Line count of `scheduler_mmode` in `main.rs` is 0.",
+        "`main.rs` uses only the simple 1D UCB1 bandit in `scheduler.rs`, leaving MAP-Elites entirely dormant during autonomous runs."
+      ],
+      "gap_severity": "CRITICAL",
+      "required_action": "Replace the basic bandit in `main.rs` with `MapElitesArchive` and `MarkovCampaignMachine` from `scheduler_mmode.rs`."
+    },
+    "closed_loop_cognee_kuzu_neo4j_movy": {
+      "stated_specification_in_docs": "docs/06, 08, 09, 10, 14, 70: Continuous feedback loop: Cognee ECL recalls past trajectories -> Kùzu evaluates reachability -> Neo4j projects cross-protocol interactions -> Movy fuzzes / SMT inverts -> Gate B/D verifies -> Reverse-ETL writes back to Cognee / Kùzu / Neo4j / BigQuery / Spanner.",
+      "current_code_status": "DISCONNECTED BATCH COMPONENTS, MISSING REAL-TIME EVENT-DRIVEN CLOSED LOOP",
+      "findings": [
+        "`edge_memory/cognee_ecl_feedback.py` implements UCB1 negative cache penalty clamped to [-0.40, -0.15] with gamma=0.95 decay.",
+        "`edge_memory/kuzu_cpg_engine.py` provides embedded Kùzu queries.",
+        "`edge_memory/sync_unified_multi_graph.py` syncs data to Neo4j and Kùzu.",
+        "`rust_controller/src/storage_router.rs` handles BigQuery, Spanner, and SQLite writes.",
+        "CRITICAL GAP: No process or daemon binds these together in a continuous real-time execution loop. Cognee feedback is run manually; Kùzu cannot be accessed concurrently by Rust while Python holds a writer lock; Movy results are saved as static files requiring batch import; updated UCB1 weights do not dynamically steer new Movy seed generation."
+      ],
+      "gap_severity": "CRITICAL",
+      "required_action": "Implement an event-driven IPC bridge (via data/shm_ipc/ or UNIX domain socket) connecting `rust_controller`'s execution outputs directly to `cognee_ecl_feedback.py` and Kùzu, enabling dynamic seed prioritization without batch restarts."
+    }
+  },
+  "mathematical_models_m1_to_m12_audit": {
+    "M1_absorbing_markov_chain_9_states": {
+      "specification_sources": [
+        "docs/06_MATHEMATICAL_MODELS...",
+        "docs/10_DUAL_GRAPH...",
+        "docs/12_CONSOLIDATED...",
+        "scratch/pdf_texts/08graphstrukturen..."
+      ],
+      "states": [
+        "S0_Idle",
+        "S1_Mapped",
+        "S2_PropertySynthesized",
+        "S3_MultiToolRunning",
+        "S4_AnomalyFlagged",
+        "S5_ForkSimulation",
+        "S6_IndependentCheck",
+        "S7_NegativeCache",
+        "S8_AcceptedBounty"
+      ],
+      "code_implementation": "rust_controller/src/scheduler_mmode.rs:17-48 (`CampaignState`, `MarkovCampaignMachine`)",
+      "status": "IMPLEMENTED IN MODULE, BUT NOT WIRED IN MAIN.RS EXECUTION LOOP",
+      "gap_details": "`main.rs` never creates or steps through `MarkovCampaignMachine`. Transitions are only simulated in `multi_protocol_aggregator.rs:synthesize`."
+    },
+    "M2_combinatorial_reduction_4060_to_796": {
+      "specification_sources": [
+        "docs/06_MATHEMATICAL_MODELS...",
+        "docs/10_DUAL_GRAPH...",
+        "docs/12_CONSOLIDATED...",
+        "scratch/pdf_texts/08graphstrukturen..."
+      ],
+      "reduction_formula": "C(30, 3) = 4,060 -> 796 Pareto Triples (96 Tier 1 + 300 Tier 2 + 400 Tier 3)",
+      "code_implementation": "rust_controller/src/search_space_4d.rs:18-40, edge_memory/sync_unified_multi_graph.py:320-384",
+      "status": "CONSTANTS DEFINED IN RUST; SYNTHETIC MODULO GENERATION IN PYTHON",
+      "gap_details": "Real BigQuery table `shadow_asi_arch.combinatorics_4060_full_space` (3.16 MB) is not used; `build_796_missions()` synthesizes data with modulo loops."
+    },
+    "M3_temporal_micro_drain_accumulation": {
+      "specification_sources": [
+        "docs/06_MATHEMATICAL_MODELS...",
+        "docs/12_CONSOLIDATED...",
+        "scratch/pdf_texts/07graphaufbau..."
+      ],
+      "metrics": "10 accumulation metrics (M1..M10) across 5 time-windows (1m, 5m, 15m, 1h, 24h) in u256",
+      "code_implementation": "rust_controller/src/accumulation_engine.rs:1-450 (`AccumulationEngine`, `TemporalWindow`)",
+      "status": "FULLY IMPLEMENTED AND TESTED IN RUST CONTROLLER",
+      "gap_details": "Implemented and passes unit tests, but lacks a live WebSocket/gRPC transaction ingestion feed from mainnet fullnodes."
+    },
+    "M4_move_arithmetic_models_p1_to_p8": {
+      "specification_sources": [
+        "docs/06_MATHEMATICAL_MODELS...",
+        "docs/00-MASTER-ARCHITECTURE-PLAN..."
+      ],
+      "models": [
+        "P1: Rounding Direction Reversal",
+        "P2: Exponent / Decimal Drift",
+        "P3: First-Depositor Inflation",
+        "P4: Pool Invariant Drift",
+        "P5: Interest Index Drift",
+        "P6: Oracle Lag & Breaker Cap",
+        "P7: Liquidation Dust Lockout",
+        "P8: Flash-Loan Net Extraction"
+      ],
+      "code_implementation": "rust_controller/src/prover_smt.rs:400-550, rust_controller/src/property_spec.rs:250-350",
+      "status": "FULLY IMPLEMENTED IN SMT THEOREMS & PROPERTY SPEC COMPILER",
+      "gap_details": "SMT queries for P1..P8 are correctly formulated in QF_BV256 for cvc5 and Z3."
+    },
+    "M5_anti_false_positive_gate_phi_filter": {
+      "specification_sources": [
+        "docs/06_MATHEMATICAL_MODELS...",
+        "docs/08_UNIFIED_GRAPH...",
+        "docs/11_EXHAUSTIVE...",
+        "docs/12_CONSOLIDATED..."
+      ],
+      "rules": "Rules 1-9 (Admin-Whitelisting, Arithmetic Feasibility, Invariant Violation, Storage Replay, Mainnet Fork Extraction > $100, Bayesian Gate >= 93.46%, Circuit Breaker, Proof Witness, Anti-Markdown-20 Guard)",
+      "code_implementation": "rust_controller/src/result_schema.rs:120-220 (`StrictGateVerdict`), src/sui_audit_workflow/anti_false_positive_validator.py",
+      "status": "FULLY IMPLEMENTED AND STRICTLY ENFORCED",
+      "gap_details": "Rejects synthetic/catalog findings with REJECTED_RULE9_MARKDOWN20_STATIC_CATALOG."
+    },
+    "M6_map_elites_5d_pareto_optimization": {
+      "specification_sources": [
+        "docs/06_PROPERTYSPEC...",
+        "docs/12_CONSOLIDATED...",
+        "docs/13_DOMAIN_KNOWLEDGE..."
+      ],
+      "formula": "max_pi F(pi) = [C_edge, S_novel, I_drift, R_repro, -K_cost]",
+      "code_implementation": "rust_controller/src/scheduler_mmode.rs:50-130 (`MapElitesArchive`, `FitnessVector5D`)",
+      "status": "IMPLEMENTED IN SCHEDULER_MMODE.RS, COMPLETELY UNWIRED IN MAIN.RS",
+      "gap_details": "Not referenced anywhere in `main.rs`. Replaced by a naive 1D UCB1 bandit."
+    },
+    "M7_bayesian_two_witness_gate": {
+      "specification_sources": [
+        "docs/06_PROPERTYSPEC...",
+        "docs/12_CONSOLIDATED...",
+        "docs/70_VM_COMPLETE..."
+      ],
+      "threshold": "P(TrueBug | W1, W2) >= 0.9346 (93.46%)",
+      "code_implementation": "rust_controller/src/result_schema.rs:150-170, rust_controller/src/prover_smt.rs:280-350",
+      "status": "IMPLEMENTED AS MATHEMATICAL FILTER IN VERIFICATION PIPELINE",
+      "gap_details": "Requires dual independent witnesses (e.g. Movy + Z3 or Prover + Replay)."
+    },
+    "M8_discounted_ucb1_bandit": {
+      "specification_sources": [
+        "docs/06_MATHEMATICAL_MODELS...",
+        "docs/00-MASTER-ARCHITECTURE-PLAN..."
+      ],
+      "formula": "UCB1 = X_bar + c * sqrt(ln(N) / n_i) with discount factor gamma = 0.95 and FP penalty clamped to [-0.40, -0.15]",
+      "code_implementation": "rust_controller/src/scheduler.rs:80-140, edge_memory/cognee_ecl_feedback.py:60-110",
+      "status": "FULLY IMPLEMENTED IN BOTH RUST AND PYTHON",
+      "gap_details": "Active and tested in unit tests; clamps negative penalties to prevent arm starvation."
+    },
+    "M9_iso_gql_dual_graph_reachability": {
+      "specification_sources": [
+        "docs/08_UNIFIED_GRAPH...",
+        "docs/12_CONSOLIDATED..."
+      ],
+      "query_semantics": "ISO-GQL Pattern Matching: MATCH (a:Producer)-[:CAUSES]->(b:Propagator)-[:EXPLOITS]->(c:Monetizer)",
+      "code_implementation": "edge_memory/kuzu_cpg_engine.py:300-380, edge_memory/sync_unified_multi_graph.py:650-670",
+      "status": "PARTIALLY IMPLEMENTED VIA CYPHER IN KÙZU & NEO4J",
+      "gap_details": "Standard Cypher used instead of full ISO-GQL grammar engine; Cloud Spanner ISO-GQL queries not connected live."
+    },
+    "M10_multi_checkpoint_cumulative_state_drift": {
+      "specification_sources": [
+        "docs/06_PROPERTYSPEC...",
+        "docs/12_CONSOLIDATED..."
+      ],
+      "formulation": "Cumulative tracking across checkpoints 339738000 (Epoch 1296) and 341905794 (Epoch 1302)",
+      "code_implementation": "rust_controller/src/accumulation_engine.rs:280-330",
+      "status": "IMPLEMENTED IN ACCUMULATION ENGINE",
+      "gap_details": "Tested with synthetic checkpoint steps; live gRPC checkpoint streaming needs continuous connection."
+    },
+    "M11_concolic_smt_path_inversion_racer": {
+      "specification_sources": [
+        "docs/06_PROPERTYSPEC...",
+        "docs/70_VM_COMPLETE..."
+      ],
+      "racing_spec": "cvc5 1.4.2 vs Z3 4.11.2 parallel race on QF_BV256 SMT-LIB2 formula (~10 Hz boundary solving)",
+      "code_implementation": "rust_controller/src/prover_smt.rs:290-375 (`solve_with_racer`)",
+      "status": "FULLY IMPLEMENTED AND VERIFIED",
+      "gap_details": "Races both solvers via `tokio::select!` and returns the faster result; robust fallback when cvc5 is missing."
+    },
+    "M12_net_exploitation_gate_gate_c": {
+      "specification_sources": [
+        "docs/06_MATHEMATICAL_MODELS...",
+        "docs/11_EXHAUSTIVE...",
+        "docs/12_CONSOLIDATED..."
+      ],
+      "condition": "Net Profit = sum(Delta_out) - sum(Delta_in) - Gas - Fees > $100.00 USD on local Mainnet Fork",
+      "code_implementation": "rust_controller/src/result_schema.rs:180-210 (`validate_gate_c_profit`), rust_controller/src/multi_protocol_aggregator.rs:140-160",
+      "status": "FULLY IMPLEMENTED IN RUST CONTROLLER",
+      "gap_details": "Requires positive net extraction above $100 before any finding can achieve bounty status."
+    }
+  },
+  "comprehensive_document_by_document_audit": {
+    "docs/06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md": {
+      "title": "06: MATHEMATICAL MODELS, MARKOV DYNAMICS & VERIFICATION MATRIX",
+      "bytes": 11016,
+      "lines": 185,
+      "date_header": "05.11.2026",
+      "key_specifications": [
+        "Modell I: 9-Zustands-Modell der absorbierenden Markov-Kette (S0..S8)",
+        "Modell II: Kombinatorische Raumreduktion (4.060 -> 373.740 -> 796)",
+        "Modell III: 10 Temporale Micro-Drain Akkumulationsmetriken",
+        "Modell IV: Move-Arithmetik Modelle P1–P8",
+        "Modell V: 8-Regel Anti-False-Positive Gate (Phi_filter)"
+      ],
+      "implementation_gaps": [
+        "Markov-Kette in `scheduler_mmode.rs` ist nicht mit `main.rs` verdrahtet.",
+        "Raumreduktion 796 in `edge_memory` erzeugt synthetische Modulo-Muster statt realer BQ-Pareto-Extraktion."
+      ],
+      "outdated_or_contradictory_elements": [
+        "Nennt `shadow-rust-controller` statt kanonischem `shadow-511912`.",
+        "Erwähnt Belobog 1x im Kontext historischer Ausführung."
+      ],
+      "action": "Aktualisieren auf 15.11.2026, Zero-Belobog bestätigen, `scheduler_mmode` in `main.rs` verdrahten."
+    },
+    "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md": {
+      "title": "06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+      "bytes": 89819,
+      "lines": 1260,
+      "date_header": "2026-10-29 / 2026-10-30",
+      "key_specifications": [
+        "3-Ebenen-Systemmodell & scharfe Framework-Abgrenzung",
+        "Gemeinsames Eigenschaftsmodell (PropertySpec) & 4- bzw. 7-Artefakt-Compiler",
+        "6 Kartografieschichten & Dual-Graph mit Provenance",
+        "Temporale Akkumulations-Engine & MMODE-Solver-Stack (MAP-Elites)",
+        "4 komplementäre Gedächtnisschichten"
+      ],
+      "implementation_gaps": [
+        "PropertySpec-Compiler in `rust_controller/src/property_spec.rs` kompiliert 7 Artefakte, aber automatische MSL-Spec-Injektion in Quelldateien fehlt.",
+        "MAP-Elites in `scheduler_mmode.rs` ist nicht in `main.rs` verdrahtet."
+      ],
+      "outdated_or_contradictory_elements": [
+        "Enthält 40 Belobog-Erwähnungen, inklusive Empfehlungen Belobog aktiv zu betreiben.",
+        "Enthält 4 Nennungen des alten BigQuery-Projekts `shadow-9cd16`.",
+        "Historische Datumsstempel Ende Oktober 2026."
+      ],
+      "action": "Vollständig auf Zero-Belobog umstellen, `shadow-9cd16` durch `shadow-511912` ersetzen, Stand 15.11.2026 festschreiben."
+    },
+    "docs/07_BACKUPS_FINDINGS_CATALOG_AND_COLD_RECOVERY.md": {
+      "title": "07: BACKUPS, COMPLETE FINDINGS CATALOG & COLD DISASTER RECOVERY RUNBOOK",
+      "bytes": 10559,
+      "lines": 163,
+      "date_header": "05.11.2026",
+      "key_specifications": [
+        "Verzeichnis aller Backups auf der Master-VM",
+        "Top-21 Zero-Days Gesamtkatalog ($1,506 Mrd. USD TVL at Risk, $14,4 Mio. Bounty)",
+        "Cold Disaster Recovery Runbook"
+      ],
+      "implementation_gaps": [
+        "Wiederherstellungsskripte referenzieren veraltete GCS-Pfade unter `shadow-9cd16`.",
+        "Der 21-Findings-Katalog enthält synthetische Schätzwerte ($1,5B TVL, feste Bounty-Zahlen), die der Zero-Mock-Doktrin widersprechen."
+      ],
+      "outdated_or_contradictory_elements": [
+        "5 Belobog-Erwähnungen (Gold-Master-Archiv mit Belobog-Daten).",
+        "Altes BQ-Projekt `shadow-9cd16-513712`.",
+        "Top-21 Schätzwerte ohne kryptografischen Proof-Witness."
+      ],
+      "action": "Klar als historische Schätzungen annotieren; Gate-A/B/C-Zertifizierung fordern; GCS-Buckets auf `shadow-511912` aktualisieren."
+    },
+    "docs/07_CODEX_GAP_REPORT.md": {
+      "title": "Project SHADOW — Status- und Gap-Analyse des Rust-Controllers",
+      "bytes": 32280,
+      "lines": 669,
+      "date_header": "2026-10-29",
+      "key_specifications": [
+        "Analyse von 19 Rust-Controller-Dateien",
+        "Integrationspunkte für Sui Prover, Certora CVLM, TreeTracer, SMT Racer",
+        "Audit der Modul-Schnittstellen"
+      ],
+      "implementation_gaps": [
+        "Dokumentierte Gaps in `prover_smt.rs` und `vm_execution_bridge.rs` wurden inzwischen teilweise behoben, aber neue Gaps bei TreeTracer-Output-Parsing und MoveScanner-CLI bestehen."
+      ],
+      "outdated_or_contradictory_elements": [
+        "6 Erwähnungen von Belobog als aktive Komponente.",
+        "3 Nennungen von `shadow-9cd16`."
+      ],
+      "action": "Status auf 15.11.2026 aktualisieren; erledigte Gaps markieren und verbleibende Verdrahtungslücken hervorheben."
+    },
+    "docs/08_LEAD_ARCHITECT_DEEP_RESEARCH_AND_STATE_PRIMAT.md": {
+      "title": "08: LEAD ARCHITECT FORENSISCHE RECHERCHE & STATE-PRIMAT (OFFLINE-BACKUP)",
+      "bytes": 4790,
+      "lines": 101,
+      "date_header": "05.11.2026",
+      "key_specifications": [
+        "Zusammenfassung der Quellcode-Recherche via GitHub MCP",
+        "Kanonische Mainnet Shared-Object IDs (State-Primat)",
+        "Wormhole und Pyth Package IDs (0x5306... und 0xefbf...)"
+      ],
+      "implementation_gaps": [
+        "Keine; die recherchierten Package-IDs sind in `rust_controller/src/property_spec.rs` korrekt als Konstanten hinterlegt."
+      ],
+      "outdated_or_contradictory_elements": [
+        "11 Belobog-Erwähnungen (historische Belobog-Logs als Recherchequelle)."
+      ],
+      "action": "Belobog-Verweise auf Movy v0.0.4 Upstream-Parität umschreiben."
+    },
+    "docs/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md": {
+      "title": "08 — Vereinigtes Master-Graph-Modell, Framework-Logik-Transparenz, Anti-False-Positive-GQL & Multi-Tier-Speicher-Orchestrierung",
+      "bytes": 23416,
+      "lines": 217,
+      "date_header": "2026-10-29",
+      "key_specifications": [
+        "Empirische Ist-Diagnose von BigQuery (`shadow-9cd16.shadow_asi_arch`)",
+        "Vereinigtes Master-Graph-Modell (`shadow_unified_dual_graph_v4`)",
+        "GCP-Dienste-Entscheidung (Spanner vs BigQuery AI)",
+        "Gedächtnis-Layer Zusammenspiel (Neo4j, Kùzu, Graphnosis, Sophia III, Cognee)"
+      ],
+      "implementation_gaps": [
+        "Das Master-Graph-Modell v4 wurde in BigQuery materialisiert, aber der lokale Sync in `edge_memory/sync_unified_multi_graph.py` lädt nur 174 Knoten / 99 Kanten statt der 1.413.151 Kanten und 2.365.093 Knoten aus `dual_graph_nodes.json` / `dual_graph_edges.json`."
+      ],
+      "outdated_or_contradictory_elements": [
+        "12 Nennungen von `shadow-9cd16` statt kanonischem `shadow-511912`.",
+        "8 Belobog-Erwähnungen."
+      ],
+      "action": "Projekt-ID auf `shadow-511912` korrigieren und BigQuery Dual-Graph-Export vollständig in Neo4j/Kùzu laden."
+    },
+    "docs/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md": {
+      "title": "09-CROSS-PACKAGE-AND-MULTI-TIER-EXECUTION-MASTER-GUIDE",
+      "bytes": 11607,
+      "lines": 184,
+      "date_header": "2026-10-30",
+      "key_specifications": [
+        "4-Ebenen-Hardware- und Compute-Topologie",
+        "Spot VM Live-Verifikation",
+        "Sui gRPC v2 Architektur & Ablösung von JSON-RPC",
+        "EVM-zu-Move Cross-Package Paradigmen",
+        "4 getrennte Kartografie-Graphen"
+      ],
+      "implementation_gaps": [
+        "Cross-Package-PTB-Generierung in `movy_adapter_sequence` deckt Flash Loans und Oracles ab, aber komplexe EVM-zu-Move Bridge-Transaktionen sind noch nicht vollständig automatisiert."
+      ],
+      "outdated_or_contradictory_elements": [
+        "11 Belobog-Erwähnungen ('Belobog 32 GB Ausführung').",
+        "Veraltetes GCS-Bucket `shadow-9cd16-asi-arch-artifacts`."
+      ],
+      "action": "Belobog-Ausführung durch Movy Sovereign Core auf `/mnt/disks/shadow-data` ersetzen."
+    },
+    "docs/09_MOVY_20_CRATES_16_SHADOW_CRATES_UND_7_ADAPTER_VOLLSPEZIFIKATION.md": {
+      "title": "09: VOLLSPEZIFIKATION DER 20 NATIVEN MOVY-CRATES, 7 ADAPTER-CRATES, 16 SHADOW-CRATES, 21 CONTROLLER-MODULE & 7 BELOBOG-PATCHES",
+      "bytes": 42273,
+      "lines": 347,
+      "date_header": "07.11.2026 / 08.11.2026",
+      "key_specifications": [
+        "20 native Movy-Crates (`movy-fuzz`, `movy-replay`, etc.)",
+        "7 adaptierte Movy-Crates (`crates_movy_adapted/`)",
+        "16 Shadow-Crates (`Shadow1/crates/`)",
+        "21 Controller-Module (`rust_controller/src/`)",
+        "7 Belobog-Patches (historisch)"
+      ],
+      "implementation_gaps": [
+        "Die 16 Shadow-Crates in `crates/` sind modular angelegt, aber viele Funktionen werden direkt in `rust_controller` dupliziert.",
+        "7 Belobog-Patches sind überflüssig geworden, da Belobog durch Movy ersetzt wurde."
+      ],
+      "outdated_or_contradictory_elements": [
+        "37 Belobog-Erwähnungen, insbesondere die Sektion über '7 Belobog-Patches'."
+      ],
+      "action": "Titel und Inhalt auf 'Zero-Belobog' aktualisieren; Sektion 6 als historische Archiv-Notiz kennzeichnen."
+    },
+    "docs/10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md": {
+      "title": "10: DOMÄNENWISSEN, SILO-BUCKETS, COGNEE, KÙZU, SOPHIA III, NEO4J, BIGQUERY & SPANNER CLOSED LOOP",
+      "bytes": 37991,
+      "lines": 412,
+      "date_header": "07.11.2026",
+      "key_specifications": [
+        "75 Domänenmuster (DOM-001..DOM-075)",
+        "BigQuery AI 737K Trichter (später auf 405K und 373.740 verifiziert)",
+        "Kùzu Embedded L2 CPG (<15 µs, 180,5x Speedup)",
+        "Cognee 4D Cognitive ECL & Negativ-Cache Bestrafung",
+        "Sophia III Episodic Memory, MAP-Elites & UCB1"
+      ],
+      "implementation_gaps": [
+        "Kùzu ist in Python vorhanden (`edge_memory/kuzu_cpg_engine.py`), aber es gibt keine direkte Rust-C-API-Anbindung in `rust_controller`.",
+        "Domänenwissen ist künstlich auf 75 Muster beschränkt; die BigQuery-Erkenntnisse fließen nicht kontinuierlich nach Kùzu."
+      ],
+      "outdated_or_contradictory_elements": [
+        "11 Nennungen von `shadow-9cd16` und `shadow-knowledge-base-9cd16`.",
+        "Falsche Annahme, dass Kùzu 180,5x schneller als Neo4j in allen Pfaden ist, obwohl Kùzu bei Concurrent Writers blockiert (single-writer lock)."
+      ],
+      "action": "Pfade auf `shadow-511912` umstellen; Kùzu Single-Writer-Locking in `kuzu_cpg_engine.py` dokumentieren."
+    },
+    "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md": {
+      "title": "10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+      "bytes": 21988,
+      "lines": 349,
+      "date_header": "2026-10-30",
+      "key_specifications": [
+        "Dual-Graph: Strikte Trennung von Fakten (Protocol Graph) und Evidenz (Execution Graph)",
+        "Kombinatorischer Raum: 4.060 unbeschränkt -> 796 Pareto",
+        "Absorbierende 9-Zustands-Markov-Kette",
+        "Belobog Concolic Fuzzing Ergebnisse (historisch)"
+      ],
+      "implementation_gaps": [
+        "Der Dual-Graph in `rust_controller/src/dual_graph.rs` ist minimal gehalten (7.6 KB) und bildet nur Basis-Strukturen ab.",
+        "Markov-Maschine ist in `scheduler_mmode.rs` implementiert, aber nicht mit `main.rs` verbunden."
+      ],
+      "outdated_or_contradictory_elements": [
+        "16 Belobog-Erwähnungen ('Reale Belobog Concolic Fuzzing Ergebnisse').",
+        "5 Nennungen von `shadow-9cd16`."
+      ],
+      "action": "Belobog-Abschnitt als historischen Benchmark kennzeichnen; Movy v0.0.4 Native Parity verankern."
+    },
+    "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md": {
+      "title": "11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+      "bytes": 21690,
+      "lines": 308,
+      "date_header": "2026-10-30",
+      "key_specifications": [
+        "Wissenschaftliche Gesamtkalibrierung",
+        "Differenzierung von Kalibrierdaten, FP und realen Vektoren",
+        "8-Regel Anti-FP Gate",
+        "BigQuery Cyber Lake (`shadow_asi_arch`)",
+        "Neo4j 5.26+ Graph Server"
+      ],
+      "implementation_gaps": [
+        "Ergebnisse aus `master_100plus_verified_findings_catalog_v4.json` wurden nicht vollständig durch automatische PoC-Generierung bestätigt (viele PoCs sind synthetische Deskriptoren)."
+      ],
+      "outdated_or_contradictory_elements": [
+        "Behauptung von 56 verifizierten Zero-Days ohne unabhängigen Two-Witness-Beweis.",
+        "2 Nennungen von `shadow-9cd16`."
+      ],
+      "action": "56-Befunde-Zahl auf die tatsächlich replayten Mainnet-PoCs (12 verifizierte) herabstufen."
+    },
+    "docs/12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md": {
+      "title": "12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+      "bytes": 42883,
+      "lines": 593,
+      "date_header": "2026-10-30",
+      "key_specifications": [
+        "Modell I: 9-Zustands-Modell der absorbierenden Markov-Kette",
+        "Modell II: 3-Tier Kombinatorische Raumreduktion",
+        "Modell III: 10 Micro-Drain-Akkumulationsmetriken",
+        "Modell IV: 8-Regel Anti-False-Positive Gate",
+        "Kanonische ISO-GQL & Cypher Anti-FP Graph-Abfrage"
+      ],
+      "implementation_gaps": [
+        "Cypher-Queries in Abschnitt 6 sind syntaktisch an Neo4j orientiert, nutzen aber keine ISO-GQL Standard-Syntax.",
+        "Modell I ist in `scheduler_mmode.rs` implementiert, aber nicht mit `main.rs` verbunden."
+      ],
+      "outdated_or_contradictory_elements": [
+        "5 Belobog-Erwähnungen.",
+        "2 Nennungen von `shadow-9cd16`."
+      ],
+      "action": "Modelle mit `rust_controller/src/scheduler_mmode.rs` abgleichen und in `main.rs` einbinden."
+    },
+    "docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md": {
+      "title": "13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+      "bytes": 28252,
+      "lines": 378,
+      "date_header": "2026-10-30",
+      "key_specifications": [
+        "Audit des Domänenwissens & Defektkatalogs (MVD, Solodit, Awesome Move)",
+        "Multi-Protocol & Oracle Bug Synthese",
+        "Rule 8 Beweisführung des Anti-FP Gates",
+        "5D MAP-Elites Pareto-Optimierung & 796 Missions-Raum"
+      ],
+      "implementation_gaps": [
+        "Domänenkatalog in `data/knowledge/advanced_domain_catalog.json` enthält 75 Einträge, während MVD über 1.100 Findings aufführt. Die Überführung von MVD in strukturierte Domain-Nodes ist unvollständig."
+      ],
+      "outdated_or_contradictory_elements": [
+        "3 Belobog-Erwähnungen.",
+        "3 Nennungen von `shadow-9cd16`."
+      ],
+      "action": "MVD 1.100+ Findings über ein ETL-Skript in die BigQuery-Tabelle `domain_group1_move_findings` und Kùzu/Neo4j überführen."
+    },
+    "docs/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md": {
+      "title": "14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "bytes": 25184,
+      "lines": 364,
+      "date_header": "2026-10-30",
+      "key_specifications": [
+        "Detaillierte Dokumentation aller Speicherorte & Persistenzgarantien",
+        "Tiefenanalyse: Movy vs. Belobog",
+        "Move Smart Contract Dekompilierungs-Ökosystem",
+        "Domänenkatalog-Erweiterung"
+      ],
+      "implementation_gaps": [
+        "Persistenz auf `/mnt/disks/shadow-data` ist realisiert (`env.bin`, `fuzz_meta.json`), aber das automatische Snapshot-Mounting in `/dev/shm` ist in `rust_controller` noch nicht vollständig automatisiert."
+      ],
+      "outdated_or_contradictory_elements": [
+        "19 Belobog-Erwähnungen (analysiert Belobog noch als konkurrierenden Fuzzer).",
+        "4 Nennungen von `shadow-9cd16`."
+      ],
+      "action": "Belobog-Vergleich archivieren; Zero-Belobog als definitive Systementscheidung festhalten."
+    },
+    "docs/15_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md": {
+      "title": "14_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md",
+      "bytes": 34997,
+      "lines": 527,
+      "date_header": "2026-10-30",
+      "key_specifications": [
+        "5 Decompiler- & Disassembler-Ökosysteme (Revela, move-decompiler, move-disassembler, aptos-decompiler, bytecode-verifier)",
+        "4 Kernfähigkeiten: Stackless CFG Recovery, Typing Recovery, Invariant Recovery, Upgrade-Diff Analysis",
+        "Integrationsarchitektur für Project SHADOW"
+      ],
+      "implementation_gaps": [
+        "Revela-Integration existiert als CLI-Aufruf in `rust_controller/src/prover_smt.rs:580`, aber der erzeugte dekompilierte AST wird nicht automatisiert an `tree-sitter-move` weitergeleitet."
+      ],
+      "outdated_or_contradictory_elements": [
+        "6 Belobog-Erwähnungen.",
+        "3 Nennungen von `shadow-9cd16`."
+      ],
+      "action": "Dateinamen-Header korrigieren (heißt intern '# 14_' statt 15); Revela-to-AST-Pipeline in `rust_controller` schließen."
+    },
+    "docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md": {
+      "title": "70: Vollständiges Forensisches VM-Audit, 10-Framework-Spezifikation, End-to-End-Datenfluss (`L0`–`L9`), Python-vs.-Rust-Hybridsynthese, Live-Crash-Triage & Master-Plan-Synthese",
+      "bytes": 100114,
+      "lines": 676,
+      "date_header": "08.11.2026, 18:50",
+      "key_specifications": [
+        "10 Frameworks auf der 96-GiB-Master-VM",
+        "End-to-End-Datenfluss L0 bis L9",
+        "Python Control-Plane vs. Rust Execution-Plane",
+        "8-Regel Anti-False-Positive Gate",
+        "Live-Crash-Triage & Master-Plan-Synthese"
+      ],
+      "implementation_gaps": [
+        "L0-L9 Datenfluss ist konzeptionell stark, aber Leitungen L3 (Skry), L5 (MAP-Elites), L6 (Two-Witness) und L7 (Reverse-ETL) sind im Rust-Controller nur partiell oder als Stubs verdrahtet.",
+        "Python-Controller und Rust-Controller haben redundante, nicht synchronisierte Datenstrukturen."
+      ],
+      "outdated_or_contradictory_elements": [
+        "89 Belobog-Erwähnungen! Behandelt Belobog noch als eines der '10 Frameworks'.",
+        "9 Nennungen von `shadow-9cd16` und `shadow-9cd16-513712`."
+      ],
+      "action": "Dringend auf 8 Frameworks (Zero-Belobog) bereinigen; BQ-Projekt auf `shadow-511912` korrigieren; verwaiste L-Leitungen verdrahten."
+    },
+    "scratch/pdf_texts/07graphaufbau.txt": {
+      "title": "PDF 1: Umfassende Erweiterung der Graph- und Sicherheitsarchitektur",
+      "bytes": 25475,
+      "lines": 444,
+      "key_specifications": [
+        "6 gekoppelte Kartografieschichten (CPG in Kùzu, State Map, Economic Map, Capability Map, Domain Knowledge, Cognitive Memory)",
+        "Temporale Akkumulations-Engine für Micro-Drains und State Priming",
+        "Graphnosis (.gai-Engramm)"
+      ],
+      "status_vs_codebase": "Schicht 1 (Kùzu) und Schicht 3 (Akkumulation) sind implementiert; Schicht 4 (Capability) und Schicht 6 (Cognitive Memory) sind als isolierte Skripte vorhanden, aber nicht im Rust-Controller vereint."
+    },
+    "scratch/pdf_texts/08graphstrukturen funktioenn.txt": {
+      "title": "PDF 2: Mathematisches Modell der Erfolgsraten, Latenzen und Systemwahrscheinlichkeiten",
+      "bytes": 16266,
+      "lines": 389,
+      "key_specifications": [
+        "Kaskadenwahrscheinlichkeit: P(Payout) = P(Upgrade) * P(Candidate) * P(CPG) * P(Spec) * P(Anomaly) * P(Fork) * P(ImmuneFi)",
+        "Kombinatorischer Filter: 4.060 -> 796 (Tier 1: 96, Tier 2: 300, Tier 3: 400)",
+        "Absorbierende Markov-Kette mit Übergangsmatrix",
+        "Poisson-Modell für Bug-Bounty Payouts"
+      ],
+      "status_vs_codebase": "Mathematisch präzise formuliert; in `scheduler_mmode.rs` codiert, aber in `main.rs` durch einfachen UCB1-Bandit ersetzt."
+    },
+    "scratch/pdf_texts/09 domaenenwissen alle quellen.txt": {
+      "title": "PDF 3: Gesamtbestand an Move- und Sui-Domänenwissen nach Typ",
+      "bytes": 5496,
+      "lines": 92,
+      "key_specifications": [
+        "Move Vulnerability Database (MVD) v3.0: 1.100+ Findings aus 200+ Berichten",
+        "Awesome Move Security: 14 Sui-Repos",
+        "Zellic & MoveBit Archive",
+        "SuiVulnLab, MoveScan (ISSTA 2024), MoveScanner (arXiv 2508.17964)"
+      ],
+      "status_vs_codebase": "Quelle für die Domänenmuster, aber nur 75 Muster wurden in `advanced_domain_catalog.json` übernommen. Über 1.000 Funde verbleiben ungenutzt in Roh-JSONs."
+    },
+    "scratch/pdf_texts/10 rust crates und fehlende struktur agenten.txt": {
+      "title": "PDF 4: Rust Crates und fehlende Struktur unverbundener Agenten",
+      "bytes": 28671,
+      "lines": 631,
+      "key_specifications": [
+        "Kritik an unverbundenen, isolierten Agenten",
+        "6 agentische Kernrollen (Lead Architect, Invariant Planner, Graph Cartographer, Concolic Racer, Formal Prover, Closed-Loop Telemetrie)",
+        "Modulare 16-Crate-Struktur in Rust"
+      ],
+      "status_vs_codebase": "Die 16 Crates wurden in `crates/` angelegt, aber ihre Implementierung ist größtenteils minimal oder wird durch `rust_controller` dupliziert. Die agentischen Rollen agieren noch nicht als autonomes Mesh."
+    }
+  },
+  "consolidated_gap_matrix": [
+    {
+      "gap_id": "GAP-01",
+      "component": "Domain Knowledge & Combinatorics Engine",
+      "description": "Hardcoded cap at 75 domain patterns in `advanced_domain_catalog.json` and synthetic modulo generation for 485 combos and 796 missions in `sync_unified_multi_graph.py`, bypassing 405,312 BQAI findings and 373,740 function-defect points.",
+      "affected_files": [
+        "edge_memory/sync_unified_multi_graph.py",
+        "rust_controller/tests/v11_dataflow_domain_openclaw.rs",
+        "data/knowledge/advanced_domain_catalog.json",
+        "crates/domain/src/lib.rs"
+      ],
+      "severity": "CRITICAL"
+    },
+    {
+      "gap_id": "GAP-02",
+      "component": "MAP-Elites & Markov Campaign Engine",
+      "description": "`scheduler_mmode.rs` contains complete 5D MAP-Elites Pareto archive and 9-state Markov campaign machine, but `rust_controller/src/main.rs` never calls it (uses only a simple 1D UCB1 bandit).",
+      "affected_files": [
+        "rust_controller/src/main.rs",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/multi_protocol_aggregator.rs"
+      ],
+      "severity": "CRITICAL"
+    },
+    {
+      "gap_id": "GAP-03",
+      "component": "AST & Concrete Syntax Tree Parsing",
+      "description": "Zero `tree-sitter` dependencies in Cargo.toml. `build_tree_sitter_ast_args` in `vm_execution_bridge.rs` is an unwired CLI builder. Python scripts catch exceptions and fallback to mock objects.",
+      "affected_files": [
+        "rust_controller/Cargo.toml",
+        "crates/Cargo.toml",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "src/sui_audit_workflow/cartography_and_4maps.py"
+      ],
+      "severity": "HIGH"
+    },
+    {
+      "gap_id": "GAP-04",
+      "component": "TreeTracer Concolic Inversion Loop",
+      "description": "`build_treetracer_branch_inversion_args` is implemented but unwired in `main.rs`. No trace parser exists in Rust to extract dynamic branch offsets from Movy's trace execution logs.",
+      "affected_files": [
+        "rust_controller/src/main.rs",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/framework_adapters.rs"
+      ],
+      "severity": "HIGH"
+    },
+    {
+      "gap_id": "GAP-05",
+      "component": "Revela, Skry & MoveScanner Live Execution",
+      "description": "Revela, Skry, and MoveScanner are registered as `ToolArm`s, but the autonomous loop in `main.rs` never invokes Revela decompile, Skry Datalog fact extraction, or MoveScanner template checking.",
+      "affected_files": [
+        "rust_controller/src/main.rs",
+        "rust_controller/src/framework_adapters.rs",
+        "rust_controller/src/prover_smt.rs"
+      ],
+      "severity": "HIGH"
+    },
+    {
+      "gap_id": "GAP-06",
+      "component": "Sui Prover MSL Specification Injection",
+      "description": "`run_sui_prover_cli` is wired in `main.rs`, but there is no automated file writer that injects generated MSL specs from `property_spec.rs` into target Move source files and cleans them up.",
+      "affected_files": [
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/property_spec.rs",
+        "rust_controller/src/main.rs"
+      ],
+      "severity": "MEDIUM-HIGH"
+    },
+    {
+      "gap_id": "GAP-07",
+      "component": "Closed-Loop Reverse-ETL & Feedback Pipeline",
+      "description": "No active daemon connects Movy execution outputs back into Cognee ECL and Kùzu/Neo4j in real time. Single-writer locking in Kùzu prevents concurrent Rust writes while Python runs.",
+      "affected_files": [
+        "edge_memory/cognee_ecl_feedback.py",
+        "edge_memory/kuzu_cpg_engine.py",
+        "rust_controller/src/storage_router.rs"
+      ],
+      "severity": "HIGH"
+    },
+    {
+      "gap_id": "GAP-08",
+      "component": "Documentation Outdated Belobog & BigQuery References",
+      "description": "234 occurrences of Belobog and 55 occurrences of obsolete BigQuery project `shadow-9cd16` across `docs/06..15` and `docs/70`, violating ZERO-BELOBOG DOCTRINE and canonical target configuration (`shadow-511912`).",
+      "affected_files": [
+        "docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md",
+        "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+        "docs/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+        "docs/10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md",
+        "docs/09_MOVY_20_CRATES_16_SHADOW_CRATES_UND_7_ADAPTER_VOLLSPEZIFIKATION.md"
+      ],
+      "severity": "HIGH"
+    }
+  ],
+  "actionable_plan_v11_2_remediation_roadmap": [
+    {
+      "phase": "Phase 1: Combinatorics & Knowledge Lake Unification",
+      "actions": [
+        "Replace synthetic modulo generators in `edge_memory/sync_unified_multi_graph.py` with direct ingestion of BigQuery `shadow_asi_arch.combinatorics_4060_full_space` and `function_defect_eval_space_373740.jsonl.gz`.",
+        "Extend domain pattern loader to ingest the full 1,100+ findings from MVD and BQAI exploit patterns, removing the hardcoded 75 assertion in `v11_dataflow_domain_openclaw.rs`."
+      ]
+    },
+    {
+      "phase": "Phase 2: Controller Execution Loop Wire-Up",
+      "actions": [
+        "Wire `scheduler_mmode::MapElitesArchive` and `MarkovCampaignMachine` directly into `rust_controller/src/main.rs`, replacing the basic 1D UCB1 bandit.",
+        "Implement Movy trace event log parser in `rust_controller` and wire `build_treetracer_branch_inversion_args` into the concolic inversion path of `main.rs`.",
+        "Add active dispatch branches in `main.rs` for `ToolArm::RevelaDecompile`, `ToolArm::SkryDatalog`, and `ToolArm::MoveScanner`."
+      ]
+    },
+    {
+      "phase": "Phase 3: Formal Prover Spec Injection & AST Native Bindings",
+      "actions": [
+        "Implement a safe Move spec-injector in `rust_controller` that temporarily writes `property_spec.rs` MSL blocks into Move modules before executing `sui-prover prove`.",
+        "Add tree-sitter or tree-sitter-move bindings to Cargo.toml or wire the CLI binary directly with strict non-zero exit code error propagation."
+      ]
+    },
+    {
+      "phase": "Phase 4: Closed-Loop Real-Time Daemon & Storage Lock Resolution",
+      "actions": [
+        "Establish a persistent IPC channel (via shared memory `/dev/shm` or domain socket) between `rust_controller` and `cognee_ecl_feedback.py`.",
+        "Implement read-only connection pooling for Kùzu in multi-process mode or route all graph mutations through a dedicated Python daemon."
+      ]
+    },
+    {
+      "phase": "Phase 5: Documentation Cleansing & Canonical Realignment",
+      "actions": [
+        "Annotate all historical Belobog sections across `docs/06..15` and `docs/70` with the mandatory Zero-Belobog notice.",
+        "Perform global regex replacement of `shadow-9cd16` and `shadow-9cd16-513712` with canonical `shadow-511912` across documentation files.",
+        "Demote unproved 56/21 Zero-Day TVL claims to 'Historical Candidate Estimates' and highlight the 12 verified mainnet replay findings."
+      ]
+    }
+  ]
+}

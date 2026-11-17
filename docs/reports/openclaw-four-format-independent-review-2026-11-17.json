@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-11-17",
+  "reviewer": "OpenClaw shadow-evidence-reviewer / shadow-foundry/gpt-6.1-sol",
+  "canonical_root": "C:/Users/User/Desktop/Shadow1",
+  "method": "Independent bounded local artifact inspection, SHA256 calculation, XML parsing, sample validation and source review; no backend execution, VM access, dependencies, pipelines or child agents. Only this report written.",
+  "context_read": ["docs/progress.json (opening context)", "docs/system-context.json (opening context)", "docs/coordination.json (relevant entries)", "docs/00-PROGRESS.md (relevant excerpts)", "docs/00-EXECUTION-AND-COORDINATION.md (relevant excerpts)", "docs/00-MASTER-ARCHITECTURE-PLAN.md (gate excerpts)", "docs/reports/openclaw-vm-python-backends-2026-11-17.json / step2_implementation_2026_11_17T01_05Z"],
+  "verdict": "Historical four-test run corroborated by copied artifacts; current stronger test not execution-verified. Real-store scalar sample is not live four-format graph-edge acceptance or vulnerability verification.",
+  "artifact_sha256": {
+    "junit-vm-venv.xml": "00B30C3A234AF3E70E6DC234943011234457656BC8F9AEEDFAC5C55DF78D8646",
+    "pytest_venv4.log": "95937655ACDE1185431F7ECAC972FC817BAC95C6099BB8CED539CF77E0B8FA44",
+    "venv_freeze.txt": "677A2C238A07431E011A1B94AB152F0B59759CD199B585FF87FF17F3CA3038BA",
+    "real_domain_graph_export.json": "310A62A03E8A0C8F75028715CF8529BBF31B165F96075751BDF2B8B977EE79A0",
+    "pytest_final4.log": "58CA49AADA8E7CA51C499A825E3761218F25E302298A29C86F56FB0CFCA1F2B1",
+    "pytest_four.log": "192933202FFA96409D01AFCCF811691C770D6ACBE414D6B6B2D9FFB1228FD4EF",
+    "pytest_z3.log": "DB6E06032565020A13473F009288C089D01FF9C906A94E1DC0C64A6CB3EACC53",
+    "pytest_z3_intended.log": "3D9017F9EF00244AF209EA5BBB50C2F595D37D581A8FA750122C3D0358159EAB"
+  },
+  "hash_interpretation": "Four principal full digests match step2. Other log digests calculated for inventory only. This confirms consistency with recorded digests, not independently fetched VM bytes or signed execution provenance.",
+  "tests": {
+    "junit": {"tests": 4, "testcase_elements": 4, "failures": 0, "errors": 0, "skipped": 0, "seconds": 2.203},
+    "venv_log": "4 collected, 4 passed, 1 warning, 2.20s; canonical constants/seed, Movy ingest, four-format export, Z3 DOM069-074 test",
+    "other_logs": "pytest_four: 3 passed / 1 failed (src import); pytest_z3: missing method failure; pytest_z3_intended: 1 passed; pytest_final4: 4 passed on system interpreter. Distinct stages, not additional independent witnesses.",
+    "freeze": "Records kuzu 0.11.3, z3-solver 4.8.12.0, pandas 3.1.1, pyarrow 26.0.1, networkx 3.7, pytest 7.4.4; no torch entry. Historical environment record, not current installation check.",
+    "negative_control": "Step2 reports missing-networkx failure and graceful error dictionaries. No dedicated negative-control log copied in the listed artifact set: claim not independently execution-corroborated. Current imports and explicit type/error checks statically reject missing backends."
+  },
+  "source_binding": {
+    "current_test_sha256": "E66F87F5C38AA9C2356029843E56A528E5363907932123EDABCF3524178EE570",
+    "reported_tested_sha256": "EDA5D4551A113A52CB04346DB20BEC0701F82B11AC57AFD5026C52326622EC25",
+    "engine_current_matches_reported": "5C70238AEC56AA04A6D06FD62E44F590CF06F9071F68F60F8FD07510637C71A3",
+    "z3_current_matches_reported": "D1EFA52EDFB67B4A22805732E4EEC9A6D52F5E03BE73DA57E166B69B3F9BC5AC",
+    "limitation": "Reported tested git blob 16880bb15180dac6df0eb9ca1ad4b67e808522fe unavailable locally. No copied tested source in artifact set. Cannot reconstruct exact tested assertions or transfer pass to current hash; concurrent changes left intact."
+  },
+  "current_assertion_review": {
+    "strengths": "Explicit error-dictionary rejection and genuine list/DataFrame/Arrow/MultiDiGraph types; scalar schema/count/name checks; graph-appropriate RETURN a,e,b; directed E1->F2 and F2->F1 checks via class_id; causal_type attributes checked. Calibration explicitly labeled.",
+    "remaining_gaps": [
+      "Scalar tier values never compared across rows/DataFrame/Arrow; name sets lose ordering and multiplicity. No exact expected three-row assertion; comment promises tuples but row element types unasserted.",
+      "Pandas alias compares names only, not complete content. Arrow schema checks names, not types or tier content.",
+      "Graph requires expected pairs as subset, not exact topology; permits extra/reverse edges. causal_type set checked globally rather than binding each attribute to its expected directed pair; swapping attributes can pass.",
+      "Graph export rows/DataFrame/Arrow not asserted on path query. Scalar networkx not asserted. PyG merely accessed, not checked as explicit optional-missing status."
+    ],
+    "implementation": "edge_memory/kuzu_cpg_engine.py:1199-1252 independently dispatches each representation and catches exceptions into error dictionaries; pandas aliases same result. No source edit or demonstrated product bug in this review."
+  },
+  "real_domain_export": {
+    "observed_json": "Five rows, five unique finding_ids, all canonical_key values 64-hex; df_shape [5,5], arrow_num_rows 5, five projected columns. LIMIT 5 scalar query has no relationship projection.",
+    "recorded_not_independently_reopened": "180 Finding count; opened_read_only=true; copy_made=false; remote store hash B4AA02E0E614C5B232E686EF0CACD17C3BA84DE98B52878BD461DE16311EA1E5 and size 3080192. Remote DB not locally present in reviewed artifact set; count/open mode/store hash are provenance assertions, not independently recomputed DB facts.",
+    "scope": "JSON sample and DataFrame/Arrow shape metadata only; no serialized DataFrame/Arrow table, NetworkX graph, live edge-direction proof, all-four same-query content comparison or full 180-record export.",
+    "classification": "Historical domain candidates, including two DOM-BELOBOG sample IDs. Finding label and CRITICAL severity do not verify vulnerabilities. Unique IDs in five rows do not establish temporal stability, full-store uniqueness, or recomputed canonical identity."
+  },
+  "false_acceptance_wording": [
+    "step2.live_acceptance: 'live-acceptance is present as a read-only snapshot' overstates scope; replace conceptually with 'historical real-store scalar sample export recorded; live four-format graph-edge and closed-loop acceptance not established'.",
+    "step2.new_assertions says directed pairs 'exactly' and pandas alias equals dataframe content; source uses subset pairs and names-only equality. Full content preservation is not established."
+  ],
+  "gates": {
+    "A": "Seeded calibration only for backend tests; real sample provenance does not establish production-target eligibility.",
+    "B": "No orthogonal target-linked witnesses; Z3 seeded counterexamples and repeated runs are not live vulnerability proof. 93.46% is a configured/model-derived threshold, not measured probability here.",
+    "D": "No candidate-specific anti-false-positive/dedup gate trail in this export.",
+    "C": "No authorized target-specific replay, complete transaction or economic evidence; not accepted."
+  },
+  "completion": "Requested bounded review completed. Material acceptance blockers remain evidentiary; no code or other report modified. No current test run because tests create databases and include network/cloud probes outside read-only scope."
+}

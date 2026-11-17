@@ -1,0 +1,6 @@
+{
+  "store_name": "verifikationswissen",
+  "created_at": 1793311826.7899158,
+  "tier": "edge_knowledge_layer",
+  "description": "Dedicated knowledge store for verifikationswissen on Jetson Orin Nano"
+}

@@ -61,7 +61,7 @@ class Ucb1Bandit:
                 return arm
 
         ln_t = math.log(self.total_steps)
-        best_arm = ToolArm.BELOBOG_CONCOLIC
+        best_arm = ToolArm.MOVY_FUZZER
         highest_score = float("-inf")
 
         for arm, stats in self.arms.items():

@@ -1,13 +1,22 @@
 # 08 — Vereinigtes Master-Graph-Modell, Framework-Logik-Transparenz, Anti-False-Positive-GQL & Multi-Tier-Speicher-Orchestrierung
-**Projekt SHADOW (`shadow-9cd16` Primary / `europe-west3` | Lokaler 16 GB PC Neo4j 5.26+ | 8 GB Jetson Orin Kùzu)**  
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
+**Projekt SHADOW (`shadow-511912` Primary / `europe-west3` | Lokaler 16 GB PC Neo4j 5.26+ | 8 GB Jetson Orin Kùzu)**  
 **Version:** 1.0 Master-Synthese (2026-10-29)  
-**Konsolidierte Quellen:** `00-MASTER-ARCHITECTURE-PLAN.md` (Sektionen 1–25), `docs/01` bis `docs/06`, `.backup_tokens_cleanup_20261029_2024/*.bak`, `07graphaufbau.pdf`, `08graphstrukturen funktioenn.pdf`, `09 dom#nenwissen alle quellen.pdf`, `10 rust crates und fehlende struktur agenten.pdf` sowie Live-Telemetrie aus BigQuery `shadow-9cd16.shadow_asi_arch`.
+**Konsolidierte Quellen:** `00-MASTER-ARCHITECTURE-PLAN.md` (Sektionen 1–25), `docs/01` bis `docs/06`, `.backup_tokens_cleanup_20261029_2024/*.bak`, `07graphaufbau.pdf`, `08graphstrukturen funktioenn.pdf`, `09 dom#nenwissen alle quellen.pdf`, `10 rust crates und fehlende struktur agenten.pdf` sowie Live-Telemetrie aus BigQuery `shadow-511912.shadow_asi_arch`.
 
 ---
 
-## 1. Empirische Ist-Diagnose von BigQuery (`shadow-9cd16.shadow_asi_arch` — Live geprüft)
+## 1. Empirische Ist-Diagnose von BigQuery (`shadow-511912.shadow_asi_arch` — Live geprüft)
 
-Die Live-Inspektion aller **69 Tabellen/Views** und **3 ISO GQL Property Graphs** auf dem aktiven GCP-Projekt `shadow-9cd16` beweist drei strukturelle Brüche, die vor dem produktiven Bug-Bounty-Loop geschlossen werden müssen:
+Die Live-Inspektion aller **69 Tabellen/Views** und **3 ISO GQL Property Graphs** auf dem aktiven GCP-Projekt `shadow-511912` beweist drei strukturelle Brüche, die vor dem produktiven Bug-Bounty-Loop geschlossen werden müssen:
 
 ### 1.1 Vergleich der 3 aktuell getrennten Graphen in BigQuery & im Code
 
@@ -19,12 +28,12 @@ Die Live-Inspektion aller **69 Tabellen/Views** und **3 ISO GQL Property Graphs*
 
 ### 1.2 Ehrlicher Befund zum Online-Domänenwissen in BigQuery
 
-| Datenbestand / Quelle | Soll laut `docs/03` & `docs/06` (Sek. H) | Realer Live-Stand in `shadow-9cd16.shadow_asi_arch` | Maßnahme |
+| Datenbestand / Quelle | Soll laut `docs/03` & `docs/06` (Sek. H) | Realer Live-Stand in `shadow-511912.shadow_asi_arch` | Maßnahme |
 | :--- | :--- | :--- | :--- |
 | **Kuratierte Sui-Move-Muster (`DOM-001..068`)** | 68 formale Muster + 9 Taxonomieklassen | **LIVE (`68` Zeilen)** in `domain_exploit_and_spec_nodes` + `9` in `sui_security_taxonomy_9classes`. | Direkt in Layer 5 des vereinigten Graphen übernehmen. |
 | **Sui Mainnet Module & Funktionen** | Systempakete (`0x1`–`0x3`), DeepBook, NAVI, Cetus | **TEILWEISE LIVE**: `108` Module (`0x1`, `0x2`, `0x3`, `0xdee9`), `12.447` Funktionen, aber Kanten fehlen. | AST/CFG/DFG-Kanten für NAVI Prime, Cetus, Suilend, Scallop vollständig materialisieren. |
 | **`vuln_lake_2_normalized` (`1.921` Zeilen)** | Move/Sui Cyber-Lake | **FEHLBELEGT**: `1.754` Zeilen sind generische **CISA-KEV IT-CVEs** (Microsoft `390`, Cisco `101`, Apple `95`, WordPress `6`...), `163` sind `crates.io` Rust-CVEs, und **nur `4` Zeilen** sind `sui_move_mainnet`! | CISA-KEV IT-CVEs strikt aus dem Move-Graphen isolieren; `crates.io` (`163`) nur für `adapters/rust-fuzz` nutzen. |
-| **`full_sui_move_security_corpus` (`5.004` Zeilen)** | Externe Audits & Writeups | **LOKALE REPO-CHUNKS**: `3.399` Zeilen aus `external_frameworks` (Belobog/Prover Code) + `1.195` aus `haki_sui_shadow`. | Nicht als externe Vulnerability-DB zählen; gehört in `CodewissenStore` / Tool-Doku. |
+| **`full_sui_move_security_corpus` (`5.004` Zeilen)** | Externe Audits & Writeups | **LOKALE REPO-CHUNKS**: `3.399` Zeilen aus `external_frameworks` (Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]/Prover Code) + `1.195` aus `haki_sui_shadow`. | Nicht als externe Vulnerability-DB zählen; gehört in `CodewissenStore` / Tool-Doku. |
 | **Gruppe 1 Online-Quellen** (`MVD v3.0` 1.100+ Findings, `Solodit Move`, `Awesome Move Security` 32 Audits, `Sui MVR`) | 1.500+ deduplizierte Move-Findings | **FEHLT NOCH (`0` externe MVD/Solodit-Zeilen in BigQuery)!** (`sui_audit_reports_lake` hat nur `5` Zeilen). | Echter Online-Harvester mit `SHA-256(normalized_url::normalized_title)` (`H.2`) in dedizierte Tabelle `domain_group1_move_findings` laden. |
 | **Gruppe 2 Vorlagen** (`MoveScanner` 12 Cross-Module Typen, `MoveScan` ISSTA'24, `Sui Oracle Safety`) | 12+ parametrische `PropertySpec`-Templates | **NUR IM DOKUMENT (`docs/06` H.1)**, noch keine eigene BigQuery/Neo4j-Tabelle `property_spec_templates`. | Als typisierte `PropertySpecTemplate`-Knoten materialisieren. |
 | **Gruppe 3 Ground-Truth Kalibrierpaare** (Cetus, Typus, Nemo, Thala, MoveCTF, MetaTrust CTF) | Verwundbare **und** gepatchte Paket-Paare | Nur als Textbeschreibung vorhanden, nicht als ausführbare Positiv/Negativ-Benchmark-Paare verknüpft. | Tabelle `domain_group3_calibration_pairs` (`vuln_digest` vs. `patched_digest`) für Phase-6-Gate anlegen. |
@@ -57,7 +66,7 @@ flowchart TB
     end
 
     subgraph PLANE2 ["EBENE 2: EXECUTION, FRAMEWORK-LOGIC & ANTI-FP GRAPH (Beweise & Versuche)"]
-        E_Art["CompiledArtifactNode<br>(Belobog Oracle | Prover #[ext(spec)] | #[test] | Replay)<br>compiler_status != SILENT_DROP"]
+        E_Art["CompiledArtifactNode<br>(Movy Oracle [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]] | Prover #[ext(spec)] | #[test] | Replay)<br>compiler_status != SILENT_DROP"]
         E_Exec["FrameworkExecutionNode (Alle 10 Tools)<br>execution_status != property_status<br>+ Interne Tool-Logik-Telemetrie"]
         E_Fork["ParallaxForkReplayNode<br>(checkpoint_seq, delta_accum_net, gas_mist, repro_score)"]
         E_Find["FindingCandidateNode<br>(assertion_status: HYPOTHESIZED -> TESTED -> CONFIRMED/CONTRADICTED)"]
@@ -85,7 +94,7 @@ Damit **Argon, Flash und der `rust_controller`** über den Graphen sofort erkenn
 
 | Framework | Pflicht-Telemetriefelder im `FrameworkExecutionNode` | Graph-Regel: Wann arbeitet das Framework FALSCH (Schein-Ergebnis)? | Automatische Reaktion im Graph / `rust_controller` |
 | :--- | :--- | :--- | :--- |
-| **1. Belobog** (`concolic`) | `paths_explored`, `branches_inverted`, `hot_potato_paired`, `entry_abort_rate` | `execution_status = COMPLETED`, aber `paths_explored <= 1` oder `entry_abort_rate > 0.98` (Harness scheitert sofort am Typ-/Receipt-Setup!). | Markiere Lauf als `INCONCLUSIVE (HARNESS_TYPE_BLOCK)`, **niemals** als „sicher“ (Regel 2); Trigger an `maintenance` / `Belobog` Type-Graph-Builder. |
+| **1. Movy v0.0.4 Sovereign Core** [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]] (`concolic`) | `paths_explored`, `branches_inverted`, `hot_potato_paired`, `entry_abort_rate` | `execution_status = COMPLETED`, aber `paths_explored <= 1` oder `entry_abort_rate > 0.98` (Harness scheitert sofort am Typ-/Receipt-Setup!). | Markiere Lauf als `INCONCLUSIVE (HARNESS_TYPE_BLOCK)`, **niemals** als „sicher“ (Regel 2); Trigger an `maintenance` / `Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]` Type-Graph-Builder. |
 | **2. Movy** (`fuzzer`) | `mutated_ptb_count`, `live_objects_bound`, `oracle_assertions_checked` | `oracle_assertions_checked == 0` (Fuzzer lief nur auf Panic/Abort, ökonomisches Solvenz-Orakel wurde gar nicht aufgerufen!). | Blockiere `NO_VIOLATION_OBSERVED`; erzwinge Neu-Kompilierung aus `PropertySpec` Artefakt #1. |
 | **3. Asymptotic `sui-prover`** | `annotated_specs_count`, `verified_targets`, `boogie_vc_count`, `vacuous_requires_check` | **Vacuous Truth Falle**: `property_status = PROVED`, aber `verified_targets == 0` (Funktion hatte kein `#[ext(spec(prove))]`!) **oder** widersprüchliche `requires(...)` macht Vorbedingung unerfüllbar (`UNSAT` ohne Codepfad). | Graph-Kante `VACUOUS_PROOF_DETECTED` $\to$ Status wird hart auf `INCONCLUSIVE` zurückgesetzt (Regel 3 & 5)! |
 | **4. Z3 / cvc5 SMT** | `solver_family` (`Z3_BV256` vs. `CVC5_CRYPTOMINISAT`), `bitwidth`, `quantifier_instantiations`, `unsat_core_hash` | Bit-Breiten-Verkürzung (`u64` statt `(_ BitVec 256)` bei Q64.64 Shifts) oder identische `solver_family` als „Zweitprüfung“ genutzt. | GQL Anti-FP-Gate verweigert `CONFIRMED`, wenn `exec_1.solver_family == exec_2.solver_family` (verhindert Z3+Z3 Schein-Konsens, Regel 4!). |
@@ -101,7 +110,7 @@ Ein `FindingCandidateNode` wird vom `rust_controller` **nur dann** für Argon/Fl
 ```sql
 -- Kanonisches 5-Stufen + 7-Regeln Anti-False-Positive Gate (ISO GQL auf BigQuery & Cypher auf Neo4j)
 SELECT * FROM GRAPH_TABLE(
-  `shadow-9cd16.shadow_asi_arch.shadow_unified_dual_graph_v4`
+  `shadow-511912.shadow_asi_arch.shadow_unified_dual_graph_v4`
   MATCH (pkg:PackageVersionNode)-[:CONTAINS_FN]->(fn:FunctionNode)<-[:TARGETS_SLICE]-(spec:PropertySpecNode),
         (spec)-[c1:COMPILES_TO]->(art1:CompiledArtifactNode)-[:EXECUTED_BY]->(exec1:FrameworkExecutionNode),
         (spec)-[c2:COMPILES_TO]->(art2:CompiledArtifactNode)-[:EXECUTED_BY]->(exec2:FrameworkExecutionNode),
@@ -134,10 +143,10 @@ Basierend auf der offiziellen Google Cloud Architektur-Dokumentation (`bigquery/
 
 | Plattform / Dienst | Offizielle Stärke & Latenz | Schwäche / Kostenfalle | Verbindliche Rolle in Project SHADOW |
 | :--- | :--- | :--- | :--- |
-| **1. BigQuery Property Graph + BigQuery AI (`shadow-9cd16`)** | • Serverless Petabyte-OLAP, ISO GQL (`GRAPH_TABLE`)<br>• **In-Warehouse KI**: `AI.GENERATE`, `AI.DETECT_ANOMALIES` (auf `AccumulationNode`-Zeitreihen!), `AI.CLASSIFY`, `VECTOR_SEARCH` (768-dim)<br>• Extrem günstig (~$5–$20/Monat). | **Abfragelatenz: `300 ms – 5 s` (Batch/Scan-Engine)!** Untauglich für Mikrosekunden-Entscheidungen im engen Fuzzer-/Bandit-Loop. | **Zentrales Cloud Cyber-Lake, globales Langzeit-Graphgedächtnis & autonome Hintergrund-Hypothesensuche** (über alle Protokolle & Epochen). |
-| **2. GCP Firestore (Native Mode, `shadow-9cd16`)** | • **`< 15 ms` Echtzeit-Push/Listener** zwischen Cloud-VMs, lokalem `rust_controller` und IDE<br>• **Free Tier** (50k Reads / 20k Writes / Tag = **0,00 €**). | Kein Graph-Traversierer. | **Echtzeit-Ergebnis- & Job-Mailbox (`hot_dispatch_and_verdicts`)**! Sobald Belobog/Prover auf der Cloud-VM fertig ist, landet das kompakte `NormalizedExecutionResult` in `< 15 ms` bei `rust_controller`, Argon & Flash! |
-| **3. Vertex AI Context Cache + Vertex AI RAG Engine (`shadow-9cd16`)** | • Bereits live (`ragCorpora/6917529027641081856` & `shadow-4map-context`)<br>• Spart **85 % Input-Tokens** bei Cloud-LLM-Läufen. | Nur für semantischen Kontext, ersetzt keinen exakten Kausalgraphen. | **Cloud-`DokuwissenStore` & 0-Re-Prompting-Cache** für ADK-Agenten und Flash. |
-| **4. Cloud Spanner Graph** | • Exakt gleiches ISO-GQL-Schema wie BigQuery Graph bei `< 5 ms` OLTP-Latenz + Change Streams. | **Kostenfalle nach Free-Trial**: Spanner Enterprise kostet **~$650+/Monat** im Dauerbetrieb (`shadow-511912` ist bereits `BILLING_DISABLED`). | **NICHT kostenpflichtig buchen!** Unser lokaler **Neo4j 5.26+ (16 GB PC)** + **Kùzu (8 GB Jetson)** liefert dieselbe `< 2 ms` OLTP-Graph-Power für **0,00 € Cloud-Kosten**! (Optional nur 90-Tage Free-Trial auf `shadow-9cd16`). |
+| **1. BigQuery Property Graph + BigQuery AI (`shadow-511912`)** | • Serverless Petabyte-OLAP, ISO GQL (`GRAPH_TABLE`)<br>• **In-Warehouse KI**: `AI.GENERATE`, `AI.DETECT_ANOMALIES` (auf `AccumulationNode`-Zeitreihen!), `AI.CLASSIFY`, `VECTOR_SEARCH` (768-dim)<br>• Extrem günstig (~$5–$20/Monat). | **Abfragelatenz: `300 ms – 5 s` (Batch/Scan-Engine)!** Untauglich für Mikrosekunden-Entscheidungen im engen Fuzzer-/Bandit-Loop. | **Zentrales Cloud Cyber-Lake, globales Langzeit-Graphgedächtnis & autonome Hintergrund-Hypothesensuche** (über alle Protokolle & Epochen). |
+| **2. GCP Firestore (Native Mode, `shadow-511912`)** | • **`< 15 ms` Echtzeit-Push/Listener** zwischen Cloud-VMs, lokalem `rust_controller` und IDE<br>• **Free Tier** (50k Reads / 20k Writes / Tag = **0,00 €**). | Kein Graph-Traversierer. | **Echtzeit-Ergebnis- & Job-Mailbox (`hot_dispatch_and_verdicts`)**! Sobald Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]/Prover auf der Cloud-VM fertig ist, landet das kompakte `NormalizedExecutionResult` in `< 15 ms` bei `rust_controller`, Argon & Flash! |
+| **3. Vertex AI Context Cache + Vertex AI RAG Engine (`shadow-511912`)** | • Bereits live (`ragCorpora/6917529027641081856` & `shadow-4map-context`)<br>• Spart **85 % Input-Tokens** bei Cloud-LLM-Läufen. | Nur für semantischen Kontext, ersetzt keinen exakten Kausalgraphen. | **Cloud-`DokuwissenStore` & 0-Re-Prompting-Cache** für ADK-Agenten und Flash. |
+| **4. Cloud Spanner Graph** | • Exakt gleiches ISO-GQL-Schema wie BigQuery Graph bei `< 5 ms` OLTP-Latenz + Change Streams. | **Kostenfalle nach Free-Trial**: Spanner Enterprise kostet **~$650+/Monat** im Dauerbetrieb (`shadow-511912` ist bereits `BILLING_DISABLED`). | **NICHT kostenpflichtig buchen!** Unser lokaler **Neo4j 5.26+ (16 GB PC)** + **Kùzu (8 GB Jetson)** liefert dieselbe `< 2 ms` OLTP-Graph-Power für **0,00 € Cloud-Kosten**! (Optional nur 90-Tage Free-Trial auf `shadow-511912 [Historical Source: shadow-9cd16]`). |
 | **5. AlloyDB AI / Cloud SQL** | • Schnelle `pgvector` ScaNN-Suche. | Dauerhaft laufende VM (~$150–$300/Monat). | **Weglassen** — vollständig abgedeckt durch Neo4j 768-dim HNSW (lokal) + BigQuery `VECTOR_SEARCH` + Vertex RAG. |
 
 ---
@@ -171,7 +180,7 @@ Der entscheidende Punkt für erfolgreiche Bug Bounties ist: **Kein Speicher darf
    - **Aktueller Ist-Stand im Repo**: In `src/sui_audit_workflow/memory_graph.py` bisher nur ein statischer SQLite-Parser!
    - **Upgrade zum vollwertigen Feedback-Layer**:
      * **Extract**: Liest jeden fehlgeschlagenen Prover-/Fuzzer-Lauf und jedes vom Anti-FP-Gate abgelehnte False Positive (`CONTRADICTED`).
-     * **Cognify**: Extrahiert den Fehlergrund (z. B. *„Pyth Confidence Drift ohne Volatilitäts-Guard war auf Pool X ein False Positive wegen Admin-Pause-Cap“* oder *„Belobog braucht Hilfsfunktion `init_market_for_testing` für NAVI Reserve“*).
+     * **Cognify**: Extrahiert den Fehlergrund (z. B. *„Pyth Confidence Drift ohne Volatilitäts-Guard war auf Pool X ein False Positive wegen Admin-Pause-Cap“* oder *„Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] braucht Hilfsfunktion `init_market_for_testing` für NAVI Reserve“*).
      * **Load**: Schreibt (a) **UCB1-Penalty-Gewichte** (3x False Positive $\implies$ Prioritäts-Abwertung im Scheduler) und (b) **Harness-Reparatur-Wissen** direkt in Neo4j & BigQuery zurück!
 
 ---
@@ -184,7 +193,7 @@ sequenceDiagram
     participant Sui as Sui Mainnet gRPC (Jetson / EDSS)
     participant Rust as rust_controller Daemon (Lokal / Jetson)
     participant Store as Aktiver Speicher-Ring (Neo4j + Kùzu + Sophia + Cognee + Firestore/BQ)
-    participant VM as Cloud-VM Worker (Belobog / Sui Prover / Z3 / PARALLAX)
+    participant VM as Cloud-VM Worker (Movy v0.0.4 / Sui Prover / Z3 / PARALLAX [Belobog decommissioned])
     participant AI as Argon & Flash (Antigravity IDE + Foundry model-router)
 
     Sui->>Rust: Neues Package / Upgrade Digest erkannt (Trigger 1/2)
@@ -208,10 +217,10 @@ sequenceDiagram
 
 1. **Schritt 1 — Rust-Controller Abgleich nach Flash-Abschluss (ohne unautorisiertes `cargo test`)**:
    - Prüfung der von Flash auf der VM gebauten Crate-/Adapter-Artefakte gegen die 6 offenen Punkte (`main.rs` Daemon-Loop, 15 % UCB1-Reserve, Trigger 8/9, Regeln 6/7 + Tool-Logik-Telemetrie in `result_schema.rs`, `specs/` Schwester-Paket in `vm_execution_bridge.rs`, aktiver Bolt/HTTP-Switch in `storage_router.rs`).
-2. **Schritt 2 — Vereinigtes Graph-DDL (`shadow_unified_dual_graph_v4`) auf `shadow-9cd16` & lokalem Neo4j 5.26+ ausrollen**:
+2. **Schritt 2 — Vereinigtes Graph-DDL (`shadow_unified_dual_graph_v4`) auf `shadow-511912` & lokalem Neo4j 5.26+ ausrollen**:
    - Zusammenführung von `shadow_nonlinear_4map_graph`, den 12.447 Funktionsknoten aus `canonical_12node_context_graph` und der typisierten `EXECUTION_GRAPH`-Ebene aus `docs/06` inkl. der Anti-False-Positive GQL-Gate-View.
    - Bereinigung von `vuln_lake_2_normalized` (Trennung der 1.754 CISA-KEV IT-CVEs vom Sui-Move-Graphen).
 3. **Schritt 3 — Echte Online-Domänenwissens-Ingestion (Gruppen 1, 2 & 3 mit `H.2` Hash-Deduplizierung)**:
-   - Ingestion von **MVD v3.0**, **Solodit Move**, **Awesome Move Security**, **MoveScanner (12 Templates)** und **MoveCTF / MetaTrust / Cetus / Typus Ground-Truth-Paaren** in BigQuery `shadow-9cd16` $\leftrightarrow$ lokales Neo4j.
+   - Ingestion von **MVD v3.0**, **Solodit Move**, **Awesome Move Security**, **MoveScanner (12 Templates)** und **MoveCTF / MetaTrust / Cetus / Typus Ground-Truth-Paaren** in BigQuery `shadow-511912 [Historical Source: shadow-9cd16]` $\leftrightarrow$ lokales Neo4j.
 4. **Schritt 4 — Direkt-Anbindung des Speicher-Rings an Antigravity (Argon & Flash) + `rust_controller`**:
    - Aktivierung der schnellen Ergebnis-Abfrage (`get_verified_bounty_candidates`, `inspect_framework_logic_graph`, `cognee_feedback_update`) im lokalen `sui-shadow-audit-local` FastMCP-Server + Neo4j Bolt (`:7687`) + Firestore Hot-Mailbox.

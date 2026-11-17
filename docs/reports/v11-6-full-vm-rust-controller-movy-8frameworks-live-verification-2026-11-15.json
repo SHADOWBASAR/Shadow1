@@ -1,0 +1,243 @@
+{
+  "report_id": "v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15",
+  "generated_at": "2026-11-15T22:24:00+01:00",
+  "plan_version": "v11.6 (Chapters 1-24, Steps 1-5)",
+  "vm_target": {
+    "project_id": "shadow-511912",
+    "zone": "europe-west3-a",
+    "instance": "shadow-control",
+    "status": "RUNNING",
+    "nat_ip": "34.40.1.53",
+    "max_run_duration_seconds": 28800
+  },
+  "step1_local_unification": {
+    "sui_audit_workflow": {
+      "path": "src/sui_audit_workflow",
+      "python_files_compiled": 26,
+      "py_compile_status": "OK",
+      "unit_tests_ran": 11,
+      "unit_tests_status": "OK"
+    },
+    "local_rust_controller": {
+      "path": "rust_controller",
+      "tests_passed": 130,
+      "tests_failed": 0
+    }
+  },
+  "step2_vm_rust_build_and_tests": {
+    "status": "STEP2_SUCCESS",
+    "crates_movy_adapted_tests": {
+      "passed": 22,
+      "failed": 0
+    },
+    "root_workspace_crates_tests": {
+      "passed": 53,
+      "failed": 0
+    },
+    "vm_rust_controller_tests": {
+      "passed": 133,
+      "failed": 0
+    },
+    "total_vm_rust_unit_tests_passed": 208,
+    "total_vm_rust_unit_tests_failed": 0,
+    "release_binary": {
+      "installed_paths": [
+        "/mnt/disks/shadow-data/bin/shadow-rust-controller",
+        "/usr/local/bin/shadow-rust-controller"
+      ],
+      "sha256": "c3020e9fac7ab0ec2294397bee8bdc9ea6cce52398b8757274ea24a2984ffe28"
+    }
+  },
+  "step3_vm_graphs_memory_and_pytest": {
+    "status": "STEP3_SUCCESS",
+    "sync_unified_multi_graph": {
+      "canonical_counts": {
+        "dual_graph_nodes": 174,
+        "dual_graph_edges": 99,
+        "domain_patterns": 94,
+        "propertyspec_templates": 20,
+        "calibration_pairs": 16,
+        "multi_defect_combinations": 489,
+        "missions_4d": 796,
+        "defect_classes": 30
+      },
+      "neo4j_bolt_127_0_0_1_7687": "ONLINE_SYNCED"
+    },
+    "kuzu_l2_mirrors_and_benchmarks": {
+      "mirrored_paths": [
+        "/dev/shm/shadow/kuzu_db/kuzu_l2_db",
+        "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
+        "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_cpg.db"
+      ],
+      "cypher_benchmark_latencies_ms": [
+        0.363,
+        0.631,
+        1.624,
+        0.529,
+        0.542
+      ],
+      "all_under_2ms": true,
+      "verified_node_and_edge_counts": {
+        "FunctionNode": 2157,
+        "CALLS": 5236,
+        "WRITES_SHARED": 1019,
+        "MovyCallsEdge": 1764,
+        "MissionTripletNode": 1591,
+        "MultiDefectComboNode": 489,
+        "DomainPatternNode": 94,
+        "PropertySpecTemplateNode": 20,
+        "DefectClassNode": 30
+      }
+    },
+    "sophia_iii_and_cognee_ecl": {
+      "sqlite_path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "sophia_episodes": 6000,
+      "cognee_telemetry_events": 6471,
+      "verified_findings_v4": 3185,
+      "cognee_fp_penalties": 25,
+      "ucb1_delta_clamp_range": [-0.40, -0.15],
+      "all_8_framework_arms_within_clamp": true
+    },
+    "vm_pytest": {
+      "passed": 25,
+      "failed": 0,
+      "warnings": 2,
+      "duration_seconds": 43.98
+    }
+  },
+  "step4c_movy_sovereign_core_8_workers_and_live_audit": {
+    "status": "STEP4_8_WORKERS_VERIFIED",
+    "movy_binary": {
+      "installed_paths": [
+        "/usr/local/bin/movy",
+        "/mnt/disks/shadow-data/bin/movy"
+      ],
+      "sha256": "aedff4410dd42b7eae7f27632ce359f91758a719b0a03405f3443455afb6031c"
+    },
+    "patched_upstream_movy_files": [
+      "crates/movy/src/sui/fuzz.rs",
+      "crates/movy-fuzz/src/mutators/object_data.rs",
+      "crates/movy-fuzz/src/mutators/arg.rs",
+      "crates/movy-fuzz/src/mutators/sequence.rs",
+      "crates/movy-fuzz/src/sched.rs",
+      "crates/movy-fuzz/src/operations/sui_fuzz.rs",
+      "crates/movy-fuzz/src/mutators/havoc.rs",
+      "crates/movy-fuzz/src/mutators/utils.rs",
+      "crates/movy-fuzz/src/oracles/sui/infinite_loop.rs"
+    ],
+    "key_upstream_fixes": {
+      "snapshot_fast_restore_threshold_bytes": 65536,
+      "snapshot_buffered_reader_bytes": 8388608,
+      "corpus_vs_queue_directory_separation": "InMemoryOnDiskCorpus placed on corpus/in_memory_cache while initial seeds load solely from corpus/ (*.json without metadata lockfiles)",
+      "scheduler_exec_time_fallback_micros": 100,
+      "object_data_safe_let_else_guards": "Guarded missing function/object/abilities/ty_args_map/ret_ty.subst unwraps including lines 224 and 246",
+      "infinite_loop_oracle_3part_key_and_stdlib_filter": "Unified 3-part key (address::module::function_name) and skipped 0x1/0x2/0x3 stdlib frames"
+    },
+    "concurrent_persistent_workers": {
+      "active_targets_count": 8,
+      "expected_targets_count": 8,
+      "force_removal_flag_used": false,
+      "panic_match_count": 0,
+      "zero_panics_verified": true,
+      "targets": {
+        "cetus_clmm": {
+          "running": 1,
+          "cycle_observed": 16,
+          "runtime_executions_observed": 1913,
+          "exec_per_sec_observed": 44.92,
+          "cumulative_executions_total": 11673640,
+          "crashes_total": 2032,
+          "queue_seeds": 1
+        },
+        "deepbook": {
+          "running": 1,
+          "runtime_executions_observed": 7619,
+          "exec_per_sec_observed": 155.6,
+          "cumulative_executions_total": 167988,
+          "crashes_total": 1256,
+          "queue_seeds": 132
+        },
+        "navi_prime": {
+          "running": 1,
+          "log_lines_observed": 74706,
+          "cumulative_executions_total": 74737,
+          "crashes_total": 0,
+          "queue_seeds": 7
+        },
+        "x_oracle": {
+          "running": 1,
+          "cycle_observed": 4415,
+          "runtime_executions_observed": 7461,
+          "exec_per_sec_observed": 150.4,
+          "cumulative_executions_total": 2431716,
+          "crashes_total": 0,
+          "queue_seeds": 130
+        },
+        "scallop_protocol": {
+          "running": 1,
+          "cycle_observed": 807,
+          "runtime_executions_observed": 2242,
+          "exec_per_sec_observed": 45.15,
+          "cumulative_executions_total": 177596,
+          "crashes_total": 0,
+          "queue_seeds": 129
+        },
+        "suilend": {
+          "running": 1,
+          "cycle_observed": 85,
+          "runtime_executions_observed": 8625,
+          "exec_per_sec_observed": 173.9,
+          "cumulative_executions_total": 2587007,
+          "crashes_total": 1008,
+          "queue_seeds": 137
+        },
+        "triplet1_cetus_navi_deepbook": {
+          "running": 1,
+          "cycle_observed": 81,
+          "runtime_executions_observed": 5822,
+          "exec_per_sec_observed": 117.6,
+          "cumulative_executions_total": 621595,
+          "crashes_total": 0,
+          "queue_seeds": 92
+        },
+        "triplet2_scallop_suilend_xoracle": {
+          "running": 1,
+          "cycle_observed": 81,
+          "runtime_executions_observed": 7278,
+          "exec_per_sec_observed": 150.0,
+          "cumulative_executions_total": 4110522,
+          "crashes_total": 868,
+          "queue_seeds": 142
+        }
+      }
+    },
+    "prometheus_exporter_9101": {
+      "shadow_movy_active_processes": 8,
+      "shadow_movy_treetracer_status": 1,
+      "shadow_movy_oracles_active": 7,
+      "all_8_targets_status_1": true
+    },
+    "systemd_services": {
+      "sui-fork-339738000": "active",
+      "sui-fork-341905794": "active",
+      "shadow-rust-controller": "active",
+      "shadow-movy-engine": "active",
+      "shadow-stage3-5-verifier": "active",
+      "shadow-telemetry-engine": "active",
+      "shadow-prometheus-exporter": "active",
+      "shadow-ops-auto-error-watchdog": "active",
+      "sui-rpc-shim": "inactive",
+      "shadow-bridge-daemon": "inactive"
+    },
+    "rust_controller_live_audit_dry_run": {
+      "mission_id": "MISSION-4D-001",
+      "exit_code": 0,
+      "search_space_reduction": [96, 300, 400, 796],
+      "dual_graph_confirmed_nodes": 10,
+      "dual_graph_contradicted_nodes": 6,
+      "filter_rejection_rate_pct": 37.5,
+      "circuit_breaker_tripped_on_stagnant_job": true,
+      "bigquery_sync_status": "simulated_dry_run_success"
+    }
+  }
+}

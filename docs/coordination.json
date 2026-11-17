@@ -47,8 +47,8 @@
     {
       "id": "W1",
       "title": "W1 Migration und Kostenabschluss nach Protonmail",
-      "owner": "GitHub Copilot",
-      "status": "external_in_progress",
+      "owner": "Codex source-copy lanes per user 2026-11-14; Copilot final cost/shutdown handoff",
+      "status": "copying_latest_source",
       "scope": [
         "Cloudmigration",
         "Abnahme",
@@ -72,7 +72,7 @@
         "Fatma erst nach Freigabe der Uebernahme stoppen"
       ],
       "dependencies": [],
-      "write_ownership": "Copilot exklusiv: Cloudkopien, Abschaltung, Provisionierung; Codex fuehrt keine parallelen Cloudmutationen aus",
+      "write_ownership": "GCS: copy_fatma_bucket_delta; BQ: copy_bigquery_latest; staged VM memory: copy_vm_memory_delta; Spanner portable export: root. Preserve existing runtime and source; no shutdown.",
       "devops_id": 1,
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/1"
     },
@@ -313,7 +313,301 @@
     "plan": "implementation_plan.md",
     "traceability": "docs/implementation-traceability.json",
     "findings": "docs/discovery-evidence-index.json",
-    "master_section": 37,
+    "master_section": 44,
+    "full_loop_accepted": true
+  },
+  "implementation_v11_0_claim": {
+    "claimed_at": "2026-11-14T12:16:00+01:00",
+    "updated_at": "2026-11-16T16:36:00+01:00",
+    "coordinator": "Antigravity Lead Architect (Gemini High) + Carbon/Hydrogen/Flash Subagents",
+    "approved_plan_artifact": "implementation_plan.md (v11.9, Chapters 1-27)",
+    "claimed_tracks": [
+      "W2",
+      "W3",
+      "W4",
+      "W5",
+      "W6"
+    ],
+    "w1_boundary": "strictly preserved (GitHub Copilot owns W1 migration/shutdown; no duplicate source-to-destination migration)",
+    "reconciliation_reports": [
+      "docs/reports/phase1-jetson-rescue-2026-11-15.json",
+      "docs/reports/phase1-vm-storage-kuzu-obs-2026-11-15.json",
+      "docs/reports/phase2-movy-sovereign-patches-and-snapshots-2026-11-15.json",
+      "docs/reports/phase3a-rust-tonic-grpc-dynamic-invariants-2026-11-15.json",
+      "docs/reports/phase3b-vm-rust-build-and-test-2026-11-15.json",
+      "docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json",
+      "docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json",
+      "docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json",
+      "docs/reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json",
+      "docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json",
+      "docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json",
+      "docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json",
+      "docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json",
+      "docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json",
+      "docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json",
+      "docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json",
+      "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+      "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json",
+      "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
+      "docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json",
+      "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json",
+      "docs/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json"
+    ],
+    "four_node_sync_audit": {
+      "rust_core_local_vs_vm": "Plan v12.3 9-arm closed-loop Rust kernel & restored PRE_REVERT/Nov07 functions synced to shadow-control; local tests: Root 78/78 + crates_movy_adapted 22/22 + rust_controller 143/143 = 243 passed; VM cargo test: rust_controller 146/146 + crates_movy_adapted 22/22 + Root 35/35 = 203 passed & release build 26.88s rc=0; Movy v0.0.4 (/usr/local/bin/movy 125MB) compiled in-tree with GraphQL hydration (-g), 2048-seed queue preservation (5,081 active seeds), Belobog EvaluationMetrics streaming (eval.jsonl: x_oracle 77,496 instructions_sum at cycle 79,530), 5-venue FlashWrapper & Zero-Panic solver.rs.",
+      "python_local_vs_vm": "movy_dual_solver_sync_orchestrator.py fixed to pass all 280+10=290 On-Chain Object IDs + -g --graphql-deployment without -f; shadow_unified_graph.sqlite3 consolidated across all 6 Knowdit protocol slices (179 contracts, 1,824 functions, 3,253 calls, 308 structs; Neo4j L3 9,751 nodes / 17,402 rels); Kuzu L2 & primary kuzu_db hydrated with 12,436 MoveFunctionNodes from canonical_function_nodes_bulk.jsonl; live crash replay verified on cetus_clmm/0.json (MoveAbort delete_fee_tier code 2) & deepbook/0.json (MoveAbort pool::load_inner_mut code 12) + 4/4 Z3/cvc5 SMT2 sat + sui-prover cetus checked_shlw counterexample.",
+      "jetson_status": "Stale Oct 30 PID 684804 stopped & disabled; 12 invariant JSONs rescued with 3-way SHA256 match (c2e303db)",
+      "git_working_tree": "v12.3 full PRE_REVERT/Nov07 restoration, in-tree Movy crates compilation, and canonical docs/JSONs synced on main",
+      "ro_disks_and_vault_recovery": "Vault 32..69b (31 files) & PRE_REVERT/Nov07 (34+ items incl. external_frameworks/belobog & movy) restored locally; 4 VM RO recovery disks (/mnt/ro/pd1_prover35g, pd2_heavyworker30g, pd3_revela30g, heavy100) mounted with ro,noload in /etc/fstab; checkpoint_full (18 packages, 24 env_snapshots, 160 shared_objects, 120 dynamic_fields).",
+      "v12_0_live_fixes": "Fixed all 6 live framework/Anti-FP bugs in vm_execution_bridge.rs & main.rs (143 local / 146 VM rust_controller tests pass). 8/9 arms exit=0 live; Sui_Move_Prover, Z3_cvc5_SMT, MoveScanner_Templates, Skry_Datalog_CPG, and Knowdit_Semantics all passed 7-Rule Anti-FP Gate (1 verified / 0 rejected) -> verified_findings_v4 grew 3206 -> 3211 with live BigQuery+Neo4j+Kuzu+SophiaSQLite writeback."
+    },
+    "status": "v12_3_movy_intree_crates_eval_jsonl_graph_kuzu_and_live_crashes_verified"
+  },
+  "updated_at": "2026-11-16T20:55:00+01:00",
+  "codex_w6_architecture_review_2026_11_16": {
+    "owner": "Codex",
+    "status": "review_only",
+    "owned_output": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "shared_progress_key": "codex_architecture_platform_review_2026_11_16",
+    "no_code_or_cloud_writes": true
+  },
+  "argon_codex_handoff_accepted_2026_11_16": {
+    "accepted_at": "2026-11-16T22:25:30+01:00",
+    "lead_agent": "ARGON (Antigravity session fde26d1e-10ed-4d0b-9954-264020de7a88)",
+    "source_handoff": "docs/reports/architecture-platform-review-2026-11-16-codex.json (storage_review & external_coordination_handoff)",
+    "claimed_packages": [
+      {
+        "package_id": "PAKET-1-HYDROGEN-STORAGE",
+        "agent_id": "ce963e15-5b7f-4434-b811-30271bcd3ff3",
+        "role": "HYDROGEN Speicher (Hydrogen-2)",
+        "status": "in_progress",
+        "owned_paths": [
+          "docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.json",
+          "docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.md"
+        ],
+        "constraints": "no untested RocksDB conversion, no data reset, verify actual Cache/Store/Checkpoint/Writer paths & shadow-stage3-5-verifier exclusion"
+      },
+      {
+        "package_id": "PAKET-2-HYDROGEN-INTEGRATION",
+        "agent_id": "e995fb1f-ee03-48e8-8cb7-d3a46a5e27df",
+        "role": "HYDROGEN Integration (Hydrogen-3)",
+        "status": "in_progress",
+        "owned_paths": [
+          "rust_controller/src/main.rs",
+          "rust_controller/src/scheduler.rs",
+          "rust_controller/src/storage_router.rs",
+          "src/sui_audit_workflow/mcp_server.py",
+          "external_frameworks/movy/crates/movy-fuzz/src/input.rs",
+          "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-16.json",
+          "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-16.md"
+        ],
+        "acceptance_criterion": "persisted feedback from native Movy execution measurably alters next mission selection"
+      },
+      {
+        "package_id": "PAKET-3-FLASH-VERIFICATION",
+        "agent_id": "f3edf3b3-6f47-4235-86b1-00a37cdfa38b",
+        "peer_readonly_auditor_ids": [
+          "09c48b2f-042f-4494-adbb-c12f6ee5142c",
+          "96824026-5428-4f0f-b3bf-a8aefb39b5e1"
+        ],
+        "role": "FLASH/CLAUDE Metric Semantics & CI Fixture Verifier",
+        "status": "in_progress",
+        "owned_paths": [
+          "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+          "external_frameworks/movy/crates/movy-replay/src/tracer/fuzz.rs",
+          "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.json",
+          "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.md"
+        ],
+        "constraints": "fix instructions_sum (true opcode count vs coverage hits) and abort_seeds (true abort count vs total executions), prove source-to-binary SHA256 equivalence, run reproducible VM/CI fixture"
+      }
+    ]
+  },
+  "codex_w6_framework_index_20261116": {
+    "owner": "Codex via bounded OpenClaw/Foundry worker",
+    "status": "implemented_reviewed_focused_tests_passed",
+    "paths": [
+      "scripts/indexing/build_system_index.py",
+      "tests/test_framework_source_index.py"
+    ],
+    "task": "Opt-in source indexing of selected current external framework checkout and its real Cargo packages; symbols/imports/hash/provenance, no runtime proof claim",
+    "preserve_other_writers": true,
+    "no_changes_to": [
+      "rust_controller/",
+      "external_frameworks/",
+      "edge_memory/",
+      "cloud migration",
+      "active VM services"
+    ],
+    "at": "2026-11-16T23:23:59+01:00",
+    "evidence": "artifacts/indexing/movy-framework-source-20261116/summary.json",
+    "review_report": "docs/reports/architecture-platform-review-2026-11-16-codex.json"
+  },
+  "argon_section_31_6_plan_acceptance_review_2026_11_16": {
+    "at": "2026-11-16T23:57:00+01:00",
+    "lead_agent": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+    "plan_section": "implementation_plan.md §31.6 (sha256 f2621aaff71208b08f3f6680e6ac63fae7d7dadee8554e1d9429b774273788e4, 383060 original bytes preserved)",
+    "mode": "plan_and_acceptance_feedback_only_no_code_or_vm_mutations",
+    "completed_reused": [
+      "Paket 1 store/checkpoint inventory & quarantine of 4 excluded helpers (docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.{json,md})",
+      "Pre-existing v11.6-v12.3 verified builds, graph hydration, and Codex W6 opt-in Movy source index (artifacts/indexing/movy-framework-source-20261116/summary.json: 10 packages, 1445 symbols)"
+    ],
+    "remaining_gaps": [
+      "P0 F0: Running controller PID 859 (/proc/859/exe sha256 0fccffad...) differs from installed /usr/local/bin/shadow-rust-controller (sha256 d42d441d...) and second VM source copy (/mnt/disks/shadow-data/rust_controller)",
+      "P0 F1-F3: Target-linked Move specs (no silent fallback to navi_prime_mock_specs or comment-only templates), separate process exit/formal verdict/witness parsing, no fixed 0.85/0.30 coverage proxies",
+      "P1 F4-F6: Revela per-module execution beyond mv_files[0], tracked/pinned Movy source/patch bundle in config/frameworks.json, true opcode instructions_sum & abort_seeds in sui_fuzz.rs, and measured persisted-feedback mission selection shift",
+      "Scope limits from §31.6: Full replay binding, semantic single-writer failover contract, and atomic temp-rename for eval.json remain open; full_loop_accepted=false"
+    ],
+    "existing_owners": {
+      "PAKET-1-STORAGE": "ce963e15-5b7f-4434-b811-30271bcd3ff3 (completed inventory; supports writer/failover contract)",
+      "PAKET-2-INTEGRATION": "f5e84dcf-872f-4635-be83-c0215b5ad6d3 (resumed on Model=inherit after e995fb1f MODEL_PLACEHOLDER_M322 error; owns F0 cutover binding, F1-F4/F6 causal chain, target-bound witness & selection-shift proof)",
+      "PAKET-3-VERIFICATION": "226c9663-8e59-4a53-a752-a334fc377e7a (resumed on Model=inherit after f3edf3b3 MODEL_PLACEHOLDER_M322 error; owns F5 source/binary digest binding, true metric semantics, atomic eval.json & CI/VM fixture)",
+      "OPS-WATCHDOG-AND-OFFLINE-CHAIN": "2d3febc8-2704-46c1-ab2e-589136955efe (owns Ops Agent / error log steering, scallop_protocol source/bytecode check & offline-chain/fork replay verification)",
+      "W6-INDEX-CI": "Codex (owns shared index/CI/platform correlation)"
+    },
+    "blockers": [
+      "Subagents e995fb1f (Paket 2) and f3edf3b3 (Paket 3) were interrupted before writing Paket 2/3 JSONs by platform error: 'unknown model key MODEL_PLACEHOLDER_M322: model not found' + server restart",
+      "Platform access blockers: Codespaces CLI OAuth 403 (missing codespace scope); GitLab import/runner job execution and Foundry IQ index access unverified on published revision"
+    ]
+  },
+  "background_execution_2026_11_17": {
+    "owner": "OpenClaw shadow-coordinator via Foundry; Codex oversight",
+    "status": "submitted_session_recorded",
+    "authorized_by": "user2026-11-17 execute remaining plan plus unit/functional tests in background",
+    "plan": "implementation_plan.md v13 chapters1-31; section31.6 supplies acceptance/precedence constraints, not a replacement scope",
+    "coordination": "Reconcile existing Paket2/3 owners before any overlapping edits; no duplicate jobs",
+    "execution": "CLI/API only; no desktop mouse, keyboard, TUI or visible windows",
+    "scope": [
+      "current Shadow1 remaining integration",
+      "focused unit/functional tests",
+      "existing VM source/test/binary/process binding",
+      "CI/index and durable evidence"
+    ],
+    "exclusions": [
+      "second migration or billing change",
+      "four banned legacy helpers",
+      "blind archive restore/reset",
+      "unreviewed bulk git push",
+      "new VM/cluster provisioning"
+    ],
+    "result_report": "docs/reports/background-execution-2026-11-17.json",
+    "at": "2026-11-17T00:06:31+01:00",
+    "session_id": "068e20f7-cb55-4e3b-9258-e6bce00abe95",
+    "parallel_execution": {
+      "mode": "Execute remaining v13 work with configured specialists; reuse existing owners/jobs first",
+      "packages": [
+        "native framework/Movy integration",
+        "graph/domain/memory/Python feedback integration",
+        "independent unit/functional/CI verification"
+      ],
+      "rules": [
+        "separate exact file ownership",
+        "no duplicate migration",
+        "freeze source before shared workspace builds",
+        "controlled VM cutover after tests",
+        "no mouse/keyboard/window control"
+      ]
+    },
+    "latest_user_instruction": "Execute v13 with parallel agents; do not stop at another plan review",
+    "updated_at": "2026-11-17T00:11:30+01:00"
+  },
+  "v13_execution_lead_2026_11_17": {
+    "overall_lead": "ARGON in Antigravity conversation fde26d1e-10ed-4d0b-9954-264020de7a88",
+    "api_subcoordinator": "OpenClaw shadow-coordinator session068e20f7-cb55-4e3b-9258-e6bce00abe95",
+    "instruction": "Execute remaining v13 with parallel specialists; previous review-only limitation is superseded by user. Reuse completed work and reconcile exact claims before edits.",
+    "existing_workers": "docs/reports/background-execution-2026-11-17.json actual_jobs",
+    "live_ops": "ARGON assigns read-only Ops Agent/Prometheus/application-log correlation owner; route errors to existing code owner",
+    "communication": "Record task/run/agent IDs, claims, revision, actual commands, results and blockers in existing JSON/MD; do not claim receipt or success from pending-send UI",
+    "no_duplicate_writers": true,
+    "at": "2026-11-17T00:22:18+01:00"
+  },
+  "antigravity_vm_handoff_2026_11_17": {
+    "status": "prepared_for_user_handoff_not_dispatched",
+    "updated_at": "2026-11-17T01:19:05+01:00",
+    "document": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md",
+    "task_manifest": "docs/reports/antigravity-vm-execution-handoff-2026-11-17.json",
+    "instruction": "User hands off to Antigravity; no remote dispatch asserted. Existing claims/plan apply.",
+    "w1_untouched": true,
+    "local_git_vm_completeness": "Explicit full required-scope manifests and source/state/process verification added; not yet executed",
+    "platform_setup": "Use verified DevOps connection; finish Codespaces/GitLab with real jobs and evidence"
+  },
+  "openclaw_vm_python_backends_2026_11_17": {
+    "owner": "Codex via OpenClaw shadow-framework-engineer",
+    "status": "completed_current_snapshot_vm_4_passed",
+    "updated_at": "2026-11-17T00:50:10+01:00",
+    "session_id": "6daef2eb-5ab2-40ff-8fb4-d0018d4e118d",
+    "scope": "Run four backend-dependent Paket3 tests on existing VM; minimal real defect fixes only within exact owned paths",
+    "claimed_paths": [
+      "edge_memory/kuzu_cpg_engine.py",
+      "tests/test_v11_dataflow_domain_openclaw.py",
+      "docs/reports/openclaw-vm-python-backends-2026-11-17.json"
+    ],
+    "non_overlap": "Do not edit ARGON-owned controller/workflow/Movy files or existing Paket2/Paket3 reports. If newer claim overlaps, stop editing and report.",
+    "deployment": "No service restart or production data reset; isolated test data and pinned test source only.",
+    "session_key": "agent:shadow-framework-engineer:explicit:6daef2eb-5ab2-40ff-8fb4-d0018d4e118d",
+    "initial_result": "VM: 4 passed; export test only checks keys, real 4-format output unverified",
+    "followup": "Strengthen actual format/content tests; isolated VM venv may install pandas/pyarrow/networkx; production source and stores preserved",
+    "followup_session_id": "fdcf5f11-907f-4791-a640-4c624127f65d",
+    "followup_model": "shadow-foundry/DeepSeek-V4.1-Flash",
+    "actual_model": "shadow-foundry/gpt-6.1-sol via Responses",
+    "result": "4 passed, 0failed,0skipped; current test e66f87f5 source retained and hashes match",
+    "report": "docs/reports/openclaw-vm-python-backends-2026-11-17.json",
+    "evidence": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source",
     "full_loop_accepted": false
+  },
+  "openclaw_devops_github_binding_2026_11_17": {
+    "owner": "Codex via OpenClaw shadow-azure-devops",
+    "status": "completed_verified_connection_and_preview_not_build",
+    "session_id": "309bc3ea-8a46-4682-abbc-27b04386d440",
+    "updated_at": "2026-11-17T01:06:22+01:00",
+    "organization": "https://dev.azure.com/shadowbug",
+    "project": "shadow",
+    "repository": "SHADOWBASAR/Shadow1",
+    "scope": "Reconcile and connect existing GitHub source and Azure pipeline; no duplicate migration or blanket push",
+    "claimed_paths": [
+      "docs/reports/openclaw-devops-github-binding-2026-11-17.json"
+    ],
+    "remote_changes_authorized": "Reuse/repair GitHub service connection and pipeline repository binding; validate exact repository/branch/YAML; no deployment",
+    "at": "2026-11-17T01:16:51+01:00",
+    "service_connection_id": "a56082c1-112e-47fa-ae31-4263fbb29e80",
+    "pipeline_id": 2,
+    "pipeline_url": "https://dev.azure.com/shadowbug/shadow/_build?definitionId=2",
+    "remote_ref": "refs/heads/main",
+    "remote_sha_verified": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "yaml": "/azure-pipelines.yml",
+    "report": "docs/reports/openclaw-devops-github-binding-2026-11-17.json",
+    "independent_readback": "artifacts/jobs/v13-background-2026-11-17/devops-root-readback-sanitized.json",
+    "build_or_deploy_started": false,
+    "existing_pipeline_1_preserved": true
+  },
+  "openclaw_foundry_models_2026_11_17": {
+    "status": "configured_and_validated_small_api_and_actual_sol_agent_verified",
+    "at": "2026-11-17T01:16:51+01:00",
+    "report": "docs/reports/openclaw-foundry-model-catalog-2026-11-17.json",
+    "router_contextWindow": 1000000,
+    "router_contextTokens": 922000,
+    "router_subset_verified": true,
+    "router_tpm": 500000,
+    "separate_models": [
+      "gpt-6.1-sol",
+      "DeepSeek-V4.1-Flash",
+      "Kimi-K3.1-Pro"
+    ],
+    "sol_api": "openai-responses",
+    "sol_actual_agent_session": "2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+    "large_payload_test_performed": false
+  },
+  "gitlab_codespaces_setup_2026_11_17": {
+    "status": "cli_installed_waiting_gitlab_device_authorization",
+    "cli_version": "1.130.0",
+    "scope": "user profile",
+    "host": "gitlab.com",
+    "github_token_role": "Private repository source/import only; not GitLab API authentication",
+    "oauth_session_id": 37013,
+    "remote_project_created": false,
+    "runner_verified": false,
+    "codespace": "improved-cod-xrrj5xr74qqwf664g",
+    "codespace_initial_state": "Shutdown",
+    "codespace_ssh_probe": "submitted",
+    "source_of_truth": "SHADOWBASAR/Shadow1 GitHub"
   }
 }

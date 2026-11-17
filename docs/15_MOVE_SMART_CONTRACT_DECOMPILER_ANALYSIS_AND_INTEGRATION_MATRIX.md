@@ -1,4 +1,13 @@
-# 14_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md
+# 15: MOVE SMART CONTRACT DECOMPILER ANALYSIS & INTEGRATION MATRIX
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
 # Umfassende technische Analyse von Move Smart Contract Dekompilierwerkzeugen für Sui & Multi-Tier Integrations-Matrix
 **Project SHADOW — Autonomous Sui Move Bug Bounty & Formal Verification Engine**  
 **Dokument-ID:** `SHADOW-DOC-14-DECOMPILER-SYNTHESIS`  
@@ -7,7 +16,7 @@
 **Topologische Verankerung:**  
 - **Heavy Compute:** Azure Heavy Simulation VM 2 (`10.0.1.5`, `shadow-vm2-parallax-02`) & Azure Foundry Model Router (`500.000 TPM`, Key `$env:AZURE_FOUNDRY_API_KEY`)  
 - **Control-Plane & AST:** Lokal (Jetson Orin AGX / Dev Workstation)  
-- **Cyber Lake & Knowledge Graph:** Google Cloud BigQuery (`shadow-9cd16` / `shadow-511912`, Dataset: `shadow_asi_arch`) & GCS (`gs://shadow-511912-asi-arch-artifacts`)  
+- **Cyber Lake & Knowledge Graph:** Google Cloud BigQuery (`shadow-511912` (Kanonisch) [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`], Dataset: `shadow_asi_arch`) & GCS (`gs://shadow-511912-asi-arch-artifacts`)  
 
 ---
 
@@ -21,7 +30,7 @@ Auf der Sui-Blockchain existiert kein nativer Zwang zur Veröffentlichung des Qu
 Die Dekompilierung von Move-Bytecode unterscheidet sich fundamental von der EVM-Dekompilierung (wie bspw. via Panoramix, Heimdall oder Gigahorse):
 - **Move ist typ- und ressourcensicher:** Move erzwingt über das Bytecode-Verifier-Subsystem strenge Invarianten bezüglich Linearität (Abilities: `copy`, `drop`, `store`, `key`), Referenzsicherheit (Borrow Checker, keine überlappenden `&mut`-Aliase) und Typsicherheit.
 - **Move 2024 Paradigmenwechsel:** Mit der Einführung von Move 2024 wurden Enums mit variantenreichen Datenfeldern, Positional Fields und Makro-Funktionen mit Inlined Lambdas eingeführt. Diese Features hinterlassen im Bytecode völlig andere Spuren als klassischer Move-2020-Code.
-- **Recompilation Fidelity als Schwellenwert:** Für Project SHADOW genügt kein reines Pseudo-Move für menschliche Leser; die Dekompilate müssen entweder syntaktisch und semantisch exakt genug sein, um durch `tree-sitter-move` in die 4 Maps (Program Map, State Map, Economic Map, Execution Map) kartiert zu werden, oder im Idealfall durch `sui move build` fehlerfrei rekompilierbar sein, um direkt in den formalen Provern (`Move Prover`, `Certora Sui Prover`) und Fuzzern (`Belobog`) als Target zu dienen.
+- **Recompilation Fidelity als Schwellenwert:** Für Project SHADOW genügt kein reines Pseudo-Move für menschliche Leser; die Dekompilate müssen entweder syntaktisch und semantisch exakt genug sein, um durch `tree-sitter-move` in die 4 Maps (Program Map, State Map, Economic Map, Execution Map) kartiert zu werden, oder im Idealfall durch `sui move build` fehlerfrei rekompilierbar sein, um direkt in den formalen Provern (`Move Prover`, `Certora Sui Prover`) und Fuzzern (`Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]`) als Target zu dienen.
 
 In dieser Analyse werden die fünf maßgeblichen Werkzeuge und Ökosysteme tiefgreifend evaluiert:
 1. **Verichains Revela (`revela_sui` / `sui-revela`)**
@@ -166,7 +175,7 @@ flowchart LR
 
 #### Stärken
 - Erlaubt die direkte Manipulation von Bytecode ohne Einschränkung durch den Compiler-Frontend-Filter.
-- Perfekt für Adversarial Verification, Fuzzing-Generatoren (Mutation von Bytecode für Belobog) und Bytecode-Verifier-Audits.
+- Perfekt für Adversarial Verification, Fuzzing-Generatoren (Mutation von Bytecode für Movy v0.0.4 [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]]) und Bytecode-Verifier-Audits.
 
 #### Schwächen & Limitierungen
 - Nicht darauf ausgelegt, menschenlesbaren High-Level Move-Quelltext für Standard-Audits zu produzieren.
@@ -400,7 +409,7 @@ flowchart TD
         COMP_SRC --> TS["tree-sitter-move Parser"]
         TS --> MAP1["Map 1: Program Map (BigQuery map1_program_nodes)"]
         TS --> MAP2["Map 2: State Map (DOF, Shared Objects)"]
-        COMP_SRC --> BEL["Belobog Fuzzer (Azure VM 1)"]
+        COMP_SRC --> MOV["Movy v0.0.4 Sovereign Core [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]]"]
         COMP_SRC --> PROV["Move Prover / Certora (Azure VM 1)"]
         COMP_SRC --> SMT["Z3 / cvc5 SMT Formal Verification"]
     end
@@ -421,7 +430,7 @@ Gemäß **Regel 2** (`00-MASTER-ARCHITECTURE-PLAN.md`) und unserer strikten Kost
    - **Azure Foundry Model Router (`500.000 TPM`, 500 RPM):**
      * Hostet die **SHADOW-MAD Engine**.
      * Führt den iterativen Repair-Loop (Gemini / Claude / GPT) mit striktem Context-Caching aus.
-3. **Google Cloud Platform (`shadow-9cd16` / `shadow-511912`, Serverless Scale-to-Zero):**
+3. **Google Cloud Platform (`shadow-511912` (Kanonisch) [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`], Serverless Scale-to-Zero):**
    - **BigQuery:** Speichert die extrahierten Funktionsgraphen in `map1_program_nodes` und `function_defect_eval_space`.
    - **GCS:** Speichert dekompilierte Quelltexte und Disassembly-Dumps in `gs://shadow-511912-asi-arch-artifacts/decompiled/`.
 
@@ -457,7 +466,7 @@ FRAMEWORK_EXECUTION_MATRIX["zellic_movetool"] = FrameworkToolSpec(
     output_schema_type="MoveAssemblyFormat",
     oracle_hole="Produces custom Move assembly; lacks high-level Move typing semantics.",
     filled_by_agent_or_upstream="Security Researcher (Argon) performs byte-level mutation for verifier bugs.",
-    downstream_consumers=["belobog_cross_package", "bytecode_verifier_auditor"],
+    downstream_consumers=["movy_cross_package" /* Hist: belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] */, "bytecode_verifier_auditor"],
 )
 
 FRAMEWORK_EXECUTION_MATRIX["shadow_mad_ai_engine"] = FrameworkToolSpec(
@@ -469,7 +478,7 @@ FRAMEWORK_EXECUTION_MATRIX["shadow_mad_ai_engine"] = FrameworkToolSpec(
     output_schema_type="VerifiedRecompilableMoveSource",
     oracle_hole="Potential LLM semantic drift or hallucination if unconstrained.",
     filled_by_agent_or_upstream="Validated by sui move build and unit tests against original bytecode.",
-    downstream_consumers=["tree_sitter_move", "move_prover", "certora_sui_prover", "belobog_cross_package"],
+    downstream_consumers=["tree_sitter_move", "move_prover", "certora_sui_prover", "movy_cross_package" /* Hist: belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] */],
 )
 ```
 
@@ -521,7 +530,12 @@ class ShadowMadDecompilerPipeline:
 1. **Kein Werkzeug isoliert betrachten:** Revela liefert das schnelle deterministische Skelett, Mysten Disassemble liefert die unbestechliche Bytecode-Wahrheit, und MAD schließt die Recompilation-Lücke durch zielgerichtete LLM-Fehlerbehebung.
 2. **Move 2024 Readiness sichern:** Bei neuen Protokollen (wie NAVI Prime v2 oder DeepBook v3) müssen Enums und Pattern-Matching über den `PackVariant`/`TestVariant`-Scanner analysiert werden, um Fehlinterpretationen durch ältere Decompiler auszuschließen.
 3. **Schutz linearer Typen:** Hot-Potato-Instanzen müssen durch die SHADOW Anti-FP Regel 8 gegen Drop-Lints immunisiert werden.
-4. **Vollständige Graphen-Integration:** Der dekompilierte Quelltext fließt direkt über `tree-sitter-move` in die `map1_program_nodes` unseres BigQuery Property Graphs (`shadow-9cd16`) und bildet die präzise Grundlage für Belobog und den Move Prover.
+4. **Vollständige Graphen-Integration:** Der dekompilierte Quelltext fließt direkt über `tree-sitter-move` in die `map1_program_nodes` unseres BigQuery Property Graphs (`shadow-511912` [Historical Source: `shadow-9cd16`]) und bildet die präzise Grundlage für Belobog und den Move Prover.
 
 ---
 *Bericht freigegeben durch Lead Architect & Chief Scientist Argon. Eingebettet in Project SHADOW Master Architecture.*
+
+
+> [!NOTE]
+> **Revela -> AST Verdrahtung (Plan v11.3 Phase 3):**
+> Die Stackless CFG Dekompilierung über Revela (`ToolArm::RevelaDecompile` in `rust_controller/src/prover_smt.rs:580`) wird in Phase 3 direkt mit `tree-sitter-move` und dem Kùzu CPG Builder verdrahtet, sodass neu dekompilierte Module aus PARALLAX-Checkpoints automatisiert in den AST- und CPG-Graph einfließen.

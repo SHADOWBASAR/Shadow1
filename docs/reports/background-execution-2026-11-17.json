@@ -1,0 +1,271 @@
+{
+  "schema_version": 1,
+  "task": "background-execution-2026-11-17",
+  "owner": "OpenClaw shadow-coordinator via Foundry; Codex oversight",
+  "session_id": "agent:shadow-coordinator:delegation:bd7a1530-d078-48a3-b4cf-4ef90d59fcb3",
+  "prior_session": "068e20f7-cb55-4e3b-9258-e6bce00abe95",
+  "authorized_by": "user 2026-11-17: execute remaining plan v13 chapters 1-31 ACTUALLY with parallel specialists; §31.6 = acceptance/priority, not reduced scope",
+  "plan": "implementation_plan.md (v13, chapters 1-31; §31.6 acceptance overlay)",
+  "mode": "CLI/API only; no mouse/keyboard/TUI/windows",
+  "status": "in_progress",
+  "updated_at": "2026-11-17T00:52:00+01:00",
+  "actual_jobs": [
+    {
+      "lane": "PAKET-2-INTEGRATION",
+      "agentId": "shadow-framework-engineer",
+      "childSessionKey": "agent:shadow-framework-engineer:subagent:cf5cbdb6-885e-4fd6-8828-47a4e6ff50c0",
+      "runId": "ac0ff0fe-fea4-42ed-8d77-3670e6444e55",
+      "resolvedModel": "shadow-foundry/model-router",
+      "claimed_paths": [
+        "rust_controller/src/property_spec.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/framework_adapters.rs",
+        "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+        "config/frameworks.json"
+      ],
+      "output": "docs/reports/paket2-integration-2026-11-17.json",
+      "status": "done",
+      "status_source": "subagent_settle delivery 2026-11-17: outcome=ok; report written",
+      "live_progress_evidence": [
+        "edited rust_controller/src/property_spec.rs in main tree (sha256 9EEC7DE1CDB5F8EA0D2C14FFE8CF275ADE04D122848EC81C9CC88EBDD5ACB0F8, mtime 2026-11-16T23:27:18Z, len 50830; differs from pre-dispatch B2E8712F...)",
+        "created docs/reports/_paket2_*.sh probe/setup scripts 00:31-00:36Z; isolates Movy into VM copies /mnt/disks/shadow-data/_paket2_scratch/movy and /mnt/disks/shadow-data/upstream_frameworks/movy",
+        "added an f6_metrics_tests module to external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs in the VM copy and is running `cargo test -p movy-fuzz --lib f6_metrics_tests` on shadow-control"
+      ],
+      "retry_needed": false
+    },
+    {
+      "lane": "PAKET-3-VERIFICATION",
+      "agentId": "shadow-evidence-reviewer",
+      "childSessionKey": "agent:shadow-evidence-reviewer:subagent:e254c622-50b7-4a8a-a277-274b9b83a458",
+      "runId": "3c91b902-1df3-42bb-9738-ac4e8c975e6d",
+      "resolvedModel": "shadow-foundry/model-router",
+      "claimed_paths": [
+        "tests/**",
+        "scripts/indexing/**",
+        "scratch/paket3/**",
+        "docs/reports/paket3-verification-2026-11-17.json"
+      ],
+      "output": "docs/reports/paket3-verification-2026-11-17.json",
+      "status": "done",
+      "status_source": "subagent_settle delivery 2026-11-17: outcome=ok; report written",
+      "result_summary": "see paket3_verification_result below"
+    }
+  ],
+  "max_parallel_respected": 2,
+  "reused_from_prior_session": [
+    "P0 controller provenance verified live via IAP SSH (see p0_controller_provenance)"
+  ],
+  "completed_reused": [
+    "Paket1 store/checkpoint/writer inventory (docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.{json,md})",
+    "v11.6-v12.3 verified builds, graph hydration, Codex W6 opt-in Movy source index (artifacts/indexing/movy-framework-source-20261116/summary.json: 10 packages / 1445 symbols)"
+  ],
+  "p0_controller_provenance": {
+    "verified_on": "2026-11-17T00:08Z",
+    "host": "shadow-control (shadow-511912, europe-west3-a, IAP)",
+    "running_pid": 859,
+    "running_pid_start_utc": "2026-11-16T18:49:49Z",
+    "running_exe_path": "/mnt/disks/shadow-data/bin/shadow-rust-controller (deleted)",
+    "running_exe_sha256": "0fccffad6058020f41f2bfebc45f68080c37ad5467a64ed82dbd8c7c38a6cb67",
+    "running_exe_mtime_utc": "2026-11-16T15:28:48Z",
+    "installed_binary": "/usr/local/bin/shadow-rust-controller",
+    "installed_sha256": "d42d441d87de5a777d2453491cf21764e1e3bc2209c3a25a71f0cccdc8a0429f",
+    "installed_mtime_utc": "2026-11-16T18:55:28Z",
+    "installed_matches_fresh_build_of": "/mnt/disks/shadow-data/Shadow1/rust_controller/target/release/shadow-rust-controller (IDENTICAL bytes)",
+    "vm_source_git_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+    "stray_source_tree": "/mnt/disks/shadow-data/rust_controller (HEAD/build Nov 4; sha256 bc65d93a8694adc0078bfd6f379d0e6cff299a5b0291303842e7e5bb3ffb0011; NOT the running or installed source)",
+    "root_cause": "daemon PID 859 started 18:49:49Z before the new binary was installed at 18:55:28Z; the old exe was unlinked (shows as '(deleted)'). systemd Restart=always but process not restarted yet.",
+    "systemd_unit": "shadow-rust-controller.service active/enabled; MainPID=859; ExecMainStartTimestamp=2026-11-16T18:49:49Z",
+    "conclusion": "running_vs_installed_mismatch CONFIRMED and explained; installed == current VM source HEAD build. Controlled cutover (restart) would align running<->installed, pending passing checks + preserved writer/state."
+  },
+  "focused_tests_run_2026_11_17": [
+    {
+      "suite": "rust_controller::property_restoration (cargo test --test)",
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "duration_s": 0.0,
+      "build_s": 75,
+      "source_digest": {
+        "property_spec.rs": "B2E8712FC6EBCEDD8F65C9C05536DD2DD101F97C4D11180679F05FB5828E71FE",
+        "property_restoration.rs": "44F2CA7A4F85B6FC13A9C3025B66C72EB3CFCF6A8881039EED53A60FF6093FC8",
+        "dual_graph.rs": "1F77EAD1E4BD2A1EB8E7830D7FCE052700B807388B3F7E7448A2425B3D7AEA90"
+      },
+      "covers": "F1 target-linked typed artifact binding; rejects unqualified target; no silent free-text fallback; no '-f'; graph feedback read-only + requires seed evidence",
+      "artifact": "scratch/p0_controller_probe.sh, local cargo output"
+    },
+    {
+      "suite": "framework_evidence + movy_guardrails + grpc_replay_guardrails + sync_input",
+      "tests": 13,
+      "passed": 13,
+      "failed": 0,
+      "covers": "no fabricated execution/observations; mismatched/failed output cannot be candidate; secondary name not independent; unavailable bridge/parallax rejects instead of synthesizing; endpoint validation; rejects demo fallback"
+    }
+  ],
+  "paket3_verification_result": {
+    "report": "docs/reports/paket3-verification-2026-11-17.json (valid JSON, len 15979, mtime 2026-11-16T23:26Z)",
+    "independent_verification": true,
+    "whole_system_acceptance": false,
+    "item1_p0_f0_binding": "CONFIRMED via raw IAP SSH, no restart: running PID 859 = deleted previous binary 0fccffad; installed = staged = fresh build of VM HEAD a1a0df4 = d42d441d. Binding gap real; adopts new binary only on controlled restart (not performed).",
+    "item2_python_functional_tests": {
+      "env": "python 3.13.14, pytest 9.2.0 on LOCAL Windows host; kuzu/z3/cvc5/pandas MISSING locally (live on VM/CI)",
+      "result": "35 tests: 29 passed / 5 failed / 1 skipped (41.36s)",
+      "artifact": "scratch/paket3/junit-python.xml (sha256 FA995986B18AEF9D88BD49E8C92F16CBD511106A513D0263B5FD42EFD1F1EB49), scratch/paket3/pytest-console.log (sha256 7CCC6F791B48426E05FEDAEA6DEAD3F1F8E0D883FFBF588FBE7787524C90C871)",
+      "known_failures": "kuzu/z3-dependent tests cannot pass locally; e.g. test_property_spec.py::test_16_... failed because untracked adapters/belobog/ exists on disk under Zero-Belobog doctrine; 5 failures total"
+    },
+    "item3_persistent_selection_change_feedback": "PRESENT_AND_MEASURED. Mechanism: scheduler.rs Ucb1Bandit::select_arm_contextual (discounted_reward/n + c*sqrt(ln t/n) + cognee_penalty_offset + contextual_prior, gamma=0.98); main.rs:335 hydrates node_visit_counts via storage_router.fetch_live_neo4j_visit_and_ucb1_map. Live Neo4j 5.26.32 @ bolt://127.0.0.1:7687 on shadow-control: 10223 nodes / 17535 rels; ExecutionTargetNode count 793, visit_count 1..19 (avg 3.7617), ucb1 0.49..1.15 (avg 0.7479); MissionTripletNode count 796, bandit_ucb_score 1.65..1.984.",
+    "item4_index_honesty": "CONFIRMED lexical/AST symbol + import index, NOT semantic call graph, NOT execution proof. artifacts/indexing/movy-framework-source-20261116/summary.json: python_ast 1279 + rust_lexical 1233 parsed; symbols/imports jsonl are declarations/import refs only, no CALLS edges, no runtime traces. Internal counter inconsistency noted (symbols 2512 vs 2510; 1889 vs 168 hashed), both source-only, not a functional defect.",
+    "changed_paths": [
+      "docs/reports/paket3-verification-2026-11-17.json",
+      "scratch/paket3/junit-python.xml",
+      "scratch/paket3/pytest-console.log"
+    ],
+    "blockers": [
+      "Local host lacks kuzu/z3/cvc5/pandas; run the 4 kuzu/z3-dependent tests in VM/CI python env for an environment-complete result",
+      "/proc/859/exe readable only via sudo -n on shadow-control",
+      "Neo4j requires NEO4J_PASSWORD (env creds used; default unauth failed)"
+    ]
+  },
+  "reconciliation": {
+    "paket1_storage": {
+      "owner": "ce963e15-5b7f-4434-b811-30271bcd3ff3",
+      "state": "completed inventory; supports writer/failover contract"
+    },
+    "paket2_integration_prior": {
+      "owner": "e995fb1f-ee03-48e8-8cb7-d3a46a5e27df",
+      "state": "INTERRUPTED by platform error 'unknown model key MODEL_PLACEHOLDER_M322' before writing JSON. Its open work was re-dispatched."
+    },
+    "paket2_integration_current": {
+      "owner": "cf5cbdb6-885e-4fd6-8828-47a4e6ff50c0",
+      "runId": "ac0ff0fe-fea4-42ed-8d77-3670e6444e55",
+      "state": "RUNNING (actual, verified 00:36Z). Prior instance got a transient model.completed error; runtime re-ran it. Fresh run is working (edited property_spec.rs in main tree + running f6_metrics_tests in VM). No retry needed; do not kill or duplicate.",
+      "output": "docs/reports/paket2-integration-2026-11-17.json"
+    },
+    "paket3_verification": {
+      "owner": "e254c622-50b7-4a8a-a277-274b9b83a458",
+      "runId": "3c91b902-1df3-42bb-9738-ac4e8c975e6d",
+      "state": "DONE (actual, verified 00:36Z: finished, 9m6s, 84730 tokens). Wrote valid docs/reports/paket3-verification-2026-11-17.json. Do not rerun."
+    },
+    "conclusion": "Exactly one child active (paket2-integration). Paket3 verification complete. No duplicate campaign. Running statuses corrected to actual events; IDs preserved."
+  },
+  "claims": [
+    {
+      "lane": "ARGON-SUBAGENT-INTEGRATION-DISJOINT",
+      "agentId": "f5e84dcf-872f-4635-be83-c0215b5ad6d3",
+      "coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+      "claimed_paths": [
+        "rust_controller/src/main.rs",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/scheduler.rs",
+        "rust_controller/src/storage_router.rs",
+        "src/sui_audit_workflow/mcp_server.py",
+        "src/sui_audit_workflow/cli.py",
+        "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-16.json",
+        "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-16.md"
+      ],
+      "non_overlap_verified_against": "ac0ff0fe-fea4-42ed-8d77-3670e6444e55 (property_spec.rs, prover_smt.rs, framework_adapters.rs, sui_fuzz.rs, config/frameworks.json untouched)",
+      "status": "running"
+    },
+    {
+      "lane": "ARGON-SUBAGENT-MOVY-TRACER-SOLVER-DISJOINT",
+      "agentId": "226c9663-8e59-4a53-a752-a334fc377e7a",
+      "coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+      "claimed_paths": [
+        "external_frameworks/movy/crates/movy-replay/src/tracer/fuzz.rs",
+        "external_frameworks/movy/crates/movy-fuzz/src/executor.rs",
+        "external_frameworks/movy/crates/movy-fuzz/src/input.rs",
+        "external_frameworks/movy/crates/movy-fuzz/src/solver.rs",
+        "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.json",
+        "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.md"
+      ],
+      "non_overlap_verified_against": "ac0ff0fe (sui_fuzz.rs, config/frameworks.json untouched) & 3c91b902 (tests/**, scripts/indexing/** untouched)",
+      "status": "running"
+    },
+    {
+      "lane": "ARGON-LIVE-OPS-READONLY",
+      "agentId": "2d3febc8-2704-46c1-ab2e-589136955efe",
+      "coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+      "mode": "READ_ONLY_VM_OPS_AND_LOG_CORRELATION",
+      "claimed_paths": [
+        "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.json",
+        "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.md"
+      ],
+      "status": "running"
+    }
+  ],
+  "cutover_readiness_2026_11_17": {
+    "verified_on": "2026-11-17T00:18Z",
+    "host": "shadow-control via IAP",
+    "installed_binary_sanity": {
+      "/usr/local/bin/shadow-rust-controller --version": "exit 0",
+      "--help": "exit 0 (subcommands incl. audit, kuzu-export, edge-sync)",
+      "audit --mission-id MISSION-4D-001 --dry-run": "exit 0, status=simulated_dry_run_success"
+    },
+    "safe_start_config": {
+      "Restart": "always",
+      "User": "User",
+      "WorkingDirectory": "/mnt/disks/shadow-data/Shadow1",
+      "ExecStart": "/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912"
+    },
+    "related_services_active": {
+      "shadow-rust-controller": "active PID 859",
+      "shadow-movy-orchestrator": "active PID 1245083",
+      "shadow-movy-engine": "active PID 1417585",
+      "shadow-telemetry-engine": "active PID 1597242"
+    },
+    "writer_state_stores_to_preserve": [
+      "data/memory/asi_arch_memory.db (22.0 MB, mtime 2026-11-16T23:17Z, actively written)",
+      "movy_runs/shadow_unified_graph.sqlite3 (1.6 MB WAL, mtime 2026-11-16T23:16Z)"
+    ],
+    "observed_daemon_health": "PID 859 live at iteration 425; real ExecutionEvents with rewards (0.484/0.340), witness=false (honest, no false success); sophia_episodes=7235, cognee_events=9880, neo4j_updated=true",
+    "cutover_assessment": "All pre-conditions met EXCEPT that a controlled restart would interrupt the currently progressing daemon. Restart is authorized ONLY after this explicit confirmation; it is safe (installed binary verified, stores preserve-able, start config validated) but has NOT been executed yet. Recommends: cutover after specialist tests pass; preserve state via existing .bak files; verify new PID/exe hash + mission afterward.",
+    "restart_executed": false
+  },
+  "remaining_gaps": [
+    "P0 F0: cutover binding (restart to align running<->installed) - pending passing checks + preserved state",
+    "P0 F1-F3: target-linked Move specs vs fallback; separate process exit / formal verdict / witness parsing; no fixed coverage proxies",
+    "P1 F4-F6: Revela per-module execution beyond mv_files[0]; pinned Movy source/patch bundle in config/frameworks.json; true instructions_sum & abort_seeds in sui_fuzz.rs; measured persisted-feedback mission selection shift",
+    "Open per §31.6: full replay binding, semantic single-writer failover contract, atomic temp-rename for eval.json; full_loop_accepted=false"
+  ],
+  "blockers": [
+    "Previous Paket2/3 subagents (e995fb1f, f3edf3b3) hit MODEL_PLACEHOLDER_M322; RESOLVED by running f5e84dcf, 226c9663, and 2d3febc8 on Model=inherit",
+    "Codespaces CLI OAuth 403 RESOLVED: gh auth login configured in Windows keyring for SHADOWBASAR (gh codespace list rc=0 -> improved-cod-xrrj5xr74qqwf664g on SHADOWBASAR/Shadow1; gh run list rc=0 -> run 43557324731 success)",
+    "GitLab import/runner job execution unverified (no glpat token in local credential files); Foundry endpoints (shadow1-resource.services.ai.azure.com/api/projects/shadow1: model-router 500k TPM, gpt-6.1-sol, Kimi-K3.1-Pro) verified in local credential store"
+  ],
+  "live_ops_correlation_2026_11_17": {
+    "ops_agent_id": "2d3febc8-2704-46c1-ab2e-589136955efe",
+    "active_logs_verified": {
+      "shadow_rust_controller_log": "/mnt/disks/shadow-data/shadow-rust-controller.log (10.86 MB, PID 859 at iteration 443, sophia_episodes=7242, cognee_events=9904, verified_findings_v4=3644)",
+      "movy_orchestrator_log": "/mnt/disks/shadow-data/movy_orchestrator_systemd.log (1.21 MB, 85,856 SMT races, 38 SAT races, 24,177 consolidated PoCs)",
+      "ops_agent_wildcard_gap": "/etc/google-cloud-ops-agent/config.yaml uses /mnt/disks/shadow-data/movy_runs/*.json instead of /mnt/disks/shadow-data/movy_runs/*/output_latest/eval.jsonl"
+    },
+    "scallop_protocol_source_bytecode_resolved": "scallop_protocol/sources/ contains 38 .move files inside 8 module subdirectories (app/, error/, evaluator/, market/, obligation/, referral/, user/, version/) + 144 build .mv modules + 33 Mainnet .mv modules in /mnt/ro/heavy100/defi_mainnet_mv (0xefe8...); env.bin (372,442 B, CP 341905794) exposes 75 target functions"
+  },
+  "next_action": "Both specialist children settled and folded. Remaining concrete blockers: (1) E0609 input.rs:528 out-of-scope edit blocks movy-fuzz compile; (2) rustc 1.100.0/ethnum 1.5.3 clean rebuild; (3) run kuzu/z3 tests in VM/CI; (4) classify adapters/belobog untracked state; (5) owner decision on controlled cutover of d42d441d.",
+  "paket2_integration_result": {
+    "report": "docs/reports/paket2-integration-2026-11-17.json",
+    "status": "ok / done",
+    "changed_paths": {
+      "rust_controller/src/property_spec.rs": "B2E8712F...E71FE -> 9EEC7DE1...CB0F8",
+      "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs": "E38620FB...AA0A7 -> BD0187A5...B2BAB (byte-identical to canonical VM copy)",
+      "config/frameworks.json": "24C78C82...9752F -> 6E327CD0...56E60 (movy.patch_bundle.digest fddc4724...697fd)"
+    },
+    "changed_paths_verified_local_sha256": true,
+    "unchanged_owned_paths": {
+      "prover_smt.rs": "F9868630...AD2BD",
+      "framework_adapters.rs": "2D22E011...6596D"
+    },
+    "checks": {
+      "cargo test --lib property_spec": "8 passed / 0 failed (5 new F1/F2/F3 tests)",
+      "cargo test --lib rust_controller": "50 passed / 0 failed",
+      "integration": "37 passed / 0 failed",
+      "F6 standalone harness": "2 passed / 0 failed (serde-only)",
+      "config/frameworks.json": "valid JSON"
+    },
+    "blockers": [
+      "E0609: no field functions on &FuzzMetadata at crates/movy-fuzz/src/input.rs:528 - out-of-scope uncommitted edit by another lane; zero errors reference sui_fuzz.rs; not fixable in this lane",
+      "clean-revision rebuild impossible: rustc 1.100.0 fails dep ethnum 1.5.3 (E0512); warm 42G target from older absent rustc; no toolchain pin"
+    ],
+    "whole_system_acceptance": false
+  },
+  "both_children_settled": true
+}

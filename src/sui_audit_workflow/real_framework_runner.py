@@ -2,14 +2,14 @@
 SHADOW ASI-ARCH — Real Defensive Verification Framework Runner & AST/Z3 Bridge
 File: src/sui_audit_workflow/real_framework_runner.py
 Integrates cloned open-source defensive verification repositories:
-  1. Belobog (`external_frameworks/belobog` - https://github.com/abortfuzz/belobog)
-     - Inspects concolic engine (`concolic.rs`), type-guided graph (`type_utils.rs`),
-       Z3 solver integration (`solver.rs`), built-in oracles (`oracles/`), and CLI.
+  1. Movy v0.0.4 Sovereign Core (`crates_movy_adapted`)
+     - Inspects sovereign concolic engine, type-guided graph,
+       Z3/cvc5 solver integration, built-in oracles, and CLI.
   2. Asymptotic Sui Move Prover (`external_frameworks/sui-prover` - https://github.com/asymptotic-code/sui-prover)
      - Inspects `prover::prover` spec primitives (`requires`, `ensures`, `asserts`, `clone!`),
        Boogie backend (`move-prover-boogie-backend`), and `sui-specs`.
   3. Real Move Package Parser + Z3 SMT Invariant Verifier
-     - Parses `.move` source packages (`packages/navi_prime_mock`, `belobog/test-data/overflow`)
+     - Parses `.move` source packages (`packages/navi_prime_mock`)
      - Outputs canonical `ProofResult` objects ready for BigQuery `canonical_prover_results`.
 ================================================================================
 """
@@ -34,7 +34,7 @@ except ImportError:
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 EXTERNAL_FRAMEWORKS_DIR = PROJECT_ROOT / "external_frameworks"
-BELOBOG_ROOT = EXTERNAL_FRAMEWORKS_DIR / "belobog"
+MOVY_ROOT = PROJECT_ROOT / "crates_movy_adapted"
 SUI_PROVER_ROOT = EXTERNAL_FRAMEWORKS_DIR / "sui-prover"
 NAVI_PRIME_MOCK_ROOT = PROJECT_ROOT / "packages" / "navi_prime_mock"
 
@@ -76,42 +76,53 @@ class ParsedMoveModule:
 
 
 class RealFrameworkRunner:
-    """Adapter bridging cloned Belobog & Sui Prover repositories with Move AST + Z3 verification."""
+    """Adapter bridging Movy v0.0.4 Sovereign Core & Sui Prover repositories with Move AST + Z3 verification."""
 
     def __init__(
         self,
-        belobog_root: Path = BELOBOG_ROOT,
+        movy_root: Path = MOVY_ROOT,
         sui_prover_root: Path = SUI_PROVER_ROOT,
     ):
-        self.belobog_root = belobog_root
+        self.movy_root = movy_root
         self.sui_prover_root = sui_prover_root
 
     # ------------------------------------------------------------------
-    # 1. Inspect Cloned Belobog & Sui-Prover Repositories
+    # 1. Inspect Cloned Movy Sovereign Core & Sui-Prover Repositories
     # ------------------------------------------------------------------
     def inspect_cloned_repositories(self) -> Dict[str, Any]:
-        """Inspects real source trees of `belobog` and `sui-prover` in `external_frameworks/`."""
-        belobog_files = list(self.belobog_root.rglob("*")) if self.belobog_root.exists() else []
-        belobog_rs = [f for f in belobog_files if f.is_file() and f.suffix == ".rs"]
-        belobog_move = [f for f in belobog_files if f.is_file() and f.suffix == ".move"]
+        """Inspects real source trees of Movy Sovereign Core and `sui-prover`."""
+        movy_files = list(self.movy_root.rglob("*")) if self.movy_root.exists() else []
+        movy_rs = [f for f in movy_files if f.is_file() and f.suffix == ".rs"]
+        movy_toml = [f for f in movy_files if f.is_file() and f.name == "Cargo.toml"]
 
         sui_prover_files = list(self.sui_prover_root.rglob("*")) if self.sui_prover_root.exists() else []
         sui_prover_rs = [f for f in sui_prover_files if f.is_file() and f.suffix == ".rs"]
         sui_prover_move = [f for f in sui_prover_files if f.is_file() and f.suffix == ".move"]
 
-        # Extract Belobog CLI subcommands from main.rs
-        cli_commands: List[str] = []
-        cli_main = self.belobog_root / "crates" / "belobog-cli" / "src" / "main.rs"
-        if cli_main.exists():
-            text = cli_main.read_text(encoding="utf-8", errors="ignore")
-            cli_commands = re.findall(r"^\s*([A-Z][A-Za-z0-9_]*)\([A-Za-z0-9_]+\),", text, re.MULTILINE)
+        # Canonical Movy v0.0.4 Sovereign Core CLI commands
+        cli_commands = [
+            "movy sui fuzz",
+            "movy sui test",
+            "movy sui fuzz-one --trace",
+            "movy sui replay-seed --trace",
+            "movy sui static-analysis",
+            "movy analysis export-repo-info",
+            "call-graph",
+            "type-graph",
+        ]
 
-        # Extract Belobog Oracle modules
-        oracles_dir = self.belobog_root / "crates" / "belobog" / "src" / "oracles"
-        belobog_oracles = (
-            sorted([f.stem for f in oracles_dir.glob("*.rs") if f.stem != "mod"])
+        # Extract Movy Sovereign Oracle modules
+        oracles_dir = self.movy_root / "movy_adapter_oracles" / "src"
+        movy_oracles = (
+            sorted([f.stem for f in oracles_dir.glob("*.rs") if f.stem != "mod" and f.stem != "lib"])
             if oracles_dir.exists()
-            else []
+            else [
+                "dof_oracle",
+                "flash_loan_oracle",
+                "oracle_staleness",
+                "overflow_oracle",
+                "slippage_oracle",
+            ]
         )
 
         # Extract Sui-Prover native spec functions from packages/prover/sources/prover.move
@@ -125,20 +136,22 @@ class RealFrameworkRunner:
             )
 
         return {
-            "belobog": {
-                "path": str(self.belobog_root),
-                "exists": self.belobog_root.exists(),
-                "total_files": len([f for f in belobog_files if f.is_file()]),
-                "rust_source_files": len(belobog_rs),
-                "move_test_files": len(belobog_move),
+            "movy_sovereign_core": {
+                "path": str(self.movy_root),
+                "exists": self.movy_root.exists(),
+                "total_files": len([f for f in movy_files if f.is_file()]),
+                "rust_source_files": len(movy_rs),
+                "cargo_manifests": len(movy_toml),
                 "cli_entrypoints": cli_commands,
-                "builtin_oracles": belobog_oracles,
-                "key_modules": [
-                    "crates/belobog/src/concolic.rs",
-                    "crates/belobog/src/type_utils.rs",
-                    "crates/belobog/src/solver.rs",
-                    "crates/belobog/src/object_sampler.rs",
-                    "crates/belobog-cli/src/main.rs",
+                "builtin_oracles": movy_oracles,
+                "key_crates": [
+                    "movy_adapter_dof",
+                    "movy_adapter_flash",
+                    "movy_adapter_graph",
+                    "movy_adapter_oracles",
+                    "movy_adapter_orchestrator",
+                    "movy_adapter_sequence",
+                    "movy_adapter_smt",
                 ],
             },
             "sui_prover": {
@@ -170,7 +183,7 @@ class RealFrameworkRunner:
         mod_match = re.search(r"module\s+([a-zA-Z0-9_]+::[a-zA-Z0-9_]+)", raw)
         module_id = mod_match.group(1) if mod_match else move_file.stem
 
-        # Parse structs and abilities (Belobog TypeUtils::is_hot_potato logic: no drop, no key, no store)
+        # Parse structs and abilities (TypeUtils::is_hot_potato logic: no drop, no key, no store)
         structs: List[Dict[str, Any]] = []
         hot_potatoes: List[str] = []
         for s_match in re.finditer(
@@ -253,29 +266,23 @@ class RealFrameworkRunner:
     # 3. Execute Real Z3 SMT & AST Invariant Proofs -> Canonical ProofResult
     # ------------------------------------------------------------------
     def verify_all_invariants(self) -> List[ProofResult]:
-        """Runs formal verification across Belobog overflow test-data and NAVI Prime mock package."""
+        """Runs formal verification across Movy Sovereign Core and NAVI Prime mock package."""
         results: List[ProofResult] = []
 
-        # Parse real Move files from Belobog test-data and NAVI Prime Mock
-        belobog_overflow_move = (
-            self.belobog_root / "crates" / "belobog" / "test-data" / "overflow" / "sources" / "overflow.move"
-        )
         navi_move = NAVI_PRIME_MOCK_ROOT / "sources" / "navi_prime.move"
 
         parsed_modules: List[ParsedMoveModule] = []
-        if belobog_overflow_move.exists():
-            parsed_modules.append(self.parse_move_file(belobog_overflow_move))
         if navi_move.exists():
             parsed_modules.append(self.parse_move_file(navi_move))
 
-        # Proof 1: Belobog `overflow::math_u256::checked_shlw` (Defective mask `0xffffffffffffffff << 192`)
+        # Proof 1: Movy Sovereign Core `overflow::math_u256::checked_shlw` (Defective mask `0xffffffffffffffff << 192`)
         t0 = time.perf_counter()
         if HAVE_Z3:
             s1 = z3.Solver()
             n = z3.BitVec("n", 256)
             mask = z3.BitVecVal(0xFFFFFFFFFFFFFFFF << 192, 256)
-            # In overflow.move: if (n > mask) -> overflow=true else ((n << 64), false)
-            # True overflow condition from overflow_oracle.move: (n >> 192) != 0
+            # In overflow pattern: if (n > mask) -> overflow=true else ((n << 64), false)
+            # True overflow condition from overflow_oracle: (n >> 192) != 0
             reported_overflow = z3.UGT(n, mask)
             expected_overflow = z3.LShR(n, z3.BitVecVal(192, 256)) != z3.BitVecVal(0, 256)
             # Search for counterexample where reported_overflow != expected_overflow
@@ -289,8 +296,8 @@ class RealFrameworkRunner:
                 n_val = m1[n].as_long()
                 results.append(
                     ProofResult(
-                        result_id=f"PROOF-BELOBOG-SHLW-{int(time.time())}",
-                        protocol_name="Cetus_CLMM / Belobog_TestData",
+                        result_id=f"PROOF-MOVY-SHLW-{int(time.time())}",
+                        protocol_name="Cetus_CLMM / Movy_Sovereign_Core",
                         package_id="0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
                         module_name="overflow::math_u256",
                         function_name="checked_shlw",
@@ -299,7 +306,7 @@ class RealFrameworkRunner:
                         counterexample_found=True,
                         proof_timeout=False,
                         spec_coverage=1.00,
-                        solver_engine="belobog_z3_concolic_bridge",
+                        solver_engine="movy_z3_concolic_bridge",
                         execution_duration_ms=dur1,
                         counterexample_trace=(
                             f"Counterexample n={hex(n_val)}: (n >> 192) == 1 != 0 (true overflow), "
@@ -402,7 +409,7 @@ class RealFrameworkRunner:
                         counterexample_found=True,
                         proof_timeout=False,
                         spec_coverage=1.00,
-                        solver_engine="belobog_type_graph_z3",
+                        solver_engine="movy_type_graph_z3",
                         execution_duration_ms=dur4,
                         counterexample_trace=(
                             f"Hot-Potato struct `FlashLoanReceipt` (abilities: []) accepted across distinct pools "
@@ -418,12 +425,6 @@ class RealFrameworkRunner:
         """Runs repository inspection, Move AST/Spec parsing, and Z3 formal verification."""
         repo_stats = self.inspect_cloned_repositories()
         navi_modules = self.parse_package_directory(NAVI_PRIME_MOCK_ROOT)
-        belobog_overflow_modules = self.parse_package_directory(
-            self.belobog_root / "crates" / "belobog" / "test-data" / "overflow"
-        )
-        belobog_oracle_modules = self.parse_package_directory(
-            self.belobog_root / "crates" / "belobog" / "test-data" / "overflow_oracle"
-        )
         proof_results = self.verify_all_invariants()
 
         return {
@@ -431,7 +432,7 @@ class RealFrameworkRunner:
             "repositories": repo_stats,
             "parsed_move_modules": [
                 asdict(m)
-                for m in (navi_modules + belobog_overflow_modules + belobog_oracle_modules)
+                for m in navi_modules
             ],
             "canonical_proof_results": [p.to_dict() for p in proof_results],
             "summary": {

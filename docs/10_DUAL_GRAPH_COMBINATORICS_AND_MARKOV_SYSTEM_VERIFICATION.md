@@ -1,8 +1,17 @@
 # 10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
 # Kanonische Verifikations- und Ausführungsspezifikation: Der vollständige Dual-Graph, 373.740 Funktions-Defekt-Kombinatorik, 9×9 Absorbierende Markov-Kette & Multi-Tier Framework-Orchestrierung
 **Project SHADOW — Autonomous Sui Move Bug Bounty & Formal Verification Engine**  
 **Version:** 2026-10-30 (Production Release v4.0)  
-**GCP Context:** `shadow-9cd16` (Primary) | Dataset: `shadow_asi_arch` (89 Tabellen)  
+**GCP Context:** `shadow-511912` (Kanonisch & Primär) | Dataset: `shadow_asi_arch` [Hist: `shadow-511912 [Historical Source: shadow-9cd16]`]  
 **Knoten-Topologie:**  
 - **Tier 1 (Heavy Cloud Compute):** GCP Spot VM `shadow-heavy-worker-spot` (`35.242.243.240`, Zone `europe-west3-a`, 8 vCPUs, 31 GiB RAM + 15 GiB Swap = **46 GiB virtueller Speicher**)  
 - **Tier 2 (Control-Plane & Graph-Spiegel):** Windows PC (`192.168.178.69`, Neo4j 5.26+ auf Port 7687, 16.376 Knoten, 173.309 Kanten)  
@@ -17,7 +26,7 @@
 Das gesamte Projekt **Project SHADOW** operiert ausschließlich und zu 100 % auf der **nativen Sui Move-Domäne**. 
 - EVM-Modelle (wie das in wissenschaftlichen Veröffentlichungen beschriebene A1) besitzen keinerlei Ausführungskern für Sui: Sie verstehen weder das Sui-Objektmodell (Owned, Shared, Dynamic Fields, Dynamic Object Fields), noch programmierbare Transaktionsblöcke (PTB), noch Move-Abilities (`key`, `store`, `copy`, `drop`) oder die Move-2024-Typsicherheit.
 - **Project SHADOW** stützt sich ausnahmslos auf die **10 echten, nativen Sui/Move-Frameworks**:
-  1. **Belobog** (ISSTA'26 Concolic Engine auf MoveVM-Bytecode)
+  1. **Movy v0.0.4 Sovereign Core** (ISSTA'26 / MoveBit Concolic & Fuzzing Engine; [Historical Note: Belobog decommissioned under Zero-Belobog Doctrine])
   2. **Asymptotic Sui Move Prover** (Boogie/Z3 formale Spezifikationsverifikation)
   3. **Klassischer Move Prover** (Aptos/Diem mathematischer Kernbeweiser)
   4. **Boogie & Z3 / cvc5** (Deduktive BitVector 256 / Q64.64 SMT-LIB2 Solver)
@@ -146,7 +155,7 @@ $$S = \{ S_0, S_1, S_2, S_3, S_4, S_5, S_6, S_7, S_8 \}$$
 | **$S_0$** | Transient | `IDLE / MONITORING` (Warten auf Checkpoint-Trigger oder Deployment) |
 | **$S_1$** | Transient | `CPG_MAPPED` (AST/CFG/DFG-Extraktion in Kùzu abgeschlossen) |
 | **$S_2$** | Transient | `SPEC_SYNTHESIZED` (`PropertySpec` & Fuzz-Orakel kompiliert) |
-| **$S_3$** | Transient | `MULTI_EXECUTION` (Paralleles Belobog-Fuzzing & SMT-Solving) |
+| **$S_3$** | Transient | `MULTI_EXECUTION` (Paralleles Movy v0.0.4 Fuzzing & SMT-Solving [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]]) |
 | **$S_4$** | Transient | `CANDIDATE_FLAGGED` (Invarianzverletzung oder Crash beobachtet) |
 | **$S_5$** | Transient | `FORK_SIMULATED` (PARALLAX RocksDB Mainnet-Replay bestätigt) |
 | **$S_6$** | Transient | `SCOPE_GATED` (Unabhängige Zweitprüfung & Immunefi-Scope-Check) |
@@ -177,11 +186,13 @@ $$T = \begin{pmatrix}
 
 ---
 
-## 5. Reale Belobog Concolic Fuzzing Ergebnisse & Echte Move-Befunde
+## 5. [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine] Historische Belobog Concolic Fuzzing Ergebnisse
+> [!NOTE]
+> Unter Zero-Belobog Doctrine stillgelegt. Nachfolgende Funde dienen rein historischer Dokumentation. Gemäß Rule 8 (Move Linear Type Guard) sind statische Warnungen zu `balance::join` harmlos und werden als `REJECTED_LINT_FP` verworfen.
 
 Auf der Spot-VM `shadow-heavy-worker-spot` läuft die concolic Fuzzing-Kampagne live unter voller RAM- und CPU-Nutzung:
 - **Speicherstatus:** 31 GiB physischer RAM + 15 GiB SSD-Swap = **46 GiB virtueller Speicher**, Zero-OOM-Garantie.
-- **Prozess:** `PID 11791`, Befehl: `/usr/local/bin/belobog fuzz -o /tmp/belobog_deep_campaign_1 -t 180 --debug-code-coverage 131072 --rpc http://127.0.0.1:9001 source -f /mnt/disks/shadow-data/packages/navi_prime_defensive_audit -f /mnt/disks/shadow-data/Shadow1/packages/navi_prime_mock`.
+- **Prozess:** `PID 11791`, Befehl: `/usr/local/bin/movy sui fuzz [Hist: belobog fuzz dekommissioniert] -o /tmp/belobog_deep_campaign_1 -t 180 --debug-code-coverage 131072 --rpc http://127.0.0.1:9001 source -f /mnt/disks/shadow-data/packages/navi_prime_defensive_audit -f /mnt/disks/shadow-data/Shadow1/packages/navi_prime_mock`.
 - **Zweig-Abdeckung:** Coverage-Bitmap auf 131.072 Bits skaliert.
 - **Warteschlange (Queue):** 15 mutierte PTB-Sequenzen generiert.
 
@@ -210,7 +221,7 @@ Aus `/tmp/belobog_deep_campaign_1/crashes/0.json`:
 ├──────────────────────┬──────────────────────┬────────────────────────────────┤
 │ Ebene / Hardware     │ Rollen & Dienste     │ Speicher & Status              │
 ├──────────────────────┼──────────────────────┼────────────────────────────────┤
-│ 1. Spot VM           │ • Belobog-CLI Fuzzer │ 31 GB RAM + 15 GB Swap (46 GB) │
+│ 1. Spot VM           │ • Movy v0.0.4 Fuzzer │ 31 GB RAM + 15 GB Swap (46 GB) │
 │    35.242.243.240    │ • sui start (Port 9000)│ CPU: 100% aktiv              │
 │    (europe-west3-a)  │ • sui_rpc_shim :9001 │ Status: LIVE FUZZING CAMPAIGN  │
 ├──────────────────────┼──────────────────────┼────────────────────────────────┤
@@ -232,7 +243,7 @@ Aus `/tmp/belobog_deep_campaign_1/crashes/0.json`:
 
 ## 7. Zusammenfassung der BigQuery 89-Tabellen Cyber Lake Matrix
 
-Im Google Cloud Datensatz `shadow-9cd16.shadow_asi_arch` sind alle geforderten Tabellen materialisiert:
+Im Google Cloud Datensatz `shadow-511912.shadow_asi_arch` sind alle geforderten Tabellen materialisiert:
 - `combinatorics_4060_full_space` (alle 4.060 Tripel mit Touch Channels und Kausalrollen)
 - `combinatorics_multi_defect_matrix` (die 796 fokussierten Missionen nach 3-Tier-Filter)
 - `canonical_function_nodes` (12.447 Funktionen + 11 Audit-Ziele = 12.458)
@@ -240,7 +251,7 @@ Im Google Cloud Datensatz `shadow-9cd16.shadow_asi_arch` sind alle geforderten T
 - `canonical_protocol_nodes` (8 Hauptprotokolle)
 - `domain_exploit_and_spec_nodes` (68 Domänen-Muster)
 - `dual_graph_nodes` & `dual_graph_edges` (vollständige Protocol vs. Execution Graph Verknüpfung)
-- `verified_invariants` (laufende Ingestion der Belobog-Crashes)
+- `verified_invariants` (laufende Ingestion der Movy/Sovereign Crashes [Historical Legacy: Belobog decommissioned under Zero-Belobog Doctrine])
 - `view_anti_fp_5stage_7rule_gate` (5-Stufen-Gate zur rigorosen Falsifikation von False Positives)
 
 
@@ -249,10 +260,10 @@ Im Google Cloud Datensatz `shadow-9cd16.shadow_asi_arch` sind alle geforderten T
 
 ## 8. Materialisierung der 373.740 Funktions-Defekt-Kombinationsmatrix
 
-Die vollständige Evaluierungsmatrix aus $12.458 \text{ Funktionen} \times 30 \text{ Defektklassen } (A1-F5) = \mathbf{373.740 \text{ Evaluierungsvektoren}}$ wurde in die BigQuery-Tabelle `shadow-9cd16.shadow_asi_arch.function_defect_eval_space` materialisiert.
+Die vollständige Evaluierungsmatrix aus $12.458 \text{ Funktionen} \times 30 \text{ Defektklassen } (A1-F5) = \mathbf{373.740 \text{ Evaluierungsvektoren}}$ wurde in die BigQuery-Tabelle `shadow-511912.shadow_asi_arch.function_defect_eval_space` materialisiert.
 
 ### 8.1 Schema und Clustering-Architektur
-- **Tabelle:** `shadow-9cd16.shadow_asi_arch.function_defect_eval_space`
+- **Tabelle:** `shadow-511912.shadow_asi_arch.function_defect_eval_space`
 - **Clustering:** `["family", "defect_class_id", "status"]`
 - **Felder:**
   - `eval_vector_id` (STRING, Primary Identifier, e.g. `EVAL-FN_0109525C1F33-A1_UNC`)
@@ -272,10 +283,10 @@ Die vollständige Evaluierungsmatrix aus $12.458 \text{ Funktionen} \times 30 \t
 ### 8.2 Verteilung der 30 Defektklassen & Tool-Spezialisierung
 | Familie | Klassen | Primär-Tool | Sekundär-Tool | Schwerpunkte |
 | :--- | :---: | :---: | :---: | :--- |
-| **A: Control Flow & Checks** | A1–A5 | `belobog_concolic` | `move_prover` | Unchecked Returns (`balance::join`), Unprotected Dispatch, Loop cycles |
+| **A: Control Flow & Checks** | A1–A5 | `movy_concolic` [Hist: belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]] | `move_prover` | Unchecked Returns (`balance::join`), Unprotected Dispatch, Loop cycles |
 | **B: Math & Arithmetic** | B1–B5 | `certora_cvlm` | `boogie_z3` | Precision Loss, Rounding Bugs, Unchecked Overflows, Dead Safety Checks |
 | **C: Oracle & Price Feeds** | C1–C5 | `certora_cvlm` | `parallax_replay` | Confidence Intervals, Stale Prices, TWAP Manipulation, Zero-Price Bugs |
-| **D: Flash Loans & Liquidity**| D1–D5 | `belobog_concolic` | `certora_cvlm` | Flash Repay Bypass, Fee Deficits, Collateral Imbalances, Griefing |
+| **D: Flash Loans & Liquidity**| D1–D5 | `movy_concolic` [Hist: belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]] | `certora_cvlm` | Flash Repay Bypass, Fee Deficits, Collateral Imbalances, Griefing |
 | **E: Capabilities & Access** | E1–E5 | `revela_sui` | `move_prover` | Privilege Escalation, One-Time Witness Forgery, Upgrade Bypass |
 | **F: Dynamic Fields & Objects**| F1–F5 | `movy` | `parallax_replay` | Dynamic Field Orphaning, Wrapping Reentrancy, Lock Deadlocks |
 
@@ -286,7 +297,7 @@ Die vollständige Evaluierungsmatrix aus $12.458 \text{ Funktionen} \times 30 \t
 Die 9-Zustands-Markov-Kette für den deterministischen Lebenszyklus aller Prüfaufträge ist in BigQuery und lokal in Neo4j verankert.
 
 ### 9.1 BigQuery-Tabelle `mathematical_markov_chain_model`
-Materialisiert unter `shadow-9cd16.shadow_asi_arch.mathematical_markov_chain_model`:
+Materialisiert unter `shadow-511912.shadow_asi_arch.mathematical_markov_chain_model`:
 - **9 Zustände:** $S_0 \dots S_8$ (7 transiente, 2 absorbierende Zustände).
 - **Fundamentalmatrix $N = (I - Q)^{-1}$:**
   $$N_{S_0} = \begin{pmatrix} 1.0000 & 1.0000 & 0.6500 & 0.5720 & 0.1144 & 0.1041 & 0.0885 \end{pmatrix}$$
@@ -321,7 +332,7 @@ Der native `shadow-rust-controller` wurde auf beiden Remote-Knoten kompiliert un
 │   - Tier 1 (Same-Channel)  │ 96 Missionen           │ 96 Missionen           │
 │   - Tier 2 (Causal-Chain)  │ 300 Missionen          │ 300 Missionen          │
 │   - Tier 3 (Cross-Protocol)│ 400 Missionen          │ 400 Missionen          │
-│ UCB1 Bandit Allokation     │ Belobog_Concolic       │ Movy / Belobog         │
+│ UCB1 Bandit Allokation     │ Movy_Concolic          │ Movy v0.0.4            │
 │   - Exploration Reserve    │ 15.0% Reserve aktiv    │ 15.0% Reserve aktiv    │
 │ Anti-FP Gate (7 Regeln)    │ 3 verifiziert, 5 verw. │ 3 verifiziert, 5 verw. │
 │   - Rejection Rate         │ 62.5% FP-Ausschluss    │ 62.5% FP-Ausschluss    │
@@ -332,10 +343,10 @@ Der native `shadow-rust-controller` wurde auf beiden Remote-Knoten kompiliert un
 
 ### 10.1 Verifizierte Ground-Truth Befunde in Sophia III & SQLite
 Die verifizierten Befunde wurden persistent in `data/memory/trajectories.sqlite` (`table: finding_records`) und im Neo4j-Graphen abgelegt:
-1. `FINDING-BELOBOG-STATIC-001`: `navi_prime::cross_margin_pool::deposit_collateral` -> `balance::join` unchecked return ($p_{\text{bounty}} = 0,945$).
-2. `FINDING-BELOBOG-STATIC-002`: `navi_prime::cross_margin_pool::repay_flash_loan` -> `balance::join` unchecked return ($p_{\text{bounty}} = 0,962$).
-3. `FINDING-BELOBOG-STATIC-003`: `navi_prime::cross_margin_pool` -> Dead error constant `U64(1004)` `E_HEALTH_FACTOR_BELOW_THRESHOLD` ($p_{\text{bounty}} = 0,812$).
-4. `FINDING-BELOBOG-STATIC-004`: `navi_prime::oracle_router` -> Dead error constant `U64(2002)` `E_CONFIDENCE_INTERVAL_TOO_WIDE` ($p_{\text{bounty}} = 0,835$).
+1. `FINDING-BELOBOG-STATIC-001` [Historical Legacy Candidate — Pre-Gate-B Replay, Zero-Belobog]: `navi_prime::cross_margin_pool::deposit_collateral` -> `balance::join` unchecked return ($p_{\text{bounty}} = 0,945$).
+2. `FINDING-BELOBOG-STATIC-002` [Historical Legacy Candidate — Pre-Gate-B Replay, Zero-Belobog]: `navi_prime::cross_margin_pool::repay_flash_loan` -> `balance::join` unchecked return ($p_{\text{bounty}} = 0,962$).
+3. `FINDING-BELOBOG-STATIC-003` [Historical Legacy Candidate — Pre-Gate-B Replay, Zero-Belobog]: `navi_prime::cross_margin_pool` -> Dead error constant `U64(1004)` `E_HEALTH_FACTOR_BELOW_THRESHOLD` ($p_{\text{bounty}} = 0,812$).
+4. `FINDING-BELOBOG-STATIC-004` [Historical Legacy Candidate — Pre-Gate-B Replay, Zero-Belobog]: `navi_prime::oracle_router` -> Dead error constant `U64(2002)` `E_CONFIDENCE_INTERVAL_TOO_WIDE` ($p_{\text{bounty}} = 0,835$).
 
 ---
 

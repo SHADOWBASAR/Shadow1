@@ -7,6 +7,167 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Exact deterministic signed 256-bit integer for multi-window accumulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SignedU256 {
+    pub negative: bool,
+    pub limbs: [u64; 4],
+}
+
+impl SignedU256 {
+    pub fn from_u256_limbs(limbs: [u64; 4]) -> Self {
+        Self {
+            negative: false,
+            limbs,
+        }
+    }
+
+    pub fn from_i128(v: i128) -> Self {
+        if v == 0 {
+            Self::zero()
+        } else if v < 0 {
+            let mag = (v as i128).unsigned_abs();
+            Self {
+                negative: true,
+                limbs: [mag as u64, (mag >> 64) as u64, 0, 0],
+            }
+        } else {
+            let mag = v as u128;
+            Self {
+                negative: false,
+                limbs: [mag as u64, (mag >> 64) as u64, 0, 0],
+            }
+        }
+    }
+
+    pub fn zero() -> Self {
+        Self {
+            negative: false,
+            limbs: [0; 4],
+        }
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.limbs == [0; 4]
+    }
+
+    fn cmp_magnitude(&self, other: &Self) -> std::cmp::Ordering {
+        for i in (0..4).rev() {
+            match self.limbs[i].cmp(&other.limbs[i]) {
+                std::cmp::Ordering::Equal => continue,
+                other_ord => return other_ord,
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+
+    pub fn checked_add(&self, rhs: &Self) -> Option<Self> {
+        if self.is_zero() {
+            return Some(*rhs);
+        }
+        if rhs.is_zero() {
+            return Some(*self);
+        }
+
+        if self.negative == rhs.negative {
+            let mut out = [0u64; 4];
+            let mut carry = 0u64;
+            for i in 0..4 {
+                let (s1, c1) = self.limbs[i].overflowing_add(rhs.limbs[i]);
+                let (s2, c2) = s1.overflowing_add(carry);
+                out[i] = s2;
+                carry = (c1 as u64) + (c2 as u64);
+            }
+            if carry > 0 {
+                return None;
+            }
+            Some(Self {
+                negative: self.negative,
+                limbs: out,
+            })
+        } else {
+            match self.cmp_magnitude(rhs) {
+                std::cmp::Ordering::Equal => Some(Self::zero()),
+                std::cmp::Ordering::Greater => {
+                    let mut out = [0u64; 4];
+                    let mut borrow = 0u64;
+                    for i in 0..4 {
+                        let (d1, b1) = self.limbs[i].overflowing_sub(rhs.limbs[i]);
+                        let (d2, b2) = d1.overflowing_sub(borrow);
+                        out[i] = d2;
+                        borrow = (b1 as u64) + (b2 as u64);
+                    }
+                    Some(Self {
+                        negative: self.negative,
+                        limbs: out,
+                    })
+                }
+                std::cmp::Ordering::Less => {
+                    let mut out = [0u64; 4];
+                    let mut borrow = 0u64;
+                    for i in 0..4 {
+                        let (d1, b1) = rhs.limbs[i].overflowing_sub(self.limbs[i]);
+                        let (d2, b2) = d1.overflowing_sub(borrow);
+                        out[i] = d2;
+                        borrow = (b1 as u64) + (b2 as u64);
+                    }
+                    Some(Self {
+                        negative: rhs.negative,
+                        limbs: out,
+                    })
+                }
+            }
+        }
+    }
+
+    pub fn checked_sub(&self, rhs: &Self) -> Option<Self> {
+        let neg_rhs = Self {
+            negative: if rhs.is_zero() { false } else { !rhs.negative },
+            limbs: rhs.limbs,
+        };
+        self.checked_add(&neg_rhs)
+    }
+
+    pub fn q64_64_integer_and_rem(&self) -> (SignedU256, u64) {
+        let rem = self.limbs[0];
+        let int_limbs = [self.limbs[1], self.limbs[2], self.limbs[3], 0];
+        let int_part = Self {
+            negative: if int_limbs == [0; 4] { false } else { self.negative },
+            limbs: int_limbs,
+        };
+        (int_part, rem)
+    }
+
+    pub fn exceeds_u192_shift_bound(&self) -> bool {
+        self.limbs[3] != 0
+    }
+
+    pub fn to_i128_saturating(&self) -> i128 {
+        if self.limbs[2] != 0 || self.limbs[3] != 0 || self.limbs[1] > (i64::MAX as u64) {
+            if self.negative {
+                i128::MIN
+            } else {
+                i128::MAX
+            }
+        } else {
+            let mag = ((self.limbs[1] as u128) << 64) | (self.limbs[0] as u128);
+            if self.negative {
+                if mag > (i128::MAX as u128 + 1) {
+                    i128::MIN
+                } else {
+                    -(mag as i128)
+                }
+            } else {
+                if mag > i128::MAX as u128 {
+                    i128::MAX
+                } else {
+                    mag as i128
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum HiddenAttackPattern {
     MicroDrain,
@@ -17,13 +178,77 @@ pub enum HiddenAttackPattern {
     InsiderLike,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum TemporalZoomLevel {
     IntraPtb,
+    IntraPtbAtomic,
     ShortTermCheckpoints,
     MediumTermEpochs,
     DriftWindow10To1000Checkpoints,
+    MacroDrift30Days,
     CrossVersionUpgrade,
+    CrossVersionUpgradeV1ToVn,
+}
+
+/// 5-window ring buffer accumulator tracking exact 256-bit signed metrics across zoom levels.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiveWindowAccumulator {
+    pub window_totals: std::collections::HashMap<TemporalZoomLevel, SignedU256>,
+    pub ring_buffer: std::collections::VecDeque<(TemporalZoomLevel, SignedU256)>,
+    pub capacity: usize,
+}
+
+impl Default for FiveWindowAccumulator {
+    fn default() -> Self {
+        Self::new(1024)
+    }
+}
+
+impl FiveWindowAccumulator {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            window_totals: std::collections::HashMap::new(),
+            ring_buffer: std::collections::VecDeque::with_capacity(capacity.max(5)),
+            capacity: capacity.max(5),
+        }
+    }
+
+    pub fn canonical_window(window: TemporalZoomLevel) -> TemporalZoomLevel {
+        match window {
+            TemporalZoomLevel::IntraPtbAtomic => TemporalZoomLevel::IntraPtb,
+            TemporalZoomLevel::MacroDrift30Days => TemporalZoomLevel::DriftWindow10To1000Checkpoints,
+            TemporalZoomLevel::CrossVersionUpgradeV1ToVn => TemporalZoomLevel::CrossVersionUpgrade,
+            other => other,
+        }
+    }
+
+    pub fn try_record_step_u256(&mut self, window: TemporalZoomLevel, delta: SignedU256) -> Result<(), String> {
+        let canon = Self::canonical_window(window);
+        let curr = self.window_totals.entry(canon).or_insert_with(SignedU256::zero);
+        let updated = curr.checked_add(&delta).ok_or_else(|| {
+            format!("Overflow in 256-bit accumulator for window {:?}", canon)
+        })?;
+        *curr = updated;
+        if self.ring_buffer.len() >= self.capacity {
+            self.ring_buffer.pop_front();
+        }
+        self.ring_buffer.push_back((window, delta));
+        Ok(())
+    }
+
+    pub fn get_window_total(&self, window: TemporalZoomLevel) -> SignedU256 {
+        let canon = Self::canonical_window(window);
+        self.window_totals.get(&canon).copied().unwrap_or_else(SignedU256::zero)
+    }
+
+    pub fn net_u256_for_window(&self, window: TemporalZoomLevel) -> SignedU256 {
+        self.get_window_total(window)
+    }
+
+    pub fn window_steps(&self, window: TemporalZoomLevel) -> usize {
+        let canon = Self::canonical_window(window);
+        self.ring_buffer.iter().filter(|(w, _)| Self::canonical_window(*w) == canon).count()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

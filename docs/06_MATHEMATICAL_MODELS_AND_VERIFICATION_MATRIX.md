@@ -2,7 +2,14 @@
 
 **Project SHADOW — Mathematische Gesamtspezifikation & Formale Beweisführung**  
 **Quellen:** `docs/06`, `docs/10`, `docs/11`, `docs/12`, `docs/65`  
-**Stand:** 05.11.2026
+**Stand:** 15.11.2026 (Aktualisiert von 05.11.2026 gemäß Master-Plan v11.3)
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
 
 ---
 
@@ -39,7 +46,7 @@ Der gesamte Lebenszyklus eines Sicherheitsprüfauftrags im `shadow-rust-controll
 │ S0 (Transient) : IDLE_MONITORING            (Initialzustand / Event-Listener)          │
 │ S1 (Transient) : TARGET_INGESTED_CPG_MAPPED (AST, CFG und DFG in Kùzu CPG indiziert)   │
 │ S2 (Transient) : TRIPLET_SELECTED_SPEC_SYNTH (796 Triplets / PropertySpec generiert)   │
-│ S3 (Transient) : MULTI_TOOL_EXECUTION       (Parallele Ausführung Movy / Belobog)      │
+│ S3 (Transient) : MULTI_TOOL_EXECUTION       (Parallele Ausführung Movy v0.0.4 Sovereign Core + 8 Frameworks [Belobog decommissioned])│
 │ S4 (Transient) : CANDIDATE_ANOMALY_FLAGGED  (Invarianzverletzung / Crash detektiert)   │
 │ S5 (Transient) : FORK_SIMULATED             (Replay auf sui-fork-real :9002/:9005)     │
 │ S6 (Transient) : INDEPENDENT_SCOPE_GATE     (Gate A, B, D & Immunefi Scope Prüfung)    │
@@ -182,4 +189,3 @@ $$\Phi_{\text{filter}}(c) = \bigwedge_{j=1}^8 R_j(c) = \mathbf{TRUE}$$
    $$A_{\text{min\_out}} = \left\lfloor \frac{A_{\text{in}} \cdot R_y}{R_x + A_{\text{in}}} (1 - \delta_{\text{slip}}) \right\rfloor \implies \text{Eliminiert } E\_SLIPPAGE\_EXCEEDED$$
 4. **CFG Dominator-Tree Guard Inversion:**  
    Bei Stagnation invertiert Z3/cvc5 den dominierenden Guard vor dem Abort-Block ($\neg b_k \land \bigwedge_{i<k} b_i$).
-

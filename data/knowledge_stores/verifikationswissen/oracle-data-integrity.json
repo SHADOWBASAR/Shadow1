@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "KNOW-SUI-ORACLE-INTEGRITY-001",
+  "record_id": "KNOW-SUI-ORACLE-INTEGRITY-001",
+  "kind": "invariant",
+  "title": "Validate oracle identity, freshness, units, and bounds",
+  "summary": "Price consumers need an explicit contract for feed identity, update freshness, decimal or exponent normalization, valid bounds, and consistency of observations used by related accounting operations.",
+  "domains": ["oracle_integrity", "accounting_arithmetic", "defi_accounting"],
+  "defensive_guidance": "Record the expected feed and units for each asset, define justified freshness and bounds, and reject missing or inconsistent observations. Verify conversions and arithmetic with synthetic boundary values and document fallback behavior.",
+  "sources": [
+    {
+      "source_id": "SRC-PANTHER-DEFI-ORACLE",
+      "publisher": "Panther Audits",
+      "canonical_url": "https://github.com/pantheraudits/move-auditor/blob/21610f0db7982dc991b356e09d38e06e149f7331/defi/defi-oracle.md",
+      "revision": "21610f0db7982dc991b356e09d38e06e149f7331",
+      "content_sha256": "67f315e62bab952e889817f900912ddabab844bd9df8f1fbadc87e372144c4a0",
+      "license": "MIT (repository README claim; license file not independently located at this revision)",
+      "license_status": "pending",
+      "permission_status": "pending"
+    }
+  ],
+  "relationships": [],
+  "review": {
+    "status": "pending",
+    "reviewer": "pending-human-review",
+    "reviewed_at": "2026-09-29T00:00:00Z",
+    "approved_for_cloud": false
+  }
+}

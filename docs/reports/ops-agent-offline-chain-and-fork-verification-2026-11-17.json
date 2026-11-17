@@ -1,0 +1,579 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "task_id": "HYDROGEN-OPS-WATCHDOG-OFFLINE-CHAIN-VERIFIER",
+  "owner": "2d3febc8-2704-46c1-ab2e-589136955efe",
+  "coordinator": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+  "peers": {
+    "paket_2_integration_f0_f4": "f5e84dcf-872f-4635-be83-c0215b5ad6d3",
+    "paket_3_movy_intree_f5": "226c9663-8e59-4a53-a752-a334fc377e7a"
+  },
+  "revision": {
+    "local_git_head": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "vm_shadow1_git_head": "a1a0df417b7eedc99553ff2125047e83d785d071"
+  },
+  "created_at": "2026-11-17T00:48:00+01:00",
+  "role_mode": "STRICT_READ_ONLY_LIVE_OPS_AND_REPLAY_VERIFIER",
+  "completed_reused": [
+    "Reused Paket 1 storage and checkpoint inventory (docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.json) without repeating store factory alterations",
+    "Verified 4 excluded legacy helper scripts remain quarantined with 0 running processes",
+    "Verified PARALLAX native fork gRPC services sui-fork-339738000.service (:9002) and sui-fork-341905794.service (:9005) active and listening"
+  ],
+  "remaining_gap": [
+    "F0 Controller Cutover Pending: Running /proc/859/exe (0fccffad6058020f41f2bfebc45f68080c37ad5467a64ed82dbd8c7c38a6cb67) still differs from installed /usr/local/bin/shadow-rust-controller (d42d441d87de5a777d2453491cf21764e1e3bc2209c3a25a71f0cccdc8a0429f); owned by Paket 2",
+    "Ops-Agent Receiver Path Coverage Gap: /etc/google-cloud-ops-agent/config.yaml watches /var/log/shadow/*.log (empty), /mnt/disks/shadow-data/Shadow1/artifacts/telemetry/*.jsonl (empty), and single-depth /mnt/disks/shadow-data/movy_runs/*.json, missing /mnt/disks/shadow-data/shadow-rust-controller.log, /mnt/disks/shadow-data/movy_orchestrator_systemd.log, and nested /mnt/disks/shadow-data/movy_runs/*/output_latest/eval.jsonl",
+    "Kuzu L2 File Lock Contention: movy_dual_solver_sync_orchestrator.py logs 'IO exception: Could not set lock on file : /mnt/disks/shadow-data/movy_engine/kuzu_l2_db' on every pass when shadow-movy-engine holds the database lock",
+    "Malformed SMT SAT Witness Injection in Orchestrator: smt_sat_witness_*.json files injected into movy_runs/*/output_latest/queue/ and /dev/shm/shadow_ipc/movy_seed_witness_*.json use SMT-LIB2 '#x...' hex strings for U256 and empty commands:[], causing movy sui replay-seed to fail JSON deserialization ('expected a 32 byte hex string')",
+    "Untyped Queue Seeds in scallop_protocol: numeric queue seeds (e.g. 1117.json, 1419.json) invoke 0xefe8...::borrow::borrow with type_arguments:[] and a single U64 argument, failing MoveVM verification with VMVerificationOrDeserializationError at command 1",
+    "Gate A Calibration vs Mainnet DeFi Separation: suilend (crashes/5578.json) and triplet2 (crashes/3058.json) trigger TypedBugOracle on synthetic module 0xf95b...::isolated_markets (VulnerableReserveConfig / HardenedReserveConfig), whereas cetus_clmm (crashes/2031.json) and deepbook (crashes/1255.json) abort with MoveAbort code 2 (delete_fee_tier) and version mismatch in pool::load_inner_mut without real economic extraction"
+  ],
+  "changed_paths": [
+    "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.json",
+    "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.md"
+  ],
+  "input_contract": {
+    "plan_section": "implementation_plan.md § 31.6 (lines 2110-2133)",
+    "codex_review": "docs/reports/architecture-platform-review-2026-11-16-codex.json (lines 248-428)",
+    "target_vm": "shadow-511912 / europe-west3-a / shadow-control via IAP"
+  },
+  "output_contract": {
+    "json_report": "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.json",
+    "markdown_report": "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.md",
+    "peer_notifications": [
+      "fde26d1e-10ed-4d0b-9954-264020de7a88",
+      "f5e84dcf-872f-4635-be83-c0215b5ad6d3",
+      "226c9663-8e59-4a53-a752-a334fc377e7a"
+    ]
+  },
+  "evidence_paths": [
+    "/etc/google-cloud-ops-agent/config.yaml",
+    "/mnt/disks/shadow-data/shadow-rust-controller.log",
+    "/mnt/disks/shadow-data/movy_orchestrator_systemd.log",
+    "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+    "/mnt/disks/shadow-data/move_targets/scallop_protocol/Move.toml",
+    "/mnt/ro/heavy100/defi_mainnet_mv",
+    "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/2031.json",
+    "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/crashes/1255.json",
+    "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/crashes/5578.json",
+    "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/crashes/3058.json",
+    "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/queue/132.json",
+    "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/queue/1419.json",
+    "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/queue/12.json",
+    "/mnt/disks/shadow-data/movy_runs/smt_queue",
+    "/dev/shm/shadow_ipc/solver_witnesses.json",
+    "/dev/shm/shadow_ipc/ops_watchdog_alerts.json"
+  ],
+  "deployed_binary_hash": {
+    "shadow_rust_controller_usr_local_bin": "d42d441d87de5a777d2453491cf21764e1e3bc2209c3a25a71f0cccdc8a0429f",
+    "movy_usr_local_bin_initial": "c31524d8d0e7c6b36507db0ae829506fd665ec5f71124c70a70647f8bcf890ef",
+    "movy_usr_local_bin_post_paket3_build": "e7d6bd4786c884c6063e111e0d45071e7ababe18165fc8920921bafeafde9224"
+  },
+  "running_exe_hash": {
+    "shadow_rust_controller_pid": 859,
+    "shadow_rust_controller_proc_exe": "0fccffad6058020f41f2bfebc45f68080c37ad5467a64ed82dbd8c7c38a6cb67",
+    "matches_installed_binary": false
+  },
+  "blocker": null,
+  "next_action": "Coordinate with Paket 2 (f5e84dcf-872f-4635-be83-c0215b5ad6d3) and Paket 3 (226c9663-8e59-4a53-a752-a334fc377e7a) on controlled daemon cutover, #x->0x U256 witness serialization fix, and Gate A isolation of isolated_markets harness crashes.",
+  "usage": {
+    "ssh_diagnostic_passes": 4,
+    "mode": "read_only_vm_inspection_and_in_memory_replay"
+  },
+  "task_1_ops_agent_and_live_logging": {
+    "services": {
+      "google-cloud-ops-agent.service": {
+        "active": "active",
+        "enabled": "enabled",
+        "sub_units": {
+          "google-cloud-ops-agent-fluent-bit.service": "active (running)",
+          "google-cloud-ops-agent-opentelemetry-collector.service": "active (running)"
+        }
+      },
+      "shadow-telemetry-engine.service": {
+        "active": "active",
+        "enabled": "enabled",
+        "exec_start": "/usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py",
+        "output": "journal + Prometheus HTTP on 0.0.0.0:9090"
+      },
+      "shadow-prometheus-exporter.service": {
+        "active": "active",
+        "enabled": "enabled",
+        "exec_start": "/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py",
+        "output": "journal + Prometheus HTTP on 0.0.0.0:9101",
+        "metrics_observed": {
+          "shadow_ram_used_bytes": 32792150016,
+          "shadow_movy_active_processes": 8,
+          "shadow_movy_lcov_instrumented_lines_all_targets": 0
+        }
+      },
+      "shadow-movy-orchestrator.service": {
+        "active": "active",
+        "enabled": "enabled",
+        "exec_start": "/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon",
+        "output": "append:/mnt/disks/shadow-data/movy_orchestrator_systemd.log"
+      },
+      "shadow-movy-engine.service": {
+        "active": "active",
+        "enabled": "enabled",
+        "exec_start": "/usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60",
+        "output": "journal"
+      },
+      "shadow-rust-controller.service": {
+        "active": "active",
+        "enabled": "enabled",
+        "pid": 859,
+        "working_directory": "/mnt/disks/shadow-data/Shadow1",
+        "exec_start": "/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912",
+        "output": "append:/mnt/disks/shadow-data/shadow-rust-controller.log"
+      },
+      "shadow-stage3-5-verifier.service": {
+        "active": "inactive",
+        "enabled": "disabled"
+      }
+    },
+    "excluded_helpers_verification": {
+      "shadow_stage3_to_5_verifier.py": 0,
+      "launch_high_capacity_cluster.sh": 0,
+      "launch_verified_master_cluster.py": 0,
+      "belobog_to_z3_closed_loop_bridge.py": 0,
+      "verdict": "QUARANTINED_0_RUNNING_PROCESSES"
+    },
+    "ops_agent_receiver_audit": {
+      "config_path": "/etc/google-cloud-ops-agent/config.yaml",
+      "logging_receivers": {
+        "movy_logs": [
+          "/var/log/shadow/*.log",
+          "/mnt/disks/shadow-data/movy_runs/*.log",
+          "/mnt/disks/shadow-data/movy_dual_solver_orchestrator.log"
+        ],
+        "solver_and_findings": [
+          "/var/log/shadow/*.jsonl",
+          "/mnt/disks/shadow-data/movy_runs/*.json",
+          "/mnt/disks/shadow-data/findings/*.json"
+        ],
+        "ucb1_and_execution_jsonl": [
+          "/mnt/disks/shadow-data/Shadow1/artifacts/telemetry/*.jsonl"
+        ]
+      },
+      "metrics_receivers": {
+        "hostmetrics": "collection_interval: 30s",
+        "prometheus_metrics": [
+          "127.0.0.1:9101 (shadow_prometheus_exporter, 15s)",
+          "127.0.0.1:9090 (shadow_telemetry_engine, 15s)"
+        ]
+      },
+      "identified_gaps": [
+        "/var/log/shadow/ contains 0 files; shadow-rust-controller writes to /mnt/disks/shadow-data/shadow-rust-controller.log (10.86 MB) and shadow-movy-orchestrator writes to /mnt/disks/shadow-data/movy_orchestrator_systemd.log (1.21 MB), neither of which is in movy_logs.include_paths",
+        "/mnt/disks/shadow-data/Shadow1/artifacts/telemetry/ contains 0 files",
+        "solver_and_findings uses single-level /mnt/disks/shadow-data/movy_runs/*.json, which does not match nested /mnt/disks/shadow-data/movy_runs/*/output_latest/eval.json or eval.jsonl"
+      ]
+    },
+    "sqlite_and_runtime_correlation": {
+      "active_sqlite_symlink": "/mnt/disks/shadow-data/asi_arch_memory.db -> /mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "active_sqlite_size_bytes": 22089728,
+      "empty_placeholder_sqlite_files": [
+        "/mnt/disks/shadow-data/Shadow1/asi_arch_memory.db (0 bytes)",
+        "/mnt/disks/shadow-data/Shadow1/data/asi_arch_memory.db (0 bytes)"
+      ],
+      "table_counts": {
+        "sophia_episodes": 7242,
+        "cognee_telemetry_events": 9904,
+        "verified_findings_v4": 3644,
+        "graph_nodes": 12141,
+        "graph_edges": 12066,
+        "multi_defect_combinations": 489,
+        "domain_patterns": 82,
+        "propertyspec_templates": 20,
+        "cognee_fp_penalties": 25,
+        "calibration_pairs": 16
+      },
+      "daemon_iteration_observed": 443,
+      "kuzu_l2_lock_warning": "movy_orchestrator_systemd.log records 'IO exception: Could not set lock on file : /mnt/disks/shadow-data/movy_engine/kuzu_l2_db' when shadow-movy-engine holds RW lock"
+    }
+  },
+  "task_2_scallop_protocol_and_8_targets_audit": {
+    "scallop_protocol_caveat_resolution": {
+      "codex_observation": "scallop_protocol has Move.toml but 0 top-level sources/*.move",
+      "root_cause": "scallop_protocol organizes its Move sources inside 8 domain subdirectories under sources/ (app, error, evaluator, market, obligation, referral, user, version) rather than flat top-level sources/*.move files",
+      "verified_recursive_move_sources_count": 38,
+      "verified_subdirs_under_sources": [
+        "app (1 .move)",
+        "error (1 .move)",
+        "evaluator (6 .move)",
+        "market (11 .move)",
+        "obligation (5 .move)",
+        "referral (1 .move)",
+        "user (11 .move)",
+        "version (2 .move)"
+      ],
+      "verified_local_build_mv_count": 144,
+      "verified_ro_heavy100_mainnet_mv_count": 33,
+      "package_address": "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+      "tmp_decompiled_mainnet_sources_count_for_efe8": 0,
+      "tmp_decompiled_mainnet_sources_total_files": 33
+    },
+    "active_8_movy_targets_matrix": [
+      {
+        "target": "cetus_clmm",
+        "checkpoint": 342286025,
+        "epoch": 1303,
+        "target_packages": [
+          "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+        ],
+        "local_move_sources": 14,
+        "local_build_mv": 185,
+        "ro_heavy100_mv": 11,
+        "env_bin_bytes": 192286305,
+        "snapshot_class": "FULL_ONCHAIN_SNAPSHOT (>192 MB, 37835 ABIs, 42776 structs)",
+        "target_functions_count": 46,
+        "modules_in_target_functions": [
+          "acl",
+          "config",
+          "factory",
+          "partner",
+          "pool",
+          "rewarder"
+        ],
+        "gate_a_domain": "PRODUCTION_MAINNET_DEFI",
+        "real_crashes_count": 2032,
+        "lock_files_count": 4097
+      },
+      {
+        "target": "deepbook",
+        "checkpoint": 342286025,
+        "epoch": 1303,
+        "target_packages": [
+          "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+        ],
+        "local_move_sources": 21,
+        "local_build_mv": 221,
+        "ro_heavy100_mv": 0,
+        "env_bin_bytes": 7621834,
+        "snapshot_class": "FULL_ONCHAIN_SNAPSHOT (7.62 MB, 86 ABIs, 1082 structs)",
+        "target_functions_count": 76,
+        "modules_in_target_functions": [
+          "balance_manager",
+          "pool",
+          "registry"
+        ],
+        "gate_a_domain": "PRODUCTION_MAINNET_DEFI",
+        "real_crashes_count": 1256,
+        "lock_files_count": 2512
+      },
+      {
+        "target": "suilend",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "target_packages": [
+          "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf"
+        ],
+        "local_move_sources": 2,
+        "local_build_mv": 0,
+        "ro_heavy100_mv": 0,
+        "env_bin_bytes": 264724,
+        "snapshot_class": "PACKAGE_STUB_SNAPSHOT (264.7 KB, 7 ABIs, 259 structs)",
+        "target_functions_count": 17,
+        "modules_in_target_functions": [
+          "isolated_markets",
+          "multi_token_flash_swap"
+        ],
+        "gate_a_domain": "CALIBRATION_HARNESS (isolated_markets::VulnerableReserveConfig)",
+        "real_crashes_count": 5579,
+        "lock_files_count": 18197
+      },
+      {
+        "target": "scallop_protocol",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "target_packages": [
+          "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"
+        ],
+        "local_move_sources": 38,
+        "local_build_mv": 144,
+        "ro_heavy100_mv": 33,
+        "env_bin_bytes": 372442,
+        "snapshot_class": "PACKAGE_ONLY_SNAPSHOT (372.4 KB, 14 ABIs, 387 structs; flagged by ops_watchdog_alerts.json as <5 MB)",
+        "target_functions_count": 75,
+        "modules_in_target_functions": [
+          "accrue_interest",
+          "apm",
+          "app",
+          "borrow",
+          "borrow_referral",
+          "deposit_collateral",
+          "flash_loan",
+          "liquidate",
+          "lock_obligation",
+          "mint",
+          "obligation",
+          "obligation_access",
+          "open_obligation",
+          "redeem",
+          "repay",
+          "version",
+          "withdraw_collateral"
+        ],
+        "gate_a_domain": "PRODUCTION_MAINNET_DEFI",
+        "real_crashes_count": 0,
+        "lock_files_count": 0
+      },
+      {
+        "target": "navi_prime",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "target_packages": [
+          "0x8920194829038471928374918237491827391827391827391827391827391827"
+        ],
+        "local_move_sources": 2,
+        "local_build_mv": 0,
+        "ro_heavy100_mv": 0,
+        "env_bin_bytes": 260368,
+        "snapshot_class": "PACKAGE_STUB_SNAPSHOT (260.4 KB, 7 ABIs, 261 structs)",
+        "target_functions_count": 10,
+        "modules_in_target_functions": [
+          "cascading_rounding_drift",
+          "cross_margin_pool",
+          "oracle_router"
+        ],
+        "gate_a_domain": "CALIBRATION_HARNESS (synthetic address 0x89201948...)",
+        "real_crashes_count": 0,
+        "lock_files_count": 0
+      },
+      {
+        "target": "x_oracle",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "target_packages": [
+          "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6"
+        ],
+        "local_move_sources": 9,
+        "local_build_mv": 96,
+        "ro_heavy100_mv": 3,
+        "env_bin_bytes": 272423,
+        "snapshot_class": "PACKAGE_ONLY_SNAPSHOT (272.4 KB, 7 ABIs, 266 structs)",
+        "target_functions_count": 19,
+        "modules_in_target_functions": [
+          "price_update_policy",
+          "x_oracle"
+        ],
+        "gate_a_domain": "PRODUCTION_MAINNET_DEFI",
+        "real_crashes_count": 0,
+        "lock_files_count": 0
+      },
+      {
+        "target": "triplet1_cetus_navi_deepbook",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "target_packages": [
+          "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+          "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+          "0x8920194829038471928374918237491827391827391827391827391827391827"
+        ],
+        "env_bin_bytes": 380419,
+        "snapshot_class": "COMPOSITE_PACKAGE_SNAPSHOT (380.4 KB, 12 ABIs, 380 structs)",
+        "target_functions_count": 91,
+        "modules_in_target_functions": [
+          "acl",
+          "balance_manager",
+          "cascading_rounding_drift",
+          "config",
+          "cross_margin_pool",
+          "factory",
+          "oracle_router",
+          "partner",
+          "pool",
+          "registry",
+          "rewarder"
+        ],
+        "gate_a_domain": "MIXED_COMPOSITE (contains Mainnet cetus/deepbook + synthetic navi_prime 0x8920...)",
+        "real_crashes_count": 0,
+        "lock_files_count": 0
+      },
+      {
+        "target": "triplet2_scallop_suilend_xoracle",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "target_packages": [
+          "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+          "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+          "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf"
+        ],
+        "env_bin_bytes": 390055,
+        "snapshot_class": "COMPOSITE_PACKAGE_SNAPSHOT (390.1 KB, 15 ABIs, 397 structs)",
+        "target_functions_count": 111,
+        "modules_in_target_functions": [
+          "accrue_interest",
+          "apm",
+          "app",
+          "borrow",
+          "borrow_referral",
+          "deposit_collateral",
+          "flash_loan",
+          "isolated_markets",
+          "liquidate",
+          "lock_obligation",
+          "mint",
+          "multi_token_flash_swap",
+          "obligation",
+          "obligation_access",
+          "open_obligation",
+          "price_update_policy",
+          "redeem",
+          "repay",
+          "version",
+          "withdraw_collateral",
+          "x_oracle"
+        ],
+        "gate_a_domain": "MIXED_COMPOSITE (crashes 0..3058 all hit isolated_markets calibration harness)",
+        "real_crashes_count": 3059,
+        "lock_files_count": 10610
+      }
+    ]
+  },
+  "task_3_offline_chain_replay_and_smt_verification": {
+    "parallax_forks_status": {
+      "port_9002": {
+        "service": "sui-fork-339738000.service",
+        "checkpoint": 339738000,
+        "epoch": 1296,
+        "listening": "127.0.0.1:9002 (active)"
+      },
+      "port_9005": {
+        "service": "sui-fork-341905794.service",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "listening": "127.0.0.1:9005 (active)"
+      }
+    },
+    "state_bound_replays": [
+      {
+        "target": "cetus_clmm",
+        "seed": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/2031.json",
+        "checkpoint": 342286025,
+        "epoch": 1303,
+        "ptb_commands": [
+          "0x00000000000000000000000000000000000000000000000000000000deadbeef::context::create_context()",
+          "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::config::delete_fee_tier(Input(0): SharedObject GlobalConfig 0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f v1574190, Input(1): 198952u32)",
+          "0x00000000000000000000000000000000000000000000000000000000deadbeef::context::destroy_context(Result(0))"
+        ],
+        "trace_replay_verdict": "Failure { error: MoveAbort(MoveLocation { module: 0x1eab...::config, function: 3, instruction: 11, function_name: Some(\"delete_fee_tier\") }, 2), command: Some(1) }",
+        "stack_trace": [
+          "0xdeadbeef::context::create_context -> 0x2::object::new -> 0x2::bag::new",
+          "0x1eab...::config::delete_fee_tier(&mut GlobalConfig, 198952u32) -> 0x2::vec_map::contains(&fee_tiers, &198952u32) -> 0x2::vec_map::get_idx_opt -> Option::none() -> false -> MoveAbort(2)"
+        ],
+        "recorded_crash_oracle": "InfiniteLoopOracle (0x2::vec_map::get_idx_opt pc=29, loop threshold hit across 16 fee tier entries)",
+        "fuzz_replay_verdict": "ExecutionOutcome { events_verdict: Ok, events: [], allowed_success: false, findings: [] }",
+        "economic_or_invariant_oracle_hit": false
+      },
+      {
+        "target": "deepbook",
+        "seed": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/crashes/1255.json",
+        "checkpoint": 342286025,
+        "epoch": 1303,
+        "ptb_commands": [
+          "0xdeadbeef::context::create_context()",
+          "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::new() [x4]",
+          "0x2c8d...::balance_manager::generate_proof_as_owner(&mut BalanceManager, &TxContext)",
+          "0x2c8d...::balance_manager::mint_trade_cap(&mut BalanceManager, &TxContext) [x2]",
+          "0x2c8d...::pool::stake<0x5c5f...::pt_vault::PT_VAULT, 0x2::sui::SUI>(&mut Pool 0x732f4860... v918930309, &mut BalanceManager, &TradeProof, 16777216u64, &TxContext)"
+        ],
+        "trace_replay_verdict": "Failure { error: MoveAbort in 0x2c8d...::pool::load_inner_mut (constants::current_version() -> 1u64 not in PoolInner.allowed_versions [2, 3, 4, 5, 6, 8, 9]) }",
+        "stack_trace": [
+          "0x2c8d...::pool::stake -> 0x2c8d...::pool::load_inner_mut",
+          "0x2::versioned::load_value_mut -> 0x2::dynamic_field::borrow_mut(8u64)",
+          "0x2c8d...::constants::current_version() -> 1u64",
+          "0x2::vec_set::contains([2,3,4,5,6,8,9], 1u64) -> false -> ExecutionError: ABORTED"
+        ],
+        "recorded_crash_oracle": "InfiniteLoopOracle (0x2::vec_set::insert pc=5)",
+        "fuzz_replay_verdict": "ExecutionOutcome { events_verdict: Ok, events: [], allowed_success: false, findings: [] }",
+        "economic_or_invariant_oracle_hit": false
+      },
+      {
+        "target": "suilend",
+        "seed": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/crashes/5578.json",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "ptb_commands": [
+          "0xdeadbeef::context::create_context()",
+          "0xf95b...::isolated_markets::safe_update_reserve_limit(&mut VulnerableReserveConfig 0x200037a1..., 0u64)",
+          "0xf95b...::isolated_markets::vulnerable_mint_ctokens(&mut Reserve<SUI> 0x33852faa..., 8u64)",
+          "0xf95b...::movy_isolated_markets::movy_pre_vulnerable_update_reserve_limit(...)",
+          "0xf95b...::isolated_markets::vulnerable_update_reserve_limit(&mut VulnerableReserveConfig, 32u64)",
+          "0xf95b...::movy_isolated_markets::movy_post_vulnerable_update_reserve_limit(...) -> 0xdeadbeef::oracle::crash_because"
+        ],
+        "trace_replay_verdict": "Success with emitted 0xdeadbeef::oracle::Crash(\"DOM-SUILEND-ISOLATED-048: Bit 40 (is_isolated) cleared during limit update\")",
+        "fuzz_replay_verdict": "ExecutionOutcome { events_verdict: Crash, allowed_success: true, findings: [OracleFinding { oracle: \"TypedBugOracle\", severity: Critical }] }",
+        "gate_a_qualification": "CALIBRATION_HARNESS_ONLY (isolated_markets::VulnerableReserveConfig, NOT Mainnet Suilend reserve)"
+      },
+      {
+        "target": "triplet2_scallop_suilend_xoracle",
+        "seed": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/crashes/3058.json",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "ptb_commands": [
+          "0xf95b...::isolated_markets::safe_mint_ctokens",
+          "0xf95b...::isolated_markets::safe_deposit_collateral",
+          "0xf95b...::isolated_markets::safe_update_hardened_limit",
+          "0xf95b...::movy_isolated_markets::movy_pre_vulnerable_borrow",
+          "0xf95b...::isolated_markets::vulnerable_borrow",
+          "0xf95b...::movy_isolated_markets::movy_post_vulnerable_borrow -> 0xdeadbeef::oracle::crash_because"
+        ],
+        "trace_replay_verdict": "Success with emitted 0xdeadbeef::oracle::Crash(\"DOM-SUILEND-ISOLATED-048: Isolated borrow cap bypassed\")",
+        "fuzz_replay_verdict": "ExecutionOutcome { events_verdict: Crash, allowed_success: true, findings: [OracleFinding { oracle: \"TypedBugOracle\", severity: Critical }] }",
+        "gate_a_qualification": "CALIBRATION_HARNESS_ONLY (isolated_markets::HardenedReserveConfig, NOT Cross-Protocol Mainnet Triplet)"
+      },
+      {
+        "target": "triplet1_cetus_navi_deepbook",
+        "seed": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/queue/132.json",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "ptb_commands": [
+          "0xdeadbeef::context::create_context()",
+          "0x2c8d...::balance_manager::new()",
+          "0x2c8d...::balance_manager::mint_trade_cap()",
+          "0x2c8d...::balance_manager::generate_proof_as_trader() [x2]",
+          "0x2c8d...::balance_manager::withdraw_all<0x2::package::UpgradeReceipt>() -> emits BalanceEvent { amount: 0, deposit: false }",
+          "0xdeadbeef::context::destroy_context()"
+        ],
+        "trace_replay_verdict": "Success (Ok, 0 aborts, 0 oracle findings)"
+      },
+      {
+        "target": "scallop_protocol",
+        "seed": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/queue/1419.json",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "ptb_commands": [
+          "0xdeadbeef::context::create_context()",
+          "0xefe8...::borrow::borrow(Input(0): U64(341907131)) [type_arguments: []]"
+        ],
+        "trace_replay_verdict": "Failure { error: VMVerificationOrDeserializationError, command: Some(1) }",
+        "root_cause": "Synthetic queue seed calls 0xefe8...::borrow::borrow without type arguments and with a single U64 instead of (&Version, &mut Obligation, &mut Market, ...)"
+      },
+      {
+        "target": "navi_prime",
+        "seed": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/queue/12.json",
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "ptb_commands": [
+          "0xdeadbeef::context::create_context()",
+          "0x8920...::cross_margin_pool::new_obligation(&mut TxContext) [x6]",
+          "0xdeadbeef::context::destroy_context()"
+        ],
+        "trace_replay_verdict": "Success (Ok, returns Obligation { collateral_value_usd: 0, borrowed_debt_usd: 0, risk_weight: 10000, last_update_epoch: 1302 })"
+      }
+    ],
+    "smt_queue_and_dual_solver_verification": {
+      "active_smt_queue_dir": "/mnt/disks/shadow-data/movy_runs/smt_queue",
+      "active_smt2_files_count": 165820,
+      "legacy_smt_queue_dir": "/mnt/disks/shadow-data/smt_queue",
+      "legacy_smt2_files_count": 50,
+      "total_races_reported_by_orchestrator": 85856,
+      "sat_races_reported_by_orchestrator": 38,
+      "smt_formula_inspection": "SMT2 files in /mnt/disks/shadow-data/movy_runs/smt_queue/ are standalone QF_BV arithmetic templates (e.g. non-associative rounding loss (a*b)/d != (a/d)*b and Q64.64 shift wrapping bvshl(x, shift) < x) seeded with lower bounds from crash files",
+      "smt_witness_deserialization_bug": {
+        "file_example": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/queue/smt_sat_witness_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_17.json",
+        "error": "STDJSON(Error(\"invalid value: string \\\"#x0000000000000000000000000000000000000000000000000000000000000462\\\", expected a 32 byte hex string\", line: 11, column: 84))",
+        "root_cause": "movy_dual_solver_sync_orchestrator.py writes raw SMT-LIB2 '#x...' hex strings into U256 inputs and leaves sequence.commands: [] empty, which fails MoveFuzzInput JSON deserialization in Movy"
+      }
+    }
+  }
+}

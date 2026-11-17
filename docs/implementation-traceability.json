@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "date": "2026-11-13",
+  "date": "2026-11-16",
   "implementation_plan": "implementation_plan.md",
-  "plan_sha256": "e49da5f16067b26bb04421b45f29e8f3858ac3927d6b5ebdb74efbd202b29896",
-  "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md section37",
+  "plan_sha256": "ab88ade1ad8f851c492edf7291fcc2b67179a1cf6dd3ea06e5b6cab3ac2b6c8d",
+  "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md sections 37-46",
   "requirements": [
     {
       "id": "R1",
@@ -32,7 +32,9 @@
       "status": "partial_native_execution",
       "evidence": [
         "docs/reports/live-framework-batch-2026-11-13/summary.json",
-        "docs/reports/target-framework-entrypoints-2026-11-13.json"
+        "docs/reports/target-framework-entrypoints-2026-11-13.json",
+        "docs/reports/carbon-vm-movescanner-skry-treetracer-adaptive-2026-11-15.json",
+        "docs/reports/carbon-vm-full-12cpu-94gbram-cluster-activation-2026-11-15.json"
       ],
       "remaining": "Target-bound artifacts, remaining framework calls, full native replay"
     },
@@ -85,9 +87,11 @@
       "requirement": "CI, reale Telemetrie, dauerhafte Laufartefakte",
       "status": "partial_verified",
       "evidence": [
-        "docs/reports/live-framework-batch-2026-11-13/README.md"
+        "docs/reports/live-framework-batch-2026-11-13/README.md",
+        "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+        "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json"
       ],
-      "remaining": "Full end-to-end run trace and runtime telemetry across all nodes"
+      "remaining": "Cross-node Prometheus alerting & GitHub Actions sync for v11.7 commit"
     },
     {
       "id": "R9",
@@ -112,5 +116,32 @@
     }
   ],
   "completion": "not_complete",
-  "rule": "Do not repeat completed discovery without a changed source/input or unresolved evidence gap."
+  "rule": "Do not repeat completed discovery without a changed source/input or unresolved evidence gap.",
+  "latest_reports_2026_11_15": [
+    "docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json",
+    "docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json",
+    "docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json",
+    "docs/reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json",
+    "docs/reports/soll-ist-nachweis-audit-matrix-2026-11-15.json",
+    "docs/reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json",
+    "docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json",
+    "docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json",
+    "docs/reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json",
+    "docs/reports/phase6-vm-8framework-closed-loop-2026-11-15.json",
+    "docs/reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json",
+    "docs/reports/web-github-mcp-movy-belobog-pyth-audit-2026-11-15.json",
+    "docs/reports/downloads-and-00-docs-deep-extraction-2026-11-15.json",
+    "docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json",
+    "docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json",
+    "docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json",
+    "docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json",
+    "docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json",
+    "docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json",
+    "docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json",
+    "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+    "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json",
+    "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
+    "docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json",
+    "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json"
+  ]
 }

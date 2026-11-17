@@ -1,0 +1,194 @@
+{
+  "task_id": "PAKET-3-FLASH-VERIFICATION",
+  "owner": "c083ca39-5fc9-40c5-b651-6dd33df915f0",
+  "previous_owner": "f3edf3b3-6f47-4235-86b1-00a37cdfa38b",
+  "coordinator": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+  "revision": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+  "vm_upstream_revision": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+  "status": "completed_post_unification_and_atomic_install_pending_worker_cutover",
+  "timestamp": "2026-11-17T01:30:00Z",
+  "changed_paths": [
+    "external_frameworks/movy/Cargo.toml",
+    "external_frameworks/movy/Cargo.lock",
+    "external_frameworks/movy/crates/movy-fuzz/Cargo.toml",
+    "external_frameworks/movy/crates/movy-fuzz/src/lib.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/input.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/mutators/arg.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/mutators/sequence.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/executor.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/solver.rs",
+    "external_frameworks/movy/crates/movy-replay/src/tracer/fuzz.rs",
+    "patches/movy_v13_intree.patch",
+    "config/_movy_patch_bundle.manifest",
+    "config/frameworks.json",
+    "scripts/movy_dual_solver_sync_orchestrator.py",
+    "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.json",
+    "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.md",
+    "docs/reports/paket-a-b2-movy-toolchain-and-8frameworks-2026-11-17.json",
+    "docs/reports/paket-a-b2-movy-toolchain-and-8frameworks-2026-11-17.md"
+  ],
+  "local_vm_byte_identical_sha256": {
+    "Cargo.toml": "53e87da9319d471a29cea3e76a6b2b127eff83d40da5b8aa22441931a3022279",
+    "Cargo.lock": "c6c4b9e08f8a83815d6650df82905bc624d1557acbb26f8f8a79c4e1e6f33a92",
+    "crates/movy-fuzz/Cargo.toml": "adaa9a6971140b2ad80851c49b2a741ce84e4684d60b341e3dd10a30144d6eaf",
+    "crates/movy-fuzz/src/lib.rs": "169925d7d33246c33b3baad8d3e2ed504976d6b0ef9db1a0348f3bb3394321b5",
+    "crates/movy-fuzz/src/input.rs": "502e2b12393e632588d96e61d22d0f3877b08e7145ecf70fbed9322d78a4f988",
+    "crates/movy-fuzz/src/operations/sui_fuzz.rs": "edf46835ddc6e309844191256c5231985ac17cad2413859726c1a57491410b97",
+    "crates/movy-fuzz/src/solver.rs": "de5805f08d62e5fa179d7d247305183af94889dc7301413288c0e4a00672680a",
+    "crates/movy-fuzz/src/executor.rs": "da5326ba35fa37ab4a39e8e2fb11c80938bbe932ecb51f14170475169983191d",
+    "crates/movy-replay/src/tracer/fuzz.rs": "c15a52e0300e0981d55992e16c00517bf5c4b681fa5664e0199e29399fab7a6f",
+    "crates/movy-fuzz/src/mutators/arg.rs": "38480c3e8e356991f9f83ae2c461b7b55c5b93b549084dd58421e49c2247572d",
+    "crates/movy-fuzz/src/mutators/sequence.rs": "c759a9e0d1e532ba562cf638d0d2f79cf01d721e9797693b1a7a6f5c97369e24",
+    "patch_bundle_file_patches_movy_v13_intree": "97057af7317361db32556994bb38c728c60d8c19cb1f698cf30612464e1b0891",
+    "manifest_digest_31_files": "a80c6303a2355f8d5b3dd9e336ae8e1b488353d35e1355f960c2c381fafe52a7",
+    "total_patched_files_synced_local_and_vm": 31,
+    "hash_mismatches_local_vs_vm": 0
+  },
+  "binary_source_equivalence": {
+    "compiled_binary": "/mnt/disks/shadow-data/upstream_frameworks/movy/target/release/movy",
+    "installed_binary": "/usr/local/bin/movy",
+    "shadow_data_binary": "/mnt/disks/shadow-data/bin/movy",
+    "backup_binaries_preserved": [
+      "/usr/local/bin/movy.bak",
+      "/usr/local/bin/movy.bak_20261108",
+      "/mnt/disks/shadow-data/bin/movy.bak"
+    ],
+    "compiled_sha256": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+    "installed_sha256": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+    "shadow_data_bin_sha256": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+    "clean_target_dir_binary_sha256": "6bb3647558ba6aa18adec25b9e0a141ac3f758e39270f657a3c0ed0731d874d6",
+    "sha256_match": true,
+    "live_workers_pre_cutover_notice": {
+      "status": "PRE_CUTOVER_BINARY_RUNNING",
+      "pids": [1245091, 1245093, 1245107, 1245121, 1245148, 1245149, 1245151, 1245177],
+      "proc_exe_target": "/usr/local/bin/movy (deleted)",
+      "proc_exe_sha256": "35f069fbe8aaccc689647830cbfdda40c4df47c3d5aff84b7f02e1ad171b87d2",
+      "cutover_plan": "Do not kill live workers mid-turn without ARGON sign-off; once approved, restart the 8 workers cleanly (without -f so env.bin + fuzz_meta.json + corpus/queue persist) so /proc/<pid>/exe binds eb7ba308..."
+    }
+  },
+  "delta_matrix": [
+    {
+      "bereits_vorhanden": "Movy v0.0.4 In-Tree-Source und erste Paket-3-Änderungen (tracer/fuzz.rs, executor.rs, sui_fuzz.rs, sui_replay.rs).",
+      "tatsaechliche_luecke": "21 Movy-Dateien wichen bidirektional zwischen lokal (ethnum 1.5.2, TargetedSolverWitness/arg.rs/sequence.rs, 2 geclippte Kommentarzeichen in VM sui_fuzz.rs) und VM (Zero-Panic mutators/sched, fast-restore sui/fuzz.rs, ethnum 1.5.3, M3/Q64.64/2^192 meta.rs) ab; /mnt/disks/shadow-data/bin/movy trug veralteten Hash e7d6bd47...; 8 Live-Worker hingen auf 35f069fb....",
+      "aenderung": "Verlustfreier bidirektionaler Abgleich aller 31 modifizierten Movy-Dateien (0 Hashes abweichend), ethnum >= 1.5.3 Repro-Fix in Cargo.toml + movy-fuzz/Cargo.toml + Cargo.lock, Patchbundle-Export patches/movy_v13_intree.patch (git apply --check RC=0 auf 5f95c158), Manifest- & Registry-Update, sauberer Release-Build + atomarer Install nach /usr/local/bin/movy & /mnt/disks/shadow-data/bin/movy.",
+      "notwendiger_nachweis": "cargo test --release -p movy-fuzz --lib (9/9 passed), cargo test --release -p movy-replay --lib (5/5 passed, inkl. tracer::fuzz 1 passed), Clean-Target Build (RC=0), SHA256-Äquivalenz eb7ba308..., begrenzter Scallop-Lauf ohne -f mit eval.json (cycle=20) & eval.jsonl."
+    },
+    {
+      "bereits_vorhanden": "scripts/indexing/build_system_index.py, .devcontainer/devcontainer.json, .github/workflows/{ci,frameworks-smoke}.yml, azure-pipelines.yml.",
+      "tatsaechliche_luecke": "Veraltete Plattform-Blocker-Darstellung im Report vom 23:45Z (Codespaces angeblich 403/fehlend, GitLab ohne Kontext); Indexer noch nicht gegen den finalen external_frameworks/movy-Stand inklusive aller 31 Patches und aktualisierter frameworks.json geprüft.",
+      "aenderung": "Ausführung von python scripts/indexing/build_system_index.py --strict-python --framework-source external_frameworks/movy sowie direkter Check von .devcontainer/devcontainer.json, git remote -v, gh auth status, gh codespace list und pytest tests/test_framework_source_index.py tests/test_v11_dataflow_domain_openclaw.py.",
+      "notwendiger_nachweis": "build_system_index.py RC=0 (6002 files, 2614 symbols, 447 framework files, 1469 framework symbols, 0 parse errors), pytest 12 passed / 5 skipped, verifizierte Codespaces/GitLab/AzDO/Foundry Fakten."
+    }
+  ],
+  "verification_results": {
+    "cargo_test_movy_fuzz": {
+      "command": "cargo test --release -p movy-fuzz --lib",
+      "exit_code": 0,
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0,
+      "tests": [
+        "input::tests::targeted_witness_matches_only_bound_function_and_checkpoint",
+        "input::tests::fuzz_metadata_real_function_selection_and_witness_injection",
+        "operations::sui_fuzz::f6_metrics_tests::metrics_fields_are_independent_not_proxy_derived",
+        "operations::sui_fuzz::f6_metrics_tests::metrics_serialize_all_fields_distinctly",
+        "operations::sui_fuzz::f6_metrics_tests::dump_json_performs_atomic_temp_rename_and_preserves_cycle",
+        "executor::tests::execution_extra_outcome_tracks_executed_instructions_and_success_independently",
+        "solver::tests::unsupported_type_in_value_from_assignment_returns_none_without_panic",
+        "solver::tests::solve_aborts_branch_when_symbolic_param_has_unsupported_type",
+        "solver::tests::solve_returns_valid_witness_for_supported_u64_branch"
+      ]
+    },
+    "cargo_test_movy_replay": {
+      "command": "cargo test --release -p movy-replay --lib",
+      "exit_code": 0,
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "sub_filter_tracer_fuzz": {
+        "command": "cargo test --release -p movy-replay --lib tracer::fuzz",
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "filtered_out": 4
+      }
+    },
+    "clean_target_build_proof": {
+      "target_dir": "/mnt/disks/shadow-data/scratch/movy_clean_target_verify (deleted after capturing proof to free 6.8 GB)",
+      "check_command": "cargo check --release --target-dir /mnt/disks/shadow-data/scratch/movy_clean_target_verify -p movy-fuzz -p movy",
+      "check_exit_code": 0,
+      "build_command": "cargo build --release --target-dir /mnt/disks/shadow-data/scratch/movy_clean_target_verify --bin movy",
+      "build_exit_code": 0,
+      "root_disk_after_cleanup": "28G free (89% used)"
+    },
+    "bounded_scallop_fuzz_run": {
+      "command": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol --deploy-at ScallopProtocol:0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf --checkpoint 342286025 --install-dir /tmp/a1_scallop_build -o /tmp/a1_scallop_verify/output_latest --cycle-limit 21 --time-limit 45",
+      "exit_code": 0,
+      "force_removal_used": false,
+      "eval_json": {
+        "instructions_sum": 15408,
+        "coverage_hits": 0,
+        "executions_total": 68,
+        "seeds_counts": 3,
+        "abort_seeds": 53,
+        "crashes_count": 0,
+        "cycle": 20,
+        "timestamp": 1794877820725
+      },
+      "eval_jsonl_count": 7,
+      "eval_jsonl_first": {"instructions_sum": 3575, "coverage_hits": 0, "executions_total": 34, "seeds_counts": 1, "abort_seeds": 29, "crashes_count": 0, "cycle": 1},
+      "eval_jsonl_last": {"instructions_sum": 15408, "coverage_hits": 0, "executions_total": 68, "seeds_counts": 3, "abort_seeds": 53, "crashes_count": 0, "cycle": 20}
+    },
+    "build_system_index": {
+      "command": "python scripts/indexing/build_system_index.py --strict-python --framework-source external_frameworks/movy",
+      "exit_code": 0,
+      "git_head": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+      "files": 6002,
+      "symbols": 2614,
+      "local_python_import_edges": 90,
+      "python_parse_errors": 0,
+      "framework_sources_movy_files": 447,
+      "framework_sources_movy_source_files_hashed": 407,
+      "framework_sources_movy_symbols": 1469,
+      "framework_sources_movy_cargo_packages": 10
+    },
+    "pytest_local": {
+      "command": "python -m pytest tests/test_framework_source_index.py tests/test_v11_dataflow_domain_openclaw.py -v",
+      "exit_code": 0,
+      "passed": 12,
+      "skipped": 5,
+      "failed": 0
+    }
+  },
+  "platform_and_ci_status": {
+    "github_actions": {
+      "status": "configured",
+      "workflows": [".github/workflows/ci.yml", ".github/workflows/frameworks-smoke.yml"],
+      "remote_origin": "https://github.com/SHADOWBASAR/Shadow1.git",
+      "gh_auth": "Logged in as SHADOWBASAR (keyring)"
+    },
+    "github_codespaces": {
+      "status": "available_existing_container",
+      "codespace_name": "improved-cod-xrrj5xr74qqwf664g",
+      "repository": "SHADOWBASAR/Shadow1",
+      "branch": "clean-3010-golden*",
+      "state": "Available",
+      "devcontainer_note": ".devcontainer/devcontainer.json locally updated with ghcr.io/devcontainers/features/sshd:1 (missing only in the already-created container until rebuilt/sshd added)."
+    },
+    "gitlab_ci": {
+      "status": "blocked_identity_verification",
+      "git_remote_local": "Only GitHub origin present in local git remote -v",
+      "coordinator_reported_repo_and_blocker": "antifalse-group/Shadow1 exists; CI jobs blocked by GitLab message: 'Identity verification is required in order to run CI jobs' (account verification / runner policy)."
+    },
+    "azure_devops": {
+      "status": "configured_active_per_coordinator",
+      "pipeline_file": "azure-pipelines.yml",
+      "coordinator_reported_pipeline": "AzDO Pipeline id=2 active"
+    },
+    "foundry_iq": {
+      "status": "not_installed_locally",
+      "note": "No foundry CLI binary installed in local PATH."
+    }
+  }
+}

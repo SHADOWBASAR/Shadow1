@@ -19,6 +19,35 @@ use crate::seed_feedback::{Z3BitVectorWitness, Z3SeedFeedbackTransmuter, MultiDe
 // ============================================================================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TelemetryEvaluationInput {
+    pub package: String,
+    pub module: String,
+    pub function: String,
+    pub delta_coin_trigger: f64,
+    pub paths_explored: u64,
+    pub entry_abort_rate: f64,
+    pub hot_potato_paired: bool,
+    pub opcode_or_abort: String,
+    pub inverting_branch_condition: Option<String>,
+}
+
+impl Default for TelemetryEvaluationInput {
+    fn default() -> Self {
+        Self {
+            package: "navi_prime".to_string(),
+            module: "lending_pool".to_string(),
+            function: "checked_shlw".to_string(),
+            delta_coin_trigger: 142.50,
+            paths_explored: 1420,
+            entry_abort_rate: 0.05,
+            hot_potato_paired: true,
+            opcode_or_abort: "Abort(104)".to_string(),
+            inverting_branch_condition: Some("(bvugt n #x0000000000000000000000000000000100000000000000000000000000000000)".to_string()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConcolicAnomalyCandidate {
     pub candidate_id: String,
     pub target_package: String,
@@ -146,25 +175,35 @@ pub struct FalsificationLoopExecutionReport {
 pub struct ContinuousFalsificationLoop;
 
 impl ContinuousFalsificationLoop {
+    /// Evaluates Step 1 candidate directly from typed telemetry input.
+    pub fn evaluate_from_telemetry(input: &TelemetryEvaluationInput) -> ConcolicAnomalyCandidate {
+        ConcolicAnomalyCandidate {
+            candidate_id: format!("ANOM-Concolic-{}-001", input.function),
+            target_package: input.package.clone(),
+            target_module: input.module.clone(),
+            target_function: input.function.clone(),
+            opcode_or_abort: input.opcode_or_abort.clone(),
+            inverting_branch_condition: input.inverting_branch_condition.clone(),
+            delta_coin_trigger: input.delta_coin_trigger,
+            raw_ptb_witness_base64: "AAAAAQAAA...==".to_string(),
+            paths_explored: input.paths_explored,
+            entry_abort_rate: input.entry_abort_rate,
+            hot_potato_paired: input.hot_potato_paired,
+        }
+    }
+
     /// Simulates/Executes Step 1: Concolic Concolic Fuzzing
     pub fn execute_step1_concolic(
         package: &str,
         module: &str,
         function: &str,
     ) -> ConcolicAnomalyCandidate {
-        ConcolicAnomalyCandidate {
-            candidate_id: format!("ANOM-Concolic-{}-001", function),
-            target_package: package.to_string(),
-            target_module: module.to_string(),
-            target_function: function.to_string(),
-            opcode_or_abort: "Abort(104)".to_string(),
-            inverting_branch_condition: Some("(bvugt n #x0000000000000000000000000000000100000000000000000000000000000000)".to_string()),
-            delta_coin_trigger: 142.50,
-            raw_ptb_witness_base64: "AAAAAQAAA...==".to_string(),
-            paths_explored: 1420,
-            entry_abort_rate: 0.05,
-            hot_potato_paired: true,
-        }
+        Self::evaluate_from_telemetry(&TelemetryEvaluationInput {
+            package: package.to_string(),
+            module: module.to_string(),
+            function: function.to_string(),
+            ..Default::default()
+        })
     }
 
     /// Simulates/Executes Step 2: Movy PTB Replayer & Trace Minimizer (--lcov)
@@ -405,5 +444,45 @@ impl ContinuousFalsificationLoop {
             generated_feedback_triplet: feedback_triplet,
             is_loop_verified_bounty: verified,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_evaluate_from_telemetry_custom_inputs() {
+        let input = TelemetryEvaluationInput {
+            package: "custom_pkg".to_string(),
+            module: "custom_mod".to_string(),
+            function: "custom_fn".to_string(),
+            delta_coin_trigger: 500.0,
+            paths_explored: 2000,
+            entry_abort_rate: 0.02,
+            hot_potato_paired: true,
+            opcode_or_abort: "Abort(1)".to_string(),
+            inverting_branch_condition: Some("(bvugt x #x01)".to_string()),
+        };
+        let candidate = ContinuousFalsificationLoop::evaluate_from_telemetry(&input);
+        assert_eq!(candidate.delta_coin_trigger, 500.0);
+        assert_eq!(candidate.target_function, "custom_fn");
+        assert!(candidate.is_valid_candidate());
+    }
+
+    #[test]
+    fn test_run_loop_execution() {
+        let config = ContinuousLoopConfig {
+            campaign_id: "CAMP-TEST-001".to_string(),
+            target_package_path: "fixtures/navi_prime".to_string(),
+            package_digest: "sha256:target_digest_001".to_string(),
+            enable_trace_minimization: true,
+            simulation_checkpoint_depth: 3,
+        };
+        let report = ContinuousFalsificationLoop::run_loop(&config);
+        assert_eq!(report.campaign_id, "CAMP-TEST-001");
+        assert!(report.step1_concolic.is_valid_candidate());
+        assert!(report.step2_movy.reproduction_confirmed);
+        assert!(report.generated_feedback_triplet.is_some());
     }
 }

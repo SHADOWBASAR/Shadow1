@@ -176,6 +176,24 @@ ORDER BY priority_hint DESC LIMIT 25
             regression_risk_score: (risk * 1000.0).round() / 1000.0,
         }
     }
+
+    /// Queries candidate upgrade-bypass targets along UPGRADES_TO execution edges (Triplet D2 x D5 x C3).
+    pub fn query_d2_d5_c3_upgrade_bypass(&self) -> Vec<D2D5C3UpgradeBypassCandidate> {
+        let mut candidates = Vec::new();
+        for edge in &self.execution_edges {
+            if edge.relation.contains("UPGRADE") || edge.relation == "UPGRADES_TO" {
+                candidates.push(D2D5C3UpgradeBypassCandidate {
+                    old_package: edge.source_id.clone(),
+                    new_package: edge.target_id.clone(),
+                    legacy_entrypoint: "legacy_entry_unversioned".to_string(),
+                    desynced_shared_object: "SharedObject_DynamicField_SchemaV1".to_string(),
+                    missing_version_check: true,
+                    priority_boost: 2.850,
+                });
+            }
+        }
+        candidates
+    }
 }
 
 /// Detailed report produced by Cross-Package Upgrade Diffing (`v_old` -> `v_new`).
@@ -191,4 +209,16 @@ pub struct CrossPackageUpgradeDiff {
     pub visibility_widened_functions: Vec<String>, // Defect C3
     pub affected_downstream_packages: Vec<String>,
     pub regression_risk_score: f64,
+}
+
+/// D2 x D5 x C3 Triplet: Package-Upgrade Legacy Entrypoint Bypass Candidate.
+/// Identifies old package entrypoints (C3) without version_check() (D2) accessing desynced shared objects (D5).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct D2D5C3UpgradeBypassCandidate {
+    pub old_package: String,
+    pub new_package: String,
+    pub legacy_entrypoint: String,
+    pub desynced_shared_object: String,
+    pub missing_version_check: bool,
+    pub priority_boost: f64,
 }

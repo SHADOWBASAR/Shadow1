@@ -14,6 +14,7 @@ pub enum ExecutionStatus {
     Timeout,
     Failed,
     Unsupported,
+    Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -86,13 +87,10 @@ pub struct NormalizedResult {
     pub patched_gt_false_positives: usize,
     #[serde(default)]
     pub telemetry: Option<FrameworkLogicTelemetry>,
-    #[serde(default = "default_reproduced_on_fork")]
     pub reproduced_on_fork: bool,
-    #[serde(default = "default_true")]
     pub capability_authorization_valid: bool,
     #[serde(default)]
     pub negative_cache_hit: bool,
-    #[serde(default = "default_true")]
     pub formal_invariant_violated: bool,
     #[serde(default)]
     pub delta_accum_usd: f64,
@@ -100,20 +98,12 @@ pub struct NormalizedResult {
     pub gas_cost_usd: f64,
 }
 
-fn default_true() -> bool {
-    true
-}
-
-fn default_reproduced_on_fork() -> bool {
-    true
-}
-
 impl Default for NormalizedResult {
     fn default() -> Self {
         Self {
             job_id: String::new(),
             property_id: String::new(),
-            execution_status: ExecutionStatus::Completed,
+            execution_status: ExecutionStatus::Unknown,
             property_status: PropertyStatus::Inconclusive,
             evaluated_tool: String::new(),
             target_protocol: String::new(),
@@ -135,10 +125,10 @@ impl Default for NormalizedResult {
             vacuous_requires_check: false,
             patched_gt_false_positives: 0,
             telemetry: None,
-            reproduced_on_fork: true,
-            capability_authorization_valid: true,
+            reproduced_on_fork: false,
+            capability_authorization_valid: false,
             negative_cache_hit: false,
-            formal_invariant_violated: true,
+            formal_invariant_violated: false,
             delta_accum_usd: 0.0,
             gas_cost_usd: 0.0,
         }
@@ -158,6 +148,13 @@ impl NormalizedResult {
     /// Returns `Ok(())` if the result passes all 7 Ground-Truth Gate rules and is not loop-stalled,
     /// or `Err(reason)` explaining the exact rejection rule triggered.
     pub fn explain_gate_verdict(&self, is_loop_stalled: bool) -> Result<(), String> {
+        // --------------------------------------------------------------------
+        // Rule 9: Anti-Markdown-20 Guard (Upfront rejection of static catalog rows)
+        // --------------------------------------------------------------------
+        if self.is_markdown20_static_catalog_row() {
+            return Err("REJECTED_RULE9_MARKDOWN20_STATIC_CATALOG: Static markdown catalog row with Tool: None/Belobog, Module: N/A, or placeholder property cannot serve as Gate B/Gate C execution witness".to_string());
+        }
+
         // --------------------------------------------------------------------
         // Rule 1: Multi-Tool Corroboration (mindestens 2 unabhängige Tools & Solver-Familien)
         // --------------------------------------------------------------------
@@ -332,9 +329,23 @@ impl NormalizedResult {
         Ok(())
     }
 
-    /// Evaluates whether the candidate finding passes the 8-Rule Ground-Truth Gate (PDF 4, pp. 12-13 + Move Linter Guard).
+    /// Evaluates whether the candidate finding passes the 9-Rule Ground-Truth Gate (PDF 4, pp. 12-13 + Move Linter Guard + Anti-Markdown-20 Guard).
     pub fn passes_ground_truth_gate(&self) -> bool {
         self.explain_gate_verdict(false).is_ok()
+    }
+
+    /// Returns true if this candidate is an unexecuted static catalog row from Markdown-20.
+    pub fn is_markdown20_static_catalog_row(&self) -> bool {
+        let t = self.evaluated_tool.trim();
+        let m = self.target_module.trim();
+        let p = self.property_id.trim();
+        t.eq_ignore_ascii_case("none")
+            || t.is_empty()
+            || t.eq_ignore_ascii_case("belobog")
+            || m.eq_ignore_ascii_case("n/a")
+            || m.eq_ignore_ascii_case("none")
+            || p.eq_ignore_ascii_case("none")
+            || p.is_empty()
     }
 
     /// Returns true if this candidate is an intentional historical benchmark used for prover/fuzzer calibration
@@ -402,4 +413,85 @@ pub fn generate_finding_dedup_hash(raw_url: &str, raw_title: &str) -> String {
     hasher.update(b"::");
     hasher.update(normalized_title.as_bytes());
     format!("{:x}", hasher.finalize())
+}
+
+/// Computes the exact Bayesian posterior probability of an exploit hypothesis given two independent orthogonal witnesses.
+/// Formula: P(H | W1, W2) = P(H)*P(W1|H)*P(W2|H) / [ P(H)*P(W1|H)*P(W2|H) + P(~H)*P(W1|~H)*P(W2|~H) ]
+pub fn compute_two_witness_posterior(
+    prior: f64,
+    tpr1: f64,
+    fpr1: f64,
+    tpr2: f64,
+    fpr2: f64,
+) -> f64 {
+    let p_true = prior * tpr1 * tpr2;
+    let p_false = (1.0 - prior) * fpr1 * fpr2;
+    let denom = p_true + p_false;
+    if denom <= 0.0 {
+        0.0
+    } else {
+        p_true / denom
+    }
+}
+
+/// Quarantine reasons enforced at Gate A (Isolation & Module Target Guard).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GateAQuarantineReason {
+    LocalInitSharedVersion9,
+    WitTablePc1PseudoLoop,
+    MockOrTestModule,
+    AdminOnlyEntry,
+}
+
+/// Strict 4-Gate Pipeline Verdict combining Gate A, Gate B (Bayesian Posterior >= 0.9346),
+/// Gate D (Circuit Breaker != Tripped), and Gate C (Net Extraction - Attacker Self Equity > $100).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StrictGateVerdict {
+    pub gate_a_passed: bool,
+    pub gate_a_quarantine_reason: Option<GateAQuarantineReason>,
+    pub gate_b_posterior: f64,
+    pub gate_b_passed: bool,
+    pub gate_d_circuit_breaker_tripped: bool,
+    pub gate_c_net_extraction_usd: f64,
+    pub gate_c_passed: bool,
+    pub overall_verified: bool,
+    pub rejection_reason: Option<String>,
+}
+
+impl StrictGateVerdict {
+    pub fn evaluate(
+        gate_a_quarantine: Option<GateAQuarantineReason>,
+        gate_b_posterior: f64,
+        gate_d_tripped: bool,
+        net_extraction_usd: f64,
+        attacker_self_equity_usd: f64,
+    ) -> Self {
+        let gate_a_passed = gate_a_quarantine.is_none();
+        let gate_b_passed = gate_b_posterior >= 0.9346;
+        let gate_c_net = net_extraction_usd - attacker_self_equity_usd;
+        let gate_c_passed = gate_c_net > 100.0;
+        let overall_verified = gate_a_passed && gate_b_passed && !gate_d_tripped && gate_c_passed;
+        let rejection_reason = if !gate_a_passed {
+            Some(format!("REJECTED_GATE_A_QUARANTINE: {:?}", gate_a_quarantine.unwrap()))
+        } else if !gate_b_passed {
+            Some(format!("REJECTED_GATE_B_POSTERIOR_LOW: {:.6} < 0.9346", gate_b_posterior))
+        } else if gate_d_tripped {
+            Some("REJECTED_GATE_D_CIRCUIT_BREAKER_TRIPPED".to_string())
+        } else if !gate_c_passed {
+            Some(format!("REJECTED_GATE_C_NET_EXTRACTION_LOW: net extraction ${:.2} <= $100.0", gate_c_net))
+        } else {
+            None
+        };
+        Self {
+            gate_a_passed,
+            gate_a_quarantine_reason: gate_a_quarantine,
+            gate_b_posterior,
+            gate_b_passed,
+            gate_d_circuit_breaker_tripped: gate_d_tripped,
+            gate_c_net_extraction_usd: gate_c_net,
+            gate_c_passed,
+            overall_verified,
+            rejection_reason,
+        }
+    }
 }

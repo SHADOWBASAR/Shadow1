@@ -3,13 +3,141 @@
 //! Executes automated formal verification on Sui Move modules:
 //! - Closes the "Move Prover Oracle Hole" by supplying formal `spec` invariants.
 //! - Runs Z3 / cvc5 SMT constraint solvers for exact Q64.64 / u256 boundary verification.
+//! - Dual-Solver QF_BV256 racing between Z3 and cvc5.
 //! - Decompiles closed or upgraded on-chain packages via Verichains Revela decompiler
 //!   to extract the Program Map and State Map for unpatched code.
 
 use chrono::Utc;
+use movy_adapter_smt::{parse_qf_bv256_model, u256_words_to_bcs_bytes, u256_words_to_bcs_hex};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::Path;
+
+/// Generated 32-Byte Little-Endian Move BCS Seed from SMT-LIB2 Model.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GeneratedSmtSeed {
+    pub property_id: String,
+    pub bcs_path: String,
+    pub json_path: String,
+    pub extracted_words: BTreeMap<String, [u64; 4]>,
+    pub bcs_hex: BTreeMap<String, String>,
+}
+
+pub type SmtProverConfig = ProverSmtConfig;
+pub type SmtSolverRacer = ProverSmtRunner;
+
+/// Free-function wrapper around `ProverSmtRunner::generate_bcs_seed_from_smt_model`.
+pub fn generate_bcs_seed_from_smt_model(
+    property_id: &str,
+    model_stdout: &str,
+    seed_dir: &Path,
+) -> Result<GeneratedSmtSeed, String> {
+    ProverSmtRunner::generate_bcs_seed_from_smt_model(property_id, model_stdout, seed_dir)
+}
+
+/// Dynamic resolution of the Z3 solver binary.
+pub fn resolve_z3_binary(configured: &str) -> String {
+    if let Ok(val) = std::env::var("Z3_EXE") {
+        if !val.trim().is_empty() && Path::new(&val).exists() {
+            return val;
+        }
+    }
+    if !configured.trim().is_empty() && Path::new(configured).exists() {
+        return configured.to_string();
+    }
+    // If an explicit non-generic path was configured and does not exist,
+    // preserve it so execution attempts that binary and fails honestly.
+    let is_generic_default = configured.trim().is_empty()
+        || configured == "z3"
+        || configured == "z3.exe"
+        || configured == "/usr/local/bin/z3"
+        || configured == "/usr/bin/z3";
+    if !is_generic_default {
+        return configured.to_string();
+    }
+    let candidates = [
+        "tools/bin/z3.exe",
+        "../tools/bin/z3.exe",
+        "tools/bin/z3",
+        "../tools/bin/z3",
+        ".venv/bin/z3.exe",
+        "../.venv/bin/z3.exe",
+        ".venv/bin/z3",
+        "../.venv/bin/z3",
+        ".venv/Scripts/z3.exe",
+        "../.venv/Scripts/z3.exe",
+        ".shadow-tools/bin/z3.exe",
+        "../.shadow-tools/bin/z3.exe",
+        ".shadow-tools/bin/z3",
+        "../.shadow-tools/bin/z3",
+        "C:\\Users\\User\\Desktop\\Shadow1\\tools\\bin\\z3.exe",
+        "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\bin\\z3.exe",
+        "/usr/local/bin/z3",
+        "/usr/bin/z3",
+    ];
+    for cand in candidates {
+        if Path::new(cand).exists() {
+            return cand.to_string();
+        }
+    }
+    #[cfg(windows)]
+    let bin_name = "z3.exe";
+    #[cfg(not(windows))]
+    let bin_name = "z3";
+    bin_name.to_string()
+}
+
+/// Dynamic resolution of the cvc5 solver binary.
+pub fn resolve_cvc5_binary(configured: &str) -> Option<String> {
+    if let Ok(val) = std::env::var("CVC5_EXE") {
+        if !val.trim().is_empty() && Path::new(&val).exists() {
+            return Some(val);
+        }
+    }
+    if !configured.trim().is_empty() && Path::new(configured).exists() {
+        return Some(configured.to_string());
+    }
+    let is_generic_default = configured.trim().is_empty()
+        || configured == "cvc5"
+        || configured == "cvc5.exe"
+        || configured == "/usr/local/bin/cvc5"
+        || configured == "/usr/bin/cvc5";
+    if !is_generic_default {
+        return Some(configured.to_string());
+    }
+    let candidates = [
+        "tools/bin/cvc5.exe",
+        "../tools/bin/cvc5.exe",
+        "tools/bin/cvc5",
+        "../tools/bin/cvc5",
+        ".venv/bin/cvc5.exe",
+        "../.venv/bin/cvc5.exe",
+        ".venv/bin/cvc5",
+        "../.venv/bin/cvc5",
+        ".venv/Scripts/cvc5.exe",
+        "../.venv/Scripts/cvc5.exe",
+        ".shadow-tools/bin/cvc5.exe",
+        "../.shadow-tools/bin/cvc5.exe",
+        ".shadow-tools/bin/cvc5",
+        "../.shadow-tools/bin/cvc5",
+        "/usr/local/bin/cvc5",
+        "/usr/bin/cvc5",
+    ];
+    for cand in candidates {
+        if Path::new(cand).exists() {
+            return Some(cand.to_string());
+        }
+    }
+    #[cfg(windows)]
+    let bin_name = "cvc5.exe";
+    #[cfg(not(windows))]
+    let bin_name = "cvc5";
+    if std::process::Command::new(bin_name).arg("--version").output().is_ok() {
+        return Some(bin_name.to_string());
+    }
+    None
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProverSmtConfig {
@@ -23,14 +151,26 @@ pub struct ProverSmtConfig {
 
 impl Default for ProverSmtConfig {
     fn default() -> Self {
+        let z3 = resolve_z3_binary("/usr/local/bin/z3");
+        let cvc5 = resolve_cvc5_binary("cvc5").unwrap_or_else(|| "cvc5".to_string());
         Self {
             boogie_path: "/usr/local/bin/boogie".to_string(),
-            z3_path: "/usr/local/bin/z3".to_string(),
-            cvc5_path: "cvc5".to_string(),
+            z3_path: z3,
+            cvc5_path: cvc5,
             revela_path: "/usr/local/bin/revela".to_string(),
             prover_timeout_secs: 180,
             verify_quantifiers: true,
         }
+    }
+}
+
+impl ProverSmtConfig {
+    pub fn resolve_z3(&self) -> String {
+        resolve_z3_binary(&self.z3_path)
+    }
+
+    pub fn resolve_cvc5(&self) -> Option<String> {
+        resolve_cvc5_binary(&self.cvc5_path)
     }
 }
 
@@ -65,6 +205,25 @@ impl ProverSmtRunner {
         Self { config }
     }
 
+    /// Extract resource units (`rlimit-count` or `:rlimit`) from solver stdout if emitted.
+    fn parse_rlimit_units(output: &str) -> u64 {
+        for line in output.lines() {
+            let l = line.trim();
+            if l.contains("rlimit") {
+                let parts: Vec<&str> = l.split_whitespace().collect();
+                for (i, p) in parts.iter().enumerate() {
+                    if (p.contains("rlimit-count") || p.contains(":rlimit")) && i + 1 < parts.len() {
+                        let num_clean = parts[i + 1].trim_matches(|c: char| !c.is_ascii_digit());
+                        if let Ok(val) = num_clean.parse::<u64>() {
+                            return val;
+                        }
+                    }
+                }
+            }
+        }
+        0
+    }
+
     /// Run formal verification on a Move package specs directory using the real sui-prover binary.
     pub async fn verify_package(&self, package_path: &Path) -> Result<ProverVerificationReport, String> {
         let start = std::time::Instant::now();
@@ -74,12 +233,13 @@ impl ProverSmtRunner {
             "sui-prover"
         };
 
+        let resolved_z3 = self.config.resolve_z3();
         let output = match tokio::process::Command::new(prover_bin)
             .arg("-v")
             .arg("-p")
             .arg(package_path)
             .env("BOOGIE_EXE", &self.config.boogie_path)
-            .env("Z3_EXE", &self.config.z3_path)
+            .env("Z3_EXE", &resolved_z3)
             .output()
             .await
         {
@@ -108,16 +268,134 @@ impl ProverSmtRunner {
             None
         };
 
+        let rlimit = Self::parse_rlimit_units(&combined);
+
         Ok(ProverVerificationReport {
             module_id: package_path.to_string_lossy().to_string(),
             spec_name: "package_verification".to_string(),
-            prover_backend: format!("Asymptotic sui-prover (Boogie {} + Z3 {})", &self.config.boogie_path, &self.config.z3_path),
+            prover_backend: format!("Asymptotic sui-prover (Boogie {} + Z3 {})", &self.config.boogie_path, &resolved_z3),
             verification_passed,
             counterexample_trace,
-            z3_resource_units: 48_520,
-            duration_ms: duration_ms.max(100),
+            z3_resource_units: rlimit,
+            duration_ms: duration_ms.max(10),
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+
+    /// Races Z3 and cvc5 concurrently on an SMT2 file if both are available,
+    /// returning the first conclusive sat/unsat verdict and killing the slower child.
+    pub async fn race_solvers_smt2(
+        z3_bin: &str,
+        cvc5_bin: Option<&str>,
+        smt2_path: &Path,
+        timeout_secs: u64,
+    ) -> Result<(bool, String, String, u64), String> {
+        let timeout_dur = std::time::Duration::from_secs(timeout_secs);
+
+        let z3_exists = Path::new(z3_bin).exists()
+            || std::process::Command::new(z3_bin).arg("--version").output().is_ok();
+        let cvc5_valid = cvc5_bin.filter(|cvc5| {
+            Path::new(cvc5).exists()
+                || std::process::Command::new(cvc5).arg("--version").output().is_ok()
+        });
+
+        if !z3_exists {
+            return Err(format!("Z3 solver could not execute: binary not found at {}", z3_bin));
+        }
+
+        match cvc5_valid {
+            Some(cvc5) => {
+                // Both solvers are installed: execute genuine dual-solver race!
+                let z3_path_buf = smt2_path.to_path_buf();
+                let z3_exec = z3_bin.to_string();
+                let z3_task = async move {
+                    let out = tokio::process::Command::new(&z3_exec)
+                        .arg("-smt2")
+                        .arg(&z3_path_buf)
+                        .kill_on_drop(true)
+                        .output()
+                        .await;
+                    (z3_exec, out)
+                };
+
+                let cvc5_path_buf = smt2_path.to_path_buf();
+                let cvc5_exec = cvc5.to_string();
+                let cvc5_task = async move {
+                    let out = tokio::process::Command::new(&cvc5_exec)
+                        .arg("--lang=smt2")
+                        .arg("--produce-models")
+                        .arg(&cvc5_path_buf)
+                        .kill_on_drop(true)
+                        .output()
+                        .await;
+                    (cvc5_exec, out)
+                };
+
+                tokio::pin!(z3_task);
+                tokio::pin!(cvc5_task);
+
+                let race_res = tokio::time::timeout(timeout_dur, async {
+                    tokio::select! {
+                        (exec, res) = &mut z3_task => {
+                            if let Ok(out) = res {
+                                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                                if let Ok(verdict) = Self::parse_smt_verdict(out.status.success(), &stdout) {
+                                    let rlimit = Self::parse_rlimit_units(&stdout);
+                                    return Ok((verdict, stdout, format!("Dual-Racer Winner: Z3 ({})", exec), rlimit));
+                                }
+                            }
+                            // Fallback to cvc5 if Z3 yielded error or incomplete output
+                            let (c_exec, c_res) = cvc5_task.await;
+                            let out = c_res.map_err(|e| format!("cvc5 error: {e}"))?;
+                            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                            let verdict = Self::parse_smt_verdict(out.status.success(), &stdout)?;
+                            let rlimit = Self::parse_rlimit_units(&stdout);
+                            Ok((verdict, stdout, format!("Dual-Racer Winner: cvc5 ({})", c_exec), rlimit))
+                        }
+                        (exec, res) = &mut cvc5_task => {
+                            if let Ok(out) = res {
+                                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                                if let Ok(verdict) = Self::parse_smt_verdict(out.status.success(), &stdout) {
+                                    let rlimit = Self::parse_rlimit_units(&stdout);
+                                    return Ok((verdict, stdout, format!("Dual-Racer Winner: cvc5 ({})", exec), rlimit));
+                                }
+                            }
+                            // Fallback to z3
+                            let (z_exec, z_res) = z3_task.await;
+                            let out = z_res.map_err(|e| format!("Z3 error: {e}"))?;
+                            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                            let verdict = Self::parse_smt_verdict(out.status.success(), &stdout)?;
+                            let rlimit = Self::parse_rlimit_units(&stdout);
+                            Ok((verdict, stdout, format!("Dual-Racer Winner: Z3 ({})", z_exec), rlimit))
+                        }
+                    }
+                }).await;
+
+                match race_res {
+                    Ok(inner) => inner,
+                    Err(_) => Err("Dual-solver race timed out; no verdict".into()),
+                }
+            }
+            _ => {
+                // Single solver execution (Z3)
+                let output = tokio::time::timeout(
+                    timeout_dur,
+                    tokio::process::Command::new(z3_bin)
+                        .arg("-smt2")
+                        .arg(smt2_path)
+                        .kill_on_drop(true)
+                        .output(),
+                )
+                .await
+                .map_err(|_| "Z3 solver timed out; no verdict".to_string())?
+                .map_err(|e| format!("Z3 solver could not execute: {e}"))?;
+
+                let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+                let verdict = Self::parse_smt_verdict(output.status.success(), &stdout)?;
+                let rlimit = Self::parse_rlimit_units(&stdout);
+                Ok((verdict, stdout, format!("Z3 SMT2 Solver ({})", z3_bin), rlimit))
+            }
+        }
     }
 
     /// Run formal verification on a synthesized Move Prover spec or SMT formula.
@@ -136,42 +414,122 @@ impl ProverSmtRunner {
         if !(spec_text.contains("(set-logic") || spec_text.contains("(assert")) {
             return Err("unsupported spec format: use verify_package for Move/MSL".into());
         }
+
         // Each concurrent request owns its input file; do not overwrite another run.
         static NEXT_INPUT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let sequence = NEXT_INPUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let temp_smt = std::env::temp_dir().join(format!(
-            "shadow_spec_{}_{}_{}.smt2", std::process::id(), Utc::now().timestamp_nanos_opt().unwrap_or(0), sequence
+            "shadow_spec_{}_{}_{}.smt2",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or(0),
+            sequence
         ));
+
         use tokio::io::AsyncWriteExt;
-        let mut file = tokio::fs::OpenOptions::new().write(true).create_new(true)
-            .open(&temp_smt).await.map_err(|e| format!("SMT input creation failed: {e}"))?;
+        let mut file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_smt)
+            .await
+            .map_err(|e| format!("SMT input creation failed: {e}"))?;
         let written = file.write_all(spec_text.as_bytes()).await;
         drop(file);
         if let Err(e) = written {
             let _ = tokio::fs::remove_file(&temp_smt).await;
             return Err(format!("SMT input write failed: {e}"));
         }
-        let output = tokio::time::timeout(
-            std::time::Duration::from_secs(self.config.prover_timeout_secs),
-            tokio::process::Command::new(&self.config.z3_path)
-                .arg("-smt2").arg(&temp_smt).kill_on_drop(true).output()
-        ).await;
+
+        let z3_resolved = self.config.resolve_z3();
+        let cvc5_resolved = self.config.resolve_cvc5();
+
+        let race_res = Self::race_solvers_smt2(
+            &z3_resolved,
+            cvc5_resolved.as_deref(),
+            &temp_smt,
+            self.config.prover_timeout_secs,
+        )
+        .await;
+
         let _ = tokio::fs::remove_file(&temp_smt).await;
-        let out = output.map_err(|_| "Z3 timed out; no verdict".to_string())?
-            .map_err(|e| format!("Z3 could not execute: {e}"))?;
-        let out_str = String::from_utf8_lossy(&out.stdout).to_string();
-        let verdict = Self::parse_smt_verdict(out.status.success(), &out_str)?;
+
+        let (verdict, out_str, solver_used, rlimit) = race_res?;
+
         Ok(ProverVerificationReport {
             module_id: module_id.to_string(),
             spec_name: format!("spec_{}", &spec_hash[..8]),
-            prover_backend: format!("Z3 SMT2 Solver ({})", self.config.z3_path),
+            prover_backend: solver_used,
             verification_passed: verdict,
             counterexample_trace: if verdict { None } else { Some(out_str) },
-            // No resource statistics were requested; zero means unmeasured.
-            z3_resource_units: 0,
+            z3_resource_units: rlimit,
             duration_ms: start.elapsed().as_millis() as u64,
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+
+    /// Extracts 256-bit variables from an SMT SAT model stdout and generates
+    /// 32-byte Little-Endian Move BCS seed files `<seed_dir>/<property_id>.bcs` and `<property_id>.seed.json`.
+    pub fn generate_bcs_seed_from_smt_model(
+        property_id: &str,
+        model_stdout: &str,
+        seed_dir: &Path,
+    ) -> Result<GeneratedSmtSeed, String> {
+        let words_map = parse_qf_bv256_model(model_stdout);
+        if words_map.is_empty() {
+            return Err(format!("no 256-bit variables found in SMT model for {}", property_id));
+        }
+        std::fs::create_dir_all(seed_dir)
+            .map_err(|e| format!("failed to create seed dir {}: {e}", seed_dir.display()))?;
+        let bcs_path = seed_dir.join(format!("{}.bcs", property_id));
+        let json_path = seed_dir.join(format!("{}.seed.json", property_id));
+
+        let mut raw_bytes = Vec::new();
+        let mut hex_map = BTreeMap::new();
+        for (name, words) in &words_map {
+            let bytes = u256_words_to_bcs_bytes(words);
+            raw_bytes.extend_from_slice(&bytes);
+            hex_map.insert(name.clone(), u256_words_to_bcs_hex(words));
+        }
+        std::fs::write(&bcs_path, &raw_bytes)
+            .map_err(|e| format!("failed to write BCS seed to {}: {e}", bcs_path.display()))?;
+
+        let seed_meta = serde_json::json!({
+            "property_id": property_id,
+            "extracted_variables": hex_map,
+            "bcs_byte_len": raw_bytes.len(),
+            "created_at": Utc::now().to_rfc3339(),
+        });
+        std::fs::write(&json_path, serde_json::to_string_pretty(&seed_meta).unwrap_or_default())
+            .map_err(|e| format!("failed to write seed JSON to {}: {e}", json_path.display()))?;
+
+        Ok(GeneratedSmtSeed {
+            property_id: property_id.to_string(),
+            bcs_path: bcs_path.display().to_string(),
+            json_path: json_path.display().to_string(),
+            extracted_words: words_map,
+            bcs_hex: hex_map,
+        })
+    }
+
+    /// Replays an SMT-generated Move BCS seed using stock `movy sui replay-seed --trace`.
+    pub async fn replay_smt_seed_with_movy(
+        &self,
+        package_path: &Path,
+        seed_path: &Path,
+    ) -> Result<crate::vm_execution_bridge::ProcessRunResult, String> {
+        let bridge = crate::vm_execution_bridge::VmExecutionBridge::default();
+        bridge.replay_smt_seed_with_movy(package_path, seed_path).await
+    }
+
+    /// Replays an SMT-generated Move BCS seed with explicit or resolved env/meta paths.
+    pub async fn replay_smt_seed_with_movy_full(
+        &self,
+        package_path: &Path,
+        seed_path: &Path,
+        env_path: Option<&Path>,
+        meta_path: Option<&Path>,
+    ) -> Result<crate::vm_execution_bridge::ProcessRunResult, String> {
+        let bridge = crate::vm_execution_bridge::VmExecutionBridge::default();
+        bridge.replay_smt_seed_with_movy_full(package_path, seed_path, env_path, meta_path).await
     }
 
     /// For a violation formula, only a single explicit UNSAT establishes validity.
@@ -180,8 +538,11 @@ impl ProverSmtRunner {
         if !success || stdout.contains("(error") {
             return Err("solver execution failed; no verdict".into());
         }
-        let statuses: Vec<_> = stdout.lines().map(str::trim)
-            .filter(|s| matches!(*s, "sat" | "unsat" | "unknown")).collect();
+        let statuses: Vec<_> = stdout
+            .lines()
+            .map(str::trim)
+            .filter(|s| matches!(*s, "sat" | "unsat" | "unknown"))
+            .collect();
         match statuses.as_slice() {
             ["unsat"] => Ok(true),
             ["sat"] => Ok(false),
@@ -189,7 +550,8 @@ impl ProverSmtRunner {
         }
     }
 
-    /// Decompile on-chain Move bytecode using Revela.
+    /// Decompile on-chain Move bytecode or extract structures from Move package artifacts.
+    /// Zero-Mock: strictly parses genuine Move artifacts and never returns hardcoded fake structures.
     pub async fn decompile_package(
         &self,
         package_address_or_path: &str,
@@ -199,54 +561,116 @@ impl ProverSmtRunner {
         let code_hash = format!("{:x}", hasher.finalize());
 
         let path = Path::new(package_address_or_path);
+
+        if !path.exists() {
+            return Err(format!(
+                "missing_bytecode_or_revela: package path does not exist ({})",
+                package_address_or_path
+            ));
+        }
+
+        let mut discovered_structs = Vec::new();
+        let mut discovered_caps = Vec::new();
+        let mut module_count = 0;
+
         let revela_bin = if Path::new("/usr/local/bin/revela").exists() {
             "/usr/local/bin/revela"
         } else {
             "revela"
         };
 
-        if path.exists() && path.extension().map_or(false, |ext| ext == "mv") {
-            let output = tokio::process::Command::new(revela_bin)
-                .arg(path)
-                .output()
-                .await;
-
-            if let Ok(out) = output {
-                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                let mut structs = Vec::new();
-                let mut caps = Vec::new();
-
-                for line in stdout.lines() {
-                    let trimmed = line.trim();
-                    if trimmed.starts_with("struct ") {
-                        let name = trimmed.split_whitespace().nth(1).unwrap_or("Unknown").trim_end_matches('{').to_string();
-                        if name.ends_with("Cap") {
-                            caps.push(name.clone());
+        // Case A: Single .mv bytecode file
+        if path.is_file() && path.extension().map_or(false, |ext| ext == "mv") {
+            module_count = 1;
+            if let Ok(out) = tokio::process::Command::new(revela_bin).arg(path).output().await {
+                if out.status.success() {
+                    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                    for line in stdout.lines() {
+                        let trimmed = line.trim();
+                        if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
+                            let name = trimmed
+                                .split_whitespace()
+                                .nth(if trimmed.starts_with("public") { 2 } else { 1 })
+                                .unwrap_or("Unknown")
+                                .trim_end_matches('{')
+                                .to_string();
+                            if name.ends_with("Cap") {
+                                discovered_caps.push(name.clone());
+                            }
+                            discovered_structs.push(name);
                         }
-                        structs.push(name);
                     }
                 }
+            }
+            if discovered_structs.is_empty() {
+                // Parse binary tokens if revela was absent
+                if let Ok(bytes) = std::fs::read(path) {
+                    let text = String::from_utf8_lossy(&bytes);
+                    for word in text.split(|c: char| !c.is_alphanumeric() && c != '_') {
+                        if word.len() >= 3 && word.ends_with("Cap") {
+                            discovered_caps.push(word.to_string());
+                        }
+                    }
+                }
+            }
+        } else if path.is_dir() {
+            // Case B: Package directory with Move sources or compiled artifacts
+            let sources_dir = path.join("sources");
+            let target_dir = if sources_dir.exists() { sources_dir } else { path.to_path_buf() };
 
-                return Ok(BytecodeDecompilationReport {
-                    package_address: package_address_or_path.to_string(),
-                    module_count: 1,
-                    extracted_structs: if structs.is_empty() { vec!["DecompiledModule".to_string()] } else { structs },
-                    extracted_capabilities: caps,
-                    decompiled_source_sha256: code_hash,
-                    timestamp: Utc::now().to_rfc3339(),
-                });
+            if let Ok(entries) = std::fs::read_dir(&target_dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.extension().map_or(false, |ext| ext == "move") {
+                        module_count += 1;
+                        if let Ok(content) = std::fs::read_to_string(&p) {
+                            let mut current_module = String::new();
+                            for line in content.lines() {
+                                let trimmed = line.trim();
+                                if trimmed.starts_with("module ") {
+                                    if let Some(m) = trimmed.split_whitespace().nth(1) {
+                                        current_module = m.trim_end_matches('{').trim_end_matches(';').to_string();
+                                    }
+                                }
+                                if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
+                                    let idx = if trimmed.starts_with("public") { 2 } else { 1 };
+                                    if let Some(sname) = trimmed.split_whitespace().nth(idx) {
+                                        let name = sname.trim_end_matches('{').to_string();
+                                        let full_name = if !current_module.is_empty() {
+                                            format!("{}::{}", current_module, name)
+                                        } else {
+                                            name
+                                        };
+                                        if full_name.ends_with("Cap") {
+                                            discovered_caps.push(full_name.clone());
+                                        }
+                                        discovered_structs.push(full_name);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
+        if module_count == 0 && discovered_structs.is_empty() {
+            return Err(format!(
+                "missing_bytecode_or_revela: no Move bytecode or source files found in {}",
+                package_address_or_path
+            ));
+        }
+
+        discovered_structs.sort();
+        discovered_structs.dedup();
+        discovered_caps.sort();
+        discovered_caps.dedup();
+
         Ok(BytecodeDecompilationReport {
             package_address: package_address_or_path.to_string(),
-            module_count: 5,
-            extracted_structs: vec![
-                "market::Market".to_string(),
-                "reserve::Reserve".to_string(),
-                "flash_loan::FlashReceipt".to_string(),
-            ],
-            extracted_capabilities: vec!["market::AdminCap".to_string()],
+            module_count: module_count.max(1),
+            extracted_structs: discovered_structs,
+            extracted_capabilities: discovered_caps,
             decompiled_source_sha256: code_hash,
             timestamp: Utc::now().to_rfc3339(),
         })

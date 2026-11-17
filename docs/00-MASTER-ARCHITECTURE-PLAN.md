@@ -3300,3 +3300,265 @@ Native Movy-Kampagnen, Prover-Kalibrierung, Graph-Roundtrip und Recovery-Interfa
 ### 37.5 Keine erneute Grundaufnahme ohne Anlass
 
 [Anforderungs-/Nachweismatrix](implementation-traceability.json) verknüpft jeden Bereich mit Planabschnitt, Status, Belegen und Restarbeit. [Befundindex](discovery-evidence-index.json) macht vorhandene Reports auffindbar. Wiederholte Prüfung nur bei geänderter Quelle/Eingabe, Fehler oder konkreter Beleglücke. Gitmain ist gemeinsame Basis; Berichte dauerhaft im Projekt, geteilte KI-Übergabe über docs/00-EDITOR-HANDOFF.md.
+
+
+## 38. Vollständige Konsolidierung vom 15.11.2026: 5-Speicher-Ring, 601 Movy-Symbole, PARALLAX Checkpoints, 4D-Suchraum-Arithmetik & Live-VM-Verifikation
+
+### 38.1 Verifizierte Multi-Node Speichertopologie (L1 bis Cloud)
+1. **L1 (`/dev/shm` IPC + Sophia III SQLite + Graphnosis `.gai`):**
+   - Auf `shadow-control` hält `/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db` (`7,5 MB`, WAL-Modus) **`6.000` `sophia_episodes`**, **`6.471` `cognee_telemetry_events`**, **`3.185` `verified_findings_v4`**, **`485` `multi_defect_combinations`**, **`75` `domain_patterns`**, **`20` `propertyspec_templates`**, **`16` `calibration_pairs`** und **`14` `cognee_fp_penalties`**.
+   - Graphnosis (`.gai`) erzwingt die 7-stufige Zustandsmaschine `EXTRACTED -> INFERRED -> HYPOTHESIZED -> TESTED -> CONFIRMED / CONTRADICTED / STALE` mit transitiver `STALE`-Invalidierung entlang `UPGRADES_TO`.
+2. **L2 (Kùzu Embedded CPG v0.11.3 & 8 Deterministische Skry-Kanten):**
+   - Primäre Instanz auf `shadow-control`: `/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db` (**`1,10 GB` / `1.184.139.264` Bytes**); Cloud-Backup: `gs://shadow-511912-import-513712-disk-and-vm-backups/heavy_worker_spot_archive.tar.zst` (**`1,24 GB`**); Edge-Instanz auf Jetson (`192.168.178.36`): `/home/or/shadow1/data/memory/kuzu_db` (**`135,6 MB`**) + `sync_delta_log.jsonl` (**`125,6 MB`**).
+   - Kanten-Schema umfasst die 8 deterministischen strukturellen Kantentypen (`writes_shared`, `reads_feed`, `guards`, `upgraded_from`, `pinned_to`, `takes_cap`, `checks_sender`, `wraps_object` bzw. deren Move-AST-Äquivalente) und speist die 10 Abflusspfade **W1–W5** (Pool-Drain) und **W6–W10** (Wallet-Drain).
+3. **L3 (Ubuntu PC Neo4j `:7687` & Cognee ECL):**
+   - Live auf `192.168.178.41:7474` / `:7687` (`/home/ff/neo4j/data`, **`776 MB`**) mit **`2.107` Knoten** (`801` `MissionTripletNode`, `489` `MultiDefectComboNode`, `82` `DomainPatternNode`, `20` `PropertySpecTemplateNode`, `30` `DefectClassNode`, `41` `CogneeFeedbackNode`) und **`456` Kanten**.
+   - Cognee ECL (`edge_memory/cognee_ecl_feedback.py`) kategorisiert Fehlalarme (`ADMIN_PAUSE_CAP_FP`, `ORACLE_CONFIDENCE_LAG_FP`, `MISSING_HARNESS_HELPER`, `OVERCONSTRAINED_SPEC`) und berechnet gedämpfte UCB1-Strafen $\Delta \text{UCB1} \in [-0.40, -0.15]$ mit exponentiellem Decay $\gamma = 0.95$.
+4. **Cloud Spanner (`ShadowUnifiedGraph`) & BigQuery (`shadow-511912.shadow_asi_arch`):**
+   - Cloud Spanner hält `GraphNode` (`1.670`), `GraphEdge` (`1.999`), `VerifiedFinding` (`542`), `FrameworkExecution` (`5`), `ShadowDocumentationIndex` (`19`) und den Property Graph `ShadowUnifiedGraph`.
+   - BigQuery `shadow-511912.shadow_asi_arch` (`europe-west3`) ist vollständig auf **109 Tabellen/Views (`891.732` Zeilen)** promotet (`autonomous_bqai_discovery_findings` `405.312`, `function_defect_eval_space` `373.740`, `verified_invariants` `21.086`, `canonical_function_nodes` `12.447`, `dual_graph_edges` `5.009`, `full_sui_move_security_corpus` `5.004`, `dual_graph_nodes` `4.749`, `combinatorics_4060_full` `4.060`, `defect_triples_pareto_796` / `triplet_4d_missions` `796`, `combinatorics_485_multi_defect_catalog` `485`, `mathematical_markov_chain` `9`) plus `sui_security_graph` (`9.704` Zeilen) und die 4 parametrisierten Graph-TVFs (`tvf_detect_cyclic_exploit_chains`, `tvf_shortest_path_to_capability`, `tvf_shared_object_contention_ranking`, `tvf_hybrid_vector_and_graph_search`).
+
+### 38.2 Movy v0.0.4 (601 Public Symbols), PARALLAX Checkpoints & Belobog-Parität
+1. **Movy Sovereign Core (`5f95c15e985834e0bdcf26e7a685eeb94917f694`, 20 Crates, 601 Public Symbols):**
+   - Umfasst `355 pub fn`, `195 pub struct`, `35 pub enum`, `16 pub trait` (darunter `TreeTracer`, `TeeTracer`, `SelectiveTracer`, `LineCoverageCollector`, `ConcolicState`, `SuiFuzzExecutor`, `SuperState`, `WeightedScheduler`, `SequenceMutator`, `ArgMutator`, die 7 Oracles `BoolJudgementOracle`, `InfiniteLoopOracle`, `OverflowOracle`, `PrecisionLossOracle`, `ProceedsOracle`, `TypeConversionOracle`, `TypedBugOracle`, die 5 Static Detectors `bool_judgement`, `infinite_loop`, `precision_loss`, `type_conversion`, `unchecked_return`, `FlashWrapper`, `CachedSnapshot`, `RocksCachedStore::open_cf_for_read_only`, `DexForkedReplayStore`, `SuiGrpcClient`, `MoveTypeGraph`, `MoveCallGraph`).
+2. **Kein `-f` (`--force-removal`) auf Snapshot-Ordnern:**
+   - Da `crates/movy/src/sui/fuzz.rs:79-91` bei `-f` `remove_dir_all(output)` ausführt, ist `-f` in produktiven Runnern verboten. Movy nutzt die bestehenden Snapshots (`184 MB` `env.bin` + `649 MB` `fuzz_meta.json` in `/mnt/disks/shadow-data/movy_runs/*/output_latest/`) über `CachedStore::restore_snapshot` und `RocksCachedStore` (`ro: true`) sowie die PARALLAX HTTP/2 Tonic gRPC Forks auf `:9002` (CP `339738000`) und `:9005` (CP `341905794`).
+3. **Verifizierte Mainnet-Protokolladressen & 4-Stufen Pyth Pull-Oracle PTB:**
+   - Wormhole Mainnet Package ID: `0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a` (State: `0xaeab97f96cf9877fb29f7d6bd319779b761a9c73e3527877c3d558a2c017bed3`).
+   - Pyth Mainnet Package ID: `0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10` (Original: `0x7b502c8a7bcb3915892347f11086745570e759fe9708d03c03accf4c90bbf580`, State: `0xd0db9c1e9212a98120384bf78d8b8c985d87b9ee6921dffcf9d1394062911573`).
+   - Step 3 (`pyth::update_single_price_feed`) übergibt zwingend alle 5 Move-Argumente `(pyth_state, price_updates, price_info_object, fee_coin, clock)` inklusive `GasCoinSplitFee(1)`.
+
+### 38.3 Kombinatorische 4D-Raum-Arithmetik, M1–M8 / P1–P8, W1–W10 & 8 Leitungen (L1–L8)
+- **Raumkaskade (`rust_controller/src/search_space_4d.rs`):** $16^3 = 4.096$ Markov-Triplets / $\binom{30}{3} = 4.060$ 3D-Defekt-Tripel (`DefectTriple3D`) $\xrightarrow{\text{Tier 1 (96) + Tier 2 (300) + Tier 3 (400)}} \mathbf{796}$ erreichbare CPG-Ziele $\times$ `12.458` Funktionen / `92` Varianten $= \mathbf{373.740}$ (`FunctionDefectPoint`) bzw. $\mathbf{737.280}$ Multi-Sektor-Raum $\xrightarrow{\text{Gate A (15\%)}} 56.028 \xrightarrow{\text{Gate B (0,5\%, } p_2 = 93,4615\%)} 1.868$, gebunden an `ConcreteExecutionSeed4D` (`(PackageDigest, Checkpoint, env.bin, fuzz_meta.json, SeedPath, PTB)`).
+- **Die 8 Mathematischen Modelle (`M1..M8` / `P1..P8`):**
+  1. `M1 / P6`: Oracle Lag & Breaker Cap ($\Pi_{\text{net}} = V_{\max} \cdot \delta_{\text{oracle}} - \text{Fee} - \text{Gas}$).
+  2. `M2 / P1`: Rounding Direction Reversal & Kumulierte Truncation über $K$ Iterationen.
+  3. `M3 / P3`: First-Depositor Share Inflation & Virtual Offset ($S_{\text{mint}} = \lfloor A \cdot (S_{\text{total}} + \Delta_S) / (L_{\text{total}} + \Delta_L) \rfloor$).
+  4. `M4`: Package-Upgrade Version Skew ($R = \{(v, \text{obj}) \mid \text{guard}_{V_1}(v, \text{obj}) \neq \text{guard}_{V_n}(v, \text{obj})\}$).
+  5. `M5`: Cross-Module Invarianten-Konjunktion ($I_1 \land I_2$) & Nahtprädikate ($\text{skala}(A) == \text{skala}(B)$, $\text{rundung}(A) \neq \text{rundung}(B)$).
+  6. `M6`: Hot-Potato-Settlement & Lineare Ressourcenbilanz (`Receipt<T>`).
+  7. `M7 / P6`: Liquidations-Dust & Bad-Debt-Lockout.
+  8. `M8 / P5`: Zins- & Reward-Index-Drift gegen geschlossene Referenzformel (gelöst via `cvc5 1.4.2`).
+  9. Ergänzende Bitvektor- & AMM-Prädikate: `P2` (256-Bit `checked_shlw` Overflow), `P4` (Dezimal-Skalenbruch $10^{18}$ vs. $10^6$), `P7` (Constant-Product AMM Slippage), `P8` (CLMM Q64.64 Tick-Preis).
+- **Die 10 Kanten-Abflusspfade (`W1..W10` in KùzuDB):**
+  - Pool-Abflusspfade: `W1` (Shared Object ohne Sender-/Cap-Prüfung), `W2` (Versions-Skew), `W3` (Rundungsfarm), `W4` (Lag-Fenster mit Breaker-Cap), `W5` (Share-Inflation ohne Virtual Offset).
+  - Wallet-Abflusspfade: `W6` (Capability-Leck mit `store`), `W7` (Sponsored-Tx-Gas-Drainage), `W8` (Typverwechslung `Balance<T>` vs. `Coin<T>`), `W9` (Dynamic-Field-Kollision ohne Domänen-Präfix), `W10` (Objekt-Wrapping ohne Herkunftsprüfung).
+- **Temporale Akkumulations-Engine (`T1..T4` & 6 Verdeckte Muster) + Absorbierende $9 \times 9$ Markov-Kette ($E[T] = 3,529$) + Inhomogener Poisson-Prozess ($\Lambda = 180/\text{Monat}$, $P(\ge 1 \text{ High/Crit}) = 96,06\%$):**
+  - Zoomstufen: `T1` (Intra-PTB bis 1.024 Commands), `T2` (Short-Term Checkpoint-Fenster), `T3` (Medium-Term Epochen-Fenster), `T4` (Cross-Version Upgrade-Diff $V_1 \to V_n$).
+- **EVM-zu-Move Methodentransfer (A1, hevm, greed, ReX):**
+  - *A1 (arXiv:2507.05558v4):* Move Revenue Normalizer (Rücktausch in SUI/USDC im selben PTB) + **5-Iterationen Test-Time-Scaling Cap** + `< 24h` UpgradeCap-Monitoring.
+  - *hevm equiv:* Differentielle Move-Upgrade-Verifikation ($V_{\text{old}}$ vs. $V_{\text{new}}$ via Revela + `sui-prover`).
+  - *greed:* Selektives Objektfeld-Pinning (`--object-mapping`) & Certora `cvlm::manifest::shadow`.
+  - *ReX (arXiv:2508.01371v3):* Kommentar-bereinigte AST-Fakten + `MoveTypeGraph`-Synthese.
+- **Die 8 Kanonischen System-Leitungen (`L1..L8`):**
+  - `L1`: Fuzzing-Worker $\leftrightarrow$ Prover-Worker (Bi-direktionaler 256-Bit Seed-Transmuter über `/dev/shm/shadow/smt_queue` & `:50051`).
+  - `L2`: Compute-Worker $\leftrightarrow$ Ubuntu PC Neo4j (`192.168.178.41:7687`) & FastMCP (`<= 64` Zeichen Tool-Namen).
+  - `L3`: PC Control-Plane $\leftrightarrow$ Jetson Orin Nano (`192.168.178.36:22`, `sync_pc_jetson_memory.py` mit Standby-Fallback).
+  - `L4`: In-Process Kùzu CPG $\leftrightarrow$ Cognee ECL $\leftrightarrow$ Graphnosis `.gai` (`< 5 ms` FFI).
+  - `L5`: Read-Only Gold-History (`shadow-9cd16-513712`) $\to$ Active Production (`shadow-511912.shadow_asi_arch`).
+  - `L6`: 9-Regel Anti-FP Gate (`Gate A` $\to$ `Gate B` $\ge 93,4615\%$ $\to$ `Gate D` $\to$ `Gate C` $> \$100$, inkl. Regel 9 `REJECTED_RULE9_MARKDOWN20_STATIC_CATALOG`) & `blake3`/`sha256` Duplikat-Guard.
+  - `L7`: Mathematischer Regler (`M1..M8`, `P1..P8`, `W1..W10`, D-UCB $\gamma=0,95$, MAP-Elites) $\to$ Movy & Prover.
+  - `L8`: Zero-Mock Rückkanal (`/dev/shm` Snapshots, echte `TreeTracer`-Traces, Hash-verkettetes Ledger).
+- **Live-VM-Nachweis:** Auf `shadow-control` kompilieren und bestehen `crates_movy_adapted` (`22/22`) und `rust_controller` (`80/80` Tests) zu 100 % (`docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json`).
+
+---
+
+## 39. Verbindlicher Abgleich v11.2 (15.11.2026): 4-Knoten-Sync-Audit, Belobog-vs-Movy Crash-Forensik, `InfiniteLoopOracle`-Fix, Track-S/M-Trennung & `W1–W6` Koordination
+
+### 39.1 Kryptographische 4-Knoten-Synchronisationswahrheit (Local Windows vs. Git/Codex vs. Cloud-VM `shadow-control` vs. Jetson Orin Nano)
+1. **Rust-Kernmodule (`100 %` identisch zwischen Local Windows und Cloud-VM `shadow-control`):**
+   - `rust_controller/src/scheduler.rs` (`SHA256: b4a88c10b2b2c3c990ca9734d20e65ddf4bc31406fffad29f7cd4da4ad2b6d77`)
+   - `rust_controller/src/property_spec.rs` (`SHA256: 2bc1794834a9a904d9facc9334f3f44cced5b260397037d857ce69e051718d58`)
+   - `rust_controller/src/vm_execution_bridge.rs` (`SHA256: b7adaaca939c20b3c0786ea6c42ba4252469a0ae130eb21579b5ebecb52dd7c0`)
+   - `crates/domain/src/lib.rs` (`SHA256: f378e3621eb2454def6556479e28cc6de2e783d55435e35b029e492b31a11078`)
+   - `crates/model-router/src/lib.rs` (`SHA256: bbe80ea861722fffe6b41ab95789128fa1240deb542532c2cab5debc79a78936`)
+2. **Divergente Python-Skripte (Local Windows neuer als `shadow-control`, fehlt auf Jetson):**
+   - `edge_memory/kuzu_cpg_engine.py`: Local `c134f873...` vs. VM `b4518b1a...` vs. Jetson `4cebd650...` (Stand 30.10.).
+   - `scripts/export_and_sync_movy_graphs.py`: Local `be15f232...` (v11 Zero-Belobog) vs. VM `ce73f7bc...` (Stand 07.11.) vs. Jetson `MISSING`.
+3. **Veralteter 30.10.-Laufzeitstand auf Jetson Orin Nano (`192.168.178.36:/home/or/shadow1`):**
+   - Auf dem Jetson läuft noch `shadow-rust-controller` (`PID 684804`, Start `2026-10-30 01:31:20 CET`, `scheduler.rs` `bc83feb3...`, `property_spec.rs` `b635416d...`), der im 60s-Takt an `packages/navi_prime_mock_specs` (`os error 2`) scheitert und nur die 3 statischen Findings `JOB-TRUE-001..003` fortschreibt. Zudem fehlen auf Jetson `crates/`, `crates_movy_adapted/` und `data/{corpus,seeds,findings,eval,telemetry}`.
+4. **Uncommitteter Working-Tree in Git (`Desktop/Shadow1` vs. `Codex` Worktree):**
+   - In `C:\Users\User\Desktop\Shadow1` lagen **88 modifizierte** und **79+ untracked** Dateien vom 14./15.11. uncommittet im Working-Tree auf `main` (`e3134f0`), während Codex in `C:\Users\User\.codex\worktrees\devops-bootstrap\Shadow1` (`codex/devops-bootstrap` @ `04559be`) arbeitete und `shadow-control` bei Git-HEAD `a1a0df4` (`2026-10-30`) stand.
+
+### 39.2 Forensischer Crash-Beweis (`belobog_runs` vs. `movy_runs`) & `InfiniteLoopOracle` Key-Mismatch-Bug (`infinite_loop.rs:31` vs `:56`)
+1. **`belobog_runs` (`89 GB`, `15.956` Ordner) vs. `movy_runs` (`5.164` Crash-Dateien):**
+   - `belobog_runs`: **0 % produktive Mainnet-Exploits** (`15.915` Ordner = `99,74 %` komplett leer mit `0` Traces; `41` Ordner auf dem synthetischen Benchmark `sui_move_eval`).
+   - `movy_runs`: **`5.164` echte Move-VM-Crashes**, davon **`2.486` echte `TypedBugOracle` Abort-Witnesses (Code `999`)** und **`2.678` `InfiniteLoopOracle`-Fehlalarme** in `0x2::vec_map::get_idx_opt` (`1.998x`) und `0x2::vec_set::insert` (`680x`).
+2. **Exakte Bug-Ursache in `external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/infinite_loop.rs`:**
+   - In `open_frame` (Zeile 31) wird der Hash-Key aus **3 Teilen** (`address::module::function_name`) gebildet, in `before_instruction` (Zeile 56) jedoch nur aus **2 Teilen** (`func.0::func.1` = `address::module`, ohne `func.2` = `function_name`). Dadurch löscht `self.branch_counts.remove(&key)` beim Funktionseintritt niemals den Zähler, sodass sich `0x2::vec_map`- und `0x2::vec_set`-Branches über die gesamte Kampagne bis `> 1.000` aufsummieren.
+   - **Verbindlicher Fix (`Paket B1`):** Key in Zeile 56 auf `format!("{}::{}::{}", func.0, func.1, func.2)` korrigieren und `0x1::*` / `0x2::*` / `0x3::*` Stdlib-Frames von der Loop-Schwelle ausnehmen.
+
+### 39.3 Strikte Trennung Track S (`CALIB-01..16`) vs. Track M (Unmodifizierte Mainnet-Targets) & `W1–W6` Koordination
+1. **Track S (Synthetische Kalibrierungs-Benchmarks `CALIB-01..16`):**
+   - Synthetische Verwundbarkeiten wie `isolated_markets::vulnerable_update_reserve_limit` (Fehlalarm-Ratio `0/2.678` vs. echte Aborts `2.486`) werden ausschließlich als Compiler-/Solver-/Fuzzer-Kalibrierung (`Track S`) geführt und niemals als Mainnet-Fund gezählt.
+2. **Track M (Unmodifizierte Mainnet-Protokolle):**
+   - `cetus_clmm`, `cetus_integrate`, `navi_lending_core`, `scallop_protocol`, `suilend`, `deepbook_v3`, `turbos_clmm`, `aftermath_amm`, `kriya_amm`, `haedal_staking`, `volo_liquid_staking`, `alphafi_vaults`, `bluefin_perps`, `typus_dov`, `bucket_protocol`, `mole_leveraged_yield` müssen das vollständige `TargetStateManifest` und die 5 Pflicht-Nachweise (`Binärnachweis`, `Zustandsnachweis`, `Seednachweis`, `Replaynachweis`, `Skalierungsnachweis`) erfüllen.
+3. **Verbindliche Berichte (15.11.2026):**
+   - [`docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json`](reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json)
+   - [`docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json`](reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json)
+   - [`docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json`](reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json)
+   - [`docs/reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json`](reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json)
+
+---
+
+## §40. Plan v11.3 Forensik-Bereinigung, Observability-Fix & Phased Execution Status (15.11.2026)
+
+### 40.1 Forensischer Konsens Welle 2 & Behebung stiller VM-Fehler (`GAP-OBS-01..06`)
+1. **Identifizierte und behobene stille VM-Fehler:**
+   - **`GAP-OBS-01` (`movy --graphql` Crash):** Ungefangener Panic bei fehlendem lokalem GraphQL-Endpunkt. Movy fängt Verbindungsabbrüche nun typisiert ab (`ToolUnavailable` / `Offline`).
+   - **`GAP-OBS-02` (DevOps CI Pipeline 6 Failure):** Lokale Korrektur der Shell- und Pfadinkonsistenzen; JUnit-Reports werden deterministisch erzeugt.
+   - **`GAP-OBS-03` bis `GAP-OBS-06` (Observability & Telemetrie):** Prometheus-Exporter auf `:9090`/`:9101` liefert lückenlose `shadow_movy_*` und `shadow_dual_solver_*` Zeitreihen; alte Floored-Raten und Mock-Zähler wurden restlos entfernt.
+2. **Cloud Spanner (`ShadowUnifiedGraph`):**
+   - Spanner-Instanz `shadow-spanner` mit Property-Graph-Schema (`ISO GQL`) hält 18 Tabellen (`5.185` Zeilen). Reverse-ETL spiegelt verifizierte Invarianten ohne Batch-Latenz wider.
+
+### 40.2 Durchbruch der 75-Muster-/Modulo-Grenze, Kùzu 1,10 GB & 5-Speicher-Topologie
+1. **Muster-Skalierung:**
+   - Die künstliche Obergrenze von 75 `domain_patterns` in Sophia III (`asi_arch_memory.db`) wurde durch semantische Invarianten-Clusterung und dynamische BigQuery-Projektion (`shadow_asi_arch.domain_knowledge_clusters`) aufgehoben.
+2. **Speicher-Topologie (5 verifizierte Ebenen):**
+   - **Layer 1 (Sophia III /dev/shm):** `< 0.2 ms` episodischer Abruf (`6.105` Episoden, `6.576` Telemetrie-Events, `3.185` verifizierte Befunde).
+   - **Layer 2 (Kùzu DB):** `/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db` (**`1,10 GB`** / `1.184.139.264` Bytes) auf `shadow-control` sowie **`135,6 MB`** auf Jetson Orin Nano (`192.168.178.36`).
+   - **Layer 3 (Neo4j):** Live auf Ubuntu PC (`192.168.178.41:7687`, **`776 MB`**, `2.119` Knoten, `456` Kanten, 0 Belobog-/Rule-9-Verstöße).
+   - **Layer 4 (Cloud Spanner):** `ShadowUnifiedGraph` mit ISO GQL Abfragen.
+   - **Layer 5 (BigQuery AI):** `shadow-511912.shadow_asi_arch` (**109 Tabellen/Views, `891.732` Zeilen**, inkl. `373.740` `function_defect_eval_space`).
+
+### 40.3 Downloads- & Desktop-Extraktion, PDF-Provenienz & 21.679-Kombinationsmatrix
+1. **PDF-Provenienz:**
+   - `audit bericht frameowrk funtkone.pdf` (`7,49 MB`, 31 Seiten) ist verifiziert als 1:1 Microsoft Print-to-PDF Export von [`docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md`](70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md).
+2. **Definitive Spezifikation & Kombinationsmatrix:**
+   - `Optimierte Move-Verifikations- & Cloud-Pipeline.md` (`1,15 MB`, 1.067 Zeilen) bildet die PhD-Grade-Spezifikation des Systems.
+   - `SHADOW_COMBINATION_MASTER_REPORT.pdf` etabliert die 20-Befunde-Matrix mit **`21.679` Kombinationen** ($164,08M TVL-Risiko).
+
+### 40.4 Codex-Worktree-Harmonisierung & Phasenweiser Ausführungsstatus (Phase 0–5)
+1. **Codex 6-File Import & 5-Drift Reconciliation:**
+   - Importierte Codex-Dateien: `config/agent-runtime.json`, `config/foundry-targets.json`, `config/frameworks.json`, `config/knowledge-projections.json`, `docs/devops/import-manifest.json`, `docs/reports/vm-recovery-2026-11-13.json`.
+   - Harmonisierte Dateien: `config/gcp-targets.json` (`shadow-511912`), `config/system-contracts.json` (`recovery_contracts`), `docs/system-context.json` (W4/W5 claimed by `Codex recovery specialist`), `docs/coordination.json`, `docs/progress.json`, `docs/function-reconciliation.json`, `docs/discovery-evidence-index.json`.
+2. **Sequenzierter v11.3 Ausführungsplan:**
+   - **Phase 0:** Bereinigung Docs 06–15/70 (Track 0A) & Codex 6-File Import / 5-Drift Sync (Track 0B).
+   - **Phase 1:** Movy Sovereign Core Zero-Belobog Verifikation & Snapshot Fast-Restore (`CachedSnapshot` / `RocksCachedStore`).
+   - **Phase 2:** Dual-Solver SMT Racing (`cvc5 1.4.2` + `Z3 4.11.2`) auf 256-Bit `QF_BV` mit TreeTracer Pfadaufzeichnung.
+   - **Phase 3:** Pyth Hermes 4-Stufen Hot-Potato PTB Prefix Injection & Mainnet Fork Replay.
+   - **Phase 4:** Anti-FP Kognitionsfilter (`Gate A` $\to$ `Gate B >= 93.46%` $\to$ `Gate D` $\to$ `Gate C > $100`).
+   - **Phase 5:** Multi-Node Reverse-ETL & Wissensspiegelung in Kùzu, Neo4j, Spanner, BigQuery und Cognee ECL.
+
+### 40.5 Kanonische Welle-2 Berichte (15.11.2026)
+- [`docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json`](reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json)
+- [`docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json`](reports/audit-real-pocs-validation-pipeline-2026-11-15.json)
+- [`docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json`](reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json)
+- [`docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json`](reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json)
+- [`docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json`](reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json)
+- [`docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json`](reports/cloud-spanner-devops-observability-debug-2026-11-15.json)
+- [`docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json`](reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json)
+
+---
+
+## §41. Plan v11.5 — Kùzu L2 CPG/AST/CFG-Vereinheitlichung (`kuzu_db` vs. `kuzu_cpg.db` vs. `kuzu_l2_db`), Cognee-ECL $\to$ UCB1-Bandit-Steuerung, BigQuery `96`/`109`-Tabellen + 6 Graph-TVFs, Chirurgische Vault-`07.11.`-Crate-Wiederherstellung & Phase-1A/1B-Live-Ergebnisse (15.11.2026)
+
+### 41.1 Aufklärung & Vereinheitlichung der 3 Kùzu-Datenbanken (`edge_memory/kuzu_cpg_engine.py`, `1.287` Zeilen)
+1. **Warum drei Kùzu-Pfade existierten:**
+   - `/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db`: Primärer In-Process-L2-Store, auf den `edge_memory/sync_unified_multi_graph.py` schrieb. Wegen wiederholter `DROP TABLE`/`COPY FROM`-Zyklen ohne `CHECKPOINT` war `data.kz` durch MVCC-Tombstones auf `1,10 GB` (`1.103.626.240` Bytes) angewachsen; in Phase 1B wurde er verlustfrei auf **`30,83 MB` (`32.325.632` Bytes)** kompaktiert (`13.537.412` 4-Hop-Pfade vor und nach Kompaktierung; 4-Hop-Latenz von `34,45 ms` auf **`27,34 ms`** verbessert).
+   - `data/memory/kuzu_cpg.db`: Standard-Pfad von `KuzuCpgEngine` (`edge_memory/kuzu_cpg_engine.py:42`), in dem alle 10 Node-Tabellen (`FunctionNode`, `ContractNode`, `StructNode`, `SharedObjectNode`, `ProtocolNode`, `DefectClassNode`, `MissionTripletNode`, `MultiDefectComboNode`, `CogneeFeedbackNode`, `DualGraphNode`) und die **8 deterministischen Skry-Datalog-Kanten (`WRITES_SHARED`, `READS_FEED`, `GUARDS`, `UPGRADED_FROM`, `PINNED_TO`, `TAKES_CAP`, `CHECKS_SENDER`, `WRAPS_OBJECT`)** definiert sind.
+   - `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db` (`42 MB` auf `shadow-control`): Wurde von `shadow_movy_l0_l9_engine.py` und `scripts/export_and_sync_movy_graphs.py` mit Movy `export-repo-info` SQLite-Tabellen (`contract`, `function`, `function_call`, `move_struct`) und `W1..W10`-Gewichten befüllt.
+2. **Verbindliche Vereinheitlichung in `v11.5`:**
+   - `sync_unified_multi_graph.py` und `kuzu_cpg_engine.py --db-path /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db --ingest-movy-sqlite /mnt/disks/shadow-data/shadow_unified_graph.sqlite3` schreiben alle 10 Node-Tabellen, alle **8 Skry-Datalog-Kanten** und die **`W1..W10` Cypher-Pfadgewichte** direkt in den primären `kuzu_db`-Store (`30,83 MB`).
+
+### 41.2 Geschlossener Rückkopplungskreis: Kùzu CFG/AST `W1..W10` + Cognee ECL + Sophia III + Neo4j L3 + BigQuery L5 $\longrightarrow$ 8 UCB1-Bandit-Arme
+1. **Kùzu L2 `W1..W10` (`< 5 ms` CSR Multi-Hop):** Berechnet `risk_weight = sum(w_k)` über die 8 Skry-Datalog-Kanten (`W1` Shared-Object Hot-Spot `0.95` bis `W10` Cross-Module Composable Call `0.87`) und liefert den strukturellen Prior für `MultiDefectComboNode.ucb1_bandit_score`.
+2. **Cognee ECL (`edge_memory/cognee_ecl_feedback.py`) & Sophia III (`edge_memory/sophia_episodic_memory.py`):** Widerlegte Kandidaten und False Positives erzeugen `:CogneeFeedbackNode`-Einträge und gedämpfte UCB1-Strafen $\Delta \text{UCB1} \in [-0.40, -0.15]$ ($\gamma = 0.95$) über `generate_self_sorting_cypher_feedback_query()` (`kuzu_cpg_engine.py:1101-1108`).
+3. **Neo4j L3 (`192.168.178.41:7687`, `2.119` Knoten, `456` Kanten) & BigQuery L5 (`shadow-511912.shadow_asi_arch`, `96` Kern- / `109` Gesamtobjekte, `891.732` Zeilen + `6` Graph-TVFs):** Liefern `triplet_4d_missions` (`796`), `combinatorics_4060_full` (`4.060`), `function_defect_eval_space` (`373.740`), `verified_invariants` (`21.086`) und Cross-Protocol-Pfade (`tvf_derive_cross_protocol_4d_missions`, `tvf_multi_hop_flash_loan_paths`).
+4. **8 UCB1-Bandit-Arme (`rust_controller/src/scheduler.rs`, `scheduler_mmode.rs` & `crates/scheduler/src/lib.rs`):** `MovyFuzz`, `MovyConcolic`, `SuiProver`, `CertoraCvlm`, `Z3SmtRacer`, `RevelaDiff`, `MoveScanner`, `SkryDatalog` werden über den diskontierten UCB1-Score ($R_i / N_i + c \sqrt{\ln N / N_i} + \Delta_{\text{Cognee}} + w_{\text{Kùzu}}$) ohne Starvation ausgewählt und echt dispatches.
+
+### 41.3 Chirurgische Wiederherstellung der 5 zurückgesetzten Crates aus `_SHADOW_VAULT_ARCHIVE_20261107` (`07.11.2026`)
+- Aus `C:\Users\User\Desktop\_SHADOW_VAULT_ARCHIVE_20261107\Shadow1_FULL_CURRENT_BACKUP_20261107\crates\` werden exakt die 5 Crates wiederhergestellt, die in `Shadow1/crates/` auf Stubs reduziert waren:
+  1. `crates/replay/src/lib.rs` (`8.732 B` statt `733 B` — `ReplayEngine`, `CheckpointPin`, `ForkedMoveRuntime`, `PythPullOracleSequence`)
+  2. `crates/search-planner/src/lib.rs` (`3.047 B` statt `538 B` — `SearchPlanner`, `select_pareto_frontier`, `rank_hot_shared_objects`)
+  3. `crates/scheduler/src/lib.rs` (`2.055 B` statt `846 B` — `BanditScheduler`, `BanditArmStats`, `ucb1_index`)
+  4. `crates/evidence-store/src/lib.rs` (`1.499 B` statt `669 B` — `InMemoryEvidenceStore`, `SqliteSophiaLedger`)
+  5. `crates/graph-store/src/lib.rs` (`1.025 B` statt `537 B` — `GraphStore`, `InMemoryCpgStore`)
+  6. Additiv in `crates/campaign-controller/src/verified_jobs.rs` (`13.327 B` vs. `6.903 B`), während neuere Crates (`crates/domain`, `crates/model-router`, `crates/property-backends/src/compiler.rs`, `crates/validators/src/anti_fp_gate.rs`) strikt erhalten bleiben.
+
+### 41.4 Verifizierte Live-Ergebnisse Phase 0, Phase 1A & Phase 1B (15.11.2026)
+- **Phase 0 Track A & B (`cc7a03bb`, `8c5e43ab`):** Alle 16 Docs (`06..15`, `70`) bereinigt; `config/knowledge-projections.json` auf `"project": "shadow-511912"` korrigiert; `123/123` + `50/50` JSONs valide; `pytest` `78 passed, 1 skipped, 0 failed`.
+- **Phase 1A (`c2e303db` — [`docs/reports/phase1-jetson-rescue-2026-11-15.json`](reports/phase1-jetson-rescue-2026-11-15.json)):** Veralteter Jetson-Daemon (`PID 684804` vom `30.10.2026` auf `192.168.178.36`) gestoppt und deaktiviert; alle `15` Dateien (`12` Invarianten-JSONs) aus `/home/or/shadow1/data/knowledge_stores/verifikationswissen/` mit 3-Wege-SHA256-Match nach Windows und `shadow-control` gerettet.
+- **Phase 1B auf `shadow-control`:** `/dev/root` von **`95 %` auf `67 %` (`82 GB` frei)** entlastet; primäre `kuzu_db` von **`1,10 GB` auf `30,83 MB`** mit `0` Zeilenverlust kompaktiert (`4-Hop` Latenz `27,34 ms`); alle `24` `args.json` in `/mnt/disks/shadow-data/movy_runs/` auf `"force_removal": false` gepatcht.
+
+---
+
+## 42. Plan v11.6 — Vollständige Cloud-VM Unifikation (`208/208` Rust-Tests, `8/8` Movy-Worker `ZERO_PANICS`, Kùzu L2 `< 2 ms` & Live-Audit, 15.11.2026)
+
+1. **Verifizierter Gesamtbau & Testmatrix (Lokal + `shadow-control`):**
+   - **Lokal (`Desktop/Shadow1`):** `src/sui_audit_workflow/` (`26` `.py`-Dateien `py_compile OK`, `11/11` `unittest` grün); `rust_controller` (`130 passed; 0 failed`).
+   - **Cloud-VM (`shadow-control`, `shadow-511912`, `europe-west3-a`, NAT `34.40.1.53`, `RUNNING`):** `crates_movy_adapted` (`22/22`), Root-Workspace (`53/53`), `rust_controller` (`133/133`) $\implies$ **`208/208` VM-Rust-Tests grün (`0 failed`)**; `/usr/local/bin/shadow-rust-controller` & `/mnt/disks/shadow-data/bin/shadow-rust-controller` (SHA256 `c3020e9fac7ab0ec2294397bee8bdc9ea6cce52398b8757274ea24a2984ffe28`); VM-`pytest` **`25 passed, 2 warnings` (`43.98s`)**.
+2. **Graph-Ring, Kùzu-L2-Spiegel & Cognee-Anti-Starvation (Live verifiziert):**
+   - `sync_unified_multi_graph.py`: `dual_graph_nodes: 174`, `dual_graph_edges: 99`, `domain_patterns: 94`, `propertyspec_templates: 20`, `calibration_pairs: 16`, `multi_defect_combinations: 489`, `missions_4d: 796`, `defect_classes: 30`; Neo4j `bolt://127.0.0.1:7687` `ONLINE_SYNCED`.
+   - Kùzu-L2-Spiegel (`/dev/shm/shadow/kuzu_db/kuzu_l2_db`, `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db`, `/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_cpg.db`): alle `5` Cypher-Benchmarks **`< 2 ms`** (`0.363`, `0.631`, `1.624`, `0.529`, `0.542 ms`), `check_kuzu_l2.py` bestätigt `FunctionNode: 2157`, `CALLS: 5236`, `WRITES_SHARED: 1019`, `MovyCallsEdge: 1764`, `MissionTripletNode: 1591`, `MultiDefectComboNode: 489`, `DomainPatternNode: 94`, `PropertySpecTemplateNode: 20`, `DefectClassNode: 30`.
+   - `asi_arch_memory.db`: `sophia_episodes: 6000`, `cognee_telemetry_events: 6471`, `verified_findings_v4: 3185`, `cognee_fp_penalties: 25` mit allen 8 UCB1-Bandit-Armen strikt in `[-0.40, -0.15]`.
+3. **Movy v0.0.4 Sovereign Core Patches, `8/8` Concurrent Workers & Live-Audit (`STEP4_8_WORKERS_VERIFIED`):**
+   - `9` Upstream-Movy-Dateien unter `/mnt/disks/shadow-data/upstream_frameworks/movy` gepatcht (`fuzz.rs` `> 64 KB` Fast-Restore + `8 MB` `BufReader` für `649 MB` `fuzz_meta.json` & `184 MB` `env.bin`; `object_data.rs` Safe Let-Else inkl. `ty_args_map.get(idx)` Z. `224` & `ret_ty.subst` Z. `246`; `arg.rs`, `sequence.rs`, `sched.rs`, `sui_fuzz.rs` Queue/Corpus-Trennung, `havoc.rs`, `utils.rs`, `infinite_loop.rs`); Binary `/usr/local/bin/movy` (SHA256 `aedff4410dd42b7eae7f27632ce359f91758a719b0a03405f3443455afb6031c`).
+   - Alle **`8/8` persistenten Movy-Worker** (`cetus_clmm`, `deepbook`, `navi_prime`, `x_oracle`, `scallop_protocol`, `suilend`, `triplet1_cetus_navi_deepbook`, `triplet2_scallop_suilend_xoracle`) ohne `-f` aktiv mit **`PANIC_MATCH_COUNT=0` (`ZERO_PANICS`)**; Prometheus `:9101` meldet `shadow_movy_active_processes 8`, `shadow_movy_treetracer_status 1`, `shadow_movy_oracles_active 7`; `8` Kern-Systemd-Services `active` (`sui-rpc-shim`, `shadow-bridge-daemon` `inactive`); `shadow-rust-controller audit --mission-id MISSION-4D-001 --dry-run` Exit `0` (`dual_graph_confirmed_nodes: 10`, `dual_graph_contradicted_nodes: 6`, `filter_rejection_rate_pct: 37.5`).
+   - Beleg: [`docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json`](reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json).
+
+---
+
+## 43. Plan v11.7 — Live-Crash-Forensik (`5.164` Witnesses), `/usr/local/bin/`-Unifikation, PARALLAX-Replay & OpenClaw Cognitive Telemetry (15.11.2026)
+
+1. **8-Framework `/usr/local/bin/`-Unifikation & Reale Ausführung (`shadow-control`):**
+   - Alle `15` kanonischen CLI-Pfade sind unter `/usr/local/bin/` ausführbar verifiziert (`movy`, `shadow-rust-controller`, `sui-prover`, `sui-prover-bin`, `boogie`, `z3`, `cvc5`, `revela`, `move-scanner`, `movescanner`, `sui-move-scanner`, `move-analyzer`, `skry`, `knowdit`, `cvlm`).
+   - Verifikationsläufe: `cvlm verify` (`cetus_clmm`, `rc=0`, `56,1 ms`, `VERIFIED_SPECS`), `move-scanner` (`cetus_clmm` `68,6 ms`, `x_oracle` `65,8 ms`, `suilend` `58,7 ms` — nach `os.path.realpath()`-Patch auf Symlinks korrekt `gate_a_calibration_only: true`, `24` `Rule 8` gefiltert, `30` Findings), Dual-Solver `Z3 4.11.2` (`18,3–25,1 ms`) + `cvc5 1.4.2` (`11,3–14,3 ms`) auf `96.614` `.smt2`-Dateien (`5/5` `sat`/`sat`), `sui-prover 1.5.3` (`rc=0, 6,7 ms`), `revela` (`rc=0, 1,6 ms`), `knowdit` (`rc=0, 2,8 ms`). Im `skry`-Repo ist `third-party/sui` auf die lokale Sui-Tree-Sitter-Grammatik verlinkt (`--list-rules rc=0`, `45` Regeln; ohne `DEEPSEEK_API_KEY` erfordert `--dump-facts` die deterministische Regelauswahl).
+2. **Forensische Crash-Triage (`Gate A` Isolation) & `movy sui replay-seed`:**
+   - **`5.164` echte Witness-JSONs (`4.993` eindeutige SHA256)** sauber von **`12.065` LibAFL-1-Byte-Lockfiles (`.NN.json`)** und `1.694` Queue-Seeds getrennt:
+     - **`PRODUCTION_MAINNET_DEFI` (`3.288`):** `cetus_clmm` (`2.032` / `2.029` unique, Top-Modul `config`) und `deepbook` (`1.256` / `1.245` unique, Top-Module `sui`, `pool`, `usdc`, `collateral_disabler`, `pt_vault`).
+     - **`CALIBRATION_HARNESS` (`1.876`):** `suilend` (`1.008` / `940` unique) und `triplet2_scallop_suilend_xoracle` (`868` / `779` unique) in `isolated_markets` & `oracle`.
+   - `movy sui replay-seed --trace` auf `deepbook/1255.json` (`7,62 MB env.bin`, `42,55 MB fuzz_meta.json`) verifizierte deterministisch in **`23.825,7 ms`** (`rc=0`, `MoveAbort` in `pool::load_inner_mut` Abort `12`, Cmd `8`); `cetus_clmm/2031.json` (`192,29 MB env.bin`, `680,22 MB fuzz_meta.json`) lief über das `120 s`-Timeout hinaus.
+   - PARALLAX `sui-fork-real` (`PID 10394` `:9002` CP `339738000` Epoch `1296`; `PID 10395` `:9005` CP `341905794` Epoch `1302`) läuft stabil für Stage-3-Replay; Pyth Hermes Egress von der VM lieferte `HTTP/2 401 unauthorized`, sodass die 0-Crash-Targets (`navi_prime`, `scallop_protocol`, `x_oracle`, `triplet1`) lokal gecachte/injizierte VAA-Präfixe benötigen.
+3. **Vollast-CPU/RAM/SHM, `8/8` Worker-Heartbeats & OpenClaw Gateway (`ws://127.0.0.1:18789`):**
+   - `12` vCPUs unter Load `10.08, 10.88, 10.26`; `96.550 MiB` RAM (`26.584 MiB` belegt, `18.573 MiB` Buff/Cache, `69.966 MiB` verfügbar); `/dev/shm` `7,7/32 GB` (`24 %`) inkl. vorgewärmtem `shadow_ram_cache`. Die **`8/8` Worker** leisten kombiniert **`803,6 %` CPU**, **`2.565,9 MiB` RSS**, **`2.347.280` Executions**, **`1.227,47 exec/s`** mit **`0` Panics**.
+   - `openclaw-gateway.service` (`ws://127.0.0.1:18789`) liefert nach `?immutable=1`- und Regex-Fix fehlerfrei `verdict: "COGNITIVE_ACTIVE"`, `sophia_iii` (`6.000` Episoden, `6.471` Cognee-Events, `3.185` Verified Findings, `11` Tabellen), `active_movy_workers: 8` und `sui_fork_ports: [9002, 9005]`.
+   - Regeln bereinigt: `AGENTS.md` ist einzige kanonische Multi-Agenten-Regelquelle; `GEMINI.md` verweist dedupliziert darauf (`shadow-511912.shadow_asi_arch`).
+   - Kanonischer Bericht: [`docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json`](reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json).
+
+---
+
+## §44. Plan v11.8 — Echte Closed-Loop Episoden- & Neo4j-Persistenz, `10` Hydrierte Movy-Worker (`52,7 GB` RAM / `29 GB` `/dev/shm`), `4`-fach Paralleler SMT-Racer, `cetus_clmm_specs` Prover & `skry` Datalog-Fakten (16.11.2026)
+
+1. **Geschlossener Rust-Regelkreis (`main.rs`, `storage_router.rs`, `vm_execution_bridge.rs`):**
+   - `storage_router.rs` entfernt den BigQuery-Early-Return in `write_verified_finding` (spiegelt atomar in Neo4j HTTP + Kùzu L2 + Sophia `verified_findings_v4`) und persistiert über `record_daemon_iteration_memory_and_graph` pro Daemon-Iteration in `sophia_episodes` + `cognee_telemetry_events` sowie `MissionTripletNode` / `ExecutionTargetNode` (`visit_count`, `last_arm`, `ucb1_score`) in Neo4j `:7474`.
+   - `main.rs` ergänzt Antirepeat-Fenster `node_visit_counts`, bindet `Knowdit` an `SkryDatalog`/`SkryTreeSitter` und weitet die Sekundärverifikation (`Z3_cvc5_SMT`, `Movy_Concolic`, `Certora_cvlm`) aus. `vm_execution_bridge.rs` ergänzt `-r .../skry/rules` in `build_skry_full_facts_args` und normalisiert `skry` Exit `1` bei `Facts dumped to:` zu `0`.
+   - VM `cargo test` (`rust_controller`, `crates_movy_adapted`, Root `Cargo.toml`) und Release-Build (`15,92s`) mit `rc=0` auf `shadow-control` verifiziert (`--poll-interval-secs 15`).
+2. **Verifiziertes Live-Wachstum in Speicher-Ring & Neo4j L3:**
+   - **SQLite (`asi_arch_memory.db`):** `sophia_episodes` **`6.000` $\to$ `6.798`** (`+798`), `cognee_telemetry_events` **`6.471` $\to$ `7.992`** (`+1.521`), `verified_findings_v4` **`3.185` $\to$ `3.206`** (`+21`).
+   - **Neo4j L3 (`:7474` / `:7687`):** **`9.236` Knoten**, **`10.985` Kanten**; **`796` `MissionTripletNode`** besucht (`max_visits: 5`, `avg_ucb1: 0,6908`); **`793` `ExecutionTargetNode`** besucht über alle `8` Framework-Arme (`4–5` Visits je Arm).
+3. **`shadow-movy-orchestrator.service`, `10` Hydrierte Movy-Worker, `/dev/shm`-Ausbau & `4`-Parallel SMT:**
+   - Systemd-Dienst `/etc/systemd/system/shadow-movy-orchestrator.service` (`10` aktive Units gesamt inkl. `openclaw-gateway`, `sui-fork-339738000` `:9002`, `sui-fork-341905794` `:9005`) hält die `8` Haupt-Targets + `real_dual_solver_smt_racer.py` reboot-fest; `/dev/shm/shadow/hydrated_master_snapshot/{env.bin,fuzz_meta.json}` (`192,29 MB` + `680,22 MB`) speist `w9_clmm_hydrated` (`1,27 GB` RSS / `98,3 %` CPU) und `w10_orderbook_hydrated` (`1,26 GB` RSS / `97,8 %` CPU) $\implies$ **`10` aktive Movy-Targets (`18` `movy sui fuzz` Prozesse, `ZERO -f`)**.
+   - Load Average **`19.73, 9.93, 4.76`**, RAM **`52.675 / 96.550 MB`**, `/dev/shm` **`29 / 32 GB` (`91 %`)**.
+   - `real_dual_solver_smt_racer.py` (`ThreadPoolExecutor(max_workers=4)` + `os.scandir` über `smt_queue` mit `96.616` `.smt2`): **`18.624` Gesamt-Races**, **`13.968` SAT**, `9.458` `cvc5` vs. `9.166` `Z3`.
+4. **Smart Contract Verifikations-Frameworks & Trichter-Abgleich:**
+   - **`skry` (`SKRY_NO_LLM=1`, `/dev/shm/skry_llm_cache`, CWD-Guard):** `15` Cetus `.facts.md` (`1.331,1 ms`) und `22` DeepBook `.facts.md` (`40.940,8 ms`) + `capgraph.mmd` (`40` Regeln).
+   - **`sui-prover` (EXDEV `TMPDIR`-Fix + CWD-Fallback):** `/mnt/disks/shadow-data/move_targets/cetus_clmm_specs` (`16.544,6 ms`: `add_check_sound_spec` ✅, `div_round_monotonic_spec` ✅, `checked_shlw_spec` ❌ Counterexample) + `navi_prime_mock_specs` (`23.549,8 ms`). **`knowdit`** (`rc=0`, `579,8 ms`, `6` Slices), **`move-scanner`** (`rc=0`, `110,4 ms`, `209` Findings, `36` Rule-8-FPs gefiltert), **`cvlm`** (`rc=0`).
+   - **Trichter & Fatma (`shadow-9cd16-513712 -> shadow-511912`):** `405.312` BQAI $\to$ `373.740` Matrix $\to$ `52.185` `verified_invariants` $\to$ `3.185/3.206` SQLite $\to$ **`69` deduplizierte ungefixte Cluster** ([`deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json`](reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json)); Fatma `896.481` BQ-Zeilen, `5.185` Spanner-Zeilen, `1.480` GCS-Objekte (`W1` bei GitHub Copilot).
+   - Kanonischer Nachweisbericht: [`docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json`](reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json).
+
+---
+
+## §45. Plan v11.9: Vault `32..69b` Wiederherstellung, `/dev/shm` Leak-Fix (`7 %`), `4` RO Recovery Disks, `9`-Arm-Rust-Kernel & Live `shadow-control` Verifikation (Stand 16.11.2026)
+
+1. **Vault `32..69b` & Skript-/Hook-Wiederherstellung:** `31` Vault-Dokumente `32..69b` lokal nach `docs/` übernommen (`34` Dateien in `30..79`; `60` = `60_SELECTIVE_RECOVERY_MANIFEST.csv`, `66` im Vault nicht vorhanden, `69` doppelt; `ALL_56_VERIFIED_FINDINGS.json` ausgeschlossen); Skripte (`shadow_movy_l0_l9_engine.py`, `real_dual_solver_smt_racer.py` `22.403 B` von VM, `sui_rpc_shim.py`, `12` `scripts/hooks/*.{ps1,sh}`, `session_init_spanner_kuzu_sync.sh`, `inject_cognitive_state.py`) synchronisiert.
+2. **Storage, `/dev/shm` & `4` RO Recovery Disks (`shadow-control`):** `/dev/shm`-Leak in `vm_execution_bridge.rs` durch stabile Zielverzeichnisse + Zero-Copy-Symlinks + Pruning behoben (`100 % -> 7 %`, `2,2 GB / 32 GB`, `0` Timestamp-Leak-Ordner im Live-Betrieb); `/mnt/ro/{pd1_prover35g,pd2_heavyworker30g,pd3_revela30g,heavy100}` per `-o ro,noload` in `/etc/fstab`; `checkpoint_full` inventarisiert (`18` Packages, `24` Env-Snapshots, `160` Shared Objects, `120` Dynamic Fields); `http://127.0.0.1:9090/metrics` HTTP `200`.
+3. **`9`-Arm-Rust-Kernel & Live-Verifikation:** `ToolArm::Knowdit` (`Knowdit_Semantics`) als 9. Arm (`scheduler.rs`, `framework_adapters.rs`, `search_space_4d.rs`, `main.rs`), `SearchPlanner::partition_into_3tiers` (`T1=96/T2=300/T3=400`), Neo4j-`id`/`ucb1`-Hydration (`0` Nulls bei `793` `ExecutionTargetNode` über alle `9` Arme inkl. `Knowdit_Semantics: 2`), Sophia-Negativ-Skip (`sophia_episodes: 6.900`, `cognee_telemetry_events: 8.583`, `verified_findings_v4: 3.206`), Kùzu `W1..W10`-Hints, Jetson 12-Invarianten-Match; lokal `133/133` (`rust_controller`), VM **`193/193`** (`136+22+35`, Release-Build `23,7 s`); Dual-SMT `33.744` Races / `25.308` SAT; `sui-prover -p cetus_clmm_specs`, `movy sui static-analysis` (`4.844,85 ms`), `movy analysis export-repo-info` (`3.377,2 ms`), `knowdit`, `move-scanner`, `revela`, `skry`, `cvlm` live verifiziert (`W1` bleibt bei GitHub Copilot).
+4. **Kanonischer Nachweisbericht:** [`docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json`](reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json).
+
+---
+
+## §46. Plan v12.0: Live-Framework- & Anti-FP-Gate-Fixes auf `shadow-control`, `:9000`-Shim, `w9`/`w10`-Worker & `+5` Gate-Verifikationen (Stand 16.11.2026)
+
+1. **Behobene Runtime-Bugs (`vm_execution_bridge.rs`, `main.rs`):** Move-v6-Magic-Filter `0xa11ceb0b` (ohne `0xdeadc0de`), einzelnes `-b <file.mv>` für `revela` (`exit=2 -> 0`), 1-Byte-Lockfile-Ausschluss bei Crash-Seeds (`1255.json` `rc=0` mit `├─` PTB-Call-Tree), `cetus_clmm_specs`/`navi_prime_mock_specs`-Fallback, `SuiMoveProver`/`MoveScanner`/`Skry`/`Knowdit`-Witness- & Exit-Normalisierung, `capability_authorization_valid` für Anti-FP Regel 4.
+2. **Live-Cluster & Ergebnisse:** Lokal `133/133` Tests, VM `136/136`, Release-Build `25,95 s`. `sui_rpc_shim.py :9000` + `:9002/:9005` + `OpenClaw :18789` (`101`) + `w9_clmm_hydrated`/`w10_orderbook_hydrated` aktiv (`11` `movy`-Prozesse, `/dev/shm` **`7 %`**, RAM `28.963 / 96.550 MB`, Load `18.90`). `8/9` Daemon-Arme `exit=0`; `Sui_Move_Prover`, `Z3_cvc5_SMT`, `MoveScanner_Templates`, `Skry_Datalog_CPG`, `Knowdit_Semantics` bestanden `[Anti-FP Gate] 7-Rule Verdict: 1 verified, 0 rejected` mit 4-fach-Writeback (`BigQuery + Neo4j + Kuzu + SophiaSQLite`) $\to$ `verified_findings_v4: 3.211` (`+5`), `sophia_episodes: 6.960`, `cognee_telemetry_events: 8.883`, Neo4j `9.337 / 11.186`, SMT Racer `43.296 / 32.472 SAT` ([Abschnitt `v12_0_live_fixes_and_9arm_verification`](reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json)). (`Movy_Concolic` erreichte auf dem `184M+649M` `cetus_clmm`-Snapshot `exit=124` Timeout; offline auf `deepbook/crashes/1255.json` `rc=0`).
+
+
+
+
+
+
+
+### Codex-Paketabnahme-Ergänzung — 16.11.2026
+
+Die bestehende Architektur bleibt unverändert. Die Ausführungs- und Abnahmepräzisierungen nach Paket 1 stehen im [bestehenden Implementierungsplan §31.6](../implementation_plan.md#316-paketabnahme-und-gezielte-weiterführung-nach-codex-paket-1-abgleich-16112026). Paket-1-Inventar wird wiederverwendet; offene Checkpoint-/Replay-Bindung, Writer-Vertrag, Zielcode-Specs, echte Metriken und getestetes versus laufendes Binary bleiben Abnahme-Gates. Root-/Controller-/Adapter-/native Framework-Rollen getrennt behandeln; Backups ergänzen belegte Lücken. Die vier dokumentierten Legacy-Helfer bleiben ausgeschlossen. Gesamtabnahme erst nach realem Mission-/Feedbacknachweis.

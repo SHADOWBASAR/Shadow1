@@ -221,7 +221,7 @@ def init_graphnosis():
     )
     g.transition_status("ASST-RANK1-E1-F2-F1", AssertionStatus.INFERRED, reason="Taint analysis reached liquidation math")
     g.transition_status("ASST-RANK1-E1-F2-F1", AssertionStatus.HYPOTHESIZED, reason="Synthesized PropertySpec")
-    g.transition_status("ASST-RANK1-E1-F2-F1", AssertionStatus.TESTED, reason="Dispatched to Belobog fuzzer harness")
+    g.transition_status("ASST-RANK1-E1-F2-F1", AssertionStatus.TESTED, reason="Dispatched to Movy fuzzer harness")
     g.transition_status("ASST-RANK1-E1-F2-F1", AssertionStatus.CONFIRMED, reason="Verified via local fork replay")
     
     g.save_engram()

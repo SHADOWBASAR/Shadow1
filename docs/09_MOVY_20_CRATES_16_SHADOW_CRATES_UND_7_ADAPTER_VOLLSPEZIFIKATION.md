@@ -1,8 +1,17 @@
-# 09: VOLLSPEZIFIKATION DER 20 NATIVEN MOVY-CRATES, 7 ADAPTER-CRATES, 16 SHADOW-CRATES, 21 CONTROLLER-MODULE & 7 BELOBOG-PATCHES
+# 09: VOLLSPEZIFIKATION DER 20 NATIVEN MOVY-CRATES, 7 ADAPTER-CRATES, 16 SHADOW-CRATES, 21 CONTROLLER-MODULE & HISTORISCHE ARCHIVIERUNG DER 7 BELOBOG-PATCHES [ZERO-BELOBOG DOCTRINE]
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
 
 **Project SHADOW — Sovereign MoveVM Execution Plane & Rust Workspace Architecture**  
 **Stand:** 08. November 2026 | **Lead-Architekt Prüfbericht:** Gemini 4 Argon (`Model: "pro"`)  
-**Geltungsbereich:** `upstream_frameworks/movy/crates/`, [crates_movy_adapted/](file:///C:/Users/User/Desktop/Shadow1/crates_movy_adapted/) (`C:\Users\User\Desktop\Shadow1\crates_movy_adapted\`), [Shadow1/crates/](file:///C:/Users/User/Desktop/Shadow1/crates/) (`C:\Users\User\Desktop\Shadow1\crates\`), [Shadow1/rust_controller/src/](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/) (`C:\Users\User\Desktop\Shadow1\rust_controller\src\`), `upstream_frameworks/belobog/crates/`
+**Geltungsbereich:** `upstream_frameworks/movy/crates/`, [crates_movy_adapted/](file:///C:/Users/User/Desktop/Shadow1/crates_movy_adapted/) (`C:\Users\User\Desktop\Shadow1\crates_movy_adapted\`), [Shadow1/crates/](file:///C:/Users/User/Desktop/Shadow1/crates/) (`C:\Users\User\Desktop\Shadow1\crates\`), [Shadow1/rust_controller/src/](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/) (`C:\Users\User\Desktop\Shadow1\rust_controller\src\`), `upstream_frameworks/belobog [Historical Legacy Archive — Decommissioned]/crates/`
 
 ---
 
@@ -17,7 +26,7 @@ Dieses Dokument bietet die vollständige, erschöpfende technische Spezifikation
 2. Der **7 adaptierten Movy-Crates** im isolierten Cargo-Workspace ([crates_movy_adapted/](file:///C:/Users/User/Desktop/Shadow1/crates_movy_adapted/) (`crates_movy_adapted/`)).
 3. Der **16 spezialisierten Rust-Crates** von Project SHADOW ([Shadow1/crates/](file:///C:/Users/User/Desktop/Shadow1/crates/) (`Shadow1/crates/`), inkl. `execute_cascade_movy_sovereign` in `property-backends/src/vm_cascade.rs`).
 4. Der **22 Produktions-Module** des zentralen `shadow-rust-controller` ([Shadow1/rust_controller/src/](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/) (`Shadow1/rust_controller/src/`), Stand `07.11.2026`).
-5. Der **7 historischen Belobog-Erweiterungen** (`upstream_frameworks/belobog/crates/`), deren `FlashProvider::DeepBook` und `LiveObjectIter` nach Movy v0.0.4 portiert wurden.
+5. Der **7 historischen Belobog-Erweiterungen** [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine] (`upstream_frameworks/belobog/crates/`), deren `FlashProvider::DeepBook` und `LiveObjectIter` nach Movy v0.0.4 portiert wurden.
 
 ### Zusammenhängende Dokumente (Cross-Document Navigation)
 - [00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md](file:///C:/Users/User/Desktop/shadowworktree/00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md): Master-Synthese, forensischer Diff `07.11.2026` vs. `30.10.2026` und mathematische Beweise (`93,46 %` Bayes Gate B, `441,98x` Amplifikation).
@@ -50,8 +59,8 @@ Durch die Isolation in modulare Crates wird sichergestellt, dass Upstream-Patche
 > - **Kapitel 3: Die 7 adaptierten Movy-Crates (`crates_movy_adapted/`)** (`Zeilen 130–150`)
 > - **Kapitel 4: Die 16 Spezial-Crates von Project SHADOW (`Shadow1/crates/`)** (`Zeilen 151–173`)
 > - **Kapitel 5: Die 22 Produktions-Module des `shadow-rust-controller` (`Shadow1/rust_controller/src/`)** (`Zeilen 174–199`)
-> - **Kapitel 6: Die 7 Spezial-Erweiterungen in Belobog (`upstream_frameworks/belobog/crates/`)** (`Zeilen 200–220`)
-> - **Kapitel 7: Plan v7.2 — Vollaktivierung aller nativen Movy-v0.0.4-Funktionen & Ablösung von Belobog als Fuzzing-Engine** (`Zeilen 221–258`)
+> - **Kapitel 6: Historische Archivierung der 7 Spezial-Erweiterungen in Belobog [Decommissioned]** (`Zeilen 200–220`)
+> - **Kapitel 7: Plan v7.2 — Vollaktivierung aller nativen Movy-v0.0.4-Funktionen & Ablösung von Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] als Fuzzing-Engine** (`Zeilen 221–258`)
 > - **Kapitel 8: Plan v8.0 — Spezifikation der 22 `rust_controller`-Module vom `07.11.2026`, `execute_cascade_movy_sovereign`, des 7-Artefakt-Compilers (`property_spec.rs`) & der Kùzu/BigQuery/Rust-Invarianten-Pipeline** (`Zeilen 259–290`)
 > - **Kapitel 9: Plan v8.1 — Verifizierter Rust-Status Stand 08.11.2026: 100% Green Unit-Tests (31 Root-Crates, 27 Controller-Module, 7 Adapter-Crates), `execute_cascade_movy_sovereign`, `DiscountedUcb1Scheduler`, `DatalogEdgeKind`, `PythPullOracleSpec` & 21 `sui.rpc.v2` gRPC-Methoden** (`Zeilen 291–355`)
 
@@ -110,7 +119,7 @@ Durch die Isolation in modulare Crates wird sichergestellt, dass Upstream-Patche
 15. **`movy-storage` (`CachedDatabase` Multi-Layer Storage):**
     - *Aufgabe:* 3-stufiger In-Memory Speicher:
       - Layer 1: Ephemeral RAM Cache (`ObjectStoreCachedStore`).
-      - Layer 2: MDBX / `/dev/shm` Snapshot (`/dev/shm/shadow/checkpoint_full` & `/dev/shm/belobog_fork_50gb`).
+      - Layer 2: MDBX / `/dev/shm` Snapshot (`/dev/shm/shadow/checkpoint_full` & `/dev/shm/shadow/checkpoint_full [Hist: /dev/shm/belobog_fork_50gb]`).
       - Layer 3: Lokales Gateway (`http://127.0.0.1:9000`) bzw. Sui gRPC (`:9002`/`:9005`).
 16. **`movy-mutators` (PTB Mutators & Guard-Inversion Laws):**
     - *Aufgabe:* Mutiert Argumente (`ArgMutator`), Typen und Befehlsreihenfolgen (`SequenceMutator`) in programmierbaren Transaktionsblöcken.
@@ -161,7 +170,7 @@ Diese Crates liegen isoliert im Cargo-Workspace [crates_movy_adapted/](file:///C
 | **`graph-store`** | `crates/graph-store/` | L1 In-Memory Graph-Cache, KùzuDB C-FFI, Neo4j Bolt-Treiber & BigQuery/Spanner-Synchronisation. |
 | **`graph-projection`** | `crates/graph-projection/` | Ultra-kompakte In-Memory Bit-Vektor-Graphprojektionen für 3-Tier-Filterung ($4.060 \to 796$). |
 | **`property-model`** | `crates/property-model/` | `PropertySpec`-Definition (10 Felder), Validatoren & JSON-Schema. |
-| **`property-backends`** | `crates/property-backends/` | 4-Artefakt-Compiler (Belobog/Movy Orakel, Sui-Prover MSL, Move `#[test]`, PARALLAX Replay). |
+| **`property-backends`** | `crates/property-backends/` | 4-Artefakt-Compiler (Movy Orakel [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]], Sui-Prover MSL, Move `#[test]`, PARALLAX Replay). |
 | **`search-planner`** | `crates/search-planner/` | Dreistufiges Gating für Wissensabfragen, 4D-Hyperraum Pfadfinder und MAP-Elites (200 Nischen). |
 | **`context-builder`** | `crates/context-builder/` | Konstruktion minimaler Token-Pakete (`MinimalAiContextPacket`) und Vertex AI Context Caching. |
 | **`model-router`** | `crates/model-router/` | Selektives Aufgabenrouting an Gemini 4 Argon (`pro`), Gemini Flash (`flash`) und lokale Solver. |
@@ -186,7 +195,7 @@ Diese Crates liegen isoliert im Cargo-Workspace [crates_movy_adapted/](file:///C
 10. **`trigger_engine.rs`:** Alle 10 deterministischen Trigger-Klassen ohne LLM-Aufruf.
 11. **`storage_router.rs`:** Routet Schreiboperationen atomar nach KùzuDB, Neo4j, Cloud Spanner, BigQuery und Sophia III.
 12. **`vm_execution_bridge.rs`:** Prozess-, Docker- und SSH-Treiber für die 96-GB-VM und Cloud-Worker.
-13. **`belobog_runner.rs`:** Überwacht die 5 Belobog-Fuzzer-Instanzen (`--fork-db`, `--cache-db`, `--flash`) und parst `eval.json` / `crashes/`.
+13. **`belobog_runner.rs` [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]:** Historischer Runner; (`--fork-db`, `--cache-db`, `--flash`) und parst `eval.json` / `crashes/`.
 14. **`movy_runner.rs`:** Überwacht die 8 Movy-Fuzzer-Instanzen, `movy analysis export-repo-info` und `movy sui static-analysis`.
 15. **`prover_smt.rs`:** Koordiniert Sui-Prover, Boogie und das parallele Lösen von `Z3 4.11.2` und `cvc5 1.4.2`.
 16. **`edss_telemetry.rs`:** Echtzeit Checkpoint-Streaming, Prometheus/OTLP-Metriken und `/dev/shm/shadow_ipc/` Synchronisation.
@@ -198,36 +207,39 @@ Diese Crates liegen isoliert im Cargo-Workspace [crates_movy_adapted/](file:///C
 
 ---
 
-## 🛠️ 6. DIE 7 SPEZIAL-ERWEITERUNGEN IN BELOBOG (`upstream_frameworks/belobog/crates/`)
+## 🛠️ 6. HISTORISCHE ARCHIVIERUNG DER 7 SPEZIAL-ERWEITERUNGEN IN BELOBOG [DECOMMISSIONED UNTER ZERO-BELOBOG DOKTRIN]
 
-Belobog wurde durch 7 spezialisierte Crates vor dem Stillstand gerettet und für Multi-GB Mainnet-State fit gemacht:
+> [!IMPORTANT]
+> **Zero-Belobog Doktrin:** Diese 7 Belobog-Patches sind historischer Natur und im aktiven Betrieb vollständig stillgelegt. Sämtliche Fähigkeiten (DeepBook-Flash, dynamic field types, Z3-Arena, atomare Metriken, Checkpoint State) sind nativ im **Movy v0.0.4 Sovereign Core** (`crates/movy-fuzz`, `movy-replay`, `movy-oracle`) verankert.
 
-1. **`belobog-fork` (`LiveObjectIter`, `ObjectForkDatabase` & Checkpoint State):**  
-   Implementiert `belobog fork -d <DB>` (`LiveObjectIter`), der Objekte direkt aus `formal-snapshot.mainnet.sui.io` und `checkpoints.mainnet.sui.io` iteriert und in einer lokalen MDBX-Datenbank (`--fork-db` / `--cache-db`) vorhält. Löst das 100-MB-Checkpoint-Problem endgültig.
-2. **`belobog-core` (State Arena Memory Guard):**  
+Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] wurde durch 7 spezialisierte Crates vor dem Stillstand gerettet und für Multi-GB Mainnet-State fit gemacht:
+
+1. **`belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]-fork` (`LiveObjectIter`, `ObjectForkDatabase` & Checkpoint State):**  
+   Implementiert `belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] fork -d <DB>` (`LiveObjectIter`), der Objekte direkt aus `formal-snapshot.mainnet.sui.io` und `checkpoints.mainnet.sui.io` iteriert und in einer lokalen MDBX-Datenbank (`--fork-db` / `--cache-db`) vorhält. Löst das 100-MB-Checkpoint-Problem endgültig.
+2. **`belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]-core` (State Arena Memory Guard):**  
    Begrenzt die Heap-Allokation der State-Arena auf 16 GiB, wodurch Out-Of-Memory Kills auf der Master-VM vollständig eliminiert wurden.
-3. **`belobog-fuzz` (Deep PTB Search & `--flash` Multi-Hop):**  
+3. **`belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]-fuzz` (Deep PTB Search & `--flash` Multi-Hop):**  
    Unterstützt `-f, --flash <FLASH>` (für atomare Cetus/Nemo/NAVI Flash-Loan-Seeds) sowie `--debug-code-coverage` und `--debug-eval-metrics`.
-4. **`belobog-oracle` (Cross-Protocol Anomaly Detectors):**  
+4. **`belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]-oracle` (Cross-Protocol Anomaly Detectors):**  
    Erkennt asymmetrische Liquidationen (`ProceedsOracle`), `PrecisionLossOracle`, `OverflowOracle` und `TypeConversionOracle` direkt während der Bytecode-Interpretation.
-5. **`belobog-sui` (gRPC v2 & BCS Streamer):**  
+5. **`belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]-sui` (gRPC v2 & BCS Streamer):**  
    High-Speed Serialisierung für Sui Move Objekte und Dynamic Object Fields.
-6. **`belobog-types` (Native U256 Math Wrapper):**  
+6. **`belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]-types` (Native U256 Math Wrapper):**  
    Verhindert Rechenfehler bei $Q64.64$ Festkomma-Arithmetik.
-7. **`belobog-storage` (Read-Only RAM-Disk Adapter):**  
-   Greift mit minimaler Latenz direkt auf `/dev/shm/belobog_fork_50gb` und `/dev/shm/shadow/checkpoint_full` zu.
+7. **`belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]-storage` (Read-Only RAM-Disk Adapter):**  
+   Greift mit minimaler Latenz direkt auf `/dev/shm/shadow/checkpoint_full [Hist: /dev/shm/belobog_fork_50gb]` und `/dev/shm/shadow/checkpoint_full` zu.
 
 ---
 
-## 🔥 7. PLAN V7.2 — VOLLAKTIVIERUNG ALLER NATIVEN MOVY-V0.0.4-FUNKTIONEN & ABLÖSUNG VON BELOBOG ALS FUZZING-ENGINE (GEMÄSS 31-SEITEN-AUDIT-PDF & `shadowworktree`)
+## 🔥 7. PLAN V7.2 — VOLLAKTIVIERUNG ALLER NATIVEN MOVY-V0.0.4-FUNKTIONEN & ABLÖSUNG VON BELOBOG ALS FUZZING-ENGINE [Zero-Belobog Doctrine] (GEMÄSS 31-SEITEN-AUDIT-PDF & `shadowworktree`)
 
 Unsere direkte Quellcode-Forensik auf `34.107.93.237` sowie der Abgleich mit dem 31-seitigen PDF-Auditbericht ([`audit_bericht_frameowrk_funtkone.pdf`](file:///C:/Users/User/.gemini/antigravity/brain/ec48a08d-8e53-48bc-b11d-496b91ef39ff/.user_uploaded/media_1794105783186_8ee8ed7c.pdf), insb. Seite 27 §6.3) und [`docs/69_MOVY_SOVEREIGN_CORE_20_CRATES_INTEGRATION_AND_BACKUP_STRATEGY.md`](file:///c:/Users/User/Desktop/Shadow1/docs/69_MOVY_SOVEREIGN_CORE_20_CRATES_INTEGRATION_AND_BACKUP_STRATEGY.md) begründen die endgültige Architekturentscheidung:
 
-### 7.0 Warum Movy v0.0.4 zu 100 % die Fuzzing-Last von Belobog übernimmt & beide ihren eigenen CLI-Fork bauen
-1. **Entwicklungs-Genealogie (`MoveBit / BitsLabSec`):** Belobog (`abortfuzz/belobog`, 4 Crates) war ein statischer 1-Commit-Paper-Prototyp (Dezember 2025). Dieselben Entwickler haben danach **Movy (`BitsLabSec/movy`, v0.0.4, 20 Crates, 15 Sui-Fork-Patches in `FORK_TESTS.md`)** als direkten, produktiven Nachfolger entwickelt. Es ist daher architektonisch kontraproduktiv, weiter CPU/RAM und Entwicklungszeit in Belobog-Workarounds zu stecken, während in Movy v0.0.4 zentrale Hochleistungs-Funktionen noch auskommentiert oder unverdrahtet sind.
+### 7.0 Warum Movy v0.0.4 zu 100 % die Fuzzing-Last von Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] übernimmt & beide ihren eigenen CLI-Fork bauen
+1. **Entwicklungs-Genealogie (`MoveBit / BitsLabSec`):** Belobog (`abortfuzz/belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]`, 4 Crates) war ein statischer 1-Commit-Paper-Prototyp (Dezember 2025). Dieselben Entwickler haben danach **Movy (`BitsLabSec/movy`, v0.0.4, 20 Crates, 15 Sui-Fork-Patches in `FORK_TESTS.md`)** als direkten, produktiven Nachfolger entwickelt. Es ist daher architektonisch kontraproduktiv, weiter CPU/RAM und Entwicklungszeit in Belobog-Workarounds zu stecken, während in Movy v0.0.4 zentrale Hochleistungs-Funktionen noch auskommentiert oder unverdrahtet sind.
    - **Konsequenz:** Alle 5 laufenden Belobog-Fuzzer-Instanzen werden gestoppt (ihre historischen 38,11 Mrd. Instruktions-Archive und 115.502 Queue-Seeds bleiben zu 100 % read-only als Seed-Spender erhalten). Die gesamte Fuzzer-Rechenleistung fließt in **Movy v0.0.4 (`M-1` bis `M-7`)** sowie unsere spezialisierten Verifikations-Frameworks (`sui-prover 1.5.3 + Boogie`, `Certora CVLM`, `cvc5 1.4.2 + Z3 4.11.2`, `Revela`, `MoveScanner`, `Skry`, `Knowdit`).
 2. **Kein `sui-fork-real` (`:9002`/`:9005`) und kein JSON-RPC-Shim nötig — Native Fork-Engine im jeweiligen CLI:**
-   - **Belobog** baut seinen Fork nativ über sein eigenes CLI: `belobog fork --db <DB> --target <CHECKPOINT>` (`ObjectForkDatabase` in `crates/belobog-fork/src/fork.rs` & `MDBXCachedStore` in `file.rs`) und replayed nativ über `belobog replay --config <CFG> --seed <SEED>`.
+   - **Belobog** baut seinen Fork nativ über sein eigenes CLI: `belobog fork --db <DB> --target <CHECKPOINT>` (`ObjectForkDatabase` in `crates/belobog [Historical Legacy Archive — Decommissioned]-fork/src/fork.rs` & `MDBXCachedStore` in `file.rs`) und replayed nativ über `belobog replay --config <CFG> --seed <SEED>`.
    - **Movy** baut seinen Fork/Snapshot nativ über `RocksCachedStore` (`crates/movy-sui/src/database/file.rs`), `CachedSnapshot` (`env.bin`), `GraphQlDatabase` (`crates/movy-sui/src/database/graphql.rs`) und `SuiGrpcClient` (`crates/movy-sui/src/rpc/grpc.rs`) und replayed/traced nativ über **`movy sui replay-seed --seed <SEED> --env env.bin --meta fuzz_meta.json --trace --lcov`** sowie **`movy sui trace-tx --tx <DIGEST> --sequence --trace`**.
 
 ### 7.1 Die 7 in `upstream_frameworks/movy` freizuschaltenden & zu kalibrierenden Hochleistungs-Subsysteme
@@ -331,10 +343,10 @@ Alle drei Rust-Codebasen in `Shadow1` wurden auf den aktuellen Stand synchronisi
 2. **`cluster_coordinator.rs`, `monitor.rs` & `validation_gate.rs`:**
    - Vollständig wiederhergestellt und verifiziert: Multi-VM Task-Verteilung, nativer Prometheus-Metrik-Export (`:9090`/`:9101`) und das 5-Stufen Bayesianische Validierungs-Gate.
 
-### 9.4 Tiefenvergleich: Movy v0.0.4 Sovereign Core vs. Belobog vs. die 8 Verifikations-Frameworks
+### 9.4 Tiefenvergleich: Movy v0.0.4 Sovereign Core vs. Belobog [Historical Legacy Reference — Decommissioned] vs. die 8 Verifikations-Frameworks
 - **Movy v0.0.4 (`BitsLabSec/movy`, 20 Crates):**
   - **Souveräner Kern:** Liefert echten HTTP/2 Tonic gRPC-Durchsatz ($> 16.000\,\text{Msg/s}$), hierarchisches Opcode-Tracing mit `TreeTracer`, 7 native Bytecode-Oracles inkl. Division-vor-Multiplikation Präzisionsverlust-Erkennung, integrierten Z3 SMT-Solver, Move 2024 Makro/Enum-Unterstützung und direkten Kùzu-Graph-Export via `movy analysis export-repo-info`.
-- **Belobog 0.1.0 (`MoveBit/BitsLabSec`, 4 Crates):**
+- **Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] 0.1.0 (`MoveBit/BitsLabSec`, 4 Crates):**
   - Veralteter statischer 1-Commit Paper-Prototyp (Dezember 2025). Erzeugt JSON-RPC Flaschenhals und 44 GB unrotierte Textlogs. Seine aktiven Prozesse werden gestoppt; seine 38,11 Mrd. Instruktions-Seeds und `FlashProvider::DeepBook` wurden in Movy integriert.
 - **Die weiteren 8 Verifikations-Frameworks (Orthogonale Zeugen):**
   1. `sui-prover` (Boogie 3.5.8): Formaler mathematischer Gegenbeweis $E_2$ für Gate B ($\ge 93{,}46\,\%$).
@@ -345,3 +357,24 @@ Alle drei Rust-Codebasen in `Shadow1` wurden auf den aktuellen Stand synchronisi
   6. `skry` / `souffle`: Extrahiert 45 Datalog-Regeln und füttert Kùzu L2 mit den 8 Kantentypen.
   7. `knowdit`: Bipartites semantisches Matching (1.954 Kanten $\times$ 1.226 Schwachstellen-Muster).
   8. `PARALLAX / sui-fork-real`: Gepinnte Checkpoints (`339738000` / `341905794`) für das finale Gate C Replay und den Netto-Ertragsnachweis ($E_\text{anom} > \$100$).
+
+---
+
+## 10. Plan v11.7 — Live-Verifikation der Movy-Worker, Crash-Triage, Replay & 8-Framework-CLIs auf `shadow-control` (15.11.2026)
+
+- **Auditbericht:** [`docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json`](reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json)
+- **`8/8` Movy-Worker Live (`31m-53s`, `ZERO_PANICS`):** `803,6 %` Gesamt-CPU, `2.565,9 MiB` RSS, `2.347.280` Executions (`1.227,47 exec/s`: `cetus_clmm 44,93/s`, `deepbook 241,5/s`, `navi_prime 297,0/s`, `scallop_protocol 38,14/s`, `suilend 185,2/s` mit `472` Objectives, `triplet1 107,6/s`, `triplet2 157,3/s` mit `283` Objectives, `x_oracle 155,8/s`).
+- **Crash-Triage & `replay-seed`:** `5.164` echte Witness-JSONs (`4.993` eindeutige SHA256; `3.288` `PRODUCTION_MAINNET_DEFI` auf `cetus_clmm` & `deepbook` vs. `1.876` `CALIBRATION_HARNESS` auf `suilend` & `triplet2`) sowie `1.694` Queue-Seeds und `12.065` LibAFL-1-Byte-Lockfiles (`.NN.json`). `movy sui replay-seed --trace` auf `deepbook/1255.json` (`7,62 MB env.bin`, `42,55 MB fuzz_meta.json`) verifizierte in `23.825,7 ms` (`rc=0`, `MoveAbort pool::load_inner_mut` Abort `12` Cmd `8`); `cetus_clmm/2031.json` (`192,29 MB env.bin`, `680,22 MB fuzz_meta.json`) lief über `120 s` hinaus.
+- **PARALLAX (`:9002/:9005`) & CLI-Vereinheitlichung:** `sui-fork-real` (`PID 10394` `:9002` CP `339738000` Epoch `1296`; `PID 10395` `:9005` CP `341905794` Epoch `1302`) und alle `15` CLI-Pfade unter `/usr/local/bin/` verifiziert (`cvlm 56,1 ms rc=0`, `move-scanner` Symlink-`realpath` Gate-A-Fix `rc=0`, `skry` Tree-Sitter-Symlink `--list-rules rc=0`, `sui-prover 1.5.3 rc=0`, `revela rc=0`, `knowdit rc=0`, Dual-Solver `Z3 4.11.2`/`cvc5 1.4.2` `5/5 sat/sat`).
+
+---
+
+## 11. Plan v11.8 — Hydrierte `8+2` Movy-Worker auf `/dev/shm`, Closed-Loop Rust-Bridge (`skry`/`sui-prover`/`knowdit`) & `4`-fach Paralleler SMT-Racer (16.11.2026)
+
+- **Nachweisbericht:** [`docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json`](reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json)
+- **Rust-Controller & Bridge-Upgrades (`shadow-control`, `cargo test rc=0` + Release `15,92s rc=0`):**
+  - `vm_execution_bridge.rs`: `build_skry_full_facts_args` injiziert `-r /mnt/disks/shadow-data/upstream_frameworks/skry/rules` + `--skip-tests --dump-facts --dump-cap-graph`; `run_skry_datalog_cpg` mappt `skry` Exit `1` bei `Facts dumped to:` zu `0`; `run_knowdit_cli` in `SkryDatalog`/`SkryTreeSitter` verdrahtet.
+  - `storage_router.rs` & `main.rs`: `write_verified_finding` spiegelt trotz BigQuery-Primärspeicher in Neo4j HTTP + Kùzu L2 + Sophia `verified_findings_v4`; `record_daemon_iteration_memory_and_graph` schreibt pro Iteration `sophia_episodes` (`6.798`), `cognee_telemetry_events` (`7.992`) und Neo4j `:7474` `MissionTripletNode` (`796` besucht) / `ExecutionTargetNode` (`793` besucht).
+- **Hydrierte `10` Movy-Worker (`ZERO -f`), `4`-Parallel SMT & Smart Contract Frameworks:**
+  - `shadow-movy-orchestrator.service` hält die `8` Haupt-Targets + `real_dual_solver_smt_racer.py` (`4` parallele `cvc5`/`Z3`-Races über `96.616` `smt_queue`-Dateien $\to$ `18.624` Races / `13.968` SAT) reboot-fest; `w9_clmm_hydrated` (`1,27 GB` RSS) + `w10_orderbook_hydrated` (`1,26 GB` RSS) laufen auf `/dev/shm/shadow/hydrated_master_snapshot` (`192,29 MB env.bin` + `680,22 MB fuzz_meta.json`) $\implies$ `18` `movy sui fuzz`-Prozesse, RAM `52.675 / 96.550 MB`, `/dev/shm` `29 / 32 GB`, Load `19.73`.
+  - `skry` (`15` Cetus `.facts.md` in `1.331,1 ms`, `22` DeepBook `.facts.md` in `40.940,8 ms` + `capgraph.mmd`), `sui-prover` (EXDEV `TMPDIR`-Fix auf `cetus_clmm_specs` [`16.544,6 ms`] & `navi_prime_mock_specs` [`23.549,8 ms`]), `move-scanner` (`rc=0`, `209` Findings, `36` Rule-8-FPs gefiltert), `knowdit` (`rc=0`, `6` Slices), `cvlm` (`rc=0`).

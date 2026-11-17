@@ -1,0 +1,450 @@
+{
+  "schema_version": 1,
+  "report_id": "local-git-vm-completeness-2026-11-17",
+  "task_id": "S1",
+  "owner": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+  "generated_at_utc": "2026-11-17T02:07:11.205932+00:00",
+  "three_states": {
+    "local_workspace": "C:/Users/User/Desktop/Shadow1 (pre-commit working tree reconciled & verified cleanly)",
+    "github_origin_main": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "local_git_head": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "vm_shadow_control": "shadow-control (project=shadow-511912, zone=europe-west3-a, checkout base a1a0df41... overlaid cleanly with unified source/packages/movy/mcp)"
+  },
+  "classification_matrix": [
+    {
+      "area": "root_crates (16 crates/* + adapters/* + agents/*)",
+      "status": "identisch (excl. legacy excluded adapters/belobog local-only)",
+      "local_tests": "53 passed, 0 failed (cargo test --locked --workspace --all-targets)",
+      "vm_tests": "53 passed, 0 failed (cargo test --locked --workspace --all-targets)",
+      "notes": "0 file hash diffs between Local and VM across crates/, agents/, and non-belobog adapters/."
+    },
+    {
+      "area": "crates_movy_adapted (7 adapter crates)",
+      "status": "identisch (quarantined stray VM-only crates_movy_adapted/generated_invariants.rs to /mnt/disks/shadow-data/legacy_quarantine/)",
+      "local_tests": "22 passed, 0 failed",
+      "vm_tests": "22 passed, 0 failed",
+      "notes": "0 source diffs across all 7 crates."
+    },
+    {
+      "area": "rust_controller (22 src modules + 13/14 integration suites)",
+      "status": "identisch (22/22 src modules identical; quarantined stale VM-only belobog_runner.rs to legacy_quarantine/; test_formal_prover_smt.rs + smt_theories/ classified VM-only z3/cvc5 integration)",
+      "local_tests": "152 passed, 0 failed (--tests --lib)",
+      "vm_tests": "155 passed, 0 failed (--tests --lib incl. test_formal_prover_smt); --release built -> e280502b...",
+      "running_process_binding": {
+        "systemd": "shadow-rust-controller.service active",
+        "exe": "/usr/local/bin/shadow-rust-controller",
+        "installed_sha256": "e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0",
+        "shadow_data_bin_sha256": "e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0",
+        "backup_pre_cutover_sha256": "f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c"
+      }
+    },
+    {
+      "area": "python sui_audit_workflow + mcp_server + edge_memory + cloud_platform + tests",
+      "status": "identisch (147 SAME, 0 ONLY_LOCAL, 0 DIFF; 5 VM-only phase/hybrid tests where test_hybrid_cognitive_graph_and_math_loop.py is historisch_ersetzt)",
+      "local_tests": "91 passed, 2 skipped (live Ubuntu Neo4j offline + local Kuzu optional backend)",
+      "vm_tests": "79 passed, 0 failed, 0 skipped across 11 suites incl. real Kuzu 0.11.3 4-format export & Zero-Belobog schema tests; sui-shadow-audit-mcp 16 tools live stdio verified",
+      "notes": "Fixed ROOT_DIR NameError & atomic cognee_feedback.json write in mcp_server.py; pinned mcp==1.28.1 + networkx/pandas/pyarrow in VM .venv."
+    },
+    {
+      "area": "external_frameworks/movy (Movy v0.0.4 + 31 unified patches + ethnum >=1.5.3)",
+      "status": "identisch (all 31 patched files 0 hash mismatches vs VM upstream_frameworks/movy & mirrored cleanly into Shadow1/external_frameworks/movy; 407 source files / 1469 symbols / 10 cargo packages indexed identically)",
+      "vm_tests": "movy-fuzz 9/9 passed, movy-replay 5/5 passed, clean-target build RC=0, all 8 movy subcommands verified",
+      "running_process_binding": {
+        "installed_sha256": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+        "shadow_data_bin_sha256": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+        "all_8_workers_bound_no_force": true
+      }
+    },
+    {
+      "area": "scripts + orchestrator + dual-solver racer + monitoring exporters",
+      "status": "identisch on active pipeline scripts (movy_dual_solver_sync_orchestrator.py 7643cda5..., real_dual_solver_smt_racer.py 31bcc797..., shadow_movy_l0_l9_engine.py, knowdit_rex_ityfuzz_graph_engine.py, monitoring/{shadow_prometheus_exporter.py,shadow_closed_loop_and_telemetry_engine.py}); local hooks/ ONLY_LOCAL; legacy belobog/cluster/stage3_5 helpers bewusst_ausgeschlossen",
+      "running_process_binding": {
+        "orchestrator_sha256": "7643cda5c7adfb9c9d25c52d70286810cd2dac98c0b74f38229cea9c78fc34c9",
+        "racer_sha256": "31bcc797460531550e9bb98249f61d7eaa21a3acc98c3ce501db2a197775dbd1",
+        "ops_agent_config_sha256": "f044f5a9fc20788658c54d25ba412a3bf08def58523482d4bc555ab6f5429f44",
+        "prometheus_exporter_sha256": "22e49a79e4b58a9c58c591543a517ceac181a998caf718a26f46417ce840cb2a",
+        "telemetry_engine_sha256": "7a0fbee909626e83384d462184604b8e670b53d1f8fd989d00cb57ffdbea155b"
+      }
+    },
+    {
+      "area": "knowledge + corpus + knowledge_stores + oracles",
+      "status": "identisch on static datasets/catalogs (data/knowledge static files, domain_sources, seed, data/corpus, data/knowledge_stores, data/oracles/navi_prime_oracle.move); abweichend (test-regenerated) on codex_cli_model_router_synthesis_artifact.json & codex_model_router_8_couplings_specs.json because rust_controller/tests/test_canonical_structures.rs rewrites UTC timestamp & OS error string ([WinError 2] vs [Errno 2]) per run",
+      "codex_knowledge_local": {
+        "codex_cli_model_router_synthesis_artifact.json": {
+          "canonical_sha256_12": "93c2ecdb42eb",
+          "canonical_len": 2738
+        },
+        "codex_model_router_8_couplings_specs.json": {
+          "canonical_sha256_12": "a2f975d4e4c2",
+          "canonical_len": 46776
+        }
+      },
+      "codex_knowledge_vm": {
+        "codex_cli_model_router_synthesis_artifact.json": {
+          "canonical_sha256_12": "749c0a11f624",
+          "canonical_len": 2720
+        },
+        "codex_model_router_8_couplings_specs.json": {
+          "canonical_sha256_12": "bd8ae605afe1",
+          "canonical_len": 46776
+        }
+      }
+    },
+    {
+      "area": "active_memory_stores (asi_arch_memory.db, kuzu_db, cognee_feedback.json, Neo4j, BigQuery, Spanner)",
+      "status": "separate_consistent_state_verified_no_blind_overwrite",
+      "vm_memory_snapshot": {
+        "sqlite_path_root_inode": 1312360,
+        "sqlite_path_shadow1_inode": 1312360,
+        "sqlite_bytes": 34058240,
+        "latest_verified_bounties_bytes": 1611,
+        "cognee_feedback_bytes": 420089,
+        "sqlite_integrity": "ok",
+        "table_sophia_episodes": 7328,
+        "table_cognee_telemetry_events": 10627,
+        "table_verified_findings_v4": 3667,
+        "table_domain_patterns": 82,
+        "table_calibration_pairs": 16,
+        "table_multi_defect_combinations": 489,
+        "table_propertyspec_templates": 20,
+        "table_graph_nodes": 23903,
+        "table_graph_edges": 23822
+      },
+      "solver_metrics_snapshot": {
+        "total_races": 99840,
+        "z3_wins": 46077,
+        "cvc5_wins": 53763,
+        "sat_count": 74880,
+        "unsat_count": 0
+      },
+      "eval_json_targets": {
+        "cetus_clmm": {
+          "instructions_sum": 986541,
+          "coverage_hits": 0,
+          "executions_total": 10947,
+          "seeds_counts": 9,
+          "abort_seeds": 10902,
+          "crashes_count": 0,
+          "cycle": 120,
+          "timestamp": 1794881230725
+        },
+        "deepbook": {
+          "instructions_sum": 1458136,
+          "coverage_hits": 0,
+          "executions_total": 3715,
+          "seeds_counts": 888,
+          "abort_seeds": 2521,
+          "crashes_count": 0,
+          "cycle": 60,
+          "timestamp": 1794881229613
+        },
+        "navi_prime": {
+          "instructions_sum": 158064,
+          "coverage_hits": 0,
+          "executions_total": 55241,
+          "seeds_counts": 29,
+          "abort_seeds": 54100,
+          "crashes_count": 0,
+          "cycle": 1080,
+          "timestamp": 1794881229725
+        },
+        "scallop_protocol": {
+          "instructions_sum": 2801977,
+          "coverage_hits": 0,
+          "executions_total": 13498,
+          "seeds_counts": 2049,
+          "abort_seeds": 12275,
+          "crashes_count": 0,
+          "cycle": 5300,
+          "timestamp": 1794881231171
+        },
+        "suilend": {
+          "instructions_sum": 1517063,
+          "coverage_hits": 0,
+          "executions_total": 16795,
+          "seeds_counts": 922,
+          "abort_seeds": 11158,
+          "crashes_count": 16,
+          "cycle": 190,
+          "timestamp": 1794881214079
+        },
+        "triplet1_cetus_navi_deepbook": {
+          "instructions_sum": 3480310,
+          "coverage_hits": 0,
+          "executions_total": 8016,
+          "seeds_counts": 377,
+          "abort_seeds": 6543,
+          "crashes_count": 0,
+          "cycle": 120,
+          "timestamp": 1794881228031
+        },
+        "triplet2_scallop_suilend_xoracle": {
+          "instructions_sum": 1885800,
+          "coverage_hits": 0,
+          "executions_total": 12543,
+          "seeds_counts": 1206,
+          "abort_seeds": 7496,
+          "crashes_count": 14,
+          "cycle": 120,
+          "timestamp": 1794881219894
+        },
+        "x_oracle": {
+          "instructions_sum": 56113,
+          "coverage_hits": 0,
+          "executions_total": 17085,
+          "seeds_counts": 2049,
+          "abort_seeds": 16992,
+          "crashes_count": 0,
+          "cycle": 8870,
+          "timestamp": 1794881231085
+        }
+      }
+    },
+    {
+      "area": "excluded_legacy_artifacts (Zero-Belobog & Handoff \u00a76)",
+      "status": "bewusst_ausgeschlossen",
+      "items": [
+        "adapters/belobog/* (local untracked legacy)",
+        "scripts/launch_belobog_onchain.py (local untracked legacy)",
+        "external_frameworks/belobog/* (passive reference archive)",
+        "shadow-stage3-5-verifier.service (inactive/disabled; 0 running processes)",
+        "scripts/shadow_stage3_to_5_verifier.py*, scripts/start_movy_campaign.sh, scripts/treetracer_belobog_bridge.py, scripts/two_point_proof.py",
+        "/mnt/disks/shadow-data/legacy_quarantine/* (moved stale belobog_runner.rs & crates_movy_adapted_generated_invariants.rs)"
+      ],
+      "vm_quarantine_contents": [
+        "crates_movy_adapted_generated_invariants.rs",
+        "rust_controller_src_belobog_runner.rs"
+      ]
+    }
+  ],
+  "vm_systemd_units": {
+    "shadow-rust-controller.service": {
+      "active": "active",
+      "main_pid": 2371765
+    },
+    "shadow-movy-orchestrator.service": {
+      "active": "active",
+      "main_pid": 2443202
+    },
+    "shadow-movy-engine.service": {
+      "active": "active",
+      "main_pid": 1417585
+    },
+    "shadow-prometheus-exporter.service": {
+      "active": "active",
+      "main_pid": 411672
+    },
+    "shadow-telemetry-engine.service": {
+      "active": "active",
+      "main_pid": 411654
+    },
+    "shadow-ops-auto-error-watchdog.service": {
+      "active": "active",
+      "main_pid": 872
+    },
+    "sui-fork-339738000.service": {
+      "active": "active",
+      "main_pid": 869
+    },
+    "sui-fork-341905794.service": {
+      "active": "active",
+      "main_pid": 870
+    },
+    "openclaw-gateway.service": {
+      "active": "active",
+      "main_pid": 840
+    },
+    "google-cloud-ops-agent.service": {
+      "active": "active",
+      "main_pid": 0
+    },
+    "shadow-stage3-5-verifier.service": {
+      "active": "inactive",
+      "main_pid": 0
+    }
+  },
+  "vm_snapshot_raw": {
+    "binaries_and_scripts": {
+      "/usr/local/bin/shadow-rust-controller": "e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0",
+      "/mnt/disks/shadow-data/bin/shadow-rust-controller": "e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0",
+      "/usr/local/bin/shadow-rust-controller.pre_cutover_v13.bak": "f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c",
+      "/usr/local/bin/movy": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+      "/mnt/disks/shadow-data/bin/movy": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+      "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py": "7643cda5c7adfb9c9d25c52d70286810cd2dac98c0b74f38229cea9c78fc34c9",
+      "/mnt/disks/shadow-data/Shadow1/scripts/movy_dual_solver_sync_orchestrator.py": "7643cda5c7adfb9c9d25c52d70286810cd2dac98c0b74f38229cea9c78fc34c9",
+      "/mnt/disks/shadow-data/real_dual_solver_smt_racer.py": "31bcc797460531550e9bb98249f61d7eaa21a3acc98c3ce501db2a197775dbd1",
+      "/mnt/disks/shadow-data/Shadow1/scripts/real_dual_solver_smt_racer.py": "31bcc797460531550e9bb98249f61d7eaa21a3acc98c3ce501db2a197775dbd1",
+      "/etc/google-cloud-ops-agent/config.yaml": "f044f5a9fc20788658c54d25ba412a3bf08def58523482d4bc555ab6f5429f44",
+      "/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py": "22e49a79e4b58a9c58c591543a517ceac181a998caf718a26f46417ce840cb2a",
+      "/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py": "7a0fbee909626e83384d462184604b8e670b53d1f8fd989d00cb57ffdbea155b",
+      "/usr/local/bin/sui-audit-workflow": "20b3b689b41282cb9daf47f21e109a397db2c2a8cb8292ac70bbfd269d77274b",
+      "/usr/local/bin/sui-shadow-audit-mcp": "6a76996261e5091644e4888f083c515f789c2a6b45d41ccfa3be517aed77ec90"
+    },
+    "systemd_units": {
+      "shadow-rust-controller.service": {
+        "active": "active",
+        "main_pid": 2371765
+      },
+      "shadow-movy-orchestrator.service": {
+        "active": "active",
+        "main_pid": 2443202
+      },
+      "shadow-movy-engine.service": {
+        "active": "active",
+        "main_pid": 1417585
+      },
+      "shadow-prometheus-exporter.service": {
+        "active": "active",
+        "main_pid": 411672
+      },
+      "shadow-telemetry-engine.service": {
+        "active": "active",
+        "main_pid": 411654
+      },
+      "shadow-ops-auto-error-watchdog.service": {
+        "active": "active",
+        "main_pid": 872
+      },
+      "sui-fork-339738000.service": {
+        "active": "active",
+        "main_pid": 869
+      },
+      "sui-fork-341905794.service": {
+        "active": "active",
+        "main_pid": 870
+      },
+      "openclaw-gateway.service": {
+        "active": "active",
+        "main_pid": 840
+      },
+      "google-cloud-ops-agent.service": {
+        "active": "active",
+        "main_pid": 0
+      },
+      "shadow-stage3-5-verifier.service": {
+        "active": "inactive",
+        "main_pid": 0
+      }
+    },
+    "codex_knowledge_canonical": {
+      "codex_cli_model_router_synthesis_artifact.json": {
+        "canonical_sha256_12": "749c0a11f624",
+        "canonical_len": 2720
+      },
+      "codex_model_router_8_couplings_specs.json": {
+        "canonical_sha256_12": "bd8ae605afe1",
+        "canonical_len": 46776
+      }
+    },
+    "solver_metrics": {
+      "total_races": 99840,
+      "z3_wins": 46077,
+      "cvc5_wins": 53763,
+      "sat_count": 74880,
+      "unsat_count": 0
+    },
+    "eval_json_targets": {
+      "cetus_clmm": {
+        "instructions_sum": 986541,
+        "coverage_hits": 0,
+        "executions_total": 10947,
+        "seeds_counts": 9,
+        "abort_seeds": 10902,
+        "crashes_count": 0,
+        "cycle": 120,
+        "timestamp": 1794881230725
+      },
+      "deepbook": {
+        "instructions_sum": 1458136,
+        "coverage_hits": 0,
+        "executions_total": 3715,
+        "seeds_counts": 888,
+        "abort_seeds": 2521,
+        "crashes_count": 0,
+        "cycle": 60,
+        "timestamp": 1794881229613
+      },
+      "navi_prime": {
+        "instructions_sum": 158064,
+        "coverage_hits": 0,
+        "executions_total": 55241,
+        "seeds_counts": 29,
+        "abort_seeds": 54100,
+        "crashes_count": 0,
+        "cycle": 1080,
+        "timestamp": 1794881229725
+      },
+      "scallop_protocol": {
+        "instructions_sum": 2801977,
+        "coverage_hits": 0,
+        "executions_total": 13498,
+        "seeds_counts": 2049,
+        "abort_seeds": 12275,
+        "crashes_count": 0,
+        "cycle": 5300,
+        "timestamp": 1794881231171
+      },
+      "suilend": {
+        "instructions_sum": 1517063,
+        "coverage_hits": 0,
+        "executions_total": 16795,
+        "seeds_counts": 922,
+        "abort_seeds": 11158,
+        "crashes_count": 16,
+        "cycle": 190,
+        "timestamp": 1794881214079
+      },
+      "triplet1_cetus_navi_deepbook": {
+        "instructions_sum": 3480310,
+        "coverage_hits": 0,
+        "executions_total": 8016,
+        "seeds_counts": 377,
+        "abort_seeds": 6543,
+        "crashes_count": 0,
+        "cycle": 120,
+        "timestamp": 1794881228031
+      },
+      "triplet2_scallop_suilend_xoracle": {
+        "instructions_sum": 1885800,
+        "coverage_hits": 0,
+        "executions_total": 12543,
+        "seeds_counts": 1206,
+        "abort_seeds": 7496,
+        "crashes_count": 14,
+        "cycle": 120,
+        "timestamp": 1794881219894
+      },
+      "x_oracle": {
+        "instructions_sum": 56113,
+        "coverage_hits": 0,
+        "executions_total": 17085,
+        "seeds_counts": 2049,
+        "abort_seeds": 16992,
+        "crashes_count": 0,
+        "cycle": 8870,
+        "timestamp": 1794881231085
+      }
+    },
+    "memory_snapshot": {
+      "sqlite_path_root_inode": 1312360,
+      "sqlite_path_shadow1_inode": 1312360,
+      "sqlite_bytes": 34058240,
+      "latest_verified_bounties_bytes": 1611,
+      "cognee_feedback_bytes": 420089,
+      "sqlite_integrity": "ok",
+      "table_sophia_episodes": 7328,
+      "table_cognee_telemetry_events": 10627,
+      "table_verified_findings_v4": 3667,
+      "table_domain_patterns": 82,
+      "table_calibration_pairs": 16,
+      "table_multi_defect_combinations": 489,
+      "table_propertyspec_templates": 20,
+      "table_graph_nodes": 23903,
+      "table_graph_edges": 23822
+    },
+    "quarantine_files": [
+      "crates_movy_adapted_generated_invariants.rs",
+      "rust_controller_src_belobog_runner.rs"
+    ]
+  }
+}

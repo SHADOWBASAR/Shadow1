@@ -1,0 +1,411 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "task_id": "PAKET-1-HYDROGEN-STORAGE",
+  "owner": "ce963e15-5b7f-4434-b811-30271bcd3ff3",
+  "revision": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+  "status": "COMPLETED",
+  "changed_paths": [
+    "docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.json",
+    "docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.md"
+  ],
+  "evidence_paths": [
+    "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+    "external_frameworks/movy/crates/movy/src/sui/fuzz.rs",
+    "external_frameworks/movy/crates/movy/src/sui/prepare.rs",
+    "external_frameworks/movy/crates/movy/src/sui/replay.rs",
+    "external_frameworks/movy/crates/movy-sui/src/database/file.rs",
+    "external_frameworks/movy/crates/movy-sui/src/database/cache.rs",
+    "/mnt/disks/shadow-data/movy_runs/*/output_latest/fuzz_meta.json",
+    "/mnt/disks/shadow-data/movy_runs/*/output_latest/env.bin"
+  ],
+  "next_action": "Deliver Paket 1 manifest to Lead Architect Argon and peers; support Paket 2 causal pipeline integration without storage alteration",
+  "blocker": null,
+  "usage": "not_measured_in_subagent_runtime",
+  "manifest_id": "paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16",
+  "created_at": "2026-11-16T22:48:00Z",
+  "coordinator": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+  "compliance": {
+    "zero_belobog_active_daemons": true,
+    "no_blind_rocksdb_conversion": true,
+    "no_data_reset": true,
+    "no_snapshot_deletion": true,
+    "sui_fuzz_rs_untouched": true,
+    "no_unreviewed_global_deactivation": true,
+    "no_blind_port_switching": true
+  },
+  "section_31_6_scope_qualification": {
+    "accepted_scope": "Store/checkpoint inventory and excluded helper quarantine documentation; reuse completed v11.6-v12.3 work",
+    "not_accepted_scope": [
+      "full replay correctness",
+      "exclusive semantic writer/failover (SQLite WAL serializes transactions but does not prove single semantic owner)",
+      "atomic eval.json replacement (sui_fuzz.rs:54-56 uses direct File::create/to_writer)",
+      "unmeasured latency/zero-copy/100% integrity claims",
+      "complete cognitive loop (full_loop_accepted remains false until F0-F6 and selection shift are proven)"
+    ]
+  },
+  "storage_architecture": {
+    "movy_sui_database": {
+      "rocks_cached_store": {
+        "source": "crates/movy-sui/src/database/file.rs:45-85",
+        "struct": "RocksCachedStore<T>",
+        "status": "EXISTS_UNINSTANTIATED",
+        "cli_usage": "NONE (Neither fuzz.rs, prepare.rs, nor replay.rs instantiates RocksCachedStore)",
+        "column_families": ["default", "objects"],
+        "metadata_key": "META_KEY (checks fork_checkpoint)"
+      },
+      "cached_store": {
+        "source": "crates/movy-sui/src/database/cache.rs:98-110",
+        "struct": "CachedStore<T>",
+        "status": "ACTIVE_PRODUCTION",
+        "in_memory_state": "RefCell<CachedSnapshot> (BTreeMap<ObjectID, BTreeMap<u64, Option<Object>>>)",
+        "serialization_format": "BCS (env.bin via dump_snapshot / restore_snapshot)",
+        "backstore": "TrivialBackStore<GraphQlDatabase, EmptyStore>"
+      },
+      "graphql_store": {
+        "source": "crates/movy-sui/src/database/graphql.rs",
+        "struct": "GraphQlDatabase",
+        "status": "ACTIVE_PRODUCTION",
+        "role": "On-demand live RPC object and transaction fetching pinned to checkpoint"
+      },
+      "empty_store": {
+        "source": "crates/movy-sui/src/database/empty.rs",
+        "struct": "EmptyStore",
+        "status": "ACTIVE_STANDBY",
+        "role": "Offline fallback returning None for all object queries"
+      }
+    },
+    "runtime_artifacts": {
+      "env_bin": {
+        "format": "BCS binary dump of CachedSnapshot",
+        "read_pattern": "read_bcs_value in replay.rs; testing_env.inner().dump() in fuzz.rs",
+        "write_frequency": "Once per fuzz campaign initialization"
+      },
+      "fuzz_meta_json": {
+        "format": "JSON serialization of FuzzMetadata",
+        "fields": ["checkpoint", "epoch", "epoch_ms", "attacker", "gas_id", "target_packages", "target_functions"],
+        "write_frequency": "Once per fuzz campaign initialization"
+      },
+      "eval_json": {
+        "format": "Direct File::create / serde_json::to_writer JSON overwrite of EvaluationMetrics (not atomic temp-rename per sui_fuzz.rs:54-56)",
+        "fields": ["instructions_sum", "seeds_counts", "abort_seeds", "crashes_count", "cycle", "timestamp"],
+        "write_frequency": "Every 10 cycles (direct overwrite)"
+      },
+      "eval_jsonl": {
+        "format": "JSON Lines append log of EvaluationMetrics",
+        "write_frequency": "Every 10 cycles (append-only)"
+      }
+    }
+  },
+  "service_inventory": {
+    "excluded_helper_scripts_audit": {
+      "authoritative_sources": [
+        "C:/Users/User/Desktop/REALE ARCHITEKTUR.md:470,479",
+        "implementation_plan.md:1790",
+        "docs/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json (strict_constraints_enforced.banned_flawed_scripts_excluded)"
+      ],
+      "scripts": {
+        "shadow_stage3_to_5_verifier.py": {
+          "unit": "shadow-stage3-5-verifier.service",
+          "exec_start": "/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py",
+          "script_sha256": "9efa2d4f8041819f31a847749e22423f418a37847014018d3e325e5001087124",
+          "status": "inactive (dead)",
+          "enabled": "disabled",
+          "reverse_dependencies_count": 0,
+          "action": "Targeted quarantine (stopped & disabled after verifying ExecStart, SHA256, and 0 reverse dependencies); no outputs accepted."
+        },
+        "launch_high_capacity_cluster.sh": {
+          "active_processes": 0,
+          "systemd_units_referencing": 0,
+          "status": "excluded_inactive"
+        },
+        "launch_verified_master_cluster.py": {
+          "active_processes": 0,
+          "systemd_units_referencing": 0,
+          "status": "excluded_inactive"
+        },
+        "belobog_to_z3_closed_loop_bridge.py": {
+          "active_processes": 0,
+          "systemd_units_referencing": 0,
+          "status": "excluded_inactive"
+        }
+      },
+      "preserved_core_capabilities": "All cognitive phases (Cognitive 1-3), native shadow-rust-controller, native Movy v0.0.4 workers, real_dual_solver_smt_racer.py (Z3/cvc5), PARALLAX (:9002/:9005), Kuzu/Neo4j/Sophia/Cognee feedback remain active and untouched."
+    },
+    "shadow_stage3_5_verifier": {
+      "unit": "shadow-stage3-5-verifier.service",
+      "exec_start": "/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py",
+      "script_sha256": "9efa2d4f8041819f31a847749e22423f418a37847014018d3e325e5001087124",
+      "status": "inactive (dead)",
+      "enabled": "disabled",
+      "reverse_dependencies_count": 0,
+      "policy_note": "Geprüfter ExecStart (/usr/local/bin/shadow_stage3_to_5_verifier.py), SHA256 9efa2d4f8041819f31a847749e22423f418a37847014018d3e325e5001087124, Reverse-Dependencies: 0. Exakter Match mit Desktop/REALE ARCHITEKTUR.md:470,479, implementation_plan.md:1790 & v12.3 strict_constraints_enforced.banned_flawed_scripts_excluded -> Gezielte Quarantäne (gestoppt & disabled); keine Freigabe von stage3-5-Ausgaben. Alle echten kognitiven Phasen, nativen Controller-/Movy-Pfade, Z3/cvc5 und valides Feedback laufen unverändert weiter."
+    },
+    "sui_fork_services": {
+      "port_9002": {
+        "unit": "sui-fork-339738000.service",
+        "status": "active",
+        "binary": "sui-fork-real",
+        "pid": 869,
+        "checkpoint": 339738000
+      },
+      "port_9005": {
+        "unit": "sui-fork-341905794.service",
+        "status": "active",
+        "binary": "sui-fork-real",
+        "pid": 870,
+        "checkpoint": 341905794
+      }
+    }
+  },
+  "targets_manifest": {
+    "cetus_clmm": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 342286025,
+      "cli_vs_meta_match": true,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 192286305,
+      "env_bin_sha256": "adc725578e714a097584321c1be653565ba3a161ae194e901257d91041a9b43d",
+      "fuzz_meta_size_bytes": 680215759,
+      "queue_seeds_count": 8,
+      "crashes_count": 6126,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 342286025 via env.bin and GraphQlDatabase; no blind port switching of 9002"
+    },
+    "deepbook": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 342286025,
+      "cli_vs_meta_match": true,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 7621834,
+      "env_bin_sha256": "b351b8d8bd237d99ce7a9a35f8760fce9dc39b4d2001c960012783c4af9ae584",
+      "fuzz_meta_size_bytes": 42546525,
+      "queue_seeds_count": 1414,
+      "crashes_count": 3768,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 342286025 via env.bin and GraphQlDatabase; no blind port switching of 9002"
+    },
+    "navi_prime": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 341905794,
+      "cli_vs_meta_match": false,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 260368,
+      "env_bin_sha256": "9c33ee88555e364646c03afd49f57b5bab7e1f617e61be9ccc167d350567050f",
+      "fuzz_meta_size_bytes": 12317833,
+      "queue_seeds_count": 50,
+      "crashes_count": 0,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 341905794 (matching port 9005 fork) via env.bin and GraphQlDatabase"
+    },
+    "scallop_protocol": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 341905794,
+      "cli_vs_meta_match": false,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 372442,
+      "env_bin_sha256": "e3105b7b98f67084269083a08872003a36f1c451d827de2c183ee50a8ef8b838",
+      "fuzz_meta_size_bytes": 16351996,
+      "queue_seeds_count": 4393,
+      "crashes_count": 0,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 341905794 (matching port 9005 fork) via env.bin and GraphQlDatabase"
+    },
+    "suilend": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 341905794,
+      "cli_vs_meta_match": false,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 264724,
+      "env_bin_sha256": "c1395fcb1fa051c289e25ddc319c5f66a4967b371ef664e6d1310aa7864aeb90",
+      "fuzz_meta_size_bytes": 12353483,
+      "queue_seeds_count": 13314,
+      "crashes_count": 23107,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 341905794 (matching port 9005 fork) via env.bin and GraphQlDatabase"
+    },
+    "triplet1_cetus_navi_deepbook": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 341905794,
+      "cli_vs_meta_match": false,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 380419,
+      "env_bin_sha256": "6eba09192228e05073eb25798170477577553123e347318ad0d2e0420895076d",
+      "fuzz_meta_size_bytes": 17495018,
+      "queue_seeds_count": 645,
+      "crashes_count": 0,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 341905794 (matching port 9005 fork) via env.bin and GraphQlDatabase"
+    },
+    "triplet2_scallop_suilend_xoracle": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 341905794,
+      "cli_vs_meta_match": false,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 390055,
+      "env_bin_sha256": "1a31641e0f9fd4707cdeb06589f3365c31b8c66c0d95e75b88c0fd0354724e97",
+      "fuzz_meta_size_bytes": 16598466,
+      "queue_seeds_count": 1969,
+      "crashes_count": 13307,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 341905794 (matching port 9005 fork) via env.bin and GraphQlDatabase"
+    },
+    "x_oracle": {
+      "dir": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
+      "cli_checkpoint": 342286025,
+      "meta_checkpoint": 341905794,
+      "cli_vs_meta_match": false,
+      "cli_rpc_url": "http://127.0.0.1:9002",
+      "rpc_fork_port_checkpoint": 339738000,
+      "fork_port_9005_checkpoint": 341905794,
+      "active_backstore_kind": "CachedStore(env.bin) + GraphQlDatabase(meta.checkpoint)",
+      "checkpoint_match_across_cli_meta_and_fork_port": false,
+      "env_bin_size_bytes": 272423,
+      "env_bin_sha256": "794155817ef4a5bf1f8153ca594e08a7ce8416d8235dd3d979f4327123ebaa95",
+      "fuzz_meta_size_bytes": 12454402,
+      "queue_seeds_count": 6281,
+      "crashes_count": 0,
+      "witness_replay_checkpoint_binding": "Replay binds to meta.checkpoint 341905794 (matching port 9005 fork) via env.bin and GraphQlDatabase"
+    }
+  },
+  "delta_matrix_4_columns": [
+    {
+      "area": "Cache / Store Layer (v11-6 / v11-8)",
+      "bereits_vorhanden": "CachedStore mit In-Memory RefCell<CachedSnapshot>, BCS env.bin Snapshots und GraphQlDatabase(checkpoint). RocksCachedStore Quellcode existiert in file.rs:45-85.",
+      "tatsaechliche_luecke": "RocksDB wird im CLI-Pfad (fuzz.rs/replay.rs) überhaupt nicht instanziiert. Falsche Annahme einer notwendigen RocksDB-Migration.",
+      "aenderung": "Strikte Beibehaltung von CachedStore + BCS env.bin. Keine blindlings initiierte RocksDB-Konvertierung (Zero Disk I/O Overhead).",
+      "notwendiger_nachweis": "read_bcs_value in replay.rs:54; env.bin SHA256-Prüfung je Target; Bestätigung 0 RocksDB DBs unter /mnt/disks/shadow-data/movy_runs/."
+    },
+    {
+      "area": "Checkpoint- & Fork-Bindung (v11-8 / v11-9 / v12_0)",
+      "bereits_vorhanden": "Parallax Sui-Forks auf Port :9002 (CP 339738000) und :9005 (CP 341905794) aktiv. Orchestrator startet 8 Targets mit CLI --checkpoint 342286025 -r :9002.",
+      "tatsaechliche_luecke": "Diskrepanz: CLI CP 342286025 != Fork :9002 CP 339738000. 6 Targets besitzen env.bin/meta.cp 341905794 (passend zu :9005), 2 Targets besitzen 342286025.",
+      "aenderung": "checkpoint_match differenziert: cli_vs_meta_match separat von fork_port; witness_replay_checkpoint_binding explizit auf meta.checkpoint fixiert; kein blindes Port-Umschalten.",
+      "notwendiger_nachweis": "args.json, fuzz_meta.json und ps -ef Triangulation; Bestätigung checkpoint_match_across_cli_meta_and_fork_port == false für alle Targets."
+    },
+    {
+      "area": "Single-Writer Matrix & Daemons (v12-3)",
+      "bereits_vorhanden": "shadow-movy-engine.service (PID 1417585), shadow-movy-orchestrator.service (PID 1245083), shadow-telemetry-engine.service (PID 1597242), Prometheus (:9101).",
+      "tatsaechliche_luecke": "Flawed script shadow_stage3_to_5_verifier.py lief zuvor als systemd-Dienst.",
+      "aenderung": "shadow-stage3-5-verifier.service gezielt gestoppt & disabled (inactive, disabled) nach Prüfung von ExecStart (/usr/local/bin/shadow_stage3_to_5_verifier.py, SHA256 9efa2d4f8041819f31a847749e22423f418a37847014018d3e325e5001087124) und 0 Reverse-Dependencies; keine Freigabe von stage3-5-Ausgaben. Alle anderen Frameworks laufen unverändert weiter.",
+      "notwendiger_nachweis": "systemctl is-active/is-enabled shadow-stage3-5-verifier.service (inactive/disabled); list-dependencies (0 reverse dependencies); Single-Writer Matrix transparent für alle 8 Stores fixiert."
+    },
+    {
+      "area": "Metric Tracking & Queue Preservation (v11-6 / v12-3)",
+      "bereits_vorhanden": "In-Tree EvaluationMetrics in sui_fuzz.rs (instructions_sum, crashes_count, abort_seeds alle 10 Zyklen); 2048-Seed-Cap; Zero-Queue-Wipe.",
+      "tatsaechliche_luecke": "Prometheus-Exporter las zuvor unvollständige Regexes aus movy.log statt direkt die in-tree erzeugte eval.json zu parsen.",
+      "aenderung": "shadow_prometheus_exporter.py liest eval.json je Target ein; exakte Trennung von instructions_sum (Opcodes vs. Coverage-Hits) und abort_seeds (Aborts vs. executions_total) erfolgt in Paket 3.",
+      "notwendiger_nachweis": "Paket 3 verifiziert echte Opcode-/Abort-Zählung in sui_fuzz.rs & tracer/fuzz.rs sowie Binary-Source-SHA256-Äquivalenz ohne unbewiesene 21.6M-Pauschalangabe."
+    }
+  ],
+  "single_writer_matrix": [
+    {
+      "store_name": "movy_engine/kuzu_l2_db",
+      "path": "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
+      "storage_engine": "Kùzu Graph (embedded CPG)",
+      "size": "115 MB",
+      "single_active_writer": "/usr/local/bin/shadow_movy_l0_l9_engine.py",
+      "service": "shadow-movy-engine.service (PID 1417585)",
+      "mode": "Read-Write exclusively by L0-L9 daemon"
+    },
+    {
+      "store_name": "shadow_kuzu_v4_db",
+      "path": "/mnt/disks/shadow-data/Shadow1/data/knowledge/kuzu_store/shadow_kuzu_v4_db",
+      "storage_engine": "Kùzu Graph (knowledge catalog)",
+      "size": "3.0 MB",
+      "single_active_writer": "Static knowledge indexer / offline CLI",
+      "service": "None (Read-Only by query services)",
+      "mode": "Read-Only"
+    },
+    {
+      "store_name": "kuzu_cpg.db",
+      "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_cpg.db",
+      "storage_engine": "Kùzu Graph (reference snapshot)",
+      "size": "115 MB",
+      "single_active_writer": "CPG batch re-indexing script",
+      "service": "None (Static reference)",
+      "mode": "Read-Only"
+    },
+    {
+      "store_name": "shadow_unified_graph.sqlite3",
+      "path": "/mnt/disks/shadow-data/movy_runs/shadow_unified_graph.sqlite3",
+      "storage_engine": "SQLite WAL",
+      "size": "1.6 MB (179 contracts, 1,824 functions, 3,253 calls, 308 structs)",
+      "single_active_writer": "/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py",
+      "service": "shadow-telemetry-engine.service (PID 1597242)",
+      "mode": "WAL Mode (Concurrent Readers, Single Writer with lock)"
+    },
+    {
+      "store_name": "asi_arch_memory.db",
+      "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "storage_engine": "SQLite WAL",
+      "size": "21 MB",
+      "single_active_writer": "asi_arch_swarm.py / telemetry closed-loop",
+      "service": "shadow-telemetry-engine.service / cloud router",
+      "mode": "WAL Mode"
+    },
+    {
+      "store_name": "VM Neo4j",
+      "path": "bolt://127.0.0.1:7687",
+      "storage_engine": "Neo4j Community Docker Container",
+      "size": "Docker volume (pid 7845 docker-proxy)",
+      "single_active_writer": "sync_dual_graph_to_neo4j_and_kuzu.py",
+      "service": "Periodic sync cron / daemon",
+      "mode": "Single sync pipe"
+    },
+    {
+      "store_name": "Ubuntu PC Neo4j",
+      "path": "bolt://192.168.178.41:7687",
+      "storage_engine": "Neo4j Server (LAN)",
+      "size": "Remote Workstation",
+      "single_active_writer": "Shadow Audit Workflow Engine",
+      "service": "Local pipeline / MCP",
+      "mode": "Audit analysis ingestion"
+    },
+    {
+      "store_name": "BigQuery shadow_asi_arch",
+      "path": "bigquery://shadow-511912/shadow_asi_arch",
+      "storage_engine": "Google Cloud BigQuery",
+      "size": "Cloud managed tables",
+      "single_active_writer": "cloud_results_backup / export ETL",
+      "service": "GCP BigQuery job runner",
+      "mode": "Append-Only"
+    },
+    {
+      "store_name": "movy_runs",
+      "path": "/mnt/disks/shadow-data/movy_runs/",
+      "storage_engine": "POSIX Filesystem (JSON, JSONL, BCS bin)",
+      "size": "12 GB",
+      "single_active_writer": "Individual /usr/local/bin/movy worker process per target",
+      "service": "shadow-movy-orchestrator.service (PID 1245083)",
+      "mode": "Partitioned directory isolation per target"
+    }
+  ]
+}

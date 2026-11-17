@@ -20,14 +20,36 @@ pub struct CloudSyncConfig {
     pub dry_run: bool,
 }
 
+impl CloudSyncConfig {
+    pub fn resolve_project_id_from_targets() -> String {
+        for path in [
+            "config/gcp-targets.json",
+            "../config/gcp-targets.json",
+            "c:/Users/User/Desktop/Shadow1/config/gcp-targets.json",
+        ] {
+            if let Ok(content) = std::fs::read_to_string(path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
+                    if let Some(pid) = val.get("project_id").and_then(|p| p.as_str()) {
+                        if !pid.trim().is_empty() {
+                            return pid.trim().to_string();
+                        }
+                    }
+                }
+            }
+        }
+        "shadow-511912".to_string()
+    }
+}
+
 impl Default for CloudSyncConfig {
     fn default() -> Self {
+        let project_id = Self::resolve_project_id_from_targets();
         Self {
-            gcp_project: "shadow-9cd16".to_string(),
+            gcp_project: project_id.clone(),
             fallback_gcp_project: "shadow-511912".to_string(),
             bigquery_dataset: "shadow_asi_arch".to_string(),
             bigquery_table: "verified_invariants".to_string(),
-            gcs_bucket: "shadow-9cd16-asi-arch-artifacts".to_string(),
+            gcs_bucket: format!("{}-asi-arch-artifacts", project_id),
             dry_run: false,
         }
     }
@@ -246,7 +268,7 @@ impl CloudSyncClient {
             }
         };
 
-        if self.config.dry_run || resolved_token.is_none() {
+        if self.config.dry_run {
             let row_ids: Vec<String> = (0..rows.len())
                 .map(|i| format!("dryrun-row-{}-{}", i, Utc::now().timestamp_millis()))
                 .collect();
@@ -256,6 +278,17 @@ impl CloudSyncClient {
                 row_ids,
                 dry_run: true,
                 status: "simulated_dry_run_success".to_string(),
+                timestamp: Utc::now().to_rfc3339(),
+            });
+        }
+
+        if resolved_token.is_none() {
+            return Ok(BigQueryStreamResult {
+                destination_table: table_fqn,
+                rows_inserted: 0,
+                row_ids: Vec::new(),
+                dry_run: false,
+                status: "skipped_no_credentials".to_string(),
                 timestamp: Utc::now().to_rfc3339(),
             });
         }
@@ -360,7 +393,18 @@ impl CloudSyncClient {
         let content_sha256 = format!("{:x}", hasher.finalize());
         let gcs_uri = format!("gs://{}/{}", self.config.gcs_bucket, object_name);
 
-        if self.config.dry_run || auth_token.is_none() {
+        let resolved_token = match auth_token {
+            Some(t) => Some(t.to_string()),
+            None => {
+                if !self.config.dry_run {
+                    self.fetch_gcp_access_token().await
+                } else {
+                    None
+                }
+            }
+        };
+
+        if self.config.dry_run {
             return Ok(GcsUploadResult {
                 gcs_uri,
                 content_sha256,
@@ -370,7 +414,17 @@ impl CloudSyncClient {
             });
         }
 
-        let token = auth_token.unwrap();
+        if resolved_token.is_none() {
+            return Ok(GcsUploadResult {
+                gcs_uri,
+                content_sha256,
+                bytes_uploaded: 0,
+                dry_run: false,
+                timestamp: Utc::now().to_rfc3339(),
+            });
+        }
+
+        let token = resolved_token.unwrap();
         let url = format!(
             "https://storage.googleapis.com/upload/storage/v1/b/{}/o?uploadType=media&name={}",
             self.config.gcs_bucket, object_name

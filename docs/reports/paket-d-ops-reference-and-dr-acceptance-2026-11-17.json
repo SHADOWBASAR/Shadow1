@@ -1,0 +1,599 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "report_id": "paket-d-ops-reference-and-dr-acceptance-2026-11-17",
+  "task_id": "HYDROGEN-LIVE-OPS-D1-D3-ACCEPTANCE",
+  "owner": "860743d0-e3a2-436d-8163-f947920a55f7",
+  "replaces_aborted_agent": "2d3febc8-2704-46c1-ab2e-589136955efe",
+  "coordinator": "fde26d1e-10ed-4d0b-9954-264020de7a88",
+  "baseline_reused": [
+    "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.json"
+  ],
+  "revision": {
+    "local_git_head": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+    "target_vm": "shadow-control (shadow-511912 / europe-west3-a via IAP)",
+    "active_controller_sha256": "f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c",
+    "movy_binary_sha256_initial_diag": "e7d6bd4786c884c6063e111e0d45071e7ababe18165fc8920921bafeafde9224",
+    "movy_binary_sha256_post_paket3_build": "2b16ebf670cd9bd14f796372f854d16895e7a511d390dd944829a33c848553de"
+  },
+  "created_at": "2026-11-17T01:28:00Z",
+  "overall_status": "D1_DEPLOYED_AND_E2E_VERIFIED_D3_ACCEPTED_WITH_INFRA_ADVISORIES",
+  "exclusive_file_boundaries_respected": {
+    "untouched_paths": [
+      "external_frameworks/movy/**",
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "rust_controller/**",
+      "edge_memory/**",
+      "tests/**",
+      "crates/**",
+      "config/cloud-ops-agent-config.yaml"
+    ],
+    "local_repo_outputs": [
+      "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.json",
+      "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.md"
+    ]
+  },
+  "task_1_live_ops_diagnosis": {
+    "host_snapshot_utc": "2026-11-17T00:43:22Z",
+    "post_d1_snapshot_utc": "2026-11-17T01:25:30Z",
+    "compute_and_storage": {
+      "vcpus": 12,
+      "load_average_initial": [17.81, 22.49, 24.36],
+      "cpu_pct_initial": {
+        "user": 78.82,
+        "system": 13.30,
+        "iowait": 0.20,
+        "idle": 7.68
+      },
+      "ram_mb_initial": {
+        "used": 30442,
+        "available": 66108,
+        "total": 96550,
+        "swap_used": 0
+      },
+      "dev_shm": {
+        "initial": "34M / 32G (1%, inodes 2011/12358502)",
+        "post_d1": "55M / 32G (1%)"
+      },
+      "root_ssd": {
+        "initial": "217G / 242G (90% used, 26G avail)",
+        "post_d1": "214G / 242G (89% used, 28G avail)",
+        "disk_io_sda_initial": "33.09 r/s, 140.97 w/s, 5.14% util",
+        "major_log_consumers_observed": [
+          "/mnt/disks/shadow-data/movy_runs/navi_prime.log (5.9 GB)",
+          "/mnt/disks/shadow-data/movy_runs/scallop_protocol.log (2.7 GB)",
+          "/mnt/disks/shadow-data/movy_runs/x_oracle.log (785 MB)"
+        ]
+      }
+    },
+    "dmesg_oom_and_hardware_alerts": {
+      "oom_kills": 0,
+      "ro_disk_sdb1_ext4_errors": [
+        {
+          "device": "sdb1",
+          "mountpoint": "/mnt/ro/pd1_prover35g",
+          "timestamps": [
+            "Mon Nov 16 23:34:02 2026",
+            "Mon Nov 16 23:34:18 2026"
+          ],
+          "kernel_message": "EXT4-fs error (device sdb1): htree_dirblock_to_tree:1051: inode #1290255 & #1290257: comm find: Directory block failed checksum",
+          "advisory": "Read-only recovery disk directory block checksum errors present; avoid recursive find/blind block scans against corrupted inodes."
+        }
+      ]
+    },
+    "systemd_services_status": {
+      "n_restarts_all_shadow_units": 0,
+      "untouched_execution_and_orchestration_daemons": {
+        "shadow-rust-controller.service": {
+          "status": "active",
+          "pid": 2539933,
+          "started_at": "2026-11-16 23:49:47 UTC",
+          "exe_matches_usr_local_bin": true,
+          "exe_sha256": "f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c",
+          "restarted_by_d1": false
+        },
+        "shadow-movy-orchestrator.service": {
+          "status": "active",
+          "pid": 1245083,
+          "started_at": "2026-11-16 19:19:13 UTC",
+          "cmd": "/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon",
+          "child_movy_workers": "8 processes (PIDs 1245091..1245177, running on pre-rebuild movy pending A1/B2/ARGON cutover)",
+          "restarted_by_d1": false
+        },
+        "shadow-movy-engine.service": {
+          "status": "active",
+          "pid": 1417585,
+          "started_at": "2026-11-16 19:24:04 UTC",
+          "cycle_observed": "59-61 (~317-320s/cycle, Kuzu L2 2063 nodes / 4172 edges, Gate B candidates=0)",
+          "restarted_by_d1": false
+        },
+        "shadow-ops-auto-error-watchdog.service": {
+          "status": "active",
+          "pid": 872,
+          "started_at": "2026-11-16 18:49:49 UTC",
+          "script_audit_191_lines": "Inspected read-only; invokes ZERO excluded helpers; ops_watchdog_alerts.json recorded 14 env.bin <5MB WARNINGs and 0 CRITICALs",
+          "restarted_by_d1": false
+        },
+        "sui-fork-339738000.service": {
+          "status": "active",
+          "pid": 869,
+          "endpoint": "127.0.0.1:9002",
+          "checkpoint": 339738000,
+          "epoch": 1296
+        },
+        "sui-fork-341905794.service": {
+          "status": "active",
+          "pid": 870,
+          "endpoint": "127.0.0.1:9005",
+          "checkpoint": 341905794,
+          "epoch": 1302
+        },
+        "openclaw-gateway.service": {
+          "status": "active",
+          "pid": 840
+        }
+      },
+      "d1_restarted_monitoring_units": {
+        "shadow-prometheus-exporter.service": {
+          "status": "active",
+          "pid_post_restart": 411672,
+          "restarted_at_utc": "2026-11-17T00:56:02Z"
+        },
+        "shadow-telemetry-engine.service": {
+          "status": "active",
+          "pid_post_restart": 411654,
+          "restarted_at_utc": "2026-11-17T00:56:02Z"
+        },
+        "google-cloud-ops-agent.service": {
+          "status": "active",
+          "restarted_at_utc": "2026-11-17T00:56:03Z",
+          "subagent_pids": {
+            "fluent_bit_wrapper": 412508,
+            "fluent_bit": 412560,
+            "otelopscol": 412570
+          }
+        }
+      }
+    },
+    "excluded_helpers_quarantine_audit": {
+      "shadow_stage3_5_verifier_service": "inactive (dead) / disabled",
+      "running_processes_pgrep_count": 0,
+      "verdict": "NO_EXCLUDED_HELPERS_RUNNING",
+      "disk_copies_advisory": [
+        "/usr/local/bin/shadow_stage3_to_5_verifier.py (sha256 prefix 9efa2d4f...)",
+        "/mnt/disks/shadow-data/Shadow1/scripts/shadow_stage3_to_5_verifier.py (sha256 prefix 60746d36...)",
+        "/mnt/disks/shadow-data/bin/launch_verified_master_cluster.py"
+      ],
+      "recommendation": "Systemd unit should be masked or unreferenced copies moved to an archive/quarantine directory during maintenance."
+    },
+    "live_telemetry_correlation": {
+      "eval_json_schema_observed": {
+        "sample_file": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/eval.json",
+        "observed_keys_values": {
+          "instructions_sum": 8440,
+          "seeds_counts": 1,
+          "abort_seeds": 700390,
+          "crashes_count": 8,
+          "cycle": 8440,
+          "timestamp": 1794878806966
+        },
+        "note": "eval.json does NOT include executions_total; :9101 falls back to parsing 'executions:' from movy_runs/{target}.log tail."
+      },
+      "smt_queue_files_initial": 170460,
+      "ucb1_bi_telemetry_jsonl": {
+        "lines": 10832,
+        "bytes": 5769621
+      }
+    },
+    "acute_errors_reported_to_argon": [
+      {
+        "id": "ACUTE-01-SUI-PROVER-DEPS-AND-PERMS",
+        "component": "shadow-rust-controller -> Sui_Move_Prover",
+        "evidence": "shadow-rust-controller.log L114818-114821, L115238-115241, L115739-115743 (JOB-EXEC-87-1794876285201): ToolError exit=1 on cetus_clmm (IntegerMate os error 2), scallop_protocol (CoinDecimalsRegistry os error 2), cetus_clmm_specs/Move.lock 0600 User:User vs build/ silaeren2018_protonmail_com",
+        "escalated_to": "fde26d1e-10ed-4d0b-9954-264020de7a88 -> forwarded to 1123b307 & c083ca39"
+      },
+      {
+        "id": "ACUTE-02-MOVY-EXPORT-REPO-INFO-PANIC",
+        "component": "shadow-rust-controller Parallel Slice D -> movy analysis export-repo-info",
+        "evidence": "shadow-rust-controller.log L115100, L115635, L115649, L115759: repo_export_or_revela exit=101 on scallop_protocol; panic at crates/movy-sui/src/compile.rs:107 Permission denied (os error 13)",
+        "escalated_to": "fde26d1e-10ed-4d0b-9954-264020de7a88 -> forwarded to 1123b307 & c083ca39"
+      },
+      {
+        "id": "ACUTE-03-ORCHESTRATOR-HEX-KUZU-LOCK-METRICS-RACE",
+        "component": "shadow-movy-orchestrator.service (PID 1245083) /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py",
+        "evidence": "Continues emitting SMT-LIB2 '#x...' U256 strings + commands:[] into /dev/shm/shadow_ipc/movy_seed_witness_*.json and queue/ (observed 00:48Z), plus Kuzu L2 lock contention ('Could not set lock on file : /mnt/disks/shadow-data/movy_engine/kuzu_l2_db') and solver metrics partial JSON read ('Expecting value: line 1 column 1 (char 0)').",
+        "escalated_to": "fde26d1e-10ed-4d0b-9954-264020de7a88 -> forwarded to 1123b307 & c083ca39"
+      },
+      {
+        "id": "ACUTE-04-PRE-FIX-OPS-AGENT-PARSEJSON-SPAM",
+        "component": "google-cloud-ops-agent (pre-D1 config)",
+        "evidence": "Pre-fix otelopscol spammed ParseJSON errors reading multiline pretty-printed solver_racing_metrics.json while missing shadow-rust-controller.log, movy_orchestrator_systemd.log, and nested eval.jsonl.",
+        "resolution": "Resolved in Task 2 (D1)."
+      }
+    ]
+  },
+  "task_2_d1_ops_prometheus_telemetry_cloud_e2e": {
+    "backups_created": {
+      "/etc/google-cloud-ops-agent/config.yaml.pre_d1_fix.bak": "2bce1f15ddc37022a8bb36e622e5b899819e28e68646829e947063342d523538",
+      "/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py.pre_d1_fix.bak": "d7b33258bb9c010e69ef6d64d53dec6a982b28525327ac5f941b91912ed131a5",
+      "/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py.pre_d1_fix.bak": "0010c7a17887c8fda96f4caec3970cf76b6d17ab921ac0ba97f04bc5dea37f4f"
+    },
+    "deployed_artifacts": {
+      "/etc/google-cloud-ops-agent/config.yaml": {
+        "sha256": "f044f5a9fc20788658c54d25ba412a3bf08def58523482d4bc555ab6f5429f44",
+        "matches_local_config_cloud_ops_agent_config_yaml": true,
+        "validation": "yaml.safe_load + diff -u empty + service restart clean"
+      },
+      "/etc/logrotate.d/shadow-ops-logs": {
+        "sha256": "700dfb7bf38fa620c00acbe5c5ae61d09fb5550310de0d3fa4b80b523bbfb6db",
+        "directives": ["su root root", "copytruncate", "rotate 7", "size 100M", "compress", "missingok", "notifempty"],
+        "covered_globs": [
+          "/mnt/disks/shadow-data/*.log",
+          "/mnt/disks/shadow-data/logs/*.log",
+          "/mnt/disks/shadow-data/Shadow1/data/memory/*.jsonl"
+        ],
+        "validation": "logrotate -d passed with 0 errors"
+      },
+      "/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py": {
+        "sha256": "22e49a79e4b58a9c58c591543a517ceac181a998caf718a26f46417ce840cb2a",
+        "fixes_verified": [
+          "Separated eval metrics: shadow_movy_executions_total, shadow_movy_instructions_sum, shadow_movy_coverage_hits, shadow_movy_abort_seeds_total (abort_seeds never merged into executions)",
+          "Replaced hardcoded fakes (cvlm/revela/skry=1, neo4j 6402/9512, gai_nodes=268, poc/docs conflation in BQ/Spanner gauges) with real port/CLI/Neo4j/Graphnosis probes and honest 0 for unprobed cloud counts",
+          "SQLite opened strictly read-only via file:...?mode=ro with uri=True",
+          "Low-cardinality labels enforced (target/framework/status; removed session_id)"
+        ],
+        "sample_live_output_9101": {
+          "cetus_clmm_initial_post_restart": {
+            "shadow_movy_executions_total": 663299,
+            "shadow_movy_instructions_sum": 7940,
+            "shadow_movy_coverage_hits": 0,
+            "shadow_movy_abort_seeds_total": 663297
+          },
+          "cetus_clmm_at_0125z": {
+            "shadow_movy_executions_total": 697338,
+            "shadow_movy_instructions_sum": 8400,
+            "shadow_movy_coverage_hits": 0,
+            "shadow_movy_abort_seeds_total": 696763
+          },
+          "live_neo4j_nodes_initial_vs_0125z": [10469, 10542],
+          "live_neo4j_relationships_initial": 17579,
+          "shadow_graphnosis_engrams_total": 289,
+          "framework_cli_probes": {
+            "shadow_sui_prover_status": 1,
+            "shadow_certora_cvlm_status": 1,
+            "shadow_revela_status": 1,
+            "shadow_skry_status": 1
+          },
+          "unprobed_cloud_gauges": {
+            "shadow_bigquery_vectors_synced": 0,
+            "shadow_spanner_docs_indexed": 0
+          }
+        }
+      },
+      "/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py": {
+        "sha256": "7a0fbee909626e83384d4640207b531f8fd989d00cb57ffdbea155b",
+        "fixes_verified": [
+          "Strictly excluded belobog_runs (Zero-Belobog Doctrine: 0 belobog series on :9090)",
+          "Replaced hardcoded fallback constants (160/92/98/561) with honest 0 fallbacks",
+          "Probed live sui_fork_checkpoint=339738000 from running sui-fork-real process"
+        ],
+        "note_on_movy_campaign_executions_total": "Reports 0 honestly because eval.json omits executions_total; :9101 parses movy_runs/{target}.log tail separately."
+      }
+    },
+    "gcp_e2e_verification": {
+      "cloud_logging_test_event_id": "SHADOW_D1_E2E_20261117T005648Z",
+      "cloud_logging_verified_records": [
+        {
+          "log_name": "projects/shadow-511912/logs/ucb1_and_execution_jsonl",
+          "file_path": "/mnt/disks/shadow-data/Shadow1/artifacts/telemetry/d1_e2e_probe.jsonl",
+          "insert_id": "1y7go7ag1rtzs3y",
+          "receive_timestamp": "2026-11-17T00:57:15.546526912Z"
+        },
+        {
+          "log_name": "projects/shadow-511912/logs/ucb1_and_execution_jsonl",
+          "file_path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/eval.jsonl",
+          "insert_id": "tova9afthuyxg",
+          "receive_timestamp": "2026-11-17T01:26:14.638582710Z",
+          "sample_payload": {
+            "abort_seeds": 1654362,
+            "crashes_count": 0,
+            "cycle": 1578910,
+            "instructions_sum": 1576876,
+            "seeds_counts": 2049,
+            "timestamp": 1794878774207
+          }
+        },
+        {
+          "log_name": "projects/shadow-511912/logs/movy_logs",
+          "file_path": "/mnt/disks/shadow-data/shadow-rust-controller.log",
+          "insert_id": "s2m9mmfiuimxe",
+          "receive_timestamp": "2026-11-17T01:03:18.487787453Z",
+          "latency_advisory": "390s initial backfill latency due to ~11 GB existing /mnt/disks/shadow-data/logs/*.log read from start_at=beginning (otelcol_exporter_sent_log_records reached 15.07M / 5.65 GB)."
+        },
+        {
+          "log_name": "projects/shadow-511912/logs/movy_logs",
+          "file_path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol.log",
+          "insert_id": "1orrez8g1smsw66",
+          "receive_timestamp": "2026-11-17T01:26:07.913702494Z"
+        }
+      ],
+      "cloud_monitoring_timeseries_verified": {
+        "project": "projects/shadow-511912",
+        "billing_quota_project_used": "shadow-511912",
+        "initial_post_restart_timestamp": "2026-11-17T00:57:13.160Z",
+        "latest_observed_timestamp": "2026-11-17T01:25:28.160Z",
+        "metrics_confirmed": [
+          {
+            "metric_type": "prometheus.googleapis.com/shadow_movy_executions_total/counter",
+            "series_count": 8,
+            "sample_cetus_clmm_delta": 34038
+          },
+          {
+            "metric_type": "prometheus.googleapis.com/shadow_movy_abort_seeds_total/counter",
+            "series_count": 8,
+            "sample_cetus_clmm_delta": 33466
+          },
+          {
+            "metric_type": "prometheus.googleapis.com/shadow_neo4j_nodes_total/gauge",
+            "series_count": 1,
+            "initial_value": 10471,
+            "latest_value": 10542
+          },
+          {
+            "metric_type": "prometheus.googleapis.com/movy_campaign_executions_total/counter",
+            "series_count": 8,
+            "latest_timestamp": "2026-11-17T01:25:41.312Z",
+            "latest_value": 0,
+            "belobog_runs_stopped_at": "2026-11-17T00:55:56.308Z"
+          }
+        ]
+      }
+    }
+  },
+  "task_3a_reference_acceptance_cetus_checked_shlw": {
+    "scratch_dir": "/tmp/dr_and_ref_accept_20261117 (verified cleaned after completion)",
+    "cognitive_1_static_extraction_and_recall": {
+      "sophia_sqlite_ro_recall": {
+        "domain_pattern": {
+          "pattern_code": "DOM-CETUS-SHLW-001",
+          "category": "ARITHMETIC_OVERFLOW_MASK",
+          "title": "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow",
+          "entry_protocol": "Cetus",
+          "module": "clmm_math",
+          "function": "checked_shlw",
+          "defect_class": "A1",
+          "severity": "CRITICAL"
+        },
+        "calibration_pair": {
+          "calibration_id": "CALIB-01",
+          "template_id": "ARITH-03",
+          "historical_loss_usd": 223000000.0,
+          "vuln_package_digest": "0x1eabed72c53feb38_vuln_v1",
+          "patched_package_digest": "0x1eabed72c53feb38_patched_v2",
+          "patched_false_positive_count": 0,
+          "phase6_gate_passed": 1
+        },
+        "sophia_episodes_total_live": 7308,
+        "verified_findings_v4_total_live": 3667
+      },
+      "neo4j_graph_recall": {
+        "total_nodes": 10541,
+        "total_rels": 17586,
+        "cetus_related_nodes": 68
+      },
+      "kuzu_cpg_recall": {
+        "kuzu_db_nodes": 21949,
+        "kuzu_db_rels": 13480,
+        "protocol_node_cetus": {
+          "id": "PROTO-CETUS",
+          "name": "Cetus_CLMM",
+          "package_address": "0x1eabed72",
+          "tvl_tier": "Tier_1_DEX"
+        }
+      },
+      "gate_a_target_isolation": {
+        "mainnet_package_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        "mainnet_global_config_id": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+        "domain_classification": "PRODUCTION_MAINNET_DEFI",
+        "excluded_non_mainnet_artifacts": [
+          "isolated_markets::VulnerableReserveConfig / HardenedReserveConfig (CALIBRATION_HARNESS_ONLY)",
+          "cetus_clmm/output_latest/corpus/ptb_cetus_checked_shlw_34_v2.json (synthetic math_bit::checked_shlw(u256, u8) harness)"
+        ]
+      }
+    },
+    "cognitive_2_invariant_planning_and_spec_diagnosis": {
+      "target_signature": "integer_mate::math_u256::checked_shlw(n: u256): (u256, bool)",
+      "formal_invariants": [
+        "ensures(implies(!overflow, n < (1u256 << 192)))",
+        "ensures(implies(n < (1u256 << 192), !overflow && res == (n << 64)))"
+      ],
+      "vm_cetus_clmm_specs_root_cause_finding": {
+        "path": "/mnt/disks/shadow-data/move_targets/cetus_clmm_specs/sources/cetus_formal_specs.move#L11",
+        "observed_artifact": "Live math_u256.move is already patched (bound = 1 << 192), yet cetus_clmm_specs fails at n = 1u256 under default sui-prover integer encoding because '(n >> 192) == 0' translates '>>' to an uninterpreted Boogie function; passing --no-bv-int-encoding triggers a sui-prover shift abort bug even at n = 0bv256. Using equivalent 'n < (1u256 << 192)' eliminates the solver artifact cleanly (0 FP)."
+      }
+    },
+    "exec_phase_vulnerable_vs_patched": {
+      "vulnerable_case": {
+        "implementation": "let mask = 0xffffffffffffffff << 192; if (n > mask) { (0, true) } else { ((n << 64), false) }",
+        "sui_prover_v1_5_3": {
+          "status": "VIOLATION_PROVED",
+          "duration_sec": 1.5,
+          "check": "ref_spec::checked_shlw_spec_Check FAILED",
+          "counterexample": {
+            "n_u256": "6277101735386680763835789423207666416102355444464034512896",
+            "math_equiv": "2^192",
+            "res": "0",
+            "overflow": false
+          },
+          "cross_check_existing_vm_spec": "feedback_msl_specs/sources/shadow_formal_specs.move::falsify_cetus_checked_shlw_bug FAILED in 1.5s with n = 6277101735386680763835789423207666416102355444464034512897u256 (2^192 + 1)"
+        },
+        "z3_v4_11_2_qf_bv_256": {
+          "status": "sat",
+          "witness_n_hex": "0x8000000000000000000000000000000000000000000000000000000000000000",
+          "res_hex": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "overflow": false
+        },
+        "cvc5_v1_4_2_qf_bv_256": {
+          "status": "sat",
+          "witness_n_bin": "0b0111...1 (2^255 - 1)",
+          "overflow": false,
+          "bvlshr_res_64_neq_n": true
+        }
+      },
+      "patched_negative_control": {
+        "implementation": "let bound = 1 << 192; if (n >= bound) { (0, true) } else { ((n << 64), false) }",
+        "sui_prover_v1_5_3": {
+          "status": "VERIFIED_CLEAN",
+          "vcs_passed": [
+            "ref_spec::checked_shlw_spec_Check",
+            "ref_spec::checked_shlw_spec_Assume",
+            "ref_spec::checked_shlw_spec_SpecNoAbortCheck"
+          ],
+          "false_positives": 0
+        },
+        "z3_v4_11_2_qf_bv_256": {
+          "status": "unsat",
+          "false_positives": 0
+        },
+        "cvc5_v1_4_2_qf_bv_256": {
+          "status": "unsat",
+          "false_positives": 0
+        }
+      },
+      "movy_replay_and_parallax_grpc": {
+        "movy_crash_seed_replay": {
+          "seed": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/0.json",
+          "snapshot_checkpoint": 342286025,
+          "snapshot_epoch": 1303,
+          "verdict": "Failure { error: MoveAbort(0x1eabed72...::config::delete_fee_tier, 2), command: Some(1) }",
+          "interpretation": "Recorded InfiniteLoopOracle (vec_map::get_idx_opt pc=29 across 15 FeeTier entries) cleanly aborts with admin/missing-key code 2; 0 USD extracted."
+        },
+        "movy_clean_seed_negative_control": {
+          "seed": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/queue/0.json",
+          "verdict": "Success (0 aborts, 0 oracle findings, 0 FP)"
+        },
+        "parallax_grpc_verification": {
+          "port_9002": {
+            "service": "sui-fork-339738000.service",
+            "chain_id": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+            "chain": "mainnet",
+            "epoch": 1296,
+            "checkpoint": 339738000,
+            "server": "sui-fork/1.82.3-bf4073918ed3",
+            "cetus_package": {
+              "version": 1,
+              "digest": "HANmuBtgRTPN4LWW5mN7VnJVTjzUwVZAR92MExGjgz9p"
+            },
+            "cetus_global_config": {
+              "version": 1066749115,
+              "digest": "794pE2usdGQURg1UHbdbeJG4oKeqMm5B1G5txocd6DQe"
+            }
+          },
+          "port_9005": {
+            "service": "sui-fork-341905794.service",
+            "chain_id": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+            "chain": "mainnet",
+            "epoch": 1302,
+            "checkpoint": 341905794,
+            "server": "sui-fork/1.82.3-bf4073918ed3",
+            "cetus_package": {
+              "version": 1,
+              "digest": "HANmuBtgRTPN4LWW5mN7VnJVTjzUwVZAR92MExGjgz9p"
+            },
+            "cetus_global_config": {
+              "version": 1073020352,
+              "digest": "Bo7qz7yiV8yHuPjKC9t5awx4wwzmDs6MzNbQSD4VdTei"
+            }
+          }
+        },
+        "sync_dry_run_schema_gate_negative_control": {
+          "duration_sec": 0.0684,
+          "verdict": "REJECTED cleanly ('invalid result array (Data); explicit confirmation fields are required'), 0 cloud/DB mutations"
+        }
+      }
+    },
+    "cognitive_3_gate_and_metric_separation": {
+      "model_priority_historical_prior": {
+        "source": "DOM-CETUS-SHLW-001 / CALIB-01",
+        "severity": "CRITICAL",
+        "historical_loss_usd": 223000000.0
+      },
+      "calibrated_bayesian_two_witness_gate_b": {
+        "threshold": ">= 0.9346",
+        "vulnerable_reference_result": "PASS (3 independent witnesses: sui-prover n=2^192, Z3 sat 2^255, cvc5 sat 2^255-1)",
+        "patched_negative_control_result": "REFUTED_CLEAN_0_FP (sui-prover Verification successful, Z3 unsat, cvc5 unsat, clean replay Ok)"
+      },
+      "anti_loop_circuit_breaker_gate_d": "PASS (no stagnation/looping; deterministic 1.5s prover + millisecond SMT)",
+      "measured_economic_effect_live_fork_gate_c": {
+        "threshold_usd": 100.0,
+        "live_fork_checked_shlw_status": "PATCHED in target math_u256.move",
+        "live_crashes_0_replay_extraction_usd": 0.0,
+        "gate_c_verdict": "HISTORICAL_REGRESSION_ACCEPTED / LIVE_PAYOUT_REJECTED_0_USD"
+      }
+    }
+  },
+  "task_3b_isolated_disaster_recovery_test": {
+    "scratch_dir": "/tmp/dr_restore_test_v13 (verified cleaned after completion: CLEANUP_VERIFIED_ABSENT)",
+    "rto_measured_seconds": {
+      "copy_backups_to_scratch": 0.2164,
+      "sqlite_integrity_and_cognee_verify": 0.0917,
+      "kuzu_ro_table_and_count_verify": 0.7479,
+      "neo4j_ro_snapshot_export": 0.6002,
+      "total_core_restore_and_verify_rto_sec": 1.6562,
+      "isolated_kuzu_rw_cetus_query_sec": 0.2125,
+      "controller_cluster_status_sec": 0.6097,
+      "controller_sync_dry_run_sec": 0.0684,
+      "combined_rto_with_operational_checks_sec": 2.5468
+    },
+    "rpo_measured": {
+      "backup_snapshot_utc": "2026-11-16T23:48:48.541462156Z",
+      "live_state_utc": "2026-11-17T01:21:53.519648276Z",
+      "time_delta_seconds": 5584.98,
+      "time_delta_human": "~1h 33m 05s",
+      "sqlite_size_bytes": {
+        "backup": 22126592,
+        "live": 33509376,
+        "delta_bytes": 11382784
+      },
+      "sqlite_integrity_check": "ok",
+      "sqlite_table_row_deltas": {
+        "calibration_pairs": {"bak": 16, "live": 16, "delta": 0},
+        "cognee_fp_penalties": {"bak": 25, "live": 25, "delta": 0},
+        "cognee_telemetry_events": {"bak": 9953, "live": 10417, "delta": 464},
+        "domain_patterns": {"bak": 82, "live": 82, "delta": 0},
+        "graph_edges": {"bak": 12066, "live": 23816, "delta": 11750},
+        "graph_nodes": {"bak": 12141, "live": 23891, "delta": 11750},
+        "multi_defect_combinations": {"bak": 489, "live": 489, "delta": 0},
+        "propertyspec_templates": {"bak": 20, "live": 20, "delta": 0},
+        "sophia_episodes": {"bak": 7255, "live": 7306, "delta": 51},
+        "sync_telemetry": {"bak": 1, "live": 1, "delta": 0},
+        "verified_findings_v4": {"bak": 3665, "live": 3667, "delta": 2}
+      },
+      "cognee_feedback_json": {
+        "backup_bytes": 208716,
+        "live_bytes": 349764,
+        "insights_bak": 407,
+        "insights_live": 407,
+        "penalty_keys_bak": 30,
+        "penalty_keys_live": 31
+      }
+    },
+    "restored_recall_and_graph_checks": {
+      "sophia_top_episode": ["EP-ORCH-1794828268", "INV-DUAL-SOLVER-POC-CONSOLIDATION", "CONSOLIDATION_ACTIVE", 0.958, 24177],
+      "domain_pattern_recall": ["DOM-CETUS-SHLW-001", "Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow", "A1", "CRITICAL"],
+      "calibration_pair_recall": ["CALIB-01", "Cetus", "DOM-CETUS-SHLW-001", 0, 1],
+      "kuzu_isolated_counts": {
+        "kuzu_db": {"total_nodes": 21949, "total_rels": 13480, "open_handles_during_copy": 0},
+        "kuzu_cpg_db": {"total_nodes": 6916, "total_rels": 9597, "open_handles_during_copy": 0}
+      },
+      "neo4j_ro_snapshot": {"total_nodes": 10541, "total_rels": 17586, "cetus_nodes": 68}
+    },
+    "binary_rollback_and_path_isolation_findings": {
+      "usr_local_bin_sha256": "f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c",
+      "shadow_data_bin_sha256": "f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c",
+      "running_pid_2539933_exe_matches": true,
+      "pre_cutover_v13_bak_binary_present": false,
+      "storage_path_isolation_gap": "rust_controller/src/storage_router.rs hardcodes /mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db fallback and lacks CLI/env flags to isolate SQLite/Kuzu paths; therefore daemon --iterations 1 was NOT executed against production state, and isolated checks used cluster-status + sync --dry-run + Python SQLite/Kuzu/Neo4j verification.",
+      "advisory": "Archive /usr/local/bin/shadow-rust-controller.pre_cutover_v13.bak (or tag release artifact) before next cutover so fast binary rollback does not require Cargo rebuild."
+    }
+  }
+}

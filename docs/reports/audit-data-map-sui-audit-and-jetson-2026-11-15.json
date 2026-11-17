@@ -1,0 +1,336 @@
+{
+  "audit_metadata": {
+    "report_id": "AUDIT-DATA-MAP-SUI-AUDIT-JETSON-2026-11-15",
+    "timestamp_utc": "2026-11-15T15:20:00Z",
+    "auditor": "Argon / Lead System Forensics & Verification Engineer",
+    "governing_principles": [
+      "Zero-Belobog Doctrine",
+      "Zero-Mock & Zero-Fake-Fallback Doctrine",
+      "Strict File Ownership",
+      "Closed-Loop Cognition Cycle (Cognitive 1 x Cognitive 2 x Exec x Cognitive 3)"
+    ],
+    "target_report_file": "c:\\Users\\User\\Desktop\\Shadow1\\docs\\reports\\audit-data-map-sui-audit-and-jetson-2026-11-15.json"
+  },
+  "executive_summary": {
+    "control_plane_relationship": "shadow-rust-controller (14,336 LOC Rust) and sui_audit_workflow (9,000 LOC Python) are complementary parallel control planes, NOT redundant duplicates. shadow-rust-controller replaces heavy execution loops (Movy fuzzing on VM 1, PARALLAX gRPC fork replay on VM 2, SMT dual-solving on VM 3, exact SignedU256 accumulation, and BigQuery bi-telemetry). However, sui_audit_workflow retains essential responsibilities: it hosts the active FastMCP Server (sui-shadow-audit-local, 12 tools), the complete Neo4j/Kùzu Cypher schema engine (memory_graph.py, 1,281 LOC), and 12 bit-precise Python Z3 invariant theorem proofs (z3_formal_prover.py, 988 LOC).",
+    "data_and_map_elites_status": "MAP-Elites is NOT a missing static folder on disk. It is mathematically materialized across BigQuery (function_defect_eval_space: 373,740 rows, defect_triples_pareto_796: 796 rows), local compressed corpus (data/corpus/function_defect_eval_space_373740.jsonl.gz: 3.49 MB, 373,740 lines), and in-memory Rust archives (MapElitesArchive in scheduler_mmode.rs with 10D Pareto front). Current data/ directory is fully populated with 7,809 files (311.4 MB). The only broken/missing data asset on Local PC and Cloud VM is the set of 12 domain invariant specification JSONs residing in Jetson knowledge_stores/verifikationswissen/.",
+    "jetson_orin_nano_verdict": "JETSON ORIN NANO IS 100% SUPERSEDED for all active verification, fuzzing, and SMT solving by Cloud-VM shadow-control (12 vCPUs, 96 GB RAM, 32 GB /dev/shm, 1.10 GB embedded Kùzu CSR, 6,000-episode Sophia III SQLite). Jetson has only 6.4 GB RAM, runs a stale zombie daemon from Oct 30 (PID 684804), and its local Kùzu DB is virtually empty (only 6 rows). Jetson must be retired from the active execution path to an OPTIONAL PASSIVE EDGE BACKUP after extracting its unique 12 invariant JSONs."
+  },
+  "section_1_control_planes_forensics": {
+    "components_overview": {
+      "sui_audit_workflow": {
+        "language": "Python 3.12+",
+        "package_name": "sui-shadow-audit-workflow",
+        "entrypoints": ["sui_audit_workflow.cli:main", "sui_audit_workflow.mcp_server"],
+        "total_files": 20,
+        "total_loc": 9000,
+        "role": "Agent Interaction, FastMCP Server, Schema Validation & Dynamic Graph Operations"
+      },
+      "shadow_rust_controller": {
+        "language": "Rust 2021 Edition",
+        "crate_name": "shadow-rust-controller",
+        "entrypoints": ["rust_controller/src/main.rs (CLI / Daemon)", "rust_controller/src/lib.rs"],
+        "total_files": 26,
+        "total_loc": 14336,
+        "role": "High-Performance Cloud VM Orchestration, Tonic gRPC Fork Replay, SMT Dual-Solver Racer & MAP-Elites Archive"
+      },
+      "root_workspace_crates": {
+        "total_crates": 16,
+        "total_loc": 4057,
+        "status": "Domain-Driven Contract Stubs & Specialized Sub-Engines",
+        "heavy_crates": [
+          {"name": "campaign-controller", "loc": 1039, "purpose": "Campaign state machine and Markov transitions"},
+          {"name": "validators", "loc": 1376, "purpose": "Anti-FP gates and continuous falsification loops"},
+          {"name": "property-backends", "loc": 1231, "purpose": "Specification compiler and VM cascade execution"},
+          {"name": "domain", "loc": 366, "purpose": "Core Sui Move types and protocol definitions"},
+          {"name": "model-router", "loc": 303, "purpose": "Codex/Sol routing contracts"}
+        ],
+        "stub_crates_15_to_35_loc": [
+          "capability-registry", "context-builder", "evidence-store", "graph-model",
+          "graph-projection", "graph-store", "observability", "property-model",
+          "replay", "scheduler", "search-planner"
+        ]
+      },
+      "crates_movy_adapted": {
+        "total_crates": 7,
+        "total_loc": 1470,
+        "status": "Native Move Bytecode & AST Adapters for Movy v0.0.4 Upstream Integration",
+        "crates": [
+          {"name": "movy_adapter_flash", "loc": 245, "purpose": "Flash loan PTB injection and Hot Potato wrappers"},
+          {"name": "movy_adapter_sequence", "loc": 238, "purpose": "Multi-hop sequence mutation and dynamic call chaining"},
+          {"name": "movy_adapter_dof", "loc": 176, "purpose": "Dynamic Object Field (DOF) traversal and orphan detection"},
+          {"name": "movy_adapter_smt", "loc": 183, "purpose": "256-bit bit-vector SMT constraint encoding"},
+          {"name": "movy_adapter_oracles", "loc": 142, "purpose": "Oracle lag and Pyth/Switchboard pricing deviation detectors"},
+          {"name": "movy_adapter_graph", "loc": 210, "purpose": "Type-graph and call-graph resolution hooks"},
+          {"name": "movy_adapter_orchestrator", "loc": 278, "purpose": "Native Movy worker execution pipeline"}
+        ]
+      }
+    },
+    "detailed_python_module_mapping": [
+      {
+        "module": "mcp_server.py",
+        "lines": 635,
+        "replaced_by_rust": false,
+        "essential_logic": "Implements FastMCP Server (sui-shadow-audit-local) exposing 12 live tools: check_schemas, validate_artifact_json, query_defensive_knowledge, analyze_move_modules_asi_arch, sophia_memory_status, export_bigquery_graph_ddl, get_swarm_bootstrap_and_4d_matrix, dispatch_cloud_worker_and_search, steer_cloud_code_assist_and_router, query_bigquery_nonlinear_graph_and_ai, run_heavy_verification_pipeline, get_live_verified_bounty_and_framework_graph. Cannot be replaced by rust_controller because agent runtimes interface via FastMCP stdio/json-rpc.",
+        "rust_counterpart": "None (rust_controller is a CLI/Daemon, not an MCP server)"
+      },
+      {
+        "module": "memory_graph.py",
+        "lines": 1281,
+        "replaced_by_rust": false,
+        "essential_logic": "Defines Neo4j graph nodes and edges, Cypher queries, Kùzu table schemas, Sophia III SQLite table structure, and Cognee episodic feedback models. rust_controller/src/storage_router.rs actually delegates to Python scripts for Kùzu CPG exports and Sophia SQLite episode queries.",
+        "rust_counterpart": "rust_controller/src/storage_router.rs (849 lines) & dual_graph.rs (194 lines)"
+      },
+      {
+        "module": "z3_formal_prover.py",
+        "lines": 988,
+        "replaced_by_rust": false,
+        "essential_logic": "Contains 12 bit-precise Z3 Python AST theorem proofs for Sui DeFi vulnerabilities (Cetus checked_shlw Q64.64 overflow, oracle lag bad debt, hot potato cross-pool receipt substitution, Nemo view state mutation, Turbos CLMM underflow, Suilend rounding drift, DOM-069..074). rust_controller runs external Boogie/cvc5/Z3 CLI binaries on generated SMT2 files, but does not compile native Z3 AST proofs into Rust.",
+        "rust_counterpart": "rust_controller/src/prover_smt.rs (678 lines) & generated_invariants.rs (1,015 lines)"
+      },
+      {
+        "module": "cartography_and_4maps.py",
+        "lines": 349,
+        "replaced_by_rust": "Partially",
+        "essential_logic": "Formalizes the 4 Maps: Map 1 (Program Map), Map 2 (State Map), Map 3 (Economic Map), Map 4 (Causal & Accumulation Map with 6 edge types). Map 4 temporal accumulation arithmetic was ported to Rust with SignedU256, but Map 1 AST / Map 2 State dynamic graph building remains in Python.",
+        "rust_counterpart": "rust_controller/src/accumulation_engine.rs (439 lines)"
+      },
+      {
+        "module": "combinatorics_engine.py",
+        "lines": 615,
+        "replaced_by_rust": "Partially",
+        "essential_logic": "Type-graph resolution across Sui Move packages (matching output types to input parameters to build PTB cascades). Contains legacy BelobogMoveCombinatoricsEngine naming, but provides functional Move type graph resolution. High-level mathematical 3D triples and 4D mission planning were ported to Rust.",
+        "rust_counterpart": "rust_controller/src/search_space_4d.rs (435 lines) & multi_protocol_aggregator.rs (1,369 lines)"
+      },
+      {
+        "module": "scheduler.py",
+        "lines": 153,
+        "replaced_by_rust": true,
+        "essential_logic": "Original Python UCB1 bandit and circuit breaker. Completely superseded by rust_controller's scheduler with 15% exploration reserve, exponential decay, and BigQuery bi-telemetry streaming.",
+        "rust_counterpart": "rust_controller/src/scheduler.rs (425 lines) & scheduler_mmode.rs (446 lines)"
+      },
+      {
+        "module": "real_framework_runner.py",
+        "lines": 452,
+        "replaced_by_rust": true,
+        "essential_logic": "Python Move Prover / Boogie subprocess runner. Replaced by rust_controller's native execution bridge, tonic gRPC client, and framework adapters.",
+        "rust_counterpart": "rust_controller/src/vm_execution_bridge.rs (1,044 lines) & framework_adapters.rs (667 lines)"
+      },
+      {
+        "module": "anti_false_positive_validator.py",
+        "lines": 368,
+        "replaced_by_rust": true,
+        "essential_logic": "Bayesian two-witness scoring and Policy Gates A-D in Python. Ported to Rust with strict Anti-Markdown-20 guard (Rule 9) and net extraction check (> $100).",
+        "rust_counterpart": "rust_controller/src/result_schema.rs (507 lines)"
+      },
+      {
+        "module": "gcp_cloud_bridge.py",
+        "lines": 741,
+        "replaced_by_rust": "Partially",
+        "essential_logic": "GCP Cloud Code Assist integration, Vertex AI Context Caching, and Agent Role Policies. BigQuery streaming and GCS uploads were ported to Rust cloud_sync.rs, but Cloud Code Assist API wrappers remain in Python.",
+        "rust_counterpart": "rust_controller/src/cloud_sync.rs (457 lines)"
+      },
+      {
+        "module": "openclaw_sol_client.py",
+        "lines": 393,
+        "replaced_by_rust": "Partially",
+        "essential_logic": "WebSocket client to OpenClaw gateway (ws://127.0.0.1:18789) with full tool callback and profile handling for gpt-6.1-sol. rust_controller has a basic ConsultSol command, but openclaw_sol_client.py provides full agent session management.",
+        "rust_counterpart": "rust_controller/src/main.rs:ConsultSol"
+      },
+      {
+        "module": "adk_canonical_pipeline.py",
+        "lines": 672,
+        "replaced_by_rust": false,
+        "essential_logic": "Implements the 5 canonical Knowledge Store classes (Dokuwissen, Codewissen, Laufzeitwissen, Verifikationswissen, Graphwissen) and the 5 agent stages. Used in ADK orchestration workflows.",
+        "rust_counterpart": "crates/property-backends (1,231 lines)"
+      },
+      {
+        "module": "asi_arch_swarm.py",
+        "lines": 435,
+        "replaced_by_rust": "Partially",
+        "essential_logic": "10-layer ASI-Arch swarm coordinator with Pareto fitness vector F(c) and stagnation breaker. Maps to rust_controller/src/scheduler_mmode.rs in-memory archive.",
+        "rust_counterpart": "rust_controller/src/scheduler_mmode.rs (446 lines)"
+      }
+    ],
+    "architectural_verdict_control_planes": "shadow-rust-controller is the HEAVY EXECUTION AND ORCHESTRATION ENGINE (designed for cloud VMs), while sui_audit_workflow is the AGENT SERVICE AND FORMAL KNOWLEDGE LAYER (providing FastMCP, Cypher graph schemas, and Z3 mathematical theorem proofs). They should remain integrated via storage_router.rs and scripts/ rather than attempting to force-port Python FastMCP and Z3 AST into Rust."
+  },
+  "section_2_data_directory_and_map_elites": {
+    "current_data_directory_inventory": {
+      "path": "c:\\Users\\User\\Desktop\\Shadow1\\data",
+      "total_files": 7809,
+      "total_size_mb": 311.42,
+      "subdirectories": {
+        "bigquery_mirror": {
+          "file_count": 1,
+          "size_mb": 0.04,
+          "description": "verified_findings_bq_mirror.json (730 lines of verified ground truth findings)"
+        },
+        "cloud_results_backup": {
+          "file_count": 536,
+          "size_mb": 129.78,
+          "description": "BigQuery raw table backups (42.4 MB security corpus, 3.5 MB prover results, 3.4 MB function nodes), Kùzu DB backups (29.1 MB + 14.7 MB), Neo4j export dumps, and VM spot archives"
+        },
+        "cloud_results_backup_full.zip": {
+          "file_count": 1,
+          "size_mb": 10.15,
+          "description": "Full compressed snapshot of cloud results backup"
+        },
+        "corpus": {
+          "file_count": 8,
+          "size_mb": 49.20,
+          "description": "full_sui_move_security_corpus.jsonl (41.0 MB, 5,004 lines), function_defect_eval_space_373740.jsonl.gz (3.49 MB, 373,740 lines), canonical_function_nodes_bulk.jsonl (2.76 MB, 12,436 lines), canonical_module_nodes_bulk.jsonl (308 KB, 1,206 lines), live_sui_mainnet_normalized_modules.jsonl (1.38 MB, 108 lines)"
+        },
+        "cosmos_mirror": {
+          "file_count": 6,
+          "size_mb": 0.01,
+          "description": "Architectural layer specifications: layer1_program_ast_bytecode, layer2_state_and_shared_objects, layer3_economic_and_oracle_feeds, layer4_temporal_accumulation_drift, layer5_domain_knowledge_and_audits, layer6_framework_verdicts_and_proofs"
+        },
+        "eval": {
+          "file_count": 3,
+          "size_mb": 0.003,
+          "description": "Evaluation benchmarks: queries.json (54 lines), expected_citations.json (37 lines), README.md"
+        },
+        "findings": {
+          "file_count": 11,
+          "size_mb": 0.35,
+          "description": "Validated findings catalogs: ALL_16_ through ALL_56_VERIFIED_FINDINGS.json (787 to 856 lines), belobog_verified_crashes.json, multi_framework_verification_report.json"
+        },
+        "knowledge": {
+          "file_count": 6,
+          "size_mb": 0.64,
+          "description": "Domain knowledge: advanced_domain_catalog.json (469 KB, 3,464 lines), sui_mainnet_live_registry.json (73 KB, 2,456 lines), codex_model_router_8_couplings_specs.json (54 KB, 995 lines), real_world_framework_capabilities.json"
+        },
+        "memory": {
+          "file_count": 14,
+          "size_mb": 68.84,
+          "description": "Local graph and episodic databases: kuzu_db (47.45 MB), kuzu_cpg.db (14.50 MB), asi_arch_memory.db (6.57 MB SQLite), graphnosis.gai (140 KB), cognee_feedback.json (42 KB, 962 lines), latest_verified_bounties.json (34 KB, 734 lines)"
+        },
+        "movy_runs": {
+          "file_count": 4805,
+          "size_mb": 25.32,
+          "description": "Movy v0.0.4 fuzzing corpus and seed queue: ptb_seeds_all.json (6.7 MB), cetus_clmm (960 corpus files, 960 queue files), navi_prime (480 corpus files), triplet1 and triplet2 seed sets"
+        },
+        "shm_ipc": {
+          "file_count": 2404,
+          "size_mb": 12.66,
+          "description": "/dev/shm fast-restore seeds (2,404 individual PTB transaction seeds for zero-copy replay)"
+        }
+      }
+    },
+    "map_elites_location_and_architecture": {
+      "is_standalone_folder": false,
+      "explanation": "MAP-Elites is an evolutionary behavioral diversity algorithm, not a static file folder. In Project SHADOW, the MAP-Elites grid and Pareto frontier are materialized across four explicit system layers:",
+      "layer_1_bigquery": "Dataset shadow-511912.shadow_asi_arch contains table `function_defect_eval_space` (373,740 rows = 12,458 Move functions x 30 defect classes) and table `defect_triples_pareto_796` (796 Pareto-optimal defect combinations out of 4,060 raw triples).",
+      "layer_2_local_corpus": "Local file `data/corpus/function_defect_eval_space_373740.jsonl.gz` (3.49 MB, 373,740 lines) stores the complete offline evaluation space.",
+      "layer_3_rust_scheduler_mmode": "Struct `MapElitesArchive` in `rust_controller/src/scheduler_mmode.rs` maintains the in-memory 5D behavioral grid `HashMap<(usize, usize, usize), ParetoTrace>`, the non-dominated 10D M-Mode Pareto Front (`pareto_front_10d: Vec<ParetoTrace10D>`), and the 4D mission index `missions_4d`.",
+      "layer_4_mission_generation": "Script `scripts/generate_synthesized_missions.py` computes `map_elites_pareto_score` to prioritize 4D concrete execution seeds for Movy fuzzing."
+    },
+    "historical_backups_forensics": {
+      "backup_20261030_pre_revert": {
+        "path": "C:\\Users\\User\\Desktop\\Shadow1_FULL_BACKUP_20261030_PRE_REVERT\\data",
+        "file_count": 602,
+        "comparison_result": "Only 2 ephemeral SQLite files (asi_arch_memory.db-shm, asi_arch_memory.db-wal) are missing in current data/. Current data/ has 7,209 new files (principally Movy runs and shm_ipc seeds). The knowledge_stores directory existed in this backup, but all 5 subdirectories were completely EMPTY (0 files).",
+        "data_loss_risk": "ZERO"
+      },
+      "vault_archive_20261107": {
+        "path": "C:\\Users\\User\\Desktop\\_SHADOW_VAULT_ARCHIVE_20261107\\Shadow1_FULL_CURRENT_BACKUP_20261107\\data",
+        "comparison_result": "Contains several historical artifacts that were deliberately consolidated or cleaned from current data/: master_100plus_verified_findings_catalog_v4.json (914.6 KB), oracles/navi_prime_oracle.move (7.8 KB), parsed_f20_f31.json (78.8 KB), telemetry/unified_3vm_live_telemetry.json (5.0 KB), and 34 historical calibration/benchmark JSONs.",
+        "data_loss_risk": "ZERO (historical files preserved in vault; canonical current data is in findings/ and corpus/)"
+      },
+      "fatma_backup_20261114": {
+        "path": "C:\\Users\\User\\Desktop\\FATMA_BACKUP_20261114",
+        "comparison_result": "Contains GCP project backups (shadow-9cd16, shadow-9cd16-513712, apt-perception-513712-u2). No local data/ folder. All relevant cloud data was verified in BQ/Spanner/GCS.",
+        "data_loss_risk": "ZERO"
+      }
+    },
+    "broken_or_missing_data_across_nodes": {
+      "the_single_missing_asset": {
+        "asset": "The 12 domain invariant specification JSONs",
+        "current_location": "ONLY on Jetson Orin Nano at `/home/or/shadow1/data/knowledge_stores/verifikationswissen/`",
+        "files": [
+          "accounting-arithmetic.json (1567 bytes)",
+          "bridge-messaging.json (1492 bytes)",
+          "capability-provenance.json (1565 bytes)",
+          "defi-accounting.json (1655 bytes)",
+          "indexing-consistency.json (1408 bytes)",
+          "oracle-data-integrity.json (1565 bytes)",
+          "package-upgrade-invariants.json (1586 bytes)",
+          "protocol-limits-availability.json (1500 bytes)",
+          "ptb-state-invariants.json (1536 bytes)",
+          "shared-object-authorization.json (1441 bytes)",
+          "testing-formal-verification.json (1507 bytes)",
+          "testing-methodology.json (1411 bytes)",
+          "SOURCES.md (3184 bytes)",
+          "STORE_MANIFEST.json (201 bytes)"
+        ],
+        "status_on_local_pc": "MISSING in Shadow1/data/ (knowledge_stores/ does not exist locally)",
+        "status_on_cloud_vm": "MISSING in shadow-control/data/ (not present in shadow-control data directory)",
+        "recommendation": "IMMEDIATE EXTRACTION: Mirror these 12 files from Jetson `/home/or/shadow1/data/knowledge_stores/verifikationswissen/` to Local PC `data/knowledge_stores/verifikationswissen/` and Cloud VM `shadow-control`."
+      },
+      "jetson_data_divergence": {
+        "kuzu_db": "Jetson kuzu_db is allocated to 136.3 MB on disk, but contains only 6 DualGraphNode rows and 0 rows across all other 17 tables (vs 2,816 nodes and 2,082 edges on shadow-control Kùzu).",
+        "asi_arch_memory_db": "Jetson asi_arch_memory.db is only 385 KB with 17 episodes (vs 9.4 MB with 6,000 episodes on shadow-control).",
+        "corpus_and_findings": "Jetson is missing all of data/corpus (49.2 MB), data/findings, data/eval, and data/seeds."
+      }
+    }
+  },
+  "section_3_jetson_orin_nano_evaluation": {
+    "hardware_specifications_comparison": {
+      "jetson_orin_nano": {
+        "ip": "192.168.178.36 (LAN) / 10.42.0.61 (USB)",
+        "cpu": "6-core ARM Cortex-A78AE (edge SoC)",
+        "ram_total": "8.0 GB LPDDR5 (unified CPU/GPU)",
+        "ram_available": "6.14 GB",
+        "storage": "500 GB NVMe (WDC WDS500G2B0C-00PXH0), 158 GB used (37%), 276 GB free",
+        "active_processes": "shadow-rust-controller daemon (PID 684804) running continuously since Oct 30 (40+ days uptime) in edge poll mode",
+        "drawbacks": "Severely RAM-constrained; cannot execute heavy SMT queries (cvc5/Z3) or Movy zero-copy fuzzing without hitting OOM; ARM architecture lacks AVX-512 extensions required for fast bit-vector solving; network latency and NAT isolation prevent tight cloud feedback loops."
+      },
+      "cloud_vm_shadow_control": {
+        "ip": "europe-west3-a (shadow-511912)",
+        "cpu": "12 vCPUs (Intel Broadwell / Cascade Lake server grade x86_64)",
+        "ram_total": "96.55 GB RAM",
+        "ram_available": "93.40 GB RAM (utilization 3.25%)",
+        "shared_memory": "/dev/shm 32 GB RAM disk (1% utilized) for zero-copy snapshot restoration and IPC",
+        "storage": "242 GB NVMe root + /mnt/disks/shadow-data (ext4 rw) + 4 recovery persistent disks attached (/mnt/ro/pd1_prover35g, /mnt/ro/pd2_heavyworker30g, /mnt/ro/pd3_revela30g, /mnt/ro/heavy100)",
+        "databases": "Embedded Kùzu CSR (1.10 GB, 2,816 nodes, 2,082 edges across 18 tables), Sophia III SQLite (9.4 MB, 6,000 episodes), direct Cloud Spanner (ShadowUnifiedGraph), BigQuery (shadow_asi_arch, 109 tables, 891,732 rows)",
+        "advantages": "Sub-millisecond access to BigQuery/Spanner/GCS; full 20-crate Movy v0.0.4 stack; dual PARALLAX tonic gRPC ports (:9002 and :9005); native dual-solver cvc5 1.4.2 + Z3 4.11.2 SMT racer; Boogie v3.5.8 + Asymptotic sui-prover v1.5.3; 72/72 tests passing green."
+      }
+    },
+    "objective_architectural_verdict": {
+      "verdict": "JETSON ORIN NANO IS STRICTLY OBSOLETE AND COMPLETELY SUPERSEDED FOR ACTIVE AUDIT WORKLOADS",
+      "justification": [
+        "1. Compute & Memory Supremacy: Cloud-VM shadow-control possesses 15x more RAM (96 GB vs 6.4 GB) and 32 GB of dedicated /dev/shm RAM disk. Executing Movy's 184 MB snapshot and 10D MAP-Elites Pareto archive on Jetson risks immediate OOM crashes.",
+        "2. Architecture & Tooling Affinity: Heavy formal verification tools (cvc5, Z3, Boogie, sui-prover) are heavily optimized for x86_64 AVX2/AVX-512 instructions. Running them on ARM Cortex-A78AE incurs a 5x to 10x latency penalty.",
+        "3. Ghost Daemon Hazard: Jetson has been running an unmonitored background daemon (PID 684804) since Oct 30 that executes mock edge evaluations and generates stale telemetry that desynchronizes UCB1 bandit weights.",
+        "4. Graph & Memory Staleness: Jetson's Kùzu DB contains only 6 nodes (virtually empty), and its Sophia episodic DB has only 17 episodes compared to 6,000 episodes on shadow-control.",
+        "5. The Single Value Bottleneck: The only unique, unmirrored data on Jetson is the 12 domain invariant specification JSONs in `/home/or/shadow1/data/knowledge_stores/verifikationswissen/`."
+      ],
+      "topology_recommendation": [
+        "Step 1: Extract the 12 invariant specification JSONs from Jetson `/home/or/shadow1/data/knowledge_stores/verifikationswissen/` into Local PC `data/knowledge_stores/verifikationswissen/` and Cloud VM `shadow-control`.",
+        "Step 2: Terminate the stale background systemd service `shadow-rust-controller.service` (PID 684804) on Jetson to eliminate ghost telemetry.",
+        "Step 3: Decouple Jetson from the active execution path. Reclassify Jetson as an OPTIONAL PASSIVE EDGE BACKUP and physical dashboard node.",
+        "Step 4: All active fuzzing, concolic execution, PARALLAX fork replay, SMT dual-solving, and MAP-Elites Pareto archiving run exclusively on Cloud-VM shadow-control and local PC dev sessions."
+      ]
+    }
+  },
+  "actionable_next_steps": [
+    {
+      "priority": "P0",
+      "action": "Extract 12 Invariant JSONs from Jetson",
+      "source": "192.168.178.36:/home/or/shadow1/data/knowledge_stores/verifikationswissen/",
+      "destination": "c:\\Users\\User\\Desktop\\Shadow1\\data\\knowledge_stores\\verifikationswissen\\",
+      "command": "scp -r or@192.168.178.36:/home/or/shadow1/data/knowledge_stores/verifikationswissen/ data/knowledge_stores/"
+    },
+    {
+      "priority": "P1",
+      "action": "Stop Stale Zombie Daemon on Jetson",
+      "target": "192.168.178.36",
+      "command": "ssh or@192.168.178.36 'sudo systemctl stop shadow-rust-controller.service && sudo systemctl disable shadow-rust-controller.service'"
+    },
+    {
+      "priority": "P2",
+      "action": "Maintain Dual Control-Plane Architecture",
+      "details": "Keep shadow-rust-controller for heavy cloud execution and VM bridge; keep sui_audit_workflow for live FastMCP server (sui-shadow-audit-local) and Neo4j Cypher graph operations."
+    }
+  ]
+}

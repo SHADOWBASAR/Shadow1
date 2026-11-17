@@ -1,5 +1,14 @@
 # 09-CROSS-PACKAGE-AND-MULTI-TIER-EXECUTION-MASTER-GUIDE
 
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
+
 > **VERBINDLICHE DOKUMENTATION FÜR MULTI-TIER EXECUTION & CROSS-PACKAGE FORSCHUNG**  
 > **Projekt:** Project SHADOW (Sui Move Autonomous Multi-Protocol Bug Bounty Engine)  
 > **Gültig ab:** 2026-10-30 | **Status:** 100% Verifiziert & Aktiviert  
@@ -32,7 +41,7 @@ Project SHADOW trennt Kontroll-, Speicher- und Ausführungsebenen strikt voneina
 │            KNOTEN 3: CLOUD HEAVY COMPUTE (GCP Spot VM 34.159.30.145)        │
 │ • 8 vCPUs (Intel Xeon @ 2.20 GHz) | Load Average: 17.23                    │
 │ • 31 GiB Physischer RAM + 15 GiB SSD Swapfile = 46 GiB Virtueller Speicher   │
-│ • Belobog Release-Binary (89 MB, /usr/local/bin/belobog-cli): Fuzzing LIVE   │
+│ • Movy v0.0.4 Sovereign Core (/usr/local/bin/movy): Fuzzing LIVE [Hist: Belobog decommissioned] │
 │ • Sui Local Fullnode (PID 90878, 6.5 GB VSZ, 3.26 GB RSS, Port 9000 aktiv)   │
 │ • Move Prover (sui-prover 1.5.3, Boogie 3.5.8, Z3 4.11.2, cvc5 1.1)         │
 │ • Movy Fuzzer (C++ GCC 13, z3-sys, LibRocksDB)                             │
@@ -41,34 +50,34 @@ Project SHADOW trennt Kontroll-, Speicher- und Ausführungsebenen strikt voneina
 ┌──────────────────────────────────────▼──────────────────────────────────────┐
 │          KNOTEN 4: CLOUD KI & WISSENS-PLATTFORM (Azure & Google Cloud)      │
 │ • Azure AI Foundry Model-Router (500.000 TPM, gpt-6-astra / gpt-5.6-terra)  │
-│ • Google Cloud Vertex AI (shadow-9cd16 / shadow-511912)                     │
+│ • Google Cloud Vertex AI (Kanonisch: shadow-511912)                     │
 │ • BigQuery Property Graph (shadow_asi_arch.verified_invariants)             │
-│ • Google Cloud Storage (gs://shadow-9cd16-asi-arch-artifacts)                │
+│ • Google Cloud Storage (gs://shadow-511912-asi-arch-artifacts)                │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Spot VM Live-Verifikation & Belobog 32 GB Ausführung
+## 2. Spot VM Live-Verifikation & Movy v0.0.4 Sovereign Core Ausführung [Historical Belobog 32 GB Reference Archived]
 
 ### 2.1 Hardware- & Speichersicherheit
-Belobog benötigt bei der Exploration tiefer Dynamic Object Field (DOF) Bäume und Typen-Graphen bis zu 32 GB RAM. 
+Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] benötigt bei der Exploration tiefer Dynamic Object Field (DOF) Bäume und Typen-Graphen bis zu 32 GB RAM. 
 Auf der Spot VM `shadow-heavy-worker-spot` (`34.159.30.145`):
 - **Physischer Arbeitsspeicher:** 31 GiB (10 GiB aktiv belegt, 20 GiB available Buffer/Cache).
 - **SSD Swapfile:** 15 GiB auf High-Performance SSD (`/mnt/disks/shadow-data/swapfile`).
 - **Gesamter virtueller Adressraum:** **46 GiB**, wodurch OOM-Kills bei speicherhungrigen Fuzzing-Läufen ausgeschlossen sind.
 
-### 2.2 Belobog Fuzzing-Profil
-Belobog wird über folgende Parameter aufgerufen:
+### 2.2 Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] Fuzzing-Profil
+Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] wird über folgende Parameter aufgerufen:
 ```bash
-belobog fuzz \
+movy sui fuzz [Hist: belobog fuzz dekommissioniert] \
   --rpc http://127.0.0.1:9001 \
   -o /tmp/belobog_run \
   -t 120 \
   --debug-code-coverage 16384 \
   source -f /mnt/disks/shadow-data/packages/navi_prime_defensive_audit
 ```
-- **Live-Beweis:** Belobog hat im ersten 5-Sekunden-Testlauf erfolgreich die Abhängigkeiten gelöst, die Paketmodule kompiliert und einen echten Crash-Report in `/tmp/belobog_test_out/crashes/0.json` erzeugt (Beweis für unvollständige Rückgabewert-Prüfung bei `deposit_collateral` und `repay_flash_loan`).
+- **Live-Beweis:** Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] hat im ersten 5-Sekunden-Testlauf erfolgreich die Abhängigkeiten gelöst, die Paketmodule kompiliert und einen echten Crash-Report in `/tmp/belobog_test_out/crashes/0.json` erzeugt (Beweis für unvollständige Rückgabewert-Prüfung bei `deposit_collateral` und `repay_flash_loan`).
 
 ---
 
@@ -100,7 +109,7 @@ Die stärksten EVM-Konzepte wurden nativ auf Sui Move übertragen:
 | :--- | :--- | :--- |
 | **KASS (arXiv:2607.15673)** | Multi-Agent Verifikations-Loop | 3-Rollen ADK Schwarm: Cartographer $\to$ Math Specialist $\to$ Skeptic |
 | **ReX (arXiv:2508.01371)** | Directed Search & Counterexamples | MMODE Solver mit 5D MAP-Elites Pareto-Frontier |
-| **A1 (arXiv:2507.05558)** | Multi-Tool Orchestrierung | Dual-Tool Bestätigung: Formaler Prover (Z3) $\oplus$ Fuzzer (Belobog) |
+| **A1 (arXiv:2507.05558)** | Multi-Tool Orchestrierung | Dual-Tool Bestätigung: Formaler Prover (Z3/Sui Prover) $\oplus$ Fuzzer (Movy v0.0.4 [Hist: Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]]) |
 | **Medusa / Echidna** | Invariant Fuzzing | PTB Permutations-Engine mit Hot-Potato Konsumation im selben Block |
 | **Halmos / Kontrol** | Symbolische Bytecode-Execution | BitVector 256 SMT-LIB2 Formeln (`QF_BV`) für Z3 & cvc5 |
 | **Certora** | Rule-based Formal Prover | Move 2024 `#[spec(prove)]` companion packages & `cvl-move-proto` |

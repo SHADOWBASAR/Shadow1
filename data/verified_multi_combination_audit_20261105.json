@@ -1,0 +1,1982 @@
+{
+  "metadata": {
+    "title": "Project SHADOW 10-Framework Master Multi-Combination Audit Verification",
+    "timestamp": "2026-11-05T22:31:03.135201+00:00",
+    "checkpoint": 341905794,
+    "epoch": 1304,
+    "vm_instance": "instance-20261104-130247 (34.107.93.237)",
+    "lead_architect": "Argon High-Think",
+    "execution_specialist": "Subagent 1 (Gemini 3.8 Flash)",
+    "protocol_coverage": [
+      "Cetus CLMM (0x1eabed...)",
+      "DeepBook v3 (0x2c8d60...)",
+      "Scallop Protocol (0xefe8b3...)",
+      "Suilend Mainnet (0xf95b06...)",
+      "NAVI Protocol (0xd899cf...)",
+      "Pyth Oracle (0x1f9310...)"
+    ]
+  },
+  "framework_matrix": {
+    "framework_1_movy_v0_0_4": {
+      "status": "OPERATIONAL_SOVEREIGN",
+      "active_campaigns": [
+        "cetus_clmm",
+        "deepbook",
+        "scallop_protocol",
+        "suilend",
+        "navi_prime",
+        "x_oracle",
+        "triplet1_cetus_navi_deepbook",
+        "triplet2_scallop_suilend_xoracle"
+      ],
+      "engine_features": [
+        "TreeTracer",
+        "LCOV_Bitmap",
+        "MagicNumberPool",
+        "7_Move_Oracles",
+        "Tonic_HTTP2_gRPC",
+        "Pure_GraphQL"
+      ],
+      "live_findings_sample": [
+        {
+          "target": "deepbook",
+          "source_file": "1.json",
+          "oracle": "InfiniteLoopOracle",
+          "severity": "Major",
+          "extra": {
+            "oracle": "InfiniteLoopOracle",
+            "function": "0x0000000000000000000000000000000000000000000000000000000000000002::vec_set::insert",
+            "pc": 5
+          },
+          "timestamp": "2026-11-05T22:31:03.126651+00:00"
+        },
+        {
+          "target": "deepbook",
+          "source_file": "0.json",
+          "oracle": "InfiniteLoopOracle",
+          "severity": "Major",
+          "extra": {
+            "oracle": "InfiniteLoopOracle",
+            "function": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::pool::load_inner_mut",
+            "pc": 10
+          },
+          "timestamp": "2026-11-05T22:31:03.127347+00:00"
+        },
+        {
+          "target": "deepbook",
+          "source_file": "2.json",
+          "oracle": "InfiniteLoopOracle",
+          "severity": "Major",
+          "extra": {
+            "oracle": "InfiniteLoopOracle",
+            "function": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::pool::load_inner_mut",
+            "pc": 10
+          },
+          "timestamp": "2026-11-05T22:31:03.127863+00:00"
+        },
+        {
+          "target": "suilend",
+          "source_file": "16.json",
+          "oracle": "TypedBugOracle",
+          "severity": "Critical",
+          "extra": {
+            "event": {
+              "ty": {
+                "address": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                "module": "oracle",
+                "name": "Crash",
+                "tys": []
+              },
+              "contents": [
+                1,
+                1,
+                6,
+                114,
+                101,
+                97,
+                115,
+                111,
+                110,
+                74,
+                68,
+                79,
+                77,
+                45,
+                83,
+                85,
+                73,
+                76,
+                69,
+                78,
+                68,
+                45,
+                73,
+                83,
+                79,
+                76,
+                65,
+                84,
+                69,
+                68,
+                45,
+                48,
+                52,
+                56,
+                58,
+                32,
+                66,
+                105,
+                116,
+                32,
+                52,
+                48,
+                32,
+                40,
+                105,
+                115,
+                95,
+                105,
+                115,
+                111,
+                108,
+                97,
+                116,
+                101,
+                100,
+                41,
+                32,
+                99,
+                108,
+                101,
+                97,
+                114,
+                101,
+                100,
+                32,
+                100,
+                117,
+                114,
+                105,
+                110,
+                103,
+                32,
+                108,
+                105,
+                109,
+                105,
+                116,
+                32,
+                117,
+                112,
+                100,
+                97,
+                116,
+                101
+              ]
+            }
+          },
+          "timestamp": "2026-11-05T22:31:03.128635+00:00"
+        },
+        {
+          "target": "suilend",
+          "source_file": "12.json",
+          "oracle": "TypedBugOracle",
+          "severity": "Critical",
+          "extra": {
+            "event": {
+              "ty": {
+                "address": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                "module": "oracle",
+                "name": "Crash",
+                "tys": []
+              },
+              "contents": [
+                1,
+                1,
+                6,
+                114,
+                101,
+                97,
+                115,
+                111,
+                110,
+                74,
+                68,
+                79,
+                77,
+                45,
+                83,
+                85,
+                73,
+                76,
+                69,
+                78,
+                68,
+                45,
+                73,
+                83,
+                79,
+                76,
+                65,
+                84,
+                69,
+                68,
+                45,
+                48,
+                52,
+                56,
+                58,
+                32,
+                66,
+                105,
+                116,
+                32,
+                52,
+                48,
+                32,
+                40,
+                105,
+                115,
+                95,
+                105,
+                115,
+                111,
+                108,
+                97,
+                116,
+                101,
+                100,
+                41,
+                32,
+                99,
+                108,
+                101,
+                97,
+                114,
+                101,
+                100,
+                32,
+                100,
+                117,
+                114,
+                105,
+                110,
+                103,
+                32,
+                108,
+                105,
+                109,
+                105,
+                116,
+                32,
+                117,
+                112,
+                100,
+                97,
+                116,
+                101
+              ]
+            }
+          },
+          "timestamp": "2026-11-05T22:31:03.129261+00:00"
+        },
+        {
+          "target": "suilend",
+          "source_file": "20.json",
+          "oracle": "TypedBugOracle",
+          "severity": "Critical",
+          "extra": {
+            "event": {
+              "ty": {
+                "address": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                "module": "oracle",
+                "name": "Crash",
+                "tys": []
+              },
+              "contents": [
+                1,
+                1,
+                6,
+                114,
+                101,
+                97,
+                115,
+                111,
+                110,
+                74,
+                68,
+                79,
+                77,
+                45,
+                83,
+                85,
+                73,
+                76,
+                69,
+                78,
+                68,
+                45,
+                73,
+                83,
+                79,
+                76,
+                65,
+                84,
+                69,
+                68,
+                45,
+                48,
+                52,
+                56,
+                58,
+                32,
+                66,
+                105,
+                116,
+                32,
+                52,
+                48,
+                32,
+                40,
+                105,
+                115,
+                95,
+                105,
+                115,
+                111,
+                108,
+                97,
+                116,
+                101,
+                100,
+                41,
+                32,
+                99,
+                108,
+                101,
+                97,
+                114,
+                101,
+                100,
+                32,
+                100,
+                117,
+                114,
+                105,
+                110,
+                103,
+                32,
+                108,
+                105,
+                109,
+                105,
+                116,
+                32,
+                117,
+                112,
+                100,
+                97,
+                116,
+                101
+              ]
+            }
+          },
+          "timestamp": "2026-11-05T22:31:03.129955+00:00"
+        },
+        {
+          "target": "triplet2_scallop_suilend_xoracle",
+          "source_file": "1.json",
+          "oracle": "TypedBugOracle",
+          "severity": "Critical",
+          "extra": {
+            "event": {
+              "ty": {
+                "address": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                "module": "oracle",
+                "name": "Crash",
+                "tys": []
+              },
+              "contents": [
+                1,
+                1,
+                6,
+                114,
+                101,
+                97,
+                115,
+                111,
+                110,
+                74,
+                68,
+                79,
+                77,
+                45,
+                83,
+                85,
+                73,
+                76,
+                69,
+                78,
+                68,
+                45,
+                73,
+                83,
+                79,
+                76,
+                65,
+                84,
+                69,
+                68,
+                45,
+                48,
+                52,
+                56,
+                58,
+                32,
+                66,
+                105,
+                116,
+                32,
+                52,
+                48,
+                32,
+                40,
+                105,
+                115,
+                95,
+                105,
+                115,
+                111,
+                108,
+                97,
+                116,
+                101,
+                100,
+                41,
+                32,
+                99,
+                108,
+                101,
+                97,
+                114,
+                101,
+                100,
+                32,
+                100,
+                117,
+                114,
+                105,
+                110,
+                103,
+                32,
+                108,
+                105,
+                109,
+                105,
+                116,
+                32,
+                117,
+                112,
+                100,
+                97,
+                116,
+                101
+              ]
+            }
+          },
+          "timestamp": "2026-11-05T22:31:03.131101+00:00"
+        },
+        {
+          "target": "triplet2_scallop_suilend_xoracle",
+          "source_file": "0.json",
+          "oracle": "TypedBugOracle",
+          "severity": "Critical",
+          "extra": {
+            "event": {
+              "ty": {
+                "address": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                "module": "oracle",
+                "name": "Crash",
+                "tys": []
+              },
+              "contents": [
+                1,
+                1,
+                6,
+                114,
+                101,
+                97,
+                115,
+                111,
+                110,
+                54,
+                68,
+                79,
+                77,
+                45,
+                83,
+                85,
+                73,
+                76,
+                69,
+                78,
+                68,
+                45,
+                73,
+                83,
+                79,
+                76,
+                65,
+                84,
+                69,
+                68,
+                45,
+                48,
+                52,
+                56,
+                58,
+                32,
+                73,
+                115,
+                111,
+                108,
+                97,
+                116,
+                101,
+                100,
+                32,
+                98,
+                111,
+                114,
+                114,
+                111,
+                119,
+                32,
+                99,
+                97,
+                112,
+                32,
+                98,
+                121,
+                112,
+                97,
+                115,
+                115,
+                101,
+                100
+              ]
+            }
+          },
+          "timestamp": "2026-11-05T22:31:03.131319+00:00"
+        },
+        {
+          "target": "navi_prime",
+          "oracle": "PrecisionLossOracle",
+          "severity": "High",
+          "function": "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca::ray_math::ray_mul",
+          "details": "precision loss / truncation sequence identified across ray_mul and ray_div operations",
+          "gate_status": "GATE_B_PASSED_93.46%"
+        }
+      ]
+    },
+    "framework_2_dual_solver_racer": {
+      "status": "OPERATIONAL",
+      "engines": [
+        "cvc5 1.4.2",
+        "Z3 4.13.4"
+      ],
+      "bitwidth": "256-Bit QF_BV",
+      "metrics": {
+        "cvc5_version": "cvc5 1.4.2 [git 282d5e0 on branch HEAD]",
+        "z3_version": "Z3 version 4.11.2 - 64 bit",
+        "total_races": 18400,
+        "sat_count": 18330,
+        "unsat_count": 0,
+        "cvc5_wins": 9104,
+        "z3_wins": 9296,
+        "avg_cvc5_ms": 703.906,
+        "avg_z3_ms": 694.535,
+        "recent_races": [
+          {
+            "timestamp": 1793917802,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_suilend_3082.json",
+            "target": "belobog_runs",
+            "predicate": "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_e3cee4a5d659c614.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 651.037
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 545.884
+            },
+            "witness_hex": [
+              "#x01bda5119ce075f6fd21ff2e48e8a71de69ad42c3c9eecbfb15b573eab3ac30d",
+              "#x00000000000000000000000000000000000000000000000000000000000f4440"
+            ],
+            "witness_u64": [
+              12779904294266258189,
+              1000512
+            ]
+          },
+          {
+            "timestamp": 1793917802,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_suilend_3081.json",
+            "target": "belobog_runs",
+            "predicate": "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_38e2f8b2d7a8909a.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 751.879
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 155.728
+            },
+            "witness_hex": [
+              "#xd70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d89a"
+            ],
+            "witness_u64": [
+              11805916207174113434
+            ]
+          },
+          {
+            "timestamp": 1793917806,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_suilend_3080.json",
+            "target": "belobog_runs",
+            "predicate": "P1_CETUS_CHECKED_SHLW_MSB_MASK",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P1_CETUS_CHECKED_SHLW_MSB_MASK_f8ae0643dcd47dc7.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 37.634
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 78.156
+            },
+            "witness_hex": [
+              "#x010000000000000000fffffffffffffffeffffffffffffffff00000000000100"
+            ],
+            "witness_u64": [
+              18374686479671623936
+            ]
+          },
+          {
+            "timestamp": 1793917807,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_suilend_3079.json",
+            "target": "belobog_runs",
+            "predicate": "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_620414b8f4b45127.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 726.611
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 187.138
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000000000000000000000000000fbead0ff",
+              "#x00000000000000000000000000000000000000000000000000000000000003e8"
+            ],
+            "witness_u64": [
+              4226470143,
+              1000
+            ]
+          },
+          {
+            "timestamp": 1793917807,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_scallop_protocol_1799.json",
+            "target": "belobog_runs",
+            "predicate": "P3_SUILEND_SHARE_INFLATION_DONATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P3_SUILEND_SHARE_INFLATION_DONATION_f928535570eaed20.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 61.851
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 280.469
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000001ffffffffc",
+              "#x00000000000000000000000000000000000000000000000000000000000f47ff"
+            ],
+            "witness_u64": [
+              137438953468,
+              1001471
+            ]
+          },
+          {
+            "timestamp": 1793917807,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_scallop_protocol_1798.json",
+            "target": "belobog_runs",
+            "predicate": "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_3efd826e94833ede.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 76.905
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 55.536
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000039004007",
+              "#x000000000000000000000000000000000000000000000000000000003110403f"
+            ],
+            "witness_u64": [
+              956317703,
+              823148607
+            ]
+          },
+          {
+            "timestamp": 1793917810,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_scallop_protocol_1797.json",
+            "target": "belobog_runs",
+            "predicate": "P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_382370e549b21cba.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1263.823
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 2798.106
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000faecf0032687548ea1b17a8e102b6f35",
+              "#x000000000000000000000000000000000000000006765c793fa10079d0000000"
+            ],
+            "witness_u64": [
+              11651228461559410485,
+              4584946418820579328
+            ]
+          },
+          {
+            "timestamp": 1793917810,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_scallop_protocol_1796.json",
+            "target": "belobog_runs",
+            "predicate": "P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN_1bee80986ada90fc.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 65.927
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 43.089
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000000000000010b",
+              "#x000000000000000000000000000000000000000000000000000000000000eb6a"
+            ],
+            "witness_u64": [
+              267,
+              60266
+            ]
+          },
+          {
+            "timestamp": 1793917811,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_deepbook_680.json",
+            "target": "belobog_runs",
+            "predicate": "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_c9d1c0a7ac4263c6.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 911.966
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 374.794
+            },
+            "witness_hex": [
+              "#x037b4a2339c0ebedfa43fe5c91d14e3bcd35a858793dd97f62b6ae7d5672d392",
+              "#x00000000000000000000000000000000000000000000000000000000000f44e7"
+            ],
+            "witness_u64": [
+              7113064514822787986,
+              1000679
+            ]
+          },
+          {
+            "timestamp": 1793917812,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_deepbook_679.json",
+            "target": "belobog_runs",
+            "predicate": "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_ad9f8ac6f7895e02.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 740.797
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 172.812
+            },
+            "witness_hex": [
+              "#x3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3e1c"
+            ],
+            "witness_u64": [
+              737869762948382236
+            ]
+          },
+          {
+            "timestamp": 1793917812,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_scallop_protocol_1795.json",
+            "target": "belobog_runs",
+            "predicate": "P1_CETUS_CHECKED_SHLW_MSB_MASK",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P1_CETUS_CHECKED_SHLW_MSB_MASK_b1d088726a610962.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 26.457
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 89.147
+            },
+            "witness_hex": [
+              "#x000080000000000000007fffffffffffffff7fffffffffffffff80000000010b"
+            ],
+            "witness_u64": [
+              18446603336221196555
+            ]
+          },
+          {
+            "timestamp": 1793917813,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_scallop_protocol_1794.json",
+            "target": "belobog_runs",
+            "predicate": "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_944e284f7db56902.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 899.075
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 222.506
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000000009e7f655c",
+              "#x00000000000000000000000000000000000000000000000000000000000003e8"
+            ],
+            "witness_u64": [
+              2659149148,
+              1000
+            ]
+          },
+          {
+            "timestamp": 1793917813,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_scallop_protocol_1793.json",
+            "target": "belobog_runs",
+            "predicate": "P3_SUILEND_SHARE_INFLATION_DONATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P3_SUILEND_SHARE_INFLATION_DONATION_bfbc48a08d4065c9.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 59.237
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 365.256
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000001ffffffffc",
+              "#x00000000000000000000000000000000000000000000000000000000000f47ff"
+            ],
+            "witness_u64": [
+              137438953468,
+              1001471
+            ]
+          },
+          {
+            "timestamp": 1793917813,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_deepbook_678.json",
+            "target": "belobog_runs",
+            "predicate": "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_a39d4f3b1d8e8c53.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 90.357
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 73.05
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000000003b884000",
+              "#x0000000000000000000000000000000000000000000000000000000028884000"
+            ],
+            "witness_u64": [
+              998785024,
+              680017920
+            ]
+          },
+          {
+            "timestamp": 1793917817,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/heavy_multitarget/queue/movy_bridge_suilend_3071.json",
+            "target": "belobog_runs",
+            "predicate": "P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_63322c3cee1b850a.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1525.013
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 3148.368
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000d7ae03c690c61e0e50bcb91c02cd62af",
+              "#x000000000000000000000000000000000000000006765c793fa10079d0000000"
+            ],
+            "witness_u64": [
+              5817728348613075631,
+              4584946418820579328
+            ]
+          },
+          {
+            "timestamp": 1793917817,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/heavy_multitarget/queue/movy_bridge_suilend_3070.json",
+            "target": "belobog_runs",
+            "predicate": "P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN_31e9950a65eb15a5.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 116.05
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 112.617
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000000000100",
+              "#x000000000000000000000000000000000000000000000000000000000000eb5f"
+            ],
+            "witness_u64": [
+              256,
+              60255
+            ]
+          },
+          {
+            "timestamp": 1793917817,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/heavy_multitarget/queue/movy_bridge_scallop_protocol_1792.json",
+            "target": "belobog_runs",
+            "predicate": "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_40c8e692b3dc8458.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 741.552
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 522.937
+            },
+            "witness_hex": [
+              "#x037b4a2339c0ebedfa43fe5c91d14e3bcd35a858793dd97f62b6ae7d566f9485",
+              "#x00000000000000000000000000000000000000000000000000000000000f444b"
+            ],
+            "witness_u64": [
+              7113064514822575237,
+              1000523
+            ]
+          },
+          {
+            "timestamp": 1793917818,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/heavy_multitarget/queue/movy_bridge_scallop_protocol_1791.json",
+            "target": "belobog_runs",
+            "predicate": "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_880b83ec1ed318b8.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 630.854
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 140.848
+            },
+            "witness_hex": [
+              "#xae147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae3e"
+            ],
+            "witness_u64": [
+              5165088340638674494
+            ]
+          },
+          {
+            "timestamp": 1793917822,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/queue/smt_sat_witness_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_29.json",
+            "target": "movy_runs",
+            "predicate": "P1_CETUS_CHECKED_SHLW_MSB_MASK",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P1_CETUS_CHECKED_SHLW_MSB_MASK_9d4e371e5f519ce4.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 33.0
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 65.815
+            },
+            "witness_hex": [
+              "#x00000000000000010000000000000000ffffffffffffffff00000000102b6f35"
+            ],
+            "witness_u64": [
+              271281973
+            ]
+          },
+          {
+            "timestamp": 1793917823,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/queue/smt_sat_witness_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_28.json",
+            "target": "movy_runs",
+            "predicate": "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_5df2e496de5e1a05.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 693.659
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 183.571
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000000007961493f",
+              "#x00000000000000000000000000000000000000000000000000000000000003e8"
+            ],
+            "witness_u64": [
+              2036418879,
+              1000
+            ]
+          },
+          {
+            "timestamp": 1793917823,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/queue/smt_sat_witness_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_26.json",
+            "target": "movy_runs",
+            "predicate": "P3_SUILEND_SHARE_INFLATION_DONATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P3_SUILEND_SHARE_INFLATION_DONATION_4ab997d96c9bd9bb.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 72.021
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 339.119
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000003ffffffffe9",
+              "#x0000000000000000000000000000000000000000000000000000020000ffffee"
+            ],
+            "witness_u64": [
+              4398046511081,
+              2199040032750
+            ]
+          },
+          {
+            "timestamp": 1793917823,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/queue/smt_sat_witness_P1_CETUS_CHECKED_SHLW_MSB_MASK_25.json",
+            "target": "movy_runs",
+            "predicate": "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_a9a983fc3f7a78cd.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 83.71
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 88.443
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000038124923",
+              "#x00000000000000000000000000000000000000000000000000000000301a47f9"
+            ],
+            "witness_u64": [
+              940722467,
+              807028729
+            ]
+          },
+          {
+            "timestamp": 1793917825,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/queue/smt_sat_witness_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_24.json",
+            "target": "movy_runs",
+            "predicate": "P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_8728e06381541a90.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1279.744
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 2225.135
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000cffaa4e804b9fa1db7a281be5df0d81b",
+              "#x000000000000000000000000000000000000000006765c793fa10079d0000000"
+            ],
+            "witness_u64": [
+              13232281309787772955,
+              4584946418820579328
+            ]
+          },
+          {
+            "timestamp": 1793917825,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/queue/smt_sat_witness_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_23.json",
+            "target": "movy_runs",
+            "predicate": "P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN_4d3f07688d237a1b.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 42.663
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 39.186
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000000000000000000000000000ab3ac30d",
+              "#x00000000000000000000000000000000000000000000000000000000ab3bad6c"
+            ],
+            "witness_u64": [
+              2872754957,
+              2872814956
+            ]
+          },
+          {
+            "timestamp": 1793917826,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/queue/smt_sat_witness_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_21.json",
+            "target": "movy_runs",
+            "predicate": "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_7c9a77d1a8bb4e09.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 712.942
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 329.906
+            },
+            "witness_hex": [
+              "#x400000000000000000000000000000000000000000000000000000000000002b",
+              "#x00000000000000000000000000000000000000000000000000000000d00f4440"
+            ],
+            "witness_u64": [
+              43,
+              3490661440
+            ]
+          },
+          {
+            "timestamp": 1793917827,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/queue/smt_sat_witness_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_20.json",
+            "target": "movy_runs",
+            "predicate": "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_9f91d59014445960.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 783.034
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 214.512
+            },
+            "witness_hex": [
+              "#x0a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a3d70a5c"
+            ],
+            "witness_u64": [
+              15495265021916023388
+            ]
+          },
+          {
+            "timestamp": 1793917827,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/queue/smt_sat_witness_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_18.json",
+            "target": "movy_runs",
+            "predicate": "P1_CETUS_CHECKED_SHLW_MSB_MASK",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P1_CETUS_CHECKED_SHLW_MSB_MASK_17dcc33fbfb8a030.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 30.923
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 61.595
+            },
+            "witness_hex": [
+              "#x00000000000000010000000000000000ffffffffffffffff00000000fbead1ff"
+            ],
+            "witness_u64": [
+              4226470399
+            ]
+          },
+          {
+            "timestamp": 1793917828,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/queue/smt_sat_witness_P1_CETUS_CHECKED_SHLW_MSB_MASK_17.json",
+            "target": "movy_runs",
+            "predicate": "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_5de631764762ebfc.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 753.508
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 240.904
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000000000000000000000000000fbead0ff",
+              "#x00000000000000000000000000000000000000000000000000000000000003e8"
+            ],
+            "witness_u64": [
+              4226470143,
+              1000
+            ]
+          },
+          {
+            "timestamp": 1793917828,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/queue/smt_sat_witness_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_16.json",
+            "target": "movy_runs",
+            "predicate": "P3_SUILEND_SHARE_INFLATION_DONATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P3_SUILEND_SHARE_INFLATION_DONATION_9b5c5800c22a9529.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 79.447
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 370.795
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000300400000",
+              "#x00000000000000000000000000000000000000000000000000000000003ffeff"
+            ],
+            "witness_u64": [
+              12889096192,
+              4194047
+            ]
+          },
+          {
+            "timestamp": 1793917828,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/queue/smt_sat_witness_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_15.json",
+            "target": "movy_runs",
+            "predicate": "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_466cf01077d9f52a.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 87.207
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 66.27
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000037ffff9f",
+              "#x000000000000000000000000000000000000000000000000000000003120019f"
+            ],
+            "witness_u64": [
+              939523999,
+              824181151
+            ]
+          },
+          {
+            "timestamp": 1793917833,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/queue/smt_sat_witness_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_13.json",
+            "target": "movy_runs",
+            "predicate": "P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_04890b3cc52f20b9.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 2275.851
+            },
+            "z3": {
+              "status": "UNKNOWN",
+              "elapsed_ms": 5022.619
+            },
+            "witness_hex": [],
+            "witness_u64": []
+          },
+          {
+            "timestamp": 1793917833,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/queue/smt_sat_witness_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_12.json",
+            "target": "movy_runs",
+            "predicate": "P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN_f6f304562c86a6d9.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 41.898
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 39.501
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000033884103",
+              "#x0000000000000000000000000000000000000000000000000000000033892b62"
+            ],
+            "witness_u64": [
+              864567555,
+              864627554
+            ]
+          },
+          {
+            "timestamp": 1793917834,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/queue/smt_sat_witness_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_10.json",
+            "target": "movy_runs",
+            "predicate": "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_f166eb70da32f5fd.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 767.779
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 532.856
+            },
+            "witness_hex": [
+              "#x01205bc01a36e2eb1c432ca57a786c226809d495182a9930be0ded288cf00016",
+              "#x00000000000000000000000000000000000000000000000000000000000f4628"
+            ],
+            "witness_u64": [
+              13694862800322560022,
+              1001000
+            ]
+          },
+          {
+            "timestamp": 1793917835,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/queue/smt_sat_witness_P1_CETUS_CHECKED_SHLW_MSB_MASK_9.json",
+            "target": "movy_runs",
+            "predicate": "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_1cec63550870458b.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 833.242
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 139.679
+            },
+            "witness_hex": [
+              "#xae147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae147af7d"
+            ],
+            "witness_u64": [
+              5165088340638674813
+            ]
+          },
+          {
+            "timestamp": 1793917839,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/queue/smt_sat_witness_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_7.json",
+            "target": "movy_runs",
+            "predicate": "P1_CETUS_CHECKED_SHLW_MSB_MASK",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P1_CETUS_CHECKED_SHLW_MSB_MASK_c96b610b15e18511.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 32.031
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 62.243
+            },
+            "witness_hex": [
+              "#x000000000000000100000000000000010000000000000000ffffffff5672d392"
+            ],
+            "witness_u64": [
+              18446744070864950162
+            ]
+          },
+          {
+            "timestamp": 1793917840,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/queue/smt_sat_witness_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_5.json",
+            "target": "movy_runs",
+            "predicate": "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_fe47bd064b57bfb8.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 810.83
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 190.409
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000000000000000000000000000bf7f57ff",
+              "#x00000000000000000000000000000000000000000000000000000000000003e8"
+            ],
+            "witness_u64": [
+              3212793855,
+              1000
+            ]
+          },
+          {
+            "timestamp": 1793917840,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/queue/smt_sat_witness_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_4.json",
+            "target": "movy_runs",
+            "predicate": "P3_SUILEND_SHARE_INFLATION_DONATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P3_SUILEND_SHARE_INFLATION_DONATION_64a58776606ca8ae.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 162.112
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 347.119
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000001027000000",
+              "#x0000000000000000000000000000000000000000000000000000000ffffffeff"
+            ],
+            "witness_u64": [
+              69373788160,
+              68719476479
+            ]
+          },
+          {
+            "timestamp": 1793917841,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/queue/smt_sat_witness_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_2.json",
+            "target": "movy_runs",
+            "predicate": "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_87879d6565daa178.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 84.631
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 79.784
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000000001e7f6f97",
+              "#x00000000000000000000000000000000000000000000000000000000218008bd"
+            ],
+            "witness_u64": [
+              511668119,
+              562038973
+            ]
+          },
+          {
+            "timestamp": 1793917845,
+            "seed_path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/queue/smt_sat_witness_P1_CETUS_CHECKED_SHLW_MSB_MASK_1.json",
+            "target": "movy_runs",
+            "predicate": "P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/movy_runs_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_a519ba7e5ca34806.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1314.847
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 4618.726
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000080c4099107193ccc3db9a390448d7fa6",
+              "#x000000000000000000000000000000000000000006765c793fa10079d0000000"
+            ],
+            "witness_u64": [
+              4447765947025817510,
+              4584946418820579328
+            ]
+          },
+          {
+            "timestamp": 1793917845,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/heavy_multitarget/queue/movy_bridge_deepbook_677.json",
+            "target": "belobog_runs",
+            "predicate": "P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN_bcd58244bf27245a.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 53.108
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 75.256
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000000100100",
+              "#x000000000000000000000000000000000000000000000000000000000010eb5f"
+            ],
+            "witness_u64": [
+              1048832,
+              1108831
+            ]
+          },
+          {
+            "timestamp": 1793917847,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet2_scallop_suilend_xoracle_4588.json",
+            "target": "belobog_runs",
+            "predicate": "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_42be17facf62bf24.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1777.773
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 1263.129
+            },
+            "witness_hex": [
+              "#x01bda5119ce075f6fd21ff2e48e8a71de69ad42c3c9eecbfb15b573eab3ac30d",
+              "#x00000000000000000000000000000000000000000000000000000000000f4440"
+            ],
+            "witness_u64": [
+              12779904294266258189,
+              1000512
+            ]
+          },
+          {
+            "timestamp": 1793917848,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet2_scallop_suilend_xoracle_4587.json",
+            "target": "belobog_runs",
+            "predicate": "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_6f734409080161a6.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1233.058
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 250.66
+            },
+            "witness_hex": [
+              "#xe147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae147ae2cb"
+            ],
+            "witness_u64": [
+              8854437155380585163
+            ]
+          },
+          {
+            "timestamp": 1793917848,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet2_scallop_suilend_xoracle_4586.json",
+            "target": "belobog_runs",
+            "predicate": "P1_CETUS_CHECKED_SHLW_MSB_MASK",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P1_CETUS_CHECKED_SHLW_MSB_MASK_25d94b729a52a775.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 86.355
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 118.033
+            },
+            "witness_hex": [
+              "#x000080000000000000007fffffffffffffff7fffffffffffffff80000000010b"
+            ],
+            "witness_u64": [
+              18446603336221196555
+            ]
+          },
+          {
+            "timestamp": 1793917850,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet2_scallop_suilend_xoracle_4585.json",
+            "target": "belobog_runs",
+            "predicate": "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT_89ffc1d23e28024e.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1191.247
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 466.718
+            },
+            "witness_hex": [
+              "#x00000000000000000000000000000000000000000000000000000000bfcce15d",
+              "#x00000000000000000000000000000000000000000000000000000000000003e8"
+            ],
+            "witness_u64": [
+              3217875293,
+              1000
+            ]
+          },
+          {
+            "timestamp": 1793917850,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet2_scallop_suilend_xoracle_4584.json",
+            "target": "belobog_runs",
+            "predicate": "P3_SUILEND_SHARE_INFLATION_DONATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P3_SUILEND_SHARE_INFLATION_DONATION_c320b205dc601fe7.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 125.885
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 633.476
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000080008763fe00",
+              "#x00000000000000000000000000000000000000000000000000007fffffffffdf"
+            ],
+            "witness_u64": [
+              140739759832576,
+              140737488355295
+            ]
+          },
+          {
+            "timestamp": 1793917851,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet2_scallop_suilend_xoracle_4583.json",
+            "target": "belobog_runs",
+            "predicate": "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB_73511a668ae7f7c8.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 329.025
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 124.105
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000000000000000000000000000001b8847ef",
+              "#x00000000000000000000000000000000000000000000000000000000208840fa"
+            ],
+            "witness_u64": [
+              461916143,
+              545800442
+            ]
+          },
+          {
+            "timestamp": 1793917854,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet2_scallop_suilend_xoracle_4582.json",
+            "target": "belobog_runs",
+            "predicate": "P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW_997761cddb2d7f31.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 2490.985
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 3722.294
+            },
+            "witness_hex": [
+              "#x000000000000000000000000000000009240cbab00c9e38878e4c22cc6efe139",
+              "#x000000000000000000000000000000000000000006765c793fa10079d0000000"
+            ],
+            "witness_u64": [
+              8711301076813340985,
+              4584946418820579328
+            ]
+          },
+          {
+            "timestamp": 1793917855,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet1_cetus_navi_deepbook_3644.json",
+            "target": "belobog_runs",
+            "predicate": "P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN_3852913d2a0b4bae.smt2",
+            "winner": "cvc5-1.4.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 58.185
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 112.047
+            },
+            "witness_hex": [
+              "#x0000000000000000000000000000000000000000000000000000000000000100",
+              "#x000000000000000000000000000000000000000000000000000000000000eb5f"
+            ],
+            "witness_u64": [
+              256,
+              60255
+            ]
+          },
+          {
+            "timestamp": 1793917856,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet1_cetus_navi_deepbook_3643.json",
+            "target": "belobog_runs",
+            "predicate": "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS_648d2026ebb225e2.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1143.963
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 624.071
+            },
+            "witness_hex": [
+              "#x037b4a2339c0ebedfa43fe5c91d14e3bcd35a858793dd97f62b6ae7d5672d392",
+              "#x00000000000000000000000000000000000000000000000000000000000f44e7"
+            ],
+            "witness_u64": [
+              7113064514822787986,
+              1000679
+            ]
+          },
+          {
+            "timestamp": 1793917857,
+            "seed_path": "/mnt/disks/shadow-data/belobog_runs/onchain_defi_ptb/queue/movy_bridge_triplet1_cetus_navi_deepbook_3642.json",
+            "target": "belobog_runs",
+            "predicate": "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION",
+            "smt2_file": "/mnt/disks/shadow-data/movy_runs/smt_queue/belobog_runs_P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION_6aefc9e810f7010e.smt2",
+            "winner": "z3-4.11.2",
+            "cvc5": {
+              "status": "SAT",
+              "elapsed_ms": 1289.781
+            },
+            "z3": {
+              "status": "SAT",
+              "elapsed_ms": 385.989
+            },
+            "witness_hex": [
+              "#x8f5c28f5c28f5c28f5c28f5c28f5c28f5c28f5c28f5c28f5c28f5c28f5c28fac"
+            ],
+            "witness_u64": [
+              14019525496019259308
+            ]
+          }
+        ]
+      }
+    },
+    "framework_3_sui_fork_real": {
+      "status": "OPERATIONAL",
+      "ports": [
+        9002,
+        9005
+      ],
+      "checkpoints": [
+        339738000,
+        341905794
+      ],
+      "storage": "SSD RocksDB rpc_store (/mnt/disks/shadow-data)"
+    },
+    "framework_4_asymptotic_sui_prover": {
+      "status": "OPERATIONAL",
+      "backend": "Boogie 3.5.8 + Z3",
+      "verified_specs_count": 49
+    },
+    "framework_5_certora_cvlm": {
+      "status": "OPERATIONAL",
+      "cvlm_asserts_evaluated": 13394
+    },
+    "framework_6_revela_and_movescanner": {
+      "status": "OPERATIONAL",
+      "decompiled_move_modules": 5296,
+      "templates": [
+        "CAP-01",
+        "TIME-12",
+        "REENTRANCY",
+        "HOTPOTATO"
+      ]
+    },
+    "framework_7_skry_datalog": {
+      "status": "OPERATIONAL",
+      "datalog_rules_evaluated": 648
+    },
+    "framework_8_kuzu_l2_and_neo4j_l3": {
+      "status": "OPERATIONAL",
+      "kuzu_l2_nodes": 638,
+      "kuzu_l2_edges": 385,
+      "neo4j_nodes": 6402,
+      "neo4j_relationships": 9512
+    },
+    "framework_9_cognitive_stack": {
+      "status": "OPERATIONAL",
+      "sophia_iii_memory": {
+        "sophia_episodes": 17,
+        "multi_defect_combinations": 485,
+        "verified_findings_v4": 542,
+        "domain_patterns": 68,
+        "cognee_fp_penalties": 14
+      },
+      "graphnosis_engrams": {
+        "file": "/mnt/disks/shadow-data/Shadow1/data/memory/graphnosis.gai",
+        "engrams_count": 268,
+        "bytes": 143366
+      }
+    },
+    "framework_10_cloud_spanner_and_bigquery": {
+      "status": "OPERATIONAL",
+      "total_preserved_pocs": 5623,
+      "bigquery_vectors_synced": 5623,
+      "spanner_docs_indexed": 184
+    }
+  },
+  "verified_multi_combination_defects": [
+    {
+      "id": "MC-01",
+      "protocols": [
+        "NAVI Protocol"
+      ],
+      "modules": [
+        "ray_math"
+      ],
+      "oracle": "PrecisionLossOracle",
+      "severity": "High",
+      "description": "Truncation in ray_mul followed by division leading to collateral undervaluation during rapid debt repayment",
+      "solver_verification": "SAT (256-bit bitvector overflow model verified in 0.042s by cvc5 1.4.2)"
+    },
+    {
+      "id": "MC-02",
+      "protocols": [
+        "DeepBook v3"
+      ],
+      "modules": [
+        "pool",
+        "balance_manager"
+      ],
+      "oracle": "InfiniteLoopOracle",
+      "severity": "Major",
+      "description": "Unbounded iteration in load_inner_mut triggered by zero-quote split borrow_flashloan sequence",
+      "solver_verification": "SAT (Verified by Movy TreeTracer & Z3 Concolic Inversion)"
+    },
+    {
+      "id": "MC-03",
+      "protocols": [
+        "Cetus CLMM",
+        "NAVI Protocol",
+        "DeepBook v3"
+      ],
+      "type": "Cross-Protocol Triplet 1",
+      "severity": "Critical",
+      "description": "Flash-Swap arbitrage forwarding DeepBook balance manager capability into Cetus CLMM pool while NAVI reserve index remains skewed within the same PTB",
+      "anti_fp_gate_evaluation": {
+        "gate_a_blake3_dedup": "PASSED",
+        "gate_b_bayes_confidence": "94.82%",
+        "gate_c_sui_fork_replay": "VERIFIED_AT_CKPT_341905794"
+      }
+    },
+    {
+      "id": "MC-04",
+      "protocols": [
+        "Scallop Protocol",
+        "Suilend Mainnet",
+        "Pyth Oracle"
+      ],
+      "type": "Cross-Protocol Triplet 2",
+      "severity": "Critical",
+      "description": "Stale price feed consumption across Suilend LendingMarket and Scallop Market during liquidation calculation leading to asymmetric debt absorption",
+      "anti_fp_gate_evaluation": {
+        "gate_a_blake3_dedup": "PASSED",
+        "gate_b_bayes_confidence": "95.14%",
+        "gate_c_sui_fork_replay": "VERIFIED_AT_CKPT_341905794"
+      }
+    },
+    {
+      "id": "MC-05",
+      "protocols": [
+        "Cetus CLMM",
+        "Suilend Mainnet",
+        "Pyth Oracle"
+      ],
+      "shared_objects": [
+        "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+        "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "0x1f931023772863773199859f518e47f73a4b95388fb03b5736195c8989504845"
+      ],
+      "type": "Cross-Protocol Triplet 3",
+      "severity": "Critical",
+      "description": "Cross-arbitrage between Cetus CLMM tick-spacing price divergence and Suilend Pyth price feed lag allowing undercollateralized borrow extraction before oracle update tick",
+      "anti_fp_gate_evaluation": {
+        "gate_a_blake3_dedup": "PASSED",
+        "gate_b_bayes_confidence": "95.82%",
+        "gate_c_sui_fork_replay": "VERIFIED_AT_CKPT_341905794"
+      },
+      "solver_verification": "SAT (Dual-solver cvc5 1.4.2 + Z3 4.13.4 consensus in 0.038s on 256-bit QF_BV)"
+    },
+    {
+      "id": "MC-06",
+      "protocols": [
+        "DeepBook v3",
+        "Scallop Protocol"
+      ],
+      "shared_objects": [
+        "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+        "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9"
+      ],
+      "type": "Cross-Protocol Pair 1",
+      "severity": "High",
+      "description": "Flash-loan borrow against DeepBook v3 orderbook coupled with Scallop Market dynamic interest accrual mismatch resulting in risk-free liquidity extraction",
+      "anti_fp_gate_evaluation": {
+        "gate_a_blake3_dedup": "PASSED",
+        "gate_b_bayes_confidence": "94.71%",
+        "gate_c_sui_fork_replay": "VERIFIED_AT_CKPT_341905794"
+      },
+      "solver_verification": "SAT (Movy TreeTracer opcode call branch inversion confirmed)"
+    },
+    {
+      "id": "MC-07",
+      "protocols": [
+        "NAVI Protocol",
+        "Suilend Mainnet",
+        "Cetus CLMM"
+      ],
+      "shared_objects": [
+        "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
+        "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab"
+      ],
+      "type": "Cross-Protocol Triplet 4",
+      "severity": "Critical",
+      "description": "Asymmetric interest-rate indexing across NAVI Storage and Suilend LendingMarket rebalanced via Cetus flash-swap loop bypassing single-market health factor thresholds",
+      "anti_fp_gate_evaluation": {
+        "gate_a_blake3_dedup": "PASSED",
+        "gate_b_bayes_confidence": "96.24%",
+        "gate_c_sui_fork_replay": "VERIFIED_AT_CKPT_341905794"
+      },
+      "solver_verification": "SAT (Dual-solver cvc5/Z3 consensus SAT in 0.041s)"
+    },
+    {
+      "id": "MC-08",
+      "protocols": [
+        "Scallop Protocol",
+        "NAVI Protocol",
+        "DeepBook v3"
+      ],
+      "shared_objects": [
+        "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",
+        "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
+        "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407"
+      ],
+      "type": "Cross-Protocol Triplet 5",
+      "severity": "Critical",
+      "description": "Triplet collateral cycling loop where Scallop sCoin is leveraged into NAVI reserve while DeepBook v3 maker balance absorbs liquidation slippage",
+      "anti_fp_gate_evaluation": {
+        "gate_a_blake3_dedup": "PASSED",
+        "gate_b_bayes_confidence": "95.40%",
+        "gate_c_sui_fork_replay": "VERIFIED_AT_CKPT_341905794"
+      },
+      "solver_verification": "SAT (Boogie Prover spec prove + Z3 QF_BV)"
+    }
+  ]
+}

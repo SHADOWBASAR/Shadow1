@@ -1,0 +1,388 @@
+{
+  "taxonomy_name": "MoveEVM Weakness Classification (MWC)",
+  "version": "1.4.0",
+  "total_weaknesses": 37,
+  "specification_authority": "Move Security Working Group & Project SHADOW",
+  "description": "Comprehensive mapping between MWC (Move-specific weaknesses), SWC (Smart Contract Weakness), and SHADOW 30 Defect Classes across 6 Touch Channels.",
+  "touch_channels": [
+    "Betrag",
+    "Zeit",
+    "Position",
+    "Objekt",
+    "Berechtigung",
+    "Nachricht"
+  ],
+  "weaknesses": [
+    {
+      "mwc_id": "MWC-100",
+      "swc_id": "SWC-131",
+      "shadow_defect_class": "B1",
+      "title": "Resource Leaking / Dropped Assets",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "A Move resource or coin is created or split but dropped or destroyed without updating accounting invariants.",
+      "shadow_pendant": "DOM-SCALLOP-RESERVE-DEADLOCK-009"
+    },
+    {
+      "mwc_id": "MWC-101",
+      "swc_id": "SWC-104",
+      "shadow_defect_class": "C1",
+      "title": "Unchecked Return Value / Tuple Discard",
+      "touch_channel": "Nachricht",
+      "severity": "HIGH",
+      "description": "A function ignores a returned balance, coin, or boolean flag indicating failure or partial fill.",
+      "shadow_pendant": "DOM-TYPUS-ORACLE-ASSERT-039"
+    },
+    {
+      "mwc_id": "MWC-102",
+      "swc_id": "SWC-105",
+      "shadow_defect_class": "C2",
+      "title": "Missing Signer Verification / Capability Impersonation",
+      "touch_channel": "Berechtigung",
+      "severity": "CRITICAL",
+      "description": "Function accepts an unverified &signer or allows arbitrary caller to operate on AdminCap or Capability.",
+      "shadow_pendant": "DOM-HAEDAL-VAULT-LEGACY-041"
+    },
+    {
+      "mwc_id": "MWC-103",
+      "swc_id": "SWC-124",
+      "shadow_defect_class": "D1",
+      "title": "Dynamic Field Collision / Orphan Key Lock",
+      "touch_channel": "Objekt",
+      "severity": "CRITICAL",
+      "description": "Dynamic fields attached to shared objects collide or are abandoned without deletion capability, bricking parent object.",
+      "shadow_pendant": "DOM-DEEPBOOK-ORPHAN-045"
+    },
+    {
+      "mwc_id": "MWC-104",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A1",
+      "title": "Integer Arithmetic Overflow / Underflow Abort",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "Fixed-point or raw integer computation exceeds bit bounds, triggering unhandled MoveVM abort in critical flows.",
+      "shadow_pendant": "DOM-SCALLOP-CROSS-DECIMAL-18TO6-OVERFLOW-071"
+    },
+    {
+      "mwc_id": "MWC-105",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A1",
+      "title": "Integer Truncation to Zero / Dust Loss",
+      "touch_channel": "Betrag",
+      "severity": "HIGH",
+      "description": "Integer division truncates fraction to zero, enabling free actions or burning user collateral without share reduction.",
+      "shadow_pendant": "DOM-DEEPBOOK-MARGIN-REPAY-ZERO-SHARES-072"
+    },
+    {
+      "mwc_id": "MWC-106",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A2",
+      "title": "Fixed-Point Decimal Rescaling Discrepancy",
+      "touch_channel": "Betrag",
+      "severity": "HIGH",
+      "description": "Discrepancy between 6-decimal, 9-decimal, and 18-decimal token precision leads to under-collateralization or overflow.",
+      "shadow_pendant": "DOM-PYTH-PRICE-DECIMAL-UNDERFLOW-TRUNCATION-065"
+    },
+    {
+      "mwc_id": "MWC-107",
+      "swc_id": "SWC-107",
+      "shadow_defect_class": "F1",
+      "title": "Flash Loan Outflow / Limiter Bypass",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "Flash loan borrowing circumvents pool outflow limiters or origination fees within atomic PTB transactions.",
+      "shadow_pendant": "SHADOW-XPROT-INV-01"
+    },
+    {
+      "mwc_id": "MWC-108",
+      "swc_id": "SWC-113",
+      "shadow_defect_class": "D4",
+      "title": "Shared Object Consensus Lock Contention (DoS)",
+      "touch_channel": "Objekt",
+      "severity": "MEDIUM",
+      "description": "High-frequency mutable access to a single consensus shared object creates validator ordering bottleneck.",
+      "shadow_pendant": "DOM-NAVI-PRIME-LST-051"
+    },
+    {
+      "mwc_id": "MWC-109",
+      "swc_id": "SWC-116",
+      "shadow_defect_class": "E1",
+      "title": "Stale Oracle Timestamp Acceptance",
+      "touch_channel": "Zeit",
+      "severity": "CRITICAL",
+      "description": "Contract uses off-chain oracle prices without enforcing maximum staleness threshold or clock-skew bounds.",
+      "shadow_pendant": "DOM-SCALLOP-STALE-PRICE-EXACT-SECOND-062"
+    },
+    {
+      "mwc_id": "MWC-110",
+      "swc_id": "SWC-116",
+      "shadow_defect_class": "E2",
+      "title": "Oracle Confidence Interval / Exponent Mismatch",
+      "touch_channel": "Zeit",
+      "severity": "HIGH",
+      "description": "Pyth or Switchboard feed ignores negative exponent or confidence width, taking distorted spot values.",
+      "shadow_pendant": "DOM-PYTH-STALENESS-014"
+    },
+    {
+      "mwc_id": "MWC-111",
+      "swc_id": "SWC-112",
+      "shadow_defect_class": "D2",
+      "title": "Package Upgrade Legacy Entrypoint Bypass (D2-D5-C3)",
+      "touch_channel": "Berechtigung",
+      "severity": "CRITICAL",
+      "description": "Historical V1 package bytecode remains callable on migrated V2 shared objects due to missing version assertions.",
+      "shadow_pendant": "DOM-HAEDAL-VAULT-LEGACY-041"
+    },
+    {
+      "mwc_id": "MWC-112",
+      "swc_id": "SWC-105",
+      "shadow_defect_class": "C2",
+      "title": "Inadequate Access Control / Capability Leaking",
+      "touch_channel": "Berechtigung",
+      "severity": "CRITICAL",
+      "description": "Public entry functions accept privileged structs without verifying holder ownership or role.",
+      "shadow_pendant": "DOM-SCALLOP-LOCK-OBLIGATION-STUB-034"
+    },
+    {
+      "mwc_id": "MWC-113",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A3",
+      "title": "Division by Zero in Ratio Evaluator",
+      "touch_channel": "Betrag",
+      "severity": "HIGH",
+      "description": "Pool evaluation or swap formula executes division by zero when total liquidity or reserves reach zero.",
+      "shadow_pendant": "DOM-SCALLOP-APM-STARVATION-013"
+    },
+    {
+      "mwc_id": "MWC-114",
+      "swc_id": "SWC-107",
+      "shadow_defect_class": "F2",
+      "title": "Reentrancy via Shared Object State Mutation",
+      "touch_channel": "Position",
+      "severity": "HIGH",
+      "description": "Cross-module call in PTB observes intermediate uncommitted state across composite protocols.",
+      "shadow_pendant": "DOM-CROSS-QUAD-COMPOSABLE-061"
+    },
+    {
+      "mwc_id": "MWC-115",
+      "swc_id": "SWC-112",
+      "shadow_defect_class": "D5",
+      "title": "Unchecked External Package Dependency",
+      "touch_channel": "Nachricht",
+      "severity": "MEDIUM",
+      "description": "Protocol relies on mutable external package addresses that can be swapped without governance timelock.",
+      "shadow_pendant": "DOM-SUILEND-ISOLATED-048"
+    },
+    {
+      "mwc_id": "MWC-116",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "F2",
+      "title": "Liquidation Threshold Discontinuity / Bad Debt",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "Liquidation incentive exceeds pool haircut threshold, causing negative equity and pool bad debt.",
+      "shadow_pendant": "DOM-CROSS-PYTH-DEEPBOOK-060"
+    },
+    {
+      "mwc_id": "MWC-117",
+      "swc_id": "SWC-124",
+      "shadow_defect_class": "D3",
+      "title": "Arbitrary Dynamic Field Mutation via Generics",
+      "touch_channel": "Objekt",
+      "severity": "CRITICAL",
+      "description": "Generic type parameters allow unexpected struct types to overwrite or detach core dynamic fields.",
+      "shadow_pendant": "DOM-BUCKET-DOF-ORPHAN-048"
+    },
+    {
+      "mwc_id": "MWC-118",
+      "swc_id": "SWC-128",
+      "shadow_defect_class": "B2",
+      "title": "Storage Fund Rebate Hijacking / Wash Volume",
+      "touch_channel": "Betrag",
+      "severity": "HIGH",
+      "description": "Creating and deleting large dynamic field states to arbitrage Sui storage rebate fund at victim's expense.",
+      "shadow_pendant": "DOM-DEEPBOOK-REBATE-SUPPRESSION-WASH-064"
+    },
+    {
+      "mwc_id": "MWC-119",
+      "swc_id": "SWC-104",
+      "shadow_defect_class": "C1",
+      "title": "Unasserted Boolean State in Oracle Updates",
+      "touch_channel": "Nachricht",
+      "severity": "CRITICAL",
+      "description": "Oracle update function returns a boolean success status that the caller never asserts with assert!.",
+      "shadow_pendant": "DOM-TYPUS-ORACLE-ASSERT-039"
+    },
+    {
+      "mwc_id": "MWC-120",
+      "swc_id": "SWC-121",
+      "shadow_defect_class": "E3",
+      "title": "Sequence Replay Across Epochs / Bridges",
+      "touch_channel": "Zeit",
+      "severity": "CRITICAL",
+      "description": "Bridge sequence numbers or committee signatures can be replayed after validator set rotation.",
+      "shadow_pendant": "DOM-SUI-BRIDGE-NONCE-050"
+    },
+    {
+      "mwc_id": "MWC-121",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A1",
+      "title": "Fee Growth Global Arithmetic Underflow (Stranded Fees)",
+      "touch_channel": "Betrag",
+      "severity": "MEDIUM",
+      "description": "Precision loss in tick fee growth calculation permanently locks micro-fees inside contract without LP claimability.",
+      "shadow_pendant": "DOM-CETUS-TICK-SPACING-047"
+    },
+    {
+      "mwc_id": "MWC-122",
+      "swc_id": "SWC-116",
+      "shadow_defect_class": "E1",
+      "title": "Monotone Clock Forward Leap / Liveness Freeze",
+      "touch_channel": "Zeit",
+      "severity": "HIGH",
+      "description": "A forward clock jump in consensus freezes downstream time-window validation until real time catches up.",
+      "shadow_pendant": "DOM-SCALLOP-STALE-PRICE-EXACT-SECOND-062"
+    },
+    {
+      "mwc_id": "MWC-123",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "C1",
+      "title": "Asymmetric Swap Boundary Assertion Abort",
+      "touch_channel": "Position",
+      "severity": "HIGH",
+      "description": "Asymmetric strict inequality (< vs <=) causes legitimate multi-step swaps touching target price to crash.",
+      "shadow_pendant": "DOM-CETUS-SWAP-ASYMMETRIC-LIMIT-ABORT-075"
+    },
+    {
+      "mwc_id": "MWC-124",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "D1",
+      "title": "Sub-Dust Debt Liquidation Invariant Lockout",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "Partial liquidation leaving sub-dust debt makes future repayments calculate 0 shares, permanently freezing liquidation.",
+      "shadow_pendant": "DOM-DEEPBOOK-MARGIN-REPAY-ZERO-SHARES-072"
+    },
+    {
+      "mwc_id": "MWC-125",
+      "swc_id": "SWC-105",
+      "shadow_defect_class": "F2",
+      "title": "PTB Multi-Command Close Factor Bypass",
+      "touch_channel": "Position",
+      "severity": "CRITICAL",
+      "description": "A 20% liquidation close factor per call is bypassed by chaining 10 sequential calls in a single atomic PTB (89.3% liquidation).",
+      "shadow_pendant": "DOM-SCALLOP-LIQUIDATE-CAP-PTB-BYPASS-070"
+    },
+    {
+      "mwc_id": "MWC-126",
+      "swc_id": "SWC-124",
+      "shadow_defect_class": "D3",
+      "title": "Type Argument Erasure / Generic Type Confusion",
+      "touch_channel": "Nachricht",
+      "severity": "CRITICAL",
+      "description": "Dynamic tables allow storing incompatible types when type tags are cast or erased through untyped APIs.",
+      "shadow_pendant": "DOM-MOVE-BAG-HETERO-COLLISION-054"
+    },
+    {
+      "mwc_id": "MWC-127",
+      "swc_id": "SWC-118",
+      "shadow_defect_class": "C3",
+      "title": "Witness / One-Time-Witness (OTW) Re-use",
+      "touch_channel": "Berechtigung",
+      "severity": "HIGH",
+      "description": "Module initialization logic fails to drop or consume OTW, permitting duplicate token creation.",
+      "shadow_pendant": "DOM-VOLO-EPOCH-UNSTAKE-051"
+    },
+    {
+      "mwc_id": "MWC-128",
+      "swc_id": "SWC-124",
+      "shadow_defect_class": "D3",
+      "title": "BCS Serialization Collision in Bag/Table Struct Keys",
+      "touch_channel": "Objekt",
+      "severity": "CRITICAL",
+      "description": "Different composite structs serialize to identical BCS byte sequences, causing unintended object key overwrite in Bag/Table.",
+      "shadow_pendant": "DOM-MOVE-BAG-HETERO-COLLISION-054"
+    },
+    {
+      "mwc_id": "MWC-129",
+      "swc_id": "SWC-128",
+      "shadow_defect_class": "E4",
+      "title": "Unbounded Vector Gas Exhaustion Loop (HamsterWheel)",
+      "touch_channel": "Zeit",
+      "severity": "CRITICAL",
+      "description": "Iterating over an unbounded on-chain vector or table exceeds max transaction gas, freezing state permanently.",
+      "shadow_pendant": "CVE-2023-HAMSTERWHEEL-SUI"
+    },
+    {
+      "mwc_id": "MWC-130",
+      "swc_id": "SWC-112",
+      "shadow_defect_class": "D2",
+      "title": "Missing Version Guard on Dynamic Fields",
+      "touch_channel": "Objekt",
+      "severity": "CRITICAL",
+      "description": "Upgraded package adds dynamic fields without asserting that callers access them only through current package version.",
+      "shadow_pendant": "DOM-HAEDAL-VAULT-LEGACY-041"
+    },
+    {
+      "mwc_id": "MWC-131",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A4",
+      "title": "Coin Zero-Value Split Invariant Breach",
+      "touch_channel": "Betrag",
+      "severity": "MEDIUM",
+      "description": "Splitting a 0-value coin violates downstream protocol invariants that require balance > 0.",
+      "shadow_pendant": "DOM-AFTERMATH-ROUTER-052"
+    },
+    {
+      "mwc_id": "MWC-132",
+      "swc_id": "SWC-107",
+      "shadow_defect_class": "F2",
+      "title": "Custody Balance Mixing / Maintainer Fee Insolvency",
+      "touch_channel": "Betrag",
+      "severity": "HIGH",
+      "description": "Vault mixes user deposits with unwithdrawn protocol fees, allowing full supplier withdrawal to absorb fees.",
+      "shadow_pendant": "DOM-DEEPBOOK-MARGIN-REPAY-ZERO-SHARES-072"
+    },
+    {
+      "mwc_id": "MWC-133",
+      "swc_id": "SWC-116",
+      "shadow_defect_class": "E1",
+      "title": "Clock Object Skew Silent Discard / Expiry Deadlock",
+      "touch_channel": "Zeit",
+      "severity": "CRITICAL",
+      "description": "Sub-millisecond oracle clock drift causes update to return silently without writing mark price, bricking settlement.",
+      "shadow_pendant": "DOM-PROPBOOK-ORACLE-CLOCK-SKEW-DEADLOCK-074"
+    },
+    {
+      "mwc_id": "MWC-134",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A1",
+      "title": "LST Exchange Rate Slashing Lower-Bound Freeze",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "Hardcoded exchange rate lower bound (1.000) causes validator slashing event to permanently abort price updates.",
+      "shadow_pendant": "DOM-LST-SLASHING-BRICK-PERMANENT-063"
+    },
+    {
+      "mwc_id": "MWC-135",
+      "swc_id": "SWC-128",
+      "shadow_defect_class": "B1",
+      "title": "Wash Trading Maker Rebate Extraction Siphon",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "Executing circular wash trades in atomic PTBs to siphon honest maker rebates from history tracking pool.",
+      "shadow_pendant": "DOM-DEEPBOOK-REBATE-SUPPRESSION-WASH-064"
+    },
+    {
+      "mwc_id": "MWC-136",
+      "swc_id": "SWC-101",
+      "shadow_defect_class": "A1",
+      "title": "Bitwise Shift Arithmetic Wrap Mask Inversion (checked_shlw)",
+      "touch_channel": "Betrag",
+      "severity": "CRITICAL",
+      "description": "Flawed bitmask in left-shift overflow guard allows oversized 256-bit values to pass silently, minting massive liquidity.",
+      "shadow_pendant": "DOM-CETUS-SHLW-WRAP-001"
+    }
+  ]
+}
+

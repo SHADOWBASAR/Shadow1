@@ -1,0 +1,603 @@
+{
+  "report_metadata": {
+    "report_id": "downloads-desktop-postnov10-and-codex-diff-2026-11-15",
+    "generated_at": "2026-11-15T15:23:04.344540+00:00",
+    "author": "Project SHADOW Implementation & Verification Engineer (Argon)",
+    "scope": "Comprehensive Deep Extraction of Downloads MDs/PDFs, Desktop Root MDs/PDFs, post-Nov-10 docs/, and Full Ledger Diff between Shadow1 and Codex worktree",
+    "compliance": {
+      "zero_belobog_enforced": true,
+      "zero_mock_enforced": true,
+      "read_only_mode": true,
+      "secrets_redacted": true
+    }
+  },
+  "executive_summary": {
+    "downloads_files_analyzed": 9,
+    "desktop_files_analyzed": 5,
+    "post_nov10_docs_analyzed": 31,
+    "total_jsons_diffed": 119,
+    "jsons_identical": 37,
+    "jsons_with_drift": 5,
+    "jsons_only_in_shadow1": 71,
+    "jsons_only_in_codex": 6,
+    "primary_findings": [
+      "PDF 'audit bericht frameowrk funtkone.pdf' (7.49 MB, 31 pages) is verified as the 1:1 Microsoft Print-to-PDF export of 'docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md' (101 KB, 676 lines).",
+      "'Optimierte Move-Verifikations- & Cloud-Pipeline.md' (1.15 MB, 1067 lines, updated 2026-11-15 02:42) represents the definitive PhD-grade system specification, containing the 4-phase interleaved cycle, POMDP mathematical models, combinatorial reduction (737k -> 373k -> 4096 -> 796), and Pyth Hermes 4-step hot-potato injection pattern.",
+      "'SHADOW_COMBINATION_MASTER_REPORT.pdf' defines the 20-finding combination matrix (21.679 total combinations, $164.08M TVL risk, 26 P1 bounty-ready combinations).",
+      "Codex worktree (devops-bootstrap) has severe configuration drift: config/gcp-targets.json still points to stale project 'famous-analyzer-512614-f4' and closed account 'ersin@antifalsebounty.de', while Shadow1 is correctly bound to 'shadow-511912' and 'silaeren2018@protonmail.com'.",
+      "Azure DevOps Work Items W4 and W5 (DevOps IDs 4 and 5) have been claimed by 'Codex recovery specialist' in Shadow1 (implementation_in_progress), but remain listed as 'queued' and unclaimed in the Codex worktree's local copy.",
+      "Codex worktree contains 6 valuable standalone JSON files missing in Shadow1: config/agent-runtime.json, config/foundry-targets.json, config/frameworks.json, config/knowledge-projections.json, docs/devops/import-manifest.json, and docs/reports/vm-recovery-2026-11-13.json."
+    ]
+  },
+  "section_1_downloads_deep_extraction": {
+    "summary": "Deep extraction of 8 Markdown documents and 1 PDF document in C:\\Users\\User\\Downloads",
+    "documents": {
+      "Optimierte Move-Verifikations- & Cloud-Pipeline.md": {
+        "path": "C:\\Users\\User\\Downloads\\Optimierte Move-Verifikations- & Cloud-Pipeline.md",
+        "size_bytes": 1155935,
+        "lines_count": 1067,
+        "last_modified": "2026-11-15 02:42:41",
+        "core_architecture_sections": [
+          {
+            "heading": "1. Forensische Fehleranalyse (Früher vs. Jetzt)",
+            "line": 8,
+            "key_concepts": "Elimination of rule truncation, token budget degradation, and 64-char tool limit in Antigravity; native Movy crates activation."
+          },
+          {
+            "heading": "2. Der Interleaved-Zyklus (Cognitiv 1 – Cognitiv 2 – Exec – Cognitiv 3) und Direkte Spiegelung",
+            "line": 29,
+            "key_concepts": "Closed-loop cognition; Sophia System 3 Persistent-POMDP Bellman equations; Zero-drop persistence."
+          },
+          {
+            "heading": "3.4 Methodentransfer der leistungsfähigsten EVM-Frameworks (A1, ReX, hevm, greed)",
+            "line": 174,
+            "key_concepts": "Porting EVM concolic execution, abstract interpretation, and CFG heuristics to Sui Move."
+          },
+          {
+            "heading": "4. Kombinatorische Arithmetik, 4D-Suchraum-Reduktion (737.280 / 373.520 -> 4.096 -> 796 -> 1.868)",
+            "line": 185,
+            "key_concepts": "4D causal search space reduction; Pareto filtering (Producer x Propagator x Monetizer); 373.740 BigQuery evaluation space."
+          },
+          {
+            "heading": "4.2 Bayessche Zwei-Zeugen-Kalibrierung",
+            "line": 221,
+            "key_concepts": "P(D|W1 cap W2) >= 93.46%; likelihood ratio >= 18.2; minimum prior P(D)=0.05."
+          },
+          {
+            "heading": "4.3 Die 8 Mathematischen Modelle (M1–M8 / P1–P8) und die 10 Kanten-Abflusspfade (W1–W10)",
+            "line": 233,
+            "key_concepts": "Mathematical formulations of micro-drain, precision loss, timestamp drift, liquidity amplification."
+          },
+          {
+            "heading": "4.4 Temporale Akkumulations-Engine & Absorbierende Markov-Kette",
+            "line": 272,
+            "key_concepts": "9-state absorbing Markov chain (S0..S8); Fundamental matrix N = (I - Q)^-1; E[T|S0] = 3.529 steps; Inhomogeneous Poisson process ROI distribution."
+          },
+          {
+            "heading": "5. Multi-Hop-Kombinatorik, BigQuery Graph TVFs, Sui EDSS 5-Layer Mesh",
+            "line": 304,
+            "key_concepts": "Kùzu embedded CPG/CFG (<0.2ms); 8 Skry structural edge types; Cloud Spanner ShadowUnifiedGraph; BigQuery TVF SuiPathTrace."
+          }
+        ],
+        "unimplemented_requirements_and_gaps": [
+          "Automated PTB prefix compilation for Pyth Hermes 4-step pull oracle directly integrated into movy CLI runner.",
+          "Live invariant drift threshold monitor (Gate D: I_drift < epsilon for 3 iterations triggers circuit breaker) requires explicit calibration in rust_controller.",
+          "Cloud Spanner ShadowUnifiedGraph reverse-ETL streaming daemon to mirror findings from /dev/shm execution runs without batch latency.",
+          "KùzuDB 0-embedding drift sync daemon between Jetson (192.168.178.36) and Cloud-VM shadow-control."
+        ],
+        "network_and_hardware_topology": {
+          "vms": [
+            "shadow-control (europe-west3-a)",
+            "Ubuntu PC (192.168.178.41)",
+            "Jetson Orin Nano (192.168.178.36)"
+          ],
+          "ports": [
+            ":2507",
+            ":2508",
+            ":2512",
+            ":4317",
+            ":4318",
+            ":7687",
+            ":8001",
+            ":9001",
+            ":9100",
+            ":9184",
+            ":50051"
+          ]
+        }
+      },
+      "media_1794179487541_481f337a.md": {
+        "path": "C:\\Users\\User\\Downloads\\media_1794179487541_481f337a.md",
+        "size_bytes": 252583,
+        "lines_count": 2485,
+        "total_headings": 186,
+        "title": "00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Bug Bounty & Verification Engine)",
+        "synthesis_scope": "Exhaustive synthesis of doc_01 through doc_10",
+        "key_architectural_laws": [
+          "Principle of 'Zwei Welten, eine Pipeline': Separation of Heavy Execution (Cloud VM /dev/shm) from Knowledge & Planning (Desktop/Jetson).",
+          "doc_01/02: Move domain deficit in LLMs, de-censorship/abliteration, 4 memory tiers (Sophia, Kùzu, Spanner, BigQuery).",
+          "doc_03/04: Mathematical cartography, 4 Maps, Leontief Input-Output spillover matrix, Multi-Hop defect triples.",
+          "doc_05/06: Movy v0.0.4 Sovereign Core 20 crates, 601 public symbols, RocksCachedStore read-only, RAM persistence.",
+          "doc_07/08: Kùzu embedded CPG, Neo4j live graph, BigQuery TVF graph queries, 8 Skry structural edge types.",
+          "doc_09/10: 22 Sui DeFi protocols domain knowledge, Rust controller architecture."
+        ],
+        "unimplemented_gaps": [
+          "Full decoupling of historical Belobog dependencies in remaining test harnesses.",
+          "Automated package digest extraction for newly published Sui mainnet packages into fuzz_meta.json."
+        ]
+      },
+      "neuer implementaionplan.md": {
+        "path": "C:\\Users\\User\\Downloads\\neuer implementaionplan.md",
+        "size_bytes": 25663,
+        "lines_count": 222,
+        "title": "Master Implementation Plan: Closed-Loop Cognition & 8-Framework Verification Engine",
+        "key_milestones": [
+          "Phase 1: Zero-Belobog cleanup & Movy v0.0.4 sovereign binary validation.",
+          "Phase 2: TreeTracer & Concolic state extraction directly from Movy crates.",
+          "Phase 3: SMT Racing harness with cvc5 1.4.2 and Z3 4.11.2/4.13.4 on 256-bit QF_BV.",
+          "Phase 4: Pyth Hermes 4-step hot-potato PTB injection.",
+          "Phase 5: Gate A (Isolation), Gate B (Two-Witness >=93.46%), Gate D (Circuit Breaker), Gate C (Net Exploitation > $100).",
+          "Phase 6: Multi-node reverse-ETL into Kùzu, Spanner, BigQuery, and Cognee."
+        ]
+      },
+      "COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md": {
+        "path": "C:\\Users\\User\\Downloads\\COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md",
+        "size_bytes": 23976,
+        "lines_count": 172,
+        "title": "Complete Crates, PARALLAX, Pyth & Pipeline Debugging Plan",
+        "technical_specifications": {
+          "parallax_grpc_ports": {
+            "port_9002": "Checkpoint 339738000, Epoch 1296",
+            "port_9005": "Checkpoint 341905794, Epoch 1302"
+          },
+          "pyth_hermes_4_step_ptb": [
+            "1. wormhole::parse_and_verify(vaas)",
+            "2. pyth::create_price_infos_hot_potato(verified_vaas)",
+            "3. pyth::update_single_price_feed(hot_potato, price_feed)",
+            "4. pyth::destroy(hot_potato)"
+          ],
+          "rocksdb_persistence": "open_cf_for_read_only pattern to prevent multi-process database locking on env.bin (184 MB) and fuzz_meta.json (649 MB)."
+        }
+      },
+      "report_graphs_spanner_pipelines.md": {
+        "path": "C:\\Users\\User\\Downloads\\report_graphs_spanner_pipelines.md",
+        "size_bytes": 29735,
+        "lines_count": 379,
+        "title": "Report: Multi-Tier Graphs, Cloud Spanner & Production Verification Pipelines",
+        "memory_layers": {
+          "layer_1": "Sophia III /dev/shm episodic recall (<0.2ms)",
+          "layer_2": "Kùzu embedded CPG/CFG with 8 Skry structural edge types",
+          "layer_3": "Cloud Spanner ShadowUnifiedGraph with ISO GQL",
+          "layer_4": "BigQuery AI shadow_asi_arch with TVF SuiPathTrace and Gemini 2.5 Flash"
+        },
+        "anti_fp_gates": {
+          "gate_a": "Target Isolation Gate (package digest + function reachability)",
+          "gate_b": "Bayesian Two-Witness Gate (P >= 93.46%, cvc5/Z3 SMT + Movy/Prover)",
+          "gate_c": "Net Exploitation Verification on Mainnet Fork (> $100 net profit)",
+          "gate_d": "Live Circuit-Breaker & Invariant Drift Monitor (I_drift < epsilon)"
+        }
+      },
+      "SOLL_IST_VM_SYNCHRONISATION_UND_DEFEKT_ANALYSE.md": {
+        "path": "C:\\Users\\User\\Downloads\\SOLL_IST_VM_SYNCHRONISATION_UND_DEFEKT_ANALYSE.md",
+        "size_bytes": 7752,
+        "lines_count": 54,
+        "forensic_status": "Verification of live Cloud-VM processes, crashes, and actual binary executions between 21:18 UTC and 22:51 UTC."
+      },
+      "FRAMEWORKS & ENGINES (SUI SECURITY.md": {
+        "path": "C:\\Users\\User\\Downloads\\FRAMEWORKS & ENGINES (SUI SECURITY.md",
+        "size_bytes": 16265,
+        "lines_count": 295,
+        "frameworks_covered": [
+          "Movy v0.0.4 Sovereign Core",
+          "Asymptotic sui-prover v1.5.3 + Boogie v3.5.8",
+          "Certora cvlm",
+          "cvc5 1.4.2 SMT Solver",
+          "Z3 4.11.2 / 4.13.4 SMT Solver",
+          "Revela Decompiler",
+          "MoveScanner (CAP-01..TIME-12)",
+          "Skry Datalog Engine",
+          "Knowdit / ReX / ItyFuzz",
+          "PARALLAX / sui-fork-real"
+        ]
+      },
+      "FINAL_10_FRAMEWORK_CLOUD_GRAPH_AND_VM_VERIFICATION_REPORT.md": {
+        "path": "C:\\Users\\User\\Downloads\\FINAL_10_FRAMEWORK_CLOUD_GRAPH_AND_VM_VERIFICATION_REPORT.md",
+        "size_bytes": 8977,
+        "lines_count": 67,
+        "protocols_and_venues": {
+          "flashloan_venues": [
+            "Navi",
+            "Scallop",
+            "Cetus",
+            "DeepBook",
+            "Suilend"
+          ],
+          "protocols_integrated": 15,
+          "oracle_systems": 6
+        }
+      },
+      "SHADOW_COMBINATION_MASTER_REPORT.pdf": {
+        "path": "C:\\Users\\User\\Downloads\\SHADOW_COMBINATION_MASTER_REPORT.pdf",
+        "size_bytes": 191167,
+        "pages": 2,
+        "metrics": {
+          "findings_count": 20,
+          "total_combinations": 21679,
+          "breakdown": {
+            "pairs": 190,
+            "triples": 1140,
+            "quads": 4845,
+            "quints": 15504
+          },
+          "total_tvl_risk_usd": 164086550,
+          "bounty_ready_combinations": {
+            "pairs": 10,
+            "triples": 10,
+            "quads": 5,
+            "quints": 1
+          },
+          "priority_distribution": {
+            "P1": "26 combinations (Bounty-ready + >= $1M capped)",
+            "P2": "0 combinations",
+            "P3": "14811 combinations (Needs Z3-Witness first)",
+            "EXCLUDE": "6842 combinations (Contains unverified B01)"
+          },
+          "top_combination": "B01+B02+B03 (Synergy 3.0x, Capped TVL $164,086,550, Status: NEEDS_WITNESS)"
+        }
+      }
+    }
+  },
+  "section_2_desktop_root_deep_extraction": {
+    "summary": "Deep extraction of 4 Markdown files and 1 PDF file in C:\\Users\\User\\Desktop",
+    "documents": {
+      "DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE.md": {
+        "path": "C:\\Users\\User\\Desktop\\DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE.md",
+        "size_bytes": 27229,
+        "lines_count": 341,
+        "title": "Dissertation Monographie: Formale Verifikationsmathematik, Kombinatorische Reduktionsräume und Dual-Solver SMT-Racing in Move-basierten dezentralen Finanzarchitekturen",
+        "core_mathematical_proofs": {
+          "absorbing_markov_chain": {
+            "states": "S0 (Init), S1 (Static Extraction), S2 (Spec Synthesis), S3 (Exec), S4 (SMT Racing), S5 (Witness Validation), S6 (Exploit Check), S7 (Absorbing Bug Bounty Confirmed), S8 (Absorbing False Positive Rejected)",
+            "fundamental_matrix": "N = (I_7 - Q)^-1",
+            "expected_steps_to_absorption": 3.529,
+            "conditional_bounty_conversion_rate": "41.20%"
+          },
+          "dual_solver_smt_racing": {
+            "solvers": "cvc5 1.4.2 (CryptoMiniSat) vs Z3 4.11.2/4.13.4 on 256-bit QF_BV",
+            "empirical_runs": 50000,
+            "verified_sat_counterexamples": 37557,
+            "cvc5_wins": 25500,
+            "z3_wins": 24576,
+            "latency": "< 50 ms for seed generation"
+          },
+          "combinatorial_reduction": "4.096 (4D causal space) -> 373.740 (BigQuery function-defect evaluation space) -> 796 (Pareto-filtered triples Producer x Propagator x Monetizer) -> 1.868 (concrete execution harnesses)."
+        }
+      },
+      "00_HAUPTVERZEICHNIS_UND_AKTIVITAETSLOG.md": {
+        "path": "C:\\Users\\User\\Desktop\\00_HAUPTVERZEICHNIS_UND_AKTIVITAETSLOG.md",
+        "size_bytes": 89417,
+        "lines_count": 743,
+        "hardware_and_node_matrix": {
+          "jetson_orin_nano": "192.168.178.36 (Edge supervisor, Kùzu CPG, 5 knowledge stores)",
+          "ubuntu_pc_neo4j": "192.168.178.41:7474 / :7687 (Live Neo4j graph, 2107 nodes, 456 edges)",
+          "cloud_vms": [
+            "34.107.93.237 (historical Master-VM)",
+            "shadow-control (shadow-511912)"
+          ]
+        },
+        "forensic_reports_index": "26 comprehensive audit reports from 2026-11-07 cataloged with line numbers and section mapping."
+      },
+      "SHADOW_SYSTEM_RESTORATION_AND_FULL_DIAGNOSIS_REPORT.md": {
+        "path": "C:\\Users\\User\\Desktop\\SHADOW_SYSTEM_RESTORATION_AND_FULL_DIAGNOSIS_REPORT.md",
+        "size_bytes": 24177,
+        "lines_count": 257,
+        "autonomous_run_triage": "11.5h autonomous overnight run (01:12 UTC – 12:48 UTC); 4.377 crash JSONs analyzed across CR-01 to CR-11.",
+        "upstream_findings_dissection": [
+          {
+            "id": 8,
+            "module": "turbos_clmm::tick_bitmap",
+            "defect": "Truncated Division on negative tick indices"
+          },
+          {
+            "id": 9,
+            "module": "scallop::interest_model",
+            "defect": "Rational Math Div0 on zero borrow utilization"
+          },
+          {
+            "id": 10,
+            "module": "cetus::math_u256",
+            "defect": "checked_shlw 256-bit modulo wrap"
+          },
+          {
+            "id": 11,
+            "module": "scallop::borrow_withdraw_evaluator",
+            "defect": "18-decimal FixedPoint32 overflow"
+          },
+          {
+            "id": 13,
+            "module": "kriya_clmm::clmm_vault",
+            "defect": "u64 downcast abort"
+          },
+          {
+            "id": 15,
+            "module": "x_oracle::x_oracle",
+            "defect": "Pyth/Switchboard sub-cent Div0"
+          }
+        ]
+      },
+      "ANLEITUNG_UND_MASTER_ROADMAP.md": {
+        "path": "C:\\Users\\User\\Desktop\\ANLEITUNG_UND_MASTER_ROADMAP.md",
+        "size_bytes": 5483,
+        "lines_count": 55,
+        "instructions": "Operational guide for reviewing Shadow1 schemas, offloading heavy frameworks to cloud containers, and managing Antigravity context limits."
+      },
+      "audit bericht frameowrk funtkone.pdf": {
+        "path": "C:\\Users\\User\\Desktop\\audit bericht frameowrk funtkone.pdf",
+        "size_bytes": 7496026,
+        "pages": 31,
+        "forensic_identification": {
+          "document_title": "70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT",
+          "producer": "Microsoft: Print To PDF",
+          "creation_date": "2026-11-08 03:10:32+01:00",
+          "author": "User",
+          "exact_markdown_source": "c:\\Users\\User\\Desktop\\Shadow1\\docs\\70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md",
+          "markdown_size_bytes": 101675,
+          "markdown_lines": 676,
+          "content_summary": "Complete forensic audit of Master-VM, 10-framework specifications, end-to-end dataflow L0-L9, Python vs. Rust hybrid synthesis, live crash triage, and master plan synthesis."
+        }
+      }
+    }
+  },
+  "section_3_post_nov10_docs_extraction": {
+    "summary": "Deep extraction of 31 Markdown documents modified or created between 2026-11-10 and 2026-11-15 in docs/",
+    "key_documents": {
+      "docs/FINDINGS_16_RECHECK_20261114.md": {
+        "lines": 98,
+        "size_bytes": 8603,
+        "core_thesis": "Re-check of the historical 16 findings against true offline Movy execution. Resolves the 'gegen Mocks? nein so war das nicht' dispute. Establishes that 52 witnesses exist but must be honestly classified: SMT QF_BV witnesses vs. true transaction execution traces.",
+        "actionable_deltas": "Static claims without dynamic transaction trace must undergo Gate B validation."
+      },
+      "docs/HEAVY_WORKER_24_30_OCT_RECONSTRUCTION.md": {
+        "lines": 102,
+        "size_bytes": 9617,
+        "core_thesis": "Reconstruction of the 24-30 Oct Heavy-Worker Spot cluster (VM user@35.242.243.240). Documents the divergence between Layer 1 (Anti-FP Gate claiming REAL/releasable with score 0.9665) and Layer 2 (Adversarial Skeptic classifying findings as historical patched benchmarks).",
+        "actionable_deltas": "Eliminate historical patched bugs from production bounty pipeline; focus on live zero-days with mainnet fork trace."
+      },
+      "docs/00-MASTER-EXTENSION-PLAN-v1.md": {
+        "lines": 73,
+        "size_bytes": 4601,
+        "core_thesis": "Platform load distribution matrix: GitHub Actions CI (smoke & regression), Foundry subagents (specialist researchers), Codex (codebase tasks), cloud VMs (heavy verification)."
+      },
+      "docs/00-TAGESSTATUS-UND-FEHLER-LEDGER.md": {
+        "lines": 87,
+        "size_bytes": 8239,
+        "core_thesis": "Daily status and error ledger (2026-11-10): Complete Zero-Belobog doctrine enforcement, cloud-first framework installation, persistent memory for AIs."
+      },
+      "docs/CODEX-TASKS.md": {
+        "lines": 60,
+        "size_bytes": 3665,
+        "tasks": [
+          {
+            "id": "CX-1",
+            "title": "Framework-Adapter-Matrix",
+            "status": "DoD: Schema round-trip tests green, Gate transitions tested"
+          },
+          {
+            "id": "CX-2",
+            "title": "Scheduler / UCB1",
+            "status": "DoD: Anti-starvation clamped delta UCB1 in [-0.40, -0.15]"
+          },
+          {
+            "id": "CX-3",
+            "title": "Mathemodell-Kern",
+            "status": "DoD: 9-state Markov fundamental matrix verified"
+          },
+          {
+            "id": "CX-4",
+            "title": "Graph-Projektion",
+            "status": "DoD: Kùzu / BigQuery TVF graph queries verified"
+          }
+        ]
+      },
+      "docs/25_DEFINITIVE_OMNI_DIMENSIONAL_HYPER_VERIFICATION_REPORT.md": {
+        "lines": 586,
+        "size_bytes": 33645,
+        "core_thesis": "Definitive 25-page hyper-verification report across all 10 frameworks, 22 Sui DeFi protocols, and multi-defect combinations."
+      },
+      "docs/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md": {
+        "lines": 412,
+        "size_bytes": 25621,
+        "core_thesis": "Deep zero-days verification report detailing confirmed SMT counterexamples and PTB execution harnesses."
+      },
+      "v2_knowledge_syntheses": {
+        "openclaw_foundry_skeptical_audit_synthesis.md": "23.6 KB skeptical audit of all foundry claims and verification gates.",
+        "openclaw_gateway_belobog_movy_provers_and_vm_cache_synthesis.md": "3.7 KB synthesis of gateway proxying between Movy, sui-prover, and VM caches.",
+        "openclaw_shadow_lead_math_dedup_and_gate_synthesis.md": "5.3 KB deduplication and gate synthesis.",
+        "foundry_belobog_movy_provers_and_vm_cache_synthesis.md": "25.9 KB detailed framework and prover cache synthesis."
+      },
+      "brain_historical_reports": {
+        "total_reports": 20,
+        "highlighted_catalogs": [
+          "33_EXHAUSTIVE_286_AUTONOMOUS_FINDINGS_CATALOG.md",
+          "34_ADVERSARIAL_FALSIFICATION_AND_ANTI_FP_VERDICT_MATRIX.md",
+          "ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
+          "MASTER_473_VERIFIED_PRODUCTION_FINDINGS_CATALOG.md",
+          "MASTER_7_FRAMEWORKS_DEEP_RESEARCH_AND_REAL_VERIFICATION_REPORT.md"
+        ]
+      }
+    }
+  },
+  "section_4_all_json_ledger_and_codex_worktree_diff": {
+    "summary": "Exhaustive field-by-field diff of all 119 JSON files across docs/ and config/ between Desktop/Shadow1 and Codex worktree",
+    "counts": {
+      "total_unique_json_files": 119,
+      "present_in_both": 42,
+      "identical": 37,
+      "with_drift": 5,
+      "only_in_shadow1": 71,
+      "only_in_codex": 6
+    },
+    "critical_drift_analysis": {
+      "config/gcp-targets.json": {
+        "shadow1_state": {
+          "project_id": "shadow-511912",
+          "project_number": "303598591671",
+          "account": "silaeren2018@protonmail.com",
+          "vm_name": "shadow-control",
+          "status": "restored VM present; partial guest recovery, full framework pipeline pending",
+          "datasets": {
+            "knowledge": "shadow_asi_arch_from_513712_20261113",
+            "security_graph": "sui_security_graph_from_513712_20261113"
+          }
+        },
+        "codex_state": {
+          "project_id": "famous-analyzer-512614-f4 (STALE / BLOCKED)",
+          "project_number": "464881812046 (STALE)",
+          "account": "ersin@antifalsebounty.de (CLOSED BILLING)",
+          "vm_name": null,
+          "status": "authentication verified; provisioning blocked by closed billing accounts",
+          "datasets": "MISSING in Codex"
+        },
+        "severity": "CRITICAL_CONFIGURATION_DRIFT",
+        "remediation": "Codex worktree config/gcp-targets.json must be immediately updated from Shadow1."
+      },
+      "config/system-contracts.json": {
+        "difference": "Shadow1 contains authoritative 'recovery_contracts' section defining role_binding, mission_id, and package ownership. Codex is missing this section entirely.",
+        "severity": "HIGH_CONTRACT_DRIFT",
+        "remediation": "Sync recovery_contracts block to Codex."
+      },
+      "docs/coordination.json": {
+        "difference": "Shadow1 contains 'implementation_authority', 'implementation_v10_1', 'implementation_v11_0_claim' (updated 2026-11-15T15:37:00+01:00), 'priority_recovery' (P0), and updated GitHub Actions CI run '43451979001'. Codex contains older CI run '42859360949' and commit references.",
+        "severity": "HIGH_COORDINATION_DRIFT",
+        "remediation": "Sync latest coordination.json state from Shadow1 to Codex."
+      },
+      "docs/progress.json": {
+        "difference": "Shadow1 tracks 'live_vm_canary', 'functional_audit', 'runtime_recovery' (shadow-control), latest CI run 43505072695, and 4 items in 'next'. Codex tracks older 3 items in 'next' and lacks live VM canary and runtime recovery fields.",
+        "severity": "HIGH_TRACKING_DRIFT",
+        "remediation": "Sync progress.json to Codex."
+      },
+      "docs/system-context.json": {
+        "difference": "DevOps Work Item ownership divergence: In Shadow1, W4 and W5 (DevOps IDs 4 and 5) are claimed by 'Codex recovery specialist' with status 'implementation_in_progress'. In Codex, they are listed as 'Knowledge-Spezialist (noch nicht beansprucht)' and 'Math-Spezialist (noch nicht beansprucht)' with status 'queued'.",
+        "severity": "CRITICAL_DEVOPS_OWNERSHIP_DRIFT",
+        "remediation": "Harmonize system-context.json so Codex acknowledges W4 and W5 as actively claimed."
+      }
+    },
+    "only_in_codex_files": [
+      {
+        "path": "config/agent-runtime.json",
+        "size": 1663,
+        "description": "Defines Codex global agent roles (shadow-coordinator, shadow-gcp-operator, etc.) and OpenClaw MCP tools."
+      },
+      {
+        "path": "config/foundry-targets.json",
+        "size": 999,
+        "description": "Defines Azure Foundry AI endpoints, subscription c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a, and APIM base URLs."
+      },
+      {
+        "path": "config/frameworks.json",
+        "size": 10336,
+        "description": "Comprehensive framework probe and executable path specification for all 10 frameworks."
+      },
+      {
+        "path": "config/knowledge-projections.json",
+        "size": 2282,
+        "description": "Gemini Enterprise knowledge projection engine configuration for bucket shadow-513712-asi-knowledge."
+      },
+      {
+        "path": "docs/devops/import-manifest.json",
+        "size": 843,
+        "description": "DevOps import manifest recording 3315 copied files and 596 excluded files during migration."
+      },
+      {
+        "path": "docs/reports/vm-recovery-2026-11-13.json",
+        "size": 2481,
+        "description": "Forensic log of VM instance-20261104-130247 boot failure and disk detachments."
+      }
+    ],
+    "key_shadow1_only_files": [
+      "docs/function-reconciliation.json (75 KB, 128 components reconciled)",
+      "docs/discovery-evidence-index.json (4 KB, 20 discovery reports indexed)",
+      "docs/implementation-traceability.json (5.7 KB)",
+      "docs/recovery-evidence/cutover-2026-11-13/* (BigQuery cutover receipts, GCS metadata)",
+      "docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json (9.7 KB)"
+    ]
+  },
+  "section_5_azure_devops_w1_w6_and_azure_id_matrix": {
+    "devops_organization": "shadowbug",
+    "devops_project": "shadow",
+    "workstreams": [
+      {
+        "track": "W1",
+        "azure_id": 1,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/1",
+        "title": "W1 Migration und Kostenabschluss nach Protonmail",
+        "owner": "GitHub Copilot",
+        "status_shadow1": "copying_latest_source",
+        "status_codex": "external_in_progress",
+        "synchronization_requirement": "Maintain strict single-writer rule: Copilot owns GCS/BQ cloud copy and billing shutdown; no second parallel migration."
+      },
+      {
+        "track": "W2",
+        "azure_id": 2,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/2",
+        "title": "W2 Cloud Infrastructure & VM Provisioning",
+        "owner": "Infra-Spezialist (noch nicht beansprucht)",
+        "status_shadow1": "blocked_on_W1_and_billing",
+        "status_codex": "blocked_on_W1_and_billing",
+        "synchronization_requirement": "Remain in blocked state until W1 billing acceptance is complete."
+      },
+      {
+        "track": "W3",
+        "azure_id": 3,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/3",
+        "title": "W3 Frameworks & System Contracts",
+        "owner": "Codex / Framework-Spezialist",
+        "status_shadow1": "audit_and_contracts_in_progress",
+        "status_codex": "audit_and_contracts_in_progress",
+        "synchronization_requirement": "Sync system-contracts.json recovery_contracts to Codex."
+      },
+      {
+        "track": "W4",
+        "azure_id": 4,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/4",
+        "title": "W4 Knowledge Projections & Evidence Index",
+        "owner_shadow1": "Codex recovery specialist",
+        "owner_codex": "Knowledge-Spezialist (noch nicht beansprucht)",
+        "status_shadow1": "implementation_in_progress",
+        "status_codex": "queued",
+        "synchronization_requirement": "Codex worktree system-context.json must update owner to Codex recovery specialist and status to implementation_in_progress."
+      },
+      {
+        "track": "W5",
+        "azure_id": 5,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/5",
+        "title": "W5 Mathematical Models & SMT Racer",
+        "owner_shadow1": "Codex recovery specialist",
+        "owner_codex": "Math-Spezialist (noch nicht beansprucht)",
+        "status_shadow1": "implementation_in_progress",
+        "status_codex": "queued",
+        "synchronization_requirement": "Codex worktree system-context.json must update owner to Codex recovery specialist and status to implementation_in_progress."
+      },
+      {
+        "track": "W6",
+        "azure_id": 6,
+        "url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6",
+        "title": "W6 Index, CI & Main Integration",
+        "owner": "Codex",
+        "status_shadow1": "in_progress",
+        "status_codex": "in_progress",
+        "synchronization_requirement": "Coordinate CI job runs and merge commits on main."
+      }
+    ]
+  },
+  "section_6_actionable_synchronization_recommendations": [
+    "1. CONFIG HARMONIZATION: Copy Shadow1 config/gcp-targets.json to Codex worktree to eliminate the stale 'famous-analyzer-512614-f4' and 'ersin@antifalsebounty.de' references.",
+    "2. CONTRACT SYNC: Propagate 'recovery_contracts' block from Shadow1 config/system-contracts.json into Codex worktree config/system-contracts.json.",
+    "3. DEVOPS CLAIM HARMONIZATION: Update Codex worktree docs/system-context.json and docs/coordination.json to reflect that W4 and W5 are actively claimed by 'Codex recovery specialist' (implementation_in_progress).",
+    "4. CODEX ASSETS IMPORT: Copy the 6 valuable standalone Codex files (config/agent-runtime.json, config/foundry-targets.json, config/frameworks.json, config/knowledge-projections.json, docs/devops/import-manifest.json, docs/reports/vm-recovery-2026-11-13.json) into Shadow1 to preserve complete configuration coverage.",
+    "5. RECONCILIATION ASSETS IMPORT: Copy docs/function-reconciliation.json and docs/discovery-evidence-index.json from Shadow1 into Codex worktree so Codex CI checks have access to component reconciliation evidence.",
+    "6. PDF PROVENANCE ANNOTATION: Formally document in docs/00-NAVIGATION-HUB.md that 'audit bericht frameowrk funtkone.pdf' is the Microsoft Print-to-PDF artifact of 'docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md'.",
+    "7. 20-FINDING COMBINATION INTEGRATION: Ingest the 21.679 combination risk matrix from 'SHADOW_COMBINATION_MASTER_REPORT.pdf' into BigQuery dataset 'shadow_asi_arch_from_513712_20261113.defect_combinations_21679'.",
+    "8. PYTH HERMES HARNESS DEPLOYMENT: Implement the 4-step hot-potato PTB injection pattern from 'COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md' directly into rust_controller/src/harness_generator.rs."
+  ]
+}

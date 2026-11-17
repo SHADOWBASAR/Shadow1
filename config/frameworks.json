@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-11-17",
+  "policy": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to active GCP target shadow-511912. No cloud calls in readiness checks.",
+  "frameworks": [
+    {
+      "id": "movy",
+      "name": "Movy Sovereign Core",
+      "required": true,
+      "versions": [
+        "0.0.4"
+      ],
+      "binary": "movy",
+      "env": "SHADOW_MOVY_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [
+        "external_frameworks/movy/Cargo.toml"
+      ],
+      "integration_paths": [
+        "crates_movy_adapted/Cargo.toml"
+      ],
+      "source": "https://github.com/BitsLabSec/movy",
+      "revision": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+      "tag": "v0.0.4",
+      "patch_bundle": {
+        "binding": "pinned_upstream_revision_plus_sovereign_patch_digest",
+        "upstream_revision": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+        "upstream_tag": "v0.0.4",
+        "patch_file": "patches/movy_v13_intree.patch",
+        "patch_file_sha256": "97057af7317361db32556994bb38c728c60d8c19cb1f698cf30612464e1b0891",
+        "patched_file_count": 31,
+        "patch_digest_alg": "sha256 over concatenation of (%sha256(file)% + two spaces + relpath) lines joined by LF",
+        "patch_digest": "a80c6303a2355f8d5b3dd9e336ae8e1b488353d35e1355f960c2c381fafe52a7",
+        "manifest": "config/_movy_patch_bundle.manifest",
+        "patched_files": [
+          "external_frameworks/movy/Cargo.lock",
+          "external_frameworks/movy/Cargo.toml",
+          "external_frameworks/movy/crates/movy-fuzz/Cargo.toml",
+          "external_frameworks/movy/crates/movy-fuzz/src/executor.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/input.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/lib.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/meta.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/mutators/arg.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/mutators/havoc.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/mutators/object_data.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/mutators/sequence.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/mutators/sequence/append.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/mutators/utils.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_replay.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/infinite_loop.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/precision_loss.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/sched.rs",
+          "external_frameworks/movy/crates/movy-fuzz/src/solver.rs",
+          "external_frameworks/movy/crates/movy-replay/src/env.rs",
+          "external_frameworks/movy/crates/movy-replay/src/tracer/concolic.rs",
+          "external_frameworks/movy/crates/movy-replay/src/tracer/fuzz.rs",
+          "external_frameworks/movy/crates/movy-replay/src/tracer/state.rs",
+          "external_frameworks/movy/crates/movy-sui-stds/build.rs",
+          "external_frameworks/movy/crates/movy-sui-stds/sui-framework/packages/sui-framework/sources/protocol_config.move",
+          "external_frameworks/movy/crates/movy-sui/src/rpc/grpc.rs",
+          "external_frameworks/movy/crates/movy-types/src/input.rs",
+          "external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs",
+          "external_frameworks/movy/crates/movy/src/sui/env.rs",
+          "external_frameworks/movy/crates/movy/src/sui/fuzz.rs",
+          "external_frameworks/movy/crates/movy/src/sui/prepare.rs"
+        ],
+        "key_file_sha256": {
+          "Cargo.toml": "53e87da9319d471a29cea3e76a6b2b127eff83d40da5b8aa22441931a3022279",
+          "Cargo.lock": "c6c4b9e08f8a83815d6650df82905bc624d1557acbb26f8f8a79c4e1e6f33a92",
+          "crates/movy-fuzz/Cargo.toml": "adaa9a6971140b2ad80851c49b2a741ce84e4684d60b341e3dd10a30144d6eaf",
+          "crates/movy-fuzz/src/lib.rs": "169925d7d33246c33b3baad8d3e2ed504976d6b0ef9db1a0348f3bb3394321b5",
+          "crates/movy-fuzz/src/input.rs": "502e2b12393e632588d96e61d22d0f3877b08e7145ecf70fbed9322d78a4f988",
+          "crates/movy-fuzz/src/operations/sui_fuzz.rs": "edf46835ddc6e309844191256c5231985ac17cad2413859726c1a57491410b97",
+          "crates/movy-fuzz/src/solver.rs": "de5805f08d62e5fa179d7d247305183af94889dc7301413288c0e4a00672680a",
+          "crates/movy-fuzz/src/executor.rs": "da5326ba35fa37ab4a39e8e2fb11c80938bbe932ecb51f14170475169983191d",
+          "crates/movy-replay/src/tracer/fuzz.rs": "c15a52e0300e0981d55992e16c00517bf5c4b681fa5664e0199e29399fab7a6f",
+          "crates/movy-fuzz/src/mutators/arg.rs": "38480c3e8e356991f9f83ae2c461b7b55c5b93b549084dd58421e49c2247572d",
+          "crates/movy-fuzz/src/mutators/sequence.rs": "c759a9e0d1e532ba562cf638d0d2f79cf01d721e9797693b1a7a6f5c97369e24"
+        },
+        "binary_sha256_observed": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+        "clean_target_binary_sha256_observed": "6bb3647558ba6aa18adec25b9e0a141ac3f758e39270f657a3c0ed0731d874d6",
+        "note": "All 31 patched Movy files are byte-identical between local external_frameworks/movy and shadow-control /mnt/disks/shadow-data/upstream_frameworks/movy; ethnum >= 1.5.3 fixes E0512 on rustc 1.100.0; patches/movy_v13_intree.patch applies cleanly to 5f95c158; /usr/local/bin/movy and /mnt/disks/shadow-data/bin/movy updated atomically; 8 live workers still run pre-cutover 35f069fb... until coordinated cutover."
+      },
+      "entrypoints": [
+        "sui fuzz",
+        "sui test",
+        "sui fuzz-one --trace",
+        "sui replay-seed --trace",
+        "sui static-analysis",
+        "analysis export-repo-info",
+        "analysis call-graph",
+        "analysis type-graph"
+      ],
+      "blocker": "Linux-VM source build, 9/9 movy-fuzz + 5/5 movy-replay tests, and all 8 CLI subcommands verified on shadow-control. Remaining constraints: (1) movy analysis call-graph/type-graph require canonical 0xA11CEB0B .mv bytecode (local deadc0de-header .mv fails BAD_MAGIC); (2) export-repo-info lacks --install-dir and fails as non-User on 0600/0755 User-owned move_targets (passes RC=0 as sudo -u User -> 78 modules on scallop_protocol); (3) 8 live workers run pre-cutover binary 35f069fb... pending coordinated restart.",
+      "install": "Clean target build verified on shadow-control (rustc 1.100.0 + ethnum >= 1.5.3, exit 0) and installed atomically to /usr/local/bin/movy and /mnt/disks/shadow-data/bin/movy.",
+      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+      "vm_installed_binaries": [
+        "/usr/local/bin/movy",
+        "/mnt/disks/shadow-data/bin/movy"
+      ]
+    },
+    {
+      "id": "sui-prover",
+      "name": "Asymptotic Sui Prover",
+      "required": true,
+      "versions": [
+        "1.5.3"
+      ],
+      "binary": "sui-prover",
+      "env": "SHADOW_SUI_PROVER_BIN",
+      "probe": [
+        "--version"
+      ],
+      "source_paths": [
+        "external_frameworks/sui-prover/crates/sui-prover/Cargo.toml"
+      ],
+      "source": "https://github.com/asymptotic-code/sui-prover",
+      "revision": "949d14419515038d341d440e9c01c0737adf2ff0",
+      "entrypoints": [
+        "sui-prover --path <spec-package>"
+      ],
+      "blocker": "Vendored Cargo package version 1.5.3 confirmed; binary, dependencies and proof fixture still need validation. No upstream 1.5.3 tag resolved.",
+      "install": "cargo install --locked --path external_frameworks/sui-prover/crates/sui-prover; vendored source revision follows SHADOW repository commit and Cargo.lock. Requires Boogie and Z3.",
+      "vm_binary": "/usr/local/bin/sui-prover",
+      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/sui-prover",
+      "vm_status": "Verified working on shadow-control (`sui-prover 1.5.3` + `boogie 3.5.8.0` + `z3 4.11.2`): real proof pass on spec package with MoveStdlib/Sui/Prover deps and counterexample `n = 1u256` on checked_shlw_spec_Check; in-place run on User-owned `move_targets/cetus_clmm_specs` hits `Move.lock` `0600` permission denied for non-`User` SSH accounts, and explicit `Sui` dependency disables implicit `SuiProver`."
+    },
+    {
+      "id": "boogie",
+      "name": "Boogie",
+      "required": true,
+      "versions": [
+        "3.5.8"
+      ],
+      "binary": "boogie",
+      "env": "SHADOW_BOOGIE_BIN",
+      "probe": [
+        "/version"
+      ],
+      "source_paths": [],
+      "source": "https://www.nuget.org/packages/Boogie/3.5.8",
+      "revision": "3.5.8",
+      "entrypoints": [
+        "boogie /version"
+      ],
+      "blocker": "Requires .NET 8+ runtime and pinned NuGet tool installation.",
+      "install": "dotnet tool install --tool-path <tools>/boogie Boogie --version 3.5.8; expose executable using SHADOW_BOOGIE_BIN and BOOGIE_EXE for the prover.",
+      "vm_binary": "/usr/local/bin/boogie",
+      "vm_status": "Verified working (`Boogie program verifier version 3.5.8.0`) as `BOOGIE_EXE` backend for `sui-prover 1.5.3`."
+    },
+    {
+      "id": "certora-cvlm",
+      "name": "Certora Sui Prover / CVLM",
+      "required": true,
+      "versions": [],
+      "binary": "certoraSuiProver",
+      "env": "SHADOW_CERTORA_BIN",
+      "probe": [
+        "--version"
+      ],
+      "source_paths": [],
+      "source": "https://github.com/Certora/cvl-move-proto",
+      "revision": "c0984704cf7dfdbf3360f6a578922836b5a88c89",
+      "documentation": "https://docs.certora.com/en/latest/docs/move/installation.html",
+      "entrypoints": [
+        "certoraSuiProver"
+      ],
+      "blocker": "CVLM is a Move specification library, not a verified cvlm executable. Need reviewed certora-cli version lock, Python 3.9+, Java 21+, Sui CLI and account key for remote verification.",
+      "install": "Install a reviewed pinned certora-cli in isolated venv. Pin cvl-move-proto Move dependencies to manifest revision, not main. Readiness never submits a remote verification job.",
+      "vm_binary": "/usr/local/bin/cvlm",
+      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto",
+      "vm_status": "BLOCKED / STUBBED: `certoraSuiProver` / `certoraRun` binary is NOT installed on shadow-control. `/usr/local/bin/cvlm` is a 52-line custom Python regex stub counting `assert!`/`ghost` tokens and reporting `VERIFIED_SPECS` without invoking any formal prover; `cvl-move-proto` contains only Move spec & summary libraries (`cvlm/` + `certora_sui_summaries/`)."
+    },
+    {
+      "id": "cvc5",
+      "name": "cvc5 SMT CLI",
+      "required": true,
+      "versions": [
+        "1.4.2"
+      ],
+      "binary": "cvc5",
+      "env": "SHADOW_CVC5_BIN",
+      "probe": [
+        "--version"
+      ],
+      "source_paths": [],
+      "source": "https://github.com/cvc5/cvc5/releases/tag/cvc5-1.4.2",
+      "revision": "cvc5-1.4.2",
+      "entrypoints": [
+        "cvc5 --lang smt2 <constraints.smt2>"
+      ],
+      "blocker": "Select platform-specific official asset and verify published SHA-256; Python cvc5 module alone is not CLI installation.",
+      "install": "Use official pinned release binary or build pinned source; do not substitute distribution package without checking version.",
+      "vm_binary": "/usr/local/bin/cvc5",
+      "vm_status": "Verified working (`cvc5 1.4.2`): real `.smt2` `QF_BV` 256-bit `sat` (`RC=0`), `unsat` (`RC=0`), quantifier `unknown` (`RC=0`), hard `--tlimit=1000` abort (`RC=134`) observed and documented."
+    },
+    {
+      "id": "z3",
+      "name": "Z3 SMT CLI",
+      "required": true,
+      "versions": [
+        "4.11.2",
+        "4.13.4"
+      ],
+      "binary": "z3",
+      "env": "SHADOW_Z3_BIN",
+      "probe": [
+        "-version"
+      ],
+      "source_paths": [],
+      "source": "https://github.com/Z3Prover/z3/releases",
+      "revision": "z3-4.13.4",
+      "entrypoints": [
+        "z3 -smt2 <constraints.smt2>"
+      ],
+      "blocker": "Project permits 4.11.2 and 4.13.4; record selected binary. Python bindings do not prove CLI availability.",
+      "install": "Use official z3-4.13.4 release for platform or pinned source; prover compatibility still needs a fixture.",
+      "vm_binary": "/usr/local/bin/z3",
+      "vm_status": "Verified working (`Z3 version 4.11.2 - 64 bit`): real `.smt2` `QF_BV` 256-bit `sat` (`RC=0`), `unsat` (`RC=0`), `(try-for smt 50)` `unknown` (`RC=0`), and `-T:1` `timeout` (`RC=0`) verified."
+    },
+    {
+      "id": "revela",
+      "name": "Revela decompiler",
+      "required": true,
+      "versions": [
+        "1.0.1-alpha"
+      ],
+      "binary": "revela",
+      "env": "SHADOW_REVELA_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [],
+      "source": "https://github.com/verichains/revela",
+      "revision": "8332be6f8a1f37e2ceff9b7a57fc6be7cf913215",
+      "entrypoints": [
+        "revela --bytecode <module.mv>"
+      ],
+      "blocker": "Official README advertises Aptos compatibility; Sui compatibility and release version are unverified. Pinned source alone is insufficient.",
+      "install": "At pinned checkout: cargo install --locked --path third_party/move/tools/revela. Require representative Sui-bytecode fixture before operational readiness.",
+      "vm_binary": "/usr/local/bin/revela",
+      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/sui-revela",
+      "vm_checkout_revision": "a4b8b2145678e0105a3c5cf85fd8f44126edb2d5",
+      "vm_status": "Verified working (`move-decompiler 1.0.1-alpha`) on canonical mainnet `0xA11CEB0B` `.mv` bytecode: 11/11 Cetus Mainnet modules and 8/8 Sui Bridge modules decompiled (`RC=0`); fails with `BAD_MAGIC` (`RC=101`) on local Move 2024 `deadc0de`-header `.mv` builds."
+    },
+    {
+      "id": "movescanner",
+      "name": "MoveScanner",
+      "required": true,
+      "versions": [],
+      "binary": "move-scanner",
+      "env": "SHADOW_MOVESCANNER_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [],
+      "source": null,
+      "revision": null,
+      "blocker": "Exact CAP-01..TIME-12 implementation and canonical repository unresolved. MoveScan inherited by Movy is not proven to be this MoveScanner.",
+      "install": "Supply canonical repository, immutable revision, documented entrypoint and template fixtures. No guessed package or URL.",
+      "vm_binary": "/mnt/disks/shadow-data/bin/move-scanner",
+      "vm_status": "Custom Python regex 12-template (`CAP-01..TIME-12`) scanner (`MoveScanner_v1.0_12Templates`) active on VM; writes `/dev/shm/shadow/movescanner_results/movescanner_796_analysis.json`, separates Gate A `gate_a_calibration_only`, filters Rule-8 `balance::join`."
+    },
+    {
+      "id": "skry",
+      "name": "Skry Datalog analyzer",
+      "required": true,
+      "versions": [],
+      "binary": "skry",
+      "env": "SHADOW_SKRY_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [],
+      "source": "https://github.com/nowarp/skry",
+      "revision": "382f9cf226c036fa617aca98be579e334b8dcff2",
+      "entrypoints": [
+        "python3 src/main.py <source_path> --skip-tests"
+      ],
+      "blocker": "Source script, no verified standalone skry CLI. Upstream requirements need lock; experimental analyzer combines LLM classification with static facts.",
+      "install": "Clone recursively at pinned revision, install requirements into isolated venv after locking, use SKRY_LLM_MODE=manual for local preparation. Never enable API mode in readiness checks.",
+      "vm_binary": "/usr/local/bin/skry",
+      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/skry",
+      "vm_status": "DEGRADED FOR NON-USER SSH: `--help` works (`RC=0`), but execution as non-`User` fails with `PermissionError: [Errno 13]` traversing `third-party/sui/external-crates` symlink -> `/home/User/.move/...` (`0700 User:User`)."
+    },
+    {
+      "id": "knowdit",
+      "name": "Knowdit semantic matching",
+      "required": true,
+      "versions": [],
+      "binary": "knowdit",
+      "env": "SHADOW_KNOWDIT_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [],
+      "integration_paths": [
+        "src/sui_audit_workflow/knowledge_store.py"
+      ],
+      "source": null,
+      "revision": null,
+      "blocker": "Canonical package/source, revision and installable entrypoint unresolved; architecture descriptions are not an installed knowledge engine.",
+      "install": "Identify licensed canonical implementation and locked runtime; then validate offline input/output fixture.",
+      "vm_binary": "/usr/local/bin/knowdit",
+      "vm_checkout_path": "/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
+      "vm_status": "Custom Python bridge (`knowdit_rex_ityfuzz_graph_engine.py`, 182 lines, hardcoded 6 `DEFI_OBJECTS`, ignores CLI target args) active for `User`; Step 1 Neo4j sync succeeds, Step 2 hits `PermissionError` for non-`User` on `User`-owned `/dev/shm/ityfuzz_snapshots/active_4096_slices.json`."
+    },
+    {
+      "id": "rex",
+      "name": "ReX suffix chaining",
+      "required": true,
+      "versions": [],
+      "binary": null,
+      "env": "SHADOW_REX_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [],
+      "source": null,
+      "revision": null,
+      "blocker": "ReX repository identity, revision and documented CLI unresolved; do not install unrelated name collisions.",
+      "install": "Resolve canonical source and pinned build recipe first."
+    },
+    {
+      "id": "ityfuzz",
+      "name": "ItyFuzz Move support",
+      "required": true,
+      "versions": [],
+      "binary": "ityfuzz",
+      "env": "SHADOW_ITYFUZZ_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [],
+      "source": "https://github.com/fuzzland/ityfuzz",
+      "revision": "80e3b44170573b592cd53b2c5ee9f36b21032b16",
+      "documentation": "https://github.com/fuzzland/ityfuzz-docs/blob/master/quickstart.md",
+      "entrypoints": [
+        "ityfuzz move -t <build-directory>"
+      ],
+      "blocker": "Official quickstart labels Move support under development. Pinned upstream build/features and compatible Sui fixture required.",
+      "install": "Review pinned upstream Cargo build and Move feature before building; no floating curl-to-shell installer."
+    },
+    {
+      "id": "parallax",
+      "name": "PARALLAX / sui-fork-real",
+      "required": true,
+      "versions": [],
+      "binary": "sui-fork-real",
+      "env": "SHADOW_PARALLAX_BIN",
+      "probe": [
+        "--help"
+      ],
+      "source_paths": [],
+      "integration_paths": [
+        "rust_controller/src/parallax_fork.rs"
+      ],
+      "source": null,
+      "revision": null,
+      "entrypoints": [
+        "sui.rpc.v2 HTTP/2 gRPC :9002 checkpoint 339738000",
+        "sui.rpc.v2 HTTP/2 gRPC :9005 checkpoint 341905794"
+      ],
+      "blocker": "Exact fork runner implementation/build source and snapshot provenance unresolved. Adapter and historical port claims do not prove local running services.",
+      "install": "Provide pinned fork source and checkpoint snapshots, then validate offline state and gRPC protocol. Readiness does not start or contact services.",
+      "vm_binary": "/usr/local/bin/sui-fork-real",
+      "vm_status": "Verified LIVE on `127.0.0.1:9002` (Epoch `1296`, CP `339738000`) and `127.0.0.1:9005` (Epoch `1302`, CP `341905794`); `sui-fork-real status --json` succeeds and both ports complete HTTP/2 Tonic gRPC SETTINGS handshake (`39` bytes), rejecting HTTP/1.1 (`400 Bad Request`)."
+    }
+  ]
+}

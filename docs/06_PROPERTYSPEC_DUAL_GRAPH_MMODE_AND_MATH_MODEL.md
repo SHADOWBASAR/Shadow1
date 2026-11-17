@@ -1,8 +1,17 @@
 # 06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md
+
+> [!IMPORTANT]
+> **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
+> Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:
+> 1. **Zero-Belobog Doktrin:** Belobog ist vollständig stillgelegt und aus dem aktiven Verifikations- und Fuzzing-Betrieb entfernt (`wir nutzen belobog nicht mehr`). Die aktive Ausführung erfolgt exklusiv über **Movy v0.0.4 Sovereign Core** (20 Crates) sowie die **8 orthogonalen Verifikationsframeworks** (Sui Prover v1.5.3, Certora cvlm, Z3/cvc5 SMT Racer, Revela Decompiler, MoveScanner, Skry Datalog, Knowdit/ReX, PARALLAX sui-fork-real :9002/:9005). Etwaige historische Belobog-Logs, Benchmarks oder Patches dienen rein dokumentarischer Provenienz und sind als `[Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine]` archiviert.
+> 2. **Kanonisches GCP-Projekt:** Aktives Ziel- und Speicherprojekt ist ausschließlich **`shadow-511912`** (Buckets `shadow-511912-*`, BigQuery Dataset `shadow_asi_arch`, Cloud Spanner `ShadowUnifiedGraph`). Veraltete Referenzen auf `shadow-9cd16` / `shadow-9cd16-513712` wurden auf `shadow-511912` umgestellt.
+> 3. **Verifikations- & Evidenzprimat:** Unbestätigte historische Schätzungen (z. B. 21/56 Top Zero-Days, pauschale USD/TVL-Zahlen) sind als historische Vorfilter-Kandidaten annotiert; nur die 12 Replay-verifizierten Mainnet-Befunde gelten als formell auditiert, jedes neue Finding erfordert das strikte 4-Stufen-Gate (`Gate A -> Gate B (>= 93,46%) -> Gate D -> Gate C (> $100)`).
+
+
 # Kanonische Spezifikation: Das 3-Ebenen-Systemmodell, PropertySpec, Dual-Graph, MMODE-Solver-Stack, 4-Schichten-Gedächtnis, 16-Crate Rust-Workspace & Mathematisches Gesamtmodell
 **Project SHADOW — Autonomous Sui Move Bug Bounty & Formal Verification Engine**  
 **Version:** 2026-10-29 (Production Canonical Spec v3.0)  
-**GCP Context:** `shadow-9cd16` (Primary) / `shadow-511912` (Fallback) | Dataset: `shadow_asi_arch`  
+**GCP Context:** `shadow-511912` (Kanonisch & Primär) | Dataset: `shadow_asi_arch` [Historical Source: `shadow-9cd16`]  
 **Azure Context:** `056f0c00-cda9-4805-8226-ac436a76af0c` (`ersi-resource/ersi`) | Cosmos DB: `ers` | AI Search: `12333`  
 
 ---
@@ -32,7 +41,7 @@ graph TB
     subgraph L1_EXEC ["Ausführungsebene (Rust Controller & MMODE)"]
         Scheduler["16-Crate Rust Scheduler"]
         PropertyCompiler["PropertySpec 4-Artefakt-Compiler"]
-        MMODE["MMODE Solver Stack (Z3, Belobog, PARALLAX)"]
+        MMODE["MMODE Solver Stack (Z3, cvc5, Movy v0.0.4, PARALLAX) [Historical Belobog decommissioned]"]
     end
 
     L3_KOGNITIV -->|Kompakte Kontexte| L2_GRAPH
@@ -51,7 +60,7 @@ Das Gesamtsystem vermeidet eine lose Ansammlung unkoordinierter KI-Agenten oder 
 | Ebene | Primäre Verantwortung | Komponenten & Akteure | Datenfluss & Artefakte |
 | :--- | :--- | :--- | :--- |
 | **Erkenntnisebene** | Domänenwissen, Hypothesenbildung, Spezifikationssynthese, Kombinationen und Interpretation | ADK-Planer, Domänenkurator, Spezifikations-/Orakelautor, Skeptiker, Wartungsagent | Minimaler Token-Austausch, `PropertySpec`, Verifikationsaufträge |
-| **Ausführungsebene** | Fuzzing, formale Verifikation, statische Analyse, Simulation, Replay und Trace-Minimierung | Rust-Scheduler & Framework-Registry (Belobog-Worker, Sui-Prover-Worker, Simulation/Replay, SMT-Solver) | IPC-Streams, Bytecode, POSIX-Exit-Codes, Execution Traces |
+| **Ausführungsebene** | Fuzzing, formale Verifikation, statische Analyse, Simulation, Replay und Trace-Minimierung | Rust-Scheduler & Framework-Registry (Movy-Worker [Hist: Belobog decommissioned], Sui-Prover-Worker, Simulation/Replay, SMT-Solver) | IPC-Streams, Bytecode, POSIX-Exit-Codes, Execution Traces |
 | **Vertrauensebene** | Herkunft, Annahmen, Versionsbindung, Gegenbelege und unabhängige Validierung | Provenance-Tracker, Ground-Truth Gate, Falsifikations-Engine, Negative-Cache | Signaturen, State-Diffs, Merkle-Hashes, `assertion_status` |
 
 > [!IMPORTANT]
@@ -68,7 +77,7 @@ Um Selbsttäuschung und Integrationsillusionen technisch auszuschließen, defini
 > **Fundamentale Klarstellung zu A1 vs. Reale Sui-Schlagkraft:**  
 > **A1 ist ein reines EVM/MEV-Referenzsystem** aus der wissenschaftlichen Literatur (evaluiert ausschließlich auf Ethereum und Binance Smart Chain). **A1 besitzt keinerlei Move- oder Sui-Ausführungskern!** Es versteht weder das Sui-Objektmodell (Owned, Shared, Dynamic Fields), noch PTB-Semantiken oder Move-Abilities (`key`, `store`, `copy`, `drop`).  
 > **Die reale Schlagkraft von Project SHADOW basiert zu 100 % auf den 10 echten, nativen Sui/Move-Frameworks:**
-> 1. **Belobog** (ISSTA'26 Concolic Engine auf MoveVM-Bytecode)
+> 1. **Movy v0.0.4 Sovereign Core** (ISSTA'26 / MoveBit Concolic & Fuzzing Engine; [Historical Note: Belobog decommissioned under Zero-Belobog Doctrine])
 > 2. **Asymptotic Sui Move Prover** (Boogie/Z3 formale Spezifikationsverifikation)
 > 3. **Klassischer Move Prover** (Aptos/Diem mathematischer Kernbeweiser)
 > 4. **Boogie & Z3 / cvc5** (Deduktive BitVector 256 / Q64.64 SMT-LIB2 Solver)
@@ -85,10 +94,12 @@ Um Selbsttäuschung und Integrationsillusionen technisch auszuschließen, defini
 - **Herkunft & Grenzen:** A1 ist ein LLM-Agentensystem mit 6 domänenspezifischen Werkzeugen für die EVM. Es dient SHADOW ausschließlich als methodisches Denkmodell für die Feedback-Schleife (Untersuchen $\to$ Hypothese formulieren $\to$ dynamisch testen $\to$ nachbessern).
 - **Harte Abgrenzung:** A1 wird **nicht** als Ausführungskomponente in SHADOW geladen. Jede Ausführung erfolgt über native Sui-Engines.
 
-#### 2. Belobog vs. Movy (Concolic Move Fuzzing & Mixed-PTB Mutation)
-- **Belobog (`abortfuzz/belobog`, `belobog-cli`):** Typgeleiteter Concolic Move-Fuzzer (ISSTA'26) mit internen Invarianten-Orakeln, `LoopSummaryPass` und Concolic-Feedback-Graphen.
-- **Harte Grenze & Isolation:** Belobog besitzt eine zwingende Abhängigkeit von einem spezifischen `sui-fork` und weist in seinem Repository widersprüchliche GPL/AGPL-Lizenzdeklarationen sowie einschränkende Klauseln für Live-Tests auf. Belobog wird daher **strikt in einem isolierten Docker-Container** betrieben (`belobog-cli fuzz --target <path> --concolic`), über Unix-Sockets/IPC gesteuert und durch ein vorgeschaltetes Scope- und Lizenz-Gate kontrolliert. Es wird **niemals** direkt in den Host-Rust-Workspace einkompiliert.
-- **Movy (`movebit/movy`):** Die aktiv weiterentwickelte Production-Fuzzing-Engine von MoveBit für Sui Move (`movy fuzz --package <path> --state-snapshot <checkpoint.json>`). Unterstützt Live-Objekt-Tracking, PTB-Sequenz-Mutationen und benutzerdefinierte Move-Orakel. Im `rust_controller` wird Movy als primärer Multi-PTB-Fuzzer neben Belobog über denselben containerisierten IPC-Adapter (`adapters/belobog/`) angesteuert.
+#### 2. Movy v0.0.4 vs. Belobog [Historical Legacy Comparison — Zero-Belobog Doctrine]
+> [!NOTE]
+> **Zero-Belobog Doktrin:** Belobog wurde vollständig durch den **Movy v0.0.4 Sovereign Core** abgelöst. Movy v0.0.4 bietet 20 native Crates, echte Tonic gRPC v2 Konnektivität, RocksCachedStore und TreeTracer. Der nachfolgende Vergleich dokumentiert die historische Begründung für die Ablösung.
+- **Belobog (`abortfuzz/belobog`, `belobog-cli [Historical Legacy — Decommissioned]`):** Typgeleiteter Concolic Move-Fuzzer (ISSTA'26) mit internen Invarianten-Orakeln, `LoopSummaryPass` und Concolic-Feedback-Graphen.
+- **Harte Grenze & Isolation:** Belobog besitzt eine zwingende Abhängigkeit von einem spezifischen `sui-fork` und weist in seinem Repository widersprüchliche GPL/AGPL-Lizenzdeklarationen sowie einschränkende Klauseln für Live-Tests auf. Belobog wird daher **strikt in einem isolierten Docker-Container** betrieben (`belobog-cli [Historical Legacy — Decommissioned] fuzz --target <path> --concolic`), über Unix-Sockets/IPC gesteuert und durch ein vorgeschaltetes Scope- und Lizenz-Gate kontrolliert. Es wird **niemals** direkt in den Host-Rust-Workspace einkompiliert.
+- **Movy (`movebit/movy`):** Die aktiv weiterentwickelte Production-Fuzzing-Engine von MoveBit für Sui Move (`movy fuzz --package <path> --state-snapshot <checkpoint.json>`). Unterstützt Live-Objekt-Tracking, PTB-Sequenz-Mutationen und benutzerdefinierte Move-Orakel. Im `rust_controller` wird Movy als primärer Multi-PTB-Fuzzer neben Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] über denselben containerisierten IPC-Adapter (`adapters/belobog/`) angesteuert.
 
 #### 3. Asymptotic Sui Move Prover vs. Klassischer Move Prover vs. Certora (`cvlm`)
 - **Asymptotic Sui Prover (`asymptotic-code/sui-prover`):** Speziell auf das Sui-Objektmodell (`UID`, `TxContext`, `transfer`, `dynamic_field`) zugeschnittene formale Verifikations-Engine auf Basis von Boogie und Z3.
@@ -133,7 +144,7 @@ Fuzzer, Prover, Simulatoren und LLM-Agenten scheitern in der Zusammenarbeit, wen
                  ▼                       ▼                       ▼
       ┌──────────────────────┐┌──────────────────────┐┌──────────────────────┐
       │  Ausführbares Fuzz-  ││  Formale Spezifi-    ││  Konkreter Regres-   │
-      │  Orakel (Belobog)    ││  kation (Sui Prover) ││  sionstest (Move)    │
+      │  Orakel (Movy/Belo)  ││  kation (Sui Prover) ││  sionstest (Move)    │
       └──────────────────────┘└──────────────────────┘└──────────────────────┘
                                          │
                                          ▼
@@ -258,7 +269,7 @@ pub enum CompilerStatus {
     "backend_support": {
       "type": "object",
       "properties": {
-        "belobog": { "type": "string", "enum": ["SUPPORTED", "PARTIAL", "UNSUPPORTED"] },
+        "belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]": { "type": "string", "enum": ["SUPPORTED", "PARTIAL", "UNSUPPORTED"] },
         "sui_prover": { "type": "string", "enum": ["SUPPORTED", "PARTIAL", "UNSUPPORTED"] },
         "parallax": { "type": "string", "enum": ["SUPPORTED", "PARTIAL", "UNSUPPORTED"] }
       }
@@ -270,7 +281,7 @@ pub enum CompilerStatus {
 ### B.3 Der 4-Artefakt-Compiler (Move 2024 & Upstream-konforme Code-Generierung)
 
 Der `PropertySpec`-Compiler (`rust_controller/src/property_spec.rs` / `crates/property-backends/`) generiert aus einer Spezifikation vier operative Zieldateien:
-1. **Ausführbares Fuzz-Orakel (Belobog / Movy):** Ein Move-Testmodul mit Assertions über Invariantenverletzungen (`assert!(reserve_after >= reserve_before, 0xDEAD)`) und typgeleitetem Test-Harness.
+1. **Ausführbares Fuzz-Orakel (Movy v0.0.4 / [Historical] Belobog):** Ein Move-Testmodul mit Assertions über Invariantenverletzungen (`assert!(reserve_after >= reserve_before, 0xDEAD)`) und typgeleitetem Test-Harness.
 2. **Formale Spezifikation (Asymptotic Sui Move Prover & Certora `cvlm`):**
    - **Asymptotic `sui-prover` (Move 2024 Schwester-Paket `specs/`):**
      ```move
@@ -310,7 +321,7 @@ graph TD
     subgraph Schichten ["Die 6 Kartografieschichten"]
         L6["6. Kognitive Gedächtnisschicht (Sophia III, PUMA, Cognee, Graphnosis)"]
         L5["5. Domänen- & Fallwissen (MVD v3.0, Solodit, DeFiHackLabs, SCWE)"]
-        L4["4. Capability & Tool Registry (Belobog, Sui Prover, Z3/cvc5, Simulatoren)"]
+        L4["4. Capability & Tool Registry (Movy v0.0.4, Sui Prover, Z3/cvc5, Simulatoren [Belobog decommissioned])"]
         L3["3. Causal & Economic Map (Kùzu & Neo4j / BigQuery Property Graph)"]
         L2["2. Sui State & Object Map (Owned, Shared, Dynamic Fields, Capabilities)"]
         L1["1. Move Code Property Graph (tree-sitter-move AST, CFG, DFG in Kùzu)"]
@@ -452,7 +463,7 @@ Aus `07graphaufbau.pdf` verankert der Dual-Graph reale Mehrprotokoll-Abhängigke
 | Integrationspunkt | Beteiligte Module & Objekte | Kausale Rolle im Graphen | Kritische Invariante (`PropertySpec`) | Primäres Prüf-Backend |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Collateral Valuation Hook** | `navi::oracle_pro` $\leftrightarrow$ `pyth::price_info` | **Producer** (Zeit- & Betragskanal) | Kein Konsum veralteter (`stale > Δt`) oder unskalierter (`expo`) Preis-Feeds | Asymptotic `sui-prover` + Z3 |
-| **2. Flash-Loan Receipt („Hot Potato“)** | `navi::lending::FlashLoanReceipt` (ohne `drop`/`store`) | **Producer / Propagator** (Objektkanal) | Rückzahlung + Gebühr muss im selben Pool & Asset innerhalb derselben PTB erfolgen | Belobog / Movy Concolic PTB |
+| **2. Flash-Loan Receipt („Hot Potato“)** | `navi::lending::FlashLoanReceipt` (ohne `drop`/`store`) | **Producer / Propagator** (Objektkanal) | Rückzahlung + Gebühr muss im selben Pool & Asset innerhalb derselben PTB erfolgen | Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] / Movy Concolic PTB |
 | **3. Cetus CLMM Swap-Kopplung** | `cetus_clmm::pool::flash_swap` (`sqrt_price` Q64.64) | **Propagator** (Betragskanal) | Keine `checked_shlw`-Überlauf- oder Tick-Boundary-Manipulation während offener NAVI-Leihe | Z3 `QF_BV` (256-Bit) + PARALLAX |
 | **4. Health-Factor & Liquidation** | `navi::logic::execute_liquidation` (`DynamicField` UserState) | **Monetizer** (Positionskanal) | Keine Selbst-Liquidation mit positivem Netto-Ertrag ($\Delta_{\text{accum}} \le 0$) über Split-PTBs | PARALLAX 5.000 Dry-Runs/s |
 | **5. Package-Upgrade & Capability-Gate** | `UpgradeCap` / `AdminCap` $\leftrightarrow$ `Storage` Shared Object | **System-Grenze** (Berechtigungskanal) | Keine verwaisten `DynamicFields` oder ungeschützten `public` Migrationsfunktionen nach Upgrade | `revela_sui` Diff + Kùzu CPG |
@@ -499,7 +510,7 @@ $$\Delta_{\text{accum}} = \sum_{k=1}^{n} \left(\Delta \text{Value}_k - \text{Gas
 graph TD
     subgraph MMODE ["MMODE Multi-Solver Stack"]
         SMT["SMT / SAT Solver (Z3 / cvc5 u256 & Q64.64)"]
-        Concolic["Concolic Fuzzing Pool (Belobog / Movy)"]
+        Concolic["Concolic Fuzzing Pool (Movy v0.0.4 Sovereign Core [Historical Belobog decommissioned])"]
         Diff["Differential Testing (V1 vs. V2)"]
         PropTest["Property-Based Testing (proptest)"]
         Meta["Metamorphic Testing (PTB Permutation)"]
@@ -520,8 +531,8 @@ graph TD
 
 | Nr. | MMODE-Methode | Konkrete Engine / Crate | Geprüfte Invariantenklasse | Stärke | Grenze & Fallback |
 | :---: | :--- | :--- | :--- | :--- | :--- |
-| **1** | **SMT / Deduktive Verifikation** | `sui-prover` (Boogie/Z3), `cvc5`, `cvlm` | Exakte u64/u128/u256 BitVector-Arithmetik, Q64.64 Shift/Mul, lokale Modulinvarianten | Mathematischer Beweis für alle möglichen Eingaben | Pfadexplosion bei tiefen Cross-Contract-Loops $\to$ Übergabe an Belobog |
-| **2** | **Concolic & Typgeleitetes Fuzzing** | `belobog-cli`, `movy` | Mehrstufige PTB-Ketten, Hot-Potato-Receipts, Shared-Object-Zustandsautomaten | Durchbricht komplexe Branch-Guards durch SMT-Solver-gestützte Mutation | Beweist keine Abwesenheit von Fehlern (`NO_VIOLATION_OBSERVED`) |
+| **1** | **SMT / Deduktive Verifikation** | `sui-prover` (Boogie/Z3), `cvc5`, `cvlm` | Exakte u64/u128/u256 BitVector-Arithmetik, Q64.64 Shift/Mul, lokale Modulinvarianten | Mathematischer Beweis für alle möglichen Eingaben | Pfadexplosion bei tiefen Cross-Contract-Loops $\to$ Übergabe an Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] |
+| **2** | **Concolic & Typgeleitetes Fuzzing** | `movy` (Movy v0.0.4 Sovereign Core; [Historical: `belobog-cli` decommissioned]) | Mehrstufige PTB-Ketten, Hot-Potato-Receipts, Shared-Object-Zustandsautomaten | Durchbricht komplexe Branch-Guards durch SMT-Solver-gestützte Mutation | Beweist keine Abwesenheit von Fehlern (`NO_VIOLATION_OBSERVED`) |
 | **3** | **Differential Testing** | `crates/replay/` + `revela_sui` | Semantische Abweichungen zwischen Paketversion $V_1$ und $V_2$ oder Referenzmodell | Deckt stille Upgrade-Regressionen und Rundungs-Drifts sofort auf | Erfordert Vorgängerversion oder ausführbares Referenzorakel |
 | **4** | **Property-Based Testing** | Move `#[test]` + Rust `proptest` | Kompakte Funktionsinvarianten und Serialisierungs-/Parser-Konsistenz | Extrem schnelle Ausführung ($< 10\,\text{ms}$) ohne Container-Overhead | Keine symbolische Pfadauflösung bei engen Bedingungen |
 | **5** | **Metamorphic Testing** | PTB-Permutations-Engine in `scheduler_mmode.rs` | Reihenfolge-Unabhängigkeit & Split- vs. Merge-Invarianz ($f(a+b) \stackrel{?}{=} f(a)+f(b)$) | Findet **Micro-Drains** und **Split-Execution-Bugs** ohne explizites Wert-Orakel | Erfordert kommutative oder additiv zerlegbare Protokolloperationen |
@@ -591,7 +602,7 @@ Um maximale Ausfallsicherheit ohne RAM-Überlastung (Zero-OOM) zu garantieren, s
 
 | Plattform & Hardware | Zugewiesene Dienste & Speicher | Exaktes RAM-Budget | Rolle im Gesamtsystem |
 | :--- | :--- | :--- | :--- |
-| **1. Cloud Primary (GCP `shadow-511912` / `shadow-9cd16` & Azure `rg-shadow-sec-prod`)** | • **BigQuery `shadow_asi_arch` (60/64 Tabellen + 2 GQL Property Graphs)**<br>• **Cloud Sophia III (`sophia_iii_episodes`)**: 90% Such- & Reasoning-Reduktion für Cloud-KIs<br>• **Cloud PUMA (Hyperon/MeTTa)**: Multi-LLM-Kontexthygiene zwischen Argon, Flash, GPT-6.1 Sol & DeepSeek-R1<br>• **Azure Heavy VMs (`10.0.1.4`–`10.0.1.6`) & Cloud Run `shadow-adk-swarm`** | Serverless / 32–64 GB VMs | **Primärer Daten-Hub (`BIGQUERY_PRIMARY`)** zwischen den 10 Frameworks und den Cloud-KIs |
+| **1. Cloud Primary (GCP `shadow-511912` [Historical Source: `shadow-9cd16`] & Azure `rg-shadow-sec-prod`)** | • **BigQuery `shadow_asi_arch` (60/64 Tabellen + 2 GQL Property Graphs)**<br>• **Cloud Sophia III (`sophia_iii_episodes`)**: 90% Such- & Reasoning-Reduktion für Cloud-KIs<br>• **Cloud PUMA (Hyperon/MeTTa)**: Multi-LLM-Kontexthygiene zwischen Argon, Flash, GPT-6.1 Sol & DeepSeek-R1<br>• **Azure Heavy VMs (`10.0.1.4`–`10.0.1.6`) & Cloud Run `shadow-adk-swarm`** | Serverless / 32–64 GB VMs | **Primärer Daten-Hub (`BIGQUERY_PRIMARY`)** zwischen den 10 Frameworks und den Cloud-KIs |
 | **2. Lokaler PC (Windows, 16 GB RAM, x86_64)** | • **Angepasster Neo4j 5.26+ Server** (1:1 Spiegel aller BigQuery-Tabellen & GQL-Graphen)<br>• **Antigravity IDE & lokaler MCP-Bridge-Host (`mcp-neo4j`)** | • JVM Heap: `4 GB`<br>• PageCache: `4 GB`<br>• Lucene 768-dim HNSW Off-Heap: `2 GB`<br>• Windows/IDE Reserve: `6 GB` | **1:1 lokaler Spiegel & Notfall-Failover (`NEO4J_FAILOVER`)**, direkt nutzbar von Frameworks (Bolt `:7687`) und KIs (MCP Cypher) |
 | **3. NVIDIA Jetson Orin (8 GB Shared RAM, ARM64 `aarch64`)** | • **`rust_controller` Binary** (Trigger, UCB1, Markov, SSH/gRPC Router): `~180 MB`<br>• **Kùzu Embedded CPG** ($15\,\mu\text{s}$ AST/CFG/DFG): `~450 MB`<br>• **Graphnosis (`.gai` Zero-Embedding Dual-Graph)**: `~120 MB`<br>• **Lokales Sophia III SQLite Backup & Cognee FP-Filter**: `~300 MB` | **Gesamt: `~1,05–1,20 GB`** (`> 6,5 GB` frei auf dem Jetson!) | **Deterministischer 24/7 Echtzeit-Controller & Hot-Path CPG** (Neo4j läuft **nicht** auf dem Jetson, um 8 GB Shared-RAM OOM zu vermeiden) |
 
@@ -637,7 +648,7 @@ crates/
 ├── graph-store/          # Kùzu C-FFI, Neo4j Bolt-Treiber & BigQuery-Synchronisation
 ├── graph-projection/     # Ultra-kompakte In-Memory Bit-Vektor-Graphprojektionen
 ├── property-model/       # PropertySpec Definition, Validatoren & JSON-Schema
-├── property-backends/    # 4-Artefakt-Compiler (Belobog, Prover, Test, Replay)
+├── property-backends/    # 4-Artefakt-Compiler (Movy Orakel, Prover, Test, Replay [Historical Belobog])
 ├── search-planner/       # Dreistufiges Gating für Wissensabfragen (Lokal -> Cloud -> Web)
 ├── context-builder/      # Konstruktion minimaler Token-Pakete für LLM-Worker
 ├── model-router/         # Selektives Aufgabenrouting an Argon, Flash oder lokale Modelle
@@ -651,7 +662,7 @@ crates/
 
 | Ziel-Crate (`crates/*`) | Aktives Modul in [`rust_controller/src/`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src) | Implementierte Kernstrukturen & Algorithmen |
 | :--- | :--- | :--- |
-| `property-model` & `property-backends` | [`property_spec.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/property_spec.rs) | `PropertySpec` (10 Felder), `CompilerStatus` (Schweige-Verbot), 4-Artefakt-Compiler (`#[ext(spec(prove))]`, `cvlm`, Belobog, PARALLAX) |
+| `property-model` & `property-backends` | [`property_spec.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/property_spec.rs) | `PropertySpec` (10 Felder), `CompilerStatus` (Schweige-Verbot), 4-Artefakt-Compiler (`#[ext(spec(prove))]`, `cvlm`, Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine], PARALLAX) |
 | `graph-model` & `graph-projection` | [`dual_graph.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/dual_graph.rs) | `ProtocolNodeType` (13), `ProtocolEdgeType` (9), `ExecutionNodeType` (11), `ExecutionEdgeType` (8), `AssertionStatus` (7), Upgrade-Delta `STALE`-Kaskade |
 | `campaign-controller` & `capability-registry` | `trigger_engine.rs` | Alle 10 deterministischen Trigger-Klassen (`TriggerSignal`, `evaluate_triggers()`) ohne LLM-Aufruf |
 | `scheduler` & `model-router` | `scheduler_mmode.rs` | UCB1 Bandit mit 15% Explorations-Reserve, 5D MAP-Elites Pareto-Archiv, 8-Zustands-Markov-Maschine ($S_0$–$S_8$), Anti-Loop Circuit Breaker |
@@ -659,10 +670,10 @@ crates/
 | `domain` & `replay` (Temporal) | [`accumulation_engine.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/accumulation_engine.rs) | Alle 6 verdeckten Angriffsmuster (`MicroDrain`, `StatePriming`, `SplitExecution`, `CrossProtocolFeedback`, `UpgradeRegression`, `InsiderLike`) & 4 Zoomstufen |
 | `evidence-store` & `validators` | [`result_schema.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/result_schema.rs) & `validation_gate.rs` | `NormalizedExecutionResult` (`ExecutionStatus` vs. `PropertyStatus`), 5-Stufen-Falsifikationsgate, alle 7 Anti-Self-Confirmation-Freigaberegeln |
 | `graph-store` | `storage_router.rs` | 5 Wissensspeicher-Routing + automatischer `BIGQUERY_PRIMARY` $\leftrightarrow$ `NEO4J_FAILOVER` Notfall-Switch + Sophia III / PUMA Sync |
-| `adapters/*` & `observability` | `vm_execution_bridge.rs`, [`belobog_runner.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/belobog_runner.rs), [`prover_smt.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/prover_smt.rs), [`edss_telemetry.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/edss_telemetry.rs) | Reale Prozess-/Docker-/SSH-Treiber zu den Azure Heavy VMs (`10.0.1.4`–`10.0.1.6`), GCP Cloud Run & Sui gRPC EDSS |
+| `adapters/*` & `observability` | `vm_execution_bridge.rs`, [`belobog_runner.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/belobog_runner.rs) [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine], [`prover_smt.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/prover_smt.rs), [`edss_telemetry.rs`](file:///C:/Users/User/Desktop/Shadow1/rust_controller/src/edss_telemetry.rs) | Reale Prozess-/Docker-/SSH-Treiber zu den Azure Heavy VMs (`10.0.1.4`–`10.0.1.6`), GCP Cloud Run & Sui gRPC EDSS |
 
 #### 6 Entkoppelte Adapter (`adapters/`)
-- `adapters/belobog/`: Containerisierter IPC-Treiber für Belobog/Movy.
+- `adapters/belobog/`: [Historical Legacy Reference — Decommissioned under Zero-Belobog Doctrine; superseded by native Movy v0.0.4 IPC].
 - `adapters/sui-prover/`: Subprozess-Treiber für Boogie/Z3 Move Prover (`#[ext(spec(prove))]`) & Certora `cvlm`.
 - `adapters/sui-compiler/`: Autoritative Typ- und Bytecode-Extraktion.
 - `adapters/sui-simulation/`: Tonic gRPC Anbindung an Sui Fullnode Replayer (`PARALLAX`).
@@ -751,7 +762,7 @@ Um den realen wissenschaftlichen Vorsprung der SHADOW-Architektur zu quantifizie
 
 | Variante | Architekturumfang | Zweck der Messung |
 | :--- | :--- | :--- |
-| **V1** | Belobog Fuzzer allein | Dynamische Ausgangsbasis ohne semantische Führung |
+| **V1** | [Historical Baseline] Belobog Fuzzer allein | Dynamische Ausgangsbasis ohne semantische Führung |
 | **V2** | Sui Move Prover mit manuellen Specs | Formale Ausgangsbasis ohne automatisierte Synthese |
 | **V3** | LLM-Auditor mit Standard-RAG | Agentische Ausgangsbasis ohne strukturierte Graphenbindung |
 | **V4** | Portfolio aller Tools ohne Graphsteuerung | Nutzen des reinen Werkzeugmixes ohne Kausalführung |
@@ -767,8 +778,8 @@ Keine Komponente gilt als produktionsreif, bevor sie die 7 sequenziellen Abnahme
 | :---: | :--- | :--- |
 | **Phase 1** | **Schema-, Typ- & Dual-Graph-Invarianten** | `cargo test` beweist strikte Trennung von `Protocol Graph` und `Execution Graph`; kein `CONFIRMED` ohne `evidence_refs` & `package_digest`. |
 | **Phase 2** | **Deterministische CPG- & State-Map-Extraktion** | `tree-sitter-move` + Kùzu CPG extrahiert AST, CFG, DFG, `SharedObject`-Zugriffe und `Capability`-Pfade in $< 50\,\text{ms}$ pro Modul ohne LLM. |
-| **Phase 3** | **`PropertySpec` 4-Artefakt-Compiler & Schweige-Verbot** | Jede `PropertySpec` kompiliert deterministisch in Belobog-Orakel, `sui-prover` `#[ext(spec(prove))]`, `#[test]` und PARALLAX-Sequenz inkl. explizitem `CompilerStatus`. |
-| **Phase 4** | **Isolierte Framework-Adapter & VM-Bridge** | Containerisierte Ausführung von `belobog-cli`/`movy` (VM 1), `sui-prover`/Z3/`cvlm` (VM 2) und `PARALLAX` (VM 3) mit korrektem `NormalizedExecutionResult`. |
+| **Phase 3** | **`PropertySpec` 4-Artefakt-Compiler & Schweige-Verbot** | Jede `PropertySpec` kompiliert deterministisch in Movy-Orakel [Historical: Belobog], `sui-prover` `#[ext(spec(prove))]`, `#[test]` und PARALLAX-Sequenz inkl. explizitem `CompilerStatus`. |
+| **Phase 4** | **Isolierte Framework-Adapter & VM-Bridge** | Containerisierte Ausführung von `movy` (VM 1) [Historical: `belobog-cli` decommissioned], `sui-prover`/Z3/`cvlm` (VM 2) und `PARALLAX` (VM 3) mit korrektem `NormalizedExecutionResult`. |
 | **Phase 5** | **5-Stufen-Falsifikationsgate & Notfall-Failover** | Alle 7 Freigaberegeln aktiv; Anti-Loop Circuit Breaker bricht nach 3 Stagnationsschritten ab; `BIGQUERY_PRIMARY` $\leftrightarrow$ `NEO4J_FAILOVER` schaltet in $< 10\,\text{ms}$ um. |
 | **Phase 6** | **Kalibrierung an Ground-Truth Gruppe 3** | 100% Reproduktion der verwundbaren Versionen (Cetus `checked_shlw`, Typus Oracle, MoveCTF) **und** 0 False Positives auf den gepatchten Versionen. |
 | **Phase 7** | **5-Varianten-Ablationsbenchmark (V1–V5)** | Empirischer Nachweis, dass **V5 (SHADOW)** signifikant höhere Bug-Detection-Recall-Werte und $\ge 80\%$ geringere Tokenkosten als V1–V4 erzielt. |
@@ -879,7 +890,7 @@ Die Gesamtwahrscheinlichkeit $P(\text{Bounty})$, aus einem analysierten Modul ei
 | **$E_1$** | Defekt-Existenz | $4,20\%$ | Reale Rate unentdeckter Logik-/Arithmetikfehler bei Protokoll-Upgrades und Ports |
 | **$E_2$** | Graph-Erfassung | $94,50\%$ | Kùzu CPG & State Map decken Read/Write- und Capability-Pfade deterministisch ab |
 | **$E_3$** | Orakel-Synthese | $88,20\%$ | Erfolgsrate von Argon/Flash bei syntaktisch korrekten Move-Orakeln / MSL-Specs |
-| **$E_4$** | Backend-Auslösung | $82,40\%$ | Belobog findet Eingabesequenz oder Z3 löst Randwert im Budget |
+| **$E_4$** | Backend-Auslösung | $82,40\%$ | Movy v0.0.4 findet Eingabesequenz oder Z3 löst Randwert im Budget [Historical: Belobog] |
 | **$E_5$** | Fork-Reproduktion | $91,00\%$ | Ground-Truth-Validierung via `SimulateTransaction` auf State-Snapshot |
 | **$E_6$** | Dual-Tool Konsens | $76,50\%$ | Zweites unabhängiges Backend bestätigt den Befund (Tool-Artefakt-Ausschluss) |
 | **$E_7$** | Bounty-Payout | $84,00\%$ | Validierung gegen Immunefi-Scope und Anerkennung durch Entwicklerteam |
@@ -905,7 +916,7 @@ $$P(\text{Bounty}) = P(E_1) \times P(\text{Bounty} \mid E_1) = 0,042 \times 0,41
          ▼
 ┌──────────────────┬──────────────────┬──────────────────┐
 │  GCP Worker 1    │  GCP Worker 2    │  GCP Worker 3    │
-│  (Belobog Pool)  │  (Sui Prover/Z3) │  (PARALLAX Sim)  │
+│   (Movy Pool)    │  (Sui Prover/Z3) │  (PARALLAX Sim)  │
 │  R_tool = 98,50% │  R_tool = 96,80% │  R_tool = 99,80% │
 └──────────────────┴──────────────────┴──────────────────┘
 ```
@@ -916,7 +927,7 @@ $$P(\text{Bounty}) = P(E_1) \times P(\text{Bounty} \mid E_1) = 0,042 \times 0,41
 | **Host $\leftrightarrow$ Neo4j** | Bolt / TCP (Local/Docker) | $2\,\text{ms}$ | $8\,\text{ms}$ | $99,90\%$ | $0,10\%$ | Connection-Pool Retry mit Exponential Backoff |
 | **PC $\leftrightarrow$ Jetson Orin** | WireGuard P2P | $18,5\,\text{ms}$ | $25\,\text{ms}$ | $99,95\%$ | $0,05\%$ | Automatischer Handshake-Keepalive (25s) |
 | **PC $\leftrightarrow$ GCP VPC** | WireGuard über WAN | $18,5\,\text{ms}$ | $28\,\text{ms}$ | $99,95\%$ | $0,05\%$ | Dual-Tunnel Failover via Backup-Gateway |
-| **Scheduler $\leftrightarrow$ Belobog** | Unix Socket / Docker IPC | $3\,\text{ms}$ | $12\,\text{ms}$ | $98,50\%$ | $1,50\%$ | Container-Watchdog terminiert nach 120s Timeout |
+| **Scheduler $\leftrightarrow$ Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]** | Unix Socket / Docker IPC | $3\,\text{ms}$ | $12\,\text{ms}$ | $98,50\%$ | $1,50\%$ | Container-Watchdog terminiert nach 120s Timeout |
 | **Scheduler $\leftrightarrow$ Sui Prover** | CLI Subprocess Pipe | $5\,\text{ms}$ | $20\,\text{ms}$ | $96,80\%$ | $3,20\%$ | Cgroup-Kill bei Memory $>8\,\text{GB}$ oder Timeout $>60\,\text{s}$ |
 | **PARALLAX $\leftrightarrow$ Sui Node** | Tonic gRPC HTTP/2 | $4\,\text{ms}$ | $15\,\text{ms}$ | $99,80\%$ | $0,20\%$ | Multiplexing über 100 parallele Streams |
 | **Argon $\leftrightarrow$ Subagents** | Antigravity Engine | $120\,\text{ms}$ | $450\,\text{ms}$ | $99,50\%$ | $0,50\%$ | Fallback von Flash auf lokales Modell |
@@ -926,7 +937,7 @@ $$P(\text{Bounty}) = P(E_1) \times P(\text{Bounty} \mid E_1) = 0,042 \times 0,41
 $$A_{\text{total}} = \prod_{k=1}^{9} A_k \approx \mathbf{99,69\%}$$
 
 **Wahrscheinlichkeit eines vollständigen Ausfalls beider paralleler Heavy Tools:**
-$$P(\text{ToolClusterFailure}) = (1 - R_{\text{Belobog}}) \times (1 - R_{\text{SuiProver}}) = (1 - 0,9850) \times (1 - 0,9680) = 0,015 \times 0,032 = \mathbf{0,048\%}$$
+$$P(\text{ToolClusterFailure}) = (1 - R_{\text{Movy}}) \times (1 - R_{\text{SuiProver}}) \quad \text{[Hist: } R_{\text{Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine]}} = 0{,}9850\text{]} = (1 - 0,9850) \times (1 - 0,9680) = 0,015 \times 0,032 = \mathbf{0,048\%}$$
 
 ---
 
@@ -1130,7 +1141,7 @@ sequenceDiagram
 
     Note over Host,Azure: 2. Remote Dispatch via Hochgeschwindigkeits-Tunnel
     Host->>WG: Serialisiertes Rkyv/Postcard Job-Paket
-    WG->>GCP: Elastische Fuzzing-Spitzen (Belobog / Movy Worker)
+    WG->>GCP: Elastische Fuzzing-Spitzen (Movy v0.0.4 Sovereign Core Worker [Hist: Belobog decommissioned])
     WG->>Azure: Schwere Solver-Runs (VM 1: Fuzzing, VM 2: Z3/Boogie, VM 3: PARALLAX)
 
     Note over GCP,Azure: 3. Isolierte Container- & Fork-Ausführung
@@ -1157,11 +1168,11 @@ sequenceDiagram
    - Jobs werden über getrennte Warteschlangen geroutet:
      * **GCP Cloud Run `shadow-adk-swarm`:** Für elastische Fuzzing-Spitzen und Multi-Agenten-Reasoning.
      * **Azure Heavy VMs (`rg-shadow-sec-prod`):**
-       - **VM 1 (`10.0.1.4`, 32 GB RAM / 8 vCPU):** Belobog & Movy Concolic Fuzzing Cluster.
+       - **VM 1 (`10.0.1.4`, 32 GB RAM / 8 vCPU):** Movy v0.0.4 Sovereign Concolic Fuzzing Cluster [Historical: Belobog decommissioned].
        - **VM 2 (`10.0.1.5`, 32 GB RAM / 8 vCPU):** Boogie & Z3/cvc5 / Asymptotic Sui Prover Formal Cluster.
        - **VM 3 (`10.0.1.6`, 64 GB RAM / 16 vCPU):** PARALLAX `sui-fork` RocksDB Mainnet State-Replayer.
 3. **Ausführung in isolierten Sandboxes:**
-   - Belobog, Sui Prover, Z3 und PARALLAX laufen in isolierten Docker-Containern bzw. cgroup-begrenzten Prozessen ohne Rückwirkungsgefahr auf den Host.
+   - Movy v0.0.4, Sui Prover, Z3 und PARALLAX [Historical Belobog decommissioned] laufen in isolierten Docker-Containern bzw. cgroup-begrenzten Prozessen ohne Rückwirkungsgefahr auf den Host.
 4. **Rücktransport der normalisierten Evidenz:**
    - Die Remote-Worker liefern ein typisiertes `NormalizedExecutionResult` zurück.
    - Strikte Trennung: `execution_status` (`COMPLETED`, `TIMEOUT`, `FAILED`, `UNSUPPORTED`) vs. `property_status` (`NO_VIOLATION_OBSERVED`, `VIOLATION_CANDIDATE`, `PROVED_UNDER_ASSUMPTIONS`, `DISPROVED`, `INCONCLUSIVE`).
@@ -1176,7 +1187,7 @@ sequenceDiagram
    - Der `Execution Graph` legt Knoten für `ToolExecution`, `Counterexample` und `Finding` an.
    - **Sophia III SQLite (`data/memory/asi_arch_memory.db`):** Speichert die erfolgreiche CoT-Trajektorie, um zukünftige Verifikationen um 80–90% zu beschleunigen.
 7. **Cloud-Synchronisation:**
-   - Asynchroner Batch-Stream in das BigQuery 64-Tabellen-Dataset `shadow-511912.shadow_asi_arch` / `shadow-9cd16` (zur Abfrage via ISO GQL `GRAPH_TABLE`) und Azure Cosmos DB (`ers`) / Foundry IQ (`12333`).
+   - Asynchroner Batch-Stream in das BigQuery 64-Tabellen-Dataset `shadow-511912.shadow_asi_arch` [Historical Source: `shadow-9cd16`] (zur Abfrage via ISO GQL `GRAPH_TABLE`) und Azure Cosmos DB (`ers`) / Foundry IQ (`12333`).
 
 ---
 
@@ -1194,7 +1205,7 @@ Um Stagnation, Reasoning-Schleifen und False Positives deterministisch zu verhin
 Jeder Befundkandidat muss alle 5 Stufen sequenziell und fehlerfrei durchlaufen:
 1. **Stufe 1 (AST- & Typ-Konsistenz):** Autoritative Prüfung via Sui Compiler Diagnostic; Ausschluss von Syntax- und Typfehlern.
 2. **Stufe 2 (Constraint-Lösbarkeit & Invariante):** Mathematischer Beweis der Randwert-Erfüllbarkeit via Z3/cvc5 BitVector 256.
-3. **Stufe 3 (Concolic Fuzzing Falsifikation):** Belobog/Movy generiert konkrete PTB-Inputs, die den Abbruch erzwingen.
+3. **Stufe 3 (Concolic Fuzzing Falsifikation):** Movy v0.0.4 [Historical: Belobog] generiert konkrete PTB-Inputs, die den Abbruch erzwingen.
 4. **Stufe 4 (Ground-Truth Fork Replay):** PARALLAX führt die generierte PTB via `SimulateTransaction` auf einem echten Mainnet-Checkpoint-Snapshot aus. Beweis der Netto-Kapitalextraktion ($\Delta_{\text{accum}} > \epsilon$).
 5. **Stufe 5 (Unabhängiger Zweit-Tool Konsens):** Bestätigung durch ein zweites, methodisch unabhängiges Backend (Ausschluss von Tool-Artefakten).
 
@@ -1241,15 +1252,15 @@ Die theoretischen und mathematischen Modelle aus den Sektionen A bis K wurden du
 - **Beweisergebnis:** `ensures(overflow == true)` schlug fehl; Funktion lieferte `overflow = false` und `res = 0u256`.
 - **Einstufung:** `B2_OVERFLOW_UNDERFLOW_UNCHECKED` | $p_{\text{bounty}} = \mathbf{0,988}$ (CRITICAL).
 
-### L.2 Dual-Tool Corroboration (Movy Static & Belobog Concolic)
+### L.2 Dual-Tool Corroboration (Movy Static & [Historical Legacy] Belobog Concolic)
 - **Modul:** `packages/navi_prime_defensive_audit`
 - **Verifizierte Befunde:**
   1. `cross_margin_pool::deposit_collateral` -> `balance::join` unchecked return ($p_{\text{bounty}} = \mathbf{0,975}$).
   2. `cross_margin_pool::repay_flash_loan` -> `balance::join` unchecked return ($p_{\text{bounty}} = \mathbf{0,981}$).
-- **Konsens:** Unabhängige Bestätigung durch Movy (`StaticUncheckedReturn`, 6 Befunde in `/tmp/movy_audit_1/static_analysis.json`) und Belobog (`crashes/0.json`).
+- **Konsens:** Unabhängige Bestätigung durch Movy (`StaticUncheckedReturn`, 6 Befunde in `/tmp/movy_audit_1/static_analysis.json`) und Belobog [Historical Legacy — Decommissioned under Zero-Belobog Doctrine] (`crashes/0.json`).
 
 ### L.3 Daten- und Wissensschicht-Abschluss
-- **BigQuery `shadow-9cd16.shadow_asi_arch`:**
+- **BigQuery `shadow-511912.shadow_asi_arch` [Historical Source: `shadow-9cd16`]:**
   - `function_defect_eval_space`: **373.740 Zeilen** vollständig materialisiert ($12.458 \times 30$).
   - `mathematical_markov_chain_model`: **9 Zustände** mit Fundamentalmatrix $N$ und $P(S_8 \mid E_1) = 41,20\%$.
   - `verified_invariants`: **7 Ground-Truth Befunde** registriert.

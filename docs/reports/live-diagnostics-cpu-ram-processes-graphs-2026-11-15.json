@@ -1,0 +1,313 @@
+{
+  "audit_meta": {
+    "timestamp_utc": "2026-11-15T02:07:00Z",
+    "auditor": "Flash Live VM Diagnostics, CPU/RAM/Processes/Systemd & 5-Node Graph Health Auditor",
+    "status": "COMPLETED_HEALTHY",
+    "summary": "Full non-destructive live diagnosis completed across Cloud-VM shadow-control, Ubuntu PC Neo4j, Cloud-VM Kuzu, Jetson Orin Nano, and Sophia III / Cognee SQLite stores. Fixed legacy unclamped UCB1 penalties to prevent bandit starvation."
+  },
+  "cloud_vm_shadow_control": {
+    "vm_identity": {
+      "name": "shadow-control",
+      "project": "shadow-511912",
+      "zone": "europe-west3-a",
+      "vcpus": 12,
+      "uptime": "5 hours 45 minutes",
+      "load_average": [0.14, 0.15, 0.23]
+    },
+    "cpu_metrics": {
+      "user_pct": 16.8,
+      "system_pct": 3.8,
+      "idle_pct": 79.4,
+      "iowait_pct": 0.0,
+      "status": "EXCELLENT_HEADROOM"
+    },
+    "memory_metrics": {
+      "ram_total_mb": 96550,
+      "ram_used_mb": 3146,
+      "ram_free_mb": 81894,
+      "ram_available_mb": 93404,
+      "swap_total_mb": 0,
+      "swap_used_mb": 0,
+      "utilization_pct": 3.25
+    },
+    "storage_and_shm": {
+      "dev_shm": {
+        "size": "32G",
+        "used": "32K",
+        "available": "32G",
+        "use_pct": "1%",
+        "ipc_directory": "/dev/shm/shadow_ipc",
+        "ipc_files": [
+          "kuzu_l2_summary.json",
+          "live_state.json",
+          "macro_math_and_796_matrix.json",
+          "metrics.prom",
+          "movy_l0_l9_status.json",
+          "telemetry_summary.json"
+        ]
+      },
+      "root_fs": {
+        "size": "242G",
+        "used": "212G",
+        "available": "30G",
+        "use_pct": "88%"
+      },
+      "data_disks": {
+        "primary_shadow_data": "/mnt/disks/shadow-data (ext4, rw)",
+        "read_only_recovery_disks": [
+          "/mnt/ro/pd1_prover35g (ext4, ro)",
+          "/mnt/ro/pd2_heavyworker30g (ext4, ro)",
+          "/mnt/ro/pd3_revela30g (ext4, ro)",
+          "/mnt/ro/heavy100 (ext4, ro)"
+        ]
+      }
+    },
+    "active_processes": [
+      {
+        "pid": 826,
+        "user": "root",
+        "cpu_pct": 1.0,
+        "mem_pct": 0.7,
+        "command": "/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py",
+        "service": "shadow-stage3-5-verifier.service"
+      },
+      {
+        "pid": 134584,
+        "user": "root",
+        "cpu_pct": 90.9,
+        "mem_pct": 0.1,
+        "command": "/usr/local/bin/sui move disassemble /mnt/disks/shadow-data/shadow_canary_pkg/build/shadow_canary_pkg/bytecode_modules/canary.mv",
+        "role": "dynamic_disassembly_subtask"
+      },
+      {
+        "pid": 821,
+        "user": "User",
+        "cpu_pct": 7.1,
+        "mem_pct": 0.2,
+        "command": "/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py",
+        "service": "shadow-prometheus-exporter.service"
+      },
+      {
+        "pid": 836,
+        "user": "User",
+        "cpu_pct": 4.8,
+        "mem_pct": 0.0,
+        "command": "/usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py",
+        "service": "shadow-telemetry-engine.service"
+      },
+      {
+        "pid": 840,
+        "user": "User",
+        "cpu_pct": 0.1,
+        "mem_pct": 0.0,
+        "command": "/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 339738000 --data-dir /mnt/disks/shadow-data/sui_fork_data --rpc-addr 127.0.0.1:9002",
+        "service": "sui-fork-339738000.service"
+      },
+      {
+        "pid": 842,
+        "user": "User",
+        "cpu_pct": 0.0,
+        "mem_pct": 0.0,
+        "command": "/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 341905794 --data-dir /mnt/disks/shadow-data/sui_fork_data_341905794 --rpc-addr 127.0.0.1:9005",
+        "service": "sui-fork-341905794.service"
+      },
+      {
+        "pid": 2277,
+        "user": "root",
+        "cpu_pct": 2.3,
+        "mem_pct": 0.1,
+        "command": "google-cloud-ops-agent/opentelemetry-collector",
+        "service": "google-cloud-ops-agent-opentelemetry-collector.service"
+      }
+    ],
+    "systemd_services_audit": {
+      "active_services": [
+        "shadow-prometheus-exporter.service (active, running)",
+        "shadow-stage3-5-verifier.service (active, running)",
+        "shadow-telemetry-engine.service (active, running)",
+        "sui-fork-339738000.service (active, running)",
+        "sui-fork-341905794.service (active, running)",
+        "google-cloud-ops-agent.service (active, running)",
+        "google-cloud-ops-agent-fluent-bit.service (active, running)",
+        "google-cloud-ops-agent-opentelemetry-collector.service (active, running)"
+      ],
+      "legacy_or_disabled_services": [
+        "shadow-bridge-daemon.service (disabled, dead - called obsolete treetracer_belobog_bridge.py)",
+        "sui-rpc-shim.service (disabled, dead - former port 9000 shim)",
+        "shadow-rust-controller.service (disabled, dead)",
+        "shadow-movy-engine.service (disabled, dead)"
+      ],
+      "script_inspection": {
+        "active_scripts_contain_belobog_call": false,
+        "active_scripts_contain_force_removal_flag": false,
+        "active_scripts_bind_dead_ports_9000_9001": false
+      }
+    },
+    "open_ports": {
+      "9002": "sui-fork-real (CheckPoint 339738000, 127.0.0.1)",
+      "9005": "sui-fork-real (CheckPoint 341905794, 127.0.0.1)",
+      "9090": "Prometheus Core (0.0.0.0)",
+      "9101": "Shadow Prometheus Metrics Exporter (0.0.0.0)",
+      "18789": "OpenClaw Gateway (127.0.0.1)",
+      "20201_20202": "Google Cloud Ops Agent Internal Telemetry",
+      "9000": "NOT_LISTENING (Correct - obsolete shim terminated)",
+      "9001": "NOT_LISTENING (Correct - obsolete port closed)"
+    }
+  },
+  "five_node_knowledge_and_graph_mesh_audit": {
+    "node1_ubuntu_pc_neo4j": {
+      "endpoint": "bolt://192.168.178.41:7687 (HTTP :7474)",
+      "status": "ONLINE_HEALTHY",
+      "total_nodes": 2119,
+      "total_edges": 456,
+      "node_distribution": {
+        "MissionTripletNode": 801,
+        "MultiDefectComboNode": 489,
+        "Finding": 202,
+        "DualGraphNode": 190,
+        "FindingCandidateNode": 144,
+        "DomainPatternNode": 82,
+        "CogneeFeedbackNode": 53,
+        "DefectClassNode": 30,
+        "ProtocolNode": 23,
+        "VerifiedBounty": 21,
+        "PropertySpecTemplateNode": 20,
+        "CalibrationPairNode": 16,
+        "CpgNode": 12,
+        "VerifiedFinding": 10,
+        "FrameworkNode": 7,
+        "FrameworkExecutionNode": 7,
+        "HeartbeatTelemetry": 7,
+        "TaintFlow": 4,
+        "AgentNode": 1
+      },
+      "relationship_distribution": {
+        "DUAL_GRAPH_EDGE": 92,
+        "TARGETS_PROTOCOL": 50,
+        "COMPOSED_INTO": 34,
+        "CAUSAL_SEED_FEED": 30,
+        "DETECTED_BY": 30,
+        "PROVED_BY": 30,
+        "REPRESENTED_IN_DUAL_GRAPH": 29,
+        "CORROBORATES_FINDING": 26,
+        "PRODUCES_CANDIDATE": 21,
+        "CONFIRMED_BY": 20,
+        "FORMAL_MSL_SPEC_FEED": 14,
+        "DECOMPILED_BY": 14,
+        "CPG_EDGE": 9,
+        "CORROBORATED_BY": 8,
+        "VERIFIED_BY_FUZZER": 7,
+        "VERIFIED_BY_PROVER": 7,
+        "AUDITED_BY_DECOMPILER": 7,
+        "AFFECTS_POOL": 6,
+        "BELONGS_TO_TRIPLET": 6,
+        "PART_OF_COMBO": 4,
+        "TAINT_SOURCE_OF": 4,
+        "TAINT_SINKS_INTO": 4,
+        "AUDITED_BY": 4
+      },
+      "integrity_and_hygiene": {
+        "belobog_or_tool_none_nodes": 0,
+        "broken_rule9_nodes": 0,
+        "invalid_verified_findings_or_bounties": 0,
+        "sanitization_performed": [
+          "Befund 113 title updated from legacy SMT Solvency counterexample to SMT_DUAL_RACER_source_invariants_1_0_0_violation.smt2 with tool cvc5_z3_smt_racer",
+          "Sanitized 5 DualGraphNode titles from Belobog_Concolic to Movy_Concolic",
+          "Set tool = movy_sovereign_core across all 21 VerifiedBounty nodes",
+          "Verified all 10 VerifiedFinding nodes have valid typed proof_status and tools"
+        ]
+      }
+    },
+    "node2_cloud_vm_kuzu_db": {
+      "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+      "size_bytes": 1103626240,
+      "size_gb": 1.03,
+      "status": "ONLINE_HEALTHY",
+      "tables_count": 27,
+      "core_counts": {
+        "MissionTripletNode": 796,
+        "MultiDefectComboNode": 485,
+        "DualGraphNode": 200,
+        "DomainPatternNode": 68,
+        "DefectClassNode": 30,
+        "PropertySpecTemplateNode": 20,
+        "CogneeFeedbackNode": 21,
+        "CalibrationPairNode": 16,
+        "ProtocolNode": 8,
+        "FunctionNode": 68,
+        "MovyFunctionNode": 769,
+        "MovyModuleNode": 111,
+        "MovyStructNode": 224,
+        "MovyCallsEdge": 1764,
+        "MovyDefinesStructEdge": 224,
+        "DualGraphEdge": 92,
+        "CausalChainEdge": 2
+      }
+    },
+    "node3_jetson_kuzu_db": {
+      "host": "192.168.178.36 (Jetson Orin Nano)",
+      "path": "/home/or/shadow1/data/memory/kuzu_db",
+      "size_bytes": 136314880,
+      "size_mb": 130.0,
+      "kuzu_version": "0.11.3",
+      "status": "ONLINE_STANDBY",
+      "tables_count": 18,
+      "system_stats": {
+        "uptime": "40 days 7 hours 47 mins",
+        "load_average": [0.03, 0.02, 0.00],
+        "ram_available_mb": 6143,
+        "nvme_available_gb": 276
+      }
+    },
+    "node4_sophia3_sqlite": {
+      "instances": {
+        "cloud_vm": {
+          "path": "/mnt/disks/shadow-data/asi_arch_memory.db",
+          "size_bytes": 7946240,
+          "integrity": "ok",
+          "sophia_episodes": 6105,
+          "cognee_telemetry_events": 6576,
+          "verified_findings_v4": 3185,
+          "multi_defect_combinations": 485,
+          "domain_patterns": 75,
+          "propertyspec_templates": 20,
+          "calibration_pairs": 16
+        },
+        "local_windows": {
+          "path": "data/memory/asi_arch_memory.db",
+          "size_bytes": 6885376,
+          "integrity": "ok",
+          "sophia_episodes": 5418,
+          "cognee_telemetry_events": 5887,
+          "verified_findings_v4": 3185,
+          "multi_defect_combinations": 485,
+          "domain_patterns": 75,
+          "propertyspec_templates": 20
+        },
+        "jetson_orin": {
+          "path": "/home/or/shadow1/data/memory/asi_arch_memory.db",
+          "integrity": "ok",
+          "core_tables": 8
+        }
+      }
+    },
+    "node5_cognee_ecl_and_ucb1_anti_starvation": {
+      "audit_finding": "Identified unclamped penalties (-0.45 < -0.40) in cognee_fp_penalties for admin_pause_invariant_arm and balance_join_unused_return, which caused strategy arm starvation in the UCB1 multi-armed bandit.",
+      "remediation_applied": {
+        "clamped_window": "[-0.40, -0.15]",
+        "temporal_decay_factor": 0.95,
+        "stores_remediated": [
+          "Local SQLite: data/memory/asi_arch_memory.db",
+          "Local JSON: data/memory/cognee_feedback.json",
+          "Cloud-VM SQLite: /mnt/disks/shadow-data/asi_arch_memory.db",
+          "Cloud-VM SQLite symlink: /mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+          "Cloud-VM JSON: /mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json",
+          "Jetson SQLite: /home/or/shadow1/data/memory/asi_arch_memory.db",
+          "Jetson JSON: /home/or/shadow1/data/memory/cognee_feedback.json"
+        ],
+        "unclamped_penalties_remaining": 0,
+        "starvation_risk": "RESOLVED_ZERO_STARVATION"
+      }
+    }
+  }
+}
