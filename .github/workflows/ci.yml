@@ -29,18 +29,23 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-dev.txt
+            cloud_platform/adk_swarm_app/requirements.txt
             pyproject.toml
 
       - name: Build fingerprinted source index
-        run: python scripts/indexing/build_system_index.py --strict-python
+        run: |
+          set -euo pipefail
+          python scripts/indexing/build_system_index.py --strict-python
 
       - name: Install dependencies
         run: |
+          set -euo pipefail
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt
 
       - name: Run offline Python, graph, scheduler, and MCP tests
         run: |
+          set -euo pipefail
           # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
           # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
           python -m pytest \
@@ -57,6 +62,14 @@ jobs:
             tests/test_neo4j_cognee_puma_graphnosis.py \
             tests/test_v11_dataflow_domain_openclaw.py \
             tests/test_audit_schemas.py \
+            tests/test_ca1_vm_agent_worker.py \
+            tests/test_ca2_ca3_telemetry_and_4maps.py \
+            tests/test_tb1_tb5_triplet_bandit.py \
+            tests/test_c06c_knowledge_dualgraph_roundtrip.py \
+            tests/test_c06_cognitive_end_to_end.py \
+            tests/test_telemetry_and_storage_resync.py \
+            tests/test_dual_solver_smt_racer.py \
+            tests/test_movy_process_supervision.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml
 
@@ -78,9 +91,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - name: Check Rust workspace
-        run: cargo check --locked --workspace
+        run: |
+          set -euo pipefail
+          cargo check --locked --workspace
       - name: Run synthetic graph tests
-        run: cargo test --locked --workspace --all-targets
+        run: |
+          set -euo pipefail
+          cargo test --locked --workspace --all-targets
 
   rust-controller:
     runs-on: ubuntu-latest
@@ -88,15 +105,21 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - name: Install Z3 solver
-        run: sudo apt-get update && sudo apt-get install -y z3
+      - name: Install Z3 solver and Python symlink
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y z3 python-is-python3
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust_controller
       - name: Check controller
-        run: cargo check --locked --manifest-path rust_controller/Cargo.toml
+        run: |
+          set -euo pipefail
+          cargo check --locked --manifest-path rust_controller/Cargo.toml
       - name: Run offline controller tests
-        run: cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw
   rust-movy-adapters:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -106,4 +129,6 @@ jobs:
         with:
           workspaces: crates_movy_adapted
       - name: Check and test all adapted crates
-        run: cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml
+        run: |
+          set -euo pipefail
+          cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml

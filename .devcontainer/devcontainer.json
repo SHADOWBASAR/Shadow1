@@ -25,5 +25,5 @@
   "remoteEnv": {
     "PATH": "${containerEnv:HOME}/.shadow-tools/bin:${containerEnv:PATH}"
   },
-  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r requirements-dev.txt && pip install kuzu z3-solver pandas pyarrow networkx && bash scripts/install_frameworks.sh"
+  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt && if [ \"${SHADOW_INSTALL_HEAVY_FRAMEWORKS:-0}\" = \"1\" ]; then bash scripts/install_frameworks.sh; fi"
 }

@@ -37,52 +37,69 @@ stages:
         steps:
           - checkout: self
             fetchDepth: 1
-          - script: |
-              set -e
+          - bash: |
+              set -euo pipefail
               sudo apt-get update
-              sudo apt-get install -y z3
+              sudo apt-get install -y z3 python-is-python3
               rustup toolchain install stable --profile minimal -c rustfmt -c clippy
               rustup default stable
-            displayName: Toolchain and Z3 solver
+            displayName: Toolchain, Z3 solver, and Python symlink
           - task: Cache@2
             inputs:
               key: 'cargo | "$(Agent.OS)" | Cargo.lock'
               path: $(Pipeline.Workspace)/.cargo-target
             displayName: Cache cargo target
-          - script: python3 scripts/indexing/build_system_index.py --strict-python
+          - bash: |
+              set -euo pipefail
+              python3 scripts/indexing/build_system_index.py --strict-python
             displayName: Fingerprinted source index
           - publish: artifacts/system-index
             artifact: source-index
-          - script: cargo fmt --package shadow-graph-projection -- --check
+          - bash: |
+              set -euo pipefail
+              cargo fmt --package shadow-graph-projection -- --check
             displayName: Graph projection format check
-          - script: cargo clippy --locked --workspace --all-targets -- -D warnings
+          - bash: |
+              set -euo pipefail
+              cargo clippy --locked --workspace --all-targets -- -D warnings
             displayName: Clippy
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
-          - script: cargo check --workspace --locked
+          - bash: |
+              set -euo pipefail
+              cargo check --workspace --locked
             displayName: Check root Rust workspace
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
-          - script: cargo test --locked --workspace --all-targets
+          - bash: |
+              set -euo pipefail
+              cargo test --locked --workspace --all-targets
             displayName: Graph crate unit tests
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
-          - script: cargo test --locked -p shadow-campaign-controller -p shadow-validators
+          - bash: |
+              set -euo pipefail
+              cargo test --locked -p shadow-campaign-controller -p shadow-validators
             displayName: Synthetic math and validation unit tests
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
-          - script: cargo check --locked --manifest-path rust_controller/Cargo.toml
+          - bash: |
+              set -euo pipefail
+              cargo check --locked --manifest-path rust_controller/Cargo.toml
             displayName: Check Rust controller
-          - script: cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml
+          - bash: |
+              set -euo pipefail
+              cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml
             displayName: Adapted crate regression tests
-          - script: |
-              set -e
+          - bash: |
+              set -euo pipefail
               mkdir -p "$(Build.ArtifactStagingDirectory)/rust-evidence"
-              cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw | tee "$(Build.ArtifactStagingDirectory)/rust-evidence/controller-tests.log"
+              cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw | tee "$(Build.ArtifactStagingDirectory)/rust-evidence/controller-tests.log"
             displayName: Controller graph, math, and contract tests
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
-          - script: |
+          - bash: |
+              set -euo pipefail
               mkdir -p "$(Build.ArtifactStagingDirectory)/rust-evidence"
               python3 - <<'PY' > "$(Build.ArtifactStagingDirectory)/rust-evidence/build-digest.json"
               import hashlib, json, os, pathlib
@@ -122,13 +139,13 @@ stages:
           - task: UsePythonVersion@0
             inputs:
               versionSpec: $(PYTHON_VERSION)
-          - script: |
-              set -e
+          - bash: |
+              set -euo pipefail
               python -m pip install --upgrade pip
-              pip install -r requirements-dev.txt
+              pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt
             displayName: Install
-          - script: |
-              set -e
+          - bash: |
+              set -euo pipefail
               # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
               # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
               python -m pytest \
@@ -145,6 +162,14 @@ stages:
                 tests/test_neo4j_cognee_puma_graphnosis.py \
                 tests/test_v11_dataflow_domain_openclaw.py \
                 tests/test_audit_schemas.py \
+                tests/test_ca1_vm_agent_worker.py \
+                tests/test_ca2_ca3_telemetry_and_4maps.py \
+                tests/test_tb1_tb5_triplet_bandit.py \
+                tests/test_c06c_knowledge_dualgraph_roundtrip.py \
+                tests/test_c06_cognitive_end_to_end.py \
+                tests/test_telemetry_and_storage_resync.py \
+                tests/test_dual_solver_smt_racer.py \
+                tests/test_movy_process_supervision.py \
                 -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
                 --junitxml=$(Build.ArtifactStagingDirectory)/junit.xml
             displayName: Offline Python, graph, scheduler, and MCP tests
@@ -171,8 +196,8 @@ stages:
             demands:
               - Agent.OS -equals Linux
         steps:
-          - script: |
-              set -e
+          - bash: |
+              set -euo pipefail
               for f in bicep/foundry-memory.bicep bicep/telemetry.bicep bicep/main.bicep; do
                 az bicep build --file "$f" --stdout > /dev/null
               done
@@ -201,7 +226,9 @@ stages:
           - task: UsePythonVersion@0
             inputs:
               versionSpec: $(PYTHON_VERSION)
-          - script: python scripts/ci_stage_summary.py
+          - bash: |
+              set -euo pipefail
+              python scripts/ci_stage_summary.py
             displayName: Record stage results
             env:
               BUILD_COMMIT: $(Build.SourceVersion)

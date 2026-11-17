@@ -25,7 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Movy, cvc5, Z3, Revela (offline smoke only)
-        run: bash scripts/install_frameworks.sh
+        run: |
+          set -euo pipefail
+          bash scripts/install_frameworks.sh
 
   sui-prover:
     if: github.event_name == 'workflow_dispatch' && inputs.build_prover
@@ -41,5 +43,9 @@ jobs:
           key: sui-prover-${{ env.SUI_PROVER_REV }}
       - name: Build pinned sui-prover
         run: |
+          set -euo pipefail
           cargo install --locked --git https://github.com/asymptotic-code/sui-prover --rev "$SUI_PROVER_REV" sui-prover --target-dir ~/prover-target
-          sui-prover --help | head -n 5
+          help_out="$(mktemp)"
+          sui-prover --help > "$help_out"
+          head -n 5 "$help_out"
+          rm -f "$help_out"
