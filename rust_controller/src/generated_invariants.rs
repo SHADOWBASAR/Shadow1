@@ -732,6 +732,19 @@ pub fn verify_domain_pattern_invariant(pattern_id: &str, payload: &serde_json::V
     }
 }
 
+/// Canonical detector for ungrounded free-variable SMT templates (`SAT` without target state transitions).
+/// Shared across `main.rs` and `search_space_4d::ArmedSeedDispatcher` so both entrypoints reject trivial SAT models identically.
+pub fn is_ungrounded_free_var_smt(smt_text: &str) -> bool {
+    let lower = smt_text.to_ascii_lowercase();
+    let has_free_balance_vars = (lower.contains("(declare-fun pre_balance")
+        || lower.contains("(declare-const pre_balance"))
+        && (lower.contains("(declare-fun post_balance")
+            || lower.contains("(declare-const post_balance"));
+    lower.contains("[ungrounded_free_var_template]")
+        || lower.contains("model_template_ungrounded")
+        || (has_free_balance_vars && !lower.contains("[concrete_target_smt2]"))
+}
+
 /// Synthesizes dynamic PropertySpec IR from a ConcreteExecutionSeed4D,
 /// automatically compiling all 7 artifacts and the 4-step Pyth Hermes Pull-Oracle PTB prefix.
 pub fn synthesize_dynamic_property_spec(
@@ -744,9 +757,17 @@ pub fn synthesize_dynamic_property_spec(
         seed.target_module.to_uppercase().replace("::", "_"),
         seed.defect_triple_id
     );
+    let [tp0, tp1, tp2] = crate::search_space_4d::resolve_defect_triple_predicates(seed.defect_triple_id);
     let intent = format!(
-        "Dynamic 5-memory-ring property for {}::{} under DefectTriple #{} (eval_id #{})",
-        seed.target_module, seed.target_function, seed.defect_triple_id, seed.eval_space_id
+        "Dynamic 5-memory-ring property for {}::{} under DefectTriple #{} ({} x {} x {}) [eval_id #{}, integration={}]",
+        seed.target_module,
+        seed.target_function,
+        seed.defect_triple_id,
+        tp0,
+        tp1,
+        tp2,
+        seed.eval_space_id,
+        if seed.integration_context.trim().is_empty() { "default" } else { seed.integration_context.as_str() }
     );
     let obs = custom_observation.unwrap_or_else(|| {
         if seed.target_protocol.to_lowercase().contains("cetus") {
@@ -759,9 +780,26 @@ pub fn synthesize_dynamic_property_spec(
     });
 
     let mut spec = crate::property_spec::PropertySpec::new(prop_id, intent, obs);
-    spec.target_versions = vec!["v1".to_string(), "v2".to_string()];
+    spec.target_versions = if !seed.target_version.trim().is_empty() {
+        vec![
+            seed.target_version.clone(),
+            seed.package_digest.clone(),
+            format!("cp_{}", seed.checkpoint),
+        ]
+    } else if !seed.package_digest.trim().is_empty() {
+        vec![
+            format!("cp_{}@{}", seed.checkpoint, seed.package_digest),
+            seed.package_digest.clone(),
+        ]
+    } else {
+        vec!["v1".to_string(), "v2".to_string()]
+    };
     spec.preconditions.push(format!("package_digest:{}", seed.package_digest));
     spec.preconditions.push(format!("checkpoint:{}", seed.checkpoint));
+    spec.preconditions.push(format!("triple_predicates:{}+{}+{}", tp0, tp1, tp2));
+    if !seed.integration_context.trim().is_empty() {
+        spec.preconditions.push(format!("integration_context:{}", seed.integration_context));
+    }
 
     let qualified_target = format!(
         "{}::{}::{}",
@@ -770,7 +808,7 @@ pub fn synthesize_dynamic_property_spec(
     let mut compiled = spec.compile_all_for_target(&qualified_target);
     if compiled.smtlib2_qf_bv256_theorem.trim().is_empty() {
         compiled.smtlib2_qf_bv256_theorem = format!(
-            ";; Synthesized 256-bit QF_BV theorem for {}::{} (CP {})\n\
+            ";; [UNGROUNDED_FREE_VAR_TEMPLATE] Unconstrained model for {}::{} (CP {}) -- NOT a standalone target-bound exploit witness\n\
              (set-logic QF_BV)\n\
              (declare-fun pre_balance () (_ BitVec 256))\n\
              (declare-fun post_balance () (_ BitVec 256))\n\

@@ -364,24 +364,53 @@ impl VmExecutionBridge {
         protocol_or_pkg: &str,
         fallback_pkg: &Path,
     ) -> ResolvedTargetContext {
+        Self::resolve_target_package_and_snapshot_with_vm_root(
+            protocol_or_pkg,
+            fallback_pkg,
+            Path::new("/mnt/disks/shadow-data/move_targets"),
+        )
+    }
+
+    /// Testable core resolver that prefers real Mainnet `navi_prime` / `suilend` packages under `vm_targets_root`
+    /// when `Move.toml` exists, falling back to `*_defensive_audit` only when requested or Mainnet dir is absent.
+    pub fn resolve_target_package_and_snapshot_with_vm_root(
+        protocol_or_pkg: &str,
+        fallback_pkg: &Path,
+        vm_targets_root: &Path,
+    ) -> ResolvedTargetContext {
         let norm = protocol_or_pkg.trim().to_lowercase();
+        let explicit_audit = norm.contains("defensive_audit") || norm.contains("calibration");
         let ep_9002 = GrpcEndpointKind::Checkpoint339738000Port9002;
         let ep_9005 = GrpcEndpointKind::Checkpoint341905794Port9005;
         let uri_9002 = ep_9002.uri();
         let uri_9005 = ep_9005.uri();
         let cp_9002 = ep_9002.canonical_checkpoint().unwrap_or(339_738_000);
         let cp_9005 = ep_9005.canonical_checkpoint().unwrap_or(341_905_794);
+        let navi_dir = if !explicit_audit && vm_targets_root.join("navi_prime").join("Move.toml").is_file() {
+            "navi_prime"
+        } else {
+            "navi_prime_defensive_audit"
+        };
+        let suilend_dir = if !explicit_audit && vm_targets_root.join("suilend").join("Move.toml").is_file() {
+            "suilend"
+        } else {
+            "suilend_defensive_audit"
+        };
         let (target_name, move_dir_name, snap_dir_name, rpc, cp): (&str, &str, &str, &str, u64) =
             if norm.contains("cetus") {
                 ("cetus_clmm", "cetus_clmm", "cetus_clmm", uri_9002.as_str(), cp_9002)
             } else if norm.contains("deepbook") {
                 ("deepbook", "deepbook", "deepbook", uri_9002.as_str(), cp_9002)
             } else if norm.contains("navi") {
-                ("navi_prime", "navi_prime_defensive_audit", "navi_prime", uri_9002.as_str(), cp_9002)
+                ("navi_prime", navi_dir, "navi_prime", uri_9002.as_str(), cp_9002)
             } else if norm.contains("scallop") {
                 ("scallop_protocol", "scallop_protocol", "scallop_protocol", uri_9005.as_str(), cp_9005)
             } else if norm.contains("suilend") {
-                ("suilend", "suilend_defensive_audit", "suilend", uri_9005.as_str(), cp_9005)
+                ("suilend", suilend_dir, "suilend", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("wormhole") {
+                ("wormhole_bridge", "wormhole_bridge", "wormhole_bridge", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("kriya") {
+                ("kriya", "kriya", "kriya", uri_9002.as_str(), cp_9002)
             } else if norm.contains("sui_x_oracle") || norm.contains("x_oracle_rules") {
                 ("sui_x_oracle_rules", "sui_x_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
             } else if norm.contains("pyth") {
@@ -406,7 +435,7 @@ impl VmExecutionBridge {
                 ("cetus_clmm", "cetus_clmm", "cetus_clmm", uri_9002.as_str(), cp_9002)
             };
 
-        let vm_move_path = PathBuf::from("/mnt/disks/shadow-data/move_targets").join(move_dir_name);
+        let vm_move_path = vm_targets_root.join(move_dir_name);
         let local_pkg_path = PathBuf::from("packages").join(move_dir_name);
         let lower_dir = move_dir_name.to_lowercase();
         let ext_fallback = [
@@ -489,7 +518,10 @@ impl VmExecutionBridge {
             None
         };
 
-        let seed_path = snapshot_dir.as_deref().and_then(select_real_seed_in_dir);
+        let seed_path = snapshot_dir.as_deref().and_then(|sd| {
+            Self::find_compact_replay_seed_for_target(sd, "", "")
+                .or_else(|| select_real_seed_in_dir(sd))
+        });
 
         ResolvedTargetContext {
             target_name: target_name.to_string(),
@@ -1750,7 +1782,7 @@ impl VmExecutionBridge {
         None
     }
 
-    fn effective_worker_shm_base() -> PathBuf {
+    pub fn effective_worker_shm_base() -> PathBuf {
         if let Ok(custom) = std::env::var("SHADOW_WORKER_DIR") {
             let t = custom.trim();
             if !t.is_empty() {
@@ -2062,7 +2094,7 @@ impl VmExecutionBridge {
         args
     }
 
-    /// Replays an SMT-generated Move BCS seed using stock Movy v0.0.4 with full env/meta resolution.
+    /// Replays an SMT-generated Move BCS seed using stock Movy v0.0.4 with compact metadata & timeout bounds.
     pub async fn replay_smt_seed_with_movy_full(
         &self,
         package_path: &Path,
@@ -2070,6 +2102,7 @@ impl VmExecutionBridge {
         env_path: Option<&Path>,
         meta_path: Option<&Path>,
     ) -> Result<ProcessRunResult, String> {
+        const MAX_COMPACT_META_BYTES: u64 = 50 * 1024 * 1024;
         let start = std::time::Instant::now();
         let bin = if Path::new("/usr/local/bin/movy").exists() {
             "/usr/local/bin/movy"
@@ -2077,25 +2110,38 @@ impl VmExecutionBridge {
             "movy"
         };
 
-        let args = Self::build_movy_replay_seed_args(seed_path, env_path, meta_path, Some(package_path));
+        let meta_compact = meta_path
+            .and_then(|p| std::fs::metadata(p).ok().map(|m| m.len() <= MAX_COMPACT_META_BYTES))
+            .unwrap_or(false);
+        let (eff_env, eff_meta) = if meta_compact {
+            (env_path.filter(|p| p.is_file()), meta_path.filter(|p| p.is_file()))
+        } else {
+            (None, None)
+        };
+        let args = Self::build_movy_replay_seed_args(seed_path, eff_env, eff_meta, Some(package_path));
 
-        let output = tokio::process::Command::new(bin)
-            .args(&args)
-            .output()
-            .await;
+        let mut cmd = tokio::process::Command::new(bin);
+        cmd.args(&args).kill_on_drop(true);
+        let output = tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await;
 
         let duration_ms = start.elapsed().as_millis() as u64;
         match output {
-            Ok(out) => Ok(ProcessRunResult {
+            Ok(Ok(out)) => Ok(ProcessRunResult {
                 exit_code: out.status.code().unwrap_or(-1),
                 stdout: String::from_utf8_lossy(&out.stdout).to_string(),
                 stderr: String::from_utf8_lossy(&out.stderr).to_string(),
                 duration_ms,
             }),
-            Err(e) => Ok(ProcessRunResult {
+            Ok(Err(e)) => Ok(ProcessRunResult {
                 exit_code: 127,
                 stdout: String::new(),
                 stderr: format!("ToolUnavailable: movy binary could not execute: {e}"),
+                duration_ms,
+            }),
+            Err(_) => Ok(ProcessRunResult {
+                exit_code: 124,
+                stdout: String::new(),
+                stderr: "Timeout: movy replay-seed exceeded 90s".to_string(),
                 duration_ms,
             }),
         }
@@ -2520,7 +2566,7 @@ impl VmExecutionBridge {
         })?;
 
         let path = tonic::codegen::http::uri::PathAndQuery::from_static(
-            "/sui.rpc.v2beta2.LiveDataService/SimulateTransaction",
+            "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
         );
         let proto_req = proto::SimulateTransactionRequest {
             transaction_bytes: req.transaction_bytes.clone(),
@@ -2590,7 +2636,7 @@ impl VmExecutionBridge {
         })?;
 
         let path = tonic::codegen::http::uri::PathAndQuery::from_static(
-            "/sui.rpc.v2beta2.SubscriptionService/SubscribeCheckpoints",
+            "/sui.rpc.v2.SubscriptionService/SubscribeCheckpoints",
         );
         let proto_req = proto::SubscribeCheckpointsRequest {
             start_checkpoint_seq: Some(start_seq),
@@ -2915,7 +2961,21 @@ impl VmExecutionBridge {
         }
     }
 
-    fn find_compact_replay_seed(snapshot_dir: &Path) -> Option<PathBuf> {
+    fn is_calibration_seed_payload(lower_text: &str) -> bool {
+        lower_text.contains("isolated_markets")
+            || lower_text.contains("calibration_harness")
+            || lower_text.contains("shadow_canary")
+    }
+
+    pub fn find_compact_replay_seed_for_target(
+        snapshot_dir: &Path,
+        target_module: &str,
+        target_function: &str,
+    ) -> Option<PathBuf> {
+        let tm = target_module.trim().to_lowercase();
+        let tf = target_function.trim().to_lowercase();
+        let mut best: Option<(u8, PathBuf)> = None;
+
         for sub in ["crashes", "seeds", "queue"] {
             let dir = snapshot_dir.join(sub);
             let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -2925,59 +2985,96 @@ impl VmExecutionBridge {
                 .filter_map(|e| e.ok())
                 .map(|e| e.path())
                 .filter(|p| {
-                    let non_dot = p
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .map(|s| !s.starts_with('.'))
-                        .unwrap_or(false);
-                    non_dot
+                    let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    !fname.starts_with('.')
+                        && !fname.ends_with(".tmp")
+                        && !fname.ends_with(".lock")
                         && p.is_file()
                         && std::fs::metadata(p).map(|m| m.len() >= 32).unwrap_or(false)
                 })
                 .collect();
             candidates.sort();
-            if let Some(first) = candidates.into_iter().next() {
-                return Some(first);
+            for cand in candidates.into_iter().rev().take(128) {
+                let Ok(bytes) = std::fs::read(&cand) else {
+                    continue;
+                };
+                let preview = String::from_utf8_lossy(&bytes[..bytes.len().min(32 * 1024)]).to_lowercase();
+                if Self::is_calibration_seed_payload(&preview) {
+                    continue;
+                }
+                let mod_hit = !tm.is_empty() && preview.contains(&tm);
+                let fn_hit = !tf.is_empty() && preview.contains(&tf);
+                let mut score = match (mod_hit, fn_hit) {
+                    (true, true) => 4u8,
+                    (true, false) | (false, true) => 2u8,
+                    (false, false) => 1u8,
+                };
+                if sub == "crashes" {
+                    score = score.saturating_add(1);
+                }
+                if score >= 5 {
+                    return Some(cand);
+                }
+                if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                    best = Some((score, cand));
+                }
             }
         }
-        None
+        best.map(|(_, p)| p)
     }
 
-    /// Resolves Movy Concolic/TreeTracer CLI arguments and timeout budget (`(args, timeout_secs)`).
+    pub fn find_compact_replay_seed(snapshot_dir: &Path) -> Option<PathBuf> {
+        Self::find_compact_replay_seed_for_target(snapshot_dir, "", "")
+    }
+
+    /// Resolves Movy Concolic/TreeTracer CLI arguments and timeout budget (`(args, timeout_secs)`),
+    /// matching crash/seed files against `(target_module, target_function)` when provided.
     /// Bypasses oversized (`> 50 MB`, e.g. 649 MB `cetus_clmm`) `fuzz_meta.json` snapshots that exceed
     /// the 90s budget, preferring compact `<= 50 MB` snapshots before falling back to `fuzz-one`.
-    pub fn resolve_concolic_invocation(ctx: &ResolvedTargetContext) -> (Vec<String>, u64) {
+    pub fn resolve_concolic_invocation_for_target(
+        ctx: &ResolvedTargetContext,
+        target_module: &str,
+        target_function: &str,
+    ) -> (Vec<String>, u64) {
         const MAX_COMPACT_FUZZ_META_BYTES: u64 = 50 * 1024 * 1024;
         const COMPACT_SNAPSHOT_DIRS: &[&str] = &[
+            "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest",
+            "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
             "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
+            "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
             "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
             "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
             "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
         ];
 
-        if let (Some(seed), Some(env_bin), Some(meta)) =
-            (&ctx.seed_path, &ctx.env_bin_path, &ctx.fuzz_meta_path)
-        {
+        if let (Some(env_bin), Some(meta)) = (&ctx.env_bin_path, &ctx.fuzz_meta_path) {
             let meta_ok = std::fs::metadata(meta)
                 .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
                 .unwrap_or(false);
-            let seed_ok = seed.is_file()
-                && std::fs::metadata(seed).map(|m| m.len() >= 32).unwrap_or(false);
-            if meta_ok && env_bin.is_file() && seed_ok {
-                return (
-                    vec![
-                        "sui".to_string(),
-                        "replay-seed".to_string(),
-                        "-s".to_string(),
-                        seed.display().to_string(),
-                        "-e".to_string(),
-                        env_bin.display().to_string(),
-                        "-m".to_string(),
-                        meta.display().to_string(),
-                        "--trace".to_string(),
-                    ],
-                    90,
-                );
+            let matched_seed = ctx
+                .snapshot_dir
+                .as_deref()
+                .and_then(|sd| Self::find_compact_replay_seed_for_target(sd, target_module, target_function))
+                .or_else(|| ctx.seed_path.clone());
+            if let Some(seed) = matched_seed {
+                let seed_ok = seed.is_file()
+                    && std::fs::metadata(&seed).map(|m| m.len() >= 32).unwrap_or(false);
+                if meta_ok && env_bin.is_file() && seed_ok {
+                    return (
+                        vec![
+                            "sui".to_string(),
+                            "replay-seed".to_string(),
+                            "-s".to_string(),
+                            seed.display().to_string(),
+                            "-e".to_string(),
+                            env_bin.display().to_string(),
+                            "-m".to_string(),
+                            meta.display().to_string(),
+                            "--trace".to_string(),
+                        ],
+                        90,
+                    );
+                }
             }
         }
 
@@ -3004,7 +3101,7 @@ impl VmExecutionBridge {
                     .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
                     .unwrap_or(false);
             if meta_ok && env_bin.is_file() {
-                if let Some(seed) = Self::find_compact_replay_seed(dir) {
+                if let Some(seed) = Self::find_compact_replay_seed_for_target(dir, target_module, target_function) {
                     return (
                         vec![
                             "sui".to_string(),
@@ -3040,15 +3137,27 @@ impl VmExecutionBridge {
                 "--install-dir".to_string(),
                 install_dir.display().to_string(),
             ],
-            45,
+            90,
         )
     }
 
-    /// Executes Movy Concolic/TreeTracer using compact persistent `output_latest/{env.bin,fuzz_meta.json}` + seed
+    pub fn resolve_concolic_invocation(ctx: &ResolvedTargetContext) -> (Vec<String>, u64) {
+        Self::resolve_concolic_invocation_for_target(ctx, "", "")
+    }
+
+    /// Executes Movy Concolic/TreeTracer using target-matched compact `output_latest/{env.bin,fuzz_meta.json}` + seed
     /// (`movy sui replay-seed --trace`), bypassing oversized (`> 50 MB`) snapshots, else runs
     /// `movy sui fuzz-one -r <PARALLAX_RPC> --checkpoint <CP> --trace --disable-dependency-checks`.
     pub async fn run_movy_concolic_with_context(
         ctx: &ResolvedTargetContext,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        Self::run_movy_concolic_for_target(ctx, "", "").await
+    }
+
+    pub async fn run_movy_concolic_for_target(
+        ctx: &ResolvedTargetContext,
+        target_module: &str,
+        target_function: &str,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
         let bin = if Path::new("/usr/local/bin/movy").exists() {
@@ -3056,7 +3165,7 @@ impl VmExecutionBridge {
         } else {
             "movy"
         };
-        let (args, timeout_secs) = Self::resolve_concolic_invocation(ctx);
+        let (args, timeout_secs) = Self::resolve_concolic_invocation_for_target(ctx, target_module, target_function);
 
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args).kill_on_drop(true);
@@ -3825,6 +3934,50 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&oracle_spec_dir);
         let _ = std::fs::remove_dir_all(&liq_spec_dir);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_mainnet_target_resolution_and_targeted_compact_seed_matching() {
+        let base = std::env::temp_dir().join(format!("shadow_mainnet_seed_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let vm_targets = base.join("move_targets");
+        std::fs::create_dir_all(vm_targets.join("navi_prime")).unwrap();
+        std::fs::create_dir_all(vm_targets.join("suilend")).unwrap();
+        std::fs::write(vm_targets.join("navi_prime").join("Move.toml"), "[package]\nname = \"navi_prime\"\n").unwrap();
+        std::fs::write(vm_targets.join("suilend").join("Move.toml"), "[package]\nname = \"suilend\"\n").unwrap();
+
+        let navi = VmExecutionBridge::resolve_target_package_and_snapshot_with_vm_root(
+            "NAVI_Prime",
+            Path::new("packages/navi_prime_mock"),
+            &vm_targets,
+        );
+        assert_eq!(navi.package_path, vm_targets.join("navi_prime"));
+
+        let navi_audit = VmExecutionBridge::resolve_target_package_and_snapshot_with_vm_root(
+            "navi_prime_defensive_audit",
+            Path::new("packages/navi_prime_mock"),
+            &vm_targets,
+        );
+        assert!(navi_audit.package_path.to_string_lossy().contains("navi_prime_defensive_audit"));
+
+        let suilend = VmExecutionBridge::resolve_target_package_and_snapshot_with_vm_root(
+            "Suilend",
+            Path::new("packages/shadow_canary_pkg"),
+            &vm_targets,
+        );
+        assert_eq!(suilend.package_path, vm_targets.join("suilend"));
+
+        let snap = base.join("snap");
+        let crashes = snap.join("crashes");
+        std::fs::create_dir_all(&crashes).unwrap();
+        std::fs::write(crashes.join("0.json"), "{\"module\":\"unrelated\",\"fn\":\"noop\",\"pad\":\"1234567890\"}").unwrap();
+        std::fs::write(crashes.join("1.json"), "{\"module\":\"lending_market\",\"fn\":\"liquidate\",\"tag\":\"prod\"}").unwrap();
+        std::fs::write(crashes.join("5578.json"), "{\"module\":\"lending_market\",\"fn\":\"liquidate\",\"suite\":\"isolated_markets\"}").unwrap();
+
+        let matched = VmExecutionBridge::find_compact_replay_seed_for_target(&snap, "lending_market", "liquidate").unwrap();
+        assert_eq!(matched.file_name().and_then(|n| n.to_str()), Some("1.json"));
+
         let _ = std::fs::remove_dir_all(&base);
     }
 }

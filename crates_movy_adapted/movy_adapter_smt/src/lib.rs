@@ -35,12 +35,15 @@ impl QfBv256RaceWitness {
     }
 }
 
-/// Parses a 256-bit bitvector literal (e.g. `#x0000000000000000000000000000000100000000000000000000000000000000`
-/// or `(_ bv12345 256)`) into 4 `u64` words in little-endian word order (Move u256 BCS format: words[0] is least significant).
+/// Parses a 256-bit bitvector literal (hex `#x...`, binary `#b...`, or decimal `(_ bv12345 256)`)
+/// into 4 `u64` words in little-endian word order (Move u256 BCS format: words[0] is least significant).
 pub fn parse_bv256_literal(literal: &str) -> Option<[u64; 4]> {
     let trimmed = literal.trim();
     if let Some(hex_part) = trimmed.strip_prefix("#x") {
         let clean = hex_part.trim_matches(|c| c == ')' || c == '(' || c == ' ' || c == '\n' || c == '\r');
+        if clean.is_empty() {
+            return None;
+        }
         let mut padded = clean.to_string();
         if padded.len() < 64 {
             padded = format!("{:0>64}", padded);
@@ -52,6 +55,23 @@ pub fn parse_bv256_literal(literal: &str) -> Option<[u64; 4]> {
         let w2 = u64::from_str_radix(&padded[16..32], 16).ok()?;
         let w1 = u64::from_str_radix(&padded[32..48], 16).ok()?;
         let w0 = u64::from_str_radix(&padded[48..64], 16).ok()?;
+        Some([w0, w1, w2, w3])
+    } else if let Some(bin_part) = trimmed.strip_prefix("#b") {
+        let clean = bin_part.trim_matches(|c| c == ')' || c == '(' || c == ' ' || c == '\n' || c == '\r');
+        if clean.is_empty() || !clean.chars().all(|c| c == '0' || c == '1') {
+            return None;
+        }
+        let mut padded = clean.to_string();
+        if padded.len() < 256 {
+            padded = format!("{:0>256}", padded);
+        }
+        if padded.len() > 256 {
+            padded = padded[padded.len() - 256..].to_string();
+        }
+        let w3 = u64::from_str_radix(&padded[0..64], 2).ok()?;
+        let w2 = u64::from_str_radix(&padded[64..128], 2).ok()?;
+        let w1 = u64::from_str_radix(&padded[128..192], 2).ok()?;
+        let w0 = u64::from_str_radix(&padded[192..256], 2).ok()?;
         Some([w0, w1, w2, w3])
     } else if trimmed.starts_with("(_ bv") {
         let inner = trimmed.trim_start_matches("(_ bv").trim();
@@ -108,17 +128,35 @@ pub fn parse_qf_bv256_model(model_str: &str) -> BTreeMap<String, [u64; 4]> {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 4 {
                 let var_name = parts[1].trim_matches(|c| c == '(' || c == ')');
-                // Search for value in current line or subsequent lines
-                let rest_of_block = lines[i..std::cmp::min(i + 3, lines.len())].join(" ");
-                if let Some(pos) = rest_of_block.find("#x") {
-                    let hex_token = rest_of_block[pos..].split(|c: char| c.is_whitespace() || c == ')').next().unwrap_or("");
-                    if let Some(words) = parse_bv256_literal(hex_token) {
-                        map.insert(var_name.to_string(), words);
-                    }
-                } else if let Some(pos) = rest_of_block.find("(_ bv") {
-                    let end_pos = rest_of_block[pos..].find(')').unwrap_or(rest_of_block[pos..].len());
-                    let bv_token = &rest_of_block[pos..pos + end_pos + 1];
-                    if let Some(words) = parse_bv256_literal(bv_token) {
+                let rest_of_block = lines[i..std::cmp::min(i + 4, lines.len())].join(" ");
+                let search_area = rest_of_block
+                    .find(var_name)
+                    .map(|p| &rest_of_block[p + var_name.len()..])
+                    .unwrap_or(&rest_of_block);
+                let token = if let Some(pos) = search_area.find("#x") {
+                    Some(
+                        search_area[pos..]
+                            .split(|c: char| c.is_whitespace() || c == ')')
+                            .next()
+                            .unwrap_or(""),
+                    )
+                } else if let Some(pos) = search_area.find("#b") {
+                    Some(
+                        search_area[pos..]
+                            .split(|c: char| c.is_whitespace() || c == ')')
+                            .next()
+                            .unwrap_or(""),
+                    )
+                } else if let Some(pos) = search_area.find("(_ bv") {
+                    let end_pos = search_area[pos..]
+                        .find(')')
+                        .unwrap_or(search_area[pos..].len().saturating_sub(1));
+                    Some(&search_area[pos..std::cmp::min(pos + end_pos + 1, search_area.len())])
+                } else {
+                    None
+                };
+                if let Some(tok) = token {
+                    if let Some(words) = parse_bv256_literal(tok) {
                         map.insert(var_name.to_string(), words);
                     }
                 }
@@ -159,6 +197,36 @@ mod tests {
         assert_eq!(words[1], 0);
         assert_eq!(words[2], 0);
         assert_eq!(words[3], 0);
+    }
+
+    #[test]
+    fn test_parse_binary_bv256_model() {
+        // cvc5 256-bit binary output representing 1 << 192
+        let bin_192 = format!("#b{}1{}", "0".repeat(63), "0".repeat(192));
+        let words = parse_bv256_literal(&bin_192).expect("must parse 256-bit binary literal");
+        assert_eq!(words, [0, 0, 0, 1]);
+
+        let short_bin = "#b10101)";
+        let short_words = parse_bv256_literal(short_bin).expect("must parse short binary literal");
+        assert_eq!(short_words, [21, 0, 0, 0]);
+        assert!(parse_bv256_literal("#b").is_none());
+        assert!(parse_bv256_literal("#b102").is_none());
+    }
+
+    #[test]
+    fn test_parse_qf_bv256_model_cvc5_binary_to_bcs() {
+        let cvc5_model = format!(
+            "(\n(define-fun n () (_ BitVec 256)\n  #b{}1{})\n(define-fun mask () (_ BitVec 256)\n  #b{}1111{})\n)",
+            "0".repeat(63),
+            "0".repeat(192),
+            "0".repeat(60),
+            "0".repeat(192)
+        );
+        let parsed = parse_qf_bv256_model(&cvc5_model);
+        assert_eq!(parsed.get("n").copied(), Some([0, 0, 0, 1]));
+        assert_eq!(parsed.get("mask").copied(), Some([0, 0, 0, 15]));
+        let bcs = u256_words_to_bcs_bytes(parsed.get("n").unwrap());
+        assert_eq!(bcs[24], 1);
     }
 
     #[test]

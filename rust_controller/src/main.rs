@@ -22,6 +22,172 @@ use shadow_rust_controller::result_schema::{
 use shadow_rust_controller::scheduler::{ToolArm, Ucb1BiTelemetryRow};
 use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
 
+pub const DEFAULT_DAEMON_PACKAGE: &str = "/mnt/disks/shadow-data/move_targets/cetus_clmm";
+
+pub use shadow_rust_controller::generated_invariants::is_ungrounded_free_var_smt;
+
+/// Evaluates whether the CLI `--package` override matches or should replace dynamic mission resolution (`V03`).
+/// Non-isolated `--missions-file` runs only override when a non-default `--package` matches `seed_protocol`,
+/// guaranteeing execution package == feedback identity unless an explicitly isolated single test fixture is running.
+pub fn should_override_context_with_cli_package_for_seed(
+    package_arg: &str,
+    storage_isolated: bool,
+    explicit_missions_file: bool,
+    explicit_pkg_has_manifest: bool,
+    executed_pkg_name_or_dir: &str,
+    seed_protocol: &str,
+) -> bool {
+    if !explicit_pkg_has_manifest {
+        return false;
+    }
+    if storage_isolated {
+        return !explicit_missions_file || package_arg.trim() != DEFAULT_DAEMON_PACKAGE;
+    }
+    if explicit_missions_file && package_arg.trim() != DEFAULT_DAEMON_PACKAGE {
+        let pkg_lc = executed_pkg_name_or_dir.trim().to_lowercase();
+        let proto_lc = seed_protocol.trim().to_lowercase();
+        let proto_head = proto_lc.split('_').next().unwrap_or(&proto_lc);
+        return !pkg_lc.is_empty() && !proto_head.is_empty() && (pkg_lc.contains(proto_head) || proto_lc.contains(&pkg_lc));
+    }
+    false
+}
+
+pub fn should_override_context_with_cli_package(
+    package_arg: &str,
+    storage_isolated: bool,
+    explicit_missions_file: bool,
+    explicit_pkg_has_manifest: bool,
+) -> bool {
+    should_override_context_with_cli_package_for_seed(
+        package_arg,
+        storage_isolated,
+        explicit_missions_file,
+        explicit_pkg_has_manifest,
+        "",
+        "",
+    )
+}
+
+/// Returns true only when MoveScanner stdout/stderr reports an explicit template hit or finding rather than baseline eligibility.
+pub fn movescanner_has_pattern_finding(raw_output: &str) -> bool {
+    const PATTERN_TOKENS: &[&str] = &[
+        "VULNERABILITY",
+        "FINDING",
+        "\"finding_id\"",
+        "VIOLATION",
+        "CAP-",
+        "ORC-",
+        "ORACLE-",
+        "FL-",
+        "ACC-",
+        "UPG-",
+        "REENT-",
+        "HOTP-",
+        "DIV-",
+        "TYP-",
+        "TIME-",
+    ];
+    PATTERN_TOKENS.iter().any(|tok| raw_output.contains(tok))
+}
+
+fn find_fresh_matching_movy_crash_summary(
+    search_dirs: &[std::path::PathBuf],
+    started_at: std::time::SystemTime,
+    target_package_digest: &str,
+    target_module: &str,
+    target_function: &str,
+) -> Option<String> {
+    let tm = target_module.trim().to_lowercase();
+    let tf = target_function.trim().to_lowercase();
+    let td = target_package_digest.trim().trim_start_matches("0x").to_lowercase();
+    let check_digest = td.len() >= 8 && td.chars().all(|c| c.is_ascii_hexdigit());
+
+    for crashes_dir in search_dirs {
+        let Ok(entries) = std::fs::read_dir(crashes_dir) else {
+            continue;
+        };
+        let mut files: Vec<std::path::PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                !fname.starts_with('.')
+                    && fname.ends_with(".json")
+                    && p.metadata()
+                        .and_then(|m| m.modified().map(|mt| (mt, m.len())))
+                        .map(|(mt, len)| len >= 32 && mt >= started_at)
+                        .unwrap_or(false)
+            })
+            .collect();
+        files.sort();
+        for path in files.into_iter().rev().take(32) {
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            let Ok(doc) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+                continue;
+            };
+            let disp_lc = doc.get("display").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+            if disp_lc.contains("isolated_markets")
+                || disp_lc.contains("calibration_harness")
+                || disp_lc.contains("shadow_canary")
+            {
+                continue;
+            }
+            let cmds = match doc.pointer("/sequence/commands").and_then(|v| v.as_array()) {
+                Some(arr) => arr,
+                None => continue,
+            };
+            let mut matched_pkg = String::new();
+            let mut structured_hit = false;
+            for cmd in cmds {
+                let mc = cmd.get("MoveCall").unwrap_or(cmd);
+                let c_mod = mc.get("module").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+                let c_fn = mc.get("function").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+                let c_pkg_raw = mc.get("package").and_then(|v| v.as_str()).unwrap_or("");
+                let c_pkg = c_pkg_raw.trim().trim_start_matches("0x").to_lowercase();
+                if c_mod.contains("isolated_markets") || c_mod.contains("shadow_canary") || c_fn.contains("calibration") {
+                    structured_hit = false;
+                    break;
+                }
+                let mod_ok = !c_mod.is_empty() && (tm.is_empty() || c_mod == tm || c_mod.ends_with(&format!("::{}", tm)));
+                let fn_ok = !c_fn.is_empty() && (tf.is_empty() || c_fn == tf);
+                let pkg_ok = !check_digest
+                    || c_pkg.is_empty()
+                    || c_pkg == td
+                    || td.starts_with(&c_pkg)
+                    || c_pkg.starts_with(&td);
+                if mod_ok && fn_ok && pkg_ok {
+                    structured_hit = true;
+                    matched_pkg = c_pkg_raw.to_string();
+                    break;
+                }
+            }
+            if !structured_hit {
+                continue;
+            }
+            let oracle = doc
+                .pointer("/outcome/findings/0/oracle")
+                .or_else(|| doc.pointer("/outcome/findings/0"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("MovyOracle");
+            let mut hasher = sha2::Sha256::new();
+            hasher.update(&bytes);
+            let crash_sha256 = format!("{:x}", hasher.finalize());
+            return Some(format!(
+                "[MovyFuzzerCrashFile] path={} sha256={} oracle={} package={} module={} fn={}",
+                path.display(),
+                crash_sha256,
+                oracle,
+                matched_pkg,
+                target_module,
+                target_function
+            ));
+        }
+    }
+    None
+}
+
 /// Formal verification verdict strictly separated from OS process exit code and production witness eligibility (`F3`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FormalVerdict {
@@ -158,7 +324,7 @@ enum Commands {
         poll_interval_secs: u64,
         #[arg(short, long, default_value_t = 0)]
         iterations: u64,
-        #[arg(long, default_value = "/mnt/disks/shadow-data/move_targets/cetus_clmm")]
+        #[arg(long, default_value = DEFAULT_DAEMON_PACKAGE)]
         package: String,
         #[arg(long, default_value = "shadow-511912")]
         project: String,
@@ -384,24 +550,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ),
             }
 
-            // Dynamically load missions either from explicit --missions-file or from the 5-memory ring
+            // Dynamically load missions either from explicit --missions-file (fail-closed if empty) or from the 5-memory ring
             let explicit_missions_file = storage_args.missions_file.is_some();
-            let mut dynamic_missions = if let Some(ref mf) = storage_args.missions_file {
-                load_missions_from_file(mf).map_err(|e| format!("Invalid --missions-file {}: {}", mf.display(), e))?
-            } else {
-                shadow_rust_controller::search_space_4d::load_dynamic_5memory_ring_missions(std::path::Path::new("."), 796)
-            };
-            if dynamic_missions.is_empty() {
-                dynamic_missions.push(shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
-                    "Cetus",
-                    "pool",
-                    "swap",
-                    "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
-                    341905794,
-                    0,
-                    0,
-                ));
-            }
+            let dynamic_missions = load_daemon_missions(
+                storage_args.missions_file.as_deref(),
+                std::path::Path::new("."),
+            )?;
             let dynamic_ring_specs = storage_router.load_all_dynamic_invariants_from_ring();
             println!(
                 "[5-Memory Ring] Loaded {} dynamic 4D missions (missions_file={}, isolated={}) and {} dynamic PropertySpecs",
@@ -611,8 +765,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
 
                 // 5. Contextual UCB1 Bandit Selection with Defect/CPG Priors + 15% Exploration Reserve
-                let pred_label = shadow_rust_controller::search_space_4d::CANONICAL_30_DEFECT_PREDICATES
-                    [active_seed.defect_triple_id % shadow_rust_controller::search_space_4d::CANONICAL_30_DEFECT_PREDICATES.len()];
+                let pred_label = shadow_rust_controller::search_space_4d::format_defect_triple_label(
+                    active_seed.defect_triple_id,
+                );
                 let lower_proto = active_seed.target_protocol.to_lowercase();
                 let lower_mod = active_seed.target_module.to_lowercase();
                 let lower_fn = active_seed.target_function.to_lowercase();
@@ -622,14 +777,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     || lower_proto.contains("deepbook");
                 let has_oracle_feed = lower_mod.contains("oracle")
                     || lower_fn.contains("price")
+                    || pred_label.contains("ORACLE_")
                     || active_seed.ptb_commands.iter().any(|c| c.contains("pyth"));
                 let cpg_path_is_pool_drain = lower_fn.contains("swap")
                     || lower_fn.contains("liquidat")
                     || lower_fn.contains("borrow")
-                    || lower_fn.contains("flash");
+                    || lower_fn.contains("flash")
+                    || pred_label.contains("FLASH_")
+                    || pred_label.contains("LIQ_");
 
                 let (selected_arm, is_exploration, selected_arm_score) = bandit.select_arm_contextual_scored(
-                    pred_label,
+                    &pred_label,
                     has_shared_objects,
                     has_oracle_feed,
                     cpg_path_is_pool_drain,
@@ -676,12 +834,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     std::path::Path::new(&package),
                 );
                 let explicit_pkg = std::path::Path::new(&package);
-                if (storage_isolated || explicit_missions_file) && explicit_pkg.join("Move.toml").is_file() {
+                let explicit_pkg_label = VmExecutionBridge::read_move_toml_package_name(explicit_pkg)
+                    .or_else(|| explicit_pkg.file_name().and_then(|n| n.to_str()).map(|s| s.to_string()))
+                    .unwrap_or_default();
+                if should_override_context_with_cli_package_for_seed(
+                    &package,
+                    storage_isolated,
+                    explicit_missions_file,
+                    explicit_pkg.join("Move.toml").is_file(),
+                    &explicit_pkg_label,
+                    &active_seed.target_protocol,
+                ) {
                     resolved_ctx.package_path = explicit_pkg.to_path_buf();
                     resolved_ctx.snapshot_dir = None;
                     resolved_ctx.env_bin_path = None;
                     resolved_ctx.fuzz_meta_path = None;
                     resolved_ctx.seed_path = None;
+                } else if explicit_missions_file && !storage_isolated && package.trim() != DEFAULT_DAEMON_PACKAGE {
+                    eprintln!(
+                        "[V03 MissionBinding] Preserving dynamic package '{}' for mission protocol '{}' instead of overriding with mismatched CLI --package '{}'",
+                        resolved_ctx.package_path.display(),
+                        active_seed.target_protocol,
+                        explicit_pkg.display()
+                    );
                 }
                 let pkg_selector_ref = VmExecutionBridge::read_move_toml_package_name(&resolved_ctx.package_path)
                     .or_else(|| {
@@ -848,7 +1023,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let primary_fut = async {
                     match selected_arm {
                         ToolArm::MovyFuzzer => {
-                            match VmExecutionBridge::run_movy_fuzzer_with_context(&resolved_ctx, 25).await {
+                            let fuzz_started_at = std::time::SystemTime::now();
+                            let fuzz_secs = std::env::var("SHADOW_MOVY_FUZZ_SECS")
+                                .ok()
+                                .and_then(|v| v.trim().parse::<u64>().ok())
+                                .unwrap_or(45)
+                                .clamp(15, 180);
+                            match VmExecutionBridge::run_movy_fuzzer_with_context(&resolved_ctx, fuzz_secs).await {
                                 Ok(res) => {
                                     exit_code = res.exit_code;
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
@@ -862,16 +1043,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         execution_status = "Failed".to_string();
                                         exec_status_enum = ExecutionStatus::Failed;
                                     }
+                                    let mut crash_dirs = vec![
+                                        VmExecutionBridge::effective_worker_shm_base()
+                                            .join(&resolved_ctx.target_name)
+                                            .join("crashes"),
+                                    ];
+                                    if let Some(ref sd) = resolved_ctx.snapshot_dir {
+                                        crash_dirs.push(sd.join("crashes"));
+                                    }
+                                    if let Some(fresh_crash) = find_fresh_matching_movy_crash_summary(
+                                        &crash_dirs,
+                                        fuzz_started_at,
+                                        &active_seed.package_digest,
+                                        &active_seed.target_module,
+                                        &active_seed.target_function,
+                                    ) {
+                                        raw_output.push('\n');
+                                        raw_output.push_str(&fresh_crash);
+                                    }
                                     if res.stdout.contains("VIOLATION")
                                         || res.stdout.contains("ASSERT_FAIL")
                                         || res.stdout.contains("panicked at")
                                         || res.stdout.contains("TypedBugOracle")
+                                        || raw_output.contains("[MovyFuzzerCrashFile]")
                                     {
                                         witness_present = true;
                                         counterexample = Some("Movy v0.0.4 execution trace triggered invariant/oracle violation".to_string());
                                     }
                                     if witness_present || iter_count % 5 == 0 {
-                                        if let Ok(fr) = VmExecutionBridge::run_movy_fuzz_one_trace(&resolved_ctx, 20).await {
+                                        if let Ok(fr) = VmExecutionBridge::run_movy_fuzz_one_trace(&resolved_ctx, 45).await {
                                             raw_output.push_str(&format!("\n[MovyFuzzOneTrace]: exit={} {}", fr.exit_code, fr.stdout));
                                         }
                                     }
@@ -916,56 +1116,64 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                         ToolArm::Z3Cvc5Smt => {
-                            let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
-                            match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
-                                Ok(res) => {
-                                    raw_output = format!("{:?}", res);
-                                    formal_verdict = if res.verification_passed {
-                                        FormalVerdict::Verified
-                                    } else {
-                                        FormalVerdict::CounterexampleFound
-                                    };
-                                    if !res.verification_passed {
-                                        witness_present = true;
-                                        counterexample = res.counterexample_trace.clone();
-                                        if let Some(ref model_txt) = res.counterexample_trace {
-                                            let seed_dir = if storage_isolated {
-                                                effective_ipc_dir.join("smt_seeds")
-                                            } else if std::path::Path::new("/dev/shm").is_dir() {
-                                                std::path::PathBuf::from("/dev/shm/shadow_smt_seeds")
-                                            } else {
-                                                std::env::temp_dir().join("shadow_smt_seeds")
-                                            };
-                                            if let Ok(gen_seed) = shadow_rust_controller::prover_smt::generate_bcs_seed_from_smt_model(
-                                                &compiled_artifacts.property_id,
-                                                model_txt,
-                                                &seed_dir,
-                                            ) {
-                                                let bridge = VmExecutionBridge::default();
-                                                if let Ok(rr) = bridge.replay_smt_seed_with_movy_full(
-                                                    pkg_path,
-                                                    std::path::Path::new(&gen_seed.bcs_path),
-                                                    resolved_ctx.env_bin_path.as_deref(),
-                                                    resolved_ctx.fuzz_meta_path.as_deref(),
-                                                ).await {
-                                                    raw_output.push_str(&format!("\n[MovyReplay]: exit={} {}", rr.exit_code, rr.stdout));
-                                                    if rr.exit_code == 0 {
-                                                        branches_inverted += 1;
+                            if is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem) {
+                                spec_provenance = "MODEL_TEMPLATE_UNGROUNDED".to_string();
+                                formal_verdict = FormalVerdict::NotApplicable;
+                                witness_present = false;
+                                counterexample = None;
+                                raw_output = "Z3_cvc5_SMT skipped witness confirmation: SMT formula is an ungrounded free-variable template without concrete target transition constraints".to_string();
+                            } else {
+                                let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
+                                match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
+                                    Ok(res) => {
+                                        raw_output = format!("{:?}", res);
+                                        formal_verdict = if res.verification_passed {
+                                            FormalVerdict::Verified
+                                        } else {
+                                            FormalVerdict::CounterexampleFound
+                                        };
+                                        if !res.verification_passed {
+                                            witness_present = true;
+                                            counterexample = res.counterexample_trace.clone();
+                                            if let Some(ref model_txt) = res.counterexample_trace {
+                                                let seed_dir = if storage_isolated {
+                                                    effective_ipc_dir.join("smt_seeds")
+                                                } else if std::path::Path::new("/dev/shm").is_dir() {
+                                                    std::path::PathBuf::from("/dev/shm/shadow_smt_seeds")
+                                                } else {
+                                                    std::env::temp_dir().join("shadow_smt_seeds")
+                                                };
+                                                if let Ok(gen_seed) = shadow_rust_controller::prover_smt::generate_bcs_seed_from_smt_model(
+                                                    &compiled_artifacts.property_id,
+                                                    model_txt,
+                                                    &seed_dir,
+                                                ) {
+                                                    let bridge = VmExecutionBridge::default();
+                                                    if let Ok(rr) = bridge.replay_smt_seed_with_movy_full(
+                                                        pkg_path,
+                                                        std::path::Path::new(&gen_seed.bcs_path),
+                                                        resolved_ctx.env_bin_path.as_deref(),
+                                                        resolved_ctx.fuzz_meta_path.as_deref(),
+                                                    ).await {
+                                                        raw_output.push_str(&format!("\n[MovyReplay]: exit={} {}", rr.exit_code, rr.stdout));
+                                                        if rr.exit_code == 0 {
+                                                            branches_inverted += 1;
+                                                        }
                                                     }
-                                                }
-                                                if let Ok(fr) = VmExecutionBridge::run_movy_fuzz_one_trace(&resolved_ctx, 20).await {
-                                                    raw_output.push_str(&format!("\n[MovyFuzzOneTrace]: exit={} {}", fr.exit_code, fr.stdout));
+                                                    if let Ok(fr) = VmExecutionBridge::run_movy_fuzz_one_trace(&resolved_ctx, 45).await {
+                                                        raw_output.push_str(&format!("\n[MovyFuzzOneTrace]: exit={} {}", fr.exit_code, fr.stdout));
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                                Err(e) => {
-                                    execution_status = "Failed".to_string();
-                                    exec_status_enum = ExecutionStatus::Failed;
-                                    formal_verdict = FormalVerdict::ToolError;
-                                    exit_code = 1;
-                                    raw_output = e;
+                                    Err(e) => {
+                                        execution_status = "Failed".to_string();
+                                        exec_status_enum = ExecutionStatus::Failed;
+                                        formal_verdict = FormalVerdict::ToolError;
+                                        exit_code = 1;
+                                        raw_output = e;
+                                    }
                                 }
                             }
                         }
@@ -1113,11 +1321,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         execution_status = "Failed".to_string();
                                         exec_status_enum = ExecutionStatus::Failed;
                                     }
-                                    if raw_output.contains("VULNERABILITY")
-                                        || raw_output.contains("FINDING")
-                                        || raw_output.contains("\"finding_id\"")
-                                        || raw_output.contains("EligibleMainnet")
-                                    {
+                                    if movescanner_has_pattern_finding(&raw_output) {
                                         witness_present = true;
                                         counterexample = Some("MoveScanner rule template detected vulnerable bytecode pattern".to_string());
                                     }
@@ -1255,22 +1459,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             | ToolArm::MovyConcolic
                             | ToolArm::SuiMoveProver
                             | ToolArm::CertoraCvlm => {
-                                let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
-                                match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
-                                    Ok(r) => {
-                                        let out = format!("{:?}", r);
-                                        ("Z3_cvc5_SMT".to_string(), "cvc5_z3_qf_bv256".to_string(), !r.verification_passed, out)
+                                if is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem) {
+                                    match VmExecutionBridge::run_movescanner_cli(pkg_path, None).await {
+                                        Ok(mr) => {
+                                            let out = format!("{}\n{}", mr.stdout, mr.stderr);
+                                            let ok = mr.exit_code != 127 && movescanner_has_pattern_finding(&out);
+                                            ("MoveScanner_Templates".to_string(), "movescanner_ast".to_string(), ok, out)
+                                        }
+                                        Err(e) => (
+                                            "MoveScanner_Templates".to_string(),
+                                            "movescanner_ast".to_string(),
+                                            false,
+                                            e.to_string(),
+                                        ),
                                     }
-                                    Err(e) => (
-                                        "Z3_cvc5_SMT".to_string(),
-                                        "cvc5_z3_qf_bv256".to_string(),
-                                        false,
-                                        format!("{:?}", e),
-                                    ),
+                                } else {
+                                    let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
+                                    match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
+                                        Ok(r) => {
+                                            let out = format!("{:?}", r);
+                                            ("Z3_cvc5_SMT".to_string(), "cvc5_z3_qf_bv256".to_string(), !r.verification_passed, out)
+                                        }
+                                        Err(e) => (
+                                            "Z3_cvc5_SMT".to_string(),
+                                            "cvc5_z3_qf_bv256".to_string(),
+                                            false,
+                                            format!("{:?}", e),
+                                        ),
+                                    }
                                 }
                             }
                             _ => {
-                                match VmExecutionBridge::run_movy_concolic_with_context(&resolved_ctx).await {
+                                match VmExecutionBridge::run_movy_concolic_for_target(
+                                    &resolved_ctx,
+                                    &active_seed.target_module,
+                                    &active_seed.target_function,
+                                ).await {
                                     Ok(r) => {
                                         let out = format!("{}\n{}", r.stdout, r.stderr);
                                         let tr = shadow_rust_controller::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&out);
@@ -1463,44 +1687,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
 
                 if !dry_run && witness_present && exec_status_enum == ExecutionStatus::Completed {
-                    let (sec_tool, sec_family, raw_sec_ok, sec_stdout) =
-                        if let Some(pre) = precomputed_co_verifier.take() {
-                            if !pre.2 && selected_arm == ToolArm::Z3Cvc5Smt {
-                                match VmExecutionBridge::run_movescanner_cli(pkg_path, None).await {
-                                    Ok(mr) => {
-                                        let out = format!("{}\n{}", mr.stdout, mr.stderr);
-                                        let ok = out.contains("EligibleMainnet")
-                                            && (out.contains("VIOLATION")
-                                                || out.contains("CAP-")
-                                                || out.contains("ORACLE-"));
-                                        (
-                                            "MoveScanner_Templates".to_string(),
-                                            "movescanner_ast".to_string(),
-                                            ok,
-                                            out,
-                                        )
-                                    }
-                                    Err(_) => pre,
-                                }
-                            } else {
-                                pre
+                    let initial_co = if let Some(pre) = precomputed_co_verifier.take() {
+                        pre
+                    } else {
+                        ("None".to_string(), "none".to_string(), false, String::new())
+                    };
+                    let initial_match = initial_co.2
+                        && verify_causal_witness_match(
+                            &active_seed.target_protocol,
+                            &active_seed.target_module,
+                            &active_seed.target_function,
+                            &initial_co.3,
+                            &initial_co.0,
+                        );
+                    let (sec_tool, sec_family, raw_sec_ok, sec_stdout) = if initial_match {
+                        initial_co
+                    } else if matches!(selected_arm, ToolArm::Z3Cvc5Smt | ToolArm::MovyConcolic | ToolArm::MovyFuzzer) {
+                        match VmExecutionBridge::run_movescanner_cli(pkg_path, None).await {
+                            Ok(mr) => {
+                                let out = format!("{}\n{}", mr.stdout, mr.stderr);
+                                let ok = mr.exit_code != 127 && movescanner_has_pattern_finding(&out);
+                                ("MoveScanner_Templates".to_string(), "movescanner_ast".to_string(), ok, out)
                             }
-                        } else {
-                            (
-                                "None".to_string(),
-                                "none".to_string(),
-                                false,
-                                String::new(),
-                            )
-                        };
+                            Err(_) => initial_co,
+                        }
+                    } else if matches!(
+                        selected_arm,
+                        ToolArm::MoveScanner | ToolArm::SuiEdssSensor | ToolArm::SkryDatalog | ToolArm::SkryTreeSitter | ToolArm::Knowdit | ToolArm::RevelaDecompile
+                    ) {
+                        match VmExecutionBridge::run_sui_prover_cli_with_companion(pkg_path, dyn_spec_dir_ref).await {
+                            Ok(pr) => {
+                                let out = format!("{}\n{}", pr.stdout, pr.stderr);
+                                let (_rc, _verdict, prod_witness, _note, _prov) =
+                                    classify_sui_prover_execution(pr.exit_code, &pr.stdout, &pr.stderr);
+                                ("Sui_Move_Prover".to_string(), "sui_move_prover_boogie".to_string(), prod_witness, out)
+                            }
+                            Err(_) => initial_co,
+                        }
+                    } else {
+                        initial_co
+                    };
 
-                    let causal_match = verify_causal_witness_match(
-                        &active_seed.target_protocol,
-                        &active_seed.target_module,
-                        &active_seed.target_function,
-                        &sec_stdout,
-                        &sec_tool,
-                    );
+                    let causal_match = raw_sec_ok
+                        && verify_causal_witness_match(
+                            &active_seed.target_protocol,
+                            &active_seed.target_module,
+                            &active_seed.target_function,
+                            &sec_stdout,
+                            &sec_tool,
+                        );
                     let sec_confirmed = raw_sec_ok && causal_match;
                     let mut combined_replay_trace = raw_output.clone();
                     let mut seed_replay_ok = false;
@@ -1550,7 +1785,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     candidate.secondary_solver_family = sec_family;
                     candidate.package_digest = active_seed.package_digest.clone();
                     candidate.tool_version = "v0.0.4-sovereign".to_string();
-                    candidate.target_version = format!("cp_{}", resolved_ctx.checkpoint);
+                    candidate.target_version = if !active_seed.target_version.trim().is_empty() {
+                        active_seed.target_version.clone()
+                    } else {
+                        format!("cp_{}@{}", resolved_ctx.checkpoint, active_seed.package_digest)
+                    };
                     candidate.coverage_scope = format!("{}::{} (checkpoint={})", pkg_path.display(), active_seed.target_function, resolved_ctx.checkpoint);
                     candidate.p_bounty_score = if sec_confirmed { 0.955 } else { 0.68 };
                     candidate.delta_accum_usd = dynamic_usd;
@@ -1690,6 +1929,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // 8b. Closed-Loop Episodic & Anti-Repeat Graph Writeback (Sophia III + Cognee + Neo4j L3)
                 if !dry_run {
+                    if !storage_isolated {
+                        match storage_router.replay_delta_log_to_bigquery(&cloud_sync, None).await {
+                            Ok(replayed) if replayed > 0 => {
+                                println!("[StorageRouter] Replayed {} buffered delta record(s) to BigQuery Primary", replayed);
+                            }
+                            Ok(_) => {}
+                            Err(e) => {
+                                eprintln!("[StorageRouter] Delta replay deferred (staying on failover/local log): {}", e);
+                            }
+                        }
+                    }
                     if verified_findings.is_empty() {
                         let _ = storage_router
                             .apply_cognee_feedback(
@@ -1822,16 +2072,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let cognee_synced = bandit.sync_penalties_from_cognee_json(
                     &storage_router.config.cognee_feedback_path,
                 );
-                let dynamic_missions = if let Some(ref mf) = storage_args.missions_file {
-                    load_missions_from_file(mf).map_err(|e| {
-                        format!("Invalid --missions-file {}: {}", mf.display(), e)
-                    })?
-                } else {
-                    shadow_rust_controller::search_space_4d::load_dynamic_5memory_ring_missions(
-                        std::path::Path::new("."),
-                        796,
-                    )
-                };
+                let dynamic_missions = load_daemon_missions(
+                    storage_args.missions_file.as_deref(),
+                    std::path::Path::new("."),
+                )
+                .map_err(|e| format!("Invalid --missions-file: {}", e))?;
                 if !dynamic_missions.is_empty() {
                     let (t1, t2, t3) =
                         shadow_rust_controller::search_planner::SearchPlanner::partition_into_3tiers(
@@ -2180,7 +2425,10 @@ pub fn verify_causal_witness_match(
     }
 
     if tool_lc.contains("z3") || tool_lc.contains("cvc5") || tool_lc.contains("smt") {
-        if lower.contains("verification_passed: true") {
+        if lower.contains("verification_passed: true")
+            || lower.contains("[ungrounded_free_var_template]")
+            || lower.contains("model_template_ungrounded")
+        {
             return false;
         }
         let smt_refuted = lower.contains("verification_passed: false")
@@ -2980,11 +3228,59 @@ fn load_missions_from_file(
             .get("eval_space_id")
             .and_then(|v| v.as_u64())
             .unwrap_or(idx as u64) as usize;
-        out.push(ConcreteExecutionSeed4D::new_canonical(
+        let mut seed = ConcreteExecutionSeed4D::new_canonical(
             proto, module, func, digest, checkpoint, triple_id, eval_id,
-        ));
+        );
+        if let Some(tv) = item.get("target_version").and_then(|v| v.as_str()) {
+            if !tv.trim().is_empty() {
+                seed.target_version = tv.trim().to_string();
+            }
+        }
+        if let Some(ctx) = item.get("integration_context").and_then(|v| v.as_str()) {
+            if !ctx.trim().is_empty() {
+                seed.integration_context = ctx.trim().to_string();
+            }
+        }
+        out.push(seed);
     }
     Ok(out)
+}
+
+/// Loads daemon/audit missions: fails closed if an explicit `--missions-file` is empty,
+/// and applies the canonical Cetus fallback ONLY when loading implicitly from workspace/5-memory ring.
+pub fn load_daemon_missions(
+    missions_file: Option<&std::path::Path>,
+    root_dir: &std::path::Path,
+) -> Result<Vec<shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D>, String> {
+    use shadow_rust_controller::search_space_4d::{
+        load_dynamic_5memory_ring_missions, ConcreteExecutionSeed4D,
+    };
+
+    if let Some(mf) = missions_file {
+        let loaded = load_missions_from_file(mf)
+            .map_err(|e| format!("Invalid --missions-file {}: {}", mf.display(), e))?;
+        if loaded.is_empty() {
+            return Err(format!(
+                "Explicit --missions-file {} yielded 0 missions (refusing silent Cetus fallback)",
+                mf.display()
+            ));
+        }
+        Ok(loaded)
+    } else {
+        let mut missions = load_dynamic_5memory_ring_missions(root_dir, 796);
+        if missions.is_empty() {
+            missions.push(ConcreteExecutionSeed4D::new_canonical(
+                "Cetus",
+                "pool",
+                "swap",
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+                339738000,
+                0,
+                0,
+            ));
+        }
+        Ok(missions)
+    }
 }
 
 fn measure_dir_bytes(dir: &std::path::Path) -> u64 {
@@ -3510,5 +3806,147 @@ mod candidate_input_tests {
         assert_eq!(missions[0].target_function, "vulnerable_update_reserve_limit");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_v03_override_and_ungrounded_smt_and_movescanner_strictness() {
+        use super::{
+            find_fresh_matching_movy_crash_summary, is_ungrounded_free_var_smt,
+            movescanner_has_pattern_finding, should_override_context_with_cli_package,
+            should_override_context_with_cli_package_for_seed, verify_causal_witness_match,
+            DEFAULT_DAEMON_PACKAGE,
+        };
+
+        assert!(!should_override_context_with_cli_package(
+            DEFAULT_DAEMON_PACKAGE,
+            false,
+            false,
+            true
+        ));
+        assert!(should_override_context_with_cli_package(
+            DEFAULT_DAEMON_PACKAGE,
+            true,
+            false,
+            true
+        ));
+        assert!(!should_override_context_with_cli_package(
+            DEFAULT_DAEMON_PACKAGE,
+            true,
+            true,
+            true
+        ));
+        assert!(should_override_context_with_cli_package(
+            "/tmp/custom_suilend_pkg",
+            true,
+            true,
+            true
+        ));
+        // Non-isolated --missions-file: never overwrite Suilend mission with mismatched Cetus package (execution pkg == feedback identity)
+        assert!(!should_override_context_with_cli_package_for_seed(
+            "/tmp/custom_cetus_pkg",
+            false,
+            true,
+            true,
+            "cetus_clmm",
+            "Suilend"
+        ));
+        assert!(should_override_context_with_cli_package_for_seed(
+            "/tmp/custom_suilend_pkg",
+            false,
+            true,
+            true,
+            "suilend",
+            "Suilend"
+        ));
+
+        let bare_free_vars = "(set-logic QF_BV)\n(declare-fun pre_balance () (_ BitVec 256))\n(declare-fun post_balance () (_ BitVec 256))\n(assert (bvult post_balance pre_balance))\n(check-sat)\n";
+        assert!(is_ungrounded_free_var_smt(bare_free_vars));
+        assert!(shadow_rust_controller::generated_invariants::is_ungrounded_free_var_smt(
+            bare_free_vars
+        ));
+        assert!(!verify_causal_witness_match(
+            "Cetus",
+            "pool",
+            "swap",
+            "[UNGROUNDED_FREE_VAR_TEMPLATE] sat (model)",
+            "Z3_cvc5_SMT"
+        ));
+
+        let grounded = ";; [CONCRETE_TARGET_SMT2]\n(set-logic QF_BV)\n(declare-const n (_ BitVec 256))\n(assert (bvult (bvshl n (_ bv64 256)) n))\n(check-sat)\n";
+        assert!(!is_ungrounded_free_var_smt(grounded));
+
+        assert!(!movescanner_has_pattern_finding("status=EligibleMainnet scanned=12"));
+        assert!(movescanner_has_pattern_finding("status=EligibleMainnet CAP-01 missing AdminCap"));
+
+        // Structured crash matching: reject loose display substring & wrong package digest, accept structured MoveCall match
+        let crash_dir = std::env::temp_dir().join(format!("shadow_crash_struct_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&crash_dir);
+        std::fs::create_dir_all(&crash_dir).unwrap();
+        let start = std::time::SystemTime::now() - std::time::Duration::from_secs(5);
+        std::fs::write(
+            crash_dir.join("0.json"),
+            r#"{"display":"pool swap note","sequence":{"commands":[{"MoveCall":{"package":"0xaaaa1111","module":"unrelated","function":"noop"}}]},"outcome":{"findings":["Oracle"]}}"#,
+        )
+        .unwrap();
+        assert!(find_fresh_matching_movy_crash_summary(
+            &[crash_dir.clone()],
+            start,
+            "0x1eabed72",
+            "pool",
+            "swap"
+        )
+        .is_none());
+
+        std::fs::write(
+            crash_dir.join("1.json"),
+            r#"{"display":"real","sequence":{"commands":[{"MoveCall":{"package":"0x1eabed72","module":"pool","function":"swap"}}]},"outcome":{"findings":[{"oracle":"TypedBugOracle"}]}}"#,
+        )
+        .unwrap();
+        let matched = find_fresh_matching_movy_crash_summary(
+            &[crash_dir.clone()],
+            start,
+            "0x1eabed72",
+            "pool",
+            "swap",
+        )
+        .unwrap();
+        assert!(matched.contains("sha256=") && matched.contains("oracle=TypedBugOracle"));
+
+        // RA1 Contract 1: Explicit empty --missions-file must fail closed (no silent Cetus fallback),
+        // while implicit None + empty root_dir cleanly supplies fallback Cetus mission.
+        let empty_mf = crash_dir.join("empty_missions.json");
+        std::fs::write(&empty_mf, "[]").unwrap();
+        let empty_err = super::load_daemon_missions(Some(&empty_mf), &crash_dir)
+            .expect_err("empty explicit missions file must fail closed");
+        assert!(empty_err.contains("yielded 0 missions"));
+
+        let implicit = super::load_daemon_missions(None, &crash_dir).unwrap();
+        assert!(!implicit.is_empty());
+
+        // RA1 Contract 3: Explicit target_version & integration_context from missions JSON propagate to seed & PropertySpec
+        let ctx_mf = crash_dir.join("versioned_missions.json");
+        std::fs::write(
+            &ctx_mf,
+            r#"[{"target_protocol":"NAVI_Prime","target_module":"lending","target_function":"liquidate","package_digest":"0xabcd1234","checkpoint":341905794,"defect_triple_id":42,"target_version":"v2.7.1-mainnet","integration_context":"pyth_hermes_flash_borrow_repay"}]"#,
+        )
+        .unwrap();
+        let loaded_ctx = super::load_daemon_missions(Some(&ctx_mf), &crash_dir).unwrap();
+        assert_eq!(loaded_ctx[0].target_version, "v2.7.1-mainnet");
+        assert_eq!(
+            loaded_ctx[0].integration_context,
+            "pyth_hermes_flash_borrow_repay"
+        );
+        let (dyn_spec, _) =
+            shadow_rust_controller::generated_invariants::synthesize_dynamic_property_spec(
+                &loaded_ctx[0],
+                None,
+            );
+        assert!(dyn_spec.target_versions.contains(&"v2.7.1-mainnet".to_string()));
+        assert!(dyn_spec
+            .preconditions
+            .iter()
+            .any(|p| p == "integration_context:pyth_hermes_flash_borrow_repay"));
+
+        let _ = std::fs::remove_dir_all(&crash_dir);
     }
 }

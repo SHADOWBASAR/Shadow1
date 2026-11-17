@@ -73,6 +73,40 @@ pub const CANONICAL_30_DEFECT_PREDICATES: [&str; 30] = [
     "AUTH_03_CROSS_PACKAGE_CAP_CONFUSION",
 ];
 
+/// Resolves a Pareto/unconstrained `defect_triple_id` deterministically into 3 distinct predicates
+/// `[producer, propagator, monetizer]` over `CANONICAL_30_DEFECT_PREDICATES` (`C(30, 3) = 4,060`),
+/// preventing lossy `id % 30` single-predicate aliasing.
+pub fn resolve_defect_triple_predicates(defect_triple_id: usize) -> [&'static str; 3] {
+    let target_idx = defect_triple_id % TOTAL_UNCONSTRAINED_DEFECT_TRIPLES;
+    let n = CANONICAL_30_DEFECT_PREDICATES.len();
+    let mut cur = 0usize;
+    for i in 0..n {
+        for j in (i + 1)..n {
+            for k in (j + 1)..n {
+                if cur == target_idx {
+                    return [
+                        CANONICAL_30_DEFECT_PREDICATES[i],
+                        CANONICAL_30_DEFECT_PREDICATES[j],
+                        CANONICAL_30_DEFECT_PREDICATES[k],
+                    ];
+                }
+                cur += 1;
+            }
+        }
+    }
+    [
+        CANONICAL_30_DEFECT_PREDICATES[0],
+        CANONICAL_30_DEFECT_PREDICATES[1],
+        CANONICAL_30_DEFECT_PREDICATES[2],
+    ]
+}
+
+/// Formats a canonical `DT_xxxx` triple label containing all 3 distinct defect predicates.
+pub fn format_defect_triple_label(defect_triple_id: usize) -> String {
+    let [p0, p1, p2] = resolve_defect_triple_predicates(defect_triple_id);
+    format!("{} x {} x {}", p0, p1, p2)
+}
+
 /// 3D Defect Triple: Producer x Propagator x Monetizer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DefectTriple3D {
@@ -183,6 +217,10 @@ pub struct ConcreteExecutionSeed4D {
     pub ptb_commands: Vec<String>,
     pub defect_triple_id: usize, // 0..795
     pub eval_space_id: usize,    // 0..373739
+    #[serde(default)]
+    pub target_version: String,
+    #[serde(default)]
+    pub integration_context: String,
 }
 
 impl ConcreteExecutionSeed4D {
@@ -199,12 +237,22 @@ impl ConcreteExecutionSeed4D {
         let triple_id = defect_triple_id % TOTAL_PARETO_DEFECT_TRIPLES;
         let eval_id = eval_space_id % TOTAL_FUNCTION_DEFECT_EVAL_SPACE;
         let base_dir = PathBuf::from("data/corpus/seeds");
+        let target_protocol = target_protocol.into();
+        let target_module = target_module.into();
+        let target_function = target_function.into();
+        let package_digest = package_digest.into();
+        let digest_short: String = package_digest.chars().take(12).collect();
+        let target_version = format!("cp_{}@{}", checkpoint, digest_short);
+        let integration_context = format!(
+            "{}::{}::{}@cp_{}",
+            target_protocol, target_module, target_function, checkpoint
+        );
 
         Self {
-            target_protocol: target_protocol.into(),
-            target_module: target_module.into(),
-            target_function: target_function.into(),
-            package_digest: package_digest.into(),
+            target_protocol,
+            target_module,
+            target_function,
+            package_digest,
             checkpoint,
             env_bin_path: base_dir.join(format!("env_cp_{}.bin", checkpoint)),
             fuzz_meta_path: base_dir.join(format!("fuzz_meta_t{}_e{}.json", triple_id, eval_id)),
@@ -218,6 +266,8 @@ impl ConcreteExecutionSeed4D {
             ],
             defect_triple_id: triple_id,
             eval_space_id: eval_id,
+            target_version,
+            integration_context,
         }
     }
 
@@ -609,7 +659,11 @@ impl ArmedSeedDispatcher {
                         raw_output = format!("{:?}", res);
                         coverage_estimate = 0.90;
                         paths_explored = 1;
-                        if !res.verification_passed {
+                        if !res.verification_passed
+                            && !crate::generated_invariants::is_ungrounded_free_var_smt(
+                                &compiled.smtlib2_qf_bv256_theorem,
+                            )
+                        {
                             has_witness = true;
                             counterexample_trace = res.counterexample_trace.as_ref().map(|t| serde_json::json!({"trace": t}));
                         }
@@ -1263,5 +1317,56 @@ mod tests {
         let picked = collect_production_corpus_entries(jsonl.as_bytes(), &mod_map, &fn_meta, 1);
         assert_eq!(picked.len(), 1);
         assert_eq!(picked[0].3, "flash_swap");
+    }
+
+    #[test]
+    fn test_armed_seed_dispatcher_rejects_ungrounded_smt_free_var_templates() {
+        let bare_free_vars = "(set-logic QF_BV)\n(declare-fun pre_balance () (_ BitVec 256))\n(declare-fun post_balance () (_ BitVec 256))\n(assert (bvult post_balance pre_balance))\n(check-sat)\n";
+        assert!(crate::generated_invariants::is_ungrounded_free_var_smt(bare_free_vars));
+
+        let seed = ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "pool",
+            "swap",
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            339738000,
+            0,
+            0,
+        );
+        let (_spec, compiled) = crate::generated_invariants::synthesize_dynamic_property_spec(&seed, None);
+        assert!(crate::generated_invariants::is_ungrounded_free_var_smt(
+            &compiled.smtlib2_qf_bv256_theorem
+        ));
+    }
+
+    #[test]
+    fn test_defect_triple_resolution_and_version_context_binding() {
+        let [p0, p1, p2] = resolve_defect_triple_predicates(42);
+        assert_ne!(p0, p1);
+        assert_ne!(p1, p2);
+        assert_ne!(p0, p2);
+        let label = format_defect_triple_label(42);
+        assert!(label.contains(p0) && label.contains(p1) && label.contains(p2));
+
+        let mut seed = ConcreteExecutionSeed4D::new_canonical(
+            "Scallop",
+            "borrow",
+            "liquidate",
+            "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+            341905794,
+            42,
+            7,
+        );
+        seed.target_version = "scallop_v3.2_cp341905794".to_string();
+        seed.integration_context = "wormhole_pyth_isolated_reserve".to_string();
+
+        let (spec, _compiled) = crate::generated_invariants::synthesize_dynamic_property_spec(&seed, None);
+        assert!(spec.target_versions.contains(&"scallop_v3.2_cp341905794".to_string()));
+        assert!(spec
+            .preconditions
+            .iter()
+            .any(|c| c == "integration_context:wormhole_pyth_isolated_reserve"));
+        assert!(spec.intent.contains(p0) && spec.intent.contains(p1) && spec.intent.contains(p2));
+        assert!(spec.preconditions.iter().any(|p| p == &format!("triple_predicates:{}+{}+{}", p0, p1, p2)));
     }
 }
