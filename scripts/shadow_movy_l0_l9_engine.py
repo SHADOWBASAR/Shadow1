@@ -304,6 +304,7 @@ class KuzuL2Graph:
         self.db = None
         self.conn = None
         self.is_ready = False
+        self.read_only = False
         if kuzu is not None and open_on_init:
             self._init_db()
 
@@ -319,25 +320,38 @@ class KuzuL2Graph:
         self.conn = None
         self.db = None
         self.is_ready = False
+        self.read_only = False
 
     def _init_db(self, read_only: bool = False):
+        parent_dir = os.path.dirname(self.db_path)
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        if os.path.isdir(self.db_path) and not os.listdir(self.db_path):
+            os.rmdir(self.db_path)
+        use_ro = bool(read_only and os.path.exists(self.db_path))
         try:
-            parent_dir = os.path.dirname(self.db_path)
-            if parent_dir:
-                os.makedirs(parent_dir, exist_ok=True)
-            if os.path.isdir(self.db_path) and not os.listdir(self.db_path):
-                os.rmdir(self.db_path)
-            use_ro = bool(read_only and os.path.exists(self.db_path))
             if use_ro:
                 self.db = kuzu.Database(self.db_path, read_only=True)
             else:
                 self.db = kuzu.Database(self.db_path)
             self.conn = kuzu.Connection(self.db)
+            self.read_only = use_ro
             if not use_ro:
                 self._init_schema()
             self.is_ready = True
             print(f"[Kùzu] Initialized database at {self.db_path} (read_only={use_ro})")
         except Exception as e:
+            if not use_ro and "lock" in str(e).lower() and os.path.exists(self.db_path):
+                try:
+                    self.close()
+                    self.db = kuzu.Database(self.db_path, read_only=True)
+                    self.conn = kuzu.Connection(self.db)
+                    self.read_only = True
+                    self.is_ready = True
+                    print(f"[Kùzu] RW lock held; attached read-only at {self.db_path}")
+                    return
+                except Exception as ro_e:
+                    e = ro_e
             self.close()
             print(f"[Kùzu] Initialization error: {e}")
 
@@ -950,9 +964,10 @@ class MovyOfflineEngine:
         w_queries_results = {}
         try:
             if self.kuzu_graph.ensure_open(read_only=False):
-                self.kuzu_graph.populate(self.packages)
+                if not getattr(self.kuzu_graph, "read_only", False):
+                    self.kuzu_graph.populate(self.packages)
                 k_nodes, k_edges = self.kuzu_graph.get_counts()
-                print(f"[L2] Kùzu DB State: {k_nodes} nodes, {k_edges} edges.")
+                print(f"[L2] Kùzu DB State: {k_nodes} nodes, {k_edges} edges (read_only={getattr(self.kuzu_graph, 'read_only', False)}).")
                 print("[L2] Executing 10 Cypher Queries (W1-W10)...")
                 w_queries_results = self.kuzu_graph.run_queries_w1_w10()
         finally:

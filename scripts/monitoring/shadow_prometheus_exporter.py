@@ -44,6 +44,8 @@ MOVY_TARGETS = [
     "scallop_protocol",
     "suilend",
     "x_oracle",
+    "sui_x_oracle_rules",
+    "turbos_bucket_aftermath",
     "triplet1_cetus_navi_deepbook",
     "triplet2_scallop_suilend_xoracle",
 ]
@@ -133,6 +135,25 @@ def probe_cli_ok(cmd, ttl=60.0):
         return 1 if res.returncode == 0 else 0
 
     return cached_call(key, ttl, _run, 0)
+
+
+def probe_cvlm_available(ttl=60.0):
+    """Return 1 only if a real Certora CVLM prover backend + key is active (not honest-unavailable wrapper)."""
+
+    def _run():
+        real_prover = shutil.which("certoraSuiProver") or shutil.which("certoraRun")
+        if real_prover and os.access(real_prover, os.X_OK) and os.environ.get("CERTORAKEY", "").strip():
+            return 1
+        wrapper = "/usr/local/bin/cvlm"
+        if not os.access(wrapper, os.X_OK):
+            return 0
+        res = subprocess.run([wrapper, "--version"], capture_output=True, text=True, timeout=3)
+        combined = f"{res.stdout}\n{res.stderr}"
+        if res.returncode != 0 or "MISSING" in combined or "CERTORAKEY=UNSET" in combined or "BLOCKED" in combined:
+            return 0
+        return 1
+
+    return cached_call("cli:cvlm_real", ttl, _run, 0)
 
 
 def probe_neo4j_counts():
@@ -456,7 +477,7 @@ def get_metrics_text():
 
     prover_up = probe_cli_ok(["/usr/local/bin/sui-prover", "--version"])
     prover_cnt = cached_call("prover:specs", 60.0, count_sui_prover_verified_specs, 0)
-    cvlm_up = probe_cli_ok(["/usr/local/bin/cvlm", "--help"])
+    cvlm_up = probe_cvlm_available()
     cvlm_cnt = cached_call("cvlm:asserts", 60.0, count_cvlm_asserts, 0)
 
     output.append(f"shadow_sui_prover_status {prover_up}")

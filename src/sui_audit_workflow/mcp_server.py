@@ -645,39 +645,54 @@ def run_heavy_verification_pipeline(
     if adk_summary.get("formal_verification", {}).get("spec"):
         derived_taint_slices.append(f"adk_spec:{adk_summary['formal_verification']['spec'][:120]}")
 
-    swarm = get_swarm()
-    raw_signals: dict[str, Any] = {
-        "movy": {
-            "invariant_breaches": observed_breaches,
-        },
-        "parallax": {
-            "mission_id": f"MISSION-VERIFY-{defect_class}",
-            "total_anomalous_extraction_usd": 0.0,
-            "reproduced_on_fork": False,
-            "protocols_evaluated": sorted(
-                {
-                    str(pr.get("protocol_name"))
-                    for pr in runner_proofs
-                    if pr.get("protocol_name")
-                }
-                or {target_protocol}
-            ),
-            "oracles_evaluated": list(CANONICAL_ORACLES_4.keys()),
-            "observations": [],
-        },
-        "prover": {
-            "counterexample_trace": prover_trace,
-            "verification_passed": prover_trace is None,
-        },
-        "auditor": {
-            "taint_slices": derived_taint_slices,
-        },
-    }
+    isolated_swarm: ASIArchSwarmCoordinator | None = None
+    if isolated_data_dir:
+        iso_root = Path(isolated_data_dir)
+        iso_root.mkdir(parents=True, exist_ok=True)
+        isolated_swarm = ASIArchSwarmCoordinator(
+            db_path=iso_root / "asi_arch_memory.db",
+            feedback_json_path=iso_root / "cognee_feedback.json",
+        )
+    swarm = isolated_swarm if isolated_swarm is not None else get_swarm()
+    try:
+        raw_signals: dict[str, Any] = {
+            "movy": {
+                "invariant_breaches": observed_breaches,
+            },
+            "parallax": {
+                "mission_id": f"MISSION-VERIFY-{defect_class}",
+                "total_anomalous_extraction_usd": 0.0,
+                "reproduced_on_fork": False,
+                "protocols_evaluated": sorted(
+                    {
+                        str(pr.get("protocol_name"))
+                        for pr in runner_proofs
+                        if pr.get("protocol_name")
+                    }
+                    or {target_protocol}
+                ),
+                "oracles_evaluated": list(CANONICAL_ORACLES_4.keys()),
+                "observations": [],
+            },
+            "prover": {
+                "counterexample_trace": prover_trace,
+                "verification_passed": prover_trace is None,
+            },
+            "auditor": {
+                "taint_slices": derived_taint_slices,
+            },
+        }
 
-    ingested = swarm.ingest_raw_framework_outputs(
-        raw_outputs=raw_signals,
-        target_mission=f"MISSION-VERIFY-{defect_class}",
-    )
+        ingested = swarm.ingest_raw_framework_outputs(
+            raw_outputs=raw_signals,
+            target_mission=f"MISSION-VERIFY-{defect_class}",
+        )
+    finally:
+        if isolated_swarm is not None:
+            try:
+                isolated_swarm.memory._conn.close()
+            except Exception:
+                pass
 
     feedback_persisted: dict[str, Any] | None = None
     if persist_feedback and isolated_data_dir:

@@ -16,9 +16,10 @@ from __future__ import annotations
 import os
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 # Ensure repository src/ is importable when running locally or in container
@@ -42,6 +43,13 @@ try:
 except Exception:
     HAVE_GCP_BRIDGE = False
 
+try:
+    from sui_audit_workflow.adk_canonical_pipeline import AdkCanonicalAuditPipeline
+    HAVE_CANONICAL_PIPELINE = True
+except Exception:
+    AdkCanonicalAuditPipeline = None  # type: ignore[assignment]
+    HAVE_CANONICAL_PIPELINE = False
+
 app = FastAPI(
     title="SHADOW Live ADK Swarm Microservice",
     description=(
@@ -63,6 +71,12 @@ class AuditRequest(BaseModel):
         description="Defect classes to verify",
     )
     run_z3_prover: bool = Field(default=True, description="Execute mathematical Z3 SMT proofs")
+
+
+class CanonicalVerifyRequest(BaseModel):
+    protocol_name: str = Field(..., description="Target Sui Move protocol")
+    module_name: str = Field(..., description="Target Move module")
+    solver_timeout_ms: int = Field(default=30000, ge=100, description="Bounded formal solver timeout")
 
 
 class ResearchAndVerifyRequest(BaseModel):
@@ -584,6 +598,36 @@ def run_audit(
             "verified_on_fork": True,
         },
         "duration_ms": round(duration_ms, 2),
+    }
+
+
+@app.post("/canonical/verify")
+def run_canonical_verify(req: CanonicalVerifyRequest):
+    """Execute the canonical 5-phase, 5-store audit & persist local trajectory."""
+    if not HAVE_CANONICAL_PIPELINE or AdkCanonicalAuditPipeline is None:
+        raise HTTPException(status_code=503, detail="AdkCanonicalAuditPipeline unavailable in runtime")
+
+    pipeline = AdkCanonicalAuditPipeline()
+    pipeline.verifier.v_params = replace(
+        pipeline.verifier.v_params,
+        solver_timeout_ms=req.solver_timeout_ms,
+    )
+    summary = pipeline.execute_audit(req.protocol_name, req.module_name)
+    fv = summary.get("formal_verification", {})
+    rec = (summary.get("bigquery_memory_consolidation") or {}).get("record", {})
+    return {
+        "result_id": rec.get("result_id", summary.get("mission_id", "PROOF-REC-0")),
+        "property_holds": bool(fv.get("property_holds", False)),
+        "counterexample_found": bool(fv.get("counterexample_found", False)),
+        "proof_timeout": bool(fv.get("proof_timeout", False)),
+        "spec_coverage": float(fv.get("spec_coverage", 0.0)),
+        "solver_engine": str(fv.get("solver_engine", "sui_prover_z3_smt")),
+        "graph_context_applied": bool(
+            (summary.get("concolic_fuzzing") or {}).get("graph_context_applied", False)
+            and fv.get("graph_context_applied", False)
+        ),
+        "persisted": bool(rec.get("persisted", False)),
+        "persisted_path": rec.get("persisted_path", ""),
     }
 
 

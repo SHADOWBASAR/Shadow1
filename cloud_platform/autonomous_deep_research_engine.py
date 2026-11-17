@@ -25,6 +25,7 @@ from sui_audit_workflow.framework_execution_matrix import (
     ORACLE_REGISTRY,
     SUI_PROTOCOL_REGISTRY,
     build_nonlinear_verification_plan,
+    execute_nonlinear_verification_plan,
     load_live_mainnet_registry_overrides,
 )
 from sui_audit_workflow.gcp_cloud_bridge import ThreeLayerMemoryAndSearchBridge
@@ -79,10 +80,11 @@ class AutonomousDeepResearchEngine:
             )
         logger.info(f"Step 1 Complete: Routed to [{routed_model}] under 500,000 TPM tier.")
 
-        # Step 2: Formulate Concrete Parameterized Verification Jobs
-        logger.info("Step 2: Synthesizing parameterized verification jobs across 7 Frameworks...")
-        plan = build_nonlinear_verification_plan(target_protocol)
+        # Step 2: Formulate & Execute Parameterized Verification Jobs across 7 Frameworks
+        logger.info("Step 2: Executing parameterized verification jobs across 7 Frameworks...")
+        plan = execute_nonlinear_verification_plan(target_protocol, execute_live_commands=False)
         concrete_jobs = plan["nonlinear_stages"]
+        stage_results = plan["stage_results"]
 
         # Step 3: Refresh Active AI Memory & Context Cache
         logger.info("Step 3: Updating Active Memory Context Cache for ADK & Enterprise Agents...")
@@ -104,7 +106,10 @@ class AutonomousDeepResearchEngine:
             "routed_ai_model": routed_model,
             "research_summary": research_digest[:400],
             "framework_jobs_generated": len(concrete_jobs),
+            "stages_executed": plan.get("stages_executed", 0),
+            "z3_proofs_executed": plan.get("z3_proofs_executed", 0),
             "jobs_detail": concrete_jobs,
+            "stage_results": stage_results,
             "active_memory_cache_id": cache_descriptor.get("resource_name"),
             "target_oracles_monitored": profile.oracle_feeds_consumed,
         }

@@ -259,14 +259,20 @@ def generate_alignment_statements(project_id: str, dataset_id: str, source_datas
                   SAFE_DIVIDE(CAST(econ.observed_lag_seconds AS FLOAT64), NULLIF(CAST(econ.staleness_threshold_seconds AS FLOAT64), 0.0))
                   * IF(econ.bad_debt_dust_threshold <= 0.0, 2.5, 1.0),
                   3
-                ) AS composite_exploitability_index
+                ) AS composite_exploitability_index,
+                st.node_id AS mutated_state_node_id,
+                st.object_id AS mutated_state_object_id
               FROM `{project_id}.{dataset_id}.map1_program_nodes` p1
               JOIN `{project_id}.{dataset_id}.edge_ptb_composability` e_ptb
                 ON p1.node_id = e_ptb.src_node_id
               JOIN `{project_id}.{dataset_id}.map1_program_nodes` p2
                 ON e_ptb.dst_node_id = p2.node_id
+              JOIN `{project_id}.{dataset_id}.edge_state_mutation` e_mut
+                ON p2.node_id = e_mut.src_node_id
+              JOIN `{project_id}.{dataset_id}.map2_state_object_nodes` st
+                ON e_mut.dst_node_id = st.node_id
               JOIN `{project_id}.{dataset_id}.edge_oracle_and_pool_coupling` e_orac
-                ON p2.node_id = e_orac.src_node_id
+                ON st.node_id = e_orac.src_node_id
               JOIN `{project_id}.{dataset_id}.map3_economic_and_oracle_nodes` econ
                 ON e_orac.dst_node_id = econ.node_id
               WHERE (entry_protocol_filter = '*' OR p1.protocol_name = entry_protocol_filter)
