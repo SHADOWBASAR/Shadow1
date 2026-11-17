@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-11-17",
+  "purpose": "Review latest Antigravity progress and actual remote evidence before issuing further work",
+  "status": "review_complete_remaining_acceptance_gaps",
+  "source_read": [
+    "docs/progress.json:v13_closure_2026_11_17",
+    "docs/system-context.json",
+    "docs/coordination.json",
+    "implementation_plan.md:31.7",
+    "docs/reports/adapters-and-controller-wiring-2026-11-17.json",
+    "docs/reports/external-frameworks-real-builds-2026-11-17.json",
+    "docs/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.json",
+    "docs/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.json",
+    "docs/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.json",
+    "docs/reports/local-git-vm-completeness-2026-11-17.json",
+    "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.json",
+    "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.json"
+  ],
+  "independent_remote_checks": {
+    "github": {
+      "method": "gh api for both runs, main commit and compare",
+      "code_commit": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+      "main_commit": "b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5",
+      "difference": "one documentation-only commit; eight changed documentation/status paths",
+      "ci_run": {
+        "id": 44019884905,
+        "status": "completed",
+        "conclusion": "success",
+        "head_matches_code_commit": true
+      },
+      "frameworks_smoke_run": {
+        "id": 44019884911,
+        "status": "completed",
+        "conclusion": "success",
+        "head_matches_code_commit": true
+      },
+      "coverage_limit": "Green job conclusion does not prove every framework or live loop acceptance; report says sui-prover smoke was skipped"
+    },
+    "devops": {
+      "method": "Azure AD authenticated REST build, timeline and test run readback",
+      "pipeline_id": 2,
+      "build_id": 10,
+      "source_commit": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+      "status": "completed",
+      "result": "succeeded",
+      "all_four_stages": "succeeded",
+      "test_run_id": 22,
+      "python_tests_total": 45,
+      "python_tests_passed": 45,
+      "evidence": "artifacts/jobs/v13-background-2026-11-17/devops-build10-independent-readback.json"
+    },
+    "vm": {
+      "checked_at_utc": "2026-11-17T09:37:50.776348Z",
+      "method": "Read-only IAP SSH using configured account/project/zone; plink -batch",
+      "project": "shadow-511912",
+      "vm": "shadow-control",
+      "git_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+      "dirty_porcelain_entries": 4599,
+      "controller_pid": 1853005,
+      "controller_running_and_two_installed_hashes_match": true,
+      "controller_sha256": "273ab3452b6bd7e3e46f1fb1f254e73063f9f6697e885dcbeea838f022174fe4",
+      "active_running": [
+        "shadow-rust-controller",
+        "shadow-movy-orchestrator",
+        "shadow-movy-engine",
+        "shadow-prometheus-exporter",
+        "shadow-telemetry-engine",
+        "shadow-ops-auto-error-watchdog",
+        "sui-fork-339738000",
+        "sui-fork-341905794",
+        "openclaw-gateway"
+      ],
+      "ops_agent": "active/exited MainPID0; no new cloud-ingestion test performed in this snapshot",
+      "banned_stage3_5_verifier": "inactive/dead",
+      "today_witness_count_requeried": false,
+      "limitation": "Matching binaries do not prove final source-manifest parity; dirty entry count is not a count of missing files"
+    }
+  },
+  "completed_work_to_reuse": [
+    "Controller running/installed binary mismatch fixed, independently verified",
+    "GitHub and Azure DevOps actual successful builds now exist; earlier preview-only state superseded",
+    "Latest reports record native Movy tests and all eight CLI paths; old compile/cutover blockers must not be blindly repeated",
+    "Knowdit and Skry target processing improved; older reports contain superseded failures",
+    "BigQuery/Spanner queries, Python bridge fixes, MCP smoke, telemetry ingestion and isolated restore have bounded evidence",
+    "Six specialist report packages already exist; no fresh overall audit or new architecture plan is needed"
+  ],
+  "remaining_findings": [
+    {
+      "id": "R1",
+      "priority": "high",
+      "finding": "Final deploy source binding remains incomplete",
+      "evidence": "GitHub code9d21b54/docsb08042b vs VM git a1a0df4 with4599 dirty entries; earlier completeness report targets e3134f0",
+      "action": "Compare required stable sources and patches against tested code commit using scoped manifests; preserve runtime state and all newer edits"
+    },
+    {
+      "id": "R2",
+      "priority": "high",
+      "finding": "FullForkPtbVerifier can confirm from supplied values without replay evidence",
+      "source": "rust_controller/src/framework_adapters.rs:1106",
+      "detail": "Placeholder transaction, HTTP/2 probe accepted as live, supplied delta/count drive confirmation, fixed feedback/checkpoint",
+      "reachability": "Tracked Rust search found definition and test calls only; no current daemon call proven. Do not infer live accepted false findings from this source defect",
+      "action": "Fix contract and test to require actual effects/provenance; fail closed without real replay"
+    },
+    {
+      "id": "R3",
+      "priority": "high",
+      "finding": "Cloud-feedback and artifact URI consistency need closure",
+      "source": "rust_controller/src/cloud_sync.rs:47",
+      "detail": "Configured gs:// bucket returned verbatim then prefixed gs:// again; local UCB telemetry and destructive/unfiltered delta replay are insufficient end-to-end feedback proof",
+      "action": "Normalize bucket, implement deduplicated acknowledged replay and run-id-linked cloud readback; no replay of all historical data"
+    },
+    {
+      "id": "R4",
+      "priority": "medium",
+      "finding": "External capability blockers persist",
+      "detail": "ItyFuzz Move bytecode UNKNOWN_VERSION; real Certora prover unavailable. Classify capability-specific unavailability instead of claiming fully functional"
+    },
+    {
+      "id": "R5",
+      "priority": "high",
+      "finding": "Reference and feedback acceptance remain incomplete",
+      "detail": "Reported zero new confirmed daemon witnesses is historical, not requeried. Reported GateB PASS lacks calibrated posterior; regular abort/0USD replay is not economic validation; changed mission choices do not prove causal persisted-feedback effect",
+      "action": "Target-bound reference/negative control and controlled persisted-feedback comparison; never force a new vulnerability finding"
+    },
+    {
+      "id": "R6",
+      "priority": "medium",
+      "finding": "Knowledge/telemetry/DR claims require precise scope",
+      "detail": "Document metric includes graph nodes; vector metric counts rows; Kuzu/Neo4j query populations differ. Restore copy timing is not full service RTO; isolated daemon restore not demonstrated",
+      "action": "Correct units/labels, compare equivalent graph queries, prove isolated restore-to-mission with measured RPO/RTO"
+    },
+    {
+      "id": "R7",
+      "priority": "medium",
+      "finding": "Codespaces shell execution still incomplete",
+      "detail": "Latest report reaches SSH server via IPv4 but Windows private-key ACL blocks login; temporary provisioning is not a successful test run",
+      "action": "Resolve the specific key/transport issue and execute a pinned focused smoke; preserve original codespace dirty work"
+    }
+  ],
+  "full_loop_accepted": false,
+  "work_performed_by_this_review": "Read-only local/source review and remote readbacks; no code changes, service restart, deployment, data migration or repeated tests",
+  "recorded_at": "2026-11-17T10:41:36+01:00"
+}

@@ -550,8 +550,11 @@ def run_heavy_verification_pipeline(
     pipeline_mode: Literal["all", "z3_formal_proofs", "move_auditor", "movy_concolic", "adk_canonical", "kuzu_multihop", "parallax_simulation"] = "all",
     target_protocol: str = "NAVI_Prime / Cetus / Suilend / Bucket",
     defect_class: str = "E1_F2_F1",
+    package_path: str | None = None,
+    isolated_data_dir: str | None = None,
+    persist_feedback: bool = False,
 ) -> dict[str, Any]:
-    """Dispatches and executes verification across Z3 SMT Solver, ADK Canonical 5-Store Pipeline, Kùzu Multi-Hop CPG, RealFrameworkRunner, and PARALLAX sui-fork simulation (Zero-Belobog)."""
+    """Dispatches and executes verification across Z3 SMT Solver, ADK Canonical 5-Store Pipeline, Kùzu Multi-Hop CPG, and RealFrameworkRunner using real execution outputs without fabricating fork extraction."""
     import time
     start_time = time.perf_counter()
 
@@ -571,54 +574,103 @@ def run_heavy_verification_pipeline(
         primary_proto = target_protocol.split("/")[0].strip() or "NAVI_Prime"
         adk_summary = AdkCanonicalAuditPipeline().execute_audit(primary_proto, "lending")
 
+    parsed_move_modules: list[dict[str, Any]] = []
+    if package_path:
+        pkg_dir = Path(package_path)
+        if pkg_dir.exists():
+            parsed_move_modules = [
+                {
+                    "module_identifier": m.module_identifier,
+                    "functions_count": len(m.functions),
+                    "hot_potato_structs": list(m.hot_potato_structs),
+                    "spec_blocks_count": len(m.spec_blocks),
+                    "sha256": m.sha256,
+                }
+                for m in runner.parse_package_directory(pkg_dir)
+            ]
+
+    # Build raw_signals strictly from observed Z3/Runner/ADK/373k/AST outputs (never hardcoded fake $2450 fork wins).
+    observed_breaches: list[dict[str, Any]] = []
+    for pr in runner_proofs:
+        if pr.get("counterexample_found"):
+            observed_breaches.append(
+                {
+                    "breach_id": pr.get("result_id"),
+                    "defect_class": defect_class,
+                    "target_protocol": pr.get("protocol_name", target_protocol),
+                    "module_name": pr.get("module_name"),
+                    "function_name": pr.get("function_name"),
+                    "solver_engine": pr.get("solver_engine"),
+                    "violated_invariant": pr.get("invariant_name"),
+                }
+            )
+    if z3_results:
+        for zp in z3_results.get("proofs", []):
+            if zp.get("is_sat"):
+                observed_breaches.append(
+                    {
+                        "breach_id": f"Z3-{zp.get('pattern_code', defect_class)}",
+                        "defect_class": zp.get("pattern_code", defect_class),
+                        "target_protocol": target_protocol,
+                        "violated_invariant": zp.get("formal_spec", ""),
+                    }
+                )
+
+    sat_traces = [
+        str(pr.get("counterexample_trace"))
+        for pr in runner_proofs
+        if pr.get("counterexample_found") and pr.get("counterexample_trace")
+    ]
+    z3_sat_count = sum(1 for zp in (z3_results or {}).get("proofs", []) if zp.get("is_sat"))
+    prover_trace: str | None = None
+    if sat_traces or z3_sat_count > 0:
+        prover_trace = (
+            f"Z3 formal SAT proofs={z3_sat_count}; RealFrameworkRunner counterexamples={len(sat_traces)}: "
+            + "; ".join(sat_traces[:3])
+        )
+
+    derived_taint_slices: list[str] = []
+    for tgt in prio_preview.get("top_priority_targets", [])[:5]:
+        derived_taint_slices.append(
+            f"373k_priority:{tgt.get('function_id', 'unknown')} score={tgt.get('priority_score', 0)}"
+        )
+    for mod in parsed_move_modules[:5]:
+        if mod.get("hot_potato_structs"):
+            derived_taint_slices.append(
+                f"ast:{mod.get('module_identifier')} hot_potato={','.join(mod['hot_potato_structs'])}"
+            )
+    for qid, qres in (kuzu_multihop.get("queries") or {}).items():
+        if isinstance(qres, dict) and qres.get("status") == "OK":
+            derived_taint_slices.append(f"kuzu:{qid} rows={qres.get('row_count', 0)}")
+    if adk_summary.get("formal_verification", {}).get("spec"):
+        derived_taint_slices.append(f"adk_spec:{adk_summary['formal_verification']['spec'][:120]}")
+
     swarm = get_swarm()
     raw_signals: dict[str, Any] = {
         "movy": {
-            "invariant_breaches": [
-                {
-                    "breach_id": "BREACH-E1-F2-F1-001",
-                    "defect_class": defect_class,
-                    "target_protocol": target_protocol,
-                    "violated_invariant": "ensures post_debt == 0 || post_debt >= min_dust_threshold",
-                }
-            ]
+            "invariant_breaches": observed_breaches,
         },
         "parallax": {
             "mission_id": f"MISSION-VERIFY-{defect_class}",
-            "total_anomalous_extraction_usd": 2450.00,
-            "reproduced_on_fork": True,
-            "protocols_evaluated": list(CANONICAL_PROTOCOLS_14),
-            "oracles_evaluated": list(CANONICAL_ORACLES_4.keys()),
-            "observations": [
+            "total_anomalous_extraction_usd": 0.0,
+            "reproduced_on_fork": False,
+            "protocols_evaluated": sorted(
                 {
-                    "protocol": "NAVI_Prime",
-                    "anomalous_dust_extracted": 2450.00,
-                    "oracle_states": [
-                        {
-                            "provider": "Pyth",
-                            "price_usd": 2.15,
-                            "confidence_usd": 0.025,
-                            "staleness_ms": 15002,
-                            "is_stale": True,
-                        }
-                    ],
+                    str(pr.get("protocol_name"))
+                    for pr in runner_proofs
+                    if pr.get("protocol_name")
                 }
-            ],
+                or {target_protocol}
+            ),
+            "oracles_evaluated": list(CANONICAL_ORACLES_4.keys()),
+            "observations": [],
         },
         "prover": {
-            "counterexample_trace": (
-                f"Z3 SAT Counterexamples: {len(z3_results.get('proofs', []))} formal proofs solved"
-                if z3_results
-                else "Prover pass"
-            ),
-            "verification_passed": False,
+            "counterexample_trace": prover_trace,
+            "verification_passed": prover_trace is None,
         },
         "auditor": {
-            "taint_slices": [
-                "navi::lending::liquidate taint path to unchecked debt dust",
-                "cetus::clmm_math::checked_shlw bit-shift truncation modulo 2^256",
-                "scallop::flash_loan::repay_flash_loan missing pool_id equality check",
-            ],
+            "taint_slices": derived_taint_slices,
         },
     }
 
@@ -626,6 +678,38 @@ def run_heavy_verification_pipeline(
         raw_outputs=raw_signals,
         target_mission=f"MISSION-VERIFY-{defect_class}",
     )
+
+    feedback_persisted: dict[str, Any] | None = None
+    if persist_feedback and isolated_data_dir:
+        iso_mem = Path(isolated_data_dir)
+        iso_mem.mkdir(parents=True, exist_ok=True)
+        old_db = os.environ.get("SHADOW_SOPHIA_DB_PATH")
+        old_fb = os.environ.get("SHADOW_COGNEE_FEEDBACK_PATH")
+        os.environ["SHADOW_SOPHIA_DB_PATH"] = str(iso_mem / "asi_arch_memory.db")
+        os.environ["SHADOW_COGNEE_FEEDBACK_PATH"] = str(iso_mem / "cognee_feedback.json")
+        try:
+            verdict_val: Literal["CONTRADICTED", "HARNESS_TYPE_BLOCK", "CONFIRMED"] = (
+                "CONTRADICTED" if not raw_signals["parallax"]["reproduced_on_fork"] else "CONFIRMED"
+            )
+            feedback_persisted = cognee_feedback_update(
+                pattern_or_module_id=f"{target_protocol}::{defect_class}",
+                verdict=verdict_val,
+                failure_reason=(
+                    "Math/AST checks executed; live PARALLAX fork replay not verified in offline MCP pipeline"
+                    if verdict_val == "CONTRADICTED"
+                    else "Verified in heavy verification pipeline"
+                ),
+                ucb1_penalty_delta=-0.20 if verdict_val == "CONTRADICTED" else 0.15,
+            )
+        finally:
+            if old_db is None:
+                os.environ.pop("SHADOW_SOPHIA_DB_PATH", None)
+            else:
+                os.environ["SHADOW_SOPHIA_DB_PATH"] = old_db
+            if old_fb is None:
+                os.environ.pop("SHADOW_COGNEE_FEEDBACK_PATH", None)
+            else:
+                os.environ["SHADOW_COGNEE_FEEDBACK_PATH"] = old_fb
 
     duration_ms = (time.perf_counter() - start_time) * 1000
 
@@ -635,16 +719,25 @@ def run_heavy_verification_pipeline(
         "pipeline_mode": pipeline_mode,
         "target_protocol": target_protocol,
         "defect_class": defect_class,
+        "data_provenance": {
+            "z3_theorem_proofs_executed": z3_results is not None,
+            "real_framework_runner_proofs_count": len(runner_proofs),
+            "parsed_move_modules_count": len(parsed_move_modules),
+            "live_fork_replay_executed": False,
+            "synthetic_signals_injected": False,
+        },
         "protocols_14": list(CANONICAL_PROTOCOLS_14),
         "oracles_4": list(CANONICAL_ORACLES_4.keys()),
         "z3_formal_proofs": z3_results,
         "real_framework_proofs": runner_proofs,
+        "parsed_move_modules": parsed_move_modules,
         "frameworks_inventory": runner.inspect_all_frameworks(),
         "kuzu_multihop_cpg": kuzu_multihop,
         "production_priority_373k_preview": prio_preview,
         "adk_canonical_pipeline": adk_summary,
         "framework_signals_ingested": ingested,
         "high_confidence_findings": ingested.get("composed_findings", []),
+        "feedback_persisted": feedback_persisted,
         "duration_ms": round(duration_ms, 2),
     }
 
@@ -833,6 +926,17 @@ def inspect_framework_logic_graph(
 
 def _resolve_active_sophia_sqlite_path() -> Path:
     """Resolves the active non-zero `asi_arch_memory.db` SQLite path across VM and local workspace."""
+    env_sophia = os.environ.get("SHADOW_SOPHIA_DB_PATH", "").strip()
+    if env_sophia:
+        target = Path(env_sophia)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        return target
+    if os.environ.get("SHADOW_ISOLATED", "").strip().lower() in ("1", "true", "yes"):
+        env_data = os.environ.get("SHADOW_DATA_DIR", "").strip()
+        if env_data:
+            target = Path(env_data) / "memory" / "asi_arch_memory.db"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            return target
     candidates = [
         Path("/mnt/disks/shadow-data/asi_arch_memory.db"),
         Path("/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"),
@@ -999,14 +1103,19 @@ def cognee_feedback_update(
     json_synced = False
     json_error: str | None = None
     cognee_json_target = None
-    for cand_path in [
-        ROOT_DIR / "data" / "memory" / "cognee_feedback.json",
-        Path("data/memory/cognee_feedback.json"),
-        Path("/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json"),
-    ]:
-        if cand_path.parent.exists():
-            cognee_json_target = cand_path
-            break
+    env_cognee_json = os.environ.get("SHADOW_COGNEE_FEEDBACK_PATH", "").strip()
+    if env_cognee_json:
+        cognee_json_target = Path(env_cognee_json)
+        cognee_json_target.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        for cand_path in [
+            ROOT_DIR / "data" / "memory" / "cognee_feedback.json",
+            Path("data/memory/cognee_feedback.json"),
+            Path("/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json"),
+        ]:
+            if cand_path.parent.exists():
+                cognee_json_target = cand_path
+                break
 
     if cognee_json_target:
         try:

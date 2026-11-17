@@ -1,0 +1,138 @@
+=== ENGINE & WATCHDOG JOURNAL ===
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+No journal files were opened due to insufficient permissions.
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+No journal files were opened due to insufficient permissions.
+=== SQLITE VERDICTS ===
+0|episode_id|TEXT|0||1
+1|topology_hash|TEXT|1||0
+2|invariant_id|TEXT|1||0
+3|target_descriptor|TEXT|1||0
+4|verdict|TEXT|1||0
+5|confidence|REAL|1||0
+6|tokens_saved_estimate|INTEGER|1|1500|0
+7|hit_count|INTEGER|1|0|0
+8|created_at|TEXT|1||0
+9|notes|TEXT|1||0
+10|cot_trajectory|TEXT|0||0
+11|negative_cache|INTEGER|1|0|0
+8134|11844
+CLEAN_EXECUTION|493
+CONSOLIDATION_ACTIVE|532
+WITNESS_CONFIRMED|118
+WITNESS_REJECTED_FP|940
+rejected_lint_fp|5
+13647
+3666
+=== PROMETHEUS :9101 ===
+shadow_movy_status{target="cetus_clmm"} 1
+shadow_movy_executions_total{target="cetus_clmm"} 196730
+shadow_movy_instructions_sum{target="cetus_clmm"} 20382490
+shadow_movy_coverage_hits{target="cetus_clmm"} 0
+shadow_movy_abort_seeds_total{target="cetus_clmm"} 196560
+shadow_movy_crashes_total{target="cetus_clmm"} 2032
+shadow_movy_queue_seeds{target="cetus_clmm"} 56
+shadow_movy_lcov_instrumented_lines{target="cetus_clmm"} 0
+shadow_movy_status{target="navi_prime"} 1
+shadow_movy_executions_total{target="navi_prime"} 627469
+shadow_movy_instructions_sum{target="navi_prime"} 1285095
+shadow_movy_coverage_hits{target="navi_prime"} 45
+shadow_movy_abort_seeds_total{target="navi_prime"} 618000
+shadow_movy_crashes_total{target="navi_prime"} 0
+shadow_movy_queue_seeds{target="navi_prime"} 94
+shadow_movy_lcov_instrumented_lines{target="navi_prime"} 0
+shadow_movy_status{target="deepbook"} 1
+shadow_movy_executions_total{target="deepbook"} 95409
+shadow_movy_instructions_sum{target="deepbook"} 44869650
+shadow_movy_coverage_hits{target="deepbook"} 530
+shadow_movy_abort_seeds_total{target="deepbook"} 87098
+shadow_movy_crashes_total{target="deepbook"} 1256
+shadow_movy_queue_seeds{target="deepbook"} 1600
+shadow_movy_lcov_instrumented_lines{target="deepbook"} 0
+shadow_movy_status{target="scallop_protocol"} 0
+shadow_movy_executions_total{target="scallop_protocol"} 56108
+shadow_movy_instructions_sum{target="scallop_protocol"} 24428289
+shadow_movy_coverage_hits{target="scallop_protocol"} 0
+shadow_movy_abort_seeds_total{target="scallop_protocol"} 47152
+shadow_movy_crashes_total{target="scallop_protocol"} 0
+shadow_movy_queue_seeds{target="scallop_protocol"} 2071
+shadow_movy_lcov_instrumented_lines{target="scallop_protocol"} 0
+shadow_movy_status{target="suilend"} 1
+shadow_movy_executions_total{target="suilend"} 292863
+shadow_movy_instructions_sum{target="suilend"} 23099151
+=== TELEMETRY :9090 ===
+movy_campaign_cycles{run="cetus_clmm"} 2700
+movy_campaign_cycles{run="deepbook"} 1710
+movy_campaign_cycles{run="navi_prime"} 10510
+movy_campaign_cycles{run="scallop_protocol"} 36430
+movy_campaign_cycles{run="sui_x_oracle_rules"} 20
+movy_campaign_cycles{run="suilend"} 8320
+movy_campaign_cycles{run="triplet1_cetus_navi_deepbook"} 2290
+movy_campaign_cycles{run="triplet2_scallop_suilend_xoracle"} 1520
+movy_campaign_cycles{run="turbos_bucket_aftermath"} 10
+movy_campaign_cycles{run="x_oracle"} 18250
+movy_campaign_seeds{run="cetus_clmm"} 34
+movy_campaign_seeds{run="deepbook"} 1578
+movy_campaign_seeds{run="navi_prime"} 72
+movy_campaign_seeds{run="scallop_protocol"} 2049
+movy_campaign_seeds{run="sui_x_oracle_rules"} 8
+movy_campaign_seeds{run="suilend"} 1615
+movy_campaign_seeds{run="triplet1_cetus_navi_deepbook"} 683
+movy_campaign_seeds{run="triplet2_scallop_suilend_xoracle"} 1496
+movy_campaign_seeds{run="turbos_bucket_aftermath"} 63
+movy_campaign_seeds{run="x_oracle"} 2049
+=== PARALLAX ===
+{
+  "epoch": 1296,
+  "checkpoint_sequence_number": 339738000,
+  "timestamp_ms": 1793354342613,
+  "timestamp": "2026-10-30 09:59:02 UTC",
+  "forked_at_checkpoint": 339738000
+}
+{
+  "epoch": 1302,
+  "checkpoint_sequence_number": 341905794,
+  "timestamp_ms": 1793879931593,
+  "timestamp": "2026-11-05 11:58:51 UTC",
+  "forked_at_checkpoint": 341905794
+}
+=== NEO4J :7687 ===
+/tmp/vm_part5.sh: line 31: warning: here-document at line 22 delimited by end-of-file (wanted `PY')
+Traceback (most recent call last):
+  File "<stdin>", line 4, in <module>
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/work/session.py", line 320, in run
+    self._connect(self._config.default_access_mode)
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/work/session.py", line 125, in _connect
+    super()._connect(
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/work/workspace.py", line 181, in _connect
+    self._connection = self._pool.acquire(**acquire_kwargs_)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_pool.py", line 771, in acquire
+    return self._acquire(
+           ^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_pool.py", line 552, in _acquire
+    return connection_creator()
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_pool.py", line 361, in connection_creator
+    connection = self.opener(
+                 ^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_pool.py", line 735, in opener
+    return Bolt.open(
+           ^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_bolt/_base.py", line 391, in open
+    connection.hello()
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_bolt/_bolt5.py", line 740, in hello
+    self.fetch_all()
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_bolt/_base.py", line 615, in fetch_all
+    self.fetch_message()
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_bolt/_base.py", line 602, in fetch_message
+    self._process_message(tag, fields)
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_bolt/_bolt5.py", line 1213, in _process_message
+    response.on_failure(summary_metadata or {})
+  File "/usr/local/lib/python3.12/dist-packages/neo4j/_sync/io/_bolt/_common.py", line 242, in on_failure
+    raise self._hydrate_error(metadata)
+neo4j.exceptions.AuthError: {neo4j_code: Neo.ClientError.Security.Unauthorized} {message: The client is unauthorized due to authentication failure.} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}

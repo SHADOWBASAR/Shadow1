@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import os
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -911,14 +912,40 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertEqual(len(res["extended_proofs"]), 12)
 
     def test_mcp_steer_cloud_code_assist_and_router(self):
-        """Test live MCP steer_cloud_code_assist_and_router tool."""
-        res = steer_cloud_code_assist_and_router(
-            task="invariant_synthesis",
-            prompt="Generate a 1-sentence Move specification for checked_shlw",
-            preferred_provider="azure_model_router",
-        )
+        """Test MCP steer_cloud_code_assist_and_router tool (isolated offline by default)."""
+        allow_live = os.environ.get("SHADOW_ALLOW_LIVE_CLOUD_TESTS") == "1"
+        if allow_live:
+            res = steer_cloud_code_assist_and_router(
+                task="invariant_synthesis",
+                prompt="Generate a 1-sentence Move specification for checked_shlw",
+                preferred_provider="azure_model_router",
+            )
+        else:
+            with (
+                patch.object(
+                    ThreeLayerMemoryAndSearchBridge,
+                    "execute_cloud_worker_or_search",
+                    return_value={
+                        "status": "Offline",
+                        "error": "offline_test_isolation",
+                        "response": "",
+                    },
+                ) as mock_bridge,
+                patch(
+                    "subprocess.check_output",
+                    side_effect=OSError("offline_test_isolation"),
+                ),
+            ):
+                res = steer_cloud_code_assist_and_router(
+                    task="invariant_synthesis",
+                    prompt="Generate a 1-sentence Move specification for checked_shlw",
+                    preferred_provider="azure_model_router",
+                )
+            self.assertEqual(mock_bridge.call_count, 3)
+
         self.assertIn(res["status"], ("success", "fallback_offline_synthesis"))
         self.assertEqual(res["task"], "invariant_synthesis")
+        self.assertTrue(len(res["code_output"]) > 0)
         if res["status"] == "success":
             self.assertIn(
                 res["provider_used"],
@@ -926,7 +953,8 @@ class AuditArtifactSchemaTests(unittest.TestCase):
             )
             if res["provider_used"] == "azure_model_router":
                 self.assertEqual(res["rate_limit_tpm"], 500000)
-            self.assertTrue(len(res["code_output"]) > 0)
+        else:
+            self.assertIn("last_error", res)
 
     def test_mcp_query_bigquery_nonlinear_graph_and_ai(self):
         """Test live MCP query_bigquery_nonlinear_graph_and_ai tool."""
@@ -936,11 +964,20 @@ class AuditArtifactSchemaTests(unittest.TestCase):
 
     def test_mcp_run_heavy_verification_pipeline(self):
         """Test live MCP run_heavy_verification_pipeline tool."""
-        res = run_heavy_verification_pipeline(pipeline_mode="all")
+        res = run_heavy_verification_pipeline(
+            pipeline_mode="all",
+            target_protocol="Suilend",
+            defect_class="ORACLE_01",
+        )
         self.assertEqual(res["status"], "verification_pipeline_completed")
         self.assertTrue(res["z3_formal_proofs"]["all_sat_counterexamples_found"])
         self.assertEqual(res["z3_formal_proofs"]["proofs_count"], 3)
         self.assertGreaterEqual(len(res["high_confidence_findings"]), 1)
+        self.assertFalse(res["data_provenance"]["synthetic_signals_injected"])
+        self.assertFalse(res["data_provenance"]["live_fork_replay_executed"])
+        top = res["high_confidence_findings"][0]
+        self.assertFalse(top["verified_on_fork"])
+        self.assertEqual(top["raw_signals"]["parallax_anomalous_extraction_usd"], 0.0)
 
     @staticmethod
     def valid_run():

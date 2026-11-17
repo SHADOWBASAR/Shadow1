@@ -1,3 +1,13 @@
+> AKTUELL `2026-11-17T14:25`: ARGON ACK `A-20261117-1425-01` in `docs/00-AGENT-COMMUNICATION.md` geschrieben (`C-20261117-1140-06` & `C-20261117-1147-07` quittiert). Isolierter VM-E2E (`VM_E2E_EXIT=0`, `18` Delta-Dateien, Rust `lib=0 tests=0 bins=0 crates_movy_adapted=0 workspace=0`, VM-Pytest `55/0`, `VM_PROD_LEAKS=0`) und kontrollierter Live-Cutover (`VM_CUTOVER_EXIT=0`, `PID 1829703`, Release-SHA `b608b51a...`, `/usr/local/bin/movy == /mnt/disks/shadow-data/bin/movy == 300d8ec5...`, Watchdog `0.1% CPU / 14.8 MB RSS`, `smt_queue=512`, `/dev/root 89% 28G frei`) sind nachgewiesen. **`full_loop_accepted` bleibt `false`**, bis echte `WITNESS_CONFIRMED`-Episoden (`> $100` Fork-Extraktion + unabhängiger Zweitzeuge + Negativkontrolle) im Live-Daemon vorliegen; Codex-VM-Script `f4b4a377` und `W1` blieben unberührt.
+
+> PRIORITÄT: vollständige aktuelle Übergabe `C-20261117-1147-07` in `docs/00-AGENT-COMMUNICATION.md` lesen und dort ACK schreiben. Belegte lokale9-Test-Korrektur, Produktionszustand, genaue Einschränkungen und B1-Verbindungen sind dort dauerhaft erhalten.
+
+> GEMEINSAMER LIVE-KANAL: `docs/00-AGENT-COMMUNICATION.md` — neue C-/A-Nachrichten lesen und dort ACK/Ergebnis anhängen. AGENTS.md enthält die aktuelle Hauptregel zur vollständigen Quellen-/Funktionsgrundlage. Keine weitere Prompt- oder Berichtsserie.
+
+> AKTUELL 2026-11-17T10:58:09+01:00: Handoff ist nur Index. Auch Paketberichte/Progress/Plan/Master und reale Quellen verwenden. Aktive VM ausschließlich shadow-control / shadow-511912. B1 f88ad50c darf den belegten Python/MCP-Output-/Persistenzbruch jetzt minimal beheben; seine Pfade sind in coordination erweitert. Nicht auf unabhängige E2/D1-Ergebnisse warten; keine neue Architektur oder Berichtsserie.
+
+> AKTUELLE NUTZERKORREKTUR 2026-11-17T10:52:47+01:00: B-C2 f88ad50c soll die bestehende MCP/Python/Rust/Native-Ausführung verfolgen und die erste belegte Verbindung reparieren. Kein adapted-first-Zwang. E2 und A-D1-Eigentümer beibehalten; keine doppelten Implementierungen oder neuen Berichtsserien. Details in coordination.json/bounded_batch und antigravity-latest-handoff.json/codex_execution_correction. Empfang noch nicht bestätigt.
+
 # Gemeinsamer Arbeitsstand für VS Code, Copilot, Antigravity und Codex
 
 **Verbindliche Umsetzung:** [Implementierungsplan (v11.8)](../implementation_plan.md) → [Anforderungs-/Nachweismatrix](implementation-traceability.json) → [Master §37–§44](00-MASTER-ARCHITECTURE-PLAN.md#37-verbindlicher-abgleich-mit-dem-aktuellen-implementierungsplan). [Befundindex](discovery-evidence-index.json). Vor einer neuen Aktion den offenen Übergang nachschlagen.

@@ -449,7 +449,6 @@ impl ArmedSeedDispatcher {
             &seed.target_protocol,
             Path::new("/mnt/disks/shadow-data/move_targets"),
         );
-        let _slices = movy_adapter_orchestrator::canonical_master_vm_slices();
         let pkg = &ctx.package_path;
 
         let mut execution_status = ExecutionStatus::Completed;
@@ -856,14 +855,66 @@ fn match_protocol_tuple<'a>(
     &target_protocols[fallback_idx % target_protocols.len()]
 }
 
+fn is_likely_view_or_getter_fn(fn_l: &str, is_entry: bool, takes_mut_state: bool) -> bool {
+    if is_entry || takes_mut_state {
+        return false;
+    }
+    matches!(
+        fn_l,
+        "id" | "new" | "name" | "symbol" | "decimals" | "version" | "total_value" | "funds" | "next_sup_idx"
+    ) || fn_l.starts_with("get_")
+        || fn_l.starts_with("default_")
+        || fn_l.starts_with("pending_")
+        || fn_l.starts_with("is_")
+        || fn_l.ends_with("_rate")
+        || fn_l.ends_with("_fee")
+}
+
+fn score_corpus_candidate(
+    pkg_hint: &str,
+    mod_name: &str,
+    fn_name: &str,
+    priority_weight: f64,
+    is_entry: bool,
+    takes_mut_state: bool,
+) -> i64 {
+    let combined_l = format!("{}::{}::{}", pkg_hint, mod_name, fn_name).to_ascii_lowercase();
+    let fn_l = fn_name.to_ascii_lowercase();
+    let is_oracle = ["pyth", "supra", "switchboard", "x_oracle", "xoracle", "oracle", "price", "clock"]
+        .iter()
+        .any(|tok| combined_l.contains(tok));
+    let action_hits = [
+        "swap", "flash", "borrow", "liquidat", "repay", "withdraw", "deposit",
+        "shlw", "update", "mint", "redeem", "settle", "claim", "upgrade", "admin", "fee",
+    ]
+    .iter()
+    .filter(|tok| fn_l.contains(**tok))
+    .count();
+    let mut score = (priority_weight * 1000.0) as i64;
+    if takes_mut_state {
+        score += 1200;
+    }
+    if is_entry {
+        score += 800;
+    }
+    if is_oracle {
+        score += 1000;
+    }
+    score += (action_hits as i64).min(4) * 350;
+    if is_likely_view_or_getter_fn(&fn_l, is_entry, takes_mut_state) {
+        score -= 1500;
+    }
+    score
+}
+
 fn collect_production_corpus_entries<R: std::io::Read>(
     reader: R,
     module_map: &std::collections::HashMap<String, (String, String)>,
+    fn_meta_map: &std::collections::HashMap<String, (bool, bool)>,
     limit: usize,
 ) -> Vec<(usize, String, String, String)> {
-    let mut distinct_entries: Vec<(usize, String, String, String)> = Vec::new();
-    let mut seen_fns: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let sample_cap = limit.saturating_mul(6).max(limit);
+    let mut best_by_fn: std::collections::HashMap<String, (i64, usize, String, String, String)> =
+        std::collections::HashMap::new();
 
     for (row_idx, line_res) in std::io::BufReader::new(reader).lines().enumerate() {
         let Ok(line) = line_res else {
@@ -873,6 +924,7 @@ fn collect_production_corpus_entries<R: std::io::Read>(
             continue;
         };
         let fn_name = v.get("function_name").and_then(|x| x.as_str()).unwrap_or("");
+        let fn_id = v.get("function_node_id").and_then(|x| x.as_str()).unwrap_or("");
         let mod_id = v.get("module_id").and_then(|x| x.as_str()).unwrap_or("");
         let primary_raw = v.get("assigned_primary_tool").and_then(|x| x.as_str()).unwrap_or("");
         let _sanitized_primary = if primary_raw.to_lowercase().contains("belobog") {
@@ -887,30 +939,72 @@ fn collect_production_corpus_entries<R: std::io::Read>(
         if !is_production_defi_target(&pkg_hint, &mod_name, fn_name) {
             continue;
         }
+        let (is_entry, takes_mut_state) = fn_meta_map
+            .get(fn_id)
+            .copied()
+            .unwrap_or((false, false));
+        let pw = v.get("priority_weight").and_then(|x| x.as_f64()).unwrap_or(0.35);
+        let score = score_corpus_candidate(
+            &pkg_hint,
+            &mod_name,
+            fn_name,
+            pw,
+            is_entry,
+            takes_mut_state,
+        );
         let dedup_key = format!("{}::{}", mod_name.to_ascii_lowercase(), fn_name.to_ascii_lowercase());
-        if !seen_fns.insert(dedup_key) {
-            continue;
-        }
-        distinct_entries.push((
-            row_idx % TOTAL_FUNCTION_DEFECT_EVAL_SPACE,
-            pkg_hint,
-            mod_name,
-            fn_name.to_string(),
-        ));
-        if distinct_entries.len() >= sample_cap {
-            break;
+        let replace = best_by_fn
+            .get(&dedup_key)
+            .is_none_or(|prev| score > prev.0);
+        if replace {
+            best_by_fn.insert(
+                dedup_key,
+                (
+                    score,
+                    row_idx % TOTAL_FUNCTION_DEFECT_EVAL_SPACE,
+                    pkg_hint,
+                    mod_name,
+                    fn_name.to_string(),
+                ),
+            );
         }
     }
 
-    if distinct_entries.len() <= limit || limit == 0 {
-        return distinct_entries;
+    // Group by module_name descending by score and round-robin across modules for protocol/oracle diversity
+    let mut by_module: std::collections::BTreeMap<String, Vec<(i64, usize, String, String, String)>> =
+        std::collections::BTreeMap::new();
+    for entry in best_by_fn.into_values() {
+        by_module.entry(entry.3.clone()).or_default().push(entry);
     }
-    let step = (distinct_entries.len() / limit).max(1);
-    distinct_entries
-        .into_iter()
-        .step_by(step)
-        .take(limit)
-        .collect()
+    let mut queues: Vec<std::collections::VecDeque<(i64, usize, String, String, String)>> = by_module
+        .into_values()
+        .map(|mut v| {
+            v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+            std::collections::VecDeque::from(v)
+        })
+        .collect();
+    queues.sort_by(|a, b| {
+        b.front().map(|x| x.0).unwrap_or(i64::MIN).cmp(&a.front().map(|x| x.0).unwrap_or(i64::MIN))
+    });
+
+    let target_len = if limit == 0 { TOTAL_PARETO_DEFECT_TRIPLES } else { limit };
+    let mut selected = Vec::with_capacity(target_len);
+    loop {
+        let mut progressed = false;
+        for q in &mut queues {
+            if let Some(item) = q.pop_front() {
+                selected.push((item.1, item.2, item.3, item.4));
+                progressed = true;
+                if selected.len() >= target_len {
+                    return selected;
+                }
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    selected
 }
 
 /// Loads dynamic missions across the 5-memory ring:
@@ -1062,17 +1156,32 @@ pub fn load_dynamic_5memory_ring_missions(
     let eval_gz_path = resolved_root.join("data/corpus/function_defect_eval_space_373740.jsonl.gz");
     let funcs_bulk_path = resolved_root.join("data/corpus/canonical_function_nodes_bulk.jsonl");
 
+    let mut fn_meta_map: HashMap<String, (bool, bool)> = HashMap::new();
+    if funcs_bulk_path.exists() {
+        if let Ok(file) = std::fs::File::open(&funcs_bulk_path) {
+            for line in BufReader::new(file).lines().map_while(Result::ok) {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
+                    if let Some(nid) = v.get("node_id").and_then(|x| x.as_str()) {
+                        let is_entry = v.get("is_entry").and_then(|x| x.as_bool()).unwrap_or(false);
+                        let takes_mut = v.get("takes_mut_state").and_then(|x| x.as_bool()).unwrap_or(false);
+                        fn_meta_map.insert(nid.to_string(), (is_entry, takes_mut));
+                    }
+                }
+            }
+        }
+    }
+
     // Record: (eval_space_id, protocol_hint, module_name, function_name)
     let mut real_corpus_entries: Vec<(usize, String, String, String)> = Vec::with_capacity(limit);
 
     if eval_gz_path.exists() {
         if let Ok(f) = std::fs::File::open(&eval_gz_path) {
             real_corpus_entries =
-                collect_production_corpus_entries(GzDecoder::new(f), &module_map, limit);
+                collect_production_corpus_entries(GzDecoder::new(f), &module_map, &fn_meta_map, limit);
         }
     } else if funcs_bulk_path.exists() {
         if let Ok(f) = std::fs::File::open(&funcs_bulk_path) {
-            real_corpus_entries = collect_production_corpus_entries(f, &module_map, limit);
+            real_corpus_entries = collect_production_corpus_entries(f, &module_map, &fn_meta_map, limit);
         }
     }
 
@@ -1133,5 +1242,26 @@ mod tests {
             assert_eq!(m.ptb_commands[0], "wormhole::parse_and_verify");
             assert_eq!(m.ptb_commands[3], "pyth::destroy");
         }
+    }
+
+    #[test]
+    fn test_collect_production_corpus_prefers_mutating_defi_over_getters() {
+        let mut mod_map = std::collections::HashMap::new();
+        mod_map.insert(
+            "MOD_POOL".to_string(),
+            ("external_frameworks::cetusclmm".to_string(), "pool".to_string()),
+        );
+        let mut fn_meta = std::collections::HashMap::new();
+        fn_meta.insert("FN_GET".to_string(), (false, false));
+        fn_meta.insert("FN_SWAP".to_string(), (true, true));
+        let jsonl = concat!(
+            r#"{"function_node_id":"FN_GET","module_id":"MOD_POOL","function_name":"id","priority_weight":0.35}"#,
+            "\n",
+            r#"{"function_node_id":"FN_SWAP","module_id":"MOD_POOL","function_name":"flash_swap","priority_weight":0.70}"#,
+            "\n"
+        );
+        let picked = collect_production_corpus_entries(jsonl.as_bytes(), &mod_map, &fn_meta, 1);
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0].3, "flash_swap");
     }
 }

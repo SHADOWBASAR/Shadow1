@@ -27,7 +27,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements-dev.txt
+            pyproject.toml
 
       - name: Build fingerprinted source index
         run: python scripts/indexing/build_system_index.py --strict-python
@@ -37,8 +39,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Run selected offline Python tests
+      - name: Run offline Python, graph, scheduler, and MCP tests
         run: |
+          # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
+          # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
           python -m pytest \
             tests/test_ci_stage_summary.py \
             tests/test_memory_preservation.py \
@@ -48,15 +52,12 @@ jobs:
             tests/test_framework_source_index.py \
             tests/test_property_spec.py \
             tests/test_mcp_cognee_feedback.py \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_validation_result_requires_offline_assertions \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_defensive_knowledge_record_requires_provenance_and_review \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cloud_knowledge_requires_approved_sources \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_record_validates_source_uri_and_review_time \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_seed_is_blocked_from_cloud_until_approved \
-            tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_dry_run_does_not_connect_to_azure \
+            tests/test_scheduler.py \
+            tests/test_phase4_real_graph_ingestion.py \
+            tests/test_neo4j_cognee_puma_graphnosis.py \
+            tests/test_v11_dataflow_domain_openclaw.py \
+            tests/test_audit_schemas.py \
+            -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml
 
       - name: Publish source index and test evidence

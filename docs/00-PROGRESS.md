@@ -472,3 +472,54 @@ Current-source VM rerun completed via actual Sol Responses agent: 4passed,0faile
   - `8/8` Systemd-Dienste aktiv, `PID 1853005` (`/proc/1853005/exe` == `/usr/local/bin/shadow-rust-controller` == `/mnt/disks/shadow-data/bin/shadow-rust-controller` `273ab345...`), `movy` (`300d8ec5...`), `239` VM-Rust-Tests bestanden (`0` failed), `10` aktive `movy`-Prozesse (`8` Worker + `replay-seed` + `sui test` auf `:9002`), Prometheus `:9101` (`shadow_bigquery_vectors_synced=67866`, `shadow_spanner_docs_indexed=1689`, `shadow_dual_solver_total_races=116848`, `87636` SAT), SQLite (`sophia_episodes=7396`, `verified_findings_v4=3666`).
   - Offene Restpunkte: `0` neue `WITNESS_CONFIRMED`-Episoden am `2026-11-17` im Live-Daemon, `ityfuzz` Move-v6/v7 `UNKNOWN_VERSION`, `cvlm` `BLOCKED_BY_MISSING_CERTORA_PROVER`, GCP `SSD_TOTAL_GB = 250/250 GB` (`NOT_ENOUGH_USAGE_HISTORY`).
 
+
+
+### 2026-11-17T10:41:36+01:00 — Codex review of latest six Antigravity packages
+
+Independently read GitHub CI/framework smoke (both success on9d21b54), Azure DevOps build10 (succeeded, TestRun22 45/45), main b08042b (documentation-only delta), and current VM via read-only IAP. Running PID1853005 matches both installed273ab345 binaries; VM git stilla1a0df4 with4599 dirty entries. New reports/current source reviewed by bounded specialists. Completed builds/wiring accepted within evidence scope; followups R1-R6 in existing handoff cover final provenance, FullFork API/test defect (only tracked test caller found), cloud feedback/bucket URI and metrics, external capability blockers, end-to-end feedback/DR and Codespaces key transport. No code changes, new tests, restart or deployment in this review. Full report: `docs/reports/codex-current-state-review-2026-11-17.json`.
+
+
+### 2026-11-17T10:45:19+01:00 — Existing adapted functions: consume results instead of rebuilding
+
+Read `antigravity-latest-handoff.json` and targeted controller source. Seven adapted crates are declared dependencies; actual SMT use exists. main.rs649-651 currently discards GateA/flash/back-edge return values (single variable occurrence each). Recorded targeted continuation under existing B1 and stagnant-worker B2/D1, plus compact documentation policy in the SAME handoff/codex_execution_correction. No new report, code modification or remote delivery asserted.
+
+
+### 2026-11-17T10:49:24+01:00 — Corrected scope: complete original execution chain, no adapted-first mandate
+
+User clarified the historic native/controller/crates/Python/MCP cognitive architecture. Targeted current-source and PRE_REVERT MCP comparison confirms central entrypoints retained; current MCP dispatches swarm/ADK/framework/prover and feedback paths, Rust has contextual bandit/storage selection. Updated existing handoff: prior adapted-first prescription superseded. Unused locals do not prove absence of equivalent behavior elsewhere. Trace one actual mission and fix first broken existing connection; adapted only where actual contract fits. No new report or code changes.
+
+
+### 2026-11-17T10:52:47+01:00 — Active owner scope correction and existing-reviewer followups
+
+Found current ARGON batch E2 + f88ad50c B-C2 +8260f79a read-only diagnostics. Corrected B-C2 goal away from adapted-first; preserved owned paths and other owners, no duplicate VM diagnostic. Asked existing Codex framework/knowledge reviewers for exact call-chain deltas. AGY delivery attempt to existing lead submitted; receipt not yet verified. Same handoff/coordination only, no new implementation report.
+
+
+### 2026-11-17T10:58:09+01:00 — Full-source evidence policy and one active VM; concrete B1 repair
+
+Current-source checks confirm Python heavy MCP uses fixed raw_signals, ADK Movy method returns metadata, and MemoryBank builds a record without persisting in that method. Other native/controller/feedback paths remain available; this is not a claim of total system failure. Extended existing f88ad50c ownership to exact Python/provenance-test paths, disjoint from E2. Existing D1 diagnoses workers; no duplicate job. Same handoff now explicitly requires relevant package reports, progress, plan/master and source; active runtime only shadow-control/shadow-511912. Historical Jetson/Codespaces failures cannot mark it unreachable. User-provided ARGON transcript confirms shared correction pickup; AGY CLI direct trajectory delivery failed. No new report/code/deployment in this coordination step.
+
+
+### 2026-11-17T11:17:26+01:00 — Concrete Movy runtime repair: unit pass, native initialization blocker
+
+Patched existing orchestrator process counting/launch (no new architecture), 7/7 local and7/7 VM regressions pass. Aligned two existing Sui dependency manifests in staged validation; Scallop resolves/compiles but native deployment fails VMVerificationOrDeserializationError (exec.rs606, commandSome0). Production orchestrator never restarted or replaced; exact preimage rollback initiated. Existing handoff/coordination carry current state. Next: targeted native error diagnosis, not another system inventory.
+
+
+### 2026-11-17T11:30:59+01:00 — Shared MD communication and full existing-function rule
+
+User-requested live message channel created at `docs/00-AGENT-COMMUNICATION.md`; C001-C003 messages written, ARGON ACK not yet observed. AGENTS main rule now explicitly requires complete existing Rust/Python/MCP/native/knowledge/invariant/feedback source context, correct solver roles and actual CLI inputs. GEMINI/editor entrypoints point to it. Verified script, regression and native diagnostic log/JUnit still exist with recorded hashes; no file deletion established. Active-turn delta polling only, no unconfirmed persistent timer claim.
+
+
+### 2026-11-17T11:40:44+01:00 — Final local supervision/CLI regression, shared ACK and execution boundary
+
+Both agents exchange C/A messages; ARGON A02 confirms W1 owner and no overlapping worker restart. Final local patch removes shell double count and duplicate GraphQL aliases (including Turbos);9/9 tests pass with retained JUnit/log. Script SHA 85c6c17bc4db8bb10b8a5e3c5e29d092ed7c0be6bb38653eaa092377dc697e47. Final VM execution is NOT verified: automatic content review blocked the remote agent turn (possible cybersecurity risk). Previous7/7 VM result applies earlier patch only; no cutover claimed. Exact state and next B1 provenance fix are in shared MD/C006. Files/artifacts remain present.
+
+
+### 2026-11-17T11:50:41+01:00 — Full durable transfer to ARGON in shared MD
+
+Written C-20261117-1147-07 in shared communication with full source/owner/runtime/test/rollback/input/solver/CI context. Final local9 tests preserved, no final VM/cutover success claimed. Last read-only11:44CET confirms original production script and seven native workers. Automatic content-review execution block explicitly retained, not bypassed. ACK pending. No new report file created.
+
+
+**Stand 17.11.2026T14:25 (v13 B1-, Ops-Watchdog-, SMT-Racer- & Live-Cutover-Abschluss; ACK `A-20261117-1425-01`, `full_loop_accepted = false`):**
+- **Verifiziert lokal & isoliert auf `shadow-control` (`VM_E2E_EXIT=0`):** Lokal bestehen `rust_controller` **`165/0`** (`clippy` `0` Fehler), `--workspace` **`67/0`**, `crates_movy_adapted` **`22/0`**, `pytest tests/` **`105 passed, 2 skipped`** sowie Codex-Supervision **`9/9`** (`codex-supervision-junit.xml`, geschützte Dateien `85c6c17b...`/`eeb2b57b...` unverändert). Isoliert auf `shadow-control` (`/tmp/b1_ws`, anschließend bereinigt): `VERIFIED_TAR_FILES=18 ALL_MATCH=True`, `VM_RUST_EXIT_CODES lib=0 tests=0 bins=0 crates_movy_adapted=0 workspace=0`, `VM_PYTEST_RC=0` (`55 passed`), `B1-AUDIT-1->2` und `B1-DAEMON-1->2` Auswahl-Shift nachgewiesen (`Movy_Fuzzer exit=0` $\to$ `Z3_cvc5_SMT kuzu_w_hints=1`, `FlashBracket Venue=Cetus`, `Gate-A validated=4`, `[Anti-FP Gate Blocked]`), isolierte MCP-Persistenz (`synthetic_signals_injected=false`), **`VM_PROD_LEAKS=0`**.
+- **VM-Backups, Entlastung & Live-Cutover (`VM_CUTOVER_EXIT=0`):** `20` `eval.json`/`eval.jsonl`/`live_state.json` + SQLite gesichert (`eval_and_precleanup_20261117_ok` & `pre_cutover_v13_b1_20261117`), `~16 GB` entlastet (`/dev/root 89%`, `28G` frei, `W1` unberührt), Release-Binary `/proc/1829703/exe` == `/usr/local/bin/shadow-rust-controller` == `/mnt/disks/shadow-data/bin/shadow-rust-controller` (**`b608b51a...`**), `/mnt/disks/shadow-data/bin/movy` == `/usr/local/bin/movy` (`300d8ec5...`), Watchdog (`12e53c2e...`, `PID 1829698`) auf **`0.1% CPU / 14.8 MB RSS`** gesenkt (vorher `17.9-28% CPU / 1.38 GB RSS`, `21.4G Peak`), `smt_queue` bei `512` gedeckelt (`PID 1849364`), `belobog_worktree_procs=0`, `tree_traces` `62` Dateien, Iter 8 `Movy_Concolic paths=96655 instr=45774397 cov=0.5300`.
+- **Reconciled Subagent-Stand & offene Blocker:** Alle 6/7 Spezialistenberichte (`94890e7d`, `fce6320f`/`950cec40`, `ca9d7652`, `eef2d29f`, `b3a17fee`, `46ee124b`, `860743d0`/`8260f79a`, `f88ad50c`) in `docs/progress.json` und `docs/reports/antigravity-latest-handoff.json` zusammengeführt. **`full_loop_accepted = false`** bleibt bestehen wegen `WITNESS_CONFIRMED = 0` am `2026-11-17` (`CLEAN_EXECUTION=57`, `WITNESS_REJECTED_FP=795`), pausiertem `scallop_protocol`/`triplet2` (`Move.toml` `_sui`-Konflikt / offene `85c6c17b`-Übernahme), fehlendem `certoraSuiProver` (`exit=127`), `ityfuzz` `UNKNOWN_VERSION` und Codespaces-OpenSSH-Hostkey-ACL.

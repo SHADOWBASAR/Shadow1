@@ -57,9 +57,12 @@ impl CloudSyncConfig {
                         .and_then(|bk| bk.get("artifacts"))
                         .and_then(|v| v.as_str())
                     {
-                        let trimmed = b.trim();
-                        if !trimmed.is_empty() {
-                            return trimmed.to_string();
+                        let normalized = b
+                            .trim()
+                            .trim_start_matches("gs://")
+                            .trim_matches('/');
+                        if !normalized.is_empty() {
+                            return normalized.to_string();
                         }
                     }
                 }
@@ -457,7 +460,14 @@ impl CloudSyncClient {
         let mut hasher = Sha256::new();
         hasher.update(payload_bytes);
         let content_sha256 = format!("{:x}", hasher.finalize());
-        let gcs_uri = format!("gs://{}/{}", self.config.gcs_bucket, object_name);
+        let bucket_name = self
+            .config
+            .gcs_bucket
+            .trim()
+            .trim_start_matches("gs://")
+            .trim_matches('/');
+        let obj_clean = object_name.trim_start_matches('/');
+        let gcs_uri = format!("gs://{}/{}", bucket_name, obj_clean);
 
         let resolved_token = match auth_token {
             Some(t) => Some(t.to_string()),
@@ -493,7 +503,7 @@ impl CloudSyncClient {
         let token = resolved_token.unwrap();
         let url = format!(
             "https://storage.googleapis.com/upload/storage/v1/b/{}/o?uploadType=media&name={}",
-            self.config.gcs_bucket, object_name
+            bucket_name, obj_clean
         );
 
         let resp = self
@@ -519,5 +529,21 @@ impl CloudSyncClient {
             dry_run: false,
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_upload_to_gcs_normalizes_double_gs_prefix() {
+        let mut cfg = CloudSyncConfig::default();
+        cfg.dry_run = true;
+        cfg.gcs_bucket = "gs://shadow-511912-asi-arch-artifacts/".to_string();
+        let syncer = CloudSyncClient::new(cfg);
+        let res = syncer.upload_to_gcs("/sub/test.json", b"{}", None).await.unwrap();
+        assert_eq!(res.gcs_uri, "gs://shadow-511912-asi-arch-artifacts/sub/test.json");
+        assert!(!res.gcs_uri.starts_with("gs://gs://"));
     }
 }

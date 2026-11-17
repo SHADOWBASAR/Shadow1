@@ -76,3 +76,30 @@ Pfad: `C:\Users\User\.gemini\antigravity\brain\fde26d1e-10ed-4d0b-9954-264020de7
 2. **Keine neue verifizierte End-to-End-Mission mit Negativkontrolle im Live-Daemon:** Am `2026-11-17` stehen `0` `WITNESS_CONFIRMED`-Episoden und `0` Episoden für `shadow_canary_pkg` / `suilend_defensive_audit` in `sophia_episodes`; `CALIB-01..16` nutzen statische Platzhalter-Digests (`_vuln_v1`/`_patched_v2`); und `FIND-RUST-ROUTER-TEST-01` (`checkpoint=v2.0.0`, `2026-11-17T01:57:42Z`) stammt aus einem Unit-Test-Lauf in die Produktiv-DB.
 3. **Zero Movy LCOV-Coverage & unverbundene Cloud-Gauges:** Prometheus `:9090/:9101` zeigt `shadow_movy_coverage_hits=0` und `shadow_movy_lcov_instrumented_lines=0` auf allen 8 Targets sowie `shadow_bigquery_vectors_synced=0` und `shadow_spanner_docs_indexed=0`.
 4. **Kaputter VM-MCP:** `/usr/local/bin/sui-shadow-audit-mcp` startet auf `shadow-control` derzeit wegen `typing_extensions`-Konflikt nicht.
+
+---
+
+## 4. Paket E2: CI-Abhängigkeiten, Offline-Testabdeckung & Timeout-Isolation (2026-11-17)
+
+**Owner:** `PAKET-E2-CI-DEPS-AND-TESTS` (`950cec40-6ce9-46ae-a981-8dfed8f305bd`)  
+**Ausgangs-HEAD:** `b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5`  
+
+### Geänderte Dateien
+- `pyproject.toml`: `[project.optional-dependencies]` um `[graph]` und vollständige `[test]`-Abhängigkeiten erweitert (`pytest>=8,<10`, `mcp>=1.28.1,<2`, `typing-extensions>=4.15.0,<5`, `kuzu>=0.11,<1`, `pandas>=2.2,<4`, `pyarrow>=18,<30`, `networkx>=3.4,<4`, `neo4j>=5.26,<7`, `z3-solver>=4.13,<6`, `numpy>=2.0,<3`, `google-cloud-bigquery>=3.25,<4`, `google-auth>=2.30,<3`).
+- `requirements-dev.txt`: `-e .[graph,mcp,test]`.
+- `.github/workflows/ci.yml` & `azure-pipelines.yml`: Python-Stage auf alle 13 Offline-Testdateien (`90` ausgewählte Tests, inkl. `test_scheduler.py`, `test_audit_schemas.py` komplett, `test_neo4j_cognee_puma_graphnosis.py` ohne Live-Bolt `:7687`, `test_v11_dataflow_domain_openclaw.py`, `test_phase4_real_graph_ingestion.py`) erweitert; `cache-dependency-path` in `ci.yml` auf `requirements-dev.txt` + `pyproject.toml` erweitert.
+- `tests/test_audit_schemas.py`: `test_mcp_steer_cloud_code_assist_and_router` standardmäßig offline isoliert (per `SHADOW_ALLOW_LIVE_CLOUD_TESTS=1` weiterhin live aktivierbar).
+
+### Geklärte Ursachen & offene Blocker
+1. **`test_mcp_steer_cloud_code_assist_and_router` (`25s+`-Timeout):** `azure_model_router` lief offline in `curl exit 6` (`0.09s`), danach startete `openclaw_gpt61_sol` `powershell.exe -File Start-OpenClawMcp.ps1` mit `135s` Default-Timeout (`25.05s` selbst bei `10s`-Cap), gefolgt von `vertex_gemini_pro` (`HTTP 403`) und `cloud_code_assist` (`gcloud`). Nach Offline-Isolation (`mock_bridge.call_count == 3` + deterministische Offline-Synthese) sinkt die Laufzeit auf **`0.07s`** (`3.07s` Pytest-Gesamtzeit).
+2. **`frameworks-smoke.yml` & `sui-prover`:** Bleibt unverändert absichtlich auf `workflow_dispatch && inputs.build_prover` (`default: false`), da der Quellbau von `asymptotic-code/sui-prover` bis zu 60 min benötigt und kein `.NET 8` / `Boogie` in `frameworks-smoke.yml` installiert wird.
+3. **Ehrlich getrennte / blockierte Tests in CI/AzDO (`5` abgewählt):**
+   - `test_neo4j_live_bolt_bridge`: erfordert laufenden Neo4j-Bolt-Server `:7687`.
+   - `test_sophia_episodic_memory_preservation`: erwartet `>= 5418` Episoden / `>= 75` Patterns, im Git-`HEAD` liegt jedoch nur die `430.080`-Byte-Seed-DB (`16` Episoden, `68` Patterns; `6,9 MB`-Runtime-DB ist lokal uncommitted).
+   - `test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index` & `test_phase4_373740_corpus_and_5_memory_ring_loaders`: lesen `data/corpus/function_defect_eval_space_373740.jsonl.gz` (`.gitignore:55`, in CI-Checkout nicht vorhanden; lokal `3 passed` in `4.62s`).
+   - `test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete` (**offener CI-Flake-Blocker** für `edge_memory`-Owner): `edge_memory/kuzu_cpg_engine.py:1709` erzwingt `< 5.0 ms` Wanduhrzeit pro Benchmark-Query; schlug lokal `3/3` Mal knapp wegen `Causal Reachability 2-Hop` (`6.146 ms`, `5.209 ms`, `5.111 ms` > `5.0 ms`) fehl.
+
+### Verifikation (nach letztem Code-/Workflow-Edit)
+- **CI/AzDO-Offline-Suite lokal:** `89 passed, 1 skipped` (`test_rejects_symlink` unter unprivilegiertem Windows; läuft unter Linux), `0 failed`, `5 deselected`, `3 subtests passed` (`90.94s`).
+- **Lokale Korpus-/DB-Tests:** `3 passed, 14 deselected` (`4.62s`).
+- **Pip-Check & Resolution:** `pip install --dry-run -r requirements-dev.txt` (`exit 0`, inklusive `kuzu 0.11.3` & `z3-solver 5.4.1.0` Linux-Wheels auf PyPI geprüft); `pip check` im lokalen `.venv` zeigt `20` vorbestehende Konflikte durch dort vorinstallierte Pakete (`azure-monitor-opentelemetry-exporter`, `opentelemetry-* 0.66b1/1.44.0`, `mem0ai` vs `protobuf 7.36.2`), nicht durch `pyproject.toml`.

@@ -69,6 +69,14 @@ pub struct StorageRouterConfig {
     pub sync_delta_log_path: PathBuf,
     pub latest_bounties_path: PathBuf,
     pub active_mode: DataPlaneMode,
+    #[serde(default)]
+    pub ipc_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub telemetry_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub explicit_sophia_override: bool,
+    #[serde(default)]
+    pub isolated_mode: bool,
 }
 
 pub fn resolve_canonical_bq_project() -> String {
@@ -106,9 +114,39 @@ fn resolve_canonical_neo4j_http() -> String {
     "http://127.0.0.1:7474".to_string()
 }
 
-impl Default for StorageRouterConfig {
-    fn default() -> Self {
-        let base = if Path::new("/mnt/disks/shadow-data/Shadow1/data/memory").exists() {
+fn env_nonempty_path(key: &str) -> Option<PathBuf> {
+    std::env::var(key)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+fn env_is_truthy(key: &str) -> bool {
+    std::env::var(key)
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
+impl StorageRouterConfig {
+    /// Builds configuration honoring explicit `SHADOW_*` isolation environment variables
+    /// (`SHADOW_DATA_DIR`, `SHADOW_SOPHIA_DB_PATH`, `SHADOW_KUZU_DB_PATH`,
+    /// `SHADOW_COGNEE_FEEDBACK_PATH`, `SHADOW_DELTA_LOG_PATH`, `SHADOW_LATEST_BOUNTIES_PATH`,
+    /// `SHADOW_IPC_DIR`, `SHADOW_TELEMETRY_DIR`, `SHADOW_ISOLATED`, `SHADOW_DISABLE_NEO4J`).
+    pub fn from_env() -> Self {
+        let data_dir_override = env_nonempty_path("SHADOW_DATA_DIR");
+        let sophia_override = env_nonempty_path("SHADOW_SOPHIA_DB_PATH");
+        let kuzu_override = env_nonempty_path("SHADOW_KUZU_DB_PATH");
+        let cognee_override = env_nonempty_path("SHADOW_COGNEE_FEEDBACK_PATH");
+        let graphnosis_override = env_nonempty_path("SHADOW_GRAPHNOSIS_GAI_PATH");
+        let delta_override = env_nonempty_path("SHADOW_DELTA_LOG_PATH");
+        let bounties_override = env_nonempty_path("SHADOW_LATEST_BOUNTIES_PATH");
+        let ipc_override = env_nonempty_path("SHADOW_IPC_DIR");
+        let telemetry_override = env_nonempty_path("SHADOW_TELEMETRY_DIR");
+        let isolated_mode = env_is_truthy("SHADOW_ISOLATED");
+        let disable_neo4j = isolated_mode || env_is_truthy("SHADOW_DISABLE_NEO4J");
+
+        let default_base = if Path::new("/mnt/disks/shadow-data/Shadow1/data/memory").exists() {
             PathBuf::from("/mnt/disks/shadow-data/Shadow1/data")
         } else if Path::new("/home/or/shadow1/data/memory").exists() {
             PathBuf::from("/home/or/shadow1/data")
@@ -117,22 +155,56 @@ impl Default for StorageRouterConfig {
         } else {
             PathBuf::from("data")
         };
+        let explicit_sophia_override =
+            isolated_mode || data_dir_override.is_some() || sophia_override.is_some();
+        let base = data_dir_override.unwrap_or(default_base);
+
+        let neo4j_bolt_url = if disable_neo4j {
+            "bolt://127.0.0.1:1".to_string()
+        } else {
+            std::env::var("NEO4J_URI").unwrap_or_else(|_| "bolt://127.0.0.1:7687".to_string())
+        };
+        let neo4j_http_url = if disable_neo4j {
+            "http://127.0.0.1:1".to_string()
+        } else {
+            resolve_canonical_neo4j_http()
+        };
+
         Self {
-            base_data_dir: base.clone(),
+            kuzu_db_path: kuzu_override.unwrap_or_else(|| base.join("memory").join("kuzu_db")),
+            sophia_db_path: sophia_override
+                .unwrap_or_else(|| base.join("memory").join("asi_arch_memory.db")),
+            cognee_feedback_path: cognee_override
+                .unwrap_or_else(|| base.join("memory").join("cognee_feedback.json")),
+            graphnosis_gai_path: graphnosis_override
+                .unwrap_or_else(|| base.join("memory").join("graphnosis.gai")),
+            sync_delta_log_path: delta_override
+                .unwrap_or_else(|| base.join("memory").join("sync_delta_log.jsonl")),
+            latest_bounties_path: bounties_override
+                .unwrap_or_else(|| base.join("memory").join("latest_verified_bounties.json")),
+            base_data_dir: base,
             bq_project: resolve_canonical_bq_project(),
             bq_dataset: "shadow_asi_arch".to_string(),
-            neo4j_bolt_url: std::env::var("NEO4J_URI").unwrap_or_else(|_| "bolt://127.0.0.1:7687".to_string()),
-            neo4j_http_url: resolve_canonical_neo4j_http(),
+            neo4j_bolt_url,
+            neo4j_http_url,
             neo4j_user: std::env::var("NEO4J_USER").unwrap_or_else(|_| "neo4j".to_string()),
             neo4j_password: std::env::var("NEO4J_PASSWORD").unwrap_or_else(|_| "shadow2026!".to_string()),
-            kuzu_db_path: base.join("memory").join("kuzu_db"),
-            sophia_db_path: base.join("memory").join("asi_arch_memory.db"),
-            cognee_feedback_path: base.join("memory").join("cognee_feedback.json"),
-            graphnosis_gai_path: base.join("memory").join("graphnosis.gai"),
-            sync_delta_log_path: base.join("memory").join("sync_delta_log.jsonl"),
-            latest_bounties_path: base.join("memory").join("latest_verified_bounties.json"),
-            active_mode: DataPlaneMode::BigQueryPrimary,
+            active_mode: if isolated_mode {
+                DataPlaneMode::LocalKuzuOffline
+            } else {
+                DataPlaneMode::BigQueryPrimary
+            },
+            ipc_dir: ipc_override,
+            telemetry_dir: telemetry_override,
+            explicit_sophia_override,
+            isolated_mode,
         }
+    }
+}
+
+impl Default for StorageRouterConfig {
+    fn default() -> Self {
+        Self::from_env()
     }
 }
 
@@ -160,7 +232,31 @@ impl StorageRouter {
             .unwrap_or(false)
     }
 
+    pub fn effective_ipc_dir(&self) -> PathBuf {
+        if let Some(ref p) = self.config.ipc_dir {
+            return p.clone();
+        }
+        if self.config.isolated_mode || !self.is_default_workspace_sophia() {
+            return self.config.base_data_dir.join("memory").join("shadow_ipc");
+        }
+        if Path::new("/dev/shm").is_dir() {
+            PathBuf::from("/dev/shm/shadow_ipc")
+        } else {
+            self.config.base_data_dir.join("memory").join("shadow_ipc")
+        }
+    }
+
+    pub fn effective_telemetry_dir(&self) -> PathBuf {
+        if let Some(ref p) = self.config.telemetry_dir {
+            return p.clone();
+        }
+        self.config.base_data_dir.join("memory")
+    }
+
     fn is_default_workspace_sophia(&self) -> bool {
+        if self.config.explicit_sophia_override || self.config.isolated_mode {
+            return false;
+        }
         if self.config.sophia_db_path.starts_with(std::env::temp_dir())
             || self.config.base_data_dir.starts_with(std::env::temp_dir())
         {
@@ -171,10 +267,18 @@ impl StorageRouter {
         if s.starts_with("/tmp") || (!tmp.is_empty() && s.starts_with(&tmp)) || s.contains("test") {
             return false;
         }
+        let base_l = self.config.base_data_dir.to_string_lossy().to_ascii_lowercase();
+        let is_default_base = base_l == "data"
+            || base_l == "../data"
+            || base_l == "/mnt/disks/shadow-data/shadow1/data"
+            || base_l == "/home/or/shadow1/data";
+        if !is_default_base && !s.ends_with("asi_arch_memory.db") {
+            return false;
+        }
         s.ends_with("data/memory/asi_arch_memory.db")
             || s.ends_with("data\\memory\\asi_arch_memory.db")
-            || s.contains("/mnt/disks/shadow-data/")
-            || s.contains("/home/or/shadow1/")
+            || (is_default_base && s.contains("/mnt/disks/shadow-data/"))
+            || (is_default_base && s.contains("/home/or/shadow1/"))
     }
 
     fn resolve_sophia_db_paths(&self, for_write: bool) -> Vec<PathBuf> {
@@ -675,6 +779,10 @@ for dbp in p["db_paths"]:
                     f"UPDATE sophia_episodes SET {assign_s} WHERE episode_id = ?",
                     list(upd_filtered.values()) + [prev_ep_id],
                 )
+            if digest_changed:
+                cur_row_id = prev_ep_id
+            else:
+                cur_row_id = None
         else:
             ep_row = {
                 "episode_id": ep_id,
@@ -695,6 +803,26 @@ for dbp in p["db_paths"]:
                 cols_s = ", ".join(ins_ep.keys())
                 qs = ", ".join(["?"] * len(ins_ep))
                 cur.execute(f"INSERT INTO sophia_episodes ({cols_s}) VALUES ({qs})", list(ins_ep.values()))
+            cur_row_id = ep_id if cur_digest else None
+
+        if cur_digest and "topology_hash" in ep_cols:
+            notes_expr = "coalesce(notes, '')" if "notes" in ep_cols else "''"
+            neg_expr = "coalesce(negative_cache, 0)" if "negative_cache" in ep_cols else "0"
+            cur.execute(
+                f"SELECT episode_id, verdict, {neg_expr}, {notes_expr} FROM sophia_episodes WHERE topology_hash = ?",
+                (p["topology_hash"],),
+            )
+            for o_id, o_verdict, o_neg, o_notes in cur.fetchall():
+                if cur_row_id is not None and o_id == cur_row_id and not new_neg:
+                    continue
+                o_dig = extract_digest(o_notes)
+                o_v = str(o_verdict or "")
+                o_vu = o_v.upper()
+                if o_dig and o_dig != cur_digest and (int(o_neg or 0) == 1 or "REJECTED" in o_vu or "CONTRADICTED" in o_vu or o_v == "dead_end_refuted"):
+                    cur.execute(
+                        "UPDATE sophia_episodes SET negative_cache = 0, verdict = ? WHERE episode_id = ?",
+                        ("superseded_by_upgrade", o_id),
+                    )
 
         ev_cols = {r[1] for r in cur.execute("PRAGMA table_info(cognee_telemetry_events)").fetchall()}
         ev_id = f"COG-EV-{int(time.time() * 1000)}-{hashlib.sha1(p['target_descriptor'].encode()).hexdigest()[:8]}"
@@ -1114,6 +1242,41 @@ for db_path in db_paths:
                     "inject_helper_function: fun init_market_for_testing(ctx: &mut TxContext);",
                     -0.05_f64,
                 )
+            } else if err_lower.contains("rejected_rule2") || err_lower.contains("fork_replay") {
+                (
+                    "FORK_REPLAY_UNREPRODUCED",
+                    "Candidate was not reproduced with anomalous extraction on PARALLAX Sui fork.",
+                    "require_fork_state_replay_with_positive_net_extraction",
+                    -0.08_f64,
+                )
+            } else if err_lower.contains("rejected_rule1") || err_lower.contains("solver_echo") {
+                (
+                    "SINGLE_TOOL_OR_ECHO_FP",
+                    "Candidate lacked independent cross-family dual-tool corroboration.",
+                    "require_cross_family_corroboration",
+                    -0.09_f64,
+                )
+            } else if err_lower.contains("rejected_rule3") || err_lower.contains("economic_unviable") || err_lower.contains("rounding_noise") {
+                (
+                    "ECONOMIC_UNVIABLE_OR_ROUNDING",
+                    "Measured net extraction did not exceed gas cost and rounding noise floor.",
+                    "require_positive_net_extraction_above_gas",
+                    -0.08_f64,
+                )
+            } else if err_lower.contains("rejected_rule4") || err_lower.contains("capability_authorization") {
+                (
+                    "CAPABILITY_AUTH_SANITY_FP",
+                    "Candidate depended on synthetic capability or unauthorized admin assumptions.",
+                    "forbid_synthetic_admin_capability",
+                    -0.10_f64,
+                )
+            } else if err_lower.contains("rejected_rule6") || err_lower.contains("rejected_rule7") || err_lower.contains("bounty_gate") {
+                (
+                    "MISSING_INVARIANT_OR_EVIDENCE",
+                    "Candidate failed formal invariant strictness, witness, or 0.85 bounty threshold.",
+                    "bind_target_invariant_and_immutable_evidence",
+                    -0.08_f64,
+                )
             } else {
                 (
                     "OVERCONSTRAINED_SPEC",
@@ -1197,8 +1360,10 @@ for db_path in db_paths:
             &cognee_write_path,
             serde_json::to_string_pretty(&store_json).unwrap_or_default(),
         ) {
-            let fallback_path = std::path::PathBuf::from("/tmp/cognee_feedback.json");
-            let _ = std::fs::write(&fallback_path, serde_json::to_string_pretty(&store_json).unwrap_or_default());
+            if !self.config.isolated_mode && !self.config.explicit_sophia_override {
+                let fallback_path = std::path::PathBuf::from("/tmp/cognee_feedback.json");
+                let _ = std::fs::write(&fallback_path, serde_json::to_string_pretty(&store_json).unwrap_or_default());
+            }
             if e.kind() != std::io::ErrorKind::PermissionDenied {
                 return Err(format!("Failed to persist cognee_feedback.json: {}", e));
             }
@@ -1654,12 +1819,13 @@ print("1" if hit else "0")
         };
 
         if db_path.exists() {
+            let fn_escaped = function.replace('\'', "");
+            let mod_escaped = module.replace('\'', "");
             let cypher = format!(
                 "MATCH (f:FunctionNode)-[r]->(t) \
-                 WHERE f.name CONTAINS '{}' OR f.function_id CONTAINS '{}' \
+                 WHERE f.function_name CONTAINS '{}' OR f.module_name CONTAINS '{}' OR f.id CONTAINS '{}' \
                  RETURN DISTINCT label(r) AS rel LIMIT 8",
-                function.replace('\'', ""),
-                module.replace('\'', "")
+                fn_escaped, mod_escaped, mod_escaped
             );
             let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
             if let Ok(out) = std::process::Command::new(&py_bin)
@@ -1714,11 +1880,13 @@ print("1" if hit else "0")
         let mut state = PersistedFeedbackState::default();
 
         let base_str = self.config.base_data_dir.to_string_lossy();
-        let is_default_workspace = base_str == "data"
-            || base_str == "../data"
-            || base_str.contains("Shadow1/data")
-            || base_str.contains("Shadow1\\data")
-            || base_str.contains("shadow1/data");
+        let is_default_workspace = !self.config.isolated_mode
+            && !self.config.explicit_sophia_override
+            && (base_str == "data"
+                || base_str == "../data"
+                || base_str.contains("Shadow1/data")
+                || base_str.contains("Shadow1\\data")
+                || base_str.contains("shadow1/data"));
 
         // 1. Read cognee_feedback.json (configured path takes priority; fallbacks only when default workspace)
         let mut json_paths = Vec::new();
@@ -1989,11 +2157,7 @@ print(json.dumps({
         privilege_functions: &[String],
         magic_numbers: &[String],
     ) -> std::io::Result<PathBuf> {
-        let mut ipc_dir = if Path::new("/dev/shm").is_dir() {
-            PathBuf::from("/dev/shm/shadow_ipc")
-        } else {
-            self.config.base_data_dir.join("memory").join("shadow_ipc")
-        };
+        let mut ipc_dir = self.effective_ipc_dir();
         if std::fs::create_dir_all(&ipc_dir).is_err()
             || std::fs::write(ipc_dir.join(".perm_probe"), b"1").is_err()
         {
@@ -2064,25 +2228,39 @@ print(json.dumps({
             let _ = std::fs::rename(&global_tmp, &global_path);
         }
 
-        if Path::new("/dev/shm/shadow_movy_workers").is_dir() {
-            let worker_dir = PathBuf::from("/dev/shm/shadow_movy_workers").join(target_name);
-            if worker_dir.is_dir() {
-                let w_tmp = worker_dir.join("movy_control.json.tmp");
-                let w_dst = worker_dir.join("movy_control.json");
-                if std::fs::write(&w_tmp, &raw_json).is_ok() {
-                    let _ = std::fs::rename(&w_tmp, &w_dst);
+        if let Ok(worker_base) = std::env::var("SHADOW_WORKER_DIR") {
+            let wb = worker_base.trim();
+            if !wb.is_empty() {
+                let worker_dir = PathBuf::from(wb).join(target_name);
+                if worker_dir.is_dir() {
+                    let w_tmp = worker_dir.join("movy_control.json.tmp");
+                    let w_dst = worker_dir.join("movy_control.json");
+                    if std::fs::write(&w_tmp, &raw_json).is_ok() {
+                        let _ = std::fs::rename(&w_tmp, &w_dst);
+                    }
                 }
             }
-        }
+        } else if !self.config.isolated_mode && self.config.ipc_dir.is_none() {
+            if Path::new("/dev/shm/shadow_movy_workers").is_dir() {
+                let worker_dir = PathBuf::from("/dev/shm/shadow_movy_workers").join(target_name);
+                if worker_dir.is_dir() {
+                    let w_tmp = worker_dir.join("movy_control.json.tmp");
+                    let w_dst = worker_dir.join("movy_control.json");
+                    if std::fs::write(&w_tmp, &raw_json).is_ok() {
+                        let _ = std::fs::rename(&w_tmp, &w_dst);
+                    }
+                }
+            }
 
-        let live_out_dir = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
-            .join(target_name)
-            .join("output_latest");
-        if live_out_dir.is_dir() {
-            let out_tmp = live_out_dir.join("movy_control.json.tmp");
-            let out_dst = live_out_dir.join("movy_control.json");
-            if std::fs::write(&out_tmp, &raw_json).is_ok() {
-                let _ = std::fs::rename(&out_tmp, &out_dst);
+            let live_out_dir = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+                .join(target_name)
+                .join("output_latest");
+            if live_out_dir.is_dir() {
+                let out_tmp = live_out_dir.join("movy_control.json.tmp");
+                let out_dst = live_out_dir.join("movy_control.json");
+                if std::fs::write(&out_tmp, &raw_json).is_ok() {
+                    let _ = std::fs::rename(&out_tmp, &out_dst);
+                }
             }
         }
 

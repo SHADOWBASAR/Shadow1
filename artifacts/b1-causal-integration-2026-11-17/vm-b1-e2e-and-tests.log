@@ -1,0 +1,1773 @@
+=== 0. PRE-FLIGHT PROD SNAPSHOT ===
+ORCH_PRE_SHA=f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769
+PROD_DB_MAX_ROWID sophia=11821 cognee=13597 s1_sophia=11821 s1_cognee=13597
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       242G  214G   28G  89% /
+tmpfs            32G  320M   32G   1% /dev/shm
+=== 1. STAGE ISOLATED WORKSPACE & VERIFY SHA256 ===
+VERIFIED_TAR_FILES=18 ALL_MATCH=True
+=== 2. VM RUST BUILD & TESTS ===
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling itoa v1.0.18
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling zmij v1.0.23
+   Compiling memchr v2.8.3
+   Compiling libc v0.2.191
+   Compiling serde_json v1.0.154
+   Compiling cfg-if v1.0.5
+   Compiling bytes v1.12.1
+   Compiling smallvec v1.16.4
+   Compiling pin-project-lite v0.2.17
+   Compiling futures-core v0.3.34
+   Compiling scopeguard v1.2.0
+   Compiling parking_lot_core v0.9.12
+   Compiling stable_deref_trait v1.2.1
+   Compiling lock_api v0.4.14
+   Compiling slab v0.4.12
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling futures-task v0.3.34
+   Compiling once_cell v1.21.4
+   Compiling pkg-config v0.3.34
+   Compiling cc v1.10.0
+   Compiling futures-util v0.3.34
+   Compiling percent-encoding v2.3.2
+   Compiling vcpkg v0.2.15
+   Compiling tower-service v0.3.3
+   Compiling http v1.5.0
+   Compiling tracing-core v0.1.36
+   Compiling rustversion v1.0.23
+   Compiling autocfg v1.5.1
+   Compiling litemap v0.8.3
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling writeable v0.6.4
+   Compiling futures-sink v0.3.34
+   Compiling equivalent v1.0.3
+   Compiling utf8_iter v1.0.4
+   Compiling hashbrown v0.17.1
+   Compiling http-body v1.1.0
+   Compiling httparse v1.10.1
+   Compiling version_check v0.9.5
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling tower-layer v0.3.3
+   Compiling errno v0.3.14
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling parking_lot v0.12.5
+   Compiling signal-hook-registry v1.4.8
+   Compiling indexmap v2.14.2
+   Compiling generic-array v0.14.7
+   Compiling fnv v1.0.7
+   Compiling atomic-waker v1.1.2
+   Compiling try-lock v0.2.5
+   Compiling zerocopy v0.8.63
+   Compiling want v0.3.2
+   Compiling sync_wrapper v1.0.2
+   Compiling futures-channel v0.3.34
+   Compiling httpdate v1.0.3
+   Compiling typenum v1.20.1
+   Compiling bitflags v2.13.2
+   Compiling foreign-types-shared v0.1.1
+   Compiling openssl v0.10.81
+   Compiling anyhow v1.0.104
+   Compiling foreign-types v0.3.2
+   Compiling getrandom v0.2.17
+   Compiling http-body-util v0.1.5
+   Compiling ipnet v2.12.2
+   Compiling openssl-sys v0.9.117
+   Compiling either v1.19.0
+   Compiling native-tls v0.2.18
+   Compiling base64 v0.23.1
+   Compiling itertools v0.14.0
+   Compiling rand_core v0.6.4
+   Compiling indexmap v1.9.3
+   Compiling form_urlencoded v1.2.2
+   Compiling log v0.4.34
+   Compiling utf8parse v0.2.2
+   Compiling mime v0.3.17
+   Compiling openssl-probe v0.2.2
+   Compiling anstyle-parse v1.0.0
+   Compiling encoding_rs v0.8.42
+   Compiling num-traits v0.2.19
+   Compiling colorchoice v1.0.5
+   Compiling crc32fast v1.5.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling hashbrown v0.12.3
+   Compiling anstyle v1.0.14
+   Compiling anstyle-query v1.1.5
+   Compiling base64 v0.22.1
+   Compiling matchit v0.7.3
+   Compiling adler2 v2.0.1
+   Compiling core_detect v1.0.0
+   Compiling anstream v1.0.0
+   Compiling zeroize v1.9.1
+   Compiling strsim v0.11.1
+   Compiling ryu v1.0.23
+   Compiling multiversion_no_op v1.0.0
+   Compiling cpufeatures v0.2.17
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling simd-adler32 v0.3.10
+   Compiling clap_lex v1.1.1
+   Compiling simdutf8 v0.1.5
+   Compiling digest v0.10.7
+   Compiling heck v0.5.0
+   Compiling clap_builder v4.6.7
+   Compiling sha2 v0.10.9
+   Compiling miniz_oxide v0.9.1
+   Compiling rustls-pki-types v1.15.1
+   Compiling socket2 v0.5.10
+   Compiling iana-time-zone v0.1.65
+   Compiling flate2 v1.1.11
+   Compiling synstructure v0.14.0
+   Compiling serde_derive v1.0.229
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling tokio-macros v2.7.2
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling async-trait v0.1.92
+   Compiling clap_derive v4.6.7
+   Compiling tracing-attributes v0.1.31
+   Compiling openssl-macros v0.1.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling tokio v1.54.1
+   Compiling rand_chacha v0.3.1
+   Compiling prost-derive v0.13.5
+   Compiling pin-project-internal v1.1.13
+   Compiling rand v0.8.8
+   Compiling zerofrom v0.1.8
+   Compiling tracing v0.1.44
+   Compiling yoke v0.8.4
+   Compiling axum-core v0.4.5
+   Compiling async-stream-impl v0.3.6
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling async-stream v0.3.6
+   Compiling clap v4.6.7
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling pin-project v1.1.13
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling prost v0.13.5
+   Compiling prost-types v0.13.5
+   Compiling icu_provider v2.4.0
+   Compiling shadow-replay v0.3.0 (/tmp/b1_ws/crates/replay)
+   Compiling shadow-domain v0.3.0 (/tmp/b1_ws/crates/domain)
+   Compiling shadow-evidence-store v0.3.0 (/tmp/b1_ws/crates/evidence-store)
+   Compiling shadow-property-model v0.3.0 (/tmp/b1_ws/crates/property-model)
+   Compiling shadow-validators v0.3.0 (/tmp/b1_ws/crates/validators)
+   Compiling movy_adapter_flash v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_flash)
+   Compiling movy_adapter_sequence v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_sequence)
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling movy_adapter_graph v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_graph)
+   Compiling shadow-property-backends v0.3.0 (/tmp/b1_ws/crates/property-backends)
+   Compiling serde_urlencoded v0.7.1
+   Compiling movy_adapter_smt v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_smt)
+   Compiling movy_adapter_oracles v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_oracles)
+   Compiling shadow-scheduler v0.3.0 (/tmp/b1_ws/crates/scheduler)
+   Compiling movy_adapter_dof v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_dof)
+   Compiling shadow-adapter-sui-compiler v0.3.0 (/tmp/b1_ws/adapters/sui-compiler)
+   Compiling shadow-observability v0.3.0 (/tmp/b1_ws/crates/observability)
+   Compiling movy_adapter_orchestrator v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_orchestrator)
+   Compiling shadow-adapter-decompiler v0.3.0 (/tmp/b1_ws/adapters/decompiler)
+   Compiling shadow-adapter-sui-prover v0.3.0 (/tmp/b1_ws/adapters/sui-prover)
+   Compiling shadow-graph-model v0.3.0 (/tmp/b1_ws/crates/graph-model)
+   Compiling shadow-search-planner v0.3.0 (/tmp/b1_ws/crates/search-planner)
+   Compiling shadow-capability-registry v0.3.0 (/tmp/b1_ws/crates/capability-registry)
+   Compiling shadow-adapter-rust-fuzz v0.3.0 (/tmp/b1_ws/adapters/rust-fuzz)
+   Compiling shadow-campaign-controller v0.3.0 (/tmp/b1_ws/crates/campaign-controller)
+   Compiling shadow-adapter-sui-simulation v0.3.0 (/tmp/b1_ws/adapters/sui-simulation)
+   Compiling shadow-graph-projection v0.3.0 (/tmp/b1_ws/crates/graph-projection)
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling shadow-context-builder v0.3.0 (/tmp/b1_ws/crates/context-builder)
+   Compiling shadow-graph-store v0.3.0 (/tmp/b1_ws/crates/graph-store)
+   Compiling chrono v0.4.45
+   Compiling shadow-model-router v0.3.0 (/tmp/b1_ws/crates/model-router)
+   Compiling url v2.5.8
+   Compiling tokio-util v0.7.20
+   Compiling tower v0.5.3
+   Compiling tokio-native-tls v0.3.1
+   Compiling tokio-stream v0.1.19
+   Compiling h2 v0.4.20
+   Compiling tower v0.4.13
+   Compiling axum v0.7.9
+   Compiling tower-http v0.6.11
+   Compiling hyper v1.12.0
+   Compiling hyper-util v0.1.21
+   Compiling hyper-timeout v0.5.2
+   Compiling hyper-tls v0.6.0
+   Compiling reqwest v0.12.28
+   Compiling tonic v0.12.3
+   Compiling shadow-rust-controller v0.1.0 (/tmp/b1_ws/rust_controller)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 40.19s
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/018e08dba4174aa9/out/shadow_rust_controller-018e08dba4174aa9)
+
+running 55 tests
+test framework_adapters::tests::test_navi_health_factor_and_liquidation ... ok
+test generated_invariants::tests::test_dom_069_to_075_invariants_and_dispatcher ... ok
+test generated_invariants::tests::test_dom_pyth_staleness_014_exponent_mismatch ... ok
+test framework_adapters::tests::test_movy_tracer_config_and_concolic ... ok
+test generated_invariants::tests::test_dom_bucket_dof_orphan_048_detection ... ok
+test framework_adapters::tests::test_cetus_dynamic_tick_decoder_and_uleb128 ... ok
+test generated_invariants::tests::test_f2_dust_bypass_detected ... ok
+test generated_invariants::tests::test_dom_supra_xoracle_decimals_053_drift ... ok
+test generated_invariants::tests::test_dom_volo_epoch_unstake_ticket_051_arbitrage ... ok
+test generated_invariants::tests::test_dom_zellic_cfg_dead_loop_038_detection ... ok
+test generated_invariants::tests::test_e1_oracle_staleness_detected ... ok
+test generated_invariants::tests::test_f1_flash_loan_insolvency_detected ... ok
+test framework_adapters::tests::test_movy_snapshot_store_assert_safe_cli_arguments ... ok
+test framework_adapters::tests::test_deepbook_flash_loan_ptb_builder ... ok
+test framework_adapters::tests::test_movy_7_oracles_and_5_detectors ... ok
+test property_spec::tests::f1_compile_all_uses_labeled_placeholder_only ... ok
+test property_spec::tests::f1_validate_target_rejects_empty_and_unqualified ... ok
+test property_spec::tests::test_pyth_pull_oracle_ptb_prefix_original_package_id ... ok
+test property_spec::tests::f2_compile_typed_rejects_empty_unqualified_and_placeholder ... ok
+test property_spec::tests::f3_spec_artifact_separate_from_executed_verdict ... ok
+test scheduler::tests::test_hydrate_from_persisted_feedback_shifts_contextual_arm_selection ... ok
+test scheduler::tests::test_map_cognee_arm_to_tool_arm_zero_belobog ... ok
+test property_spec::tests::test_pyth_pull_oracle_ptb_prefix_package_ids ... ok
+test generated_invariants::tests::test_synthesize_dynamic_property_spec ... ok
+test generated_invariants::tests::test_valid_composite_flow ... ok
+test monitor::tests::test_master_topology_validation ... ok
+test multi_protocol_aggregator::tests::test_ingest_live_movy_crashes_and_filter_calibration_harness ... ok
+test scheduler::tests::test_sync_penalties_from_cognee_json_and_contextual_prior ... ok
+test property_spec::tests::f1_compile_all_for_target_checked_rejects_empty_no_mock_fallback ... ok
+test validation_gate::tests::test_validation_gate_benign_lint ... ok
+test framework_adapters::tests::test_build_movy_autonomous_cli_args_pure_grpc_and_objects ... ok
+test validation_gate::tests::test_validation_gate_external_framework ... ok
+test validation_gate::tests::test_validation_gate_rejected_unverified ... ok
+test vm_execution_bridge::tests::test_build_movy_fuzz_snapshot_args_forwards_oracles ... ok
+test search_space_4d::tests::test_collect_production_corpus_prefers_mutating_defi_over_getters ... ok
+test storage_router::tests::test_kuzu_w1_w10_structural_hints_and_sophia_cache_offline_safe ... ok
+test storage_router::tests::test_write_movy_ipc_control_and_load_persisted_feedback_state ... ok
+test validation_gate::tests::test_validation_gate_defensive_audit_isolation ... ok
+test tests::test_bound_local_crates_count ... ok
+test validation_gate::tests::test_validation_gate_confirmed_mainnet ... ok
+test vm_execution_bridge::tests::test_build_movy_fuzz_snapshot_args_never_contains_dash_f ... ok
+test validation_gate::tests::test_validation_gate_mock_isolation ... ok
+test vm_execution_bridge::tests::test_prune_legacy_timestamped_worker_dirs_and_all_movy_subcommand_builders ... ok
+test search_planner::tests::test_partition_into_3tiers_covers_all_missions_disjointly ... ok
+test vm_execution_bridge::tests::test_resolve_concolic_invocation_oversized_bypass_and_compact_replay ... ok
+test vm_execution_bridge::tests::test_build_movy_static_analysis_args ... ok
+test vm_execution_bridge::tests::test_reject_non_local_rpc ... ok
+test vm_execution_bridge::tests::test_subscribe_checkpoints_grpc_stream_offline_fails_closed ... ok
+test vm_execution_bridge::tests::test_simulate_transaction_grpc_offline_fails_closed ... ok
+test vm_execution_bridge::tests::test_movy_execution_options_v121_flags_and_companion_spec ... ok
+test vm_execution_bridge::tests::test_f1_f2_no_silent_mock_fallback_and_nonvacuous_specs ... ok
+test vm_execution_bridge::tests::test_resolve_target_package_and_snapshot_never_uses_mock_or_9000 ... ok
+test cloud_sync::tests::test_upload_to_gcs_normalizes_double_gs_prefix ... ok
+test search_space_4d::tests::test_load_dynamic_5memory_ring_missions ... ok
+test framework_adapters::tests::test_full_fork_ptb_verifier_and_defect_classes ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s   Compiling
+
+ shadow-rust-controller v0.1.0 (/tmp/b1_ws/rust_controller)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.18s
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/018e08dba4174aa9/out/shadow_rust_controller-018e08dba4174aa9)
+
+running 55 tests
+test framework_adapters::tests::test_movy_snapshot_store_assert_safe_cli_arguments ... ok
+test framework_adapters::tests::test_movy_tracer_config_and_concolic ... ok
+test framework_adapters::tests::test_movy_7_oracles_and_5_detectors ... ok
+test framework_adapters::tests::test_cetus_dynamic_tick_decoder_and_uleb128 ... ok
+test framework_adapters::tests::test_build_movy_autonomous_cli_args_pure_grpc_and_objects ... ok
+test framework_adapters::tests::test_deepbook_flash_loan_ptb_builder ... ok
+test generated_invariants::tests::test_dom_supra_xoracle_decimals_053_drift ... ok
+test generated_invariants::tests::test_dom_069_to_075_invariants_and_dispatcher ... ok
+test generated_invariants::tests::test_dom_pyth_staleness_014_exponent_mismatch ... ok
+test generated_invariants::tests::test_dom_volo_epoch_unstake_ticket_051_arbitrage ... ok
+test framework_adapters::tests::test_navi_health_factor_and_liquidation ... ok
+test generated_invariants::tests::test_synthesize_dynamic_property_spec ... ok
+test generated_invariants::tests::test_f2_dust_bypass_detected ... ok
+test generated_invariants::tests::test_valid_composite_flow ... ok
+test generated_invariants::tests::test_dom_bucket_dof_orphan_048_detection ... ok
+test monitor::tests::test_master_topology_validation ... ok
+test generated_invariants::tests::test_e1_oracle_staleness_detected ... ok
+test generated_invariants::tests::test_f1_flash_loan_insolvency_detected ... ok
+test property_spec::tests::f1_compile_all_uses_labeled_placeholder_only ... ok
+test property_spec::tests::f1_validate_target_rejects_empty_and_unqualified ... ok
+test property_spec::tests::test_pyth_pull_oracle_ptb_prefix_original_package_id ... ok
+test property_spec::tests::test_pyth_pull_oracle_ptb_prefix_package_ids ... ok
+test property_spec::tests::f2_compile_typed_rejects_empty_unqualified_and_placeholder ... ok
+test scheduler::tests::test_sync_penalties_from_cognee_json_and_contextual_prior ... ok
+test generated_invariants::tests::test_dom_zellic_cfg_dead_loop_038_detection ... ok
+test scheduler::tests::test_hydrate_from_persisted_feedback_shifts_contextual_arm_selection ... ok
+test scheduler::tests::test_map_cognee_arm_to_tool_arm_zero_belobog ... ok
+test multi_protocol_aggregator::tests::test_ingest_live_movy_crashes_and_filter_calibration_harness ... ok
+test tests::test_bound_local_crates_count ... ok
+test property_spec::tests::f1_compile_all_for_target_checked_rejects_empty_no_mock_fallback ... ok
+test validation_gate::tests::test_validation_gate_external_framework ... ok
+test search_space_4d::tests::test_collect_production_corpus_prefers_mutating_defi_over_getters ... ok
+test validation_gate::tests::test_validation_gate_benign_lint ... ok
+test validation_gate::tests::test_validation_gate_mock_isolation ... ok
+test validation_gate::tests::test_validation_gate_rejected_unverified ... ok
+test vm_execution_bridge::tests::test_build_movy_static_analysis_args ... ok
+test validation_gate::tests::test_validation_gate_defensive_audit_isolation ... ok
+test search_planner::tests::test_partition_into_3tiers_covers_all_missions_disjointly ... ok
+test vm_execution_bridge::tests::test_prune_legacy_timestamped_worker_dirs_and_all_movy_subcommand_builders ... ok
+test vm_execution_bridge::tests::test_build_movy_fuzz_snapshot_args_forwards_oracles ... ok
+test vm_execution_bridge::tests::test_build_movy_fuzz_snapshot_args_never_contains_dash_f ... ok
+test storage_router::tests::test_kuzu_w1_w10_structural_hints_and_sophia_cache_offline_safe ... ok
+test property_spec::tests::f3_spec_artifact_separate_from_executed_verdict ... ok
+test validation_gate::tests::test_validation_gate_confirmed_mainnet ... ok
+test storage_router::tests::test_write_movy_ipc_control_and_load_persisted_feedback_state ... ok
+test vm_execution_bridge::tests::test_reject_non_local_rpc ... ok
+test vm_execution_bridge::tests::test_resolve_concolic_invocation_oversized_bypass_and_compact_replay ... ok
+test vm_execution_bridge::tests::test_subscribe_checkpoints_grpc_stream_offline_fails_closed ... ok
+test vm_execution_bridge::tests::test_simulate_transaction_grpc_offline_fails_closed ... ok
+test vm_execution_bridge::tests::test_movy_execution_options_v121_flags_and_companion_spec ... ok
+test vm_execution_bridge::tests::test_f1_f2_no_silent_mock_fallback_and_nonvacuous_specs ... ok
+test vm_execution_bridge::tests::test_resolve_target_package_and_snapshot_never_uses_mock_or_9000 ... ok
+test cloud_sync::tests::test_upload_to_gcs_normalizes_double_gs_prefix ... ok
+test search_space_4d::tests::test_load_dynamic_5memory_ring_missions ... ok
+test framework_adapters::tests::test_full_fork_ptb_verifier_and_defect_classes ... ok
+     Running
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+
+running 9 tests
+ unittests src/main.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/791755efc5049a22/out/shadow_rust_controller-791755efc5049a22)
+test candidate_input_tests::legacy_bounty_input_cannot_fabricate_confirmation ... ok
+test candidate_input_tests::dynamic_extraction_usd_never_returns_hardcoded_250_fallback ... ok
+test candidate_input_tests::normalized_inputs_keep_their_unconfirmed_status ... ok
+test candidate_input_tests::test_f3_classify_sui_prover_execution_and_measured_metrics ... ok
+test candidate_input_tests::causal_witness_match_rejects_cvlm_verified_only_and_cross_module_traces ... ok
+test candidate_input_tests::movy_cli_privilege_selector_normalizes_and_drops_malformed_entries ... ok
+test candidate_input_tests::collect_sat_magic_numbers_reads_witness_json_and_sat_bcs_seed_files ... ok
+test candidate_input_tests::adaptive_mission_selector_rotates_beyond_32_skipped_without_tier1_fallback_loop ... ok
+test candidate_input_tests::flash_venue_and_gate_a_and_storage_isolation_consume_real_mission_inputs ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running
+running 7 tests
+ tests/ci_offline.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/e96d817105fe3131/out/ci_offline-e96d817105fe3131)
+test movy_fuzz_args_reject_public_sui_endpoints ... ok
+test pareto_dominance_requires_an_improvement_without_regression ... ok
+test solver_verdict_requires_success_and_one_explicit_answer ... ok
+test graph_upgrade_marks_only_matching_protocol_edges_stale ... ok
+test pareto_front_rejects_dominated_and_replaces_weaker_points ... ok
+test absent_solver_and_unsupported_spec_do_not_invent_evidence ... ok
+     Runningtest bridge_checks_real_process_status_output_and_timeout ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+ tests/framework_evidence.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/0349fe3b144005ae/out/framework_evidence-0349fe3b144005ae)
+
+running 7 tests
+test successful_exit_without_observations_is_inconclusive ... ok
+test default_result_does_not_claim_completed_execution_or_confirmation ... ok
+test mismatched_or_failed_output_cannot_be_a_candidate ... ok
+test secondary_name_is_not_independent_evidence ... ok
+test missing_confirmation_fields_are_rejected ... ok
+test wired_adapters_enforce_real_cli_contracts_and_honest_unavailability ... ok
+test cvlm_blocked_stub_and_missing_helpers_fail_honestly_without_false_witnesses ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/grpc_replay_guardrails.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/552c28f415ad4552/out/grpc_replay_guardrails-552c28f415ad4552)
+
+running 3 tests
+test unavailable_bridge_does_not_fabricate_grpc_results ... ok
+test cli_surfaces_unavailable_replay_instead_of_synthesizing_a_report ... ok
+test unavailable_parallax_rejects_both_replay_modes ... ok
+
+test result:      Runningok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
+
+
+running 13 tests
+ tests/math_recovery.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/3d1e88ada2e930d1/out/math_recovery-3d1e88ada2e930d1)
+test discounted_statistics_decay_on_real_observations_only ... ok
+test test_bayesian_two_witness_posterior_and_gate_a_quarantine ... ok
+test breaker_requires_prior_comparable_observation_and_resets ... ok
+test test_five_window_accumulator_ring_buffer ... ok
+test accumulation_overflow_is_atomic_and_net_uses_wider_intermediate ... ok
+test feedback_never_manufactures_executions_and_resets_per_target ... ok
+test test_dirichlet_markov_fundamental_matrix_and_absorption ... ok
+test campaign_cannot_jump_to_success_or_mutate_on_rejected_transition ... ok
+test test_zero_mock_measured_reward_and_bi_telemetry_row ... ok
+test test_map_elites_4d_mission_pareto_frontier ... ok
+test test_signed_u256_exact_math_and_shift_bounds ... ok
+test test_storage_router_preserves_negative_cache_across_clean_execution_and_isolates_tests ... ok
+test test_load_dynamic_5memory_ring_missions_excludes_test_and_toy_modules ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.79s
+
+     Running tests/movy_guardrails.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/7c4df6cd7538ed50/out/movy_guardrails-7c4df6cd7538ed50)
+
+running 3 tests
+test accepts_explicit_loopback_endpoints ... ok
+test rejects_zero_and_unrepresentable_timeouts ... ok
+test rejects_deceptive_credentialed_and_malformed_endpoints ...      Runningok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ tests/property_restoration.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/318055819d579c6d/out/property_restoration-318055819d579c6d)
+
+running 4 tests
+test graph_feedback_is_read_only_and_requires_seed_evidence ... ok
+test typed_artifacts_preserve_direction_and_do_not_claim_execution ... ok
+test free_text_constraints_cannot_be_silently_ignored ... ok
+test test_all_m1_through_m8_typed_compilation ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/sync_input.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/6616f13b7cbeb83e/out/sync_input-6616f13b7cbeb83e)
+
+running 2 tests
+test sync_without_a_source_rejects_demo_fallback ... ok
+     Runningtest sync_rejects_and_preserves_unverified_memory_input ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+ tests/test_4d_search_space_and_ucb1.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/c5a75ae3d838cd86/out/test_4d_search_space_and_ucb1-c5a75ae3d838cd86)
+
+running 6 tests
+test test_3d_defect_triples_combinatorics ... ok
+test test_concrete_execution_seed_4d_and_movy_cli ... ok
+test test_anti_markdown20_guard_rule9 ... ok
+test test_function_defect_eval_space_373740 ... ok
+test test_armed_seed_dispatcher_all_8_canonical_arms ... ok
+test test_ucb1_bandit_penalty_clamp_and_temporal_decay ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/test_canonical_structures.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/5590c79de87eea41/out/test_canonical_structures-5590c79de87eea41)
+
+running 17 tests
+test test_accumulation_tracker_net_extraction_and_micro_drain ... ok
+test test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff ... ok
+test test_search_planner_3_tier_cascade_reduction ... ok
+test test_normalized_result_ground_truth_gate ... ok
+test test_dual_graph_assertion_status_and_upgrade_delta ... ok
+test test_property_spec_4_artifact_compiler ... ok
+test test_scheduler_mmode_map_elites_and_markov ... ok
+test test_multi_bug_domain_combinations_a1_d1_e1_f2_f1 ... ok
+test test_anti_fp_phi_filter_and_7_rules ... ok
+test test_trigger_engine_and_near_violation ... ok
+test test_vm_bridge_smt2_generation ... ok
+test test_live_prover_smt_and_revela ... ok
+test test_end_to_end_multi_strategy_audit_pipeline ... ok
+test test_isolated_restart_selection_shift_and_upgrade_invalidation ... ok
+test test_live_multi_strategy_audit_scopes_and_deduplicates_crashes ... ok
+test test_live_multi_strategy_audit_zero_fabrication_and_parallax_binding ... ok
+test test_storage_router_neo4j_kuzu_cognee_and_failover ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.94s
+
+     Running tests/test_formal_prover_smt.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/1a29f23de307f181/out/test_formal_prover_smt-1a29f23de307f181)
+
+running 2 tests
+test test_target_smt_files_exist_and_parse ... ok
+test test_smt_theory_generation_and_verification ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/ucb1_exploration.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/a8be491a880ffce7/out/ucb1_exploration-a8be491a880ffce7)
+
+running 21 tests
+test mismatched_and_unselected_rewards_are_not_reserve_pulls ... ok
+test missing_arms_are_initialized_before_unreserved_selection ... ok
+test peeking_and_cancelling_do_not_create_reserve_pulls ... ok
+test legacy_snapshot_roundtrip_retains_unverified_reserve_separately ... ok
+test cloned_bandits_do_not_confuse_later_selections ... ok
+test invalid_persisted_selection_tracking_is_rejected ... ok
+test invalid_reserve_ratios_fail_explicitly_without_poisoning_selection_state ... ok
+test arm_only_selector_records_the_same_reasons ... ok
+test arm_only_updates_match_distinct_arms_out_of_order ... ok
+test deserialization_rejects_invalid_reserve_ratios_including_nonfinite_values ... ok
+test tracked_mismatches_and_cancellations_do_not_record_rewards ... ok
+test zero_legacy_reserve_is_distinguished_from_absent_history ... ok
+test conflicting_arm_only_selections_are_not_misattributed ... ok
+test tracked_updates_distinguish_same_arm_reasons_in_either_order ... ok
+test zero_and_full_reserve_preserve_initial_exploration ... ok
+test serialized_selections_retain_their_reasons ... ok
+test penalties_use_the_recorded_selection_reason ... ok
+test reserve_tracks_selection_reasons_and_meets_the_quota ... ok
+test concurrent_selections_share_one_reserve_budget ... ok
+test poisoned_tracking_fails_instead_of_recovering_silently ... ok
+test pending_selections_preserve_the_reserve_when_completed_out_of_order ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/v11_dataflow_domain_openclaw.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/7b16268939ae1266/out/v11_dataflow_domain_openclaw-7b16268939ae1266)
+
+running 19 tests
+test test_adaptive_open_combinations_and_defensive_harness ... ok
+test test_dom_075_graphql_indexer_consistency ... ok
+test test_canonical_30_defect_classes ... ok
+test test_dom_069_volo_lst_exchange_rate ... ok
+test test_canonical_grpc_ports_and_storage_router ... ok
+test test_dom_073_move2024_macro_balance_conservation ... ok
+test test_domain_pattern_dispatcher_75 ... ok
+test test_canonical_14_protocols ... ok
+test test_dom_072_typus_bid_vault ... ok
+test test_dom_071_bluefin_isolated_margin ... ok
+test test_live_movy_and_parallax_signatures ... ok
+test test_openclaw_sol_bridge_ports_and_puma_hygiene ... ok
+test test_search_planner_cross_protocol_link ... ok
+test test_dom_070_aftermath_perp_clearinghouse ... ok
+test test_dom_074_move2024_enum_variant_deserialization ... ok
+test test_smt_bitvector_to_bcs_seed_generation ... ok
+test test_property_spec_pyth_4step_ptb_prefix ... ok
+test test_advanced_domain_catalog_75_patterns ... ok
+test test_cluster_coordinator_real_topology ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/main.rs (/tmp/target_b1_vm/debug/build/shadow-rust-controller/791755efc5049a22/out/shadow_rust_controller-791755efc5049a22)
+
+running 9 tests
+test candidate_input_tests::collect_sat_magic_numbers_reads_witness_json_and_sat_bcs_seed_files ... ok
+test candidate_input_tests::movy_cli_privilege_selector_normalizes_and_drops_malformed_entries ... ok
+test candidate_input_tests::normalized_inputs_keep_their_unconfirmed_status ... ok
+test candidate_input_tests::causal_witness_match_rejects_cvlm_verified_only_and_cross_module_traces ... ok
+test candidate_input_tests::test_f3_classify_sui_prover_execution_and_measured_metrics ... ok
+test candidate_input_tests::legacy_bounty_input_cannot_fabricate_confirmation ... ok
+test candidate_input_tests::dynamic_extraction_usd_never_returns_hardcoded_250_fallback ... ok
+test candidate_input_tests::adaptive_mission_selector_rotates_beyond_32_skipped_without_tier1_fallback_loop ... ok
+test candidate_input_tests::flash_venue_and_gate_a_and_storage_isolation_consume_real_mission_inputs ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+warning: unused workspace dependency `sha2`
+  --> Cargo.toml:22:1
+   |
+22 | sha2 = "0.10"
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `sha2`
+warning: unused field `authors` in `workspace.package`
+  --> Cargo.toml:17:1
+   |
+17 | authors = ["Project SHADOW Lead Architecture"]
+   | ^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.authors`
+warning: workspace (manifest) generated 2 warnings
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling memchr v2.8.3
+   Compiling serde_json v1.0.154
+   Compiling syn v3.0.9
+   Compiling serde_derive v1.0.229
+   Compiling serde v1.0.229
+   Compiling movy_adapter_graph v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_graph)
+   Compiling movy_adapter_flash v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_flash)
+   Compiling movy_adapter_oracles v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_oracles)
+   Compiling movy_adapter_smt v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_smt)
+   Compiling movy_adapter_dof v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_dof)
+   Compiling movy_adapter_sequence v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_sequence)
+   Compiling movy_adapter_orchestrator v0.1.0 (/tmp/b1_ws/crates_movy_adapted/movy_adapter_orchestrator)
+warning: unused dependency `serde_json`
+ --> movy_adapter_flash/Cargo.toml:9:1
+  |
+9 | serde_json.workspace = true
+  | ^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `movy_adapter_flash` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+ --> movy_adapter_oracles/Cargo.toml:9:1
+  |
+9 | serde_json.workspace = true
+  | ^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+help: to still use for development builds, move to `dev-dependencies`
+warning: `movy_adapter_oracles` (manifest) generated 1 warning
+warning: unused dependency `movy_adapter_dof`
+  --> movy_adapter_orchestrator/Cargo.toml:12:1
+   |
+12 | movy_adapter_dof = { path = "../movy_adapter_dof" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `movy_adapter_dof`
+warning: unused dependency `movy_adapter_flash`
+  --> movy_adapter_orchestrator/Cargo.toml:10:1
+   |
+10 | movy_adapter_flash = { path = "../movy_adapter_flash" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `movy_adapter_flash`
+warning: unused dependency `movy_adapter_graph`
+  --> movy_adapter_orchestrator/Cargo.toml:15:1
+   |
+15 | movy_adapter_graph = { path = "../movy_adapter_graph" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `movy_adapter_graph`
+warning: unused dependency `movy_adapter_oracles`
+  --> movy_adapter_orchestrator/Cargo.toml:14:1
+   |
+14 | movy_adapter_oracles = { path = "../movy_adapter_oracles" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `movy_adapter_oracles`
+warning: unused dependency `movy_adapter_sequence`
+  --> movy_adapter_orchestrator/Cargo.toml:11:1
+   |
+11 | movy_adapter_sequence = { path = "../movy_adapter_sequence" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `movy_adapter_sequence`
+warning: unused dependency `movy_adapter_smt`
+  --> movy_adapter_orchestrator/Cargo.toml:13:1
+   |
+13 | movy_adapter_smt = { path = "../movy_adapter_smt" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `movy_adapter_smt`
+warning: `movy_adapter_orchestrator` (manifest) generated 6 warnings
+warning: unused dependency `serde_json`
+ --> movy_adapter_sequence/Cargo.toml:9:1
+  |
+9 | serde_json.workspace = true
+  | ^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `movy_adapter_sequence` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+ --> movy_adapter_smt/Cargo.toml:9:1
+  |
+9 | serde_json.workspace = true
+  | ^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `movy_adapter_smt` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.00s
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/movy_adapter_dof/44f9500e9ec83d69/out/movy_adapter_dof-44f9500e9ec83d69)
+
+running 3 tests
+test tests::test_gate_a_initial_shared_version_validation ... ok
+test tests::test_dof_checkpoint_harvester_paths ... ok
+test tests::test_movy_objects_mapping_builder ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/movy_adapter_flash/e2705198642dba2b/out/movy_adapter_flash-e2705198642dba2b)
+
+running 3 tests
+test tests::test_5_provider_brackets_instantiation ... ok
+test tests::test_rule_8_conservation_and_sui_fuzz_patch_validation ... ok
+test tests::test_flash_wrapper_bracket_construction ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running
+running 3 tests
+ unittests src/lib.rs (/tmp/target_b1_vm/debug/build/movy_adapter_graph/3b1b5677e166b9a9/out/movy_adapter_graph-3b1b5677e166b9a9)
+test tests::test_parse_repo_info_json ... ok
+test tests::test_parse_type_graph_to_edges ... ok
+test tests::test_parse_call_graph_to_edges ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/movy_adapter_oracles/4ea7cd87717c2dae/out/movy_adapter_oracles-4ea7cd87717c2dae)
+
+running 3 tests
+test tests::test_generate_extra_sources_oracle_module ... ok
+test tests::test_oracle_violation_event_and_state ... ok
+test tests::test_infinite_loop_oracle_back_edge_filter ... ok
+
+test result:      Runningok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 4 tests
+ unittests src/lib.rs (/tmp/target_b1_vm/debug/build/movy_adapter_orchestrator/687d839da65e99f1/out/movy_adapter_orchestrator-687d839da65e99f1)
+test tests::allocation_covers_master_cpus_once_and_keeps_snapshots_read_only ... ok
+test tests::rocks_cache_budget_validation ... ok
+test tests::active_services_enforce_zero_belobog_and_keep_movy_execution ... ok
+test tests::movy_cli_subcommands_never_emit_bare_dash_f ... ok
+     Running
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ unittests src/lib.rs (/tmp/target_b1_vm/debug/build/movy_adapter_sequence/fc19407577f2e084/out/movy_adapter_sequence-fc19407577f2e084)
+
+running 3 tests
+test tests::test_suffix_chaining_unconsumed_hot_potato_fails ... ok
+test tests::test_pyth_pull_oracle_ptb_prefix_structure ... ok
+test tests::test_suffix_chaining_valid_hot_potato_lifecycle ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/movy_adapter_smt/97b12e718f384300/out/movy_adapter_smt-97b12e718f384300)
+
+running 3 tests
+test tests::test_cetus_checked_shlw_and_model_extraction ... ok
+test tests::test_parse_hex_model_to_words_and_bcs ... ok
+test tests::test_parse_decimal_bv256_model ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests movy_adapter_dof
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests movy_adapter_flash
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests movy_adapter_graph
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests movy_adapter_oracles
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests movy_adapter_orchestrator
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests movy_adapter_sequence
+
+running 0 tests
+
+test result:    Doc-testsok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ movy_adapter_smt
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling shadow-evidence-store v0.3.0 (/tmp/b1_ws/crates/evidence-store)
+   Compiling shadow-replay v0.3.0 (/tmp/b1_ws/crates/replay)
+   Compiling shadow-domain v0.3.0 (/tmp/b1_ws/crates/domain)
+   Compiling shadow-property-model v0.3.0 (/tmp/b1_ws/crates/property-model)
+   Compiling shadow-validators v0.3.0 (/tmp/b1_ws/crates/validators)
+   Compiling shadow-scheduler v0.3.0 (/tmp/b1_ws/crates/scheduler)
+   Compiling shadow-graph-model v0.3.0 (/tmp/b1_ws/crates/graph-model)
+   Compiling shadow-capability-registry v0.3.0 (/tmp/b1_ws/crates/capability-registry)
+   Compiling shadow-adapter-sui-prover v0.3.0 (/tmp/b1_ws/adapters/sui-prover)
+   Compiling shadow-agent-framework-specialist v0.3.0 (/tmp/b1_ws/agents/framework-specialist)
+   Compiling shadow-graph-store v0.3.0 (/tmp/b1_ws/crates/graph-store)
+   Compiling shadow-adapter-sui-compiler v0.3.0 (/tmp/b1_ws/adapters/sui-compiler)
+   Compiling shadow-agent-domain-curator v0.3.0 (/tmp/b1_ws/agents/domain-curator)
+   Compiling shadow-graph-projection v0.3.0 (/tmp/b1_ws/crates/graph-projection)
+   Compiling shadow-context-builder v0.3.0 (/tmp/b1_ws/crates/context-builder)
+   Compiling shadow-adapter-sui-simulation v0.3.0 (/tmp/b1_ws/adapters/sui-simulation)
+   Compiling shadow-agent-maintenance v0.3.0 (/tmp/b1_ws/agents/maintenance)
+   Compiling shadow-agent-skeptic v0.3.0 (/tmp/b1_ws/agents/skeptic)
+   Compiling shadow-adapter-decompiler v0.3.0 (/tmp/b1_ws/adapters/decompiler)
+   Compiling shadow-observability v0.3.0 (/tmp/b1_ws/crates/observability)
+   Compiling shadow-search-planner v0.3.0 (/tmp/b1_ws/crates/search-planner)
+   Compiling shadow-agent-planner v0.3.0 (/tmp/b1_ws/agents/planner)
+   Compiling shadow-property-backends v0.3.0 (/tmp/b1_ws/crates/property-backends)
+   Compiling shadow-agent-specification-author v0.3.0 (/tmp/b1_ws/agents/specification-author)
+   Compiling shadow-adapter-rust-fuzz v0.3.0 (/tmp/b1_ws/adapters/rust-fuzz)
+   Compiling shadow-model-router v0.3.0 (/tmp/b1_ws/crates/model-router)
+   Compiling shadow-campaign-controller v0.3.0 (/tmp/b1_ws/crates/campaign-controller)
+warning: unused dependency `serde_json`
+  --> adapters/decompiler/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-adapter-decompiler` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> adapters/rust-fuzz/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+help: to still use for development builds, move to `dev-dependencies`
+warning: `shadow-adapter-rust-fuzz` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> adapters/sui-compiler/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-adapter-sui-compiler` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> adapters/sui-prover/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-adapter-sui-prover` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> agents/domain-curator/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-agent-domain-curator` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> agents/framework-specialist/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-agent-framework-specialist` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> agents/maintenance/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-agent-maintenance` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> agents/planner/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-agent-planner` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> agents/skeptic/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-agent-skeptic` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> agents/specification-author/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-agent-specification-author` (manifest) generated 1 warning
+warning: unused dependency `shadow-scheduler`
+  --> crates/campaign-controller/Cargo.toml:17:1
+   |
+17 | shadow-scheduler = { path = "../scheduler" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `shadow-scheduler`
+warning: `shadow-campaign-controller` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/capability-registry/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-capability-registry` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/context-builder/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-context-builder` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/evidence-store/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-evidence-store` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/graph-model/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-graph-model` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/graph-projection/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-graph-projection` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/graph-store/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-graph-store` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/observability/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-observability` (manifest) generated 1 warning
+warning: unused dependency `shadow-domain`
+  --> crates/property-backends/Cargo.toml:11:1
+   |
+11 | shadow-domain = { path = "../domain" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `shadow-domain`
+warning: unused dependency `shadow-evidence-store`
+  --> crates/property-backends/Cargo.toml:14:1
+   |
+14 | shadow-evidence-store = { path = "../evidence-store" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `shadow-evidence-store`
+warning: unused dependency `shadow-replay`
+  --> crates/property-backends/Cargo.toml:13:1
+   |
+13 | shadow-replay = { path = "../replay" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `shadow-replay`
+warning: `shadow-property-backends` (manifest) generated 3 warnings
+warning: unused dependency `serde_json`
+  --> crates/property-model/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-property-model` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/replay/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-replay` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/scheduler/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-scheduler` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/search-planner/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-search-planner` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/validators/Cargo.toml:10:1
+   |
+10 | serde_json = "1.0"
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `shadow-validators` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.37s
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-adapter-decompiler/edb41bdc815c2348/out/shadow_adapter_decompiler-edb41bdc815c2348)
+
+running 5 tests
+test tests::test_ast_upgrade_diff_detection ... ok
+test tests::test_decompiler_tool_unavailable_honest_status ... ok
+test tests::test_revela_cli_builder ... ok
+test tests::test_sha256_vectors_and_move_magic_validation ... ok
+test tests::test_decompile_module_and_package_with_magic_guard ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-adapter-rust-fuzz/35c034481dc80a53/out/shadow_adapter_rust_fuzz-35c034481dc80a53)
+
+running 4 tests
+test tests::test_cargo_fuzz_command_builder ... ok
+test tests::test_fuzz_execution_result_serialization ... ok
+test tests::test_check_toolchain_available_reports_missing_honestly ... ok
+test tests::test_execute_target_success_and_crash_found ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-adapter-sui-compiler/befc4a73bb5f90f5/out/shadow_adapter_sui_compiler-befc4a73bb5f90f5)
+
+running 4 tests
+test tests::test_bytecode_digest_extractor ... ok
+test tests::test_compiler_tool_unavailable_honest_status ... ok
+test tests::test_sui_compiler_cli_builder ... ok
+test tests::test_discover_bytecode_modules_and_execute_build ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-adapter-sui-prover/61a5c255fb5aac8e/out/shadow_adapter_sui_prover-61a5c255fb5aac8e)
+
+running 5 tests
+test tests::test_sui_prover_cli_builder ... ok
+test tests::test_sui_prover_tool_unavailable_honest_status ... ok
+test tests::test_sui_prover_telemetry_evaluation ... ok
+test tests::test_sui_prover_parse_outputs_and_vacuity ... ok
+test tests::test_sui_prover_execute_package_real_subprocess ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-adapter-sui-simulation/fe342c985437f98e/out/shadow_adapter_sui_simulation-fe342c985437f98e)
+
+running 6 tests
+test tests::test_build_replay_payload_framing ... ok
+test tests::test_simulate_ptb_returns_offline_honest_status ... ok
+test tests::test_grpc_endpoint_configuration_and_uri ... ok
+test tests::test_probe_http2_endpoint_rejects_http1_response ... ok
+test tests::test_probe_http2_endpoint_offline_and_live_handshake ... ok
+     Runningtest tests::test_check_fork_binary_status_offline_and_json_ok ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+ unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-agent-domain-curator/1e6b18c295838427/out/shadow_agent_domain_curator-1e6b18c295838427)
+
+running 2 tests
+test tests::test_package_digest_tracking_and_group_filtering ... ok
+test tests::test_ingestion_and_sha256_deduplication ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-agent-framework-specialist/26da50ae2255c9d5/out/shadow_agent_framework_specialist-26da50ae2255c9d5)
+
+running 3 tests
+test tests::test_inspect_movy_trace_oracle_crash ... ok
+test tests::test_inspect_prover_vacuous_proof ... ok
+test tests::test_inspect_smt_log_sat_and_unsat ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-agent-maintenance/60fc73d9fff17f64/out/shadow_agent_maintenance-60fc73d9fff17f64)
+
+running 2 tests
+test tests::test_adapter_health_and_repair ... ok
+test tests::test_package_upgrade_stale_cascade_and_tmpfs_budget ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-agent-planner/b10f0c4b088bb6e7/out/shadow_agent_planner-b10f0c4b088bb6e7)
+
+running 2 tests
+test tests::test_zero_belobog_doctrine_enforcement ... ok
+test tests::test_ucb1_scheduler_exploration_and_selection ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-agent-skeptic/d2f8f061caed0666/out/shadow_agent_skeptic-d2f8f061caed0666)
+
+running 2 tests
+test tests::test_adjudication_rejection_low_gate_b_or_low_extraction ... ok
+test tests::test_adjudication_success_passes_all_gates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-agent-specification-author/bae931ed6ea3d8b3/out/shadow_agent_specification_author-bae931ed6ea3d8b3)
+
+running 2 tests
+test tests::test_pyth_hermes_prefix_generation ... ok
+test tests::test_spec_synthesis_oracle_and_msl ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-campaign-controller/642d409fd857f7fd/out/shadow_campaign_controller-642d409fd857f7fd)
+
+running 7 tests
+test tests::test_continuous_falsification_engine_job_true_001 ... ok
+test tests::test_state_machine_valid_transitions_to_s8 ... ok
+test tests::test_continuous_falsification_engine_false_positive_absorbed_into_s7 ... ok
+test tests::test_continuous_falsification_engine_job_true_002 ... ok
+test tests::test_state_machine_invalid_transition_rejected ... ok
+test tests::test_continuous_falsification_engine_job_true_003 ... ok
+test tests::test_markov_fundamental_matrix_and_expected_steps ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/run_verified_pipeline.rs (/tmp/target_b1_vm/debug/build/shadow-campaign-controller/24d5c36b89475112/out/run_verified_pipeline-24d5c36b89475112)
+
+running 0 tests
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-capability-registry/e5a859e88678fd57/out/shadow_capability_registry-e5a859e88678fd57)
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-context-builder/931edd392535ba9d/out/shadow_context_builder-931edd392535ba9d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-domain/fafc4837aeac2203/out/shadow_domain-fafc4837aeac2203)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-evidence-store/402b1dfae815654c/out/shadow_evidence_store-402b1dfae815654c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-graph-model/e7ea2f16ecc4925c/out/shadow_graph_model-e7ea2f16ecc4925c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-graph-projection/b1d36f9ec840aac3/out/shadow_graph_projection-b1d36f9ec840aac3)
+
+running 1 test
+test tests::allocates_zeroed_words_for_adjacency_matrix ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-graph-store/bbd252ff2fa74abd/out/shadow_graph_store-bbd252ff2fa74abd)
+
+running 0 tests
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-model-router/2733fc536488603f/out/shadow_model_router-2733fc536488603f)
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-observability/936a40effae546d2/out/shadow_observability-936a40effae546d2)
+
+running 0 tests
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-property-backends/c158d650c5a34953/out/shadow_property_backends-c158d650c5a34953)
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 8 tests
+test compiler::tests::test_compile_default_spec_emits_supported_bundle ... ok
+test compiler::tests::test_m8_bit_shift_contains_checked_shlw_192_bound ... ok
+test tests::test_vm_execution_cascade_pipeline_success ... ok
+test compiler::tests::test_compile_all_m1_through_m8_defect_models ... ok
+test vm_cascade::sovereign_tests::sovereign_net_keeps_full_u64_range_without_signed_wrap ... ok
+     Runningtest tests::test_property_spec_compiler_generates_all_5_artifacts ... ok
+test vm_cascade::sovereign_tests::sovereign_route_never_invents_missing_solver_or_economic_evidence ... ok
+test vm_cascade::sovereign_tests::sovereign_normalized_commands_and_contracts_contain_no_belobog ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-property-model/45426893908adaf0/out/shadow_property_model-45426893908adaf0)
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-replay/9c17c0f77a3b0c7b/out/shadow_replay-9c17c0f77a3b0c7b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 4 tests
+test tests::test_checkpoint_339738000_confidence_widening_reproduced ... ok
+test tests::test_checkpoint_339738000_multi_hop_slippage_reproduced ... ok
+test tests::test_checkpoint_339738000_pyth_staleness_reproduced ... ok
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-scheduler/53511aa2031430ca/out/shadow_scheduler-53511aa2031430ca)
+test tests::test_checkpoint_339738000_supra_underflow_reproduced ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-search-planner/2494a0cb411f3d50/out/shadow_search_planner-2494a0cb411f3d50)
+     Running unittests src/lib.rs (/tmp/target_b1_vm/debug/build/shadow-validators/31a22bb6c4f17c57/out/shadow_validators-31a22bb6c4f17c57)
+   Doc-tests shadow_adapter_decompiler
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 10 tests
+test continuous_falsification_loop::tests::test_evaluate_from_telemetry_custom_inputs ... ok
+test tests::test_rule_1_multi_tool_corroboration_rejects_identical_solvers ... ok
+test continuous_falsification_loop::tests::test_run_loop_execution ... ok
+test tests::test_rule_3_economic_viability_rejects_negative_or_rounding_noise ... ok
+test tests::test_rule_4_capability_sanity_rejects_unauthorized_admin_cap ... ok
+test tests::test_rule_2_fork_replay_rejects_unreproduced_candidate ... ok
+test tests::test_rule_5_sophia_negative_cache_rejects_dead_end_loop ... ok
+test tests::test_rule_6_invariant_strictness_rejects_vacuous_proof ... ok
+test tests::test_rule_7_confidence_threshold_rejects_digest_mismatch ... ok
+test tests::test_valid_bounty_candidate_passes_all_stages ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_adapter_rust_fuzz
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_adapter_sui_compiler
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_adapter_sui_prover
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_adapter_sui_simulation
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_agent_domain_curator
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_agent_framework_specialist
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_agent_maintenance
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_agent_planner
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_agent_skeptic
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_agent_specification_author
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_campaign_controller
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_capability_registry
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_context_builder
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_domain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_evidence_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_graph_model
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_graph_projection
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out   Doc-tests shadow_graph_store
+; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_model_router
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_observability
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_property_backends
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shadow_property_model
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+ shadow_replay
+   Doc-tests shadow_scheduler
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out   Doc-tests shadow_search_planner
+; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out   Doc-tests shadow_validators
+; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+VM_RUST_EXIT_CODES lib=0 tests=0 bins=0 crates_movy_adapted=0 workspace=0
+BUILT_BIN=/tmp/target_b1_vm/debug/shadow-rust-controller
+=== 3. ISOLATED AUDIT RUN 1 -> RUN 2 (SELECTION SHIFT & CAUSAL MEMORY) ===
+--- B1-AUDIT-1 ---
+[RUST-CONTROLLER] Executing End-to-End Multi-Strategy Audit + Anti-FP Gate (mission=B1-AUDIT-1, project=shadow-511912, dry_run=false)
+[Audit Adaptive Selection] mission_idx=0 score=1.0000 total_visits=0 fb_offset=0.0000 sophia_skipped=0 (hydrated_fb=0, cognee_synced=0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+{
+  "mission_id": "B1-AUDIT-1",
+  "search_space_reduction": [
+    96,
+    300,
+    400,
+    796
+  ],
+  "dynamic_cascade_report": null,
+  "markov_final_state": "S7_Negative_Cache",
+  "triggers_fired": 0,
+  "multi_bug_combination": {
+    "active_combination_signature": "CLEAN",
+    "violated_defect_classes": [],
+    "all_invariants_satisfied": true,
+    "total_loss_extracted_usd": 0.0,
+    "violation_diagnostics": []
+  },
+  "synthesis_report": {
+    "synthesis_id": "SYNTHESIS-1794920758944",
+    "protocols_correlated": [],
+    "oracles_evaluated": [
+      "Pyth",
+      "Switchboard",
+      "Supra",
+      "xOracle"
+    ],
+    "raw_signals_ingested": 2,
+    "novel_exploits_discovered": [],
+    "highest_bounty_score": 0.0,
+    "timestamp": "2026-11-17T13:05:58.944969168+00:00"
+  },
+  "anti_fp_filter_report": {
+    "total_candidates_evaluated": 1,
+    "passed_verified_findings": [],
+    "rejected_false_positives": [
+      [
+        "JOB-LIVE-B1-AUDIT-1-Suilend-DT19",
+        "REJECTED_RULE1_SINGLE_TOOL_UNCONFIRMED (REJECTED_RULE4_SINGLE_TOOL_UNCONFIRMED): Dual-tool confirmation with independent secondary backend required"
+      ]
+    ],
+    "filter_rejection_rate_pct": 100.0
+  },
+  "circuit_breaker_tripped_on_stagnant_job": false,
+  "dual_graph_confirmed_nodes": 0,
+  "dual_graph_contradicted_nodes": 1,
+  "bigquery_sync_result": {
+    "destination_table": "shadow-511912.shadow_asi_arch.verified_invariants",
+    "rows_inserted": 0,
+    "row_ids": [],
+    "dry_run": false,
+    "status": "skipped_zero_verified_findings",
+    "timestamp": "2026-11-17T13:05:59.008340898+00:00"
+  },
+  "timestamp": "2026-11-17T13:05:59.008354735+00:00"
+}
+--- B1-AUDIT-1 STORE STATE ---
+1
+EP-DAEMON-1794920759390-59d015b5|Suilend::isolated_markets::vulnerable_update_reserve_limit [DT_0019]|WITNESS_REJECTED_FP|1|daemon_arm=Movy_Fuzzer ucb1=0.7800 triple=DT_0019 pkg_digest=0xdeadbeef1001
+AUDIT1_COGNEE_KEYS {'consecutive_contradictions': 2, 'format': 13, 'harness_repair_rules': 2, 'insights': 2, 'strategy_penalties': 2}
+--- B1-AUDIT-2 (NEW OS PROCESS) ---
+[RUST-CONTROLLER] Executing End-to-End Multi-Strategy Audit + Anti-FP Gate (mission=B1-AUDIT-2, project=shadow-511912, dry_run=false)
+[Audit Adaptive Selection] mission_idx=1 score=0.8750 total_visits=0 fb_offset=0.0000 sophia_skipped=1 (hydrated_fb=2, cognee_synced=2)
+{
+  "mission_id": "B1-AUDIT-2",
+  "search_space_reduction": [
+    96,
+    300,
+    400,
+    796
+  ],
+  "dynamic_cascade_report": null,
+  "markov_final_state": "S7_Negative_Cache",
+  "triggers_fired": 0,
+  "multi_bug_combination": {
+    "active_combination_signature": "CLEAN",
+    "violated_defect_classes": [],
+    "all_invariants_satisfied": true,
+    "total_loss_extracted_usd": 0.0,
+    "violation_diagnostics": []
+  },
+  "synthesis_report": {
+    "synthesis_id": "SYNTHESIS-1794920794138",
+    "protocols_correlated": [],
+    "oracles_evaluated": [
+      "Pyth",
+      "Switchboard",
+      "Supra",
+      "xOracle"
+    ],
+    "raw_signals_ingested": 2,
+    "novel_exploits_discovered": [],
+    "highest_bounty_score": 0.0,
+    "timestamp": "2026-11-17T13:06:34.138969759+00:00"
+  },
+  "anti_fp_filter_report": {
+    "total_candidates_evaluated": 1,
+    "passed_verified_findings": [],
+    "rejected_false_positives": [
+      [
+        "JOB-LIVE-B1-AUDIT-2-Cetus-DT24",
+        "REJECTED_RULE1_SINGLE_TOOL_UNCONFIRMED (REJECTED_RULE4_SINGLE_TOOL_UNCONFIRMED): Dual-tool confirmation with independent secondary backend required"
+      ]
+    ],
+    "filter_rejection_rate_pct": 100.0
+  },
+  "circuit_breaker_tripped_on_stagnant_job": false,
+  "dual_graph_confirmed_nodes": 0,
+  "dual_graph_contradicted_nodes": 1,
+  "bigquery_sync_result": {
+    "destination_table": "shadow-511912.shadow_asi_arch.verified_invariants",
+    "rows_inserted": 0,
+    "row_ids": [],
+    "dry_run": false,
+    "status": "skipped_zero_verified_findings",
+    "timestamp": "2026-11-17T13:06:34.211577059+00:00"
+  },
+  "timestamp": "2026-11-17T13:06:34.211589778+00:00"
+}
+--- B1-AUDIT-2 STORE STATE ---
+2
+EP-DAEMON-1794920759390-59d015b5|Suilend::isolated_markets::vulnerable_update_reserve_limit [DT_0019]|WITNESS_REJECTED_FP|1
+EP-DAEMON-1794920794497-0a495cca|Cetus::pool::swap [DT_0024]|WITNESS_REJECTED_FP|1
+2 /tmp/b1_e2e_audit/telemetry/ucb1_bi_telemetry.jsonl
+=== 4. ISOLATED DAEMON RUN 1 -> RUN 2 (MOVY EDGE + GATE A + FLASH + SHIFT) ===
+--- B1-DAEMON-1 ---
+[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor in mode 'edge' on /tmp/b1_e2e_daemon/pkg_suilend (iterations=1, interval=0s, dry_run=false)
+[RUST-CONTROLLER-DAEMON] Validating Edge Kùzu CPG & Graphnosis connectivity...
+[RUST-CONTROLLER-DAEMON] Kùzu CPG Status: OK ({"elapsed_ms":11.449,"rows":[["EDGE_KUZU_ONLINE"]]})
+[Orchestrator] Initialized 4 CPU-pinned slices | movy_rocks_cache=0.00 MiB / 32 GiB budget OK
+[5-Memory Ring] Loaded 2 dynamic 4D missions (missions_file=true, isolated=true) and 2 dynamic PropertySpecs
+
+=======================================================
+[DAEMON ITERATION 1] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=true, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier1_SameChannel active (T1=2, T2=0, T3=0; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_SUILEND_ISOLATED_MARKETS_19 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=0, preconditions=2)
+[MissionSelection] step=1 mission_idx=0 mission_target=Suilend::isolated_markets::vulnerable_update_reserve_limit (DT_0019) mission_score=1.0000 (total_visits=0, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Movy_Fuzzer arm_score=1.2000 (cognee_penalty=0.0000, hydrated_fb=0, exploration=true)
+[UCB1 Scheduler] Contextual arm: Movy_Fuzzer (predicate=FLASH_02_FEE_DEFICIT, cognee_synced=0, Reserve: true, share=0.00%)
+[FlashBracket] Venue=None (non-flash target protocol=Suilend)
+[Gate-A DOF] target=suilend validated=2 rejected=0 objects_json=/tmp/b1_e2e_daemon/ipc/movy_objects_suilend.json
+[Execution] Invoking arm=Movy_Fuzzer against /tmp/b1_e2e_daemon/pkg_suilend (target=suilend, rpc=http://127.0.0.1:9005, cp=341905794)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=569ms
+[ExecutionEvent] Recorded: arm=Movy_Fuzzer, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=58148ms, witness=false, paths=0, instr=0, cov=0.0000, reward=0.2500
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=1, cognee_events=2, neo4j_updated=false)
+
+[RUST-CONTROLLER-DAEMON] Successfully completed 1 requested iterations. Terminating daemon.
+--- B1-DAEMON-2 (NEW OS PROCESS) ---
+[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor in mode 'edge' on /tmp/b1_e2e_daemon/pkg_suilend (iterations=1, interval=0s, dry_run=false)
+[RUST-CONTROLLER-DAEMON] Validating Edge Kùzu CPG & Graphnosis connectivity...
+[RUST-CONTROLLER-DAEMON] Kùzu CPG Status: OK ({"elapsed_ms":26.942,"rows":[["EDGE_KUZU_ONLINE"]]})
+[Orchestrator] Initialized 4 CPU-pinned slices | movy_rocks_cache=0.00 MiB / 32 GiB budget OK
+[5-Memory Ring] Loaded 2 dynamic 4D missions (missions_file=true, isolated=true) and 2 dynamic PropertySpecs
+
+=======================================================
+[DAEMON ITERATION 1] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=true, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier1_SameChannel active (T1=2, T2=0, T3=0; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_CETUS_POOL_24 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=1, preconditions=3)
+[MissionSelection] step=1 mission_idx=1 mission_target=Cetus::pool::swap (DT_0024) mission_score=0.8750 (total_visits=0, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Z3_cvc5_SMT arm_score=2.7763 (cognee_penalty=0.0000, hydrated_fb=4, exploration=false)
+[UCB1 Scheduler] Contextual arm: Z3_cvc5_SMT (predicate=ACC_01_TEMPORAL_INTEREST_OVERRUN, cognee_synced=4, Reserve: false, share=22.22%)
+[FlashBracket] Venue=Cetus pool=0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab borrow=pool::flash_swap repay=pool::repay_flash_swap
+[Gate-A DOF] target=cetus_clmm validated=4 rejected=0 objects_json=/tmp/b1_e2e_daemon/ipc/movy_objects_cetus_clmm.json
+[Execution] Invoking arm=Z3_cvc5_SMT against /tmp/b1_e2e_daemon/pkg_suilend (target=cetus_clmm, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=677ms
+[ExecutionEvent] Recorded: arm=Z3_cvc5_SMT, status=Completed, process_exit=0, verdict=CounterexampleFound, provenance=NATIVE_EXECUTION, duration=32090ms, witness=true, paths=1, instr=0, cov=0.0000, reward=0.6000
+[Anti-FP Gate] 7-Rule Verdict: 0 verified, 1 rejected
+[Anti-FP Gate Blocked] Candidate JOB-EXEC-1-1794920893883: REJECTED_RULE1_SINGLE_TOOL_UNCONFIRMED (REJECTED_RULE4_SINGLE_TOOL_UNCONFIRMED): Dual-tool confirmation with independent secondary backend required
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=2, cognee_events=5, neo4j_updated=false)
+
+[RUST-CONTROLLER-DAEMON] Successfully completed 1 requested iterations. Terminating daemon.
+--- B1-DAEMON STORE STATE ---
+2
+EP-DAEMON-1794920861000-a070d45d|Suilend::isolated_markets::vulnerable_update_reserve_limit [DT_0019]|CLEAN_EXECUTION|0
+EP-DAEMON-1794920895831-a070d45d|Cetus::pool::swap [DT_0024]|WITNESS_REJECTED_FP|1
+DAEMON_COGNEE_KEYS {'consecutive_contradictions': 2, 'format': 13, 'harness_repair_rules': 2, 'insights': 3, 'strategy_penalties': 2}
+=== 5. ISOLATED PYTHON MCP VERIFICATION PIPELINE ===
+USING_PY_BIN=/mnt/disks/shadow-data/Shadow1/.venv/bin/python
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.7.0 -- /mnt/disks/shadow-data/Shadow1/.venv/bin/python
+rootdir: /tmp/b1_ws
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 55 items
+
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_accumulation_sequence_metrics_and_argon_escalation PASSED [  1%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_adk_rust_coding_swarm_and_rust_controller_scaffold PASSED [  3%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_advanced_domain_catalog_and_raw_framework_ingestion PASSED [  5%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid PASSED [  7%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_asi_arch_multi_protocol_combinatorics_and_sophia3_loop_prevention PASSED [  9%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields PASSED [ 10%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cli_check_schemas PASSED [ 12%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cli_validates_a_local_run_manifest PASSED [ 14%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cloud_bridge_code_assist_vertex_cache_and_azure_router PASSED [ 16%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cloud_knowledge_requires_approved_sources PASSED [ 18%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_create_records_only_calls_create_item PASSED [ 20%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_defensive_knowledge_record_requires_provenance_and_review PASSED [ 21%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_four_dimensional_triplet_matrix_combinatorics PASSED [ 23%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_four_map_mathematical_cartographer PASSED [ 25%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_import_rejects_cosmos_id_mismatch PASSED [ 27%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_record_validates_source_uri_and_review_time PASSED [ 29%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_seed_is_blocked_from_cloud_until_approved PASSED [ 30%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_local_mcp_tools_over_in_memory_transport PASSED [ 32%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_mcp_query_bigquery_nonlinear_graph_and_ai PASSED [ 34%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_mcp_run_heavy_verification_pipeline PASSED [ 36%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_mcp_steer_cloud_code_assist_and_router PASSED [ 38%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields PASSED [ 40%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_dry_run_does_not_connect_to_azure PASSED [ 41%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_rejects_untrusted_endpoint PASSED [ 43%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_uses_keyless_auth_and_approved_record_filter PASSED [ 45%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_synthetic_evaluation_achieves_100_percent_recall PASSED [ 47%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_upload_apply_sends_only_approved_records PASSED [ 49%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_upload_cli_dry_run_does_not_connect_to_azure PASSED [ 50%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_upload_refuses_pending_records_even_with_apply PASSED [ 52%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_validation_result_requires_offline_assertions PASSED [ 54%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_z3_formal_prover_cetus_checked_shlw_overflow PASSED [ 56%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_z3_formal_prover_e1_f2_f1_oracle_lag_dust PASSED [ 58%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_z3_formal_prover_hotpotato_cross_pool_substitution PASSED [ 60%]
+tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_z3_formal_prover_run_all PASSED [ 61%]
+tests/test_phase4_real_graph_ingestion.py::test_phase4_no_modulo_in_build_796_missions PASSED [ 63%]
+tests/test_phase4_real_graph_ingestion.py::test_phase4_domain_catalog_and_489_combos PASSED [ 65%]
+tests/test_phase4_real_graph_ingestion.py::test_phase4_373740_corpus_and_5_memory_ring_loaders PASSED [ 67%]
+tests/test_phase4_real_graph_ingestion.py::test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete PASSED [ 69%]
+tests/test_mcp_cognee_feedback.py::TestMcpCogneeFeedbackPersistence::test_cognee_feedback_update_honors_isolated_env_paths PASSED [ 70%]
+tests/test_mcp_cognee_feedback.py::TestMcpCogneeFeedbackPersistence::test_cognee_feedback_update_reports_sqlite_and_json_paths PASSED [ 72%]
+tests/test_mcp_cognee_feedback.py::TestMcpCogneeFeedbackPersistence::test_record_cognee_feedback_persists_sqlite_and_json_atomically PASSED [ 74%]
+tests/test_dual_solver_smt_racer.py::TestDualSolverSmtRacer::test_idempotent_smt_path_and_cooldown_batching PASSED [ 76%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_canonical_30_defect_classes_and_14_protocols PASSED [ 78%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_movy_ingest_and_8_skry_tables PASSED [ 80%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_dual_graph_and_4_formats_export PASSED [ 81%]
+tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074 PASSED [ 83%]
+tests/test_v11_dataflow_domain_openclaw.py::test_unified_multi_graph_canonical_75_patterns PASSED [ 85%]
+tests/test_v11_dataflow_domain_openclaw.py::test_sophia_episodic_memory_preservation PASSED [ 87%]
+tests/test_v11_dataflow_domain_openclaw.py::test_openclaw_sol_client_port_probing_and_profiles PASSED [ 89%]
+tests/test_v11_dataflow_domain_openclaw.py::test_gcp_cloud_bridge_model_router PASSED [ 90%]
+tests/test_v11_dataflow_domain_openclaw.py::test_movy_dual_solver_orchestrator PASSED [ 92%]
+tests/test_v11_dataflow_domain_openclaw.py::test_hardware_mesh_probe_logic PASSED [ 94%]
+tests/test_v11_dataflow_domain_openclaw.py::test_5_knowledge_stores_completeness_and_zero_belobog_sanitization PASSED [ 96%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index PASSED [ 98%]
+tests/test_v11_dataflow_domain_openclaw.py::test_real_framework_runner_and_adk_canonical_pipeline_14_protocols_4_oracles PASSED [100%]
+
+=============================== warnings summary ===============================
+../../mnt/disks/shadow-data/Shadow1/.venv/lib/python3.12/site-packages/pydantic_settings/sources/utils.py:51
+  /mnt/disks/shadow-data/Shadow1/.venv/lib/python3.12/site-packages/pydantic_settings/sources/utils.py:51: IncompleteFieldDefinitionWarning: Field 'lifespan' has an incomplete definition: its annotation contains an unresolved forward reference, so settings sources may fail to correctly resolve its value. Call `model_rebuild()` on the model where the field is defined, once all the referenced types are defined.
+    warnings.warn(  # noqa: B028  (called from many sources at differing depths, so no stacklevel is correct)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=================== 55 passed, 1 warning in 64.48s (0:01:04) ===================
+VM_PYTEST_RC=0
+/mnt/disks/shadow-data/Shadow1/.venv/lib/python3.12/site-packages/pydantic_settings/sources/utils.py:51: IncompleteFieldDefinitionWarning: Field 'lifespan' has an incomplete definition: its annotation contains an unresolved forward reference, so settings sources may fail to correctly resolve its value. Call `model_rebuild()` on the model where the field is defined, once all the referenced types are defined.
+  warnings.warn(  # noqa: B028  (called from many sources at differing depths, so no stacklevel is correct)
+[2026-11-17 13:09:25,617][INFO][adk_canonical_pipeline] === Starting Canonical ADK Pipeline Execution for Suilend::lending ===
+[11/17/26 13:09:25] INFO     === Starting          adk_canonical_pipeline.py:801
+                             Canonical ADK                                      
+                             Pipeline Execution                                 
+                             for Suilend::lending                               
+                             ===                                                
+[2026-11-17 13:09:25,623][INFO][adk_canonical_pipeline] --- Phase 1: Retrieval & Code Parsing (Dokuwissen + Codewissen) ---
+                    INFO     --- Phase 1:          adk_canonical_pipeline.py:805
+                             Retrieval & Code                                   
+                             Parsing (Dokuwissen +                              
+                             Codewissen) ---                                    
+[2026-11-17 13:09:25,625][INFO][adk_canonical_pipeline] [PlannerAgent] Formulating audit plan for Suilend::lending within budget $2.5
+                    INFO     [PlannerAgent]        adk_canonical_pipeline.py:549
+                             Formulating audit                                  
+                             plan for                                           
+                             Suilend::lending                                   
+                             within budget $2.5                                 
+[2026-11-17 13:09:25,627][INFO][adk_canonical_pipeline] [RetrieverAgent] Executing grounded retrieval for Suilend::lending
+                    INFO     [RetrieverAgent]      adk_canonical_pipeline.py:570
+                             Executing grounded                                 
+                             retrieval for                                      
+                             Suilend::lending                                   
+[2026-11-17 13:09:25,723][INFO][adk_canonical_pipeline] --- Phase 2: Graph Context Extraction (Graphwissen + Kuzu Multi-Hop CPG) ---
+                    INFO     --- Phase 2: Graph    adk_canonical_pipeline.py:810
+                             Context Extraction                                 
+                             (Graphwissen + Kuzu                                
+                             Multi-Hop CPG) ---                                 
+[2026-11-17 13:09:25,918][INFO][adk_canonical_pipeline] --- Phase 3: Symbolic & Concolic Execution (Movy v0.0.4 Sovereign Core / Executor) ---
+                    INFO     --- Phase 3: Symbolic adk_canonical_pipeline.py:818
+                             & Concolic Execution                               
+                             (Movy v0.0.4                                       
+                             Sovereign Core /                                   
+                             Executor) ---                                      
+[2026-11-17 13:09:25,920][INFO][adk_canonical_pipeline] [ExecutorAgent] Preparing Movy v0.0.4 Sovereign Core & multi-framework execution for Suilend::lending
+                    INFO     [ExecutorAgent]       adk_canonical_pipeline.py:607
+                             Preparing Movy v0.0.4                              
+                             Sovereign Core &                                   
+                             multi-framework                                    
+                             execution for                                      
+                             Suilend::lending                                   
+[2026-11-17 13:09:26,192][INFO][adk_canonical_pipeline] --- Phase 4: Deductive Invariant Verification (Sui Prover / Z3 / Verifier) ---
+[11/17/26 13:09:26] INFO     --- Phase 4:          adk_canonical_pipeline.py:822
+                             Deductive Invariant                                
+                             Verification (Sui                                  
+                             Prover / Z3 /                                      
+                             Verifier) ---                                      
+[2026-11-17 13:09:26,195][INFO][adk_canonical_pipeline] [VerifierAgent] Running Sui/Move Prover + Z3 SMT verification with timeout 30000ms
+                    INFO     [VerifierAgent]       adk_canonical_pipeline.py:655
+                             Running Sui/Move                                   
+                             Prover + Z3 SMT                                    
+                             verification with                                  
+                             timeout 30000ms                                    
+[2026-11-17 13:09:26,215][INFO][adk_canonical_pipeline] --- Phase 5: Metric & Memory Consolidation (Laufzeitwissen + Verifikationswissen + VertexAiMemoryBank) ---
+                    INFO     --- Phase 5: Metric & adk_canonical_pipeline.py:835
+                             Memory Consolidation                               
+                             (Laufzeitwissen +                                  
+                             Verifikationswissen +                              
+                             VertexAiMemoryBank)                                
+                             ---                                                
+[2026-11-17 13:09:26,218][INFO][adk_canonical_pipeline] [OptimizerAgent] Evaluating Pareto fitness and resource efficiency
+                    INFO     [OptimizerAgent]      adk_canonical_pipeline.py:688
+                             Evaluating Pareto                                  
+                             fitness and resource                               
+                             efficiency                                         
+[2026-11-17 13:09:26,219][INFO][adk_canonical_pipeline] [MemoryAgent] Committing audit trajectory and verifier evidence to BigQuery
+                    INFO     [MemoryAgent]         adk_canonical_pipeline.py:741
+                             Committing audit                                   
+                             trajectory and                                     
+                             verifier evidence to                               
+                             BigQuery                                           
+[2026-11-17 13:09:26,221][INFO][adk_canonical_pipeline] [VertexAiMemoryBankService] Consolidated proof record PROOF-REC-1794920966-92fb14df for BigQuery dataset shadow_asi_arch
+                    INFO     [VertexAiMemoryBankSe adk_canonical_pipeline.py:730
+                             rvice] Consolidated                                
+                             proof record                                       
+                             PROOF-REC-1794920966-                              
+                             92fb14df for BigQuery                              
+                             dataset                                            
+                             shadow_asi_arch                                    
+[2026-11-17 13:09:26,223][INFO][adk_canonical_pipeline] === Canonical Audit Pipeline Complete for Suilend in 594ms ===
+                    INFO     === Canonical Audit   adk_canonical_pipeline.py:866
+                             Pipeline Complete for                              
+                             Suilend in 594ms ===                               
+MCP_RESULT_KEYS= ['adk_canonical_pipeline', 'data_provenance', 'defect_class', 'duration_ms', 'feedback_persisted', 'framework_signals_ingested', 'frameworks_inventory', 'high_confidence_findings', 'kuzu_multihop_cpg', 'oracles_4', 'parsed_move_modules', 'pipeline_mode', 'production_priority_373k_preview', 'protocols_14', 'real_framework_proofs', 'status', 'target_protocol', 'z3_formal_proofs', 'zero_belobog_doctrine']
+MCP_PROVENANCE= {"z3_theorem_proofs_executed": true, "real_framework_runner_proofs_count": 5, "parsed_move_modules_count": 94, "live_fork_replay_executed": false, "synthetic_signals_injected": false}
+MCP_ADK_SUMMARY= {"mission_id": "MISSION-1794920965-bd489c", "target": "Suilend::lending", "zero_belobog_doctrine": true, "supported_protocols_14": ["NAVI_Prime", "Cetus_CLMM", "DeepBook_v3", "Suilend", "Scallop", "Bucket_Protocol", "Pyth_Network", "Haedal_LST", "Volo_LST", "Aftermath", "Bluefin", "Typus", "Turbos_Finance", "Kriya_DEX"], "supported_oracles_4": ["Pyth", "Supra", "Switchboard", "x_oracle"], "execution_phases_completed": 5, "total_latency_ms": 594, "knowledge_stores_queried": ["dokuwissen", "codewissen", "graphwissen", "verifikationswissen", "laufzeitwissen"], "graph_context_count": 11, "laufzeit_telemetry": {"tool_name": "movy_v0.0.4_sovereign_core", "epoch": 1288, "normalized_modules_ingested": 108, "normalized_functions_ingested": 1466, "parallax_replay": {"checkpoint": 341905794, "total_open_zerodays_verified": 6, "total_tvl_at_risk_usd": 491400000.0}, "store_dir": "/tmp/b1_ws/data/knowledge_stores/laufzeitwissen"}, "concolic_fuzzing": {"framework": "movy_v0.0.4_sovereign_core", "zero_belobog_doctrine": true, "package_id": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf", "protocol": "Suilend", "module_name": "lending", "target_function": "lending_market::deposit_liquidity_and_mint_ctokens", "exposed_functions_count": 8, "hot_potato_bijection_count": 147, "frameworks_status": {"movy": true, "sui-prover": true, "boogie": true, "cvlm": true, "z3": true, "cvc5": true, "revela": true, "move-scanner": true, "skry": true, "knowdit-parser": true}, "priority_373k_non_test_count": 8860, "priority_373k_filtered_tests": 1140, "top_priority_targets": [{"eval_vector_id": "EVAL-FN_985AD1065AC6-A1_UNC", "function_node_id": "FN_985AD1065AC6", "package_id": "external_frameworks::cetusclmm", "module_name": "pool", "function_name": "repay_flash_loan", "defect_class_id": "A1_UNCHECKED_RETURN_VALUE", "severity": "CRITICAL", "priority_weight": 0.992, "priority_score": 3.092, "is_oracle_linked": false, "is_entry": false, "takes_mut_state": true, "assigned_primary_tool": "movy_concolic", "assigned_secondary_tool": "move_prover"}, {"eval_vector_id": "EVAL-FN_538AB08F3DDF-A1_UNC", "function_node_id": "FN_538AB08F3DDF", "package_id": "external_frameworks::cetusclmm", "module_name": "pool", "function_name": "repay_flash_swap", "defect_class_id": "A1_UNCHECKED_RETURN_VALUE", "severity": "CRITICAL", "priority_weight": 0.7, "priority_score": 2.85, "is_oracle_linked": false, "is_entry": false, "takes_mut_state": true, "assigned_primary_tool": "movy_concolic", "assigned_secondary_tool": "move_prover"}, {"eval_vector_id": "EVAL-FN_3B3DC1B86817-A1_UNC", "function_node_id": "FN_3B3DC1B86817", "package_id": "external_frameworks::cetusclmm", "module_name": "pool", "function_name": "repay_flash_swap_with_partner", "defect_class_id": "A1_UNCHECKED_RETURN_VALUE", "severity": "CRITICAL", "priority_weight": 0.7, "priority_score": 2.85, "is_oracle_linked": false, "is_entry": false, "takes_mut_state": true, "assigned_primary_tool": "movy_concolic", "assigned_secondary_tool": "move_prover"}, {"eval_vector_id": "EVAL-FN_ACFE96D480D5-A1_UNC", "function_node_id": "FN_ACFE96D480D5", "package_id": "external_frameworks::cetusclmm", "module_name": "pool", "function_name": "flash_swap", "defect_class_id": "A1_UNCHECKED_RETURN_VALUE", "severity": "CRITICAL", "priority_weight": 0.7, "priority_score": 2.8, "is_oracle_linked": false, "is_entry": false, "takes_mut_state": true, "assigned_primary_tool": "movy_concolic", "assigned_secondary_tool": "move_prover"}, {"eval_vector_id": "EVAL-FN_073489ABB60A-A1_UNC", "function_node_id": "FN_073489ABB60A", "package_id": "external_frameworks::cetusclmm", "module_name": "pool", "function_name": "flash_swap_with_partner", "defect_class_id": "A1_UNCHECKED_RETURN_VALUE", "severity": "CRITICAL", "priority_weight": 0.7, "priority_score": 2.8, "is_oracle_linked": false, "is_entry": false, "takes_mut_state": true, "assigned_primary_tool": "movy_concolic", "assigned_secondary_tool": "move_prover"}], "potential_anomaly_detected": true}, "formal_verification": {"protocol_name": "Suilend", "package_id": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf", "function_name": "lending_market::deposit_liquidity_and_mint_ctokens", "invariant_checked": "inv_checked_shlw_no_overflow", "property_holds": false, "counterexample_found": true, "proof_timeout": false, "spec_coverage": 0.996, "solver_engine": "sui_prover_z3_smt", "proofs_executed": 5, "properties_holding": 3, "counterexamples_found": 2, "verifikationswissen_invariants_loaded": 6, "counterexample_trace": "Counterexample n=0x1000000000000000000000000000000000000000000000000: (n >> 192) == 1 != 0 (true overflow), but n <= mask (0xffffffffffffffff << 192), so checked_shlw returns (0, false) instead of flagging overflow.", "execution_duration_ms": 18}, "pareto_optimization": {"pareto_fitness": 0.9958, "latency_compliant": true, "cost_compliant": true, "suggested_next_timeout_ms": 5000, "optimization_action": "CONVERGED_OPTIMAL"}, "bigquery_memory_consolidation": {"status": "READY_FOR_BIGQUERY_CONSOLIDATION", "record": {"result_id": "PROOF-REC-1794920966-92fb14df", "protocol_name": "Suilend", "package_id": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf", "module_name": "lending", "function_name": "lending_market::deposit_liquidity_and_mint_ctokens", "invariant_name": "inv_checked_shlw_no_overflow", "property_holds": false, "counterexample_found": true, "proof_timeout": false, "spec_coverage": 0.996, "solver_engine": "sui_prover_z3_smt", "execution_duration_ms": 18, "verification_timestamp": "2026-11-17T13:09:26.221611+00:00", "counterexample_trace": "Counterexample n=0x1000000000000000000000000000000000000000000000000: (n >> 192) == 1 != 0 (true overflow), but n <= mask (0xffffffffffffffff << 192), so checked_shlw returns (0, false) instead of flagging overflow."}}}
+MCP_FEEDBACK_PERSISTED= {"status": "success", "pattern_or_module_id": "Suilend::E1_F2_F1", "verdict": "CONTRADICTED", "ucb1_penalty_applied": -0.2, "harness_repair_hint": "", "cognee_ecl_result": {"pattern_code": "Suilend::E1_F2_F1", "fp_count": 1, "ucb1_penalty": 0.15, "status": "WATCHLIST", "last_harness_hint": "Math/AST checks executed; live PARALLAX fork replay not verified in offline MCP pipeline", "sqlite_db_path": "/tmp/b1_e2e_mcp/store/asi_arch_memory.db", "sqlite_synced": true}, "neo4j_synced": false, "sqlite_synced": true, "sqlite_error": null, "sqlite_db_path": "/tmp/b1_e2e_mcp/store/asi_arch_memory.db", "cognee_json_synced": true, "cognee_json_error": null, "cognee_json_path": "/tmp/b1_e2e_mcp/store/cognee_feedback.json"}
+MCP_COGNEE_KEYS= {'strategy_penalties': 1, 'target_penalties': 1, 'consecutive_contradictions': 1, 'insights': 1, 'format': 13, 'timestamp': 1794920967.0852673, 'zero_belobog_doctrine': True}
+=== 6. POST-FLIGHT ZERO-LEAK & ORCHESTRATOR INTEGRITY PROOF ===
+ORCH_POST_SHA=f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769 (OK)
+VM_PROD_LEAKS sophia=0 cognee_sql=0 s1_sophia=0 s1_cognee=0 cognee_json=0
+=== VM B1 E2E COMPLETED CLEANLY ===
+=== CLEANUP (rc=0) ===
+=== DISK_AFTER_CLEANUP ===
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       242G  214G   28G  89% /
+tmpfs            32G  320M   32G   1% /dev/shm

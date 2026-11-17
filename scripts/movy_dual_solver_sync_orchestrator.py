@@ -21,6 +21,8 @@ import json
 import shutil
 import hashlib
 import sqlite3
+import shlex
+import posixpath
 import subprocess
 import concurrent.futures
 from datetime import datetime, timezone
@@ -128,7 +130,6 @@ def get_harvested_onchain_args() -> str:
             objects_collected.append(root_obj)
     objs_str = ",".join(objects_collected)
     args = [
-        "-g",
         "--graphql-deployment",
         "--checkpoint 342286025",
         "--epoch 1303",
@@ -211,7 +212,7 @@ TARGET_COMMANDS = {
         "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
-        f"/usr/local/bin/movy sui fuzz -r {PARALLAX_RPC_EPOCH_1302} -g --graphql-deployment "
+        f"/usr/local/bin/movy sui fuzz -r {PARALLAX_RPC_EPOCH_1302} --graphql-deployment "
         "--checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 "
         "--onchains 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
         "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
@@ -281,6 +282,40 @@ def compute_blake3(data: str) -> str:
         return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def _movy_output_dir(argv):
+    for i, arg in enumerate(argv[3:], 3):
+        if arg in ("-o", "--output") and i + 1 < len(argv):
+            return posixpath.normpath(argv[i + 1])
+        if arg.startswith("--output="):
+            return posixpath.normpath(arg.split("=", 1)[1])
+    return None
+
+
+def _native_movy_processes(lines):
+    """Index actual fuzz executables by PID, excluding shell/grep wrappers."""
+    processes = {}
+    for line in lines:
+        parts = line.strip().split(None, 5)
+        if len(parts) != 6:
+            continue
+        try:
+            argv = shlex.split(parts[5])
+            if len(argv) < 3 or posixpath.basename(argv[0]) != "movy" or argv[1:3] != ["sui", "fuzz"]:
+                continue
+            pid = int(parts[0])
+            processes[pid] = {
+                "pid": pid,
+                "cpu": float(parts[2]),
+                "mem": float(parts[3]),
+                "etime": parts[4],
+                "status": "RUNNING",
+                "output_dir": _movy_output_dir(argv),
+            }
+        except ValueError:
+            continue
+    return processes
+
+
 def check_and_monitor_processes() -> dict:
     """Check status of 8 Movy instances and SMT racer, relaunching only if missing."""
     log("Checking health of all 8 Movy instances and Dual-Solver SMT racer...")
@@ -328,22 +363,15 @@ def check_and_monitor_processes() -> dict:
         log(f"Restarted real_dual_solver_smt_racer with PID {proc.pid}")
 
     # Check each Movy instance within safe vCPU / RAM / /dev/shm budget (NEVER -f)
-    active_count = sum(
-        1 for ln in lines
-        if "movy sui fuzz" in ln and "grep" not in ln and "bash -c" not in ln
-    )
+    movy_processes = _native_movy_processes(lines)
+    active_count = len(movy_processes)
     for target, cmd_str in TARGET_COMMANDS.items():
+        cmd_argv = shlex.split(cmd_str)
+        output_dir = _movy_output_dir(cmd_argv)
         found = False
-        for line in lines:
-            if "movy sui fuzz" in line and f"/movy_runs/{target}/" in line and "grep" not in line and "bash -c" not in line:
-                parts = line.strip().split(None, 5)
-                proc_info[target] = {
-                    "pid": int(parts[0]),
-                    "cpu": float(parts[2]),
-                    "mem": float(parts[3]),
-                    "etime": parts[4],
-                    "status": "RUNNING",
-                }
+        for process in movy_processes.values():
+            if output_dir is not None and process["output_dir"] == output_dir:
+                proc_info[target] = {key: value for key, value in process.items() if key != "output_dir"}
                 found = True
                 break
         if not found and IS_VM and os.path.exists("/usr/local/bin/movy"):
@@ -366,8 +394,8 @@ def check_and_monitor_processes() -> dict:
             log_path = f"/mnt/disks/shadow-data/movy_runs/{target}.log"
             with open(log_path, "a", encoding="utf-8") as out_log:
                 proc = subprocess.Popen(
-                    cmd_str,
-                    shell=True,
+                    cmd_argv,
+                    shell=False,
                     stdout=out_log,
                     stderr=subprocess.STDOUT,
                     preexec_fn=os.setpgrp,

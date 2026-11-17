@@ -782,3 +782,267 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
     );
     let _ = std::fs::remove_dir_all(&isolated_dir);
 }
+
+#[tokio::test]
+async fn test_isolated_restart_selection_shift_and_upgrade_invalidation() {
+    use shadow_rust_controller::storage_router::{DataPlaneMode, StorageRouter, StorageRouterConfig};
+
+    let unique_nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let iso_dir = std::env::temp_dir().join(format!(
+        "shadow_iso_restart_{}_{}",
+        std::process::id(),
+        unique_nanos
+    ));
+    let _ = std::fs::remove_dir_all(&iso_dir);
+    std::fs::create_dir_all(iso_dir.join("memory")).unwrap();
+
+    let cfg = StorageRouterConfig {
+        base_data_dir: iso_dir.clone(),
+        sophia_db_path: iso_dir.join("memory/custom_sophia_non_tmp_suffix.db"),
+        kuzu_db_path: iso_dir.join("memory/kuzu_db"),
+        cognee_feedback_path: iso_dir.join("memory/cognee_feedback.json"),
+        graphnosis_gai_path: iso_dir.join("memory/graphnosis.gai"),
+        sync_delta_log_path: iso_dir.join("memory/sync_delta_log.jsonl"),
+        latest_bounties_path: iso_dir.join("memory/latest_verified_bounties.json"),
+        ipc_dir: Some(iso_dir.join("memory/ipc")),
+        telemetry_dir: Some(iso_dir.join("memory/telem")),
+        explicit_sophia_override: true,
+        isolated_mode: true,
+        neo4j_http_url: "http://127.0.0.1:1".to_string(),
+        neo4j_bolt_url: "bolt://127.0.0.1:1".to_string(),
+        active_mode: DataPlaneMode::LocalKuzuOffline,
+        ..Default::default()
+    };
+
+    {
+        let mut router_run1 = StorageRouter::new(cfg.clone());
+        let _ = router_run1
+            .record_daemon_iteration_memory_and_graph_with_digest(
+                "M-ISO-1",
+                "PROP-1",
+                "Suilend",
+                "isolated_markets",
+                "vulnerable_update_reserve_limit",
+                7,
+                "Z3_cvc5_SMT",
+                "Z3_cvc5_SMT",
+                0.15,
+                0.92,
+                "WITNESS_REJECTED_FP",
+                "0xdigest_v1",
+            )
+            .await
+            .expect("episode write 1");
+        let _ = router_run1
+            .apply_cognee_feedback(
+                "DAEMON-FP-1",
+                "Z3_cvc5_SMT",
+                "Z3_cvc5_SMT",
+                "FALSIFIED_FALSE_POSITIVE",
+                "REJECTED_RULE2_FORK_REPLAY_FAILED: reproduced_on_fork == false",
+            )
+            .await
+            .expect("cognee feedback write");
+    }
+
+    // Simulated process restart: fresh StorageRouter reads ONLY the isolated DB & cognee JSON
+    let router_run2 = StorageRouter::new(cfg.clone());
+    assert_eq!(router_run2.effective_ipc_dir(), iso_dir.join("memory/ipc"));
+    let fb_after_restart = router_run2.load_persisted_feedback_state();
+    assert!(fb_after_restart.sophia_episodes_loaded >= 1);
+    assert_eq!(fb_after_restart.refuted_topologies.len(), 1);
+    assert!(
+        fb_after_restart
+            .refuted_topology_digests
+            .values()
+            .any(|d| d == "0xdigest_v1")
+    );
+    assert!(fb_after_restart.arm_penalty_offsets.contains_key("Z3_cvc5_SMT"));
+
+    // Upgrade invalidation: record new digest "0xdigest_v2" with non-FP verdict -> clears negative cache
+    let _ = router_run2
+        .record_daemon_iteration_memory_and_graph_with_digest(
+            "M-ISO-2",
+            "PROP-2",
+            "Suilend",
+            "isolated_markets",
+            "vulnerable_update_reserve_limit",
+            7,
+            "Z3_cvc5_SMT",
+            "Z3_cvc5_SMT",
+            0.35,
+            0.95,
+            "CLEAN_EXECUTION",
+            "0xdigest_v2",
+        )
+        .await
+        .expect("upgrade episode write");
+
+    let fb_after_upgrade = router_run2.load_persisted_feedback_state();
+    assert!(
+        fb_after_upgrade.refuted_topologies.is_empty(),
+        "Upgrade to 0xdigest_v2 must clear stale negative_cache=1 rows (found {:?})",
+        fb_after_upgrade.refuted_topologies
+    );
+
+    let _ = std::fs::remove_dir_all(&iso_dir);
+}
+
+#[tokio::test]
+async fn test_live_multi_strategy_audit_zero_fabrication_and_parallax_binding() {
+    use shadow_rust_controller::multi_protocol_aggregator::{
+        MovyCrashRecord, MultiProtocolAggregator,
+    };
+    use shadow_rust_controller::scheduler::Ucb1Bandit;
+    use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+
+    let mut bandit = Ucb1Bandit::default();
+    let seed = ConcreteExecutionSeed4D::new_canonical(
+        "Suilend",
+        "isolated_markets",
+        "vulnerable_update_reserve_limit",
+        "0xdeadbeef0001",
+        341905794,
+        19,
+        101,
+    );
+
+    let missing_dir = std::env::temp_dir().join(format!(
+        "shadow_missing_movy_runs_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&missing_dir);
+
+    let (report, summary) = MultiProtocolAggregator::execute_multi_strategy_audit_with_context(
+        "MISSION-LIVE-AUDIT-CHECK",
+        "shadow-511912",
+        false,
+        &mut bandit,
+        Some(&seed),
+        Some(missing_dir.to_str().unwrap()),
+    )
+    .await
+    .expect("live audit should complete without network panic");
+
+    assert_eq!(summary.target_protocol, "Suilend");
+    assert_eq!(summary.target_module, "isolated_markets");
+    assert_eq!(summary.target_function, "vulnerable_update_reserve_limit");
+    assert_eq!(summary.defect_triple_id, 19);
+    assert!(report.dynamic_cascade_report.is_none());
+    assert!(report.anti_fp_filter_report.passed_verified_findings.is_empty());
+    assert_eq!(report.dual_graph_confirmed_nodes, 0);
+    assert_eq!(report.bigquery_sync_result.rows_inserted, 0);
+    assert_eq!(
+        report.bigquery_sync_result.status,
+        "skipped_zero_verified_findings"
+    );
+    assert_ne!(report.markov_final_state, "S8_Accepted_Bounty");
+
+    let live_crash = vec![MovyCrashRecord {
+        campaign: "suilend".to_string(),
+        crash_id: "c_01".to_string(),
+        oracle_type: "TypedBugOracle".to_string(),
+        module_name: "0xsuilend::market".to_string(),
+        function_name: "liquidate".to_string(),
+        abort_code: Some(42),
+        revela_decompiled_cfg: None,
+        movescanner_template: None,
+        smt_verified: true,
+        raw_path: "c_01.json".to_string(),
+    }];
+    let without_fork =
+        MultiProtocolAggregator::convert_live_movy_crashes_with_parallax(&live_crash, None);
+    assert_eq!(without_fork.len(), 1);
+    assert!(!without_fork[0].reproduced_on_fork);
+    assert_eq!(without_fork[0].delta_accum_usd, 0.0);
+}
+
+#[tokio::test]
+async fn test_live_multi_strategy_audit_scopes_and_deduplicates_crashes() {
+    use shadow_rust_controller::multi_protocol_aggregator::MultiProtocolAggregator;
+    use shadow_rust_controller::scheduler::Ucb1Bandit;
+    use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+
+    let tmp_root = std::env::temp_dir().join(format!(
+        "shadow_scoped_crashes_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+
+    let suilend_crashes = tmp_root.join("suilend_campaign").join("output_latest").join("crashes");
+    let cetus_crashes = tmp_root.join("cetus_campaign").join("output_latest").join("crashes");
+    std::fs::create_dir_all(&suilend_crashes).unwrap();
+    std::fs::create_dir_all(&cetus_crashes).unwrap();
+
+    // Create 45 crashes for Suilend (40 distinct signatures + 5 duplicates) and 10 for Cetus
+    for idx in 0..45 {
+        let sig_idx = if idx >= 40 { idx - 40 } else { idx };
+        let payload = serde_json::json!({
+            "module": "0xsuilend::lending_market",
+            "function": format!("borrow_fn_{}", sig_idx),
+            "oracle": "TypedBugOracle",
+            "abort_code": 500 + sig_idx
+        });
+        std::fs::write(
+            suilend_crashes.join(format!("crash_{:03}.json", idx)),
+            serde_json::to_string(&payload).unwrap(),
+        )
+        .unwrap();
+    }
+    for idx in 0..10 {
+        let payload = serde_json::json!({
+            "module": "0xcetus::pool",
+            "function": format!("swap_{}", idx),
+            "oracle": "TypedBugOracle",
+            "abort_code": 900 + idx
+        });
+        std::fs::write(
+            cetus_crashes.join(format!("crash_{:03}.json", idx)),
+            serde_json::to_string(&payload).unwrap(),
+        )
+        .unwrap();
+    }
+
+    let mut bandit = Ucb1Bandit::default();
+    let seed = ConcreteExecutionSeed4D::new_canonical(
+        "Suilend",
+        "lending_market",
+        "borrow_fn_0",
+        "0xdeadbeef0002",
+        341905794,
+        19,
+        102,
+    );
+
+    let (report, _summary) = MultiProtocolAggregator::execute_multi_strategy_audit_with_context(
+        "MISSION-SCOPED-DEDUP-CHECK",
+        "shadow-511912",
+        false,
+        &mut bandit,
+        Some(&seed),
+        Some(tmp_root.to_str().unwrap()),
+    )
+    .await
+    .expect("scoped dedup audit should finish rapidly");
+
+    let _ = std::fs::remove_dir_all(&tmp_root);
+
+    // Scoped to Suilend (excludes Cetus) and capped at <= 32 deduplicated crashes (+ at most 1 arm candidate).
+    assert!(
+        report.anti_fp_filter_report.rejected_false_positives.len() <= 33,
+        "expected <= 33 rejected candidates after scoping + 32-signature cap, got {}",
+        report.anti_fp_filter_report.rejected_false_positives.len()
+    );
+    assert!(
+        report
+            .anti_fp_filter_report
+            .rejected_false_positives
+            .iter()
+            .all(|(id, _)| !id.contains("cetus")),
+        "expected no Cetus crash candidates when seed targets Suilend"
+    );
+    assert!(report.anti_fp_filter_report.passed_verified_findings.is_empty());
+}

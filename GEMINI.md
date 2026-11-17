@@ -1,5 +1,7 @@
 # GEMINI.md: Project SHADOW Gemini Directives & System Context
 
+Aktueller gemeinsamer Kanal: `docs/00-AGENT-COMMUNICATION.md`. Verbindliche aktuelle Hauptregel in `AGENTS.md` (17.11.2026) vor älteren Trackinganweisungen lesen; eigenen Empfang/Prüfintervall dort bestätigen.
+
 Gemeinsamer aktueller Einstieg: `docs/00-EDITOR-HANDOFF.md`. Fatma-Laufzeitbestand ist Wiederherstellungsquelle; aktuelles Ziel, Datasetbindung und Belege aus Konfiguration/Fortschritt lesen.
 
 ## Gemeinsame Koordination (aktueller Nutzerauftrag, 13.11.2026)

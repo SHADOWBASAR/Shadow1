@@ -1556,13 +1556,13 @@ class KuzuCpgEngine:
         if self.conn is None:
             return [], 0.0
         t0 = time.perf_counter()
-        if params:
-            query_result = self.conn.execute(cypher, params)
-        else:
-            query_result = self.conn.execute(cypher)
-        rows = []
-        while query_result.has_next():
-            rows.append(query_result.get_next())
+        query_result = self.conn.execute(cypher, params) if params else self.conn.execute(cypher)
+        try:
+            rows = []
+            while query_result.has_next():
+                rows.append(query_result.get_next())
+        finally:
+            query_result.close()
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return rows, elapsed_ms
 
@@ -1690,8 +1690,8 @@ class KuzuCpgEngine:
             ("Canonical Protocol Lookup", "MATCH (p:ProtocolNode) WHERE p.name = 'NAVI_Prime' RETURN p.id, p.package_address"),
             ("DualGraph Count", "MATCH (n:DualGraphNode) RETURN count(n)"),
         ]
-        # Buffer pool warm-up passes (2 passes to settle OS page-cache after ingest)
-        for _ in range(2):
+        # Buffer pool warm-up passes (4 passes to settle OS page-cache & C++ handles after ingest)
+        for _ in range(4):
             for _, q in queries:
                 try:
                     self.query(q)
@@ -1702,7 +1702,7 @@ class KuzuCpgEngine:
         for name, q in queries:
             sample_times: List[float] = []
             rows: List[Any] = []
-            for _ in range(3):
+            for _ in range(5):
                 rows, ms_sample = self.query(q)
                 sample_times.append(ms_sample)
             ms = float(statistics.median(sample_times))

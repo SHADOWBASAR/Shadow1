@@ -595,5 +595,95 @@
       "storage_path_isolation_gap": "rust_controller/src/storage_router.rs hardcodes /mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db fallback and lacks CLI/env flags to isolate SQLite/Kuzu paths; therefore daemon --iterations 1 was NOT executed against production state, and isolated checks used cluster-status + sync --dry-run + Python SQLite/Kuzu/Neo4j verification.",
       "advisory": "Archive /usr/local/bin/shadow-rust-controller.pre_cutover_v13.bak (or tag release artifact) before next cutover so fast binary rollback does not require Cargo rebuild."
     }
+  },
+  "task_4_post_cutover_d1_b2_correlation_pid_1853005": {
+    "captured_at_utc": "2026-11-17T09:48Z..09:52Z",
+    "mode": "STRICT_READ_ONLY_B2_D1_VERIFICATION",
+    "scope": "Stagnation correlation of scallop_protocol & triplet2_scallop_suilend_xoracle since 04:17Z + post-cutover PID 1853005 Cloud Logging, Monitoring & VM telemetry (>= 2026-11-17T04:37:00Z)",
+    "worker_stagnation_root_cause_b2": {
+      "primary_trigger_041850Z": {
+        "service": "shadow-movy-orchestrator.service (MainPID 1537945)",
+        "timeline_utc": [
+          "2026-11-17T04:17:18.786153Z: triplet2_scallop_suilend_xoracle/output_latest/eval.json last updated (cycle=1520, executions_total=136874, abort_seeds=88064, crashes_count=110)",
+          "2026-11-17T04:17:52.310333Z: scallop_protocol/output_latest/eval.json last updated (cycle=36430, executions_total=56108, abort_seeds=47152, crashes_count=0)",
+          "2026-11-17T04:17:52Z: systemd stopped shadow-movy-orchestrator.service cleanly; 04:18:50Z started MainPID 1537945",
+          "2026-11-17T04:18:54.620761Z: triplet2_scallop_suilend_xoracle.log panicked (2093 B; Cloud Logging insertId oqxct8f4v6hu4 at 04:18:54.764074749Z)",
+          "2026-11-17T04:18:55.300766Z: scallop_protocol.log panicked (2045 B; Cloud Logging insertId 1cl4nhsf9rbvzj at 04:18:55.373499376Z)"
+        ],
+        "exact_panic": "crates/movy/src/main.rs:25 ('sui command failed'): Package depends on multiple versions of the package with ID 0x00...0002: protocol::CoinDecimalsRegistry::Sui refers to { local = \"/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-sui-stds/sui-framework/packages/sui-framework\" } vs protocol::XOracle::Sui refers to { git = \"https://...Labs/sui.git\", path = \"crates/sui-framework/packages/sui-framework\", rev = \"6a567f...e0\" } after Move noted Updating dependencies for mainnet environment because \"/mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle/Move.toml\" changed since last update.",
+        "manifest_evidence": {
+          "scallop_protocol_Move_toml": "/mnt/disks/shadow-data/move_targets/scallop_protocol/Move.toml has [dependencies.Sui] local movy-sui-stds WITHOUT override = true (unlike [dependencies.Decimal]), [dependencies.CoinDecimalsRegistry] local = \"../libs/coin_decimals_registry\", and [dependencies.XOracle] local = \"../sui_x_oracle/x_oracle\".",
+          "coin_decimals_registry_Move_toml": "/mnt/disks/shadow-data/move_targets/libs/coin_decimals_registry/Move.toml uses local movy-sui-stds + rev = \"mainnet\".",
+          "sui_x_oracle_x_oracle_symlink": "/mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle -> symlink to /mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol/contracts/sui_x_oracle/x_oracle; its Move.toml still points [dependencies.Sui] to git = \"https://github.com/MystenLabs/sui.git\", subdir = \"crates/sui-framework/packages/sui-framework\", rev = \"mainnet\".",
+          "standalone_x_oracle_contrast": "/mnt/disks/shadow-data/move_targets/x_oracle/Move.toml already points [dependencies.Sui] to local movy-sui-stds, explaining why standalone x_oracle continues running (+12 execs / 17.43s, 41552 -> 41564)."
+        }
+      },
+      "permanent_restart_lockout_bug": {
+        "file_local_and_vm_identical_sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+        "path": "scripts/movy_dual_solver_sync_orchestrator.py (lines 150, 331-338, 351, 368-374)",
+        "mechanism": "subprocess.Popen(cmd_str, shell=True, ...) spawns two processes matching \"movy sui fuzz\" per worker (/bin/sh -c ... and /usr/local/bin/movy sui fuzz ...). check_and_monitor_processes() filters only 'grep' and 'bash -c', NOT '/bin/sh -c'. Thus 8 surviving workers counted as active_count=16 (and 7 as active_count=14 after 09:12:25Z), exceeding MAX_ACTIVE_MOVY_WORKERS=10 and locking targets in THROTTLED_RESOURCE_BUDGET ('Skipping start ... active=16/14') despite RAM ~31-35% and /dev/shm ~1.06%."
+      },
+      "secondary_worker_findings": {
+        "sui_x_oracle_rules": "Panicked at 2026-11-17T09:12:25Z (cycle 22, executions=3156; eval.json frozen at cycle 20 / 2791 since 09:12:06Z) in cached_package_store.rs:189 ('type origin map should never have conflicting entries: left 0x1478a4...cd6 vs right 0x897ebc...2f6') -> crates/movy/src/main.rs:25; then restart-locked with active=14.",
+        "turbos_bucket_aftermath": "Process PID 1538077 alive (1356 cpu ticks / 17.43s), but eval.json frozen at 06:28:18Z (cycle 30, executions_total=3221), log Exec 3300 at 09:06:24Z, movy_fuzz::solver: Unsatisfiable at 09:48:25Z, 0 log exec delta over 17.43s.",
+        "live_17_43s_worker_deltas": {
+          "dt_sec": 17.43,
+          "cetus_clmm": "395185 -> 395651 (+466 log execs, 26.74/s; eval.json 394866)",
+          "suilend": "604636 -> 605009 (+373 log execs, 21.404/s; eval.json 604526)",
+          "triplet1_cetus_navi_deepbook": "318598 -> 318822 (+224 log execs, 12.854/s; eval.json 318564)",
+          "navi_prime": "eval.json 1121871 -> 1122497 (+626 eval execs; cycle 20700 -> 20710; log_exec_1=1122835; log_bytes +3,437,103 to 4.51 GB)",
+          "x_oracle": "41552 -> 41564 (+12 log execs, 0.689/s; eval.json 41545 -> 41555)",
+          "deepbook": "212886 -> 212888 (+2 log execs, 0.115/s; plus PID 727487 movy sui replay-seed on crashes/999.json)"
+        }
+      },
+      "minimal_diff_proposals": [
+        "1) Package Move.toml alignment on VM: In /mnt/disks/shadow-data/move_targets/scallop_protocol/Move.toml add override = true under [dependencies.Sui] (and point [dependencies.XOracle] local = \"../x_oracle\" OR update /mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol/contracts/sui_x_oracle/x_oracle/Move.toml [dependencies.Sui] to local movy-sui-stds); clear/refresh stale scallop_protocol/Move.lock if needed so Move resolves a single 0x2 Sui.",
+        "2) Orchestrator active_count fix in scripts/movy_dual_solver_sync_orchestrator.py (lines 331-338 & 368-374): launch workers with shlex.split(cmd_str) and shell=False (eliminating /bin/sh -c wrapper) AND exclude \"/bin/sh -c\" / deduplicate by '/movy_runs/<target>/' when computing active_count.",
+        "3) Ops logrotate fix: extend /etc/logrotate.d/shadow-ops-logs to rotate /mnt/disks/shadow-data/movy_runs/*.log with copytruncate + maxsize 50M (navi_prime.log is 4.51 GB on a 95% full root disk)."
+      ]
+    },
+    "post_cutover_telemetry_and_ops_d1_pid_1853005": {
+      "daemon_process_verification": {
+        "shadow-rust-controller.service": "active/running, MainPID=1853005, NRestarts=0, started 2026-11-17T04:37:41Z, /proc/1853005/exe SHA256=273ab3452b6bd7e3e46f1fb1f254e73063f9f6697e885dcbeea838f022174fe4 (matches /usr/local/bin/shadow-rust-controller and /mnt/disks/shadow-data/bin/shadow-rust-controller); .pre_cutover_v13.bak SHA256=f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c now present on disk.",
+        "shadow-prometheus-exporter.service": "active/running, MainPID=1853036, started 2026-11-17T04:37:41Z, script SHA256=8fa12f597fc1b16e99f466b542da8f727a164f82bc284a691b1bbbafa438b9b9.",
+        "parallax_services": "sui-fork-339738000 (PID 872, :9002) and sui-fork-341905794 (PID 873, :9005) active/running; shadow_sui_fork_real_up=1 for both on :9101. Note: bare 'sui-fork-real status --json' fails with Connection refused (111) because default client targets unused port 9000.",
+        "all_other_core_daemons": "shadow-movy-orchestrator (PID 1537945), shadow-movy-engine (PID 848), shadow-telemetry-engine (PID 864), shadow-ops-auto-error-watchdog (PID 875), openclaw-gateway (PID 841), google-cloud-ops-agent-fluent-bit (PID 3371), google-cloud-ops-agent-opentelemetry-collector (PID 3418) all active/running with NRestarts=0."
+      },
+      "cloud_logging_post_0437Z": {
+        "billing_project_note": "Workstation gcloud CLI required --billing-project=shadow-511912 (or X-Goog-User-Project: shadow-511912) because default gcloud billing/quota_project points to shadow-9cd16-513712.",
+        "movy_logs": "Active ingestion >= 04:37:00Z verified (30/30 limit returned, latest 2026-11-17T09:41:59.384393593Z navi_prime.log + shadow-rust-controller.log PID 1853005 through step=533 at 09:48:21.763840443Z).",
+        "ucb1_and_execution_jsonl": "Active ingestion >= 04:37:00Z verified (30/30 limit returned, latest 09:42:13.974529229Z eval.jsonl + execution_events.jsonl & ucb1_bi_telemetry.jsonl latest 09:48:05.170599154Z showing Knowdit_Semantics, Movy_Concolic, Skry_Datalog_CPG).",
+        "severity_error_entries": 0
+      },
+      "cloud_monitoring_post_0437Z": {
+        "window": "2026-11-17T04:37:00Z .. 2026-11-17T09:46:28Z",
+        "series_verified": {
+          "shadow_movy_executions_total_counter": "1221 pts (8 targets; scallop_protocol flat 54054, triplet2 flat 19316; note cumulative resets at exporter/worker cutover produce negative earliest offsets)",
+          "movy_campaign_executions_total_counter": "1222 pts across 10 targets (including sui_x_oracle_rules 0->2413 from 06:40:41Z and turbos_bucket_aftermath 0->3162 from 04:50:26Z)",
+          "shadow_neo4j_nodes_total_gauge": "1221 pts, 11005 -> 12502",
+          "shadow_dual_solver_total_races_counter": "1221 pts, 9136 -> 42048",
+          "shadow_bigquery_vectors_synced_gauge": "1221 pts, 0 -> 67866",
+          "shadow_spanner_docs_indexed_gauge": "1221 pts, 0 -> 1689",
+          "agent_cpu_utilization": "611 pts, user 75.77% -> 80.52%, system 14.54% -> 13.02%, idle 8.84% -> 5.98%",
+          "agent_memory_bytes_used": "611 pts, used 28.10 GB -> 32.25 GB, cached 36.87 GB -> 47.98 GB"
+        },
+        "descriptor_note": "shadow_movy_instructions_sum and shadow_movy_coverage_hits are cumulative (/counter), not /gauge."
+      },
+      "ops_agent_watchdog_and_host_alerts": {
+        "otelopscol_journal_errors": [
+          "2026-11-17T04:37:43.158Z warn: brief 127.0.0.1:9101 scrape connection refused during exporter restart at cutover",
+          "2026-11-17T04:49:53.075Z error googlecloud/logging: Exporting failed, dropped_items=29 (Log entry size 899.4K..1.00M exceeds 256.0K Cloud Logging limit)",
+          "2026-11-17T06:40:03.227Z error googlecloud/logging: Exporting failed, dropped_items=26 (Log entry size 905.1K..1.00M exceeds 256.0K Cloud Logging limit)"
+        ],
+        "ops_watchdog_alerts_json": "09:46:17.149Z -> 0 CRITICAL, 14 WARNING (all stub env.bin < 5 MB checks)",
+        "host_resources": {
+          "root_fs_df_h": "229G / 242G used (95%, 13G avail) on /dev/root — critical SSD headroom risk; navi_prime.log alone is 4.51 GB (4513654090 B) unrotated",
+          "dev_shm": "349M / 32G used (2%)",
+          "free_m": "27636 MiB used / 96550 MiB total (68914 MiB available), loadavg 17.45 16.89 16.76 (12 vCPU)",
+          "smt_queue_pending": 2,
+          "stores_ro": "SQLite asi_arch_memory.db integrity=ok (7869 sophia_episodes, 12697 cognee_telemetry_events, 3666 verified_findings_v4, 35577 graph_nodes, 35496 graph_edges); Neo4j HTTP :7474 live (12519 nodes, 18237 rels, 0/1326 missing UCB1); kuzu_l2_db RW-locked by active shadow-movy-engine."
+        }
+      }
+    }
   }
 }

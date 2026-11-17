@@ -119,3 +119,29 @@
   - `/usr/local/bin/shadow-rust-controller` und `/mnt/disks/shadow-data/bin/shadow-rust-controller` tragen beide SHA256 `f254b51747be7faa7a1794887e9309e3c2d36ef377aeb0c974e0d810fc2c248c` (identisch mit laufendem PID `2539933`). Eine Backup-Datei `/usr/local/bin/shadow-rust-controller.pre_cutover_v13.bak` existiert auf der VM **nicht**!
   - `rust_controller/src/storage_router.rs:450` hardcodiert `/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db` als Fallback ohne CLI/Env-Override für isolierte Daemon-Tests — daher wurde `daemon --iterations 1` bewusst **nicht** gegen Produktivpfade gestartet.
 - **Cleanup verifiziert:** `/tmp/dr_restore_test_v13` und `/tmp/dr_and_ref_accept_20261117` wurden gelöscht (`ls -la /tmp/dr_*` -> `CLEANUP_VERIFIED_ABSENT`).
+
+---
+
+## Task 4: Read-Only Post-Cutover Korrelation (`PID 1853005` & Worker-Stagnation seit `04:17Z`, 2026-11-17T09:46Z..09:52Z)
+
+### 1. Belegte Ursache für Stagnation von `scallop_protocol` & `triplet2_scallop_suilend_xoracle`
+1. **Sofortiger Panic beim `04:18:50Z`-Neustart (`Move.toml`-Diamantabhängigkeit auf `0x2`):**
+   - `eval.json` endete um `04:17:18.786Z` (`triplet2`, `cycle=1520`, `executions_total=136874`) bzw. `04:17:52.310Z` (`scallop_protocol`, `cycle=36430`, `executions_total=56108`) beim geordneten Stopp von `shadow-movy-orchestrator.service`.
+   - Nach Start von `PID 1537945` (`04:18:50Z`) lösten beide Targets (`triplet2` bindet ebenfalls `-l .../scallop_protocol`) wegen geändertem `/mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle/Move.toml` eine Dependency-Neuauflösung aus und crashten sofort an `crates/movy/src/main.rs:25` (`04:18:54.620Z` / `04:18:55.300Z`): `CoinDecimalsRegistry::Sui` (`local = ".../movy-sui-stds/..."`) kollidiert mit `XOracle::Sui` (`git = "https://github.com/MystenLabs/sui.git", rev = "mainnet"` im Symlink-Ziel `/mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol/contracts/sui_x_oracle/x_oracle/Move.toml`), während `scallop_protocol/Move.toml` auf `[dependencies.Sui]` kein `override = true` trägt.
+2. **Dauerhafte Restart-Blockade durch Doppelzählung im Orchestrator:**
+   - `scripts/movy_dual_solver_sync_orchestrator.py` (Lokal & VM `sha256: f4b4a377...769`) startet Worker per `subprocess.Popen(cmd_str, shell=True, ...)` (Zeile 368–370), erzeugt also `/bin/sh -c /usr/local/bin/movy sui fuzz ...` + `/usr/local/bin/movy sui fuzz ...`. `check_and_monitor_processes()` (Zeile 331–334) filtert nur `"grep"` und `"bash -c"`, nicht `"/bin/sh -c"`. Dadurch zählen 8 laufende Worker als `active_count = 16` (bzw. 7 als `14` nach dem Crash von `sui_x_oracle_rules` um `09:12:25Z` bei `cached_package_store.rs:189`), was `MAX_ACTIVE_MOVY_WORKERS = 10` (Zeile 150/351) dauerhaft reißt (`THROTTLED_RESOURCE_BUDGET`).
+3. **Weitere Worker (17.43s Live-Delta):**
+   - Aktiv voran schreiten `cetus_clmm` (`+466` Log-Execs, `26.74/s`), `suilend` (`+373`, `21.404/s`), `triplet1` (`+224`, `12.854/s`), `navi_prime` (`eval.json +626`, `cycle 20700->20710`, Log `4.51 GB`), `x_oracle` (`+12`, `0.689/s`), `deepbook` (`+2`, `0.115/s`, plus `replay-seed` PID `727487`).
+   - `turbos_bucket_aftermath` (`PID 1538077`) stagniert bei `eval.json` `06:28:18Z` (`cycle 30`, `3221`), Log `Exec 3300` (`09:06:24Z`), `movy_fuzz::solver: Unsatisfiable` (`09:48:25Z`), `0` Exec-Delta in 17.43s.
+
+### 2. Minimale Diff-Vorschläge (nur Diagnosevorschlag, hier nicht angewendet)
+- **`/mnt/disks/shadow-data/move_targets/scallop_protocol/Move.toml` + `sui_x_oracle/x_oracle/Move.toml`:** `override = true` unter `[dependencies.Sui]` in `scallop_protocol/Move.toml` ergänzen und `[dependencies.XOracle]` auf `../x_oracle` umstellen (oder `Sui` in `sui_x_oracle/x_oracle/Move.toml` ebenfalls auf `movy-sui-stds` setzen).
+- **`scripts/movy_dual_solver_sync_orchestrator.py` (Zeilen 331–338 & 368–374):** `Popen(shlex.split(cmd_str), shell=False, ...)` statt `shell=True` und `"/bin/sh -c"` ausschließen bzw. eindeutige `/movy_runs/<target>/`-Pfade zählen.
+- **`/etc/logrotate.d/shadow-ops-logs`:** `/mnt/disks/shadow-data/movy_runs/*.log` mit `copytruncate` + `maxsize 50M` rotieren (`navi_prime.log` belegt `4.51 GB`, `/dev/root` bei **`95%` = `229G/242G`**).
+
+### 3. Post-Cutover Telemetrie `PID 1853005` (`>= 2026-11-17T04:37:00Z`)
+- **Systemd & Binaries:** `shadow-rust-controller` (`PID 1853005`, Start `04:37:41Z`, `NRestarts=0`, EXE-SHA256 `273ab345...fe4`, `.pre_cutover_v13.bak` `f254b517...48c` jetzt vorhanden) und `shadow-prometheus-exporter` (`PID 1853036`, `8fa12f59...b9`) sowie PARALLAX `:9002/:9005` (`PID 872/873`, `shadow_sui_fork_real_up=1`) laufen stabil.
+- **Cloud Logging (mit `--billing-project=shadow-511912`):** Aktiver Ingress nach `04:37Z` in `movy_logs` (`navi_prime.log` bis `09:41:59Z`, `shadow-rust-controller.log` `step=533` bis `09:48:21Z`), `ucb1_and_execution_jsonl` (`eval.jsonl` bis `09:42:13Z`, `execution_events.jsonl` / `ucb1_bi_telemetry.jsonl` bis `09:48:05Z`), `0` Cloud-Logging-Einträge mit `severity>=ERROR`.
+- **Cloud Monitoring & Ops-Agent-Befunde:** `1221` Punkte (`04:37:13Z..09:42:28Z` / `1222` Punkte `movy_campaign_*`) bestätigen `shadow_neo4j_nodes_total 11005->12502`, `shadow_dual_solver_total_races 9136->42048`, `shadow_bigquery_vectors_synced 0->67866`, `shadow_spanner_docs_indexed 0->1689`, flache `scallop_protocol`/`triplet2`-Zähler sowie `otelopscol[3418]`-Drops um `04:49:53Z` (`29` Items) & `06:40:03Z` (`26` Items) wegen Logzeilen `899.4K..1.00M > 256.0K` Limit.
+- **Host/Stores (RO):** `/dev/root` **`95%` (`229G/242G`, `13G` frei)**, `/dev/shm` `2%`, RAM `27,636 MiB / 96,550 MiB` (`68,914 MiB` frei, `loadavg 17.45`), `ops_watchdog_alerts.json`: `0 CRITICAL`, `14 WARNING` (`env.bin < 5 MB`); SQLite `ok` (`7869` Sophia-Episoden, `12697` Cognee-Events, `3666` Verified-Findings); Neo4j `:7474` (`12519` Nodes, `18237` Rels, `0/1326` ohne UCB1); `kuzu_l2_db` RW-gesperrt durch `shadow-movy-engine`.
+

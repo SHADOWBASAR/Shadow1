@@ -181,7 +181,7 @@
     "vm_prometheus_bq_vectors_synced": 67866,
     "vm_prometheus_spanner_docs_indexed": 1689
   },
-  "updated_at": "2026-11-17T06:10:00+01:00",
+  "updated_at": "2026-11-17T14:25:00+01:00",
   "local_rust_controller_tests": "159/159 CI passed on 9d21b54 (local post-workspace 13 suites green prior to final #[cfg(test)] line)",
   "vm_rust_controller_tests": "239 passed / 0 failed across workspace + crates_movy_adapted + rust_controller (161/161)",
   "pre_revert_restoration_status": "COMPLETED_LOCAL_34_ITEMS_AND_VM_PHASE1_TO_3_VERIFIED",
@@ -195,5 +195,30 @@
     "movy",
     "sui-lending-protocol",
     "sui-prover"
-  ]
+  ],
+  "v13_b1_ops_cutover_closure_2026_11_17": {
+    "argon_ack_id": "A-20261117-1425-01",
+    "full_loop_accepted": false,
+    "vm_controller_pid": 1829703,
+    "vm_controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "vm_movy_sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2",
+    "vm_e2e_exit": 0,
+    "vm_cutover_exit": 0,
+    "local_rust_tests": "165/0 (controller) + 67/0 (workspace) + 22/0 (adapted)",
+    "local_pytest": "105 passed, 2 skipped + 9/9 supervision",
+    "vm_pytest_isolated": "55/0",
+    "vm_sqlite_sophia_episodes": 8135,
+    "vm_sqlite_cognee_events": 13649,
+    "vm_sqlite_verified_findings_v4": 3666,
+    "vm_prometheus_dual_solver_races": 168266,
+    "vm_prometheus_neo4j_nodes": 13388,
+    "vm_disk_free_gb": 28,
+    "open_blockers": [
+      "WITNESS_CONFIRMED = 0 today (2026-11-17: CLEAN_EXECUTION=57, WITNESS_REJECTED_FP=795; post-cutover CLEAN_EXECUTION=8, rejected_lint_fp=1) — requires independent 2-witness causal confirmation + real fork net extraction > $100 (Mainnet Cetus checked_shlw is patched at $0.00)",
+      "scallop_protocol & triplet2_scallop_suilend_xoracle paused at crates/movy/src/main.rs:25 (_sui Move.toml diamond dependency conflict + VM orchestrator f4b4a377 vs Codex 85c6c17b un-deployed hold + MoveVM exec.rs:606)",
+      "turbos_bucket_aftermath (cycle=10, age=7792s) & sui_x_oracle_rules (cycle=20, age=14741s) without newer eval.json cycle increments",
+      "/usr/local/bin/cvlm returns ToolUnavailable exit=127 (certoraSuiProver absent on VM)",
+      "ityfuzz UNKNOWN_VERSION on Sui Move v6/v7 bytecode; Codespaces Windows SSH host-key ACL"
+    ]
+  }
 }

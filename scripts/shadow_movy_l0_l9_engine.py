@@ -57,8 +57,8 @@ PACKAGE_SEARCH_PATHS = [
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook",
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/margin_liquidation",
-    "/mnt/disks/shadow-data/belobog_productive_worktrees/src1/x_oracle",
-    "/mnt/disks/shadow-data/belobog_productive_worktrees/src1/navi_prime_defensive_audit",
+    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
+    "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_defensive_audit",
     "/mnt/disks/shadow-data/move_targets",
 ]
 
@@ -299,27 +299,46 @@ class MoveAstParser:
 class KuzuL2Graph:
     """Embedded Kùzu Knowledge Graph (L2 Truth Layer)."""
 
-    def __init__(self, db_path: str = KUZU_DB_PATH):
+    def __init__(self, db_path: str = KUZU_DB_PATH, open_on_init: bool = False):
         self.db_path = db_path
         self.db = None
         self.conn = None
         self.is_ready = False
-        if kuzu is not None:
+        if kuzu is not None and open_on_init:
             self._init_db()
 
-    def _init_db(self):
+    def ensure_open(self, read_only: bool = False) -> bool:
+        if kuzu is None:
+            return False
+        if self.conn is not None and self.db is not None and self.is_ready:
+            return True
+        self._init_db(read_only=read_only)
+        return self.is_ready
+
+    def close(self) -> None:
+        self.conn = None
+        self.db = None
+        self.is_ready = False
+
+    def _init_db(self, read_only: bool = False):
         try:
             parent_dir = os.path.dirname(self.db_path)
             if parent_dir:
                 os.makedirs(parent_dir, exist_ok=True)
             if os.path.isdir(self.db_path) and not os.listdir(self.db_path):
                 os.rmdir(self.db_path)
-            self.db = kuzu.Database(self.db_path)
+            use_ro = bool(read_only and os.path.exists(self.db_path))
+            if use_ro:
+                self.db = kuzu.Database(self.db_path, read_only=True)
+            else:
+                self.db = kuzu.Database(self.db_path)
             self.conn = kuzu.Connection(self.db)
-            self._init_schema()
+            if not use_ro:
+                self._init_schema()
             self.is_ready = True
-            print(f"[Kùzu] Initialized database at {self.db_path}")
+            print(f"[Kùzu] Initialized database at {self.db_path} (read_only={use_ro})")
         except Exception as e:
+            self.close()
             print(f"[Kùzu] Initialization error: {e}")
 
     def _init_schema(self):
@@ -925,14 +944,19 @@ class MovyOfflineEngine:
 
         print(f"[L1] AST Normalized: {total_modules} modules, {total_structs} structs, {total_functions} functions.")
 
-        # L2: Populate Kùzu Graph & Query W1-W10
+        # L2: Populate Kùzu Graph & Query W1-W10, then immediately release lock for external readers
         print("[L2] Ingesting nodes and edges into Kùzu L2 Graph DB...")
-        self.kuzu_graph.populate(self.packages)
-        k_nodes, k_edges = self.kuzu_graph.get_counts()
-        print(f"[L2] Kùzu DB State: {k_nodes} nodes, {k_edges} edges.")
-
-        print("[L2] Executing 10 Cypher Queries (W1-W10)...")
-        w_queries_results = self.kuzu_graph.run_queries_w1_w10()
+        k_nodes, k_edges = 0, 0
+        w_queries_results = {}
+        try:
+            if self.kuzu_graph.ensure_open(read_only=False):
+                self.kuzu_graph.populate(self.packages)
+                k_nodes, k_edges = self.kuzu_graph.get_counts()
+                print(f"[L2] Kùzu DB State: {k_nodes} nodes, {k_edges} edges.")
+                print("[L2] Executing 10 Cypher Queries (W1-W10)...")
+                w_queries_results = self.kuzu_graph.run_queries_w1_w10()
+        finally:
+            self.kuzu_graph.close()
         total_w_hits = sum(r["hit_count"] for r in w_queries_results.values())
         print(f"[L2] W1-W10 Finished: {total_w_hits} graph hit candidates found.")
 

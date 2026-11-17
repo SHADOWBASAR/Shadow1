@@ -1,0 +1,316 @@
+=== 1. PREIMAGE BACKUPS (WITH SHA256) ===
+BACKUP_DONE=/mnt/disks/shadow-data/backups/pre_cutover_v13_b1_20261117
+=== 2. SYNC 18 VERIFIED DELTA FILES INTO /mnt/disks/shadow-data/Shadow1 (PRESERVE USER OWNERSHIP & ORCHESTRATOR) ===
+SYNCED_18_FILES_VERIFIED=18
+=== 3. BUILD RELEASE CONTROLLER IN ISOLATED /tmp/b1_rel_target ===
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling itoa v1.0.18
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling zmij v1.0.23
+   Compiling memchr v2.8.3
+   Compiling serde_json v1.0.154
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling smallvec v1.16.4
+   Compiling bytes v1.12.1
+   Compiling pin-project-lite v0.2.17
+   Compiling futures-core v0.3.34
+   Compiling scopeguard v1.2.0
+   Compiling parking_lot_core v0.9.12
+   Compiling lock_api v0.4.14
+   Compiling stable_deref_trait v1.2.1
+   Compiling slab v0.4.12
+   Compiling futures-task v0.3.34
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling percent-encoding v2.3.2
+   Compiling vcpkg v0.2.15
+   Compiling futures-util v0.3.34
+   Compiling tower-service v0.3.3
+   Compiling once_cell v1.21.4
+   Compiling cc v1.10.0
+   Compiling pkg-config v0.3.34
+   Compiling http v1.5.0
+   Compiling tracing-core v0.1.36
+   Compiling writeable v0.6.4
+   Compiling autocfg v1.5.1
+   Compiling futures-sink v0.3.34
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling rustversion v1.0.23
+   Compiling litemap v0.8.3
+   Compiling icu_normalizer_data v2.4.0
+   Compiling utf8_iter v1.0.4
+   Compiling version_check v0.9.5
+   Compiling equivalent v1.0.3
+   Compiling http-body v1.1.0
+   Compiling hashbrown v0.17.1
+   Compiling errno v0.3.14
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling signal-hook-registry v1.4.8
+   Compiling parking_lot v0.12.5
+   Compiling httparse v1.10.1
+   Compiling icu_properties_data v2.4.0
+   Compiling indexmap v2.14.2
+   Compiling generic-array v0.14.7
+   Compiling fnv v1.0.7
+   Compiling atomic-waker v1.1.2
+   Compiling openssl-sys v0.9.117
+   Compiling try-lock v0.2.5
+   Compiling zerocopy v0.8.63
+   Compiling tower-layer v0.3.3
+   Compiling want v0.3.2
+   Compiling futures-channel v0.3.34
+   Compiling sync_wrapper v1.0.2
+   Compiling httpdate v1.0.3
+   Compiling bitflags v2.13.2
+   Compiling foreign-types-shared v0.1.1
+   Compiling openssl v0.10.81
+   Compiling anyhow v1.0.104
+   Compiling typenum v1.20.1
+   Compiling foreign-types v0.3.2
+   Compiling http-body-util v0.1.5
+   Compiling getrandom v0.2.17
+   Compiling native-tls v0.2.18
+   Compiling base64 v0.23.1
+   Compiling ipnet v2.12.2
+   Compiling either v1.19.0
+   Compiling rand_core v0.6.4
+   Compiling indexmap v1.9.3
+   Compiling itertools v0.14.0
+   Compiling form_urlencoded v1.2.2
+   Compiling utf8parse v0.2.2
+   Compiling mime v0.3.17
+   Compiling openssl-probe v0.2.2
+   Compiling log v0.4.34
+   Compiling anstyle-parse v1.0.0
+   Compiling encoding_rs v0.8.42
+   Compiling num-traits v0.2.19
+   Compiling crc32fast v1.5.5
+   Compiling hashbrown v0.12.3
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstyle v1.0.14
+   Compiling anstyle-query v1.1.5
+   Compiling colorchoice v1.0.5
+   Compiling ryu v1.0.23
+   Compiling multiversion_no_op v1.0.0
+   Compiling clap_lex v1.1.1
+   Compiling anstream v1.0.0
+   Compiling strsim v0.11.1
+   Compiling adler2 v2.0.1
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling simdutf8 v0.1.5
+   Compiling simd-adler32 v0.3.10
+   Compiling base64 v0.22.1
+   Compiling digest v0.10.7
+   Compiling heck v0.5.0
+   Compiling cpufeatures v0.2.17
+   Compiling matchit v0.7.3
+   Compiling core_detect v1.0.0
+   Compiling zeroize v1.9.1
+   Compiling rustls-pki-types v1.15.1
+   Compiling sha2 v0.10.9
+   Compiling miniz_oxide v0.9.1
+   Compiling clap_builder v4.6.7
+   Compiling synstructure v0.14.0
+   Compiling socket2 v0.5.10
+   Compiling iana-time-zone v0.1.65
+   Compiling flate2 v1.1.11
+   Compiling tracing-attributes v0.1.31
+   Compiling openssl-macros v0.1.1
+   Compiling pin-project-internal v1.1.13
+   Compiling prost-derive v0.13.5
+   Compiling async-stream-impl v0.3.6
+   Compiling serde_derive v1.0.229
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling tokio-macros v2.7.2
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling tracing v0.1.44
+   Compiling ppv-lite86 v0.2.21
+   Compiling async-trait v0.1.92
+   Compiling rand_chacha v0.3.1
+   Compiling tokio v1.54.1
+   Compiling zerofrom v0.1.8
+   Compiling pin-project v1.1.13
+   Compiling async-stream v0.3.6
+   Compiling rand v0.8.8
+   Compiling clap_derive v4.6.7
+   Compiling prost v0.13.5
+   Compiling yoke v0.8.4
+   Compiling zerotrie v0.2.5
+   Compiling zerovec v0.11.9
+   Compiling prost-types v0.13.5
+   Compiling axum-core v0.4.5
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling shadow-property-model v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/property-model)
+   Compiling shadow-replay v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/replay)
+   Compiling shadow-domain v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/domain)
+   Compiling shadow-evidence-store v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/evidence-store)
+   Compiling movy_adapter_smt v0.1.0 (/mnt/disks/shadow-data/Shadow1/crates_movy_adapted/movy_adapter_smt)
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling shadow-scheduler v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/scheduler)
+   Compiling movy_adapter_oracles v0.1.0 (/mnt/disks/shadow-data/Shadow1/crates_movy_adapted/movy_adapter_oracles)
+   Compiling shadow-property-backends v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/property-backends)
+   Compiling shadow-validators v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/validators)
+   Compiling movy_adapter_flash v0.1.0 (/mnt/disks/shadow-data/Shadow1/crates_movy_adapted/movy_adapter_flash)
+   Compiling movy_adapter_sequence v0.1.0 (/mnt/disks/shadow-data/Shadow1/crates_movy_adapted/movy_adapter_sequence)
+   Compiling movy_adapter_graph v0.1.0 (/mnt/disks/shadow-data/Shadow1/crates_movy_adapted/movy_adapter_graph)
+   Compiling serde_urlencoded v0.7.1
+   Compiling movy_adapter_dof v0.1.0 (/mnt/disks/shadow-data/Shadow1/crates_movy_adapted/movy_adapter_dof)
+   Compiling shadow-graph-store v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/graph-store)
+   Compiling shadow-search-planner v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/search-planner)
+   Compiling shadow-model-router v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/model-router)
+   Compiling shadow-adapter-sui-compiler v0.3.0 (/mnt/disks/shadow-data/Shadow1/adapters/sui-compiler)
+   Compiling movy_adapter_orchestrator v0.1.0 (/mnt/disks/shadow-data/Shadow1/crates_movy_adapted/movy_adapter_orchestrator)
+   Compiling shadow-observability v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/observability)
+   Compiling idna_adapter v1.2.2
+   Compiling shadow-campaign-controller v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/campaign-controller)
+   Compiling idna v1.1.0
+   Compiling shadow-adapter-decompiler v0.3.0 (/mnt/disks/shadow-data/Shadow1/adapters/decompiler)
+   Compiling shadow-adapter-sui-prover v0.3.0 (/mnt/disks/shadow-data/Shadow1/adapters/sui-prover)
+   Compiling url v2.5.8
+   Compiling shadow-graph-model v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/graph-model)
+   Compiling chrono v0.4.45
+   Compiling shadow-capability-registry v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/capability-registry)
+   Compiling shadow-adapter-rust-fuzz v0.3.0 (/mnt/disks/shadow-data/Shadow1/adapters/rust-fuzz)
+   Compiling shadow-adapter-sui-simulation v0.3.0 (/mnt/disks/shadow-data/Shadow1/adapters/sui-simulation)
+   Compiling shadow-graph-projection v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/graph-projection)
+   Compiling shadow-context-builder v0.3.0 (/mnt/disks/shadow-data/Shadow1/crates/context-builder)
+   Compiling clap v4.6.7
+   Compiling tokio-util v0.7.20
+   Compiling tower v0.5.3
+   Compiling tokio-native-tls v0.3.1
+   Compiling tokio-stream v0.1.19
+   Compiling tower-http v0.6.11
+   Compiling h2 v0.4.20
+   Compiling tower v0.4.13
+   Compiling axum v0.7.9
+   Compiling hyper v1.12.0
+   Compiling hyper-util v0.1.21
+   Compiling hyper-timeout v0.5.2
+   Compiling hyper-tls v0.6.0
+   Compiling tonic v0.12.3
+   Compiling reqwest v0.12.28
+   Compiling shadow-rust-controller v0.1.0 (/mnt/disks/shadow-data/Shadow1/rust_controller)
+    Finished `release` profile [optimized] target(s) in 1m 08s
+BUILT_RELEASE_SHA=b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828
+=== 4. STOP SERVICES & CLEAN STALE WATCHDOG/BELOBOG/SMT_QUEUE ===
+SMT_QUEUE_PRUNED before=6056 after=456
+=== 5. ATOMIC BINARY & SCRIPT UNIFICATION ===
+=== 6. START SERVICES & WAIT FOR STEADY LIVE ITERATION (35s) ===
+=== 7. POST-CUTOVER VERIFICATION ===
+ORCH_VM_SHA_PRESERVED pre=f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769 post=f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769
+b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828  /usr/local/bin/shadow-rust-controller
+b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828  /mnt/disks/shadow-data/bin/shadow-rust-controller
+300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2  /usr/local/bin/movy
+300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2  /mnt/disks/shadow-data/bin/movy
+00e19e259b57798a47629e3a6b940a4283d708227a278852309717841bd18ee0  /usr/local/bin/shadow_movy_l0_l9_engine.py
+12e53c2ea1288f5ca7f13ceb12e6010f5824f6a10a84105db1c835180beb0c77  /usr/local/bin/shadow_ops_auto_error_watchdog.py
+3c70c8db0616f604f048e00640a973696584044acda057f498e4bc629d38e16a  /mnt/disks/shadow-data/real_dual_solver_smt_racer.py
+LIVE_CONTROLLER_PID=1829703
+LIVE_PROC_EXE_SHA=b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828 BUILT_RELEASE_SHA=b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828
+--- SYSTEMD ACTIVE ---
+  openclaw-gateway.service                                                loaded    active   running Project SHADOW OpenClaw WebSocket Gateway
+  shadow-movy-engine.service                                              loaded    active   running SHADOW Movy L0-L9 Offline Engine & Invariant Verification Service
+  shadow-movy-orchestrator.service                                        loaded    active   running Project SHADOW 8-Target Movy & Dual-Solver SMT Sync Orchestrator
+  shadow-ops-auto-error-watchdog.service                                  loaded    active   running Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor
+  shadow-prometheus-exporter.service                                      loaded    active   running Project SHADOW Prometheus Metrics Exporter
+  shadow-rust-controller.service                                          loaded    active   running Project SHADOW Distributed Rust Controller Daemon
+  shadow-telemetry-engine.service                                         loaded    active   running Project SHADOW Telemetry & Closed-Loop Crash-to-Graph Engine
+  sui-fork-339738000.service                                              loaded    active   running Project SHADOW PARALLAX Native Sui Fork Daemon (CP 339738000 on 127.0.0.1:9002)
+  sui-fork-341905794.service                                              loaded    active   running Project SHADOW PARALLAX Native Sui Fork Daemon (CP 341905794 on 127.0.0.1:9005)
+  systemd-fsck@dev-disk-by\x2did-google\x2dshadowworker\x2dpart15.service loaded    active   exited  File System Check on /dev/disk/by-id/google-shadowworker-part15
+  systemd-fsck@dev-disk-by\x2did-google\x2dshadowworker\x2dpart16.service loaded    active   exited  File System Check on /dev/disk/by-id/google-shadowworker-part16
+--- WATCHDOG & SMT RACER PROCS ---
+1829701       1 User     67.2  0.4 442412 /usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60
+1829703       1 User     43.8  0.0 30044 /usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912
+1829698       1 root      0.3  0.0 14780 /usr/bin/python3 /usr/local/bin/shadow_ops_auto_error_watchdog.py
+    116       2 root      0.0  0.0     0 [watchdogd]
+POST_SMT_QUEUE_COUNT=456
+SHM_IPC_FILES=movy_control.json
+movy_control_belobog_runs.json
+movy_control_cetus_clmm.json
+movy_control_deepbook.json
+movy_control_install_cetus_clmm.json
+movy_control_install_deepbook.json
+movy_control_movy_runs.json
+movy_control_navi_prime.json
+movy_control_scallop_protocol.json
+movy_control_sui_x_oracle_rules.json
+movy_control_suilend.json
+movy_control_triplet1_cetus_navi_deepbook.json
+movy_control_triplet2_scallop_suilend_xoracle.json
+movy_control_turbos_bucket_aftermath.json
+movy_control_x_oracle.json
+tree_traces
+--- CONTROLLER LOG TAIL (50 lines) ---
+=======================================================
+[DAEMON ITERATION 208] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier2_CausalChain active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_ORDER_QUEUE_482 (sophia_skipped=657, jetson_matched=false, kuzu_w_hints=0, preconditions=2)
+[MissionSelection] step=208 mission_idx=482 mission_target=DeepBook_v3::order_queue::mark_cohort_committed (DT_0482) mission_score=0.8256 (total_visits=0, fb_offset=0.0000, sophia_skipped=657) | selected_arm=Revela_Decompiler arm_score=1.1544 (cognee_penalty=-0.1500, hydrated_fb=2684, exploration=false)
+[UCB1 Scheduler] Contextual arm: Revela_Decompiler (predicate=CAP_03_UPGRADE_CAP_MISUSE, cognee_synced=2684, Reserve: false, share=15.01%)
+[Execution] Invoking arm=Revela_Decompiler against /mnt/disks/shadow-data/move_targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=2626ms
+[ExecutionEvent] Recorded: arm=Revela_Decompiler, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=29918ms, witness=false, paths=28, instr=0, cov=0.0000, reward=0.2500
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8127, cognee_events=13633, neo4j_updated=true)
+
+=======================================================
+[DAEMON ITERATION 209] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier3_CrossProtocol active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_ORDER_QUEUE_483 (sophia_skipped=361, jetson_matched=false, kuzu_w_hints=0, preconditions=2)
+[MissionSelection] step=209 mission_idx=483 mission_target=DeepBook_v3::order_queue::advance_heads (DT_0483) mission_score=0.8256 (total_visits=0, fb_offset=0.0000, sophia_skipped=361) | selected_arm=Sui_Move_Prover arm_score=1.1460 (cognee_penalty=-0.1500, hydrated_fb=2685, exploration=false)
+[UCB1 Scheduler] Contextual arm: Sui_Move_Prover (predicate=MATH_01_OVERFLOW_SHLW, cognee_synced=2685, Reserve: false, share=15.25%)
+[Execution] Invoking arm=Sui_Move_Prover against /mnt/disks/shadow-data/move_targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=2634ms
+[ExecutionEvent] Recorded: arm=Sui_Move_Prover, status=Completed, process_exit=0, verdict=Verified, provenance=MODEL_SPEC_BOUND_TO_TARGET_DIGEST, duration=7463ms, witness=false, paths=3, instr=0, cov=0.0000, reward=0.3500
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8128, cognee_events=13635, neo4j_updated=true)
+
+=======================================================
+[DAEMON ITERATION 210] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier1_SameChannel active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_NAVI_PRIME_ACCOUNT_74 (sophia_skipped=391, jetson_matched=false, kuzu_w_hints=0, preconditions=2)
+[MissionSelection] step=210 mission_idx=74 mission_target=NAVI_Prime::account::load_account (DT_0074) mission_score=0.2692 (total_visits=2, fb_offset=-0.1800, sophia_skipped=391) | selected_arm=Knowdit_Semantics arm_score=1.1029 (cognee_penalty=-0.1500, hydrated_fb=2686, exploration=false)
+[UCB1 Scheduler] Contextual arm: Knowdit_Semantics (predicate=STATE_03_DYNAMIC_FIELD_COLLISION, cognee_synced=2686, Reserve: false, share=15.21%)
+[Execution] Invoking arm=Knowdit_Semantics against /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit (target=navi_prime, rpc=http://127.0.0.1:9002, cp=339738000)
+[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor in mode 'master' on /mnt/disks/shadow-data/move_targets/cetus_clmm (iterations=0, interval=15s, dry_run=false)
+[Orchestrator] Initialized 4 CPU-pinned slices | movy_rocks_cache=0.00 MiB / 32 GiB budget OK
+[5-Memory Ring] Loaded 796 dynamic 4D missions (missions_file=false, isolated=false) and 106 dynamic PropertySpecs
+[5-Memory Ring] Hydrated 796 Neo4j visit counts | Tiers: T1=96, T2=300, T3=400
+
+=======================================================
+[DAEMON ITERATION 1] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=true, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier1_SameChannel active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_DEEPBOOK_CORE_ACCOUNT_92 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=2, preconditions=4)
+[MissionSelection] step=1 mission_idx=92 mission_target=DeepBook_v3::deepbook_core_account::withdraw_settled_amounts (DT_0092) mission_score=0.6758 (total_visits=1, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Certora_cvlm arm_score=2.3254 (cognee_penalty=-0.1500, hydrated_fb=2686, exploration=false)
+[UCB1 Scheduler] Contextual arm: Certora_cvlm (predicate=CAP_03_UPGRADE_CAP_MISUSE, cognee_synced=2686, Reserve: false, share=15.54%)
+[FlashBracket] Venue=DeepBook pool=0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407 borrow=pool::borrow_flashloan_base repay=pool::return_flashloan_base
+[Gate-A DOF] target=deepbook validated=3 rejected=0 objects_json=/dev/shm/shadow_ipc/movy_objects_deepbook.json
+--- DISK & RAM & SHM ---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       242G  214G   28G  89% /
+tmpfs            32G  336M   32G   2% /dev/shm
+               total        used        free      shared  buff/cache   available
+Mem:            94Gi        25Gi        49Gi       336Mi        20Gi        68Gi
+Swap:             0B          0B          0B
+=== CUTOVER VERIFICATION DONE ===

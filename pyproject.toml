@@ -25,14 +25,34 @@ debug = [
     "debugpy>=1.8,<2",
 ]
 mcp = [
-    "mcp==1.28.1",
+    "mcp>=1.28.1,<2",
+    "typing-extensions>=4.15.0,<5",
+]
+graph = [
+    "kuzu>=0.11,<1",
+    "pandas>=2.2,<4",
+    "pyarrow>=18,<30",
+    "networkx>=3.4,<4",
+    "neo4j>=5.26,<7",
+    "z3-solver>=4.13,<6",
+    "numpy>=2.0,<3",
 ]
 cosmos-checkpoints = [
     "agent-framework-azure-cosmos==1.0.0b260918",
 ]
 test = [
-    "pytest>=8,<9",
-    "mcp==1.28.1",
+    "pytest>=8,<10",
+    "mcp>=1.28.1,<2",
+    "typing-extensions>=4.15.0,<5",
+    "kuzu>=0.11,<1",
+    "pandas>=2.2,<4",
+    "pyarrow>=18,<30",
+    "networkx>=3.4,<4",
+    "neo4j>=5.26,<7",
+    "z3-solver>=4.13,<6",
+    "numpy>=2.0,<3",
+    "google-cloud-bigquery>=3.25,<4",
+    "google-auth>=2.30,<3",
 ]
 
 [project.scripts]

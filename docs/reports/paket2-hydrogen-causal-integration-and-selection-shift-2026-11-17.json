@@ -1,7 +1,13 @@
 {
   "schema_version": 1,
   "report_id": "paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17",
-  "tasks": ["B1", "C1", "C2", "C3", "D2"],
+  "tasks": [
+    "B1",
+    "C1",
+    "C2",
+    "C3",
+    "D2"
+  ],
   "primary_subagent_before_error": {
     "conversation_id": "1123b307-d098-412e-ab6d-d576b989463a",
     "role": "Hydrogen-Controller-Knowledge-B1-C-D2",
@@ -86,5 +92,147 @@
       },
       "persistent_selection_shift_observed": "DAEMON ITERATION 2 & 6 show DeepBook_v3::fat_loop::u128_to_hex_string_fixed_length hydrating total_visits=203->208 and fb_offset=-0.4000, shifting mission_score 0.5000 -> 0.0500 across controller restarts."
     }
-  ]
+  ],
+  "c2_b1_2026_11_17_trace_and_isolation_delta": {
+    "owner": "PAKET-B-C2-CAUSAL-LOOP",
+    "full_loop_accepted": false,
+    "traced_call_chain": [
+      "shadow-rust-controller daemon (rust_controller/src/main.rs)",
+      "StorageRouter::from_env + load_persisted_feedback_state + Ucb1Bandit::sync_penalties_from_cognee_json",
+      "select_next_adaptive_mission_idx + Ucb1Bandit::select_arm_contextual_scored",
+      "VmExecutionBridge::resolve_target_package_and_snapshot + write_movy_ipc_control",
+      "VmExecutionBridge (movy sui fuzz / replay-seed / fuzz-one) + ProverSmtRunner + ParallaxForkRunner + Skry/MoveScanner/Knowdit",
+      "apply_phi_anti_fp_filter -> apply_cognee_feedback + record_daemon_iteration_memory_and_graph_with_digest -> next-iteration recall"
+    ],
+    "python_mcp_entry_checked_readonly": "mcp_server.py::run_heavy_verification_pipeline -> AdkCanonicalAuditPipeline.execute_audit -> ExecutorAgent.run_movy_concolic only queries RealFrameworkRunner.inspect_all_frameworks + prioritize_373k_production_targets and passes static raw_signals to swarm.ingest_raw_framework_outputs; live continuous daemon is shadow-rust-controller.",
+    "broken_links_repaired": [
+      {
+        "id": "MOVY-PRIVILEGE-SELECTOR-EXIT2",
+        "location": "rust_controller/src/main.rs -> vm_execution_bridge.rs::load_and_stage_movy_ipc_privilege_functions",
+        "cause": "movy_control*.json wrote 1/2-segment privilege_functions ('pool::swap', 'swap') matching movy-fuzz executor IPC, but vm_execution_bridge passed them raw to movy sui fuzz --privilege-functions which requires '<pkg>::<mod>::<fn>/<score>' (movy/src/sui/env.rs:610-620), causing every live Movy_Fuzzer call to abort with exit=2.",
+        "fix": "Added VmExecutionBridge::normalize_movy_cli_privilege_selector and read_move_toml_package_name while keeping movy_control.json intact for native apply_cognition_control_json."
+      },
+      {
+        "id": "CONTROLLER-STORAGE-AND-IPC-ISOLATION",
+        "location": "rust_controller/src/{main.rs,storage_router.rs,vm_execution_bridge.rs}",
+        "cause": "Daemon ignored explicit DB/feedback/IPC/telemetry paths, prioritized workspace data/memory/cognee_feedback.json ahead of configured cognee_feedback_path, wrote ucb1_bi_telemetry.jsonl / execution_events.jsonl / movy_analysis.sqlite3 / shadow_movy_workers unconditionally, and skipped upgrading negative_cache=1 rows when a new invariant_id ran under a changed package_digest.",
+        "fix": "Added --data-dir, --sophia-db, --kuzu-db, --cognee-feedback, --delta-log, --latest-bounties, --ipc-dir, --telemetry-dir, --missions-file, --isolated, --disable-neo4j (+ SHADOW_* env support), fixed is_default_workspace_sophia/effective_ipc_dir/effective_telemetry_dir, and fixed cross-invariant upgrade invalidation in sophia_episodes."
+      },
+      {
+        "id": "CHECKPOINT-SHARED-OBJECTS-AND-STUBS",
+        "location": "rust_controller/src/{parallax_fork.rs,main.rs,search_space_4d.rs}",
+        "cause": "ParallaxForkRunner::fetch_fork_object only checked 0x<id>.json instead of obj_*.json in checkpoint_full/shared_objects; main.rs discarded _gate_a_ok(package_digest, 1), hardcoded FlashVenue::Cetus in _flash_hook, passed fixed (10,4) to is_true_back_edge (while native movy already runs InfiniteLoopOracle with ::wit_table::), and Knowdit matched its own 'SUFFIX_CHAIN_LEN=' label causing 160 fake witness=true loops.",
+        "fix": "Extended fetch_fork_object for obj_*.json address matching, staged real Gate-A shared objects via DofCheckpointHarvester + MovyObjectsMappingBuilder, mapped FlashVenue dynamically per protocol (None for non-flash), removed fake (10,4)/(MAX_BUDGET) stubs (evaluating InfiniteLoopOracle only on real parsed branches), fixed Knowdit output matching, and logged [Anti-FP Gate Blocked] in Daemon + Rule categories in Cognee."
+      }
+    ],
+    "modified_files_sha256": {
+      "rust_controller/src/main.rs": "b8e69ab90f794b6d87e8ac00f5389021bdbbd56930628bab22980f92a5b347b4",
+      "rust_controller/src/storage_router.rs": "f577cfa0f2ab1142dfef80d71a1759b50eb7d08b87689a5fd9f2226a51606814",
+      "rust_controller/src/vm_execution_bridge.rs": "b3246e723bdbe1c9c14cc25186fdcb860fd4248d08e57ea333083bf7e36eff34",
+      "rust_controller/src/parallax_fork.rs": "e70d951c83a1b6789fcfa6861c056ff522bee8bd643fc299a67c4788d930fe82",
+      "rust_controller/src/search_space_4d.rs": "f2e52e8f7c4e38d20a17b1f2ed52526665bcb1cbcf1ded87af1a2d720d76203c",
+      "rust_controller/tests/test_canonical_structures.rs": "a40040676bcb550f681197a701b9c1097ee6f11402591e735e6c4d4c4dd38179"
+    },
+    "verification": {
+      "local_cargo_test_target_paket_c2": "161 passed, 0 failed across 13 targets (53 lib + 9 bin + 99 integration)",
+      "local_cargo_clippy_target_paket_c2": "0 warnings/errors in modified lines; 1 pre-existing deny-by-default approx_constant in src/scheduler.rs:284:19",
+      "local_sqlite_leaks": "sophia_test_rows=0, cognee_test_rows=0",
+      "vm_isolated_cargo_tests": "53/53 lib, 8/9 bin (pre-existing collect_sat_magic_numbers_reads_witness_json_and_sat_bcs_seed_files hits VM global 24-cap from solver_racing_metrics.json), 101/102 across 12 integration suites (only test_advanced_domain_catalog_75_patterns failed due to absent ../data symlink in /tmp/paket_c2_ws)",
+      "vm_isolated_e2e_runs_zero_prod_leaks": {
+        "run1_initial": "Suilend::isolated_markets::vulnerable_update_reserve_limit (mission_idx=0, score=1.0000) -> Movy_Fuzzer on /mnt/disks/shadow-data/move_targets/suilend_defensive_audit (:9005 cp=341905794) completed process_exit=0 in 54859ms (no exit=2); Gate-A validated=2; FlashBracket Venue=None; sophia_episodes=1, cognee_events=2.",
+        "run2_restart_selection_shift": "New process with identical missions_v1.json hydrated_fb=4 and shifted selection to Cetus::pool::swap (mission_idx=1, score=0.8750, Z3_cvc5_SMT), FlashBracket Venue=Cetus, Gate-A validated=4 from checkpoint_full/shared_objects (versions 1075299690/1075294724), Anti-FP Gate transparently logged REJECTED_RULE1_SINGLE_TOOL_UNCONFIRMED.",
+        "run3a_negative_cache_skip": "With negative_cache=1 on both v1 missions, sophia_skipped=4.",
+        "run3b_upgrade_invalidation_and_negative_control": "Upgraded package_digest 0xbbbb2222... on shadow_canary_pkg::canary::deposit yielded sophia_skipped=0, mission_score=1.0000, Skry_Datalog_CPG process_exit=0 CLEAN_EXECUTION (0 FP).",
+        "vm_prod_db_isolated_leak_rows": 0
+      }
+    },
+    "remaining_open_blockers": [
+      "ParallaxForkRunner::replay_checkpoints live mode only subscribes to gRPC checkpoint streams and returns reproduced_on_fork=false, so live candidates still hit REJECTED_RULE2_FORK_REPLAY_FAILED until live PTB fork execution/extraction is connected.",
+      "scripts/movy_dual_solver_sync_orchestrator.py (/bin/sh -c double counting) and stagnant workers (scallop_protocol/triplet2 Move.toml 0x2 conflict, sui_x_oracle_rules type origin conflict) remain owned by B2/D1 outside this claim.",
+      "Pre-existing clippy deny(approx_constant) at rust_controller/src/scheduler.rs:284:19."
+    ]
+  },
+  "updated_at": "2026-11-17T14:25:00+01:00",
+  "full_loop_accepted": false,
+  "b1_vm_e2e_and_cutover_closure_2026_11_17": {
+    "status": "isolated_vm_e2e_and_controlled_release_cutover_verified_full_loop_still_false",
+    "base_commit_sha": "b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5",
+    "argon_ack_id": "A-20261117-1425-01",
+    "verified_18_delta_files_main_rs_sha256": "bb02e77648c89cc558726b60b9e177738466cd5653f2dc7185dfeb39f4708fa5",
+    "local_verification": {
+      "rust_controller_all_targets": "165 passed, 0 failed (13 suites, target_paket_c2, logs/local-rust-controller-reverify2.log)",
+      "rust_controller_clippy": "0 errors (local-rust-clippy-reverify2.log)",
+      "workspace_all_tests": "67 passed, 0 failed (55 suites, local-workspace-reverify.log)",
+      "crates_movy_adapted": "22 passed, 0 failed (14 suites, local-adapted-reverify.log)",
+      "pytest_full": "105 passed, 2 skipped (offline Neo4j / optional local kuzu, local-pytest-junit.xml)",
+      "codex_supervision_pytest_reverified": "9 passed in 0.85s (codex-supervision-junit.xml; protected scripts untouched)"
+    },
+    "isolated_vm_e2e": {
+      "script": "artifacts/b1-causal-integration-2026-11-17/run_vm_b1_e2e.sh",
+      "log": "artifacts/b1-causal-integration-2026-11-17/vm-b1-e2e-and-tests.log",
+      "exit_code": 0,
+      "verified_tar_files": 18,
+      "rust_exit_codes": {
+        "lib": 0,
+        "tests": 0,
+        "bins": 0,
+        "crates_movy_adapted": 0,
+        "workspace": 0
+      },
+      "vm_pytest": "55 passed, 0 failed (VM_PYTEST_RC=0, isolated RO SQLite backup)",
+      "audit_shift": "B1-AUDIT-1 (mission_idx=0 Suilend DT_0019 WIT_REJ negative_cache=1) -> B1-AUDIT-2 (fresh process -> mission_idx=1 Cetus DT_0024, sophia_episodes=2)",
+      "daemon_shift": "B1-DAEMON-1 (Movy_Fuzzer exit=0 Gate-A validated=2) -> B1-DAEMON-2 (hydrated_fb=4 -> mission_idx=1 Cetus, Z3_cvc5_SMT kuzu_w_hints=1, FlashBracket Venue=Cetus, Gate-A validated=4, Anti-FP Blocked)",
+      "mcp_isolated_store": "/tmp/b1_e2e_mcp/store (synthetic_signals_injected=false, live_fork_replay_executed=false, z3_theorem_proofs_executed=true, parsed_move_modules_count=94)",
+      "prod_db_leaks": 0,
+      "vm_orchestrator_sha_preserved": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769"
+    },
+    "vm_backup_and_disk_cleanup": {
+      "eval_backup_dir": "/mnt/disks/shadow-data/backups/eval_and_precleanup_20261117_ok (20 eval/live_state files + pre-cleanup SQLite)",
+      "pre_cutover_backup_dir": "/mnt/disks/shadow-data/backups/pre_cutover_v13_b1_20261117",
+      "disk_freed_gb": 16,
+      "root_disk_after": "214G / 242G (89%, 28G free; W1 archives untouched)",
+      "test_rows_removed": "3 accidental 12:07:21Z Suilend::E1_F2_F1 rows cleaned (0 remaining)"
+    },
+    "live_cutover_shadow_control": {
+      "exit_code": 0,
+      "logs": [
+        "artifacts/b1-causal-integration-2026-11-17/vm-cutover-v13-b1.log",
+        "artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-audit.log",
+        "artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-metrics.log"
+      ],
+      "controller_pid": 1829703,
+      "controller_sha256_all_match": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+      "movy_sha256_unified": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2",
+      "watchdog_pid": 1829698,
+      "watchdog_sha256": "12e53c2ea1288f5ca7f13ceb12e6010f5824f6a10a84105db1c835180beb0c77",
+      "watchdog_footprint_before_after": "17.9-28% CPU / 1.38 GB RSS (21.4G peak) -> 0.1% CPU / 14.8 MB RSS",
+      "smt_racer_pid": 1849364,
+      "smt_racer_sha256": "3c70c8db0616f604f048e00640a973696584044acda057f498e4bc629d38e16a",
+      "smt_queue_capped_at": 512,
+      "l0_l9_engine_pid": 1829701,
+      "l0_l9_engine_sha256": "00e19e259b57798a47629e3a6b940a4283d708227a278852309717841bd18ee0",
+      "belobog_worktree_procs": 0,
+      "live_controller_iter_8_concolic": "Movy_Concolic process_exit=0 duration=24782ms witness=true paths=96655 instr=45774397 cov=0.5300 reward=0.7590",
+      "prometheus_9101": {
+        "shadow_dual_solver_total_races": 168266,
+        "shadow_dual_solver_sat_count": 126199,
+        "shadow_dual_solver_cvc5_wins": 90229,
+        "shadow_dual_solver_z3_wins": 78037,
+        "shadow_sophia_episodes_total": 8135,
+        "shadow_sophia_verified_findings_total": 3666,
+        "shadow_neo4j_nodes_total": 13388,
+        "shadow_neo4j_relationships_total": 18554,
+        "shadow_bigquery_vectors_synced": 67866,
+        "shadow_spanner_docs_indexed": 1689
+      },
+      "tree_traces_count": 62
+    },
+    "remaining_open_blockers": [
+      "WITNESS_CONFIRMED = 0 today (2026-11-17: CLEAN_EXECUTION=57, WITNESS_REJECTED_FP=795; post-cutover CLEAN_EXECUTION=8, rejected_lint_fp=1) — requires independent 2-witness causal confirmation + real fork net extraction > $100 (Mainnet Cetus checked_shlw is patched at $0.00)",
+      "scallop_protocol & triplet2_scallop_suilend_xoracle paused at crates/movy/src/main.rs:25 (_sui Move.toml diamond dependency conflict + VM orchestrator f4b4a377 vs Codex 85c6c17b un-deployed hold + MoveVM exec.rs:606)",
+      "turbos_bucket_aftermath (cycle=10, age=7792s) & sui_x_oracle_rules (cycle=20, age=14741s) without newer eval.json cycle increments",
+      "/usr/local/bin/cvlm returns ToolUnavailable exit=127 (certoraSuiProver absent on VM)",
+      "ityfuzz UNKNOWN_VERSION on Sui Move v6/v7 bytecode; Codespaces Windows SSH host-key ACL"
+    ]
+  }
 }

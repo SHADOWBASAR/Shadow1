@@ -281,7 +281,7 @@ impl<'de> Deserialize<'de> for Ucb1Bandit {
 
 impl Default for Ucb1Bandit {
     fn default() -> Self {
-        Self::new(1.41421356) // sqrt(2)
+        Self::new(std::f64::consts::SQRT_2)
     }
 }
 

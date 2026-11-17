@@ -1,0 +1,71 @@
+--- SQLITE 2026-11-17 ---
+CLEAN_EXECUTION|57
+CONSOLIDATION_ACTIVE|66
+WITNESS_REJECTED_FP|795
+rejected_lint_fp|5
+CLEAN_EXECUTION|8
+rejected_lint_fp|1
+--- PROMETHEUS GLOBAL ---
+shadow_movy_active_processes 6
+shadow_dual_solver_racer_up 1
+shadow_dual_solver_total_races 168266
+shadow_dual_solver_sat_count 126199
+shadow_dual_solver_cvc5_wins 90229
+shadow_dual_solver_z3_wins 78037
+shadow_sophia_memory_status 1
+shadow_sophia_episodes_total 8135
+shadow_sophia_verified_findings_total 3666
+shadow_sophia_multi_defect_combinations 489
+shadow_neo4j_up 1
+shadow_neo4j_nodes_total 13388
+shadow_neo4j_relationships_total 18554
+shadow_graphnosis_engrams_total 289
+shadow_graphnosis_bytes 155609
+shadow_bigquery_vectors_synced 67866
+shadow_spanner_docs_indexed 1689
+shadow_preserved_pocs_total 24259
+--- ENGINE JOURNAL ---
+Nov 17 13:16:28 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [L2] Executing 10 Cypher Queries (W1-W10)...
+Nov 17 13:16:29 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [L2] W1-W10 Finished: 0 graph hit candidates found.
+Nov 17 13:16:29 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [L3] Running Mathematical Pre-Filter Models (P1-P8)...
+Nov 17 13:16:29 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [L3] Arithmetic Filter: 100 P1-P8 invariant anomalies detected.
+Nov 17 13:16:29 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [Gate D] Circuit Breaker Monitor: NORMAL.
+Nov 17 13:16:29 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [Gate B] Applying Dual-Witness Bayes Calibration (Prior=0.15, Sens=0.90, Spec=0.90)...
+Nov 17 13:16:29 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [Gate B] Candidates Meeting 93.5% Precision Threshold: 0
+Nov 17 13:19:27 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829701]: [Movy Engine] Cycle 1 completed in 224.96s.
+--- WATCHDOG JOURNAL ---
+Nov 17 10:56:59 shadow-control.europe-west3-a.c.shadow-511912.internal systemd[1]: shadow-ops-auto-error-watchdog.service: Consumed 1h 45min 24.725s CPU time, 21.4G memory peak, 0B memory swap peak.
+-- Boot ed1e89d4b277437bae0b4864648a6042 --
+Nov 17 11:05:08 shadow-control systemd[1]: Started shadow-ops-auto-error-watchdog.service - Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor.
+Nov 17 13:15:38 shadow-control.europe-west3-a.c.shadow-511912.internal systemd[1]: Stopping shadow-ops-auto-error-watchdog.service - Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor...
+Nov 17 13:15:39 shadow-control.europe-west3-a.c.shadow-511912.internal systemd[1]: shadow-ops-auto-error-watchdog.service: Deactivated successfully.
+Nov 17 13:15:39 shadow-control.europe-west3-a.c.shadow-511912.internal systemd[1]: Stopped shadow-ops-auto-error-watchdog.service - Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor.
+Nov 17 13:15:39 shadow-control.europe-west3-a.c.shadow-511912.internal systemd[1]: shadow-ops-auto-error-watchdog.service: Consumed 22min 48.745s CPU time.
+Nov 17 13:15:42 shadow-control.europe-west3-a.c.shadow-511912.internal systemd[1]: Started shadow-ops-auto-error-watchdog.service - Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor.
+Nov 17 13:15:42 shadow-control.europe-west3-a.c.shadow-511912.internal python3[1829698]: [2026-11-17T13:15:42.105212+00:00] Starting shadow_ops_auto_error_watchdog daemon (bounded tail)...
+--- CONTROLLER LATEST 25 ---
+[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier2_CausalChain active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_DESK_119 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=0, preconditions=2)
+[MissionSelection] step=7 mission_idx=119 mission_target=DeepBook_v3::desk::set_order_fee (DT_0119) mission_score=0.7367 (total_visits=1, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Certora_cvlm arm_score=1.5094 (cognee_penalty=-0.1500, hydrated_fb=2692, exploration=false)
+[UCB1 Scheduler] Contextual arm: Certora_cvlm (predicate=AUTH_03_CROSS_PACKAGE_CAP_CONFUSION, cognee_synced=2692, Reserve: false, share=15.58%)
+[FlashBracket] Venue=DeepBook pool=0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407 borrow=pool::borrow_flashloan_base repay=pool::return_flashloan_base
+[Gate-A DOF] target=deepbook validated=3 rejected=0 objects_json=/dev/shm/shadow_ipc/movy_objects_deepbook.json
+[Execution] Invoking arm=Certora_cvlm against /mnt/disks/shadow-data/move_targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=486ms
+[ExecutionEvent] Recorded: arm=Certora_cvlm, status=ToolUnavailable, process_exit=127, verdict=ToolError, provenance=NATIVE_EXECUTION, duration=487ms, witness=false, paths=0, instr=0, cov=0.0000, reward=0.1500
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8135, cognee_events=13649, neo4j_updated=true)
+
+=======================================================
+[DAEMON ITERATION 8] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier2_CausalChain active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_PAUSE_CAP_220 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=4, preconditions=6)
+[MissionSelection] step=8 mission_idx=220 mission_target=DeepBook_v3::pause_cap::new (DT_0220) mission_score=0.6825 (total_visits=1, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Movy_Concolic arm_score=1.3789 (cognee_penalty=-0.1500, hydrated_fb=2693, exploration=false)
+[UCB1 Scheduler] Contextual arm: Movy_Concolic (predicate=ORACLE_04_STALE_TIMESTAMP, cognee_synced=2693, Reserve: false, share=15.48%)
+[FlashBracket] Venue=DeepBook pool=0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407 borrow=pool::borrow_flashloan_base repay=pool::return_flashloan_base
+[Gate-A DOF] target=deepbook validated=3 rejected=0 objects_json=/dev/shm/shadow_ipc/movy_objects_deepbook.json
+[Execution] Invoking arm=Movy_Concolic against /mnt/disks/shadow-data/move_targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=403ms
+[ExecutionEvent] Recorded: arm=Movy_Concolic, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=24782ms, witness=true, paths=96655, instr=45774397, cov=0.5300, reward=0.7590

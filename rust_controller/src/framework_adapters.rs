@@ -1149,24 +1149,20 @@ impl FullForkPtbVerifier {
             }
         }
         if !live_fork_confirmed {
-            let probe_kind = endpoint_kind.clone();
-            if let Ok(Ok(_)) = tokio::task::spawn_blocking(move || {
-                SuiSimulationClient::new(probe_kind).probe_http2_endpoint(350)
-            })
-            .await
-            {
-                live_fork_confirmed = true;
-            }
+            // Do NOT promote raw HTTP/2 socket reachability alone as a PTB replay proof (`R2` fail-closed contract).
+            live_fork_confirmed = false;
         }
 
-        let is_verified = observed_delta_usd > 100.0 && ptb_commands_count >= 2;
+        let is_verified = live_fork_confirmed && observed_delta_usd > 100.0 && ptb_commands_count >= 2;
         let status = if is_verified {
-            if live_fork_confirmed { "CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_RPC" } else { "CONFIRMED_FULL_FORK_PTB_REPLAY" }
+            "CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_RPC"
+        } else if observed_delta_usd > 100.0 && ptb_commands_count >= 2 {
+            "REJECTED_UNVERIFIED_FORK_REPLAY"
         } else {
             "REJECTED_INSUFFICIENT_DELTA"
         };
         let cognee_delta = if is_verified {
-            if live_fork_confirmed { 0.985 } else { 0.942 }
+            0.985
         } else {
             -0.150
         };
@@ -1343,8 +1339,8 @@ mod tests {
             "http://127.0.0.1:9005",
         ).await;
 
-        assert!(record.execution_status.starts_with("CONFIRMED_FULL_FORK_PTB_REPLAY"));
-        assert!(record.kuzu_cfg_edge_updated);
-        assert!(record.cognee_feedback_delta > 0.9);
+        assert_eq!(record.execution_status, "REJECTED_UNVERIFIED_FORK_REPLAY");
+        assert!(!record.kuzu_cfg_edge_updated);
+        assert!(record.cognee_feedback_delta < 0.0);
     }
 }

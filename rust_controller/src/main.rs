@@ -82,6 +82,32 @@ pub struct ExecutionEvent {
     pub raw_output_sha256: String,
 }
 
+#[derive(clap::Args, Debug, Clone, Default)]
+struct StorageIsolationArgs {
+    #[arg(long, env = "SHADOW_DATA_DIR", global = true)]
+    data_dir: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_SOPHIA_DB_PATH", global = true)]
+    sophia_db: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_KUZU_DB_PATH", global = true)]
+    kuzu_db: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_COGNEE_FEEDBACK_PATH", global = true)]
+    cognee_feedback: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_DELTA_LOG_PATH", global = true)]
+    delta_log: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_LATEST_BOUNTIES_PATH", global = true)]
+    latest_bounties: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_IPC_DIR", global = true)]
+    ipc_dir: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_TELEMETRY_DIR", global = true)]
+    telemetry_dir: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_MISSIONS_FILE", global = true)]
+    missions_file: Option<std::path::PathBuf>,
+    #[arg(long, env = "SHADOW_ISOLATED", default_value_t = false, global = true)]
+    isolated: bool,
+    #[arg(long, env = "SHADOW_DISABLE_NEO4J", default_value_t = false, global = true)]
+    disable_neo4j: bool,
+}
+
 #[derive(Parser, Debug)]
 #[command(
     name = "shadow-rust-controller",
@@ -89,6 +115,8 @@ pub struct ExecutionEvent {
     version = "0.1.0"
 )]
 struct Cli {
+    #[command(flatten)]
+    storage: StorageIsolationArgs,
     #[command(subcommand)]
     command: Commands,
 }
@@ -178,6 +206,7 @@ enum Commands {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
+    let storage_args = cli.storage.clone();
 
     match cli.command {
         Commands::Parallax {
@@ -310,19 +339,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut trigger_engine = shadow_rust_controller::trigger_engine::TriggerEngine::default();
             let mut bandit = shadow_rust_controller::scheduler::Ucb1Bandit::default();
             let mut circuit_breaker = shadow_rust_controller::scheduler::AntiLoopCircuitBreaker::new(3, 1e-5);
-            let mut storage_config = shadow_rust_controller::storage_router::StorageRouterConfig {
-                bq_project: project.clone(),
-                ..Default::default()
-            };
-            if mode == "edge" {
+            let mut storage_config = apply_storage_isolation(&storage_args, Some(&project));
+            if mode == "edge" && !storage_config.isolated_mode {
                 storage_config.active_mode = shadow_rust_controller::storage_router::DataPlaneMode::LocalKuzuOffline;
                 println!("[RUST-CONTROLLER-DAEMON] Active Data Plane: LocalKuzuOffline (CPG + Graphnosis memory)");
             }
+            let storage_isolated = storage_config.isolated_mode;
             let mut storage_router = shadow_rust_controller::storage_router::StorageRouter::new(storage_config);
-            if let Err(e) = storage_router.ensure_store_directories() {
-                eprintln!("[RUST-CONTROLLER-DAEMON] Note initializing store dirs: {}", e);
+            let effective_ipc_dir = storage_router.effective_ipc_dir();
+            let effective_telemetry_dir = storage_router.effective_telemetry_dir();
+            if !storage_isolated {
+                if let Err(e) = storage_router.ensure_store_directories() {
+                    eprintln!("[RUST-CONTROLLER-DAEMON] Note initializing store dirs: {}", e);
+                }
             }
-            if mode == "edge" || storage_router.is_failover_active() {
+            if mode == "edge" || (!storage_isolated && storage_router.is_failover_active()) {
                 println!("[RUST-CONTROLLER-DAEMON] Validating Edge Kùzu CPG & Graphnosis connectivity...");
                 match storage_router.query_kuzu_cypher("RETURN 'EDGE_KUZU_ONLINE' AS status") {
                     Ok(val) => println!("[RUST-CONTROLLER-DAEMON] Kùzu CPG Status: OK ({})", val),
@@ -332,22 +363,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let cloud_sync = shadow_rust_controller::cloud_sync::CloudSyncClient::new(
                 shadow_rust_controller::cloud_sync::CloudSyncConfig {
                     gcp_project: project.clone(),
-                    dry_run,
+                    dry_run: dry_run || storage_isolated,
                     ..Default::default()
                 }
             );
 
             let orchestrator_slices = movy_adapter_orchestrator::canonical_master_vm_slices();
-            let _ = movy_adapter_orchestrator::validate_shm_rocks_cache_budget(
-                movy_adapter_orchestrator::MAX_ROCKS_CACHE_BUDGET_BYTES,
-            );
-            println!(
-                "[Orchestrator] Initialized {} CPU-pinned slices across Movy/PARALLAX/SMT/Static mesh",
-                orchestrator_slices.len()
-            );
+            let shm_rocks_bytes = measure_dir_bytes(std::path::Path::new("/dev/shm/movy_rocks_cache"));
+            match movy_adapter_orchestrator::validate_shm_rocks_cache_budget(shm_rocks_bytes) {
+                Ok(()) => println!(
+                    "[Orchestrator] Initialized {} CPU-pinned slices | movy_rocks_cache={:.2} MiB / 32 GiB budget OK",
+                    orchestrator_slices.len(),
+                    shm_rocks_bytes as f64 / (1024.0 * 1024.0)
+                ),
+                Err(msg) => eprintln!(
+                    "[Orchestrator] Budget warning ({} slices, {:.2} MiB): {}",
+                    orchestrator_slices.len(),
+                    shm_rocks_bytes as f64 / (1024.0 * 1024.0),
+                    msg
+                ),
+            }
 
-            // Dynamically load missions from the 5-memory ring (BigQuery 4,060 -> 796 space, 373,740 points, registry, domain catalog)
-            let mut dynamic_missions = shadow_rust_controller::search_space_4d::load_dynamic_5memory_ring_missions(std::path::Path::new("."), 796);
+            // Dynamically load missions either from explicit --missions-file or from the 5-memory ring
+            let explicit_missions_file = storage_args.missions_file.is_some();
+            let mut dynamic_missions = if let Some(ref mf) = storage_args.missions_file {
+                load_missions_from_file(mf).map_err(|e| format!("Invalid --missions-file {}: {}", mf.display(), e))?
+            } else {
+                shadow_rust_controller::search_space_4d::load_dynamic_5memory_ring_missions(std::path::Path::new("."), 796)
+            };
             if dynamic_missions.is_empty() {
                 dynamic_missions.push(shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
                     "Cetus",
@@ -361,8 +404,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let dynamic_ring_specs = storage_router.load_all_dynamic_invariants_from_ring();
             println!(
-                "[5-Memory Ring] Loaded {} dynamic 4D missions and {} dynamic PropertySpecs",
-                dynamic_missions.len(), dynamic_ring_specs.len()
+                "[5-Memory Ring] Loaded {} dynamic 4D missions (missions_file={}, isolated={}) and {} dynamic PropertySpecs",
+                dynamic_missions.len(), explicit_missions_file, storage_isolated, dynamic_ring_specs.len()
             );
 
             let mut map_elites_archive = shadow_rust_controller::scheduler_mmode::MapElitesArchive::default();
@@ -371,7 +414,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let (tier1_indices, tier2_indices, tier3_indices) =
                 shadow_rust_controller::search_planner::SearchPlanner::partition_into_3tiers(&dynamic_missions);
-            if !dry_run {
+            if !dry_run && !storage_isolated {
                 let neo4j_map = storage_router.fetch_live_neo4j_visit_and_ucb1_map().await;
                 for (idx, seed) in dynamic_missions.iter().enumerate() {
                     let target_key = format!("{}::{}::{}", seed.target_protocol, seed.target_module, seed.target_function);
@@ -487,7 +530,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let persisted_fb = storage_router.load_persisted_feedback_state();
                 let hydrated_fb = bandit.hydrate_from_persisted_feedback(&persisted_fb);
-                let cognee_json_synced = if std::path::Path::new("data/memory/cognee_feedback.json").exists() {
+                let cognee_json_synced = if storage_router.config.isolated_mode
+                    || storage_router.config.explicit_sophia_override
+                    || storage_router.config.cognee_feedback_path.exists()
+                {
+                    bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
+                } else if std::path::Path::new("data/memory/cognee_feedback.json").exists() {
                     bandit.sync_penalties_from_cognee_json(std::path::Path::new("data/memory/cognee_feedback.json"))
                 } else {
                     bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
@@ -623,18 +671,110 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 markov_policy.record_transition(2, 3);
 
                 // 6. Target Resolution, Movy IPC Control Emission & Real Framework Execution via VmExecutionBridge
-                let resolved_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
+                let mut resolved_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
                     &active_seed.target_protocol,
                     std::path::Path::new(&package),
                 );
-                let priv_candidates = vec![
-                    format!("{}::{}", active_seed.target_module, active_seed.target_function),
-                    active_seed.target_function.clone(),
-                ];
-                let ipc_root = std::path::Path::new("/dev/shm/shadow_ipc");
-                let worker_targets = collect_active_movy_worker_targets(&resolved_ctx.target_name);
+                let explicit_pkg = std::path::Path::new(&package);
+                if (storage_isolated || explicit_missions_file) && explicit_pkg.join("Move.toml").is_file() {
+                    resolved_ctx.package_path = explicit_pkg.to_path_buf();
+                    resolved_ctx.snapshot_dir = None;
+                    resolved_ctx.env_bin_path = None;
+                    resolved_ctx.fuzz_meta_path = None;
+                    resolved_ctx.seed_path = None;
+                }
+                let pkg_selector_ref = VmExecutionBridge::read_move_toml_package_name(&resolved_ctx.package_path)
+                    .or_else(|| {
+                        let d = active_seed.package_digest.trim();
+                        if d.starts_with("0x") && d[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+                            Some(d.to_string())
+                        } else {
+                            None
+                        }
+                    });
+                let mut priv_candidates = Vec::new();
+                if let Some(ref pkg_ref) = pkg_selector_ref {
+                    priv_candidates.push(format!(
+                        "{}::{}::{}/1000",
+                        pkg_ref, active_seed.target_module, active_seed.target_function
+                    ));
+                }
+                priv_candidates.push(format!("{}::{}", active_seed.target_module, active_seed.target_function));
+                priv_candidates.push(active_seed.target_function.clone());
+
+                let flash_venue_opt = map_protocol_to_flash_venue(&active_seed.target_protocol);
+                if let Some(venue) = flash_venue_opt {
+                    let flash_hook = movy_adapter_flash::FlashBracketHook::get_venue_hook(venue.clone());
+                    let inner_step = movy_adapter_flash::FlashPtbStep {
+                        step_index: 1,
+                        package_id: active_seed.package_digest.clone(),
+                        module_name: active_seed.target_module.clone(),
+                        function_name: active_seed.target_function.clone(),
+                        arguments: vec![flash_hook.shared_pool_id.clone()],
+                    };
+                    let (borrow_step, _inners, repay_step) =
+                        movy_adapter_flash::FlashWrapper::build_bracket(venue, 1_000_000_000, vec![inner_step]);
+                    let receipt_ref = repay_step.arguments.get(1).map(|s| s.as_str()).unwrap_or("");
+                    if let Err(reason) = movy_adapter_flash::FlashWrapper::verify_sui_fuzz_flash_patch(
+                        &flash_hook,
+                        borrow_step.step_index,
+                        repay_step.step_index,
+                        receipt_ref,
+                    ) {
+                        eprintln!("[FlashBracket] {} rejected: {}", active_seed.target_protocol, reason);
+                    } else {
+                        if let Some(ref pkg_ref) = pkg_selector_ref {
+                            priv_candidates.push(format!("{}::{}/850", pkg_ref, flash_hook.borrow_fn));
+                            priv_candidates.push(format!("{}::{}/850", pkg_ref, flash_hook.repay_fn));
+                        }
+                        priv_candidates.push(flash_hook.borrow_fn.clone());
+                        priv_candidates.push(flash_hook.repay_fn.clone());
+                        println!(
+                            "[FlashBracket] Venue={:?} pool={} borrow={} repay={}",
+                            flash_hook.venue,
+                            flash_hook.shared_pool_id,
+                            flash_hook.borrow_fn,
+                            flash_hook.repay_fn
+                        );
+                    }
+                } else {
+                    println!(
+                        "[FlashBracket] Venue=None (non-flash target protocol={})",
+                        active_seed.target_protocol
+                    );
+                }
+
+                let gate_a_summary = validate_and_stage_gate_a_objects(
+                    &active_seed.target_protocol,
+                    &resolved_ctx.target_name,
+                    &effective_ipc_dir,
+                );
+                println!(
+                    "[Gate-A DOF] target={} validated={} rejected={} objects_json={}",
+                    resolved_ctx.target_name,
+                    gate_a_summary.validated_count,
+                    gate_a_summary.rejected_count,
+                    gate_a_summary
+                        .objects_json_path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "none".to_string())
+                );
+                if gate_a_summary.rejected_count > 0 && gate_a_summary.validated_count == 0 {
+                    eprintln!(
+                        "[Gate-A DOF Blocked] All {} shared objects failed Gate A (initial_shared_version 0 or 9); skipping execution step={}",
+                        gate_a_summary.rejected_count, iter_count
+                    );
+                    continue;
+                }
+
+                let worker_targets = if storage_isolated {
+                    vec![resolved_ctx.target_name.clone()]
+                } else {
+                    collect_active_movy_worker_targets(&resolved_ctx.target_name)
+                };
                 for wt in &worker_targets {
-                    let wt_magic = collect_sat_magic_numbers(active_seed, wt, ipc_root);
+                    let wt_magic = collect_sat_magic_numbers(active_seed, wt, &effective_ipc_dir);
                     let _ = storage_router.write_movy_ipc_control(
                         wt,
                         active_seed,
@@ -646,9 +786,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &wt_magic,
                     );
                 }
-                let _gate_a_ok = movy_adapter_dof::validate_gate_a_shared_object(&active_seed.package_digest, 1).is_ok();
-                let _flash_hook = movy_adapter_flash::FlashBracketHook::get_venue_hook(movy_adapter_flash::FlashVenue::Cetus);
-                let _loop_filter_check = movy_adapter_oracles::is_true_back_edge(10, 4, &active_seed.target_module, &active_seed.target_function);
                 let pkg_path = resolved_ctx.package_path.as_path();
                 if !dry_run && seen_intake_targets.insert(resolved_ctx.target_name.clone()) {
                     run_adaptive_movy_intake_for_target(&resolved_ctx, &storage_router).await;
@@ -792,7 +929,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         witness_present = true;
                                         counterexample = res.counterexample_trace.clone();
                                         if let Some(ref model_txt) = res.counterexample_trace {
-                                            let seed_dir = if std::path::Path::new("/dev/shm").is_dir() {
+                                            let seed_dir = if storage_isolated {
+                                                effective_ipc_dir.join("smt_seeds")
+                                            } else if std::path::Path::new("/dev/shm").is_dir() {
                                                 std::path::PathBuf::from("/dev/shm/shadow_smt_seeds")
                                             } else {
                                                 std::env::temp_dir().join("shadow_smt_seeds")
@@ -914,6 +1053,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                     let trace_rep = shadow_rust_controller::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&raw_output);
                                     branches_inverted = trace_rep.inverted_candidate_offsets.len() as u64;
+                                    if trace_rep.branches.len() >= 2 {
+                                        let mut loop_oracle = movy_adapter_oracles::InfiniteLoopOracle::new(3);
+                                        let mut true_back_edges = 0usize;
+                                        for win in trace_rep.branches.windows(2) {
+                                            let src_pc = win[0].instruction_offset as usize;
+                                            let dst_pc = win[1].instruction_offset as usize;
+                                            if movy_adapter_oracles::is_true_back_edge(
+                                                src_pc,
+                                                dst_pc,
+                                                &active_seed.target_module,
+                                                &active_seed.target_function,
+                                            ) {
+                                                true_back_edges += 1;
+                                            }
+                                            let _ = loop_oracle.record_branch(
+                                                src_pc,
+                                                dst_pc,
+                                                &active_seed.target_module,
+                                                &active_seed.target_function,
+                                            );
+                                        }
+                                        if true_back_edges > 0 {
+                                            raw_output.push_str(&format!(
+                                                "\n[InfiniteLoopOracle] true_back_edges={} seen_filtered={}",
+                                                true_back_edges, loop_oracle.seen_back_edges
+                                            ));
+                                        }
+                                    }
                                     if !trace_rep.inverted_candidate_offsets.is_empty()
                                         || raw_output.contains("INVERSION_SUCCESS")
                                         || raw_output.contains("├─")
@@ -1030,7 +1197,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .first()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| pkg_path.display().to_string());
-                            let (cg_out, tg_out) = if std::path::Path::new("/dev/shm").is_dir() {
+                            let (cg_out, tg_out) = if storage_isolated {
+                                (
+                                    effective_ipc_dir.join("movy_call_graph.json"),
+                                    effective_ipc_dir.join("movy_type_graph.json"),
+                                )
+                            } else if std::path::Path::new("/dev/shm").is_dir() {
                                 (std::path::PathBuf::from("/dev/shm/movy_call_graph.json"), std::path::PathBuf::from("/dev/shm/movy_type_graph.json"))
                             } else {
                                 (std::env::temp_dir().join("movy_call_graph.json"), std::env::temp_dir().join("movy_type_graph.json"))
@@ -1042,15 +1214,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             match knowdit_res {
                                 Ok(k) => {
                                     exit_code = k.exit_code;
+                                    let tool_text = format!("{}\n{}", k.stdout, k.stderr);
                                     raw_output = format!(
-                                        "KNOWDIT:\n{}\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}",
-                                        k.stdout, k.stderr, chain_len, cg_rc, tg_rc
+                                        "KNOWDIT:\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}",
+                                        tool_text, chain_len, cg_rc, tg_rc
                                     );
-                                    if raw_output.contains("VIOLATION")
-                                        || raw_output.contains("FINDING")
-                                        || raw_output.contains("SUFFIX_CHAIN")
-                                        || raw_output.contains("active slices")
-                                        || (chain_len > 0 && exit_code == 0)
+                                    if tool_text.contains("VIOLATION")
+                                        || tool_text.contains("FINDING")
+                                        || tool_text.contains("SUFFIX_CHAIN")
+                                        || tool_text.contains("active slices")
                                     {
                                         witness_present = true;
                                         counterexample = Some("Knowdit semantic / Movy suffix-chaining engine discovered multi-step path".to_string());
@@ -1123,12 +1295,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     };
                     let slice_d_fut = async {
                         if iter_count % 5 == 0 {
-                            VmExecutionBridge::run_movy_analysis_export_repo_info(
-                                pkg_path,
-                                "sqlite:///mnt/disks/shadow-data/Shadow1/data/movy_analysis.sqlite3?mode=rwc",
-                            )
-                            .await
-                            .ok()
+                            let db_path = if storage_isolated {
+                                let _ = std::fs::create_dir_all(&effective_ipc_dir);
+                                effective_ipc_dir.join("movy_analysis.sqlite3")
+                            } else {
+                                std::path::PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/movy_analysis.sqlite3")
+                            };
+                            let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
+                            VmExecutionBridge::run_movy_analysis_export_repo_info(pkg_path, &db_url)
+                                .await
+                                .ok()
                         } else {
                             VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok()
                         }
@@ -1326,12 +1502,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &sec_tool,
                     );
                     let sec_confirmed = raw_sec_ok && causal_match;
-                    let (dynamic_usd, fork_reproduced) = compute_dynamic_extraction_usd(
-                        &raw_output,
+                    let mut combined_replay_trace = raw_output.clone();
+                    let mut seed_replay_ok = false;
+                    if !storage_isolated && sec_confirmed {
+                        if let (Some(seed_p), Some(env_p), Some(meta_p)) = (
+                            resolved_ctx.seed_path.as_deref(),
+                            resolved_ctx.env_bin_path.as_deref(),
+                            resolved_ctx.fuzz_meta_path.as_deref(),
+                        ) {
+                            let bridge = VmExecutionBridge::new(pkg_path);
+                            if let Ok(rep) = bridge
+                                .replay_smt_seed_with_movy_full(pkg_path, seed_p, Some(env_p), Some(meta_p))
+                                .await
+                            {
+                                let rep_txt = format!("{}\n{}", rep.stdout, rep.stderr);
+                                seed_replay_ok = rep.exit_code == 0
+                                    && (rep_txt.contains("MoveAbort")
+                                        || rep_txt.contains("events")
+                                        || rep_txt.contains("effects")
+                                        || rep_txt.contains("Trace"));
+                                combined_replay_trace.push('\n');
+                                combined_replay_trace.push_str(&rep_txt);
+                            }
+                        }
+                    }
+                    let (dynamic_usd, mut fork_reproduced) = compute_dynamic_extraction_usd(
+                        &combined_replay_trace,
                         &sec_stdout,
                         parallax_slice_report.as_ref(),
                         2.0,
                     );
+                    if seed_replay_ok && dynamic_usd > 100.0 {
+                        fork_reproduced = true;
+                    }
 
                     let mut candidate = NormalizedResult::default();
                     candidate.job_id = exec_event.job_id.clone();
@@ -1379,6 +1582,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let gate_report = apply_phi_anti_fp_filter(&[candidate], &[]);
                     verified_findings = gate_report.passed_verified_findings;
                     rejected_fps = gate_report.rejected_false_positives;
+                    for (rejected_id, reason) in &rejected_fps {
+                        eprintln!("[Anti-FP Gate Blocked] Candidate {}: {}", rejected_id, reason);
+                    }
                     witness_status = if !verified_findings.is_empty() {
                         "WITNESS_CONFIRMED".to_string()
                     } else {
@@ -1445,23 +1651,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     duration_ms,
                     timestamp_utc: Utc::now().to_rfc3339(),
                 };
-                let telem_path = if std::path::Path::new("data/memory").exists() {
-                    std::path::Path::new("data/memory/ucb1_bi_telemetry.jsonl")
+                if storage_isolated || storage_args.telemetry_dir.is_some() {
+                    if std::fs::create_dir_all(&effective_telemetry_dir).is_ok() {
+                        let _ = telem_row.append_bi_telemetry_jsonl(&effective_telemetry_dir.join("ucb1_bi_telemetry.jsonl"));
+                        if let Ok(ev_line) = serde_json::to_string(&exec_event) {
+                            use std::io::Write;
+                            if let Ok(mut f) = std::fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(effective_telemetry_dir.join("execution_events.jsonl"))
+                            {
+                                let _ = writeln!(f, "{}", ev_line);
+                            }
+                        }
+                    }
                 } else {
-                    std::path::Path::new("../data/memory/ucb1_bi_telemetry.jsonl")
-                };
-                let _ = telem_row.append_bi_telemetry_jsonl(telem_path);
-                let ops_telem_dir = std::path::Path::new("artifacts/telemetry");
-                if std::fs::create_dir_all(ops_telem_dir).is_ok() {
-                    let _ = telem_row.append_bi_telemetry_jsonl(&ops_telem_dir.join("ucb1_bi_telemetry.jsonl"));
-                    if let Ok(ev_line) = serde_json::to_string(&exec_event) {
-                        use std::io::Write;
-                        if let Ok(mut f) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(ops_telem_dir.join("execution_events.jsonl"))
-                        {
-                            let _ = writeln!(f, "{}", ev_line);
+                    let telem_path = if std::path::Path::new("data/memory").exists() {
+                        std::path::Path::new("data/memory/ucb1_bi_telemetry.jsonl")
+                    } else {
+                        std::path::Path::new("../data/memory/ucb1_bi_telemetry.jsonl")
+                    };
+                    let _ = telem_row.append_bi_telemetry_jsonl(telem_path);
+                    let ops_telem_dir = std::path::Path::new("artifacts/telemetry");
+                    if std::fs::create_dir_all(ops_telem_dir).is_ok() {
+                        let _ = telem_row.append_bi_telemetry_jsonl(&ops_telem_dir.join("ucb1_bi_telemetry.jsonl"));
+                        if let Ok(ev_line) = serde_json::to_string(&exec_event) {
+                            use std::io::Write;
+                            if let Ok(mut f) = std::fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(ops_telem_dir.join("execution_events.jsonl"))
+                            {
+                                let _ = writeln!(f, "{}", ev_line);
+                            }
                         }
                     }
                 }
@@ -1576,15 +1798,80 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "[RUST-CONTROLLER] Executing End-to-End Multi-Strategy Audit + Anti-FP Gate (mission={}, project={}, dry_run={})",
                 mission_id, project, dry_run
             );
-            let report = MultiProtocolAggregator::execute_multi_strategy_audit(&mission_id, &project, dry_run).await?;
-
-            let mut storage_router = shadow_rust_controller::storage_router::StorageRouter::new(
-                shadow_rust_controller::storage_router::StorageRouterConfig::default(),
-            );
+            let audit_cfg = apply_storage_isolation(&storage_args, Some(&project));
+            let audit_telem_dir = audit_cfg
+                .telemetry_dir
+                .clone()
+                .unwrap_or_else(|| audit_cfg.base_data_dir.join("memory"));
+            let mut storage_router =
+                shadow_rust_controller::storage_router::StorageRouter::new(audit_cfg);
             let cloud_sync = CloudSyncClient::new(CloudSyncConfig {
                 gcp_project: project.clone(),
+                dry_run: dry_run || storage_args.isolated,
                 ..Default::default()
             });
+
+            let mut bandit = shadow_rust_controller::scheduler::Ucb1Bandit::default();
+            let mut selected_seed: Option<
+                shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+            > = None;
+
+            if !dry_run {
+                let persisted_fb = storage_router.load_persisted_feedback_state();
+                let hydrated = bandit.hydrate_from_persisted_feedback(&persisted_fb);
+                let cognee_synced = bandit.sync_penalties_from_cognee_json(
+                    &storage_router.config.cognee_feedback_path,
+                );
+                let dynamic_missions = if let Some(ref mf) = storage_args.missions_file {
+                    load_missions_from_file(mf).map_err(|e| {
+                        format!("Invalid --missions-file {}: {}", mf.display(), e)
+                    })?
+                } else {
+                    shadow_rust_controller::search_space_4d::load_dynamic_5memory_ring_missions(
+                        std::path::Path::new("."),
+                        796,
+                    )
+                };
+                if !dynamic_missions.is_empty() {
+                    let (t1, t2, t3) =
+                        shadow_rust_controller::search_planner::SearchPlanner::partition_into_3tiers(
+                            &dynamic_missions,
+                        );
+                    let empty_visits = std::collections::HashMap::new();
+                    let sel = select_next_adaptive_mission_idx(
+                        &dynamic_missions,
+                        &[("Tier1", &t1), ("Tier2", &t2), ("Tier3", &t3)],
+                        1,
+                        None,
+                        dry_run,
+                        &persisted_fb,
+                        &empty_visits,
+                        &[],
+                    );
+                    println!(
+                        "[Audit Adaptive Selection] mission_idx={} score={:.4} total_visits={} fb_offset={:.4} sophia_skipped={} (hydrated_fb={}, cognee_synced={})",
+                        sel.mission_idx,
+                        sel.mission_score,
+                        sel.total_visits,
+                        sel.fb_offset,
+                        sel.sophia_skipped,
+                        hydrated,
+                        cognee_synced,
+                    );
+                    selected_seed = dynamic_missions.get(sel.mission_idx).cloned();
+                }
+            }
+
+            let (report, summary) =
+                MultiProtocolAggregator::execute_multi_strategy_audit_with_context(
+                    &mission_id,
+                    &project,
+                    dry_run,
+                    &mut bandit,
+                    selected_seed.as_ref(),
+                    None,
+                )
+                .await?;
 
             // Phase-4 Closed-Loop Feedback
             for vf in &report.anti_fp_filter_report.passed_verified_findings {
@@ -1600,37 +1887,132 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason
                 );
                 let _ = storage_router.write_verified_finding(vf, &cloud_sync, None).await;
+            }
+
+            let mut seen_fp_rules = std::collections::HashSet::new();
+            for fp in &report.anti_fp_filter_report.rejected_false_positives {
+                let rule_key = fp.1.split(':').next().unwrap_or(fp.1.as_str()).trim().to_string();
+                if seen_fp_rules.len() >= 8 || !seen_fp_rules.insert(rule_key) {
+                    continue;
+                }
+                let _ = storage_router
+                    .apply_cognee_feedback(
+                        &format!("AUDIT-FP-{}", mission_id),
+                        &fp.0,
+                        summary.selected_arm.name(),
+                        "FALSIFIED_FALSE_POSITIVE",
+                        &fp.1,
+                    )
+                    .await;
+            }
+
+            if !dry_run {
+                let mission_key = format!(
+                    "{}::{}::{} [DT_{:04}]",
+                    summary.target_protocol,
+                    summary.target_module,
+                    summary.target_function,
+                    summary.defect_triple_id
+                );
+                let witness_status =
+                    if report.anti_fp_filter_report.passed_verified_findings.is_empty() {
+                        if report.anti_fp_filter_report.rejected_false_positives.is_empty() {
+                            "CLEAN_EXECUTION".to_string()
+                        } else {
+                            "WITNESS_REJECTED_FP".to_string()
+                        }
+                    } else {
+                        "PASSED_STRICT_GATES".to_string()
+                    };
+                if report.anti_fp_filter_report.passed_verified_findings.is_empty() {
+                    let _ = storage_router
+                        .apply_cognee_feedback(
+                            &mission_key,
+                            summary.selected_arm.name(),
+                            summary.selected_arm.name(),
+                            &witness_status,
+                            &format!(
+                                "Audit mission={} completed without verified fork finding (arm={:?}, status={:?})",
+                                mission_id, summary.selected_arm, summary.arm_execution_status
+                            ),
+                        )
+                        .await;
+                }
+                let _ = storage_router
+                    .record_daemon_iteration_memory_and_graph_with_digest(
+                        &mission_key,
+                        &format!("AUDIT-DT-{:04}", summary.defect_triple_id),
+                        &summary.target_protocol,
+                        &summary.target_module,
+                        &summary.target_function,
+                        summary.defect_triple_id,
+                        summary.selected_arm.name(),
+                        summary.selected_arm.name(),
+                        summary.measured_reward,
+                        report
+                            .anti_fp_filter_report
+                            .passed_verified_findings
+                            .first()
+                            .map(|f| f.p_bounty_score)
+                            .unwrap_or(summary.measured_reward),
+                        &witness_status,
+                        &summary.package_digest,
+                    )
+                    .await;
 
                 let telem_row = Ucb1BiTelemetryRow {
                     run_id: format!("RUN-AUDIT-{}", Utc::now().timestamp_millis()),
                     source_revision: "v0.0.4-sovereign".to_string(),
                     mission_id: mission_id.clone(),
-                    d1_protocol: vf.target_protocol.clone(),
-                    d2_triplet: "MULTI_STRATEGY".to_string(),
-                    arm_name: vf.evaluated_tool.clone(),
+                    d1_protocol: summary.target_protocol.clone(),
+                    d2_triplet: format!("DT_{:04}", summary.defect_triple_id),
+                    arm_name: summary.selected_arm.name().to_string(),
                     discounted_pulls: 1.0,
-                    empirical_mean: 0.85,
+                    empirical_mean: summary.measured_reward,
                     exploration_bonus: 0.10,
                     cognee_penalty: 0.0,
-                    ucb_score: 0.95,
-                    measured_reward: 0.85,
-                    coverage_delta_bps: 8500,
-                    witness_status: "PASSED_STRICT_GATES".to_string(),
-                    duration_ms: 1000,
+                    ucb_score: summary.measured_reward,
+                    measured_reward: summary.measured_reward,
+                    coverage_delta_bps: (summary.measured_reward * 10000.0) as u32,
+                    witness_status,
+                    duration_ms: summary.duration_ms,
                     timestamp_utc: Utc::now().to_rfc3339(),
                 };
-                let telem_path = std::path::Path::new("data/memory/ucb1_bi_telemetry.jsonl");
-                let _ = telem_row.append_bi_telemetry_jsonl(telem_path);
-            }
-
-            for fp in &report.anti_fp_filter_report.rejected_false_positives {
-                let _ = storage_router.apply_cognee_feedback(
-                    &format!("AUDIT-FP-{}", mission_id),
-                    &fp.0,
-                    "MultiStrategyFilter",
-                    "FALSIFIED_FALSE_POSITIVE",
-                    &fp.1,
-                ).await;
+                let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {
+                    let _ = std::fs::create_dir_all(&audit_telem_dir);
+                    audit_telem_dir.join("ucb1_bi_telemetry.jsonl")
+                } else {
+                    std::path::PathBuf::from("data/memory/ucb1_bi_telemetry.jsonl")
+                };
+                let _ = telem_row.append_bi_telemetry_jsonl(&telem_path);
+            } else {
+                for vf in &report.anti_fp_filter_report.passed_verified_findings {
+                    let telem_row = Ucb1BiTelemetryRow {
+                        run_id: format!("RUN-AUDIT-{}", Utc::now().timestamp_millis()),
+                        source_revision: "v0.0.4-sovereign".to_string(),
+                        mission_id: mission_id.clone(),
+                        d1_protocol: vf.target_protocol.clone(),
+                        d2_triplet: "MULTI_STRATEGY".to_string(),
+                        arm_name: vf.evaluated_tool.clone(),
+                        discounted_pulls: 1.0,
+                        empirical_mean: 0.85,
+                        exploration_bonus: 0.10,
+                        cognee_penalty: 0.0,
+                        ucb_score: 0.95,
+                        measured_reward: 0.85,
+                        coverage_delta_bps: 8500,
+                        witness_status: "PASSED_STRICT_GATES".to_string(),
+                        duration_ms: 1000,
+                        timestamp_utc: Utc::now().to_rfc3339(),
+                    };
+                    let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {
+                        let _ = std::fs::create_dir_all(&audit_telem_dir);
+                        audit_telem_dir.join("ucb1_bi_telemetry.jsonl")
+                    } else {
+                        std::path::PathBuf::from("data/memory/ucb1_bi_telemetry.jsonl")
+                    };
+                    let _ = telem_row.append_bi_telemetry_jsonl(&telem_path);
+                }
             }
 
             println!("{}", serde_json::to_string_pretty(&report)?);
@@ -1681,7 +2063,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::KuzuExport { query } => {
             println!("[KUZU-EXPORT] Exporting query in 4 formats: {}", query);
             let router = shadow_rust_controller::storage_router::StorageRouter::new(
-                shadow_rust_controller::storage_router::StorageRouterConfig::default(),
+                apply_storage_isolation(&storage_args, None),
             );
             match router.export_kuzu_4_formats(&query) {
                 Ok(val) => println!("{}", serde_json::to_string_pretty(&val)?),
@@ -2304,12 +2686,7 @@ fn collect_sat_magic_numbers(
     let target_lower = target_name.to_ascii_lowercase();
     let proto_lower = seed.target_protocol.to_ascii_lowercase();
 
-    let mut json_files: Vec<std::path::PathBuf> = vec![
-        ipc_dir.join("solver_witnesses.json"),
-        std::path::PathBuf::from("/mnt/disks/shadow-data/movy_runs/solver_racing_metrics.json"),
-        std::path::PathBuf::from("data/verification/solver_witnesses.json"),
-        std::path::PathBuf::from("../data/verification/solver_witnesses.json"),
-    ];
+    let mut json_files: Vec<std::path::PathBuf> = vec![ipc_dir.join("solver_witnesses.json")];
     if ipc_dir.is_dir() {
         if let Ok(entries) = std::fs::read_dir(ipc_dir) {
             let mut sat_seeds: Vec<std::path::PathBuf> = entries
@@ -2329,20 +2706,41 @@ fn collect_sat_magic_numbers(
         }
     }
 
-    let worker_wit_dir = std::path::PathBuf::from("/mnt/disks/shadow-data/movy_runs")
-        .join(target_name)
-        .join("output_latest")
-        .join("solver_witnesses");
-    if worker_wit_dir.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(&worker_wit_dir) {
-            let mut wfiles: Vec<std::path::PathBuf> = entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "json"))
-                .collect();
-            wfiles.sort();
-            for p in wfiles.into_iter().rev().take(8) {
-                json_files.push(p);
+    let is_isolated_ipc = cfg!(test)
+        || std::env::var("SHADOW_ISOLATED").ok().is_some_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            )
+        })
+        || ipc_dir != std::path::Path::new("/dev/shm/shadow_ipc");
+
+    if !is_isolated_ipc {
+        json_files.push(std::path::PathBuf::from(
+            "/mnt/disks/shadow-data/movy_runs/solver_racing_metrics.json",
+        ));
+        json_files.push(std::path::PathBuf::from(
+            "data/verification/solver_witnesses.json",
+        ));
+        json_files.push(std::path::PathBuf::from(
+            "../data/verification/solver_witnesses.json",
+        ));
+
+        let worker_wit_dir = std::path::PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+            .join(target_name)
+            .join("output_latest")
+            .join("solver_witnesses");
+        if worker_wit_dir.is_dir() {
+            if let Ok(entries) = std::fs::read_dir(&worker_wit_dir) {
+                let mut wfiles: Vec<std::path::PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "json"))
+                    .collect();
+                wfiles.sort();
+                for p in wfiles.into_iter().rev().take(8) {
+                    json_files.push(p);
+                }
             }
         }
     }
@@ -2400,7 +2798,14 @@ fn collect_active_movy_worker_targets(primary_target: &str) -> Vec<String> {
                 let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                if name != primary_target
+                let name_lc = name.to_ascii_lowercase();
+                let excluded_worker = name_lc.starts_with("install_")
+                    || name_lc.starts_with("concolic_install")
+                    || name_lc.starts_with("movy_test_install")
+                    || name_lc.contains("belobog")
+                    || matches!(name_lc.as_str(), "movy_runs" | "smt_queue" | "tmp");
+                if !excluded_worker
+                    && name != primary_target
                     && (path.join("output_latest").is_dir() || root.contains("shadow_movy_workers"))
                     && seen.insert(name.to_string())
                 {
@@ -2428,7 +2833,11 @@ async fn run_adaptive_movy_intake_for_target(
     )
     .await;
 
-    let shm_dir = if std::path::Path::new("/dev/shm").is_dir() {
+    let shm_dir = if storage_router.config.isolated_mode || storage_router.config.ipc_dir.is_some() {
+        let d = storage_router.effective_ipc_dir();
+        let _ = std::fs::create_dir_all(&d);
+        d
+    } else if std::path::Path::new("/dev/shm").is_dir() {
         std::path::PathBuf::from("/dev/shm")
     } else {
         std::env::temp_dir()
@@ -2451,6 +2860,275 @@ async fn run_adaptive_movy_intake_for_target(
         let _ = VmExecutionBridge::run_movy_analysis_call_graph(&mv_str, &cg_out).await;
         let _ = VmExecutionBridge::run_movy_analysis_type_graph(&mv_str, &tg_out).await;
     }
+}
+
+fn apply_storage_isolation(
+    args: &StorageIsolationArgs,
+    project: Option<&str>,
+) -> shadow_rust_controller::storage_router::StorageRouterConfig {
+    let mut cfg = shadow_rust_controller::storage_router::StorageRouterConfig::from_env();
+    if let Some(proj) = project {
+        cfg.bq_project = proj.to_string();
+    }
+    if args.isolated {
+        cfg.isolated_mode = true;
+        cfg.explicit_sophia_override = true;
+        cfg.active_mode = shadow_rust_controller::storage_router::DataPlaneMode::LocalKuzuOffline;
+        std::env::set_var("SHADOW_ISOLATED", "1");
+    }
+    if let Some(ref data_dir) = args.data_dir {
+        cfg.base_data_dir = data_dir.clone();
+        cfg.explicit_sophia_override = true;
+        if args.kuzu_db.is_none() {
+            cfg.kuzu_db_path = data_dir.join("memory").join("kuzu_db");
+        }
+        if args.sophia_db.is_none() {
+            cfg.sophia_db_path = data_dir.join("memory").join("asi_arch_memory.db");
+        }
+        if args.cognee_feedback.is_none() {
+            cfg.cognee_feedback_path = data_dir.join("memory").join("cognee_feedback.json");
+        }
+        if args.delta_log.is_none() {
+            cfg.sync_delta_log_path = data_dir.join("memory").join("sync_delta_log.jsonl");
+        }
+        if args.latest_bounties.is_none() {
+            cfg.latest_bounties_path = data_dir.join("memory").join("latest_verified_bounties.json");
+        }
+        cfg.graphnosis_gai_path = data_dir.join("memory").join("graphnosis.gai");
+    }
+    if let Some(ref p) = args.sophia_db {
+        cfg.sophia_db_path = p.clone();
+        cfg.explicit_sophia_override = true;
+    }
+    if let Some(ref p) = args.kuzu_db {
+        cfg.kuzu_db_path = p.clone();
+    }
+    if let Some(ref p) = args.cognee_feedback {
+        cfg.cognee_feedback_path = p.clone();
+        cfg.explicit_sophia_override = true;
+    }
+    if let Some(ref p) = args.delta_log {
+        cfg.sync_delta_log_path = p.clone();
+    }
+    if let Some(ref p) = args.latest_bounties {
+        cfg.latest_bounties_path = p.clone();
+    }
+    if let Some(ref p) = args.ipc_dir {
+        cfg.ipc_dir = Some(p.clone());
+        std::env::set_var("SHADOW_IPC_DIR", p);
+        if cfg.isolated_mode {
+            std::env::set_var("SHADOW_WORKER_DIR", p.join("workers"));
+        }
+    } else if cfg.isolated_mode {
+        let isolated_ipc = cfg.base_data_dir.join("memory").join("shadow_ipc");
+        std::env::set_var("SHADOW_IPC_DIR", &isolated_ipc);
+        std::env::set_var("SHADOW_WORKER_DIR", isolated_ipc.join("workers"));
+    }
+    if let Some(ref p) = args.telemetry_dir {
+        cfg.telemetry_dir = Some(p.clone());
+    }
+    if args.isolated || args.disable_neo4j {
+        cfg.neo4j_http_url = "http://127.0.0.1:1".to_string();
+        cfg.neo4j_bolt_url = "bolt://127.0.0.1:1".to_string();
+    }
+    cfg
+}
+
+fn load_missions_from_file(
+    path: &std::path::Path,
+) -> Result<Vec<shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D>, String> {
+    use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+
+    let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let val: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let arr = val
+        .as_array()
+        .or_else(|| val.get("missions").and_then(|v| v.as_array()))
+        .ok_or_else(|| "missions file must be a JSON array or {\"missions\": [...] }".to_string())?;
+
+    let mut out = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        if let Ok(full_seed) = serde_json::from_value::<ConcreteExecutionSeed4D>(item.clone()) {
+            out.push(full_seed);
+            continue;
+        }
+        let proto = item
+            .get("target_protocol")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("mission[{}] missing target_protocol", idx))?;
+        let module = item
+            .get("target_module")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("mission[{}] missing target_module", idx))?;
+        let func = item
+            .get("target_function")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("mission[{}] missing target_function", idx))?;
+        let digest = item
+            .get("package_digest")
+            .and_then(|v| v.as_str())
+            .unwrap_or("0x0");
+        let checkpoint = item
+            .get("checkpoint")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(339_738_000);
+        let triple_id = item
+            .get("defect_triple_id")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(idx as u64) as usize;
+        let eval_id = item
+            .get("eval_space_id")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(idx as u64) as usize;
+        out.push(ConcreteExecutionSeed4D::new_canonical(
+            proto, module, func, digest, checkpoint, triple_id, eval_id,
+        ));
+    }
+    Ok(out)
+}
+
+fn measure_dir_bytes(dir: &std::path::Path) -> u64 {
+    if !dir.is_dir() {
+        return 0;
+    }
+    let mut total = 0u64;
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            total = total.saturating_add(p.metadata().map(|m| m.len()).unwrap_or(0));
+        } else if p.is_dir() {
+            total = total.saturating_add(measure_dir_bytes(&p));
+        }
+    }
+    total
+}
+
+fn map_protocol_to_flash_venue(protocol: &str) -> Option<movy_adapter_flash::FlashVenue> {
+    let p = protocol.trim().to_ascii_lowercase();
+    if p.contains("cetus") {
+        Some(movy_adapter_flash::FlashVenue::Cetus)
+    } else if p.contains("nemo") {
+        Some(movy_adapter_flash::FlashVenue::Nemo)
+    } else if p.contains("deepbook") {
+        Some(movy_adapter_flash::FlashVenue::DeepBook)
+    } else if p.contains("scallop") {
+        Some(movy_adapter_flash::FlashVenue::Scallop)
+    } else if p.contains("navi") {
+        Some(movy_adapter_flash::FlashVenue::Navi)
+    } else {
+        None
+    }
+}
+
+#[derive(Debug, Default)]
+struct GateASharedObjectSummary {
+    validated_count: usize,
+    rejected_count: usize,
+    objects_json_path: Option<std::path::PathBuf>,
+}
+
+fn validate_and_stage_gate_a_objects(
+    protocol: &str,
+    target_name: &str,
+    ipc_dir: &std::path::Path,
+) -> GateASharedObjectSummary {
+    use shadow_rust_controller::framework_adapters::UnifiedFrameworkController;
+
+    let mut summary = GateASharedObjectSummary::default();
+    let proto_lc = protocol.trim().to_ascii_lowercase();
+    let target_lc = target_name.trim().to_ascii_lowercase();
+
+    let mut matched_ids: Vec<&str> = UnifiedFrameworkController::verified_mainnet_shared_objects()
+        .iter()
+        .filter(|(label, _)| {
+            let l = label.to_ascii_lowercase();
+            (!proto_lc.is_empty() && (l.contains(&proto_lc) || proto_lc.contains(l.split('_').next().unwrap_or(""))))
+                || (!target_lc.is_empty() && l.contains(target_lc.split('_').next().unwrap_or("")))
+                || l == "sui_clock"
+        })
+        .map(|(_, id)| *id)
+        .collect();
+    if matched_ids.is_empty() {
+        matched_ids.push("0x0000000000000000000000000000000000000000000000000000000000000006");
+    }
+
+    let harvester = movy_adapter_dof::DofCheckpointHarvester::from_canonical_checkpoint();
+    let mut local_checkpoint_objs: std::collections::HashMap<String, (u64, u64, String)> =
+        std::collections::HashMap::new();
+    let so_dir = harvester.shared_objects_dir();
+    if so_dir.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(&so_dir) {
+            for entry in entries.flatten().take(256) {
+                let p = entry.path();
+                if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                if let Ok(raw) = std::fs::read_to_string(&p) {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        if let Some(addr) = val
+                            .get("address")
+                            .or_else(|| val.get("objectId"))
+                            .and_then(|v| v.as_str())
+                        {
+                            let norm_addr = format!(
+                                "0x{}",
+                                addr.trim().trim_start_matches("0x").to_ascii_lowercase()
+                            );
+                            let ver = val.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
+                            let init_ver = val
+                                .get("initialSharedVersion")
+                                .or_else(|| {
+                                    val.get("owner")
+                                        .and_then(|o| o.get("Shared"))
+                                        .and_then(|s| s.get("initial_shared_version"))
+                                })
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(ver);
+                            let ty = val
+                                .get("asMoveObject")
+                                .and_then(|m| m.get("contents"))
+                                .and_then(|c| c.get("type"))
+                                .and_then(|t| t.get("repr"))
+                                .and_then(|r| r.as_str())
+                                .unwrap_or("0x2::object::Object")
+                                .to_string();
+                            local_checkpoint_objs.insert(norm_addr, (ver, init_ver, ty));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut builder = movy_adapter_dof::MovyObjectsMappingBuilder::new();
+    for obj_id in matched_ids {
+        let norm_id = format!(
+            "0x{}",
+            obj_id.trim().trim_start_matches("0x").to_ascii_lowercase()
+        );
+        let (ver, init_ver, ty) = local_checkpoint_objs
+            .get(&norm_id)
+            .cloned()
+            .unwrap_or_else(|| (1, 1, "0x2::object::SharedObject".to_string()));
+        if builder.add_shared_object(&norm_id, ver, init_ver, &ty, "").is_ok() {
+            summary.validated_count += 1;
+        } else {
+            summary.rejected_count += 1;
+        }
+    }
+
+    if !builder.objects.is_empty() && std::fs::create_dir_all(ipc_dir).is_ok() {
+        let dst = ipc_dir.join(format!("movy_objects_{}.json", target_name));
+        if let Ok(json) = builder.to_objects_json() {
+            if std::fs::write(&dst, json).is_ok() {
+                summary.objects_json_path = Some(dst);
+            }
+        }
+    }
+    summary
 }
 
 #[cfg(test)]
@@ -2748,6 +3426,88 @@ mod candidate_input_tests {
         assert!(magics.contains(&"424242".to_string()));
         assert!(magics.contains(&"0xdeadbeef".to_string()));
         assert!(magics.contains(&"13371337".to_string()));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn movy_cli_privilege_selector_normalizes_and_drops_malformed_entries() {
+        use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
+
+        assert_eq!(
+            VmExecutionBridge::normalize_movy_cli_privilege_selector("pool::swap", Some("0x1eab"), 850),
+            Some("0x1eab::pool::swap/850".to_string())
+        );
+        assert_eq!(
+            VmExecutionBridge::normalize_movy_cli_privilege_selector("swap", Some("0x1eab"), 850),
+            None
+        );
+        assert_eq!(
+            VmExecutionBridge::normalize_movy_cli_privilege_selector("cetus_clmm::pool::swap/1000", None, 500),
+            Some("cetus_clmm::pool::swap/1000".to_string())
+        );
+        assert_eq!(
+            VmExecutionBridge::normalize_movy_cli_privilege_selector("pool::swap", Some("0xaftermath_mainnet"), 850),
+            None
+        );
+        assert_eq!(
+            VmExecutionBridge::normalize_movy_cli_privilege_selector("pool::swap", Some("aftermath"), 850),
+            Some("aftermath::pool::swap/850".to_string())
+        );
+    }
+
+    #[test]
+    fn flash_venue_and_gate_a_and_storage_isolation_consume_real_mission_inputs() {
+        use super::{
+            apply_storage_isolation, load_missions_from_file, map_protocol_to_flash_venue,
+            validate_and_stage_gate_a_objects, StorageIsolationArgs,
+        };
+        use movy_adapter_flash::FlashVenue;
+
+        assert_eq!(map_protocol_to_flash_venue("Cetus"), Some(FlashVenue::Cetus));
+        assert_eq!(map_protocol_to_flash_venue("DeepBook_v3"), Some(FlashVenue::DeepBook));
+        assert_eq!(map_protocol_to_flash_venue("NAVI_Prime"), Some(FlashVenue::Navi));
+        assert_eq!(map_protocol_to_flash_venue("Scallop"), Some(FlashVenue::Scallop));
+        assert_eq!(map_protocol_to_flash_venue("Nemo"), Some(FlashVenue::Nemo));
+        assert_eq!(map_protocol_to_flash_venue("Suilend"), None);
+        assert_eq!(map_protocol_to_flash_venue("shadow_canary_pkg"), None);
+
+        let dir = std::env::temp_dir().join(format!("shadow_main_iso_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let args = StorageIsolationArgs {
+            data_dir: Some(dir.join("data")),
+            sophia_db: Some(dir.join("custom_sophia.db")),
+            cognee_feedback: Some(dir.join("custom_cognee.json")),
+            ipc_dir: Some(dir.join("ipc")),
+            telemetry_dir: Some(dir.join("telem")),
+            isolated: false,
+            disable_neo4j: true,
+            ..Default::default()
+        };
+        let cfg = apply_storage_isolation(&args, Some("shadow-test-proj"));
+        assert!(cfg.explicit_sophia_override);
+        assert_eq!(cfg.sophia_db_path, dir.join("custom_sophia.db"));
+        assert_eq!(cfg.cognee_feedback_path, dir.join("custom_cognee.json"));
+        assert_eq!(cfg.ipc_dir.as_deref(), Some(dir.join("ipc").as_path()));
+        assert_eq!(cfg.telemetry_dir.as_deref(), Some(dir.join("telem").as_path()));
+
+        let gate_a = validate_and_stage_gate_a_objects("Cetus", "cetus_clmm", &dir.join("ipc"));
+        assert!(gate_a.validated_count >= 1);
+        assert_eq!(gate_a.rejected_count, 0);
+        assert!(gate_a.objects_json_path.as_ref().is_some_and(|p| p.is_file()));
+
+        let mpath = dir.join("missions.json");
+        std::fs::write(
+            &mpath,
+            r#"[{"target_protocol":"Suilend","target_module":"isolated_markets","target_function":"vulnerable_update_reserve_limit","package_digest":"0x1111","checkpoint":341905794}]"#,
+        )
+        .unwrap();
+        let missions = load_missions_from_file(&mpath).unwrap();
+        assert_eq!(missions.len(), 1);
+        assert_eq!(missions[0].target_protocol, "Suilend");
+        assert_eq!(missions[0].target_function, "vulnerable_update_reserve_limit");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

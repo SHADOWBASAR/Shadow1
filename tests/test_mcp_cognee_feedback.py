@@ -104,6 +104,36 @@ class TestMcpCogneeFeedbackPersistence(unittest.TestCase):
             self.assertEqual(res["ucb1_penalty_applied"], -0.15)
             self.assertTrue((mem_dir / "cognee_feedback.json").is_file())
 
+    def test_cognee_feedback_update_honors_isolated_env_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            iso = Path(tmp) / "iso_store"
+            iso.mkdir(parents=True, exist_ok=True)
+            db_path = iso / "asi_arch_memory.db"
+            json_path = iso / "cognee_feedback.json"
+            with mock.patch.dict(
+                "os.environ",
+                {
+                    "SHADOW_SOPHIA_DB_PATH": str(db_path),
+                    "SHADOW_COGNEE_FEEDBACK_PATH": str(json_path),
+                    "SHADOW_ISOLATED": "true",
+                    "SHADOW_DISABLE_NEO4J": "true",
+                },
+                clear=False,
+            ):
+                res = mcp_server.cognee_feedback_update(
+                    pattern_or_module_id="IsolatedTest::Pool::swap",
+                    verdict="CONTRADICTED",
+                    failure_reason="Isolated env override verification",
+                    harness_repair_hint="none",
+                    ucb1_penalty_delta=-0.25,
+                )
+
+            self.assertEqual(res["status"], "success")
+            self.assertEqual(Path(res["sqlite_db_path"]).resolve(), db_path.resolve())
+            self.assertEqual(Path(res["cognee_json_path"]).resolve(), json_path.resolve())
+            self.assertTrue(db_path.is_file())
+            self.assertTrue(json_path.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -296,13 +296,17 @@ def discover_seed_files() -> list:
 
 
 def scan_movy_logs_for_anomalies() -> list:
-    """Scans live movy logs for precision loss, overflow, or unexpected aborts."""
+    """Scans live movy logs (bounded tail read) for precision loss, overflow, or unexpected aborts."""
     anomalies = []
     log_files = glob.glob("/mnt/disks/shadow-data/movy_runs/*.log")
     for lf in log_files:
         try:
-            with open(lf, "r", encoding="utf-8", errors="ignore") as f:
-                lines = f.readlines()[-200:]
+            with open(lf, "rb") as fb:
+                fb.seek(0, os.SEEK_END)
+                size = fb.tell()
+                fb.seek(max(0, size - 65536))
+                chunk = fb.read().decode("utf-8", errors="ignore")
+            lines = chunk.splitlines()[-200:]
             for line in lines:
                 if any(k in line for k in ["PrecisionLossOracle", "OverflowOracle", "InfiniteLoopOracle", "TypedBugOracle", "panicked"]):
                     anomalies.append({
@@ -401,6 +405,45 @@ def build_dynamic_movy_crash_smt2(seed_id: str, target_hint: str, crash_path: st
     return build_p1_to_p8_smt2(seed_id, target_hint, params, variant)
 
 
+MAX_GENERATED_SMT_FILES = 512
+REQUEUE_COOLDOWN_SECS = 180.0
+
+
+def build_idempotent_smt_path(smt_dir: str, target_hint: str, pred: str, smt_body: str) -> str:
+    """Deterministic content-addressed filename so repeated passes never flood smt_queue/."""
+    smt_hash = hashlib.sha256(smt_body.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(smt_dir, f"{target_hint}_{pred}_{smt_hash}.smt2")
+
+
+def select_racer_batch(
+    seeds: list,
+    seen_mtimes: dict,
+    now_ts: float,
+    max_batch: int = 16,
+    cooldown_secs: float = REQUEUE_COOLDOWN_SECS,
+) -> list:
+    """Selects genuinely new/modified seeds first; only re-races existing seeds after cooldown."""
+    fresh = []
+    stale_due = []
+    for s in seeds:
+        try:
+            mtime = os.path.getmtime(s) if os.path.exists(s) else 0.0
+        except OSError:
+            mtime = 0.0
+        prev = seen_mtimes.get(s)
+        if prev is None:
+            fresh.append((s, mtime))
+        else:
+            prev_mtime, last_raced = prev
+            if mtime > prev_mtime + 1e-6:
+                fresh.append((s, mtime))
+            elif (now_ts - last_raced) >= cooldown_secs:
+                stale_due.append((s, mtime))
+    if fresh:
+        return fresh[:max_batch]
+    return stale_due[:min(4, max_batch)]
+
+
 def main():
     os.makedirs(SMT_DIR, exist_ok=True)
     os.makedirs(os.path.dirname(SHM_WITNESS_PATH), exist_ok=True)
@@ -409,7 +452,7 @@ def main():
     z3_ver = subprocess.check_output([Z3_BIN, "--version"], text=True).splitlines()[0].strip()
     log(f"Started Real Dual-Solver SMT Racer: [{cvc5_ver}] vs [{z3_ver}]")
 
-    seen_seeds = set()
+    seen_mtimes = {}
     metrics = {
         "cvc5_version": cvc5_ver,
         "z3_version": z3_ver,
@@ -438,13 +481,21 @@ def main():
 
     while True:
         seeds = discover_seed_files()
-        new_batch = [s for s in seeds if s not in seen_seeds][:16]
-        if not new_batch and seeds:
-            new_batch = seeds[:8]
+        now_ts = time.time()
+        new_batch = select_racer_batch(seeds, seen_mtimes, now_ts)
+        if not new_batch:
+            time.sleep(10.0)
+            continue
+
+        # Count current smt_queue files cleanly without overflowing disk
+        try:
+            existing_smt_count = sum(1 for _ in os.scandir(SMT_DIR))
+        except OSError:
+            existing_smt_count = 0
 
         prepared = []
-        for seed_path in new_batch:
-            seen_seeds.add(seed_path)
+        for seed_path, seed_mtime in new_batch:
+            seen_mtimes[seed_path] = (seed_mtime, now_ts)
             seed_id = os.path.basename(seed_path)
             parts = seed_path.split("/")
             target_hint = parts[4] if len(parts) > 4 else "multi_target"
@@ -454,13 +505,21 @@ def main():
                 pred = "DIRECT_SMT_QUEUE"
             else:
                 params = extract_u64_params_from_seed(seed_path)
-                pred, smt_body = build_dynamic_movy_crash_smt2(seed_id, target_hint, seed_path, params, variant_counter)
-                variant_counter += 1
-                smt_hash = hashlib.sha256((seed_path + str(variant_counter)).encode()).hexdigest()[:16]
-                smt_path = os.path.join(SMT_DIR, f"{target_hint}_{pred}_{smt_hash}.smt2")
-                with open(smt_path, "w", encoding="utf-8") as f:
-                    f.write(smt_body)
+                variant_slot = variant_counter % 8
+                variant_counter = (variant_counter + 1) % 8
+                pred, smt_body = build_dynamic_movy_crash_smt2(seed_id, target_hint, seed_path, params, variant_slot)
+                smt_path = build_idempotent_smt_path(SMT_DIR, target_hint, pred, smt_body)
+                if not os.path.exists(smt_path):
+                    if existing_smt_count >= MAX_GENERATED_SMT_FILES:
+                        continue
+                    with open(smt_path, "w", encoding="utf-8") as f:
+                        f.write(smt_body)
+                    existing_smt_count += 1
             prepared.append((seed_path, target_hint, pred, smt_path))
+
+        if not prepared:
+            time.sleep(10.0)
+            continue
 
         # Race 4 queries in parallel (up to 8 concurrent cvc5/z3 solver subprocesses)
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as batch_pool:
@@ -522,13 +581,13 @@ def main():
                     _atomic_write_json(SHM_WITNESS_PATH, metrics["recent_races"][-10:])
                     wit_dir = f"/mnt/disks/shadow-data/movy_runs/{target_hint}/output_latest/solver_witnesses"
                     os.makedirs(wit_dir, exist_ok=True)
-                    _atomic_write_json(os.path.join(wit_dir, f"witness_{metrics['total_races']}.json"), entry)
+                    _atomic_write_json(os.path.join(wit_dir, f"witness_{metrics['total_races'] % 128}.json"), entry)
                 except Exception:
                     pass
 
             _atomic_write_json(METRICS_PATH, metrics)
 
-        time.sleep(2.0)
+        time.sleep(5.0)
 
 
 if __name__ == "__main__":

@@ -382,8 +382,22 @@ impl VmExecutionBridge {
                 ("scallop_protocol", "scallop_protocol", "scallop_protocol", uri_9005.as_str(), cp_9005)
             } else if norm.contains("suilend") {
                 ("suilend", "suilend_defensive_audit", "suilend", uri_9005.as_str(), cp_9005)
-            } else if norm.contains("x_oracle") || norm.contains("pyth") || norm.contains("oracle") {
+            } else if norm.contains("sui_x_oracle") || norm.contains("x_oracle_rules") {
+                ("sui_x_oracle_rules", "sui_x_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("pyth") {
+                ("pyth_oracle", "pyth_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("supra") {
+                ("supra_oracle", "supra_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("switchboard") {
+                ("switchboard_oracle", "switchboard_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("x_oracle") || norm.contains("oracle") {
                 ("x_oracle", "x_oracle", "x_oracle", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("turbos") {
+                ("turbos", "turbos", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+            } else if norm.contains("bucket") {
+                ("bucket", "bucket", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+            } else if norm.contains("aftermath") {
+                ("aftermath", "aftermath", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
             } else if norm.contains("triplet1") {
                 ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", uri_9002.as_str(), cp_9002)
             } else if norm.contains("triplet2") {
@@ -441,21 +455,12 @@ impl VmExecutionBridge {
             fallback_pkg.to_path_buf()
         };
 
-        let mut cand_snap = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+        let cand_snap = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
             .join(snap_dir_name)
             .join("output_latest");
-        if !cand_snap.is_dir() {
-            let deepbook_snap = PathBuf::from("/mnt/disks/shadow-data/movy_runs/deepbook/output_latest");
-            let cetus_snap = PathBuf::from("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest");
-            if deepbook_snap.is_dir() {
-                cand_snap = deepbook_snap;
-            } else if cetus_snap.is_dir() {
-                cand_snap = cetus_snap;
-            }
-        }
         let snapshot_dir = if cand_snap.is_dir() { Some(cand_snap) } else { None };
-        let mut env_bin_path = snapshot_dir.as_ref().map(|d| d.join("env.bin")).filter(|p| p.exists());
-        let mut fuzz_meta_path = snapshot_dir.as_ref().map(|d| d.join("fuzz_meta.json")).filter(|p| p.exists());
+        let env_bin_path = snapshot_dir.as_ref().map(|d| d.join("env.bin")).filter(|p| p.exists());
+        let fuzz_meta_path = snapshot_dir.as_ref().map(|d| d.join("fuzz_meta.json")).filter(|p| p.exists());
 
         let select_real_seed_in_dir = |sd: &Path| -> Option<PathBuf> {
             for sub in ["crashes", "seeds", "queue"] {
@@ -484,29 +489,7 @@ impl VmExecutionBridge {
             None
         };
 
-        let mut seed_path = snapshot_dir.as_deref().and_then(select_real_seed_in_dir);
-        if seed_path.is_none() {
-            for fb in [
-                "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
-                "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
-            ] {
-                let fb_dir = PathBuf::from(fb);
-                if fb_dir.is_dir() {
-                    if let Some(s) = select_real_seed_in_dir(&fb_dir) {
-                        seed_path = Some(s);
-                        if env_bin_path.is_none() || seed_path.is_some() {
-                            let fb_env = fb_dir.join("env.bin");
-                            let fb_meta = fb_dir.join("fuzz_meta.json");
-                            if fb_env.exists() && fb_meta.exists() {
-                                env_bin_path = Some(fb_env);
-                                fuzz_meta_path = Some(fb_meta);
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-        }
+        let seed_path = snapshot_dir.as_deref().and_then(select_real_seed_in_dir);
 
         ResolvedTargetContext {
             target_name: target_name.to_string(),
@@ -1690,26 +1673,154 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Reads `privilege_functions` from `/dev/shm/shadow_ipc/movy_control_<target_name>.json`
-    /// (or fallback `data/memory/shadow_ipc/movy_control_<target_name>.json`) and mirrors the IPC
-    /// control file into `worker_out/movy_control.json` for in-loop Movy worker consumption.
+    /// Normalizes a candidate selector into native `movy` CLI `--privilege-functions` syntax:
+    /// `<package>::<module>::<function>/<u64_score>` (`crates/movy/src/sui/env.rs`).
+    /// Returns `None` for bare 1- or 2-segment strings when no valid package identifier is available,
+    /// preventing clap exit code `2` aborts while preserving full IPC hints in `movy_control.json`.
+    pub fn normalize_movy_cli_privilege_selector(
+        raw: &str,
+        package_hint: Option<&str>,
+        default_score: u64,
+    ) -> Option<String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty()
+            || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            return None;
+        }
+        let (selector_part, score) = if let Some((left, right)) = trimmed.split_once('/') {
+            let parsed = right.trim().parse::<u64>().ok()?;
+            if parsed == 0 {
+                return None;
+            }
+            (left.trim(), parsed)
+        } else {
+            (trimmed, default_score.max(100))
+        };
+
+        let parts: Vec<&str> = selector_part.split("::").map(str::trim).collect();
+        let is_valid_pkg = |pkg: &str| -> bool {
+            if pkg.is_empty() || pkg.contains('/') || pkg.contains("::") {
+                return false;
+            }
+            if let Some(hex) = pkg.strip_prefix("0x").or_else(|| pkg.strip_prefix("0X")) {
+                !hex.is_empty() && hex.len() <= 64 && hex.chars().all(|c| c.is_ascii_hexdigit())
+            } else {
+                pkg.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            }
+        };
+
+        match parts.as_slice() {
+            [pkg, module, func]
+                if is_valid_pkg(pkg) && !module.is_empty() && !func.is_empty() =>
+            {
+                Some(format!("{}::{}::{}/{}", pkg, module, func, score))
+            }
+            [module, func] if !module.is_empty() && !func.is_empty() => {
+                let pkg = package_hint.map(str::trim).filter(|p| is_valid_pkg(p))?;
+                Some(format!("{}::{}::{}/{}", pkg, module, func, score))
+            }
+            _ => None,
+        }
+    }
+
+    /// Reads `[package].name` from `<package_path>/Move.toml` if available.
+    pub fn read_move_toml_package_name(package_path: &Path) -> Option<String> {
+        let manifest = package_path.join("Move.toml");
+        let content = std::fs::read_to_string(manifest).ok()?;
+        let mut in_package = false;
+        for line in content.lines() {
+            let t = line.trim();
+            if t.starts_with('[') {
+                in_package = t == "[package]";
+                continue;
+            }
+            if in_package {
+                if let Some((k, v)) = t.split_once('=') {
+                    if k.trim() == "name" {
+                        let clean = v.trim().trim_matches('"').trim_matches('\'').trim();
+                        if !clean.is_empty() {
+                            return Some(clean.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn effective_worker_shm_base() -> PathBuf {
+        if let Ok(custom) = std::env::var("SHADOW_WORKER_DIR") {
+            let t = custom.trim();
+            if !t.is_empty() {
+                return PathBuf::from(t);
+            }
+        }
+        if std::env::var("SHADOW_ISOLATED")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        {
+            if let Ok(ipc) = std::env::var("SHADOW_IPC_DIR") {
+                let t = ipc.trim();
+                if !t.is_empty() {
+                    return PathBuf::from(t).join("workers");
+                }
+            }
+            return std::env::temp_dir().join("shadow_movy_workers_isolated");
+        }
+        if Path::new("/dev/shm").is_dir() {
+            PathBuf::from("/dev/shm/shadow_movy_workers")
+        } else {
+            std::env::temp_dir().join("shadow_movy_workers")
+        }
+    }
+
+    /// Reads `privilege_functions` from `<ipc_dir>/movy_control_<target_name>.json`
+    /// (`SHADOW_IPC_DIR`, `/dev/shm/shadow_ipc`, or fallback `data/memory/shadow_ipc`), mirrors
+    /// the IPC JSON into `worker_out/movy_control.json`, and normalizes returned CLI selectors
+    /// into `<package>::<module>::<function>/<score>` so `--privilege-functions` never triggers
+    /// clap exit code `2`.
     pub fn load_and_stage_movy_ipc_privilege_functions(
         target_name: &str,
         worker_out: &Path,
     ) -> Vec<String> {
+        Self::load_and_stage_movy_ipc_privilege_functions_with_hint(target_name, worker_out, None)
+    }
+
+    pub fn load_and_stage_movy_ipc_privilege_functions_with_hint(
+        target_name: &str,
+        worker_out: &Path,
+        package_path_hint: Option<&Path>,
+    ) -> Vec<String> {
         let mut candidates = Vec::new();
-        if Path::new("/dev/shm").is_dir() {
+        if let Ok(env_ipc) = std::env::var("SHADOW_IPC_DIR") {
+            let t = env_ipc.trim();
+            if !t.is_empty() {
+                let dir = PathBuf::from(t);
+                candidates.push(dir.join(format!("movy_control_{}.json", target_name)));
+                candidates.push(dir.join("movy_control.json"));
+            }
+        }
+        let is_isolated = std::env::var("SHADOW_ISOLATED")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        if candidates.is_empty() && !is_isolated {
+            if Path::new("/dev/shm").is_dir() {
+                candidates.push(PathBuf::from(format!(
+                    "/dev/shm/shadow_ipc/movy_control_{}.json",
+                    target_name
+                )));
+                candidates.push(PathBuf::from("/dev/shm/shadow_ipc/movy_control.json"));
+            }
             candidates.push(PathBuf::from(format!(
-                "/dev/shm/shadow_ipc/movy_control_{}.json",
+                "data/memory/shadow_ipc/movy_control_{}.json",
                 target_name
             )));
-            candidates.push(PathBuf::from("/dev/shm/shadow_ipc/movy_control.json"));
+            candidates.push(PathBuf::from("data/memory/shadow_ipc/movy_control.json"));
         }
-        candidates.push(PathBuf::from(format!(
-            "data/memory/shadow_ipc/movy_control_{}.json",
-            target_name
-        )));
-        candidates.push(PathBuf::from("data/memory/shadow_ipc/movy_control.json"));
+
+        let toml_pkg_name = package_path_hint.and_then(Self::read_move_toml_package_name);
 
         for path in candidates {
             if !path.is_file() {
@@ -1724,14 +1835,86 @@ impl VmExecutionBridge {
                     }
                 }
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    let json_pkg = val
+                        .get("package_digest")
+                        .and_then(|v| v.as_str())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    let pkg_hint = json_pkg.or(toml_pkg_name.as_deref());
+                    let default_score = val
+                        .get("ucb1_score")
+                        .and_then(|v| v.as_f64())
+                        .map(|s| ((s.clamp(0.1, 2.0)) * 500.0).round() as u64)
+                        .unwrap_or(1000)
+                        .clamp(100, 10000);
+                    let mut normalized = Vec::new();
+                    if let (Some(m), Some(f)) = (
+                        val.get("target_module").and_then(|v| v.as_str()),
+                        val.get("target_function").and_then(|v| v.as_str()),
+                    ) {
+                        if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
+                            &format!("{}::{}", m, f),
+                            pkg_hint,
+                            default_score,
+                        ) {
+                            normalized.push(sel);
+                        }
+                    }
                     if let Some(arr) = val.get("privilege_functions").and_then(|v| v.as_array()) {
-                        let funcs: Vec<String> = arr
+                        for item in arr {
+                            if let Some(s) = item.as_str() {
+                                if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
+                                    s,
+                                    pkg_hint.or(toml_pkg_name.as_deref()),
+                                    default_score,
+                                ) {
+                                    if !normalized.contains(&sel) {
+                                        normalized.push(sel);
+                                    }
+                                } else if let Some(pkg) = toml_pkg_name.as_deref() {
+                                    if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
+                                        s,
+                                        Some(pkg),
+                                        default_score,
+                                    ) {
+                                        if !normalized.contains(&sel) {
+                                            normalized.push(sel);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    return normalized;
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    fn load_gate_a_validated_object_ids(target_name: &str) -> Vec<String> {
+        let mut candidates = Vec::new();
+        if let Ok(ipc_env) = std::env::var("SHADOW_IPC_DIR") {
+            let trimmed = ipc_env.trim();
+            if !trimmed.is_empty() {
+                candidates.push(PathBuf::from(trimmed).join(format!("movy_objects_{}.json", target_name)));
+            }
+        }
+        candidates.push(PathBuf::from(format!("/dev/shm/shadow_ipc/movy_objects_{}.json", target_name)));
+        candidates.push(PathBuf::from(format!("data/memory/shadow_ipc/movy_objects_{}.json", target_name)));
+        for p in candidates {
+            if let Ok(raw) = std::fs::read_to_string(&p) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    if let Some(arr) = val.as_array() {
+                        let ids: Vec<String> = arr
                             .iter()
-                            .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
-                            .filter(|s| !s.is_empty())
+                            .filter_map(|item| item.get("object_id").and_then(|v| v.as_str()))
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| s.starts_with("0x") && s.len() >= 3)
+                            .take(32)
                             .collect();
-                        if !funcs.is_empty() {
-                            return funcs;
+                        if !ids.is_empty() {
+                            return ids;
                         }
                     }
                 }
@@ -1745,17 +1928,18 @@ impl VmExecutionBridge {
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let shm_base = if Path::new("/dev/shm").is_dir() {
-            PathBuf::from("/dev/shm/shadow_movy_workers")
-        } else {
-            std::env::temp_dir().join("shadow_movy_workers")
-        };
+        let shm_base = Self::effective_worker_shm_base();
         let _ = std::fs::create_dir_all(&shm_base);
         Self::prune_legacy_timestamped_worker_dirs(&shm_base, &ctx.target_name);
         let worker_out = shm_base.join(&ctx.target_name);
         let _ = std::fs::create_dir_all(&worker_out);
         Self::ensure_zero_copy_snapshot_symlinks(&worker_out, ctx);
-        let priv_funcs = Self::load_and_stage_movy_ipc_privilege_functions(&ctx.target_name, &worker_out);
+        let priv_funcs = Self::load_and_stage_movy_ipc_privilege_functions_with_hint(
+            &ctx.target_name,
+            &worker_out,
+            Some(&ctx.package_path),
+        );
+        let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
         let install_dir = shm_base.join(format!("install_{}", ctx.target_name));
 
         let opts = MovyExecutionOptions {
@@ -1765,6 +1949,7 @@ impl VmExecutionBridge {
             out_dir: Some(worker_out),
             install_dir: Some(install_dir),
             privilege_functions: priv_funcs,
+            object_addresses: gate_a_objects,
             typed_bug_abort: true,
             disable_dependency_checks: true,
             ..Default::default()
@@ -1780,11 +1965,7 @@ impl VmExecutionBridge {
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let shm_base = if Path::new("/dev/shm").is_dir() {
-            PathBuf::from("/dev/shm/shadow_movy_workers")
-        } else {
-            std::env::temp_dir().join("shadow_movy_workers")
-        };
+        let shm_base = Self::effective_worker_shm_base();
         let _ = std::fs::create_dir_all(&shm_base);
         let opts = MovyExecutionOptions {
             rpc_endpoint: Some(ctx.parallax_rpc.clone()),
@@ -1803,11 +1984,7 @@ impl VmExecutionBridge {
         package_path: &Path,
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let install_dir = if Path::new("/dev/shm").is_dir() {
-            Some(PathBuf::from("/dev/shm/shadow_movy_test_install"))
-        } else {
-            Some(std::env::temp_dir().join("shadow_movy_test_install"))
-        };
+        let install_dir = Some(Self::effective_worker_shm_base().join("movy_test_install"));
         let opts = MovyExecutionOptions {
             install_dir,
             disable_dependency_checks: true,
@@ -2804,18 +2981,19 @@ impl VmExecutionBridge {
             }
         }
 
-        let mut ordered_dirs: Vec<&str> = Vec::with_capacity(COMPACT_SNAPSHOT_DIRS.len());
+        let is_isolated = std::env::var("SHADOW_ISOLATED")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
         let target_lc = ctx.target_name.to_lowercase();
-        for &d in COMPACT_SNAPSHOT_DIRS {
-            if !target_lc.is_empty() && d.to_lowercase().contains(&target_lc) {
-                ordered_dirs.push(d);
-            }
-        }
-        for &d in COMPACT_SNAPSHOT_DIRS {
-            if !ordered_dirs.contains(&d) {
-                ordered_dirs.push(d);
-            }
-        }
+        let ordered_dirs: Vec<&str> = if is_isolated {
+            Vec::new()
+        } else {
+            COMPACT_SNAPSHOT_DIRS
+                .iter()
+                .copied()
+                .filter(|d| !target_lc.is_empty() && d.to_lowercase().contains(&target_lc))
+                .collect()
+        };
 
         for dir_str in ordered_dirs {
             let dir = Path::new(dir_str);
@@ -2845,11 +3023,7 @@ impl VmExecutionBridge {
             }
         }
 
-        let install_dir = if Path::new("/dev/shm").is_dir() {
-            PathBuf::from(format!("/dev/shm/shadow_concolic_install_{}", ctx.target_name))
-        } else {
-            std::env::temp_dir().join(format!("shadow_concolic_install_{}", ctx.target_name))
-        };
+        let install_dir = Self::effective_worker_shm_base().join(format!("concolic_install_{}", ctx.target_name));
 
         (
             vec![

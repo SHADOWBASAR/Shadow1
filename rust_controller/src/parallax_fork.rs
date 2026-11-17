@@ -428,21 +428,54 @@ impl ParallaxForkRunner {
         })
     }
 
-    /// Queries object state from Read-Only `/dev/shm/shadow/checkpoint_full/shared_objects` or SSD first (zero-copy),
+    /// Queries object state from Read-Only `/dev/shm/shadow/checkpoint_full/shared_objects`,
+    /// `/mnt/disks/shadow-data/checkpoint_full/shared_objects`, or repo SSD first (zero-copy),
+    /// supporting both `0x<id>.json` and `obj_*.json` files containing `"address"`,
     /// then falls back to the local JSON-RPC Shim (`:9000`) or Mainnet (`https://fullnode.mainnet.sui.io:443`).
     pub async fn fetch_fork_object(&self, object_id: &str) -> Result<serde_json::Value, String> {
-        let clean_id = object_id.trim_start_matches("0x");
+        let clean_id = object_id.trim().trim_start_matches("0x").to_ascii_lowercase();
+        let target_0x = format!("0x{}", clean_id);
         for base_dir in [
             "/dev/shm/shadow/checkpoint_full",
+            "/mnt/disks/shadow-data/checkpoint_full",
             "/mnt/disks/shadow-data/Shadow1/data/checkpoint_full",
         ] {
-            let candidate = std::path::Path::new(base_dir)
-                .join("shared_objects")
-                .join(format!("0x{}.json", clean_id));
-            if candidate.exists() {
-                if let Ok(raw) = tokio::fs::read_to_string(&candidate).await {
-                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw) {
-                        return Ok(json);
+            let so_dir = std::path::Path::new(base_dir).join("shared_objects");
+            if !so_dir.is_dir() {
+                continue;
+            }
+            for fname in [format!("0x{}.json", clean_id), format!("{}.json", clean_id)] {
+                let candidate = so_dir.join(fname);
+                if candidate.is_file() {
+                    if let Ok(raw) = tokio::fs::read_to_string(&candidate).await {
+                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw) {
+                            return Ok(json);
+                        }
+                    }
+                }
+            }
+            if let Ok(mut rd) = tokio::fs::read_dir(&so_dir).await {
+                while let Ok(Some(entry)) = rd.next_entry().await {
+                    let path = entry.path();
+                    if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                        continue;
+                    }
+                    if let Ok(raw) = tokio::fs::read_to_string(&path).await {
+                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw) {
+                            let addr = json
+                                .get("address")
+                                .or_else(|| json.get("objectId"))
+                                .and_then(|v| v.as_str())
+                                .map(|s| {
+                                    format!(
+                                        "0x{}",
+                                        s.trim().trim_start_matches("0x").to_ascii_lowercase()
+                                    )
+                                });
+                            if addr.as_deref() == Some(target_0x.as_str()) {
+                                return Ok(json);
+                            }
+                        }
                     }
                 }
             }

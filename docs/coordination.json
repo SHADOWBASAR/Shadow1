@@ -642,5 +642,222 @@
       "existing_codespace_untouched": "improved-cod-xrrj5xr74qqwf664g (Shutdown)"
     },
     "full_loop_accepted": false
+  },
+  "bounded_batch_2026_11_17_v13_continuation": {
+    "started_at": "2026-11-17T10:38:00+01:00",
+    "coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+    "handoff_baseline": "docs/reports/antigravity-latest-handoff.json",
+    "input_revision": "b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5",
+    "concurrency_rule": "B1_first (f88ad50c rust_controller/*) + E2 (950cec40 CI/deps) + B2/D1 read-only diagnosis (8260f79a); zero overlapping writers; isolated CARGO_TARGET_DIR=target_paket_c2",
+    "active_packages": [
+      {
+        "package_id": "PAKET-E2-CI-DEPS-AND-TESTS",
+        "kind": "writing_implementation_1",
+        "goal": "Add required graph/adapter/workflow Python dependencies and non-skipped offline regression tests into pyproject.toml, requirements-dev.txt, ci.yml, azure-pipelines.yml without a broad audit/install campaign.",
+        "input_revision": "b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5",
+        "owner_role": "Hydrogen-E2-CI-Deps-And-Mandatory-Tests",
+        "agent_id": "950cec40-6ce9-46ae-a981-8dfed8f305bd",
+        "model": "inherit",
+        "dependencies": [
+          "E2"
+        ],
+        "budget": "15m, Python-only (zero Cargo edits/builds)",
+        "owned_paths": [
+          "pyproject.toml",
+          "requirements-dev.txt",
+          ".github/workflows/ci.yml",
+          ".github/workflows/frameworks-smoke.yml",
+          "azure-pipelines.yml",
+          "tests/test_audit_schemas.py",
+          "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.json",
+          "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.md"
+        ],
+        "acceptance_criteria": "pip check OK; full offline Python + Kuzu/NetworkX/Pandas/PyArrow/Scheduler/OpenClaw/MCP suite passes locally."
+      },
+      {
+        "package_id": "PAKET-B-C2-CAUSAL-LOOP",
+        "kind": "writing_implementation_2",
+        "goal": "Repair first confirmed existing Python/MCP execution-result/persistence transition; reuse actual Rust/native execution and existing feedback APIs. No adapted-first mandate, no new orchestrator.",
+        "input_revision": "b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5",
+        "owner_role": "Hydrogen-B-C2-Controller-Replay-And-Feedback-Proof",
+        "agent_id": "f88ad50c-e94c-41f9-8650-2179f20b4ad4",
+        "model": "inherit",
+        "dependencies": [
+          "B1",
+          "C2",
+          "D3"
+        ],
+        "budget": "25m, local CARGO_TARGET_DIR=target_paket_c2, no production systemd restart or prod DB mutation",
+        "owned_paths": [
+          "rust_controller/*",
+          "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17.json",
+          "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17.md",
+          "src/sui_audit_workflow/mcp_server.py",
+          "src/sui_audit_workflow/adk_canonical_pipeline.py",
+          "tests/test_mcp_execution_provenance.py"
+        ],
+        "acceptance_criteria": "No fabricated framework/replay/economic success; actual scoped native result and episode persistence/readback; existing relevant tests plus provenance regression; no production DB leakage or unapproved restart.",
+        "previous_goal_before_user_scope_correction": "B1 first: validate real input contracts and consume crates_movy_adapted outputs (main.rs:649-651 _gate_a_ok, _flash_hook, _loop_filter_check) inside real planning/PTB/IPC/execution paths; then C2/D3 bounded mission (Recall->Plan->Native Exec->Persist->Next Selection).",
+        "scope_correction_at": "2026-11-17T10:52:47+01:00",
+        "scope_correction_acknowledged": false,
+        "first_confirmed_break": "Python MCP/ADK output provenance and persistence preparation; inspect operating_source_policy/known_python_break_for_existing_B1 in same handoff",
+        "scope_extension": "Codex coordinating current user instruction: these paths are disjoint from E2-owned CI/deps/test_audit_schemas.py; coordinate changed expectations with E2; use fixed source snapshots during test runs"
+      },
+      {
+        "package_id": "PAKET-A-D1-READONLY-VERIFIER",
+        "kind": "readonly_diagnostic_verifier",
+        "goal": "Focused B2/D1 read-only diagnosis of stagnant scallop_protocol & triplet2 eval.json since 04:17Z from actual VM PIDs/logs/inputs plus post-cutover PID 1853005 Cloud Logging status.",
+        "input_revision": "b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5",
+        "owner_role": "Hydrogen-A-D1-ReadOnly-Parity-And-Telemetry-Verifier",
+        "agent_id": "8260f79a-8b1c-4f0d-b850-32722d9d22c0",
+        "model": "inherit",
+        "dependencies": [
+          "B2",
+          "D1"
+        ],
+        "budget": "15m, strictly read-only on code/DB/services (no Cargo builds, no service restarts, no new JSON series)",
+        "owned_paths": [
+          "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.json",
+          "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.md"
+        ],
+        "acceptance_criteria": "Proven root cause + minimal diff proposal for scallop_protocol & triplet2 stagnation and PID 1853005 Cloud Logging check."
+      }
+    ],
+    "coordination_correction": "User rejects adapted-first architecture and separate coding without real execution; reuse all completed/audit results. Keep exact active owners; no duplicate worker diagnosis."
+  },
+  "codex_latest_state_review_2026_11_17": {
+    "at": "2026-11-17T10:41:36+01:00",
+    "status": "review_complete_with_direct_github_devops_vm_readbacks",
+    "report": "docs/reports/codex-current-state-review-2026-11-17.json",
+    "handoff": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md",
+    "github_code_commit": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+    "github_main": "b08042bc62ddf23b2e2e0a89a297b39caf0c3ff5",
+    "devops_build_10": "succeeded; TestRun22 45/45",
+    "vm_controller_hashes": "running and two installed files match 273ab345",
+    "vm_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+    "vm_dirty_entries": 4599,
+    "new_tests_or_deployment_run": false,
+    "full_loop_accepted": false
+  },
+  "codex_existing_wiring_correction_2026_11_17": {
+    "at": "2026-11-17T10:49:24+01:00",
+    "status": "adapted_first_directive_superseded_by_actual_full_call_chain",
+    "canonical_handoff": "docs/reports/antigravity-latest-handoff.json",
+    "section": "codex_execution_correction",
+    "scope": "Existing Python/MCP + Rust/controller/root/native crates + memory/graph/UCB paths; adapted only where actual contract requires",
+    "code_changed": false,
+    "remote_instruction_delivery_confirmed": false
+  },
+  "codex_live_coordination_2026_11_17": {
+    "at": "2026-11-17T10:58:09+01:00",
+    "status": "confirmed_python_break_assigned_existing_owner",
+    "owner": "f88ad50c-e94c-41f9-8650-2179f20b4ad4",
+    "active_vm": "shadow-control",
+    "active_project": "shadow-511912",
+    "source_policy": "handoff is index, package reports/progress/plan/master/current code remain sources",
+    "handoff": "docs/reports/antigravity-latest-handoff.json",
+    "direct_cli_delivery": "failed trajectory not found; shared correction receipt evidenced by user-provided Antigravity transcript",
+    "new_report_created": false,
+    "code_changed": false
+  },
+  "codex_movy_runtime_repair_2026_11_17": {
+    "at": "2026-11-17T11:40:44+01:00",
+    "owner": "Codex / repair_existing_movy_supervision",
+    "status": "final_local_patch_9_passed_vm_execution_blocked_by_content_review",
+    "priority": "Restore stalled existing workers from actual D1 cause; no new architecture",
+    "owned_paths": [
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "tests/test_movy_process_supervision.py"
+    ],
+    "remote_paths": [
+      "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py",
+      "/mnt/disks/shadow-data/Shadow1/scripts/movy_dual_solver_sync_orchestrator.py"
+    ],
+    "source_report": "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.json:task_4_post_cutover_d1_b2_correlation_pid_1853005",
+    "boundary": "Disjoint runtime-script fix; no writes into B1 controller/Python files or E2 CI/deps; no shared builds. Existing D1 diagnosis reused. Deployment only after focused tests and state/process preconditions.",
+    "tests": "Local7/7 and existing VM7/7 passed; native Scallop dependency resolution/compile passed, VM deployment failed",
+    "deployed": false,
+    "remote_owner": "verify_vm_current",
+    "preimage_sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+    "manifest_paths": [
+      "/mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol/contracts/sui_x_oracle/x_oracle/Move.toml",
+      "/mnt/disks/shadow-data/move_targets/libs/coin_decimals_registry/Move.toml"
+    ],
+    "restart_authorization": "Only shadow-movy-orchestrator after backups, focused VM tests and native dependency validation; no controller/fork/store restart",
+    "rollback": "Remote agent restoring exact script/manifest preimages; final verification pending",
+    "native_blocker": "VMVerificationOrDeserializationError at movy-replay/src/exec.rs:606, commandSome(0)",
+    "orchestrator_restarted": false,
+    "evidence_vm": "/mnt/disks/shadow-data/Shadow1/artifacts/runtime-repair-2026-11-17/execution-101252",
+    "next_action": "Read exact native deployment error/call chain; fix real input/backend incompatibility before orchestrator activation; do not bypass verification",
+    "local_script_sha256": "85c6c17bc4db8bb10b8a5e3c5e29d092ed7c0be6bb38653eaa092377dc697e47",
+    "local_test_sha256": "eeb2b57b36bc1c102407297f822a4e5072477b5060576b54bdae3c71db7d7803",
+    "local_final_tests": "9 passed,0failed in0.74s; junit retained",
+    "vm_tests_scope": "Earlier7/7 pre-final patch; final9 not verified on VM",
+    "native_final_result": "not verified; agent turn failed possible cybersecurity risk",
+    "last_confirmed_production": "Original four preimages restored; PID1537945 active, seven native workers; no later state verification claimed",
+    "details_channel": "docs/00-AGENT-COMMUNICATION.md:C-20261117-1140-06"
+  },
+  "shared_md_communication_2026_11_17": {
+    "at": "2026-11-17T11:37:42+01:00",
+    "channel": "docs/00-AGENT-COMMUNICATION.md",
+    "status": "argon_ack_received_both_active_turn_polling",
+    "protocol": "Append-only IDs C-/A- with ACK; read delta at tool boundaries and approx20-30s idle intervals",
+    "rules": "AGENTS.md current main rule; GEMINI.md and editor handoff point to it",
+    "external_timer_confirmed": "ARGON self-confirmed schedule25s in shared MD; no post-turn autonomous guarantee",
+    "surviving_artifacts_verified": [
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "tests/test_movy_process_supervision.py",
+      "artifacts/runtime-repair-2026-11-17/execution-101252/movy-debug-validation.log",
+      "artifacts/runtime-repair-2026-11-17/execution-101252/pytest.xml"
+    ],
+    "argon_ack": "A-20261117-1135-01",
+    "argon_reported_interval_seconds": 25,
+    "codex_active_interval_seconds": 20,
+    "w1_owner": "GitHub Copilot; correction C005 sent",
+    "latest_argon_ack": "A-20261117-1138-02"
+  },
+  "codex_durable_handoff_2026_11_17": {
+    "at": "2026-11-17T11:50:41+01:00",
+    "channel": "docs/00-AGENT-COMMUNICATION.md",
+    "message_id": "C-20261117-1147-07",
+    "status": "full_durable_handoff_written_ack_pending",
+    "script_sha256": "85c6c17bc4db8bb10b8a5e3c5e29d092ed7c0be6bb38653eaa092377dc697e47",
+    "test_sha256": "eeb2b57b36bc1c102407297f822a4e5072477b5060576b54bdae3c71db7d7803",
+    "local_tests": "9passed0failed",
+    "production_cutover": false,
+    "vm_execution_block": "automatic content review; last safe readback confirms unchanged production",
+    "source_policy": "Master/implementation/progress/package audits/current code together; handoff only index"
+  },
+  "v13_b1_ops_cutover_closure_2026_11_17": {
+    "at": "2026-11-17T14:25:00+01:00",
+    "coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+    "ack_id": "A-20261117-1425-01",
+    "ack_targets": [
+      "C-20261117-1140-06",
+      "C-20261117-1147-07"
+    ],
+    "w1_untouched": true,
+    "codex_protected_files_untouched": true,
+    "codex_local_supervision_reverified": "9 passed in 0.85s (codex-supervision-junit.xml); VM orchestrator still f4b4a377 pending deployment approval",
+    "active_vm_state": {
+      "vm": "shadow-control (shadow-511912, europe-west3-a)",
+      "controller_pid": 1829703,
+      "controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+      "movy_sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2",
+      "watchdog_pid": 1829698,
+      "watchdog_rss_kb": 14860,
+      "smt_racer_pid": 1849364,
+      "smt_queue_count": 512,
+      "belobog_worktree_procs": 0,
+      "root_disk": "214G/242G (89%, 28G free)"
+    },
+    "full_loop_accepted": false,
+    "remaining_blockers": [
+      "WITNESS_CONFIRMED = 0 today (2026-11-17: CLEAN_EXECUTION=57, WITNESS_REJECTED_FP=795; post-cutover CLEAN_EXECUTION=8, rejected_lint_fp=1) — requires independent 2-witness causal confirmation + real fork net extraction > $100 (Mainnet Cetus checked_shlw is patched at $0.00)",
+      "scallop_protocol & triplet2_scallop_suilend_xoracle paused at crates/movy/src/main.rs:25 (_sui Move.toml diamond dependency conflict + VM orchestrator f4b4a377 vs Codex 85c6c17b un-deployed hold + MoveVM exec.rs:606)",
+      "turbos_bucket_aftermath (cycle=10, age=7792s) & sui_x_oracle_rules (cycle=20, age=14741s) without newer eval.json cycle increments",
+      "/usr/local/bin/cvlm returns ToolUnavailable exit=127 (certoraSuiProver absent on VM)",
+      "ityfuzz UNKNOWN_VERSION on Sui Move v6/v7 bytecode; Codespaces Windows SSH host-key ACL"
+    ]
   }
 }

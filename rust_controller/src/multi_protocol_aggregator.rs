@@ -149,6 +149,22 @@ pub struct MultiStrategyAuditPipelineReport {
     pub timestamp: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditExecutionSummary {
+    pub selected_arm: ToolArm,
+    pub measured_reward: f64,
+    pub duration_ms: u64,
+    pub arm_execution_status: ExecutionStatus,
+    pub arm_has_witness: bool,
+    pub parallax_reproduced: bool,
+    pub prover_has_counterexample: bool,
+    pub target_protocol: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub defect_triple_id: usize,
+}
+
 pub struct MultiProtocolAggregator;
 
 impl MultiProtocolAggregator {
@@ -577,56 +593,125 @@ impl MultiProtocolAggregator {
         gcp_project: &str,
         dry_run: bool,
     ) -> Result<MultiStrategyAuditPipelineReport, String> {
+        let mut bandit = Ucb1Bandit::default();
+        let (report, _summary) = Self::execute_multi_strategy_audit_with_context(
+            mission_id,
+            gcp_project,
+            dry_run,
+            &mut bandit,
+            None,
+            None,
+        )
+        .await?;
+        Ok(report)
+    }
+
+    /// Context-aware Multi-Strategy Audit entrypoint honoring persisted UCB1 priors, dynamic 4D seeds,
+    /// and strict Zero-Mock live mode (`dry_run == false`).
+    pub async fn execute_multi_strategy_audit_with_context(
+        mission_id: &str,
+        gcp_project: &str,
+        dry_run: bool,
+        bandit: &mut Ucb1Bandit,
+        seed_override: Option<&crate::search_space_4d::ConcreteExecutionSeed4D>,
+        movy_runs_root_override: Option<&str>,
+    ) -> Result<(MultiStrategyAuditPipelineReport, AuditExecutionSummary), String> {
         // 1. SearchPlanner 3-Tier Cascade Reduction & Trigger Evaluation
         let search_space_reduction = SearchPlanner::compute_cascade_reduction();
         let mut trigger_engine = TriggerEngine::default();
         let mut dual_graph = DualGraphState::new();
         let mut triggers_fired = 0;
 
-        if trigger_engine
-            .check_deployment("0xnavi_cetus_bridge", &["0xcetus_clmm".to_string(), "0xnavi".to_string()])
-            .is_some()
-        {
-            triggers_fired += 1;
-        }
-        let _ = trigger_engine.check_package_diff("0xnavi_prime", "digest_v1", &mut dual_graph);
-        if trigger_engine
-            .check_package_diff("0xnavi_prime", "digest_v2", &mut dual_graph)
-            .is_some()
-        {
-            triggers_fired += 1;
-        }
-        let _ = trigger_engine.check_protocol_integration("0xshared_pool", "NAVI_Prime");
-        if trigger_engine
-            .check_protocol_integration("0xshared_pool", "Cetus_CLMM")
-            .is_some()
-        {
-            triggers_fired += 1;
-        }
-        if trigger_engine.check_near_violation("0xnavi_prime", 0.95).is_some() {
-            triggers_fired += 1;
-        }
+        let concrete_seed = seed_override.cloned().unwrap_or_else(|| {
+            crate::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
+                "NAVI_Prime",
+                "market",
+                "execute_ptb_call",
+                "0x1eabed72c53feb38_vuln_v1",
+                341905794,
+                42,   // Defect triple ID (0..795)
+                1337, // Function-defect eval space ID (0..373739)
+            )
+        });
 
-        // 2. UCB1 Bandit (with 15% Exploration Reserve) & Markov Campaign Machine
-        let mut bandit = Ucb1Bandit::default();
-        let (selected_arm, _is_exploration) = bandit.select_arm_with_reason();
+        let (selected_arm, _is_exploration) = if dry_run {
+            bandit.select_arm_with_reason()
+        } else {
+            let m_lc = concrete_seed.target_module.to_ascii_lowercase();
+            let f_lc = concrete_seed.target_function.to_ascii_lowercase();
+            let has_oracle_feed = m_lc.contains("oracle")
+                || m_lc.contains("pyth")
+                || m_lc.contains("price")
+                || f_lc.contains("oracle")
+                || f_lc.contains("liquidat");
+            let is_pool_drain = f_lc.contains("swap")
+                || f_lc.contains("withdraw")
+                || f_lc.contains("flash")
+                || f_lc.contains("liquidat");
+            let (arm, is_exp, _) = bandit.select_arm_contextual_scored(
+                &concrete_seed.target_protocol,
+                true,
+                has_oracle_feed,
+                is_pool_drain,
+            );
+            (arm, is_exp)
+        };
 
-        let concrete_seed = crate::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
-            "NAVI_Prime",
-            "market",
-            "execute_ptb_call",
-            "0x1eabed72c53feb38_vuln_v1",
-            341905794,
-            42,  // Defect triple ID (0..795)
-            1337, // Function-defect eval space ID (0..373739)
-        );
+        if dry_run {
+            if trigger_engine
+                .check_deployment("0xnavi_cetus_bridge", &["0xcetus_clmm".to_string(), "0xnavi".to_string()])
+                .is_some()
+            {
+                triggers_fired += 1;
+            }
+            let _ = trigger_engine.check_package_diff("0xnavi_prime", "digest_v1", &mut dual_graph);
+            if trigger_engine
+                .check_package_diff("0xnavi_prime", "digest_v2", &mut dual_graph)
+                .is_some()
+            {
+                triggers_fired += 1;
+            }
+            let _ = trigger_engine.check_protocol_integration("0xshared_pool", "NAVI_Prime");
+            if trigger_engine
+                .check_protocol_integration("0xshared_pool", "Cetus_CLMM")
+                .is_some()
+            {
+                triggers_fired += 1;
+            }
+            if trigger_engine.check_near_violation("0xnavi_prime", 0.95).is_some() {
+                triggers_fired += 1;
+            }
+        } else {
+            if trigger_engine
+                .check_deployment(
+                    &concrete_seed.package_digest,
+                    std::slice::from_ref(&concrete_seed.target_protocol),
+                )
+                .is_some()
+            {
+                triggers_fired += 1;
+            }
+            let _ = trigger_engine.check_package_diff(
+                &concrete_seed.target_protocol,
+                &concrete_seed.package_digest,
+                &mut dual_graph,
+            );
+            if trigger_engine
+                .check_protocol_integration(&concrete_seed.target_module, &concrete_seed.target_protocol)
+                .is_some()
+            {
+                triggers_fired += 1;
+            }
+        }
 
         let mut markov = MarkovCampaignMachine::new(mission_id);
         let _ = markov.transition(CampaignState::S1Mapped)?;
         let _ = markov.transition(CampaignState::S2PropertySynthesized)?;
         let _ = markov.transition(CampaignState::S3MultiToolRunning)?;
 
-        // 3. Compile PropertySpecs into 4 Artifacts
+        // 3. Compile PropertySpecs into Artifacts
+        let (_dyn_spec, compiled_spec) =
+            crate::generated_invariants::synthesize_dynamic_property_spec(&concrete_seed, None);
         let spec_combo = PropertySpec::new(
             "PROP_MEGA_A1xD1xE1xF2xF1",
             "Multi-bug invariant across Cetus checked_shlw, Hot-Potato receipt, Pyth oracle freshness, and liquidation dust",
@@ -650,21 +735,34 @@ impl MultiProtocolAggregator {
 
         let mut parallax_cfg = ParallaxForkConfig::default();
         parallax_cfg.test_fixture_mode = dry_run;
+        parallax_cfg.checkpoint_start = concrete_seed.checkpoint;
+        parallax_cfg.checkpoint_end = concrete_seed.checkpoint.saturating_add(10);
+        let proto_refs = [concrete_seed.target_protocol.as_str()];
         let parallax = ParallaxForkRunner::new(parallax_cfg)
-            .replay_checkpoints(mission_id, None)
+            .replay_checkpoints(mission_id, if dry_run { None } else { Some(&proto_refs) })
             .await
             .ok();
+        let prover_target = format!("{}::{}", concrete_seed.target_protocol, concrete_seed.target_module);
+        let prover_smt = if dry_run {
+            "(set-logic QF_BV)\n(declare-fun post_debt () (_ BitVec 64))\n(declare-fun min_dust () (_ BitVec 64))\n(assert (and (bvugt post_debt (_ bv0 64)) (bvult post_debt min_dust)))\n(check-sat)\n".to_string()
+        } else {
+            compiled_spec.smtlib2_qf_bv256_theorem.clone()
+        };
         let prover = ProverSmtRunner::new(ProverSmtConfig::default())
-            .verify_spec(
-                "0xnavi_prime::market",
-                "(set-logic QF_BV)\n(declare-fun post_debt () (_ BitVec 64))\n(declare-fun min_dust () (_ BitVec 64))\n(assert (and (bvugt post_debt (_ bv0 64)) (bvult post_debt min_dust)))\n(check-sat)\n",
-            )
+            .verify_spec(&prover_target, &prover_smt)
             .await
             .ok();
 
+        let synthesis_report: MultiProtocolSynthesisReport;
+        let multi_bug_combination: MultiBugCombinationResult;
+        let mut circuit_breaker = AntiLoopCircuitBreaker::new(3, 1e-5);
+        let mut tripped_jobs = Vec::new();
+        let candidates: Vec<NormalizedResult>;
+
+        if dry_run {
         let inputs = RawFrameworkInputs {
-            parallax_report: parallax,
-            prover_report: prover,
+            parallax_report: parallax.clone(),
+            prover_report: prover.clone(),
             static_taint_warnings: vec![
                 format!("ArmedSeedDispatcher: executed {} with digest {}", selected_arm.name(), arm_execution.raw_output_sha256),
                 "Skry: Potential capability leakage in market::delegate_admin".to_string(),
@@ -672,7 +770,7 @@ impl MultiProtocolAggregator {
             ],
         };
 
-        let synthesis_report = Self::synthesize(&inputs);
+        synthesis_report = Self::synthesize(&inputs);
         let _ = markov.transition(CampaignState::S4AnomalyFlagged)?;
         let _ = markov.transition(CampaignState::S5ForkSimulation)?;
 
@@ -714,7 +812,7 @@ impl MultiProtocolAggregator {
             borrowed_amount_mist: 1_000_000_000,
             protocol_fee_mist: 30_000,
         };
-        let multi_bug_combination = evaluate_multi_bug_combination(
+        multi_bug_combination = evaluate_multi_bug_combination(
             &shlw_state,
             &receipt_state,
             &oracle_state,
@@ -727,8 +825,6 @@ impl MultiProtocolAggregator {
         accum_tracker.record_cross_protocol_feedback(145, 15_000, true);
 
         // 6. Anti-Loop Circuit Breaker Simulation on a stagnant fuzzer task
-        let mut circuit_breaker = AntiLoopCircuitBreaker::new(3, 1e-5);
-        let mut tripped_jobs = Vec::new();
         for _ in 0..3 {
             let status = circuit_breaker.record_step(
                 ToolArm::MovyFuzzer,
@@ -745,7 +841,7 @@ impl MultiProtocolAggregator {
         }
 
         // 7. Construct Candidate Pool (3 True Multi-Tool Findings + 5 Synthetic False Positives)
-        let candidates = vec![
+        candidates = vec![
             // TRUE #1: E1 x F2 x F1 confirmed by Movy_Fuzzer + PARALLAX_Fork_Replay
             NormalizedResult {
                 job_id: "JOB-TRUE-001-E1xF2xF1".to_string(),
@@ -1296,9 +1392,240 @@ impl MultiProtocolAggregator {
                 ..Default::default()
             },
         ];
+        } else {
+            // LIVE EXECUTION PATH (`!dry_run`): strictly consume real runtime outputs; zero hardcoded findings.
+            let mut live_taint_warnings = Vec::new();
+            if arm_execution.has_witness {
+                live_taint_warnings.push(format!(
+                    "ArmedSeedDispatcher witness on {}::{} via {} (digest={})",
+                    concrete_seed.target_module,
+                    concrete_seed.target_function,
+                    selected_arm.name(),
+                    arm_execution.raw_output_sha256
+                ));
+            }
+            for inv in &arm_execution.violated_invariants {
+                live_taint_warnings.push(format!("ViolatedInvariant: {}", inv));
+            }
+            let inputs = RawFrameworkInputs {
+                parallax_report: parallax.clone(),
+                prover_report: prover.clone(),
+                static_taint_warnings: live_taint_warnings,
+            };
+            synthesis_report = Self::synthesize(&inputs);
+
+            let observed_oracle = parallax
+                .as_ref()
+                .and_then(|p| p.observations.first())
+                .and_then(|o| o.oracle_states.iter().find(|os| os.is_stale));
+            let observed_lag_ms = observed_oracle.map(|o| o.staleness_ms).unwrap_or(0);
+            let observed_extraction = parallax
+                .as_ref()
+                .map(|p| p.total_anomalous_extraction_usd)
+                .unwrap_or(0.0);
+            let neutral_shlw = CetusShlwState {
+                pool_id: concrete_seed.target_protocol.clone(),
+                input_val_high_u128: 0,
+                input_val_low_u128: 0,
+                shift_bits: 0,
+                post_shift_high_u128: 0,
+                post_shift_low_u128: 0,
+                aborted: false,
+            };
+            let neutral_receipt = HotPotatoReceiptState {
+                borrow_pool_id: concrete_seed.target_module.clone(),
+                repay_pool_id: concrete_seed.target_module.clone(),
+                borrow_asset_type: "0x2::sui::SUI".to_string(),
+                repay_asset_type: "0x2::sui::SUI".to_string(),
+                receipt_consumed: true,
+            };
+            let live_oracle = OraclePriceObservation {
+                feed_id: observed_oracle
+                    .map(|o| o.provider.clone())
+                    .unwrap_or_else(|| "none".to_string()),
+                price_usd: observed_oracle.map(|o| o.price_usd).unwrap_or(1.0),
+                confidence_usd: observed_oracle.map(|o| o.confidence_usd).unwrap_or(0.0),
+                publish_time_ms: 1_000_000,
+                clock_time_ms: 1_000_000 + observed_lag_ms,
+            };
+            let live_liq = LiquidationState {
+                position_id: format!("pos_{}", concrete_seed.target_function),
+                pre_debt_mist: 0,
+                post_debt_mist: 0,
+                repaid_amount_mist: 0,
+                collateral_liquidated_mist: 0,
+            };
+            let live_flash = FlashLoanState {
+                pool_id: concrete_seed.target_module.clone(),
+                pre_reserve_mist: 1_000_000,
+                post_reserve_mist: 1_000_000,
+                borrowed_amount_mist: 0,
+                protocol_fee_mist: 0,
+            };
+            multi_bug_combination = evaluate_multi_bug_combination(
+                &neutral_shlw,
+                &neutral_receipt,
+                &live_oracle,
+                &live_liq,
+                &live_flash,
+            );
+
+            let err_sig = if arm_execution.execution_status == ExecutionStatus::Completed {
+                None
+            } else {
+                Some(format!(
+                    "ARM_STATUS_{:?}_EXIT_{}",
+                    arm_execution.execution_status, arm_execution.exit_code
+                ))
+            };
+            let cb_status = circuit_breaker.record_step(selected_arm, measured_reward, err_sig);
+            let live_job_id = format!(
+                "JOB-LIVE-{}-{}-DT{}",
+                mission_id, concrete_seed.target_protocol, concrete_seed.defect_triple_id
+            );
+            if cb_status == CircuitBreakerStatus::Tripped {
+                tripped_jobs.push(live_job_id.clone());
+                bandit.penalize_arm(selected_arm, 0.25);
+            }
+
+            let mut live_candidates = Vec::new();
+            let prover_has_ce = prover
+                .as_ref()
+                .is_some_and(|p| p.counterexample_trace.is_some());
+            let parallax_repro = parallax
+                .as_ref()
+                .is_some_and(|p| p.reproduced_on_fork && p.total_anomalous_extraction_usd > 0.0);
+
+            if arm_execution.has_witness || prover_has_ce {
+                let mut secondary_tool = String::new();
+                let mut secondary_family = String::new();
+                let mut dual_confirmed = false;
+
+                if arm_execution.has_witness && prover_has_ce {
+                    secondary_tool = "Sui_Move_Prover".to_string();
+                    secondary_family = "Z3_SMT_BV256".to_string();
+                    dual_confirmed = arm_execution.telemetry.solver_family != secondary_family;
+                } else if parallax_repro {
+                    secondary_tool = "PARALLAX_Fork_Replay".to_string();
+                    secondary_family = "PARALLAX_Tonic_gRPC".to_string();
+                    dual_confirmed = arm_execution.telemetry.solver_family != secondary_family;
+                }
+
+                let mut evidence_refs = vec![format!(
+                    "sha256:{}:{}",
+                    selected_arm.name(),
+                    &arm_execution.raw_output_sha256
+                        [..12.min(arm_execution.raw_output_sha256.len())]
+                )];
+                if let Some(ref p) = prover {
+                    if let Some(ref t) = p.counterexample_trace {
+                        evidence_refs.push(format!("smt:{}", t.chars().take(48).collect::<String>()));
+                    }
+                }
+
+                live_candidates.push(NormalizedResult {
+                    job_id: live_job_id,
+                    property_id: compiled_spec.property_id.clone(),
+                    execution_status: arm_execution.execution_status.clone(),
+                    property_status: PropertyStatus::ViolationCandidate,
+                    evaluated_tool: selected_arm.name().to_string(),
+                    target_protocol: concrete_seed.target_protocol.clone(),
+                    target_module: format!(
+                        "{}::{}",
+                        concrete_seed.target_module, concrete_seed.target_function
+                    ),
+                    counterexample_witness: arm_execution.counterexample_trace.clone().or_else(|| {
+                        prover
+                            .as_ref()
+                            .and_then(|p| p.counterexample_trace.as_ref())
+                            .map(|t| serde_json::json!({"prover_trace": t}))
+                    }),
+                    dual_tool_confirmation: dual_confirmed,
+                    secondary_tool,
+                    p_bounty_score: if parallax_repro && dual_confirmed {
+                        0.90
+                    } else {
+                        (arm_execution.coverage_estimate * 0.70).clamp(0.10, 0.80)
+                    },
+                    target_version: concrete_seed.package_digest.clone(),
+                    package_digest: concrete_seed.package_digest.clone(),
+                    tool_version: "0.1.0".to_string(),
+                    assumptions: vec![format!("checkpoint:{}", concrete_seed.checkpoint)],
+                    coverage_scope: format!(
+                        "{}::{}",
+                        concrete_seed.target_module, concrete_seed.target_function
+                    ),
+                    evidence_refs,
+                    reproduction_ref: parallax
+                        .as_ref()
+                        .filter(|p| p.reproduced_on_fork)
+                        .map(|p| p.fork_snapshot_sha256.clone()),
+                    limitations: if parallax_repro {
+                        vec![]
+                    } else {
+                        vec!["PARALLAX fork replay did not confirm anomalous extraction".to_string()]
+                    },
+                    primary_solver_family: arm_execution.telemetry.solver_family.clone(),
+                    secondary_solver_family: secondary_family,
+                    vacuous_requires_check: arm_execution.telemetry.vacuous_requires_check,
+                    patched_gt_false_positives: 0,
+                    telemetry: Some(arm_execution.telemetry.clone()),
+                    reproduced_on_fork: parallax_repro,
+                    capability_authorization_valid: true,
+                    negative_cache_hit: false,
+                    formal_invariant_violated: arm_execution.has_witness || prover_has_ce,
+                    delta_accum_usd: observed_extraction,
+                    gas_cost_usd: 0.0,
+                    ..Default::default()
+                });
+            }
+
+            let is_isolated = std::env::var("SHADOW_ISOLATED")
+                .ok()
+                .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+            if !is_isolated || movy_runs_root_override.is_some() {
+                let movy_root = movy_runs_root_override.unwrap_or("/mnt/disks/shadow-data/movy_runs");
+                let raw_crashes = Self::ingest_live_movy_crashes_and_oracles(movy_root, false);
+                let proto_lc = concrete_seed.target_protocol.to_ascii_lowercase();
+                let mut seen_sigs = std::collections::HashSet::new();
+                let scoped_crashes: Vec<MovyCrashRecord> = raw_crashes
+                    .into_iter()
+                    .filter(|c| {
+                        let camp_lc = c.campaign.to_ascii_lowercase();
+                        let camp_prefix = camp_lc.split('_').next().unwrap_or("");
+                        proto_lc == "all"
+                            || camp_lc.contains(&proto_lc)
+                            || (!camp_prefix.is_empty() && proto_lc.contains(camp_prefix))
+                            || c.module_name.to_ascii_lowercase().contains(&proto_lc)
+                    })
+                    .filter(|c| {
+                        seen_sigs.insert((
+                            c.campaign.clone(),
+                            c.module_name.clone(),
+                            c.function_name.clone(),
+                            c.abort_code,
+                            c.oracle_type.clone(),
+                        ))
+                    })
+                    .take(32)
+                    .collect();
+                live_candidates.extend(Self::convert_live_movy_crashes_with_parallax(
+                    &scoped_crashes,
+                    parallax.as_ref(),
+                ));
+            }
+
+            if !live_candidates.is_empty() {
+                let _ = markov.transition(CampaignState::S4AnomalyFlagged)?;
+                let _ = markov.transition(CampaignState::S5ForkSimulation)?;
+            }
+            candidates = live_candidates;
+        }
 
         // 8. Run Anti-False-Positive Filter (\Phi_{filter}) & Ground-Truth Gate
-        let _ = markov.transition(CampaignState::S6IndependentCheck)?;
+        if markov.current_state == CampaignState::S5ForkSimulation {
+            let _ = markov.transition(CampaignState::S6IndependentCheck)?;
+        }
         let anti_fp_filter_report = apply_phi_anti_fp_filter(&candidates, &tripped_jobs);
 
         for verified in &anti_fp_filter_report.passed_verified_findings {
@@ -1322,7 +1649,7 @@ impl MultiProtocolAggregator {
                 assertion_status: AssertionStatus::Contradicted,
                 source_ref: "phi_anti_fp_filter".to_string(),
                 observed_at: Utc::now().timestamp_millis() as u64,
-                package_digest: "none".to_string(),
+                package_digest: concrete_seed.package_digest.clone(),
                 evidence_refs: vec![],
                 properties: Default::default(),
             });
@@ -1339,67 +1666,100 @@ impl MultiProtocolAggregator {
             .filter(|n| n.assertion_status == AssertionStatus::Contradicted)
             .count();
 
-        let _ = markov.transition(CampaignState::S8AcceptedBounty)?;
+        if dry_run || !anti_fp_filter_report.passed_verified_findings.is_empty() {
+            let _ = markov.transition(CampaignState::S8AcceptedBounty)?;
+        } else if !markov.current_state.is_absorbing() {
+            let _ = markov.transition(CampaignState::S7NegativeCache)?;
+        }
 
-        // 9. Stream only Ground-Truth-Verified Findings to BigQuery via CloudSyncClient (only in dry_run or non-mock pipelines)
+        // 9. Stream only Ground-Truth-Verified Findings to BigQuery via CloudSyncClient
         let mut sync_cfg = CloudSyncConfig::default();
         sync_cfg.gcp_project = gcp_project.to_string();
         sync_cfg.dry_run = dry_run;
         let sync_client = CloudSyncClient::new(sync_cfg);
 
-        let rows_to_stream: Vec<serde_json::Value> = if dry_run {
-            anti_fp_filter_report
-                .passed_verified_findings
-                .iter()
-                .map(|f| {
-                    serde_json::json!({
-                        "job_id": f.job_id,
-                        "property_id": f.property_id,
-                        "target_protocol": f.target_protocol,
-                        "target_module": f.target_module,
-                        "evaluated_tool": f.evaluated_tool,
-                        "secondary_tool": f.secondary_tool,
-                        "p_bounty_score": f.p_bounty_score,
-                        "package_digest": f.package_digest,
-                        "status": "CONFIRMED_GROUND_TRUTH",
-                        "execution_status": format!("{:?}", f.execution_status),
-                        "property_status": format!("{:?}", f.property_status),
-                        "counterexample_witness": f.counterexample_witness.as_ref().map(|w| serde_json::to_string(w).unwrap_or_else(|_| "{}".to_string())),
-                        "dual_tool_confirmation": f.dual_tool_confirmation,
-                        "target_version": f.target_version,
-                        "tool_version": f.tool_version,
-                        "coverage_scope": f.coverage_scope,
-                        "primary_solver_family": f.primary_solver_family,
-                        "secondary_solver_family": f.secondary_solver_family,
-                        "raw_payload": serde_json::to_string(f).unwrap_or_else(|_| "{}".to_string())
-                    })
+        let rows_to_stream: Vec<serde_json::Value> = anti_fp_filter_report
+            .passed_verified_findings
+            .iter()
+            .map(|f| {
+                serde_json::json!({
+                    "job_id": f.job_id,
+                    "property_id": f.property_id,
+                    "target_protocol": f.target_protocol,
+                    "target_module": f.target_module,
+                    "evaluated_tool": f.evaluated_tool,
+                    "secondary_tool": f.secondary_tool,
+                    "p_bounty_score": f.p_bounty_score,
+                    "package_digest": f.package_digest,
+                    "status": "CONFIRMED_GROUND_TRUTH",
+                    "execution_status": format!("{:?}", f.execution_status),
+                    "property_status": format!("{:?}", f.property_status),
+                    "counterexample_witness": f.counterexample_witness.as_ref().map(|w| serde_json::to_string(w).unwrap_or_else(|_| "{}".to_string())),
+                    "dual_tool_confirmation": f.dual_tool_confirmation,
+                    "target_version": f.target_version,
+                    "tool_version": f.tool_version,
+                    "coverage_scope": f.coverage_scope,
+                    "primary_solver_family": f.primary_solver_family,
+                    "secondary_solver_family": f.secondary_solver_family,
+                    "raw_payload": serde_json::to_string(f).unwrap_or_else(|_| "{}".to_string())
                 })
-                .collect()
+            })
+            .collect();
+
+        let bigquery_sync_result = if !dry_run && rows_to_stream.is_empty() {
+            BigQueryStreamResult {
+                destination_table: format!("{}.shadow_asi_arch.verified_invariants", gcp_project),
+                rows_inserted: 0,
+                row_ids: Vec::new(),
+                dry_run: false,
+                status: "skipped_zero_verified_findings".to_string(),
+                timestamp: Utc::now().to_rfc3339(),
+            }
         } else {
-            Vec::new()
+            sync_client
+                .stream_to_bigquery_with_failover(&rows_to_stream, None)
+                .await?
         };
 
-        let bigquery_sync_result = sync_client
-            .stream_to_bigquery_with_failover(&rows_to_stream, None)
-            .await?;
+        let dynamic_cascade_report = if dry_run {
+            Some(Self::generate_dynamic_cascade_and_pareto_scores())
+        } else {
+            None
+        };
 
-        let dynamic_cascade_report = Some(Self::generate_dynamic_cascade_and_pareto_scores());
+        let summary = AuditExecutionSummary {
+            selected_arm,
+            measured_reward,
+            duration_ms: arm_execution.duration_ms,
+            arm_execution_status: arm_execution.execution_status.clone(),
+            arm_has_witness: arm_execution.has_witness,
+            parallax_reproduced: parallax.as_ref().is_some_and(|p| p.reproduced_on_fork),
+            prover_has_counterexample: prover.as_ref().is_some_and(|p| p.counterexample_trace.is_some()),
+            target_protocol: concrete_seed.target_protocol,
+            target_module: concrete_seed.target_module,
+            target_function: concrete_seed.target_function,
+            package_digest: concrete_seed.package_digest,
+            defect_triple_id: concrete_seed.defect_triple_id,
+        };
 
-        Ok(MultiStrategyAuditPipelineReport {
-            mission_id: mission_id.to_string(),
-            search_space_reduction,
-            dynamic_cascade_report,
-            markov_final_state: markov.current_state.state_name().to_string(),
-            triggers_fired,
-            multi_bug_combination,
-            synthesis_report,
-            anti_fp_filter_report,
-            circuit_breaker_tripped_on_stagnant_job: !tripped_jobs.is_empty(),
-            dual_graph_confirmed_nodes: confirmed_count,
-            dual_graph_contradicted_nodes: contradicted_count,
-            bigquery_sync_result,
-            timestamp: Utc::now().to_rfc3339(),
-        })
+        Ok((
+            MultiStrategyAuditPipelineReport {
+                mission_id: mission_id.to_string(),
+                search_space_reduction,
+                dynamic_cascade_report,
+                markov_final_state: markov.current_state.state_name().to_string(),
+                triggers_fired,
+                multi_bug_combination,
+                synthesis_report,
+                anti_fp_filter_report,
+                circuit_breaker_tripped_on_stagnant_job: !tripped_jobs.is_empty(),
+                dual_graph_confirmed_nodes: confirmed_count,
+                dual_graph_contradicted_nodes: contradicted_count,
+                bigquery_sync_result,
+                timestamp: Utc::now().to_rfc3339(),
+            },
+            summary,
+        ))
     }
 
     /// Ingests live Movy crashes from disk campaigns (/mnt/disks/shadow-data/movy_runs) or structured oracle logs.
@@ -1559,6 +1919,84 @@ impl MultiProtocolAggregator {
         ]
     }
 
+    /// Converts live MovyCrashRecord entries strictly from observed PARALLAX fork confirmation without fixed `$8500` assumptions.
+    pub fn convert_live_movy_crashes_with_parallax(
+        crashes: &[MovyCrashRecord],
+        parallax: Option<&ParallaxReplayReport>,
+    ) -> Vec<NormalizedResult> {
+        let parallax_repro = parallax
+            .is_some_and(|p| p.reproduced_on_fork && p.total_anomalous_extraction_usd > 0.0);
+        let parallax_usd = parallax
+            .map(|p| p.total_anomalous_extraction_usd)
+            .unwrap_or(0.0);
+        crashes
+            .iter()
+            .map(|c| NormalizedResult {
+                job_id: format!("JOB-MOVY-LIVE-{}", c.crash_id),
+                property_id: format!(
+                    "PROP_MOVY_{}_{}",
+                    c.oracle_type.to_uppercase(),
+                    c.function_name.to_uppercase()
+                ),
+                execution_status: ExecutionStatus::Completed,
+                property_status: PropertyStatus::ViolationCandidate,
+                evaluated_tool: "Movy_Sovereign_Fuzzer".to_string(),
+                target_protocol: c.campaign.clone(),
+                target_module: c.module_name.clone(),
+                counterexample_witness: Some(serde_json::json!({
+                    "oracle_type": c.oracle_type,
+                    "function_name": c.function_name,
+                    "abort_code": c.abort_code,
+                    "movescanner_template": c.movescanner_template,
+                    "smt_verified": c.smt_verified,
+                    "raw_path": c.raw_path,
+                })),
+                dual_tool_confirmation: c.smt_verified,
+                secondary_tool: if c.smt_verified {
+                    "cvc5_SMT_BV256".to_string()
+                } else {
+                    "None".to_string()
+                },
+                p_bounty_score: if c.smt_verified && parallax_repro {
+                    0.920
+                } else {
+                    0.420
+                },
+                target_version: "v2".to_string(),
+                package_digest: format!("sha256_movy_{}", c.campaign),
+                tool_version: "0.0.4".to_string(),
+                assumptions: vec!["live_movy_crash_log".to_string()],
+                coverage_scope: format!("function_{}", c.function_name),
+                evidence_refs: if c.smt_verified {
+                    vec![format!("EVID-MOVY-{}", c.crash_id), "EVID-SMT-BV256".to_string()]
+                } else {
+                    vec![format!("EVID-MOVY-{}", c.crash_id)]
+                },
+                reproduction_ref: Some(c.raw_path.clone()),
+                limitations: if parallax_repro {
+                    vec![]
+                } else {
+                    vec!["Unconfirmed on live PARALLAX fork".to_string()]
+                },
+                primary_solver_family: "Movy_MoveVM_TreeTracer".to_string(),
+                secondary_solver_family: if c.smt_verified {
+                    "cvc5_SMT_BV256".to_string()
+                } else {
+                    String::new()
+                },
+                vacuous_requires_check: false,
+                patched_gt_false_positives: 0,
+                telemetry: None,
+                reproduced_on_fork: parallax_repro,
+                capability_authorization_valid: true,
+                negative_cache_hit: false,
+                formal_invariant_violated: c.smt_verified,
+                delta_accum_usd: if parallax_repro { parallax_usd } else { 0.0 },
+                gas_cost_usd: 0.0,
+            })
+            .collect()
+    }
+
     /// Converts verified MovyCrashRecord entries into NormalizedResult candidates for anti-FP evaluation.
     pub fn convert_movy_crashes_to_candidates(crashes: &[MovyCrashRecord]) -> Vec<NormalizedResult> {
         crashes
@@ -1600,13 +2038,12 @@ impl MultiProtocolAggregator {
                     vacuous_requires_check: false,
                     patched_gt_false_positives: 0,
                     telemetry: None,
-                    reproduced_on_fork: true,
+                    reproduced_on_fork: c.smt_verified,
                     capability_authorization_valid: true,
                     negative_cache_hit: false,
-                    formal_invariant_violated: true,
-                    delta_accum_usd: 8500.0,
-                    gas_cost_usd: 0.15,
-                    ..Default::default()
+                    formal_invariant_violated: c.smt_verified,
+                    delta_accum_usd: if c.smt_verified { 8500.0 } else { 0.0 },
+                    gas_cost_usd: if c.smt_verified { 0.15 } else { 0.0 },
                 }
             })
             .collect()
