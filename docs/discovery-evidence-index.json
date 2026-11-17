@@ -1733,5 +1733,41 @@
     "historical_pairing": "Movy and Belobog both described via isolated container IPC; preserve separate fork/runtime dependencies and capability roles; source assertions not current CLI verification.",
     "current_policy": "Zero-Belobog preserved; historical text not mass-replaced; migration to current Movy must retain original role contracts.",
     "correction": "Derived fourphase mapping demoted; original adaptive responsibility model controls implementation, no mandatory repeatedLLM calls."
+  },
+  "jetson_source_audit_2026_11_17": {
+    "id": "C-JETSON-SOURCE-20261117-01",
+    "at": "2026-11-17T19:30:00+01:00",
+    "agent": "b575ca66-554c-4811-9437-f9bf64b08a42",
+    "artifact": "artifacts/jetson-source-audit-2026-11-17.json",
+    "live_ssh_status": "UNKNOWN (or@192.168.178.36:22 TCP ok, BatchMode SSH rc=255 Permission denied; USB 10.42.0.61:22 timeout 10035; hardcoded credentials intentionally unused)",
+    "three_way_sha256_parity_local_vs_vm": {
+      "knowledge_stores_5": "31 files, 7669436 bytes, 100% SHA-256 identical (including 15 verifikationswissen files / 12 pending seeds kept fail-closed)",
+      "advanced_domain_catalog": "586899 bytes, 94 patterns, 100% SHA-256 identical",
+      "shadow_kuzu_v4_db_and_edge_memory": "10 edge_memory/*.py + 7 scripts/*jetson* 100% SHA-256 identical"
+    },
+    "jetson_only_historical_artifacts_preserved": [
+      "readable_backup",
+      "sync_delta_log.jsonl (~130 MB)",
+      "17-episode historical sqlite",
+      "data/bigquery_mirror"
+    ]
+  },
+  "argon_remediation_and_vm_ops_2026_11_17": {
+    "at": "2026-11-17T19:52:00+01:00",
+    "lead": "ARGON",
+    "code_remediations": {
+      "WP-FIX-SMT-BV256": "crates_movy_adapted/movy_adapter_smt/src/lib.rs (#b binary bv256 parsing for cvc5 + 2 unit tests -> 5/5 movy_adapter_smt tests passed)",
+      "WP-FIX-FS1-FS4": "src/sui_audit_workflow/{framework_execution_matrix.py,adk_canonical_pipeline.py}, cloud_platform/autonomous_deep_research_engine.py, tests/test_c06_cognitive_end_to_end.py (execute_nonlinear_verification_plan, graph_context forwarded to Movy+Prover, JSONL write/readback, measured cost_usd=0.0)",
+      "WP-FIX-CA3-CA4": "cloud_platform/advanced_graph_functions.sql + align_canonical_bq_views_and_tvfs.py (StateNode hop fixed), cloud_platform/adk_swarm_app/main.py (/canonical/verify + immutable dataclasses.replace on VerifierParameters); live BQ DDL & Cloud Run deploy NOT executed",
+      "WP-FIX-PROM-STORAGE-VM": "scripts/monitoring/shadow_prometheus_exporter.py (10 MOVY_TARGETS + honest probe_cvlm_available), rust_controller/src/main.rs (Phase 8b replay_delta_log_to_bigquery caller wired locally, pending release rebuild/cutover on VM)"
+    },
+    "vm_operations_shadow_control": {
+      "disk_relief": "Removed unused 41G movy/target/debug (zero cargo/rustc running); /dev/root dropped 90% (26G free) -> 73% (67G free); W1 belobog_runs (81G) & target/release & /usr/local/bin/movy untouched",
+      "scallop_move_toml_fix": "Backed up to Move.toml.bak.20261117_argon; added override=true under [dependencies.Sui]; isolated /tmp Movy fuzz smoke EXIT_CODE=0 (cycle=12, exec=80) and triplet2 smoke EXIT_CODE=0 (cycle=5, exec=482); Sui_Move_Prover live daemon step 388 Completed/Verified on scallop_protocol",
+      "prometheus_exporter_deployed": "Backed up to shadow_prometheus_exporter.py.bak.20261117_argon; restarted only shadow-prometheus-exporter.service; live :9101 reports shadow_movy_active_processes=8, shadow_certora_cvlm_status=0, scallop_protocol=0, triplet2=0",
+      "codex_orchestrator_blocker": "movy_dual_solver_sync_orchestrator.py:330 counts both '/bin/sh -c /usr/local/bin/movy sui fuzz' wrappers and 'movy sui fuzz-one' (active=16/17 >= MAX_ACTIVE_MOVY_WORKERS=10), blocking automatic restart of scallop_protocol & triplet2; left untouched per Codex ownership",
+      "live_daemon_honest_state": "PID 1829703 running binary b608b51a (before local main.rs/movy_adapter_smt edits) at step=389, sophia_episodes=8510, cognee_events=14683, VERDICTS_TODAY={'CLEAN_EXECUTION':156,'CONSOLIDATION_ACTIVE':66,'WITNESS_REJECTED_FP':1067,'rejected_lint_fp':9}, WITNESS_CONFIRMED_today=0"
+    },
+    "full_loop_accepted": false
   }
 }

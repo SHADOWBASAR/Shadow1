@@ -1,0 +1,198 @@
+{
+  "audit_id": "C-JETSON-SOURCE-20261117-01",
+  "work_package": "WP-KNOWLEDGE-C06C",
+  "generated_at_utc": "2026-11-17T18:31:00Z",
+  "mode": "STRICT_READ_ONLY_AUDIT",
+  "git_reference": {
+    "repository": "c:/Users/User/Desktop/Shadow1",
+    "branch": "main",
+    "commit": "355a3327d6b68cbbe0c9f833f173f89abb1a131c",
+    "frozen_code_package": [
+      "src/sui_audit_workflow/memory_graph.py",
+      "tests/test_c06c_knowledge_dualgraph_roundtrip.py"
+    ]
+  },
+  "verbindungsstatus": {
+    "physical_jetson_live": {
+      "status": "UNKNOWN",
+      "configured_sources": [
+        "cloud_platform/jetson_and_vm_edge_bridge.py (SHADOW_JETSON_HOST env unset -> default 192.168.178.36, usb_fallback 10.42.0.61, user=or, port=22)",
+        "scripts/sync_pc_jetson_memory.py (LAN 192.168.178.36:22, USB 10.42.0.61:22)",
+        "rust_controller/src/cluster_coordinator.rs (JetsonEdgeSupervisor primary_ip=192.168.178.36, secondary_ip=10.42.0.61)"
+      ],
+      "env_overrides_active": {},
+      "ssh_config_present": false,
+      "probes": [
+        {
+          "endpoint": "or@192.168.178.36:22",
+          "tcp_connect_ex_rc": 0,
+          "tcp_reachable": true,
+          "ssh_command": "ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -p 22 or@192.168.178.36 \"hostname && id\"",
+          "ssh_returncode": 255,
+          "ssh_stderr": "or@192.168.178.36: Permission denied (publickey,password).",
+          "auth_status": "BLOCKED_NO_BATCHMODE_KEY"
+        },
+        {
+          "endpoint": "or@10.42.0.61:22",
+          "tcp_connect_ex_rc": 10035,
+          "tcp_reachable": false,
+          "auth_status": "UNREACHABLE_TIMEOUT"
+        }
+      ],
+      "obstacle": "192.168.178.36:22 is TCP-reachable but SSH BatchMode=yes failed with Permission denied (publickey,password); 10.42.0.61:22 timed out (WSAEWOULDBLOCK 10035). Legacy hardcoded-password Paramiko scripts were intentionally NOT invoked to respect credential boundaries."
+    },
+    "cloud_vm_shadow_control": {
+      "status": "REACHABLE_READ_ONLY_VERIFIED",
+      "project_id": "shadow-511912",
+      "zone": "europe-west3-a",
+      "vm_name": "shadow-control",
+      "transport": "gcloud.cmd compute ssh --tunnel-through-iap",
+      "account": "silaeren2018@protonmail.com",
+      "kuzu_db_safety": "Never opened live Kuzu or SQLite in write mode or with foreign library; inspected only via stat/ls/sha256sum/ps/systemctl."
+    }
+  },
+  "role_separation": {
+    "physical_jetson_live_state": "UNKNOWN since 2026-11-17T03:49Z due to SSH BatchMode auth block; prior read-only forensics from 2026-11-15 and 2026-11-17T03:49Z documented /home/or/shadow1 (controller PID 684804 terminated on 2026-11-15; 27 files in knowledge_stores; kuzu_db 269,852,672 B with 6 DualGraphNode rows; asi_arch_memory.db 385,024 B with 17 sophia_episodes; sync_delta_log.jsonl ~130 MB; readable_backup & data/bigquery_mirror present).",
+    "jetson_backups_and_mirrors": {
+      "local_rescued_originals": [
+        "artifacts/recovery-v10.1/jetson-originals/readable_backup/{08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md,14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md,21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md,PROVENANCE_GAPS.md}",
+        "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/{multi_protocol_aggregator.rs,property_spec.rs,scheduler.rs}",
+        "docs/recovery-evidence/jetson-originals/ (byte-identical mirror of the 7 rescued files above)",
+        "artifacts/recovery-v10.1/{edge-readonly-inventory.json,edge-shadow-files.json,edge-tcp-probes.json,jetson-controller-live.json}",
+        "data/cloud_results_backup/edge_diagnostics/jetson_orin_diagnostics.txt"
+      ],
+      "local_bigquery_mirror": {
+        "path": "data/bigquery_mirror/verified_findings_bq_mirror.json",
+        "size_bytes": 41165,
+        "sha256_prefix": "96089ed9663ae820"
+      },
+      "vm_ro_disks_and_vault": {
+        "mounts": [
+          "/dev/sdd -> /mnt/ro/heavy100 (ro,norecovery)",
+          "/dev/sdb1 -> /mnt/ro/pd1_prover35g (ro,norecovery)",
+          "/dev/sde1 -> /mnt/ro/pd2_heavyworker30g (ro,norecovery)",
+          "/dev/sdc1 -> /mnt/ro/pd3_revela30g (ro,norecovery)"
+        ],
+        "jetson_vault_capture": "/mnt/ro/heavy100/backups/shadow_cluster_vault_20261101/jetson_daemon_and_sysinfo.json (873 B, Nov 1 2026 capture)",
+        "heavy100_oct29_nov03_data": "/mnt/ro/heavy100/Shadow1/data/memory (asi_arch_memory.db 417,792 B, kuzu_db 29,777,920 B, graphnosis.gai 143,356 B, cognee_feedback.json 11,584 B)",
+        "absent_on_vm_active_tree": [
+          "/mnt/disks/shadow-data/Shadow1/readable_backup (No such file or directory)",
+          "/mnt/disks/shadow-data/Shadow1/data/bigquery_mirror (No such file or directory)",
+          "jetson_readable_backup (not found in /mnt/disks/shadow-data or /mnt/ro)"
+        ]
+      }
+    },
+    "replacement_workers": {
+      "edge_bridge": "cloud_platform/jetson_and_vm_edge_bridge.py (probes 192.168.178.36/10.42.0.61 and routes fallback to Local PC + Cloud Run when Jetson unavailable)",
+      "recovery_loop": "edge_memory/recovery_loop.py::EdgeRecoveryLoop & edge_memory/jetson_shadow_daemon.py (recovery-cycle replacement writer lock for isolated recall/selection; execution_status='not_executed', explicitly NOT physical Jetson GPU/Kuzu execution)"
+    }
+  },
+  "three_way_comparison_jetson_local_vm": {
+    "identisch": [
+      {
+        "artifact_group": "verifikationswissen (15 files, 22,114 B: 12 pending invariant JSONs + README.md, SOURCES.md, STORE_MANIFEST.json)",
+        "evidence": "3-way SHA-256 identical across Jetson (verified 2026-11-15/17), Local Repo, and shadow-control VM (verified live 2026-11-17)."
+      },
+      {
+        "artifact_group": "5 Knowledge Stores full tree (31 files, 7,669,436 B across codewissen/dokuwissen/graphwissen/laufzeitwissen/verifikationswissen)",
+        "evidence": "All 31 files SHA-256 identical between Local Repo and shadow-control VM; 6 core shared non-manifest files also match Jetson 2026-11-15/17 forensic hashes."
+      },
+      {
+        "artifact_group": "data/knowledge/seed (12 JSONs), data/knowledge/domain_sources (8 JSONs), advanced_domain_catalog.json (586,899 B, 94 patterns), data/knowledge/kuzu_store/shadow_kuzu_v4_db (3,080,192 B)",
+        "evidence": "All SHA-256 identical between Local Repo and shadow-control VM."
+      },
+      {
+        "artifact_group": "edge_memory/{cognee_ecl_feedback.py, cognee_ecl_pipeline.py(LF), graphnosis_engine.py, init_jetson_edge.py, jetson_shadow_daemon.py, kuzu_cpg_engine.py, move_rules.metta, puma_symbolic_engine.py, recovery_loop.py, sophia_episodic_memory.py, sync_unified_multi_graph.py} & scripts/{sync_pc_jetson_memory.py, remote_jetson_worker.py, inspect_jetson_details.py, inspect_jetson_shadow1.py, sync_to_jetson.py, verify_pc_and_jetson_datafeed.py, test_jetson_db.py}",
+        "evidence": "All SHA-256 identical between Local Repo and shadow-control VM (cognee_ecl_pipeline.py identical after LF normalization: 6ca0e44ec9baa790...)."
+      },
+      {
+        "artifact_group": "docs/PROVENANCE_GAPS.md (867 B, sha256 9fc3ecdeeb65bc28...)",
+        "evidence": "Byte-identical between rescued Jetson original and Local Repo."
+      }
+    ],
+    "neuer": [
+      {
+        "artifact": "advanced_domain_catalog.json (94 patterns, 586,899 B, sha256 0d7b7e47...)",
+        "where_newer": "Local Repo & shadow-control VM (2026-11-15) vs. Jetson (427,431 B, 2026-10-29)."
+      },
+      {
+        "artifact": "Knowledge Stores expanded 31-file set (added type_dependency_graph_v4.json, dual_graph_and_373k_manifest.json, parallax_open_zerodays_replay_evidence.json, sui_mainnet_live_registry.json, updated STORE_MANIFEST.json)",
+        "where_newer": "Local Repo & shadow-control VM (31 files) vs. Jetson (27 files)."
+      },
+      {
+        "artifact": "src/sui_audit_workflow/memory_graph.py",
+        "where_newer": "Local Repo (frozen WP-KNOWLEDGE-C06C version with STALE upgrade cascade + epistemic edge separation) vs. shadow-control VM (sha256 921870b745d5b61d...)."
+      },
+      {
+        "artifact": "docs/{08,14,21}.md and rust_controller/src/{multi_protocol_aggregator.rs, property_spec.rs, scheduler.rs}",
+        "where_newer": "Current Local Repo & VM versions expanded beyond rescued Oct 29-31 Jetson originals in artifacts/recovery-v10.1/jetson-originals/."
+      },
+      {
+        "artifact": "Runtime memory DBs on shadow-control VM (/mnt/disks/shadow-data/Shadow1/data/memory/)",
+        "where_newer": "shadow-control VM active runtime (asi_arch_memory.db 59,437,056 B, kuzu_db 224,907,264 B, cognee_feedback.json 1,831,977 B, ucb1_bi_telemetry.jsonl 6,638,961 B at 2026-11-17T18:27Z) vs. Local (asi_arch_memory.db 6,950,912 B, kuzu_db 106,500,096 B) and Jetson historical (asi_arch_memory.db 385,024 B / 17 episodes, kuzu_db 269,852,672 B with 6 DualGraphNode rows)."
+      }
+    ],
+    "nur_auf_jetson": [
+      {
+        "path": "/home/or/shadow1/readable_backup/*",
+        "details": "15+ historical report/doc files observed on Jetson 2026-11-13/15 (incl. ALL_40_VERIFIED_FINDINGS.json, 20_ALL_16_..., 14_..., 08_..., 21_..., PROVENANCE_GAPS.md); 7 files rescued locally in artifacts/recovery-v10.1/jetson-originals/, absent as readable_backup/ on shadow-control VM.",
+        "source_class": "prior_forensic_and_local_rescued_archive"
+      },
+      {
+        "path": "/home/or/shadow1/data/memory/sync_delta_log.jsonl (~130 MB) & test_kuzu_db (16,384 B) & Jetson-local asi_arch_memory.db (385,024 B, 17 sophia_episodes) & graphnosis.gai (145,413 B, Oct 30)",
+        "details": "Jetson-specific edge runtime logs/episodes observed on 2026-11-15; current live state since 2026-11-15 UNKNOWN due to BatchMode SSH auth block.",
+        "source_class": "prior_forensic_2026_11_15"
+      },
+      {
+        "path": "/home/or/shadow1/data/bigquery_mirror (48K on Jetson 2026-11-15)",
+        "details": "Present on Jetson (2026-11-15) and locally as data/bigquery_mirror/verified_findings_bq_mirror.json (41,165 B); absent on shadow-control VM.",
+        "source_class": "prior_forensic_2026_11_15_and_local_repo"
+      },
+      {
+        "path": "/home/or/{shadow, haki-sui-shadow, backup_orin_hadacore_20260422, JETSON BACKUP SEPTEMBER 2026, data} & /home/or/shadow1/rust_controller/src (18 .rs Oct 31)",
+        "details": "Historical device-local workspaces/backups on Jetson NVMe (/dev/nvme0n1p1).",
+        "source_class": "prior_forensic_2026_11_13_and_15"
+      }
+    ],
+    "aktuell_nicht_genutzt": [
+      "Jetson shadow-rust-controller daemon (PID 684804 from Oct 30 was terminated and systemd user unit disabled on 2026-11-15).",
+      "scripts/sync_pc_jetson_memory.py live Jetson sync (caller cluster_coordinator.rs:229-273 -> main.rs:2077 exists, but BatchMode SSH fails and edge daemon is stopped).",
+      "data/bigquery_mirror/ on shadow-control VM (absent on VM; superseded by direct BigQuery shadow-511912.shadow_asi_arch sync).",
+      "edge_memory/jetson_shadow_daemon.py recovery-cycle replacement mode on shadow-control VM (not running as a systemd service; VM runs shadow-rust-controller --mode master, shadow_movy_l0_l9_engine.py, shadow-telemetry-engine, shadow-movy-orchestrator, real_dual_solver_smt_racer.py).",
+      "Historical Jetson backup directories (/home/or/shadow, /home/or/haki-sui-shadow, /home/or/JETSON BACKUP SEPTEMBER 2026)."
+    ],
+    "ungeklaert": [
+      "Current live physical Jetson state since 2026-11-15/17T03:49Z (exact current sha256/mtime of /home/or/shadow1/data/memory/*, readable_backup/*, bigquery_mirror/*, scripts/*, active ps/systemd timers) due to BatchMode=yes SSH auth denial.",
+      "Whether an untracked export_bq_to_local_memory.py exists anywhere on physical Jetson /home/or/shadow1 or /home/or/shadow (confirmed absent from tracked local repo 355a3327 and confirmed absent from shadow-control /mnt/disks/shadow-data/Shadow1/scripts/).",
+      "Whether Jetson sync_delta_log.jsonl (~130 MB) or its 17 sophia_episodes / Oct 30 graphnosis.gai contain any unique non-duplicated deltas not yet present in VM asi_arch_memory.db (59.4 MB) / kuzu_db (224.9 MB)."
+    ]
+  },
+  "jetson_only_bestand": [
+    "/home/or/shadow1/readable_backup/* (15+ files observed 2026-11-13/15; 7 rescued locally in artifacts/recovery-v10.1/jetson-originals/; absent on VM)",
+    "/home/or/shadow1/data/memory/sync_delta_log.jsonl (~130 MB) & test_kuzu_db (16,384 B) & Jetson-local 17-episode asi_arch_memory.db (385,024 B) & Oct 30 graphnosis.gai (145,413 B)",
+    "/home/or/shadow1/data/bigquery_mirror/ (48K observed 2026-11-15; local repo holds verified_findings_bq_mirror.json 41,165 B; absent on VM)",
+    "Historical Jetson workspaces (/home/or/shadow, /home/or/haki-sui-shadow, /home/or/backup_orin_hadacore_20260422, /home/or/JETSON BACKUP SEPTEMBER 2026)"
+  ],
+  "benoetigte_daten_codeuebernahme": [
+    "KEINE blinde Komplettkopie oder leere Store-Neuanlage (W1-Migration & 31-Datei-Knowledge-Stores sind lokal und auf shadow-control bereits SHA-256-synchronisiert).",
+    "Nur nach autorisierter SSH-Pubkey-Freigabe auf 192.168.178.36 (ohne Hardcoded-Passwort-Bypass): read-only Diff/Export von Jetson /home/or/shadow1/data/memory/{sync_delta_log.jsonl, asi_arch_memory.db, graphnosis.gai, latest_verified_bounties.json} und Check auf etwaiges Jetson-only export_bq_to_local_memory.py sowie fehlende readable_backup-Dateien (z.B. ALL_40_VERIFIED_FINDINGS.json / Berichte).",
+    "Optional (separates Deployment-Paket durch Claim-Owner): Rollout der lokal eingefrorenen C06C-Erweiterung (src/sui_audit_workflow/memory_graph.py) auf shadow-control VM nach Reviewer-Freigabe; Jetson Knowledge Stores (27 Dateien inkl. altem 427 KB Katalog) nicht ueber neuere 31-Datei-Stores (586 KB 94-Pattern-Katalog) auf VM/Lokal zurückkopieren."
+  ],
+  "tatsaechliche_aufrufverbindung": [
+    "rust_controller/src/cluster_coordinator.rs::sync_pc_and_jetson_edge (L229-273, aufgerufen aus rust_controller/src/main.rs:2077) -> subprocess python scripts/sync_pc_jetson_memory.py -> probe_jetson_hardware() (TCP 192.168.178.36:22 / 10.42.0.61:22) + sync_neo4j() + sync_kuzu() + sync_cognee_and_sophia().",
+    "cloud_platform/jetson_and_vm_edge_bridge.py::probe_jetson_orin_nano() -> TCP-Probe 192.168.178.36:22 / 10.42.0.61:22 + ssh -o BatchMode=yes -o ConnectTimeout=3 or@<cand> 'uname -a && free -m' -> Fallback auf Local PC + Cloud Run Swarm.",
+    "edge_memory/jetson_shadow_daemon.py ('recovery-cycle' CLI) -> edge_memory/recovery_loop.py::EdgeRecoveryLoop (authoritative writer lock -> sophia_episodic_memory.py + cognee_ecl_feedback.py + graphnosis_engine.py, schreibt data/recovery/latest-selection.json als Ersatzworker-Recall ohne Framework-Ausführung).",
+    "export_bq_to_local_memory.py: KEIN Caller und KEINE Datei im getrackten Repo 355a3327 oder auf shadow-control /mnt/disks/shadow-data/Shadow1/scripts/; nur historische Doku-Referenz.",
+    "shadow-control VM aktive Services (live 2026-11-17T18:27Z): shadow-rust-controller.service (--mode master), shadow-movy-engine.service (shadow_movy_l0_l9_engine.py --daemon), shadow-movy-orchestrator.service, shadow-telemetry-engine.service, shadow-ops-auto-error-watchdog.service, shadow-prometheus-exporter.service, openclaw-gateway.service, sui-fork-339738000.service, sui-fork-341905794.service."
+  ],
+  "bereits_vorhandene_funktion": [
+    "Alle 5 Knowledge Stores (31 Dateien, 7,669,436 B inkl. 94-Pattern-Katalog & 12 unveränderte pending verifikationswissen-Seeds) liegen SHA-256-identisch lokal und auf shadow-control vor.",
+    "shadow-control hält aktive laufende Kùzu-CPG (kuzu_db 224.9 MB, kuzu_cpg.db 120.0 MB, kuzu_cpg_w1_w10 17.8 MB) und Sophia/Cognee-Store (asi_arch_memory.db 59.4 MB, cognee_feedback.json 1.83 MB) inkl. live laufender Movy-/Rust-Controller-/SMT-Prozesse.",
+    "Alle C06C-/KS1-KS5-/S1-S5-Verträge (Katalog, Seed-Gate, Dual-Graph Factual vs. Hypothesized, Semantic-Similarity-Guard, STALE-Upgrade-Kaskade, isolierter Kùzu-/SQLite-Roundtrip & Auswahlwirkung) sind lokal durch eingefrorenes memory_graph.py + test_c06c_knowledge_dualgraph_roundtrip.py und Lead-Re-Test (71 passed, 1 skipped) nachgewiesen."
+  ],
+  "verbleibender_test": [
+    "Autorisierter Live-SSH-Read-Only-Check auf physischem Jetson (sobald BatchMode-Pubkey autorisiert wird, um sync_delta_log.jsonl, 17-Episode-asi_arch_memory.db, graphnosis.gai, readable_backup und etwaiges export_bq_to_local_memory.py live zu verifizieren).",
+    "Read-only Delta-Abgleich Jetson sync_delta_log.jsonl (~130 MB) & asi_arch_memory.db (385 KB) vs. VM asi_arch_memory.db (59.4 MB), damit keine einzigartigen Edge-Episoden verloren gehen.",
+    "Optional nach Reviewer-Freigabe: Deployment & E2E-Test der neuen C06C memory_graph.py-Methoden (invalidate_stale_on_upgrade / query_edges_by_epistemic_plane) auf shadow-control VM sowie Live-Neo4j/BigQuery S2-S4 Failover-Abnahme."
+  ]
+}

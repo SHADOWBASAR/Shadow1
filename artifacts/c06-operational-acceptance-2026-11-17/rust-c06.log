@@ -6,3 +6,143 @@ running 4 tests
 test c06_calibration_harness_vs_patched_negative_control_and_gate_a_to_d ... ok
 test c06_errors_timeouts_missing_binary_and_unexpressible ... ok
 test c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift ... ok
+test c06_non_dry_run_daemon_and_audit_sophia_negative_cache_skip_path ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.25s
+
+   Compiling shadow-rust-controller v0.1.0 (C:\Users\User\Desktop\Shadow1\rust_controller)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.92s
+     Running unittests src\lib.rs (target_c06_accept\debug\deps\shadow_rust_controller-265cc1e954ad8e77.exe)
+
+running 55 tests
+test framework_adapters::tests::test_build_movy_autonomous_cli_args_pure_grpc_and_objects ... ok
+test framework_adapters::tests::test_movy_7_oracles_and_5_detectors ... ok
+test framework_adapters::tests::test_movy_snapshot_store_assert_safe_cli_arguments ... ok
+test framework_adapters::tests::test_navi_health_factor_and_liquidation ... ok
+test framework_adapters::tests::test_cetus_dynamic_tick_decoder_and_uleb128 ... ok
+test framework_adapters::tests::test_deepbook_flash_loan_ptb_builder ... ok
+test cloud_sync::tests::test_upload_to_gcs_normalizes_double_gs_prefix ... ok
+test generated_invariants::tests::test_dom_069_to_075_invariants_and_dispatcher ... ok
+test generated_invariants::tests::test_dom_bucket_dof_orphan_048_detection ... ok
+test framework_adapters::tests::test_movy_tracer_config_and_concolic ... ok
+test generated_invariants::tests::test_dom_pyth_staleness_014_exponent_mismatch ... ok
+test generated_invariants::tests::test_dom_supra_xoracle_decimals_053_drift ... ok
+test generated_invariants::tests::test_dom_volo_epoch_unstake_ticket_051_arbitrage ... ok
+test generated_invariants::tests::test_e1_oracle_staleness_detected ... ok
+test generated_invariants::tests::test_dom_zellic_cfg_dead_loop_038_detection ... ok
+test generated_invariants::tests::test_f1_flash_loan_insolvency_detected ... ok
+test property_spec::tests::f1_compile_all_for_target_checked_rejects_empty_no_mock_fallback ... ok
+test multi_protocol_aggregator::tests::test_ingest_live_movy_crashes_and_filter_calibration_harness ... ok
+test property_spec::tests::f1_compile_all_uses_labeled_placeholder_only ... ok
+test generated_invariants::tests::test_f2_dust_bypass_detected ... ok
+test generated_invariants::tests::test_valid_composite_flow ... ok
+test generated_invariants::tests::test_synthesize_dynamic_property_spec ... ok
+test monitor::tests::test_master_topology_validation ... ok
+test property_spec::tests::f1_validate_target_rejects_empty_and_unqualified ... ok
+test property_spec::tests::f2_compile_typed_rejects_empty_unqualified_and_placeholder ... ok
+test property_spec::tests::f3_spec_artifact_separate_from_executed_verdict ... ok
+test property_spec::tests::test_pyth_pull_oracle_ptb_prefix_package_ids ... ok
+test property_spec::tests::test_pyth_pull_oracle_ptb_prefix_original_package_id ... ok
+test scheduler::tests::test_hydrate_from_persisted_feedback_shifts_contextual_arm_selection ... ok
+test scheduler::tests::test_map_cognee_arm_to_tool_arm_zero_belobog ... ok
+test search_space_4d::tests::test_collect_production_corpus_prefers_mutating_defi_over_getters ... ok
+test tests::test_bound_local_crates_count ... ok
+test validation_gate::tests::test_validation_gate_confirmed_mainnet ... ok
+test validation_gate::tests::test_validation_gate_benign_lint ... ok
+test vm_execution_bridge::tests::test_build_movy_fuzz_snapshot_args_forwards_oracles ... ok
+test vm_execution_bridge::tests::test_build_movy_fuzz_snapshot_args_never_contains_dash_f ... ok
+test vm_execution_bridge::tests::test_build_movy_static_analysis_args ... ok
+test search_planner::tests::test_partition_into_3tiers_covers_all_missions_disjointly ... ok
+test scheduler::tests::test_sync_penalties_from_cognee_json_and_contextual_prior ... ok
+test vm_execution_bridge::tests::test_prune_legacy_timestamped_worker_dirs_and_all_movy_subcommand_builders ... ok
+test search_space_4d::tests::test_load_dynamic_5memory_ring_missions ... ok
+test validation_gate::tests::test_validation_gate_external_framework ... ok
+test validation_gate::tests::test_validation_gate_defensive_audit_isolation ... ok
+test validation_gate::tests::test_validation_gate_rejected_unverified ... ok
+test validation_gate::tests::test_validation_gate_mock_isolation ... ok
+test vm_execution_bridge::tests::test_reject_non_local_rpc ... ok
+test vm_execution_bridge::tests::test_movy_execution_options_v121_flags_and_companion_spec ... ok
+test vm_execution_bridge::tests::test_resolve_concolic_invocation_oversized_bypass_and_compact_replay ... ok
+test vm_execution_bridge::tests::test_resolve_target_package_and_snapshot_never_uses_mock_or_9000 ... ok
+test vm_execution_bridge::tests::test_f1_f2_no_silent_mock_fallback_and_nonvacuous_specs ... ok
+test storage_router::tests::test_kuzu_w1_w10_structural_hints_and_sophia_cache_offline_safe ... ok
+test storage_router::tests::test_write_movy_ipc_control_and_load_persisted_feedback_state ... ok
+test framework_adapters::tests::test_full_fork_ptb_verifier_and_defect_classes ... ok
+test vm_execution_bridge::tests::test_subscribe_checkpoints_grpc_stream_offline_fails_closed ... ok
+test vm_execution_bridge::tests::test_simulate_transaction_grpc_offline_fails_closed ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.86s
+
+     Running tests\ci_offline.rs (target_c06_accept\debug\deps\ci_offline-ad67f0c76d8cf646.exe)
+
+running 6 tests
+test pareto_dominance_requires_an_improvement_without_regression ... ok
+test graph_upgrade_marks_only_matching_protocol_edges_stale ... ok
+test pareto_front_rejects_dominated_and_replaces_weaker_points ... ok
+test solver_verdict_requires_success_and_one_explicit_answer ... ok
+test movy_fuzz_args_reject_public_sui_endpoints ... ok
+test absent_solver_and_unsupported_spec_do_not_invent_evidence ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\framework_evidence.rs (target_c06_accept\debug\deps\framework_evidence-36c4d327c5b53b8a.exe)
+
+running 7 tests
+test default_result_does_not_claim_completed_execution_or_confirmation ... ok
+test successful_exit_without_observations_is_inconclusive ... ok
+test mismatched_or_failed_output_cannot_be_a_candidate ... ok
+test secondary_name_is_not_independent_evidence ... ok
+test missing_confirmation_fields_are_rejected ... ok
+test wired_adapters_enforce_real_cli_contracts_and_honest_unavailability ... ok
+test cvlm_blocked_stub_and_missing_helpers_fail_honestly_without_false_witnesses ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests\property_restoration.rs (target_c06_accept\debug\deps\property_restoration-eacff1bb2fd0005c.exe)
+
+running 4 tests
+test graph_feedback_is_read_only_and_requires_seed_evidence ... ok
+test free_text_constraints_cannot_be_silently_ignored ... ok
+test typed_artifacts_preserve_direction_and_do_not_claim_execution ... ok
+test test_all_m1_through_m8_typed_compilation ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\test_4d_search_space_and_ucb1.rs (target_c06_accept\debug\deps\test_4d_search_space_and_ucb1-73cfc23d2da373ba.exe)
+
+running 6 tests
+test test_3d_defect_triples_combinatorics ... ok
+test test_function_defect_eval_space_373740 ... ok
+test test_anti_markdown20_guard_rule9 ... ok
+test test_concrete_execution_seed_4d_and_movy_cli ... ok
+test test_ucb1_bandit_penalty_clamp_and_temporal_decay ... ok
+test test_armed_seed_dispatcher_all_8_canonical_arms ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\ucb1_exploration.rs (target_c06_accept\debug\deps\ucb1_exploration-a04e3654b320942f.exe)
+
+running 21 tests
+test peeking_and_cancelling_do_not_create_reserve_pulls ... ok
+test arm_only_updates_match_distinct_arms_out_of_order ... ok
+test mismatched_and_unselected_rewards_are_not_reserve_pulls ... ok
+test cloned_bandits_do_not_confuse_later_selections ... ok
+test missing_arms_are_initialized_before_unreserved_selection ... ok
+test arm_only_selector_records_the_same_reasons ... ok
+test conflicting_arm_only_selections_are_not_misattributed ... ok
+test penalties_use_the_recorded_selection_reason ... ok
+test invalid_persisted_selection_tracking_is_rejected ... ok
+test legacy_snapshot_roundtrip_retains_unverified_reserve_separately ... ok
+test tracked_mismatches_and_cancellations_do_not_record_rewards ... ok
+test invalid_reserve_ratios_fail_explicitly_without_poisoning_selection_state ... ok
+test tracked_updates_distinguish_same_arm_reasons_in_either_order ... ok
+test serialized_selections_retain_their_reasons ... ok
+test zero_legacy_reserve_is_distinguished_from_absent_history ... ok
+test zero_and_full_reserve_preserve_initial_exploration ... ok
+test deserialization_rejects_invalid_reserve_ratios_including_nonfinite_values ... ok
+test poisoned_tracking_fails_instead_of_recovering_silently ... ok
+test reserve_tracks_selection_reasons_and_meets_the_quota ... ok
+test concurrent_selections_share_one_reserve_budget ... ok
+test pending_selections_preserve_the_reserve_when_completed_out_of_order ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
