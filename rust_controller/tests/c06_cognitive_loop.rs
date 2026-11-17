@@ -1016,4 +1016,12 @@ conn.close()
         .expect("run shadow-rust-controller audit --dry-run");
     let audit_stdout = String::from_utf8_lossy(&audit_out.stdout);
     assert!(
-        audit_out.status.s
+        audit_out.status.success(),
+        "audit failed: stdout={}\nstderr={}",
+        audit_stdout,
+        String::from_utf8_lossy(&audit_out.stderr)
+    );
+    assert!(audit_stdout.contains("Executing End-to-End Multi-Strategy Audit"));
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
