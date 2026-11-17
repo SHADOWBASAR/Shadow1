@@ -20,6 +20,17 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::Path;
+
+use shadow_adapter_decompiler::{AstUpgradeDiffReport, RevelaDecompilerAdapter};
+use shadow_adapter_rust_fuzz::{FuzzAdapterStatus, RustFuzzRunner, RustFuzzTargetConfig};
+use shadow_adapter_sui_compiler::SuiCompilerAdapter;
+use shadow_adapter_sui_prover::{
+    AdapterExecutionStatus as ProverAdapterStatus, SuiProverAdapter, SuiProverTelemetry,
+};
+use shadow_adapter_sui_simulation::{
+    GrpcEndpointKind, Http2ProbeReport, SimulationStatus, SuiSimulationClient,
+};
 
 use crate::result_schema::{ExecutionStatus, NormalizedResult, PropertyStatus};
 use crate::scheduler::ToolArm;
@@ -374,6 +385,71 @@ impl UnifiedFrameworkController {
         MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
             .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
         args
+    }
+
+    /// Delegates CLI command construction for `sui-prover` to `shadow_adapter_sui_prover::SuiProverAdapter`.
+    pub fn build_sui_prover_adapter_cmd(
+        binary_path: &str,
+        specs_path: &str,
+        extra_args: &[&str],
+    ) -> Vec<String> {
+        SuiProverAdapter::new(binary_path).build_command(specs_path, extra_args)
+    }
+
+    /// Checks `sui-prover` binary readiness via `shadow_adapter_sui_prover::SuiProverAdapter`.
+    pub fn check_sui_prover_available(binary_path: &str) -> Result<(), ProverAdapterStatus> {
+        SuiProverAdapter::new(binary_path).check_binary_available()
+    }
+
+    /// Evaluates whether a `SuiProverTelemetry` report represents a non-vacuous formal proof.
+    pub fn is_non_vacuous_prover_telemetry(telemetry: &SuiProverTelemetry) -> bool {
+        telemetry.is_non_vacuous_proof()
+    }
+
+    /// Delegates authentic `revela -b <FILE>` argument construction to `shadow_adapter_decompiler::RevelaDecompilerAdapter`.
+    pub fn build_revela_adapter_args(binary_path: &str, bytecode_file: &Path) -> Vec<String> {
+        RevelaDecompilerAdapter::new(binary_path).build_revela_args(bytecode_file)
+    }
+
+    /// Delegates versioned AST upgrade diff extraction to `shadow_adapter_decompiler::RevelaDecompilerAdapter`.
+    pub fn extract_revela_upgrade_diff(
+        pkg_v1_name: &str,
+        v1_functions: &[&str],
+        pkg_v2_name: &str,
+        v2_functions: &[&str],
+    ) -> AstUpgradeDiffReport {
+        RevelaDecompilerAdapter::extract_ast_upgrade_diff(
+            pkg_v1_name,
+            v1_functions,
+            pkg_v2_name,
+            v2_functions,
+        )
+    }
+
+    /// Delegates deterministic package bytecode digest computation to `shadow_adapter_sui_compiler::SuiCompilerAdapter`.
+    pub fn compute_compiled_package_digest(module_bytecodes: &[(&str, &[u8])]) -> String {
+        SuiCompilerAdapter::compute_package_digest(module_bytecodes)
+    }
+
+    /// Delegates `cargo fuzz` command building to `shadow_adapter_rust_fuzz::RustFuzzRunner`.
+    pub fn build_rust_fuzz_adapter_cmd(
+        cargo_path: &str,
+        config: &RustFuzzTargetConfig,
+    ) -> Vec<String> {
+        RustFuzzRunner::new(cargo_path).build_command(config)
+    }
+
+    /// Verifies `cargo fuzz` availability via `shadow_adapter_rust_fuzz::RustFuzzRunner`.
+    pub fn check_rust_fuzz_toolchain(cargo_path: &str) -> Result<(), FuzzAdapterStatus> {
+        RustFuzzRunner::new(cargo_path).check_toolchain_available()
+    }
+
+    /// Probes a PARALLAX Tonic HTTP/2 endpoint via `shadow_adapter_sui_simulation::SuiSimulationClient`.
+    pub fn probe_simulation_http2_endpoint(
+        endpoint: GrpcEndpointKind,
+        timeout_ms: u64,
+    ) -> Result<Http2ProbeReport, SimulationStatus> {
+        SuiSimulationClient::new(endpoint).probe_http2_endpoint(timeout_ms)
     }
 }
 
@@ -1036,7 +1112,19 @@ impl FullForkPtbVerifier {
         fork_url: &str,
     ) -> FullForkPtbVerificationRecord {
         let defect_class = Self::resolve_bigquery_defect_class(property_id, signature);
-        let endpoint = if fork_url.is_empty() { "http://127.0.0.1:9005" } else { fork_url };
+        let endpoint_kind = if fork_url.is_empty() || fork_url.contains(":9005") {
+            GrpcEndpointKind::Checkpoint341905794Port9005
+        } else if fork_url.contains(":9002") {
+            GrpcEndpointKind::Checkpoint339738000Port9002
+        } else {
+            GrpcEndpointKind::Custom(fork_url.to_string())
+        };
+        let endpoint_owned = if fork_url.is_empty() {
+            endpoint_kind.uri()
+        } else {
+            fork_url.to_string()
+        };
+        let endpoint = endpoint_owned.as_str();
 
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_millis(500))
@@ -1058,6 +1146,16 @@ impl FullForkPtbVerifier {
                         live_fork_confirmed = true;
                     }
                 }
+            }
+        }
+        if !live_fork_confirmed {
+            let probe_kind = endpoint_kind.clone();
+            if let Ok(Ok(_)) = tokio::task::spawn_blocking(move || {
+                SuiSimulationClient::new(probe_kind).probe_http2_endpoint(350)
+            })
+            .await
+            {
+                live_fork_confirmed = true;
             }
         }
 

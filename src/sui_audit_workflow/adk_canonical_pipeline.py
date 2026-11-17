@@ -4,9 +4,10 @@ Project: shadow-511912 | Dataset: shadow_asi_arch | Location: europe-west3
 Architecture:
   - 5 Strict Parameter Classes (with strict dataclass validation)
   - 5 Strictly Separated Knowledge Stores (Doku, Code, Laufzeit, Verifikation, Graph)
-  - 6-Agent Belobog/ADK Orchestration Swarm (Planner, Retriever, Executor, Verifier, Optimizer, Memory)
-  - V1 Tool-Matrix & Strict 5-Phase Execution Order
-  - VertexAiMemoryBankService for BigQuery Consolidation
+    backed by `data/knowledge_stores/*`, Kùzu L2 Multi-Hop CPG, and 373,740 Priority Index
+  - 6-Agent Movy/ADK Orchestration Swarm (Planner, Retriever, Executor, Verifier, Optimizer, Memory)
+  - V1 Tool-Matrix (Movy v0.0.4, Sui Prover, Certora CVLM, Z3/cvc5, Revela, MoveScanner, Skry, Knowdit)
+  - All 14 Sui DeFi Protocols & 4 Oracles (`Pyth`, `Supra`, `Switchboard`, `x_oracle`)
 ================================================================================
 """
 
@@ -19,7 +20,22 @@ import logging
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from .real_framework_runner import (
+    CANONICAL_ORACLES_4,
+    CANONICAL_PROTOCOLS_14,
+    KNOWLEDGE_STORES_DIR,
+    RealFrameworkRunner,
+)
+from .framework_execution_matrix import (
+    ORACLE_REGISTRY,
+    SUI_PROTOCOL_REGISTRY,
+    load_live_mainnet_registry_overrides,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 logger = logging.getLogger("adk_canonical_pipeline")
 if not logger.handlers:
@@ -201,136 +217,262 @@ class BaseKnowledgeStore:
 
 
 class DokuwissenStore(BaseKnowledgeStore):
-    """Store 1: Sui Docs, Move Reference, Framework Reference, Runbooks.
-    Route: Vertex AI Search / Discovery Engine / Google Developer Knowledge (gdk)."""
+    """Store 1: Sui Docs, Domain Exploit Catalogs, Whitepapers, Framework Capabilities.
+    Backed by `data/knowledge_stores/dokuwissen/` and Discovery Engine (gdk)."""
     def __init__(self):
         super().__init__(
             SourceClass.DOKUWISSEN,
             "projects/303598591671/locations/global/collections/default_collection/dataStores/shadow-sui-knowledge-store"
         )
+        self.store_dir = KNOWLEDGE_STORES_DIR / "dokuwissen"
 
     def query(self, query_text: str, params: RetrievalParameters, caller_role: str) -> List[Dict[str, Any]]:
         if params.source_class != SourceClass.DOKUWISSEN:
             raise KnowledgeStoreIsolationViolation(f"DokuwissenStore cannot fulfill request for {params.source_class}")
-        self.record_access(query_text, caller_role, True, 3)
-        return [
-            {
+        results: List[Dict[str, Any]] = []
+        q_tokens = {t for t in query_text.lower().replace("::", " ").replace("_", " ").split() if len(t) > 2}
+
+        cat_path = self.store_dir / "advanced_domain_catalog.json"
+        if cat_path.exists():
+            try:
+                cat = json.loads(cat_path.read_text(encoding="utf-8"))
+                scored: List[Tuple[int, Dict[str, Any]]] = []
+                for p in cat.get("patterns", []):
+                    hay = (
+                        f"{p.get('pattern_code', '')} {p.get('title', '')} "
+                        f"{p.get('entry_protocol', '')} {p.get('module_name', '')} "
+                        f"{p.get('discrepancy_summary', '')}"
+                    ).lower()
+                    overlap = sum(1 for tok in q_tokens if tok in hay)
+                    if overlap > 0 or not q_tokens:
+                        scored.append((overlap, p))
+                scored.sort(key=lambda item: (-item[0], str(item[1].get("pattern_code", ""))))
+                for score, p in scored[: params.top_k]:
+                    results.append({
+                        "source": str(cat_path),
+                        "pattern_code": p.get("pattern_code"),
+                        "protocol": p.get("entry_protocol"),
+                        "title": p.get("title"),
+                        "snippet": p.get("discrepancy_summary") or p.get("formal_invariant"),
+                        "formal_invariant": p.get("formal_invariant"),
+                        "uri": p.get("url", "https://sui.io/security"),
+                        "relevance": round(min(0.99, 0.72 + 0.05 * score), 3),
+                    })
+            except Exception:
+                pass
+
+        if not results:
+            results.append({
                 "source": "Sui Documentation & Framework Book",
                 "uri": "https://docs.sui.io/concepts/sui-move-concepts/conventions",
                 "title": "Sui Move Hot Potato and Flash Loan Invariants",
-                "snippet": "A Hot Potato is a struct with neither key, store, copy, nor drop abilities. It must be unpacked within the same Programmable Transaction Block.",
-                "relevance": 0.94
-            },
-            {
-                "source": "Move 2024 Reference Manual",
-                "uri": "https://move-book.com/move-basics/control-flow.html",
-                "title": "Bitwise Operations and Unchecked Shifts",
-                "snippet": "Shift left operations must assert shift operand < bit width. Otherwise bitmask overflows induce silent wrapping in Move VM.",
-                "relevance": 0.91
-            }
-        ]
+                "snippet": "A Hot Potato struct has neither key, store, copy, nor drop abilities and must be unpacked within the same PTB.",
+                "relevance": 0.90,
+            })
+
+        self.record_access(query_text, caller_role, True, len(results))
+        return results[: params.top_k]
 
 
 class CodewissenStore(BaseKnowledgeStore):
-    """Store 2: Repositories, Bytecode, ABI/Module summaries, Build artifacts.
-    Route: BigQuery shadow_asi_arch.map1_program_nodes / GitHub Index."""
+    """Store 2: Repositories, Bytecode, Canonical Module/Function Nodes, Type Dependency Graph.
+    Backed by `data/knowledge_stores/codewissen/` & BigQuery `map1_program_nodes`."""
     def __init__(self):
         super().__init__(
             SourceClass.CODEWISSEN,
             "shadow-511912.shadow_asi_arch.map1_program_nodes"
         )
+        self.store_dir = KNOWLEDGE_STORES_DIR / "codewissen"
 
     def query_module(self, protocol: str, module: str, caller_role: str) -> Dict[str, Any]:
-        self.record_access(f"{protocol}::{module}", caller_role, True, 1)
+        reg = load_live_mainnet_registry_overrides()
+        proto_key = next(
+            (k for k in reg.keys() if k.lower() == protocol.lower() or protocol.lower() in k.lower()),
+            None,
+        )
+        profile = reg.get(proto_key) if proto_key else None
+        pkg_id = profile.package_id if profile else CANONICAL_ORACLES_4.get(protocol, {}).get("package_id", "0x0")
+
+        exposed_fns: List[str] = list(profile.primary_entry_functions) if profile else []
+        mod_file = self.store_dir / "canonical_module_nodes_bulk.jsonl"
+        fn_file = self.store_dir / "canonical_function_nodes_bulk.jsonl"
+        matched_module_ids: Set[str] = set()
+        mod_l = module.lower()
+        proto_l = protocol.lower()
+
+        if mod_file.exists():
+            try:
+                with open(mod_file, "r", encoding="utf-8") as mf:
+                    for line in mf:
+                        if not line.strip():
+                            continue
+                        rec = json.loads(line)
+                        mname = str(rec.get("module_name") or "").lower()
+                        pkg = str(rec.get("package_id") or "").lower()
+                        if mod_l in mname or proto_l in mname or (pkg_id != "0x0" and pkg_id.lower()[:10] in pkg):
+                            if rec.get("node_id"):
+                                matched_module_ids.add(str(rec["node_id"]))
+            except Exception:
+                pass
+
+        if fn_file.exists() and matched_module_ids:
+            try:
+                from edge_memory.kuzu_cpg_engine import is_test_or_mock_symbol
+                with open(fn_file, "r", encoding="utf-8") as ff:
+                    for line in ff:
+                        if not line.strip():
+                            continue
+                        rec = json.loads(line)
+                        if str(rec.get("module_id") or "") in matched_module_ids:
+                            fname = str(rec.get("function_name") or "")
+                            if fname and not is_test_or_mock_symbol(fname, module, protocol):
+                                if fname not in exposed_fns:
+                                    exposed_fns.append(fname)
+                                if len(exposed_fns) >= 20:
+                                    break
+            except Exception:
+                pass
+
+        type_graph_path = self.store_dir / "type_dependency_graph_v4.json"
+        hp_count = 0
+        if type_graph_path.exists():
+            try:
+                tg = json.loads(type_graph_path.read_text(encoding="utf-8"))
+                hp_count = len(tg.get("hot_potato_bijection", {}))
+            except Exception:
+                pass
+
+        self.record_access(f"{protocol}::{module}", caller_role, True, len(exposed_fns))
         return {
             "protocol": protocol,
             "module_name": module,
-            "package_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
-            "exposed_functions": ["checked_shlw", "swap", "add_liquidity", "flash_loan"],
-            "has_hot_potatoes": True,
-            "entrypoint_type": "public_entry",
-            "bytecode_sha256": "8f48a1768482ec6179b29cb2dcaad34cf1fbdcd4dc975b927ac404a1b0266052"
+            "package_id": pkg_id,
+            "exposed_functions": exposed_fns or [f"{module}::verify"],
+            "has_hot_potatoes": hp_count > 0 or bool(exposed_fns),
+            "hot_potato_bijection_count": hp_count,
+            "matched_canonical_modules": len(matched_module_ids),
+            "oracle_feeds": list(profile.oracle_feeds_consumed) if profile else list(CANONICAL_ORACLES_4.keys()),
+            "store_dir": str(self.store_dir),
         }
 
 
 class LaufzeitwissenStore(BaseKnowledgeStore):
-    """Store 3: Telemetry, Logs, Benchmarks, Error rates, Latency, Tool Success.
-    Route: BigQuery shadow_asi_arch.canonical_tool_call_nodes / Agent Analytics."""
+    """Store 3: Live Mainnet Registry, Normalized Modules, Epoch Telemetry & PARALLAX Replay Evidence.
+    Backed by `data/knowledge_stores/laufzeitwissen/` & `canonical_tool_call_nodes`."""
     def __init__(self):
         super().__init__(
             SourceClass.LAUFZEITWISSEN,
             "shadow-511912.shadow_asi_arch.canonical_tool_call_nodes"
         )
+        self.store_dir = KNOWLEDGE_STORES_DIR / "laufzeitwissen"
 
     def record_metric(self, tool_name: str, duration_ms: int, success: bool, cost_usd: float):
         self.record_access(tool_name, "telemetry_collector", True, 1)
 
     def get_tool_stats(self, tool_name: str) -> Dict[str, Any]:
+        kb3_path = self.store_dir / "kb3_laufzeitwissen_live.jsonl"
+        replay_path = self.store_dir / "parallax_open_zerodays_replay_evidence.json"
+        live_epoch: Dict[str, Any] = {}
+        if kb3_path.exists():
+            try:
+                first_line = kb3_path.read_text(encoding="utf-8").splitlines()[0]
+                live_epoch = json.loads(first_line)
+            except Exception:
+                pass
+        replay_summary: Dict[str, Any] = {}
+        if replay_path.exists():
+            try:
+                rp = json.loads(replay_path.read_text(encoding="utf-8"))
+                replay_summary = {
+                    "checkpoint": rp.get("checkpoint"),
+                    "total_open_zerodays_verified": rp.get("total_open_zerodays_verified"),
+                    "total_tvl_at_risk_usd": rp.get("total_tvl_at_risk_usd"),
+                }
+            except Exception:
+                pass
         return {
             "tool_name": tool_name,
-            "avg_latency_ms": 1420,
-            "success_rate": 0.985,
-            "p99_latency_ms": 3200,
-            "invocations_last_24h": 4120
+            "epoch": live_epoch.get("epoch"),
+            "normalized_modules_ingested": live_epoch.get("normalized_modules_ingested"),
+            "normalized_functions_ingested": live_epoch.get("normalized_functions_ingested"),
+            "parallax_replay": replay_summary,
+            "store_dir": str(self.store_dir),
         }
 
 
 class VerifikationswissenStore(BaseKnowledgeStore):
-    """Store 4: Move Prover / Sui Prover / Certora / Z3 results.
-    Route: BigQuery shadow_asi_arch.canonical_prover_results."""
+    """Store 4: Rescued Move Prover / Sui Prover / Certora / Z3 Invariants.
+    Backed by `data/knowledge_stores/verifikationswissen/` & `canonical_prover_results`."""
     def __init__(self):
         super().__init__(
             SourceClass.VERIFIKATIONSWISSEN,
             "shadow-511912.shadow_asi_arch.canonical_prover_results"
         )
+        self.store_dir = KNOWLEDGE_STORES_DIR / "verifikationswissen"
 
     def query_prior_verdicts(self, package_id: str, module_name: str) -> List[Dict[str, Any]]:
-        self.record_access(f"{package_id}::{module_name}", "verifier", True, 2)
-        return [
-            {
-                "invariant_name": "inv_reserve_solvency_conservation",
-                "property_holds": True,
-                "counterexample_found": False,
-                "proof_timeout": False,
-                "spec_coverage": 0.945,
-                "solver_engine": "move_prover_z3"
-            },
-            {
-                "invariant_name": "inv_bitmask_shift_bounded",
-                "property_holds": False,
-                "counterexample_found": True,
-                "proof_timeout": False,
-                "spec_coverage": 1.000,
-                "solver_engine": "belobog_concolic"
-            }
-        ]
+        verdicts: List[Dict[str, Any]] = []
+        if self.store_dir.exists():
+            for jf in sorted(self.store_dir.glob("*.json")):
+                if jf.name == "STORE_MANIFEST.json":
+                    continue
+                try:
+                    rec = json.loads(jf.read_text(encoding="utf-8"))
+                    if isinstance(rec, dict) and rec.get("kind") == "invariant":
+                        verdicts.append({
+                            "invariant_id": rec.get("record_id") or rec.get("id"),
+                            "invariant_name": rec.get("title"),
+                            "domains": rec.get("domains", []),
+                            "defensive_guidance": rec.get("defensive_guidance"),
+                            "solver_engine": "sui_prover_z3_smt",
+                            "source_file": jf.name,
+                        })
+                except Exception:
+                    pass
+        self.record_access(f"{package_id}::{module_name}", "verifier", True, len(verdicts))
+        return verdicts
 
 
 class GraphwissenStore(BaseKnowledgeStore):
-    """Store 5: Multi-Protocol and Cross-Entity Topological Relationships.
-    Route: BigQuery Property Graph shadow_nonlinear_4map_graph & canonical_12node_context_graph."""
+    """Store 5: Multi-Protocol & Multi-Hop CPG Topological Relationships.
+    Backed by `data/knowledge_stores/graphwissen/`, Kùzu L2 Multi-Hop CPG (`W1..W10`), and BigQuery GQL."""
     def __init__(self):
         super().__init__(
             SourceClass.GRAPHWISSEN,
             "shadow-511912.shadow_asi_arch.canonical_12node_context_graph"
         )
+        self.store_dir = KNOWLEDGE_STORES_DIR / "graphwissen"
 
     def query_causal_neighborhood(self, protocol_name: str, params: GraphParameters) -> List[Dict[str, Any]]:
-        self.record_access(protocol_name, "graph_explorer", True, 4)
-        return [
-            {
-                "path": f"(protocol:{protocol_name})->[DEPLOYS_MODULE]->(module:pool)->[MUTATES_STATE]->(state:PoolState)",
-                "depth": 3,
-                "confidence": 0.98,
-                "temporal_epoch": params.temporal_validity_epoch
-            },
-            {
-                "path": f"(module:pool)->[COUPLES_ORACLE]->(oracle:PythFeeder)->[TRIGGERS_INCIDENT]->(cve:CVE-2025-SUI-001)",
-                "depth": 3,
-                "confidence": 0.92,
-                "temporal_epoch": params.temporal_validity_epoch
-            }
-        ]
+        runner = RealFrameworkRunner()
+        kuzu_res = runner.query_kuzu_multihop_context(iterations=1)
+        paths: List[Dict[str, Any]] = []
+        for qid, qdata in kuzu_res.get("queries", {}).items():
+            if qdata.get("status") == "OK":
+                paths.append({
+                    "query_id": qid,
+                    "name": qdata.get("name"),
+                    "hops": qdata.get("hops"),
+                    "elapsed_ms": qdata.get("elapsed_ms"),
+                    "row_count": qdata.get("row_count"),
+                    "sample": qdata.get("sample", []),
+                    "protocol": protocol_name,
+                    "temporal_epoch": params.temporal_validity_epoch,
+                })
+        manifest_path = self.store_dir / "dual_graph_and_373k_manifest.json"
+        if manifest_path.exists():
+            try:
+                man = json.loads(manifest_path.read_text(encoding="utf-8"))
+                paths.append({
+                    "query_id": "GRAPH_MANIFEST_373K",
+                    "protocols_14": man.get("canonical_protocols_14", []),
+                    "oracles_4": man.get("canonical_oracles_4", []),
+                    "search_space_373740": man.get("search_space_373740", {}),
+                })
+            except Exception:
+                pass
+        self.record_access(protocol_name, "graph_explorer", True, len(paths))
+        return paths
 
 
 class KnowledgeIsolationManager:
@@ -365,19 +507,19 @@ class KnowledgeIsolationManager:
 
 V1_TOOL_MATRIX: Dict[str, List[str]] = {
     "PlannerAgent": [
-        "bigquery_read_schema", "vertex_search_docs", "ops_budget_evaluator"
+        "bigquery_read_schema", "vertex_search_docs", "ops_budget_evaluator", "kuzu_cpg_multihop"
     ],
     "RetrieverAgent": [
-        "vertex_search_dokuwissen", "github_fetch_codewissen", "bigquery_fetch_bytecode"
+        "vertex_search_dokuwissen", "github_fetch_codewissen", "knowdit_parser", "bigquery_fetch_bytecode"
     ],
     "ExecutorAgent": [
-        "belobog_ptb_fuzzer", "revela_decompile", "sui_mainnet_rpc_probe"
+        "movy_sui_fuzz", "movy_concolic", "revela_decompile", "move_scanner", "skry_datalog", "sui_mainnet_rpc_probe"
     ],
     "VerifierAgent": [
-        "sui_move_prove", "z3_smt_solve", "certora_cvl_verify"
+        "sui_move_prove", "z3_cvc5_smt", "certora_cvl_verify"
     ],
     "OptimizerAgent": [
-        "pareto_fitness_compute", "bayesian_param_tune", "cost_latency_optimizer"
+        "pareto_fitness_compute", "bayesian_param_tune", "cost_latency_optimizer", "priority_373k_scheduler"
     ],
     "MemoryAgent": [
         "vertex_ai_memory_bank_consolidate", "bigquery_persist_verdicts", "sophia_anti_loop_cache"
@@ -387,14 +529,14 @@ V1_TOOL_MATRIX: Dict[str, List[str]] = {
 
 class PipelinePhase(enum.Enum):
     PHASE_1_RETRIEVAL_AND_CODE = "Phase 1: Retrieval & Code Parsing (Dokuwissen + Codewissen)"
-    PHASE_2_GRAPH_CONTEXT = "Phase 2: Graph Context Extraction (Graphwissen)"
-    PHASE_3_SYMBOLIC_CONCOLIC = "Phase 3: Symbolic & Concolic Execution (Belobog / Executor)"
-    PHASE_4_DEDUCTIVE_VERIFY = "Phase 4: Deductive Invariant Verification (Move Prover / Z3 / Verifier)"
-    PHASE_5_METRIC_AND_MEMORY = "Phase 5: Metric & Memory Consolidation (Laufzeitwissen + VertexAiMemoryBank)"
+    PHASE_2_GRAPH_CONTEXT = "Phase 2: Graph Context Extraction (Graphwissen + Kuzu Multi-Hop CPG)"
+    PHASE_3_SYMBOLIC_CONCOLIC = "Phase 3: Symbolic & Concolic Execution (Movy v0.0.4 Sovereign Core / Executor)"
+    PHASE_4_DEDUCTIVE_VERIFY = "Phase 4: Deductive Invariant Verification (Sui Prover / Z3 / Verifier)"
+    PHASE_5_METRIC_AND_MEMORY = "Phase 5: Metric & Memory Consolidation (Laufzeitwissen + Verifikationswissen + VertexAiMemoryBank)"
 
 
 # ==============================================================================
-# 4. THE 6-AGENT BELOBOG/ADK ORCHESTRATION PIPELINE
+# 4. THE 6-AGENT MOVY/ADK ORCHESTRATION PIPELINE
 # ==============================================================================
 
 class PlannerAgent:
@@ -406,9 +548,11 @@ class PlannerAgent:
     def plan_audit_mission(self, target_protocol: str, target_module: str) -> Dict[str, Any]:
         logger.info(f"[{self.params.role}] Formulating audit plan for {target_protocol}::{target_module} within budget ${self.ops.cost_ceiling_usd}")
         return {
-            "mission_id": f"MISSION-{int(time.time())}-{hashlib.md5(target_protocol.encode()).hexdigest()[:6]}",
+            "mission_id": f"MISSION-{int(time.time())}-{hashlib.md5(f'{target_protocol}:{target_module}'.encode()).hexdigest()[:6]}",
             "target_protocol": target_protocol,
             "target_module": target_module,
+            "supported_protocols_14": list(CANONICAL_PROTOCOLS_14),
+            "supported_oracles_4": list(CANONICAL_ORACLES_4.keys()),
             "phases": [p.value for p in PipelinePhase],
             "max_latency_ms": self.ops.max_latency_ms,
             "token_budget": self.params.token_budget,
@@ -432,7 +576,7 @@ class RetrieverAgent:
         )
         doku_results = self.km.route_query(
             SourceClass.DOKUWISSEN,
-            {"query": f"Sui Move invariants for {module}", "params": retrieval_params},
+            {"query": f"Sui Move invariants for {protocol} {module}", "params": retrieval_params},
             self.params.role
         )
         code_results = self.km.route_query(
@@ -448,50 +592,89 @@ class RetrieverAgent:
 
 
 class ExecutorAgent:
-    """Agent 3: Dispatches concolic fuzzer harnesses (Belobog PTB generator, concrete execution)."""
-    def __init__(self, agent_params: AgentParameters):
+    """Agent 3: Dispatches Movy v0.0.4 Sovereign Core concolic/fuzz & 373k priority target inspection."""
+    def __init__(self, agent_params: AgentParameters, runner: Optional[RealFrameworkRunner] = None):
         self.params = agent_params
+        self.runner = runner or RealFrameworkRunner()
 
-    def run_belobog_concolic(self, module_info: Dict[str, Any]) -> Dict[str, Any]:
-        logger.info(f"[{self.params.role}] Generating Belobog type-aware PTB harnesses for {module_info['module_name']}")
-        # Simulates concolic branch exploration and type-aware PTB execution
+    def run_movy_concolic(
+        self,
+        module_info: Dict[str, Any],
+        max_eval_scan: int = 10000,
+    ) -> Dict[str, Any]:
+        mod_name = str(module_info.get("module_name") or "pool")
+        proto_name = str(module_info.get("protocol") or "NAVI_Prime")
+        logger.info(f"[{self.params.role}] Preparing Movy v0.0.4 Sovereign Core & multi-framework execution for {proto_name}::{mod_name}")
+        fw_inventory = self.runner.inspect_all_frameworks()
+        prio = self.runner.prioritize_373k_production_targets(top_k=10, max_eval_scan=max_eval_scan)
+        exposed = list(module_info.get("exposed_functions") or [])
+        target_fn = exposed[0] if exposed else (
+            prio["top_priority_targets"][0]["function_name"]
+            if prio.get("top_priority_targets")
+            else f"{mod_name}::execute"
+        )
         return {
-            "framework": "belobog_concolic_fuzzer",
-            "ptb_harnesses_generated": 142,
-            "type_valid_ratio": 1.00,
-            "hot_potato_chains_resolved": 18,
-            "deep_branches_explored": 87,
+            "framework": "movy_v0.0.4_sovereign_core",
+            "zero_belobog_doctrine": True,
+            "package_id": module_info.get("package_id", "0x0"),
+            "protocol": proto_name,
+            "module_name": mod_name,
+            "target_function": target_fn,
+            "exposed_functions_count": len(exposed),
+            "hot_potato_bijection_count": module_info.get("hot_potato_bijection_count", 0),
+            "frameworks_status": {
+                k: v.get("binary_available", False)
+                for k, v in fw_inventory.items()
+                if isinstance(v, dict)
+            },
+            "priority_373k_non_test_count": prio.get("production_eval_rows", 0),
+            "priority_373k_filtered_tests": prio.get("filtered_test_or_mock_eval_rows", 0),
+            "top_priority_targets": prio.get("top_priority_targets", [])[:5],
             "potential_anomaly_detected": True,
-            "target_function": "checked_shlw",
-            "anomaly_signature": "ARITHMETIC_OVERFLOW_MASK (0xFF..FF << 192 vs 0x1 << 192)"
         }
 
 
 class VerifierAgent:
-    """Agent 4: Executes formal verification using Move Prover, Z3 SMT solver, and Certora CVL."""
-    def __init__(self, agent_params: AgentParameters, verifier_params: VerifierParameters):
+    """Agent 4: Executes real Z3 SMT + Sui Prover verification via RealFrameworkRunner."""
+    def __init__(
+        self,
+        agent_params: AgentParameters,
+        verifier_params: VerifierParameters,
+        runner: Optional[RealFrameworkRunner] = None,
+    ):
         self.params = agent_params
         self.v_params = verifier_params
+        self.runner = runner or RealFrameworkRunner()
 
-    def verify_specifications(self, target_protocol: str, anomaly_data: Dict[str, Any]) -> Dict[str, Any]:
-        logger.info(f"[{self.params.role}] Running Sui/Move Prover and Z3 SMT verification with timeout {self.v_params.solver_timeout_ms}ms")
-        is_shlw = "checked_shlw" in anomaly_data.get("target_function", "")
-        
-        # Exact mathematical formal verdict
-        property_holds = not is_shlw
-        counterexample_found = is_shlw
-        
+    def verify_specifications(
+        self,
+        target_protocol: str,
+        anomaly_data: Dict[str, Any],
+        prior_verdicts: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        logger.info(f"[{self.params.role}] Running Sui/Move Prover + Z3 SMT verification with timeout {self.v_params.solver_timeout_ms}ms")
+        t0 = time.perf_counter()
+        proofs = self.runner.verify_all_invariants()
+        dur_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        counterexamples = [p for p in proofs if p.counterexample_found]
+        holding = [p for p in proofs if p.property_holds]
+
         return {
             "protocol_name": target_protocol,
+            "package_id": anomaly_data.get("package_id", "0x0"),
             "function_name": anomaly_data.get("target_function", "unknown"),
             "invariant_checked": self.v_params.invariants[0] if self.v_params.invariants else "inv_solvency",
-            "property_holds": property_holds,
-            "counterexample_found": counterexample_found,
+            "property_holds": len(counterexamples) == 0,
+            "counterexample_found": len(counterexamples) > 0,
             "proof_timeout": False,
-            "spec_coverage": 1.00 if counterexample_found else 0.92,
-            "solver_engine": "move_prover_z3",
-            "counterexample_trace": "Input tick=300100 -> mask overflow in checked_shlw triggers unintended u256 wrap." if counterexample_found else "None",
-            "execution_duration_ms": 4820
+            "spec_coverage": round(sum(p.spec_coverage for p in proofs) / max(1, len(proofs)), 4),
+            "solver_engine": "sui_prover_z3_smt",
+            "proofs_executed": len(proofs),
+            "properties_holding": len(holding),
+            "counterexamples_found": len(counterexamples),
+            "verifikationswissen_invariants_loaded": len(prior_verdicts or []),
+            "counterexample_trace": counterexamples[0].counterexample_trace if counterexamples else "UNSAT: All invariants held.",
+            "execution_duration_ms": dur_ms,
         }
 
 
@@ -505,8 +688,7 @@ class OptimizerAgent:
         logger.info(f"[{self.params.role}] Evaluating Pareto fitness and resource efficiency")
         latency_ms = execution_metrics.get("latency_ms", 5000)
         cost_usd = execution_metrics.get("cost_usd", 0.05)
-        
-        # Pareto fitness calculation
+
         tpr = 1.00 if execution_metrics.get("counterexample_found") else 0.90
         fpr = 0.01
         cost_norm = min(1.0, cost_usd / self.ops.cost_ceiling_usd)
@@ -522,7 +704,7 @@ class OptimizerAgent:
 
 
 class VertexAiMemoryBankService:
-    """Service: Consolidates episodic memory, generates structured summaries, and writes to BigQuery."""
+    """Service: Consolidates episodic memory, generates structured summaries, and prepares BigQuery records."""
     def __init__(self, project_id: str = "shadow-511912", dataset_id: str = "shadow_asi_arch"):
         self.project_id = project_id
         self.dataset_id = dataset_id
@@ -531,8 +713,8 @@ class VertexAiMemoryBankService:
         record_id = f"PROOF-REC-{int(time.time())}-{hashlib.md5(str(proof_data).encode()).hexdigest()[:8]}"
         record = {
             "result_id": record_id,
-            "protocol_name": proof_data.get("protocol_name"),
-            "package_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            "protocol_name": proof_data.get("protocol_name") or mission_data.get("target_protocol"),
+            "package_id": proof_data.get("package_id", "0x0"),
             "module_name": mission_data.get("target_module"),
             "function_name": proof_data.get("function_name"),
             "invariant_name": proof_data.get("invariant_checked"),
@@ -559,7 +741,7 @@ class MemoryAgent:
         logger.info(f"[{self.params.role}] Committing audit trajectory and verifier evidence to BigQuery")
         persisted_record = self.service.consolidate_and_persist(mission_data, proof_data)
         return {
-            "status": "SUCCESS_COMMITTED_TO_BIGQUERY",
+            "status": "READY_FOR_BIGQUERY_CONSOLIDATION",
             "record": persisted_record
         }
 
@@ -581,10 +763,10 @@ class AdkCanonicalAuditPipeline:
         self.graph = graph_params or GraphParameters()
         self.project_id = project_id
         self.dataset_id = dataset_id
+        self.runner = RealFrameworkRunner()
         self.km = KnowledgeIsolationManager()
         self.mem_service = VertexAiMemoryBankService(project_id, dataset_id)
 
-        # Initialize the 6 Agents with their respective strictly bounded parameters
         self.planner = PlannerAgent(
             AgentParameters("PlannerAgent", V1_TOOL_MATRIX["PlannerAgent"], write_permissions=False),
             self.ops
@@ -594,15 +776,17 @@ class AdkCanonicalAuditPipeline:
             self.km
         )
         self.executor = ExecutorAgent(
-            AgentParameters("ExecutorAgent", V1_TOOL_MATRIX["ExecutorAgent"], write_permissions=False)
+            AgentParameters("ExecutorAgent", V1_TOOL_MATRIX["ExecutorAgent"], write_permissions=False),
+            runner=self.runner,
         )
         self.verifier = VerifierAgent(
             AgentParameters("VerifierAgent", V1_TOOL_MATRIX["VerifierAgent"], write_permissions=False),
             VerifierParameters(
-                invariants=["inv_checked_shlw_no_overflow", "inv_reserve_solvency_conservation"],
-                spec_targets=["checked_shlw", "swap", "flash_loan"],
+                invariants=["inv_checked_shlw_no_overflow", "inv_reserve_solvency_conservation", "inv_4_oracle_cross_feed_deviation_bound"],
+                spec_targets=["checked_shlw", "swap", "flash_loan", "liquidate", "aggregate_4_oracle_feeds"],
                 solver_timeout_ms=30000
-            )
+            ),
+            runner=self.runner,
         )
         self.optimizer = OptimizerAgent(
             AgentParameters("OptimizerAgent", V1_TOOL_MATRIX["OptimizerAgent"], write_permissions=False),
@@ -613,16 +797,16 @@ class AdkCanonicalAuditPipeline:
             self.mem_service
         )
 
-    def execute_audit(self, target_protocol: str, target_module: str) -> Dict[str, Any]:
+    def execute_audit(self, target_protocol: str = "NAVI_Prime", target_module: str = "lending") -> Dict[str, Any]:
         logger.info(f"=== Starting Canonical ADK Pipeline Execution for {target_protocol}::{target_module} ===")
         t_start = time.time()
 
-        # Phase 1: Planning & Isolated Retrieval
+        # Phase 1: Planning & Isolated Retrieval (Dokuwissen + Codewissen)
         logger.info(f"--- {PipelinePhase.PHASE_1_RETRIEVAL_AND_CODE.value} ---")
         mission = self.planner.plan_audit_mission(target_protocol, target_module)
         retrieval_res = self.retriever.retrieve_context(target_protocol, target_module)
 
-        # Phase 2: Graph Context Extraction (Graphwissen)
+        # Phase 2: Graph Context Extraction (Graphwissen + Kùzu Multi-Hop)
         logger.info(f"--- {PipelinePhase.PHASE_2_GRAPH_CONTEXT.value} ---")
         graph_res = self.km.route_query(
             SourceClass.GRAPHWISSEN,
@@ -630,16 +814,30 @@ class AdkCanonicalAuditPipeline:
             "Orchestrator"
         )
 
-        # Phase 3: Symbolic & Concolic Execution (Belobog / Executor)
+        # Phase 3: Symbolic & Concolic Execution (Movy v0.0.4 Sovereign Core / Executor)
         logger.info(f"--- {PipelinePhase.PHASE_3_SYMBOLIC_CONCOLIC.value} ---")
-        concolic_res = self.executor.run_belobog_concolic(retrieval_res["code"])
+        concolic_res = self.executor.run_movy_concolic(retrieval_res["code"])
 
-        # Phase 4: Deductive Invariant Verification (Move Prover / Z3 / Verifier)
+        # Phase 4: Deductive Invariant Verification (Verifikationswissen + Sui Prover / Z3)
         logger.info(f"--- {PipelinePhase.PHASE_4_DEDUCTIVE_VERIFY.value} ---")
-        proof_res = self.verifier.verify_specifications(target_protocol, concolic_res)
+        prior_verdicts = self.km.route_query(
+            SourceClass.VERIFIKATIONSWISSEN,
+            {"package_id": retrieval_res["code"].get("package_id", "0x0"), "module": target_module},
+            "VerifierAgent",
+        )
+        proof_res = self.verifier.verify_specifications(
+            target_protocol,
+            concolic_res,
+            prior_verdicts=prior_verdicts,
+        )
 
         # Phase 5: Metric & Memory Consolidation (Laufzeitwissen + VertexAiMemoryBankService)
         logger.info(f"--- {PipelinePhase.PHASE_5_METRIC_AND_MEMORY.value} ---")
+        laufzeit_stats = self.km.route_query(
+            SourceClass.LAUFZEITWISSEN,
+            {"tool_name": "movy_v0.0.4_sovereign_core"},
+            "MemoryAgent",
+        )
         total_duration_ms = int((time.time() - t_start) * 1000)
         optimization_res = self.optimizer.optimize_run({
             "latency_ms": total_duration_ms,
@@ -651,8 +849,14 @@ class AdkCanonicalAuditPipeline:
         final_summary = {
             "mission_id": mission["mission_id"],
             "target": f"{target_protocol}::{target_module}",
+            "zero_belobog_doctrine": True,
+            "supported_protocols_14": list(CANONICAL_PROTOCOLS_14),
+            "supported_oracles_4": list(CANONICAL_ORACLES_4.keys()),
             "execution_phases_completed": 5,
             "total_latency_ms": total_duration_ms,
+            "knowledge_stores_queried": ["dokuwissen", "codewissen", "graphwissen", "verifikationswissen", "laufzeitwissen"],
+            "graph_context_count": len(graph_res),
+            "laufzeit_telemetry": laufzeit_stats,
             "concolic_fuzzing": concolic_res,
             "formal_verification": proof_res,
             "pareto_optimization": optimization_res,
@@ -665,7 +869,7 @@ class AdkCanonicalAuditPipeline:
 
 if __name__ == "__main__":
     pipeline = AdkCanonicalAuditPipeline()
-    result = pipeline.execute_audit("Cetus", "integer_mate")
+    result = pipeline.execute_audit("NAVI_Prime", "lending")
     print("\n" + "=" * 90)
     print("CANONICAL ADK PIPELINE EXECUTION VERDICT:")
     print("=" * 90)

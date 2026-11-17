@@ -358,3 +358,134 @@ fn test_bayesian_two_witness_posterior_and_gate_a_quarantine() {
     assert!(verdict_accepted.rejection_reason.is_none());
 }
 
+#[test]
+fn test_load_dynamic_5memory_ring_missions_excludes_test_and_toy_modules() {
+    use shadow_rust_controller::search_space_4d::{
+        is_production_defi_target, load_dynamic_5memory_ring_missions,
+    };
+
+    assert!(!is_production_defi_target("external_frameworks::fat_loop", "fat_loop", "u128_to_hex_string_fixed_length"));
+    assert!(!is_production_defi_target("external_frameworks::mole_oracle", "mole_oracle_tests", "test_mole_oracle"));
+    assert!(!is_production_defi_target("cetus_clmm", "tick_math", "test_get_tick_at_invalid_upper_sqrt_price"));
+    assert!(is_production_defi_target("cetus_clmm", "pool", "swap"));
+
+    let missions = load_dynamic_5memory_ring_missions(std::path::Path::new("."), 796);
+    assert!(!missions.is_empty());
+    for m in &missions {
+        assert!(
+            is_production_defi_target(&m.target_protocol, &m.target_module, &m.target_function),
+            "non-production or test target leaked into 5-memory-ring missions: {}::{}::{}",
+            m.target_protocol,
+            m.target_module,
+            m.target_function
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_storage_router_preserves_negative_cache_across_clean_execution_and_isolates_tests() {
+    use shadow_rust_controller::storage_router::{
+        DataPlaneMode, StorageRouter, StorageRouterConfig,
+    };
+
+    let uniq = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!(
+        "shadow_sophia_neg_cache_test_{}_{}",
+        std::process::id(),
+        uniq
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(tmp.join("memory")).unwrap();
+
+    let cfg = StorageRouterConfig {
+        active_mode: DataPlaneMode::KuzuEmbedded,
+        base_data_dir: tmp.clone(),
+        neo4j_http_url: "http://127.0.0.1:1".to_string(),
+        neo4j_bolt_url: "bolt://127.0.0.1:1".to_string(),
+        kuzu_db_path: tmp.join("memory/kuzu_db"),
+        sophia_db_path: tmp.join("memory/asi_arch_memory.db"),
+        cognee_feedback_path: tmp.join("memory/cognee_feedback.json"),
+        graphnosis_gai_path: tmp.join("memory/graphnosis.gai"),
+        sync_delta_log_path: tmp.join("memory/sync_delta_log.jsonl"),
+        latest_bounties_path: tmp.join("memory/latest_bounties.json"),
+        ..Default::default()
+    };
+    let router = StorageRouter::new(cfg.clone());
+
+    // 1. Seed initial FP rejection -> sets negative_cache = 1
+    let (ep1, _, _) = router
+        .record_daemon_iteration_memory_and_graph_with_digest(
+            "TEST-NC-1",
+            "PROP-CETUS-SWAP-DT0",
+            "Cetus",
+            "pool",
+            "swap",
+            0,
+            "Movy_Fuzzer",
+            "Movy_Fuzzer",
+            0.15,
+            0.90,
+            "REJECTED_RULE9",
+            "0xdigest_v1",
+        )
+        .await
+        .expect("initial negative_cache episode should record");
+    assert!(ep1 >= 1);
+
+    let fb1 = router.load_persisted_feedback_state();
+    assert_eq!(fb1.refuted_topologies.len(), 1);
+    let topo_hash = fb1.refuted_topologies.iter().next().unwrap().clone();
+    assert!(router.is_sophia_negative_cached(&topo_hash, "0xdigest_v1"));
+
+    // 2. Subsequent CLEAN_EXECUTION at the SAME package_digest must NOT erase negative_cache=1!
+    let _ = router
+        .record_daemon_iteration_memory_and_graph_with_digest(
+            "TEST-NC-2",
+            "PROP-CETUS-SWAP-DT0",
+            "Cetus",
+            "pool",
+            "swap",
+            0,
+            "Skry_Datalog_CPG",
+            "Skry_Datalog_CPG",
+            0.40,
+            0.85,
+            "CLEAN_EXECUTION",
+            "0xdigest_v1",
+        )
+        .await
+        .expect("clean execution update should succeed");
+    assert!(
+        router.is_sophia_negative_cached(&topo_hash, "0xdigest_v1"),
+        "negative_cache=1 must survive CLEAN_EXECUTION when package_digest is unchanged"
+    );
+
+    // 3. Upgrade / digest change MUST allow resetting negative_cache=0!
+    let _ = router
+        .record_daemon_iteration_memory_and_graph_with_digest(
+            "TEST-NC-3",
+            "PROP-CETUS-SWAP-DT0",
+            "Cetus",
+            "pool",
+            "swap",
+            0,
+            "Movy_Fuzzer",
+            "Movy_Fuzzer",
+            0.45,
+            0.95,
+            "CLEAN_EXECUTION",
+            "0xdigest_v2_upgraded",
+        )
+        .await
+        .expect("digest-change update should succeed");
+    assert!(
+        !router.is_sophia_negative_cached(&topo_hash, "0xdigest_v2_upgraded"),
+        "negative_cache must reset when package_digest changes"
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+

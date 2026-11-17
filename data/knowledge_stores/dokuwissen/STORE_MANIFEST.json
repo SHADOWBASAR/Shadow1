@@ -1,0 +1,25 @@
+{
+  "store_name": "dokuwissen",
+  "created_at": 1794884713.1045096,
+  "tier": "edge_knowledge_layer",
+  "zero_belobog_sanitized": true,
+  "description": "Dedicated knowledge store for domain exploit catalogs, whitepapers, framework capabilities, and defensive synthesis",
+  "file_count": 3,
+  "files": [
+    {
+      "filename": "advanced_domain_catalog.json",
+      "size_bytes": 586899,
+      "sha256": "0d7b7e477e5b2730ae9ddb7bb3f1f0e1c619202185cbd22e261a73d701083317"
+    },
+    {
+      "filename": "multimodal_10pdf_synthesis.json",
+      "size_bytes": 10731,
+      "sha256": "d262ba9fddd45c79fbbab378029f72b09bc986a806a865e0871e28e7415a02cd"
+    },
+    {
+      "filename": "real_world_framework_capabilities.json",
+      "size_bytes": 8108,
+      "sha256": "29c9355c980d539b30c7fbd2c3a740f3f275d4631ca6f30c9972c4975c4839e4"
+    }
+  ]
+}

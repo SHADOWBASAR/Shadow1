@@ -161,18 +161,26 @@
       "probe": [
         "--version"
       ],
-      "source_paths": [],
+      "source_paths": [
+        "external_frameworks/cvl-move-proto/cvlm/Move.toml",
+        "external_frameworks/cvl-move-proto/certora_sui_summaries/Move.toml"
+      ],
+      "integration_paths": [
+        "scripts/cvlm_honest_wrapper.py"
+      ],
       "source": "https://github.com/Certora/cvl-move-proto",
       "revision": "c0984704cf7dfdbf3360f6a578922836b5a88c89",
       "documentation": "https://docs.certora.com/en/latest/docs/move/installation.html",
       "entrypoints": [
-        "certoraSuiProver"
+        "certoraSuiProver",
+        "cvlm verify --package <pkg>"
       ],
-      "blocker": "CVLM is a Move specification library, not a verified cvlm executable. Need reviewed certora-cli version lock, Python 3.9+, Java 21+, Sui CLI and account key for remote verification.",
-      "install": "Install a reviewed pinned certora-cli in isolated venv. Pin cvl-move-proto Move dependencies to manifest revision, not main. Readiness never submits a remote verification job.",
+      "blocker": "BLOCKED_BY_MISSING_CERTORA_PROVER: certoraSuiProver / certoraRun binary and CERTORAKEY cloud key are not installed on shadow-control. /usr/local/bin/cvlm now invokes scripts/cvlm_honest_wrapper.py, which parses real cvlm::manifest::{rule,no_abort_rule,summary,ghost,target} & cvlm_assert* specs separately under parsed_rules and exits 127 without emitting fake VERIFIED_SPECS.",
+      "install": "Mirror cvl-move-proto Move libraries at c0984704; install a reviewed pinned certora-cli + CERTORAKEY when remote verification is enabled. Readiness never submits a remote verification job.",
       "vm_binary": "/usr/local/bin/cvlm",
+      "vm_wrapper_sha256": "f37626a0106c67964bcc6147765075a3b75dc3d374c4309ea6b9c530fa37c5cd",
       "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto",
-      "vm_status": "BLOCKED / STUBBED: `certoraSuiProver` / `certoraRun` binary is NOT installed on shadow-control. `/usr/local/bin/cvlm` is a 52-line custom Python regex stub counting `assert!`/`ghost` tokens and reporting `VERIFIED_SPECS` without invoking any formal prover; `cvl-move-proto` contains only Move spec & summary libraries (`cvlm/` + `certora_sui_summaries/`)."
+      "vm_status": "HONESTLY_BLOCKED (RC=127): Replaced previous 52-line regex stub with scripts/cvlm_honest_wrapper.py; verified on feedback_msl_specs (33 Move files, 8 cvlm core modules, 22 summary files / 91 summary decls, 7 parsed_rules, 7 assert_sites, status=BLOCKED_BY_MISSING_CERTORA_PROVER, verified=false, exit_code=127)."
     },
     {
       "id": "cvc5",
@@ -217,7 +225,7 @@
         "z3 -smt2 <constraints.smt2>"
       ],
       "blocker": "Project permits 4.11.2 and 4.13.4; record selected binary. Python bindings do not prove CLI availability.",
-      "install": "Use official z3-4.13.4 release for platform or pinned source; prover compatibility still needs a fixture.",
+      "install": "Use official z3-4.13.4 release for platform (scripts/install_frameworks.sh updated to Z3_VERSION=4.13.4 with z3-4.13.4-x64-glibc-2.35.zip; HTTP 200 verified, max ELF symbol GLIBC_2.34 compatible with Debian 12 Bookworm glibc 2.36); prover compatibility still needs a fixture.",
       "vm_binary": "/usr/local/bin/z3",
       "vm_status": "Verified working (`Z3 version 4.11.2 - 64 bit`): real `.smt2` `QF_BV` 256-bit `sat` (`RC=0`), `unsat` (`RC=0`), `(try-for smt 50)` `unknown` (`RC=0`), and `-T:1` `timeout` (`RC=0`) verified."
     },
@@ -262,7 +270,8 @@
       "blocker": "Exact CAP-01..TIME-12 implementation and canonical repository unresolved. MoveScan inherited by Movy is not proven to be this MoveScanner.",
       "install": "Supply canonical repository, immutable revision, documented entrypoint and template fixtures. No guessed package or URL.",
       "vm_binary": "/mnt/disks/shadow-data/bin/move-scanner",
-      "vm_status": "Custom Python regex 12-template (`CAP-01..TIME-12`) scanner (`MoveScanner_v1.0_12Templates`) active on VM; writes `/dev/shm/shadow/movescanner_results/movescanner_796_analysis.json`, separates Gate A `gate_a_calibration_only`, filters Rule-8 `balance::join`."
+      "vm_binary_sha256": "dd99a8324be9ea474c85091e62cb8dbc123f50bd92369ced2f1e14a67939c7e2",
+      "vm_status": "Custom Python regex 12-template (`CAP-01..TIME-12`) scanner (`MoveScanner_v1.0_12Templates`) verified on shadow-control against cetus_clmm (RC=0, 14 files scanned, 36 Rule-8 `balance::join` lints filtered, 209 findings); writes `/dev/shm/shadow/movescanner_results/movescanner_796_analysis.json`, separates Gate A `gate_a_calibration_only`."
     },
     {
       "id": "skry",
@@ -280,33 +289,49 @@
       "entrypoints": [
         "python3 src/main.py <source_path> --skip-tests"
       ],
-      "blocker": "Source script, no verified standalone skry CLI. Upstream requirements need lock; experimental analyzer combines LLM classification with static facts.",
-      "install": "Clone recursively at pinned revision, install requirements into isolated venv after locking, use SKRY_LLM_MODE=manual for local preparation. Never enable API mode in readiness checks.",
+      "blocker": "Source script using local tree-sitter-sui-move grammar; experimental analyzer combines LLM classification with static Datalog facts (deterministic SKRY_NO_LLM=1 fallback active on VM).",
+      "install": "Clone recursively at pinned revision, install requirements into isolated venv after locking, use SKRY_NO_LLM=1 / SKRY_LLM_MODE=manual for deterministic runs.",
       "vm_binary": "/usr/local/bin/skry",
+      "vm_binary_sha256": "40c96d8cbdce60cb7a54214ca27008529d2512cadbade6f31117f473fff9d3a1",
       "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/skry",
-      "vm_status": "DEGRADED FOR NON-USER SSH: `--help` works (`RC=0`), but execution as non-`User` fails with `PermissionError: [Errno 13]` traversing `third-party/sui/external-crates` symlink -> `/home/User/.move/...` (`0700 User:User`)."
+      "vm_status": "VERIFIED WORKING FOR ALL USERS: Replaced restricted symlink `third-party/sui/external-crates -> /home/User/.move/...` with world-readable (`a+rX`) 5.5M copy of `move/tooling/tree-sitter`. Verified both as `User` and non-`User` SSH account on `cetus_clmm` (14 files, 21 LOW violations, `capgraph.mmd` + 15 `.facts.md`, RC=1 on findings) and `deepbook` (21 files, 11 LOW violations, `capgraph.mmd` + 22 `.facts.md`, RC=1 on findings)."
     },
     {
       "id": "knowdit",
-      "name": "Knowdit semantic matching",
+      "name": "Knowdit semantic matching & Sui_Move_to_Knowledge_Graph parser",
       "required": true,
-      "versions": [],
+      "versions": [
+        "1.1.3"
+      ],
       "binary": "knowdit",
+      "parser_binary": "knowdit-parser",
       "env": "SHADOW_KNOWDIT_BIN",
       "probe": [
         "--help"
       ],
-      "source_paths": [],
+      "source_paths": [
+        "external_frameworks/knowdit/Cargo.toml"
+      ],
       "integration_paths": [
+        "scripts/knowdit_rex_ityfuzz_graph_engine.py",
         "src/sui_audit_workflow/knowledge_store.py"
       ],
-      "source": null,
-      "revision": null,
-      "blocker": "Canonical package/source, revision and installable entrypoint unresolved; architecture descriptions are not an installed knowledge engine.",
-      "install": "Identify licensed canonical implementation and locked runtime; then validate offline input/output fixture.",
+      "source": "https://github.com/Idealist17/Sui_Move_to_Knowledge_Graph",
+      "revision": "e106a3a67eef4213b8089b0a3fc628acd474f1e1",
+      "patch_file": "patches/knowdit_smitkg.patch",
+      "patch_file_sha256": "7d2ba3057e68dfbd7517b802d74f1806a915e2457a13a2c55ed981e8d1861f17",
+      "entrypoints": [
+        "knowdit --package <pkg>",
+        "knowdit-parser -p <bytecode_dir> -s <sources_dir> --skip-build -n -o <out.json>"
+      ],
+      "blocker": "Compiled Rust parser (`knowdit-parser` / MoveScanner 1.1.3) uses uestc-sec/move which supports Move v6 `.mv` bytecode (`deepbook`, `navi_prime`, `suilend`, `tests/test_project`); Move v7 / `deadc0de` `.mv` packages (`cetus_clmm`, `shadow_canary_pkg`) fall back cleanly to Move source AST extraction inside `scripts/knowdit_rex_ityfuzz_graph_engine.py`.",
+      "install": "Apply patches/knowdit_smitkg.patch (ethnum 1.5.3 for rustc 1.99+ E0512 and Move 2024 `;` module regex), cargo build --release, install knowdit-parser and scripts/knowdit_rex_ityfuzz_graph_engine.py.",
       "vm_binary": "/usr/local/bin/knowdit",
-      "vm_checkout_path": "/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
-      "vm_status": "Custom Python bridge (`knowdit_rex_ityfuzz_graph_engine.py`, 182 lines, hardcoded 6 `DEFI_OBJECTS`, ignores CLI target args) active for `User`; Step 1 Neo4j sync succeeds, Step 2 hits `PermissionError` for non-`User` on `User`-owned `/dev/shm/ityfuzz_snapshots/active_4096_slices.json`."
+      "vm_binary_sha256": "682a0b4dc4075ec2ba6984bf030460d3d6fded7297ff9278741a089c1df3a66f",
+      "vm_parser_binary": "/usr/local/bin/knowdit-parser",
+      "vm_parser_binary_sha256": "dbe68e0c6faeaba341c2f2adeaf957393fb8b38abaf6db78b8c6ca431679ed0c",
+      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/Sui_Move_to_Knowledge_Graph",
+      "vm_status": "VERIFIED WORKING (`RC=0`): `knowdit-parser` compiled cleanly from e106a3a6 + `patches/knowdit_smitkg.patch` and installed to `/usr/local/bin/knowdit-parser` & `/mnt/disks/shadow-data/bin/knowdit-parser`. `scripts/knowdit_rex_ityfuzz_graph_engine.py` analyzes real `--package <dir>` targets (`sudo -u User /usr/local/bin/knowdit --package ...`): `deepbook` (`knowdit-parser+move-ast`: 606 bytecode nodes, 2116 bytecode edges, 21 modules, 549 functions, 1725 call edges, 0 warnings), `navi_prime` (`knowdit-parser+move-ast`: 26 bytecode nodes, 56 bytecode edges, 47 call edges), `cetus_clmm` (`move-ast`: 14 modules, 75 structs, 293 functions, 18 capabilities, 135 call edges, 11 shared objects)."
     },
     {
       "id": "rex",
@@ -328,7 +353,9 @@
       "id": "ityfuzz",
       "name": "ItyFuzz Move support",
       "required": true,
-      "versions": [],
+      "versions": [
+        "0.1.0"
+      ],
       "binary": "ityfuzz",
       "env": "SHADOW_ITYFUZZ_BIN",
       "probe": [
@@ -341,8 +368,12 @@
       "entrypoints": [
         "ityfuzz move -t <build-directory>"
       ],
-      "blocker": "Official quickstart labels Move support under development. Pinned upstream build/features and compatible Sui fixture required.",
-      "install": "Review pinned upstream Cargo build and Move feature before building; no floating curl-to-shell installer."
+      "blocker": "Build succeeds with default features + `--features sui_support` on nightly-2024-01-01 (0 patches; `--no-default-features` fails upstream with E0599 on unconditional EVMInput::get_data_abi). CLI exposes `ityfuzz move -t <build-dir>`, not `ityfuzz sui` expected by legacy rust_controller args. Runtime smoke tests on navi_prime/build, deepbook/build, suilend_defensive_audit/build, and compiled helloworld/build panic at src/move/corpus_initializer.rs:163 (`PartialVMError { major_status: UNKNOWN_VERSION }`) because pinned `fuzzland/ityfuzz-sui-fork` only deserializes older Move bytecode versions than current Move v6/v7 builds.",
+      "install": "cargo build --release --features sui_support with nightly-2024-01-01; install binary to /usr/local/bin/ityfuzz and /mnt/disks/shadow-data/bin/ityfuzz.",
+      "vm_binary": "/usr/local/bin/ityfuzz",
+      "vm_binary_sha256": "4b63879e7ed2ac09076a00d54c53def70aa00f672a0413dd44e7633b4cd7c2ae",
+      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/ityfuzz",
+      "vm_status": "COMPILED_CLI_OK_RUNTIME_BYTECODE_VERSION_MISMATCH: `66M` release binary installed (`/usr/local/bin/ityfuzz`, `/mnt/disks/shadow-data/bin/ityfuzz`); `--help` and `move --help` pass (`RC=0`); `ityfuzz move -t <pkg>/build` hits `PartialVMError { major_status: UNKNOWN_VERSION }` (`RC=101`) on current Move v6/v7 packages."
     },
     {
       "id": "parallax",

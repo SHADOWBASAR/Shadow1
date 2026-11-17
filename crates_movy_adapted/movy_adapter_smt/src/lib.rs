@@ -69,9 +69,9 @@ fn parse_decimal_u256_to_words(s: &str) -> Option<[u64; 4]> {
     for ch in s.chars() {
         let digit = ch.to_digit(10)? as u64;
         let mut carry = digit;
-        for i in 0..4 {
-            let mul = (words[i] as u128) * 10 + (carry as u128);
-            words[i] = mul as u64;
+        for word in &mut words {
+            let mul = (*word as u128) * 10 + (carry as u128);
+            *word = mul as u64;
             carry = (mul >> 64) as u64;
         }
     }

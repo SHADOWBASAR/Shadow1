@@ -22,6 +22,7 @@ import shutil
 import hashlib
 import sqlite3
 import subprocess
+import concurrent.futures
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -78,6 +79,11 @@ VERIFIED_ONCHAINS = [
     "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
     "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
     "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+    "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91",
+    "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+    "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+    "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+    "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
 ]
 
 CANONICAL_ROOT_OBJECTS = [
@@ -137,6 +143,11 @@ def get_harvested_onchain_args() -> str:
 
 HARVESTED_ONCHAIN_ARGS = get_harvested_onchain_args()
 PARALLAX_RPC = "http://127.0.0.1:9002"
+PARALLAX_RPC_EPOCH_1302 = "http://127.0.0.1:9005"
+MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
+MAX_RAM_USAGE_PCT = 75.0
+MAX_SHM_USAGE_PCT = 70.0
+MAX_ACTIVE_MOVY_WORKERS = 10
 
 # Target definitions and run commands using canonical Movy v0.0.4 CLI flags (NO -f / --force-removal)
 TARGET_COMMANDS = {
@@ -146,42 +157,115 @@ TARGET_COMMANDS = {
     ),
     "navi_prime": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
+        f"--install-dir {MOVY_BUILD_ROOT}/navi_prime "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/coverage.lcov "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
     ),
     "x_oracle": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle "
+        f"--install-dir {MOVY_BUILD_ROOT}/x_oracle "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/coverage.lcov "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
     ),
     "deepbook": (
-        f"/usr/local/bin/movy sui fuzz -r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
+        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook "
+        f"--install-dir {MOVY_BUILD_ROOT}/deepbook "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/deepbook/output_latest/coverage.lcov "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
     ),
     "triplet1_cetus_navi_deepbook": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
+        f"--install-dir {MOVY_BUILD_ROOT}/triplet1 "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/coverage.lcov "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
         f"--deploy-at ScallopProtocol:0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir /tmp/movy_build_scallop "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/scallop "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/coverage.lcov "
         "-o /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
         f"-l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -l /mnt/disks/shadow-data/move_targets/x_oracle "
         f"--deploy-at ScallopProtocol:0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir /tmp/movy_build_triplet2 "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/triplet2 "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/coverage.lcov "
         "-o /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir /tmp/movy_build_suilend "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/suilend "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/suilend/output_latest/coverage.lcov "
         "-o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
     ),
+    "sui_x_oracle_rules": (
+        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle "
+        f"-r {PARALLAX_RPC_EPOCH_1302} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/sui_x_oracle_rules "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/coverage.lcov "
+        "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
+    ),
+    "turbos_bucket_aftermath": (
+        f"/usr/local/bin/movy sui fuzz -r {PARALLAX_RPC_EPOCH_1302} -g --graphql-deployment "
+        "--checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 "
+        "--onchains 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
+        "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
+        "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c,"
+        "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91,"
+        "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07 "
+        "--histories 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
+        "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
+        "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c "
+        "-o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
+    ),
 }
+
+
+def check_system_resource_budget(max_ram_pct: float = MAX_RAM_USAGE_PCT, max_shm_pct: float = MAX_SHM_USAGE_PCT) -> dict:
+    """Measure host CPU, RAM%, and /dev/shm% so worker scaling never causes OOM."""
+    vcpus = os.cpu_count() or 1
+    ram_used_pct = 0.0
+    ram_avail_gb = 0.0
+    shm_used_pct = 0.0
+    try:
+        meminfo = {}
+        if os.path.exists("/proc/meminfo"):
+            with open("/proc/meminfo", "r", encoding="utf-8") as mf:
+                for line in mf:
+                    parts = line.split(":")
+                    if len(parts) == 2:
+                        num = parts[1].strip().split()[0]
+                        if num.isdigit():
+                            meminfo[parts[0].strip()] = int(num)
+        total_kb = float(meminfo.get("MemTotal", 0))
+        avail_kb = float(meminfo.get("MemAvailable", meminfo.get("MemFree", 0)))
+        if total_kb > 0:
+            ram_used_pct = round(((total_kb - avail_kb) / total_kb) * 100.0, 2)
+            ram_avail_gb = round(avail_kb / (1024.0 * 1024.0), 2)
+    except Exception:
+        pass
+    try:
+        if os.path.exists("/dev/shm") and hasattr(os, "statvfs"):
+            st = os.statvfs("/dev/shm")
+            if st.f_blocks > 0:
+                shm_used_pct = round(((st.f_blocks - st.f_bavail) / st.f_blocks) * 100.0, 2)
+    except Exception:
+        pass
+    within_budget = (ram_used_pct < max_ram_pct) and (shm_used_pct < max_shm_pct)
+    return {
+        "vcpus": vcpus,
+        "ram_used_pct": ram_used_pct,
+        "ram_avail_gb": ram_avail_gb,
+        "shm_used_pct": shm_used_pct,
+        "max_ram_pct": max_ram_pct,
+        "max_shm_pct": max_shm_pct,
+        "within_budget": within_budget,
+    }
 
 
 def log(msg: str):
@@ -243,7 +327,11 @@ def check_and_monitor_processes() -> dict:
         }
         log(f"Restarted real_dual_solver_smt_racer with PID {proc.pid}")
 
-    # Check each Movy instance
+    # Check each Movy instance within safe vCPU / RAM / /dev/shm budget (NEVER -f)
+    active_count = sum(
+        1 for ln in lines
+        if "movy sui fuzz" in ln and "grep" not in ln and "bash -c" not in ln
+    )
     for target, cmd_str in TARGET_COMMANDS.items():
         found = False
         for line in lines:
@@ -259,16 +347,32 @@ def check_and_monitor_processes() -> dict:
                 found = True
                 break
         if not found and IS_VM and os.path.exists("/usr/local/bin/movy"):
-            log(f"WARNING: Movy instance for '{target}' is NOT running! Restarting...")
+            budget = check_system_resource_budget()
+            if not budget["within_budget"] or active_count >= MAX_ACTIVE_MOVY_WORKERS:
+                proc_info[target] = {
+                    "status": "THROTTLED_RESOURCE_BUDGET",
+                    "ram_used_pct": budget["ram_used_pct"],
+                    "shm_used_pct": budget["shm_used_pct"],
+                    "active_movy_workers": active_count,
+                }
+                log(
+                    f"Skipping start for '{target}' to honor resource budget "
+                    f"(RAM={budget['ram_used_pct']}%, SHM={budget['shm_used_pct']}%, active={active_count})"
+                )
+                continue
+            os.makedirs(f"/mnt/disks/shadow-data/movy_runs/{target}/output_latest", exist_ok=True)
+            os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
+            log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
             log_path = f"/mnt/disks/shadow-data/movy_runs/{target}.log"
-            out_log = open(log_path, "a")
-            proc = subprocess.Popen(
-                cmd_str,
-                shell=True,
-                stdout=out_log,
-                stderr=subprocess.STDOUT,
-                preexec_fn=os.setpgrp,
-            )
+            with open(log_path, "a", encoding="utf-8") as out_log:
+                proc = subprocess.Popen(
+                    cmd_str,
+                    shell=True,
+                    stdout=out_log,
+                    stderr=subprocess.STDOUT,
+                    preexec_fn=os.setpgrp,
+                )
+            active_count += 1
             proc_info[target] = {
                 "pid": proc.pid,
                 "cpu": 0.0,
@@ -276,7 +380,7 @@ def check_and_monitor_processes() -> dict:
                 "etime": "00:00",
                 "status": "RESTARTED",
             }
-            log(f"Restarted Movy instance for '{target}' with PID {proc.pid}")
+            log(f"Started Movy instance for '{target}' with PID {proc.pid}")
 
     return proc_info
 
@@ -612,6 +716,25 @@ def inject_smt_witnesses_into_ipc_and_queues():
             with open(tmp_ipc_path, "w", encoding="utf-8") as ipcf:
                 json.dump(seed_payload, ipcf, indent=2)
             os.replace(tmp_ipc_path, ipc_seed_path)
+        except Exception:
+            pass
+
+        sat_wit_record = {
+            **seed_payload,
+            "target": target,
+            "seed_path": race.get("seed_path", ""),
+            "predicate": pred,
+            "winner": race.get("winner"),
+            "witness_u64": witness_u64[:8],
+            "witness_hex": witness_hex[:8],
+            "magic_numbers": [str(u) for u in witness_u64[:8]] + witness_hex[:4],
+        }
+        sat_seed_path = os.path.join(SHM_IPC, f"sat_bcs_seed_{idx}.json")
+        tmp_sat_path = os.path.join(SHM_IPC, f".sat_bcs_seed_{idx}.json.tmp")
+        try:
+            with open(tmp_sat_path, "w", encoding="utf-8") as satf:
+                json.dump(sat_wit_record, satf, indent=2)
+            os.replace(tmp_sat_path, sat_seed_path)
         except Exception:
             pass
 
@@ -986,12 +1109,58 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
     }
 
 
-def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_modules: list = None) -> dict:
+def _discover_move_and_bytecode_files(target_dir: str):
+    """Discover .move sources and .mv bytecode modules while following symlinks safely."""
+    move_files = []
+    mv_files = []
+    seen = set()
+    if os.path.isfile(target_dir):
+        if target_dir.endswith(".move"):
+            return [target_dir], []
+        if target_dir.endswith(".mv"):
+            return [], [target_dir]
+        return [], []
+    for root, dirs, files in os.walk(target_dir, followlinks=True):
+        # Avoid recursing deeply into nested dependency build caches twice unless top-level bytecode dir
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "node_modules")]
+        for fn in files:
+            full = os.path.join(root, fn)
+            try:
+                real = os.path.realpath(full)
+            except Exception:
+                real = full
+            if real in seen:
+                continue
+            seen.add(real)
+            if fn.endswith(".move"):
+                move_files.append(full)
+            elif fn.endswith(".mv"):
+                mv_files.append(full)
+    return move_files, mv_files
+
+
+def _find_tool_bin(name: str, win_rel: str = None):
+    candidates = [
+        f"/usr/local/bin/{name}",
+        f"/mnt/disks/shadow-data/bin/{name}",
+        shutil.which(name),
+    ]
+    if win_rel:
+        cand = str(WORKSPACE_DIR / "tools" / "bin" / win_rel)
+        if os.path.exists(cand):
+            candidates.append(cand)
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_modules: list = None, run_cli: bool = False) -> dict:
     """Structured forwarding of Movy candidate modules to orthogonal verification frameworks:
-    - MoveScanner (12 security templates CAP-01..TIME-12)
+    - MoveScanner (12 security templates CAP-01..TIME-12 + /usr/local/bin/move-scanner)
     - Skry (8 relational Datalog facts -> Kùzu CPG)
-    - Revela (Stackless CFG decompiler - honest ToolUnavailable if binary missing)
-    - Asymptotic sui-prover (Bytecode formal verification - honest ToolUnavailable if binary missing)
+    - Revela (Stackless CFG decompiler binary check)
+    - Asymptotic sui-prover (Bytecode formal verification binary check)
     """
     results = {
         "target_dir": target_dir,
@@ -1002,9 +1171,7 @@ def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_
         "sui_prover": {"status": "ToolUnavailable", "reason": "sui-prover formal bytecode prover missing on host"}
     }
 
-    move_files = glob.glob(os.path.join(target_dir, "**", "*.move"), recursive=True)
-    if not move_files and os.path.isfile(target_dir):
-        move_files = [target_dir]
+    move_files, mv_files = _discover_move_and_bytecode_files(target_dir)
 
     TEMPLATES = {
         "CAP-01": {"name": "Missing Cap Check", "pattern": r"(public\s+entry\s+fun|public\s+fun)[^{]*\((?!.*&(?:mut\s+)?(?:AdminCap|OwnerCap|\w+Cap)).*Transfer"},
@@ -1038,9 +1205,26 @@ def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_
         except Exception:
             pass
 
+    ms_bin = _find_tool_bin("move-scanner")
+    ms_cli_status = "StaticOnly"
+    if run_cli and ms_bin and (move_files or mv_files):
+        try:
+            proc_ms = subprocess.run(
+                [ms_bin, "--scan", "--package", target_dir],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            ms_cli_status = f"CLI_rc_{proc_ms.returncode}"
+        except Exception as ms_e:
+            ms_cli_status = f"CLI_Error({ms_e.__class__.__name__})"
+
     results["move_scanner"] = {
         "status": "Completed",
+        "cli_binary": ms_bin,
+        "cli_status": ms_cli_status,
         "scanned_files": len(move_files),
+        "scanned_bytecode_files": len(mv_files),
         "templates_checked": list(TEMPLATES.keys()),
         "findings_count": len(scanner_findings),
         "findings": scanner_findings[:30]
@@ -1100,13 +1284,13 @@ def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_
         "kuzu_ingest": kuzu_ingest_stat
     }
 
-    revela_bin = shutil.which("revela") or (str(WORKSPACE_DIR / "tools" / "bin" / "revela.exe") if os.path.exists(WORKSPACE_DIR / "tools" / "bin" / "revela.exe") else None)
+    revela_bin = _find_tool_bin("revela", "revela.exe")
     if revela_bin:
-        results["revela_decompiler"] = {"status": "Available", "binary": revela_bin}
+        results["revela_decompiler"] = {"status": "Available", "binary": revela_bin, "bytecode_candidates": len(mv_files)}
     else:
         results["revela_decompiler"] = {"status": "ToolUnavailable", "reason": "Revela decompiler binary missing on host"}
 
-    prover_bin = shutil.which("sui-prover") or (str(WORKSPACE_DIR / "tools" / "bin" / "sui-prover.exe") if os.path.exists(WORKSPACE_DIR / "tools" / "bin" / "sui-prover.exe") else None)
+    prover_bin = _find_tool_bin("sui-prover", "sui-prover.exe")
     if prover_bin:
         results["sui_prover"] = {"status": "Available", "binary": prover_bin}
     else:
@@ -1120,14 +1304,117 @@ def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_
     return results
 
 
+_LAST_ORTHOGONAL_SCAN_AT = 0.0
+ORTHOGONAL_SCAN_SUMMARY_PATH = os.path.join(MOVY_RUNS, "orthogonal_scan_summary.json")
+
+
+def run_parallel_orthogonal_scans(force: bool = False) -> dict:
+    """Scan all non-empty /mnt/disks/shadow-data/move_targets/* packages in parallel
+    within 12 vCPU / < 75% RAM limits and write orthogonal_scan_summary.json."""
+    global _LAST_ORTHOGONAL_SCAN_AT
+    move_targets_root = os.path.join(BASE_DIR, "move_targets")
+    if not os.path.isdir(move_targets_root):
+        return {"status": "skipped_no_move_targets_dir", "targets": {}}
+    now = time.time()
+    if not force and (now - _LAST_ORTHOGONAL_SCAN_AT) < 300 and os.path.exists(ORTHOGONAL_SCAN_SUMMARY_PATH):
+        return {"status": "cached_recent"}
+    budget = check_system_resource_budget()
+    if not budget["within_budget"]:
+        return {"status": "throttled_resource_budget", "budget": budget}
+
+    target_dirs = sorted(
+        os.path.join(move_targets_root, d)
+        for d in os.listdir(move_targets_root)
+        if os.path.isdir(os.path.join(move_targets_root, d))
+    )
+    max_workers = min(4, max(1, (os.cpu_count() or 4) // 3))
+    summary = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futs = {
+            pool.submit(forward_movy_candidates_to_orthogonal_frameworks, td, None, True): os.path.basename(td)
+            for td in target_dirs
+        }
+        for fut, tname in futs.items():
+            try:
+                res = fut.result(timeout=25)
+                ms = res.get("move_scanner", {})
+                summary[tname] = {
+                    "move_files": ms.get("scanned_files", 0),
+                    "bytecode_files": ms.get("scanned_bytecode_files", 0),
+                    "move_scanner_findings": ms.get("findings_count", 0),
+                    "move_scanner_cli": ms.get("cli_status", "unknown"),
+                    "skry_edges": res.get("skry_datalog", {}).get("edges_derived", 0),
+                }
+            except Exception as exc:
+                summary[tname] = {"error": str(exc)}
+    _LAST_ORTHOGONAL_SCAN_AT = now
+    payload = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "targets_scanned": len(summary),
+        "max_workers": max_workers,
+        "targets": summary,
+    }
+    try:
+        os.makedirs(MOVY_RUNS, exist_ok=True)
+        tmp = ORTHOGONAL_SCAN_SUMMARY_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fp:
+            json.dump(payload, fp, indent=2)
+        os.replace(tmp, ORTHOGONAL_SCAN_SUMMARY_PATH)
+    except Exception:
+        pass
+    return payload
+
+
+def _count_lcov_hit_lines(lcov_path: str) -> int:
+    if not os.path.isfile(lcov_path):
+        return 0
+    hits = 0
+    try:
+        with open(lcov_path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("DA:"):
+                    parts = line[3:].strip().split(",")
+                    if len(parts) >= 2:
+                        try:
+                            if int(parts[1]) > 0:
+                                hits += 1
+                        except ValueError:
+                            pass
+    except Exception:
+        pass
+    return hits
+
+
 def collect_movy_execution_metrics() -> dict:
-    """Collect execs, cycles, corpus counts from log files and runs."""
+    """Collect execs, cycles, LCOV coverage hits, TreeTracer snapshots, and corpus counts."""
     metrics = {}
+    trace_dir = os.path.join(SHM_IPC, "tree_traces")
     for target in TARGET_COMMANDS.keys():
         t_dir = os.path.join(MOVY_RUNS, target, "output_latest")
-        crashes_cnt = len(glob.glob(os.path.join(t_dir, "crashes/*.json")))
-        objs_cnt = len(glob.glob(os.path.join(t_dir, "objectives/*.json")))
-        queue_cnt = len(glob.glob(os.path.join(t_dir, "queue/*")))
+        crashes_cnt = sum(
+            1 for p in glob.glob(os.path.join(t_dir, "crashes", "*.json"))
+            if not os.path.basename(p).startswith(".")
+        )
+        objs_cnt = sum(
+            1 for p in glob.glob(os.path.join(t_dir, "objectives", "*.json"))
+            if not os.path.basename(p).startswith(".")
+        )
+        queue_cnt = sum(
+            1 for p in glob.glob(os.path.join(t_dir, "queue", "*"))
+            if not os.path.basename(p).startswith(".")
+        )
+
+        eval_path = os.path.join(t_dir, "eval.json")
+        eval_data = {}
+        if os.path.isfile(eval_path):
+            try:
+                with open(eval_path, "r", encoding="utf-8") as ef:
+                    eval_data = json.load(ef)
+            except Exception:
+                pass
+
+        lcov_hits = _count_lcov_hit_lines(os.path.join(t_dir, "coverage.lcov"))
+        tree_trace_cnt = len(glob.glob(os.path.join(trace_dir, f"{target}_*.tree.json"))) if os.path.isdir(trace_dir) else 0
 
         log_f = os.path.join(MOVY_RUNS, f"{target}.log")
         last_stat = ""
@@ -1145,12 +1432,17 @@ def collect_movy_execution_metrics() -> dict:
             "crashes": crashes_cnt,
             "objectives": objs_cnt,
             "queue_seeds": queue_cnt,
+            "coverage_hits": eval_data.get("coverage_hits", 0),
+            "lcov_hit_lines": lcov_hits,
+            "executions_total": eval_data.get("executions_total", 0),
+            "instructions_sum": eval_data.get("instructions_sum", 0),
+            "tree_trace_snapshots": tree_trace_cnt,
             "latest_log_stat": last_stat,
         }
     return metrics
 
 
-def export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics):
+def export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics, scan_status=None):
     """Write comprehensive status to JSON for Coordinator and Lead Architect."""
     full_status = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -1160,8 +1452,10 @@ def export_full_status(proc_status, graph_status, solver_status, poc_status, exe
             "zero_fake_fallback": "Active - Typed offline statuses and honest witness recording",
             "gcp_target_binding": f"{TARGET_PROJECT_ID}.{TARGET_DATASET_ID}",
         },
+        "resource_budget": check_system_resource_budget(),
         "processes": proc_status,
         "execution_metrics": exec_metrics,
+        "orthogonal_scans": scan_status or {},
         "graph_synchronization": graph_status,
         "dual_solver_ipc": {
             "injected_sat_seeds": solver_status,
@@ -1180,9 +1474,10 @@ def run_single_pass():
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
+    scan_status = run_parallel_orthogonal_scans()
     poc_status = consolidate_all_crashes_and_pocs()
     exec_metrics = collect_movy_execution_metrics()
-    full_report = export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics)
+    full_report = export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics, scan_status)
     log("=== PASS COMPLETE ===")
     return full_report
 

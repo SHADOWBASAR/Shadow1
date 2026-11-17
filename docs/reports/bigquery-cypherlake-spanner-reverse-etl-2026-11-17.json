@@ -1,0 +1,375 @@
+{
+  "schema_version": 1,
+  "report_id": "bigquery-cypherlake-spanner-reverse-etl-2026-11-17",
+  "agent_role": "Hydrogen-BigQuery-CypherLake-Spanner-ReverseETL",
+  "lead_coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+  "generated_at_utc": "2026-11-17T03:19:00Z",
+  "canonical_targets": {
+    "config_file": "config/gcp-targets.json",
+    "project_id": "shadow-511912",
+    "project_number": "303598591671",
+    "region": "europe-west3",
+    "zone": "europe-west3-a",
+    "vm_name": "shadow-control",
+    "source_project_id": "shadow-9cd16-513712",
+    "configured_datasets": {
+      "knowledge": "shadow_asi_arch_from_513712_20261113",
+      "security_graph": "sui_security_graph_from_513712_20261113",
+      "canonical_projection": "shadow_asi_arch",
+      "canonical_projection_status_note_in_config": "incomplete: dual_graph_nodes/edges empty, missions4; do not assume parity (stale 2026-11-13 note; live shadow_asi_arch is now populated)"
+    },
+    "gcs_buckets_verified_in_project": [
+      "shadow-511912-asi-arch-artifacts",
+      "shadow-511912-import-513712-asi-arch-artifacts",
+      "shadow-511912-import-513712-asi-knowledge",
+      "shadow-511912-import-513712-disk-and-vm-backups",
+      "shadow-511912-import-513712-knowledge-base"
+    ]
+  },
+  "exclusive_write_claim": {
+    "modified_code_files": [
+      "src/sui_audit_workflow/gcp_cloud_bridge.py",
+      "scripts/sync_bigquery_to_neo4j_and_local_stores.py",
+      "scripts/write_cascade_findings_to_neo4j_and_bq.py"
+    ],
+    "report_files": [
+      "docs/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.json",
+      "docs/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.md"
+    ],
+    "untouched_paths_verified": [
+      "rust_controller/*",
+      "external_frameworks/*",
+      "edge_memory/*",
+      "adapters/*",
+      "config/frameworks.json",
+      "scripts/install_frameworks.sh",
+      "scripts/monitoring/shadow_prometheus_exporter.py"
+    ],
+    "vm_state_mutated": false
+  },
+  "step_1_bigquery_live_audit": {
+    "mcp_tool_check": {
+      "server": "datacloud_bigquery_remote",
+      "tool": "list_dataset_ids",
+      "result": "Access Denied: Project shadow-511912: User does not have mcp.tools.call permission in project shadow-511912."
+    },
+    "workstation_adc_bug": {
+      "adc_account": "fatmabasar001@gmail.com",
+      "adc_quota_project": "shadow-9cd16-513712",
+      "gcloud_cli_active_account": "silaeren2018@protonmail.com",
+      "impact": "Bare bigquery.Client(project='shadow-511912') returned 0 datasets on list_datasets() and 403 bigquery.jobs.create on mcp_server.query_bigquery_nonlinear_graph_and_ai because fatmabasar001@gmail.com has no IAM binding in shadow-511912."
+    },
+    "datasets_in_shadow_511912": {
+      "shadow_asi_arch": {
+        "location": "europe-west3",
+        "tables": 100,
+        "views": 9,
+        "total_tables_and_views": 109,
+        "sum_table_rows": 907423,
+        "routines_count": 6,
+        "routines": [
+          "tvf_derive_cross_protocol_4d_missions",
+          "tvf_detect_cyclic_exploit_chains",
+          "tvf_hybrid_vector_and_graph_search",
+          "tvf_multi_hop_flash_loan_paths",
+          "tvf_shared_object_contention_ranking",
+          "tvf_shortest_path_to_capability"
+        ],
+        "property_graphs": [
+          "shadow_nonlinear_4map_graph",
+          "canonical_12node_context_graph",
+          "shadow_dual_graph"
+        ]
+      },
+      "shadow_asi_arch_from_513712_20261113": {
+        "location": "europe-west3",
+        "tables_and_views": 103,
+        "routines_count": 6,
+        "verified_invariants_rows": 52165
+      },
+      "shadow_asi_arch_from_513712_20261114": {
+        "location": "europe-west3",
+        "tables_and_views": 103,
+        "routines_count": 6,
+        "verified_invariants_rows": 52165
+      },
+      "shadow_asi_arch_9cd16_from_fatma_20261114": {
+        "location": "europe-west3",
+        "tables_and_views": 81,
+        "routines_count": 0
+      },
+      "sui_security_graph": {
+        "location": "europe-west3",
+        "tables_and_views": 2,
+        "routines_count": 0,
+        "property_graphs": [],
+        "gap": "Tables graph_nodes (4,712) and graph_edges (4,992) exist (total 9,704 rows), but BigQuery Property Graph sui_asi_arch_graph from data/memory/bigquery_property_graph.sql (still referencing shadow-9cd16) was never created in shadow-511912.sui_security_graph."
+      },
+      "sui_security_graph_from_513712_20261113": {
+        "location": "europe-west3",
+        "graph_nodes": 4712,
+        "graph_edges": 4992
+      },
+      "sui_security_graph_from_513712_20261114": {
+        "location": "europe-west3",
+        "graph_nodes": 4712,
+        "graph_edges": 4992
+      }
+    },
+    "exact_row_counts": {
+      "shadow_asi_arch.function_defect_eval_space": 373740,
+      "shadow_asi_arch.combinatorics_4060_full": 4060,
+      "shadow_asi_arch.defect_triples_pareto_796": 796,
+      "shadow_asi_arch.triplet_4d_missions": 796,
+      "shadow_asi_arch.verified_invariants": 67856,
+      "shadow_asi_arch.mathematical_markov_chain": 9,
+      "shadow_asi_arch.dual_graph_nodes": 4749,
+      "shadow_asi_arch.dual_graph_edges": 5009,
+      "shadow_asi_arch.autonomous_bqai_discovery_findings": 405312,
+      "shadow_asi_arch.sophia_iii_episodes": 7,
+      "shadow_asi_arch.ucb1_bandit_arm_bi_telemetry": 0,
+      "sui_security_graph.graph_nodes": 4712,
+      "sui_security_graph.graph_edges": 4992
+    },
+    "verified_invariants_writeback_analysis": {
+      "total_rows": 67856,
+      "snapshot_2026_11_14_rows": 52165,
+      "newly_streamed_rows_delta": 15691,
+      "last_modified_utc": "2026-11-16 23:51:49.429000+00:00",
+      "rows_with_verified_at": 52165,
+      "rows_with_null_verified_at": 15691,
+      "max_verified_at_utc": "2026-11-09 12:54:21.980703+00:00",
+      "live_writebacks_confirmed": true,
+      "job_exec_count": 451,
+      "latest_job_exec_id": "JOB-EXEC-480-1794872962064",
+      "job_movy_live_count": 33477,
+      "job_cascade_count": 23728,
+      "belobog_tool_count": 5614,
+      "router_test_count": 0,
+      "tool_breakdown_top": {
+        "Movy_Sovereign_Fuzzer": 33477,
+        "Sui_Move_Prover": 13647,
+        "cvc5_SMT_BV256": 10169,
+        "Belobog_Concolic": 5597,
+        "Movy_Fuzzer": 4576,
+        "MoveScanner_Templates": 87,
+        "Knowdit_Semantics": 87,
+        "Skry_Datalog_CPG": 87,
+        "Z3_cvc5_SMT": 80,
+        "Movy_Concolic": 18
+      },
+      "quality_issues_observed": [
+        "15,691 streamed rows omit verified_at TIMESTAMP (NULL).",
+        "Heavy duplicate rows from earlier non-deduplicated insertAll streams: JOB-CASCADE-003 (3,390), JOB-CASCADE-004 (3,390), JOB-CASCADE-005 (3,389), JOB-MOVY-LIVE-.0.json lockfiles, and 5,614 legacy Belobog rows.",
+        "shadow_asi_arch.ucb1_bandit_arm_bi_telemetry remains at 0 rows because daemon writes ucb1_bi_telemetry.jsonl locally without BigQuery streaming."
+      ]
+    },
+    "live_readonly_queries_verified": {
+      "tvf_derive_cross_protocol_4d_missions_limit5": {
+        "rows_returned": 5,
+        "sample_mission_ids": [
+          "MISSION-4D-MD-MEGA-01",
+          "MISSION-4D-MD-MEGA-02",
+          "MISSION-4D-MD-MEGA-03",
+          "MISSION-4D-MD-MEGA-04",
+          "MISSION-4D-MD-MEGA-05"
+        ]
+      },
+      "graph_table_shadow_nonlinear_4map_graph_limit5": {
+        "rows_returned": 5,
+        "protocols": ["Volo_LST", "Bucket", "NAVI_Prime", "Aftermath"]
+      },
+      "iso_gql_shadow_nonlinear_4map_graph_limit2": {
+        "rows_returned": 2,
+        "sample_pattern_code": "DOM-DEEPBOOK-MATCHING-010"
+      },
+      "graph_table_canonical_12node_context_graph_limit5": {
+        "rows_returned": 5,
+        "protocols": ["Bucket_Protocol", "Suilend", "Scallop", "Cetus"]
+      }
+    }
+  },
+  "step_2_cloud_spanner_live_audit": {
+    "mcp_tool_check": {
+      "server": "datacloud_spanner_remote",
+      "tool": "list_instances",
+      "result": "calling \"tools/call\": sending \"tools/call\": Forbidden"
+    },
+    "active_instance": {
+      "name": "projects/shadow-511912/instances/shadow-spanner-free",
+      "display_name": "SHADOW Spanner Free Trial",
+      "config": "projects/shadow-511912/instanceConfigs/regional-europe-west3",
+      "resource_location": "europe-west3",
+      "state": "READY",
+      "edition": "ENTERPRISE",
+      "instance_type": "FREE_INSTANCE",
+      "processing_units": 100,
+      "expire_time": "2027-01-20T21:37:07.974042Z"
+    },
+    "databases": {
+      "shadow_graph_from_513712": {
+        "state": "READY",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "property_graphs": {
+          "ShadowUnifiedGraph": {
+            "node_table": "GraphNode",
+            "edge_table": "GraphEdge",
+            "sql_GraphNode_rows": 1670,
+            "sql_GraphEdge_rows": 1999,
+            "gql_nodes_verified": 1670,
+            "gql_edges_verified": 1999
+          },
+          "ShadowDocsKnowledgeGraph": {
+            "node_tables": ["DocParagraph", "SystemEntity"],
+            "edge_table": "DocEntityEdge",
+            "DocParagraph_rows": 0,
+            "SystemEntity_rows": 0,
+            "DocEntityEdge_rows": 0
+          }
+        },
+        "other_table_counts": {
+          "VerifiedFinding": 542,
+          "FrameworkExecution": 5,
+          "ShadowDocumentationIndex": 19,
+          "DocFile": 0,
+          "DocSeqEdge": 0,
+          "sui_live_object_locks": 0
+        },
+        "total_rows": 4235
+      },
+      "shadow_state_db": {
+        "state": "READY",
+        "sui_live_object_locks_rows": 2
+      },
+      "cymbal_from_513712": {
+        "state": "READY",
+        "property_graph": "ECommerceGraph (retail demo)"
+      }
+    },
+    "vm_iam_and_config_gaps": [
+      "VM SA shadow-worker@shadow-511912.iam.gserviceaccount.com holds roles/spanner.databaseUser (direct DB session creation succeeds), NOT roles/spanner.viewer -> GET /instances returns 403 IAM_PERMISSION_DENIED (spanner.instances.list).",
+      "rust_controller/src/monitor.rs:41-42 still defaults to spanner_instance='shadow1' and spanner_database='shadow_unified_graph' instead of 'shadow-spanner-free' and 'shadow_graph_from_513712'.",
+      "Local .venv lacks google-cloud-spanner; Spanner access works via gcloud spanner CLI and REST sessions API."
+    ]
+  },
+  "step_3_vm_prometheus_and_reverse_etl_diagnostics": {
+    "vm_target": "shadow-control (shadow-511912, europe-west3-a, IAP SSH)",
+    "systemd_services_active": [
+      "shadow-movy-engine.service",
+      "shadow-movy-orchestrator.service",
+      "shadow-ops-auto-error-watchdog.service",
+      "shadow-prometheus-exporter.service",
+      "shadow-rust-controller.service",
+      "shadow-telemetry-engine.service",
+      "sui-fork-339738000.service",
+      "sui-fork-341905794.service"
+    ],
+    "prometheus_exporter_root_cause": {
+      "unit_exec_start": "/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py",
+      "parity_with_repo_scripts_monitoring": "diff -u empty (byte-identical)",
+      "live_9101_metrics_observed": {
+        "shadow_bigquery_vectors_synced": 0,
+        "shadow_spanner_docs_indexed": 0,
+        "shadow_neo4j_up": 1,
+        "shadow_neo4j_nodes_total": 10792,
+        "shadow_neo4j_relationships_total": 17600,
+        "shadow_kuzu_l2_status": 1,
+        "shadow_kuzu_cfg_nodes": 2311,
+        "shadow_kuzu_cfg_edges": 3253,
+        "shadow_sophia_episodes_total": 7328,
+        "shadow_sophia_verified_findings_total": 3667,
+        "shadow_preserved_pocs_total": 24177
+      },
+      "why_bq_and_spanner_metrics_are_zero": [
+        "Hardcoded 0 in scripts/monitoring/shadow_prometheus_exporter.py:649-650 (intentional D1 hardening removing fake poc_count/docs_count conflation).",
+        "System /usr/bin/python3 on shadow-control lacks google-cloud-bigquery and google-cloud-spanner (ModuleNotFoundError: No module named 'google').",
+        "VM SA shadow-worker lacks spanner.instances.list (403), although GCE metadata token has https://www.googleapis.com/auth/cloud-platform scope + bigquery.dataEditor/jobUser + spanner.databaseUser and CAN query both BigQuery REST and Spanner Sessions REST via urllib.request."
+      ]
+    },
+    "rust_controller_reverse_etl_diagnostics": {
+      "unit_exec_start": "/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912",
+      "dry_run_flag": false,
+      "metadata_scopes": "https://www.googleapis.com/auth/cloud-platform",
+      "tmp_shadow_bq_token_present": false,
+      "vm_gcloud_active_account": "shadow-worker@shadow-511912.iam.gserviceaccount.com",
+      "live_writeback_status": "WORKING in master mode: [StorageRouter] Writeback JOB-EXEC-480-1794872962064: BigQuery: streamed_to_bigquery + Neo4j(true) + Kuzu + SophiaSQLite. Subsequent iterations emitted 0 verified_findings after Anti-FP 7-Rule Gate rejections, so no newer rows were queued.",
+      "identified_bugs_for_argon_action": [
+        {
+          "id": "RUST-SYNC-01",
+          "location": "rust_controller/src/main.rs & storage_router.rs:1156",
+          "issue": "sync_delta_log.jsonl on VM has grown to 44,908 lines (73,692,982 bytes), containing historical --mode edge/failover duplicates (JOB-MOVY-LIVE-1117.json x2050, .0.json lockfiles, JOB-TRUE-001..003 x1864 each, JOB-CASCADE-001..007 x1861..1864 each) plus 4 FIND-RUST-ROUTER-TEST-01 test rows (mtime Nov 17 01:57). replay_delta_log_to_bigquery() is never called by main.rs, and replaying it without deduplication/filtering would pollute BigQuery with duplicates, Belobog rows, and test rows."
+        },
+        {
+          "id": "RUST-SYNC-02",
+          "location": "rust_controller/src/cloud_sync.rs:91-164",
+          "issue": "fetch_gcp_access_token() forks `gcloud` CLI on every writeback before checking GCE metadata server and performs no in-memory TTL caching of the token."
+        },
+        {
+          "id": "RUST-SYNC-03",
+          "location": "rust_controller/src/storage_router.rs:724-744 & main.rs:265-285",
+          "issue": "Streamed rows omit `verified_at` (causing all 15,691 new BigQuery rows to have verified_at=NULL) and `ucb1_bi_telemetry.jsonl` (5.89 MB) is never streamed to `ucb1_bandit_arm_bi_telemetry` (0 rows)."
+        },
+        {
+          "id": "RUST-SYNC-04",
+          "location": "rust_controller/src/cloud_sync.rs:52",
+          "issue": "gcs_bucket defaults to `{project_id}-asi-arch-artifacts` (shadow-511912-asi-arch-artifacts) rather than reading `buckets.artifacts` (`shadow-511912-import-513712-asi-arch-artifacts`) from config/gcp-targets.json."
+        },
+        {
+          "id": "RUST-SYNC-05",
+          "location": "rust_controller/src/monitor.rs:41-42",
+          "issue": "Spanner health monitor hardcodes pre-cutover instance 'shadow1' and database 'shadow_unified_graph' instead of 'shadow-spanner-free' / 'shadow_graph_from_513712'."
+        },
+        {
+          "id": "PY-OUT-OF-CLAIM-01",
+          "location": "src/sui_audit_workflow/mcp_server.py:436 & scripts/analyze_bigquery_funnel.py:4",
+          "issue": "Both call bare bigquery.Client(project=...) which picks up broken workstation ADC (fatmabasar001@gmail.com) and fails with 403 unless gcloud OAuth token resolution from gcp_cloud_bridge.resolve_gcp_access_token() is used."
+        },
+        {
+          "id": "EXPORTER-PROPOSAL-01",
+          "location": "scripts/monitoring/shadow_prometheus_exporter.py:648-653",
+          "issue": "Keep D1 parity until ARGON schedules deploy; patch proposal uses stdlib urllib.request + GCE Metadata token with 120s cached_call TTL to query BigQuery verified_invariants count, Spanner ShadowUnifiedGraph GraphNode count, and local sync_delta_log.jsonl line count without google-cloud-* dependency."
+        }
+      ]
+    }
+  },
+  "python_fixes_and_verification": {
+    "fixes_applied": [
+      {
+        "file": "src/sui_audit_workflow/gcp_cloud_bridge.py",
+        "changes": [
+          "Replaced Windows-only curl.exe with cross-platform _resolve_curl_binary() and shell=True gcloud calls with _resolve_gcloud_binary() + resolve_gcp_access_token() supporting env, /tmp/.shadow_bq_token, gcloud, and GCE metadata fallback.",
+          "Added load_gcp_targets_config(), ThreeLayerMemoryAndSearchBridge.query_bigquery_cypherlake(), and ThreeLayerMemoryAndSearchBridge.query_spanner_unified_graph() using authenticated REST APIs.",
+          "Fixed missing GEMINI_API_KEY / OAuth token error handling so vertex_gemini_* falls back to Vertex OAuth instead of raising ValueError and vertex_ai_search returns clean structured error dicts."
+        ]
+      },
+      {
+        "file": "scripts/sync_bigquery_to_neo4j_and_local_stores.py",
+        "changes": [
+          "Replaced hardcoded deprecated PROJECT_ID='shadow-9cd16' with config/gcp-targets.json + env resolution (shadow-511912, shadow_asi_arch, europe-west3).",
+          "Switched BigQuery client to resolve_gcp_access_token() credentials fallback when workstation ADC is unauthorized.",
+          "Added Neo4j auth=(NEO4J_USER, NEO4J_PASSWORD) via get_neo4j_driver().",
+          "Removed Zero-Belobog violations (Belobog_ISSTA26_Concolic -> Movy_v0.0.4_Concolic; COGNEE-FB-002-BELOBOG-RECEIPT-MOCK -> COGNEE-FB-002-MOVY-FLASH-RECEIPT).",
+          "Added --dry-run and --bq-probe-only CLI flags."
+        ]
+      },
+      {
+        "file": "scripts/write_cascade_findings_to_neo4j_and_bq.py",
+        "changes": [
+          "Resolved project/dataset/location from config/gcp-targets.json and authenticated via resolve_gcp_access_token().",
+          "Added BigQuery job_id deduplication pre-check to prevent duplicate insert_rows_json streaming.",
+          "Populated verified_at UTC timestamp on streamed rows.",
+          "Parameterized NEO4J_URI/USER/PASSWORD via env and added --dry-run, --bq-only, --neo4j-only, --force-insert CLI flags."
+        ]
+      }
+    ],
+    "verification_runs": {
+      "py_compile": "PASSED (all 3 modified Python files)",
+      "targeted_pytest": "2 passed, 42 deselected (test_cloud_bridge_code_assist_vertex_cache_and_azure_router, test_gcp_cloud_bridge_model_router)",
+      "full_suite_audit_and_v11": "44 passed in 177.37s (tests/test_audit_schemas.py + tests/test_v11_dataflow_domain_openclaw.py; 0 failed)",
+      "live_sync_bq_probe_only": "PASSED (12/12 canonical tables probed on shadow-511912.shadow_asi_arch in 15.4s; generated_missions=796)",
+      "live_write_cascade_dry_run": "PASSED (detected all 4 JOB-CASCADE-001..004 already present; pending_insert_count=0)",
+      "live_bridge_query_bigquery_cypherlake": "PASSED (tvf_derive_cross_protocol_4d_missions(0.85, 3) returned 3 rows, status=SUCCESS)",
+      "live_bridge_query_spanner_unified_graph": "PASSED (GRAPH ShadowUnifiedGraph edge_count=1999, status=SUCCESS)"
+    }
+  }
+}

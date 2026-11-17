@@ -1,0 +1,12 @@
+[package]
+name = "suilend_defensive_audit"
+version = "1.0.0"
+edition = "2024.beta"
+
+[dependencies]
+
+[dev-dependencies]
+movy = { local = "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-sui-stds/movy" }
+
+[addresses]
+suilend = "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf"

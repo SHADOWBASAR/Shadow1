@@ -40,7 +40,13 @@ sys.path.insert(0, str(ROOT_DIR))
 sys.path.insert(0, str(ROOT_DIR / "edge_memory"))
 sys.path.insert(0, str(ROOT_DIR / "src"))
 
-from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+from edge_memory.kuzu_cpg_engine import (
+    KuzuCpgEngine,
+    ORACLES_4,
+    PROTOCOLS_14,
+    build_production_defi_priority_index,
+    is_test_or_mock_symbol,
+)
 from edge_memory.cognee_ecl_feedback import CogneeEclFeedbackEngine
 from edge_memory.graphnosis_engine import GraphnosisEngine
 from edge_memory.sophia_episodic_memory import SophiaEpisodicMemory
@@ -449,8 +455,9 @@ def load_373740_function_defect_eval_space(
     corpus_path: Optional[Path | str] = None,
     limit: Optional[int] = None,
     gate_a_only: bool = False,
+    exclude_tests: bool = True,
 ) -> List[Dict[str, Any]]:
-    """Stream real FunctionDefectPoint records from the 373,740 corpus with Zero-Belobog normalization."""
+    """Stream real FunctionDefectPoint records from the 373,740 corpus with Zero-Belobog & non-test filtering."""
     import gzip
 
     if corpus_path is None:
@@ -465,16 +472,19 @@ def load_373740_function_defect_eval_space(
             if not line.strip():
                 continue
             row = json.loads(line)
+            fn_name = str(row.get("function_name") or "")
+            if exclude_tests and is_test_or_mock_symbol(fn_name):
+                continue
             sev = str(row.get("severity") or "MEDIUM").upper()
             pw = float(row.get("priority_weight") or 0.0)
             gate_a = sev in ("CRITICAL", "HIGH") and pw >= 0.25
             if gate_a_only and not gate_a:
                 continue
             row["gate_a_prioritized"] = gate_a
-            if "assigned_verifier" in row and isinstance(row["assigned_verifier"], str):
-                row["assigned_verifier"] = row["assigned_verifier"].replace("belobog", "movy").replace("Belobog", "Movy")
-            if "assigned_framework" in row and isinstance(row["assigned_framework"], str):
-                row["assigned_framework"] = row["assigned_framework"].replace("belobog", "movy").replace("Belobog", "Movy")
+            row["is_production_non_test"] = not is_test_or_mock_symbol(fn_name)
+            for tool_key in ("assigned_verifier", "assigned_framework", "assigned_primary_tool", "assigned_secondary_tool"):
+                if tool_key in row and isinstance(row[tool_key], str):
+                    row[tool_key] = row[tool_key].replace("belobog", "movy").replace("Belobog", "Movy")
             records.append(row)
             if limit is not None and len(records) >= limit:
                 break
@@ -837,6 +847,7 @@ def sync_all_stores(
             "db_path": kuzu_path,
             "counts": kuzu_counts,
             "benchmark": kuzu_engine.benchmark_latency(),
+            "multihop_w1_w10": kuzu_engine.run_w1_to_w10_multihop_queries(iterations=2),
         }
     else:
         report["kuzu_db"] = {
@@ -1065,17 +1076,118 @@ def sync_all_stores(
     # 6. Neo4j Synchronization (Bolt :7687 with Ubuntu LAN Fallback)
     # =========================================================================
     neo4j_candidates = [neo4j_uri]
-    if "127.0.0.1" in neo4j_uri or "localhost" in neo4j_uri:
+    if neo4j_uri in ("bolt://127.0.0.1:7687", "bolt://localhost:7687"):
         neo4j_candidates.append("bolt://192.168.178.41:7687")
+
+    invariants_verif = load_rescued_verifikationswissen_invariants()
+    proto_rows = [
+        {
+            "id": pid,
+            "name": pname,
+            "package_address": paddr,
+            "tvl_tier": tvl,
+            "is_cross_protocol": is_cross,
+        }
+        for pid, pname, paddr, tvl, is_cross in PROTOCOLS_14
+    ]
+    oracle_rows = [
+        {
+            "oracle_id": f"ORACLE-{oname.upper()}",
+            "name": oname,
+            "package_id": opkg,
+            "state_object": oobj,
+            "max_staleness_ms": int(staleness_ms),
+        }
+        for oname, opkg, oobj, staleness_ms in ORACLES_4
+    ]
+    inv_rows = [
+        {
+            "record_id": str(inv.get("record_id") or inv.get("id") or f"INV-{idx:03d}"),
+            "title": str(inv.get("title") or "Verification Invariant"),
+            "summary": str(inv.get("summary") or ""),
+            "domains": [str(d) for d in inv.get("domains", [])],
+            "defensive_guidance": str(inv.get("defensive_guidance") or ""),
+        }
+        for idx, inv in enumerate(invariants_verif, 1)
+    ]
 
     synced_neo4j = False
     last_neo4j_err = None
     for candidate_uri in neo4j_candidates:
         try:
             from neo4j import GraphDatabase
-            driver = GraphDatabase.driver(candidate_uri, auth=(neo4j_user, neo4j_password))
+            driver = GraphDatabase.driver(
+                candidate_uri,
+                auth=(neo4j_user, neo4j_password),
+                connection_timeout=2.0,
+            )
             with driver.session() as session:
                 # Non-destructive idempotent MERGE (never DETACH DELETE existing Ubuntu-PC/VM nodes)
+                # Normalize legacy null-property DualGraphNode / ProtocolNode records non-destructively
+                session.run(
+                    """
+                    MATCH (n:DualGraphNode)
+                    WHERE n.node_id IS NULL AND n.id IS NOT NULL
+                    SET n.node_id = n.id
+                    """
+                )
+                session.run(
+                    """
+                    MATCH (p:ProtocolNode)
+                    WHERE p.name IS NULL AND p.protocol_name IS NOT NULL
+                    SET p.name = p.protocol_name
+                    """
+                )
+                # 14 Canonical ProtocolNodes
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (p:ProtocolNode {name: row.name})
+                    SET p.id = coalesce(p.id, row.id),
+                        p.package_address = coalesce(p.package_address, row.package_address),
+                        p.tvl_tier = coalesce(p.tvl_tier, row.tvl_tier),
+                        p.is_cross_protocol = coalesce(p.is_cross_protocol, row.is_cross_protocol)
+                    """,
+                    rows=proto_rows,
+                )
+                # 4 Canonical OracleFeedNodes
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (o:OracleFeedNode {name: row.name})
+                    SET o.oracle_id = row.oracle_id,
+                        o.package_id = row.package_id,
+                        o.state_object = row.state_object,
+                        o.max_staleness_ms = row.max_staleness_ms
+                    """,
+                    rows=oracle_rows,
+                )
+                # Rescued Verifikationswissen ProtocolInvariantNodes + Oracle/Protocol links
+                session.run(
+                    """
+                    UNWIND $rows AS row
+                    MERGE (i:ProtocolInvariantNode {record_id: row.record_id})
+                    SET i.title = row.title,
+                        i.summary = row.summary,
+                        i.domains = row.domains,
+                        i.defensive_guidance = row.defensive_guidance
+                    """,
+                    rows=inv_rows,
+                )
+                session.run(
+                    """
+                    MATCH (i:ProtocolInvariantNode), (o:OracleFeedNode)
+                    WHERE 'oracle_integrity' IN i.domains
+                    MERGE (i)-[:GUARDS_ORACLE]->(o)
+                    """
+                )
+                session.run(
+                    """
+                    MATCH (i:ProtocolInvariantNode), (p:ProtocolNode)
+                    WHERE p.id IS NOT NULL
+                    MERGE (i)-[:GUARDS_PROTOCOL]->(p)
+                    """
+                )
                 # 174 DualGraphNode
                 session.run(
                     """
@@ -1106,7 +1218,7 @@ def sync_all_stores(
                     """,
                     rows=dg_edges_99,
                 )
-                # 75 DomainPatternNode
+                # All DomainPatternNode (DOM-001..DOM-094)
                 session.run(
                     """
                     UNWIND $rows AS row
@@ -1193,6 +1305,11 @@ def sync_all_stores(
 
                 neo4j_counts = {}
                 for key, cypher in [
+                    ("total_nodes", "MATCH (n) RETURN count(n) AS c"),
+                    ("total_relationships", "MATCH ()-[r]->() RETURN count(r) AS c"),
+                    ("protocol_nodes", "MATCH (n:ProtocolNode) RETURN count(n) AS c"),
+                    ("oracle_feed_nodes", "MATCH (n:OracleFeedNode) RETURN count(n) AS c"),
+                    ("protocol_invariant_nodes", "MATCH (n:ProtocolInvariantNode) RETURN count(n) AS c"),
                     ("dual_graph_nodes", "MATCH (n:DualGraphNode) RETURN count(n) AS c"),
                     ("dual_graph_edges", "MATCH (:DualGraphNode)-[r:DUAL_GRAPH_EDGE]->(:DualGraphNode) RETURN count(r) AS c"),
                     ("domain_patterns", "MATCH (n:DomainPatternNode) RETURN count(n) AS c"),
@@ -1205,11 +1322,18 @@ def sync_all_stores(
                 ]:
                     neo4j_counts[key] = session.run(cypher).single()["c"]
 
+                null_checks = {
+                    "dual_graph_node_id_nulls": session.run("MATCH (n:DualGraphNode) WHERE n.node_id IS NULL RETURN count(n) AS c").single()["c"],
+                    "protocol_name_nulls": session.run("MATCH (p:ProtocolNode) WHERE p.name IS NULL RETURN count(p) AS c").single()["c"],
+                    "mission_id_nulls": session.run("MATCH (m:MissionTripletNode) WHERE m.mission_id IS NULL AND m.id IS NULL RETURN count(m) AS c").single()["c"],
+                }
+
             driver.close()
             report["neo4j"] = {
                 "uri": candidate_uri,
                 "status": "ONLINE_SYNCED",
                 "counts": neo4j_counts,
+                "null_checks": null_checks,
             }
             synced_neo4j = True
             break

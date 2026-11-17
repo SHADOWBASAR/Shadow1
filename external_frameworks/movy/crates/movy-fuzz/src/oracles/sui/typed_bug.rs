@@ -1,0 +1,79 @@
+use tracing::{debug, trace};
+
+use movy_replay::tracer::oracle::SuiGeneralOracle;
+use movy_types::{error::MovyError, oracle::OracleFinding};
+use serde_json::json;
+use sui_types::{
+    effects::{TransactionEffects, TransactionEffectsAPI},
+    execution_status::{ExecutionFailureStatus, ExecutionStatus},
+    storage::ObjectStore,
+};
+
+use crate::{
+    meta::HasFuzzMetadata,
+    state::{ExtraNonSerdeFuzzState, HasExtraState},
+};
+
+const TYPED_BUG_ABORT_CODE: u64 = 19260817;
+
+#[derive(Debug, Clone, Default)]
+pub struct TypedBugOracle {
+    pub use_abort: bool,
+}
+
+impl TypedBugOracle {
+    pub fn new(use_abort: bool) -> Self {
+        Self { use_abort }
+    }
+}
+
+impl<S, E> SuiGeneralOracle<S> for TypedBugOracle
+where
+    S: HasExtraState<ExtraState = ExtraNonSerdeFuzzState<E>> + HasFuzzMetadata,
+{
+    fn done_execution<T: ObjectStore>(
+        &mut self,
+        _db: T,
+        state: &mut S,
+        _effects: &TransactionEffects,
+    ) -> Result<Vec<OracleFinding>, MovyError> {
+        trace!("TypedBugOracle done_execution called");
+        if self.use_abort {
+            match _effects.status() {
+                ExecutionStatus::Failure {
+                    error: ExecutionFailureStatus::MoveAbort(_, code),
+                    ..
+                } if *code == TYPED_BUG_ABORT_CODE => {
+                    debug!("Typed bug abort detected: code {}", code);
+                    return Ok(vec![OracleFinding {
+                        oracle: "TypedBugOracle".to_string(),
+                        severity: movy_types::oracle::Severity::Critical,
+                        extra: json!({
+                            "abort_code": code,
+                        }),
+                    }]);
+                }
+                _ => return Ok(Vec::new()),
+            }
+        }
+        let Some(global_outcome) = state.extra_state().global_outcome.as_ref() else {
+            return Ok(Vec::new());
+        };
+        if !global_outcome.exec.allowed_success {
+            return Ok(Vec::new());
+        }
+        for event in &global_outcome.exec.events {
+            if event.ty.module == "oracle" && event.ty.name == "Crash" {
+                debug!("Typed bug event detected: {:?}", event);
+                return Ok(vec![OracleFinding {
+                    oracle: "TypedBugOracle".to_string(),
+                    severity: movy_types::oracle::Severity::Critical,
+                    extra: json!({
+                        "event": event,
+                    }),
+                }]);
+            }
+        }
+        Ok(vec![])
+    }
+}

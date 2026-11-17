@@ -1,0 +1,135 @@
+[
+  {
+    "doc_id": "DOC-01-HARDWARE-TOPOLOGY",
+    "title": "Hardware & Cloud 3-Tier Topology (Laptop, Jetson, Cloud Heavy Compute)",
+    "domains": [
+      "hardware_topology",
+      "cloud_architecture",
+      "belobog_isolation"
+    ],
+    "core_focus": "Three-tier compute separation. Heavy frameworks (Belobog, Move Prover, Z3) run strictly in Cloud/Azure VMs (Standard_D8s_v5), Jetson handles 24/7 edge screening, PC acts as control cockpit.",
+    "ai_synthesis": "Specification DOC-01-HARDWARE-TOPOLOGY establishes a strict three-tier compute separation that optimizes resource allocation across edge, local control, and cloud environments. By restricting heavy computational frameworks\u2014such as Belobog, the Move Prover, and Z3\u2014exclusively to Azure Standard_D8s_v5 VMs, the architecture successfully isolates intensive formal verification and heavy workloads from the Jetson's continuous 24/7 edge-screening operations and the host laptop's localized cockpit control.",
+    "char_count": 14627,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_01.pdf"
+  },
+  {
+    "doc_id": "DOC-02-DUAL-GRAPH-ENGINE",
+    "title": "Dual Graph Architecture (Protocol Graph & Execution Graph Coupling)",
+    "domains": [
+      "dual_graph",
+      "graphnosis",
+      "kuzu",
+      "state_transition"
+    ],
+    "core_focus": "Coupling Protocol Graph (Move packages, modules, entrypoints) with Execution Graph (shared objects, PTB sequences, dynamic fields) to prevent state explosion.",
+    "ai_synthesis": "The specification DOC-02-DUAL-GRAPH-ENGINE formalizes a bidirectional coupling mechanism that structurally maps high-level Move package declarations and module entrypoints (the Protocol Graph) directly onto underlying shared object states, Programmable Transaction Block (PTB) sequences, and dynamic field hierarchies (the Execution Graph). By enforcing strict topological synchronization between static modular definitions and runtime resource mutations, the architecture constrains combinatorial state spaces to bounded execution paths, thereby preventing uncontrolled state explosion.",
+    "char_count": 14625,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_02.pdf"
+  },
+  {
+    "doc_id": "DOC-03-SOPHIA-EPISODIC-MEMORY",
+    "title": "Sophia III Episodic Trajectory Cache & 80-90% Reasoning Reduction",
+    "domains": [
+      "episodic_memory",
+      "sophia_iii",
+      "trajectory_deduplication"
+    ],
+    "core_focus": "SQLite episodic cache storing verified AST hashes, successful CoT trajectories, and disproven hypotheses, eliminating 80-90% redundant LLM token spend.",
+    "ai_synthesis": "The DOC-03-SOPHIA-EPISODIC-MEMORY specification establishes a persistent SQLite-backed trajectory cache designed to index verified Abstract Syntax Tree hashes, successful Chain of Thought sequences, and disproven hypotheses. By operationalizing this historical retrieval framework, the architecture successfully bypasses redundant computational pathways, thereby achieving an 80-90% reduction in superfluous Large Language Model token expenditure.",
+    "char_count": 11956,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_03.pdf"
+  },
+  {
+    "doc_id": "DOC-04-ADK-SWARM-ORCHESTRATION",
+    "title": "8-Role ADK Swarm & OpenClaw Collaborative Orchestration",
+    "domains": [
+      "adk_swarm",
+      "openclaw",
+      "multi_agent",
+      "role_specialization"
+    ],
+    "core_focus": "Division of labor across 8 roles (Chief Scientist, Math Agent, Cartographer, Protocol Economist, Tool Engineer, Search Scientist, Skeptic, Evolution Agent).",
+    "ai_synthesis": "The specification establishes a highly specialized, eight-tier cognitive hierarchy that decouples complex algorithmic and economic design from operational execution, ensuring rigorous validation through adversarial challenge and autonomous self-evolution. By strictly partitioning duties\u2014ranging from the empirical grounding of the Search Scientist to the stress-testing of the Skeptic and the programmatic synthesis of the Tool Engineer\u2014the architecture prevents single-agent bottlenecks and optimizes collaborative swarm throughput across heterogeneous workflows.",
+    "char_count": 11954,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_04.pdf"
+  },
+  {
+    "doc_id": "DOC-05-RUST-CONTROLLER-WORKSPACE",
+    "title": "10-Crate Modular Rust Workspace & Fast Hot-Path Controller",
+    "domains": [
+      "rust_workspace",
+      "tokio_event_bus",
+      "fast_hot_path"
+    ],
+    "core_focus": "High-throughput asynchronous Tokio event bus, zero-allocation BCS deserializers, capability registries, and local situation package compressors.",
+    "ai_synthesis": "The architecture leverages a high-throughput asynchronous Tokio event bus coupled with zero-allocation BCS deserializers to maintain sub-millisecond execution latencies across the 10-crate modular workspace. Furthermore, it integrates strict capability registries with localized situation package compressors to ensure deterministic state management and efficient memory utilization along the fast hot-path controller.",
+    "char_count": 21517,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_05.pdf"
+  },
+  {
+    "doc_id": "DOC-06-MOVE-BYTECODE-FRAMEWORKS",
+    "title": "Deep Move Bytecode Framework Wiring & Tool Oracle Holes",
+    "domains": [
+      "move_bytecode",
+      "belobog",
+      "revela",
+      "move_prover"
+    ],
+    "core_focus": "Detailed integration and gap analysis of Belobog (cross-package), Revela decompiler, Move Prover, and Certora, closing the oracle hole.",
+    "ai_synthesis": "DOC-06-MOVE-BYTECODE-FRAMEWORKS establishes a rigorous cross-package integration architecture that unifies Belobog, the Revela decompiler, the Move Prover, and Certora under a shared verification pipeline. By systematically addressing oracle holes through synchronized abstract interpretation and formal specification alignment, the framework bridges critical tooling gaps to ensure end-to-end soundness across high-level Move source code and underlying bytecode execution semantics.",
+    "char_count": 9051,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_06.pdf"
+  },
+  {
+    "doc_id": "DOC-07-ACCUMULATION-DRIFT-TRACKER",
+    "title": "Multi-Window Temporal Accumulation & 10 Formal Drift Metrics",
+    "domains": [
+      "temporal_accumulation",
+      "micro_drain",
+      "state_priming"
+    ],
+    "core_focus": "Tracking multi-window sequences across 5 horizons (1_tx to 30_epochs) using 10 formal metrics (E_anom, D_rounding, R_bad_debt, I_desync, etc.).",
+    "ai_synthesis": "Specification DOC-07-ACCUMULATION-DRIFT-TRACKER establishes a rigorous multi-window temporal tracking architecture across five distinct horizons\u2014ranging from immediate single-transaction scopes to extended thirty-epoch intervals\u2014to capture evolving system states. By deploying ten formal mathematical metrics, including anomaly entropy ($E_{anom}$), rounding distortion ($D_{rounding}$), bad debt risk ($R_{bad\\_debt}$), and desynchronization index ($I_{desync}$), the framework provides a comprehensive, multi-scale evaluation of temporal accumulation and quantitative drift.",
+    "char_count": 8840,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_07.pdf"
+  },
+  {
+    "doc_id": "DOC-08-4D-TRIPLE-GENERATOR",
+    "title": "4D Triple Search-Space Reduction (4060 down to 800 Actionable Audits)",
+    "domains": [
+      "4d_triples",
+      "search_reduction",
+      "channel_filtering"
+    ],
+    "core_focus": "Combinatorial reduction of 30 defect classes down to 96 Tier-1, 300 Tier-2 causal chains, and 400 Tier-3 cross-protocol audits using 6 touch channels.",
+    "ai_synthesis": "Specification DOC-08-4D-TRIPLE-GENERATOR implements a rigorous combinatorial reduction pipeline that compresses 4,060 raw attack permutations down to 800 high-priority actionable audits by mapping 30 foundational defect classes across 6 distinct interaction channels. This structural pruning successfully isolates vulnerability vectors into a prioritized mitigation matrix consisting of 96 Tier-1 vectors, 300 Tier-2 causal chains, and 400 Tier-3 cross-protocol audits, optimizing systematic coverage without inflating resource overhead.",
+    "char_count": 10469,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_08.pdf"
+  },
+  {
+    "doc_id": "DOC-09-SEARCH-GATING-CASCADE",
+    "title": "3-Tier Search Gating Cascade (0-Token Local -> Internal Cloud -> External Discovery)",
+    "domains": [
+      "search_gating",
+      "zero_token_retrieval",
+      "cost_control"
+    ],
+    "core_focus": "Strict search gating: Layer 1 local query (0 tokens), Layer 2 internal cloud graph/BigQuery, Layer 3 external discovery only on verified gaps.",
+    "ai_synthesis": "The 3-Tier Search Gating Cascade optimizes resource consumption through a strict hierarchical filter that prioritizes zero-token local execution before escalating complex queries to internal cloud graphs and BigQuery. By restricting external discovery exclusively to verified information gaps identified in prior tiers, the architecture minimizes external API costs and latency while preserving comprehensive retrieval capabilities.",
+    "char_count": 17661,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_09.pdf"
+  },
+  {
+    "doc_id": "DOC-10-INVARIANT-ORACLE-COMPILER",
+    "title": "Formal Invariant Synthesis, PARALLAX Multi-Fork & 7-Factor Bounty Gate",
+    "domains": [
+      "invariant_compiler",
+      "parallax_fork",
+      "bounty_gate"
+    ],
+    "core_focus": "Translating causal graph loops into formal Move Prover / Belobog invariant files; simulating across Cloud Fork-Farm; enforcing 7-factor payout filter.",
+    "ai_synthesis": "Specification DOC-10-INVARIANT-ORACLE-COMPILER operationalizes formal verification by programmatically translating cyclic causal graph loops into rigorous Move Prover and Belobog invariant specifications, which are subsequently stress-tested across a distributed Cloud Fork-Farm simulation matrix. Furthermore, the architecture enforces a deterministic 7-factor payout filter as an automated bounty gate, ensuring that smart contract upgrades and economic parameters satisfy absolute correctness proofs before capital release.",
+    "char_count": 21168,
+    "gcs_pdf_uri": "gs://shadow-511912-asi-arch-artifacts/architecture_pdfs/doc_10.pdf"
+  }
+]

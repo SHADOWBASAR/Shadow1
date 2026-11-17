@@ -1,0 +1,344 @@
+{
+  "report_id": "kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17",
+  "generated_at_utc": "2026-11-17T03:49:00Z",
+  "agent": "Hydrogen-Knowledge-Kuzu-Neo4jPC-Jetson-And-Workflow",
+  "coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+  "zero_belobog_doctrine": true,
+  "modified_files_in_claim": [
+    "edge_memory/kuzu_cpg_engine.py",
+    "edge_memory/sync_unified_multi_graph.py",
+    "edge_memory/init_jetson_edge.py",
+    "data/knowledge_stores/codewissen/",
+    "data/knowledge_stores/dokuwissen/",
+    "data/knowledge_stores/graphwissen/",
+    "data/knowledge_stores/laufzeitwissen/",
+    "src/sui_audit_workflow/real_framework_runner.py",
+    "src/sui_audit_workflow/adk_canonical_pipeline.py",
+    "src/sui_audit_workflow/mcp_server.py",
+    "tests/test_v11_dataflow_domain_openclaw.py",
+    "docs/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.json",
+    "docs/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.md"
+  ],
+  "synced_python_sha256_parity_local_and_vm": {
+    "edge_memory/kuzu_cpg_engine.py": "2cc2071ede97e75aebf6ba8e4fca3d30b3ab42191dec418912f3b32238ca627c",
+    "edge_memory/sync_unified_multi_graph.py": "5c4422dd78533cf64f7f710f93fcc5388d61e21af52225ad93d67327a6",
+    "edge_memory/init_jetson_edge.py": "bd7a61a9d4d07cab1f81748abde07712cfd735db3f1184778768b79b253d5d66",
+    "src/sui_audit_workflow/real_framework_runner.py": "eb8f6efb5f65da0867c7e8ca4baf5a020216c357da6bd6543ed2aa13df3954a9",
+    "src/sui_audit_workflow/adk_canonical_pipeline.py": "d2f74718e11fec57a590da82f96d6f097b0339f145f1103fe7b11181bf9a5326",
+    "src/sui_audit_workflow/mcp_server.py": "8fb89f43ad7cf837a917853aca348033895f4e3e6d6f032a720f140b500b48d8"
+  },
+  "task_1_five_knowledge_stores_and_jetson": {
+    "jetson_host": "192.168.178.36:22",
+    "jetson_tcp_reachable": true,
+    "jetson_openssh_batchmode_auth": {
+      "status": "FAILED",
+      "error": "Permission denied (publickey,password) for local OpenSSH keys (~/.ssh/id_rsa and ~/.ssh/google_compute_engine); USB fallback 10.42.0.61 timed out"
+    },
+    "jetson_paramiko_readonly_inspection": {
+      "status": "SUCCESS",
+      "controller_process_running": false,
+      "remote_path": "/home/or/shadow1/data/knowledge_stores/",
+      "remote_files_count": 27,
+      "verifikationswissen_15_files_sha256_match": true,
+      "core_6_files_sha256_match": true,
+      "advanced_domain_catalog_staleness": {
+        "jetson_bytes": 427431,
+        "jetson_date": "2026-10-29",
+        "local_bytes": 586899,
+        "local_date": "2026-11-15",
+        "patterns_local": 94
+      }
+    },
+    "local_and_vm_stores_inventory": {
+      "total_files": 31,
+      "total_bytes": 7669436,
+      "vm_target_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge_stores/",
+      "stores": {
+        "codewissen": {
+          "file_count": 4,
+          "vm_file_count": 4,
+          "total_bytes": 5504840,
+          "files": [
+            "canonical_function_nodes_bulk.jsonl",
+            "canonical_module_nodes_bulk.jsonl",
+            "STORE_MANIFEST.json",
+            "type_dependency_graph_v4.json"
+          ],
+          "zero_belobog_sanitized": true
+        },
+        "dokuwissen": {
+          "file_count": 4,
+          "vm_file_count": 4,
+          "total_bytes": 606602,
+          "files": [
+            "advanced_domain_catalog.json",
+            "multimodal_10pdf_synthesis.json",
+            "real_world_framework_capabilities.json",
+            "STORE_MANIFEST.json"
+          ]
+        },
+        "graphwissen": {
+          "file_count": 3,
+          "vm_file_count": 3,
+          "total_bytes": 3064,
+          "files": [
+            "bigquery_property_graph.sql",
+            "dual_graph_and_373k_manifest.json",
+            "STORE_MANIFEST.json"
+          ]
+        },
+        "laufzeitwissen": {
+          "file_count": 5,
+          "vm_file_count": 5,
+          "total_bytes": 1532816,
+          "files": [
+            "kb3_laufzeitwissen_live.jsonl",
+            "live_sui_mainnet_normalized_modules.jsonl",
+            "parallax_open_zerodays_replay_evidence.json",
+            "STORE_MANIFEST.json",
+            "sui_mainnet_live_registry.json"
+          ]
+        },
+        "verifikationswissen": {
+          "file_count": 15,
+          "vm_file_count": 15,
+          "total_bytes": 22114,
+          "untouched_preserved": true
+        }
+      }
+    }
+  },
+  "task_2_neo4j_pc_vs_vm": {
+    "ubuntu_pc_neo4j": {
+      "uri": "bolt://192.168.178.41:7687",
+      "tcp_reachable": true,
+      "merge_sync_status": "ONLINE_SYNCED",
+      "total_nodes": 3472,
+      "total_relationships": 659,
+      "labels": {
+        "__MigrationNode": 1614,
+        "MissionTripletNode": 1596,
+        "CogneeFeedbackNode": 558,
+        "MultiDefectComboNode": 489,
+        "DualGraphNode": 204,
+        "Finding": 202,
+        "FindingCandidateNode": 144,
+        "DomainPatternNode": 96,
+        "ProtocolNode": 32,
+        "DefectClassNode": 30,
+        "VerifiedBounty": 21,
+        "PropertySpecTemplateNode": 20,
+        "CalibrationPairNode": 16,
+        "CpgNode": 12,
+        "ProtocolInvariantNode": 12,
+        "VerifiedFinding": 10,
+        "HeartbeatTelemetry": 7,
+        "FrameworkNode": 7,
+        "FrameworkExecutionNode": 7,
+        "TaintFlow": 4,
+        "OracleFeedNode": 4,
+        "AgentNode": 1
+      },
+      "null_checks": {
+        "dual_graph_node_id_nulls": 0,
+        "protocol_name_nulls": 0,
+        "mission_id_nulls": 0
+      }
+    },
+    "cloud_vm_neo4j": {
+      "uri": "bolt://127.0.0.1:7687",
+      "total_nodes": 10899,
+      "total_relationships": 17671,
+      "labels": {
+        "MissionTripletNode": 2387,
+        "MoveFunction": 1824,
+        "MovyFunction": 1223,
+        "CogneeFeedbackNode": 1136,
+        "ExecutionTargetNode": 793,
+        "FindingCandidateNode": 639,
+        "DualGraphNode": 635,
+        "VerifiedFinding": 542,
+        "MultiDefectComboNode": 489,
+        "MoveStruct": 308,
+        "MovyStruct": 299,
+        "ContractModule": 142,
+        "MovyModule": 139,
+        "DomainPatternNode": 94,
+        "TargetProtocol": 81,
+        "DefectClassNode": 66,
+        "DeFiSharedObject": 32,
+        "DefectClass": 21,
+        "PropertySpecTemplateNode": 20,
+        "CalibrationPairNode": 16,
+        "ProtocolNode": 12,
+        "MacroMathModelNode": 1
+      },
+      "schema_observations": {
+        "dual_graph_node_id_nulls": 0,
+        "protocol_name_nulls": 0,
+        "execution_target_note": "793 ExecutionTargetNode entities use target_id/id/target_key/function/module/protocol instead of name/function_name",
+        "mission_triplet_note": "1591 nodes keyed on mission_id and 796 Rust-bandit nodes keyed on triplet_id",
+        "missing_labels_on_vm_vs_pc": [
+          "ProtocolInvariantNode",
+          "GUARDS_PROTOCOL"
+        ]
+      }
+    }
+  },
+  "task_3_kuzu_multihop_and_373k_priority_index": {
+    "vm_kuzu_db_read_only_benchmark_latency": {
+      "db_path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+      "db_size_bytes": 224907264,
+      "overall_passed_sub_5ms": true,
+      "queries_ms": {
+        "Rank #1 Mission Lookup": 0.592,
+        "Defect Classes by Channel": 0.6,
+        "Causal Reachability 2-Hop": 2.113,
+        "Canonical Protocol Lookup": 0.705,
+        "DualGraph Count": 0.546
+      }
+    },
+    "vm_kuzu_l2_db_lock_status": {
+      "db_path": "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
+      "read_only_open_error": "RuntimeError('IO exception: Could not set lock on file : /mnt/disks/shadow-data/movy_engine/kuzu_l2_db')",
+      "held_by_active_engine": "shadow_movy_l0_l9_engine.py"
+    },
+    "w1_to_w10_multihop_local_kuzu_vs_pc_neo4j": {
+      "measurement_timestamp_utc": "2026-11-17T03:27:44Z",
+      "neo4j_uri": "bolt://192.168.178.41:7687",
+      "iterations": 5,
+      "kuzu_w1_w10_total_ms": 184.5555,
+      "neo4j_w1_w10_total_ms": 174.8812,
+      "overall_speedup_x": 0.95,
+      "per_query": {
+        "W1": {"hops": 1, "kuzu_ms": 4.0416, "neo4j_ms": 15.6572, "speedup_x": 3.87},
+        "W2": {"hops": 2, "kuzu_ms": 9.6665, "neo4j_ms": 17.1578, "speedup_x": 1.77},
+        "W3": {"hops": 3, "kuzu_ms": 23.4879, "neo4j_ms": 13.9401, "speedup_x": 0.59},
+        "W4": {"hops": 2, "kuzu_ms": 6.1744, "neo4j_ms": 16.1451, "speedup_x": 2.61},
+        "W5": {"hops": 3, "kuzu_ms": 18.1764, "neo4j_ms": 32.9343, "speedup_x": 1.81},
+        "W6": {"hops": 3, "kuzu_ms": 20.0615, "neo4j_ms": 16.3304, "speedup_x": 0.81},
+        "W7": {"hops": 3, "kuzu_ms": 26.7229, "neo4j_ms": 14.8412, "speedup_x": 0.56},
+        "W8": {"hops": 2, "kuzu_ms": 16.0906, "neo4j_ms": 15.9714, "speedup_x": 0.99},
+        "W9": {"hops": 2, "kuzu_ms": 14.5672, "neo4j_ms": 16.9332, "speedup_x": 1.16},
+        "W10": {"hops": 4, "kuzu_ms": 45.5665, "neo4j_ms": 14.9705, "speedup_x": 0.33}
+      }
+    },
+    "w1_to_w10_multihop_vm_kuzu_vs_vm_neo4j": {
+      "neo4j_uri": "bolt://127.0.0.1:7687",
+      "iterations": 5,
+      "kuzu_w1_w10_total_ms": 54.8189,
+      "neo4j_w1_w10_total_ms": 62.6922,
+      "overall_speedup_x": 1.14,
+      "per_query": {
+        "W1": {"hops": 1, "kuzu_ms": 1.0469, "neo4j_ms": 13.0087, "speedup_x": 12.43, "kuzu_rows": 1, "neo4j_rows": 1},
+        "W2": {"hops": 2, "kuzu_ms": 2.3337, "neo4j_ms": 8.3337, "speedup_x": 3.57, "kuzu_rows": 12, "neo4j_rows": 25},
+        "W3": {"hops": 3, "kuzu_ms": 4.6106, "neo4j_ms": 7.1054, "speedup_x": 1.54, "kuzu_rows": 25, "neo4j_rows": 12},
+        "W4": {"hops": 2, "kuzu_ms": 3.9478, "neo4j_ms": 5.0758, "speedup_x": 1.29, "kuzu_rows": 25, "neo4j_rows": 25},
+        "W5": {"hops": 3, "kuzu_ms": 5.0053, "neo4j_ms": 6.9425, "speedup_x": 1.39, "kuzu_rows": 25, "neo4j_rows": 25},
+        "W6": {"hops": 3, "kuzu_ms": 5.9892, "neo4j_ms": 4.2013, "speedup_x": 0.7, "kuzu_rows": 20, "neo4j_rows": 12},
+        "W7": {"hops": 3, "kuzu_ms": 6.1267, "neo4j_ms": 4.3293, "speedup_x": 0.71, "kuzu_rows": 0, "neo4j_rows": 16},
+        "W8": {"hops": 2, "kuzu_ms": 6.4254, "neo4j_ms": 3.815, "speedup_x": 0.59, "kuzu_rows": 25, "neo4j_rows": 12},
+        "W9": {"hops": 2, "kuzu_ms": 5.2862, "neo4j_ms": 4.4262, "speedup_x": 0.84, "kuzu_rows": 12, "neo4j_rows": 25},
+        "W10": {"hops": 4, "kuzu_ms": 14.0471, "neo4j_ms": 5.4542, "speedup_x": 0.39, "kuzu_rows": 0, "neo4j_rows": 15}
+      }
+    },
+    "priority_index_373740": {
+      "eval_space_path": "data/corpus/function_defect_eval_space_373740.jsonl.gz",
+      "total_eval_rows_scanned": 373740,
+      "filtered_test_or_mock_eval_rows": 141030,
+      "production_eval_rows": 232710,
+      "oracle_linked_eval_rows": 30270,
+      "unique_production_functions": 7757,
+      "function_bulk_total": 12436,
+      "function_bulk_filtered_tests": 4679,
+      "function_bulk_production": 7757,
+      "top_sample_packages": [
+        "external_frameworks::pyth_lazer::actions::init_lazer",
+        "external_frameworks::pyth::pyth::init_pyth",
+        "external_frameworks::supra_rule::supra_registry::register_supra_pair_id",
+        "external_frameworks::switchboard_on_demand_rule::switchboard_registry::register_switchboard_aggregator"
+      ]
+    }
+  },
+  "task_4_workflow_and_vm_mcp_fix": {
+    "src_sui_audit_workflow_integrations": [
+      "real_framework_runner.py: CANONICAL_PROTOCOLS_14, CANONICAL_ORACLES_4, Proof 5 Z3 4-oracle cross-feed bounds, inspect_all_frameworks(), get_protocol_and_oracle_registry(), query_kuzu_multihop_context(), prioritize_373k_production_targets()",
+      "adk_canonical_pipeline.py: replaced legacy belobog_* identifiers with movy_sui_fuzz/movy_concolic/run_movy_concolic, integrated 5 Knowledge Stores + Kuzu W1..W10 + 373k priority index + 14 protocols + 4 oracles",
+      "mcp_server.py: preserved exact 16 @mcp.tool() names, integrated 5-store/Kuzu/373k/RealFrameworkRunner helpers, updated query_bigquery_nonlinear_graph_and_ai to use resolve_gcp_access_token() from gcp_cloud_bridge.py"
+    ],
+    "vm_venv_typing_extensions_fix": {
+      "before": "/usr/lib/python3/dist-packages/typing_extensions.py (sentinel=False)",
+      "action": ".venv/bin/pip install --upgrade --ignore-installed typing_extensions",
+      "after": {
+        "typing_extensions_file": "/mnt/disks/shadow-data/Shadow1/.venv/lib/python3.12/site-packages/typing_extensions.py",
+        "typing_extensions_version": "4.16.0",
+        "has_sentinel": true,
+        "anyio_version": "4.16.0",
+        "mcp_version": "1.28.1"
+      },
+      "stdio_smoke_test": {
+        "binary": "/usr/local/bin/sui-shadow-audit-mcp",
+        "server_info": {"name": "sui-shadow-audit-local", "version": "1.28.1"},
+        "tools_count": 16,
+        "check_schemas": {"isError": false, "all_valid": true},
+        "sophia_memory_status": {
+          "isError": false,
+          "total_episodes": 7331,
+          "total_loops_prevented": 32771837,
+          "graph_nodes": 35496,
+          "graph_edges": 35415
+        },
+        "query_defensive_knowledge": {
+          "isError": false,
+          "query": "Pyth oracle staleness",
+          "match_count": 1,
+          "top_record_id": "KNOW-SUI-ORACLE-INTEGRITY-001"
+        }
+      }
+    }
+  },
+  "verification_runs_post_final_edit": {
+    "local_pytest_graph_and_workflow": {
+      "command": ".venv\\Scripts\\python.exe -m pytest tests/test_v11_dataflow_domain_openclaw.py tests/test_mcp_cognee_feedback.py tests/test_phase4_real_graph_ingestion.py tests/test_neo4j_cognee_puma_graphnosis.py tests/test_memory_preservation.py -v",
+      "passed": 30,
+      "failed": 0,
+      "skipped": 1,
+      "skipped_case": "tests/test_neo4j_cognee_puma_graphnosis.py::test_neo4j_live_bolt_bridge",
+      "duration_seconds": 61.41
+    },
+    "local_pytest_audit_schemas_non_cloud": {
+      "command": ".venv\\Scripts\\python.exe -m pytest tests/test_audit_schemas.py -k \"not steer_cloud_code_assist\" -v",
+      "passed": 33,
+      "deselected": 1,
+      "failed": 0,
+      "duration_seconds": 16.34
+    },
+    "local_pytest_audit_schemas_steer_cloud_probe": {
+      "test": "tests/test_audit_schemas.py -k test_mcp_steer_cloud_code_assist_and_router",
+      "status": "TIMEOUT",
+      "timeout_seconds": 25
+    },
+    "local_strict_python_index": {
+      "command": ".venv\\Scripts\\python.exe scripts/indexing/build_system_index.py --strict-python",
+      "exit_code": 0,
+      "files": 6317,
+      "missing_tracked_files": 0,
+      "source_files_hashed": 1674,
+      "symbols": 2749,
+      "python_parse_errors": 0
+    },
+    "vm_pytest_19_suite": {
+      "command": ".venv/bin/python -m pytest tests/test_v11_dataflow_domain_openclaw.py tests/test_mcp_cognee_feedback.py tests/test_phase4_real_graph_ingestion.py tests/test_memory_preservation.py -v",
+      "note": "executed prior to syncing the 3 newly appended tests in test_v11_dataflow_domain_openclaw.py",
+      "passed": 19,
+      "failed": 0,
+      "duration_seconds": 55.63
+    },
+    "vm_pytest_test_v11_all_13": {
+      "command": ".venv/bin/python -m pytest tests/test_v11_dataflow_domain_openclaw.py -v",
+      "passed": 13,
+      "failed": 0,
+      "duration_seconds": 20.67
+    }
+  }
+}

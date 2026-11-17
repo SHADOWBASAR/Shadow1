@@ -1,0 +1,25 @@
+{
+  "store_name": "codewissen",
+  "created_at": 1794884713.0957942,
+  "tier": "edge_knowledge_layer",
+  "zero_belobog_sanitized": true,
+  "description": "Dedicated knowledge store for Move repositories, ASTs, module/function bulk nodes, and sanitized type dependency graphs",
+  "file_count": 3,
+  "files": [
+    {
+      "filename": "canonical_function_nodes_bulk.jsonl",
+      "size_bytes": 2898343,
+      "sha256": "41a3109f7713578ddd7036bbf84a172ae0559c8e394bbe6faf99bbc29cc596d2"
+    },
+    {
+      "filename": "canonical_module_nodes_bulk.jsonl",
+      "size_bytes": 323449,
+      "sha256": "50cc115640e11b5018481fc44888ce22a9e98347fd8826f177ae42e907123c35"
+    },
+    {
+      "filename": "type_dependency_graph_v4.json",
+      "size_bytes": 2282175,
+      "sha256": "bc0e42d00a18fa3010b1e5ab2d9ce244983035a05ad347e0c25fa81568ebd978"
+    }
+  ]
+}

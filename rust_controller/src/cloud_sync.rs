@@ -9,6 +9,11 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+static GCP_TOKEN_CACHE: OnceLock<Mutex<Option<(String, Instant)>>> = OnceLock::new();
+const GCP_TOKEN_CACHE_TTL_SECS: u64 = 300;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloudSyncConfig {
@@ -39,17 +44,41 @@ impl CloudSyncConfig {
         }
         "shadow-511912".to_string()
     }
+    pub fn resolve_artifacts_bucket_from_targets(project_id: &str) -> String {
+        for path in [
+            "config/gcp-targets.json",
+            "../config/gcp-targets.json",
+            "c:/Users/User/Desktop/Shadow1/config/gcp-targets.json",
+        ] {
+            if let Ok(content) = std::fs::read_to_string(path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
+                    if let Some(b) = val
+                        .get("buckets")
+                        .and_then(|bk| bk.get("artifacts"))
+                        .and_then(|v| v.as_str())
+                    {
+                        let trimmed = b.trim();
+                        if !trimmed.is_empty() {
+                            return trimmed.to_string();
+                        }
+                    }
+                }
+            }
+        }
+        format!("{}-asi-arch-artifacts", project_id)
+    }
 }
 
 impl Default for CloudSyncConfig {
     fn default() -> Self {
         let project_id = Self::resolve_project_id_from_targets();
+        let gcs_bucket = Self::resolve_artifacts_bucket_from_targets(&project_id);
         Self {
             gcp_project: project_id.clone(),
             fallback_gcp_project: "shadow-511912".to_string(),
             bigquery_dataset: "shadow_asi_arch".to_string(),
             bigquery_table: "verified_invariants".to_string(),
-            gcs_bucket: format!("{}-asi-arch-artifacts", project_id),
+            gcs_bucket,
             dry_run: false,
         }
     }
@@ -87,7 +116,7 @@ impl CloudSyncClient {
         }
     }
 
-    /// Automatically fetches GCP access token via env var, token file, gcloud CLI, or scoped GCE metadata server.
+    /// Automatically fetches GCP access token via env var, token file, in-memory TTL cache, scoped GCE metadata server, or gcloud CLI.
     pub async fn fetch_gcp_access_token(&self) -> Option<String> {
         // 1. Check explicit environment variables first
         for env_key in ["SHADOW_BQ_ACCESS_TOKEN", "GOOGLE_OAUTH_ACCESS_TOKEN"] {
@@ -107,7 +136,59 @@ impl CloudSyncClient {
             }
         }
 
-        // 3. Try gcloud CLI (user/ADC credentials with full BigQuery scope)
+        // 3. Reuse process-wide cached token within TTL to avoid per-writeback gcloud forks
+        let cache = GCP_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(guard) = cache.lock() {
+            if let Some((tok, fetched_at)) = guard.as_ref() {
+                if fetched_at.elapsed() < Duration::from_secs(GCP_TOKEN_CACHE_TTL_SECS) {
+                    return Some(tok.clone());
+                }
+            }
+        }
+
+        // 4. Try scoped GCE metadata server first on Cloud VM (short timeout fails immediately off-GCE)
+        if let Ok(client) = reqwest::Client::builder()
+            .timeout(Duration::from_millis(500))
+            .build()
+        {
+            let scopes_ok = match client
+                .get("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/scopes")
+                .header("Metadata-Flavor", "Google")
+                .send()
+                .await
+            {
+                Ok(resp) if resp.status().is_success() => {
+                    let scopes_txt = resp.text().await.unwrap_or_default();
+                    scopes_txt.contains("bigquery") || scopes_txt.contains("cloud-platform")
+                }
+                _ => false,
+            };
+
+            if scopes_ok {
+                if let Ok(resp) = client
+                    .get("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token")
+                    .header("Metadata-Flavor", "Google")
+                    .send()
+                    .await
+                {
+                    if resp.status().is_success() {
+                        if let Ok(json) = resp.json::<serde_json::Value>().await {
+                            if let Some(token) = json.get("access_token").and_then(|t| t.as_str()) {
+                                let trimmed = token.trim().to_string();
+                                if !trimmed.is_empty() {
+                                    if let Ok(mut guard) = cache.lock() {
+                                        *guard = Some((trimmed.clone(), Instant::now()));
+                                    }
+                                    return Some(trimmed);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Fallback to gcloud CLI (workstation or off-GCE credentials with BigQuery scope)
         for args in [
             vec!["auth", "print-access-token"],
             vec!["auth", "application-default", "print-access-token"],
@@ -120,42 +201,10 @@ impl CloudSyncClient {
                 if out.status.success() {
                     let token = String::from_utf8_lossy(&out.stdout).trim().to_string();
                     if !token.is_empty() {
-                        return Some(token);
-                    }
-                }
-            }
-        }
-
-        // 4. Fallback to GCE metadata server ONLY if the VM service account has bigquery or cloud-platform scope
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(1500))
-            .build()
-            .ok()?;
-        let scopes_ok = match client
-            .get("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/scopes")
-            .header("Metadata-Flavor", "Google")
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => {
-                let scopes_txt = resp.text().await.unwrap_or_default();
-                scopes_txt.contains("bigquery") || scopes_txt.contains("cloud-platform")
-            }
-            _ => false,
-        };
-
-        if scopes_ok {
-            if let Ok(resp) = client
-                .get("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token")
-                .header("Metadata-Flavor", "Google")
-                .send()
-                .await
-            {
-                if resp.status().is_success() {
-                    if let Ok(json) = resp.json::<serde_json::Value>().await {
-                        if let Some(token) = json.get("access_token").and_then(|t| t.as_str()) {
-                            return Some(token.to_string());
+                        if let Ok(mut guard) = cache.lock() {
+                            *guard = Some((token.clone(), Instant::now()));
                         }
+                        return Some(token);
                     }
                 }
             }
@@ -299,12 +348,29 @@ impl CloudSyncClient {
             self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
         );
 
+        let now_rfc3339 = Utc::now().to_rfc3339();
+        let now_ms = Utc::now().timestamp_millis();
         let body = serde_json::json!({
             "kind": "bigquery#tableDataInsertAllRequest",
             "rows": rows.iter().enumerate().map(|(idx, row)| {
+                let mut enriched = row.clone();
+                if let Some(obj) = enriched.as_object_mut() {
+                    if self.config.bigquery_table == "verified_invariants"
+                        && obj.get("verified_at").map(|v| v.is_null()).unwrap_or(true)
+                    {
+                        obj.insert("verified_at".to_string(), serde_json::json!(&now_rfc3339));
+                    }
+                }
+                let insert_id = row
+                    .get("job_id")
+                    .or_else(|| row.get("finding_id"))
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| format!("row-{}-{}", idx, now_ms));
                 serde_json::json!({
-                    "insertId": format!("row-{}-{}", idx, Utc::now().timestamp_millis()),
-                    "json": row
+                    "insertId": insert_id,
+                    "json": enriched
                 })
             }).collect::<Vec<_>>()
         });

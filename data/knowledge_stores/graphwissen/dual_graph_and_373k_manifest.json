@@ -1,0 +1,49 @@
+{
+  "schema_version": "2.0.0",
+  "zero_belobog_doctrine": true,
+  "canonical_protocols_14": [
+    "NAVI_Prime",
+    "Cetus_CLMM",
+    "DeepBook_v3",
+    "Suilend",
+    "Scallop",
+    "Bucket_Protocol",
+    "Pyth_Network",
+    "Haedal_LST",
+    "Volo_LST",
+    "Aftermath",
+    "Bluefin",
+    "Typus",
+    "Turbos_Finance",
+    "Kriya_DEX"
+  ],
+  "canonical_oracles_4": [
+    "Pyth",
+    "Supra",
+    "Switchboard",
+    "x_oracle"
+  ],
+  "domain_catalog_patterns_count": 94,
+  "search_space_373740": {
+    "source_path": "data/corpus/function_defect_eval_space_373740.jsonl.gz",
+    "total_rows": 373740,
+    "non_test_production_rows": 232710,
+    "filtered_test_or_mock_rows": 141030,
+    "oracle_linked_eval_rows": 30270,
+    "unique_production_functions": 7757,
+    "function_bulk_total": 12436,
+    "function_bulk_filtered_tests": 4679
+  },
+  "canonical_datasets": {
+    "defect_classes": 30,
+    "missions_4d": 796,
+    "multi_defect_combinations": 489,
+    "propertyspec_templates": 20,
+    "calibration_pairs": 16
+  },
+  "gcp_project": "shadow-511912",
+  "bigquery_datasets": [
+    "shadow_asi_arch",
+    "sui_security_graph"
+  ]
+}

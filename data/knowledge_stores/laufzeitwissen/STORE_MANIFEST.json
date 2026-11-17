@@ -1,0 +1,30 @@
+{
+  "store_name": "laufzeitwissen",
+  "created_at": 1794884713.1581395,
+  "tier": "edge_knowledge_layer",
+  "zero_belobog_sanitized": true,
+  "description": "Dedicated knowledge store for Sui mainnet live registries, normalized modules, epoch telemetry, and PARALLAX replay evidence",
+  "file_count": 4,
+  "files": [
+    {
+      "filename": "kb3_laufzeitwissen_live.jsonl",
+      "size_bytes": 693,
+      "sha256": "472e7fa5f85cbc155a37ffaa4873136a47b5922bcd05ebc6c2c6065430ce6e21"
+    },
+    {
+      "filename": "live_sui_mainnet_normalized_modules.jsonl",
+      "size_bytes": 1450596,
+      "sha256": "f287aa012b81f2a6cdcd8c3367eaa03409b44bf4a34096152ed2c8c7fdc85b43"
+    },
+    {
+      "filename": "parallax_open_zerodays_replay_evidence.json",
+      "size_bytes": 3729,
+      "sha256": "4d7c9e075d110c20bd59f59d2edf1d651300e1ec71537b4dd58a740fc23f75bd"
+    },
+    {
+      "filename": "sui_mainnet_live_registry.json",
+      "size_bytes": 76726,
+      "sha256": "dc8ce4db95300a7dc69521922dd8e423235e395e709f6280223ecaeb6ded8e20"
+    }
+  ]
+}

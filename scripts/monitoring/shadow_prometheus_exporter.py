@@ -19,6 +19,8 @@ import shutil
 import sqlite3
 import subprocess
 import threading
+import urllib.error
+import urllib.request
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 RUNS_DIR = "/mnt/disks/shadow-data/movy_runs"
@@ -617,10 +619,10 @@ def get_metrics_text():
     output.append(f"shadow_graphnosis_engrams_total {gai_elements}")
     output.append(f"shadow_graphnosis_bytes {gai_bytes}")
 
-    # 10. FRAMEWORK 10: Catalog & IPC (No fake BigQuery/Spanner conflation with poc_count/docs_count)
-    output.append("# HELP shadow_bigquery_vectors_synced Vector embeddings locally confirmed synced (0 when not locally probed)")
+    # 10. FRAMEWORK 10: Catalog & IPC (Real GCE Metadata REST probes cached 120s; 0 offline/on error)
+    output.append("# HELP shadow_bigquery_vectors_synced BigQuery rows confirmed via authenticated REST probe (0 when unreachable)")
     output.append("# TYPE shadow_bigquery_vectors_synced gauge")
-    output.append("# HELP shadow_spanner_docs_indexed Spanner docs locally confirmed indexed (0 when not locally probed)")
+    output.append("# HELP shadow_spanner_docs_indexed Spanner GraphNode + DocIndex rows confirmed via REST probe (0 when unreachable)")
     output.append("# TYPE shadow_spanner_docs_indexed gauge")
     output.append("# HELP shadow_bridge_harvested_seeds_total Harvested bridge seeds in /dev/shm")
     output.append("# TYPE shadow_bridge_harvested_seeds_total gauge")
@@ -645,9 +647,76 @@ def get_metrics_text():
         except Exception:
             pass
 
-    # Honest 0 when cloud BigQuery/Spanner row counts are not probed directly on 15s scrape
-    bq_vectors_synced = 0
-    spanner_docs_indexed = 0
+    def _gce_access_token():
+        req = urllib.request.Request(
+            "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+            headers={"Metadata-Flavor": "Google"},
+        )
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            return json.loads(resp.read().decode("utf-8")).get("access_token", "")
+
+    def _probe_bq_verified_count():
+        tok = _gce_access_token()
+        if not tok:
+            return 0
+        payload = json.dumps({
+            "query": "SELECT COUNT(*) AS cnt FROM `shadow-511912.shadow_asi_arch.verified_invariants`",
+            "useLegacySql": False,
+            "location": "europe-west3",
+            "maxResults": 1,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://bigquery.googleapis.com/bigquery/v2/projects/shadow-511912/queries",
+            data=payload,
+            headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        rows = data.get("rows") or []
+        return int(rows[0]["f"][0]["v"]) if rows else 0
+
+    def _probe_spanner_indexed_count():
+        tok = _gce_access_token()
+        if not tok:
+            return 0
+        db_path = "projects/shadow-511912/instances/shadow-spanner-free/databases/shadow_graph_from_513712"
+        headers = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
+        sess_req = urllib.request.Request(
+            f"https://spanner.googleapis.com/v1/{db_path}/sessions",
+            data=b"{}",
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(sess_req, timeout=4.0) as resp:
+            sess_name = json.loads(resp.read().decode("utf-8"))["name"]
+        try:
+            sql_req = urllib.request.Request(
+                f"https://spanner.googleapis.com/v1/{sess_name}:executeSql",
+                data=json.dumps({
+                    "sql": "SELECT (SELECT COUNT(*) FROM GraphNode) + (SELECT COUNT(*) FROM ShadowDocumentationIndex)",
+                    "transaction": {"singleUse": {"readOnly": {"strong": True}}},
+                }).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(sql_req, timeout=4.0) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            rows = data.get("rows") or []
+            return int(rows[0][0]) if rows else 0
+        finally:
+            try:
+                del_req = urllib.request.Request(
+                    f"https://spanner.googleapis.com/v1/{sess_name}",
+                    headers={"Authorization": f"Bearer {tok}"},
+                    method="DELETE",
+                )
+                urllib.request.urlopen(del_req, timeout=2.0).close()
+            except Exception:
+                pass
+
+    bq_vectors_synced = cached_call("gcp:bq_verified_count", 120.0, _probe_bq_verified_count, 0)
+    spanner_docs_indexed = cached_call("gcp:spanner_indexed_count", 120.0, _probe_spanner_indexed_count, 0)
 
     output.append(f"shadow_bigquery_vectors_synced {bq_vectors_synced}")
     output.append(f"shadow_spanner_docs_indexed {spanner_docs_indexed}")

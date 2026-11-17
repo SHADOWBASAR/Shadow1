@@ -1,0 +1,196 @@
+{
+  "report_id": "external-frameworks-real-builds-2026-11-17",
+  "date": "2026-11-17",
+  "vm": {
+    "instance": "shadow-control",
+    "project": "shadow-511912",
+    "zone": "europe-west3-a",
+    "root_disk_after_cleanup": "242G total, 215G used, 27G free (89%)",
+    "systemd_units_active": [
+      "shadow-rust-controller",
+      "shadow-movy-orchestrator",
+      "shadow-movy-engine",
+      "shadow-prometheus-exporter",
+      "shadow-telemetry-engine",
+      "shadow-ops-auto-error-watchdog"
+    ]
+  },
+  "frameworks": {
+    "knowdit": {
+      "upstream_repo": "https://github.com/Idealist17/Sui_Move_to_Knowledge_Graph",
+      "revision": "e106a3a67eef4213b8089b0a3fc628acd474f1e1",
+      "patch": "patches/knowdit_smitkg.patch",
+      "patch_sha256": "7d2ba3057e68dfbd7517b802d74f1806a915e2457a13a2c55ed981e8d1861f17",
+      "build_status": "PASSED",
+      "rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+      "parser_binaries": [
+        "/usr/local/bin/knowdit-parser",
+        "/mnt/disks/shadow-data/bin/knowdit-parser"
+      ],
+      "parser_binary_sha256": "dbe68e0c6faeaba341c2f2adeaf957393fb8b38abaf6db78b8c6ca431679ed0c",
+      "wrapper_script": "scripts/knowdit_rex_ityfuzz_graph_engine.py",
+      "wrapper_script_sha256": "c760ad4a925d1a5c8d74ba5f1d95f826db4180ac2ab5d90b79fbe06c10ba2bc4",
+      "vm_cli_sha256": "682a0b4dc4075ec2ba6984bf030460d3d6fded7297ff9278741a089c1df3a66f",
+      "verifications": {
+        "cetus_clmm": {
+          "rc": 0,
+          "backend": "move-ast",
+          "modules": 14,
+          "structs": 75,
+          "functions": 293,
+          "capabilities": 18,
+          "call_edges": 135,
+          "shared_objects": 11,
+          "note": "cetus_clmm .mv files have deadc0de magic header so knowdit-parser skips them with warning and move-ast handles extraction"
+        },
+        "navi_prime": {
+          "rc": 0,
+          "backend": "knowdit-parser+move-ast",
+          "modules": 2,
+          "structs": 8,
+          "functions": 15,
+          "call_edges": 47,
+          "shared_objects": 3,
+          "bytecode_nodes": 26,
+          "bytecode_edges": 56
+        },
+        "deepbook": {
+          "rc": 0,
+          "backend": "knowdit-parser+move-ast",
+          "modules": 21,
+          "structs": 70,
+          "functions": 549,
+          "capabilities": 38,
+          "call_edges": 1725,
+          "shared_objects": 6,
+          "bytecode_nodes": 606,
+          "bytecode_edges": 2116,
+          "warnings": 0
+        },
+        "suilend_parser_only": {
+          "rc": 0,
+          "bytecode_nodes": 34,
+          "bytecode_edges": 78,
+          "funcs_with_src": 26
+        },
+        "test_project_parser_only": {
+          "rc": 0,
+          "bytecode_nodes": 8,
+          "bytecode_edges": 14,
+          "funcs_with_src": 4
+        }
+      }
+    },
+    "ityfuzz": {
+      "upstream_repo": "https://github.com/fuzzland/ityfuzz",
+      "revision": "80e3b44170573b592cd53b2c5ee9f36b21032b16",
+      "patch": null,
+      "no_default_features_error": "FAILED (RC=101): 6 E0599 errors (`no method named get_data_abi` in src/evm/{concolic,input,scheduler}) when built with `--no-default-features --features sui_support,cmp,dataflow,full_trace`",
+      "default_plus_sui_build_status": "PASSED (RC=0) with `--features sui_support` using `nightly-2024-01-01` (temporary target/toolchain cleaned afterwards)",
+      "binaries": [
+        "/usr/local/bin/ityfuzz",
+        "/mnt/disks/shadow-data/bin/ityfuzz"
+      ],
+      "binary_sha256": "4b63879e7ed2ac09076a00d54c53def70aa00f672a0413dd44e7633b4cd7c2ae",
+      "cli_checks": {
+        "help_rc": 0,
+        "move_help_rc": 0,
+        "subcommand_mismatch_note": "Upstream CLI exposes `ityfuzz move -t <build-dir>`, whereas legacy rust_controller calls `ityfuzz sui`."
+      },
+      "smoke_tests": {
+        "navi_prime_build_rc": 101,
+        "deepbook_build_rc": 101,
+        "suilend_build_rc": 101,
+        "helloworld_build_rc": 101,
+        "blocker": "src/move/corpus_initializer.rs:163 panics with PartialVMError { major_status: UNKNOWN_VERSION } because pinned fuzzland/ityfuzz-sui-fork expects older Sui Move bytecode versions than current v6/v7 builds"
+      }
+    },
+    "skry": {
+      "upstream_repo": "https://github.com/nowarp/skry",
+      "revision": "382f9cf226c036fa617aca98be579e334b8dcff2",
+      "vm_cli": "/usr/local/bin/skry",
+      "vm_cli_sha256": "40c96d8cbdce60cb7a54214ca27008529d2512cadbade6f31117f473fff9d3a1",
+      "permission_fix": "Replaced `/home/User/.move/...` symlink at `third-party/sui/external-crates` with world-readable (`a+rX`) 5.5M copy of `move/tooling/tree-sitter`",
+      "verifications": {
+        "cetus_clmm_as_user": {
+          "rc": 1,
+          "files_processed": 14,
+          "violations_low": 21,
+          "artifacts": [
+            "capgraph.mmd",
+            "15 .facts.md files"
+          ]
+        },
+        "cetus_clmm_as_non_user": {
+          "rc": 1,
+          "violations_low": 21,
+          "permission_errors": 0
+        },
+        "deepbook_as_user": {
+          "rc": 1,
+          "files_processed": 21,
+          "violations_low": 11,
+          "artifacts": [
+            "capgraph.mmd",
+            "22 .facts.md files"
+          ]
+        }
+      }
+    },
+    "certora_cvlm": {
+      "upstream_repo": "https://github.com/Certora/cvl-move-proto",
+      "revision": "c0984704cf7dfdbf3360f6a578922836b5a88c89",
+      "wrapper_script": "scripts/cvlm_honest_wrapper.py",
+      "wrapper_script_sha256": "cf1864c87e1d97fe718038d0cb40734fb88b03237ee6ec6001c8556a3cc17ca9",
+      "vm_cli": "/usr/local/bin/cvlm",
+      "vm_cli_sha256": "f37626a0106c67964bcc6147765075a3b75dc3d374c4309ea6b9c530fa37c5cd",
+      "verification_feedback_msl_specs": {
+        "help_rc": 0,
+        "version_rc": 0,
+        "verify_rc": 127,
+        "status": "BLOCKED_BY_MISSING_CERTORA_PROVER",
+        "verified": false,
+        "move_sources_count": 33,
+        "cvlm_core_modules_count": 8,
+        "certora_sui_summaries_count": 22,
+        "certora_sui_summary_decls_count": 91,
+        "parsed_rules_count": 7,
+        "assert_sites_count": 7,
+        "fake_verified_specs_removed": true
+      }
+    },
+    "move_scanner": {
+      "vm_binary": "/mnt/disks/shadow-data/bin/move-scanner",
+      "vm_binary_sha256": "dd99a8324be9ea474c85091e62cb8dbc123f50bd92369ced2f1e14a67939c7e2",
+      "cetus_clmm_rc": 0,
+      "move_files_scanned": 14,
+      "rule_8_balance_join_filtered": 36,
+      "findings_count": 209
+    }
+  },
+  "install_frameworks_sh": {
+    "sha256": "1a77b59dc4b2de93a7d0fad4fd1fa2f19f3495dcf734aafe1651137939bad835",
+    "z3_version_fixed": "4.13.4",
+    "z3_asset_fixed": "z3-4.13.4-x64-glibc-2.35.zip",
+    "z3_max_glibc_symbol": "GLIBC_2.34",
+    "bookworm_glibc_compatible": true,
+    "curl_fsil_checks": {
+      "movy_v0_0_4_amd64": "302 -> 200 OK",
+      "movy_v0_0_4_arm64": "302 -> 200 OK",
+      "cvc5_1_4_2": "302 -> 200 OK",
+      "z3_4_13_4_glibc_2_35": "302 -> 200 OK",
+      "revela_v1_0_0": "302 -> 200 OK"
+    }
+  },
+  "repo_sync": {
+    "external_frameworks_cvl_move_proto_mb": 0.056,
+    "external_frameworks_knowdit_mb": 1.77,
+    "build_system_index_strict_python": {
+      "python_parse_errors": 0,
+      "missing_tracked_files": 0,
+      "knowdit_files": 290,
+      "knowdit_symbols": 200,
+      "cvl_move_proto_files": 34
+    }
+  }
+}

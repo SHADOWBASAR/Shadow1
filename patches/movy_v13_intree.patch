@@ -47,7 +47,7 @@ index 3f3699f..cb5e47b 100644
 +ethnum = { workspace = true }
  pprof = {workspace = true, optional = true, features = ["flamegraph"] }
 diff --git a/crates/movy-fuzz/src/executor.rs b/crates/movy-fuzz/src/executor.rs
-index 3b52fc6..5463b4b 100644
+index 3b52fc6..ac05748 100644
 --- a/crates/movy-fuzz/src/executor.rs
 +++ b/crates/movy-fuzz/src/executor.rs
 @@ -53,6 +53,7 @@ pub struct ExecutionExtraOutcome {
@@ -67,7 +67,7 @@ index 3b52fc6..5463b4b 100644
  }
  
  impl<T, OT, RT, I, S> SuiFuzzExecutor<T, OT, RT, I, S> {
-@@ -102,6 +105,144 @@ impl<T, OT, RT, I, S> SuiFuzzExecutor<T, OT, RT, I, S> {
+@@ -102,6 +105,215 @@ impl<T, OT, RT, I, S> SuiFuzzExecutor<T, OT, RT, I, S> {
              .map(|collector| collector.hits())
              .unwrap_or_default()
      }
@@ -88,7 +88,12 @@ index 3b52fc6..5463b4b 100644
 +    let Ok(val) = serde_json::from_str::<serde_json::Value>(content) else {
 +        return 0;
 +    };
-+    if let Some(cp) = val.get("checkpoint").and_then(|v| v.as_u64())
++    let strict_checkpoint = val
++        .get("strict_checkpoint")
++        .and_then(|v| v.as_bool())
++        .unwrap_or(false);
++    if strict_checkpoint
++        && let Some(cp) = val.get("checkpoint").and_then(|v| v.as_u64())
 +        && cp > 0
 +        && meta.checkpoint > 0
 +        && cp != meta.checkpoint
@@ -96,7 +101,10 @@ index 3b52fc6..5463b4b 100644
 +        return 0;
 +    }
 +
++    let cycle = val.get("cycle").and_then(|v| v.as_u64()).unwrap_or(0);
 +    let mut updated = 0usize;
++    let mut magic_registered = 0usize;
++
 +    if let Some(scores_obj) = val.get("function_scores").and_then(|v| v.as_object()) {
 +        for (raw_key, raw_score) in scores_obj {
 +            let Some(score) = raw_score.as_u64() else {
@@ -155,56 +163,119 @@ index 3b52fc6..5463b4b 100644
 +        }
 +    }
 +
-+    for hint in privilege_hints {
++    for hint in &privilege_hints {
 +        let matching_idents: Vec<FunctionIdent> = meta
 +            .target_functions
 +            .iter()
 +            .filter(|ident| {
 +                let mod_fn = format!("{}::{}", ident.0.module_name, ident.1).to_lowercase();
 +                let fn_only = ident.1.to_lowercase();
-+                hint == mod_fn
-+                    || hint == fn_only
++                hint == &mod_fn
++                    || hint == &fn_only
 +                    || hint.ends_with(&format!("::{}", mod_fn))
 +            })
 +            .cloned()
 +            .collect();
 +        for ident in matching_idents {
-+            meta.function_scores.entry(ident.clone()).and_modify(|s| {
-+                *s = (*s).max(derived_score);
-+            }).or_insert(derived_score);
++            meta.function_scores
++                .entry(ident.clone())
++                .and_modify(|s| {
++                    *s = (*s).max(derived_score);
++                })
++                .or_insert(derived_score);
 +            meta.specific_function_scores
-+                .insert(ident, derived_score);
++                .entry(ident)
++                .and_modify(|s| {
++                    *s = (*s).max(derived_score);
++                })
++                .or_insert(derived_score);
 +            updated += 1;
 +        }
 +    }
 +
-+    updated
++    let mut parsed_witnesses = crate::input::parse_targeted_solver_witnesses_str(content);
++    for (idx, mut wit) in parsed_witnesses.drain(..).enumerate() {
++        if !strict_checkpoint {
++            // Allow live SAT/cognition magic numbers from the controller to inject
++            // even when fork checkpoint differs from the local worker checkpoint.
++            wit.checkpoint = None;
++        }
++        let val_count = wit.values_u64.len()
++            + wit.values_u128.len()
++            + wit.values_u256.len()
++            + wit.generic_values.len();
++        if val_count == 0 {
++            continue;
++        }
++        let scope_key = if !wit.target_module.is_empty() && !wit.target_function.is_empty() {
++            format!("ctrl:{}::{}#{}", wit.target_module, wit.target_function, idx)
++        } else if !wit.target_hint.is_empty() {
++            format!("ctrl:{}#{}", wit.target_hint, idx)
++        } else {
++            format!("ctrl:global#{}", idx)
++        };
++        crate::input::register_cognition_control_witness(&scope_key, wit);
++        magic_registered += val_count;
++    }
++
++    if updated > 0 || magic_registered > 0 {
++        trace!(
++            "cognition_control applied: cycle={}, function_scores_updated={}, magic_numbers_registered={}, meta_checkpoint={}",
++            cycle, updated, magic_registered, meta.checkpoint
++        );
++    }
++
++    updated + magic_registered
 +}
 +
 +fn maybe_reload_cognition_control<S: HasFuzzMetadata>(state: &mut S, executions: u64) {
 +    if executions != 1 && !executions.is_multiple_of(50) {
 +        return;
 +    }
++    static LAST_SEEN_MTIMES: std::sync::OnceLock<
++        std::sync::Mutex<std::collections::BTreeMap<std::path::PathBuf, std::time::SystemTime>>,
++    > = std::sync::OnceLock::new();
++
 +    let ipc_dir = std::path::Path::new("/dev/shm/shadow_ipc");
 +    if !ipc_dir.exists() {
 +        return;
 +    }
++    let mtime_cache =
++        LAST_SEEN_MTIMES.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
 +    if let Ok(entries) = std::fs::read_dir(ipc_dir) {
-+        for entry in entries.flatten() {
-+            let path = entry.path();
-+            let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
++        let mut paths: Vec<std::path::PathBuf> = entries
++            .flatten()
++            .map(|e| e.path())
++            .filter(|p| {
++                p.file_name()
++                    .and_then(|s| s.to_str())
++                    .is_some_and(|n| n.starts_with("movy_control") && n.ends_with(".json"))
++            })
++            .collect();
++        paths.sort();
++        for path in paths {
++            let cur_mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
++            if executions > 1
++                && let Some(mt) = cur_mtime
++                && let Ok(guard) = mtime_cache.lock()
++                && guard.get(&path) == Some(&mt)
++            {
 +                continue;
-+            };
-+            if fname.starts_with("movy_control") && fname.ends_with(".json") {
-+                if let Ok(content) = std::fs::read_to_string(&path) {
-+                    let count = apply_cognition_control_json(state.fuzz_state_mut(), &content);
-+                    if count > 0 {
-+                        trace!(
-+                            "Live-reloaded {} cognition function scores from {}",
-+                            count,
-+                            path.display()
-+                        );
-+                    }
++            }
++            if let Ok(content) = std::fs::read_to_string(&path) {
++                if let Some(mt) = cur_mtime
++                    && let Ok(mut guard) = mtime_cache.lock()
++                {
++                    guard.insert(path.clone(), mt);
++                }
++                let count = apply_cognition_control_json(state.fuzz_state_mut(), &content);
++                if count > 0 {
++                    info!(
++                        "Exec {}: live-reloaded {} cognition scores/magic_numbers from {}",
++                        executions,
++                        count,
++                        path.display()
++                    );
 +                }
 +            }
 +        }
@@ -212,7 +283,7 @@ index 3b52fc6..5463b4b 100644
  }
  
  impl<T, OT, RT, I, S> HasObservers for SuiFuzzExecutor<T, OT, RT, I, S> {
-@@ -165,6 +306,8 @@ where
+@@ -165,6 +377,8 @@ where
  
          trace!("Executing input: {}", input.sequence());
          state.executions_mut().add_assign(1);
@@ -221,7 +292,7 @@ index 3b52fc6..5463b4b 100644
          let gas_id = state.fuzz_state().gas_id;
          let resolver = PackageResolver {
              db: &self.executor.db,
-@@ -227,6 +370,12 @@ where
+@@ -227,6 +441,12 @@ where
              ),
              _ => (None, true),
          };
@@ -234,7 +305,7 @@ index 3b52fc6..5463b4b 100644
          if effects.status().is_err() {
              let code_ob: &mut StdMapObserver<'_, u8, false> = self
                  .ob
-@@ -239,6 +388,7 @@ where
+@@ -239,6 +459,7 @@ where
              solver: trace_outcome.concolic,
              stage_idx,
              success,
@@ -242,7 +313,7 @@ index 3b52fc6..5463b4b 100644
          };
  
          if tracing::enabled!(tracing::Level::DEBUG) {
-@@ -307,3 +457,32 @@ where
+@@ -307,3 +528,121 @@ where
          Ok(kind)
      }
  }
@@ -273,6 +344,95 @@ index 3b52fc6..5463b4b 100644
 +        assert!(!abort_outcome.success);
 +        assert_eq!(abort_outcome.executed_instructions, 89);
 +        assert_eq!(abort_outcome.stage_idx, Some(1));
++    }
++
++    #[test]
++    fn apply_cognition_control_reloads_cross_checkpoint_scores_and_magic_numbers() {
++        use crate::input::{MoveFuzzInput, MoveInput};
++        use crate::meta::{FuzzMetadata, TargetFilters};
++        use crate::utils::SuperRand;
++        use movy_replay::meta::Metadata;
++        use movy_types::abi::{
++            MoveAbiSignatureToken, MoveFunctionAbi, MoveFunctionVisibility, MoveModuleAbi,
++            MoveModuleId, MovePackageAbi,
++        };
++
++        let pkg = MoveAddress::from_str(
++            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
++        )
++        .unwrap();
++        let swap_fn = MoveFunctionAbi {
++            name: "cross_cp_swap".to_string(),
++            visibility: MoveFunctionVisibility::Public,
++            is_entry: true,
++            type_parameters: vec![],
++            parameters: vec![MoveAbiSignatureToken::U64],
++            return_paramters: vec![],
++        };
++        let module_abi = MoveModuleAbi {
++            module_id: MoveModuleId {
++                module_address: pkg,
++                module_name: "cognition_cross_cp_mod".to_string(),
++            },
++            structs: vec![],
++            functions: vec![swap_fn],
++        };
++        let pkg_abi = MovePackageAbi {
++            package_id: pkg,
++            modules: vec![module_abi],
++        };
++        let mut base = Metadata::default();
++        base.abis.insert(pkg, pkg_abi.clone());
++        base.testing_abis.insert(pkg, pkg_abi);
++        base.module_address_to_package.insert(pkg, pkg);
++
++        let mut meta = FuzzMetadata::from_metadata(
++            base,
++            SuperRand::new(42),
++            vec![],
++            vec![pkg],
++            pkg,
++            pkg,
++            pkg,
++            BTreeMap::new(),
++            342286025,
++            1303,
++            1790000000000,
++            TargetFilters::default(),
++        );
++
++        let ctrl = r#"{
++            "cycle": 9,
++            "checkpoint": 339738000,
++            "target_module": "cognition_cross_cp_mod",
++            "target_function": "cross_cp_swap",
++            "ucb1_score": 2.4,
++            "function_scores": { "cognition_cross_cp_mod::cross_cp_swap": 9876 },
++            "magic_numbers": ["42424242", "0xdeadbeefcafe"]
++        }"#;
++        let updated = apply_cognition_control_json(&mut meta, ctrl);
++        assert!(updated > 0, "cross-checkpoint control must apply by default");
++
++        let ident = FunctionIdent::new(&pkg, "cognition_cross_cp_mod", "cross_cp_swap");
++        assert_eq!(meta.specific_function_scores.get(&ident).copied(), Some(9876));
++
++        let mut input = MoveFuzzInput::new();
++        input.inject_m1_m8_and_witnesses(&meta);
++        let pool_map = input.magic_number_pool(&meta);
++        let fn_pool = pool_map.get(&ident).expect("magic pool entry expected");
++        assert!(fn_pool.contains(&42424242u64.to_le_bytes().to_vec()));
++        assert!(fn_pool.contains(&0xdeadbeefcafeu64.to_le_bytes().to_vec()));
++
++        let strict_ctrl = r#"{
++            "checkpoint": 339738000,
++            "strict_checkpoint": true,
++            "function_scores": { "cognition_cross_cp_mod::cross_cp_swap": 1234 }
++        }"#;
++        assert_eq!(
++            apply_cognition_control_json(&mut meta, strict_ctrl),
++            0,
++            "strict_checkpoint: true must reject mismatched checkpoints"
++        );
 +    }
 +}
 diff --git a/crates/movy-fuzz/src/flash.rs b/crates/movy-fuzz/src/flash.rs
@@ -462,17 +622,28 @@ index c4395f2..ea8c185 100644
 +    sequence.commands.splice(0..0, vec![cmd0, cmd1, cmd2, cmd3]);
 +}
 diff --git a/crates/movy-fuzz/src/input.rs b/crates/movy-fuzz/src/input.rs
-index fa4d627..7750772 100644
+index fa4d627..ec286a3 100644
 --- a/crates/movy-fuzz/src/input.rs
 +++ b/crates/movy-fuzz/src/input.rs
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,8 @@
  use std::hash::Hash;
  use std::io::Read;
 +use std::str::FromStr;
++use std::sync::{OnceLock, RwLock};
++use std::time::{Duration, Instant};
  use std::{
      collections::{BTreeMap, BTreeSet},
      fmt::Display,
-@@ -85,15 +86,341 @@ impl MoveFuzzInput {
+@@ -9,7 +12,7 @@ use libafl::inputs::Input;
+ use libafl_bolts::fs::write_file_atomic;
+ use libafl_bolts::generic_hash_std;
+ use movy_replay::tracer::op::{CmpOp, Log, Magic};
+-use movy_types::input::{FunctionIdent, MoveAddress, MoveSequence};
++use movy_types::input::{FunctionIdent, MoveAddress, MoveSequence, MoveSequenceCall};
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::executor::{ExecutionExtraOutcome, ExecutionOutcome};
+@@ -85,15 +88,520 @@ impl MoveFuzzInput {
          }
      }
  
@@ -543,13 +714,7 @@ index fa4d627..7750772 100644
 +        if !self.target_module.is_empty() && self.target_module != mod_name {
 +            return false;
 +        }
- 
--    //     Ok(Self {
--    //         sequence: ptb,
--    //         flash: Some(flash),
--    //         ..Default::default()
--    //     })
--    // }
++
 +        if !self.target_function.is_empty() && self.target_function != fn_name {
 +            return false;
 +        }
@@ -566,11 +731,38 @@ index fa4d627..7750772 100644
 +                mod_name,
 +                fn_name
 +            );
++            let is_protocol_scope = matches!(
++                hint,
++                "multi_target"
++                    | "movy_runs"
++                    | "defi_mainnet_mv"
++                    | "all"
++                    | "global"
++                    | "cetus"
++                    | "cetus_clmm"
++                    | "deepbook"
++                    | "deepbookv3"
++                    | "suilend"
++                    | "scallop"
++                    | "navi"
++                    | "navi_prime"
++                    | "protocol-interface"
++                    | "bluefin"
++                    | "aftermath"
++                    | "turbos"
++                    | "kriya"
++                    | "bucket"
++                    | "x_oracle"
++                    | "sui_x_oracle"
++                    | "pyth"
++                    | "supra"
++                    | "switchboard"
++            );
 +            if hint.contains("::") {
 +                if hint != qual && hint != full_qual && !hint.ends_with(&format!("::{}", qual)) {
 +                    return false;
 +                }
-+            } else if hint != fn_name && hint != mod_name {
++            } else if !is_protocol_scope && hint != fn_name && hint != mod_name {
 +                return false;
 +            }
 +        }
@@ -622,6 +814,63 @@ index fa4d627..7750772 100644
 +        }
 +        out.extend(self.generic_values.iter().cloned());
 +        out
++    }
++}
++
++fn push_magic_number_value(wit: &mut TargetedSolverWitness, raw: &serde_json::Value) {
++    if let Some(num) = raw.as_u64() {
++        wit.values_u64.push(num.to_le_bytes().to_vec());
++        wit.values_u128.push((num as u128).to_le_bytes().to_vec());
++        return;
++    }
++    let Some(raw_str) = raw.as_str() else {
++        return;
++    };
++    let s = raw_str.trim();
++    if s.is_empty() {
++        return;
++    }
++    let hex_body = s
++        .strip_prefix("0x")
++        .or_else(|| s.strip_prefix("0X"))
++        .or_else(|| s.strip_prefix("#x"))
++        .or_else(|| s.strip_prefix("#X"));
++    if let Some(hex) = hex_body {
++        let hex_trim = hex.trim();
++        if let Ok(u256) = alloy_primitives::U256::from_str_radix(hex_trim, 16) {
++            wit.values_u256.push(u256.to_le_bytes::<32>().to_vec());
++            if let Ok(u128_v) = u128::try_from(u256) {
++                wit.values_u128.push(u128_v.to_le_bytes().to_vec());
++            }
++            if let Ok(u64_v) = u64::try_from(u256) {
++                wit.values_u64.push(u64_v.to_le_bytes().to_vec());
++            }
++            return;
++        }
++        let padded = if hex_trim.len() % 2 == 1 {
++            format!("0{}", hex_trim)
++        } else {
++            hex_trim.to_string()
++        };
++        if let Ok(bytes) = const_hex::decode(&padded) {
++            match bytes.len() {
++                8 => wit.values_u64.push(bytes),
++                16 => wit.values_u128.push(bytes),
++                32 => wit.values_u256.push(bytes),
++                _ => wit.generic_values.push(bytes),
++            }
++        }
++        return;
++    }
++    if let Ok(u64_v) = s.parse::<u64>() {
++        wit.values_u64.push(u64_v.to_le_bytes().to_vec());
++        wit.values_u128.push((u64_v as u128).to_le_bytes().to_vec());
++    } else if let Ok(u128_v) = s.parse::<u128>() {
++        wit.values_u128.push(u128_v.to_le_bytes().to_vec());
++        wit.values_u256
++            .push(alloy_primitives::U256::from(u128_v).to_le_bytes::<32>().to_vec());
++    } else if let Ok(u256) = alloy_primitives::U256::from_str(s) {
++        wit.values_u256.push(u256.to_le_bytes::<32>().to_vec());
 +    }
 +}
 +
@@ -698,17 +947,22 @@ index fa4d627..7750772 100644
 +            ..Default::default()
 +        };
 +
-+        for u64_key in ["witness_u64", "values_u64", "magic_numbers"] {
++        for u64_key in ["witness_u64", "values_u64"] {
 +            if let Some(u64s) = item.get(u64_key).and_then(|v| v.as_array()) {
 +                for u in u64s {
 +                    if let Some(num) = u.as_u64() {
 +                        wit.values_u64.push(num.to_le_bytes().to_vec());
 +                    } else if let Some(s) = u.as_str()
-+                        && let Ok(num) = s.parse::<u64>()
++                        && let Ok(num) = s.trim().parse::<u64>()
 +                    {
 +                        wit.values_u64.push(num.to_le_bytes().to_vec());
 +                    }
 +                }
++            }
++        }
++        if let Some(magics) = item.get("magic_numbers").and_then(|v| v.as_array()) {
++            for m in magics {
++                push_magic_number_value(&mut wit, m);
 +            }
 +        }
 +        for u128_key in ["witness_u128", "values_u128"] {
@@ -717,7 +971,7 @@ index fa4d627..7750772 100644
 +                    if let Some(num) = u.as_u64() {
 +                        wit.values_u128.push((num as u128).to_le_bytes().to_vec());
 +                    } else if let Some(s) = u.as_str()
-+                        && let Ok(num) = s.parse::<u128>()
++                        && let Ok(num) = s.trim().parse::<u128>()
 +                    {
 +                        wit.values_u128.push(num.to_le_bytes().to_vec());
 +                    }
@@ -727,10 +981,17 @@ index fa4d627..7750772 100644
 +        for u256_key in ["witness_u256", "values_u256"] {
 +            if let Some(u256s) = item.get(u256_key).and_then(|v| v.as_array()) {
 +                for u in u256s {
-+                    if let Some(s) = u.as_str()
-+                        && let Ok(num) = alloy_primitives::U256::from_str(s)
-+                    {
-+                        wit.values_u256.push(num.to_le_bytes::<32>().to_vec());
++                    if let Some(s) = u.as_str() {
++                        let trim_s = s.trim();
++                        if let Some(hex) = trim_s
++                            .strip_prefix("0x")
++                            .or_else(|| trim_s.strip_prefix("#x"))
++                            && let Ok(num) = alloy_primitives::U256::from_str_radix(hex, 16)
++                        {
++                            wit.values_u256.push(num.to_le_bytes::<32>().to_vec());
++                        } else if let Ok(num) = alloy_primitives::U256::from_str(trim_s) {
++                            wit.values_u256.push(num.to_le_bytes::<32>().to_vec());
++                        }
 +                    }
 +                }
 +            }
@@ -738,7 +999,11 @@ index fa4d627..7750772 100644
 +        if let Some(hexes) = item.get("witness_hex").and_then(|v| v.as_array()) {
 +            for h in hexes {
 +                if let Some(s) = h.as_str() {
-+                    let clean = s.trim_start_matches("0x").trim();
++                    let clean = s
++                        .trim()
++                        .trim_start_matches("#x")
++                        .trim_start_matches("0x")
++                        .trim();
 +                    let padded = if clean.len() % 2 == 1 {
 +                        format!("0{}", clean)
 +                    } else {
@@ -766,7 +1031,64 @@ index fa4d627..7750772 100644
 +    out
 +}
 +
-+pub fn load_targeted_solver_witnesses() -> Vec<TargetedSolverWitness> {
++static COGNITION_CONTROL_WITNESSES: OnceLock<RwLock<BTreeMap<String, TargetedSolverWitness>>> =
++    OnceLock::new();
++
++static FILE_SOLVER_WITNESS_CACHE: OnceLock<RwLock<(Instant, Vec<TargetedSolverWitness>)>> =
++    OnceLock::new();
++
++pub fn register_cognition_control_witness(key: &str, witness: TargetedSolverWitness) {
++    let store = COGNITION_CONTROL_WITNESSES.get_or_init(|| RwLock::new(BTreeMap::new()));
++    if let Ok(mut guard) = store.write() {
++        if guard.len() >= 256 && !guard.contains_key(key)
++            && let Some(first_key) = guard.keys().next().cloned()
++        {
++            guard.remove(&first_key);
++        }
++        guard.insert(key.to_string(), witness);
++    }
++}
+ 
+-    //     Ok(Self {
+-    //         sequence: ptb,
+-    //         flash: Some(flash),
+-    //         ..Default::default()
+-    //     })
+-    // }
++pub fn get_cognition_control_witnesses() -> Vec<TargetedSolverWitness> {
++    let Some(store) = COGNITION_CONTROL_WITNESSES.get() else {
++        return Vec::new();
++    };
++    store
++        .read()
++        .map(|guard| guard.values().cloned().collect())
++        .unwrap_or_default()
++}
++
++pub fn clear_cognition_control_witnesses() {
++    if let Some(store) = COGNITION_CONTROL_WITNESSES.get()
++        && let Ok(mut guard) = store.write()
++    {
++        guard.clear();
++    }
++}
++
++fn load_file_solver_witnesses_cached() -> Vec<TargetedSolverWitness> {
++    let cache = FILE_SOLVER_WITNESS_CACHE.get_or_init(|| {
++        RwLock::new((
++            Instant::now()
++                .checked_sub(Duration::from_secs(60))
++                .unwrap_or_else(Instant::now),
++            Vec::new(),
++        ))
++    });
++    if let Ok(guard) = cache.read()
++        && guard.0.elapsed() < Duration::from_millis(500)
++    {
++        return guard.1.clone();
++    }
++
++    let mut combined = Vec::new();
 +    let candidates = [
 +        "/dev/shm/shadow_ipc/solver_witnesses.json",
 +        "/mnt/disks/shadow-data/movy_runs/solver_racing_metrics.json",
@@ -774,18 +1096,46 @@ index fa4d627..7750772 100644
 +    ];
 +    for p in candidates {
 +        let path = std::path::Path::new(p);
-+        if !path.exists() {
-+            continue;
-+        }
-+        let Ok(content) = std::fs::read_to_string(path) else {
-+            continue;
-+        };
-+        let out = parse_targeted_solver_witnesses_str(&content);
-+        if !out.is_empty() {
-+            return out;
++        if path.is_file()
++            && let Ok(content) = std::fs::read_to_string(path)
++        {
++            combined.extend(parse_targeted_solver_witnesses_str(&content));
 +        }
 +    }
-+    Vec::new()
++
++    let shm_ipc = std::path::Path::new("/dev/shm/shadow_ipc");
++    if shm_ipc.is_dir()
++        && let Ok(entries) = std::fs::read_dir(shm_ipc)
++    {
++        let mut sat_files: Vec<std::path::PathBuf> = entries
++            .flatten()
++            .map(|e| e.path())
++            .filter(|p| {
++                p.is_file()
++                    && p.file_name()
++                        .and_then(|n| n.to_str())
++                        .is_some_and(|n| n.starts_with("sat_bcs_seed_") && n.ends_with(".json"))
++            })
++            .collect();
++        sat_files.sort();
++        for sat_path in sat_files.into_iter().rev().take(32) {
++            if let Ok(content) = std::fs::read_to_string(&sat_path) {
++                combined.extend(parse_targeted_solver_witnesses_str(&content));
++            }
++        }
++    }
++
++    if let Ok(mut guard) = cache.write() {
++        guard.0 = Instant::now();
++        guard.1 = combined.clone();
++    }
++    combined
++}
++
++pub fn load_targeted_solver_witnesses() -> Vec<TargetedSolverWitness> {
++    let mut out = get_cognition_control_witnesses();
++    out.extend(load_file_solver_witnesses_cached());
++    out
 +}
 +
 +pub fn load_solver_witnesses() -> Vec<Vec<u8>> {
@@ -822,7 +1172,7 @@ index fa4d627..7750772 100644
  }
  
  pub trait MoveInput: Display {
-@@ -105,8 +432,10 @@ pub trait MoveInput: Display {
+@@ -105,8 +613,10 @@ pub trait MoveInput: Display {
      fn outcome_mut(&mut self) -> &mut Option<ExecutionOutcome>;
  
      fn update_magic_number(&mut self, outcome: &ExecutionExtraOutcome);
@@ -834,7 +1184,7 @@ index fa4d627..7750772 100644
  
      fn display_mut(&mut self) -> &mut Option<String>;
      fn format(&self) -> String;
-@@ -132,10 +461,12 @@ impl MoveInput for MoveFuzzInput {
+@@ -132,10 +642,24 @@ impl MoveInput for MoveFuzzInput {
      fn update_magic_number(&mut self, outcome: &ExecutionExtraOutcome) {
          self.magic_number_pool.clear(); // clear old pool, and rebuild it
          let mutate_cmps = outcome.logs.clone();
@@ -844,17 +1194,57 @@ index fa4d627..7750772 100644
 -            let func = &func.1;
 +        let m1_m8 = m1_m8_boundary_values();
 +        let targeted_witnesses = load_targeted_solver_witnesses();
-+        for (func_ident, cmps) in &mutate_cmps {
++
++        let mut seq_idents: BTreeSet<FunctionIdent> = mutate_cmps.keys().cloned().collect();
++        for cmd in &self.sequence.commands {
++            if let MoveSequenceCall::Call(mc) = cmd {
++                seq_idents.insert(FunctionIdent::new(
++                    &mc.module_id,
++                    &mc.module_name,
++                    &mc.function,
++                ));
++            }
++        }
++
++        for func_ident in &seq_idents {
 +            let pkg = &func_ident.0.module_address;
 +            let module = &func_ident.0.module_name;
 +            let func = &func_ident.1;
              let function_pool = self
                  .magic_number_pool
                  .entry(pkg.to_string())
-@@ -144,6 +475,16 @@ impl MoveInput for MoveFuzzInput {
+@@ -144,34 +668,46 @@ impl MoveInput for MoveFuzzInput {
                  .or_default()
                  .entry(func.to_string())
                  .or_default();
+-            for cmp in cmps.iter() {
+-                let Log::CmpLog(cmp) = cmp else {
+-                    continue;
+-                };
+-                if matches!(cmp.op, CmpOp::EQ | CmpOp::GE | CmpOp::LE) {
+-                    for magic in [&cmp.lhs, &cmp.rhs] {
+-                        match magic {
+-                            Magic::U8(v) => {
+-                                function_pool.insert(vec![*v]);
+-                            }
+-                            Magic::U16(v) => {
+-                                function_pool.insert(v.to_le_bytes().to_vec());
+-                            }
+-                            Magic::U32(v) => {
+-                                function_pool.insert(v.to_le_bytes().to_vec());
+-                            }
+-                            Magic::U64(v) => {
+-                                function_pool.insert(v.to_le_bytes().to_vec());
+-                            }
+-                            Magic::U128(v) => {
+-                                function_pool.insert(v.to_le_bytes().to_vec());
+-                            }
+-                            Magic::U256(v) => {
+-                                function_pool.insert(v.to_le_bytes::<32>().to_vec());
+-                            }
+-                            Magic::Bytes(v) => {
+-                                if !v.is_empty() {
+-                                    function_pool.insert(v.clone());
 +            for val in &m1_m8 {
 +                function_pool.insert(val.clone());
 +            }
@@ -865,10 +1255,40 @@ index fa4d627..7750772 100644
 +                    }
 +                }
 +            }
-             for cmp in cmps.iter() {
-                 let Log::CmpLog(cmp) = cmp else {
-                     continue;
-@@ -181,6 +522,39 @@ impl MoveInput for MoveFuzzInput {
++            if let Some(cmps) = mutate_cmps.get(func_ident) {
++                for cmp in cmps.iter() {
++                    let Log::CmpLog(cmp) = cmp else {
++                        continue;
++                    };
++                    if matches!(cmp.op, CmpOp::EQ | CmpOp::GE | CmpOp::LE) {
++                        for magic in [&cmp.lhs, &cmp.rhs] {
++                            match magic {
++                                Magic::U8(v) => {
++                                    function_pool.insert(vec![*v]);
++                                }
++                                Magic::U16(v) => {
++                                    function_pool.insert(v.to_le_bytes().to_vec());
++                                }
++                                Magic::U32(v) => {
++                                    function_pool.insert(v.to_le_bytes().to_vec());
++                                }
++                                Magic::U64(v) => {
++                                    function_pool.insert(v.to_le_bytes().to_vec());
++                                }
++                                Magic::U128(v) => {
++                                    function_pool.insert(v.to_le_bytes().to_vec());
++                                }
++                                Magic::U256(v) => {
++                                    function_pool.insert(v.to_le_bytes::<32>().to_vec());
++                                }
++                                Magic::Bytes(v) => {
++                                    if !v.is_empty() {
++                                        function_pool.insert(v.clone());
++                                    }
+                                 }
+                             }
+                         }
+@@ -181,6 +717,39 @@ impl MoveInput for MoveFuzzInput {
          }
      }
  
@@ -908,7 +1328,7 @@ index fa4d627..7750772 100644
      fn magic_number_pool(&self, meta: &FuzzMetadata) -> BTreeMap<FunctionIdent, BTreeSet<Vec<u8>>> {
          let mut res = BTreeMap::new();
          for (pkg, module_map) in &self.magic_number_pool {
-@@ -196,9 +570,13 @@ impl MoveInput for MoveFuzzInput {
+@@ -196,9 +765,13 @@ impl MoveInput for MoveFuzzInput {
          res
      }
  
@@ -925,7 +1345,7 @@ index fa4d627..7750772 100644
  
      fn display_mut(&mut self) -> &mut Option<String> {
          &mut self.display
-@@ -237,3 +615,115 @@ impl Input for MoveFuzzInput {
+@@ -237,3 +810,115 @@ impl Input for MoveFuzzInput {
          }
      }
  }
@@ -1558,16 +1978,26 @@ index 12840eb..08d3f7d 100644
          if !param.is_mutable() {
              return MutationResult::Skipped;
 diff --git a/crates/movy-fuzz/src/operations/sui_fuzz.rs b/crates/movy-fuzz/src/operations/sui_fuzz.rs
-index 0bceda6..0b61f76 100644
+index 0bceda6..ecb002e 100644
 --- a/crates/movy-fuzz/src/operations/sui_fuzz.rs
 +++ b/crates/movy-fuzz/src/operations/sui_fuzz.rs
-@@ -1,4 +1,4 @@
+@@ -1,7 +1,13 @@
 -use std::{collections::BTreeSet, num::NonZero, path::PathBuf, time::Duration};
-+use std::{collections::BTreeSet, io::Write, num::NonZero, path::PathBuf, time::Duration};
++use std::{
++    collections::BTreeSet,
++    io::Write,
++    num::NonZero,
++    path::{Path, PathBuf},
++    time::Duration,
++};
  
  use crate::executor::SuiFuzzExecutor;
- use crate::input::MoveFuzzInput;
-@@ -15,15 +15,54 @@ use crate::state::{ExtraNonSerdeFuzzState, HasExtraState, HasFuzzEnv, SuperState
+-use crate::input::MoveFuzzInput;
++use crate::input::{MoveFuzzInput, MoveInput};
+ use crate::meta::{FuzzMetadata, HasFuzzMetadata};
+ use crate::mutators::arg::ArgMutator;
+ use crate::mutators::sequence::SequenceMutator;
+@@ -15,24 +21,169 @@ use crate::state::{ExtraNonSerdeFuzzState, HasExtraState, HasFuzzEnv, SuperState
  use crate::utils::{AppendOutcomeFeedback, SelectiveCorpus};
  use libafl::{
      Evaluator, Fuzzer, HasMetadata, StdFuzzer,
@@ -1621,10 +2051,125 @@ index 0bceda6..0b61f76 100644
 +        }
 +    }
 +}
++
++#[derive(Debug, Clone, Serialize, Deserialize)]
++pub struct TreeTraceSnapshot {
++    pub target: String,
++    pub cycle: u64,
++    pub timestamp: u64,
++    pub checkpoint: u64,
++    pub trigger: String,
++    pub status: String,
++    pub error_trace: Option<String>,
++    pub failure_views_compact: String,
++    pub sequence: String,
++}
++
++pub fn resolve_trace_target_name(out_dir: &Path) -> String {
++    let dir_name = out_dir
++        .file_name()
++        .and_then(|s| s.to_str())
++        .unwrap_or("movy_worker");
++    let raw = if dir_name == "output_latest" {
++        out_dir
++            .parent()
++            .and_then(|p| p.file_name())
++            .and_then(|s| s.to_str())
++            .unwrap_or(dir_name)
++    } else {
++        dir_name
++    };
++    let sanitized: String = raw
++        .chars()
++        .map(|c| {
++            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
++                c
++            } else {
++                '_'
++            }
++        })
++        .collect();
++    if sanitized.is_empty() {
++        "movy_worker".to_string()
++    } else {
++        sanitized
++    }
++}
++
++pub fn write_atomic_tree_trace_snapshot(
++    trace_dir: &Path,
++    snap: &TreeTraceSnapshot,
++) -> Option<PathBuf> {
++    if std::fs::create_dir_all(trace_dir).is_err() {
++        return None;
++    }
++    let final_path = trace_dir.join(format!("{}_{}.tree.json", snap.target, snap.cycle));
++    let tmp_path = trace_dir.join(format!(
++        ".{}_{}.tree.json.tmp.{}",
++        snap.target,
++        snap.cycle,
++        std::process::id()
++    ));
++    let Ok(mut fp) = std::fs::File::create(&tmp_path) else {
++        return None;
++    };
++    if serde_json::to_writer_pretty(&mut fp, snap).is_err()
++        || fp.flush().is_err()
++        || fp.sync_all().is_err()
++    {
++        let _ = std::fs::remove_file(&tmp_path);
++        return None;
++    }
++    if std::fs::rename(&tmp_path, &final_path).is_err() {
++        let _ = std::fs::remove_file(&tmp_path);
++        return None;
++    }
++
++    // Bound memory usage in /dev/shm: retain at most 12 newest traces per target.
++    let prefix = format!("{}_", snap.target);
++    if let Ok(entries) = std::fs::read_dir(trace_dir) {
++        let mut target_files: Vec<(std::time::SystemTime, PathBuf)> = entries
++            .flatten()
++            .filter_map(|e| {
++                let p = e.path();
++                let fname = p.file_name()?.to_str()?;
++                if fname.starts_with(&prefix) && fname.ends_with(".tree.json") {
++                    let mt = e
++                        .metadata()
++                        .and_then(|m| m.modified())
++                        .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
++                    Some((mt, p))
++                } else {
++                    None
++                }
++            })
++            .collect();
++        if target_files.len() > 12 {
++            target_files.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
++            let excess = target_files.len() - 12;
++            for (_, old_path) in target_files.into_iter().take(excess) {
++                let _ = std::fs::remove_file(old_path);
++            }
++        }
++    }
++
++    Some(final_path)
++}
  use libafl_bolts::tuples::tuple_list;
  use movy_replay::db::{ObjectStoreCachedStore, ObjectStoreInfo};
  use movy_replay::env::SuiTestingEnv;
-@@ -142,6 +181,8 @@ where
+ use movy_replay::exec::SuiExecutor;
+ use movy_replay::tracer::fuzz::PackageResolvedCache;
+ use movy_replay::tracer::oracle::{CouldDisabledOralce, SuiGeneralOracle};
++use movy_replay::tracer::tree::TreeTracer;
+ use movy_sui::database::cache::ObjectSuiStoreCommit;
+ use movy_sui::lcov::{BytecodeLocation, LineCoverageMap};
+ use movy_types::error::MovyError;
++use sui_types::effects::TransactionEffectsAPI;
+ use sui_types::storage::BackingStore;
+ use sui_types::storage::{BackingPackageStore, ObjectStore};
+ use tracing::{info, warn};
+@@ -142,6 +293,8 @@ where
              .map(|_| movy_replay::tracer::lcov::LineCoverageCollector::new()),
          epoch: state.fuzz_state().epoch,
          epoch_ms: state.fuzz_state().epoch_ms,
@@ -1633,7 +2178,7 @@ index 0bceda6..0b61f76 100644
          ph: std::marker::PhantomData,
      };
  
-@@ -159,6 +200,64 @@ where
+@@ -159,6 +312,64 @@ where
      let initial_input = MoveFuzzInput::new();
      fuzzer.add_input(&mut state, &mut executor, &mut mgr, initial_input)?;
  
@@ -1698,15 +2243,22 @@ index 0bceda6..0b61f76 100644
      // if let Some(flash) = &self.flash {
      //     let flash_wrapper = FlashWrapper::from_str_with_store(flash, &db)?;
      //     let mut flash_seed = SuiFuzzInput::flash(flash_wrapper.clone())?;
-@@ -210,6 +309,7 @@ where
+@@ -210,6 +421,14 @@ where
  
      let start = std::time::SystemTime::now();
      let mut cycle = 1u64;
++    let mut prev_crashes_count = state.solutions().count() as u64;
++    let mut prev_abort_seeds = executor.abort_executions();
 +    let mut eval_metrics = EvaluationMetrics::default();
++    let trace_target_name = output
++        .as_deref()
++        .map(resolve_trace_target_name)
++        .unwrap_or_else(|| "movy_worker".to_string());
++    let tree_trace_dir = PathBuf::from("/dev/shm/shadow_ipc/tree_traces");
      loop {
          if let Some(limit) = time_limit {
              let current = std::time::SystemTime::now();
-@@ -234,6 +334,14 @@ where
+@@ -234,6 +453,14 @@ where
                      mgr.report_progress(&mut state)?;
                      continue;
                  }
@@ -1721,7 +2273,7 @@ index 0bceda6..0b61f76 100644
                  other => {
                      warn!("Getting fuzz error: {:?}", other);
                      break;
-@@ -244,11 +352,72 @@ where
+@@ -244,14 +471,148 @@ where
          // Clear per-round execution outcome to avoid leaking stage indices into the next round.
          state.extra_state_mut().global_outcome = None;
  
@@ -1753,12 +2305,13 @@ index 0bceda6..0b61f76 100644
 +            if let Some(out_dir) = output {
 +                eval_metrics.append_jsonl(&out_dir.join("eval.jsonl"));
 +                eval_metrics.dump_json(&out_dir.join("eval.json"));
-+            }
-+        }
-+
-+        if cycle % 50 == 0 {
+             }
+         }
+ 
++        if cycle == 1 || cycle % 50 == 0 {
++            let mut candidate_paths = vec![PathBuf::from("/dev/shm/shadow_ipc/movy_control.json")];
 +            if let Some(out_dir) = output {
-+                let mut candidate_paths = vec![out_dir.join("movy_control.json")];
++                candidate_paths.push(out_dir.join("movy_control.json"));
 +                if let Some(target_dir_name) = out_dir
 +                    .parent()
 +                    .and_then(|p| p.file_name())
@@ -1775,28 +2328,103 @@ index 0bceda6..0b61f76 100644
 +                        out_name
 +                    )));
 +                }
-+                for ctrl_path in candidate_paths {
-+                    if ctrl_path.exists()
-+                        && let Ok(content) = std::fs::read_to_string(&ctrl_path)
-+                    {
-+                        let updated = crate::executor::apply_cognition_control_json(
-+                            state.fuzz_state_mut(),
-+                            &content,
++            }
++            let mut seen_ctrl = BTreeSet::new();
++            for ctrl_path in candidate_paths {
++                if !seen_ctrl.insert(ctrl_path.clone()) {
++                    continue;
++                }
++                if ctrl_path.exists()
++                    && let Ok(content) = std::fs::read_to_string(&ctrl_path)
++                {
++                    let updated = crate::executor::apply_cognition_control_json(
++                        state.fuzz_state_mut(),
++                        &content,
++                    );
++                    if updated > 0 {
++                        info!(
++                            "Cycle {}: live-reloaded {} cognition scores/magic_numbers from {}",
++                            cycle,
++                            updated,
++                            ctrl_path.display()
 +                        );
-+                        if updated > 0 {
-+                            info!(
-+                                "Cycle {}: live-reloaded {} function_scores from {}",
-+                                cycle,
-+                                updated,
-+                                ctrl_path.display()
-+                            );
-+                        }
 +                    }
 +                }
-             }
-         }
- 
-@@ -264,9 +433,22 @@ where
++            }
++        }
++
++        let new_crash_triggered = eval_metrics.crashes_count > prev_crashes_count;
++        let new_abort_sample =
++            cycle == 1 || (cycle % 50 == 0 && eval_metrics.abort_seeds > prev_abort_seeds);
++        if new_crash_triggered || new_abort_sample {
++            let sample_seed: Option<(MoveFuzzInput, &'static str)> = if new_crash_triggered {
++                state
++                    .solutions()
++                    .last()
++                    .and_then(|cid| state.solutions().get(cid).ok())
++                    .and_then(|tc| {
++                        tc.borrow()
++                            .input()
++                            .as_ref()
++                            .map(|inp| (inp.clone(), "new_crash"))
++                    })
++            } else {
++                state
++                    .corpus()
++                    .last()
++                    .and_then(|cid| state.corpus().get(cid).ok())
++                    .and_then(|tc| {
++                        tc.borrow()
++                            .input()
++                            .as_ref()
++                            .map(|inp| (inp.clone(), "periodic_sample"))
++                    })
++            };
++            if let Some((seed, trigger)) = sample_seed
++                && !seed.sequence().commands.is_empty()
++                && let Ok(ptb) = seed.sequence().to_ptb()
++            {
++                let meta_snapshot = state.fuzz_state();
++                if let Ok(traced) = executor.executor.run_ptb_with_movy_tracer_gas(
++                    ptb,
++                    meta_snapshot.epoch,
++                    meta_snapshot.epoch_ms,
++                    meta_snapshot.attacker.into(),
++                    meta_snapshot.gas_id.into(),
++                    Some(TreeTracer::new()),
++                ) && let Some(tracer) = traced.tracer
++                {
++                    let tree_res = tracer.take_inner();
++                    let status_str = format!("{:?}", traced.results.effects.status());
++                    let snap = TreeTraceSnapshot {
++                        target: trace_target_name.clone(),
++                        cycle,
++                        timestamp: eval_metrics.timestamp,
++                        checkpoint: meta_snapshot.checkpoint,
++                        trigger: trigger.to_string(),
++                        status: status_str,
++                        error_trace: tree_res.pprint_error_trace(),
++                        failure_views_compact: tree_res.pprint_failure_views_compact(),
++                        sequence: seed.sequence().to_string(),
++                    };
++                    if let Some(written_path) = write_atomic_tree_trace_snapshot(&tree_trace_dir, &snap) {
++                        info!(
++                            "Cycle {}: wrote TreeTracer snapshot ({}) -> {}",
++                            cycle,
++                            trigger,
++                            written_path.display()
++                        );
++                    }
++                }
++            }
++        }
++        prev_crashes_count = eval_metrics.crashes_count;
++        prev_abort_seeds = eval_metrics.abort_seeds;
++
+         info!("Cycle {} done", cycle);
+         cycle += 1;
+         mgr.report_progress(&mut state)?;
+@@ -264,9 +625,22 @@ where
          report.flamegraph(file).unwrap();
      }
  
@@ -1819,7 +2447,7 @@ index 0bceda6..0b61f76 100644
  pub fn fuzz(
      meta: FuzzMetadata,
      env: SuiTestingEnv<
-@@ -298,3 +480,117 @@ pub fn fuzz(
+@@ -298,3 +672,166 @@ pub fn fuzz(
      )?;
      Ok(())
  }
@@ -1829,7 +2457,11 @@ index 0bceda6..0b61f76 100644
 +    //! Focused P1 F6 tests: prove the EvaluationMetrics fields are INDEPENDENT and
 +    //! REAL (not derived from a single fixed coverage proxy). Pure/serde-only,
 +    //! no MoveVM or snapshot required.
-+    use super::EvaluationMetrics;
++    use super::{
++        EvaluationMetrics, TreeTraceSnapshot, resolve_trace_target_name,
++        write_atomic_tree_trace_snapshot,
++    };
++    use std::path::PathBuf;
 +
 +    #[test]
 +    fn metrics_fields_are_independent_not_proxy_derived() {
@@ -1933,6 +2565,51 @@ index 0bceda6..0b61f76 100644
 +        assert_eq!(loaded.executions_total, 68);
 +        assert_eq!(loaded.abort_seeds, 53);
 +        assert_eq!(loaded.cycle, 20);
++
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
++    #[test]
++    fn tree_trace_snapshot_writes_atomically_and_prunes_old_files() {
++        let dir = std::env::temp_dir().join(format!(
++            "movy_tree_trace_test_{}",
++            std::process::id()
++        ));
++        let _ = std::fs::remove_dir_all(&dir);
++        let out_dir = PathBuf::from("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest");
++        assert_eq!(resolve_trace_target_name(&out_dir), "cetus_clmm");
++
++        for cycle in 1..=15u64 {
++            let snap = TreeTraceSnapshot {
++                target: "cetus_clmm".to_string(),
++                cycle,
++                timestamp: 1_795_000_000_000 + cycle,
++                checkpoint: 342286025,
++                trigger: if cycle == 15 {
++                    "new_crash".to_string()
++                } else {
++                    "periodic_sample".to_string()
++                },
++                status: "Success".to_string(),
++                error_trace: None,
++                failure_views_compact: format!("trace cycle {}", cycle),
++                sequence: "MoveCall(pool::swap)".to_string(),
++            };
++            let written = write_atomic_tree_trace_snapshot(&dir, &snap);
++            assert!(written.is_some());
++        }
++
++        let count = std::fs::read_dir(&dir)
++            .unwrap()
++            .flatten()
++            .filter(|e| {
++                e.file_name()
++                    .to_str()
++                    .is_some_and(|n| n.ends_with(".tree.json"))
++            })
++            .count();
++        assert!(count <= 12, "tree trace directory must stay bounded (got {})", count);
++        assert!(dir.join("cetus_clmm_15.tree.json").exists());
 +
 +        let _ = std::fs::remove_dir_all(&dir);
 +    }

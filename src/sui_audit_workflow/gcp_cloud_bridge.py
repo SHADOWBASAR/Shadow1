@@ -22,11 +22,112 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import Any, Optional
+
+
+def _resolve_curl_binary() -> str:
+    """Return an available curl executable across Windows and POSIX hosts."""
+    return shutil.which("curl.exe") or shutil.which("curl") or "curl"
+
+
+def _resolve_gcloud_binary() -> str | None:
+    """Return the gcloud CLI executable across Windows (.cmd) and POSIX."""
+    return shutil.which("gcloud.cmd") or shutil.which("gcloud")
+
+
+def load_gcp_targets_config(config_path: str | Path | None = None) -> dict[str, Any]:
+    """Load canonical GCP targets from `config/gcp-targets.json` when available."""
+    candidates: list[Path] = []
+    if config_path is not None:
+        candidates.append(Path(config_path))
+    candidates.extend(
+        [
+            Path("config/gcp-targets.json"),
+            Path(__file__).resolve().parents[2] / "config" / "gcp-targets.json",
+        ]
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            try:
+                data = json.loads(candidate.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except (OSError, json.JSONDecodeError):
+                continue
+    return {}
+
+
+def resolve_gcp_access_token(
+    preferred_accounts: tuple[str, ...] = ("silaeren2018@protonmail.com",),
+    token_file: str | Path = "/tmp/.shadow_bq_token",
+) -> str:
+    """Resolve an OAuth access token via env, token cache, gcloud CLI, or GCE metadata."""
+    for env_key in ("SHADOW_BQ_ACCESS_TOKEN", "GOOGLE_OAUTH_ACCESS_TOKEN"):
+        val = os.getenv(env_key, "").strip()
+        if val:
+            return val
+
+    tpath = Path(token_file)
+    if tpath.is_file():
+        try:
+            cached = tpath.read_text(encoding="utf-8").strip()
+            if cached:
+                return cached
+        except OSError:
+            pass
+
+    gcloud_bin = _resolve_gcloud_binary()
+    if gcloud_bin:
+        cmds: list[list[str]] = [
+            [gcloud_bin, "auth", "print-access-token", f"--account={acct}"]
+            for acct in preferred_accounts
+            if acct
+        ]
+        cmds.append([gcloud_bin, "auth", "print-access-token"])
+        for cmd in cmds:
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
+                    check=False,
+                )
+                tok = (proc.stdout or "").strip()
+                if proc.returncode == 0 and tok:
+                    return tok
+            except (OSError, subprocess.SubprocessError):
+                continue
+
+    # GCE Metadata server fallback (only when instance holds cloud-platform/bigquery/spanner scope)
+    try:
+        scope_req = urllib.request.Request(
+            "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/scopes",
+            headers={"Metadata-Flavor": "Google"},
+        )
+        with urllib.request.urlopen(scope_req, timeout=0.8) as resp:
+            scopes = resp.read().decode("utf-8", errors="replace")
+        if any(s in scopes for s in ("cloud-platform", "bigquery", "spanner")):
+            tok_req = urllib.request.Request(
+                "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+                headers={"Metadata-Flavor": "Google"},
+            )
+            with urllib.request.urlopen(tok_req, timeout=0.8) as resp:
+                tok_data = json.loads(resp.read().decode("utf-8"))
+                tok = str(tok_data.get("access_token", "")).strip()
+                if tok:
+                    return tok
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError):
+        pass
+
+    return ""
 
 
 @dataclass(frozen=True)
@@ -386,16 +487,209 @@ class ThreeLayerMemoryAndSearchBridge:
         azure_foundry_api_key: str | None = None,
         code_assist_config: CloudCodeAssistConfig | None = None,
         context_cache_policy: VertexContextCachePolicy | None = None,
+        spanner_instance: str = "shadow-spanner-free",
+        spanner_database: str = "shadow_graph_from_513712",
+        spanner_graph_name: str = "ShadowUnifiedGraph",
     ) -> None:
+        self.gcp_targets = load_gcp_targets_config()
         self.gcp_project_primary = gcp_project_primary
         self.gcp_project_secondary = gcp_project_secondary
         self.bigquery_dataset = bigquery_dataset
+        self.gcp_region = str(self.gcp_targets.get("region") or "europe-west3")
+        self.security_graph_dataset = "sui_security_graph"
+        self.spanner_instance = spanner_instance
+        self.spanner_database = spanner_database
+        self.spanner_graph_name = spanner_graph_name
         self.code_assist_config = code_assist_config or CloudCodeAssistConfig()
         self.context_cache_policy = context_cache_policy or VertexContextCachePolicy()
         self.azure_router_config = AzureFoundryModelRouter(
             endpoint=azure_foundry_endpoint,
             api_key=azure_foundry_api_key,
         )
+
+    def resolve_gcp_access_token(
+        self,
+        preferred_accounts: tuple[str, ...] = ("silaeren2018@protonmail.com",),
+    ) -> str:
+        """Resolve an OAuth token for GCP REST/SDK calls without trusting stale workstation ADC."""
+        return resolve_gcp_access_token(preferred_accounts=preferred_accounts)
+
+    def query_bigquery_cypherlake(
+        self,
+        sql: str,
+        location: str | None = None,
+        max_results: int = 100,
+        auth_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Execute a read-only BigQuery SQL / GRAPH_TABLE / TVF query via REST API."""
+        token = (auth_token or "").strip() or self.resolve_gcp_access_token()
+        if not token:
+            return {
+                "status": "SkippedNoCredentials",
+                "project_id": self.gcp_project_primary,
+                "location": location or self.gcp_region,
+                "error": "No GCP OAuth token available from env, /tmp/.shadow_bq_token, gcloud, or GCE metadata.",
+                "rows": [],
+            }
+        effective_location = location or self.gcp_region
+        url = f"https://bigquery.googleapis.com/bigquery/v2/projects/{self.gcp_project_primary}/queries"
+        payload = json.dumps(
+            {
+                "query": sql,
+                "useLegacySql": False,
+                "location": effective_location,
+                "maxResults": max_results,
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            err_body = err.read().decode("utf-8", errors="replace")
+            return {
+                "status": "Failed",
+                "project_id": self.gcp_project_primary,
+                "location": effective_location,
+                "http_status": err.code,
+                "error": err_body[:600],
+                "rows": [],
+            }
+        except (OSError, urllib.error.URLError, json.JSONDecodeError) as err:
+            return {
+                "status": "Failed",
+                "project_id": self.gcp_project_primary,
+                "location": effective_location,
+                "error": str(err),
+                "rows": [],
+            }
+
+        fields = [f.get("name", f"col_{idx}") for idx, f in enumerate(data.get("schema", {}).get("fields", []))]
+        parsed_rows: list[dict[str, Any]] = []
+        for raw_row in data.get("rows", []) or []:
+            cells = raw_row.get("f", [])
+            parsed_rows.append(
+                {
+                    fields[idx] if idx < len(fields) else f"col_{idx}": cell.get("v")
+                    for idx, cell in enumerate(cells)
+                }
+            )
+        return {
+            "status": "SUCCESS" if data.get("jobComplete", False) else "PENDING",
+            "project_id": self.gcp_project_primary,
+            "location": effective_location,
+            "total_rows": int(data.get("totalRows", len(parsed_rows)) or len(parsed_rows)),
+            "rows": parsed_rows,
+            "job_id": data.get("jobReference", {}).get("jobId"),
+        }
+
+    def query_spanner_unified_graph(
+        self,
+        sql_or_gql: str,
+        instance_id: str | None = None,
+        database_id: str | None = None,
+        auth_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Execute a read-only SQL or ISO GQL query against Cloud Spanner via REST sessions."""
+        token = (auth_token or "").strip() or self.resolve_gcp_access_token()
+        inst = instance_id or self.spanner_instance
+        db = database_id or self.spanner_database
+        if not token:
+            return {
+                "status": "SkippedNoCredentials",
+                "project_id": self.gcp_project_primary,
+                "instance": inst,
+                "database": db,
+                "error": "No GCP OAuth token available for Cloud Spanner.",
+                "rows": [],
+            }
+
+        db_path = f"projects/{self.gcp_project_primary}/instances/{inst}/databases/{db}"
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
+        session_name = ""
+        try:
+            sess_req = urllib.request.Request(
+                f"https://spanner.googleapis.com/v1/{db_path}/sessions",
+                data=b"{}",
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(sess_req, timeout=20) as resp:
+                session_name = json.loads(resp.read().decode("utf-8"))["name"]
+
+            sql_req = urllib.request.Request(
+                f"https://spanner.googleapis.com/v1/{session_name}:executeSql",
+                data=json.dumps(
+                    {
+                        "sql": sql_or_gql,
+                        "transaction": {"singleUse": {"readOnly": {"strong": True}}},
+                    }
+                ).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(sql_req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            err_body = err.read().decode("utf-8", errors="replace")
+            return {
+                "status": "Failed",
+                "project_id": self.gcp_project_primary,
+                "instance": inst,
+                "database": db,
+                "http_status": err.code,
+                "error": err_body[:600],
+                "rows": [],
+            }
+        except (OSError, urllib.error.URLError, json.JSONDecodeError, KeyError) as err:
+            return {
+                "status": "Failed",
+                "project_id": self.gcp_project_primary,
+                "instance": inst,
+                "database": db,
+                "error": str(err),
+                "rows": [],
+            }
+        finally:
+            if session_name:
+                try:
+                    del_req = urllib.request.Request(
+                        f"https://spanner.googleapis.com/v1/{session_name}",
+                        headers={"Authorization": f"Bearer {token}"},
+                        method="DELETE",
+                    )
+                    urllib.request.urlopen(del_req, timeout=10).close()
+                except Exception:
+                    pass
+
+        fields = [
+            f.get("name", f"col_{idx}")
+            for idx, f in enumerate(data.get("metadata", {}).get("rowType", {}).get("fields", []))
+        ]
+        parsed_rows = [
+            {fields[idx] if idx < len(fields) else f"col_{idx}": val for idx, val in enumerate(row)}
+            for row in (data.get("rows", []) or [])
+        ]
+        return {
+            "status": "SUCCESS",
+            "project_id": self.gcp_project_primary,
+            "instance": inst,
+            "database": db,
+            "graph_name": self.spanner_graph_name,
+            "row_count": len(parsed_rows),
+            "rows": parsed_rows,
+        }
 
     def resolve_model_route(self, model_name: str, allow_cloud: bool = True) -> dict[str, Any]:
         """Route a requested model through Azure AI Foundry, Vertex AI, or local offline worker."""
@@ -476,9 +770,10 @@ class ThreeLayerMemoryAndSearchBridge:
                 with tempfile.NamedTemporaryFile(delete=False, mode="w", suffix=".json", encoding="utf-8") as tf:
                     json.dump(body, tf)
                     tf_path = tf.name
+                curl_bin = _resolve_curl_binary()
                 proc = subprocess.run(
                     [
-                        "curl.exe",
+                        curl_bin,
                         "-s",
                         "--max-time",
                         "60",
@@ -539,74 +834,73 @@ class ThreeLayerMemoryAndSearchBridge:
 
         # Studio AI / Gemini API Direct (gemini-3.8-flash / gemini-3.1-pro-preview / deep-research)
         # Note: Cloud Code Assist API (cloudaicompanion.googleapis.com) requires an enterprise subscription.
-        # When cloud_code_assist is requested, we seamlessly route to Google AI Studio Gemini API or Azure Router.
+        # When cloud_code_assist is requested, we route to Google AI Studio Gemini API when GEMINI_API_KEY is present,
+        # or fall through to Vertex AI OAuth for vertex_gemini_* backends.
         if backend in ("gemini_studio_api", "vertex_gemini_flash", "vertex_gemini_pro", "cloud_code_assist"):
             import tempfile
-            gemini_key = os.getenv("GEMINI_API_KEY", "")
-            if not gemini_key:
+            gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+            if not gemini_key and backend == "gemini_studio_api":
                 raise ValueError("GEMINI_API_KEY is not configured.")
-            studio_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-3.8-flash"
-            payload_dict = {
-                "systemInstruction": {"parts": [{"text": system_prompt}]},
-                "contents": [{"role": "user", "parts": [{"text": task_prompt}]}],
-                "generationConfig": {"maxOutputTokens": max_tokens},
-            }
-            # Execute HTTP POST using curl.exe via subprocess.run (Windows SChannel) to avoid Python OpenSSL TLS renegotiation hang
-            # Try primary model first, with automatic fast flash preview / lite fallback if model experiences temporary 503 spike
-            models_to_try = [studio_model]
-            if studio_model == "gemini-3.8-flash":
-                models_to_try.extend(["gemini-flash-lite-latest", "gemini-3-flash-preview"])
-            elif studio_model == "gemini-3.1-pro-preview":
-                models_to_try.extend(["gemini-3.8-flash", "gemini-flash-lite-latest"])
+            if gemini_key:
+                studio_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-3.8-flash"
+                payload_dict = {
+                    "systemInstruction": {"parts": [{"text": system_prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": task_prompt}]}],
+                    "generationConfig": {"maxOutputTokens": max_tokens},
+                }
+                models_to_try = [studio_model]
+                if studio_model == "gemini-3.8-flash":
+                    models_to_try.extend(["gemini-flash-lite-latest", "gemini-3-flash-preview"])
+                elif studio_model == "gemini-3.1-pro-preview":
+                    models_to_try.extend(["gemini-3.8-flash", "gemini-flash-lite-latest"])
 
-            for target_model in models_to_try:
-                studio_url = f"https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent?key={gemini_key}"
-                tf_path = None
-                try:
-                    with tempfile.NamedTemporaryFile(delete=False, mode="w", suffix=".json", encoding="utf-8") as tf:
-                        json.dump(payload_dict, tf)
-                        tf_path = tf.name
-                    proc = subprocess.run(
-                        ["curl.exe", "-s", "--max-time", "6", "-X", "POST", studio_url, "-H", "Content-Type: application/json", "--data-binary", f"@{tf_path}"],
-                        capture_output=True,
-                        text=True,
-                        timeout=8,
-                        check=False,
-                    )
-                    if proc.returncode == 0 and proc.stdout:
-                        data_s = json.loads(proc.stdout)
-                        if "candidates" in data_s and data_s["candidates"]:
-                            parts = data_s["candidates"][0].get("content", {})["parts"]
-                            text_resp = "".join(p.get("text", "") for p in parts if "text" in p)
-                            return {
-                                "backend": backend,
-                                "routed_model": target_model,
-                                "provider": "google_ai_studio_adk",
-                                "response": text_resp,
-                            }
-                except Exception:
-                    continue
-                finally:
-                    if tf_path and os.path.exists(tf_path):
-                        try:
-                            os.unlink(tf_path)
-                        except OSError:
-                            pass
+                curl_bin = _resolve_curl_binary()
+                for target_model in models_to_try:
+                    studio_url = f"https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent?key={gemini_key}"
+                    tf_path = None
+                    try:
+                        with tempfile.NamedTemporaryFile(delete=False, mode="w", suffix=".json", encoding="utf-8") as tf:
+                            json.dump(payload_dict, tf)
+                            tf_path = tf.name
+                        proc = subprocess.run(
+                            [curl_bin, "-s", "--max-time", "6", "-X", "POST", studio_url, "-H", "Content-Type: application/json", "--data-binary", f"@{tf_path}"],
+                            capture_output=True,
+                            text=True,
+                            timeout=8,
+                            check=False,
+                        )
+                        if proc.returncode == 0 and proc.stdout:
+                            data_s = json.loads(proc.stdout)
+                            if "candidates" in data_s and data_s["candidates"]:
+                                parts = data_s["candidates"][0].get("content", {})["parts"]
+                                text_resp = "".join(p.get("text", "") for p in parts if "text" in p)
+                                return {
+                                    "backend": backend,
+                                    "routed_model": target_model,
+                                    "provider": "google_ai_studio_adk",
+                                    "response": text_resp,
+                                }
+                    except Exception:
+                        continue
+                    finally:
+                        if tf_path and os.path.exists(tf_path):
+                            try:
+                                os.unlink(tf_path)
+                            except OSError:
+                                pass
 
         # GCP Vertex AI or Vertex AI Search (Discovery Engine) via OAuth
-        # Prefer silaeren2018@protonmail.com (owner of canonical shadow-511912) then active account
-        token = ""
-        for acct_cmd in (
-            "gcloud auth print-access-token --account=silaeren2018@protonmail.com",
-            "gcloud auth print-access-token",
-            "gcloud auth print-access-token --account=Ersin-basar@gmx.de",
-        ):
-            try:
-                token = subprocess.check_output(acct_cmd, shell=True, text=True).strip()
-                if token:
-                    break
-            except Exception:
-                continue
+        token = self.resolve_gcp_access_token(
+            preferred_accounts=("silaeren2018@protonmail.com", "Ersin-basar@gmx.de")
+        )
+        if not token:
+            return {
+                "backend": backend,
+                "status": "SkippedNoCredentials",
+                "error": "No GCP OAuth access token available for Vertex AI / Discovery Engine.",
+                "response": "",
+                "zero_belobog_doctrine": "Belobog permanently excluded. Movy v0.0.4 Sovereign Core active.",
+            }
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
@@ -635,8 +929,16 @@ class ThreeLayerMemoryAndSearchBridge:
                         "results": data.get("results", []),
                     }
             except Exception as search_err:
-                # Fallback to Studio AI grounded synthesis + Sophia-3 local search
-                gemini_key = os.getenv("GEMINI_API_KEY", "")
+                gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+                if not gemini_key:
+                    return {
+                        "backend": "vertex_ai_search",
+                        "status": "Failed",
+                        "datastore": "shadow-sui-knowledge-store",
+                        "project_id": self.gcp_project_primary,
+                        "error": str(search_err),
+                        "results": [],
+                    }
                 studio_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={gemini_key}"
                 req_g = urllib.request.Request(
                     studio_url,
@@ -686,7 +988,19 @@ class ThreeLayerMemoryAndSearchBridge:
             "gcp_projects": {
                 "primary": self.gcp_project_primary,
                 "secondary": self.gcp_project_secondary,
+                "region": self.gcp_region,
                 "bigquery_dataset": self.bigquery_dataset,
+                "security_graph_dataset": self.security_graph_dataset,
+                "bigquery_property_graphs": [
+                    "shadow_nonlinear_4map_graph",
+                    "canonical_12node_context_graph",
+                    "shadow_dual_graph",
+                ],
+                "cloud_spanner": {
+                    "instance": self.spanner_instance,
+                    "database": self.spanner_database,
+                    "property_graphs": [self.spanner_graph_name, "ShadowDocsKnowledgeGraph"],
+                },
             },
             "code_assist": asdict(self.code_assist_config),
             "context_caching": asdict(self.context_cache_policy),

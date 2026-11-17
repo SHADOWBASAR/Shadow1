@@ -14,7 +14,13 @@ import sys
 import time
 from pathlib import Path
 
-BASE_DIR = Path("/home/or/shadow1")
+_ENV_BASE = os.environ.get("SHADOW_BASE_DIR")
+if _ENV_BASE:
+    BASE_DIR = Path(_ENV_BASE)
+elif Path("/home/or/shadow1").exists():
+    BASE_DIR = Path("/home/or/shadow1")
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent
 EDGE_DIR = BASE_DIR / "edge_memory"
 DATA_DIR = BASE_DIR / "data"
 MEMORY_DIR = DATA_DIR / "memory"
@@ -23,7 +29,7 @@ STORES_DIR = DATA_DIR / "knowledge_stores"
 if str(EDGE_DIR) not in sys.path:
     sys.path.insert(0, str(EDGE_DIR))
 
-from kuzu_cpg_engine import KuzuCpgEngine
+from kuzu_cpg_engine import KuzuCpgEngine, ORACLES_4, PROTOCOLS_14, build_production_defi_priority_index
 from graphnosis_engine import GraphnosisEngine, AssertionStatus
 from sophia_episodic_memory import SophiaEpisodicMemory
 from puma_symbolic_engine import PumaSymbolicEngine
@@ -191,24 +197,31 @@ def init_kuzu_cpg(missions: list):
     )
     print("    - Seed Data Populated:", stats)
 
-    # Benchmark queries
+    # Benchmark queries (base <5ms + W1..W10 multi-hop)
     bench = cpg.benchmark_latency()
     print("    - Kùzu Benchmark Results:")
     for k, v in bench.items():
         if isinstance(v, dict):
             print(f"      * {k}: {v.get('elapsed_ms')} ms (rows: {v.get('row_count')}, sub-5ms: {v.get('passed_sub_5ms')})")
+    w_bench = cpg.run_w1_to_w10_multihop_queries(iterations=2)
+    print(f"    - Kùzu W1..W10 Multi-Hop Total: {w_bench.get('kuzu_w1_w10_total_ms')} ms")
+    eval_path = DATA_DIR / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
+    if eval_path.exists():
+        prio = build_production_defi_priority_index(eval_space_path=eval_path, top_k=5, max_eval_scan=5000)
+        print(f"    - 373k Priority Sample (Non-Test Production): {prio.get('production_eval_rows')} / {prio.get('total_eval_rows_scanned')}")
     return cpg
 
 
 def init_graphnosis():
-    """Initialize Graphnosis .gai dual-graph."""
+    """Initialize Graphnosis .gai dual-graph across all 14 protocols and 4 oracles."""
     print(">>> [3/5] Initializing Layer 1B: Graphnosis Dual-Graph Engram (.gai)...")
     g = GraphnosisEngine(file_path=str(MEMORY_DIR / "graphnosis.gai"))
-    
-    # Register core protocol anchors
-    g.add_node("PKG:navi_prime", "Package", "NAVI Prime Protocol", package_version="v18")
-    g.add_node("PKG:cetus_clmm", "Package", "Cetus CLMM DEX", package_version="v2")
-    g.add_node("PKG:deepbook_v3", "Package", "DeepBook v3 CLOB", package_version="v3")
+
+    # Register all 14 canonical protocol anchors + 4 oracle anchors
+    for pid, pname, paddr, tvl, _is_cross in PROTOCOLS_14:
+        g.add_node(f"PKG:{pname.lower()}", "Package", pname, package_version=paddr, tvl_tier=tvl)
+    for oname, opkg, oobj, max_stale in ORACLES_4:
+        g.add_node(f"ORACLE:{oname.lower()}", "OracleFeed", f"{oname} Price Feed", package_id=opkg, state_object=oobj, max_staleness_ms=max_stale)
     
     # Register Rank #1 Triplet Assertion
     g.create_assertion(

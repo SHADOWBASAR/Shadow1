@@ -1,0 +1,477 @@
+{
+  "schema_version": 1,
+  "report_id": "paket-e-ci-codespaces-devops-2026-11-17",
+  "auditor_role": "Hydrogen-CI-DevOps-Codespaces-And-Loop-Auditor",
+  "lead_coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+  "generated_at_utc": "2026-11-17T02:56:00Z",
+  "exclusive_write_claim_respected": {
+    "repo_files_written": [
+      "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.json",
+      "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.md"
+    ],
+    "scratch_dir": "C:\\Users\\User\\.gemini\\antigravity\\brain\\fde26d1e-10ed-4d0b-9954-264020de7a88\\scratch\\auditor_ci_loop\\",
+    "no_source_config_progress_or_systemd_edits": true
+  },
+  "overall_verdict": {
+    "ci_github_and_azdo_pipeline2": "PASSED_ON_HEAD_61ad7f6",
+    "gitlab_scope": "OUT_OF_SCOPE_PER_USER_DECISION (\"lass gitlab du hast codespacs und devops\")",
+    "codespaces_e1": "CREATE_AND_PROVISION_OK_WITH_EXPLICIT_MACHINE_SSH_BLOCKED_AT_BANNER_EXCHANGE_EXISTING_UNTOUCHED",
+    "live_closed_loop_telemetry_and_selection_shift": "ACTIVE_AND_MEASURED_ACROSS_ALL_9_ARMS",
+    "vm_mcp_server": "BROKEN_ON_VM_TYPING_EXTENSIONS_SHADOWING (LOCAL_VENV_16_TOOLS_PASSED)",
+    "full_loop_accepted": false
+  },
+  "task_1_ci_github_and_azdo_audit": {
+    "repo": "SHADOWBASAR/Shadow1",
+    "local_git_head": "61ad7f6857a1a4e37f6768781309f1e79846b2bb",
+    "github_actions": {
+      "failed_run_44001780409": {
+        "url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/44001780409",
+        "head_sha": "50ae96eedbb68fbe081832d485b00ffea4783d8e",
+        "conclusion": "failure",
+        "jobs": {
+          "python": "success",
+          "rust-movy-adapters": "success",
+          "rust-workspace": "success",
+          "rust-controller": "failure"
+        },
+        "root_cause": [
+          "tests/test_canonical_structures.rs:489:75 test_live_prover_smt_and_revela panicked: 'Z3 solver could not execute: binary not found at z3'",
+          "tests/test_canonical_structures.rs:535:5 test_end_to_end_multi_strategy_audit_pipeline panicked: assertion left == right failed (left: 4, right: 6)"
+        ]
+      },
+      "passing_run_44003007267": {
+        "url": "https://github.com/SHADOWBASAR/Shadow1/actions/runs/44003007267",
+        "head_sha": "61ad7f6857a1a4e37f6768781309f1e79846b2bb",
+        "conclusion": "success",
+        "jobs": {
+          "rust-controller": {
+            "conclusion": "success",
+            "passed": 153,
+            "failed": 0,
+            "ignored": 0,
+            "suites": 13,
+            "note": "Z3 installed via apt-get install -y z3"
+          },
+          "rust-movy-adapters": {
+            "conclusion": "success",
+            "passed": 22,
+            "failed": 0,
+            "ignored": 0,
+            "suites": 14
+          },
+          "rust-workspace": {
+            "conclusion": "success",
+            "passed": 57,
+            "failed": 0,
+            "ignored": 0,
+            "suites": 28
+          },
+          "python": {
+            "conclusion": "success",
+            "passed": 39,
+            "failed": 0,
+            "note": "ci.yml runs 39-test offline subset (omits tests/test_scheduler.py and test_local_mcp_tools_over_in_memory_transport, which are executed in AzDO)"
+          }
+        },
+        "total_rust_passed": 232,
+        "total_python_passed": 39
+      }
+    },
+    "azure_devops_pipeline_2": {
+      "organization": "shadowbug",
+      "project": "shadow",
+      "definition_id": 2,
+      "definition_name": "shadow-ci-github",
+      "failed_build_8": {
+        "build_id": 8,
+        "build_number": "20261117.1",
+        "source_version": "50ae96eedbb68fbe081832d485b00ffea4783d8e",
+        "result": "failed",
+        "stages": {
+          "Rust workspace": "failed",
+          "Bicep validation": "succeeded",
+          "Selected offline Python tests": "succeeded",
+          "Publish stage status": "succeeded"
+        },
+        "root_cause": [
+          "Clippy task failed (exit 101): error: manual checked division at crates/replay/src/lib.rs:151:27 (-D clippy::manual-checked-ops implied by -D warnings)",
+          "Downstream Rust test tasks skipped; Record Rust build revision and lockfile digest failed (missing directory /home/runner/work/1/a/rust-evidence) and PublishPipelineArtifact failed"
+        ]
+      },
+      "passing_build_9": {
+        "build_id": 9,
+        "build_number": "20261117.2",
+        "source_version": "61ad7f6857a1a4e37f6768781309f1e79846b2bb",
+        "status": "completed",
+        "result": "succeeded",
+        "stages": {
+          "Rust workspace": "succeeded",
+          "Bicep validation": "succeeded",
+          "Selected offline Python tests": "succeeded",
+          "Publish stage status": "succeeded"
+        },
+        "azdo_test_run_20": {
+          "name": "pytest",
+          "state": "Completed",
+          "totalTests": 45,
+          "passedTests": 45
+        },
+        "rust_task_test_counts": {
+          "Graph crate unit tests": {"passed": 57, "failed": 0, "ignored": 0},
+          "Synthetic math and validation unit tests": {"passed": 17, "failed": 0, "ignored": 0},
+          "Adapted crate regression tests": {"passed": 22, "failed": 0, "ignored": 0},
+          "Controller graph, math, and contract tests": {"passed": 153, "failed": 0, "ignored": 0}
+        },
+        "downloaded_artifacts_dir": "C:\\Users\\User\\.gemini\\antigravity\\brain\\fde26d1e-10ed-4d0b-9954-264020de7a88\\scratch\\auditor_ci_loop\\azdo_build9_artifacts",
+        "verified_artifacts": {
+          "python-junit": {
+            "file": "python-junit/junit.xml",
+            "bytes": 6539,
+            "tests": 45,
+            "errors": 0,
+            "failures": 0,
+            "skipped": 0,
+            "time_s": 1.954
+          },
+          "stage-summary": {
+            "file": "stage-summary/stage-summary.json",
+            "bytes": 174,
+            "content": {
+              "build_id": "9",
+              "commit": "61ad7f6857a1a4e37f6768781309f1e79846b2bb",
+              "stages": {
+                "rust": "Succeeded",
+                "python": "Succeeded",
+                "infra": "Succeeded"
+              }
+            }
+          },
+          "rust-evidence": {
+            "controller_tests_log_bytes": 12203,
+            "controller_tests_log_counts": {"passed": 153, "failed": 0, "ignored": 0},
+            "build_digest_json": {
+              "build_id": "9",
+              "commit": "61ad7f6857a1a4e37f6768781309f1e79846b2bb",
+              "branch": "refs/heads/main",
+              "lockfile_sha256": {
+                "Cargo.lock": "568c249698ccd36732d2bbdf3e733e6117a41912b9ea370588780d3cd6ff33ef",
+                "rust_controller/Cargo.lock": "35f01d769bbae91cd497636bb9087d4ede6efe7d9b5e617fe7e74307bc7957ad",
+                "crates_movy_adapted/Cargo.lock": "e3dce4f7b6ab9865c0d58b1f03f80b61f75d83371f649f3346676a971398c81a"
+              },
+              "matches_local_lockfiles_exact": true
+            }
+          },
+          "source-index": {
+            "file": "source-index/summary.json",
+            "bytes": 1405,
+            "git_head": "61ad7f6857a1a4e37f6768781309f1e79846b2bb",
+            "files": 5268,
+            "missing_tracked_files": 0,
+            "source_files_hashed": 1641,
+            "symbols": 2583,
+            "parsers": {"python_ast": 1322, "rust_lexical": 1261},
+            "local_python_import_edges": 89,
+            "python_parse_errors": 0
+          }
+        }
+      }
+    },
+    "gitlab_scope_note": {
+      "in_active_scope": false,
+      "user_directive": "lass gitlab du hast codespacs und devops",
+      "runner_run_claimed": false
+    }
+  },
+  "task_2_codespaces_e1_diagnosis": {
+    "existing_codespace": {
+      "name": "improved-cod-xrrj5xr74qqwf664g",
+      "displayName": "improved cod",
+      "ref": "clean-3010-golden",
+      "hasUncommittedChanges": true,
+      "hasUnpushedChanges": true,
+      "state_before": "Shutdown",
+      "state_after": "Shutdown",
+      "lastUsedAt_unchanged": "2026-11-17T01:29:07+01:00",
+      "untouched": true
+    },
+    "non_interactive_create_without_machine_flag": {
+      "command": "gh codespace create -R SHADOWBASAR/Shadow1 -b main -d shadow1-e1-audit --idle-timeout 15m --retention-period 1h",
+      "rc": 1,
+      "duration_s": 2.02,
+      "stderr": "error getting machine type: error getting machine: no terminal",
+      "available_machines_in_repo": ["basicLinux32gb", "standardLinux32gb"]
+    },
+    "temporary_codespace_lifecycle": {
+      "name": "shadow1-e1-audit-5vvwg5vj95wxc7prg",
+      "displayName": "shadow1-e1-audit",
+      "machineName": "basicLinux32gb",
+      "status_flag_omitted": true,
+      "provisioned_to_available": true,
+      "approx_provision_time_s": 255,
+      "deleted_in_finally_rc": 0,
+      "verified_absent_after_delete": true
+    },
+    "ssh_diagnostics": {
+      "local_id_rsa_acl": "C:\\Users\\User\\.ssh\\id_rsa has inherited (I)(F) ACEs for NT-AUTORITAET\\SYSTEM, VORDEFINIERT\\Administratoren, EIGENTUEMERRECHTE",
+      "hang_mechanism_observed": "When gh codespace ssh runs without BatchMode=yes under Python subprocess.run(..., timeout=...), killing gh.exe leaves child OpenSSH ssh.exe orphaned holding stdout/stderr pipes open.",
+      "tree_safe_probes": [
+        {
+          "tag": "default_verbose",
+          "rc": 1,
+          "timed_out": false,
+          "duration_s": 4.7,
+          "stderr_excerpt": "Connecting to localhost [::1] port 59329. Connection established. getpeername failed: The socket is not connected. identity file C:\\\\Users\\\\User/.ssh/id_rsa type 0. kex_exchange_identification: write: Connection refused. banner exchange: Connection to UNKNOWN port -1: Connection refused. shell closed: exit status 255"
+        },
+        {
+          "tag": "identities_only",
+          "rc": 1,
+          "timed_out": false,
+          "duration_s": 4.55,
+          "stderr_excerpt": "Connecting to localhost [::1] port 60649. Same banner exchange Connection refused (exit status 255); gh still passes -i C:\\Users\\User/.ssh/id_rsa"
+        },
+        {
+          "tag": "ephemeral_key_full_cmd",
+          "rc": 1,
+          "timed_out": false,
+          "duration_s": 4.84,
+          "note": "Generated scratch ed25519 key with icacls User:(R) only; still failed with banner exchange: Connection to UNKNOWN port -1: Connection refused (exit status 255)"
+        }
+      ],
+      "scripts_install_frameworks_sh_check": {
+        "z3_version_configured": "5.3.3",
+        "z3_release_exists_on_github": true,
+        "z3_asset": "z3-5.3.3-x64-glibc-2.39.zip",
+        "devcontainer_base_image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm (Debian 12 glibc 2.36)",
+        "creation_log_retrieved": false,
+        "reason": "Blocked by SSH banner exchange failure on Windows -> container port 2222 / [::1] tunnel refusal"
+      }
+    }
+  },
+  "task_3_live_closed_loop_audit_shadow_control": {
+    "target_vm": "shadow-control (project=shadow-511912, zone=europe-west3-a, IAP read-only)",
+    "host_resources": {
+      "load_average": "17.33, 17.82, 18.03",
+      "ram_used_mb": 30927,
+      "ram_available_mb": 65623,
+      "ram_total_mb": 96550,
+      "swap_used_mb": 0,
+      "dev_shm_used": "56M / 32G (1%)",
+      "dev_shm_entries": 15,
+      "root_disk_used": "215G / 242G (89%, 27G avail)"
+    },
+    "systemd_services_6_of_6_active": {
+      "shadow-rust-controller.service": {
+        "active_state": "active",
+        "sub_state": "running",
+        "main_pid": 2371765,
+        "started_utc": "2026-11-17 01:59:43 UTC",
+        "proc_exe": "/usr/local/bin/shadow-rust-controller",
+        "proc_exe_sha256": "e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0",
+        "matches_usr_local_bin": true,
+        "matches_shadow_data_bin": true
+      },
+      "shadow-movy-orchestrator.service": {
+        "active_state": "active",
+        "sub_state": "running",
+        "main_pid": 2443202,
+        "started_utc": "2026-11-17 02:02:08 UTC",
+        "proc_exe": "/usr/bin/python3.12",
+        "proc_exe_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+      },
+      "shadow-movy-engine.service": {
+        "active_state": "active",
+        "sub_state": "running",
+        "main_pid": 1417585,
+        "started_utc": "2026-11-16 19:24:04 UTC"
+      },
+      "shadow-prometheus-exporter.service": {
+        "active_state": "active",
+        "sub_state": "running",
+        "main_pid": 411672,
+        "started_utc": "2026-11-17 00:56:02 UTC",
+        "port_9101_http_200_metric_lines": 112
+      },
+      "shadow-telemetry-engine.service": {
+        "active_state": "active",
+        "sub_state": "running",
+        "main_pid": 411654,
+        "started_utc": "2026-11-17 00:56:02 UTC",
+        "port_9090_http_200_metric_lines": 88
+      },
+      "shadow-ops-auto-error-watchdog.service": {
+        "active_state": "active",
+        "sub_state": "running",
+        "main_pid": 872,
+        "started_utc": "2026-11-16 18:49:49 UTC"
+      }
+    },
+    "usr_local_bin_sha256": {
+      "shadow-rust-controller": "e280502b75c66968dbc2b2a1ffd004350ef35c7078048c928670b118e6f74ff0",
+      "movy": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
+      "sui-fork-real": "0e0e0948450b7b77bc89808aaa1c7d9295932b65163bf02beec5f13a861b8108",
+      "sui-prover": "ac4b5e35b563b937213b8ed8a6cdb759cf33d7ff4b5aa4525f39161e5048c700",
+      "boogie": "4e667a0fb96934a12ada2724df6737d9ef3e2d24b94b4acf4254f75c8904c06b",
+      "cvc5": "6aecddf466552b83bb5883756c7955e0c9d5ddcc6d7f45b48c2f6e06a741b102",
+      "z3": "2783b57a8ae0a366a938cd8c9b918312a27d57545e89ed6707ecc4bdd37be6b1",
+      "revela": "07880c0a098ad1753ad3e52752818f3b9ed3e8ca71d5e5131963601e62783617",
+      "move-scanner": "dd99a8324be9ea474c85091e62cb8dbc123f50bd92369ced2f1e14a67939c7e2",
+      "skry": "40c96d8cbdce60cb7a54214ca27008529d2512cadbade6f31117f473fff9d3a1",
+      "knowdit": "8132a64ae710b82ee2f6db5f4275c3c9f406d36733f9026b41b45897fb3bc426",
+      "cvlm": "e401fc585440c40cbadac7f7828b92861a60884c8e64745d3e1aaf1077de8375",
+      "sui-shadow-audit-mcp": "6a76996261e5091644e4888f083c515f789c2a6b45d41ccfa3be517aed77ec90"
+    },
+    "parallax_ports": {
+      "9002": {
+        "service": "sui-fork-339738000.service",
+        "epoch": 1296,
+        "checkpoint_sequence_number": 339738000,
+        "timestamp": "2026-10-30 09:59:02 UTC",
+        "status": "ok"
+      },
+      "9005": {
+        "service": "sui-fork-341905794.service",
+        "epoch": 1302,
+        "checkpoint_sequence_number": 341905794,
+        "timestamp": "2026-11-05 11:58:51 UTC",
+        "status": "ok"
+      }
+    },
+    "openclaw_gateway": {
+      "pid": 840,
+      "port_18789_tcp": true
+    },
+    "neo4j_bolt_7687": {
+      "container": "shadow-neo4j (neo4j:5.26-community)",
+      "total_nodes": 10756,
+      "total_rels": 17597,
+      "execution_target_node": {
+        "total": 793,
+        "null_count_arm_ucb1_visits": 0,
+        "visited_gt_0": 793,
+        "sum_visits": 3301,
+        "ucb1_score_min": 0.49,
+        "ucb1_score_max": 1.792302068097808,
+        "arms_breakdown": {
+          "Z3_cvc5_SMT": {"nodes": 166, "visits": 620},
+          "Skry_Datalog_CPG": {"nodes": 95, "visits": 376},
+          "Movy_Concolic": {"nodes": 88, "visits": 342},
+          "Movy_Fuzzer": {"nodes": 86, "visits": 308},
+          "Certora_cvlm": {"nodes": 85, "visits": 303},
+          "MoveScanner_Templates": {"nodes": 76, "visits": 489},
+          "Revela_Decompiler": {"nodes": 74, "visits": 271},
+          "Sui_Move_Prover": {"nodes": 73, "visits": 263},
+          "Knowdit_Semantics": {"nodes": 50, "visits": 329}
+        },
+        "verdicts_breakdown": {
+          "CLEAN_EXECUTION": 475,
+          "WITNESS_REJECTED_FP": 201,
+          "WITNESS_CONFIRMED": 117
+        }
+      },
+      "mission_triplet_node": {
+        "total": 2387,
+        "visited_gt_0": 796,
+        "null_ucb1": 1591,
+        "ucb1_score_min": 0.22499999999999998,
+        "ucb1_score_max": 1.792302068097808
+      },
+      "cognee_feedback_node_count": 1023
+    },
+    "sophia_sqlite_readonly": {
+      "canonical_path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "bytes": 34111488,
+      "empty_shadow_copies_0_bytes": [
+        "/mnt/disks/shadow-data/Shadow1/asi_arch_memory.db",
+        "/mnt/disks/shadow-data/Shadow1/data/asi_arch_memory.db"
+      ],
+      "table_counts": {
+        "sophia_episodes": 7328,
+        "cognee_telemetry_events": 10791,
+        "verified_findings_v4": 3667,
+        "calibration_pairs": 16,
+        "cognee_fp_penalties": 25,
+        "domain_patterns": 82,
+        "multi_defect_combinations": 489,
+        "propertyspec_templates": 20,
+        "graph_nodes": 23903,
+        "graph_edges": 23822
+      },
+      "episodes_2026_11_17": {
+        "CLEAN_EXECUTION": 10,
+        "CONSOLIDATION_ACTIVE": 66,
+        "WITNESS_REJECTED_FP": 39,
+        "rejected_lint_fp": 1,
+        "WITNESS_CONFIRMED": 0
+      },
+      "findings_2026_11_17": {
+        "GATE_B_VERIFIED": 20,
+        "CONFIRMED_GROUND_TRUTH": 1,
+        "note": "The 1 CONFIRMED_GROUND_TRUTH row on 2026-11-17 is FIND-RUST-ROUTER-TEST-01 (checkpoint=v2.0.0, updated_at=2026-11-17T01:57:42Z), a Rust unit-test row written to production DB"
+      },
+      "canary_or_defensive_audit_episodes": 0
+    },
+    "unified_graph_sqlite_readonly": {
+      "path": "/mnt/disks/shadow-data/shadow_unified_graph.sqlite3",
+      "bytes": 1605632,
+      "contract": 179,
+      "function": 1824,
+      "function_call": 3253,
+      "move_struct": 308,
+      "unified_verified_findings": 2464
+    },
+    "mcp_verification": {
+      "local_venv": {
+        "status": "PASSED",
+        "pytest_command": ".venv\\Scripts\\python.exe -m pytest tests/test_audit_schemas.py -k mcp -v",
+        "result": "4 passed, 30 deselected",
+        "registered_tools": 16,
+        "check_schemas_all_valid": true
+      },
+      "vm_usr_local_bin_sui_shadow_audit_mcp": {
+        "status": "FAILED_IMPORT_ERROR",
+        "error": "ImportError: cannot import name 'sentinel' from 'typing_extensions' (/usr/lib/python3/dist-packages/typing_extensions.py)",
+        "root_cause": "VM .venv has anyio==4.16.0 and mcp==1.28.1, but resolves system Ubuntu /usr/lib/python3/dist-packages/typing_extensions.py (4.10.0) lacking typing_extensions.sentinel (>=4.14.0)"
+      }
+    },
+    "prometheus_key_observations": {
+      "shadow_movy_active_processes": 8,
+      "shadow_movy_executions_total_sum_across_8_targets": 1013198,
+      "shadow_movy_crashes_total_sum_across_8_targets": 11926,
+      "shadow_movy_coverage_hits_all_8_targets": 0,
+      "shadow_movy_lcov_instrumented_lines_all_8_targets": 0,
+      "shadow_dual_solver_total_races": 103808,
+      "shadow_dual_solver_sat_count": 77856,
+      "shadow_bigquery_vectors_synced": 0,
+      "shadow_spanner_docs_indexed": 0,
+      "shadow_bridge_harvested_seeds_total": 0
+    },
+    "closed_loop_findings_and_blockers_for_full_loop_accepted": [
+      {
+        "id": "LOOP-POSITIVE-01",
+        "status": "VERIFIED",
+        "detail": "Live controller PID 2371765 iterates end-to-end across all 9 canonical arms, updates ucb1_bi_telemetry.jsonl (ucb_score shifts 1.3822 -> 1.3745, hydrated_fb 847 -> 863), increments cognee_telemetry_events (10764 -> 10804), and updates Neo4j ExecutionTargetNode (793/793 visited, 0 nulls)."
+      },
+      {
+        "id": "LOOP-GAP-01-TIER1-FALLBACK",
+        "severity": "HIGH",
+        "location": "rust_controller/src/main.rs:469-528",
+        "detail": "Tier1_SameChannel scans only scan_limit=32 candidates; when all 32 are sophia_skipped=32, selected_mission_score stays -inf and mission_idx falls back to active_pool_ref[0] (DT_0000 DeepBook_v3::fat_loop::u128_to_hex_string_fixed_length, a Move string utility), repeating it across iterations 70, 71, 72, 73, 74, 75, 80. Worse, CLEAN_EXECUTION overwrites negative_cache=1 via INSERT OR REPLACE on UNIQUE(topology_hash, invariant_id) in storage_router.rs:541."
+      },
+      {
+        "id": "LOOP-GAP-02-NO-LIVE-CONFIRMED-OR-NEGATIVE-CONTROL",
+        "severity": "HIGH",
+        "detail": "Zero WITNESS_CONFIRMED episodes written on 2026-11-17; zero live episodes for shadow_canary_pkg or suilend_defensive_audit paired negative controls; CALIB-01..16 contain placeholder digests (_vuln_v1/_patched_v2); FIND-RUST-ROUTER-TEST-01 leaked from unit tests into production verified_findings_v4."
+      },
+      {
+        "id": "LOOP-GAP-03-VM-MCP-BROKEN",
+        "severity": "MEDIUM",
+        "detail": "/usr/local/bin/sui-shadow-audit-mcp crashes at import due to system typing_extensions 4.10.0 shadowing >=4.14.0 required by anyio 4.16.0."
+      },
+      {
+        "id": "LOOP-GAP-04-ZERO-COVERAGE-AND-CLOUD-COUNTERS",
+        "severity": "MEDIUM",
+        "detail": "All 8 Movy targets report coverage_hits=0 and lcov_instrumented_lines=0; BQ/Spanner/Bridge sync gauges report 0; Kuzu DB files locked by active orchestrator/engine preventing concurrent external read-only open."
+      }
+    ]
+  }
+}

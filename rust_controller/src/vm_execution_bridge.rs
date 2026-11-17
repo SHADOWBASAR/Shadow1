@@ -10,6 +10,13 @@
 
 use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
+use shadow_adapter_decompiler::{DecompilerStatus, RevelaDecompilerAdapter};
+use shadow_adapter_rust_fuzz::{FuzzAdapterStatus, RustFuzzRunner, RustFuzzTargetConfig};
+use shadow_adapter_sui_compiler::{CompilerAdapterStatus, SuiCompilerAdapter};
+use shadow_adapter_sui_prover::{AdapterExecutionStatus as ProverAdapterStatus, SuiProverAdapter};
+use shadow_adapter_sui_simulation::{
+    GrpcEndpointKind, Http2ProbeReport, ParallaxForkStatus, SimulationStatus, SuiSimulationClient,
+};
 use crate::prover_smt::{resolve_z3_binary, resolve_cvc5_binary};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -237,15 +244,7 @@ impl VmExecutionBridge {
 
     /// Returns true if a `.mv` bytecode file starts with genuine Move compiled module magic (`0xa11ceb0b`) rather than `0xdeadc0de`.
     pub fn has_valid_move_magic(path: &Path) -> bool {
-        use std::io::Read;
-        let Ok(mut f) = std::fs::File::open(path) else {
-            return false;
-        };
-        let mut buf = [0u8; 4];
-        if f.read_exact(&mut buf).is_err() {
-            return false;
-        }
-        buf == [0xa1, 0x1c, 0xeb, 0x0b]
+        RevelaDecompilerAdapter::has_valid_move_magic(path)
     }
 
     /// Maps a Move target package path to canonical Sui Mainnet package address prefixes in `defi_mainnet_mv`.
@@ -313,6 +312,9 @@ impl VmExecutionBridge {
     /// Move v6 bytecode magic and falling back to `/mnt/disks/shadow-data/shadow_canary_pkg/build`.
     pub fn discover_move_bytecode_files(package_path: &Path) -> Vec<PathBuf> {
         let mut raw_files = Vec::new();
+        if !package_path.exists() {
+            return raw_files;
+        }
         if package_path.is_file() {
             if package_path.extension().and_then(|e| e.to_str()) == Some("mv") {
                 raw_files.push(package_path.to_path_buf());
@@ -363,25 +365,31 @@ impl VmExecutionBridge {
         fallback_pkg: &Path,
     ) -> ResolvedTargetContext {
         let norm = protocol_or_pkg.trim().to_lowercase();
+        let ep_9002 = GrpcEndpointKind::Checkpoint339738000Port9002;
+        let ep_9005 = GrpcEndpointKind::Checkpoint341905794Port9005;
+        let uri_9002 = ep_9002.uri();
+        let uri_9005 = ep_9005.uri();
+        let cp_9002 = ep_9002.canonical_checkpoint().unwrap_or(339_738_000);
+        let cp_9005 = ep_9005.canonical_checkpoint().unwrap_or(341_905_794);
         let (target_name, move_dir_name, snap_dir_name, rpc, cp): (&str, &str, &str, &str, u64) =
             if norm.contains("cetus") {
-                ("cetus_clmm", "cetus_clmm", "cetus_clmm", CANONICAL_GRPC_PORT_9002, 339738000)
+                ("cetus_clmm", "cetus_clmm", "cetus_clmm", uri_9002.as_str(), cp_9002)
             } else if norm.contains("deepbook") {
-                ("deepbook", "deepbook", "deepbook", CANONICAL_GRPC_PORT_9002, 339738000)
+                ("deepbook", "deepbook", "deepbook", uri_9002.as_str(), cp_9002)
             } else if norm.contains("navi") {
-                ("navi_prime", "navi_prime_defensive_audit", "navi_prime", CANONICAL_GRPC_PORT_9002, 339738000)
+                ("navi_prime", "navi_prime_defensive_audit", "navi_prime", uri_9002.as_str(), cp_9002)
             } else if norm.contains("scallop") {
-                ("scallop_protocol", "scallop_protocol", "scallop_protocol", CANONICAL_GRPC_PORT_9005, 341905794)
+                ("scallop_protocol", "scallop_protocol", "scallop_protocol", uri_9005.as_str(), cp_9005)
             } else if norm.contains("suilend") {
-                ("suilend", "suilend_defensive_audit", "suilend", CANONICAL_GRPC_PORT_9005, 341905794)
+                ("suilend", "suilend_defensive_audit", "suilend", uri_9005.as_str(), cp_9005)
             } else if norm.contains("x_oracle") || norm.contains("pyth") || norm.contains("oracle") {
-                ("x_oracle", "x_oracle", "x_oracle", CANONICAL_GRPC_PORT_9005, 341905794)
+                ("x_oracle", "x_oracle", "x_oracle", uri_9005.as_str(), cp_9005)
             } else if norm.contains("triplet1") {
-                ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", CANONICAL_GRPC_PORT_9002, 339738000)
+                ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", uri_9002.as_str(), cp_9002)
             } else if norm.contains("triplet2") {
-                ("triplet2_scallop_suilend_xoracle", "scallop_protocol", "triplet2_scallop_suilend_xoracle", CANONICAL_GRPC_PORT_9005, 341905794)
+                ("triplet2_scallop_suilend_xoracle", "scallop_protocol", "triplet2_scallop_suilend_xoracle", uri_9005.as_str(), cp_9005)
             } else {
-                ("cetus_clmm", "cetus_clmm", "cetus_clmm", CANONICAL_GRPC_PORT_9002, 339738000)
+                ("cetus_clmm", "cetus_clmm", "cetus_clmm", uri_9002.as_str(), cp_9002)
             };
 
         let vm_move_path = PathBuf::from("/mnt/disks/shadow-data/move_targets").join(move_dir_name);
@@ -512,6 +520,39 @@ impl VmExecutionBridge {
         }
     }
 
+    /// Resolves a gRPC endpoint URL string into a typed `shadow_adapter_sui_simulation::GrpcEndpointKind`.
+    pub fn resolve_grpc_endpoint_kind(endpoint: &str) -> GrpcEndpointKind {
+        let trimmed = endpoint.trim();
+        if trimmed == CANONICAL_GRPC_PORT_9002 || trimmed.ends_with(":9002") {
+            GrpcEndpointKind::Checkpoint339738000Port9002
+        } else if trimmed == CANONICAL_GRPC_PORT_9005 || trimmed.ends_with(":9005") {
+            GrpcEndpointKind::Checkpoint341905794Port9005
+        } else {
+            GrpcEndpointKind::Custom(trimmed.to_string())
+        }
+    }
+
+    /// Probes a PARALLAX Tonic gRPC endpoint using `SuiSimulationClient` HTTP/2 connection preface + SETTINGS check.
+    pub fn probe_http2_endpoint_via_adapter(
+        endpoint: &str,
+        timeout_ms: u64,
+    ) -> Result<Http2ProbeReport, SimulationStatus> {
+        let client = SuiSimulationClient::new(Self::resolve_grpc_endpoint_kind(endpoint));
+        client.probe_http2_endpoint(timeout_ms)
+    }
+
+    /// Queries `sui-fork-real status --json --rpc-addr 127.0.0.1:<port>` via `SuiSimulationClient`.
+    pub fn check_parallax_fork_status_via_adapter(
+        checkpoint_port: u16,
+    ) -> Result<ParallaxForkStatus, SimulationStatus> {
+        let bin = if Path::new("/usr/local/bin/sui-fork-real").exists() {
+            "/usr/local/bin/sui-fork-real"
+        } else {
+            "sui-fork-real"
+        };
+        SuiSimulationClient::check_fork_binary_status(bin, checkpoint_port)
+    }
+
     /// Helper to test TCP socket connectivity with a bounded timeout (default 150ms).
     pub fn probe_tcp_endpoint(endpoint: &str, timeout_ms: u64) -> bool {
         let clean = endpoint
@@ -640,7 +681,86 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Computes a deterministic SHA-256 digest over a Move package's `Move.toml`, `sources/*.move`, and compiled `.mv` files.
+    /// Computes deterministic sorted bytecode digest across `.mv` modules via `SuiCompilerAdapter`.
+    pub fn compute_package_bytecode_digest(package_path: &Path) -> Result<String, CompilerAdapterStatus> {
+        let mv_paths = Self::discover_move_bytecode_files(package_path);
+        if mv_paths.is_empty() {
+            return SuiCompilerAdapter::compute_package_digest_from_dir(package_path);
+        }
+        let mut owned: Vec<(String, Vec<u8>)> = Vec::new();
+        for mv in mv_paths.into_iter().take(64) {
+            if let Ok(bytes) = std::fs::read(&mv) {
+                let name = mv
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("module")
+                    .to_string();
+                owned.push((name, bytes));
+            }
+        }
+        if owned.is_empty() {
+            return Err(CompilerAdapterStatus::BuildFailed(format!(
+                "no readable .mv modules under {}",
+                package_path.display()
+            )));
+        }
+        let refs: Vec<(&str, &[u8])> = owned.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        Ok(SuiCompilerAdapter::compute_package_digest(&refs))
+    }
+
+    /// Compiles a Move package via `SuiCompilerAdapter` (`sui move build --path <pkg>`).
+    pub async fn run_sui_compiler_build(
+        package_path: &Path,
+        extra_args: &[&str],
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let start = std::time::Instant::now();
+        let pkg = package_path.to_path_buf();
+        let extra: Vec<String> = extra_args.iter().map(|s| (*s).to_string()).collect();
+        let bin = if Path::new("/usr/local/bin/sui").exists() {
+            "/usr/local/bin/sui".to_string()
+        } else {
+            "sui".to_string()
+        };
+
+        let res = tokio::task::spawn_blocking(move || {
+            let adapter = SuiCompilerAdapter::new(bin);
+            let refs: Vec<&str> = extra.iter().map(|s| s.as_str()).collect();
+            adapter.execute_build(&pkg, &refs)
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+
+        let duration_ms = start.elapsed().as_millis() as u64;
+        match res {
+            Ok(artifact) => Ok(ProcessRunResult {
+                exit_code: 0,
+                stdout: serde_json::to_string(&artifact).unwrap_or_default(),
+                stderr: String::new(),
+                duration_ms,
+            }),
+            Err(CompilerAdapterStatus::ToolUnavailable(msg)) => Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: format!("ToolUnavailable: {}", msg),
+                duration_ms,
+            }),
+            Err(CompilerAdapterStatus::BuildFailed(msg)) => Ok(ProcessRunResult {
+                exit_code: 1,
+                stdout: String::new(),
+                stderr: msg,
+                duration_ms,
+            }),
+            Err(CompilerAdapterStatus::Success) => Ok(ProcessRunResult {
+                exit_code: 0,
+                stdout: String::new(),
+                stderr: String::new(),
+                duration_ms,
+            }),
+        }
+    }
+
+    /// Computes a deterministic SHA-256 digest over a Move package's `Move.toml`, `sources/*.move`,
+    /// and compiled `.mv` modules (folding `SuiCompilerAdapter::compute_package_digest`).
     pub fn compute_package_source_sha256(package_path: &Path) -> String {
         use sha2::Digest;
         let mut hasher = sha2::Sha256::new();
@@ -662,13 +782,24 @@ impl VmExecutionBridge {
                 hasher.update(&bytes);
             }
         }
+        let mut mv_owned: Vec<(String, Vec<u8>)> = Vec::new();
         for mv in Self::discover_move_bytecode_files(package_path).into_iter().take(16) {
             if let Ok(bytes) = std::fs::read(&mv) {
-                if let Some(fname) = mv.file_name().and_then(|s| s.to_str()) {
-                    hasher.update(fname.as_bytes());
-                }
-                hasher.update(&bytes);
+                let name = mv
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("module")
+                    .to_string();
+                mv_owned.push((name, bytes));
             }
+        }
+        if !mv_owned.is_empty() {
+            let refs: Vec<(&str, &[u8])> = mv_owned
+                .iter()
+                .map(|(n, b)| (n.as_str(), b.as_slice()))
+                .collect();
+            let pkg_digest = SuiCompilerAdapter::compute_package_digest(&refs);
+            hasher.update(pkg_digest.as_bytes());
         }
         format!("{:x}", hasher.finalize())
     }
@@ -948,63 +1079,104 @@ impl VmExecutionBridge {
             std::env::temp_dir().join(format!("shadow_prover_install_{}", pkg_slug))
         };
 
-        let existing_path = std::env::var("PATH").unwrap_or_default();
-        let merged_path = format!(
-            "/home/User/.dotnet/tools:/root/.dotnet/tools:/home/User/.cargo/bin:/usr/local/bin:/usr/bin:/bin:{}",
-            existing_path
-        );
         let z3_bin = resolve_z3_binary("/usr/local/bin/z3");
+        let prover_candidates = [
+            "/usr/local/bin/sui-prover",
+            "/home/User/.dotnet/tools/sui-prover",
+            "/root/.dotnet/tools/sui-prover",
+            "sui-prover",
+        ];
+        let available_prover = prover_candidates
+            .iter()
+            .copied()
+            .find(|cand| SuiProverAdapter::new(*cand).check_binary_available().is_ok());
 
-        let fut = async {
-            if Path::new("/usr/local/bin/sui-prover").exists() {
-                tokio::process::Command::new("/usr/local/bin/sui-prover")
-                    .args([
-                        "--skip-fetch-latest-git-deps",
-                        "-t",
-                        "45",
-                        "-p",
-                        &resolved_dir.display().to_string(),
-                        "--install-dir",
-                        &install_dir.display().to_string(),
-                    ])
-                    .env("DOTNET_ROOT", "/usr/share/dotnet")
-                    .env("BOOGIE_EXE", "/usr/local/bin/boogie")
-                    .env("Z3_EXE", &z3_bin)
-                    .env("PATH", &merged_path)
-                    .kill_on_drop(true)
-                    .output()
-                    .await
-            } else if std::process::Command::new("sui-prover").arg("--help").output().is_ok() {
-                tokio::process::Command::new("sui-prover")
-                    .args([
-                        "--skip-fetch-latest-git-deps",
-                        "-t",
-                        "45",
-                        "-p",
-                        &resolved_dir.display().to_string(),
-                        "--install-dir",
-                        &install_dir.display().to_string(),
-                    ])
-                    .env("DOTNET_ROOT", "/usr/share/dotnet")
-                    .env("BOOGIE_EXE", "/usr/local/bin/boogie")
-                    .env("Z3_EXE", &z3_bin)
-                    .env("PATH", &merged_path)
-                    .kill_on_drop(true)
-                    .output()
-                    .await
-            } else {
-                tokio::process::Command::new("sui")
-                    .arg("move")
-                    .arg("prove")
-                    .arg("--dev")
-                    .arg("--skip-fetch-latest-git-deps")
-                    .arg("--boogie-opt=/prover:z3 /timeout:30 /bv-arithmetic:true")
-                    .current_dir(resolved_dir)
-                    .kill_on_drop(true)
-                    .output()
-                    .await
-            }
+        if let Some(prover_bin) = available_prover {
+            let dir_owned = resolved_dir.to_path_buf();
+            let inst_owned = install_dir.clone();
+            let z3_owned = z3_bin.clone();
+            let bin_owned = prover_bin.to_string();
+
+            let fut = tokio::task::spawn_blocking(move || {
+                let adapter = SuiProverAdapter::new(bin_owned);
+                adapter.execute_package_with_timeout(
+                    &dir_owned,
+                    Some("/usr/local/bin/boogie"),
+                    Some(&z3_owned),
+                    Some(&inst_owned),
+                    std::time::Duration::from_secs(120),
+                )
+            });
+
+            return match tokio::time::timeout(std::time::Duration::from_secs(125), fut).await {
+                Ok(Ok(Ok(report))) => Ok(ProcessRunResult {
+                    exit_code: report.exit_code,
+                    stdout: report.stdout,
+                    stderr: report.stderr,
+                    duration_ms: report.duration_ms,
+                }),
+                Ok(Ok(Err(ProverAdapterStatus::VerificationTimeout))) => Ok(ProcessRunResult {
+                    exit_code: 124,
+                    stdout: String::new(),
+                    stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                }),
+                Ok(Ok(Err(ProverAdapterStatus::ToolUnavailable(msg)))) => Ok(ProcessRunResult {
+                    exit_code: 127,
+                    stdout: String::new(),
+                    stderr: format!("ToolUnavailable: {}", msg),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                }),
+                Ok(Ok(Err(ProverAdapterStatus::CompilationFailed(msg)))) => Ok(ProcessRunResult {
+                    exit_code: 1,
+                    stdout: String::new(),
+                    stderr: msg,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                }),
+                Ok(Ok(Err(ProverAdapterStatus::Executed))) => Ok(ProcessRunResult {
+                    exit_code: 0,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                }),
+                Ok(Err(e)) => Ok(ProcessRunResult {
+                    exit_code: 127,
+                    stdout: String::new(),
+                    stderr: format!("ToolUnavailable: sui-prover task join error: {}", e),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                }),
+                Err(_) => Ok(ProcessRunResult {
+                    exit_code: 124,
+                    stdout: String::new(),
+                    stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                }),
+            };
+        }
+
+        let sui_bin = ["/usr/local/bin/sui", "sui"]
+            .iter()
+            .copied()
+            .find(|cand| SuiCompilerAdapter::new(*cand).check_binary_available().is_ok());
+
+        let Some(sui_exe) = sui_bin else {
+            return Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: "ToolUnavailable: neither sui-prover nor sui binary is available".to_string(),
+                duration_ms: start.elapsed().as_millis() as u64,
+            });
         };
+
+        let fut = tokio::process::Command::new(sui_exe)
+            .arg("move")
+            .arg("prove")
+            .arg("--dev")
+            .arg("--skip-fetch-latest-git-deps")
+            .arg("--boogie-opt=/prover:z3 /timeout:30 /bv-arithmetic:true")
+            .current_dir(resolved_dir)
+            .kill_on_drop(true)
+            .output();
 
         match tokio::time::timeout(std::time::Duration::from_secs(120), fut).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
@@ -1016,7 +1188,7 @@ impl VmExecutionBridge {
             Ok(Err(e)) => Ok(ProcessRunResult {
                 exit_code: 127,
                 stdout: String::new(),
-                stderr: format!("ToolUnavailable: sui-prover execution error: {}", e),
+                stderr: format!("ToolUnavailable: sui move prove execution error: {}", e),
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
             Err(_) => Ok(ProcessRunResult {
@@ -1055,6 +1227,26 @@ impl VmExecutionBridge {
             res.stdout
         );
         Ok(res)
+    }
+
+    /// Classifies Certora CVLM output into `(effective_exit_code, is_unsupported, has_genuine_violation)`.
+    /// Blocks regex-stub markers (`BLOCKED_BY_MISSING_CERTORA_PROVER`) and any non-zero exit from
+    /// claiming verified/witness status.
+    pub fn classify_cvlm_output(raw_exit_code: i32, stdout: &str, stderr: &str) -> (i32, bool, bool) {
+        let combined = format!("{}\n{}", stdout, stderr);
+        let upper = combined.to_ascii_uppercase();
+        if upper.contains("BLOCKED_BY_MISSING_CERTORA_PROVER")
+            || upper.contains("REGEX_STUB_ONLY")
+            || combined.contains("ToolUnavailable")
+            || raw_exit_code == 127
+        {
+            return (127, true, false);
+        }
+        if raw_exit_code != 0 {
+            return (raw_exit_code, true, false);
+        }
+        let has_genuine_violation = stdout.contains("VIOLATED") || stdout.contains("Counterexample");
+        (0, false, has_genuine_violation)
     }
 
     /// Executes Certora Sui Prover (`cvlm`) against Move 2024 formal verification rules.
@@ -1096,16 +1288,26 @@ impl VmExecutionBridge {
         }
 
         match tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await {
-            Ok(Ok(out)) => Ok(ProcessRunResult {
-                exit_code: out.status.code().unwrap_or(-1),
-                stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-                stderr: String::from_utf8_lossy(&out.stderr).to_string(),
-                duration_ms: start.elapsed().as_millis() as u64,
-            }),
+            Ok(Ok(out)) => {
+                let raw_code = out.status.code().unwrap_or(-1);
+                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                let mut stderr = String::from_utf8_lossy(&out.stderr).to_string();
+                let (effective_code, is_unsupported, _) =
+                    Self::classify_cvlm_output(raw_code, &stdout, &stderr);
+                if is_unsupported && effective_code == 127 && stderr.trim().is_empty() {
+                    stderr = "BLOCKED_BY_MISSING_CERTORA_PROVER: Certora cvlm prover binary unavailable".to_string();
+                }
+                Ok(ProcessRunResult {
+                    exit_code: effective_code,
+                    stdout,
+                    stderr,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                })
+            }
             Ok(Err(e)) => Ok(ProcessRunResult {
-                exit_code: 1,
+                exit_code: 127,
                 stdout: String::new(),
-                stderr: format!("cvlm execution failed: {}", e),
+                stderr: format!("ToolUnavailable: cvlm execution failed: {}", e),
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
             Err(_) => Ok(ProcessRunResult {
@@ -1886,7 +2088,7 @@ impl VmExecutionBridge {
     /// Executes `ityfuzz` / `sui-fuzzer` (LibAFL/MoveBit) stateful concolic & flash-loan fuzzer.
     pub async fn run_ityfuzz_sui_fuzzer(
         package_path: &Path,
-        touch_channel: &str,
+        _touch_channel: &str,
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
@@ -1913,15 +2115,19 @@ impl VmExecutionBridge {
             }
         };
 
+        let build_dir = if package_path.join("build").is_dir() {
+            package_path.join("build")
+        } else {
+            package_path.to_path_buf()
+        };
+        let build_dir_str = build_dir.display().to_string();
         let output = tokio::process::Command::new(bin_name)
             .args([
-                "sui",
-                "--channel",
-                touch_channel,
-                "--concolic",
-                "--flashloan",
-                "--timeout",
-                &timeout_secs.to_string(),
+                "move",
+                "-t",
+                &build_dir_str,
+                "--fuzzer-timeout",
+                &timeout_secs.max(1).to_string(),
             ])
             .current_dir(package_path)
             .output()
@@ -1944,25 +2150,189 @@ impl VmExecutionBridge {
         }
     }
 
+    /// Executes `ityfuzz` CLI directly when `/usr/local/bin/ityfuzz` (or `ityfuzz` in PATH) is installed;
+    /// returns `exit_code = 127` with `ToolUnavailable` honestly when absent.
+    pub async fn run_ityfuzz_cli(
+        package_path: &Path,
+        target_module: Option<&str>,
+        timeout_secs: u64,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let start = std::time::Instant::now();
+        let bin = if Path::new("/usr/local/bin/ityfuzz").is_file() {
+            Some("/usr/local/bin/ityfuzz")
+        } else if std::process::Command::new("ityfuzz")
+            .arg("--help")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+        {
+            Some("ityfuzz")
+        } else {
+            None
+        };
+
+        let Some(bin_name) = bin else {
+            return Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: "ToolUnavailable: /usr/local/bin/ityfuzz binary not found".to_string(),
+                duration_ms: start.elapsed().as_millis() as u64,
+            });
+        };
+
+        let build_dir = if package_path.join("build").is_dir() {
+            package_path.join("build")
+        } else {
+            package_path.to_path_buf()
+        };
+        let mut args = vec![
+            "move".to_string(),
+            "-t".to_string(),
+            build_dir.display().to_string(),
+            "--fuzzer-timeout".to_string(),
+            timeout_secs.max(1).to_string(),
+        ];
+        if let Some(m) = target_module.filter(|s| !s.trim().is_empty()) {
+            args.push("--target-module".to_string());
+            args.push(m.to_string());
+        }
+
+        let mut cmd = tokio::process::Command::new(bin_name);
+        cmd.args(&args).kill_on_drop(true);
+        if package_path.is_dir() {
+            cmd.current_dir(package_path);
+        }
+
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(timeout_secs.max(1).saturating_add(15)),
+            cmd.output(),
+        )
+        .await
+        {
+            Ok(Ok(out)) => {
+                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                let mut stderr = String::from_utf8_lossy(&out.stderr).to_string();
+                let exit_code = out.status.code().unwrap_or(-1);
+                if (stdout.contains("UNKNOWN_VERSION") || stderr.contains("UNKNOWN_VERSION"))
+                    && !stderr.contains("UnsupportedBytecodeVersion")
+                {
+                    if !stderr.is_empty() {
+                        stderr.push('\n');
+                    }
+                    stderr.push_str(
+                        "UnsupportedBytecodeVersion: upstream ityfuzz move fork rejects v6/v7 Sui bytecode (UNKNOWN_VERSION)",
+                    );
+                }
+                Ok(ProcessRunResult {
+                    exit_code,
+                    stdout,
+                    stderr,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                })
+            }
+            Ok(Err(e)) => Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: format!("ToolUnavailable: ityfuzz failed to spawn: {}", e),
+                duration_ms: start.elapsed().as_millis() as u64,
+            }),
+            Err(_) => Ok(ProcessRunResult {
+                exit_code: 124,
+                stdout: String::new(),
+                stderr: format!("Timeout: ityfuzz exceeded {}s", timeout_secs.max(1)),
+                duration_ms: start.elapsed().as_millis() as u64,
+            }),
+        }
+    }
+
+    /// Executes internal `cargo fuzz run <target>` harnesses via `shadow_adapter_rust_fuzz::RustFuzzRunner`.
+    /// Returns `exit_code = 127` with `ToolUnavailable` if `cargo-fuzz` is not installed.
+    pub async fn run_rust_fuzz_cli(
+        target_name: &str,
+        max_len: usize,
+        timeout_secs: u32,
+        sanitizers: &[String],
+        working_dir: Option<&Path>,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let start = std::time::Instant::now();
+        let config = RustFuzzTargetConfig {
+            target_name: target_name.to_string(),
+            max_len,
+            timeout_secs,
+            sanitizers: sanitizers.to_vec(),
+        };
+        let work_dir_owned = working_dir.map(|p| p.to_path_buf());
+        let cargo_bin = if Path::new("/usr/local/bin/cargo").is_file() {
+            "/usr/local/bin/cargo".to_string()
+        } else {
+            "cargo".to_string()
+        };
+
+        let res = tokio::task::spawn_blocking(move || {
+            let runner = RustFuzzRunner::new(cargo_bin);
+            runner.execute_target_in_dir(&config, work_dir_owned.as_deref())
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+
+        let duration_ms = start.elapsed().as_millis() as u64;
+        match res {
+            Ok(fuzz_res) => Ok(ProcessRunResult {
+                exit_code: 0,
+                stdout: serde_json::to_string(&fuzz_res).unwrap_or_default(),
+                stderr: String::new(),
+                duration_ms,
+            }),
+            Err(FuzzAdapterStatus::ToolUnavailable(msg)) => Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: format!("ToolUnavailable: {}", msg),
+                duration_ms,
+            }),
+            Err(FuzzAdapterStatus::CrashFound(msg)) => Ok(ProcessRunResult {
+                exit_code: 1,
+                stdout: format!("CRASH_FOUND: {}", msg),
+                stderr: msg,
+                duration_ms,
+            }),
+            Err(FuzzAdapterStatus::Executed) => Ok(ProcessRunResult {
+                exit_code: 0,
+                stdout: String::new(),
+                stderr: String::new(),
+                duration_ms,
+            }),
+        }
+    }
+
     /// Executes zero-gas dry-run transaction simulation via `sui.rpc.v2beta2.LiveDataService/SimulateTransaction`.
-    /// Zero-Mock: Connects via native Tonic HTTP/2 gRPC. If offline or failing, returns an explicit typed io::Error.
+    /// Zero-Mock: Connects via native Tonic HTTP/2 gRPC + `SuiSimulationClient` verification. If offline or failing, returns an explicit typed io::Error.
     pub async fn simulate_transaction_grpc(
         endpoint: &str,
         req: &GrpcSimulateTransactionRequest,
     ) -> Result<GrpcSimulateTransactionResponse, std::io::Error> {
         let start = std::time::Instant::now();
+        let sim_client = SuiSimulationClient::new(Self::resolve_grpc_endpoint_kind(endpoint));
+        let _envelope = sim_client.build_replay_payload(&req.transaction_bytes, &req.sender, req.gas_budget);
 
         let endpoint_obj = tonic::transport::Endpoint::from_shared(endpoint.to_string())
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("Invalid endpoint {}: {}", endpoint, e)))?
             .timeout(std::time::Duration::from_millis(5000))
             .connect_timeout(std::time::Duration::from_millis(1500));
 
-        let channel = endpoint_obj.connect().await.map_err(|e| {
-            std::io::Error::new(
-                std::io::ErrorKind::ConnectionRefused,
-                format!("Offline: Sui gRPC endpoint {} is unreachable: {}", endpoint, e),
-            )
-        })?;
+        let channel = match endpoint_obj.connect().await {
+            Ok(ch) => ch,
+            Err(e) => {
+                let ep_kind = Self::resolve_grpc_endpoint_kind(endpoint);
+                let _ = tokio::task::spawn_blocking(move || {
+                    SuiSimulationClient::new(ep_kind).probe_http2_endpoint(100)
+                })
+                .await;
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::ConnectionRefused,
+                    format!("Offline: Sui gRPC endpoint {} is unreachable: {}", endpoint, e),
+                ));
+            }
+        };
 
         let mut grpc_client = tonic::client::Grpc::new(channel);
         grpc_client.ready().await.map_err(|e| {
@@ -2761,18 +3131,20 @@ impl VmExecutionBridge {
         })
     }
 
-    /// Decompiles Move `.mv` bytecode using Revela (`revela -b <FILE>`) across all discovered `.mv` modules
-    /// of the target package (up to `max_modules`), recording per-module path, bytecode SHA-256, and exit status (`F4`).
+    /// Decompiles Move `.mv` bytecode using `shadow_adapter_decompiler::RevelaDecompilerAdapter` (`revela -b <FILE>`)
+    /// across all discovered `.mv` modules of the target package (up to `max_modules`), checking `0xA11CEB0B` magic,
+    /// recording per-module path, bytecode SHA-256, extracted signatures/structs, and exit status (`F4`).
     pub async fn decompile_bytecode_revela_with_limit(
         bytecode_or_pkg_path: &Path,
         max_modules: usize,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
         let bin = if Path::new("/usr/local/bin/revela").exists() {
-            "/usr/local/bin/revela"
+            "/usr/local/bin/revela".to_string()
         } else {
-            "revela"
+            "revela".to_string()
         };
+        let adapter_probe = RevelaDecompilerAdapter::new(bin.clone());
 
         let eff_limit = max_modules.max(1);
         let mv_files: Vec<PathBuf> = if bytecode_or_pkg_path.is_dir() {
@@ -2798,6 +3170,15 @@ impl VmExecutionBridge {
             });
         }
 
+        if let Err(DecompilerStatus::ToolUnavailable(msg)) = adapter_probe.check_binary_available() {
+            return Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: format!("ToolUnavailable: revela decompiler could not run: {}", msg),
+                duration_ms: start.elapsed().as_millis() as u64,
+            });
+        }
+
         let total = mv_files.len();
         let mut combined_stdout = String::new();
         let mut combined_stderr = String::new();
@@ -2806,59 +3187,71 @@ impl VmExecutionBridge {
         let mut last_nonzero_code = 0i32;
 
         for (idx, mv_path) in mv_files.iter().enumerate() {
-            let mod_start = std::time::Instant::now();
-            let bytecode_sha256 = Self::compute_file_sha256(mv_path);
-            let mut cmd = tokio::process::Command::new(bin);
-            cmd.arg("-b").arg(mv_path).kill_on_drop(true);
+            let mv_owned = mv_path.clone();
+            let bin_owned = bin.clone();
+            let args_preview = adapter_probe.build_revela_args(mv_path);
+            let _ = args_preview;
 
-            match tokio::time::timeout(std::time::Duration::from_secs(30), cmd.output()).await {
-                Ok(Ok(out)) => {
-                    let code = out.status.code().unwrap_or(-1);
-                    let mod_dur = mod_start.elapsed().as_millis() as u64;
-                    let mod_out = String::from_utf8_lossy(&out.stdout);
-                    let mod_err = String::from_utf8_lossy(&out.stderr);
-                    if code == 0 {
-                        decompiled_ok_count += 1;
-                    } else {
-                        failed_count += 1;
-                        last_nonzero_code = code;
-                    }
+            let join_res = tokio::task::spawn_blocking(move || {
+                let adapter = RevelaDecompilerAdapter::new(bin_owned);
+                adapter.decompile_module_with_details(&mv_owned)
+            })
+            .await
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+
+            match join_res {
+                Ok(mod_res) => {
+                    decompiled_ok_count += 1;
                     combined_stdout.push_str(&format!(
-                        "[REVELA_MODULE index={}/{} path={} sha256={} exit={} duration_ms={}]\n{}\n",
+                        "[REVELA_MODULE index={}/{} path={} sha256={} exit={} duration_ms={} fns={} structs={}]\n{}\n",
                         idx + 1,
                         total,
                         mv_path.display(),
-                        bytecode_sha256,
-                        code,
-                        mod_dur,
-                        mod_out.trim()
+                        mod_res.artifact.bytecode_sha256,
+                        mod_res.exit_code,
+                        mod_res.duration_ms,
+                        mod_res.artifact.function_signatures.len(),
+                        mod_res.artifact.structs.len(),
+                        mod_res.artifact.decompiled_source.trim()
                     ));
-                    if !mod_err.trim().is_empty() {
+                    if !mod_res.stderr.trim().is_empty() {
                         combined_stderr.push_str(&format!(
                             "[REVELA_MODULE_ERR path={} sha256={}]: {}\n",
                             mv_path.display(),
-                            bytecode_sha256,
-                            mod_err.trim()
+                            mod_res.artifact.bytecode_sha256,
+                            mod_res.stderr.trim()
                         ));
                     }
                 }
-                Ok(Err(e)) => {
+                Err(DecompilerStatus::ToolUnavailable(msg)) => {
                     return Ok(ProcessRunResult {
                         exit_code: 127,
                         stdout: combined_stdout,
-                        stderr: format!("ToolUnavailable: revela decompiler could not run: {}", e),
+                        stderr: format!("ToolUnavailable: revela decompiler could not run: {}", msg),
                         duration_ms: start.elapsed().as_millis() as u64,
                     });
                 }
-                Err(_) => {
+                Err(DecompilerStatus::DecompilationFailed(msg)) => {
                     failed_count += 1;
-                    last_nonzero_code = 124;
+                    let code = if msg.contains("timed out") {
+                        124
+                    } else if msg.contains("BAD_MAGIC") {
+                        101
+                    } else {
+                        1
+                    };
+                    last_nonzero_code = code;
+                    let sha = std::fs::read(mv_path)
+                        .map(|b| RevelaDecompilerAdapter::compute_bytecode_sha256(&b))
+                        .unwrap_or_else(|_| "unreadable_or_missing".to_string());
                     combined_stderr.push_str(&format!(
-                        "[REVELA_MODULE_TIMEOUT path={} sha256={}]: exceeded 30s\n",
+                        "[REVELA_MODULE_ERR path={} sha256={}]: {}\n",
                         mv_path.display(),
-                        bytecode_sha256
+                        sha,
+                        msg
                     ));
                 }
+                Err(DecompilerStatus::Success) => {}
             }
         }
 
@@ -2870,7 +3263,6 @@ impl VmExecutionBridge {
         let final_exit = if decompiled_ok_count > 0 && failed_count == 0 {
             0
         } else if decompiled_ok_count > 0 {
-            // Partial decompilation: keep non-zero exit if any requested module failed so callers see exact status
             if last_nonzero_code != 0 { last_nonzero_code } else { 1 }
         } else if last_nonzero_code != 0 {
             last_nonzero_code

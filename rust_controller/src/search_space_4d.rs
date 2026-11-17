@@ -40,7 +40,7 @@ pub const TOTAL_DEFECT_PREDICATES: usize = 30;
 pub const TOTAL_FUNCTION_DEFECT_EVAL_SPACE: usize = 373740;
 
 /// 30 Canonical Move defect predicates evaluated across functions.
-pub const CANONICAL_30_DEFECT_PREDICATES: [&'static str; 30] = [
+pub const CANONICAL_30_DEFECT_PREDICATES: [&str; 30] = [
     "CAP_01_ADMIN_BYPASS",
     "CAP_02_WITNESS_LEAK",
     "CAP_03_UPGRADE_CAP_MISUSE",
@@ -569,23 +569,33 @@ impl ArmedSeedDispatcher {
                 solver_family = "cvlm_horn".to_string();
                 match VmExecutionBridge::run_certora_cvlm(pkg, None).await {
                     Ok(res) => {
-                        exit_code = res.exit_code;
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
-                        if exit_code == 127 {
+                        let (eff_exit, is_unsupported, has_genuine_violation) =
+                            VmExecutionBridge::classify_cvlm_output(
+                                res.exit_code,
+                                &res.stdout,
+                                &res.stderr,
+                            );
+                        exit_code = eff_exit;
+                        if is_unsupported {
                             execution_status = ExecutionStatus::Unsupported;
+                            has_witness = false;
+                            counterexample_trace = None;
+                            coverage_estimate = 0.0;
                         } else {
-                            coverage_estimate = if exit_code == 0 { 0.80 } else { 0.25 };
-                        }
-                        if res.stdout.contains("VIOLATED") || res.stdout.contains("Counterexample") {
-                            has_witness = true;
-                            counterexample_trace = Some(serde_json::json!({
-                                "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
-                            }));
+                            coverage_estimate = 0.80;
+                            if has_genuine_violation {
+                                has_witness = true;
+                                counterexample_trace = Some(serde_json::json!({
+                                    "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
+                                }));
+                            }
                         }
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
                         exit_code = 127;
+                        has_witness = false;
                         raw_output = e.to_string();
                     }
                 }
@@ -772,6 +782,137 @@ impl ArmedSeedDispatcher {
     }
 }
 
+/// Strict filter ensuring only production DeFi / Oracle / Bridge Move targets
+/// enter `load_dynamic_5memory_ring_missions` (eliminating `*_tests`, `test_*`,
+/// and non-DeFi toy/framework packages such as `fat_loop`, `mole_oracle`, etc.).
+pub fn is_production_defi_target(pkg_hint: &str, mod_name: &str, fn_name: &str) -> bool {
+    let pkg_l = pkg_hint.trim().to_ascii_lowercase();
+    let mod_l = mod_name.trim().to_ascii_lowercase();
+    let fn_l = fn_name.trim().to_ascii_lowercase();
+    if mod_l.is_empty() || fn_l.is_empty() {
+        return false;
+    }
+    if mod_l.ends_with("_tests")
+        || mod_l.ends_with("_test")
+        || mod_l == "tests"
+        || mod_l == "test"
+        || mod_l == "test_constants"
+        || mod_l.starts_with("test_")
+        || mod_l.contains("_mock")
+        || fn_l.starts_with("test_")
+        || fn_l.ends_with("_test")
+        || fn_l.ends_with("_for_testing")
+        || pkg_l.contains("_mock")
+        || pkg_l.contains("defensive_audit")
+    {
+        return false;
+    }
+    const NON_DEFI_TEST_PKGS: &[&str] = &[
+        "fat_loop",
+        "hello",
+        "hello_dep",
+        "mole_oracle",
+        "precision_loss",
+        "overflow",
+        "overflow_oracle",
+        "transfer_vector",
+        "variant",
+        "vector_ref",
+        "belobog",
+        "prover",
+        "test_coin",
+        "std",
+        "0x1",
+        "0x2",
+        "0x3",
+        "0x42",
+    ];
+    !NON_DEFI_TEST_PKGS.iter().any(|bad| {
+        pkg_l == *bad
+            || pkg_l.ends_with(&format!("::{}", bad))
+            || mod_l == *bad
+    })
+}
+
+fn match_protocol_tuple<'a>(
+    pkg_hint: &str,
+    mod_name: &str,
+    target_protocols: &'a [(String, String, u64)],
+    fallback_idx: usize,
+) -> &'a (String, String, u64) {
+    let hay = format!("{}::{}", pkg_hint, mod_name).to_ascii_lowercase();
+    for proto in target_protocols {
+        let p_norm = proto.0.to_ascii_lowercase();
+        let needle = p_norm
+            .trim_end_matches("_v3")
+            .trim_end_matches("_prime")
+            .trim_end_matches("_protocol");
+        if (!needle.is_empty() && hay.contains(needle))
+            || (!proto.1.is_empty() && hay.contains(&proto.1.to_ascii_lowercase()))
+        {
+            return proto;
+        }
+    }
+    &target_protocols[fallback_idx % target_protocols.len()]
+}
+
+fn collect_production_corpus_entries<R: std::io::Read>(
+    reader: R,
+    module_map: &std::collections::HashMap<String, (String, String)>,
+    limit: usize,
+) -> Vec<(usize, String, String, String)> {
+    let mut distinct_entries: Vec<(usize, String, String, String)> = Vec::new();
+    let mut seen_fns: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let sample_cap = limit.saturating_mul(6).max(limit);
+
+    for (row_idx, line_res) in std::io::BufReader::new(reader).lines().enumerate() {
+        let Ok(line) = line_res else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        let fn_name = v.get("function_name").and_then(|x| x.as_str()).unwrap_or("");
+        let mod_id = v.get("module_id").and_then(|x| x.as_str()).unwrap_or("");
+        let primary_raw = v.get("assigned_primary_tool").and_then(|x| x.as_str()).unwrap_or("");
+        let _sanitized_primary = if primary_raw.to_lowercase().contains("belobog") {
+            "Movy_Concolic"
+        } else {
+            primary_raw
+        };
+        let (pkg_hint, mod_name) = module_map
+            .get(mod_id)
+            .cloned()
+            .unwrap_or_else(|| ("cetus_clmm".to_string(), mod_id.to_string()));
+        if !is_production_defi_target(&pkg_hint, &mod_name, fn_name) {
+            continue;
+        }
+        let dedup_key = format!("{}::{}", mod_name.to_ascii_lowercase(), fn_name.to_ascii_lowercase());
+        if !seen_fns.insert(dedup_key) {
+            continue;
+        }
+        distinct_entries.push((
+            row_idx % TOTAL_FUNCTION_DEFECT_EVAL_SPACE,
+            pkg_hint,
+            mod_name,
+            fn_name.to_string(),
+        ));
+        if distinct_entries.len() >= sample_cap {
+            break;
+        }
+    }
+
+    if distinct_entries.len() <= limit || limit == 0 {
+        return distinct_entries;
+    }
+    let step = (distinct_entries.len() / limit).max(1);
+    distinct_entries
+        .into_iter()
+        .step_by(step)
+        .take(limit)
+        .collect()
+}
+
 /// Loads dynamic missions across the 5-memory ring:
 /// - BigQuery 4,060 combinations -> 796 Pareto triples (`data/cloud_results_backup/bigquery/shadow_asi_arch__combinatorics_4060_full_space.json`)
 /// - 373,740 Function-Defect evaluation space points (`data/corpus/function_defect_eval_space_373740.jsonl.gz` / `canonical_function_nodes_bulk.jsonl`)
@@ -858,7 +999,7 @@ pub fn load_dynamic_5memory_ring_missions(
                             continue;
                         }
                         if !target_protocols.iter().any(|(name, _, _)| name == proto) {
-                            let cp = if target_protocols.len() % 2 == 0 { 339738000 } else { 341905794 };
+                            let cp = if target_protocols.len().is_multiple_of(2) { 339738000 } else { 341905794 };
                             target_protocols.push((proto.to_string(), pkg_id.to_string(), cp));
                         }
                     }
@@ -875,7 +1016,7 @@ pub fn load_dynamic_5memory_ring_missions(
                         if let Some(proto_name) = p.as_str() {
                             if !target_protocols.iter().any(|(name, _, _)| name == proto_name) {
                                 let digest = format!("0x{}_mainnet", proto_name.to_lowercase());
-                                let cp = if target_protocols.len() % 2 == 0 { 339738000 } else { 341905794 };
+                                let cp = if target_protocols.len().is_multiple_of(2) { 339738000 } else { 341905794 };
                                 target_protocols.push((proto_name.to_string(), digest, cp));
                             }
                         }
@@ -903,7 +1044,7 @@ pub fn load_dynamic_5memory_ring_missions(
     let mut module_map: HashMap<String, (String, String)> = HashMap::new();
     if modules_path.exists() {
         if let Ok(file) = std::fs::File::open(&modules_path) {
-            for line in BufReader::new(file).lines().flatten() {
+            for line in BufReader::new(file).lines().map_while(Result::ok) {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
                     if let (Some(nid), Some(pid), Some(mname)) = (
                         v.get("node_id").and_then(|x| x.as_str()),
@@ -926,82 +1067,28 @@ pub fn load_dynamic_5memory_ring_missions(
 
     if eval_gz_path.exists() {
         if let Ok(f) = std::fs::File::open(&eval_gz_path) {
-            let reader = BufReader::new(GzDecoder::new(f));
-            let stride = (TOTAL_FUNCTION_DEFECT_EVAL_SPACE / limit.max(1)).max(1);
-            for (row_idx, line_res) in reader.lines().enumerate() {
-                if row_idx % stride != 0 {
-                    continue;
-                }
-                if let Ok(line) = line_res {
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
-                        let fn_name = v.get("function_name").and_then(|x| x.as_str()).unwrap_or("");
-                        let mod_id = v.get("module_id").and_then(|x| x.as_str()).unwrap_or("");
-                        let primary_raw = v.get("assigned_primary_tool").and_then(|x| x.as_str()).unwrap_or("");
-                        let _sanitized_primary = if primary_raw.to_lowercase().contains("belobog") {
-                            "Movy_Concolic"
-                        } else {
-                            primary_raw
-                        };
-                        let (pkg_hint, mod_name) = module_map
-                            .get(mod_id)
-                            .cloned()
-                            .unwrap_or_else(|| ("cetus_clmm".to_string(), mod_id.to_string()));
-                        if !fn_name.is_empty() && !mod_name.is_empty() {
-                            real_corpus_entries.push((
-                                row_idx % TOTAL_FUNCTION_DEFECT_EVAL_SPACE,
-                                pkg_hint,
-                                mod_name,
-                                fn_name.to_string(),
-                            ));
-                            if real_corpus_entries.len() >= limit {
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
+            real_corpus_entries =
+                collect_production_corpus_entries(GzDecoder::new(f), &module_map, limit);
         }
     } else if funcs_bulk_path.exists() {
         if let Ok(f) = std::fs::File::open(&funcs_bulk_path) {
-            for (row_idx, line_res) in BufReader::new(f).lines().enumerate() {
-                if let Ok(line) = line_res {
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
-                        let fn_name = v.get("function_name").and_then(|x| x.as_str()).unwrap_or("");
-                        let mod_id = v.get("module_id").and_then(|x| x.as_str()).unwrap_or("");
-                        let (pkg_hint, mod_name) = module_map
-                            .get(mod_id)
-                            .cloned()
-                            .unwrap_or_else(|| ("cetus_clmm".to_string(), mod_id.to_string()));
-                        if !fn_name.is_empty() && !mod_name.is_empty() {
-                            real_corpus_entries.push((
-                                row_idx % TOTAL_FUNCTION_DEFECT_EVAL_SPACE,
-                                pkg_hint,
-                                mod_name,
-                                fn_name.to_string(),
-                            ));
-                            if real_corpus_entries.len() >= limit {
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
+            real_corpus_entries = collect_production_corpus_entries(f, &module_map, limit);
         }
     }
 
     // 4. Bind ConcreteExecutionSeed4D missions to real Move targets/functions/digests (falling back only if corpus absent)
     for i in 0..limit {
         let triple_idx = i % pareto_triples.len();
-        let proto_tuple = &target_protocols[i % target_protocols.len()];
 
-        let (eval_space_id, mod_name, fn_name) = if !real_corpus_entries.is_empty() {
+        let (eval_space_id, pkg_hint, mod_name, fn_name) = if !real_corpus_entries.is_empty() {
             let entry = &real_corpus_entries[i % real_corpus_entries.len()];
-            (entry.0, entry.2.clone(), entry.3.clone())
+            (entry.0, entry.1.as_str(), entry.2.clone(), entry.3.clone())
         } else {
             let eval_id = (i * 469 + 17) % TOTAL_FUNCTION_DEFECT_EVAL_SPACE;
             let eval_pt = FunctionDefectPoint::generate_canonical_point(eval_id);
-            (eval_id, eval_pt.module_name, eval_pt.function_name)
+            (eval_id, "", eval_pt.module_name, eval_pt.function_name)
         };
+        let proto_tuple = match_protocol_tuple(pkg_hint, &mod_name, &target_protocols, i);
 
         let mut mission = ConcreteExecutionSeed4D::new_canonical(
             &proto_tuple.0,

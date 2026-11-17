@@ -396,3 +396,101 @@ def test_hardware_mesh_probe_logic():
     assert "fallback_usb" in hw_info
     assert hw_info["fallback_usb"]["ip"] == "10.42.0.61"
     assert "device" in hw_info
+
+
+# ---------------------------------------------------------------------------
+# 9. 5 Knowledge Stores, Kuzu W1..W10 Multi-Hop, 373k Priority & ADK/Runner
+# ---------------------------------------------------------------------------
+
+def test_5_knowledge_stores_completeness_and_zero_belobog_sanitization():
+    stores_root = ROOT / "data" / "knowledge_stores"
+    expected_stores = ("dokuwissen", "codewissen", "laufzeitwissen", "verifikationswissen", "graphwissen")
+    for sname in expected_stores:
+        sdir = stores_root / sname
+        assert sdir.is_dir(), f"Missing knowledge store directory: {sdir}"
+        assert (sdir / "STORE_MANIFEST.json").is_file(), f"Missing STORE_MANIFEST.json in {sdir}"
+
+    # Existing verifikationswissen invariants must remain intact (>= 15 files, 12 invariant JSONs)
+    verif_files = list((stores_root / "verifikationswissen").iterdir())
+    assert len(verif_files) >= 15
+
+    # Codewissen sanitized type dependency graph must satisfy Zero-Belobog
+    tg_path = stores_root / "codewissen" / "type_dependency_graph_v4.json"
+    assert tg_path.is_file()
+    tg_data = json.loads(tg_path.read_text(encoding="utf-8"))
+    assert tg_data.get("zero_belobog_sanitized") is True
+    assert "belobog" not in json.dumps(tg_data.get("telemetry_summary", {})).lower()
+
+    # Graphwissen 373k manifest must record non-test production counts
+    gw_manifest = json.loads((stores_root / "graphwissen" / "dual_graph_and_373k_manifest.json").read_text(encoding="utf-8"))
+    assert len(gw_manifest["canonical_protocols_14"]) == 14
+    assert gw_manifest["canonical_oracles_4"] == ["Pyth", "Supra", "Switchboard", "x_oracle"]
+    assert gw_manifest["search_space_373740"]["total_rows"] == 373740
+    assert gw_manifest["search_space_373740"]["non_test_production_rows"] > 0
+
+
+def test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index(tmp_path):
+    import importlib.util
+    if importlib.util.find_spec("kuzu") is None:
+        pytest.skip("kuzu Python binding not installed on local host")
+
+    from edge_memory.kuzu_cpg_engine import (
+        KuzuCpgEngine,
+        build_production_defi_priority_index,
+        is_test_or_mock_symbol,
+    )
+
+    eng = KuzuCpgEngine(db_path=str(tmp_path / "kuzu_multihop"))
+    eng.populate_seed_data()
+    w_res = eng.run_w1_to_w10_multihop_queries(iterations=2)
+    assert w_res["status"] == "OK"
+    assert len(w_res["queries"]) == 10
+    for qid in ("W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10"):
+        assert w_res["queries"][qid]["status"] == "OK", f"{qid} failed: {w_res['queries'][qid]}"
+    # Multi-hop CPG traversals must yield real rows on seeded graph
+    assert w_res["queries"]["W2"]["row_count"] >= 2
+    assert w_res["queries"]["W3"]["row_count"] >= 1
+    assert w_res["queries"]["W6"]["row_count"] >= 1
+    assert w_res["queries"]["W10"]["row_count"] >= 1
+
+    # 373k Priority Index must filter out test/mock/fixture symbols
+    prio = build_production_defi_priority_index(top_k=10, max_eval_scan=5000)
+    assert prio["total_eval_rows_scanned"] == 5000
+    assert prio["filtered_test_or_mock_eval_rows"] > 0
+    assert prio["production_eval_rows"] > 0
+    for item in prio["top_priority_targets"]:
+        assert not is_test_or_mock_symbol(
+            item["function_name"],
+            item["module_name"],
+            item["package_id"],
+        ), f"Test/mock symbol leaked into top priority targets: {item}"
+
+
+def test_real_framework_runner_and_adk_canonical_pipeline_14_protocols_4_oracles():
+    from src.sui_audit_workflow.adk_canonical_pipeline import AdkCanonicalAuditPipeline, V1_TOOL_MATRIX
+    from src.sui_audit_workflow.real_framework_runner import RealFrameworkRunner
+
+    runner = RealFrameworkRunner()
+    reg = runner.get_protocol_and_oracle_registry()
+    assert len(reg["protocols_14"]) == 14
+    assert set(reg["oracles_4"].keys()) == {"Pyth", "Supra", "Switchboard", "x_oracle"}
+
+    fws = runner.inspect_all_frameworks()
+    assert fws["zero_belobog_doctrine"] is True
+    for fw_key in ("movy", "sui-prover", "boogie", "cvlm", "z3", "cvc5", "revela", "move-scanner", "skry", "knowdit-parser"):
+        assert fw_key in fws
+
+    # Zero-Belobog check on ADK V1_TOOL_MATRIX
+    assert "belobog" not in json.dumps(V1_TOOL_MATRIX).lower()
+    assert "movy_concolic" in V1_TOOL_MATRIX["ExecutorAgent"]
+
+    pipeline = AdkCanonicalAuditPipeline()
+    audit_res = pipeline.execute_audit("NAVI_Prime", "lending")
+    assert audit_res["zero_belobog_doctrine"] is True
+    assert audit_res["execution_phases_completed"] == 5
+    assert audit_res["concolic_fuzzing"]["framework"] == "movy_v0.0.4_sovereign_core"
+    assert len(audit_res["supported_protocols_14"]) == 14
+    assert set(audit_res["supported_oracles_4"]) == {"Pyth", "Supra", "Switchboard", "x_oracle"}
+    assert "belobog" not in str(audit_res["concolic_fuzzing"]["framework"]).lower()
+    cf_without_doctrine = {k: v for k, v in audit_res["concolic_fuzzing"].items() if k != "zero_belobog_doctrine"}
+    assert "belobog" not in json.dumps(cf_without_doctrine).lower()

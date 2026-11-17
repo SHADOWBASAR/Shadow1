@@ -32,6 +32,7 @@ pub mod vm_execution_bridge;
 pub mod generated_invariants;
 
 /// Explicit bindings ensuring all 28 local path crates are linked and verifiable.
+/// The 5 `shadow_adapter_*` crates are actively wired in `vm_execution_bridge` and `framework_adapters`.
 #[doc(hidden)]
 #[allow(unused_imports)]
 pub mod _bound_crates {
@@ -42,11 +43,6 @@ pub mod _bound_crates {
     pub use movy_adapter_orchestrator as _;
     pub use movy_adapter_sequence as _;
     pub use movy_adapter_smt as _;
-    pub use shadow_adapter_decompiler as _;
-    pub use shadow_adapter_rust_fuzz as _;
-    pub use shadow_adapter_sui_compiler as _;
-    pub use shadow_adapter_sui_prover as _;
-    pub use shadow_adapter_sui_simulation as _;
     pub use shadow_campaign_controller as _;
     pub use shadow_capability_registry as _;
     pub use shadow_context_builder as _;

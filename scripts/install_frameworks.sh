@@ -25,7 +25,7 @@ movy_bin="$(find "$tmp" -type f -name movy | head -n1)"
 install -m 0755 "$movy_bin" "$TOOLS_DIR/bin/movy"
 
 CVC5_VERSION="${CVC5_VERSION:-1.4.2}"
-Z3_VERSION="${Z3_VERSION:-5.3.3}"
+Z3_VERSION="${Z3_VERSION:-4.13.4}"
 REVELA_VERSION="${REVELA_VERSION:-v1.0.0}"
 
 fetch() { # url dest
@@ -38,7 +38,7 @@ if [ "$arch" = "x86_64" ]; then
   unzip -q "$tmp/cvc5.zip" -d "$tmp/cvc5"
   install -m 0755 "$(find "$tmp/cvc5" -type f -name cvc5 | head -n1)" "$TOOLS_DIR/bin/cvc5"
 
-  fetch "https://github.com/Z3Prover/z3/releases/download/z3-${Z3_VERSION}/z3-${Z3_VERSION}-x64-glibc-2.39.zip" "$tmp/z3.zip"
+  fetch "https://github.com/Z3Prover/z3/releases/download/z3-${Z3_VERSION}/z3-${Z3_VERSION}-x64-glibc-2.35.zip" "$tmp/z3.zip"
   unzip -q "$tmp/z3.zip" -d "$tmp/z3"
   install -m 0755 "$(find "$tmp/z3" -type f -name z3 | head -n1)" "$TOOLS_DIR/bin/z3"
 

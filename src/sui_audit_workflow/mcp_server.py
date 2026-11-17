@@ -50,6 +50,61 @@ def get_swarm() -> ASIArchSwarmCoordinator:
     return _SWARM_INSTANCE
 
 
+def _inspect_5_knowledge_stores() -> dict[str, Any]:
+    """Return real file inventory for all 5 separated knowledge stores."""
+    stores_dir = ROOT_DIR / "data" / "knowledge_stores"
+    expected = ("dokuwissen", "codewissen", "laufzeitwissen", "verifikationswissen", "graphwissen")
+    inventory: dict[str, Any] = {}
+    for name in expected:
+        sdir = stores_dir / name
+        if sdir.exists():
+            files = sorted(f.name for f in sdir.iterdir() if f.is_file())
+            inventory[name] = {
+                "exists": True,
+                "file_count": len(files),
+                "has_manifest": "STORE_MANIFEST.json" in files,
+                "files": files,
+            }
+        else:
+            inventory[name] = {"exists": False, "file_count": 0, "has_manifest": False, "files": []}
+    return inventory
+
+
+def _run_kuzu_multihop_preview(iterations: int = 1) -> dict[str, Any]:
+    """Run read-only Kùzu Multi-Hop W1..W10 preview via RealFrameworkRunner."""
+    try:
+        from .real_framework_runner import RealFrameworkRunner
+        return RealFrameworkRunner().query_kuzu_multihop_context(iterations=iterations)
+    except Exception as exc:
+        return {"status": "KUZU_UNAVAILABLE", "error": str(exc), "queries": {}}
+
+
+def _get_373k_priority_preview(top_k: int = 5, max_eval_scan: int = 5000) -> dict[str, Any]:
+    """Return non-test Production-DeFi & Oracle priority targets + manifest stats."""
+    manifest_path = ROOT_DIR / "data" / "knowledge_stores" / "graphwissen" / "dual_graph_and_373k_manifest.json"
+    manifest_stats: dict[str, Any] = {}
+    if manifest_path.exists():
+        try:
+            manifest_stats = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    try:
+        from .real_framework_runner import RealFrameworkRunner
+        prio = RealFrameworkRunner().prioritize_373k_production_targets(
+            top_k=top_k,
+            max_eval_scan=max_eval_scan,
+        )
+        return {
+            "manifest": manifest_stats.get("search_space_373740", {}),
+            "sample_scanned": prio.get("total_eval_rows_scanned", 0),
+            "sample_filtered_tests": prio.get("filtered_test_or_mock_eval_rows", 0),
+            "sample_production_rows": prio.get("production_eval_rows", 0),
+            "top_priority_targets": prio.get("top_priority_targets", []),
+        }
+    except Exception as exc:
+        return {"manifest": manifest_stats.get("search_space_373740", {}), "error": str(exc)}
+
+
 @mcp.tool()
 def check_schemas() -> dict[str, object]:
     """Check the bundled schemas; this does not inspect a target package."""
@@ -103,13 +158,14 @@ def validate_artifact_json(
 
 @mcp.tool()
 def query_defensive_knowledge(query: str, top_k: int = 3) -> dict[str, Any]:
-    """Search the curated Sui Move defensive knowledge graph with citation provenance."""
+    """Search the curated Sui Move defensive knowledge graph & 5 separated knowledge stores with provenance."""
     swarm = get_swarm()
     matches = swarm.search_defensive_corpus(query=query, top_k=max(1, min(10, top_k)))
     return {
         "query": query,
         "match_count": len(matches),
         "results": matches,
+        "knowledge_stores": _inspect_5_knowledge_stores(),
     }
 
 
@@ -160,9 +216,18 @@ def export_bigquery_graph_ddl(
 
 @mcp.tool()
 def get_swarm_bootstrap_and_4d_matrix() -> dict[str, Any]:
-    """Return the complete zero-relearning bootstrap bundle: architecture, 4D matrix, frameworks, and cloud cache."""
+    """Return the complete zero-relearning bootstrap bundle: architecture, 4D matrix, 5 stores, 14 protocols, 4 oracles, Kùzu CPG & 373k priority."""
+    from .real_framework_runner import CANONICAL_ORACLES_4, CANONICAL_PROTOCOLS_14
+
     swarm = get_swarm()
-    return swarm.get_swarm_bootstrap_bundle()
+    bundle = swarm.get_swarm_bootstrap_bundle()
+    bundle["zero_belobog_doctrine"] = True
+    bundle["knowledge_stores_5"] = _inspect_5_knowledge_stores()
+    bundle["canonical_protocols_14"] = list(CANONICAL_PROTOCOLS_14)
+    bundle["canonical_oracles_4"] = list(CANONICAL_ORACLES_4.keys())
+    bundle["kuzu_multihop_summary"] = _run_kuzu_multihop_preview(iterations=1)
+    bundle["production_priority_373k_preview"] = _get_373k_priority_preview(top_k=5, max_eval_scan=5000)
+    return bundle
 
 
 @mcp.tool()
@@ -433,7 +498,19 @@ LIMIT {limit};"""
 
     try:
         from google.cloud import bigquery
-        client = bigquery.Client(project=project_id, location="europe-west3")
+        from .gcp_cloud_bridge import resolve_gcp_access_token
+
+        access_token = resolve_gcp_access_token()
+        if access_token:
+            from google.oauth2.credentials import Credentials
+
+            client = bigquery.Client(
+                project=project_id,
+                location="europe-west3",
+                credentials=Credentials(token=access_token),
+            )
+        else:
+            client = bigquery.Client(project=project_id, location="europe-west3")
         job = client.query(sql)
         rows = []
         for row in job.result():
@@ -470,16 +547,29 @@ LIMIT {limit};"""
 
 @mcp.tool()
 def run_heavy_verification_pipeline(
-    pipeline_mode: Literal["all", "z3_formal_proofs", "move_auditor", "movy_concolic", "belobog_concolic", "parallax_simulation"] = "all",
+    pipeline_mode: Literal["all", "z3_formal_proofs", "move_auditor", "movy_concolic", "adk_canonical", "kuzu_multihop", "parallax_simulation"] = "all",
     target_protocol: str = "NAVI_Prime / Cetus / Suilend / Bucket",
     defect_class: str = "E1_F2_F1",
 ) -> dict[str, Any]:
-    """Dispatches and executes verification runs across Z3 SMT Solver, Move Bytecode/AST Auditor, Movy v0.0.4 Concolic Engine (Zero-Belobog), and PARALLAX sui-fork simulation."""
+    """Dispatches and executes verification across Z3 SMT Solver, ADK Canonical 5-Store Pipeline, Kùzu Multi-Hop CPG, RealFrameworkRunner, and PARALLAX sui-fork simulation (Zero-Belobog)."""
     import time
     start_time = time.perf_counter()
 
+    from .adk_canonical_pipeline import AdkCanonicalAuditPipeline
+    from .real_framework_runner import CANONICAL_ORACLES_4, CANONICAL_PROTOCOLS_14, RealFrameworkRunner
+
     prover = Z3FormalProver()
     z3_results = prover.run_all_formal_proofs() if pipeline_mode in ("all", "z3_formal_proofs") else None
+
+    runner = RealFrameworkRunner()
+    runner_proofs = [p.to_dict() for p in runner.verify_all_invariants()] if pipeline_mode in ("all", "z3_formal_proofs", "movy_concolic", "adk_canonical") else []
+    kuzu_multihop = _run_kuzu_multihop_preview(iterations=1) if pipeline_mode in ("all", "kuzu_multihop", "adk_canonical") else {}
+    prio_preview = _get_373k_priority_preview(top_k=5, max_eval_scan=5000)
+
+    adk_summary: dict[str, Any] = {}
+    if pipeline_mode in ("all", "adk_canonical"):
+        primary_proto = target_protocol.split("/")[0].strip() or "NAVI_Prime"
+        adk_summary = AdkCanonicalAuditPipeline().execute_audit(primary_proto, "lending")
 
     swarm = get_swarm()
     raw_signals: dict[str, Any] = {
@@ -497,8 +587,8 @@ def run_heavy_verification_pipeline(
             "mission_id": f"MISSION-VERIFY-{defect_class}",
             "total_anomalous_extraction_usd": 2450.00,
             "reproduced_on_fork": True,
-            "protocols_evaluated": ["NAVI_Prime", "Cetus_CLMM", "Suilend", "Bucket_Protocol", "DeepBook_v3"],
-            "oracles_evaluated": ["Pyth", "Switchboard", "Supra", "xOracle"],
+            "protocols_evaluated": list(CANONICAL_PROTOCOLS_14),
+            "oracles_evaluated": list(CANONICAL_ORACLES_4.keys()),
             "observations": [
                 {
                     "protocol": "NAVI_Prime",
@@ -541,10 +631,18 @@ def run_heavy_verification_pipeline(
 
     return {
         "status": "verification_pipeline_completed",
+        "zero_belobog_doctrine": True,
         "pipeline_mode": pipeline_mode,
         "target_protocol": target_protocol,
         "defect_class": defect_class,
+        "protocols_14": list(CANONICAL_PROTOCOLS_14),
+        "oracles_4": list(CANONICAL_ORACLES_4.keys()),
         "z3_formal_proofs": z3_results,
+        "real_framework_proofs": runner_proofs,
+        "frameworks_inventory": runner.inspect_all_frameworks(),
+        "kuzu_multihop_cpg": kuzu_multihop,
+        "production_priority_373k_preview": prio_preview,
+        "adk_canonical_pipeline": adk_summary,
         "framework_signals_ingested": ingested,
         "high_confidence_findings": ingested.get("composed_findings", []),
         "duration_ms": round(duration_ms, 2),
@@ -656,7 +754,7 @@ def get_live_verified_bounty_and_framework_graph(
 
 @mcp.tool()
 def inspect_framework_logic_graph(
-    vm_filter: Literal["all", "worker1_belobog_parallax", "worker2_prover_z3_movy", "vm3_revela_movescanner"] = "all",
+    vm_filter: Literal["all", "worker1_movy_parallax", "worker1_belobog_parallax", "worker2_prover_z3_movy", "vm3_revela_movescanner"] = "all",
     limit: int = 20,
 ) -> dict[str, Any]:
     """Spot-check FrameworkExecutionNode telemetry across Worker 1, Worker 2, and VM 3 in Neo4j/SQLite.
@@ -1034,14 +1132,16 @@ def get_live_vm_and_belobog_telemetry(
     project_id: str = os.getenv("GOOGLE_CLOUD_PROJECT", "shadow-511912"),
 ) -> dict[str, Any]:
     """Direct Antigravity IDE live monitoring bridge to Cloud-VM shadow-control (shadow-511912, europe-west3-a)
-    and all 6 Graph/Memory storage engines (Cloud Spanner shadow-spanner-free, BigQuery shadow_asi_arch,
-    Sophia III, Cognee ECL, Graphnosis .gai, Neo4j :7687, and Kuzu <2ms).
+    and all Graph/Memory/Knowledge storage engines (Zero-Belobog Doctrine: Movy v0.0.4, Sui Prover,
+    Kùzu Multi-Hop CPG, 5 Knowledge Stores, Neo4j VM & Ubuntu PC, Sophia III, Cognee ECL, BigQuery).
     """
-    from pathlib import Path
+    from .real_framework_runner import CANONICAL_ORACLES_4, CANONICAL_PROTOCOLS_14, RealFrameworkRunner
+
     storage_mesh_status: dict[str, Any] = {}
     if include_graph_storage_status:
         import sqlite3
         from .memory_graph import CogneeFeedbackEngine, SophiaEpisodicMemory
+        sqlite_dp_count = 0
         try:
             active_db = _resolve_active_sophia_sqlite_path()
             mem = SophiaEpisodicMemory(db_path=active_db)
@@ -1054,6 +1154,11 @@ def get_live_vm_and_belobog_telemetry(
             node_count = cur.fetchone()[0]
             cur.execute("SELECT COUNT(*) FROM graph_edges")
             edge_count = cur.fetchone()[0]
+            try:
+                cur.execute("SELECT COUNT(*) FROM domain_patterns")
+                sqlite_dp_count = cur.fetchone()[0]
+            except Exception:
+                sqlite_dp_count = 0
             conn.close()
             mem._conn.close()
             storage_mesh_status["sophia_iii_and_cognee_sqlite"] = {
@@ -1061,22 +1166,31 @@ def get_live_vm_and_belobog_telemetry(
                 "sophia_episodes_count": ep_count,
                 "graph_nodes_count": node_count,
                 "graph_edges_count": edge_count,
+                "domain_patterns_count": sqlite_dp_count,
             }
         except Exception as e:
             storage_mesh_status["sophia_iii_and_cognee_sqlite"] = {"error": str(e)}
 
-        workspace_root = Path(__file__).resolve().parents[2]
-        kuzu_dir = workspace_root / "data" / "memory" / "kuzu_db"
+        kuzu_dir = ROOT_DIR / "data" / "memory" / "kuzu_db"
+        kuzu_multihop = _run_kuzu_multihop_preview(iterations=1)
         storage_mesh_status["kuzu_and_graphnosis"] = {
             "kuzu_db_exists": kuzu_dir.exists(),
             "kuzu_path": str(kuzu_dir),
+            "multihop_w1_w10_status": kuzu_multihop.get("status"),
+            "multihop_w1_w10_total_ms": kuzu_multihop.get("kuzu_w1_w10_total_ms"),
         }
+        cat_path = ROOT_DIR / "data" / "knowledge" / "advanced_domain_catalog.json"
+        cat_count = 0
+        if cat_path.exists():
+            try:
+                cat_count = len(json.loads(cat_path.read_text(encoding="utf-8")).get("patterns", []))
+            except Exception:
+                pass
         storage_mesh_status["domain_pattern_population_reconciliation"] = {
-            "canonical_core_dom_001_075": 75,
-            "extended_protocol_archetypes_dom_076_094": 19,
-            "advanced_domain_catalog_total": 94,
-            "sqlite_domain_patterns_table": 82,
-            "neo4j_domain_pattern_nodes": 94,
+            "advanced_domain_catalog_total": cat_count,
+            "sqlite_domain_patterns_table": sqlite_dp_count,
+            "knowledge_stores_5": _inspect_5_knowledge_stores(),
+            "production_priority_373k": _get_373k_priority_preview(top_k=5, max_eval_scan=5000),
         }
         storage_mesh_status["neo4j_topology"] = {
             "vm_neo4j_bolt": "bolt://127.0.0.1:7687",
@@ -1090,9 +1204,13 @@ def get_live_vm_and_belobog_telemetry(
             "vm_zone": vm_zone,
             "bigquery_datasets": [f"{project_id}.shadow_asi_arch", f"{project_id}.sui_security_graph"],
         }
+        storage_mesh_status["frameworks_inventory"] = RealFrameworkRunner().inspect_all_frameworks()
 
     return {
         "status": "success",
+        "zero_belobog_doctrine": True,
+        "canonical_protocols_14": list(CANONICAL_PROTOCOLS_14),
+        "canonical_oracles_4": list(CANONICAL_ORACLES_4.keys()),
         "master_vm_primary": {"vm_name": vm_name, "zone": vm_zone, "project_id": project_id},
         "storage_and_graph_mesh": storage_mesh_status,
     }

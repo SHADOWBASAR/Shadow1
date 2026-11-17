@@ -412,6 +412,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             let mut cypher_priority_candidates: Vec<String> = Vec::new();
+            let mut last_mission_idx: Option<usize> = None;
+            let mut seen_intake_targets: std::collections::HashSet<String> = std::collections::HashSet::new();
+            seen_intake_targets.insert("cetus_clmm".to_string());
 
             let mut iter_count = 0u64;
             loop {
@@ -434,12 +437,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 // 2. SearchPlanner: 3-tier cascade reduction (4,060 -> 796) & Neo4j self-sorting feedback
                 let (_tier1_model, _tier2_model, _tier3_model, _total_model) =
                     shadow_rust_controller::search_planner::SearchPlanner::compute_cascade_reduction();
-                let (tier_label, active_pool_ref): (&str, &[usize]) = match iter_count % 10 {
-                    0..=6 if !tier1_indices.is_empty() => ("Tier1_SameChannel", &tier1_indices),
-                    7..=8 if !tier2_indices.is_empty() => ("Tier2_CausalChain", &tier2_indices),
-                    _ if !tier3_indices.is_empty() => ("Tier3_CrossProtocol", &tier3_indices),
-                    _ if !tier1_indices.is_empty() => ("Tier1_Fallback", &tier1_indices),
-                    _ => ("AllMissions", &[]),
+                let all_indices: Vec<usize> = (0..dynamic_missions.len()).collect();
+                let (tier_label, ordered_pools): (&str, Vec<(&str, &[usize])>) = match iter_count % 10 {
+                    0..=6 if !tier1_indices.is_empty() => (
+                        "Tier1_SameChannel",
+                        vec![
+                            ("Tier1_SameChannel", tier1_indices.as_slice()),
+                            ("Tier2_CausalChain", tier2_indices.as_slice()),
+                            ("Tier3_CrossProtocol", tier3_indices.as_slice()),
+                            ("AllMissions", all_indices.as_slice()),
+                        ],
+                    ),
+                    7..=8 if !tier2_indices.is_empty() => (
+                        "Tier2_CausalChain",
+                        vec![
+                            ("Tier2_CausalChain", tier2_indices.as_slice()),
+                            ("Tier3_CrossProtocol", tier3_indices.as_slice()),
+                            ("Tier1_SameChannel", tier1_indices.as_slice()),
+                            ("AllMissions", all_indices.as_slice()),
+                        ],
+                    ),
+                    _ if !tier3_indices.is_empty() => (
+                        "Tier3_CrossProtocol",
+                        vec![
+                            ("Tier3_CrossProtocol", tier3_indices.as_slice()),
+                            ("Tier1_SameChannel", tier1_indices.as_slice()),
+                            ("Tier2_CausalChain", tier2_indices.as_slice()),
+                            ("AllMissions", all_indices.as_slice()),
+                        ],
+                    ),
+                    _ => (
+                        "AllMissions",
+                        vec![("AllMissions", all_indices.as_slice())],
+                    ),
                 };
                 if !dry_run && (iter_count == 1 || iter_count % 5 == 0) {
                     cypher_priority_candidates = storage_router.fetch_self_sorting_cypher_candidates().await;
@@ -464,68 +494,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 let cognee_synced = hydrated_fb + cognee_json_synced;
 
-                // 4. Dynamic 5-Memory-Ring Seed, Sophia Negative Cache & Persisted Feedback Mission Selection
-                let pool_len = if active_pool_ref.is_empty() { dynamic_missions.len() } else { active_pool_ref.len() };
-                let mut mission_idx = if active_pool_ref.is_empty() { 0 } else { active_pool_ref[0] };
-                let mut selected_mission_score = f64::NEG_INFINITY;
-                let mut selected_mission_visits = 0u64;
-                let mut selected_mission_fb_offset = 0.0f64;
-                let mut sophia_skipped = 0usize;
-                let scan_limit = 32usize.min(pool_len);
-                for pos in 0..scan_limit {
-                    let cand_idx = if active_pool_ref.is_empty() { pos } else { active_pool_ref[pos] };
-                    let cand_seed = &dynamic_missions[cand_idx];
-                    let target_key = format!(
-                        "{}::{}::{}",
-                        cand_seed.target_protocol, cand_seed.target_module, cand_seed.target_function
-                    );
-                    let desc_key = format!("{} [DT_{:04}]", target_key, cand_seed.defect_triple_id);
-                    let topo_key = format!("{}:DT_{:04}", target_key, cand_seed.defect_triple_id);
-                    let mut th = sha2::Sha256::new();
-                    th.update(topo_key.as_bytes());
-                    let topo_hex = format!("{:x}", th.finalize());
-                    if !dry_run
-                        && (persisted_fb.refuted_topologies.contains(&topo_hex)
-                            || storage_router.is_sophia_negative_cached(&topo_hex, &cand_seed.package_digest))
-                    {
-                        sophia_skipped += 1;
-                        continue;
-                    }
-                    let local_visits = *node_visit_counts.get(&cand_idx).unwrap_or(&0);
-                    let persisted_visits = persisted_fb
-                        .target_episode_counts
-                        .get(&desc_key)
-                        .or_else(|| persisted_fb.target_episode_counts.get(&target_key))
-                        .copied()
-                        .unwrap_or(0);
-                    let total_visits = local_visits.saturating_add(persisted_visits);
-                    let fb_offset = persisted_fb
-                        .target_penalty_offsets
-                        .get(&desc_key)
-                        .or_else(|| persisted_fb.target_penalty_offsets.get(&target_key))
-                        .or_else(|| persisted_fb.target_penalty_offsets.get(&cand_seed.target_protocol))
-                        .copied()
-                        .unwrap_or(0.0);
-                    let cypher_boost = if cypher_priority_candidates.iter().any(|c| {
-                        c.contains(&cand_seed.target_function) || c.contains(&cand_seed.target_module)
-                    }) {
-                        0.25
-                    } else {
-                        0.0
-                    };
-                    let base_prior = 1.00 - (pos as f64 * 0.002);
-                    let visit_decay = (total_visits as f64 * 0.22).min(0.88);
-                    let cand_score = (base_prior + cypher_boost + fb_offset - visit_decay).clamp(0.05, 2.0);
-                    if cand_score > selected_mission_score {
-                        selected_mission_score = cand_score;
-                        selected_mission_visits = total_visits;
-                        selected_mission_fb_offset = fb_offset;
-                        mission_idx = cand_idx;
-                    }
-                }
-                if !selected_mission_score.is_finite() {
-                    selected_mission_score = 0.50;
-                }
+                // 4. Full-Pool Adaptive 5-Memory-Ring Selection (zero scan_limit=32 truncation, zero Tier1[0] loop)
+                let sel = select_next_adaptive_mission_idx(
+                    &dynamic_missions,
+                    &ordered_pools,
+                    iter_count,
+                    last_mission_idx,
+                    dry_run,
+                    &persisted_fb,
+                    &node_visit_counts,
+                    &cypher_priority_candidates,
+                );
+                let mission_idx = sel.mission_idx;
+                let selected_mission_score = sel.mission_score;
+                let selected_mission_visits = sel.total_visits;
+                let selected_mission_fb_offset = sel.fb_offset;
+                let sophia_skipped = sel.sophia_skipped;
+                last_mission_idx = Some(mission_idx);
                 *node_visit_counts.entry(mission_idx).or_insert(0) += 1;
                 let active_seed = &dynamic_missions[mission_idx];
 
@@ -646,20 +631,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     format!("{}::{}", active_seed.target_module, active_seed.target_function),
                     active_seed.target_function.clone(),
                 ];
-                let _ = storage_router.write_movy_ipc_control(
-                    &resolved_ctx.target_name,
-                    active_seed,
-                    selected_arm.name(),
-                    selected_mission_score,
-                    selected_arm_score,
-                    active_arm_penalty,
-                    &priv_candidates,
-                    &[],
-                );
+                let ipc_root = std::path::Path::new("/dev/shm/shadow_ipc");
+                let worker_targets = collect_active_movy_worker_targets(&resolved_ctx.target_name);
+                for wt in &worker_targets {
+                    let wt_magic = collect_sat_magic_numbers(active_seed, wt, ipc_root);
+                    let _ = storage_router.write_movy_ipc_control(
+                        wt,
+                        active_seed,
+                        selected_arm.name(),
+                        selected_mission_score,
+                        selected_arm_score,
+                        active_arm_penalty,
+                        &priv_candidates,
+                        &wt_magic,
+                    );
+                }
                 let _gate_a_ok = movy_adapter_dof::validate_gate_a_shared_object(&active_seed.package_digest, 1).is_ok();
                 let _flash_hook = movy_adapter_flash::FlashBracketHook::get_venue_hook(movy_adapter_flash::FlashVenue::Cetus);
                 let _loop_filter_check = movy_adapter_oracles::is_true_back_edge(10, 4, &active_seed.target_module, &active_seed.target_function);
                 let pkg_path = resolved_ctx.package_path.as_path();
+                if !dry_run && seen_intake_targets.insert(resolved_ctx.target_name.clone()) {
+                    run_adaptive_movy_intake_for_target(&resolved_ctx, &storage_router).await;
+                }
                 println!(
                     "[Execution] Invoking arm={} against {} (target={}, rpc={}, cp={})",
                     selected_arm.name(),
@@ -739,6 +732,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     {
                                         witness_present = true;
                                         counterexample = Some("Movy v0.0.4 execution trace triggered invariant/oracle violation".to_string());
+                                    }
+                                    if witness_present || iter_count % 5 == 0 {
+                                        if let Ok(fr) = VmExecutionBridge::run_movy_fuzz_one_trace(&resolved_ctx, 20).await {
+                                            raw_output.push_str(&format!("\n[MovyFuzzOneTrace]: exit={} {}", fr.exit_code, fr.stdout));
+                                        }
                                     }
                                 }
                                 Err(e) => {
@@ -1485,7 +1483,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .await;
                     }
                     if let Ok((ep_cnt, ev_cnt, neo_ok)) = storage_router
-                        .record_daemon_iteration_memory_and_graph(
+                        .record_daemon_iteration_memory_and_graph_with_digest(
                             &mission_key,
                             &compiled_artifacts.property_id,
                             &active_seed.target_protocol,
@@ -1497,6 +1495,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             measured_reward,
                             telem_row.ucb_score,
                             &telem_row.witness_status,
+                            &active_seed.package_digest,
                         )
                         .await
                     {
@@ -2084,12 +2083,382 @@ pub fn extract_measured_execution_metrics(
     metrics
 }
 
+#[derive(Debug, Clone)]
+struct AdaptiveMissionSelection {
+    mission_idx: usize,
+    mission_score: f64,
+    total_visits: u64,
+    fb_offset: f64,
+    sophia_skipped: usize,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn select_next_adaptive_mission_idx(
+    dynamic_missions: &[shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D],
+    ordered_pools: &[(&str, &[usize])],
+    iter_count: u64,
+    last_mission_idx: Option<usize>,
+    dry_run: bool,
+    persisted_fb: &shadow_rust_controller::storage_router::PersistedFeedbackState,
+    node_visit_counts: &std::collections::HashMap<usize, u64>,
+    cypher_priority_candidates: &[String],
+) -> AdaptiveMissionSelection {
+    const MAX_VISITS_SOFT_CAP: u64 = 3;
+    let total_len = dynamic_missions.len().max(1);
+    let fallback_rot_idx = ((iter_count.saturating_sub(1)) as usize) % total_len;
+    let mut sophia_skipped = 0usize;
+
+    let mut best_under_cap: Option<AdaptiveMissionSelection> = None;
+    let mut best_over_cap: Option<AdaptiveMissionSelection> = None;
+
+    for (_pool_label, pool_indices) in ordered_pools {
+        if pool_indices.is_empty() {
+            continue;
+        }
+        let pool_len = pool_indices.len();
+        let rot_start = ((iter_count.saturating_sub(1)) as usize) % pool_len;
+        for step in 0..pool_len {
+            let pos = (rot_start + step) % pool_len;
+            let cand_idx = pool_indices[pos];
+            let Some(cand_seed) = dynamic_missions.get(cand_idx) else {
+                continue;
+            };
+            let target_key = format!(
+                "{}::{}::{}",
+                cand_seed.target_protocol, cand_seed.target_module, cand_seed.target_function
+            );
+            let desc_key = format!("{} [DT_{:04}]", target_key, cand_seed.defect_triple_id);
+            let topo_key = format!("{}:DT_{:04}", target_key, cand_seed.defect_triple_id);
+            let mut th = sha2::Sha256::new();
+            th.update(topo_key.as_bytes());
+            let topo_hex = format!("{:x}", th.finalize());
+
+            if !dry_run && persisted_fb.refuted_topologies.contains(&topo_hex) {
+                let same_digest = persisted_fb
+                    .refuted_topology_digests
+                    .get(&topo_hex)
+                    .map(|stored| stored.is_empty() || stored == &cand_seed.package_digest)
+                    .unwrap_or(true);
+                if same_digest {
+                    sophia_skipped += 1;
+                    continue;
+                }
+            }
+
+            let local_visits = *node_visit_counts.get(&cand_idx).unwrap_or(&0);
+            let persisted_visits = persisted_fb
+                .target_episode_counts
+                .get(&desc_key)
+                .or_else(|| persisted_fb.target_episode_counts.get(&target_key))
+                .copied()
+                .unwrap_or(0);
+            let total_visits = local_visits.saturating_add(persisted_visits);
+            let fb_offset = persisted_fb
+                .target_penalty_offsets
+                .get(&desc_key)
+                .or_else(|| persisted_fb.target_penalty_offsets.get(&target_key))
+                .or_else(|| persisted_fb.target_penalty_offsets.get(&cand_seed.target_protocol))
+                .copied()
+                .unwrap_or(0.0);
+            let cypher_boost = if cypher_priority_candidates.iter().any(|c| {
+                c.contains(&cand_seed.target_function) || c.contains(&cand_seed.target_module)
+            }) {
+                0.25
+            } else {
+                0.0
+            };
+            let repeat_penalty = if last_mission_idx == Some(cand_idx) && pool_len > 1 {
+                0.95
+            } else {
+                0.0
+            };
+            let base_prior = 1.00 - (step as f64 / (pool_len.max(1) as f64 * 4.0));
+            let visit_decay = (total_visits as f64 * 0.22).min(0.88);
+            let cand_score = (base_prior + cypher_boost + fb_offset - visit_decay - repeat_penalty)
+                .clamp(0.02, 2.0);
+            let cand = AdaptiveMissionSelection {
+                mission_idx: cand_idx,
+                mission_score: cand_score,
+                total_visits,
+                fb_offset,
+                sophia_skipped,
+            };
+
+            if total_visits < MAX_VISITS_SOFT_CAP {
+                if best_under_cap
+                    .as_ref()
+                    .is_none_or(|b| cand.mission_score > b.mission_score)
+                {
+                    best_under_cap = Some(cand);
+                }
+            } else if best_over_cap
+                .as_ref()
+                .is_none_or(|b| cand.mission_score > b.mission_score)
+            {
+                best_over_cap = Some(cand);
+            }
+        }
+        // Found a non-refuted candidate under soft visit cap in this tier -> use it immediately.
+        if let Some(mut best) = best_under_cap.take() {
+            best.sophia_skipped = sophia_skipped;
+            return best;
+        }
+    }
+
+    if let Some(mut best) = best_over_cap {
+        best.sophia_skipped = sophia_skipped;
+        return best;
+    }
+
+    AdaptiveMissionSelection {
+        mission_idx: fallback_rot_idx,
+        mission_score: 0.50,
+        total_visits: *node_visit_counts.get(&fallback_rot_idx).unwrap_or(&0),
+        fb_offset: 0.0,
+        sophia_skipped,
+    }
+}
+
+fn push_sat_witness_entry(
+    entry: &serde_json::Value,
+    target_lower: &str,
+    proto_lower: &str,
+    out: &mut Vec<String>,
+    seen: &mut std::collections::HashSet<String>,
+) {
+    let entry_target = entry
+        .get("target")
+        .or_else(|| entry.get("target_hint"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let entry_seed = entry
+        .get("seed_path")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let entry_mod = entry
+        .get("target_module")
+        .or_else(|| entry.get("module"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let matches_scope = entry_target.is_empty()
+        || entry_target == "multi_target"
+        || entry_target == "movy_runs"
+        || entry_target.contains(target_lower)
+        || target_lower.contains(&entry_target)
+        || (!entry_seed.is_empty()
+            && (entry_seed.contains(target_lower)
+                || (!proto_lower.is_empty() && entry_seed.contains(proto_lower))))
+        || (!proto_lower.is_empty() && entry_target.contains(proto_lower))
+        || (!entry_mod.is_empty() && target_lower.contains(&entry_mod));
+    if !matches_scope && out.len() >= 12 {
+        return;
+    }
+
+    for key in ["witness_u64", "values_u64", "magic_numbers"] {
+        if let Some(arr) = entry.get(key).and_then(|v| v.as_array()) {
+            for val in arr {
+                let token = if let Some(n) = val.as_u64() {
+                    Some(n.to_string())
+                } else {
+                    val.as_str().map(|s| s.trim().to_string())
+                };
+                if let Some(tok) = token {
+                    if !tok.is_empty() && seen.insert(tok.clone()) {
+                        out.push(tok);
+                        if out.len() >= 24 {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(arr) = entry.get("witness_hex").and_then(|v| v.as_array()) {
+        for val in arr {
+            if let Some(raw) = val.as_str() {
+                let clean = raw.trim().trim_start_matches("#x").trim_start_matches("0x");
+                if !clean.is_empty() {
+                    let formatted = format!("0x{}", clean);
+                    if seen.insert(formatted.clone()) {
+                        out.push(formatted);
+                        if out.len() >= 24 {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn collect_sat_magic_numbers(
+    seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+    target_name: &str,
+    ipc_dir: &std::path::Path,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let target_lower = target_name.to_ascii_lowercase();
+    let proto_lower = seed.target_protocol.to_ascii_lowercase();
+
+    let mut json_files: Vec<std::path::PathBuf> = vec![
+        ipc_dir.join("solver_witnesses.json"),
+        std::path::PathBuf::from("/mnt/disks/shadow-data/movy_runs/solver_racing_metrics.json"),
+        std::path::PathBuf::from("data/verification/solver_witnesses.json"),
+        std::path::PathBuf::from("../data/verification/solver_witnesses.json"),
+    ];
+    if ipc_dir.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(ipc_dir) {
+            let mut sat_seeds: Vec<std::path::PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && p.file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|n| n.starts_with("sat_bcs_seed_") && n.ends_with(".json"))
+                })
+                .collect();
+            sat_seeds.sort();
+            for p in sat_seeds.into_iter().rev().take(16) {
+                json_files.push(p);
+            }
+        }
+    }
+
+    let worker_wit_dir = std::path::PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+        .join(target_name)
+        .join("output_latest")
+        .join("solver_witnesses");
+    if worker_wit_dir.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(&worker_wit_dir) {
+            let mut wfiles: Vec<std::path::PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "json"))
+                .collect();
+            wfiles.sort();
+            for p in wfiles.into_iter().rev().take(8) {
+                json_files.push(p);
+            }
+        }
+    }
+
+    for jf in json_files {
+        if out.len() >= 24 {
+            break;
+        }
+        if !jf.is_file() {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&jf) else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            continue;
+        };
+        if let Some(arr) = val.as_array() {
+            for item in arr.iter().rev() {
+                push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                if out.len() >= 24 {
+                    break;
+                }
+            }
+        } else if let Some(recent) = val.get("recent_races").and_then(|v| v.as_array()) {
+            for item in recent.iter().rev() {
+                push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                if out.len() >= 24 {
+                    break;
+                }
+            }
+        } else if val.is_object() {
+            push_sat_witness_entry(&val, &target_lower, &proto_lower, &mut out, &mut seen);
+        }
+    }
+
+    out
+}
+
+fn collect_active_movy_worker_targets(primary_target: &str) -> Vec<String> {
+    let mut targets: Vec<String> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for root in ["/mnt/disks/shadow-data/movy_runs", "/dev/shm/shadow_movy_workers"] {
+        let p = std::path::Path::new(root);
+        if !p.is_dir() {
+            continue;
+        }
+        if let Ok(entries) = std::fs::read_dir(p) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                if name != primary_target
+                    && (path.join("output_latest").is_dir() || root.contains("shadow_movy_workers"))
+                    && seen.insert(name.to_string())
+                {
+                    targets.push(name.to_string());
+                }
+            }
+        }
+    }
+    targets.sort();
+    // Write primary active target LAST so global movy_control.json reflects the active iteration.
+    targets.push(primary_target.to_string());
+    targets
+}
+
+async fn run_adaptive_movy_intake_for_target(
+    ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+    storage_router: &shadow_rust_controller::storage_router::StorageRouter,
+) {
+    let _ = VmExecutionBridge::run_movy_static_analysis(
+        &ctx.package_path,
+        &[
+            shadow_rust_controller::framework_adapters::MovyStaticDetector::PrecisionLoss,
+            shadow_rust_controller::framework_adapters::MovyStaticDetector::BoolJudgement,
+        ],
+    )
+    .await;
+
+    let shm_dir = if std::path::Path::new("/dev/shm").is_dir() {
+        std::path::PathBuf::from("/dev/shm")
+    } else {
+        std::env::temp_dir()
+    };
+    let repo_db = shm_dir.join(format!("movy_repo_info_{}.sqlite3", ctx.target_name));
+    let db_url = format!("sqlite://{}?mode=rwc", repo_db.display());
+    if let Ok(rep) =
+        VmExecutionBridge::run_movy_analysis_export_repo_info(&ctx.package_path, &db_url).await
+    {
+        if rep.exit_code == 0 && repo_db.exists() {
+            let _ = storage_router.ingest_movy_sqlite_to_kuzu(&repo_db);
+        }
+    }
+
+    let discovered_mv = VmExecutionBridge::discover_move_bytecode_files(&ctx.package_path);
+    if let Some(first_mv) = discovered_mv.first() {
+        let mv_str = first_mv.display().to_string();
+        let cg_out = shm_dir.join(format!("movy_call_graph_{}.json", ctx.target_name));
+        let tg_out = shm_dir.join(format!("movy_type_graph_{}.json", ctx.target_name));
+        let _ = VmExecutionBridge::run_movy_analysis_call_graph(&mv_str, &cg_out).await;
+        let _ = VmExecutionBridge::run_movy_analysis_type_graph(&mv_str, &tg_out).await;
+    }
+}
+
 #[cfg(test)]
 mod candidate_input_tests {
     use super::{
-        classify_sui_prover_execution, compute_dynamic_extraction_usd,
-        extract_measured_execution_metrics, parse_bounties_json, verify_causal_witness_match,
-        FormalVerdict,
+        classify_sui_prover_execution, collect_sat_magic_numbers,
+        compute_dynamic_extraction_usd, extract_measured_execution_metrics, parse_bounties_json,
+        select_next_adaptive_mission_idx, verify_causal_witness_match, FormalVerdict,
     };
     use shadow_rust_controller::scheduler::ToolArm;
     use shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext;
@@ -2285,5 +2654,101 @@ mod candidate_input_tests {
         assert_eq!(prover_metrics.coverage_estimate, 0.0, "must never return fixed 0.85/0.30 coverage proxy");
 
         let _ = std::fs::remove_dir_all(&tmp_snap);
+    }
+
+    #[test]
+    fn adaptive_mission_selector_rotates_beyond_32_skipped_without_tier1_fallback_loop() {
+        use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+        use shadow_rust_controller::storage_router::PersistedFeedbackState;
+        use sha2::Digest;
+
+        let mut missions = Vec::new();
+        for i in 0..48usize {
+            missions.push(ConcreteExecutionSeed4D::new_canonical(
+                "Cetus",
+                "pool",
+                &format!("swap_fn_{}", i),
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+                341905794,
+                i,
+                i * 30,
+            ));
+        }
+
+        let tier1: Vec<usize> = (0..40).collect();
+        let tier2: Vec<usize> = (40..48).collect();
+        let mut fb = PersistedFeedbackState::default();
+        // Negative-cache ALL 40 Tier1 missions (> former scan_limit = 32!).
+        for idx in &tier1 {
+            let s = &missions[*idx];
+            let topo = format!(
+                "{}::{}::{}:DT_{:04}",
+                s.target_protocol, s.target_module, s.target_function, s.defect_triple_id
+            );
+            let mut hasher = sha2::Sha256::new();
+            hasher.update(topo.as_bytes());
+            let hex = format!("{:x}", hasher.finalize());
+            fb.refuted_topologies.insert(hex.clone());
+            fb.refuted_topology_digests
+                .insert(hex, s.package_digest.clone());
+        }
+
+        let ordered = vec![
+            ("Tier1_SameChannel", tier1.as_slice()),
+            ("Tier2_CausalChain", tier2.as_slice()),
+        ];
+        let visits = std::collections::HashMap::new();
+        let sel = select_next_adaptive_mission_idx(
+            &missions,
+            &ordered,
+            14,
+            Some(0),
+            false,
+            &fb,
+            &visits,
+            &[],
+        );
+        assert!(
+            sel.mission_idx >= 40,
+            "selector must advance beyond 32+ skipped Tier1 items into Tier2 instead of looping to index 0 (got {})",
+            sel.mission_idx
+        );
+        assert_eq!(sel.sophia_skipped, 40);
+    }
+
+    #[test]
+    fn collect_sat_magic_numbers_reads_witness_json_and_sat_bcs_seed_files() {
+        use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+
+        let dir = std::env::temp_dir().join(format!("shadow_sat_magic_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        std::fs::write(
+            dir.join("solver_witnesses.json"),
+            r#"[{"target":"cetus_clmm","witness_u64":[424242, 999999],"witness_hex":["0xdeadbeef"]}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("sat_bcs_seed_01.json"),
+            r#"{"target":"cetus_clmm","magic_numbers":["13371337"]}"#,
+        )
+        .unwrap();
+
+        let seed = ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "pool",
+            "swap",
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            341905794,
+            0,
+            0,
+        );
+        let magics = collect_sat_magic_numbers(&seed, "cetus_clmm", &dir);
+        assert!(magics.contains(&"424242".to_string()));
+        assert!(magics.contains(&"0xdeadbeef".to_string()));
+        assert!(magics.contains(&"13371337".to_string()));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

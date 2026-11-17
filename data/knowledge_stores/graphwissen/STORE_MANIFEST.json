@@ -1,0 +1,21 @@
+{
+  "store_name": "graphwissen",
+  "created_at": 1794884713.191986,
+  "tier": "edge_knowledge_layer",
+  "zero_belobog_sanitized": true,
+  "description": "Dedicated knowledge store for BigQuery ISO GQL schemas, Kuzu CPG / DualGraph manifests, and 373,740 search space metadata",
+  "file_count": 2,
+  "files": [
+    {
+      "filename": "bigquery_property_graph.sql",
+      "size_bytes": 1158,
+      "sha256": "89cbc00de888f39c75752070064ca13cf223442fe5fd9b20baf88656c031dc89"
+    },
+    {
+      "filename": "dual_graph_and_373k_manifest.json",
+      "size_bytes": 1186,
+      "sha256": "be428373beced4fab0d287554bef4f5a1076cf074100e8d8ab2b567f17fdeb3b"
+    }
+  ],
+  "updated_at": 1794886079.0976715
+}

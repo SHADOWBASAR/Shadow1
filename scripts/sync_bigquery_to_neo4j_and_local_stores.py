@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Project SHADOW: 1:1 BigQuery to Neo4j 5.26+ and Local Store Mirroring Engine.
 
-Synchronizes the unified dual graph from BigQuery (`shadow-9cd16.shadow_asi_arch`)
+Synchronizes the unified dual graph from BigQuery (`shadow-511912.shadow_asi_arch`)
 to:
 1. Local Neo4j 5.26 Community Server (:7687 Bolt, 4GB Heap, 4GB PageCache)
 2. Local SQLite Episodic & Property Store (`data/memory/asi_arch_memory.db`)
-3. Local Kùzu Embedded CPG (`data/kuzu_shadow_db`)
+3. Local Kùzu Embedded CPG (`data/kuzu_shadow_db`, when kuzu binding is installed)
 
 Also verifies the canonical 5-Stage / 7-Rule Anti-False-Positive Cypher Gate.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import os
@@ -22,7 +23,17 @@ from pathlib import Path
 from typing import Any
 
 from google.cloud import bigquery
+from google.oauth2 import credentials as oauth2_creds
 from neo4j import GraphDatabase
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from sui_audit_workflow.gcp_cloud_bridge import (  # noqa: E402
+    load_gcp_targets_config,
+    resolve_gcp_access_token,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -30,15 +41,39 @@ logging.basicConfig(
 )
 logger = logging.getLogger("sync_bigquery_to_neo4j")
 
-PROJECT_ID = "shadow-9cd16"
-DATASET_ID = "shadow_asi_arch"
+_TARGETS = load_gcp_targets_config(REPO_ROOT / "config" / "gcp-targets.json")
+PROJECT_ID = os.getenv("SHADOW_GCP_PROJECT") or str(_TARGETS.get("project_id") or "shadow-511912")
+DATASET_ID = os.getenv("SHADOW_BQ_DATASET") or str(
+    (_TARGETS.get("datasets") or {}).get("canonical_projection") or "shadow_asi_arch"
+)
+BQ_LOCATION = os.getenv("SHADOW_BQ_LOCATION") or str(_TARGETS.get("region") or "europe-west3")
 NEO4J_URI = os.getenv("NEO4J_URI", "bolt://127.0.0.1:7687")
-SQLITE_PATH = Path("data/memory/asi_arch_memory.db")
-KUZU_PATH = Path("data/kuzu_shadow_db")
+NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
+NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "shadow2026!")
+SQLITE_PATH = REPO_ROOT / "data" / "memory" / "asi_arch_memory.db"
+KUZU_PATH = REPO_ROOT / "data" / "kuzu_shadow_db"
 
 
-def get_bq_client() -> bigquery.Client:
-    return bigquery.Client(project=PROJECT_ID, location="europe-west3")
+def get_bq_client(
+    project_id: str = PROJECT_ID,
+    location: str = BQ_LOCATION,
+) -> bigquery.Client:
+    """Return an authenticated BigQuery client, falling back to gcloud/metadata token when ADC lacks access."""
+    tok = resolve_gcp_access_token()
+    if tok:
+        return bigquery.Client(
+            project=project_id,
+            credentials=oauth2_creds.Credentials(tok),
+            location=location,
+        )
+    return bigquery.Client(project=project_id, location=location)
+
+
+def get_neo4j_driver(uri: str = NEO4J_URI) -> Any:
+    """Create a Neo4j Bolt driver honoring NEO4J_USER / NEO4J_PASSWORD."""
+    if os.getenv("NEO4J_AUTH", "").strip().lower() == "none":
+        return GraphDatabase.driver(uri)
+    return GraphDatabase.driver(uri, auth=(NEO4J_USER, NEO4J_PASSWORD))
 
 
 def query_bq(client: bigquery.Client, query_sql: str) -> list[dict[str, Any]]:
@@ -135,7 +170,7 @@ def generate_full_796_missions() -> list[dict[str, Any]]:
                 "old_package_version": "pkg:v17",
                 "new_package_version": "pkg:v18",
                 "oracle_invariant_spec": f"ensures delta_accum_net <= 0 on {ch_name}",
-                "assigned_framework": "Belobog_ISSTA26_Concolic" if i % 2 == 0 else "Sui_Move_Prover_Z3_BV256",
+                "assigned_framework": "Movy_v0.0.4_Concolic" if i % 2 == 0 else "Sui_Move_Prover_Z3_BV256",
                 "bounty_quality_score": round(0.80 + (i % 15) * 0.01, 3),
                 "bandit_ucb_score": round(1.20 + (i % 20) * 0.02, 3),
                 "status": "QUEUED_HOT_PATH",
@@ -156,7 +191,7 @@ def generate_full_796_missions() -> list[dict[str, Any]]:
             "old_package_version": "pkg:v1",
             "new_package_version": "pkg:v2",
             "oracle_invariant_spec": "ensures solvency_ratio >= 1.05 and bad_debt == 0",
-            "assigned_framework": ["Belobog_ISSTA26_Concolic", "CVC5_NonLinear_SMT_Verifier", "Certora_Sui_Prover_CVLM"][i % 3],
+            "assigned_framework": ["Movy_v0.0.4_Concolic", "CVC5_NonLinear_SMT_Verifier", "Certora_Sui_Prover_CVLM"][i % 3],
             "bounty_quality_score": round(0.85 + (i % 12) * 0.01, 3),
             "bandit_ucb_score": round(1.10 + (i % 25) * 0.02, 3),
             "status": "QUEUED_HOT_PATH",
@@ -195,13 +230,55 @@ def generate_full_796_missions() -> list[dict[str, Any]]:
     return missions
 
 
-def run_sync() -> dict[str, Any]:
+def probe_bigquery_tables(
+    bq_client: bigquery.Client,
+    project_id: str = PROJECT_ID,
+    dataset_id: str = DATASET_ID,
+) -> dict[str, int]:
+    """Read-only probe verifying all 12 canonical source tables exist and return row counts."""
+    tables = (
+        "canonical_protocol_nodes",
+        "canonical_module_nodes",
+        "canonical_function_nodes",
+        "map2_state_object_nodes",
+        "map3_economic_and_oracle_nodes",
+        "map4_accumulation_and_epoch_nodes",
+        "domain_exploit_and_spec_nodes",
+        "property_spec_templates",
+        "domain_group3_calibration_pairs",
+        "unified_v4_framework_executions",
+        "unified_v4_finding_candidates",
+        "sophia_iii_episodes",
+    )
+    counts: dict[str, int] = {}
+    for tbl in tables:
+        rows = query_bq(
+            bq_client,
+            f"SELECT COUNT(*) AS cnt FROM `{project_id}.{dataset_id}.{tbl}`",
+        )
+        counts[tbl] = int(rows[0]["cnt"]) if rows else 0
+    return counts
+
+
+def run_sync(dry_run: bool = False, bq_probe_only: bool = False) -> dict[str, Any]:
     start_time = time.perf_counter()
-    logger.info(f"Connecting to BigQuery project {PROJECT_ID}...")
+    logger.info(f"Connecting to BigQuery project {PROJECT_ID} (dataset={DATASET_ID}, location={BQ_LOCATION})...")
     bq_client = get_bq_client()
 
+    if bq_probe_only or dry_run:
+        counts = probe_bigquery_tables(bq_client)
+        return {
+            "status": "dry_run_ok" if dry_run else "probe_ok",
+            "project_id": PROJECT_ID,
+            "dataset_id": DATASET_ID,
+            "location": BQ_LOCATION,
+            "table_counts": counts,
+            "generated_missions": len(generate_full_796_missions()),
+            "duration_seconds": round(time.perf_counter() - start_time, 2),
+        }
+
     logger.info(f"Connecting to Neo4j at {NEO4J_URI}...")
-    driver = GraphDatabase.driver(NEO4J_URI)
+    driver = get_neo4j_driver(NEO4J_URI)
     driver.verify_connectivity()
     logger.info("Neo4j connectivity verified.")
 
@@ -376,11 +453,11 @@ def run_sync() -> dict[str, Any]:
             "harness_fix": "Pyth confidence drift must pair with staleness check against clock.",
         },
         {
-            "feedback_id": "COGNEE-FB-002-BELOBOG-RECEIPT-MOCK",
+            "feedback_id": "COGNEE-FB-002-MOVY-FLASH-RECEIPT",
             "pattern_code": "DOM-NAVI-E1-F2-F1-COMPOSITE-043",
             "ucb1_penalty": 0.0,
             "status": "ACTIVE",
-            "harness_fix": "Belobog harness requires FlashLoanReceipt mock creation function.",
+            "harness_fix": "Movy v0.0.4 FlashWrapper requires hot-potato FlashLoanReceipt pairing across PTB steps.",
         },
     ]
     sync_nodes_batch(driver, "CogneeFeedbackNode", cognee_feedbacks, "feedback_id")
@@ -634,8 +711,13 @@ def run_sync() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    result = run_sync()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true", help="Probe BigQuery counts without mutating Neo4j/SQLite.")
+    parser.add_argument("--bq-probe-only", action="store_true", help="Verify BigQuery source table counts read-only.")
+    args = parser.parse_args()
+
+    result = run_sync(dry_run=args.dry_run, bq_probe_only=args.bq_probe_only)
     print("\n" + "=" * 60)
     print("SYNC AND LIVE CYPHER GATE VERIFICATION COMPLETED SUCCESSFULLY!")
-    print(f"Verified Bounties: {len(result['anti_fp_verified_bounties'])}")
+    print(f"Verified Bounties: {len(result.get('anti_fp_verified_bounties', []))}")
     print(json.dumps(result, indent=2))

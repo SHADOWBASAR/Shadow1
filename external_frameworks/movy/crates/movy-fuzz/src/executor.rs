@@ -1,0 +1,648 @@
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    fmt::Display,
+    marker::PhantomData,
+    ops::AddAssign,
+};
+
+use libafl::{
+    HasMetadata,
+    executors::{Executor, ExitKind, HasObservers},
+    observers::{MapObserver, ObserversTuple, StdMapObserver},
+    state::{HasExecutions, HasRand},
+};
+use libafl_bolts::tuples::{Handle, MatchNameRef, RefIndexable};
+use movy_replay::{
+    db::{ObjectStoreInfo, ObjectStoreMintObject},
+    exec::{ExecutionTracedResults, SuiExecutor},
+    tracer::{
+        SelectiveTracer, TeeTracer,
+        concolic::ConcolicState,
+        fuzz::{PackageResolvedCache, PackageResolver, SuiFuzzTracer},
+        lcov::LineCoverageCollector,
+        op::Log,
+        oracle::SuiGeneralOracle,
+    },
+};
+use movy_sui::database::cache::{CachedStore, ObjectSuiStoreCommit};
+use movy_sui::lcov::BytecodeLocation;
+use movy_types::{
+    input::{FunctionIdent, MoveAddress},
+    oracle::{Event, OracleFinding},
+};
+use serde::{Deserialize, Serialize};
+use sui_types::{
+    effects::TransactionEffectsAPI,
+    execution_status::ExecutionStatus,
+    storage::{BackingStore, ObjectStore},
+};
+use tracing::{info, trace};
+
+use crate::{
+    input::MoveInput,
+    meta::HasFuzzMetadata,
+    state::{ExtraNonSerdeFuzzState, HasExtraState, HasFuzzEnv},
+};
+
+pub const CODE_OBSERVER_NAME: &str = "code_observer";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecutionExtraOutcome {
+    pub logs: BTreeMap<FunctionIdent, Vec<Log>>,
+    pub solver: ConcolicState,
+    pub stage_idx: Option<usize>,
+    pub success: bool,
+    pub executed_instructions: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ExecutionOutcome {
+    pub events_verdict: ExitKind,
+    pub events: Vec<Event>,
+    #[serde(default)]
+    pub allowed_success: bool,
+    #[serde(default)]
+    pub findings: Vec<OracleFinding>,
+}
+
+impl Display for ExecutionOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "ExecutionOutcome {{ events_verdict: {:?}, allowed_success: {}, findings: {:?} }}",
+            self.events_verdict, self.allowed_success, self.findings
+        )
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct GlobalOutcome {
+    pub exec: ExecutionOutcome,
+    pub extra: ExecutionExtraOutcome,
+}
+
+pub struct SuiFuzzExecutor<T, OT, RT, I, S> {
+    pub executor: SuiExecutor<T>,
+    pub ob: OT,
+    pub attacker: MoveAddress,
+    pub oracles: RT,
+    pub packages_cache: PackageResolvedCache,
+    pub line_coverage: Option<LineCoverageCollector>,
+    // pub minted_gas: Object,
+    // pub log_tracer: Option<SuiLogTracer>,
+    pub ph: PhantomData<(I, S)>,
+    pub epoch: u64,
+    pub epoch_ms: u64,
+    pub instructions_executed: u64,
+    pub abort_executions: u64,
+}
+
+impl<T, OT, RT, I, S> SuiFuzzExecutor<T, OT, RT, I, S> {
+    pub fn line_coverage_hits(&self) -> BTreeSet<BytecodeLocation> {
+        self.line_coverage
+            .as_ref()
+            .map(|collector| collector.hits())
+            .unwrap_or_default()
+    }
+
+    pub fn instructions_executed(&self) -> u64 {
+        self.instructions_executed
+    }
+
+    pub fn abort_executions(&self) -> u64 {
+        self.abort_executions
+    }
+}
+
+pub fn apply_cognition_control_json(
+    meta: &mut crate::meta::FuzzMetadata,
+    content: &str,
+) -> usize {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(content) else {
+        return 0;
+    };
+    let strict_checkpoint = val
+        .get("strict_checkpoint")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if strict_checkpoint
+        && let Some(cp) = val.get("checkpoint").and_then(|v| v.as_u64())
+        && cp > 0
+        && meta.checkpoint > 0
+        && cp != meta.checkpoint
+    {
+        return 0;
+    }
+
+    let cycle = val.get("cycle").and_then(|v| v.as_u64()).unwrap_or(0);
+    let mut updated = 0usize;
+    let mut magic_registered = 0usize;
+
+    if let Some(scores_obj) = val.get("function_scores").and_then(|v| v.as_object()) {
+        for (raw_key, raw_score) in scores_obj {
+            let Some(score) = raw_score.as_u64() else {
+                continue;
+            };
+            let key_lower = raw_key.trim().to_lowercase();
+            let matching_idents: Vec<FunctionIdent> = meta
+                .target_functions
+                .iter()
+                .filter(|ident| {
+                    let full = ident.to_string().to_lowercase();
+                    let mod_fn =
+                        format!("{}::{}", ident.0.module_name, ident.1).to_lowercase();
+                    let fn_only = ident.1.to_lowercase();
+                    key_lower == full
+                        || key_lower == mod_fn
+                        || key_lower == fn_only
+                        || full.ends_with(&format!("::{}", key_lower))
+                })
+                .cloned()
+                .collect();
+            for ident in matching_idents {
+                meta.function_scores.insert(ident.clone(), score.max(1));
+                meta.specific_function_scores.insert(ident, score.max(1));
+                updated += 1;
+            }
+        }
+    }
+
+    let ucb1 = val
+        .get("ucb1_score")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(1.0)
+        .clamp(0.1, 10.0);
+    let penalty = val
+        .get("cognee_penalty")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0)
+        .clamp(-0.40, 0.0);
+    let derived_score = ((1000.0 * ucb1 * (1.0 + penalty)).round() as u64).max(100);
+
+    let mut privilege_hints: Vec<String> = Vec::new();
+    if let (Some(m), Some(f)) = (
+        val.get("target_module").and_then(|v| v.as_str()),
+        val.get("target_function").and_then(|v| v.as_str()),
+    ) {
+        if !m.is_empty() && !f.is_empty() {
+            privilege_hints.push(format!("{}::{}", m.to_lowercase(), f.to_lowercase()));
+        }
+    }
+    if let Some(arr) = val.get("privilege_functions").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                privilege_hints.push(s.trim().to_lowercase());
+            }
+        }
+    }
+
+    for hint in &privilege_hints {
+        let matching_idents: Vec<FunctionIdent> = meta
+            .target_functions
+            .iter()
+            .filter(|ident| {
+                let mod_fn = format!("{}::{}", ident.0.module_name, ident.1).to_lowercase();
+                let fn_only = ident.1.to_lowercase();
+                hint == &mod_fn
+                    || hint == &fn_only
+                    || hint.ends_with(&format!("::{}", mod_fn))
+            })
+            .cloned()
+            .collect();
+        for ident in matching_idents {
+            meta.function_scores
+                .entry(ident.clone())
+                .and_modify(|s| {
+                    *s = (*s).max(derived_score);
+                })
+                .or_insert(derived_score);
+            meta.specific_function_scores
+                .entry(ident)
+                .and_modify(|s| {
+                    *s = (*s).max(derived_score);
+                })
+                .or_insert(derived_score);
+            updated += 1;
+        }
+    }
+
+    let mut parsed_witnesses = crate::input::parse_targeted_solver_witnesses_str(content);
+    for (idx, mut wit) in parsed_witnesses.drain(..).enumerate() {
+        if !strict_checkpoint {
+            // Allow live SAT/cognition magic numbers from the controller to inject
+            // even when fork checkpoint differs from the local worker checkpoint.
+            wit.checkpoint = None;
+        }
+        let val_count = wit.values_u64.len()
+            + wit.values_u128.len()
+            + wit.values_u256.len()
+            + wit.generic_values.len();
+        if val_count == 0 {
+            continue;
+        }
+        let scope_key = if !wit.target_module.is_empty() && !wit.target_function.is_empty() {
+            format!("ctrl:{}::{}#{}", wit.target_module, wit.target_function, idx)
+        } else if !wit.target_hint.is_empty() {
+            format!("ctrl:{}#{}", wit.target_hint, idx)
+        } else {
+            format!("ctrl:global#{}", idx)
+        };
+        crate::input::register_cognition_control_witness(&scope_key, wit);
+        magic_registered += val_count;
+    }
+
+    if updated > 0 || magic_registered > 0 {
+        trace!(
+            "cognition_control applied: cycle={}, function_scores_updated={}, magic_numbers_registered={}, meta_checkpoint={}",
+            cycle, updated, magic_registered, meta.checkpoint
+        );
+    }
+
+    updated + magic_registered
+}
+
+fn maybe_reload_cognition_control<S: HasFuzzMetadata>(state: &mut S, executions: u64) {
+    if executions != 1 && !executions.is_multiple_of(50) {
+        return;
+    }
+    static LAST_SEEN_MTIMES: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<std::path::PathBuf, std::time::SystemTime>>,
+    > = std::sync::OnceLock::new();
+
+    let ipc_dir = std::path::Path::new("/dev/shm/shadow_ipc");
+    if !ipc_dir.exists() {
+        return;
+    }
+    let mtime_cache =
+        LAST_SEEN_MTIMES.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+    if let Ok(entries) = std::fs::read_dir(ipc_dir) {
+        let mut paths: Vec<std::path::PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|n| n.starts_with("movy_control") && n.ends_with(".json"))
+            })
+            .collect();
+        paths.sort();
+        for path in paths {
+            let cur_mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+            if executions > 1
+                && let Some(mt) = cur_mtime
+                && let Ok(guard) = mtime_cache.lock()
+                && guard.get(&path) == Some(&mt)
+            {
+                continue;
+            }
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                if let Some(mt) = cur_mtime
+                    && let Ok(mut guard) = mtime_cache.lock()
+                {
+                    guard.insert(path.clone(), mt);
+                }
+                let count = apply_cognition_control_json(state.fuzz_state_mut(), &content);
+                if count > 0 {
+                    info!(
+                        "Exec {}: live-reloaded {} cognition scores/magic_numbers from {}",
+                        executions,
+                        count,
+                        path.display()
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl<T, OT, RT, I, S> HasObservers for SuiFuzzExecutor<T, OT, RT, I, S> {
+    type Observers = OT;
+    fn observers(&self) -> RefIndexable<&Self::Observers, Self::Observers> {
+        RefIndexable::from(&self.ob)
+    }
+    fn observers_mut(&mut self) -> RefIndexable<&mut Self::Observers, Self::Observers> {
+        RefIndexable::from(&mut self.ob)
+    }
+}
+
+impl<EM, Z, T, OT, RT, I, S, E> Executor<EM, I, S, Z> for SuiFuzzExecutor<T, OT, RT, I, S>
+where
+    T: ObjectStore
+        + BackingStore
+        + ObjectSuiStoreCommit
+        + ObjectStoreMintObject
+        + ObjectStoreInfo
+        + Clone
+        + 'static,
+    OT: ObserversTuple<I, S>,
+    RT: SuiGeneralOracle<S>,
+    I: MoveInput,
+    S: HasRand
+        + HasFuzzMetadata
+        + HasExecutions
+        + HasMetadata
+        + HasFuzzEnv<Env = E>
+        + HasExtraState<ExtraState = ExtraNonSerdeFuzzState<E>>,
+{
+    fn run_target(
+        &mut self,
+        _fuzzer: &mut Z,
+        state: &mut S,
+        _mgr: &mut EM,
+        input: &I,
+    ) -> Result<ExitKind, libafl::Error> {
+        // Clear any pending outcome
+        // state.extra_state_mut().extra = None;
+        let epoch = state.fuzz_state().epoch;
+        let epoch_ms = state.fuzz_state().epoch_ms;
+        {
+            let code_ob: &mut StdMapObserver<'_, u8, false> = self
+                .ob
+                .get_mut(&Handle::new(Cow::Borrowed(CODE_OBSERVER_NAME)))
+                .expect("no code ob installed");
+            code_ob[0] = 1;
+        }
+
+        self.oracles
+            .pre_execution(&self.executor.db, state, input.sequence())?;
+
+        let sequence_text = input.sequence().to_string();
+        let tracks_flash_loan = ["flash_loan", "test_flash_loan", "repay_flash_loan"]
+            .iter()
+            .any(|needle| sequence_text.contains(needle));
+        if tracks_flash_loan {
+            info!("executing flash-loan candidate: {}", sequence_text);
+        }
+
+        trace!("Executing input: {}", input.sequence());
+        state.executions_mut().add_assign(1);
+        let current_execs = *state.executions();
+        maybe_reload_cognition_control(state, current_execs);
+        let gas_id = state.fuzz_state().gas_id;
+        let resolver = PackageResolver {
+            db: &self.executor.db,
+            cache: std::mem::take(&mut self.packages_cache),
+        };
+        let fuzz_tracer = SuiFuzzTracer::new(
+            &mut self.ob,
+            state,
+            &mut self.oracles,
+            CODE_OBSERVER_NAME,
+            resolver,
+        );
+        let tracer = if let Some(collector) = &self.line_coverage {
+            SelectiveTracer::T1(TeeTracer(fuzz_tracer, collector.tracer()))
+        } else {
+            SelectiveTracer::T2(fuzz_tracer)
+        };
+
+        let result = self.executor.run_ptb_with_movy_tracer_gas(
+            input.sequence().to_ptb()?,
+            epoch,
+            epoch_ms,
+            self.attacker.into(),
+            gas_id.into(),
+            Some(tracer),
+        )?;
+
+        let ExecutionTracedResults { results, tracer } = result;
+        let effects = results.effects;
+        let events = results.store.events.data.clone();
+        let db = CachedStore::new(&self.executor.db);
+        db.commit_store(results.store, &effects)
+            .map_err(|e| libafl::Error::unknown(format!("commit store failed: {e}")))?;
+        let tracer = tracer.expect("tracer should be present when tracing is enabled");
+        let mut tracer = match tracer {
+            SelectiveTracer::T1(TeeTracer(fuzz_tracer, _)) => fuzz_tracer,
+            SelectiveTracer::T2(fuzz_tracer) => fuzz_tracer,
+        };
+
+        self.packages_cache = std::mem::take(&mut tracer.resolver.cache);
+        let mut trace_outcome = tracer.outcome();
+
+        trace!("Execution finished with status: {:?}", effects.status());
+        if tracks_flash_loan {
+            info!(
+                "flash-loan candidate finished with status: {:?}",
+                effects.status()
+            );
+        }
+
+        let (stage_idx, success) = match effects.status() {
+            ExecutionStatus::Failure { command, .. } => (
+                // command index may be out of bound when meeting non-aborted error
+                if command.is_some_and(|c| c < input.sequence().commands.len()) {
+                    *command
+                } else {
+                    None
+                },
+                false,
+            ),
+            _ => (None, true),
+        };
+        if !success {
+            self.abort_executions = self.abort_executions.saturating_add(1);
+        }
+        let executed_instructions = trace_outcome.executed_instructions;
+        self.instructions_executed = self.instructions_executed.saturating_add(executed_instructions);
+
+        if effects.status().is_err() {
+            let code_ob: &mut StdMapObserver<'_, u8, false> = self
+                .ob
+                .get_mut(&Handle::new(Cow::Borrowed(CODE_OBSERVER_NAME)))
+                .expect("no code ob installed");
+            code_ob.reset_map()?;
+        }
+        let extra = ExecutionExtraOutcome {
+            logs: trace_outcome.logs,
+            solver: trace_outcome.concolic,
+            stage_idx,
+            success,
+            executed_instructions,
+        };
+
+        if tracing::enabled!(tracing::Level::DEBUG) {
+            for ev in events.iter() {
+                if let Some((st, ev)) = state.fuzz_state().decode_sui_event(ev)? {
+                    tracing::debug!(
+                        "Event: {}({})",
+                        st.to_canonical_string(true),
+                        serde_json::to_string(&ev)
+                            .unwrap_or_else(|e| format!("json err({}): {:?}", e, ev))
+                    );
+                } else {
+                    tracing::debug!(
+                        "Event {} missing for decoding",
+                        ev.type_.to_canonical_string(true)
+                    );
+                }
+            }
+        }
+        let events: Vec<_> = events.into_iter().map(|e| e.into()).collect();
+
+        // Expose preliminary outcome so oracles can inspect events.
+        let mut exec = ExecutionOutcome {
+            events_verdict: trace_outcome.verdict,
+            events: events.clone(),
+            allowed_success: success,
+            findings: trace_outcome.findings.clone(),
+        };
+        state.extra_state_mut().global_outcome = Some(GlobalOutcome {
+            exec: exec.clone(),
+            extra: extra.clone(),
+        });
+
+        let oracle_vulns = self.oracles.done_execution(&db, state, &effects)?;
+        if !oracle_vulns.is_empty() {
+            trace_outcome.findings.extend(oracle_vulns.iter().cloned());
+        }
+        let has_findings = !trace_outcome.findings.is_empty();
+        let kind = if has_findings {
+            ExitKind::Crash
+        } else {
+            trace_outcome.verdict
+        };
+        if tracks_flash_loan {
+            info!(
+                "flash-loan outcome summary: kind={:?}, findings={}, oracle_vulns={}",
+                kind,
+                trace_outcome.findings.len(),
+                oracle_vulns.len()
+            );
+        }
+        exec = ExecutionOutcome {
+            events_verdict: kind,
+            events,
+            allowed_success: success,
+            findings: trace_outcome.findings.clone(),
+        };
+        state.extra_state_mut().global_outcome = Some(GlobalOutcome { exec, extra });
+
+        // if let Some(tracer) = &self.log_tracer
+        //     && let Some(v) = tracer.may_log(input, &outcome, &extra)
+        // {
+        //     info!("{}", v);
+        // }
+
+        Ok(kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use movy_replay::tracer::concolic::ConcolicState;
+
+    #[test]
+    fn execution_extra_outcome_tracks_executed_instructions_and_success_independently() {
+        let ok_outcome = ExecutionExtraOutcome {
+            logs: BTreeMap::new(),
+            solver: ConcolicState::default(),
+            stage_idx: None,
+            success: true,
+            executed_instructions: 342,
+        };
+        let abort_outcome = ExecutionExtraOutcome {
+            logs: BTreeMap::new(),
+            solver: ConcolicState::default(),
+            stage_idx: Some(1),
+            success: false,
+            executed_instructions: 89,
+        };
+        assert!(ok_outcome.success);
+        assert_eq!(ok_outcome.executed_instructions, 342);
+        assert!(!abort_outcome.success);
+        assert_eq!(abort_outcome.executed_instructions, 89);
+        assert_eq!(abort_outcome.stage_idx, Some(1));
+    }
+
+    #[test]
+    fn apply_cognition_control_reloads_cross_checkpoint_scores_and_magic_numbers() {
+        use crate::input::{MoveFuzzInput, MoveInput};
+        use crate::meta::{FuzzMetadata, TargetFilters};
+        use crate::utils::SuperRand;
+        use movy_replay::meta::Metadata;
+        use movy_types::abi::{
+            MoveAbiSignatureToken, MoveFunctionAbi, MoveFunctionVisibility, MoveModuleAbi,
+            MoveModuleId, MovePackageAbi,
+        };
+
+        let pkg = MoveAddress::from_str(
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        )
+        .unwrap();
+        let swap_fn = MoveFunctionAbi {
+            name: "cross_cp_swap".to_string(),
+            visibility: MoveFunctionVisibility::Public,
+            is_entry: true,
+            type_parameters: vec![],
+            parameters: vec![MoveAbiSignatureToken::U64],
+            return_paramters: vec![],
+        };
+        let module_abi = MoveModuleAbi {
+            module_id: MoveModuleId {
+                module_address: pkg,
+                module_name: "cognition_cross_cp_mod".to_string(),
+            },
+            structs: vec![],
+            functions: vec![swap_fn],
+        };
+        let pkg_abi = MovePackageAbi {
+            package_id: pkg,
+            modules: vec![module_abi],
+        };
+        let mut base = Metadata::default();
+        base.abis.insert(pkg, pkg_abi.clone());
+        base.testing_abis.insert(pkg, pkg_abi);
+        base.module_address_to_package.insert(pkg, pkg);
+
+        let mut meta = FuzzMetadata::from_metadata(
+            base,
+            SuperRand::new(42),
+            vec![],
+            vec![pkg],
+            pkg,
+            pkg,
+            pkg,
+            BTreeMap::new(),
+            342286025,
+            1303,
+            1790000000000,
+            TargetFilters::default(),
+        );
+
+        let ctrl = r#"{
+            "cycle": 9,
+            "checkpoint": 339738000,
+            "target_module": "cognition_cross_cp_mod",
+            "target_function": "cross_cp_swap",
+            "ucb1_score": 2.4,
+            "function_scores": { "cognition_cross_cp_mod::cross_cp_swap": 9876 },
+            "magic_numbers": ["42424242", "0xdeadbeefcafe"]
+        }"#;
+        let updated = apply_cognition_control_json(&mut meta, ctrl);
+        assert!(updated > 0, "cross-checkpoint control must apply by default");
+
+        let ident = FunctionIdent::new(&pkg, "cognition_cross_cp_mod", "cross_cp_swap");
+        assert_eq!(meta.specific_function_scores.get(&ident).copied(), Some(9876));
+
+        let mut input = MoveFuzzInput::new();
+        input.inject_m1_m8_and_witnesses(&meta);
+        let pool_map = input.magic_number_pool(&meta);
+        let fn_pool = pool_map.get(&ident).expect("magic pool entry expected");
+        assert!(fn_pool.contains(&42424242u64.to_le_bytes().to_vec()));
+        assert!(fn_pool.contains(&0xdeadbeefcafeu64.to_le_bytes().to_vec()));
+
+        let strict_ctrl = r#"{
+            "checkpoint": 339738000,
+            "strict_checkpoint": true,
+            "function_scores": { "cognition_cross_cp_mod::cross_cp_swap": 1234 }
+        }"#;
+        assert_eq!(
+            apply_cognition_control_json(&mut meta, strict_ctrl),
+            0,
+            "strict_checkpoint: true must reject mismatched checkpoints"
+        );
+    }
+}

@@ -1,0 +1,192 @@
+{
+  "report_id": "adaptive-movy-and-multitarget-scaleup-2026-11-17",
+  "generated_at_utc": "2026-11-17T04:24:00Z",
+  "agent": "Hydrogen-Adaptive-Movy-And-FullVM-Targets",
+  "lead_coordinator": "ARGON",
+  "status": "COMPLETED_AND_LIVE_VERIFIED_WITH_UPSTREAM_BRIDGE_FINDING",
+  "modified_files_in_claim": [
+    "external_frameworks/movy/crates/movy-fuzz/src/executor.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/input.rs",
+    "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs",
+    "patches/movy_v13_intree.patch",
+    "rust_controller/src/main.rs",
+    "rust_controller/src/search_space_4d.rs",
+    "rust_controller/src/storage_router.rs",
+    "rust_controller/tests/math_recovery.rs",
+    "scripts/movy_dual_solver_sync_orchestrator.py",
+    "docs/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.json",
+    "docs/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.md"
+  ],
+  "root_causes_resolved": {
+    "movy_cross_checkpoint_cognition_drop": {
+      "file": "external_frameworks/movy/crates/movy-fuzz/src/executor.rs",
+      "fix": "apply_cognition_control_json only rejects cp != meta.checkpoint when strict_checkpoint == true; parses magic_numbers (decimal/hex u64/u128/U256) into MagicNumberPool + COGNITION_CONTROL_WITNESSES; merges function_scores without privilege_hints downgrade; added mtime reload tracking and unit tests."
+    },
+    "movy_sat_witness_and_treetracer": {
+      "files": [
+        "external_frameworks/movy/crates/movy-fuzz/src/input.rs",
+        "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs"
+      ],
+      "fix": "500ms-cached ingestion of solver_witnesses.json, sat_bcs_seed_*.json, solver_racing_metrics.json; cognition witness merge in matches_function and update_magic_number; reload at cycle == 1 and cycle % 50 == 0 across target-specific and shared /dev/shm/shadow_ipc/movy_control.json; atomic TreeTracer snapshot export to /dev/shm/shadow_ipc/tree_traces/<target>_<cycle>.tree.json (<= 12 files per target)."
+    },
+    "controller_tier1_fallback_and_test_filter": {
+      "files": [
+        "rust_controller/src/search_space_4d.rs",
+        "rust_controller/src/main.rs"
+      ],
+      "fix": "is_production_defi_target excludes *_tests, *_test, test_*, test_constants, *_mock*, *defensive_audit*, stdlib and toy modules (e.g., fat_loop) from production 4D missions; replaced scan_limit=32 Tier1_SameChannel fallback loop with select_next_adaptive_mission_idx scanning all tiers with soft visit cap and O(1) RAM Sophia cache; collect_sat_magic_numbers populates magic_numbers from solver_witnesses.json + sat_bcs_seed_*.json across all active Movy worker control JSONs; added adaptive static-analysis, export-repo-info, call-graph, type-graph, and fuzz-one --trace support."
+    },
+    "sophia_negative_cache_and_test_db_isolation": {
+      "file": "rust_controller/src/storage_router.rs",
+      "fix": "Replaced INSERT OR REPLACE on sophia_episodes with digest-aware record_daemon_iteration_memory_and_graph_with_digest preserving negative_cache=1 across CLEAN_EXECUTION unless package_digest changes; removed 250-row truncation on refuted_topologies load; guarded is_cargo_test_process and !sophia_db_path.starts_with(temp_dir) around VM/workspace fallback DB writes in write_verified_finding, apply_cognee_feedback, and record_daemon_iteration_memory_and_graph_with_digest."
+    },
+    "orchestrator_scaling_and_orthogonal_scans": {
+      "file": "scripts/movy_dual_solver_sync_orchestrator.py",
+      "fix": "Added check_system_resource_budget (<75% RAM, <70% /dev/shm, MAX_ACTIVE_MOVY_WORKERS=10), --install-dir /dev/shm/movy_builds/<target>, --lcov coverage.lcov emission, never -f; added sui_x_oracle_rules and turbos_bucket_aftermath targets; emitted sat_bcs_seed_*.json into /dev/shm/shadow_ipc; upgraded forward_movy_candidates_to_orthogonal_frameworks with followlinks=True and parallel MoveScanner/Skry scans producing orthogonal_scan_summary.json."
+    }
+  },
+  "patch_verification": {
+    "path": "patches/movy_v13_intree.patch",
+    "base_commit": "5f95c15",
+    "lines": 6165,
+    "bytes": 248337,
+    "files_in_diff": 31,
+    "git_apply_check_clean_archive": "PATCH_APPLY_CHECK_OK"
+  },
+  "verification_local_windows": {
+    "target_dir": "C:\\Users\\User\\Desktop\\Shadow1\\target_hydrogen_adaptive",
+    "clippy_workspace_all_targets_deny_warnings": "EXIT_0",
+    "cargo_test_workspace_all_targets": {
+      "passed": 67,
+      "failed": 0,
+      "ignored": 0
+    },
+    "cargo_test_rust_controller_all_targets": {
+      "passed": 158,
+      "failed": 0,
+      "ignored": 0,
+      "breakdown": {
+        "lib": 53,
+        "bin_main": 7,
+        "ci_offline": 6,
+        "framework_evidence": 7,
+        "grpc_replay_guardrails": 3,
+        "math_recovery": 13,
+        "movy_guardrails": 3,
+        "property_restoration": 4,
+        "sync_input": 2,
+        "test_4d_search_space_and_ucb1": 6,
+        "test_canonical_structures": 14,
+        "ucb1_exploration": 21,
+        "v11_dataflow_domain_openclaw": 19
+      }
+    },
+    "cargo_clippy_rust_controller_deny_warnings": {
+      "status": "FAILED_ON_PREEXISTING_CRATE_LINTS",
+      "details": "50 errors across pre-existing files (vm_execution_bridge.rs, accumulation_engine.rs, search_planner.rs, storage_router.rs pre-existing lines 904 & 1564); 0 compiler warnings in modified controller code during cargo test."
+    },
+    "py_compile_orchestrator": "PY_COMPILE_OK"
+  },
+  "verification_vm_shadow_control": {
+    "host": "shadow-control (europe-west3-a, shadow-511912)",
+    "movy_tests_lib": {
+      "crates": ["movy-fuzz", "movy-replay"],
+      "movy_fuzz_passed": 11,
+      "movy_fuzz_failed": 0,
+      "movy_replay_passed": 5,
+      "movy_replay_failed": 0,
+      "note": "Fixed stale 1970-01-01 mtimes on solver.rs and movy-replay/src/tracer/fuzz.rs before test/release build."
+    },
+    "movy_release_binary": {
+      "installed_path": "/usr/local/bin/movy",
+      "size_human": "125M",
+      "sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2"
+    },
+    "rust_controller_tests": {
+      "passed_across_12_executed_targets": 158,
+      "failed": 1,
+      "failed_test": "framework_evidence::wired_adapters_enforce_real_cli_contracts_and_honest_unavailability",
+      "failure_reason": "Pre-existing vm_execution_bridge.rs:342-348 falls back to /mnt/disks/shadow-data/shadow_canary_pkg/build (present on VM) even when package_path /nonexistent/pkg does not exist; left untouched per exclusive write-claim.",
+      "not_executed_due_to_early_abort": "tests/test_formal_prover_smt.rs (VM-only legacy file)"
+    },
+    "rust_controller_release_binary": {
+      "installed_path": "/usr/local/bin/shadow-rust-controller",
+      "size_human": "8.7M",
+      "sha256": "54829cae532306c2e2dfd9f4588a515b23759056266d4a889c9d233e2afccf34"
+    },
+    "vm_workspace_sync_note": "Before building on VM, 12 newer local files updated by 94890e7d/ARGON (adapters/*/src/lib.rs, rust_controller/src/{cloud_sync,framework_adapters,lib,monitor,vm_execution_bridge}.rs, rust_controller/tests/{framework_evidence,test_canonical_structures}.rs) were synced to /mnt/disks/shadow-data/Shadow1/ without touching local copies.",
+    "smoke_tests_before_cutover": [
+      "sui move build /mnt/disks/shadow-data/move_targets/sui_x_oracle --install-dir /dev/shm/movy_build_smoke/sui_x_oracle -> SUI_X_ORACLE_BUILD_OK",
+      "turbos build failed on legacy Edition syntax when invoked directly, while onchain worker turbos_bucket_aftermath (--onchains at :9005 CP 341905794) started cleanly without errors",
+      "sui_x_oracle_rules and turbos_bucket_aftermath 10s-bounded smoke runs started snapshot merge and history loading cleanly"
+    ]
+  },
+  "live_cutover_and_runtime_telemetry": {
+    "systemd_services": {
+      "shadow-movy-orchestrator": "active",
+      "shadow-rust-controller": "active (PID 1537946)"
+    },
+    "active_processes": {
+      "movy_fuzz_processes": 16,
+      "sui_fork_real": 2,
+      "l0_l9_engine_pid": 848
+    },
+    "controller_live_iterations": [
+      "step=1 mission_idx=5 Cetus::config::protocol_fee_rate (DT_0005) arm=Sui_Move_Prover",
+      "step=2 mission_idx=37 Cetus::tick::fee_growth_outside (DT_0037) arm=Knowdit_Semantics",
+      "step=3 mission_idx=105 DeepBook_v3::pool::get_referral_balances (DT_0105) arm=Knowdit_Semantics",
+      "step=4 mission_idx=177 DeepBook_v3::deepbook_core_account::withdraw_settled_amounts (DT_0177) arm=Knowdit_Semantics"
+    ],
+    "ipc_and_movy_reload_evidence": {
+      "movy_control_files": 13,
+      "sat_bcs_seed_files": 30,
+      "movy_seed_witness_files": 30,
+      "live_reload_log_example": "Exec 3550: live-reloaded 52 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_*.json & Cycle 200: live-reloaded 55 cognition scores/magic_numbers",
+      "tree_traces_generated": [
+        "cetus_clmm_1.tree.json (481B)",
+        "navi_prime_50.tree.json (1.6KB)",
+        "navi_prime_100.tree.json (1.6KB)",
+        "navi_prime_150.tree.json (1.6KB)"
+      ],
+      "lcov_files_generated": [
+        "navi_prime/output_latest/coverage.lcov (2.0KB, coverage_hits=45)",
+        "x_oracle/output_latest/coverage.lcov (8.6KB, coverage_hits=98)",
+        "triplet1_cetus_navi_deepbook/output_latest/coverage.lcov (2.0KB, coverage_hits=310)",
+        "suilend/output_latest/coverage.lcov (3.1KB, coverage_hits=613)"
+      ],
+      "new_workers_status_at_t_plus_90s": "sui_x_oracle_rules and turbos_bucket_aftermath running onchain/GraphQL object hydration cleanly; eval.json not yet emitted at check time"
+    },
+    "orthogonal_scan_summary": {
+      "path": "/mnt/disks/shadow-data/movy_runs/orthogonal_scan_summary.json",
+      "targets_scanned": 24,
+      "max_workers": 4,
+      "selected_protocols": {
+        "cetus_clmm": {"move_files": 199, "bytecode_files": 185, "move_scanner_findings": 45, "skry_edges": 375},
+        "deepbook": {"move_files": 257, "bytecode_files": 221, "move_scanner_findings": 63, "skry_edges": 497},
+        "scallop_protocol": {"move_files": 182, "bytecode_files": 144, "move_scanner_findings": 140, "skry_edges": 395},
+        "sui_x_oracle": {"move_files": 94, "bytecode_files": 9, "move_scanner_findings": 68, "skry_edges": 244},
+        "navi_prime": {"move_files": 52, "bytecode_files": 33, "move_scanner_findings": 40, "skry_edges": 119},
+        "suilend": {"move_files": 18, "bytecode_files": 0, "move_scanner_findings": 17, "skry_edges": 51},
+        "pyth_oracle": {"move_files": 39, "bytecode_files": 28, "move_scanner_findings": 18, "skry_edges": 68},
+        "supra_oracle": {"move_files": 5, "bytecode_files": 2, "move_scanner_findings": 4, "skry_edges": 19},
+        "switchboard_oracle": {"move_files": 3, "bytecode_files": 0, "move_scanner_findings": 3, "skry_edges": 10},
+        "turbos": {"move_files": 20, "bytecode_files": 20, "move_scanner_findings": 5, "skry_edges": 22},
+        "bucket": {"move_files": 11, "bytecode_files": 11, "move_scanner_findings": 13, "skry_edges": 29},
+        "aftermath": {"move_files": 12, "bytecode_files": 12, "move_scanner_findings": 9, "skry_edges": 32},
+        "wormhole_bridge": {"move_files": 24, "bytecode_files": 24, "move_scanner_findings": 16, "skry_edges": 54},
+        "defi_mainnet_mv": {"move_files": 0, "bytecode_files": 273, "move_scanner_findings": 0, "skry_edges": 0}
+      }
+    },
+    "sqlite_memory_state": {
+      "db_path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "sophia_episodes_total": 7333,
+      "sophia_negative_cache_1": 211,
+      "historical_test_leak_only": "1 pre-existing row FIND-RUST-ROUTER-TEST-01 with updated_at=2026-11-17T01:57:42Z; 0 new test leaks after fix"
+    },
+    "resource_headroom_after_log_rotation": {
+      "ram": "27Gi used / 94Gi total (66Gi available, ~29%)",
+      "dev_shm": "176M used / 32G total (1%)",
+      "disk_root": "221G used / 242G total (21G avail, 92%, after rotating ~11.8GB old append logs)"
+    }
+  }
+}

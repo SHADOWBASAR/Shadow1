@@ -60,7 +60,7 @@ impl FlashWrapper {
             package_id: hook.package_id.clone(),
             module_name: hook.repay_fn.split("::").next().unwrap_or("pool").to_string(),
             function_name: hook.repay_fn.split("::").nth(1).unwrap_or("repay").to_string(),
-            arguments: vec![hook.shared_pool_id, format!("Result(0)")],
+            arguments: vec![hook.shared_pool_id, "Result(0)".to_string()],
         };
 
         (borrow_step, inner_steps, repay_step)

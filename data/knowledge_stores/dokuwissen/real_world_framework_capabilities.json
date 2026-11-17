@@ -1,0 +1,107 @@
+{
+  "schema_version": "2.0.0",
+  "title": "Real-World Deep Technical Capability Matrix of 7+ Sui/Move Verification Frameworks",
+  "frameworks": {
+    "belobog_concolic_fuzzer": {
+      "framework_id": "belobog_concolic_fuzzer",
+      "canonical_name": "Belobog (arXiv 2510.xxxxx / ISSTA Move Concolic Fuzzer)",
+      "developer_or_maintainer": "Tsinghua / Move Security Research Group",
+      "architecture": "Type-Aware Dependency Graph + Dynamic Pool_obj Ledger State Crawler + SMT Concolic Engine",
+      "core_mechanisms": {
+        "ledger_state_crawler": "Crawls and categorizes on-chain ledger objects into Shared, Owned, Immutable, and Wrapped states; resolves Generic Type parameter instantiations dynamically.",
+        "hot_potato_resolution": "Identifies structs lacking 'drop' and 'store' abilities; automatically constructs multi-step PTB execution harnesses to borrow and repay flash loans within atomic transactions.",
+        "concolic_branch_solver": "Collects symbolic path conditions along branch instructions (assert!, if-else) and invokes Z3 SMT solver to invert branch outcomes and trigger unreachable error states.",
+        "proven_case_studies": [
+          "Cetus CLMM $223M checked_shlw Bitmask Inversion",
+          "Nemo Protocol Sui Liquidity Drain via unconstrained reward multiplier"
+        ]
+      },
+      "oracle_hole": "Understands bytecode execution validity and Move abort codes, but is completely blind to economic solvency invariants and cumulative rounding drift.",
+      "swarm_mitigation": "Tool Engineer & Protocol Economist formulate formal economic invariant predicates (reserve solvency, non-zero dust thresholds) injected as custom test assertions."
+    },
+    "sui_move_prover": {
+      "framework_id": "sui_move_prover",
+      "canonical_name": "Sui Prover (Asymptotic / Asymmetric Research) & Move Prover",
+      "developer_or_maintainer": "Mysten Labs / Asymmetric Research / Aptos Core",
+      "architecture": "Bytecode-to-Boogie Translation + Z3/cvc5 SMT Deductive Prover",
+      "core_mechanisms": {
+        "spec_blocks": "Supports #[spec_only] helper functions, 'ensures' post-conditions, 'requires' pre-conditions, and 'aborts_if' failure characterizations.",
+        "phantom_type_invariants": "Verifies that coin balances parameterized by phantom witness types (e.g. Coin<T>) cannot be converted or mixed across disparate asset classes.",
+        "inductive_solvency_proofs": "Proves mathematical induction over Q64.64 and U256 asset balances, verifying that deposit_reserve_shares monotonically maintains total_reserves >= total_liabilities."
+      },
+      "oracle_hole": "Proves deductive logic against formal specifications, but cannot invent specifications or interpret financial domain drift.",
+      "swarm_mitigation": "Math Agent translates BigQuery GQL causal graph loops directly into formal Move Prover specification blocks."
+    },
+    "certora_sui_prover": {
+      "framework_id": "certora_sui_prover",
+      "canonical_name": "Certora Prover for Sui Move (certoraRun)",
+      "developer_or_maintainer": "Certora Inc. & Sui Foundation",
+      "architecture": "CVL (Certora Verification Language) Compiler over CompiledMoveBytecode + Horn Clause SMT Solver",
+      "core_mechanisms": {
+        "cvl_rule_engine": "Defines parameterized 'rule', 'invariant', 'ghost' variables, and 'preserved' transition blocks over state mutations.",
+        "cross_function_invariants": "Proves that no sequence of public entry function calls can violate global protocol solvency or capability ownership invariants.",
+        "real_world_deployments": [
+          "Sui Native Bridge Cross-Chain Token Custody Verification",
+          "Suilend Obligation Health Score & Borrow Limit Conservation"
+        ]
+      },
+      "oracle_hole": "Requires manual authoring of comprehensive CVL rules; cannot discover unknown multi-protocol cross-PTB coupling paths.",
+      "swarm_mitigation": "Code Cartographer and Math Agent compile 4D-Triple attack patterns into modular CVL conservation blocks."
+    },
+    "revela_decompiler": {
+      "framework_id": "revela_decompiler",
+      "canonical_name": "Revela Move Bytecode Decompiler (sui-revela)",
+      "developer_or_maintainer": "Verichains",
+      "architecture": "Bytecode CFG Recovery + High-Level Move AST Reconstruction Engine",
+      "core_mechanisms": {
+        "ast_recovery": "Reconstructs human-readable Move syntax, struct definitions, ability declarations, and control-flow graphs directly from raw CompiledModule bytecode.",
+        "upgrade_differencing": "Compares decompiled bytecode AST between V1 and V2 packages to identify silent struct modifications, added dynamic field keys, and altered capability checks."
+      },
+      "oracle_hole": "Translates bytecode without semantic economic awareness; cannot tell if an altered calculation violates DeFi solvency.",
+      "swarm_mitigation": "Code Cartographer maps Revela decompilates into Map 1 (Program Map) and Map 2 (State Map) inside BigQuery Property Graph."
+    },
+    "static_analyzers_movebit_skry": {
+      "framework_id": "static_analyzers_movebit_skry",
+      "canonical_name": "MoveBit Move Analyzer / Skry / OtterSec & Zellic Static Linters",
+      "developer_or_maintainer": "MoveBit, OtterSec, Zellic",
+      "architecture": "Static AST Pattern Matching + Taint Analysis + Control-Flow Slicing",
+      "core_mechanisms": {
+        "pattern_detection": [
+          "public(package) entry visibility confusion",
+          "transfer::public_share_object(admin_cap) privilege leakage",
+          "reference-vs-value dereference state loss (&mut)",
+          "missing receipt pool_id verification in flash loan repayments",
+          "integer-mate checked_shlw MSB bitmask inversion bugs"
+        ]
+      },
+      "oracle_hole": "Produces excessive false positives and cannot evaluate dynamic runtime multi-transaction state accumulation.",
+      "swarm_mitigation": "Sophia III Episodic Memory deduplicates known benign warnings; Skeptic agent triages candidates."
+    },
+    "z3_cvc5_smt_solver": {
+      "framework_id": "z3_cvc5_smt_solver",
+      "canonical_name": "Z3 / cvc5 SMT Bit-Vector & Fixed-Point Prover (z3_formal_prover.py)",
+      "developer_or_maintainer": "Microsoft Research / Stanford / Shadow Swarm",
+      "architecture": "SMT-LIB2 Solver executing Bit-Vector (BV256) and Real/Int Arithmetic Theories",
+      "core_mechanisms": {
+        "exact_bitvector_math": "Models exact u256 overflow and bitwise operations: BitVecVal, bvmul, bvudiv, bvshl, bvlshr.",
+        "boundary_solving": "Disproves invalid shift bounds: proves that checked_shlw operand <= (0x1 << (256 - shift)) is required to prevent overflow wrapping.",
+        "staleness_interval_checking": "Proves multi-oracle price deviation limits and confidence interval boundary math."
+      },
+      "oracle_hole": "Requires algebraic equation formulation; cannot execute on-chain Sui state directly.",
+      "swarm_mitigation": "Math Agent extracts formula ASTs from Move code and translates them into parameterized SMT formulas."
+    },
+    "parallax_sui_fork": {
+      "framework_id": "parallax_sui_fork",
+      "canonical_name": "PARALLAX sui-fork / sui-test-validator Checkpoint Replay",
+      "developer_or_maintainer": "Shadow Defensive AI Swarm / Mysten Labs Tools",
+      "architecture": "Forked Sui Execution Engine with Multi-Checkpoint Snapshot & Dry-Run Superposition",
+      "core_mechanisms": {
+        "checkpoint_forking": "Clones exact mainnet state at any checkpoint sequence number into isolated memory forks on Azure/Cloud VMs.",
+        "superposition_dry_run": "Executes thousands of candidate Programmable Transaction Blocks (PTBs) in parallel without state commitment.",
+        "e_anom_calculation": "Measures net extractive arbitrage value (E_anom) across multi-protocol balance deltas."
+      },
+      "oracle_hole": "Requires realistic PTB sequences and initial parameter synthesis.",
+      "swarm_mitigation": "Belobog feeds concolic counterexamples into PARALLAX for deterministic mainnet reproduction."
+    }
+  }
+}

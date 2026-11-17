@@ -7,7 +7,7 @@
 //!   `sui-prover`, `z3`, `cvc5`, `revela`, `shadow-rust-controller`, `neo4j`, `otelopscol`),
 //! - Per-second Movy (`TreeTracer` + LCOV) & 8 orthogonal verification frameworks throughput,
 //! - Multi-GB Mainnet Checkpoint Fork (`sui-fork-real` + `mdbx.dat` + `/dev/shm` Zero-Copy caches),
-//! - Synchronisation status of Cloud Spanner (`shadow1/shadow_unified_graph`), BigQuery (`shadow_asi_arch`),
+//! - Synchronisation status of Cloud Spanner (`shadow-spanner-free/shadow_graph_from_513712`), BigQuery (`shadow_asi_arch`),
 //!   Neo4j (`127.0.0.1:7687`), Graphnosis (`.gai`), Cognee ECL, Sophia III, Knowdit/ReX/ItyFuzz, and Kùzu (`<15 µs`).
 
 use serde::{Deserialize, Serialize};
@@ -38,8 +38,8 @@ impl Default for LiveTelemetryConfig {
             gcp_project_vm1: "shadow-511912".to_string(),
             gcp_zone_vm1: "europe-west3-a".to_string(),
             vm1_instance_name: "shadow-control".to_string(),
-            spanner_instance: "shadow1".to_string(),
-            spanner_database: "shadow_unified_graph".to_string(),
+            spanner_instance: "shadow-spanner-free".to_string(),
+            spanner_database: "shadow_graph_from_513712".to_string(),
             spanner_doc_table: "ShadowDocumentationIndex".to_string(),
             subagent_model: "gemini-3.8-flash".to_string(),
             frameworks_count: 10,

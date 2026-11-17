@@ -46,6 +46,7 @@ pub struct PersistedFeedbackState {
     pub target_episode_counts: std::collections::HashMap<String, u64>,
     pub target_penalty_offsets: std::collections::HashMap<String, f64>,
     pub refuted_topologies: std::collections::HashSet<String>,
+    pub refuted_topology_digests: std::collections::HashMap<String, String>,
     pub arm_pulls_and_rewards: std::collections::HashMap<String, (u64, f64)>,
     pub arm_penalty_offsets: std::collections::HashMap<String, f64>,
     pub sophia_episodes_loaded: usize,
@@ -142,6 +143,80 @@ pub struct StorageRouter {
 impl StorageRouter {
     pub fn new(config: StorageRouterConfig) -> Self {
         Self { config }
+    }
+
+    fn is_cargo_test_process() -> bool {
+        if cfg!(test) {
+            return true;
+        }
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| {
+                p.to_str().map(|s| {
+                    let l = s.to_ascii_lowercase();
+                    l.contains("/deps/") || l.contains("\\deps\\")
+                })
+            })
+            .unwrap_or(false)
+    }
+
+    fn is_default_workspace_sophia(&self) -> bool {
+        if self.config.sophia_db_path.starts_with(std::env::temp_dir())
+            || self.config.base_data_dir.starts_with(std::env::temp_dir())
+        {
+            return false;
+        }
+        let s = self.config.sophia_db_path.to_string_lossy().to_ascii_lowercase();
+        let tmp = std::env::temp_dir().to_string_lossy().to_ascii_lowercase();
+        if s.starts_with("/tmp") || (!tmp.is_empty() && s.starts_with(&tmp)) || s.contains("test") {
+            return false;
+        }
+        s.ends_with("data/memory/asi_arch_memory.db")
+            || s.ends_with("data\\memory\\asi_arch_memory.db")
+            || s.contains("/mnt/disks/shadow-data/")
+            || s.contains("/home/or/shadow1/")
+    }
+
+    fn resolve_sophia_db_paths(&self, for_write: bool) -> Vec<PathBuf> {
+        let is_default_prod = self.is_default_workspace_sophia();
+        if !is_default_prod {
+            if for_write || self.config.sophia_db_path.exists() {
+                if for_write {
+                    if let Some(parent) = self.config.sophia_db_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                }
+                return vec![self.config.sophia_db_path.clone()];
+            }
+            return Vec::new();
+        }
+        if for_write && Self::is_cargo_test_process() {
+            return vec![std::env::temp_dir().join(format!(
+                "shadow_router_test_sophia_{}.db",
+                std::process::id()
+            ))];
+        }
+        let mut db_paths = Vec::new();
+        if self.config.sophia_db_path.exists() {
+            db_paths.push(self.config.sophia_db_path.clone());
+        }
+        for cand in [
+            "data/memory/asi_arch_memory.db",
+            "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+            "/mnt/disks/shadow-data/asi_arch_memory.db",
+        ] {
+            let p = PathBuf::from(cand);
+            if p.exists() && !db_paths.iter().any(|x| x == &p) {
+                db_paths.push(p);
+            }
+        }
+        if for_write && db_paths.is_empty() {
+            if let Some(parent) = self.config.sophia_db_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            db_paths.push(self.config.sophia_db_path.clone());
+        }
+        db_paths
     }
 
     /// Resolves the canonical physical filesystem directory for any of the 5 knowledge stores.
@@ -432,6 +507,42 @@ except Exception as e:
         ucb1_score: f64,
         verdict: &str,
     ) -> Result<(u64, u64, bool), String> {
+        self.record_daemon_iteration_memory_and_graph_with_digest(
+            mission_key,
+            invariant_id,
+            protocol,
+            module_name,
+            function_name,
+            defect_triple_id,
+            arm_name,
+            solver_family,
+            reward,
+            ucb1_score,
+            verdict,
+            "",
+        )
+        .await
+    }
+
+    /// Digest-aware daemon episode writeback: preserves existing `negative_cache = 1`
+    /// across subsequent `CLEAN_EXECUTION` runs when `package_digest` is unchanged,
+    /// resetting negative-cache status only when a new `package_digest` is observed.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn record_daemon_iteration_memory_and_graph_with_digest(
+        &self,
+        mission_key: &str,
+        invariant_id: &str,
+        protocol: &str,
+        module_name: &str,
+        function_name: &str,
+        defect_triple_id: usize,
+        arm_name: &str,
+        solver_family: &str,
+        reward: f64,
+        ucb1_score: f64,
+        verdict: &str,
+        package_digest: &str,
+    ) -> Result<(u64, u64, bool), String> {
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
         let triplet_id = format!("DT_{:04}", defect_triple_id);
         let target_key = format!("{}::{}::{}", protocol, module_name, function_name);
@@ -442,26 +553,13 @@ except Exception as e:
             format!("{:x}", hasher.finalize())
         };
 
-        let mut db_paths: Vec<String> = Vec::new();
-        if self.config.sophia_db_path.exists() {
-            db_paths.push(self.config.sophia_db_path.display().to_string());
-        }
-        for candidate in [
-            "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
-            "/mnt/disks/shadow-data/asi_arch_memory.db",
-        ] {
-            if Path::new(candidate).exists() && !db_paths.iter().any(|p| p == candidate) {
-                db_paths.push(candidate.to_string());
-            }
-        }
-        // Always ensure primary configured sophia_db_path is created if no disk DB existed yet
-        if db_paths.is_empty() {
-            if let Some(parent) = self.config.sophia_db_path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            db_paths.push(self.config.sophia_db_path.display().to_string());
-        }
+        let db_paths: Vec<String> = self
+            .resolve_sophia_db_paths(true)
+            .into_iter()
+            .map(|p| p.display().to_string())
+            .collect();
 
+        let digest_clean = package_digest.trim();
         let payload = serde_json::json!({
             "db_paths": db_paths,
             "mission_key": mission_key,
@@ -472,17 +570,30 @@ except Exception as e:
             "confidence": reward,
             "arm_name": arm_name,
             "solver_family": solver_family,
-            "notes": format!("daemon_arm={} ucb1={:.4} triple={}", arm_name, ucb1_score, triplet_id),
-            "is_false_positive": verdict.contains("REJECTED"),
+            "package_digest": digest_clean,
+            "notes": if digest_clean.is_empty() {
+                format!("daemon_arm={} ucb1={:.4} triple={}", arm_name, ucb1_score, triplet_id)
+            } else {
+                format!("daemon_arm={} ucb1={:.4} triple={} pkg_digest={}", arm_name, ucb1_score, triplet_id, digest_clean)
+            },
+            "is_false_positive": verdict.contains("REJECTED") || verdict.eq_ignore_ascii_case("dead_end_refuted"),
         });
 
         let py_script = r#"
-import hashlib, json, os, sqlite3, sys, time
+import hashlib, json, os, re, sqlite3, sys, time
 p = json.loads(sys.argv[1])
 ts_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 ep_count = 0
 ev_count = 0
 seen_real = set()
+cur_digest = str(p.get("package_digest") or "").strip()
+
+def extract_digest(notes_str):
+    if not notes_str:
+        return ""
+    m = re.search(r"pkg_digest=([^\s]+)", str(notes_str))
+    return m.group(1).strip() if m else ""
+
 for dbp in p["db_paths"]:
     real_p = os.path.realpath(dbp)
     if real_p in seen_real:
@@ -520,25 +631,70 @@ for dbp in p["db_paths"]:
         )""")
         ep_cols = {r[1] for r in cur.execute("PRAGMA table_info(sophia_episodes)").fetchall()}
         ep_id = f"EP-DAEMON-{int(time.time() * 1000)}-{hashlib.sha1(p['mission_key'].encode()).hexdigest()[:8]}"
-        ep_row = {
-            "episode_id": ep_id,
-            "topology_hash": p["topology_hash"],
-            "invariant_id": p["invariant_id"],
-            "target_descriptor": p["target_descriptor"],
-            "verdict": p["verdict"],
-            "confidence": float(p["confidence"]),
-            "tokens_saved_estimate": 240,
-            "hit_count": 1,
-            "created_at": ts_iso,
-            "notes": p["notes"],
-            "cot_trajectory": p["arm_name"],
-            "negative_cache": 1 if p["is_false_positive"] else 0,
-        }
-        ins_ep = {k: v for k, v in ep_row.items() if k in ep_cols}
-        if ins_ep:
-            cols_s = ", ".join(ins_ep.keys())
-            qs = ", ".join(["?"] * len(ins_ep))
-            cur.execute(f"INSERT OR REPLACE INTO sophia_episodes ({cols_s}) VALUES ({qs})", list(ins_ep.values()))
+        new_neg = 1 if p["is_false_positive"] else 0
+        new_verdict = p["verdict"]
+        new_notes = p["notes"]
+        hit_count = 1
+        existing = None
+        if "topology_hash" in ep_cols and "invariant_id" in ep_cols:
+            neg_expr = "coalesce(negative_cache, 0)" if "negative_cache" in ep_cols else "0"
+            hit_expr = "coalesce(hit_count, 1)" if "hit_count" in ep_cols else "1"
+            notes_expr = "coalesce(notes, '')" if "notes" in ep_cols else "''"
+            existing = cur.execute(
+                f"SELECT episode_id, verdict, {neg_expr}, {hit_expr}, {notes_expr} FROM sophia_episodes WHERE topology_hash = ? AND invariant_id = ? LIMIT 1",
+                (p["topology_hash"], p["invariant_id"]),
+            ).fetchone()
+        if existing is not None:
+            prev_ep_id, prev_verdict, prev_neg, prev_hits, prev_notes = existing
+            prev_neg_i = int(prev_neg or 0)
+            prev_digest = extract_digest(prev_notes)
+            digest_changed = bool(cur_digest and prev_digest and cur_digest != prev_digest)
+            hit_count = int(prev_hits or 1) + 1
+            if (prev_neg_i == 1 or str(prev_verdict or "") == "dead_end_refuted") and new_neg == 0 and not digest_changed:
+                final_neg = 1
+                final_verdict = prev_verdict
+                if prev_digest and "pkg_digest=" not in new_notes:
+                    new_notes = f"{new_notes} pkg_digest={prev_digest}".strip()
+            else:
+                final_neg = new_neg
+                final_verdict = new_verdict
+            upd_row = {
+                "target_descriptor": p["target_descriptor"],
+                "verdict": final_verdict,
+                "confidence": float(p["confidence"]),
+                "hit_count": hit_count,
+                "created_at": ts_iso,
+                "notes": new_notes,
+                "cot_trajectory": p["arm_name"],
+                "negative_cache": final_neg,
+            }
+            upd_filtered = {k: v for k, v in upd_row.items() if k in ep_cols}
+            if upd_filtered:
+                assign_s = ", ".join(f"{k} = ?" for k in upd_filtered.keys())
+                cur.execute(
+                    f"UPDATE sophia_episodes SET {assign_s} WHERE episode_id = ?",
+                    list(upd_filtered.values()) + [prev_ep_id],
+                )
+        else:
+            ep_row = {
+                "episode_id": ep_id,
+                "topology_hash": p["topology_hash"],
+                "invariant_id": p["invariant_id"],
+                "target_descriptor": p["target_descriptor"],
+                "verdict": new_verdict,
+                "confidence": float(p["confidence"]),
+                "tokens_saved_estimate": 240,
+                "hit_count": hit_count,
+                "created_at": ts_iso,
+                "notes": new_notes,
+                "cot_trajectory": p["arm_name"],
+                "negative_cache": new_neg,
+            }
+            ins_ep = {k: v for k, v in ep_row.items() if k in ep_cols}
+            if ins_ep:
+                cols_s = ", ".join(ins_ep.keys())
+                qs = ", ".join(["?"] * len(ins_ep))
+                cur.execute(f"INSERT INTO sophia_episodes ({cols_s}) VALUES ({qs})", list(ins_ep.values()))
 
         ev_cols = {r[1] for r in cur.execute("PRAGMA table_info(cognee_telemetry_events)").fetchall()}
         ev_id = f"COG-EV-{int(time.time() * 1000)}-{hashlib.sha1(p['target_descriptor'].encode()).hexdigest()[:8]}"
@@ -791,18 +947,16 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
             false
         };
 
-        // Always mirror verified findings to local embedded KùzuDB as well
-        let _ = self.write_kuzu_finding(finding);
+        let skip_default_prod_side_effects =
+            Self::is_cargo_test_process() && self.is_default_workspace_sophia();
 
-        // Idempotent mirror into Sophia III SQLite `verified_findings_v4` across configured and canonical VM paths
-        let mut db_targets: Vec<PathBuf> = Vec::new();
-        if self.config.sophia_db_path.exists() {
-            db_targets.push(self.config.sophia_db_path.clone());
+        // Always mirror verified findings to local embedded KùzuDB as well (unless test uses prod config)
+        if !skip_default_prod_side_effects {
+            let _ = self.write_kuzu_finding(finding);
         }
-        let canonical_vm_db = PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db");
-        if canonical_vm_db.exists() && canonical_vm_db != self.config.sophia_db_path {
-            db_targets.push(canonical_vm_db);
-        }
+
+        // Idempotent mirror into Sophia III SQLite `verified_findings_v4` (strictly isolated in tests)
+        let db_targets = self.resolve_sophia_db_paths(true);
         if !db_targets.is_empty() {
             let py_bin = if Path::new("/usr/bin/python3").exists() {
                 "/usr/bin/python3"
@@ -886,7 +1040,9 @@ for db_path in db_paths:
         if let Some(bq) = primary_bq_status {
             Ok(format!("{} + Neo4j({}) + Kuzu + SophiaSQLite", bq, neo4j_ok))
         } else {
-            let _ = self.append_delta_log(&finding_val);
+            if !skip_default_prod_side_effects {
+                let _ = self.append_delta_log(&finding_val);
+            }
             if neo4j_ok {
                 Ok("Neo4jFailover: saved_to_neo4j_kuzu_and_delta_log".to_string())
             } else {
@@ -1027,13 +1183,18 @@ for db_path in db_paths:
             }
         }
 
-        if let Some(parent) = self.config.cognee_feedback_path.parent() {
+        let cognee_write_path = if Self::is_cargo_test_process() && self.is_default_workspace_sophia() {
+            std::env::temp_dir().join(format!("shadow_router_test_cognee_{}.json", std::process::id()))
+        } else {
+            self.config.cognee_feedback_path.clone()
+        };
+        if let Some(parent) = cognee_write_path.parent() {
             if !parent.exists() {
                 let _ = std::fs::create_dir_all(parent);
             }
         }
         if let Err(e) = std::fs::write(
-            &self.config.cognee_feedback_path,
+            &cognee_write_path,
             serde_json::to_string_pretty(&store_json).unwrap_or_default(),
         ) {
             let fallback_path = std::path::PathBuf::from("/tmp/cognee_feedback.json");
@@ -1045,15 +1206,11 @@ for db_path in db_paths:
 
         // Also mirror feedback directly into `asi_arch_memory.db` (`cognee_telemetry_events`)
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
-        let mut db_paths = vec![self.config.sophia_db_path.display().to_string()];
-        for cand in [
-            "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
-            "/mnt/disks/shadow-data/asi_arch_memory.db",
-        ] {
-            if Path::new(cand).exists() && !db_paths.iter().any(|p| p == cand) {
-                db_paths.push(cand.to_string());
-            }
-        }
+        let db_paths: Vec<String> = self
+            .resolve_sophia_db_paths(true)
+            .into_iter()
+            .map(|p| p.display().to_string())
+            .collect();
         let sqlite_payload = serde_json::json!({
             "db_paths": db_paths,
             "event_id": insight_id,
@@ -1420,19 +1577,10 @@ for dbp in p["db_paths"]:
     }
 
     /// Queries Sophia III SQLite (`asi_arch_memory.db`) in `< 1 ms` to determine whether a topology/invariant
-    /// has already been refuted and marked in `negative_cache`.
-    pub fn is_sophia_negative_cached(&self, topology_hash: &str, invariant_id: &str) -> bool {
-        let mut db_candidates: Vec<PathBuf> = vec![self.config.sophia_db_path.clone()];
-        for fallback in [
-            "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
-            "/mnt/disks/shadow-data/asi_arch_memory.db",
-        ] {
-            let p = PathBuf::from(fallback);
-            if p.exists() && !db_candidates.iter().any(|x| x == &p) {
-                db_candidates.push(p);
-            }
-        }
-        let existing: Vec<String> = db_candidates
+    /// has already been refuted and marked in `negative_cache` (for the matching `package_digest`).
+    pub fn is_sophia_negative_cached(&self, topology_hash: &str, package_digest_or_inv: &str) -> bool {
+        let existing: Vec<String> = self
+            .resolve_sophia_db_paths(false)
             .into_iter()
             .filter(|p| p.exists())
             .map(|p| p.display().to_string())
@@ -1445,23 +1593,38 @@ for dbp in p["db_paths"]:
         let payload = serde_json::json!({
             "db_paths": existing,
             "topology_hash": topology_hash,
-            "invariant_id": invariant_id,
+            "digest_or_inv": package_digest_or_inv,
         });
         let py_script = r#"
-import json, sqlite3, sys
+import json, re, sqlite3, sys
 p = json.loads(sys.argv[1])
 hit = False
+req_arg = str(p.get("digest_or_inv") or "").strip()
 for dbp in p["db_paths"]:
     try:
         conn = sqlite3.connect(dbp, timeout=5)
         cur = conn.cursor()
-        row = cur.execute(
-            "SELECT 1 FROM sophia_episodes WHERE (topology_hash = ? OR invariant_id = ?) AND (coalesce(negative_cache, 0) = 1 OR verdict = 'dead_end_refuted') LIMIT 1",
-            (p["topology_hash"], p["invariant_id"]),
-        ).fetchone()
+        cols = {r[1] for r in cur.execute("PRAGMA table_info(sophia_episodes)").fetchall()}
+        notes_col = "coalesce(notes, '')" if "notes" in cols else "''"
+        rows = cur.execute(
+            f"SELECT invariant_id, {notes_col} FROM sophia_episodes WHERE topology_hash = ? AND (coalesce(negative_cache, 0) = 1 OR verdict = 'dead_end_refuted')",
+            (p["topology_hash"],),
+        ).fetchall()
         conn.close()
-        if row is not None:
-            hit = True
+        for inv_id, notes in rows:
+            if not req_arg:
+                hit = True
+                break
+            m = re.search(r"pkg_digest=([^\s]+)", str(notes or ""))
+            stored_digest = m.group(1).strip() if m else ""
+            if req_arg.startswith("0x"):
+                if not stored_digest or stored_digest == req_arg:
+                    hit = True
+                    break
+            elif inv_id == req_arg:
+                hit = True
+                break
+        if hit:
             break
     except Exception:
         pass
@@ -1632,24 +1795,9 @@ print("1" if hit else "0")
             }
         }
 
-        // 2. Read recent rows from `asi_arch_memory.db` (`sophia_episodes` + `cognee_telemetry_events`)
-        let mut db_candidates = Vec::new();
-        if self.config.sophia_db_path.exists() {
-            db_candidates.push(self.config.sophia_db_path.clone());
-        }
-        if is_default_workspace {
-            for cand in [
-                "data/memory/asi_arch_memory.db",
-                "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
-                "/mnt/disks/shadow-data/asi_arch_memory.db",
-            ] {
-                let p = PathBuf::from(cand);
-                if p.exists() && !db_candidates.iter().any(|x| x == &p) {
-                    db_candidates.push(p);
-                }
-            }
-        }
-        let existing_dbs: Vec<String> = db_candidates
+        // 2. Read persisted rows from `asi_arch_memory.db` (`sophia_episodes` + `cognee_telemetry_events`)
+        let existing_dbs: Vec<String> = self
+            .resolve_sophia_db_paths(false)
             .into_iter()
             .filter(|p| p.exists())
             .map(|p| p.display().to_string())
@@ -1659,11 +1807,12 @@ print("1" if hit else "0")
             let (py_bin, _) = self.resolve_python_and_kuzu_script();
             let payload = serde_json::json!({ "db_paths": existing_dbs });
             let py_script = r#"
-import json, os, sqlite3, sys
+import json, os, re, sqlite3, sys
 p = json.loads(sys.argv[1])
 target_counts = {}
 target_penalties = {}
 refuted = []
+refuted_digests = {}
 arm_stats = {}
 arm_penalties = {}
 ep_loaded = 0
@@ -1682,8 +1831,20 @@ for dbp in p["db_paths"]:
             cols = {r[1] for r in cur.execute("PRAGMA table_info(sophia_episodes)").fetchall()}
             neg_col = "coalesce(negative_cache, 0)" if "negative_cache" in cols else "0"
             cot_col = "coalesce(cot_trajectory, '')" if "cot_trajectory" in cols else "''"
+            notes_col = "coalesce(notes, '')" if "notes" in cols else "''"
+            # Always load ALL negative-cached / refuted topologies without LIMIT 250 truncation
+            ref_rows = cur.execute(
+                f"SELECT topology_hash, {notes_col} FROM sophia_episodes WHERE coalesce({neg_col}, 0) = 1 OR verdict = 'dead_end_refuted'"
+            ).fetchall()
+            for r_topo, r_notes in ref_rows:
+                if r_topo:
+                    t_s = str(r_topo)
+                    refuted.append(t_s)
+                    m = re.search(r"pkg_digest=([^\s]+)", str(r_notes or ""))
+                    if m:
+                        refuted_digests[t_s] = m.group(1).strip()
             rows = cur.execute(
-                f"SELECT topology_hash, invariant_id, target_descriptor, verdict, confidence, {neg_col}, {cot_col} FROM sophia_episodes ORDER BY rowid DESC LIMIT 250"
+                f"SELECT topology_hash, invariant_id, target_descriptor, verdict, confidence, {neg_col}, {cot_col} FROM sophia_episodes ORDER BY rowid DESC LIMIT 500"
             ).fetchall()
             ep_loaded += len(rows)
             for topo, inv_id, desc, verdict, conf, neg, arm in rows:
@@ -1741,6 +1902,7 @@ print(json.dumps({
     "target_counts": target_counts,
     "target_penalties": target_penalties,
     "refuted": list(set(refuted)),
+    "refuted_digests": refuted_digests,
     "arm_stats": arm_stats,
     "arm_penalties": arm_penalties,
     "ep_loaded": ep_loaded,
@@ -1774,6 +1936,13 @@ print(json.dumps({
                             for item in ref_arr {
                                 if let Some(s) = item.as_str() {
                                     state.refuted_topologies.insert(s.to_string());
+                                }
+                            }
+                        }
+                        if let Some(rd_map) = val.get("refuted_digests").and_then(|v| v.as_object()) {
+                            for (k, v) in rd_map {
+                                if let Some(d) = v.as_str() {
+                                    state.refuted_topology_digests.insert(k.clone(), d.to_string());
                                 }
                             }
                         }
@@ -1906,6 +2075,17 @@ print(json.dumps({
             }
         }
 
+        let live_out_dir = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+            .join(target_name)
+            .join("output_latest");
+        if live_out_dir.is_dir() {
+            let out_tmp = live_out_dir.join("movy_control.json.tmp");
+            let out_dst = live_out_dir.join("movy_control.json");
+            if std::fs::write(&out_tmp, &raw_json).is_ok() {
+                let _ = std::fs::rename(&out_tmp, &out_dst);
+            }
+        }
+
         Ok(target_path)
     }
 }
@@ -1916,9 +2096,11 @@ mod tests {
 
     #[test]
     fn test_kuzu_w1_w10_structural_hints_and_sophia_cache_offline_safe() {
-        let mut cfg = StorageRouterConfig::default();
-        cfg.sophia_db_path = std::env::temp_dir().join("nonexistent_sophia_v119_test.db");
-        cfg.kuzu_db_path = std::env::temp_dir().join("nonexistent_kuzu_v119_test");
+        let cfg = StorageRouterConfig {
+            sophia_db_path: std::env::temp_dir().join("nonexistent_sophia_v119_test.db"),
+            kuzu_db_path: std::env::temp_dir().join("nonexistent_kuzu_v119_test"),
+            ..Default::default()
+        };
         let router = StorageRouter::new(cfg);
 
         assert!(!router.is_sophia_negative_cached("missing_hash", "missing_inv"));
@@ -1934,10 +2116,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp_base);
         std::fs::create_dir_all(tmp_base.join("memory")).unwrap();
 
-        let mut cfg = StorageRouterConfig::default();
-        cfg.base_data_dir = tmp_base.clone();
-        cfg.cognee_feedback_path = tmp_base.join("memory/cognee_feedback.json");
-        cfg.sophia_db_path = tmp_base.join("memory/asi_arch_memory.db");
+        let cfg = StorageRouterConfig {
+            base_data_dir: tmp_base.clone(),
+            cognee_feedback_path: tmp_base.join("memory/cognee_feedback.json"),
+            sophia_db_path: tmp_base.join("memory/asi_arch_memory.db"),
+            ..Default::default()
+        };
 
         let feedback_json = serde_json::json!({
             "strategy_penalties": {

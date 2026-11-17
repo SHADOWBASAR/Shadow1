@@ -633,9 +633,11 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
     use shadow_rust_controller::cloud_sync::{CloudSyncClient, CloudSyncConfig};
     use shadow_rust_controller::storage_router::{DataPlaneMode, StorageRouter, StorageRouterConfig};
 
-    let mut cfg = StorageRouterConfig::default();
-    cfg.active_mode = DataPlaneMode::Neo4jFailover;
-    let mut router = StorageRouter::new(cfg);
+    let cfg = StorageRouterConfig {
+        active_mode: DataPlaneMode::Neo4jFailover,
+        ..Default::default()
+    };
+    let router = StorageRouter::new(cfg);
 
     // 1. Verify KùzuDB real Cypher query against populated Dual-Graph
     if router.config.kuzu_db_path.exists() {
@@ -669,7 +671,33 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
     }
 
     // 3. Test Cognee ECL Feedback (`apply_cognee_feedback`) with 3x CONTRADICTED amplification
-    let cog1 = router
+    // Isolate all write paths into a unique temp dir so tests never pollute prod DBs, JSONL logs, or Neo4j.
+    let unique_nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let isolated_dir = std::env::temp_dir().join(format!(
+        "shadow_router_test_{}_{}",
+        std::process::id(),
+        unique_nanos
+    ));
+    let _ = std::fs::create_dir_all(&isolated_dir);
+    let isolated_cfg = StorageRouterConfig {
+        active_mode: DataPlaneMode::Neo4jFailover,
+        base_data_dir: isolated_dir.clone(),
+        neo4j_http_url: "http://127.0.0.1:1".to_string(),
+        neo4j_bolt_url: "bolt://127.0.0.1:1".to_string(),
+        kuzu_db_path: isolated_dir.join("kuzu_db"),
+        sophia_db_path: isolated_dir.join("asi_arch_memory.db"),
+        cognee_feedback_path: isolated_dir.join("cognee_feedback.json"),
+        graphnosis_gai_path: isolated_dir.join("graphnosis.gai"),
+        sync_delta_log_path: isolated_dir.join("sync_delta_log.jsonl"),
+        latest_bounties_path: isolated_dir.join("latest_bounties.json"),
+        ..Default::default()
+    };
+    let mut isolated_router = StorageRouter::new(isolated_cfg);
+
+    let cog1 = isolated_router
         .apply_cognee_feedback(
             "TEST-COG-01",
             "test_pause_arm_rust",
@@ -681,7 +709,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         .expect("Cognee ECL feedback 1 should succeed");
     assert_eq!(cog1.failure_category, "ADMIN_PAUSE_CAP_FP");
 
-    let _ = router
+    let _ = isolated_router
         .apply_cognee_feedback(
             "TEST-COG-02",
             "test_pause_arm_rust",
@@ -692,7 +720,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         .await
         .unwrap();
 
-    let cog3 = router
+    let cog3 = isolated_router
         .apply_cognee_feedback(
             "TEST-COG-03",
             "test_pause_arm_rust",
@@ -743,7 +771,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         dry_run: true,
         ..Default::default()
     });
-    let write_res = router
+    let write_res = isolated_router
         .write_verified_finding(&sample_finding, &cloud_sync, None)
         .await
         .expect("Failover write should succeed");
@@ -752,4 +780,5 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         "Unexpected write status: {}",
         write_res
     );
+    let _ = std::fs::remove_dir_all(&isolated_dir);
 }
