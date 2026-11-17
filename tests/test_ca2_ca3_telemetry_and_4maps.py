@@ -554,13 +554,35 @@ def test_ca3_python_4maps_divergence_from_sql_and_tvf_consumer_contracts() -> No
     for src_text in (adv_sql, align_py):
         assert "tvf_multi_hop_flash_loan_paths" in src_text
         assert "tvf_derive_cross_protocol_4d_missions" in src_text
-        # Documented contract finding: tvf_multi_hop_flash_loan_paths joins ProgramNode p2.node_id
-        # directly to edge_oracle_and_pool_coupling.src_node_id (which references StateNode),
-        # bypassing edge_state_mutation -> map2_state_object_nodes.
-        assert "ON p2.node_id = e_orac.src_node_id" in src_text
+        # Remediated CA3 contract: tvf_multi_hop_flash_loan_paths joins ProgramNode p2
+        # through edge_state_mutation -> map2_state_object_nodes st -> edge_oracle_and_pool_coupling.
+        assert "ON p2.node_id = e_mut.src_node_id" in src_text
+        assert "ON e_mut.dst_node_id = st.node_id" in src_text
+        assert "ON st.node_id = e_orac.src_node_id" in src_text
+        assert "ON p2.node_id = e_orac.src_node_id" not in src_text
 
     assert "tvf_derive_cross_protocol_4d_missions" in cloud_sync_rs
     assert "fetch_prioritized_4d_missions" in cloud_sync_rs
     assert "shadow_nonlinear_4map_graph" in mcp_py
     assert "map4_accumulation_and_epoch_nodes" in spark_py
     assert "30_epochs" in spark_py
+
+
+def test_ca4_adk_swarm_app_canonical_verify_endpoint(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from cloud_platform.adk_swarm_app.main import app
+
+    client = TestClient(app)
+    resp = client.post(
+        "/canonical/verify",
+        json={"protocol_name": "NAVI_Prime", "module_name": "lending", "solver_timeout_ms": 15000},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["result_id"].startswith("PROOF-REC-")
+    assert isinstance(body["property_holds"], bool)
+    assert isinstance(body["counterexample_found"], bool)
+    assert isinstance(body["spec_coverage"], float)
+    assert body["solver_engine"] == "sui_prover_z3_smt"
+    assert body["graph_context_applied"] is True
+    assert Path(body["persisted_path"]).exists() or body["persisted"] is True

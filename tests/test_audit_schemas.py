@@ -758,31 +758,49 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertIn("reqwest", cargo_content)
         self.assertIn("clap", cargo_content)
 
-        # 2. Verify ADK Rust Coding Swarm self-test execution
+        # 2. Verify ADK Rust Coding Swarm self-test execution in an isolated temp dir
+        import cloud_platform.adk_rust_coding_swarm as adk_swarm_mod
+
         swarm = ADKRustCodingSwarm(
             primary_project="shadow-511912",
             secondary_project="shadow-9cd16",
         )
-        try:
-            session = swarm.execute_self_test()
-            self.assertTrue(session.syntax_valid)
-            self.assertEqual(session.code_assist_endpoint, "cloudaicompanion.googleapis.com")
-            self.assertGreaterEqual(session.cached_context_tokens, 32768)
+        with TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            try:
+                with (
+                    patch.object(
+                        adk_swarm_mod,
+                        "CODEX_SYNTHESIS_ARTIFACT_PATH",
+                        tmp_path / "codex_cli_model_router_synthesis_artifact.json",
+                    ),
+                    patch.object(
+                        adk_swarm_mod,
+                        "EIGHT_COUPLINGS_OUTPUT_PATH",
+                        tmp_path / "codex_model_router_8_couplings_specs.json",
+                    ),
+                ):
+                    session = swarm.execute_self_test(
+                        output_path=tmp_path / "self_test_generated_invariants.rs"
+                    )
+                self.assertTrue(session.syntax_valid)
+                self.assertEqual(session.code_assist_endpoint, "cloudaicompanion.googleapis.com")
+                self.assertGreaterEqual(session.cached_context_tokens, 32768)
 
-            generated_file = Path(session.generated_file)
-            self.assertTrue(generated_file.exists())
-            generated_code = generated_file.read_text(encoding="utf-8")
-            self.assertIn("MAX_ORACLE_STALENESS_MS", generated_code)
-            self.assertIn("MIN_LIQUIDATABLE_DUST_MIST", generated_code)
-            self.assertIn("verify_e1_oracle_staleness", generated_code)
-            self.assertIn("verify_f2_liquidation_dust", generated_code)
-            self.assertIn("verify_f1_flash_loan_solvency", generated_code)
-            self.assertIn("evaluate_e1_f2_f1_composite", generated_code)
-        except Exception as exc:
-            if "curl exit 6" in str(exc) or "offline" in str(exc).lower() or "could not resolve host" in str(exc).lower():
-                import unittest
-                raise unittest.SkipTest(f"Live AI Companion / Model Router endpoint offline: {exc}")
-            raise
+                generated_file = Path(session.generated_file)
+                self.assertTrue(generated_file.exists())
+                generated_code = generated_file.read_text(encoding="utf-8")
+                self.assertIn("MAX_ORACLE_STALENESS_MS", generated_code)
+                self.assertIn("MIN_LIQUIDATABLE_DUST_MIST", generated_code)
+                self.assertIn("verify_e1_oracle_staleness", generated_code)
+                self.assertIn("verify_f2_liquidation_dust", generated_code)
+                self.assertIn("verify_f1_flash_loan_solvency", generated_code)
+                self.assertIn("evaluate_e1_f2_f1_composite", generated_code)
+            except Exception as exc:
+                if "curl exit 6" in str(exc) or "offline" in str(exc).lower() or "could not resolve host" in str(exc).lower():
+                    import unittest
+                    raise unittest.SkipTest(f"Live AI Companion / Model Router endpoint offline: {exc}")
+                raise
 
     def test_advanced_domain_catalog_and_raw_framework_ingestion(self):
         catalog_path = (
@@ -963,12 +981,14 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertEqual(res["query_type"], "iso_gql_attack_chain")
 
     def test_mcp_run_heavy_verification_pipeline(self):
-        """Test live MCP run_heavy_verification_pipeline tool."""
-        res = run_heavy_verification_pipeline(
-            pipeline_mode="all",
-            target_protocol="Suilend",
-            defect_class="ORACLE_01",
-        )
+        """Test live MCP run_heavy_verification_pipeline tool with isolated test DB."""
+        with TemporaryDirectory() as tmpdir:
+            res = run_heavy_verification_pipeline(
+                pipeline_mode="all",
+                target_protocol="Suilend",
+                defect_class="ORACLE_01",
+                isolated_data_dir=tmpdir,
+            )
         self.assertEqual(res["status"], "verification_pipeline_completed")
         self.assertTrue(res["z3_formal_proofs"]["all_sat_counterexamples_found"])
         self.assertEqual(res["z3_formal_proofs"]["proofs_count"], 3)

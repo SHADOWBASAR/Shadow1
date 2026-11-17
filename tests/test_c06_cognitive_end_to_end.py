@@ -679,9 +679,11 @@ def test_c06_d_errors_timeouts_missing_binary_and_backend_unexpressible(tmp_path
         mem.close()
 
 
-def test_fs1_to_fs4_static_and_contractual_state(tmp_path: Path) -> None:
-    """(d) Honest verification of FS1-FS4 implementation status without masking existing gaps."""
-    # FS1: build_nonlinear_verification_plan produces stage/CLI dicts; sole caller does not execute them
+def test_fs1_to_fs4_remediated_execution_graph_persist_and_cost(tmp_path: Path) -> None:
+    """(d) Verify remediated FS1-FS4 contracts across execution matrix, graph flow, JSONL persistence, and measured cost."""
+    from sui_audit_workflow.framework_execution_matrix import execute_nonlinear_verification_plan
+
+    # FS1: execute_nonlinear_verification_plan runs in-process Z3 invariants and consumes upstream stages
     plan = build_nonlinear_verification_plan("NAVI_Prime")
     assert plan["framework_count"] == len(FRAMEWORK_EXECUTION_MATRIX)
     assert [s["framework"] for s in plan["nonlinear_stages"]] == [
@@ -690,12 +692,13 @@ def test_fs1_to_fs4_static_and_contractual_state(tmp_path: Path) -> None:
         "movy_sovereign_core",
         "parallax_sui_fork",
     ]
-    assert "subprocess" not in inspect.getsource(build_nonlinear_verification_plan)
+    exec_plan = execute_nonlinear_verification_plan("NAVI_Prime", execute_live_commands=False)
+    assert exec_plan["stages_executed"] == 4
+    assert exec_plan["z3_proofs_executed"] >= 1
     research_src = (REPO_ROOT / "cloud_platform" / "autonomous_deep_research_engine.py").read_text(encoding="utf-8")
-    assert "build_nonlinear_verification_plan" in research_src
-    assert "subprocess" not in research_src
+    assert "execute_nonlinear_verification_plan" in research_src
 
-    # FS2: AdkCanonicalAuditPipeline.execute_audit fetches graph_res, passes retrieval_res['code'] only, reports len(graph_res)
+    # FS2: AdkCanonicalAuditPipeline.execute_audit passes graph_res into BOTH run_movy_concolic and verify_specifications
     adk_path = REPO_ROOT / "src" / "sui_audit_workflow" / "adk_canonical_pipeline.py"
     adk_src = adk_path.read_text(encoding="utf-8")
     adk_ast = ast.parse(adk_src)
@@ -703,33 +706,33 @@ def test_fs1_to_fs4_static_and_contractual_state(tmp_path: Path) -> None:
     calls = [n for n in ast.walk(execute_fn) if isinstance(n, ast.Call)]
     concolic_call = next(c for c in calls if isinstance(c.func, ast.Attribute) and c.func.attr == "run_movy_concolic")
     verifier_call = next(c for c in calls if isinstance(c.func, ast.Attribute) and c.func.attr == "verify_specifications")
-    assert "graph_res" not in {n.id for n in ast.walk(concolic_call) if isinstance(n, ast.Name)}
-    assert "graph_res" not in {n.id for n in ast.walk(verifier_call) if isinstance(n, ast.Name)}
+    assert "graph_res" in {n.id for n in ast.walk(concolic_call) if isinstance(n, ast.Name)}
+    assert "graph_res" in {n.id for n in ast.walk(verifier_call) if isinstance(n, ast.Name)}
 
-    # FS3: VertexAiMemoryBankService.consolidate_and_persist builds & returns dict with NO persistent write
-    consolidate_fn = next(
-        n for n in ast.walk(adk_ast) if isinstance(n, ast.FunctionDef) and n.name == "consolidate_and_persist"
-    )
-    consolidate_src = ast.get_source_segment(adk_src, consolidate_fn) or ""
-    assert "sqlite3" not in consolidate_src and "write_text" not in consolidate_src
-    built = VertexAiMemoryBankService().consolidate_and_persist(
+    # FS3: VertexAiMemoryBankService.consolidate_and_persist persists JSONL records and verifies readback
+    mem_jsonl = tmp_path / "adk_proofs.jsonl"
+    svc = VertexAiMemoryBankService(storage_path=mem_jsonl)
+    built = svc.consolidate_and_persist(
         {"target_protocol": "NAVI_Prime", "target_module": "lending"},
         {"function_name": "checked_shlw", "invariant_checked": "inv", "property_holds": False, "counterexample_found": True},
     )
     assert built["result_id"].startswith("PROOF-REC-")
-    real_sched = ContextualBanditScheduler(
-        db_path=tmp_path / "real_writer.db",
-        feedback_json_path=tmp_path / "real_writer.json",
-    )
-    assert real_sched.save_state() == {"sqlite_saved": True, "json_saved": True}
+    assert built["persisted"] is True and built["readback_verified"] is True
+    assert mem_jsonl.exists() and len(svc.read_persisted_records()) == 1
 
-    # FS4: execute_audit passes hardcoded cost_usd=0.042 into OptimizerAgent.optimize_run
+    # FS4: execute_audit reports measured cost/telemetry (zero local cloud LLM cost instead of static 0.042)
     opt_call = next(c for c in calls if isinstance(c.func, ast.Attribute) and c.func.attr == "optimize_run")
-    assert 0.042 in [
+    assert 0.042 not in [
         n.value for n in ast.walk(opt_call) if isinstance(n, ast.Constant) and isinstance(n.value, float)
     ]
 
-    adk_summary = AdkCanonicalAuditPipeline().execute_audit("NAVI_Prime", "lending")
+    pipeline = AdkCanonicalAuditPipeline(memory_store_path=tmp_path / "pipeline_proofs.jsonl")
+    adk_summary = pipeline.execute_audit("NAVI_Prime", "lending")
     assert adk_summary["execution_phases_completed"] == 5
     assert adk_summary["graph_context_count"] >= 1
-    assert adk_summary["pareto_optimization"]["pareto_fitness"] == 0.9958
+    assert adk_summary["concolic_fuzzing"]["graph_context_applied"] is True
+    assert adk_summary["formal_verification"]["graph_context_applied"] is True
+    assert adk_summary["measured_cost_usd"] == 0.0
+    assert adk_summary["cost_source"] == "measured_execution_telemetry"
+    assert adk_summary["bigquery_memory_consolidation"]["persisted"] is True
+    assert adk_summary["pareto_optimization"]["measured_cost_usd"] == 0.0
