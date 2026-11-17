@@ -90,7 +90,7 @@
         "counterexample",
         "log"
       ],
-      "status": "adapter/code documented; installed operational runner unverified"
+      "status": "Wrapper present, certoraSuiProver absent in direct VM PATH check; unavailable backend must remain blocked, help exit0 is not verification"
     },
     {
       "id": "smt-racer",
@@ -184,8 +184,8 @@
         "state/economic delta",
         "replay evidence"
       ],
-      "evidence": "native sui-fork-real ELF + exactfork_metadata found; ports9002/9005 historical, not listening in VM runtimeaudit",
-      "status": "binary/data preserved; gRPC transport/real replay not currently verified; Rustsimulate stub not accepted"
+      "evidence": "A-20261117-2157-01 and attached Ops report; earlier not-listening observation is historical, not current runtime authority",
+      "status": "Native fork services and ports9002/9005 observed running in VM reports2026-11-17; semantic replay/result-delta integration and acceptance remain separate"
     }
   ],
   "stores": [
@@ -208,7 +208,8 @@
         "optional dependencies",
         "constructor reset now guarded in Codexpatch",
         "upstreamrepository archived2025-10-10; pinversion/exportportable"
-      ]
+      ],
+      "runtime_observation": "Peer reports show read-only opens succeed and engine cycles complete; retained handles in old orchestrator PID871 explain its self-probe errors. W1-W10=0 remains a separate semantic query/input issue; RO engine fallback alone is not a verified root-cause repair."
     },
     {
       "id": "sophia",
@@ -224,7 +225,8 @@
         "verdict evidence",
         "expiry/invalidation reason"
       ],
-      "status": "SQLite real; incompatible schema must preserve data"
+      "status": "SQLite real; incompatible schema must preserve data",
+      "runtime_observation": "Peer reports show new episodes and increasing graph/feedback rows; full cold-reload attribution and version invalidation not yet accepted."
     },
     {
       "id": "cognee-ecl",
@@ -252,15 +254,16 @@
     {
       "id": "neo4j",
       "use": "optionalremote graph witness/mirror",
-      "status": "liveimport unproven; unsafeCypherfallback fixed onlyinCodexpatch"
+      "status": "VM Neo4j observed serving and growing in attached2026-11-17 peer reports; original Ubuntu-PC access remains separate/unverified",
+      "evidence": "VM :7474/:7687, CogneeFeedbackNode updates; does not prove all semantic query paths"
     }
   ],
   "mathematics": {
     "four_search_dimensions": [
       "D1 protocol/sector",
       "D2 defect triplet",
-      "D3 concrete shared-object mapping",
-      "D4 type parameters/seed"
+      "D3 object/type bindings",
+      "D4 composite version/integration context (old_version,new_version,integration_path,legacy_objects)"
     ],
     "causal_tiers": [
       "same statechannel",
@@ -310,7 +313,20 @@
       "schema/toolversion",
       "scopechange",
       "negativecacheTTL"
-    ]
+    ],
+    "historical_execution_seed_dimensions": [
+      "D1 protocol/sector",
+      "D2 defect triplet",
+      "D3 concrete shared-object mapping",
+      "D4 type parameters/seed"
+    ],
+    "dimension_contract": {
+      "source": "docs/03 domain specification §5.2 and implementation_plan.md#triplet-bandit-contract",
+      "semantic_context_type": "src/sui_audit_workflow/triplet_matrix_and_control.py::FourthDimensionContext",
+      "execution_binding_type": "rust_controller/src/search_space_4d.rs::ConcreteExecutionSeed4D",
+      "rule": "Version/integration context, execution seed/snapshot binding, graph maps and MAP-Elites descriptors are separate typed contracts; explicit mapping and upgrade invalidation are required, not established by file presence.",
+      "legacy_field": "historical_execution_seed_dimensions preserves previous interpretation; not current semantic D4"
+    }
   },
   "platform_policy": {
     "devcontainer": "sameimage/toolpins inVSCode,Codespaces,CI; fastofflinebaseline separateheavyframeworkimage",
@@ -617,5 +633,17 @@
       "ray": "cloud_platform/ray_distributed_verifier.py contains actual actors, legacy Belobog actor needs replacement before activation",
       "dataproc": "framework_execution_matrix registers gcloud batch command; live job execution not established"
     }
+  },
+  "reconciliation_20261117": {
+    "at": "2026-11-17T22:09:49+01:00",
+    "scope": "Documentation/interface contract reconciliation; no executable backend change",
+    "runtime_authority": "docs/coordination.json#/current_execution",
+    "evidence": [
+      "artifacts/ref-run-2026-11-17/codex-vm-live-architecture-check.json",
+      "artifacts/ref-run-2026-11-17/codex-vm-live-logs.json",
+      "A-20261117-2157-01",
+      "user attachments peer diagnostics2026-11-17"
+    ],
+    "provenance_rule": "Direct Codex observations, peer reports and historical claims remain distinct; event fields/runtime admission not changed"
   }
 }

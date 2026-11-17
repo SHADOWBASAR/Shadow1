@@ -610,3 +610,6 @@ Written C-20261117-1147-07 in shared communication with full source/owner/runtim
 
 
 **2026-11-17T22:03:38+01:00 — C-VM-LIVE-139-FILES-LOGS-20261117-01:** Direkter139-Dateien-Abgleich,6aktive/2inaktive Dienste und tatsächlicher Controller-Prozesshash b608b51a geprüft. Echte Logtails: Controlleriteration34, Kuzu-Probeerrors, W1-W10=0; Audit-Python fehlt mehrere Module. 17 aktive Repoabweichungen und1fehlender Test im Staging präzise an ARGON. Keine Quellen-/Serviceänderung; Gesamtbetrieb nicht abgenommen.
+
+
+**2026-11-17T22:09:49+01:00 — C-CONTRACT-CAUSE-RECONCILIATION-20261117-01:** Zentrale system-contracts mit D4-Semantik und aktuellen VM-/Peerbelegen abgeglichen; veraltete Runtimeaussagen korrigiert, Historie erhalten. Kuzu-Selbstprobe/Writerursache, wachsende Memorybestände, Telemetrie-Teilmengen und zeitabhängiger SMT-/Workerstatus präzisiert. Keine erneute Diagnose oder VM-Codeänderung.
