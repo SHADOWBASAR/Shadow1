@@ -148,11 +148,10 @@ impl ForkReplaySimulator {
         conf_raw: u64,
         max_conf_bps: u64,
     ) -> OracleForkVerificationResult {
-        let conf_bps = if price_raw > 0 {
-            (conf_raw * 10000) / price_raw
-        } else {
-            u64::MAX
-        };
+        let conf_bps = conf_raw
+            .saturating_mul(10_000)
+            .checked_div(price_raw)
+            .unwrap_or(u64::MAX);
         let breached = conf_bps > max_conf_bps;
 
         OracleForkVerificationResult {

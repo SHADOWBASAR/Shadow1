@@ -39,9 +39,11 @@ stages:
             fetchDepth: 1
           - script: |
               set -e
+              sudo apt-get update
+              sudo apt-get install -y z3
               rustup toolchain install stable --profile minimal -c rustfmt -c clippy
               rustup default stable
-            displayName: Toolchain
+            displayName: Toolchain and Z3 solver
           - task: Cache@2
             inputs:
               key: 'cargo | "$(Agent.OS)" | Cargo.lock'
@@ -53,8 +55,10 @@ stages:
             artifact: source-index
           - script: cargo fmt --package shadow-graph-projection -- --check
             displayName: Graph projection format check
-          - script: cargo clippy --workspace --all-targets -- -D warnings
+          - script: cargo clippy --locked --workspace --all-targets -- -D warnings
             displayName: Clippy
+            env:
+              CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
           - script: cargo check --workspace --locked
             displayName: Check root Rust workspace
             env:
@@ -79,6 +83,7 @@ stages:
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
           - script: |
+              mkdir -p "$(Build.ArtifactStagingDirectory)/rust-evidence"
               python3 - <<'PY' > "$(Build.ArtifactStagingDirectory)/rust-evidence/build-digest.json"
               import hashlib, json, os, pathlib
               locks = ["Cargo.lock", "rust_controller/Cargo.lock", "crates_movy_adapted/Cargo.lock"]
