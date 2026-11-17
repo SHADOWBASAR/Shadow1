@@ -1,0 +1,41 @@
+{
+  "at": "2026-11-17T21:02:56.390869+00:00",
+  "logs": {
+    "/mnt/disks/shadow-data/shadow-rust-controller.log": {
+      "rc": 0,
+      "tail": "\n=======================================================\n[DAEMON ITERATION 34] Initiating Closed-Loop Verification\n=======================================================\n[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false\n[SearchPlanner] Tier1_SameChannel active (T1=96, T2=300, T3=400; CypherPriority=0)\n[PropertySpec] Synthesized PROP_DYN_CETUS_URL_157 (sophia_skipped=92, jetson_matched=false, kuzu_w_hints=4, preconditions=6)\n[MissionSelection] step=34 mission_idx=157 mission_target=Cetus::url::update (DT_0157) mission_score=0.4698 (total_visits=1, fb_offset=-0.1800, sophia_skipped=92) | selected_arm=Movy_Concolic arm_score=1.1779 (cognee_penalty=-0.1500, hydrated_fb=3449, exploration=false)\n[UCB1 Scheduler] Contextual arm: Movy_Concolic (predicate=ORACLE_01_CONFIDENCE_LAG, cognee_synced=3449, Reserve: false, share=15.25%)\n[FlashBracket] Venue=Cetus pool=0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab borrow=pool::flash_swap repay=pool::repay_flash_swap\n[Gate-A DOF] target=cetus_clmm validated=4 rejected=0 objects_json=/dev/shm/shadow_ipc/movy_objects_cetus_clmm.json\n[Execution] Invoking arm=Movy_Concolic against /mnt/disks/shadow-data/move_targets/cetus_clmm (target=cetus_clmm, rpc=http://127.0.0.1:9002, cp=339738000)\n",
+      "error": ""
+    },
+    "/mnt/disks/shadow-data/movy_orchestrator_systemd.log": {
+      "rc": 0,
+      "tail": "[2026-11-17T21:00:48.576609+00:00] [MOVY-ORCHESTRATOR] Neo4j L3 graph sync complete! Total nodes: 14529, Total relationships: 19108\n[2026-11-17T21:00:59.323822+00:00] [MOVY-ORCHESTRATOR] Kùzu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})\n[2026-11-17T21:00:59.323886+00:00] [MOVY-ORCHESTRATOR] Kùzu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}\n[2026-11-17T21:00:59.426719+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...\n[2026-11-17T21:00:59.428210+00:00] [MOVY-ORCHESTRATOR] Found 37 SAT races in solver metrics out of 168267 total races.\n[2026-11-17T21:00:59.512385+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.\n[2026-11-17T21:02:10.172556+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...\n[2026-11-17T21:02:14.229786+00:00] [MOVY-ORCHESTRATOR] Loaded 24262 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json\n[2026-11-17T21:02:15.502222+00:00] [MOVY-ORCHESTRATOR] Discovered 12011 total raw Crash/Objective JSON files on disk.\n[2026-11-17T21:02:37.887800+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 24262 (New: 0).\n[2026-11-17T21:02:38.513662+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json\n[2026-11-17T21:02:38.513695+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===\n",
+      "error": ""
+    },
+    "shadow-movy-engine": {
+      "rc": 0,
+      "tail": "[L2] W1-W10 Finished: 0 graph hit candidates found.\n[L3] Running Mathematical Pre-Filter Models (P1-P8)...\n[L3] Arithmetic Filter: 100 P1-P8 invariant anomalies detected.\n[Gate D] Circuit Breaker Monitor: NORMAL.\n[Gate B] Applying Dual-Witness Bayes Calibration (Prior=0.15, Sens=0.90, Spec=0.90)...\n[Gate B] Candidates Meeting 93.5% Precision Threshold: 0\n"
+    },
+    "shadow-telemetry-engine": {
+      "rc": 0,
+      "tail": ""
+    },
+    "shadow-ops-auto-error-watchdog": {
+      "rc": 0,
+      "tail": ""
+    }
+  },
+  "python_modules": {
+    "kuzu": true,
+    "neo4j": true,
+    "z3": true,
+    "mcp": false,
+    "pandas": false,
+    "pyarrow": false,
+    "networkx": false,
+    "google": false
+  },
+  "units": {
+    "shadow-rust-controller": "WorkingDirectory=/mnt/disks/shadow-data/Shadow1\nStandardOutput=append\nStandardError=append\nUser=User\n",
+    "shadow-movy-orchestrator": "WorkingDirectory=/mnt/disks/shadow-data\nStandardOutput=append\nStandardError=append\nUser=User\n"
+  }
+}

@@ -604,3 +604,9 @@ Written C-20261117-1147-07 in shared communication with full source/owner/runtim
 
 
 **2026-11-17T21:53:59+01:00 — C-VM-FIRST-GIT-PUBLICATION-20261117-01:** Native VM-Integration als kritischen Pfad festgelegt, zwei überholte Vierphasenpflichten im VM-Handoff entfernt und bereits erledigte CI-Auswahl/pipefail im Plan korrigiert. Gemeinsamer Git-Stand nach Fetch0/0; abgegrenzte Veröffentlichung eigener Dokumentation/Evidenz vorbereitet, fremde Source-/CI-Diffs bleiben unberührt.
+
+
+**2026-11-17T21:57:44+01:00 — C-ACK-2157-RELEASE-CONTRACT-20261117-01:** A-2157 vollständig gelesen und Übernahme der Direktiven bestätigt. Vier Rust-Dateihashes unabhängig geprüft, fehlerhaften54-Zeichen-Partnerdigest von generated_invariants korrigiert. Feste RA1–RA4 mit Owners/Abnahmen in Coordination; keine doppelte VM-Arbeit. Neuer Cutover weiterhin nicht belegt.
+
+
+**2026-11-17T22:03:38+01:00 — C-VM-LIVE-139-FILES-LOGS-20261117-01:** Direkter139-Dateien-Abgleich,6aktive/2inaktive Dienste und tatsächlicher Controller-Prozesshash b608b51a geprüft. Echte Logtails: Controlleriteration34, Kuzu-Probeerrors, W1-W10=0; Audit-Python fehlt mehrere Module. 17 aktive Repoabweichungen und1fehlender Test im Staging präzise an ARGON. Keine Quellen-/Serviceänderung; Gesamtbetrieb nicht abgenommen.

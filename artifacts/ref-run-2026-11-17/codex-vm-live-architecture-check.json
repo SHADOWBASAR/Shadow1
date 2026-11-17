@@ -1,0 +1,756 @@
+{
+  "at": "2026-11-17T21:01:45.590284+00:00",
+  "files": {
+    "Cargo.lock": {
+      "exists": true,
+      "sha256": "568c249698ccd36732d2bbdf3e733e6117a41912b9ea370588780d3cd6ff33ef",
+      "same_as_local": true
+    },
+    "Cargo.toml": {
+      "exists": true,
+      "sha256": "e0a42e9b0490ecd964039923fa56f72c924eaf5678db24294244a27509159534",
+      "same_as_local": true
+    },
+    "adapters/decompiler/Cargo.toml": {
+      "exists": true,
+      "sha256": "8920a8d71fa545e7ccc3326cc7af53edd321cb7bc57cb9b62b21f90dca7cda4c",
+      "same_as_local": true
+    },
+    "adapters/decompiler/src/lib.rs": {
+      "exists": true,
+      "sha256": "6ece371b0af86e0f05862501597172fb2e156c511809d70f175a14911269a3d4",
+      "same_as_local": true
+    },
+    "adapters/rust-fuzz/Cargo.toml": {
+      "exists": true,
+      "sha256": "d5cb2593c11dfe2ed0e72c6f605b074fb0751f5053259429f9e23c759aefa341",
+      "same_as_local": true
+    },
+    "adapters/rust-fuzz/src/lib.rs": {
+      "exists": true,
+      "sha256": "1ef567d63926ba40af277b4e408560f546bce971c5dcc60df6fb4003bc84253e",
+      "same_as_local": true
+    },
+    "adapters/sui-compiler/Cargo.toml": {
+      "exists": true,
+      "sha256": "488bfe26d1f7800a907d01169dc7eb617dec97879066e74e1eded106913374ae",
+      "same_as_local": true
+    },
+    "adapters/sui-compiler/src/lib.rs": {
+      "exists": true,
+      "sha256": "a66d3c553eb790d8ddff0e04120c5c9836c731a0042cd5c9fcbd0fe16d694ef2",
+      "same_as_local": true
+    },
+    "adapters/sui-prover/Cargo.toml": {
+      "exists": true,
+      "sha256": "3e9851fa5e6c1548e009007a447e2138bfc9f712961606e435b6d0689def700d",
+      "same_as_local": true
+    },
+    "adapters/sui-prover/src/lib.rs": {
+      "exists": true,
+      "sha256": "a4cf1732d1bcd50b418362d2d16440b151338357dd41494e6339de73a1b3e709",
+      "same_as_local": true
+    },
+    "adapters/sui-simulation/Cargo.toml": {
+      "exists": true,
+      "sha256": "316b1ee308312193749c72c16a7078b38a435ef4936bd2f933fa1e7e72245b20",
+      "same_as_local": true
+    },
+    "adapters/sui-simulation/src/lib.rs": {
+      "exists": true,
+      "sha256": "fe9eef2f843decdd6c55e1bfb0029e0d5e86398401da6bc03fa4c0d388559cfd",
+      "same_as_local": true
+    },
+    "agents/domain-curator/Cargo.toml": {
+      "exists": true,
+      "sha256": "df21dc8378ef593c04acd8fec92228d2476aba1295ad8153e400f69fa6063b6b",
+      "same_as_local": true
+    },
+    "agents/domain-curator/src/lib.rs": {
+      "exists": true,
+      "sha256": "766a11b5be732761cba5330fd8d620949a67c69189baa4bede9a90a1a6f9708d",
+      "same_as_local": true
+    },
+    "agents/framework-specialist/Cargo.toml": {
+      "exists": true,
+      "sha256": "31c5b1c7d1c3e7b94e5a83169ca7ca8257bb10d7095e2c72c73c5a1b21cf0312",
+      "same_as_local": true
+    },
+    "agents/framework-specialist/src/lib.rs": {
+      "exists": true,
+      "sha256": "6bca50aa410bd27e11159b457dcd9e14f7c8bdc2bc1f6e1c4958b278447eef6a",
+      "same_as_local": true
+    },
+    "agents/maintenance/Cargo.toml": {
+      "exists": true,
+      "sha256": "bf11aef6fc61aec2c51c4ea065282c6bdf4ef35d11150d34cb61988e5e4df0b9",
+      "same_as_local": true
+    },
+    "agents/maintenance/src/lib.rs": {
+      "exists": true,
+      "sha256": "d153295e7388b67cda3dfaa14fb572d32da48861be0289825bd030578bd04833",
+      "same_as_local": true
+    },
+    "agents/planner/Cargo.toml": {
+      "exists": true,
+      "sha256": "6b47b197e77fae552bdf525aef924a447b0c7b9d9d85ab22776bad60012e3a0e",
+      "same_as_local": true
+    },
+    "agents/planner/src/lib.rs": {
+      "exists": true,
+      "sha256": "565f3d23351bf068c529259915d9f4d0fbad7138326568987c6db44f078c97a3",
+      "same_as_local": true
+    },
+    "agents/skeptic/Cargo.toml": {
+      "exists": true,
+      "sha256": "53ae9cd362f756e2e5074e443f543c25e95f37cb7fc780bc6d385617d85a40ac",
+      "same_as_local": true
+    },
+    "agents/skeptic/src/lib.rs": {
+      "exists": true,
+      "sha256": "4d6485844126d342075e9cf4d18705a9eb03221c3c8ec0fb66d9b57fdd48ba54",
+      "same_as_local": true
+    },
+    "agents/specification-author/Cargo.toml": {
+      "exists": true,
+      "sha256": "e61b332ba6de5bbfd92f3c7016f4fb0c84d58bc175e8c5b728c66ca829ea876f",
+      "same_as_local": true
+    },
+    "agents/specification-author/src/lib.rs": {
+      "exists": true,
+      "sha256": "3ac11512678e91ff8d1c1ed55fed41835dd0dc5cab90bd75f7491a71fd492420",
+      "same_as_local": true
+    },
+    "crates/campaign-controller/Cargo.toml": {
+      "exists": true,
+      "sha256": "8d9c49c0e50f855db9b34b94658ca3b02418021bde4bdb04141af08347025341",
+      "same_as_local": true
+    },
+    "crates/campaign-controller/src/bin/run_verified_pipeline.rs": {
+      "exists": true,
+      "sha256": "611e6f735ce567906bb5f498b5a70b5a17557efc633171110eee64dc769b1034",
+      "same_as_local": true
+    },
+    "crates/campaign-controller/src/engine.rs": {
+      "exists": true,
+      "sha256": "1310257c70f5c2dc7e1348012c120d3ac7e874157d2de462de8504050d47c526",
+      "same_as_local": true
+    },
+    "crates/campaign-controller/src/lib.rs": {
+      "exists": true,
+      "sha256": "264468d305d627c856484885108b91ce88b13f9016141da9f9d657af7a088a91",
+      "same_as_local": true
+    },
+    "crates/campaign-controller/src/markov.rs": {
+      "exists": true,
+      "sha256": "897893d00b392e220d193b4f880fdafb2a02f480ade67d3d27fb5dca78d7629c",
+      "same_as_local": true
+    },
+    "crates/campaign-controller/src/state_machine.rs": {
+      "exists": true,
+      "sha256": "71ec34ab1013fd08a5180168a27fcc5fe6879e60783eefc4aad5be22b4228718",
+      "same_as_local": true
+    },
+    "crates/campaign-controller/src/verified_jobs.rs": {
+      "exists": true,
+      "sha256": "561c17091ebb8ebb0bd6cfa8f256e4ee82f03d018cf9d4c6509620819bc033fd",
+      "same_as_local": true
+    },
+    "crates/capability-registry/Cargo.toml": {
+      "exists": true,
+      "sha256": "548c311322b240505068710ccfebf21ce1637dc19c71824ff1c9e4f9a3241090",
+      "same_as_local": true
+    },
+    "crates/capability-registry/src/lib.rs": {
+      "exists": true,
+      "sha256": "2670c41cb13e729380e6e177137e8cc9e7770e1701d100130a7606e04d33f855",
+      "same_as_local": true
+    },
+    "crates/context-builder/Cargo.toml": {
+      "exists": true,
+      "sha256": "4006ad60cc0721a146089c5aea9ee061a96bb8c5903a8b447ba1f3214a8317cb",
+      "same_as_local": true
+    },
+    "crates/context-builder/src/lib.rs": {
+      "exists": true,
+      "sha256": "4624a7ac650684f163f3663d20036890017f62bc2f6c2839005797f59fadca00",
+      "same_as_local": true
+    },
+    "crates/domain/Cargo.toml": {
+      "exists": true,
+      "sha256": "86c59254022da090a84a2a3b768de9e992ffa6c401cb8ef694547b1577e852d5",
+      "same_as_local": true
+    },
+    "crates/domain/src/lib.rs": {
+      "exists": true,
+      "sha256": "ed6ddd192922edd9ee0829fb23048d620b9e2ad14a418bb1c3eb95629e7e6da4",
+      "same_as_local": true
+    },
+    "crates/evidence-store/Cargo.toml": {
+      "exists": true,
+      "sha256": "1528fd11147f3e175e353be3a982d9b37c144afb2296c20acb480102fc7477f3",
+      "same_as_local": true
+    },
+    "crates/evidence-store/src/lib.rs": {
+      "exists": true,
+      "sha256": "1c8ad8b0798beb7069e7bcbbd496fdeee38141befc1850f73ce6fe774f7c8b34",
+      "same_as_local": true
+    },
+    "crates/graph-model/Cargo.toml": {
+      "exists": true,
+      "sha256": "67c18c4ba495aafe799bb6a6b9b622bace7980a04affca98f0acd23fe12fbabc",
+      "same_as_local": true
+    },
+    "crates/graph-model/src/lib.rs": {
+      "exists": true,
+      "sha256": "ecbc3d7ef56bbee598fae6712f3a7beeacc9af5f967880133e8b96ef9ba40c8c",
+      "same_as_local": true
+    },
+    "crates/graph-projection/Cargo.toml": {
+      "exists": true,
+      "sha256": "c920626fddaa50b11b10646fe2958ecf3818b402710cefb0724554cc3215a7ec",
+      "same_as_local": true
+    },
+    "crates/graph-projection/src/lib.rs": {
+      "exists": true,
+      "sha256": "142f8a569bc2b5d08cc775f9be3870b6ee6e53ccee7eba44806dda9a7b4dd790",
+      "same_as_local": true
+    },
+    "crates/graph-store/Cargo.toml": {
+      "exists": true,
+      "sha256": "4736155f6997f3af7f54c2061e3fc866b1fb9b39d05d0f30cde4d8962332af10",
+      "same_as_local": true
+    },
+    "crates/graph-store/src/lib.rs": {
+      "exists": true,
+      "sha256": "ffbee8b3ce93f7c254962a25973954a3b00a47a14836fd98e27d346913f14fef",
+      "same_as_local": true
+    },
+    "crates/model-router/Cargo.toml": {
+      "exists": true,
+      "sha256": "0c372a94fbc9fe14f774db9a07dbd83f6ff86e90bc6bf4a194d572af35b2b11e",
+      "same_as_local": true
+    },
+    "crates/model-router/src/lib.rs": {
+      "exists": true,
+      "sha256": "6b14a980e34e43edf68684c75e4b3383780b3d0ca547d87dcc007399c8333ef2",
+      "same_as_local": true
+    },
+    "crates/observability/Cargo.toml": {
+      "exists": true,
+      "sha256": "7408942d7ac2794296873e5b848b5df14fe7b1d46515ac24c9517a2ccab9e90d",
+      "same_as_local": true
+    },
+    "crates/observability/src/lib.rs": {
+      "exists": true,
+      "sha256": "823c2354983113bf261790d39bde496267d6ca6137914d37dace47ca6ffdc8aa",
+      "same_as_local": true
+    },
+    "crates/property-backends/Cargo.toml": {
+      "exists": true,
+      "sha256": "76ee9ce81ce1750144a124e4cd6c38bbbfb8843d8cf7a229136e42e517631168",
+      "same_as_local": true
+    },
+    "crates/property-backends/src/compiler.rs": {
+      "exists": true,
+      "sha256": "b28d597f61159436ae3eb131a45ff3c16c7d83476994f0f3a41e60d8db45eb24",
+      "same_as_local": true
+    },
+    "crates/property-backends/src/lib.rs": {
+      "exists": true,
+      "sha256": "d8ac67be76d78857be34d79cec7cfad04ac9ea46c191b95559cb1c0578840810",
+      "same_as_local": true
+    },
+    "crates/property-backends/src/vm_cascade.rs": {
+      "exists": true,
+      "sha256": "14ec8febfda420b69efd359a25941876e0fc8f798d0116fdee805f1aaf122f7a",
+      "same_as_local": false
+    },
+    "crates/property-model/Cargo.toml": {
+      "exists": true,
+      "sha256": "6ca51ac71b9dbcad42e08ff4156cec97872536c1d46112ec1c8ce5a06bbf8910",
+      "same_as_local": true
+    },
+    "crates/property-model/src/lib.rs": {
+      "exists": true,
+      "sha256": "8393e01c8fba43f17617f8a2224b1664233e5cd0913908f602f6b47a7848a051",
+      "same_as_local": true
+    },
+    "crates/replay/Cargo.toml": {
+      "exists": true,
+      "sha256": "d1f2047c2540db248d4084a32ef6967554173a917e45195b450b7c37aea5a0ed",
+      "same_as_local": true
+    },
+    "crates/replay/src/lib.rs": {
+      "exists": true,
+      "sha256": "4d22de11f26d1825d340e4ce6ac6e059f28c5bf3bfd2b64272ff9d85783ef952",
+      "same_as_local": true
+    },
+    "crates/scheduler/Cargo.toml": {
+      "exists": true,
+      "sha256": "30d94c921d009d3dd3b3d6a8cd508a480994a5c2ea8b0790a5ed477e2dc26c36",
+      "same_as_local": true
+    },
+    "crates/scheduler/src/lib.rs": {
+      "exists": true,
+      "sha256": "cc9e5730fd860782ffdf0520ab1008d294420fc1a0fe3fdb43e5360736ab2988",
+      "same_as_local": true
+    },
+    "crates/search-planner/Cargo.toml": {
+      "exists": true,
+      "sha256": "d596f2dfb74018c84ae7537d7579b03e8d9ce9d283861fd70e7bbeeb5a445d6c",
+      "same_as_local": true
+    },
+    "crates/search-planner/src/lib.rs": {
+      "exists": true,
+      "sha256": "513aa885a863e6f834df851416931b566321171fe7e1566fff62abbf938db94b",
+      "same_as_local": true
+    },
+    "crates/validators/Cargo.toml": {
+      "exists": true,
+      "sha256": "fb6fdc54e08176ead69324952a89d4df6551063bdabd8e03b66a427eb2975c4c",
+      "same_as_local": true
+    },
+    "crates/validators/src/anti_fp_gate.rs": {
+      "exists": true,
+      "sha256": "8a656fd4ca7ea56208d5f3fffafb815a53ffe3e26805cfa80640bf98edac2b02",
+      "same_as_local": true
+    },
+    "crates/validators/src/continuous_falsification_loop.rs": {
+      "exists": true,
+      "sha256": "69cf71db4ba93d0826d9435f533fa1541113cd6fea17ef67882f8dac2a9c949d",
+      "same_as_local": true
+    },
+    "crates/validators/src/lib.rs": {
+      "exists": true,
+      "sha256": "49e49ae5fa7d2dedbe36af8755e57cb5d6ac9670963e40d7e8b8bdfc9a7c6b77",
+      "same_as_local": true
+    },
+    "crates/validators/src/seed_feedback.rs": {
+      "exists": true,
+      "sha256": "6f77775c136728f68a09f14cd2a3203096ef2199ac5cf17abbb878525d1a1aab",
+      "same_as_local": true
+    },
+    "edge_memory/cognee_ecl_feedback.py": {
+      "exists": true,
+      "sha256": "a8084fabf5d01e14049a98bb337ff241b3b242f5b14344946a7cdb50babb35d8",
+      "same_as_local": true
+    },
+    "edge_memory/cognee_ecl_pipeline.py": {
+      "exists": true,
+      "sha256": "6ca0e44ec9baa79008b45e403053c2d109dab896ed1ef4dee24b73d4b2059fc1",
+      "same_as_local": false
+    },
+    "edge_memory/graphnosis_engine.py": {
+      "exists": true,
+      "sha256": "b1bd4c2e95702afb8d19807dff79d84cd926fcac78d77313d6886a35a337cb96",
+      "same_as_local": true
+    },
+    "edge_memory/init_jetson_edge.py": {
+      "exists": true,
+      "sha256": "bd7a61a9d4d07cab1f81748abde07712cfd735db3f1184778768b79b253d5d66",
+      "same_as_local": true
+    },
+    "edge_memory/jetson_shadow_daemon.py": {
+      "exists": true,
+      "sha256": "0a25aaf0ff1af03100f9daef104381668b0e1c176549f909e75e4a02e3531e34",
+      "same_as_local": true
+    },
+    "edge_memory/kuzu_cpg_engine.py": {
+      "exists": true,
+      "sha256": "9ec68e0972d85bc59efd57eee366be420fc0bb7abf0ebf02a893c34999969223",
+      "same_as_local": true
+    },
+    "edge_memory/puma_symbolic_engine.py": {
+      "exists": true,
+      "sha256": "8f30a614831c3a3b7fa670ce1589a0f20d13575426026ce483747aa0fa3d0d5d",
+      "same_as_local": true
+    },
+    "edge_memory/recovery_loop.py": {
+      "exists": true,
+      "sha256": "7125a298809f45ef143afd05791fdb0a3f6f2c621fd1a7b7022213fec8ad14de",
+      "same_as_local": true
+    },
+    "edge_memory/sophia_episodic_memory.py": {
+      "exists": true,
+      "sha256": "0f190fc5e3d64448afdbe9afbca1e79c7d1358c4821765d9b434a28d6b23321a",
+      "same_as_local": true
+    },
+    "edge_memory/sync_unified_multi_graph.py": {
+      "exists": true,
+      "sha256": "5c4422dd78533cf64f7f710f945f7693fcc5388d61e21af52225ad93d67327a6",
+      "same_as_local": true
+    },
+    "pyproject.toml": {
+      "exists": true,
+      "sha256": "83fe79e95a98e2e30292ab51a3ef68639b9a0d4a0c01f785d01f2f07b654d706",
+      "same_as_local": false
+    },
+    "requirements-dev.txt": {
+      "exists": true,
+      "sha256": "b2181f84d2d3242e4bf590fe1005b9ea9780bfccbe17f170b4d46b1b16fc01cc",
+      "same_as_local": false
+    },
+    "rust_controller/Cargo.lock": {
+      "exists": true,
+      "sha256": "35f01d769bbae91cd497636bb9087d4ede6efe7d9b5e617fe7e74307bc7957ad",
+      "same_as_local": true
+    },
+    "rust_controller/Cargo.toml": {
+      "exists": true,
+      "sha256": "feeaa7a287a73cfade9826ae75b74dab5f14da88763f69d33568d1037c1eac7f",
+      "same_as_local": true
+    },
+    "rust_controller/src/accumulation_engine.rs": {
+      "exists": true,
+      "sha256": "3e50d4b6dc93f1693c2c916e28b3e0146daa984bd5b764651197a1513679a4e7",
+      "same_as_local": true
+    },
+    "rust_controller/src/cloud_sync.rs": {
+      "exists": true,
+      "sha256": "febbfaaa1f53c78c61d47a9d2638aae572672f7445764f07e3dfcafb9e80582d",
+      "same_as_local": true
+    },
+    "rust_controller/src/cluster_coordinator.rs": {
+      "exists": true,
+      "sha256": "aff4f2bda252805732dac8eb3e0d79cc2d40315a549c04d2bd744d6d9e8eeadc",
+      "same_as_local": true
+    },
+    "rust_controller/src/dual_graph.rs": {
+      "exists": true,
+      "sha256": "1f77ead1e4bd2a1eb8e7830d7fce052700b807388b3f7e7448a2425b3d7aea90",
+      "same_as_local": true
+    },
+    "rust_controller/src/framework_adapters.rs": {
+      "exists": true,
+      "sha256": "e320e8569cb44c49e17a096fdffcd2dc0055e9a1fb74ac3f0d4cba11254cb1ba",
+      "same_as_local": true
+    },
+    "rust_controller/src/generated_invariants.rs": {
+      "exists": true,
+      "sha256": "4b4e8cc884b41cc08b4d56fbe988a425a60be7a001c1b23406c1c2f9d338f0bd",
+      "same_as_local": false
+    },
+    "rust_controller/src/lib.rs": {
+      "exists": true,
+      "sha256": "4d9252676b37a8b3c49c3b1efc491d24b6242c327e3f91a6eb2e85a0711484f6",
+      "same_as_local": true
+    },
+    "rust_controller/src/main.rs": {
+      "exists": true,
+      "sha256": "bb02e77648c89cc558726b60b9e177738466cd5653f2dc7185dfeb39f4708fa5",
+      "same_as_local": false
+    },
+    "rust_controller/src/monitor.rs": {
+      "exists": true,
+      "sha256": "eee802cff64427f112e25f50030cd8e77c1d757441f2a6f2fb246bedfbe6f723",
+      "same_as_local": true
+    },
+    "rust_controller/src/multi_protocol_aggregator.rs": {
+      "exists": true,
+      "sha256": "220145378f55ba5f62beff868a549839d75f19038c1b4f1491b8d74440c13169",
+      "same_as_local": true
+    },
+    "rust_controller/src/parallax_fork.rs": {
+      "exists": true,
+      "sha256": "e70d951c83a1b6789fcfa6861c056ff522bee8bd643fc299a67c4788d930fe82",
+      "same_as_local": true
+    },
+    "rust_controller/src/property_spec.rs": {
+      "exists": true,
+      "sha256": "9eec7de1cdb5f8ea0d2c14ffe8cf275ade04d122848ec81c9cc88ebdd5acb0f8",
+      "same_as_local": true
+    },
+    "rust_controller/src/prover_smt.rs": {
+      "exists": true,
+      "sha256": "f9868630002a02f41d5bba44a461f3e661af4380f90af55f64322c002e5ad2bd",
+      "same_as_local": true
+    },
+    "rust_controller/src/result_schema.rs": {
+      "exists": true,
+      "sha256": "7459a94da2165891b71c3107a6c3378f9b7d0a3fa170dd192a43a0feb10bc9ad",
+      "same_as_local": true
+    },
+    "rust_controller/src/scheduler.rs": {
+      "exists": true,
+      "sha256": "53d2a3fc4d87e2a72ac84628bceb847a14b40decfe0a210d2ace216e751c6ade",
+      "same_as_local": true
+    },
+    "rust_controller/src/scheduler_mmode.rs": {
+      "exists": true,
+      "sha256": "b2cc8b7193b7f12116d3aaf6c55f3f51244496af75195d0ef29a9ba5d169c692",
+      "same_as_local": true
+    },
+    "rust_controller/src/search_planner.rs": {
+      "exists": true,
+      "sha256": "654fc134f186b76d3313b77c90c8af647a671369fb8fa72a5d3575caed1f48a0",
+      "same_as_local": true
+    },
+    "rust_controller/src/search_space_4d.rs": {
+      "exists": true,
+      "sha256": "f11c8b0f55393c835594231aa43d4a9cf396e27fe4a3b94bf0294493672972df",
+      "same_as_local": false
+    },
+    "rust_controller/src/storage_router.rs": {
+      "exists": true,
+      "sha256": "e608937a7b54097fc442eb29ba6305d978811e61acaf0aeaab6cbf941f880d1b",
+      "same_as_local": true
+    },
+    "rust_controller/src/trigger_engine.rs": {
+      "exists": true,
+      "sha256": "121f9c523ac9007e95224654c37db79b54ac50ead1798d8c9f5c2d8f0e9b250e",
+      "same_as_local": true
+    },
+    "rust_controller/src/validation_gate.rs": {
+      "exists": true,
+      "sha256": "24764dec7377dd0bb9eab397be833454ab0acd7360cfd8581d788a2adbedfaa1",
+      "same_as_local": true
+    },
+    "rust_controller/src/vm_execution_bridge.rs": {
+      "exists": true,
+      "sha256": "c0365a4a42c2dcf68e2d4c99fa2fc7f8862eed4fa3f5b8224c4c7374af04ec08",
+      "same_as_local": false
+    },
+    "rust_controller/tests/c06_cognitive_loop.rs": {
+      "exists": false,
+      "sha256": null,
+      "same_as_local": false
+    },
+    "rust_controller/tests/ci_offline.rs": {
+      "exists": true,
+      "sha256": "78512c3ad5a5ced97e7df7d4bcbf5e217371df56a34cc87d3a09e9d4a624036b",
+      "same_as_local": true
+    },
+    "rust_controller/tests/framework_evidence.rs": {
+      "exists": true,
+      "sha256": "7506499438fb4d21fcc3f1735bb9b1d4e6e42a7c207b7799acf95cd57b548485",
+      "same_as_local": true
+    },
+    "rust_controller/tests/grpc_replay_guardrails.rs": {
+      "exists": true,
+      "sha256": "00b49802230ccd7bfeca9abab9576b0530f4e1424d90f0fde8148854421ae390",
+      "same_as_local": true
+    },
+    "rust_controller/tests/math_recovery.rs": {
+      "exists": true,
+      "sha256": "7a8168ce721ca4bdbabb602461b6ab191af494561ff4a50a028d418348eea92c",
+      "same_as_local": false
+    },
+    "rust_controller/tests/movy_guardrails.rs": {
+      "exists": true,
+      "sha256": "7aa05af03f01e018c750c4f68c3ab5f6017cc291a79430f0ad266e4b9afa8378",
+      "same_as_local": true
+    },
+    "rust_controller/tests/property_restoration.rs": {
+      "exists": true,
+      "sha256": "44f2ca7a4f85b6fc13a9c3025b66c72eb3cfcf6a8881039eed53a60ff6093fc8",
+      "same_as_local": true
+    },
+    "rust_controller/tests/sync_input.rs": {
+      "exists": true,
+      "sha256": "f64e810d06daaa212dc7caf1b9d474aac7790f51fc9509748ecd2df277d8d5f7",
+      "same_as_local": true
+    },
+    "rust_controller/tests/test_4d_search_space_and_ucb1.rs": {
+      "exists": true,
+      "sha256": "6477441baa1c9a3779132e1e3b17d194862c0f14e836ba3612a04a0c9cbf122c",
+      "same_as_local": true
+    },
+    "rust_controller/tests/test_canonical_structures.rs": {
+      "exists": true,
+      "sha256": "eca4a8fc66cb5fe4f36727f7631ed056e8c9ff73135cbbae7f2fde48e0898de2",
+      "same_as_local": true
+    },
+    "rust_controller/tests/ucb1_exploration.rs": {
+      "exists": true,
+      "sha256": "fae469d427ad255ca4f5e5fda9aac1e797dcc97ce7a534b35d17b9cda7104edc",
+      "same_as_local": true
+    },
+    "rust_controller/tests/v11_dataflow_domain_openclaw.rs": {
+      "exists": true,
+      "sha256": "e4710511e235f8a5835719cf0767b64f94483e5de4ae51035ae8af865b763ae7",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/__init__.py": {
+      "exists": true,
+      "sha256": "062c686ba32355e2a4f95f2b592b232559e720cde24b930441b7971056ce5d62",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/__main__.py": {
+      "exists": true,
+      "sha256": "5f755827548dd9fc00bc368b1e62336e4be65ffcf33f94299e1a6bdb3f0ca8e7",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/adk_canonical_pipeline.py": {
+      "exists": true,
+      "sha256": "d2f74718e11fec57a590da82f96d6f097b0339f145f1103fe7b11181bf9a5326",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/anti_false_positive_validator.py": {
+      "exists": true,
+      "sha256": "fdd408748611978ce77a55ef3101d01425224da8b8944bcaac08bae6d822facf",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/anti_fp_gate.py": {
+      "exists": true,
+      "sha256": "4985b711315a7f943f41a4a1bf59ec39d7e93352d29a293dbd97ee458b155be9",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/asi_arch_swarm.py": {
+      "exists": true,
+      "sha256": "02c204b399329f749f135cf2d059d9c2f921a6d4eb88dde6c57d44361000e66a",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/cartography_and_4maps.py": {
+      "exists": true,
+      "sha256": "0f81afe7e6da7482db5ae9c25499139e4f425899b696b57eb9316a25584df6c7",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/cli.py": {
+      "exists": true,
+      "sha256": "974d44c23482810768268bdb0d6a665a08a2b8a589f8d4cdec2b3164fa4439a0",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/combinatorics_engine.py": {
+      "exists": true,
+      "sha256": "b0c3367666d5531fd8729a9737418192c6b2d09a78e90b739a2db106dc8f90d8",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/defensive_math_and_antifp_guard.py": {
+      "exists": true,
+      "sha256": "f624190dc8d601664631a9d9cb1945307ae0a3d0f6fcc04f36a52c70448e42b0",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/framework_execution_matrix.py": {
+      "exists": true,
+      "sha256": "4e63a638fdbe8f7aa431d07a8694825eb12f1bf89b599bb45cee78ae6d51b664",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/gcp_cloud_bridge.py": {
+      "exists": true,
+      "sha256": "4826fdbc01e25dff75d6cb3d212d2668ae7b7f8eb2b77fa73d64e1949a47890a",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/knowledge_store.py": {
+      "exists": true,
+      "sha256": "39047d338d1230a65514a0136faf8bffdccd5c616f5711b2f138328f51589095",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/math_models.py": {
+      "exists": true,
+      "sha256": "970e06c34c59749c53e4409ecb36f7ced7407423384ed51e77c0d8e19258f010",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/mcp_server.py": {
+      "exists": true,
+      "sha256": "4f5a3768da80f608bb129c623f8cc2675ca463cd95d1b89d7845cfd62c842807",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/memory_graph.py": {
+      "exists": true,
+      "sha256": "921870b745d5b61d4039567270bcafd5ec08e9958debc20c19c5dc479abf21ef",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/nonlinear_graph_engine.py": {
+      "exists": true,
+      "sha256": "b077cf04f882868a9c7a1ffc5bab6eccafae7c42c8b112b1c71f7a9fa0a92a3c",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/openclaw_sol_client.py": {
+      "exists": true,
+      "sha256": "5c411549c07bd721e296a70d90f572311de7b7d63d720cb80629738089be89f6",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/property_spec.py": {
+      "exists": true,
+      "sha256": "c99a1d0ecca26307ac6c722eafda42282ee201a82676dd9649294563ce0ec533",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/protocol_analyzers.py": {
+      "exists": true,
+      "sha256": "5dc6cee5451179b026d39ea41a3417742eb594e4b774ff68262be7869b3b5e36",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/real_framework_runner.py": {
+      "exists": true,
+      "sha256": "eb8f6efb5f65da0867c7e8ca4baf5a020216c357da6bd6543ed2aa13df3954a9",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/scheduler.py": {
+      "exists": true,
+      "sha256": "c3aa7eb739a4ec1f85b25355c06d1cb989e6e71f8dfaed6a9724cd520247bf31",
+      "same_as_local": true
+    },
+    "src/sui_audit_workflow/search_pipeline.py": {
+      "exists": true,
+      "sha256": "7a13789dcfa8db2b959021be8f3fb03dcb21e28dde1019af1ee2cf2ea266ccff",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/triplet_matrix_and_control.py": {
+      "exists": true,
+      "sha256": "1c505632b0a84abe9ea222cb9cbd4dfa20d54696cc64e1cdeffa1b70c84b76ac",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/z3_formal_prover.py": {
+      "exists": true,
+      "sha256": "d1efa52edfb67b4a22805732e4eec9a6d52f5e03be73da57e166b69b3f9bc5ac",
+      "same_as_local": true
+    }
+  },
+  "units": {
+    "shadow-rust-controller": {
+      "properties": "MainPID=859\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/local/bin/shadow-rust-controller ; argv[]=/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=active\nSubState=running",
+      "process_exe_hash": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828  /proc/859/exe",
+      "recent_journal": ""
+    },
+    "shadow-movy-orchestrator": {
+      "properties": "MainPID=871\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=active\nSubState=running",
+      "process_exe_hash": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /proc/871/exe",
+      "recent_journal": ""
+    },
+    "shadow-movy-engine": {
+      "properties": "MainPID=845\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=active\nSubState=running",
+      "process_exe_hash": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /proc/845/exe",
+      "recent_journal": ""
+    },
+    "shadow-prometheus-exporter": {
+      "properties": "MainPID=848\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=active\nSubState=running",
+      "process_exe_hash": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /proc/848/exe",
+      "recent_journal": ""
+    },
+    "shadow-ops-auto-error-watchdog": {
+      "properties": "MainPID=872\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /usr/local/bin/shadow_ops_auto_error_watchdog.py ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=active\nSubState=running",
+      "process_exe_hash": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /proc/872/exe",
+      "recent_journal": ""
+    },
+    "shadow-telemetry-engine": {
+      "properties": "MainPID=861\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=active\nSubState=running",
+      "process_exe_hash": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /proc/861/exe",
+      "recent_journal": ""
+    },
+    "shadow-bridge-daemon": {
+      "properties": "MainPID=0\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /mnt/disks/shadow-data/Shadow1/scripts/treetracer_belobog_bridge.py --daemon --interval 15 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=inactive\nSubState=dead",
+      "recent_journal": ""
+    },
+    "shadow-stage3-5-verifier": {
+      "properties": "MainPID=0\nNRestarts=0\nExecMainStatus=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nActiveState=inactive\nSubState=dead",
+      "recent_journal": ""
+    }
+  },
+  "tools": {
+    "movy": "/usr/local/bin/movy",
+    "sui-prover": "/usr/local/bin/sui-prover",
+    "boogie": "/usr/local/bin/boogie",
+    "z3": "/usr/local/bin/z3",
+    "cvc5": "/usr/local/bin/cvc5",
+    "revela": "/usr/local/bin/revela",
+    "movescanner": "/usr/local/bin/movescanner",
+    "skry": "/usr/local/bin/skry",
+    "cvlm": "/usr/local/bin/cvlm",
+    "certoraSuiProver": null,
+    "ityfuzz": "/usr/local/bin/ityfuzz"
+  },
+  "disk": "Filesystem      Size  Used Avail Use% Mounted on\n/dev/root       242G  176G   66G  73% /\ntmpfs            32G  298M   32G   1% /dev/shm\n",
+  "memory": "               total        used        free      shared  buff/cache   available\nMem:           96550       27481       61987         299        8327       69069\nSwap:              0           0           0\n",
+  "ports": "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\nLISTEN 0      100        127.0.0.1:18789      0.0.0.0:*          \nLISTEN 0      4096       127.0.0.1:7474       0.0.0.0:*          \nLISTEN 0      4096       127.0.0.1:7687       0.0.0.0:*          \nLISTEN 0      128        127.0.0.1:9002       0.0.0.0:*          \nLISTEN 0      128        127.0.0.1:9005       0.0.0.0:*          \nLISTEN 0      4096      127.0.0.54:53         0.0.0.0:*          \nLISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*          \nLISTEN 0      128          0.0.0.0:20202      0.0.0.0:*          \nLISTEN 0      5            0.0.0.0:9101       0.0.0.0:*          \nLISTEN 0      5            0.0.0.0:9090       0.0.0.0:*          \nLISTEN 0      4096       127.0.0.1:45931      0.0.0.0:*          \nLISTEN 0      4096         0.0.0.0:22         0.0.0.0:*          \nLISTEN 0      4096               *:20201            *:*          \nLISTEN 0      4096            [::]:22            [::]:*          \n"
+}

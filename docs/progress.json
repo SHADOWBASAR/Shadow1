@@ -1412,5 +1412,63 @@
     "installed_controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
     "running_controller_hash": "permission_denied",
     "activated": false
+  },
+  "argon_ack_2157_and_release_review": {
+    "at": "2026-11-17T21:57:44+01:00",
+    "partner_message": "A-20261117-2157-01",
+    "current_directives_acknowledged": true,
+    "four_file_hash_review": {
+      "rust_controller/src/main.rs": "bb878a57f7b9879cce464171f530d852e27e9993178e21196434548903da71e2",
+      "rust_controller/src/vm_execution_bridge.rs": "b816139cc79bba9ff9badd66377cb9f0cb6dea7672373139b828e90dee03ee18",
+      "rust_controller/src/generated_invariants.rs": "7279ba1a8707de3b5064a186370a4664e0f666e1d9897a5d103332b3a7e5814a",
+      "rust_controller/src/search_space_4d.rs": "16d05979b05ab9ba1278a0c6d42afcba8a9f651f6d6626a9b1a6d6215565e66b"
+    },
+    "corrected_partner_digest": "rust_controller/src/generated_invariants.rs",
+    "next_tasks_pointer": "docs/coordination.json#/release_acceptance_tasks",
+    "vm_cutover_verified": false
+  },
+  "codex_direct_live_architecture_check": {
+    "at": "2026-11-17T21:01:45.590284+00:00",
+    "logs_at": "2026-11-17T21:02:56.390869+00:00",
+    "message_id": "C-VM-LIVE-139-FILES-LOGS-20261117-01",
+    "scope_files": 139,
+    "missing_active_repo": [
+      "rust_controller/tests/c06_cognitive_loop.rs"
+    ],
+    "different_active_repo": [
+      "crates/property-backends/src/vm_cascade.rs",
+      "edge_memory/cognee_ecl_pipeline.py",
+      "pyproject.toml",
+      "requirements-dev.txt",
+      "rust_controller/src/generated_invariants.rs",
+      "rust_controller/src/main.rs",
+      "rust_controller/src/search_space_4d.rs",
+      "rust_controller/src/vm_execution_bridge.rs",
+      "rust_controller/tests/math_recovery.rs",
+      "src/sui_audit_workflow/adk_canonical_pipeline.py",
+      "src/sui_audit_workflow/asi_arch_swarm.py",
+      "src/sui_audit_workflow/framework_execution_matrix.py",
+      "src/sui_audit_workflow/knowledge_store.py",
+      "src/sui_audit_workflow/mcp_server.py",
+      "src/sui_audit_workflow/memory_graph.py",
+      "src/sui_audit_workflow/search_pipeline.py",
+      "src/sui_audit_workflow/triplet_matrix_and_control.py"
+    ],
+    "running_controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "audit_python_modules": {
+      "kuzu": true,
+      "neo4j": true,
+      "z3": true,
+      "mcp": false,
+      "pandas": false,
+      "pyarrow": false,
+      "networkx": false,
+      "google": false
+    },
+    "evidence": [
+      "artifacts/ref-run-2026-11-17/codex-vm-live-architecture-check.json",
+      "artifacts/ref-run-2026-11-17/codex-vm-live-logs.json"
+    ],
+    "full_system_accepted": false
   }
 }
