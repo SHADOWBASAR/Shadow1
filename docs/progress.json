@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-17T00:52:00+01:00",
-  "canonical_progress": "v12.3 Full In-Tree Movy Crates Integration, Graph/Kuzu Hydration & Multi-Framework Live Crash Verification Completed on shadow-control (Hydrogen-1/2/3 Swarm): /usr/local/bin/movy (125MB) compiled in-tree with GraphQL hydration (-g), 2048-seed queue preservation (5,081 active queue seeds), Belobog EvaluationMetrics streaming (eval.jsonl: x_oracle 77,496 instructions_sum at cycle 79,530), 5-venue FlashWrapper & Zero-Panic solver.rs; movy_dual_solver_sync_orchestrator.py passes all 280+10=290 On-Chain Object IDs; shadow_unified_graph.sqlite3 rehydrated (179 contracts / 1,824 functions / 3,253 calls / 308 structs, Neo4j 9,751 nodes / 17,402 rels); kuzu_db & kuzu_l2_db hydrated with 12,436 MoveFunctionNodes; local Cargo tests 78+22+143=243 passed & VM 35+22+146=203 passed; live crash replay verified on cetus_clmm/0.json (MoveAbort delete_fee_tier code 2) & deepbook/0.json (MoveAbort pool::load_inner_mut code 12) + 4/4 Z3/cvc5 SMT2 sat + sui-prover cetus checked_shlw counterexample.",
+  "updated_at": "2026-11-17T06:10:00+01:00",
+  "canonical_progress": "v13 Abschlussausführung am 17.11.2026 auf GitHub main (Commit 9d21b5467560d46954a8bb5ce776e1d1e6aee776), shadow-control (PID 1853005, 8/8 systemd active, 239 VM-Rust-Tests bestanden), GitHub Actions CI (44019884905: 248 Rust + 39 Python), frameworks-smoke (44019884911) und Azure DevOps Build 10 (20261117.3: 265 Rust + 45 Python) verifiziert; full_loop_accepted bleibt false bis echte Live-Daemon WITNESS_CONFIRMED-Episoden und Negativkontrolle im Daemon vorliegen (detailliert in v13_closure_2026_11_17).",
   "master": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "context": "docs/system-context.json",
   "tasks": "docs/coordination.json",
@@ -801,5 +801,68 @@
     "codespace_initial_state": "Shutdown",
     "codespace_ssh_probe": "submitted",
     "source_of_truth": "SHADOWBASAR/Shadow1 GitHub"
+  },
+  "v13_closure_2026_11_17": {
+    "updated_at": "2026-11-17T06:10:00+01:00",
+    "coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+    "code_commit_sha": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+    "full_loop_accepted": false,
+    "specialist_subagents": {
+      "94890e7d-24b1-470d-8aec-8db0d902ef00": "adapters-and-controller-wiring-2026-11-17.json",
+      "fce6320f-6ca6-4e6a-a8b5-97260afedb62": "paket-e-ci-codespaces-devops-2026-11-17.json",
+      "ca9d7652-a04a-4e12-8eba-e521496dab17": "bigquery-cypherlake-spanner-reverse-etl-2026-11-17.json",
+      "eef2d29f-9e6e-4d85-9b9e-56b1e4e35714": "external-frameworks-real-builds-2026-11-17.json",
+      "b3a17fee-f507-4e06-b384-2161720dd172": "kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.json",
+      "46ee124b-bb73-4dd6-ae41-348ca4089a9a": "adaptive-movy-and-multitarget-scaleup-2026-11-17.json"
+    },
+    "cloud_ci_and_devops": {
+      "github_ci_run_44019884905": "success (rust-controller 159/0, rust-workspace 67/0, rust-movy-adapters 22/0, python 39/0)",
+      "github_frameworks_smoke_run_44019884911": "success (tools: movy v0.0.4, cvc5 1.4.2, Z3 4.13.4, revela v1.0.0; sui-prover skipped)",
+      "azdo_pipeline_2_build_10": "succeeded (20261117.3; Graph 67/0, SyntheticMath 17/0, Adapted 22/0, Controller 159/0 = 265 Rust + TestRun22 45/45 Python; source-index 6087 files / 2729 symbols / 0 parse errors)",
+      "codespaces_e1": "shadow1-e1-final-4qqxj6q5r4rq2qj4w provisioned basicLinux32gb -> Available; -o AddressFamily=inet reached OpenSSH_10.2 & key accepted; host id_rsa ACL S-1-3-4 intentionally untouched -> Permission denied; deleted --force; improved-cod-xrrj5xr74qqwf664g untouched Shutdown",
+      "gitlab_scope": "out_of_scope_per_user_directive"
+    },
+    "live_vm_shadow_control": {
+      "systemd_units_active": 8,
+      "controller_pid": 1853005,
+      "controller_binary_sha256_all_match": "273ab3452b6bd7e3e46f1fb1f254e73063f9f6697e885dcbeea838f022174fe4",
+      "movy_binary_sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2",
+      "vm_rust_tests": "239 passed, 0 failed (across workspace + crates_movy_adapted + rust_controller 161/161)",
+      "active_movy_processes": 10,
+      "prometheus_9101": {
+        "shadow_bigquery_vectors_synced": 67866,
+        "shadow_spanner_docs_indexed": 1689,
+        "shadow_dual_solver_total_races": 116848,
+        "shadow_dual_solver_sat_count": 87636,
+        "shadow_dual_solver_cvc5_wins": 62968,
+        "shadow_dual_solver_z3_wins": 53880,
+        "shadow_sophia_episodes_total": 7395,
+        "shadow_sophia_verified_findings_total": 3666,
+        "shadow_preserved_pocs_total": 24259,
+        "shadow_movy_active_processes_gauge": 6
+      },
+      "sqlite_asi_arch_memory": {
+        "sophia_episodes": 7396,
+        "cognee_telemetry_events": 11294,
+        "verified_findings_v4": 3666,
+        "multi_defect_combinations": 489,
+        "domain_patterns": 82,
+        "today_2026_11_17_verdicts": {
+          "CLEAN_EXECUTION": 16,
+          "CONSOLIDATION_ACTIVE": 66,
+          "WITNESS_REJECTED_FP": 99,
+          "rejected_lint_fp": 4,
+          "WITNESS_CONFIRMED": 0
+        }
+      },
+      "vm_mcp_stdio_tools": 16
+    },
+    "honest_blockers_and_caveats": [
+      "0 new WITNESS_CONFIRMED episodes in live daemon today (2026-11-17); full_loop_accepted remains false until live daemon WITNESS_CONFIRMED + negative control",
+      "ityfuzz v6/v7 Sui Move bytecode panics with UNKNOWN_VERSION at corpus_initializer.rs:163",
+      "certora cvlm wrapper honestly reports BLOCKED_BY_MISSING_CERTORA_PROVER (exit 127)",
+      "GCP SSD_TOTAL_GB quota at 250/250 GB across all regions (increaseEligible: NOT_ENOUGH_USAGE_HISTORY); DISKS_TOTAL_GB 195/2048 GB",
+      "Local single-test timeout: test_mcp_steer_cloud_code_assist_and_router exceeded 25s locally"
+    ]
   }
 }

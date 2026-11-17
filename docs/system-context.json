@@ -157,18 +157,41 @@
     },
     "latest_reconciliation_reports": [
       "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json",
-      "docs/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json"
+      "docs/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json",
+      "docs/reports/adapters-and-controller-wiring-2026-11-17.json",
+      "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.json",
+      "docs/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.json",
+      "docs/reports/external-frameworks-real-builds-2026-11-17.json",
+      "docs/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.json",
+      "docs/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.json"
     ]
   },
-  "updated_at": "2026-11-16T20:55:00+01:00",
-  "local_rust_controller_tests": "143/143 passed (45 lib + 4 bin + 94 integration)",
-  "vm_rust_controller_tests": "146/146 passed",
+  "v13_execution_closure_2026_11_17": {
+    "git_commit_sha": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+    "full_loop_accepted": false,
+    "github_ci_run_id": 44019884905,
+    "github_frameworks_smoke_run_id": 44019884911,
+    "azdo_build_id": 10,
+    "vm_controller_pid": 1853005,
+    "vm_controller_sha256": "273ab3452b6bd7e3e46f1fb1f254e73063f9f6697e885dcbeea838f022174fe4",
+    "vm_movy_sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2",
+    "vm_rust_tests_passed": 239,
+    "vm_sqlite_sophia_episodes": 7396,
+    "vm_sqlite_verified_findings_v4": 3666,
+    "vm_prometheus_bq_vectors_synced": 67866,
+    "vm_prometheus_spanner_docs_indexed": 1689
+  },
+  "updated_at": "2026-11-17T06:10:00+01:00",
+  "local_rust_controller_tests": "159/159 CI passed on 9d21b54 (local post-workspace 13 suites green prior to final #[cfg(test)] line)",
+  "vm_rust_controller_tests": "239 passed / 0 failed across workspace + crates_movy_adapted + rust_controller (161/161)",
   "pre_revert_restoration_status": "COMPLETED_LOCAL_34_ITEMS_AND_VM_PHASE1_TO_3_VERIFIED",
   "external_frameworks_present_locally": [
     "belobog",
     "cetus-clmm-interface",
+    "cvl-move-proto",
     "deepbookv3",
     "integer-mate",
+    "knowdit",
     "movy",
     "sui-lending-protocol",
     "sui-prover"

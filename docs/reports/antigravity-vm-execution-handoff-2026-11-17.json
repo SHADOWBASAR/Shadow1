@@ -2,7 +2,7 @@
   "schema_version": 1,
   "created_at": "2026-11-17T00:46:35+01:00",
   "accepted_at": "2026-11-17T00:55:30+01:00",
-  "status": "accepted_by_argon_in_progress",
+  "status": "v13_execution_verified_full_loop_open",
   "lead_coordinator": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
   "authority": "Existing implementation_plan.md v13 and section31.6; additive execution handoff",
   "handoff_md": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md",
@@ -159,10 +159,19 @@
   ],
   "full_loop_accepted": false,
   "notes": [
-    "Paket2/Paket3 finished; full-system acceptance remains open.",
-    "Native Movy tests blocked despite standalone tests.",
-    "Paket2 lists differing local/VM hashes while asserting equality: reconcile actual artifact digests before deploy."
+    "Code/frameworks/knowledge/reports committed and pushed on main at 9d21b5467560d46954a8bb5ce776e1d1e6aee776.",
+    "GitHub Actions CI (44019884905: 248 Rust + 39 Python), frameworks-smoke (44019884911) and Azure DevOps Build 10 (20261117.3: 265 Rust + 45 Python) succeeded.",
+    "VM shadow-control verified: PID 1853005 matches /usr/local/bin/shadow-rust-controller and /mnt/disks/shadow-data/bin/shadow-rust-controller (273ab345...); 239/0 VM Rust tests passed; full_loop_accepted remains false due to 0 live daemon WITNESS_CONFIRMED episodes on 2026-11-17, ityfuzz Move v6/v7 UNKNOWN_VERSION, and missing certoraProver for cvlm."
   ],
-  "updated_at": "2026-11-17T01:19:05+01:00",
-  "devops_connection_status": "verified pipeline2 GitHub binding and preview; no build queued"
+  "closure_verification_2026_11_17": {
+    "code_commit_sha": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+    "github_ci_run_id": 44019884905,
+    "github_frameworks_smoke_run_id": 44019884911,
+    "azdo_build_id": 10,
+    "codespaces_e1_temp": "shadow1-e1-final-4qqxj6q5r4rq2qj4w (Available, AddressFamily=inet reached OpenSSH_10.2 & key accepted; host id_rsa ACL left untouched; deleted --force)",
+    "existing_codespace_untouched": "improved-cod-xrrj5xr74qqwf664g (Shutdown)",
+    "gitlab_e3": "out_of_scope_per_user_directive"
+  },
+  "updated_at": "2026-11-17T06:10:00+01:00",
+  "devops_connection_status": "pipeline2 Build 10 (20261117.3) succeeded on 9d21b5467560d46954a8bb5ce776e1d1e6aee776"
 }
