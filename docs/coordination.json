@@ -1169,8 +1169,8 @@
     "channel_md": "docs/00-AGENT-COMMUNICATION.md",
     "last_partner_message_seen": "A-20261117-2157-01",
     "last_codex_response": {
-      "id": "C-CONTRACT-CAUSE-RECONCILIATION-20261117-01",
-      "at": "2026-11-17T22:09:49+01:00",
+      "id": "C-ENTRY-WORKTREE-RULES-20261117-01",
+      "at": "2026-11-17T22:17:03+01:00",
       "status": "written_ack_pending"
     }
   },
@@ -1356,5 +1356,19 @@
     "message_id": "C-CONTRACT-CAUSE-RECONCILIATION-20261117-01",
     "status": "contract_and_peer_causes_reconciled_not_runtime_repair",
     "next": "existing ARGON owners repair only demonstrated transition; task278/279 diagnostics complete"
+  },
+  "entry_rules_worktree_alignment": {
+    "at": "2026-11-17T22:17:03+01:00",
+    "message_id": "C-ENTRY-WORKTREE-RULES-20261117-01",
+    "project_entrypoints_current": true,
+    "historical_worktree_redirects": [
+      "AGENTS.md",
+      "GEMINI.md",
+      "README.md"
+    ],
+    "global_gemini_conditional_redirect": true,
+    "worktree_index": "WORKTREE_INDEX.json",
+    "running_session_reload_verified": false,
+    "no_merge_or_reset": true
   }
 }

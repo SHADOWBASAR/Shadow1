@@ -1,9 +1,9 @@
 {
   "schema_version": 3,
-  "updated_at": "2026-11-16",
+  "updated_at": "2026-11-17T22:17:03+01:00",
   "canonical_root": "C:/Users/User/Desktop/Shadow1",
   "canonical_branch": "main",
-  "observed_source_revision": "f02f654c4df9d8c237c7a3188d3d928f8be7d24c",
+  "observed_source_revision": "f104e0fe91e60215a36132c8aeae5a107ddec21f",
   "environment_source": "config/gcp-targets.json",
   "progress_source": "docs/progress.json",
   "contracts_source": "config/system-contracts.json",
@@ -12,17 +12,21 @@
   "worktrees": [
     {
       "path": "C:/Users/User/Desktop/Shadow1",
-      "observed_head": "f02f654c4df9d8c237c7a3188d3d928f8be7d24c",
+      "observed_head": "f104e0fe91e60215a36132c8aeae5a107ddec21f",
       "branch": "refs/heads/main",
       "role": "canonical_integration",
-      "automatic_merge": false
+      "automatic_merge": false,
+      "runtime_authority": true
     },
     {
       "path": "C:/Users/User/.codex/worktrees/devops-bootstrap/Shadow1",
       "observed_head": "04559be416caeef0d72dfddfec2629b76bc04478",
       "branch": "refs/heads/codex/devops-bootstrap",
       "role": "historical_work_in_progress_review_only",
-      "automatic_merge": false
+      "automatic_merge": false,
+      "runtime_authority": false,
+      "entry_redirect": "C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch",
+      "dirty_changes_preserved": true
     }
   ],
   "rules": [
@@ -34,9 +38,9 @@
   "rust_package_count": 35,
   "main_ref": "refs/heads/main",
   "revision_resolution": "git rev-parse main (recorded observed heads are historical snapshots)",
-  "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
+  "editor_handoff": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
   "latest_plan_version": "v13.0",
-  "latest_live_audit_report": "docs/reports/antigravity-latest-handoff.json",
+  "latest_live_audit_report": "artifacts/ref-run-2026-11-17/codex-vm-live-architecture-check.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "project": "shadow-sui-bug-bounty-engine",
   "version": "3.0.0",
@@ -148,7 +152,7 @@
           "file": "rust_controller/src/dual_graph.rs",
           "description": "Protocol Graph vs Execution Graph state with assertion_status tracking and upgrade delta handling",
           "status": "DONE",
-          "dataflow_target": "K\u00f9zu In-Memory / BigQuery Property Graph"
+          "dataflow_target": "Kùzu In-Memory / BigQuery Property Graph"
         },
         {
           "file": "rust_controller/src/accumulation_engine.rs",
@@ -182,7 +186,7 @@
         },
         {
           "file": "rust_controller/src/storage_router.rs",
-          "description": "Multi-tier storage router managing 5 separated Knowledge Stores with NEO4J_FAILOVER and K\u00f9zu/Sophia fallback",
+          "description": "Multi-tier storage router managing 5 separated Knowledge Stores with NEO4J_FAILOVER and Kùzu/Sophia fallback",
           "status": "DONE",
           "dataflow_target": "5 Knowledge Stores (dokuwissen, codewissen, laufzeitwissen, verifikationswissen, graphwissen)"
         },
@@ -224,7 +228,7 @@
           "file": "src/sui_audit_workflow/cartography_and_4maps.py",
           "description": "Builder and maintainer of Program Map, State Map, Economic Map and Causal Map",
           "status": "DONE",
-          "dataflow_target": "K\u00f9zu Hot Graph / BigQuery Property Graph"
+          "dataflow_target": "Kùzu Hot Graph / BigQuery Property Graph"
         },
         {
           "file": "src/sui_audit_workflow/combinatorics_engine.py",
@@ -258,9 +262,9 @@
         },
         {
           "file": "src/sui_audit_workflow/memory_graph.py",
-          "description": "Graphnosis hot memory manager with K\u00f9zu graph query engine",
+          "description": "Graphnosis hot memory manager with Kùzu graph query engine",
           "status": "DONE",
-          "dataflow_target": "K\u00f9zu Embedded DB / SQLite"
+          "dataflow_target": "Kùzu Embedded DB / SQLite"
         },
         {
           "file": "src/sui_audit_workflow/real_framework_runner.py",
@@ -710,7 +714,7 @@
         },
         {
           "file": "crates/graph-store",
-          "description": "Storage adapters for K\u00f9zu Embedded, Neo4j Bolt and BigQuery graph sync",
+          "description": "Storage adapters for Kùzu Embedded, Neo4j Bolt and BigQuery graph sync",
           "status": "DONE",
           "dataflow_target": "Graph Persistence"
         },
@@ -922,5 +926,12 @@
       "status": "CANONICAL_SPANNER_INDEX",
       "path": "projects/shadow-511912/instances/shadow1/databases/shadow_unified_graph/tables/ShadowDocumentationIndex"
     }
+  },
+  "current_execution_pointer": "docs/coordination.json#/current_execution",
+  "status_semantics": {
+    "module_DONE": "Historical implementation/inventory declaration, not evidence of current deployment or runtime acceptance",
+    "runtime_acceptance": "Only current progress/coordination plus revision-bound actual evidence",
+    "cloud_contexts": "Snapshot only; authoritative targets are resolved from config/gcp-targets.json",
+    "heads": "Observed snapshot at updated_at; resolve git rev-parse for actual current head"
   }
 }

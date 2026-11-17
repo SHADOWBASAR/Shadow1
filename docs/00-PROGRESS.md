@@ -613,3 +613,6 @@ Written C-20261117-1147-07 in shared communication with full source/owner/runtim
 
 
 **2026-11-17T22:09:49+01:00 — C-CONTRACT-CAUSE-RECONCILIATION-20261117-01:** Zentrale system-contracts mit D4-Semantik und aktuellen VM-/Peerbelegen abgeglichen; veraltete Runtimeaussagen korrigiert, Historie erhalten. Kuzu-Selbstprobe/Writerursache, wachsende Memorybestände, Telemetrie-Teilmengen und zeitabhängiger SMT-/Workerstatus präzisiert. Keine erneute Diagnose oder VM-Codeänderung.
+
+
+**2026-11-17T22:17:03+01:00 — C-ENTRY-WORKTREE-RULES-20261117-01:** Aktive Projekteinstiege geprüft; historische Worktree-Weiterleitung und bedingte globale Gemini-Weiterleitung ergänzt. Worktreeindex aktualisiert, DONE≠Runtimeabnahme. Kein Merge/Reset/Build, Sitzung-Neuladen nicht bestätigt.
