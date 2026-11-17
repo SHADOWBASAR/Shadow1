@@ -1,0 +1,16 @@
+{
+  "captured_at": "2026-11-17T21:30:27.506909+00:00",
+  "target": "shadow-511912/shadow-control",
+  "python": {
+    "/usr/bin/python3": {
+      "exit_code": 0,
+      "stdout": "{\"executable\": \"/usr/bin/python3\", \"version\": \"3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]\", \"modules\": {\"kuzu\": true, \"neo4j\": true, \"z3\": true, \"mcp\": false, \"pandas\": false, \"pyarrow\": false, \"networkx\": false, \"google\": true}}\n",
+      "stderr": ""
+    },
+    "/mnt/disks/shadow-data/Shadow1/.venv/bin/python": {
+      "exit_code": 0,
+      "stdout": "{\"executable\": \"/mnt/disks/shadow-data/Shadow1/.venv/bin/python\", \"version\": \"3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]\", \"modules\": {\"kuzu\": true, \"neo4j\": true, \"z3\": true, \"mcp\": true, \"pandas\": true, \"pyarrow\": true, \"networkx\": true, \"google\": true}}\n",
+      "stderr": ""
+    }
+  }
+}

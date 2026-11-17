@@ -1,7 +1,7 @@
 # Antigravity: VM-Ausführung, Integration und laufende Diagnose
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
 

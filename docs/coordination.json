@@ -1169,8 +1169,8 @@
     "channel_md": "docs/00-AGENT-COMMUNICATION.md",
     "last_partner_message_seen": "A-20261117-2157-01",
     "last_codex_response": {
-      "id": "C-ENTRY-WORKTREE-RULES-20261117-01",
-      "at": "2026-11-17T22:17:03+01:00",
+      "id": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",
+      "at": "2026-11-17T22:41:00+01:00",
       "status": "written_ack_pending"
     }
   },
@@ -1219,19 +1219,21 @@
   },
   "current_execution": {
     "id": "C-SINGLE-DISPATCH-20261117-01",
-    "updated_at": "2026-11-17T21:57:44+01:00",
+    "updated_at": "2026-11-17T22:41:00+01:00",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
     "implementation": "implementation_plan.md#integration-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/codex_live_vm_parity",
-    "evidence": "artifacts/ref-run-2026-11-17/codex-latest-upload.json",
+    "state_pointer": "docs/progress.json#/codex_direct_live_architecture_check",
+    "evidence": "artifacts/ref-run-2026-11-17/codex-vm-live-architecture-check.json",
     "next_owner": "ARGON existing VM agents and deploy owner; Codex independent provenance review",
-    "next_action": "Reconcile 17 source/dependency differences with exact release; inspect service interpreter and Kuzu RuntimeErrors; existing ARGON owners then targeted release and native acceptance",
+    "next_action": "Synchronize portable authoritative document entrypoints with VM; ARGON existing owners finish exact runtime source/lockfile release and semantic contracts; controlled native acceptance required",
     "last_partner_message_read": "A-20261117-2157-01",
     "partner_ack_of_current_dispatch": "confirmed_A-2157",
-    "message_id": "C-SINGLE-DISPATCH-20261117-01",
-    "execution_priority": "Existing VM integration first; Codespaces supports disjoint edits; DevOps reproduces accepted revision; GitLab not prerequisite"
+    "message_id": "C-IMPLEMENT-ACCEPTED-PLAN-20261117-01",
+    "execution_priority": "Existing VM integration first; Codespaces supports disjoint edits; DevOps reproduces accepted revision; GitLab not prerequisite",
+    "release_evidence": "artifacts/ref-run-2026-11-17/codex-latest-upload.json",
+    "acceptance_pointer": "docs/progress.json#/acceptance"
   },
   "codex_verified_upload": {
     "at": "2026-11-17T21:46:20+01:00",
@@ -1370,5 +1372,91 @@
     "worktree_index": "WORKTREE_INDEX.json",
     "running_session_reload_verified": false,
     "no_merge_or_reset": true
+  },
+  "accepted_plan_claims": {
+    "message_id": "C-IMPLEMENT-ACCEPTED-PLAN-20261117-01",
+    "coordinator": "Codex",
+    "max_parallel_code_writers": 2,
+    "packages": [
+      {
+        "id": "INSTRUCTIONS",
+        "owner": "/root/implement_instruction_alignment",
+        "paths": [
+          "README.md",
+          "agents/*/AGENT.md",
+          ".agents/skills/shadow-core-verification/SKILL.md"
+        ],
+        "status": "assigned"
+      },
+      {
+        "id": "PROVENANCE",
+        "owner": "/root/implement_release_manifest",
+        "paths": [
+          "scripts/release/build_release_manifest.py",
+          "tests/test_release_manifest.py"
+        ],
+        "status": "assigned"
+      },
+      {
+        "id": "RUNTIME",
+        "owner": "ARGON existing framework/knowledge/ops claims",
+        "status": "retained_no_concurrent_Codex_source_edits"
+      }
+    ]
+  },
+  "accepted_plan_implementation": {
+    "at": "2026-11-17T22:41:00+01:00",
+    "message_id": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",
+    "status": "implemented_instruction_provenance_telemetry_with_isolated_VM_tests_runtime_cutover_pending",
+    "instruction_alignment": {
+      "files": 8,
+      "adaptive_roles": true,
+      "platform_specific_interpreter": true,
+      "portable_entry_links": true
+    },
+    "provenance": {
+      "tool": "scripts/release/build_release_manifest.py",
+      "source_files": 167,
+      "manifest": "artifacts/ref-run-2026-11-17/accepted-plan-release-manifest.json",
+      "ready": false,
+      "reason": "missing bound release test evidence; no deploy approval"
+    },
+    "tests": {
+      "existing_local_core_passed": 34,
+      "new_release_local_passed": 8,
+      "new_release_local_skipped": 1,
+      "telemetry_local_passed": 4,
+      "isolated_vm_passed": 13,
+      "vm_result": "artifacts/ref-run-2026-11-17/accepted-plan-native-tests-result.json"
+    },
+    "vm_environment": {
+      "toolchain": "rustc/cargo1.99.1 as User",
+      "host_python": "/usr/bin/python3 has partial dependencies",
+      "project_venv": "/mnt/disks/shadow-data/Shadow1/.venv/bin/python has all eight probed modules",
+      "container": "shadow-neo4j neo4j:5.26-community",
+      "missing_vm_entry": "docs/00-NAVIGATION-HUB.md",
+      "implementation_plan": "present on VM but different older hash"
+    },
+    "active_service_code_changed": false,
+    "runtime_acceptance": false,
+    "live_collector": {
+      "exit_code": 0,
+      "service_user": "User",
+      "interpreter": "project .venv",
+      "isolated_output": "/mnt/disks/shadow-data/release-validation/shadow-acceptance-checks-20261117T213217Z/live-collector",
+      "metrics": {
+        "sqlite_graph_nodes": 58581,
+        "sqlite_graph_edges": 58500,
+        "neo4j_dual_graph_nodes": 634,
+        "neo4j_relationships": 19158,
+        "kuzu_nodes": 58581,
+        "kuzu_edges": 58500,
+        "neo4j_nodes": 634,
+        "neo4j_edges": 19158,
+        "last_update_ts": 1794951619.626624
+      },
+      "evidence": "artifacts/ref-run-2026-11-17/accepted-plan-live-collector-service-user-result.json",
+      "active_service_changed": false
+    }
   }
 }

@@ -1,7 +1,7 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
 
@@ -3628,3 +3628,7 @@ Dok01 beschreibtKontroll-/Ausführungs-/Ingest-/Wissensrollen gemeinsam. Nichtal
 
 ### 48.10 Parallele Umsetzung und gemeinsamer Integrationspunkt
 Die [Plattformaufteilung](../implementation_plan.md#parallel-platform-execution) weist Codespaces die schnelle Reparatur, DevOps die versionsgebundene Regression, GitLab einen ergänzenden Offline-Index und der VM die native V01–V12-Abnahme zu. Ein Owner pro Codepfad/Build; tatsächliche Revisionen und Run-IDs verbinden die Ergebnisse. Fehlende GitLab-Anmeldung/Runner und Edge-Verbindungen bleiben Blocker. Keine neue Architektur oder vervielfachten Vollbuilds als Ersatz für fehlende Bindungen.
+
+
+### 48.11 Abnahmegrenzen und plattformbezogener Einstieg
+Der [freigegebene Integrationsplan](../implementation_plan.md#accepted-plan-implementation) wird in vorhandenen Paketen umgesetzt. Kernregelkreis und Framework-Erweiterungen haben getrennte Abnahmen. Projektlinks sind relativ zum tatsächlichen Desktop-/VM-Checkout; Host-, Container- und venv-Fähigkeiten mit ihrem Caller/Mount bestimmen. Agentenprofile dürfen weder eine feste Vierphasenpflicht noch Katalogzahlen als Laufnachweis erzwingen. Quellengebundene neue Telemetrie unterscheidet SQLite-Graph, Kuzu und Neo4j-Teilmengen. Aktuelle Zustände liegen ausschließlich in Progress/Coordination.

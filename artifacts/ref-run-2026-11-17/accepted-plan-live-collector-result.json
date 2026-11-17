@@ -1,0 +1,8 @@
+{
+  "at": "2026-11-17T21:36:46.841345+00:00",
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen importlib._bootstrap_external>\", line 991, in exec_module\n  File \"<frozen importlib._bootstrap_external>\", line 1128, in get_code\n  File \"<frozen importlib._bootstrap_external>\", line 1186, in get_data\nPermissionError: [Errno 13] Permission denied: '/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-acceptance-checks-20261117T213217Z/scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py'\n",
+  "output_directory": "/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-acceptance-checks-20261117T213217Z/live-collector",
+  "scope": "real live data collector + rendering, isolated output only; no feedback cycle, no service change"
+}

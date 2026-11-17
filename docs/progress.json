@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-17T16:23:00+01:00",
+  "updated_at": "2026-11-17T22:42:33+01:00",
   "documentation_reconciliation_2026_11_17": {
     "status": "bounded_documentation_reconciliation_complete_open_followup",
     "scope": "Historical source map and navigation only; canonical Desktop checkout. No runtime/cloud/backup mutation.",
@@ -13,7 +13,7 @@
       "No current runtime query was made. Historical VM/Jetson/worker observations must not be reported as active."
     ]
   },
-  "canonical_progress": "B1/Ops/SMT/Watchdog/4-Oracle/Corpus-Priority & Controlled VM Release Cutover abgeschlossen (165 rust_controller + 67 workspace + 22 adapted + 105 pytest lokal, 9/9 Codex supervision, VM_E2E_EXIT=0 mit 55/55 VM pytest & 0 Prod-Leaks, Live Cutover PID 1829703 SHA b608b51a, Watchdog 1.38GB->14.8MB, smt_queue<=512, /dev/root 89% 28G frei); full_loop_accepted bleibt false bis WITNESS_CONFIRMED > 0 am Live-Daemon inkl. Negativkontrolle.",
+  "canonical_progress": "Current task authority: docs/coordination.json#/current_execution. Latest measured VM evidence: codex_direct_live_architecture_check. Accepted implementation in progress; core and framework-extension acceptance are separate.",
   "master": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "context": "docs/system-context.json",
   "tasks": "docs/coordination.json",
@@ -1492,5 +1492,92 @@
     "worktree_index": "WORKTREE_INDEX.json",
     "running_session_reload_verified": false,
     "no_merge_or_reset": true
+  },
+  "historical_progress_summaries": [
+    {
+      "original_updated_at": "2026-11-17T16:23:00+01:00",
+      "summary": "B1/Ops/SMT/Watchdog/4-Oracle/Corpus-Priority & Controlled VM Release Cutover abgeschlossen (165 rust_controller + 67 workspace + 22 adapted + 105 pytest lokal, 9/9 Codex supervision, VM_E2E_EXIT=0 mit 55/55 VM pytest & 0 Prod-Leaks, Live Cutover PID 1829703 SHA b608b51a, Watchdog 1.38GB->14.8MB, smt_queue<=512, /dev/root 89% 28G frei); full_loop_accepted bleibt false bis WITNESS_CONFIRMED > 0 am Live-Daemon inkl. Negativkontrolle.",
+      "scope": "historical cutover observation, not latest runtime acceptance"
+    }
+  ],
+  "acceptance": {
+    "core_runtime": {
+      "status": "pending",
+      "full_loop_accepted": false,
+      "required": "controlled reference through actual entrypoint, native capability, persisted feedback/readback/reload and version invalidation; no new production finding required"
+    },
+    "framework_extensions": {
+      "status": "incomplete",
+      "blocked_capabilities": {
+        "certora": "certoraSuiProver unavailable in last verified runtime",
+        "ityfuzz": "reported UNKNOWN_VERSION; runtime compatibility not accepted"
+      }
+    },
+    "evidence_rule": "Only revision-bound executed evidence changes acceptance; documentation, wrappers and skipped tests do not."
+  },
+  "accepted_plan_execution": {
+    "at": "2026-11-17T22:26:12+01:00",
+    "message_id": "C-IMPLEMENT-ACCEPTED-PLAN-20261117-01",
+    "status": "instruction_provenance_telemetry_implemented_native_tests_passed_full_runtime_pending",
+    "packages": {
+      "instruction_alignment": "worker_implement_instruction_alignment",
+      "release_provenance": "worker_implement_release_manifest",
+      "runtime_claims": "ARGON existing owners; no overlapping deployment"
+    }
+  },
+  "accepted_plan_implementation": {
+    "at": "2026-11-17T22:41:00+01:00",
+    "message_id": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",
+    "status": "implemented_instruction_provenance_telemetry_with_isolated_VM_tests_runtime_cutover_pending",
+    "instruction_alignment": {
+      "files": 8,
+      "adaptive_roles": true,
+      "platform_specific_interpreter": true,
+      "portable_entry_links": true
+    },
+    "provenance": {
+      "tool": "scripts/release/build_release_manifest.py",
+      "source_files": 167,
+      "manifest": "artifacts/ref-run-2026-11-17/accepted-plan-release-manifest.json",
+      "ready": false,
+      "reason": "missing bound release test evidence; no deploy approval"
+    },
+    "tests": {
+      "existing_local_core_passed": 34,
+      "new_release_local_passed": 8,
+      "new_release_local_skipped": 1,
+      "telemetry_local_passed": 4,
+      "isolated_vm_passed": 13,
+      "vm_result": "artifacts/ref-run-2026-11-17/accepted-plan-native-tests-result.json"
+    },
+    "vm_environment": {
+      "toolchain": "rustc/cargo1.99.1 as User",
+      "host_python": "/usr/bin/python3 has partial dependencies",
+      "project_venv": "/mnt/disks/shadow-data/Shadow1/.venv/bin/python has all eight probed modules",
+      "container": "shadow-neo4j neo4j:5.26-community",
+      "missing_vm_entry": "docs/00-NAVIGATION-HUB.md",
+      "implementation_plan": "present on VM but different older hash"
+    },
+    "active_service_code_changed": false,
+    "runtime_acceptance": false,
+    "live_collector": {
+      "exit_code": 0,
+      "service_user": "User",
+      "interpreter": "project .venv",
+      "isolated_output": "/mnt/disks/shadow-data/release-validation/shadow-acceptance-checks-20261117T213217Z/live-collector",
+      "metrics": {
+        "sqlite_graph_nodes": 58581,
+        "sqlite_graph_edges": 58500,
+        "neo4j_dual_graph_nodes": 634,
+        "neo4j_relationships": 19158,
+        "kuzu_nodes": 58581,
+        "kuzu_edges": 58500,
+        "neo4j_nodes": 634,
+        "neo4j_edges": 19158,
+        "last_update_ts": 1794951619.626624
+      },
+      "evidence": "artifacts/ref-run-2026-11-17/accepted-plan-live-collector-service-user-result.json",
+      "active_service_changed": false
+    }
   }
 }

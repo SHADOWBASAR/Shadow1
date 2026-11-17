@@ -1,12 +1,12 @@
 # Project SHADOW: Sui Move Autonomous Formal Verification & Bug Bounty Engine
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
 
 <!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Kanonischer Checkout `C:/Users/User/Desktop/Shadow1`; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](C:/Users/User/Desktop/Shadow1/docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
+**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout laut system-context verwenden; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
 <!-- SHADOW-CURRENT-VM-ROUTING END -->
 
 
@@ -52,7 +52,7 @@ Migration und Kostenabschluss: GitHub Copilot. Koordination/Index/CI: Codex. Akt
 **Offizielles Hauptverzeichnis & System-Index**
 **Projektzuordnung:** `config/gcp-targets.json` | **Aktueller Status:** `docs/progress.json`
 **Doktrin:** Zero-Belobog & Sovereign Movy v0.0.4 Core + 8 Orthogonale Verifikationsframeworks
-**Kognitionszyklus:** `Cognitive 1 × Cognitive 2 × Exec × Cognitive 3` Closed-Loop
+**Kognitionszyklus:** Adaptive Verantwortlichkeiten Erkenntnis/Ausführung/Vertrauen mit Graph- und Gedächtnisvermittlung ([Plan §31.10](implementation_plan.md#cognitive-phase-contracts)).
 **Letzte Aktualisierung:** 2026-11-13
 
 ---
@@ -76,8 +76,8 @@ Project SHADOW operiert über eine integrierte Multi-Tier-Infrastruktur:
 
 ### 1.4 Kernaussagen
 1. **Zero-Belobog Doktrin:** Die aktive Ausführungsrichtlinie schließt Belobog aus (`wir nutzen belobog nicht mehr, wir lassen belobog erstmal raus`). Die gesamte aktive Ausführung erfolgt über **Movy v0.0.4 Sovereign Core (20 Crates & alle CLI-Subcommands)** und **8 orthogonale Verifikationsframeworks**.
-2. **Interleaved Closed-Loop (`Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`):** Der Verifikations- und Parameterfluss bildet einen lückenlosen Regelkreis, in dem Cloud-Telemetrie aus BigQuery und Spanner über Vertex AI direkt in die Fuzzer-Scheduler-Gewichte ($\gamma = 0.95$, $\epsilon_{\text{explore}} = 0.15$) und Spec-Compiler zurückgespeist wird.
-3. **4-Stufen Anti-False-Positive Pipeline:** Jede Hypothese durchläuft zwingend `Gate A` (Target Isolation) $\to$ `Gate B` (Bayesian Two-Witness Precision $\ge 93,46\%$) $\to$ `Gate D` (Circuit Breaker & Anti-Loop) $\to$ `Gate C` (PARALLAX Fork Net Extraction $> \$100$).
+2. **Adaptiver Closed-Loop:** Signal, deterministischer Graph-/Code-/Recallabruf, vorhandene oder gezielt ergänzte PropertySpec, benötigte Backends und evidenzgebundenes Feedback verbinden Erkenntnis, Ausführung und Vertrauen. Übergaben richten sich nach Trigger und Ergebnis; Modellaufrufe erfolgen bei konkreter semantischer Lücke. Tatsächliche Rückwege zu Scheduler und Speichern brauchen Caller-/I/O-Nachweise ([Plan §31.10](implementation_plan.md#cognitive-phase-contracts)).
+3. **4-Stufen Anti-False-Positive Pipeline:** Die Akzeptanz eines Findings verlangt `Gate A` (Target Isolation) $\to$ `Gate B` (Bayesian Two-Witness Precision $\ge 93,46\%$) $\to$ `Gate D` (Circuit Breaker & Anti-Loop) $\to$ `Gate C` (PARALLAX Fork Net Extraction $> \$100$). Diagnose, Recall und Negativtests benötigen keine erfolgreiche Finding-Akzeptanz; ihre Ergebnisse bleiben entsprechend klassifiziert und sind keine bestätigten Findings.
 4. **Pyth Hermes 4-Step Pull-Oracle PTB Prefix:** Vor jedem DeFi-Aufruf wird die kanonische Sequenz `parse_and_verify` $\to$ `create_price_infos_hot_potato` $\to$ `update_single_price_feed` $\to$ `destroy` injiziert, um `ENOT_FRESH`-Abbrüche zu verhindern.
 5. **Zero-Copy Memory Mapping:** Snapshots (`env.bin`, 2.0 GB `checkpoint_full`) werden via `memmap2` im RAM gehalten, deren tatsächliche Eignung und Lock-Verhalten je Backend geprüft werden müssen.
 
@@ -88,7 +88,7 @@ Project SHADOW operiert über eine integrierte Multi-Tier-Infrastruktur:
 - [CLAUDE.md](file:///C:/Users/User/Desktop/Shadow1/CLAUDE.md): Arbeitsrichtlinien für Claude und ausführende Subagenten.
 - [.agents/skills/](file:///C:/Users/User/Desktop/Shadow1/.agents/skills): Aktive Workspace-Skills (`shadow-core-verification`, `shadow-framework-engineer`, `shadow-evidence-reviewer`, `shadow-indexer`).
 - [docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md): Technische Spezifikation aller Verifikationsframeworks und IPC-Schnittstellen.
-- [docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md): Reale Sui Move Schwachstellendatenbank (MVD v3.0, 30 Defektklassen, 68 Domänenmuster).
+- [docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md): Reale Sui Move Schwachstellendatenbank (MVD v3.0, 30 Defektklassen und versionierter Domänenkatalog; [Katalogabgleich §31.10.8](implementation_plan.md#knowledge-seed-acceptance)).
 - [docs/graph docs und chainszugänge immer prüfen/report_graphs_spanner_pipelines.md](file:///C:/Users/User/Desktop/Shadow1/docs/graph%20docs%20und%20chainszug%C3%A4nge%20immer%20pr%C3%BCfen/report_graphs_spanner_pipelines.md): Forensischer Bestandsbericht über Spanner, BigQuery, Kùzu L2 und Master-VM Telemetrie.
 - [docs/graph docs und chainszugänge immer prüfen/COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md](file:///C:/Users/User/Desktop/Shadow1/docs/graph%20docs%20und%20chainszug%C3%A4nge%20immer%20pr%C3%BCfen/COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md): Detailplan für Rust-Crates, gRPC, Checkpoints und Pyth Pull-Oracle.
 
@@ -102,7 +102,7 @@ Project SHADOW operiert über eine integrierte Multi-Tier-Infrastruktur:
 | **§1.1–1.5**| `Zeilen 27–75` | **Einleitung:** Leitgedanke, Zweck, Kontext, Kernaussagen & Zusammenhängende Dokumente. |
 | **§2.0** | `Zeilen 77–100` | **Paragraphen-Strukturbaum:** Zeilenkalibrierte Navigations-Matrix des Hauptdokuments. |
 | **§3.0** | `Zeilen 102–155` | **Das Verifikations-Ökosystem:** Movy Sovereign Core + 8 orthogonale Frameworks. |
-| **§4.0** | `Zeilen 157–205` | **Der Kognitionszyklus:** `Cognitive 1 × Cognitive 2 × Exec × Cognitive 3` Closed-Loop. |
+| **§4.0** | `Abschnitt 4` | **Der Kognitionszyklus:** Adaptive Verantwortlichkeiten und evidenzgebundener Rücklauf. |
 | **§5.0** | `Zeilen 207–245` | **Anti-FP Pipeline & Mathematische Modelle:** Gate A..D, Bayes $\ge 93,46\%$, Discounted UCB1. |
 | **§6.0** | `Zeilen 247–290` | **Multi-Tier Speicher- & Graph-Architektur:** L1..L3, Cloud Spanner & BigQuery AI. |
 | **§7.0** | `Zeilen 292–330` | **Pyth Hermes Pull-Oracle & PARALLAX Fork:** 4-Stufen PTB Prefix & gRPC v2. |
@@ -138,47 +138,22 @@ Die Verifikation stützt sich auf Movy v0.0.4 als sovereignen Ausführungskern, 
 
 ---
 
-## 4. Der Geschlossene Kognitionszyklus (`Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`)
+## 4. Der adaptive geschlossene Kognitionszyklus
+
+Erkenntnis, Ausführung und Vertrauen sind Verantwortlichkeiten gemäß [Plan §31.10.2](implementation_plan.md#cognitive-phase-contracts). Graphen und Gedächtnis vermitteln zwischen ihnen. Die früheren vier Cognitive-Namen sind eine abgeleitete Arbeitsansicht und erzwingen weder eine Reihenfolge noch zusätzliche Modell- oder Frameworkläufe. Vorhandene Spezifikationen und deterministischen Recall zuerst nutzen; nur fehlende Semantik gezielt ergänzen. Die Grafik zeigt Übergaben, keinen seriellen Pflichtlauf.
 
 ```mermaid
 flowchart TD
-    subgraph Cognitive1["COGNITIVE 1: Static Extraktion & Recall"]
-        C1_A["Sophia III SQLite (<0.2ms) & Cognee Recall"]
-        C1_B["Revela Decompile & MoveScanner Templates"]
-        C1_C["Skry Datalog Fakten (8 Kantentypen)"]
-        C1_D["Gate A: Target Isolation"]
-        C1_A --> C1_B --> C1_C --> C1_D
-    end
-
-    subgraph Cognitive2["COGNITIVE 2: Invarianten-Planung & Specs"]
-        C2_A["Knowdit Semantisches Matching"]
-        C2_B["Pyth Hermes 4-Step PTB Prefix Injection"]
-        C2_C["property_spec.rs (7-Artefakt Compiler)"]
-        C2_D["Move 2024 MSL Spec Generierung"]
-        C2_A --> C2_B --> C2_C --> C2_D
-    end
-
-    subgraph ExecPhase["EXEC: Parallele Movy Execution & SMT Inversion"]
-        EX_A["20-100 Parallele Movy v0.0.4 Worker (/dev/shm)"]
-        EX_B["TreeTracer Pfadaufzeichnung"]
-        EX_C["Dual-Solver cvc5/Z3 SMT Inversion (~10 Hz)"]
-        EX_D["Sui Prover Differenzialbeweise"]
-        EX_A --> EX_B --> EX_C --> EX_D
-    end
-
-    subgraph Cognitive3["COGNITIVE 3: Gate B, Mirroring & Reverse-ETL"]
-        C3_A["Finding Reflector & Abort-Klassifikation"]
-        C3_B["Gate B: Bayesian Two-Witness (>= 93.46%)"]
-        C3_C["Gate D: Anti-Loop & Circuit Breaker"]
-        C3_D["Gate C: Fork Replay (Net Extraction > $100)"]
-        C3_E["Reverse-ETL -> Spanner, BigQuery, Cognee & Sophia"]
-        C3_A --> C3_B --> C3_C --> C3_D --> C3_E
-    end
-
-    C1_D --> C2_A
-    C2_D --> EX_A
-    EX_D --> C3_A
-    C3_E -->|"Parameter Feedback & UCB1 Tuning"| C1_A
+    Signal["Signal / Widerspruch / Upgrade / Stagnation"] --> Recall["Deterministischer Graph-, Code- und Recallabruf"]
+    Recall --> Erkenntnis["Erkenntnis: Hypothese und vorhandene PropertySpec"]
+    Erkenntnis -->|"Semantische Lücke: gezielte Ergänzung"| Modell["Geeigneter KI-Worker; bei Bedarf Eskalation"]
+    Modell --> Erkenntnis
+    Erkenntnis -->|"Benötigter Verifikationsauftrag"| Ausfuehrung["Ausführung: ausgewählte Movy-/Analyse-/Prover-/Replay-Backends"]
+    Ausfuehrung --> Vertrauen["Vertrauen: Herkunft, Version, Annahmen und Gegenbelege"]
+    Vertrauen -->|"Finding-Akzeptanz"| Gates["Gate A -> B >= 93.46% -> D -> C > $100"]
+    Vertrauen -->|"Diagnose / Negativtest / offenes Ergebnis"| Feedback["Klassifizierte Evidenz in Graph, Erfahrung und Strategie"]
+    Gates --> Feedback
+    Feedback --> Recall
 ```
 
 ---
@@ -251,7 +226,7 @@ C:\Users\User\Desktop\Shadow1
 │   └── validators/               # AntiFp5StageGateReport (7 Regeln)
 │
 ├── agents/                       # Autonome KI-Agenten
-│   ├── domain-curator/           # MVD v3.0 & 68 Domänenmuster
+│   ├── domain-curator/           # MVD v3.0 & versionierter Domänenkatalog
 │   ├── framework-specialist/     # Tool-Output & Vacuous Proof Diagnose
 │   ├── maintenance/              # Harness-Reparatur & STALE Kaskaden
 │   ├── planner/                  # 4D Triplet Kampagnen-Planer

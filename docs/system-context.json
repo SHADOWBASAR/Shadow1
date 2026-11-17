@@ -181,7 +181,7 @@
     "vm_prometheus_bq_vectors_synced": 67866,
     "vm_prometheus_spanner_docs_indexed": 1689
   },
-  "updated_at": "2026-11-17T14:25:00+01:00",
+  "updated_at": "2026-11-17T22:26:12+01:00",
   "local_rust_controller_tests": "159/159 CI passed on 9d21b54 (local post-workspace 13 suites green prior to final #[cfg(test)] line)",
   "vm_rust_controller_tests": "239 passed / 0 failed across workspace + crates_movy_adapted + rust_controller (161/161)",
   "pre_revert_restoration_status": "COMPLETED_LOCAL_34_ITEMS_AND_VM_PHASE1_TO_3_VERIFIED",
@@ -232,7 +232,7 @@
     "routing": "docs/00-NAVIGATION-HUB.md#task-routing",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
     "work_order": "implementation_plan.md#agent-work-order",
-    "current_package": "docs/progress.json#/documentation_integration",
+    "current_package": "docs/coordination.json#/accepted_plan_claims",
     "rule": "Compact entry and selected JSON keys; relevant sections only; coordinator reviews bounded returns.",
     "current_review_priority": "implementation_plan.md#cognitive-loop-06 and #knowledge-seed-acceptance; C06A-F combine prior checks, current code first",
     "delivery_contract": "implementation_plan.md#worktree-experiments",
@@ -241,6 +241,19 @@
     "active_directive": "docs/coordination.json#/active_directive",
     "complete_order": "docs/00-AGENT-COMMUNICATION.md#complete-architecture-order",
     "jetson_source": "User reports knowledge stores/KuzuCPG/scripts remain on Jetson; archive/local completeness does not establish full Jetson recovery; inspect via current configured connection before replacement.",
-    "current_execution": "docs/coordination.json#/current_execution"
+    "current_execution": "docs/coordination.json#/current_execution",
+    "acceptance": "docs/progress.json#/acceptance",
+    "runtime_workspace": "/mnt/disks/shadow-data/Shadow1",
+    "path_resolution": "workspace_resolution; all project entry links resolved relative to actual checkout"
+  },
+  "workspace_resolution": {
+    "integration_checkout": "C:/Users/User/Desktop/Shadow1",
+    "runtime_checkout": "/mnt/disks/shadow-data/Shadow1",
+    "role_rule": "Resolve the actual repository root and identity before reading relative entrypoints; desktop integration checkout and VM deployment checkout have different roles.",
+    "entry_relative": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
+    "implementation_relative": "implementation_plan.md",
+    "architecture_relative": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+    "container_rule": "Resolve capability host/container/venv and mounted data paths before interpreting missing imports. Do not activate historical Belobog containers.",
+    "git_ownership_rule": "Use repository owner User for VM Git checks or narrowly scoped per-command safe.directory; never set global wildcard safe.directory."
   }
 }

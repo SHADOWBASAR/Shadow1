@@ -1,0 +1,92 @@
+{
+  "at": "2026-11-17T21:37:46.293955+00:00",
+  "workspace": "/mnt/disks/shadow-data/Shadow1",
+  "documents": {
+    "implementation_plan.md": {
+      "exists": true,
+      "sha256": "46d357f5b5935a9718a36979058b00fcb01705f5332f72f48019b6e46efde4c8",
+      "bytes": 390339
+    },
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+      "exists": true,
+      "sha256": "344b2a5ac871277298dceafccc42e456ad8370a0ef2d16b0cbb49c898227f7af",
+      "bytes": 387085
+    },
+    "00-MASTER-ARCHITECTURE-PLAN.md": {
+      "exists": true,
+      "sha256": "889aaab949dc5f1926f8dfae62df4187759ce52a420e25e14a08deba11013245",
+      "bytes": 238151
+    },
+    "docs/00-NAVIGATION-HUB.md": {
+      "exists": false,
+      "sha256": null,
+      "bytes": null
+    },
+    "00-NAVIGATION-HUB.md": {
+      "exists": true,
+      "sha256": "22a30e62ed4639b5e1b41c844042bdc1b88df19962c868e365aab801f415af4b",
+      "bytes": 12813
+    },
+    "AGENTS.md": {
+      "exists": true,
+      "sha256": "0666fde9f4e7359fd6327bffd228529b109faf6eec2ebb961c9aca369c6eb608",
+      "bytes": 11555
+    },
+    "GEMINI.md": {
+      "exists": true,
+      "sha256": "7f109eb07776483509813b3ee9c4afa67e7540f621ab952690290e61440392dc",
+      "bytes": 4380
+    },
+    "docs/progress.json": {
+      "exists": true,
+      "sha256": "8f9744cf3fc4a2cf8981cfa035c56131c64c3706d3faf820293b13d585c7d1d4",
+      "bytes": 54769
+    },
+    "docs/coordination.json": {
+      "exists": true,
+      "sha256": "7fe723f29791cf93cb78cf2a1f71fd16175958b5d2916445d1660aa02eac790a",
+      "bytes": 32733
+    },
+    "docs/00-EDITOR-HANDOFF.md": {
+      "exists": true,
+      "sha256": "15acd216523fffde84a41584c8c6df7b3f3239f5630cf65febff4d49ea21641f",
+      "bytes": 24694
+    }
+  },
+  "docker": {
+    "ps_rc": 0,
+    "containers": [
+      {
+        "ID": "4089da7b9c4b",
+        "Names": "shadow-neo4j",
+        "Image": "neo4j:5.26-community",
+        "Status": "Up About an hour",
+        "Ports": "127.0.0.1:7474->7474/tcp, 7473/tcp, 127.0.0.1:7687->7687/tcp",
+        "mounts": [
+          {
+            "Type": "bind",
+            "Source": "/mnt/disks/shadow-data/databases/neo4j_data",
+            "Destination": "/data",
+            "Mode": "",
+            "RW": true,
+            "Propagation": "rprivate"
+          },
+          {
+            "Type": "volume",
+            "Name": "0195da0e3b392bfacfb5936fe2ed0ed7b8185b79f040a99802ca0daec5f4262d",
+            "Source": "/var/lib/docker/volumes/0195da0e3b392bfacfb5936fe2ed0ed7b8185b79f040a99802ca0daec5f4262d/_data",
+            "Destination": "/logs",
+            "Driver": "local",
+            "Mode": "",
+            "RW": true,
+            "Propagation": ""
+          }
+        ]
+      }
+    ]
+  },
+  "tracked_container_definitions": {
+    "exit_code": 128,
+    "paths": []
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "at": "2026-11-17T21:40:19.767911+00:00",
+  "exit_code": 0,
+  "stdout": "{\"sqlite_graph_nodes\": 58581, \"sqlite_graph_edges\": 58500, \"neo4j_dual_graph_nodes\": 634, \"neo4j_relationships\": 19158, \"kuzu_nodes\": 58581, \"kuzu_edges\": 58500, \"neo4j_nodes\": 634, \"neo4j_edges\": 19158, \"last_update_ts\": 1794951619.626624}\n",
+  "stderr": "",
+  "output_directory": "/mnt/disks/shadow-data/release-validation/shadow-acceptance-checks-20261117T213217Z/live-collector",
+  "scope": "real live data collector+rendering as service user; isolated outputs; no feedback cycle or service change"
+}

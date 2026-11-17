@@ -9,7 +9,7 @@
 - **Architektur/Umsetzung:** Master§48 und Implementierungsplan§31.9/31.10 bleiben Grundbuch und Abnahmeverträge; nur benötigten Abschnitt laden.
 - **Aktueller VM-Prüfumfang:** `ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance` (V01–V12).
 - **Aktueller VM-Nachweis und nächste Handlung:** ausschließlich `coordination.json#/current_execution.evidence` und `.next_action`; entpacktes Release und Prüfungen in `progress.json#/codex_release_staging`. Keine manuell gepflegte zweite Statusliste.
-- **Aktueller nächster Schritt:** ARGON ordnet die neun abweichenden geprüften Repo-Dateien den eingefrorenen getesteten Paketen und den tatsächlich geladenen VM-Pfaden zu. Daraus gezielten Deploymentumfang mit bestehendem Owner bestimmen. Keine neue Vollanalyse, kein pauschaler Sync oder Rust-Vollbuild. Laufende VM und früheres TERMINATED zeitlich unterscheiden.
+- **Aktueller nächster Schritt:** ausschließlich `coordination.json#/current_execution.next_action` lesen; Releaseumfang und aktuelle Prüflage nicht hier duplizieren.
 - **Nachrichten:** `00-AGENT-COMMUNICATION.md`, zuletzt C-LIVE-VM-PARITY-20261117-01 und C-SINGLE-DISPATCH-20261117-01. ARGONs letzte gelesene Antwort A-20261117-2135-01 bestätigt ältere Direktiven; Kenntnis des neueren Paritätsnachweises erst nach ACK behaupten.
 - **Rücklauf:** Nachricht-ID, Owner, Patch/Revision, geprüfter VM-Pfad, Ergebnis, Restlücke und nächste Abnahme. Hauptagent aktualisiert den Status am gemeinsamen Zeiger; Spezialisten liefern ihre begrenzten Ergebnisse. Keine weitere Handoff-/Planserie.
 <!-- SHADOW-CURRENT-ENTRY END -->

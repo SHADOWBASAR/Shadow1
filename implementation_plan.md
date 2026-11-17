@@ -1,7 +1,7 @@
 # PROJECT SHADOW — Kanonischer Master-Implementierungs-, Forschungsengine-, Soll/Ist/Nachweis-, 4-Knoten-Sync- & Multi-Phasen-Ausführungsplan (v13.0 — Kapitel 1 bis Kapitel 31 Vollständig)
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
 
@@ -2476,3 +2476,22 @@ Diese Aufteilung ergänzt Plan§31.9/31.10 und die VM-Prüfmatrix V01–V12. Kei
 Parallel laufen disjunkte Fehlerkorrektur, Offline-Index und lesende VM-Diagnose. Ein gemeinsamer Integrationspunkt verbindet getesteten Commit, übertragene Dateien und laufende Prozesse. Jetson-SSH/Ubuntu-Neo4j bleiben getrennte Blocker und dürfen nicht als erledigte Vollständigkeit erscheinen. Die fünf Stores, vier Memorymechanismen, DualGraph, Aggregator, MMODE/Triplet/Versionkontext sowie Python/MCP und native Frameworks werden über bestehende Planabnahmen erfasst, nicht durch neue Ersatzmodule ersetzt.
 
 Codespaces ist eine Entwicklungsumgebung; die dortige Sitzung allein ist kein CI-Nachweis. Vor jeder Remoteauslösung tatsächliche Revision und bestehende Claims prüfen. Ein manuell vorbereiteter GitLab-Job bedeutet noch keine eingerichtete GitLab-Plattform. Wiki/Foundry/Gemini bekommen anschließend Links auf bestätigte Run-IDs und Git-Revision, keine konkurrierende Zustandskopie.
+
+
+<a id="accepted-plan-implementation"></a>
+### §31.11 Freigegebener Integrationsplan: tatsächliche Umsetzung und zwei Abnahmen
+
+Der Nutzer hat die Implementierung des Plans freigegeben. Core-Abnahme und Framework-Erweiterungsabnahme sind getrennt; aktuelle Zustände ausschließlich unter progress.acceptance. Keine erneute Architektur oder konkurrierende Handoffdatei.
+
+| Paket | Zuständigkeit | Umsetzung / feste Abnahme |
+|---|---|---|
+| Einstieg/Rollen | Codex | README, sechs Rollen, Core-Skill und aktuelle JSON-Zeiger korrigieren; adaptive Verantwortlichkeiten, Finding-Gates nur für Findings, plattformbezogene Interpreter. Desktop- und VM-Checkout unterscheiden; Projektlinks relativ. VM-Hub/Plan/Master tatsächlich vorhanden und revisionsgebunden. |
+| Provenienz | Codex | Explizites Release-Manifest aus Basiscommit, Dateihashes, Patchdigest, Cargo-/Pythonrecords, Dispositionen aller bekannten Unterschiede und gebundener Testevidenz. Tool: scripts/release/build_release_manifest.py. Provenienzvollständigkeit ist keine Deployfreigabe. |
+| Missions-/Frameworkverträge | ARGON bestehende Owners | Leere explizite Mission, Triple-Auflösung, Versionskontext und Attribution gezielt prüfen; reale CLI/Parser/Outputpfade und fehlende Tools unterscheiden. Bestehende Tests nutzen, keine ungezielte zweite Buildserie. |
+| Graph/Memory | ARGON bestehender Knowledge-Owner | Kuzu-Selbstprobe/Handles von W1-W10-Semantik trennen. Reale Querywirkung, Write/Readback/Reload/Upgradeinvalidierung nachweisen; wachsende Speicherbestände erhalten. |
+| Telemetrie | Codex abgegrenzter Monitoringpfad | SQLite-Graph und Neo4j-Labelsubset explizit benennen; alte Namen als deprecated Aliasse erhalten. Gauges aus tatsächlichen SQLitecounts, kein +1 nach ignoriertem Insert. Lokale und isolierte native Tests; keine stillschweigende Serviceaktivierung. |
+| Release/VM | ARGON bestehender Deploy-Owner, Codex unabhängige Prüfung | Vollständigen Quellen-/Dependencyumfang einfrieren, ein erforderlicher Build, Backup/gezielte Übernahme/Rollback; installierte und tatsächlich geladene Version sowie nativer Rücklauf nachweisen. |
+
+Runtimeumgebung zuerst feststellen: Hostprogramm, tatsächlicher Pythoncaller oder Container und Mounts. Fehlendes Modul im Systempython beweist keinen Ausfall einer Container-/venv-Fähigkeit. Historische Dockerdefinitionen bleiben Quellen, keine aktive Belobog-Ausführung.
+
+Akzeptierte Tests: vorhandene CA/TB/C06 sowie gezielte neue Release-/Telemetrie-Regressionsfälle. Kernabnahme verlangt einen kontrollierten positiven und gepatchten negativen Referenzfall, wirksames Wissen und persistente Folgeauswahl, keinen neuen produktiven Fund. Certora/ItyFuzz und nicht erreichbare Originalgeräte bleiben separat offen. Aktuelle Pakete und Evidence in Coordination/Progress fortschreiben; keine festen Zahlen als laufende Freigabe.

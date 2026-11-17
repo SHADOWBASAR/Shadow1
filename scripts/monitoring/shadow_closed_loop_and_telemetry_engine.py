@@ -95,7 +95,26 @@ def open_sqlite_wal(db_path):
 
 
 STATE_LOCK = threading.Lock()
+# JSON compatibility names describe the same measurements as the canonical keys.
+# In particular, kuzu_* never probes KUZU_DB_PATH or measures the Kuzu L2 store.
+DEPRECATED_GRAPH_ALIASES = {
+    "kuzu_nodes": "sqlite_graph_nodes",
+    "kuzu_edges": "sqlite_graph_edges",
+    "neo4j_nodes": "neo4j_dual_graph_nodes",
+    "neo4j_edges": "neo4j_relationships",
+}
 GLOBAL_STATE = {
+    "deprecated_metric_aliases": DEPRECATED_GRAPH_ALIASES,
+    "metric_sources": {
+        "sqlite_graph_nodes": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_nodes; not Kuzu L2",
+        "sqlite_graph_edges": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_edges; not Kuzu L2",
+        "neo4j_dual_graph_nodes": "Neo4j: MATCH (n:DualGraphNode) RETURN count(n); label subset, not all nodes",
+        "neo4j_relationships": "Neo4j: MATCH ()-[r]->() RETURN count(r); all relationships, not only verified or DualGraph",
+    },
+    "sqlite_graph_nodes": 0,
+    "sqlite_graph_edges": 0,
+    "neo4j_dual_graph_nodes": 0,
+    "neo4j_relationships": 0,
     "movy_campaigns": {},
     "total_cycles": 0,
     "total_seeds": 0,
@@ -131,6 +150,25 @@ GLOBAL_STATE = {
     "ipc_status": "ONLINE",
     "last_update_ts": 0,
 }
+
+
+def refresh_sqlite_graph_gauges(conn):
+    """Refresh mirror gauges from one read snapshot; retain all on count failure.
+
+    The caller owns the connection and any preceding commit. No writes or new
+    connections occur here, including when INSERT OR IGNORE inserted no rows.
+    """
+    try:
+        nodes, edges = conn.execute(
+            "SELECT (SELECT count(*) FROM graph_nodes), "
+            "(SELECT count(*) FROM graph_edges)"
+        ).fetchone()
+    except sqlite3.Error:
+        return False
+    with STATE_LOCK:
+        GLOBAL_STATE["sqlite_graph_nodes"] = GLOBAL_STATE["kuzu_nodes"] = int(nodes)
+        GLOBAL_STATE["sqlite_graph_edges"] = GLOBAL_STATE["kuzu_edges"] = int(edges)
+    return True
 
 
 def check_port_open(host="127.0.0.1", port=7687, timeout=0.5):
@@ -320,7 +358,8 @@ def collect_telemetry():
         total_execs += ex
         total_cov_hits += cov
 
-    # Honest 0 fallbacks (no hardcoded 561/98)
+    # SQLite graph mirror counts, not Kuzu L2. Legacy kuzu_* names are aliases.
+    # Preserve the existing zero fallbacks on unavailable/failed reads.
     kuzu_nodes = 0
     kuzu_edges = 0
     sophia_findings = 0
@@ -512,6 +551,8 @@ def collect_telemetry():
         GLOBAL_STATE["graphnosis_ricci_curvature_mean"] = graphnosis_ricci_mean
         GLOBAL_STATE["neo4j_nodes"] = neo4j_nodes
         GLOBAL_STATE["neo4j_edges"] = neo4j_edges
+        for alias, canonical in DEPRECATED_GRAPH_ALIASES.items():
+            GLOBAL_STATE[canonical] = GLOBAL_STATE[alias]
         GLOBAL_STATE["neo4j_dual_graph_synced"] = neo4j_synced
         GLOBAL_STATE["sui_fork_checkpoint"] = sui_fork_cp
         GLOBAL_STATE["neo4j_7687_listening"] = neo4j_listening
@@ -581,9 +622,18 @@ def write_prometheus_metrics():
     lines.append("# TYPE cvc5_sat_models counter")
     lines.append(f'cvc5_sat_models {st["cvc5_sat_models"]}')
 
-    lines.append("# HELP kuzu_edges Total edges in CPG knowledge graph")
+    lines.append("# HELP sqlite_graph_nodes Rows in SQLITE_ASI_ARCH graph_nodes SQLite mirror; not Kuzu L2; zero on unavailable or failed read")
+    lines.append("# TYPE sqlite_graph_nodes gauge")
+    lines.append(f'sqlite_graph_nodes {st["sqlite_graph_nodes"]}')
+    lines.append("# HELP sqlite_graph_edges Rows in SQLITE_ASI_ARCH graph_edges SQLite mirror; not Kuzu L2; zero on unavailable or failed read")
+    lines.append("# TYPE sqlite_graph_edges gauge")
+    lines.append(f'sqlite_graph_edges {st["sqlite_graph_edges"]}')
+
+    lines.append("# HELP kuzu_edges Deprecated alias of sqlite_graph_edges; SQLite graph_edges mirror, not Kuzu L2")
     lines.append("# TYPE kuzu_edges gauge")
     lines.append(f'kuzu_edges {st["kuzu_edges"]}')
+    lines.append("# HELP kuzu_nodes Deprecated alias of sqlite_graph_nodes; SQLite graph_nodes mirror, not Kuzu L2")
+    lines.append("# TYPE kuzu_nodes gauge")
     lines.append(f'kuzu_nodes {st["kuzu_nodes"]}')
 
     lines.append("# HELP sophia_verified_findings Total verified invariant findings")
@@ -630,15 +680,22 @@ def write_prometheus_metrics():
     lines.append("# TYPE graphnosis_ricci_curvature_mean gauge")
     lines.append(f'graphnosis_ricci_curvature_mean {st.get("graphnosis_ricci_curvature_mean", 0.0)}')
 
-    lines.append("# HELP neo4j_nodes_total Total DualGraphNode entities in Neo4j database")
+    lines.append("# HELP neo4j_dual_graph_nodes Neo4j nodes labeled DualGraphNode only; not all database nodes; zero on unavailable or failed read")
+    lines.append("# TYPE neo4j_dual_graph_nodes gauge")
+    lines.append(f'neo4j_dual_graph_nodes {st["neo4j_dual_graph_nodes"]}')
+    lines.append("# HELP neo4j_relationships All directed Neo4j relationships; not restricted to verified or DualGraph entities; zero on unavailable or failed read")
+    lines.append("# TYPE neo4j_relationships gauge")
+    lines.append(f'neo4j_relationships {st["neo4j_relationships"]}')
+
+    lines.append("# HELP neo4j_nodes_total Deprecated alias of neo4j_dual_graph_nodes; DualGraphNode label subset, not all Neo4j nodes")
     lines.append("# TYPE neo4j_nodes_total gauge")
     lines.append(f'neo4j_nodes_total {st.get("neo4j_nodes", 0)}')
 
-    lines.append("# HELP neo4j_edges_total Total verified relationships in Neo4j database")
+    lines.append("# HELP neo4j_edges_total Deprecated alias of neo4j_relationships; all directed relationships, not only verified or DualGraph")
     lines.append("# TYPE neo4j_edges_total gauge")
     lines.append(f'neo4j_edges_total {st.get("neo4j_edges", 0)}')
 
-    lines.append("# HELP neo4j_dual_graph_synced Neo4j Dual-Graph live synchronization flag")
+    lines.append("# HELP neo4j_dual_graph_synced Legacy presence flag: one when DualGraphNode count is positive; does not verify synchronization")
     lines.append("# TYPE neo4j_dual_graph_synced gauge")
     lines.append(f'neo4j_dual_graph_synced {st.get("neo4j_dual_graph_synced", 0)}')
 
@@ -814,10 +871,8 @@ def closed_loop_feedback_cycle():
                                 (f"EDGE-SOLVE-{seed_idx}", f"FEEDBACK-SEED-{seed_idx}", "PROP_E1_F2_F1_ORACLE_DUST_FLASH", "SAT_COUNTEREXAMPLE", json.dumps({"z3_sat": z3_sat, "cvc5_sat": cvc5_sat, "bayes_score": 0.945})),
                             )
                             conn.commit()
+                            refresh_sqlite_graph_gauges(conn)
                             conn.close()
-                            with STATE_LOCK:
-                                GLOBAL_STATE["kuzu_nodes"] += 1
-                                GLOBAL_STATE["kuzu_edges"] += 1
                         except Exception:
                             pass
 
@@ -890,7 +945,7 @@ def main():
             if loop_count % 6 == 0:
                 with STATE_LOCK:
                     print(
-                        f"[*] [T={time.strftime('%H:%M:%S')}] Active Seeds: {GLOBAL_STATE['total_seeds']:,} | Aborts: {GLOBAL_STATE['total_abort_seeds']:,} | Cycles: {GLOBAL_STATE['total_cycles']} | Z3 SAT: {GLOBAL_STATE['z3_sat_models']} | cvc5 SAT: {GLOBAL_STATE['cvc5_sat_models']} | Kuzu Edges: {GLOBAL_STATE['kuzu_edges']}",
+                        f"[*] [T={time.strftime('%H:%M:%S')}] Active Seeds: {GLOBAL_STATE['total_seeds']:,} | Aborts: {GLOBAL_STATE['total_abort_seeds']:,} | Cycles: {GLOBAL_STATE['total_cycles']} | Z3 SAT: {GLOBAL_STATE['z3_sat_models']} | cvc5 SAT: {GLOBAL_STATE['cvc5_sat_models']} | SQLite Graph Mirror Edges: {GLOBAL_STATE['sqlite_graph_edges']}",
                         flush=True,
                     )
         except KeyboardInterrupt:

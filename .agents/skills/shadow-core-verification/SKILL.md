@@ -4,12 +4,12 @@ description: Canonical workflow for Project SHADOW's Zero-Belobog Sui Move verif
 ---
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](../../../docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
 
 <!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Kanonischer Checkout `C:/Users/User/Desktop/Shadow1`; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](C:/Users/User/Desktop/Shadow1/docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
+**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout laut system-context verwenden; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](../../../docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
 <!-- SHADOW-CURRENT-VM-ROUTING END -->
 
 
@@ -23,10 +23,13 @@ description: Canonical workflow for Project SHADOW's Zero-Belobog Sui Move verif
    - Active fuzzing, trace, static analysis, and replay use **Movy v0.0.4** (`movy sui fuzz`, `movy sui test`, `movy sui fuzz-one --trace`, `movy sui replay-seed --trace`, `movy analysis ...`) — never run `movy` with `-f` on active output directories.
    - Orthogonal verifiers: `sui-prover` + Boogie, `cvc5` + `Z3` (`QF_BV`), `Revela`, `MoveScanner`, `Skry`, `Knowdit`, `Certora cvlm` (only when `certoraSuiProver` is installed), and `PARALLAX` (`:9002`, `:9005` for Stage-3 fork replay).
 3. **Closed Loop & Gates (`Gate A -> Gate B -> Gate D -> Gate C`):**
+   - Erkenntnis, Ausführung und Vertrauen arbeiten adaptiv gemäß [Plan §31.10.2](../../../implementation_plan.md#cognitive-phase-contracts): deterministischer Graph-/Code-/Recallabruf zuerst, vorhandene PropertySpec verwenden, nur fehlende Semantik gezielt ergänzen und benötigte Backends auswählen. Keine verpflichtende Vierphasenfolge oder zusätzlichen Modellläufe.
    - `Gate A` separates `CALIBRATION_HARNESS` / mocks from `PRODUCTION_MAINNET_DEFI`.
    - Every confirmed finding requires causal dual-tool confirmation from independent families (`Gate B >= 93.46%`), non-tripped circuit breaker (`Gate D`), and real fork extraction (`Gate C > $100`) without static markdown-20 (`Rule 9`) or 1-byte lockfile shortcuts.
-4. **Local Python & MCP Interpreter:**
-   - Always use `.venv\Scripts\python.exe` (`kuzu`, `z3`, `pandas`, `neo4j`, `mcp`, `pytest`).
+   - These gates govern finding acceptance. Diagnosis, recall, calibration and negative tests can record classified evidence without successful finding acceptance; such records must not be presented as confirmed findings.
+4. **Caller- and Platform-Specific Python & MCP Interpreter:**
+   - Local Windows checkout: use `.venv\Scripts\python.exe` for its Python/MCP tasks (`kuzu`, `z3`, `pandas`, `neo4j`, `mcp`, `pytest`); verify the caller's configured interpreter and installed dependencies.
+   - Linux VM/service: inspect the actual service `ExecStart`, wrapper/shebang, environment and resolved Python executable. Use that caller's configured interpreter/venv and verify its dependencies; do not transfer the Windows `Scripts` path or assume an interactive shell's Python is the service interpreter. Record the executable and caller with any diagnosis.
    - Heavy Rust builds and live worker verification run on `shadow-control` via IAP SSH (`--tunnel-through-iap`).
 
 <!-- SHADOW-COMMON-WORKFLOW BEGIN -->

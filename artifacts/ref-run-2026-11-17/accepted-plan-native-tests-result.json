@@ -1,0 +1,40 @@
+{
+  "at": "2026-11-17T21:34:01.260152+00:00",
+  "root": "/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-acceptance-checks-20261117T213217Z",
+  "archive_sha256": "230a1f691198d0bafca57ba928f24fc172091a34576c26e7d9ea140eacc9b055",
+  "files": {
+    "scripts/release/build_release_manifest.py": {
+      "sha256": "861902138f5e5015fc4e50d3498e343a4ec4bf847862c2ef9a42b0bb4097bea2",
+      "bytes": 10402
+    },
+    "tests/test_release_manifest.py": {
+      "sha256": "016d137f02ac4fd8f26d27dce58b5d953ac98eb6d8004f07444c36db1506b743",
+      "bytes": 6971
+    },
+    "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py": {
+      "sha256": "6adedea90c06b6c8f9a0ef3267b4b50024cbc4ca071a4858b941e18d1aab0d82",
+      "bytes": 39610
+    },
+    "tests/test_telemetry_metric_provenance.py": {
+      "sha256": "6e86e77f020cad6a1bcd97b2e05c59b3a057caf5ea59d2e7d16d4adbdd30db38",
+      "bytes": 7457
+    }
+  },
+  "command": [
+    "/mnt/disks/shadow-data/Shadow1/.venv/bin/python",
+    "-m",
+    "pytest",
+    "tests/test_release_manifest.py",
+    "tests/test_telemetry_metric_provenance.py",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "--junitxml=/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-acceptance-checks-20261117T213217Z/native-junit.xml"
+  ],
+  "exit_code": 0,
+  "stdout": ".............                                                            [100%]\n- generated xml file: /home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-acceptance-checks-20261117T213217Z/native-junit.xml -\n13 passed in 1.91s\n",
+  "stderr": "",
+  "junit": "/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-acceptance-checks-20261117T213217Z/native-junit.xml",
+  "activated": false,
+  "scope": "isolated release provenance and telemetry tests; no native campaign or service changes"
+}
