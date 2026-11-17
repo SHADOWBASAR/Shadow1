@@ -1,0 +1,31 @@
+2026-11-17T17:42:24.127964Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000000b
+2026-11-17T17:42:24.128689Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000dee9
+2026-11-17T17:42:24.129289Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000001
+2026-11-17T17:42:24.130654Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000002
+2026-11-17T17:42:24.133157Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000003
+2026-11-17T17:42:24.134044Z  INFO movy_replay::env: Installing movy to 0x00000000000000000000000000000000000000000000000000000000deadbeef
+2026-11-17T17:42:24.421070Z  INFO movy::sui::env: Loading inner types...
+2026-11-17T17:42:24.421134Z  INFO movy::sui::env: Resolved local deployment order: /tmp/shadow_ref_run_20261117/targets/token -> /tmp/shadow_ref_run_20261117/targets/deepbook
+2026-11-17T17:42:24.421160Z  INFO movy::sui::env: Deploying the local package at /tmp/shadow_ref_run_20261117/targets/token
+2026-11-17T17:42:24.421164Z  INFO movy_replay::env: Compiling /tmp/shadow_ref_run_20261117/targets/token with non-test mode...
+2026-11-17T17:42:25.330672Z  INFO movy_replay::env: Compiled summary: Project(id=0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270, name=token, modules=[deeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270:deep], deps=[0x0000000000000000000000000000000000000000000000000000000000000001, 0x0000000000000000000000000000000000000000000000000000000000000002])
+2026-11-17T17:42:25.330773Z  INFO movy_replay::env: Using the non-test build for local dependency /tmp/shadow_ref_run_20261117/targets/token
+2026-11-17T17:42:25.330863Z  INFO movy_replay::env: Enabling onchain fallback...
+2026-11-17T17:42:25.331315Z  INFO movy_replay::env: Doing a normal deployment to 0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270...
+2026-11-17T17:42:25.586084Z  INFO movy::sui::env: Deploying the local package at /tmp/shadow_ref_run_20261117/targets/deepbook
+2026-11-17T17:42:25.586197Z  INFO movy_replay::env: Compiling /tmp/shadow_ref_run_20261117/targets/deepbook with non-test mode...
+2026-11-17T17:42:26.900180Z  INFO movy_replay::env: Compiled summary: Project(id=0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748, name=deepbook, modules=[2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:math, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:constants, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:balances, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:deep_price, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:fill, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:account, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:registry, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:balance_manager, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:utils, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:big_vector, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:order, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:order_info, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:book, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:ewma, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:trade_params, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:governance, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:history, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:vault, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:state, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357
+--- STDERR ---
+The application panicked (crashed).
+Message:  sui command failed: Other(
+   0: fail to deploy with Failure { error: VMVerificationOrDeserializationError, command: Some(0) }
+
+Location:
+   crates/movy-replay/src/exec.rs:606
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.)
+Location: crates/movy/src/main.rs:25
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.

@@ -3571,3 +3571,51 @@ Die bestehende Architektur bleibt unverändert. Die Ausführungs- und Abnahmepr�
 - **Cloud-CI & DevOps-Verifikation:** GitHub Actions `CI` (`44019884905`: `248` Rust + `39` Python) & `frameworks-smoke` (`44019884911`) sowie Azure DevOps Pipeline `2` Build `10` (`20261117.3`: `265` Rust + `45/45` Python, `6.087` Dateien / `2.729` Indexsymbole / `0` Parsefehler) vollständig grün. Codespaces `E1` (`shadow1-e1-final-4qqxj6q5r4rq2qj4w`) provisioniert (`Available`), per `-o AddressFamily=inet` bis `OpenSSH_10.2` / Key-Accept bestätigt (Host-ACL `C:\Users\User\.ssh\id_rsa` bewusst unverändert) und bereinigt; `improved-cod-xrrj5xr74qqwf664g` unberührt (`Shutdown`).
 - **Laufende `shadow-control`-Telemetrie & offener Gate-Status (`full_loop_accepted = false`):** `8/8` Systemd-Units aktiv (`PID 1853005`, `273ab345...`), `239` VM-Rust-Tests (`0` failed), `10` laufende `movy`-Prozesse (`300d8ec5...`), Prometheus `:9101` (`67.866` BQ-Vektoren, `1.689` Spanner-Docs, `116.848` SMT-Races / `87.636` SAT), `7.396` `sophia_episodes`; offene Blocker: `0` Live-Daemon `WITNESS_CONFIRMED` am `2026-11-17`, `ityfuzz` Move-v6/v7 `UNKNOWN_VERSION`, `cvlm` `BLOCKED_BY_MISSING_CERTORA_PROVER`, GCP `SSD_TOTAL_GB = 250/250 GB` (`NOT_ENOUGH_USAGE_HISTORY`).
 
+<!-- SHADOW-ARCHITECTURE-ROUTING BEGIN -->
+<a id="architecture-routing"></a>
+## §48. Verteilte Wiederherstellung und verbindliche Dokumentnavigation
+### 48.1 Rollen und Quellen
+Domänenwissen/Recall -> Invariantenplanung -> native Ausführung -> persistentes Feedback bilden die gemeinsame Architektur. Rust, Python/MCP, Root-Crates und externe Frameworks benötigen tatsächliche Caller und versionierte I/O-Verträge. Jetson-/PC-/Spot-/Heavy-Rollen unterscheiden; Ersatzworker ausdrücklich benennen und gleich prüfen. Historische Quellen vom31.10. im [Befundindex](discovery-evidence-index.json) unter `distributed_reports_20261031`. Kein einzelner Git-Stand/VM-Backup beweist den vollständigen verteilten Bestand; Nutzerzeitfenster30.10.ca10–18Uhr gesondert zuordnen.
+### 48.2 Graphen und Steuerung
+Je Fähigkeit Caller -> Input -> Ausführung -> Output -> Empfänger -> Speicher/Writer -> Rückwirkung erfassen. Graphen benötigen IDs, Typen, Richtung und Provenienz. Sophia/Cognee-Erfahrung, Kuzu/Neo4j-Domänengraph und BigQuery/Lake-Projektionen haben unterschiedliche Aufgaben. UCB/Markov/Multi-Hop/Multi-Tier und Missionsdimensionen sind explizite Verträge mit Referenztests. Gespeicherte Erfahrung muss Auswahl nachvollziehbar beeinflussen. Aktive Ausführung bleibt Zero-Belobog; vollständige Movy-Fähigkeiten am konkreten Checkout erfassen.
+### 48.2a Entwicklungsstände nicht vermischen
+Multi-Tier ist die historische verteilte Gesamtsteuerung; SMT/Prover sind darin Werkzeuge. Der Bericht vom31.10. nennt zwar „4D-Missions-Tripel“, definiert dadurch aber keine Gleichheit zur späteren4D-Suche. Jetson-Kuzu-CPG ist nicht rückwirkend KuzuL2. Der Nutzer ordnet L2 später ein; genaue Einführung bleibt zu prüfen. Ursprüngliche Graph-/Rollen-/Synchronisationsverbindungen zuerst rekonstruieren; spätere Solver-Racer, Suchräume und Speicherlayer nur mit eigenem Caller/Vertrag ergänzen. Details: Plan§31.9.3a.
+
+### 48.2b Fünf fachliche Wissensspeicher und Storage-Router
+Der gelieferte Router-Ausschnitt und die heutige Datei `rust_controller/src/storage_router.rs` beschreiben fünf fachliche Speicherklassen. Diese sind keine fünf Datenbankprodukte und keine L1/L2-Schichten:
+
+| Klasse | Fachlicher Inhalt |
+|---|---|
+| Dokuwissen | Whitepapers, MVD, Audits, Solodit und Quellen |
+| Codewissen | Move-AST, CFG, DFG/Taint und Codebeziehungen |
+| Laufzeitwissen | Minimierte PTB-Traces und Gasprofile |
+| Verifikationswissen | Unsat-Cores, Solver-Ergebnisse und MSL-Spezifikationen |
+| Graphwissen | CPG-Knoten/-Kanten, etwa ACQUIRES_MUT |
+
+Der Router ordnet fachlichen Inhalt Speicherpfaden/Backends zu: BigQuery/GCS, Neo4j, eingebettetes Kuzu, Graphnosis sowie Sophia/Cognee haben unterschiedliche Persistenz-/Recall-/Mirroring-Aufgaben. Graphnosis ist nicht automatisch eine weitere DB und Cognee-Feedback kein Ersatz für den Datenplane-Failover. Zielkaskade BigQuery <-> Neo4j <-> Kuzu getrennt von fachlicher Klassifikation und Cognee/Sophia-Erfahrung prüfen. Kein Backendaustausch ohne gleichwertigen Vertrag der betroffenen Operation.
+
+Heute statisch gefunden: KnowledgeStoreClass, resolve_store_path, Umschalt-/Rückschaltmethoden, Delta-Log-Replay und Feedbackfunktionen. Zustandsvariable ändern beweist keinen automatischen vollständigen Failover. Router-Code enthält zusätzliche Mode-Varianten gegenüber dem gelieferten Ausschnitt; Einführung und Aliasbedeutung gesondert vergleichen. Quellenindex `storage_router_knowledge_plane`; passende Tests im Plan§31.9.3d.
+
+### 48.3 Umsetzung finden
+[Auftragsvorlage](../implementation_plan.md#agent-work-order), [Funktions-/Quellenprüfung](../implementation_plan.md#source-recovery), [Kombinationstests](../implementation_plan.md#combination-tests) und [Plattform-/Wissensabruf](../implementation_plan.md#platform-routing) stehen in Plan§31.9. [Hub](00-NAVIGATION-HUB.md#task-routing) führt zu Status, Claims und Quellen. README/Editorregeln verlinken diese Stellen. Wiki und Wissensindizes sind versionierte Projektionen, keine zweite Architektur. Laufbeweise separat abnehmen.
+
+### 48.4 Historische Recovery-Diskverbünde
+[Dokument21](21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md#recovery-source-scope) nennt100GB Daten-SSD und getrennte30/35GB Worker-Bootdisks. Spätere großeVM und historische Sicherungen sind unterschiedliche Stände. Getrennte Steuerung und Jetson/PC/Windows-/Cloud-Spiegel gehören zur Wiederherstellung. [PrüfplanDR1–DR5](../implementation_plan.md#disaster-recovery-tests); keine aktuellen Snapshot-/Konsistenznachweise durch Dokumentation behaupten.
+
+### 48.5 cloud_platform als Steuerungs-/Wissensverbindung
+Archivbefund30.10.: VM-Missionsworker, Edge-/Cloud-Brücke, ADKAPI/Codingswarm, RayActors, Ingest und GraphSQL sind eigenständige Architekturverbindungen.97nichtBytecode-Dateien lokal vorhanden,88bytegleich; keine pauschale Wiederherstellung nötig. Vorrang auf Mission->Kontext->Runner->Ergebnis, ehrlicheTelemetrie und Graphschema-Abgleich. VierKarten-Prosa und Accumulation/Epoch-SQL nicht automatisch gleichsetzen. [PrüfmatrixCA1–CA4](../implementation_plan.md#cloud-archive-priority); Cloudbetrieb nicht dadurch bewiesen.
+
+### 48.6 Triplet-Kontext und Strategie-UCB
+Dokument03 definiert bereits30Klassen und dreiPrioritäts-Tiers. Die vierteDimension ist Version/Integration/LegacyObjekt, fünfUCB-Arme sindStrategiefamilien. Python-Priorisierer und Swarm-Callsites sind vorhanden; Steuerung bis realemReward/Persistenz verfolgen. KeineGleichsetzung mit4Maps oder Framework-Armen. [Vertrag/TestsTB1–TB5](../implementation_plan.md#triplet-bandit-contract); Tabellen-/Diagrammrollen und Tierbelegung vor Änderungen klären.
+
+### 48.7 Quellen und reproduzierbareWeiterentwicklung
+Dok03§7–9 beschreibt vorhandeneFeeds, sechsLakeStages und fünfStore-Zuordnung. DatengestützteSteuerung benötigt echteConsumer,Versionsbindung,Quellenfrische undRücklauf; einRisikoscore erzeugt keinenVerifikationsbeweis. [IL1–IL5](../implementation_plan.md#feed-lake-contract) und [Git-/Varianten-/Wiki-Abnahme](../implementation_plan.md#worktree-experiments) bilden diePrüfung. Verbesserungen mitgleichenInputs/Budgets, mehrerengeeignetenRuns undNegativkontrollen belegen.
+
+### 48.8 GesamteSpezifikation01 und tatsächlicheRückwirkung
+Dok01 beschreibtKontroll-/Ausführungs-/Ingest-/Wissensrollen gemeinsam. Nichtalle10Katalogeinträge sindVerifier. Ingestion,Graph/Versionsmapping,Multi-Tier/UCB,Invarianten/Aggregator,Frameworkeingabe,Ausgabe undPersistenz bilden eine zusammenhängendeAbnahme. [FS1–FS5](../implementation_plan.md#full-framework-architecture) prüft Plan->Exec, Graph->Input, echtenMemoryWrite,Usage undvollständigeJetsonRolle. InitialisierteSpeicher/Heartbeat oderseparaterRecoverypfad beweisen nichtdenursprünglichenEdgeumfang.
+
+### 48.9 Vollständige06: Originalmodell und adaptive Übergaben
+[Plan§31.10](../implementation_plan.md#cognitive-loop-06) verbindetDok06A-L/zweiteMathematikmatrix mitbisherigenQuellen. PropertySpec->Artefakte,Protocol/ExecutionDualGraph,6Kartografieschichten,MMODE/Zeit,4Memorymechanismen/5Stores,10Trigger undtypisierterErgebnisrücklauf sindgemeinsamabzunehmen. DreiSystemverantwortungenundgenannteSchichten sindorthogonal. [Archivwissen/SeedsKS1–KS5](../implementation_plan.md#knowledge-seed-acceptance) vollständigvorhanden, NutzungstattNeukopieprüfen. HistorischeModell-/Gate-/Performancekonflikte versioniertklären.
+
+**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
+<!-- SHADOW-ARCHITECTURE-ROUTING END -->

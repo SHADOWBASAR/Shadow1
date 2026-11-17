@@ -1,0 +1,9 @@
+{
+  "ok": false,
+  "runId": "eb48c0ef-0402-4857-b236-48c0cdb77868",
+  "origin": "gateway",
+  "error": {
+    "type": "cli_error",
+    "message": "LLM request rejected: Function tools with reasoning\\_effort are not supported for gpt\\-6\\.1\\-sol in \\/v1\\/chat\\/completions\\. To use function tools\\, use \\/v1\\/responses or set reasoning\\_effort to \\'none\\'\\. | 400"
+  }
+}

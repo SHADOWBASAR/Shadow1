@@ -1,0 +1,10 @@
+{
+  "interpreter": "/mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python",
+  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "kuzu": "0.11.3",
+  "z3": "4.8.12",
+  "pandas": "3.1.1",
+  "arrow": "26.0.1",
+  "networkx": "3.7",
+  "pytest": "7.4.4"
+}

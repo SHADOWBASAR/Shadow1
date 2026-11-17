@@ -1,45 +1,7 @@
-# CLAUDE.md: Project SHADOW Directives for Claude & Subagents
+# CLAUDE.md: Claude- & Subagenten-Hinweise
 
-## Gemeinsame Koordination (aktueller Nutzerauftrag, 13.11.2026)
+Maßgebliche Projekt- und Verifikationsregel ist [AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md) mit Projekt-/VM-Zuordnung aus [config/gcp-targets.json](file:///C:/Users/User/Desktop/Shadow1/config/gcp-targets.json) und laufender Abstimmung in [docs/00-AGENT-COMMUNICATION.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-AGENT-COMMUNICATION.md).
 
-Vor Änderungen `docs/progress.json` und `docs/system-context.json` lesen; anschließend nur den zuständigen Strang in `docs/coordination.json` und relevante Symbole laden. Der Master bleibt Architekturgrundbuch; alte Benchmark-/Erfolgsangaben sind keine aktuellen Laufnachweise. Aktuelle Projekt-/Konto-/Bucket-Zuordnung ausschließlich aus `config/gcp-targets.json`.
-
-GitHub Copilot besitzt Migration, Cloudkopien, Abschaltung und Kostenabschluss (W1). Codex koordiniert und bearbeitet Index/CI sowie ausdrücklich beanspruchte Codepfade. Keine parallele zweite Migration. W2/W4/W5 sind ohne Claim und Laufbeleg noch nicht gestartete Rollen. DevOps-Tasks1–6 enthalten Vorgänger und Akzeptanzkriterien. Voller Ablauf: `docs/00-EXECUTION-AND-COORDINATION.md`; Schnittstellen/35Rust-Pakete: `config/system-contracts.json`.
-
-Kandidaten, Schätzwerte und synthetische Ergebnisse nie als verifizierte Funde behandeln. Neue Änderungen müssen auf dem aktuellen gemeinsamen `main` oder einem expliziten, nachvollziehbaren Reviewbranch basieren. Historische Worktrees nicht pauschal mergen; neuere Dateien und ungesicherte Arbeit erhalten.
-
-
-**Rolle:** High-Thinking Engineering & Verification Specialist (Project SHADOW).
-**Projektzuordnung:** `config/gcp-targets.json` | **Kontext:** `docs/system-context.json`
-**Kanonische Einstiegspunkte:** [AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md) &bull; [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md) &bull; [README.md](file:///C:/Users/User/Desktop/Shadow1/README.md)
-
----
-
-## 1. Zero-Belobog Doktrin (Strikte Systemregel)
-> [!IMPORTANT]
-> **ZERO-BELOBOG DOCTRINE:** Wir nutzen Belobog nicht mehr (`wir nutzen belobog nicht mehr, wir lassen belobog erstmal raus`).
-> Aktive Ausführung, Fuzzing und Concolic Inversion laufen ausschließlich über **Movy v0.0.4 Sovereign Core (20 Crates & alle CLI-Subcommands)** zusammen mit den **8 orthogonalen Verifikationsframeworks**:
-> 1. **Movy v0.0.4 Sovereign Core** (`movy sui fuzz`, `movy sui test`, `movy sui fuzz-one --trace`, `movy sui replay-seed --trace`, `movy sui static-analysis`, `movy analysis export-repo-info`, `call-graph`, `type-graph`)
-> 2. **Asymptotic `sui-prover` v1.5.3 + Boogie v3.5.8** (MSL Formal Bytecode Verification, `#[ext(spec(prove))]`)
-> 3. **Certora `cvlm`** (`cvl-move-proto`, Invarianten & Horn Clauses)
-> 4. **Dual-Solver 256-Bit `QF_BV` SMT Racer** (`cvc5 1.4.2` + `Z3 4.11.2/4.13.4`, ~10 Hz Boundary Solving)
-> 5. **`Revela` Decompiler** (Stackless CFG Recovery & $V_1 \to V_n$ Upgrade Diffs)
-> 6. **`MoveScanner`** (12 kanonische Sicherheits-Templates `CAP-01..TIME-12`)
-> 7. **`Skry` Datalog** (Soufflé/Ascent relationale Fakten-Extraktion & 8 strukturelle Kantentypen)
-> 8. **`Knowdit` / ReX / ItyFuzz** (AST/Semantische Wissensgraphen & Suffix-Chaining)
-> 9. **`PARALLAX / sui-fork-real`** (Pure HTTP/2 Tonic gRPC Ports `:9002` CP 339738000 & `:9005` CP 341905794)
-
----
-
-## 2. Geschlossener Kognitions-Regelkreis (`Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`)
-- **Phase 1 (COGNITIVE 1 — Static Extraktion & Recall):** Sophia III SQLite (`< 0.2 ms`) & Cognee Recall; Revela Decompile; MoveScanner; Skry Datalog Fakten; Target Isolation Gate (`Gate A`). Output: 796 CPG-Ziele.
-- **Phase 2 (COGNITIVE 2 — Invarianten-Planung & Specs):** Knowdit semantisches Matching; 4-Stufen Pyth Hermes Pull-Oracle PTB Prefix Injection (`wormhole::parse_and_verify` $\to$ `pyth::create_price_infos_hot_potato` $\to$ `pyth::update_single_price_feed` $\to$ `pyth::destroy`); `property_spec.rs` (7-Artefakt-Compiler).
-- **Phase 3 (EXEC — Parallele Movy Execution & SMT Inversion):** Parallele Movy v0.0.4 Worker auf `/dev/shm` Zero-Copy Snapshots; TreeTracer Pfadaufzeichnung; cvc5/Z3 SMT Pfadinversion; Sui Prover MSL-Beweise.
-- **Phase 4 (COGNITIVE 3 — Gate B, Mirroring & Reverse-ETL):** Bayesian Two-Witness Gate (`Gate B` $\ge 93,46\%$); Anti-Loop Circuit Breaker (`Gate D`); Net Extraction Verification auf Mainnet Fork (`Gate C` $> \$100$); Reverse-ETL Rückspiegelung nach Cloud Spanner (`ShadowUnifiedGraph`), BigQuery AI (`shadow_asi_arch`), Cognee ECL ($\Delta \text{UCB1} \in [-0.15, -0.40]$) und Sophia III SQLite (`asi_arch_memory.db`).
-
----
-
-## 3. Verifikations- und Kommunikationsregeln
-- **Keine unbewiesenen Behauptungen:** Führe Werkzeuge real aus und prüfe die Ausgaben.
-- **Anti-False-Positive Disziplin:** Jedes Finding erfordert zwei unabhängige Zeugen (z. B. Movy Execution Trace + Skry/cvc5 SAT-Beweis) zur Erfüllung von `Gate B` ($\ge 93,46\%$).
-- **Subagent-Kommunikation:** Ergebnisse, Berichte und Diagnosen immer per `send_message` an den übergeordneten Agenten übermitteln.
+## Subagenten-Spezifika
+1. **Fakten & Belege:** Jede Feststellung zu Dateien, Tests, Gate-Ergebnissen (`Gate A..D`) oder zwei unabhängigen Zeugen braucht direkt gelesene Quell- und Laufbelege.
+2. **Kommunikation:** Ergebnisse kompakt per `send_message` bzw. an die übergeordnete Aufgabe zurückmelden; fremde Änderungen erhalten und keine Statusdateien nach bloßen Leseschritten umschreiben.

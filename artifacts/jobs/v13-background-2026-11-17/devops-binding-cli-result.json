@@ -1,0 +1,341 @@
+{
+  "runId": "e1513717-a026-4fb9-8785-94bfaac16e46",
+  "status": "ok",
+  "summary": "completed",
+  "result": {
+    "payloads": [
+      {
+        "text": "Line 42 is `\"auth_scheme\": \"PersonalAccessToken\"` — matched only on the substring \"accessToken\". It's a scheme name, not a secret. No credentials leaked.\n\nThe package is complete and verified. Final summary:\n\n## Ergebnis: Azure DevOps ↔ SHADOW GitHub verbunden (verifiziert)\n\n**Identität/Scope (explizit)**\n- Azure CLI: `ersin@antifalsebounty.de` · Tenant `6cabe8a6-7f86-4312-8ba6-f54e37ddc8a3` · Subscription `c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a`\n- DevOps: Org `shadowbug`, Projekt `shadow` (`faddf46f-87db-4e8b-ad07-d29fe0c20deb`), authentifizierter DevOps-User `erisn basar` (`8c1c09af-5511-6b22-ae85-c22d332c37fe`)\n- `az devops` CLI-Identität ist **nicht autorisiert** (TF400813); REST mit AAD-Token für die DevOps-Ressource (`499b84ac-…`) funktioniert. Das installierte DevOps-MCP hat **keine** Pipeline-/Service-Connection-Tools → native REST als erlaubter Fallback.\n\n**Vorher (Ist-Zustand gelesen)**\n- Service Connections: **0**; keine GitHub-App-Installation\n- Pipelines: nur `shadow-ci` (id=1), gebunden an Azure Repos `shadow` (`TfsGit`), YAML `/azure-pipelines.yml`\n- GitHub-Quelle: `SHADOWBASAR/Shadow1`, **privat**, branch `refs/heads/main` @ `e3134f0…`, `/azure-pipelines.yml` vorhanden (Blob `3024359c…`) — per `git ls-remote`/`rev-parse origin/main:` verifiziert\n\n**Änderungen (scoped)**\n- **Neu**: GitHub Service Connection `SHADOWBASAR-GitHub`, id `a56082c1-112e-47fa-ae31-4263fbb29e80`, Typ `github`, Auth `PersonalAccessToken`, `isReady=true`\n- **Neu**: Pipeline `shadow-ci-github`, id `2`, Prozess YAML, `/azure-pipelines.yml`, Repo `GitHub`/`SHADOWBASAR/Shadow1`, Default `refs/heads/main`, `connectedServiceId=a56082c1-…`\n- Pipeline id=1 (`shadow-ci`, Azure Repos) **unverändert** gelassen.\n\n**Test (echte Validierung, nicht nur Speichern)**\n- `POST /shadow/_apis/pipelines/2/preview` über die neue Connection: `preview_OK`, `finalYaml` 6319 Zeichen, enthält `stages:` → DevOps hat `/azure-pipelines.yml` **direkt aus dem GitHub-Remote-Ref** über die neue Service Connection aufgelöst ⇒ Connection + Repo-Zugriff + YAML-Binding end-to-end belegt.\n- Endpoint-Readback `isReady=true`; Definition-Readback GitHub-Binding bestätigt.\n\n**Readiness**: `ready` · **Blocker**: keine\n\n**Nicht ausgeführt** (konform): kein Deployment, kein Build-Queue/Run, keine Billing/Migration, keine neue Repo-Linie, kein reset/clean/blanket commit/push.\n\n**Credential-Handling**: Der GitHub-PAT wurde nur aus dem aktiven `gh`-Keyring des Accounts `SHADOWBASAR` (Quelle: Desktop-Datei `github_pat_11CJEYFUI01HWiP6huj1qB_smWEnw.txt`) in den Arbeitsspeicher gelesen und ausschließlich in die Azure-DevOps-Service-Connection geschrieben — nie ausgegeben, nie in Repo/Report/Log abgelegt.\n\n**Artefakte**\n- `docs/reports/openclaw-devops-github-binding-2026-11-17.json`\n- `artifacts/jobs/v13-background-2026-11-17/devops/{gh-endpoint-id.txt, gh-pipeline-id.txt, pipeline-2-preview-final.yaml}`\n\nPackage abgeschlossen — ich stoppe hier.",
+        "mediaUrl": null
+      }
+    ],
+    "meta": {
+      "durationMs": 422817,
+      "agentMeta": {
+        "sessionId": "309bc3ea-8a46-4682-abbc-27b04386d440",
+        "sessionFile": "agent:shadow-azure-devops:explicit:309bc3ea-8a46-4682-abbc-27b04386d440",
+        "provider": "shadow-foundry",
+        "model": "model-router",
+        "contextTokens": 128000,
+        "contextTokensSource": "resolved",
+        "agentHarnessId": "openclaw",
+        "credentialSource": {
+          "kind": "direct",
+          "evidence": "environment",
+          "authorization": "declared"
+        },
+        "usage": {
+          "usageReport": {
+            "state": "unavailable"
+          },
+          "contextUsage": {
+            "state": "unavailable"
+          }
+        },
+        "lastCallUsage": {
+          "input": 126,
+          "output": 979,
+          "cacheRead": 50176,
+          "cacheWrite": 0,
+          "cacheTelemetry": {
+            "state": "available"
+          },
+          "cost": {
+            "total": 0
+          },
+          "contextUsage": {
+            "state": "available",
+            "promptTokens": 50302,
+            "totalTokens": 51281
+          },
+          "usageReport": {
+            "state": "available"
+          },
+          "total": 51281
+        },
+        "promptTokens": 50302,
+        "contextBudgetStatus": {
+          "schemaVersion": 1,
+          "source": "pre-prompt-estimate",
+          "updatedAt": 1794874000233,
+          "provider": "shadow-foundry",
+          "model": "model-router",
+          "route": "fits",
+          "shouldCompact": false,
+          "estimatedPromptTokens": 13603,
+          "contextTokenBudget": 128000,
+          "promptBudgetBeforeReserve": 108000,
+          "reserveTokens": 20000,
+          "effectiveReserveTokens": 20000,
+          "remainingPromptBudgetTokens": 94397,
+          "overflowTokens": 0,
+          "toolResultReducibleChars": 0,
+          "messageCount": 2,
+          "unwindowedMessageCount": 2,
+          "sessionId": "309bc3ea-8a46-4682-abbc-27b04386d440"
+        },
+        "codeModeEngaged": false,
+        "assistantTurns": 40,
+        "bridgeCalls": {
+          "search": 0,
+          "describe": 0,
+          "call": 0
+        },
+        "terminalReceipt": {
+          "runId": "e1513717-a026-4fb9-8785-94bfaac16e46",
+          "sessionId": "309bc3ea-8a46-4682-abbc-27b04386d440",
+          "turnId": "e1513717-a026-4fb9-8785-94bfaac16e46",
+          "requested": {
+            "provider": "shadow-foundry",
+            "model": "model-router"
+          },
+          "effective": {
+            "provider": "shadow-foundry",
+            "model": "model-router",
+            "responseModel": "DeepSeek-V4.1-Flash"
+          },
+          "successfulToolNames": [
+            "read",
+            "exec",
+            "process",
+            "write"
+          ],
+          "rerouted": true,
+          "terminalDisposition": "visible"
+        }
+      },
+      "aborted": false,
+      "systemPromptReport": {
+        "source": "run",
+        "generatedAt": 1794874000047,
+        "sessionId": "309bc3ea-8a46-4682-abbc-27b04386d440",
+        "sessionKey": "agent:shadow-azure-devops:explicit:309bc3ea-8a46-4682-abbc-27b04386d440",
+        "provider": "shadow-foundry",
+        "model": "model-router",
+        "workspaceDir": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-azure-devops",
+        "bootstrapMaxChars": 6000,
+        "bootstrapTotalMaxChars": 16000,
+        "bootstrapTruncation": {
+          "warningMode": "always",
+          "warningShown": false,
+          "truncatedFiles": 0,
+          "nearLimitFiles": 0,
+          "totalNearLimit": false
+        },
+        "sandbox": {
+          "mode": "off",
+          "sandboxed": false
+        },
+        "systemPrompt": {
+          "chars": 28776,
+          "hash": "a092f799fda21cc5655ea6581c3c36cf812712bff0a6114bf6efabbd113e86f8",
+          "projectContextChars": 3588,
+          "nonProjectContextChars": 25188
+        },
+        "injectedWorkspaceFiles": [
+          {
+            "name": "AGENTS.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-azure-devops\\AGENTS.md",
+            "missing": false,
+            "rawChars": 1035,
+            "injectedChars": 1035,
+            "truncated": false
+          },
+          {
+            "name": "SOUL.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-azure-devops\\SOUL.md",
+            "missing": false,
+            "rawChars": 1526,
+            "injectedChars": 1526,
+            "truncated": false
+          },
+          {
+            "name": "IDENTITY.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-azure-devops\\IDENTITY.md",
+            "missing": false,
+            "rawChars": 162,
+            "injectedChars": 162,
+            "truncated": false
+          },
+          {
+            "name": "USER.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-azure-devops\\USER.md",
+            "missing": false,
+            "rawChars": 237,
+            "injectedChars": 237,
+            "truncated": false
+          }
+        ],
+        "skills": {
+          "promptChars": 4495,
+          "hash": "2181b890e02ba967b01c35b3595987e96f22210dbb7983641c4c75de73ffaff2",
+          "entries": [
+            {
+              "name": "azure-deploy",
+              "blockChars": 1112
+            },
+            {
+              "name": "azure-diagnostics",
+              "blockChars": 1142
+            },
+            {
+              "name": "azure-prepare",
+              "blockChars": 869
+            },
+            {
+              "name": "azure-validate",
+              "blockChars": 782
+            },
+            {
+              "name": "shadow-azure-devops",
+              "blockChars": 207
+            }
+          ]
+        },
+        "tools": {
+          "listChars": 0,
+          "schemaChars": 6306,
+          "entries": [
+            {
+              "name": "ls",
+              "summaryChars": 192,
+              "summaryHash": "90bdd7a772f66ad236d45f18e28ee873b8c795fe219804f2c19074a867423e20",
+              "schemaChars": 254,
+              "schemaHash": "ebe8d6a85b7011ec7e0d43a759b3b53b1ce96e682f54a64312b10e89260e9af9",
+              "propertiesCount": 3
+            },
+            {
+              "name": "read",
+              "summaryChars": 164,
+              "summaryHash": "d136f5b09e28d671addad4ca800b75b8aa6a36002bc739ead964f618d3e34829",
+              "schemaChars": 481,
+              "schemaHash": "b1b9b637dfe1dfade40f50c37cf840a298f1992b534cb9425b7470233a6b0cbb",
+              "propertiesCount": 5
+            },
+            {
+              "name": "edit",
+              "summaryChars": 130,
+              "summaryHash": "4149500b1f6501ec6450e4c048bdb6844764dd4a888a10846726cbbc7256152e",
+              "schemaChars": 501,
+              "schemaHash": "adf3140833ca927b84c66c989d6833fdcbd9de011dd2ffc59f9a2c4d3c25f127",
+              "propertiesCount": 2
+            },
+            {
+              "name": "write",
+              "summaryChars": 49,
+              "summaryHash": "f9ce3d8ac929a51498c03331b97c59bfaa2bb4d25580a5ddf0102e6a8e173aec",
+              "schemaChars": 191,
+              "schemaHash": "b61d2da23febf5fbda55e391526f36d283e9e9fb7f1a1dbadcf5c618a0632287",
+              "propertiesCount": 2
+            },
+            {
+              "name": "apply_patch",
+              "summaryChars": 71,
+              "summaryHash": "5c1173efe93d080a386a23216bc3e58db2e0033eb3ddea697eb2439938b7cae4",
+              "schemaChars": 153,
+              "schemaHash": "05521268363ff4f191472c90d69ef08a503ba9acf1d2febc50b3ee68db32ab65",
+              "propertiesCount": 1
+            },
+            {
+              "name": "exec",
+              "summaryChars": 714,
+              "summaryHash": "f3523ff17e7a7d1622e34fc6dc416aa3a4e03589c558ed06a2e42bc7c3d968c9",
+              "schemaChars": 1549,
+              "schemaHash": "ae4801d14056df2d10528add8259c3174c0460fdc57787dfeaf900bec93f5e22",
+              "propertiesCount": 13
+            },
+            {
+              "name": "process",
+              "summaryChars": 258,
+              "summaryHash": "c9c81d9c38f731d0efcc810924c78c3161c38524baa561c6f9251638d9e164b2",
+              "schemaChars": 1164,
+              "schemaHash": "6cf3281369349e15ea532e644c8ec7f94c96fa6a4e3287272c8cfe90b0960516",
+              "propertiesCount": 12
+            },
+            {
+              "name": "sessions_yield",
+              "summaryChars": 408,
+              "summaryHash": "470a8575514ff51a8f6eec8abb2a40c7f87f58bf706c1198728a0168c73e5e22",
+              "schemaChars": 539,
+              "schemaHash": "a5313700805e438f5ff8096b2d6074432400b6bf8ef9d1e5728a825869930de1",
+              "propertiesCount": 3
+            },
+            {
+              "name": "tool_search",
+              "summaryChars": 508,
+              "summaryHash": "aaacb4524e6a76d0f25d667edd982bc6a29629df1e2e38ffbc90facb135193e6",
+              "schemaChars": 1139,
+              "schemaHash": "0a78304973631f66103ff3f0c767433fdc00fb89d629bd5b12d1ada29940d382",
+              "propertiesCount": 3
+            },
+            {
+              "name": "tool_describe",
+              "summaryChars": 92,
+              "summaryHash": "fc74d14dc28e4026dba1a8904339a6bef1ce8118588e0bff809c37be73ce7a02",
+              "schemaChars": 125,
+              "schemaHash": "8b60055097c87990f29b27c1f82ecea48435ffb1163c486121a2189f118aa0a4",
+              "propertiesCount": 1
+            },
+            {
+              "name": "dispatch_action",
+              "summaryChars": 61,
+              "summaryHash": "0dc569a573cbc94928d868c94a178930879ac898b541cd9009338699a3e7d1fd",
+              "schemaChars": 210,
+              "schemaHash": "f48bfb0705c11b32ccbdfd456b791ce458604b1f51b1e31f61bc2d7b25ae07b9",
+              "propertiesCount": 2
+            }
+          ]
+        },
+        "currentTurn": {
+          "promptChars": 393,
+          "runtimeContextChars": 265,
+          "modelOnlyPromptChars": 0
+        }
+      },
+      "finalPromptText": "User explicitly requests connect Azure DevOps organization shadowbug, project shadow, to SHADOW GitHub repository. You own this concrete integration package. Read skill C:/Users/User/.agents/skills/shadow-azure-devops/SKILL.md and progress/context/your coordination entry first. Canonical C:/Users/User/Desktop/Shadow1. User and other agents active; no other-lane edits. Repo origin verified https://github.com/SHADOWBASAR/Shadow1.git. Use existing installed DevOps MCP via node C:/Users/User/.codex/cloud-tools/setup/mcp-call.mjs devops list/call; schema first; native Azure DevOps CLI/REST fallback if missing function. Identify tenant/subscription/user explicitly from current Azure auth. Read existing service connections, repos and pipeline definitions before mutation. Reuse/repair existing GitHub connection and exact repository/branch/YAML binding. User authorizes this remote service connection/pipeline binding action, no additional confirmation needed. No deployment, no queue of unreviewed production jobs, no billing or migration, no new parallel repo lineage, no git reset/clean/blanket commit/push. Desktop credential source is C:/Users/User/Desktop/github_pat_11CJEYFUI01HWiP6huj1qB_smWEnw.txt; contains multiple credentials/model info. If necessary read only required PAT into memory, never print keys or auth payload, never add credentials to repo/report/log. Prefer an existing functional GitHub app/service connection. If pipeline absent and source YAML really exists at pinned remote ref, create the minimum matching pipeline; otherwise report missing publish step, never claim local uncommitted YAML remote. Actual test should validate connection and repo access plus pipeline preview/readback if supported, not just save config. Keep changes scoped, record existing/new endpoint and pipeline IDs, remote branch and SHA/YAML path, readiness and precise blocker. Allowed local output only docs/reports/openclaw-devops-github-binding-2026-11-17.json and durable sanitized evidence under artifacts/jobs/v13-background-2026-11-17/devops. No full master scans, no child agents. 600s wall budget; concise <=1200word response. Stop after this package.",
+      "finalAssistantVisibleText": "Line 42 is `\"auth_scheme\": \"PersonalAccessToken\"` — matched only on the substring \"accessToken\". It's a scheme name, not a secret. No credentials leaked.\n\nThe package is complete and verified. Final summary:\n\n## Ergebnis: Azure DevOps ↔ SHADOW GitHub verbunden (verifiziert)\n\n**Identität/Scope (explizit)**\n- Azure CLI: `ersin@antifalsebounty.de` · Tenant `6cabe8a6-7f86-4312-8ba6-f54e37ddc8a3` · Subscription `c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a`\n- DevOps: Org `shadowbug`, Projekt `shadow` (`faddf46f-87db-4e8b-ad07-d29fe0c20deb`), authentifizierter DevOps-User `erisn basar` (`8c1c09af-5511-6b22-ae85-c22d332c37fe`)\n- `az devops` CLI-Identität ist **nicht autorisiert** (TF400813); REST mit AAD-Token für die DevOps-Ressource (`499b84ac-…`) funktioniert. Das installierte DevOps-MCP hat **keine** Pipeline-/Service-Connection-Tools → native REST als erlaubter Fallback.\n\n**Vorher (Ist-Zustand gelesen)**\n- Service Connections: **0**; keine GitHub-App-Installation\n- Pipelines: nur `shadow-ci` (id=1), gebunden an Azure Repos `shadow` (`TfsGit`), YAML `/azure-pipelines.yml`\n- GitHub-Quelle: `SHADOWBASAR/Shadow1`, **privat**, branch `refs/heads/main` @ `e3134f0…`, `/azure-pipelines.yml` vorhanden (Blob `3024359c…`) — per `git ls-remote`/`rev-parse origin/main:` verifiziert\n\n**Änderungen (scoped)**\n- **Neu**: GitHub Service Connection `SHADOWBASAR-GitHub`, id `a56082c1-112e-47fa-ae31-4263fbb29e80`, Typ `github`, Auth `PersonalAccessToken`, `isReady=true`\n- **Neu**: Pipeline `shadow-ci-github`, id `2`, Prozess YAML, `/azure-pipelines.yml`, Repo `GitHub`/`SHADOWBASAR/Shadow1`, Default `refs/heads/main`, `connectedServiceId=a56082c1-…`\n- Pipeline id=1 (`shadow-ci`, Azure Repos) **unverändert** gelassen.\n\n**Test (echte Validierung, nicht nur Speichern)**\n- `POST /shadow/_apis/pipelines/2/preview` über die neue Connection: `preview_OK`, `finalYaml` 6319 Zeichen, enthält `stages:` → DevOps hat `/azure-pipelines.yml` **direkt aus dem GitHub-Remote-Ref** über die neue Service Connection aufgelöst ⇒ Connection + Repo-Zugriff + YAML-Binding end-to-end belegt.\n- Endpoint-Readback `isReady=true`; Definition-Readback GitHub-Binding bestätigt.\n\n**Readiness**: `ready` · **Blocker**: keine\n\n**Nicht ausgeführt** (konform): kein Deployment, kein Build-Queue/Run, keine Billing/Migration, keine neue Repo-Linie, kein reset/clean/blanket commit/push.\n\n**Credential-Handling**: Der GitHub-PAT wurde nur aus dem aktiven `gh`-Keyring des Accounts `SHADOWBASAR` (Quelle: Desktop-Datei `github_pat_11CJEYFUI01HWiP6huj1qB_smWEnw.txt`) in den Arbeitsspeicher gelesen und ausschließlich in die Azure-DevOps-Service-Connection geschrieben — nie ausgegeben, nie in Repo/Report/Log abgelegt.\n\n**Artefakte**\n- `docs/reports/openclaw-devops-github-binding-2026-11-17.json`\n- `artifacts/jobs/v13-background-2026-11-17/devops/{gh-endpoint-id.txt, gh-pipeline-id.txt, pipeline-2-preview-final.yaml}`\n\nPackage abgeschlossen — ich stoppe hier.",
+      "finalAssistantRawText": "Line 42 is `\"auth_scheme\": \"PersonalAccessToken\"` — matched only on the substring \"accessToken\". It's a scheme name, not a secret. No credentials leaked.\n\nThe package is complete and verified. Final summary:\n\n## Ergebnis: Azure DevOps ↔ SHADOW GitHub verbunden (verifiziert)\n\n**Identität/Scope (explizit)**\n- Azure CLI: `ersin@antifalsebounty.de` · Tenant `6cabe8a6-7f86-4312-8ba6-f54e37ddc8a3` · Subscription `c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a`\n- DevOps: Org `shadowbug`, Projekt `shadow` (`faddf46f-87db-4e8b-ad07-d29fe0c20deb`), authentifizierter DevOps-User `erisn basar` (`8c1c09af-5511-6b22-ae85-c22d332c37fe`)\n- `az devops` CLI-Identität ist **nicht autorisiert** (TF400813); REST mit AAD-Token für die DevOps-Ressource (`499b84ac-…`) funktioniert. Das installierte DevOps-MCP hat **keine** Pipeline-/Service-Connection-Tools → native REST als erlaubter Fallback.\n\n**Vorher (Ist-Zustand gelesen)**\n- Service Connections: **0**; keine GitHub-App-Installation\n- Pipelines: nur `shadow-ci` (id=1), gebunden an Azure Repos `shadow` (`TfsGit`), YAML `/azure-pipelines.yml`\n- GitHub-Quelle: `SHADOWBASAR/Shadow1`, **privat**, branch `refs/heads/main` @ `e3134f0…`, `/azure-pipelines.yml` vorhanden (Blob `3024359c…`) — per `git ls-remote`/`rev-parse origin/main:` verifiziert\n\n**Änderungen (scoped)**\n- **Neu**: GitHub Service Connection `SHADOWBASAR-GitHub`, id `a56082c1-112e-47fa-ae31-4263fbb29e80`, Typ `github`, Auth `PersonalAccessToken`, `isReady=true`\n- **Neu**: Pipeline `shadow-ci-github`, id `2`, Prozess YAML, `/azure-pipelines.yml`, Repo `GitHub`/`SHADOWBASAR/Shadow1`, Default `refs/heads/main`, `connectedServiceId=a56082c1-…`\n- Pipeline id=1 (`shadow-ci`, Azure Repos) **unverändert** gelassen.\n\n**Test (echte Validierung, nicht nur Speichern)**\n- `POST /shadow/_apis/pipelines/2/preview` über die neue Connection: `preview_OK`, `finalYaml` 6319 Zeichen, enthält `stages:` → DevOps hat `/azure-pipelines.yml` **direkt aus dem GitHub-Remote-Ref** über die neue Service Connection aufgelöst ⇒ Connection + Repo-Zugriff + YAML-Binding end-to-end belegt.\n- Endpoint-Readback `isReady=true`; Definition-Readback GitHub-Binding bestätigt.\n\n**Readiness**: `ready` · **Blocker**: keine\n\n**Nicht ausgeführt** (konform): kein Deployment, kein Build-Queue/Run, keine Billing/Migration, keine neue Repo-Linie, kein reset/clean/blanket commit/push.\n\n**Credential-Handling**: Der GitHub-PAT wurde nur aus dem aktiven `gh`-Keyring des Accounts `SHADOWBASAR` (Quelle: Desktop-Datei `github_pat_11CJEYFUI01HWiP6huj1qB_smWEnw.txt`) in den Arbeitsspeicher gelesen und ausschließlich in die Azure-DevOps-Service-Connection geschrieben — nie ausgegeben, nie in Repo/Report/Log abgelegt.\n\n**Artefakte**\n- `docs/reports/openclaw-devops-github-binding-2026-11-17.json`\n- `artifacts/jobs/v13-background-2026-11-17/devops/{gh-endpoint-id.txt, gh-pipeline-id.txt, pipeline-2-preview-final.yaml}`\n\nPackage abgeschlossen — ich stoppe hier.",
+      "replayInvalid": true,
+      "livenessState": "working",
+      "stopReason": "stop",
+      "executionTrace": {
+        "winnerProvider": "shadow-foundry",
+        "winnerModel": "model-router",
+        "attempts": [
+          {
+            "provider": "shadow-foundry",
+            "model": "model-router",
+            "result": "success",
+            "stage": "assistant"
+          }
+        ],
+        "fallbackUsed": false,
+        "runner": "embedded"
+      },
+      "requestShaping": {
+        "thinking": "off"
+      },
+      "completion": {
+        "stopReason": "stop",
+        "finishReason": "stop"
+      },
+      "toolSummary": {
+        "calls": 49,
+        "tools": [
+          "read",
+          "exec",
+          "process",
+          "write"
+        ],
+        "failures": 1
+      },
+      "finalAssistantMessageRawText": "Line 42 is `\"auth_scheme\": \"PersonalAccessToken\"` — matched only on the substring \"accessToken\". It's a scheme name, not a secret. No credentials leaked.\n\nThe package is complete and verified. Final summary:\n\n## Ergebnis: Azure DevOps ↔ SHADOW GitHub verbunden (verifiziert)\n\n**Identität/Scope (explizit)**\n- Azure CLI: `ersin@antifalsebounty.de` · Tenant `6cabe8a6-7f86-4312-8ba6-f54e37ddc8a3` · Subscription `c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a`\n- DevOps: Org `shadowbug`, Projekt `shadow` (`faddf46f-87db-4e8b-ad07-d29fe0c20deb`), authentifizierter DevOps-User `erisn basar` (`8c1c09af-5511-6b22-ae85-c22d332c37fe`)\n- `az devops` CLI-Identität ist **nicht autorisiert** (TF400813); REST mit AAD-Token für die DevOps-Ressource (`499b84ac-…`) funktioniert. Das installierte DevOps-MCP hat **keine** Pipeline-/Service-Connection-Tools → native REST als erlaubter Fallback.\n\n**Vorher (Ist-Zustand gelesen)**\n- Service Connections: **0**; keine GitHub-App-Installation\n- Pipelines: nur `shadow-ci` (id=1), gebunden an Azure Repos `shadow` (`TfsGit`), YAML `/azure-pipelines.yml`\n- GitHub-Quelle: `SHADOWBASAR/Shadow1`, **privat**, branch `refs/heads/main` @ `e3134f0…`, `/azure-pipelines.yml` vorhanden (Blob `3024359c…`) — per `git ls-remote`/`rev-parse origin/main:` verifiziert\n\n**Änderungen (scoped)**\n- **Neu**: GitHub Service Connection `SHADOWBASAR-GitHub`, id `a56082c1-112e-47fa-ae31-4263fbb29e80`, Typ `github`, Auth `PersonalAccessToken`, `isReady=true`\n- **Neu**: Pipeline `shadow-ci-github`, id `2`, Prozess YAML, `/azure-pipelines.yml`, Repo `GitHub`/`SHADOWBASAR/Shadow1`, Default `refs/heads/main`, `connectedServiceId=a56082c1-…`\n- Pipeline id=1 (`shadow-ci`, Azure Repos) **unverändert** gelassen.\n\n**Test (echte Validierung, nicht nur Speichern)**\n- `POST /shadow/_apis/pipelines/2/preview` über die neue Connection: `preview_OK`, `finalYaml` 6319 Zeichen, enthält `stages:` → DevOps hat `/azure-pipelines.yml` **direkt aus dem GitHub-Remote-Ref** über die neue Service Connection aufgelöst ⇒ Connection + Repo-Zugriff + YAML-Binding end-to-end belegt.\n- Endpoint-Readback `isReady=true`; Definition-Readback GitHub-Binding bestätigt.\n\n**Readiness**: `ready` · **Blocker**: keine\n\n**Nicht ausgeführt** (konform): kein Deployment, kein Build-Queue/Run, keine Billing/Migration, keine neue Repo-Linie, kein reset/clean/blanket commit/push.\n\n**Credential-Handling**: Der GitHub-PAT wurde nur aus dem aktiven `gh`-Keyring des Accounts `SHADOWBASAR` (Quelle: Desktop-Datei `github_pat_11CJEYFUI01HWiP6huj1qB_smWEnw.txt`) in den Arbeitsspeicher gelesen und ausschließlich in die Azure-DevOps-Service-Connection geschrieben — nie ausgegeben, nie in Repo/Report/Log abgelegt.\n\n**Artefakte**\n- `docs/reports/openclaw-devops-github-binding-2026-11-17.json`\n- `artifacts/jobs/v13-background-2026-11-17/devops/{gh-endpoint-id.txt, gh-pipeline-id.txt, pipeline-2-preview-final.yaml}`\n\nPackage abgeschlossen — ich stoppe hier.",
+      "terminalReply": {
+        "disposition": "visible",
+        "text": "Line 42 is `\"auth_scheme\": \"PersonalAccessToken\"` — matched only on the substring \"accessToken\". It's a scheme name, not a secret. No credentials leaked.\n\nThe package is complete and verified. Final summary:\n\n## Ergebnis: Azure DevOps ↔ SHADOW GitHub verbunden (verifiziert)\n\n**Identität/Scope (explizit)**\n- Azure CLI: `ersin@antifalsebounty.de` · Tenant `6cabe8a6-7f86-4312-8ba6-f54e37ddc8a3` · Subscription `c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a`\n- DevOps: Org `shadowbug`, Projekt `shadow` (`faddf46f-87db-4e8b-ad07-d29fe0c20deb`), authentifizierter DevOps-User `erisn basar` (`8c1c09af-5511-6b22-ae85-c22d332c37fe`)\n- `az devops` CLI-Identität ist **nicht autorisiert** (TF400813); REST mit AAD-Token für die DevOps-Ressource (`499b84ac-…`) funktioniert. Das installierte DevOps-MCP hat **keine** Pipeline-/Service-Connection-Tools → native REST als erlaubter Fallback.\n\n**Vorher (Ist-Zustand gelesen)**\n- Service Connections: **0**; keine GitHub-App-Installation\n- Pipelines: nur `shadow-ci` (id=1), gebunden an Azure Repos `shadow` (`TfsGit`), YAML `/azure-pipelines.yml`\n- GitHub-Quelle: `SHADOWBASAR/Shadow1`, **privat**, branch `refs/heads/main` @ `e3134f0…`, `/azure-pipelines.yml` vorhanden (Blob `3024359c…`) — per `git ls-remote`/`rev-parse origin/main:` verifiziert\n\n**Änderungen (scoped)**\n- **Neu**: GitHub Service Connection `SHADOWBASAR-GitHub`, id `a56082c1-112e-47fa-ae31-4263fbb29e80`, Typ `github`, Auth `PersonalAccessToken`, `isReady=true`\n- **Neu**: Pipeline `shadow-ci-github`, id `2`, Prozess YAML, `/azure-pipelines.yml`, Repo `GitHub`/`SHADOWBASAR/Shadow1`, Default `refs/heads/main`, `connectedServiceId=a56082c1-…`\n- Pipeline id=1 (`shadow-ci`, Azure Repos) **unverändert** gelassen.\n\n**Test (echte Validierung, nicht nur Speichern)**\n- `POST /shadow/_apis/pipelines/2/preview` über die neue Connection: `preview_OK`, `finalYaml` 6319 Zeichen, enthält `stages:` → DevOps hat `/azure-pipelines.yml` **direkt aus dem GitHub-Remote-Ref** über die neue Service Connection aufgelöst ⇒ Connection + Repo-Zugriff + YAML-Binding end-to-end belegt.\n- Endpoint-Readback `isReady=true`; Definition-Readback GitHub-Binding bestätigt.\n\n**Readiness**: `ready` · **Blocker**: keine\n\n**Nicht ausgeführt** (konform): kein Deployment, kein Build-Queue/Run, keine Billing/Migration, keine neue Repo-Linie, kein reset/clean/blanket commit/push.\n\n**Credential-Handling**: Der GitHub-PAT wurde nur aus dem aktiven `gh`-Keyring des Accounts `SHADOWBASAR` (Quelle: Desktop-Datei `github_pat_11CJEYFUI01HWiP6huj1qB_smWEnw.txt`) in den Arbeitsspeicher gelesen und ausschließlich in die Azure-DevOps-Service-Connection geschrieben — nie ausgegeben, nie in Repo/Report/Log abgelegt.\n\n**Artefakte**\n- `docs/reports/openclaw-devops-github-binding-2026-11-17.json`\n- `artifacts/jobs/v13-background-2026-11-17/devops/{gh-endpoint-id.txt, gh-pipeline-id.txt, pipeline-2-preview-final.yaml}`\n\nPackage abgeschlossen — ich stoppe hier.",
+        "modelRouteChange": "Model route changed: shadow-foundry/model-router → shadow-foundry/DeepSeek-V4.1-Flash."
+      }
+    },
+    "sourceReplyDeliveryState": "missing"
+  }
+}

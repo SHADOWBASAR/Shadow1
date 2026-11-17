@@ -1,0 +1,20 @@
+[
+  {
+    "deployment": "gpt-6.1-sol",
+    "status": 401,
+    "error_code": "401",
+    "message": "Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource."
+  },
+  {
+    "deployment": "DeepSeek-V4.1-Flash",
+    "status": 401,
+    "error_code": "401",
+    "message": "Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource."
+  },
+  {
+    "deployment": "Kimi-K3.1-Pro",
+    "status": 401,
+    "error_code": "401",
+    "message": "Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource."
+  }
+]

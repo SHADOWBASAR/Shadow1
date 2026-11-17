@@ -1,0 +1,26 @@
+{
+  "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py": {
+    "sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+    "uid": 1001,
+    "gid": 1002,
+    "mode": "0o755"
+  },
+  "/mnt/disks/shadow-data/Shadow1/scripts/movy_dual_solver_sync_orchestrator.py": {
+    "sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+    "uid": 783042570,
+    "gid": 783042570,
+    "mode": "0o644"
+  },
+  "/mnt/disks/shadow-data/mainnet_defi_repos/sui-lending-protocol/contracts/sui_x_oracle/x_oracle/Move.toml": {
+    "sha256": "c70b059f1970adfce3fbe2dc92a7e33c712fefd476b314632678df291e9b8d94",
+    "uid": 1001,
+    "gid": 1002,
+    "mode": "0o664"
+  },
+  "/mnt/disks/shadow-data/move_targets/libs/coin_decimals_registry/Move.toml": {
+    "sha256": "e4e1c78af52d004ab378211b7ff49a7e04ce59c28570582dc8dd5a38d64c0acb",
+    "uid": 1001,
+    "gid": 1002,
+    "mode": "0o777"
+  }
+}

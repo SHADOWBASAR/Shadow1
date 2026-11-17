@@ -1,0 +1,242 @@
+﻿cargo :     Finished `test` profile [unoptimized + debuginfo] target(s) in 4.82s
+In Zeile:1 Zeichen:829
++ ... TEXITCODE ; cargo test --locked --workspace --all-targets 2>&1 | Out- ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `t...get(s) in 4.82s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+     Running unittests src\lib.rs (target\debug\deps\shadow_adapter_decompiler-2f01e94c257fa250.exe)
+
+running 5 tests
+test tests::test_ast_upgrade_diff_detection ... ok
+test tests::test_sha256_vectors_and_move_magic_validation ... ok
+test tests::test_revela_cli_builder ... ok
+test tests::test_decompiler_tool_unavailable_honest_status ... ok
+test tests::test_decompile_module_and_package_with_magic_guard ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_adapter_rust_fuzz-35d75975df862d40.exe)
+
+running 4 tests
+test tests::test_cargo_fuzz_command_builder ... ok
+test tests::test_fuzz_execution_result_serialization ... ok
+test tests::test_check_toolchain_available_reports_missing_honestly ... ok
+test tests::test_execute_target_success_and_crash_found ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_adapter_sui_compiler-fc55128a4b6e2ac7.exe)
+
+running 4 tests
+test tests::test_bytecode_digest_extractor ... ok
+test tests::test_sui_compiler_cli_builder ... ok
+test tests::test_compiler_tool_unavailable_honest_status ... ok
+test tests::test_discover_bytecode_modules_and_execute_build ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_adapter_sui_prover-4c1f3516f012690f.exe)
+
+running 5 tests
+test tests::test_sui_prover_parse_outputs_and_vacuity ... ok
+test tests::test_sui_prover_cli_builder ... ok
+test tests::test_sui_prover_telemetry_evaluation ... ok
+test tests::test_sui_prover_tool_unavailable_honest_status ... ok
+test tests::test_sui_prover_execute_package_real_subprocess ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_adapter_sui_simulation-3eddbeaa6e3b2179.exe)
+
+running 6 tests
+test tests::test_grpc_endpoint_configuration_and_uri ... ok
+test tests::test_build_replay_payload_framing ... ok
+test tests::test_probe_http2_endpoint_rejects_http1_response ... ok
+test tests::test_check_fork_binary_status_offline_and_json_ok ... ok
+test tests::test_probe_http2_endpoint_offline_and_live_handshake ... ok
+test tests::test_simulate_ptb_returns_offline_honest_status ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_agent_domain_curator-c808e74749725488.exe)
+
+running 2 tests
+test tests::test_ingestion_and_sha256_deduplication ... ok
+test tests::test_package_digest_tracking_and_group_filtering ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_agent_framework_specialist-27a29fcd28cecbe9.exe)
+
+running 3 tests
+test tests::test_inspect_movy_trace_oracle_crash ... ok
+test tests::test_inspect_prover_vacuous_proof ... ok
+test tests::test_inspect_smt_log_sat_and_unsat ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_agent_maintenance-7c8678b4677237ee.exe)
+
+running 2 tests
+test tests::test_adapter_health_and_repair ... ok
+test tests::test_package_upgrade_stale_cascade_and_tmpfs_budget ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_agent_planner-44479834971a9b6e.exe)
+
+running 2 tests
+test tests::test_zero_belobog_doctrine_enforcement ... ok
+test tests::test_ucb1_scheduler_exploration_and_selection ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_agent_skeptic-4f82fc40319bc574.exe)
+
+running 2 tests
+test tests::test_adjudication_rejection_low_gate_b_or_low_extraction ... ok
+test tests::test_adjudication_success_passes_all_gates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_agent_specification_author-8552801535c5a5b1.exe)
+
+running 2 tests
+test tests::test_pyth_hermes_prefix_generation ... ok
+test tests::test_spec_synthesis_oracle_and_msl ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_campaign_controller-039b2a9822017013.exe)
+
+running 7 tests
+test tests::test_markov_fundamental_matrix_and_expected_steps ... ok
+test tests::test_state_machine_invalid_transition_rejected ... ok
+test tests::test_state_machine_valid_transitions_to_s8 ... ok
+test tests::test_continuous_falsification_engine_job_true_001 ... ok
+test tests::test_continuous_falsification_engine_job_true_002 ... ok
+test tests::test_continuous_falsification_engine_job_true_003 ... ok
+test tests::test_continuous_falsification_engine_false_positive_absorbed_into_s7 ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\run_verified_pipeline.rs (target\debug\deps\run_verified_pipeline-bd809d75d0df78f6.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_capability_registry-150bfe133e45914b.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_context_builder-166cd0b2e2b9c828.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_domain-163697f684adc72f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_evidence_store-d107605a7f2c4127.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_graph_model-92bf4e438428530a.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_graph_projection-6fa70f008be73a7b.exe)
+
+running 1 test
+test tests::allocates_zeroed_words_for_adjacency_matrix ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_graph_store-d1f52259a8a9fedd.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_model_router-004fd7b5f1a01572.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_observability-b8149e726fec180a.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_property_backends-69e6e2fa03222df4.exe)
+
+running 8 tests
+test tests::test_vm_execution_cascade_pipeline_success ... ok
+test vm_cascade::sovereign_tests::sovereign_net_keeps_full_u64_range_without_signed_wrap ... ok
+test vm_cascade::sovereign_tests::sovereign_normalized_commands_and_contracts_contain_no_belobog ... ok
+test vm_cascade::sovereign_tests::sovereign_route_never_invents_missing_solver_or_economic_evidence ... ok
+test compiler::tests::test_compile_default_spec_emits_supported_bundle ... ok
+test compiler::tests::test_m8_bit_shift_contains_checked_shlw_192_bound ... ok
+test tests::test_property_spec_compiler_generates_all_5_artifacts ... ok
+test compiler::tests::test_compile_all_m1_through_m8_defect_models ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_property_model-58c1581fa4b3cb23.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_replay-c470e1fd4c370c8e.exe)
+
+running 4 tests
+test tests::test_checkpoint_339738000_confidence_widening_reproduced ... ok
+test tests::test_checkpoint_339738000_multi_hop_slippage_reproduced ... ok
+test tests::test_checkpoint_339738000_pyth_staleness_reproduced ... ok
+test tests::test_checkpoint_339738000_supra_underflow_reproduced ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_scheduler-d6ba6de6025b6506.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_search_planner-2f4c8d9eef6cc36c.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shadow_validators-dc02ee1021a751e3.exe)
+
+running 10 tests
+test continuous_falsification_loop::tests::test_evaluate_from_telemetry_custom_inputs ... ok
+test tests::test_rule_7_confidence_threshold_rejects_digest_mismatch ... ok
+test tests::test_rule_4_capability_sanity_rejects_unauthorized_admin_cap ... ok
+test continuous_falsification_loop::tests::test_run_loop_execution ... ok
+test tests::test_rule_3_economic_viability_rejects_negative_or_rounding_noise ... ok
+test tests::test_rule_1_multi_tool_corroboration_rejects_identical_solvers ... ok
+test tests::test_rule_6_invariant_strictness_rejects_vacuous_proof ... ok
+test tests::test_rule_5_sophia_negative_cache_rejects_dead_end_loop ... ok
+test tests::test_rule_2_fork_replay_rejects_unreproduced_candidate ... ok
+test tests::test_valid_bounty_candidate_passes_all_stages ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

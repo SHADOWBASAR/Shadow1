@@ -1,0 +1,41 @@
+{
+  "build": {
+    "id": 10,
+    "buildNumber": "20261117.3",
+    "status": "completed",
+    "result": "succeeded",
+    "sourceBranch": "refs/heads/main",
+    "sourceVersion": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+    "startTime": "2026-11-17T04:53:12.3590756Z",
+    "finishTime": "2026-11-17T04:59:00.1224723Z"
+  },
+  "definition": 2,
+  "stages": [
+    {
+      "name": "Rust workspace",
+      "result": "succeeded"
+    },
+    {
+      "name": "Bicep validation",
+      "result": "succeeded"
+    },
+    {
+      "name": "Publish stage status",
+      "result": "succeeded"
+    },
+    {
+      "name": "Selected offline Python tests",
+      "result": "succeeded"
+    }
+  ],
+  "test_run": {
+    "id": 22,
+    "state": "Completed",
+    "totalTests": 45,
+    "passedTests": 45,
+    "unanalyzedTests": 0,
+    "incompleteTests": 0,
+    "startedDate": "2026-11-17T04:58:27.183Z",
+    "completedDate": "2026-11-17T04:58:29.003Z"
+  }
+}

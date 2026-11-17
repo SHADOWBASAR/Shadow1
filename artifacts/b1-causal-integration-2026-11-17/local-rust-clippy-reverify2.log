@@ -1,0 +1,1036 @@
+﻿cargo : warning: casting to the same type is unnecessary (`i128` -> `i128`)
+In Zeile:1 Zeichen:505
++ ... STEXITCODE; cargo clippy --locked --manifest-path rust_controller/Car ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: castin...128` -> `i128`):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  --> src\accumulation_engine.rs:29:23
+   |
+29 |             let mag = (v as i128).unsigned_abs();
+   |                       ^^^^^^^^^^^ help: try: `v`
+   |
+   = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_cast
+   = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: the loop variable `i` is used to index `out`
+  --> src\accumulation_engine.rs:75:22
+   |
+75 |             for i in 0..4 {
+   |                      ^^^^
+   |
+   = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+   = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+   |
+75 -             for i in 0..4 {
+75 +             for (i, <item>) in out.iter_mut().enumerate() {
+   |
+
+warning: the loop variable `i` is used to index `out`
+  --> src\accumulation_engine.rs:94:30
+   |
+94 |                     for i in 0..4 {
+   |                              ^^^^
+   |
+   = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+   |
+94 -                     for i in 0..4 {
+94 +                     for (i, <item>) in out.iter_mut().enumerate() {
+   |
+
+warning: the loop variable `i` is used to index `out`
+   --> src\accumulation_engine.rs:108:30
+    |
+108 |                     for i in 0..4 {
+    |                              ^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+108 -                     for i in 0..4 {
+108 +                     for (i, <item>) in out.iter_mut().enumerate() {
+    |
+
+warning: this `if` statement can be collapsed
+   --> src\accumulation_engine.rs:309:9
+    |
+309 | /         if self.rounding_remainder_sum > 100_000 && self.net_accumulated_extraction_exact_mist() > 0 {
+310 | |             if !self.detected_patterns.contains(&HiddenAttackPattern::MicroDrain) {
+311 | |                 self.detected_patterns.push(HiddenAttackPattern::MicroDrain);
+312 | |             }
+313 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_if
+    = note: `#[warn(clippy::collapsible_if)]` on by default
+help: collapse nested if block
+    |
+309 ~         if self.rounding_remainder_sum > 100_000 && self.net_accumulated_extraction_exact_mist() > 0
+310 ~             && !self.detected_patterns.contains(&HiddenAttackPattern::MicroDrain) {
+311 |                 self.detected_patterns.push(HiddenAttackPattern::MicroDrain);
+312 ~             }
+    |
+
+warning: this `if` statement can be collapsed
+   --> src\accumulation_engine.rs:318:9
+    |
+318 | /         if checkpoint_delta >= 1 && checkpoint_delta <= 10 && ratio_shift.abs() < 0.05 && subsequent_leverage 
+> 2.0 {
+319 | |             if !self.detected_patterns.contains(&HiddenAttackPattern::StatePriming) {
+320 | |                 self.detected_patterns.push(HiddenAttackPattern::StatePriming);
+321 | |             }
+322 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+318 ~         if checkpoint_delta >= 1 && checkpoint_delta <= 10 && ratio_shift.abs() < 0.05 && subsequent_leverage > 
+2.0
+319 ~             && !self.detected_patterns.contains(&HiddenAttackPattern::StatePriming) {
+320 |                 self.detected_patterns.push(HiddenAttackPattern::StatePriming);
+321 ~             }
+    |
+
+warning: manual `RangeInclusive::contains` implementation
+   --> src\accumulation_engine.rs:318:12
+    |
+318 |         if checkpoint_delta >= 1 && checkpoint_delta <= 10 && ratio_shift.abs() < 0.05 && subsequent_leverage > 
+2.0 {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `(1..=10).contains(&checkpoint_delta)`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+    = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: this `if` statement can be collapsed
+   --> src\accumulation_engine.rs:327:9
+    |
+327 | /         if distinct_wallets_count >= 2 && self.net_accumulated_extraction_exact_mist() > 0 {
+328 | |             if !self.detected_patterns.contains(&HiddenAttackPattern::SplitExecution) {
+329 | |                 self.detected_patterns.push(HiddenAttackPattern::SplitExecution);
+330 | |             }
+331 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+327 ~         if distinct_wallets_count >= 2 && self.net_accumulated_extraction_exact_mist() > 0
+328 ~             && !self.detected_patterns.contains(&HiddenAttackPattern::SplitExecution) {
+329 |                 self.detected_patterns.push(HiddenAttackPattern::SplitExecution);
+330 ~             }
+    |
+
+warning: this `if` statement can be collapsed
+   --> src\accumulation_engine.rs:336:9
+    |
+336 | /         if dex_price_shift_bps > 50 && oracle_lag_ms >= 5000 && liquidation_triggered {
+337 | |             if !self.detected_patterns.contains(&HiddenAttackPattern::CrossProtocolFeedback) {
+338 | |                 self.detected_patterns.push(HiddenAttackPattern::CrossProtocolFeedback);
+339 | |             }
+340 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+336 ~         if dex_price_shift_bps > 50 && oracle_lag_ms >= 5000 && liquidation_triggered
+337 ~             && !self.detected_patterns.contains(&HiddenAttackPattern::CrossProtocolFeedback) {
+338 |                 self.detected_patterns.push(HiddenAttackPattern::CrossProtocolFeedback);
+339 ~             }
+    |
+
+warning: this `if` statement can be collapsed
+   --> src\accumulation_engine.rs:345:9
+    |
+345 | /         if struct_version != function_version && !struct_version.is_empty() && !function_version.is_empty() {
+346 | |             if !self.detected_patterns.contains(&HiddenAttackPattern::UpgradeRegression) {
+347 | |                 self.detected_patterns.push(HiddenAttackPattern::UpgradeRegression);
+348 | |             }
+349 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+345 ~         if struct_version != function_version && !struct_version.is_empty() && !function_version.is_empty()
+346 ~             && !self.detected_patterns.contains(&HiddenAttackPattern::UpgradeRegression) {
+347 |                 self.detected_patterns.push(HiddenAttackPattern::UpgradeRegression);
+348 ~             }
+    |
+
+warning: this `if` statement can be collapsed
+   --> src\accumulation_engine.rs:354:9
+    |
+354 | /         if actual_extracted_mist as i128 > expected_arb_yield_mist as i128 * 3 && actual_extracted_mist > 
+500_000_000 {
+355 | |             if !self.detected_patterns.contains(&HiddenAttackPattern::InsiderLike) {
+356 | |                 self.detected_patterns.push(HiddenAttackPattern::InsiderLike);
+357 | |             }
+358 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+354 ~         if actual_extracted_mist as i128 > expected_arb_yield_mist as i128 * 3 && actual_extracted_mist > 
+500_000_000
+355 ~             && !self.detected_patterns.contains(&HiddenAttackPattern::InsiderLike) {
+356 |                 self.detected_patterns.push(HiddenAttackPattern::InsiderLike);
+357 ~             }
+    |
+
+warning: this function has too many arguments (9/7)
+   --> src\dual_graph.rs:126:5
+    |
+126 | /     pub fn diff_cross_package_upgrade(
+127 | |         &mut self,
+128 | |         old_pkg: &str,
+129 | |         new_pkg: &str,
+...   |
+135 | |         downstream_dependent_packages: &[String],
+136 | |     ) -> CrossPackageUpgradeDiff {
+    | |________________________________^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#too_many_arguments
+    = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: doc list item without indentation
+  --> src\multi_protocol_aggregator.rs:11:5
+   |
+11 | //! 7-Rule Ground-Truth Gate ($\Phi_{\text{filter}}$) & Anti-Loop Circuit Breaker, and streams
+   |     ^
+   |
+   = help: if this is supposed to be its own paragraph, add a blank line
+   = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#doc_lazy_continuation
+   = note: `#[warn(clippy::doc_lazy_continuation)]` on by default
+help: indent this line
+   |
+11 | //!   7-Rule Ground-Truth Gate ($\Phi_{\text{filter}}$) & Anti-Loop Circuit Breaker, and streams
+   |     ++
+
+warning: doc list item without indentation
+  --> src\multi_protocol_aggregator.rs:12:5
+   |
+12 | //! verified findings to Google Cloud BigQuery (`shadow-9cd16.shadow_asi_arch`).
+   |     ^
+   |
+   = help: if this is supposed to be its own paragraph, add a blank line
+   = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#doc_lazy_continuation
+help: indent this line
+   |
+12 | //!   verified findings to Google Cloud BigQuery (`shadow-9cd16.shadow_asi_arch`).
+   |     ++
+
+warning: the borrowed expression implements the required traits
+   --> src\multi_protocol_aggregator.rs:197:31
+    |
+197 |                 hasher.update(&parallax.total_anomalous_extraction_usd.to_le_bytes());
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: 
+`parallax.total_anomalous_extraction_usd.to_le_bytes()`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_borrows_for_generic_args
+    = note: `#[warn(clippy::needless_borrows_for_generic_args)]` on by default
+
+warning: calls to `push` immediately after creation
+   --> src\multi_protocol_aggregator.rs:416:9
+    |
+416 | /         let mut candidates = Vec::new();
+417 | |
+418 | |         // 1. High-Rank Tier 1 Candidate: NAVI Prime + Pyth (Time channel staleness & confidence skew)
+419 | |         candidates.push(CombinatorialMissionCandidate {
+...   |
+525 | |             is_pareto_frontier: false,
+526 | |         });
+    | |___________^ help: consider using the `vec![]` macro: `let mut candidates = vec![..];`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#vec_init_then_push
+    = note: `#[warn(clippy::vec_init_then_push)]` on by default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+   --> src\multi_protocol_aggregator.rs:737:9
+    |
+737 |         parallax_cfg.test_fixture_mode = dry_run;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `parallax_fork::ParallaxForkConfig { test_fixture_mode: dry_run, 
+checkpoint_start: concrete_seed.checkpoint, checkpoint_end: concrete_seed.checkpoint.saturating_add(10), 
+..Default::default() }` and removing relevant reassignments
+   --> src\multi_protocol_aggregator.rs:736:9
+    |
+736 |         let mut parallax_cfg = ParallaxForkConfig::default();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+    = note: `#[warn(clippy::field_reassign_with_default)]` on by default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src\multi_protocol_aggregator.rs:1677:9
+     |
+1677 |         sync_cfg.gcp_project = gcp_project.to_string();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `cloud_sync::CloudSyncConfig { gcp_project: gcp_project.to_string(), 
+dry_run: dry_run, ..Default::default() }` and removing relevant reassignments
+    --> src\multi_protocol_aggregator.rs:1676:9
+     |
+1676 |         let mut sync_cfg = CloudSyncConfig::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+
+warning: unneeded late initialization
+    --> src\multi_protocol_aggregator.rs:760:9
+     |
+ 760 |         let candidates: Vec<NormalizedResult>;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_late_init
+     = note: `#[warn(clippy::needless_late_init)]` on by default
+help: move the declaration `candidates` here and remove the assignments from the branches
+     |
+ 760 ~         
+ 761 |
+ 762 ~         let candidates: Vec<NormalizedResult> = if dry_run {
+ 763 |         let inputs = RawFrameworkInputs {
+ ...
+ 843 |         // 7. Construct Candidate Pool (3 True Multi-Tool Findings + 5 Synthetic False Positives)
+ 844 ~         vec![
+ 845 |             // TRUE #1: E1 x F2 x F1 confirmed by Movy_Fuzzer + PARALLAX_Fork_Replay
+ ...
+1393 |             },
+1394 ~         ]
+1395 |         } else {
+ ...
+1621 |             }
+1622 ~             live_candidates
+1623 ~         };
+     |
+
+warning: struct update has no effect, all the fields in the struct have already been specified
+   --> src\multi_protocol_aggregator.rs:881:19
+    |
+881 |                 ..Default::default()
+    |                   ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_update
+    = note: `#[warn(clippy::needless_update)]` on by default
+
+warning: struct update has no effect, all the fields in the struct have already been specified
+    --> src\multi_protocol_aggregator.rs:1305:19
+     |
+1305 |                 ..Default::default()
+     |                   ^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_update
+
+warning: struct update has no effect, all the fields in the struct have already been specified
+    --> src\multi_protocol_aggregator.rs:1579:23
+     |
+1579 |                     ..Default::default()
+     |                       ^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_update
+
+warning: the borrowed expression implements the required traits
+   --> src\parallax_fork.rs:290:23
+    |
+290 |         hasher.update(&self.config.checkpoint_start.to_le_bytes());
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: 
+`self.config.checkpoint_start.to_le_bytes()`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_borrows_for_generic_args
+
+warning: useless use of `format!`
+   --> src\property_spec.rs:400:32
+    |
+400 |                   let smt_code = format!(
+    |  ________________________________^
+401 | |                     "(set-logic QF_BV)\n\
+402 | |                      (declare-const pre_val (_ BitVec 256))\n\
+403 | |                      (declare-const post_val (_ BitVec 256))\n\
+404 | |                      (assert (bvult post_val pre_val))\n\
+405 | |                      (check-sat)\n"
+406 | |                 );
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_format
+    = note: `#[warn(clippy::useless_format)]` on by default
+help: consider using `.to_string()`
+    |
+400 ~                 let smt_code = "(set-logic QF_BV)\n\
+401 +                      (declare-const pre_val (_ BitVec 256))\n\
+402 +                      (declare-const post_val (_ BitVec 256))\n\
+403 +                      (assert (bvult post_val pre_val))\n\
+404 ~                      (check-sat)\n".to_string();
+    |
+
+warning: useless use of `format!`
+   --> src\property_spec.rs:443:32
+    |
+443 |                   let smt_code = format!(
+    |  ________________________________^
+444 | |                     "(set-logic QF_BV)\n\
+445 | |                      (declare-const pre_val (_ BitVec 256))\n\
+446 | |                      (declare-const post_val (_ BitVec 256))\n\
+447 | |                      (assert (bvugt post_val pre_val))\n\
+448 | |                      (check-sat)\n"
+449 | |                 );
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_format
+help: consider using `.to_string()`
+    |
+443 ~                 let smt_code = "(set-logic QF_BV)\n\
+444 +                      (declare-const pre_val (_ BitVec 256))\n\
+445 +                      (declare-const post_val (_ BitVec 256))\n\
+446 +                      (assert (bvugt post_val pre_val))\n\
+447 ~                      (check-sat)\n".to_string();
+    |
+
+warning: useless use of `format!`
+   --> src\property_spec.rs:540:32
+    |
+540 |                   let smt_code = format!(
+    |  ________________________________^
+541 | |                     "(set-logic QF_BV)\n\
+542 | |                      (declare-const amount_in (_ BitVec 256))\n\
+543 | |                      (declare-const amount_out (_ BitVec 256))\n\
+...   |
+547 | |                      (check-sat)\n"
+548 | |                 );
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_format
+help: consider using `.to_string()`
+    |
+540 ~                 let smt_code = "(set-logic QF_BV)\n\
+541 +                      (declare-const amount_in (_ BitVec 256))\n\
+542 +                      (declare-const amount_out (_ BitVec 256))\n\
+543 +                      (declare-const reserve_in (_ BitVec 256))\n\
+544 +                      (declare-const reserve_out (_ BitVec 256))\n\
+545 +                      (assert (bvugt (bvmul amount_out (bvadd reserve_in amount_in)) (bvmul amount_in 
+reserve_out)))\n\
+546 ~                      (check-sat)\n".to_string();
+    |
+
+warning: useless use of `format!`
+   --> src\property_spec.rs:679:32
+    |
+679 |                   let smt_code = format!(
+    |  ________________________________^
+680 | |                     "(set-logic QF_BV)\n\
+681 | |                      (declare-const lhs_ok Bool)\n\
+682 | |                      (declare-const rhs_ok Bool)\n\
+683 | |                      (assert (not (and lhs_ok rhs_ok)))\n\
+684 | |                      (check-sat)\n"
+685 | |                 );
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_format
+help: consider using `.to_string()`
+    |
+679 ~                 let smt_code = "(set-logic QF_BV)\n\
+680 +                      (declare-const lhs_ok Bool)\n\
+681 +                      (declare-const rhs_ok Bool)\n\
+682 +                      (assert (not (and lhs_ok rhs_ok)))\n\
+683 ~                      (check-sat)\n".to_string();
+    |
+
+warning: redundant reference in `format!` argument
+   --> src\prover_smt.rs:276:82
+    |
+276 |             prover_backend: format!("Asymptotic sui-prover (Boogie {} + Z3 {})", &self.config.boogie_path, 
+&resolved_z3),
+    |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^ help: 
+remove the redundant `&`: `self.config.boogie_path`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_borrows_in_formatting
+    = note: `#[warn(clippy::useless_borrows_in_formatting)]` on by default
+
+warning: redundant reference in `format!` argument
+   --> src\prover_smt.rs:276:108
+    |
+276 |             prover_backend: format!("Asymptotic sui-prover (Boogie {} + Z3 {})", &self.config.boogie_path, 
+&resolved_z3),
+    |                                                                                                            
+^^^^^^^^^^^^ help: remove the redundant `&`: `resolved_z3`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_borrows_in_formatting
+
+warning: this `map_or` can be simplified
+   --> src\prover_smt.rs:583:30
+    |
+583 |         if path.is_file() && path.extension().map_or(false, |ext| ext == "mv") {
+    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+    = note: `#[warn(clippy::unnecessary_map_or)]` on by default
+help: use `is_some_and` instead
+    |
+583 -         if path.is_file() && path.extension().map_or(false, |ext| ext == "mv") {
+583 +         if path.is_file() && path.extension().is_some_and(|ext| ext == "mv") {
+    |
+
+warning: this `map_or` can be simplified
+   --> src\prover_smt.rs:624:24
+    |
+624 |                     if p.extension().map_or(false, |ext| ext == "move") {
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+help: use `is_some_and` instead
+    |
+624 -                     if p.extension().map_or(false, |ext| ext == "move") {
+624 +                     if p.extension().is_some_and(|ext| ext == "move") {
+    |
+
+warning: this `map_or` can be simplified
+   --> src\scheduler.rs:335:16
+    |
+335 |             if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+help: use `is_none_or` instead
+    |
+335 -             if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
+335 +             if self.arms.get(&arm).is_none_or(|stats| stats.pulls == 0) {
+    |
+
+warning: this `map_or` can be simplified
+   --> src\scheduler.rs:337:20
+    |
+337 |                 if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+help: use `is_none_or` instead
+    |
+337 -                 if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
+337 +                 if least_pending_unpulled.is_none_or(|(_, least)| pending < least) {
+    |
+
+warning: this `if` can be collapsed into the outer `match`
+   --> src\scheduler.rs:791:21
+    |
+791 | /                     if has_oracle_feed || cpg_path_is_pool_drain {
+792 | |                         prior += 0.18;
+793 | |                     }
+    | |_____________________^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_match
+    = note: `#[warn(clippy::collapsible_match)]` on by default
+help: collapse nested if block
+    |
+790 ~                 ToolArm::ParallaxForkReplay
+791 ~                     if (has_oracle_feed || cpg_path_is_pool_drain) => {
+792 |                         prior += 0.18;
+793 ~                     }
+    |
+
+warning: this `impl` can be derived
+   --> src\scheduler_mmode.rs:125:1
+    |
+125 | / impl Default for MapElitesArchive {
+126 | |     fn default() -> Self {
+127 | |         Self {
+128 | |             grid: HashMap::new(),
+...   |
+134 | | }
+    | |_^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#derivable_impls
+    = note: `#[warn(clippy::derivable_impls)]` on by default
+help: replace the manual implementation with a derive attribute
+    |
+116 + #[derive(Default)]
+117 | pub struct MapElitesArchive {
+    |
+
+warning: the loop variable `i` is used to index `p`
+   --> src\scheduler_mmode.rs:289:18
+    |
+289 |         for i in 0..7 {
+    |                  ^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+289 -         for i in 0..7 {
+289 +         for (i, <item>) in p.iter_mut().enumerate().take(7) {
+    |
+
+warning: the loop variable `j` is used to index `p`
+   --> src\scheduler_mmode.rs:294:22
+    |
+294 |             for j in 0..9 {
+    |                      ^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+294 -             for j in 0..9 {
+294 +             for (j, <item>) in p.iter_mut().enumerate() {
+    |
+
+warning: the loop variable `row` is used to index `a`
+   --> src\scheduler_mmode.rs:320:24
+    |
+320 |             for row in (col + 1)..7 {
+    |                        ^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+320 -             for row in (col + 1)..7 {
+320 +             for (row, <item>) in a.iter().enumerate().skip((col + 1)) {
+    |
+
+warning: the loop variable `j` is only used to index `a`
+   --> src\scheduler_mmode.rs:337:22
+    |
+337 |             for j in 0..14 {
+    |                      ^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+337 -             for j in 0..14 {
+337 +             for <item> in &mut a {
+    |
+
+warning: the loop variable `j` is only used to index `a`
+   --> src\scheduler_mmode.rs:345:34
+    |
+345 |                         for j in 0..14 {
+    |                                  ^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+345 -                         for j in 0..14 {
+345 +                         for <item> in &mut a {
+    |
+
+warning: doc list item without indentation
+ --> src\search_planner.rs:7:5
+  |
+7 | //! Total Focused Missions: 96 + 300 + 400 = 796 (~80.39% noise suppression).
+  |     ^
+  |
+  = help: if this is supposed to be its own paragraph, add a blank line
+  = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#doc_lazy_continuation
+help: indent this line
+  |
+7 | //!   Total Focused Missions: 96 + 300 + 400 = 796 (~80.39% noise suppression).
+  |     ++
+
+warning: manually reimplementing `div_ceil`
+   --> src\search_planner.rs:298:9
+    |
+298 |         (chars + 3) / 4
+    |         ^^^^^^^^^^^^^^^ help: consider using `.div_ceil()`: `chars.div_ceil(4)`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_div_ceil
+    = note: `#[warn(clippy::manual_div_ceil)]` on by default
+
+warning: this function has too many arguments (8/7)
+   --> src\search_planner.rs:471:5
+    |
+471 | /     pub fn compute_novelty_score(
+472 | |         _producer: &str,
+473 | |         propagator: SkryDatalogEdge,
+474 | |         _monetizer: &str,
+...   |
+479 | |         ast_patterns: &[TreeSitterAstPattern],
+480 | |     ) -> f64 {
+    | |____________^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#too_many_arguments
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src\search_space_4d.rs:974:24
+    |
+974 |     let mut by_module: std::collections::BTreeMap<String, Vec<(i64, usize, String, String, String)>> =
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#type_complexity
+    = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src\search_space_4d.rs:979:21
+    |
+979 |     let mut queues: Vec<std::collections::VecDeque<(i64, usize, String, String, String)>> = by_module
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#type_complexity
+
+warning: unnecessary use of `clone` to create a slice from a reference
+    --> src\storage_router.rs:1032:49
+     |
+1032 |             match cloud_sync.stream_to_bigquery(&[finding_val.clone()], auth_token).await {
+     |                                                 ^^^^^^^^^^^^^^^^^^^^^^ help: try: 
+`std::slice::from_ref(&finding_val)`
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cloned_ref_to_slice_refs
+     = note: `#[warn(clippy::cloned_ref_to_slice_refs)]` on by default
+
+warning: the loop variable `col_idx` is only used to index `row`
+    --> src\storage_router.rs:1729:40
+     |
+1729 |                         for col_idx in 0..row.len().min(3) {
+     |                                        ^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+1729 -                         for col_idx in 0..row.len().min(3) {
+1729 +                         for <item> in row.iter().take(row.len().min(3)) {
+     |
+
+warning: this pattern creates a reference to a reference
+    --> src\vm_execution_bridge.rs:1329:28
+     |
+1329 |         } else if let Some(ref obj) = options.objects.as_ref().or(options.objects_file.as_ref()) {
+     |                            ^^^^^^^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_borrow
+     = note: `#[warn(clippy::needless_borrow)]` on by default
+help: try
+     |
+1329 -         } else if let Some(ref obj) = options.objects.as_ref().or(options.objects_file.as_ref()) {
+1329 +         } else if let Some(obj) = options.objects.as_ref().or(options.objects_file.as_ref()) {
+     |
+
+warning: this can be `std::io::Error::other(_)`
+    --> src\vm_execution_bridge.rs:2538:17
+     |
+2538 | /                 std::io::Error::new(
+2539 | |                     std::io::ErrorKind::Other,
+2540 | |                     format!("gRPC SimulateTransaction call failed with status: {}", status),
+2541 | |                 )
+     | |_________________^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#io_other_error
+     = note: `#[warn(clippy::io_other_error)]` on by default
+help: use `std::io::Error::other`
+     |
+2538 ~                 std::io::Error::other(
+2539 ~                     format!("gRPC SimulateTransaction call failed with status: {}", status),
+     |
+
+warning: this can be `std::io::Error::other(_)`
+    --> src\vm_execution_bridge.rs:2605:17
+     |
+2605 | /                 std::io::Error::new(
+2606 | |                     std::io::ErrorKind::Other,
+2607 | |                     format!("gRPC SubscribeCheckpoints failed with status: {}", status),
+2608 | |                 )
+     | |_________________^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#io_other_error
+help: use `std::io::Error::other`
+     |
+2605 ~                 std::io::Error::other(
+2606 ~                     format!("gRPC SubscribeCheckpoints failed with status: {}", status),
+     |
+
+warning: this can be `std::io::Error::other(_)`
+    --> src\vm_execution_bridge.rs:2615:13
+     |
+2615 |             std::io::Error::new(std::io::ErrorKind::Other, format!("Streaming error: {}", s))
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#io_other_error
+help: use `std::io::Error::other`
+     |
+2615 -             std::io::Error::new(std::io::ErrorKind::Other, format!("Streaming error: {}", s))
+2615 +             std::io::Error::other(format!("Streaming error: {}", s))
+     |
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+   --> src\cloud_sync.rs:542:9
+    |
+542 |         cfg.dry_run = true;
+    |         ^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `cloud_sync::CloudSyncConfig { dry_run: true, gcs_bucket: 
+"gs://shadow-511912-asi-arch-artifacts/".to_string(), ..Default::default() }` and removing relevant reassignments
+   --> src\cloud_sync.rs:541:9
+    |
+541 |         let mut cfg = CloudSyncConfig::default();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+    = note: `#[warn(clippy::field_reassign_with_default)]` on by default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+   --> src\multi_protocol_aggregator.rs:737:9
+    |
+737 |         parallax_cfg.test_fixture_mode = dry_run;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `parallax_fork::ParallaxForkConfig { test_fixture_mode: dry_run, 
+checkpoint_start: concrete_seed.checkpoint, checkpoint_end: concrete_seed.checkpoint.saturating_add(10), 
+..Default::default() }` and removing relevant reassignments
+   --> src\multi_protocol_aggregator.rs:736:9
+    |
+736 |         let mut parallax_cfg = ParallaxForkConfig::default();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src\scheduler.rs:1105:9
+     |
+1105 |         fb_pre.sophia_episodes_loaded = 1;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `storage_router::PersistedFeedbackState { sophia_episodes_loaded: 1, 
+..Default::default() }` and removing relevant reassignments
+    --> src\scheduler.rs:1104:9
+     |
+1104 |         let mut fb_pre = crate::storage_router::PersistedFeedbackState::default();
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+
+warning: `shadow-rust-controller` (lib) generated 51 warnings (run `cargo clippy --fix --lib -p shadow-rust-controller 
+-- ` to apply 29 suggestions)
+warning: `shadow-rust-controller` (lib test) generated 53 warnings (50 duplicates)
+    Checking shadow-rust-controller v0.1.0 (C:\Users\User\Desktop\Shadow1\rust_controller)
+warning: this operation has no effect
+  --> tests\test_4d_search_space_and_ucb1.rs:18:51
+   |
+18 |     let unconstrained = (n * (n - 1) * (n - 2)) / (k * (k - 1) * 1);
+   |                                                   ^^^^^^^^^^^^^^^^^ help: consider reducing it to: `(k * (k - 1))`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#identity_op
+   = note: `#[warn(clippy::identity_op)]` on by default
+
+warning: the loop variable `i` is used to index `n`
+   --> tests\math_recovery.rs:212:14
+    |
+212 |     for i in 0..7 {
+    |              ^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+    |
+212 -     for i in 0..7 {
+212 +     for (i, <item>) in n.iter().enumerate() {
+    |
+
+warning: used `assert_eq!` with a literal bool
+   --> tests\v11_dataflow_domain_openclaw.rs:541:5
+    |
+541 |     assert_eq!(branch.inverted_outcome, true);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#bool_assert_comparison
+    = note: `#[warn(clippy::bool_assert_comparison)]` on by default
+help: replace it with `assert!(..)`
+    |
+541 -     assert_eq!(branch.inverted_outcome, true);
+541 +     assert!(branch.inverted_outcome);
+    |
+
+warning: `shadow-rust-controller` (test "test_4d_search_space_and_ucb1") generated 1 warning (run `cargo clippy --fix 
+--test "test_4d_search_space_and_ucb1" -p shadow-rust-controller -- ` to apply 1 suggestion)
+warning: `shadow-rust-controller` (test "math_recovery") generated 1 warning
+warning: `shadow-rust-controller` (test "v11_dataflow_domain_openclaw") generated 1 warning (run `cargo clippy --fix 
+--test "v11_dataflow_domain_openclaw" -p shadow-rust-controller -- ` to apply 1 suggestion)
+warning: struct update has no effect, all the fields in the struct have already been specified
+  --> tests\test_canonical_structures.rs:95:11
+   |
+95 |         ..Default::default()
+   |           ^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_update
+   = note: `#[warn(clippy::needless_update)]` on by default
+
+warning: struct update has no effect, all the fields in the struct have already been specified
+   --> tests\test_canonical_structures.rs:142:11
+    |
+142 |         ..Default::default()
+    |           ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_update
+
+warning: `shadow-rust-controller` (test "test_canonical_structures") generated 2 warnings
+warning: field assignment outside of initializer for an instance created with Default::default()
+   --> src\main.rs:222:13
+    |
+222 |             cfg.simulated_oracle_lag_ms = oracle_lag_ms;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `shadow_rust_controller::parallax_fork::ParallaxForkConfig { 
+simulated_oracle_lag_ms: oracle_lag_ms, ..Default::default() }` and removing relevant reassignments
+   --> src\main.rs:221:13
+    |
+221 |             let mut cfg = ParallaxForkConfig::default();
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+    = note: `#[warn(clippy::field_reassign_with_default)]` on by default
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+   --> src\main.rs:253:13
+    |
+253 |             cfg.gcp_project = project;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `shadow_rust_controller::cloud_sync::CloudSyncConfig { gcp_project: 
+project, dry_run: dry_run, ..Default::default() }` and removing relevant reassignments
+   --> src\main.rs:252:13
+    |
+252 |             let mut cfg = CloudSyncConfig::default();
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+
+warning: manual implementation of `.is_multiple_of()`
+   --> src\main.rs:517:52
+    |
+517 |                 if !dry_run && (iter_count == 1 || iter_count % 5 == 0) {
+    |                                                    ^^^^^^^^^^^^^^^^^^^ help: replace with: 
+`iter_count.is_multiple_of(5)`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_is_multiple_of
+    = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: manual implementation of `.is_multiple_of()`
+   --> src\main.rs:873:59
+    |
+873 | ...                   if witness_present || iter_count % 5 == 0 {
+    |                                             ^^^^^^^^^^^^^^^^^^^ help: replace with: 
+`iter_count.is_multiple_of(5)`
+    |
+    = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_is_multiple_of
+
+warning: manual implementation of `.is_multiple_of()`
+    --> src\main.rs:1297:28
+     |
+1297 |                         if iter_count % 5 == 0 {
+     |                            ^^^^^^^^^^^^^^^^^^^ help: replace with: `iter_count.is_multiple_of(5)`
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_is_multiple_of
+
+warning: field assignment outside of initializer for an instance created with Default::default()
+    --> src\main.rs:1540:21
+     |
+1540 |                     candidate.job_id = exec_event.job_id.clone();
+     |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+note: consider initializing the variable with `shadow_rust_controller::result_schema::NormalizedResult { job_id: 
+exec_event.job_id.clone(), property_id: compiled_artifacts.property_id.clone(), property_status: 
+PropertyStatus::ViolationCandidate, execution_status: ExecutionStatus::Completed, target_protocol: 
+active_seed.target_protocol.clone(), target_module: module_id.clone(), evaluated_tool: 
+selected_arm.name().to_string(), secondary_tool: sec_tool, dual_tool_confirmation: sec_confirmed, 
+primary_solver_family: selected_arm.name().to_string(), secondary_solver_family: sec_family, package_digest: 
+active_seed.package_digest.clone(), tool_version: "v0.0.4-sovereign".to_string(), target_version: format!("cp_{}", 
+resolved_ctx.checkpoint), coverage_scope: format!("{}::{} (checkpoint={})", pkg_path.display(), 
+active_seed.target_function, resolved_ctx.checkpoint), p_bounty_score: if sec_confirmed { 0.955 } else { 0.68 }, 
+delta_accum_usd: dynamic_usd, gas_cost_usd: 0.05, formal_invariant_violated: sec_confirmed, reproduced_on_fork: 
+fork_reproduced && sec_confirmed, capability_authorization_valid: !active_spec.preconditions.iter().any(|p| {
+                              let pl = p.to_lowercase();
+                              pl.contains("dummy_admin_cap") || pl.contains("unauthorized_admin") || 
+pl.contains("synthetic_capability")
+                          }), evidence_refs: vec![exec_event.raw_output_sha256.clone()], counterexample_witness: 
+Some(serde_json::json!({
+                              "trace": counterexample.clone().unwrap_or_default(),
+                              "checkpoint": resolved_ctx.checkpoint,
+                              "raw_output_sha256": exec_event.raw_output_sha256,
+                          })), telemetry: Some(FrameworkLogicTelemetry {
+                              paths_explored: paths_explored as usize,
+                              branches_inverted: branches_inverted as usize,
+                              oracle_assertions_checked: 1,
+                              vacuous_requires_check: false,
+                              solver_family: selected_arm.name().to_string(),
+                              hot_potato_paired: Some(true),
+                              entry_abort_rate: Some(0.01),
+                              boogie_vc_count: Some(1),
+                              cvlm_assert_hit_count: Some(1),
+                          }), ..Default::default() }` and removing relevant reassignments
+    --> src\main.rs:1539:21
+     |
+1539 |                     let mut candidate = NormalizedResult::default();
+     |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#field_reassign_with_default
+
+warning: this manual char comparison can be written more succinctly
+    --> src\main.rs:2231:62
+     |
+2231 |             let rest = lower[val_start..].trim_start_matches(|c: char| c == ' ' || c == '"' || c == ':');
+     |                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: 
+consider using an array of `char`: `[' ', '"', ':']`
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_pattern_char_comparison
+     = note: `#[warn(clippy::manual_pattern_char_comparison)]` on by default
+
+warning: the borrowed expression implements the required traits
+    --> src\main.rs:3348:17
+     |
+3348 |                 &format!("swap_fn_{}", i),
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `format!("swap_fn_{}", i)`
+     |
+     = help: for further information visit 
+https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_borrows_for_generic_args
+     = note: `#[warn(clippy::needless_borrows_for_generic_args)]` on by default
+
+warning: `shadow-rust-controller` (bin "shadow-rust-controller") generated 7 warnings (run `cargo clippy --fix --bin 
+"shadow-rust-controller" -p shadow-rust-controller -- ` to apply 4 suggestions)
+warning: `shadow-rust-controller` (bin "shadow-rust-controller" test) generated 8 warnings (7 duplicates) (run `cargo 
+clippy --fix --bin "shadow-rust-controller" -p shadow-rust-controller --tests -- ` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.18s

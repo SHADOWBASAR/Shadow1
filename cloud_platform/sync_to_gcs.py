@@ -16,7 +16,6 @@ files_to_sync = [
     (r"C:\Users\User\Desktop\Shadow1\00-MASTER-ARCHITECTURE-PLAN.md", "bootstrap/00-MASTER-ARCHITECTURE-PLAN.md"),
     (r"C:\Users\User\Desktop\Shadow1\GEMINI.md", "docs/GEMINI.md"),
     (r"C:\Users\User\Desktop\Shadow1\AGENTS.md", "docs/AGENTS.md"),
-    (r"C:\Users\User\Desktop\Shadow1\.agents\rules\00-shadow-workspace-brain.md", "docs/00-shadow-workspace-brain.md"),
     (r"C:\Users\User\Desktop\Shadow1\docs\01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md", "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md"),
     (r"C:\Users\User\Desktop\Shadow1\docs\02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md", "docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md"),
     (r"C:\Users\User\Desktop\Shadow1\docs\03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md", "docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md"),

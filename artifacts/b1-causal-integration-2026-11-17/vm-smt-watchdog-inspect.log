@@ -1,0 +1,362 @@
+=== 1. WHO WRITES smt_queue? ===
+/mnt/disks/shadow-data/populate_smt_queues.py:5:src_dir = '/mnt/disks/shadow-data/movy_runs/smt_queue'
+/mnt/disks/shadow-data/populate_smt_queues.py:6:dst_dir = '/dev/shm/shadow/smt_queue'
+/mnt/disks/shadow-data/populate_smt_queues.py:20:print(f"Successfully copied {copied} SMT-LIB2 queries into /dev/shm/shadow/smt_queue and smt_256bit_queue")
+/mnt/disks/shadow-data/real_dual_solver_smt_racer.py:24:SMT_DIR = "/mnt/disks/shadow-data/movy_runs/smt_queue"
+/mnt/disks/shadow-data/real_dual_solver_smt_racer.py:278:    # SHADOW_V11_8_PARALLEL_4: also include up to 120 .smt2 problems from smt_queue per scan without sorting 96k paths
+/mnt/disks/shadow-data/real_dual_solver_smt_racer.py:280:    smt_queue_samples = []
+/mnt/disks/shadow-data/real_dual_solver_smt_racer.py:285:                    smt_queue_samples.append(ent.path)
+/mnt/disks/shadow-data/real_dual_solver_smt_racer.py:294:    found.extend(smt_queue_samples)
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:73:    "smt_queue",
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:74:    "smt_queue_stale_archive",
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:75:    "smt_queue_stale_archive_full",
+/mnt/disks/shadow-data/Shadow1/scripts/real_dual_solver_smt_racer.py:24:SMT_DIR = "/mnt/disks/shadow-data/movy_runs/smt_queue"
+/mnt/disks/shadow-data/Shadow1/scripts/real_dual_solver_smt_racer.py:278:    # SHADOW_V11_8_PARALLEL_4: also include up to 120 .smt2 problems from smt_queue per scan without sorting 96k paths
+/mnt/disks/shadow-data/Shadow1/scripts/real_dual_solver_smt_racer.py:280:    smt_queue_samples = []
+/mnt/disks/shadow-data/Shadow1/scripts/real_dual_solver_smt_racer.py:285:                    smt_queue_samples.append(ent.path)
+/mnt/disks/shadow-data/Shadow1/scripts/real_dual_solver_smt_racer.py:294:    found.extend(smt_queue_samples)
+=== 2. real_dual_solver_smt_racer.py HEAD/LOOP ===
+     1	#!/usr/bin/env python3
+     2	"""
+     3	real_dual_solver_smt_racer.py
+     4	Genuine 256-bit QF_BV Dual-Solver Racer (cvc5 1.4.2 vs. Z3 4.11.2)
+     5	Consumes real fuzzer seeds from Belobog and Movy queues + /dev/shm/shadow_ipc,
+     6	generates 256-bit QF_BV SMT-LIB2 queries parameterized by seed inputs across P1-P8,
+     7	races /mnt/disks/shadow-data/bin/cvc5 (1.4.2) against /mnt/disks/shadow-data/bin/z3 (4.11.2),
+     8	and writes SAT witness models back to /dev/shm/shadow_ipc and Movy/Belobog witness directories.
+     9	"""
+    10	
+    11	import concurrent.futures
+    12	import glob
+    13	import hashlib
+    14	import json
+    15	import os
+    16	import re
+    17	import struct
+    18	import subprocess
+    19	import sys
+    20	import time
+    21	
+    22	CVC5_BIN = "/mnt/disks/shadow-data/bin/cvc5"
+    23	Z3_BIN = "/mnt/disks/shadow-data/bin/z3"
+    24	SMT_DIR = "/mnt/disks/shadow-data/movy_runs/smt_queue"
+    25	METRICS_PATH = "/mnt/disks/shadow-data/movy_runs/solver_racing_metrics.json"
+    26	LOG_PATH = "/mnt/disks/shadow-data/movy_runs/solver_worker.log"
+    27	SHM_WITNESS_PATH = "/dev/shm/shadow_ipc/solver_witnesses.json"
+    28	
+    29	
+    30	def log(msg: str):
+    31	    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    32	    line = f"[{ts}] [DUAL-SOLVER-RACER] {msg}"
+    33	    print(line, flush=True)
+    34	    try:
+    35	        with open(LOG_PATH, "a", encoding="utf-8") as f:
+    36	            f.write(line + "\n")
+    37	    except Exception:
+    38	        pass
+    39	
+    40	
+    41	def extract_u64_params_from_seed(seed_path: str):
+    42	    """Extract real 64-bit / 128-bit numeric constants from a Movy or Belobog queue seed."""
+    43	    try:
+    44	        with open(seed_path, "rb") as f:
+    45	            raw = f.read(8192)
+    46	    except Exception:
+    47	        return [1000000, 18446744073709551615, 3600, 100]
+    48	
+    49	    try:
+    50	        txt = raw.decode("utf-8", errors="ignore")
+    51	        nums = [int(x) for x in re.findall(r"\b\d{2,38}\b", txt)]
+    52	        if len(nums) >= 4:
+    53	            return nums[:8]
+    54	    except Exception:
+    55	        pass
+    56	
+    57	    words = []
+    58	    for i in range(0, min(len(raw) - 7, 64), 8):
+    59	        w = struct.unpack("<Q", raw[i : i + 8])[0]
+    60	        if w > 0:
+    61	            words.append(w)
+    62	    while len(words) < 4:
+    63	        words.append(int(hashlib.blake2b(raw + bytes([len(words)]), digest_size=8).hexdigest(), 16))
+    64	    return words[:8]
+    65	
+    66	
+    67	def build_p1_to_p8_smt2(seed_id: str, target_hint: str, params: list, variant: int) -> tuple:
+    68	    """
+    69	    Construct a genuine 256-bit QF_BV SMT-LIB2 problem parameterized by real fuzzer seed values.
+    70	    Uses exact division-free multiplication inequalities in QF_BV 256-bit to avoid bit-blasting division blowup.
+    71	    """
+    72	    p0 = (params[0] & 0xFFFFFFFF) | 0x100
+    73	    p1 = (params[1] & 0xFFFFFFFF) | 0x200
+    74	    p2 = (params[2] & 0xFFFFFFFF) | 0x300
+    75	    p3 = (params[3] & 0xFFFFFFFF) | 0x400
+    76	
+    77	    p0_hex = f"#x{p0:064x}"
+    78	    p1_hex = f"#x{p1:064x}"
+    79	    p2_hex = f"#x{p2:064x}"
+    80	    p3_hex = f"#x{p3:064x}"
+    81	
+    82	    kind = variant % 8
+    83	    if kind == 0:
+    84	        pred = "P1_CETUS_CHECKED_SHLW_MSB_MASK"
+    85	        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
+    86	(set-logic QF_BV)
+    87	(set-option :produce-models true)
+    88	(declare-const n (_ BitVec 256))
+    89	(define-fun wrong_mask () (_ BitVec 256)
+    90	  (bvshl #x000000000000000000000000000000000000000000000000ffffffffffffffff
+    91	         #x00000000000000000000000000000000000000000000000000000000000000c0))
+    92	(define-fun correct_mask () (_ BitVec 256)
+    93	  #xffffffffffffffff000000000000000000000000000000000000000000000000)
+    94	; Lower 64 bits seeded from fuzzer queue input; bit >= 192 set to trigger silent << 64 overflow
+    95	(assert (= (bvand n #x00000000000000000000000000000000000000000000000000000000ffffffff) {p0_hex}))
+    96	(assert (not (= (bvand n correct_mask) #x0000000000000000000000000000000000000000000000000000000000000000)))
+    97	(assert (bvult (bvshl n #x0000000000000000000000000000000000000000000000000000000000000040) n))
+    98	(check-sat)
+    99	(get-value (n))
+   100	"""
+   101	    elif kind == 1:
+   102	        pred = "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT"
+   103	        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
+   104	(set-logic QF_BV)
+   105	(set-option :produce-models true)
+   106	(declare-const borrow_amount (_ BitVec 256))
+   107	(declare-const rate_per_sec (_ BitVec 256))
+   108	(define-fun wad () (_ BitVec 256) #x0000000000000000000000000000000000000000000000000de0b6b3a7640000)
+   109	(assert (bvuge borrow_amount {p0_hex}))
+   110	(assert (bvult borrow_amount #x0000000000000000000000000000000000000000000000000000000100000000))
+   111	(assert (= rate_per_sec #x00000000000000000000000000000000000000000000000000000000000003e8))
+   112	; Product > 0 but strictly < WAD (10^18), so floor(borrow_amount * rate_per_sec / WAD) == 0
+   113	(assert (bvugt (bvmul borrow_amount rate_per_sec) #x0000000000000000000000000000000000000000000000000000000000000000))
+   114	(assert (bvult (bvmul borrow_amount rate_per_sec) wad))
+   115	(check-sat)
+   116	(get-value (borrow_amount rate_per_sec))
+   117	"""
+   118	    elif kind == 2:
+   119	        pred = "P3_SUILEND_SHARE_INFLATION_DONATION"
+   120	        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
+   121	(set-logic QF_BV)
+   122	(set-option :produce-models true)
+   123	(declare-const initial_shares (_ BitVec 256))
+   124	(declare-const donation_reserve (_ BitVec 256))
+   125	(declare-const victim_deposit (_ BitVec 256))
+   126	(assert (= initial_shares #x0000000000000000000000000000000000000000000000000000000000000001))
+   127	(assert (bvuge donation_reserve {p1_hex}))
+   128	(assert (bvult donation_reserve #x0000000000000000000000000000000000000000000000000de0b6b3a7640000))
+   129	(assert (bvugt victim_deposit #x00000000000000000000000000000000000000000000000000000000000f4240))
+   130	; Victim deposit < (1 + donation_reserve) => floor(victim_deposit * 1 / total_assets) == 0 shares minted!
+   131	(assert (bvult victim_deposit (bvadd initial_shares donation_reserve)))
+   132	(check-sat)
+   133	(get-value (donation_reserve victim_deposit))
+   134	"""
+   135	    elif kind == 3:
+   136	        pred = "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB"
+   137	        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
+   138	(set-logic QF_BV)
+   139	(set-option :produce-models true)
+   140	(declare-const rem_a (_ BitVec 256))
+=== 3. real_dual_solver_smt_racer.py QUEUE/DEDUP ===
+   416	        "total_races": 0,
+   417	        "sat_count": 0,
+   418	        "unsat_count": 0,
+   419	        "cvc5_wins": 0,
+   420	        "z3_wins": 0,
+   421	        "avg_cvc5_ms": 0.0,
+   422	        "avg_z3_ms": 0.0,
+   423	        "recent_races": [],
+   424	    }
+   425	    if os.path.exists(METRICS_PATH):
+   426	        try:
+   427	            with open(METRICS_PATH, "r", encoding="utf-8") as mf:
+   428	                prev_m = json.load(mf)
+   429	            if isinstance(prev_m, dict) and prev_m.get("total_races", 0) > 0:
+   430	                metrics.update({k: prev_m.get(k, metrics[k]) for k in ["total_races", "sat_count", "unsat_count", "cvc5_wins", "z3_wins", "avg_cvc5_ms", "avg_z3_ms", "recent_races"]})
+   431	                metrics["cvc5_version"] = cvc5_ver
+   432	                metrics["z3_version"] = z3_ver
+   433	        except Exception:
+   434	            pass
+   435	    total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
+   436	    total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
+   437	    variant_counter = 0
+   438	
+   439	    while True:
+   440	        seeds = discover_seed_files()
+   441	        new_batch = [s for s in seeds if s not in seen_seeds][:16]
+   442	        if not new_batch and seeds:
+   443	            new_batch = seeds[:8]
+   444	
+   445	        prepared = []
+   446	        for seed_path in new_batch:
+   447	            seen_seeds.add(seed_path)
+   448	            seed_id = os.path.basename(seed_path)
+   449	            parts = seed_path.split("/")
+   450	            target_hint = parts[4] if len(parts) > 4 else "multi_target"
+   451	
+   452	            if seed_path.endswith(".smt2"):
+   453	                smt_path = seed_path
+   454	                pred = "DIRECT_SMT_QUEUE"
+   455	            else:
+   456	                params = extract_u64_params_from_seed(seed_path)
+   457	                pred, smt_body = build_dynamic_movy_crash_smt2(seed_id, target_hint, seed_path, params, variant_counter)
+   458	                variant_counter += 1
+   459	                smt_hash = hashlib.sha256((seed_path + str(variant_counter)).encode()).hexdigest()[:16]
+   460	                smt_path = os.path.join(SMT_DIR, f"{target_hint}_{pred}_{smt_hash}.smt2")
+   461	                with open(smt_path, "w", encoding="utf-8") as f:
+   462	                    f.write(smt_body)
+   463	            prepared.append((seed_path, target_hint, pred, smt_path))
+   464	
+   465	        # Race 4 queries in parallel (up to 8 concurrent cvc5/z3 solver subprocesses)
+   466	        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as batch_pool:
+   467	            race_results = list(batch_pool.map(lambda item: (item, race_smt2(item[3])), prepared))
+   468	
+   469	        for (seed_path, target_hint, pred, smt_path), (r_cvc5, r_z3) in race_results:
+   470	            metrics["total_races"] += 1
+   471	            total_cvc5_ms += r_cvc5["elapsed_ms"]
+   472	            total_z3_ms += r_z3["elapsed_ms"]
+   473	            metrics["avg_cvc5_ms"] = round(total_cvc5_ms / metrics["total_races"], 3)
+   474	            metrics["avg_z3_ms"] = round(total_z3_ms / metrics["total_races"], 3)
+   475	
+   476	            if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT":
+   477	                metrics["sat_count"] += 1
+   478	            elif r_cvc5["status"] == "UNSAT" or r_z3["status"] == "UNSAT":
+   479	                metrics["unsat_count"] += 1
+   480	
+   481	            if r_cvc5["elapsed_ms"] <= r_z3["elapsed_ms"]:
+   482	                metrics["cvc5_wins"] += 1
+   483	                winner = "cvc5-1.4.2"
+   484	            else:
+   485	                metrics["z3_wins"] += 1
+   486	                winner = "z3-4.11.2"
+   487	
+   488	            witness_hex = r_cvc5["witness_hex"] or r_z3["witness_hex"]
+   489	            witness_u64 = [int(h[-16:], 16) for h in witness_hex]
+   490	
+   491	            entry = {
+   492	                "timestamp": int(time.time()),
+   493	                "seed_path": seed_path,
+   494	                "target": target_hint,
+   495	                "predicate": pred,
+   496	                "smt2_file": smt_path,
+   497	                "winner": winner,
+   498	                "cvc5": {
+   499	                    "status": r_cvc5["status"],
+   500	                    "elapsed_ms": r_cvc5["elapsed_ms"],
+   501	                },
+   502	                "z3": {
+   503	                    "status": r_z3["status"],
+   504	                    "elapsed_ms": r_z3["elapsed_ms"],
+   505	                },
+   506	                "witness_hex": witness_hex,
+   507	                "witness_u64": witness_u64,
+   508	            }
+   509	            metrics["recent_races"].append(entry)
+   510	            if len(metrics["recent_races"]) > 50:
+   511	                metrics["recent_races"] = metrics["recent_races"][-50:]
+   512	
+   513	            log(
+   514	                f"Race #{metrics['total_races']} [{target_hint}:{pred}] -> "
+   515	                f"cvc5={r_cvc5['status']} ({r_cvc5['elapsed_ms']}ms) vs "
+   516	                f"z3={r_z3['status']} ({r_z3['elapsed_ms']}ms) | winner={winner} | "
+   517	                f"witness_u64={witness_u64[:2]}"
+   518	            )
+   519	
+   520	            if witness_hex:
+   521	                try:
+   522	                    _atomic_write_json(SHM_WITNESS_PATH, metrics["recent_races"][-10:])
+   523	                    wit_dir = f"/mnt/disks/shadow-data/movy_runs/{target_hint}/output_latest/solver_witnesses"
+   524	                    os.makedirs(wit_dir, exist_ok=True)
+   525	                    _atomic_write_json(os.path.join(wit_dir, f"witness_{metrics['total_races']}.json"), entry)
+   526	                except Exception:
+   527	                    pass
+   528	
+   529	            _atomic_write_json(METRICS_PATH, metrics)
+   530	
+   531	        time.sleep(2.0)
+   532	
+   533	
+   534	if __name__ == "__main__":
+   535	    main()
+=== 4. INACTIVE UNITS STATUS & OPS ALERTS ===
+○ shadow-stage3-5-verifier.service - Project SHADOW Stage 3-5 Unified Verifier Daemon (Revela, MoveScanner, Skry 2nd Witness, Macro-Math)
+     Loaded: loaded (/etc/systemd/system/shadow-stage3-5-verifier.service; disabled; preset: enabled)
+     Active: inactive (dead)
+
+○ shadow-bridge-daemon.service - Project SHADOW Continuous TreeTracer Belobog Bridge Daemon
+     Loaded: loaded (/etc/systemd/system/shadow-bridge-daemon.service; disabled; preset: enabled)
+     Active: inactive (dead)
+
+○ sui-rpc-shim.service - Sui RPC Shim
+     Loaded: loaded (/etc/systemd/system/sui-rpc-shim.service; disabled; preset: enabled)
+     Active: inactive (dead)
+{
+  "watchdog_timestamp": "2026-11-17T12:00:38.131954+00:00",
+  "total_alerts": 14,
+  "critical_count": 0,
+  "warning_count": 14,
+  "info_count": 0,
+  "alerts": [
+    {
+      "source": "navi_prime/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (254.3 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 260368
+    },
+    {
+      "source": "movy_suilend_live/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (255.8 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 261968
+    },
+    {
+      "source": "movy_scallop_protocol_live/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (742.8 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 760643
+    },
+    {
+      "source": "movy_navi_prime_live/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (254.3 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 260368
+    },
+    {
+      "source": "x_oracle/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (266.0 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 272423
+    },
+    {
+      "source": "triplet2_scallop_suilend_xoracle/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (380.9 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 390055
+    },
+    {
+      "source": "triplet1_cetus_navi_deepbook/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (371.5 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 380419
+    },
+    {
+      "source": "scallop_protocol/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (363.7 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 372442
+    },
+    {
+      "source": "movy_triplet2_scallop_suilend_xoracle_live/env.bin",
+      "severity": "WARNING",
+      "issue": "Stub env.bin detected (705.2 KB). Expected full snapshot (> 5 MB).",
+      "size_bytes": 722094
+=== 5. /etc/fstab MOUNTS & WATCHDOG ALERTS ===
+/dev/disk/by-id/google-shadowworker-part1	/	 ext4	discard,commit=30,errors=remount-ro	0 1
+/dev/disk/by-id/google-shadowworker-part16	/boot	ext4	defaults	0 2
+/dev/disk/by-id/google-shadowworker-part15	/boot/efi	vfat	umask=0077	0 1
+tmpfs /dev/shm tmpfs defaults,size=32G 0 0
+
+# Project SHADOW v11.9 Recovery Disks (RO, nofail)
+/dev/disk/by-id/google-persistent-disk-1-part1 /mnt/ro/pd1_prover35g ext4 ro,noload,nofail 0 0
+/dev/disk/by-id/google-persistent-disk-2-part1 /mnt/ro/pd2_heavyworker30g ext4 ro,noload,nofail 0 0
+/dev/disk/by-id/google-persistent-disk-3-part1 /mnt/ro/pd3_revela30g ext4 ro,noload,nofail 0 0
+/dev/disk/by-id/google-shadow-heavy-data-recovered /mnt/ro/heavy100 ext4 ro,noload,nofail 0 0

@@ -1,0 +1,237 @@
+[RUST-CONTROLLER] Executing End-to-End Multi-Strategy Audit + Anti-FP Gate (mission=MISSION-REF-DEEPBOOK-20261117, project=shadow-511912, dry_run=true)
+[Audit StrictGateVerdict] Finding JOB-TRUE-001-E1xF2xF1 verified=true: None
+[Audit StrictGateVerdict] Finding JOB-TRUE-002-A1xD1xF1 verified=true: None
+[Audit StrictGateVerdict] Finding JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1 verified=true: None
+[Audit StrictGateVerdict] Finding JOB-CASCADE-001-NAVI-SUILEND-PYTH verified=true: None
+[Audit StrictGateVerdict] Finding JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK verified=true: None
+[Audit StrictGateVerdict] Finding JOB-CASCADE-003-BUCKET-SUILEND-CETUS verified=true: None
+[Audit StrictGateVerdict] Finding JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP verified=true: None
+[Audit StrictGateVerdict] Finding JOB-CASCADE-005-SCALLOP-NAVI-PYTH verified=true: None
+[Audit StrictGateVerdict] Finding JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD verified=true: None
+[Audit StrictGateVerdict] Finding JOB-CASCADE-007-TURBOS-KRIYA-SUPRA verified=true: None
+{
+  "mission_id": "MISSION-REF-DEEPBOOK-20261117",
+  "search_space_reduction": [
+    96,
+    300,
+    400,
+    796
+  ],
+  "dynamic_cascade_report": {
+    "raw_combinations_count": 4060,
+    "tier1_same_channel_count": 96,
+    "tier2_causal_chains_count": 300,
+    "tier3_cross_protocol_count": 400,
+    "total_focused_missions": 796,
+    "noise_reduction_pct": 80.39408866995073,
+    "protocols_covered": [
+      "NAVI_Prime",
+      "Cetus_CLMM",
+      "Suilend",
+      "DeepBook_v3",
+      "Scallop",
+      "Aftermath",
+      "Turbos",
+      "Kriya",
+      "Bucket"
+    ],
+    "oracles_covered": [
+      "Pyth",
+      "Switchboard",
+      "Supra",
+      "xOracle"
+    ],
+    "top_pareto_elites": [
+      {
+        "candidate_id": "MISSION-CANDIDATE-T2-002",
+        "primary_protocol": "Cetus_CLMM",
+        "secondary_protocols": [
+          "NAVI_Prime",
+          "DeepBook_v3"
+        ],
+        "oracle": "xOracle",
+        "defect_triple": [
+          "A1_CETUS_SHLW",
+          "D1_HOT_POTATO",
+          "F1_FLASH_SOLVENCY"
+        ],
+        "tier": 2,
+        "channel": "Amount x Object",
+        "edge_coverage": 95,
+        "state_novelty": 94,
+        "invariant_drift": 0.92,
+        "reproducibility": 0.98,
+        "gas_cost_mist": 380000,
+        "pareto_score": 0.9285,
+        "is_pareto_frontier": true
+      },
+      {
+        "candidate_id": "MISSION-CANDIDATE-T3-003",
+        "primary_protocol": "Bucket",
+        "secondary_protocols": [
+          "Suilend",
+          "Cetus_CLMM"
+        ],
+        "oracle": "Supra",
+        "defect_triple": [
+          "DOM-BUCKET-DOF-ORPHAN-048",
+          "DOM-SUPRA-XORACLE-DECIMALS-053",
+          "F2_LIQUIDATION_DUST"
+        ],
+        "tier": 3,
+        "channel": "Object x Amount",
+        "edge_coverage": 91,
+        "state_novelty": 96,
+        "invariant_drift": 0.89,
+        "reproducibility": 0.95,
+        "gas_cost_mist": 410000,
+        "pareto_score": 0.907,
+        "is_pareto_frontier": true
+      },
+      {
+        "candidate_id": "MISSION-CANDIDATE-T3-004",
+        "primary_protocol": "Aftermath",
+        "secondary_protocols": [
+          "Scallop"
+        ],
+        "oracle": "Switchboard",
+        "defect_triple": [
+          "DOM-VOLO-EPOCH-UNSTAKE-TICKET-051",
+          "DOM-AFTERMATH-FARM-STAKE-036",
+          "DOM-SCALLOP-OBLIGATION-KEY-033"
+        ],
+        "tier": 3,
+        "channel": "Time x Position",
+        "edge_coverage": 89,
+        "state_novelty": 91,
+        "invariant_drift": 0.87,
+        "reproducibility": 0.94,
+        "gas_cost_mist": 320000,
+        "pareto_score": 0.8865,
+        "is_pareto_frontier": true
+      },
+      {
+        "candidate_id": "MISSION-CANDIDATE-T2-005",
+        "primary_protocol": "DeepBook_v3",
+        "secondary_protocols": [
+          "Turbos",
+          "Kriya"
+        ],
+        "oracle": "Pyth",
+        "defect_triple": [
+          "DOM-ZELLIC-CFG-DEAD-LOOP-038",
+          "DOM-DEEPBOOK-CUSTODIAN-LOCK-031",
+          "DOM-TURBOS-SWAP-ROUTER-FEE-037"
+        ],
+        "tier": 2,
+        "channel": "Permission x Amount",
+        "edge_coverage": 92,
+        "state_novelty": 90,
+        "invariant_drift": 0.78,
+        "reproducibility": 0.93,
+        "gas_cost_mist": 290000,
+        "pareto_score": 0.8680000000000001,
+        "is_pareto_frontier": true
+      },
+      {
+        "candidate_id": "MISSION-CANDIDATE-T1-001",
+        "primary_protocol": "NAVI_Prime",
+        "secondary_protocols": [
+          "Suilend"
+        ],
+        "oracle": "Pyth",
+        "defect_triple": [
+          "DOM-PYTH-STALENESS-014",
+          "DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032",
+          "E1_ORACLE_STALENESS"
+        ],
+        "tier": 1,
+        "channel": "Time",
+        "edge_coverage": 88,
+        "state_novelty": 82,
+        "invariant_drift": 0.85,
+        "reproducibility": 0.96,
+        "gas_cost_mist": 240000,
+        "pareto_score": 0.8654999999999999,
+        "is_pareto_frontier": true
+      }
+    ],
+    "timestamp": "2026-11-17T17:43:29.842791866+00:00"
+  },
+  "markov_final_state": "S8_Accepted_Bounty",
+  "triggers_fired": 5,
+  "multi_bug_combination": {
+    "active_combination_signature": "A1xD1xE1xF2xF1",
+    "violated_defect_classes": [
+      "A1_CETUS_SHLW",
+      "D1_HOT_POTATO",
+      "E1_ORACLE_STALENESS",
+      "F2_LIQUIDATION_DUST",
+      "F1_FLASH_SOLVENCY"
+    ],
+    "all_invariants_satisfied": false,
+    "total_loss_extracted_usd": 500000.0,
+    "violation_diagnostics": [
+      "A1: A1 Violation: checked_shlw overflow high word truncated without abort",
+      "D1: D1 Violation: Hot-Potato repaid to spoofed secondary pool instead of origin pool",
+      "E1: Oracle staleness threshold breached: Price feed is lagging Clock 0x6",
+      "F2: Bad debt dust bypass: Post-liquidation debt is below minimum liquidatable dust threshold",
+      "F1: Flash loan insolvency: Pool reserve post-execution is less than pre-reserve + fee"
+    ]
+  },
+  "synthesis_report": {
+    "synthesis_id": "SYNTHESIS-1794937409764",
+    "protocols_correlated": [
+      "NAVI_Prime",
+      "Cetus_CLMM",
+      "Suilend",
+      "DeepBook_v3",
+      "Scallop",
+      "Aftermath",
+      "Turbos",
+      "Kriya",
+      "Bucket"
+    ],
+    "oracles_evaluated": [
+      "Pyth",
+      "Switchboard",
+      "Supra",
+      "xOracle"
+    ],
+    "raw_signals_ingested": 14,
+    "novel_exploits_discovered": [
+      {
+        "exploit_id": "EXPLOIT-COMPOSED-21c6eaa9",
+        "title": "Pyth Oracle Lag (E1) -> NAVI/Bucket Liquidation Dust (F2) -> Cetus Flash-Loan Amplification (F1)",
+        "primary_protocol": "NAVI Prime",
+        "composed_protocols": [
+          "Cetus_CLMM",
+          "Suilend",
+          "Bucket",
+          "DeepBook_v3"
+        ],
+        "oracle_provider": "Pyth Network (Clock 0x6 Staleness)",
+        "causal_chain": [
+          "PRODUCES_MISPRICING (Pyth price lag > 15,000ms)",
+          "MASKS_WITH_DUST (Liquidation leaves debt < 100,000 MIST)",
+          "ENABLES_CAPITAL_AMPLIFICATION (Cetus zero-principal flash borrow)",
+          "MONETIZES_VIA_FLASH_LOAN (Atomic arbitrage in same PTB)"
+        ],
+        "estimated_loss_usd": 7125.0,
+        "formal_proof_verified": true,
+        "bounty_score": 0.945,
+        "remediation_strategy": "Enforce strict atomic Clock staleness verification (<10s) and require remaining debt == 0 on partial liquidations."
+      },
+      {
+        "exploit_id": "EXPLOIT-COMPOSED-A1xD1xF1",
+        "title": "Cetus checked_shlw Bitmask Inversion (A1) + Flash-Loan Hot-Potato Pool Substitution (D1) -> Multi-Pool Drain (F1)",
+        "primary_protocol": "Cetus_CLMM",
+        "composed_protocols": [
+          "NAVI_Prime",
+          "DeepBook_v3",
+          "Suilend"
+        ],
+        "oracle_provider": "Cetus Q64.64 SqrtPrice & Pyth",
+        "causal_chain": [
+          "PRODUCER_A1 (checked_shlw wraps 256-bit Q64.64 liquidity delta to 1 MIST)",
+          "PROPAGATOR_D1 (Unbound FlashLoanReceipt repaid against spoofed secondary 

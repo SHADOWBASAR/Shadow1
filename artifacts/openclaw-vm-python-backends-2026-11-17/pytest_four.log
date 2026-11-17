@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-7.4.4, pluggy-1.4.0 -- /usr/bin/python3
+rootdir: /mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/run
+collecting ... collected 4 items
+
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_canonical_30_defect_classes_and_14_protocols PASSED [ 25%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_movy_ingest_and_8_skry_tables PASSED [ 50%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_dual_graph_and_4_formats_export PASSED [ 75%]
+tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074 FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________________ test_z3_formal_prover_dom_069_to_074 _____________________
+
+    def test_z3_formal_prover_dom_069_to_074():
+>       from src.sui_audit_workflow.z3_formal_prover import Z3FormalProver
+E       ModuleNotFoundError: No module named 'src'
+
+tests/test_v11_dataflow_domain_openclaw.py:130: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074
+========================= 1 failed, 3 passed in 2.01s ==========================

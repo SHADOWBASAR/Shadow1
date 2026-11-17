@@ -1,5 +1,12 @@
 # 06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md
 
+<!-- SHADOW-DOC06-REVIEW BEGIN -->
+**AktuelleIntegrationspflicht:** DiesesDokument vollständigalsQuellarchitektur einordnen, Detailabschnittegezieltladen. [Originalmodell, adaptive Übergaben, Schema-/Modellkonflikte und Abnahme](../implementation_plan.md#cognitive-loop-06), [Archivwissen/Seeds](../implementation_plan.md#knowledge-seed-acceptance). HistorischeTopologien/CLI/Gates/Leistungswerte vonaktuellerAusführungtrennen; aufgeführteZahlen/WidersprüchevorFestcodierungprüfen. DerMasterbleibtArchitekturgrundbuch, ImplementierungsplanUmsetzung, ProgressLaufstand. KeinepauschaleNeuanlagevonCratesoderPflichtausführungallerTools. Befundindex doc06_complete_cognitive_contract enthältLeseabdeckungundReferenzen.
+
+**Originaltreue:** Der bereitgestellte Originaltext entspricht dem Archivstand. Erkenntnis, Ausführung und Vertrauen sowie Graph-/Gedächtnisvermittlung sind keine feste Vierphasen-KI-Pipeline. Flash/Argon nur gezielt nach deterministischem Abruf/Recall einschalten. Historisch gemeinsamer Belobog-/Movy-Betrieb und Fork-/IPC-Abhängigkeiten sind als Quelle zu erhalten; heutige Zero-Belobog-Entscheidung davon getrennt behandeln.
+<!-- SHADOW-DOC06-REVIEW END -->
+
+
 > [!IMPORTANT]
 > **Stand 15.11.2026 — Kanonische Bereinigung (Zero-Belobog & GCP shadow-511912)**
 > Gemäß Master-Architekturplan v11.3 (`implementation_plan.md`) und `config/gcp-targets.json` gilt verbindlich:

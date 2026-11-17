@@ -1,0 +1,10 @@
+2026-11-17T17:42:35.983322Z  INFO movy::sui::replay: Loading the seed /tmp/shadow_ref_run_20261117/replay/queue_0.json
+2026-11-17T17:42:35.983621Z  INFO movy::sui::replay: Loading the snapshot /tmp/shadow_ref_run_20261117/replay/env.bin
+2026-11-17T17:42:37.154353Z  INFO movy::sui::replay: Loading the fuzz metadata /tmp/shadow_ref_run_20261117/replay/fuzz_meta.json
+2026-11-17T17:43:01.934462Z  INFO movy::sui::replay: Restoring the snapshot...
+2026-11-17T17:43:01.978442Z  INFO movy_fuzz::operations::sui_replay: Replay status is Success
+Trace:
+full_call_trace
+
+full_call_trace_without_params
+

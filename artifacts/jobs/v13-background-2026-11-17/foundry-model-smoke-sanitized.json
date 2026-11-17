@@ -1,0 +1,20 @@
+[
+  {
+    "deployment": "gpt-6.1-sol",
+    "status": 401,
+    "error_code": null,
+    "message": "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."
+  },
+  {
+    "deployment": "DeepSeek-V4.1-Flash",
+    "status": 401,
+    "error_code": null,
+    "message": "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."
+  },
+  {
+    "deployment": "Kimi-K3.1-Pro",
+    "status": 401,
+    "error_code": null,
+    "message": "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."
+  }
+]

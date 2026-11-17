@@ -1,0 +1,31 @@
+[package]
+published-at = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"
+name = "ScallopProtocol"
+version = "0.0.1"
+[dependencies.TestCoin]
+local = "/mnt/disks/shadow-data/move_targets/test_coin"
+
+[dependencies.Sui]
+local = "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-sui-stds/sui-framework/packages/sui-framework"
+
+[dependencies.Math]
+local = "/mnt/disks/shadow-data/move_targets/libs/math"
+
+[dependencies.X]
+local = "/mnt/disks/shadow-data/move_targets/libs/x"
+
+[dependencies.Whitelist]
+local = "/mnt/disks/shadow-data/move_targets/libs/whitelist"
+
+[dependencies.CoinDecimalsRegistry]
+local = "/dev/shm/runtime-repair-diag101252/coin_decimals_registry"
+
+[dependencies.XOracle]
+local = "/dev/shm/runtime-repair-diag101252/x_oracle"
+
+[dependencies.Decimal]
+local = "/mnt/disks/shadow-data/move_targets/libs/decimal"
+override = true
+
+[addresses]
+protocol = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"

@@ -1,6 +1,6 @@
 {
   "schema_version": "3.0.0-canonical-two-worlds",
-  "generated_at": "2026-11-17T01:21:59Z",
+  "generated_at": "2026-11-17T18:20:49Z",
   "generator": "ADKRustCodingSwarm + OpenAI Codex CLI + Azure AI Foundry model-router",
   "two_worlds_policy": {
     "document_ref": "Die entscheidende Trennung - Zwei Welten.md",

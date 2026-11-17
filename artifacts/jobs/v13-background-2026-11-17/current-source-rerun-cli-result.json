@@ -1,0 +1,9 @@
+{
+  "ok": false,
+  "runId": "da359e70-c611-4884-ba75-d6a9bc9318f7",
+  "origin": "gateway",
+  "error": {
+    "type": "cli_error",
+    "message": "Rate-limit recovery stopped after 9 automatic retries without a completed model response. Check completed work before trying again. | RateLimitReached"
+  }
+}

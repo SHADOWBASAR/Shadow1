@@ -318,11 +318,11 @@ Durch die direkte Auswertung unseres **Google Cloud Ops Agents (`otelopscol` PID
 
 ---
 
-## 13. DIE 6 KRITISCHEN TAG-1-BENCHMARKS AUS `docs/20` & DIE 4-STUFEN-KOPPLUNG (`tree-sitter-move` + `Revela` $\to$ `Natives Z3/cvc5` $\to$ `Movy v0.0.4` + `Belobog`)
+## 13. HISTORISCHE TAG-1-BENCHMARKS & DIE 4-STUFEN-KOPPLUNG (`tree-sitter-move` + `Revela` $\to$ `Natives Z3/cvc5` $\to$ `Movy v0.0.4`)
 
-Warum hat unser System am ersten Tag (`docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md`) sofort **6 kritische Sicherheitslücken** gefunden? Weil es nicht auf blinde Zufalls-Mutationen gewartet hat, sondern **4 Stufen** direkt und ohne Compiler-Blockaden gekoppelt hat:
+Warum hat das System historisch kritische Sicherheitslücken gefunden? Weil **4 Stufen** direkt und ohne Compiler-Blockaden gekoppelt wurden:
 
-### 13.1 Die 6 Kritischen Benchmark-Klassen aus `docs/20` (Pflicht-Reproduktion + Neue Kombinationen auf der neuen VM!)
+### 13.1 Historische Benchmark-Klassen (Pflicht-Reproduktion über `docs/progress.json`)
 1. **`DOM-SCALLOP-RESERVE-DEADLOCK-009` (`scallop_protocol::reserve::redeem_underlying_coin`):**
    - *Mathematik:* `assert!(balance_sheet.cash >= balance_sheet.revenue)` nach `cash = cash - redeem_amount`. Wenn akkumulierte Zinsen ($\text{revenue} > 0$) noch in offenen Krediten gebunden sind, gilt $\text{cash} - \text{redeem\_amount} < \text{revenue} \implies$ permanenter Abhebungs-Deadlock (`F2` / `C1`).
 2. **`DOM-SCALLOP-APM-STARVATION-013` (`scallop_protocol::apm::is_price_fluctuate`):**

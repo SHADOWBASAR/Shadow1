@@ -1,3 +1,48 @@
+<!-- CODEX-COMPACT-HANDOFF-BEGIN -->
+
+<!-- SHADOW-CURRENT-ENTRY BEGIN -->
+## Aktueller Einstieg nach Dokumentintegration
+[Hub](00-NAVIGATION-HUB.md#task-routing) -> [Master§48](00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing) -> [Plan§31.9](../implementation_plan.md#integration-contract). Status: progress.json/documentation_integration; Owner: coordination.json/documentation_integration. Startpaket: Commit/Dirty-Status, Priorität, eigener Claim, relevante Quellen, nächste Abnahme. Neue historische Texte: Befundindex/distributed_reports_20261031. Plattform-/Kombinationstests sind geplant, nicht ausgeführt. Ältere Sofortaufträge unten zeitlich einordnen; aktueller Nutzerauftrag bestimmt Reihenfolge.
+
+**Aktueller Quellen-Prüfvorrang:** [CA1–CA4](../implementation_plan.md#cloud-archive-priority) und Befundindex/cloud_platform_archive_20261030. Cloudordner ist vorhanden; Missionrouting,Telemetrie,Graphschema und tatsächliche Rückverbindungen prüfen. Vor neuen Plattformen ursprüngliche Multi-Tier-/Store-/Recovery-Verbindungen schließen.
+
+Für Integration/Experimente: [Worktree-/Varianten-/Wiki-Vertrag](../implementation_plan.md#worktree-experiments). FürneuenQuellinput: [Feeds/Lake/Store-Abnahme](../implementation_plan.md#feed-lake-contract). Hauptagent koordiniert, prüftTests/Fehlerlogs undschreibtbestehendeKapitel fort.
+
+**AktuellePriorität:** [Gesamtloop06undPaketeC06A–F](../implementation_plan.md#cognitive-loop-06), [WissensarchivKS1–KS5](../implementation_plan.md#knowledge-seed-acceptance). Beide06vollständiganalysiert. VMWorkerwurdelaufendgeändert: vorherigeCA1Analyseistzeitgebunden,aktuellerMissionpfadvorFix/Testneuprüfen.
+
+**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
+
+**Aktiver Arbeitsauftrag:** `coordination.json#/active_directive` und Nachricht **C-ARGON-DIRECT-20261117-01** im gemeinsamen Kommunikations-MD. Dieser Auftrag löst den alten festen Vierphasen-Prompt ab; vorhandene Ergebnisse und Claims erhalten.
+
+**Vollständiger aktueller Arbeitsauftrag:** [C-ARCHITECTURE-COMPLETE-20261117-01](00-AGENT-COMMUNICATION.md#complete-architecture-order). Dieser Gesamtauftrag bündelt die Quellen, bisherigen Reparaturen und VM-Abnahme; laufende Pakete erhalten, keine neue Pipeline und kein Neustart der Analyse.
+<!-- SHADOW-CURRENT-ENTRY END -->
+
+# SHADOW-Kompakteinstieg (redaktioneller Stand 17.11.2026)
+
+1. **Reihenfolge:** [Navigation-Hub](00-NAVIGATION-HUB.md) → [Progress](progress.json: aktueller Paket-/Nachweisstand) → [Coordination](coordination.json: eigenen Claim/Owner prüfen) → [Kommunikationslog](00-AGENT-COMMUNICATION.md: Nachrichten nur anhängen). Nur den relevanten Abschnitt aus [Architektur-Master](00-MASTER-ARCHITECTURE-PLAN.md) und [Umsetzungsplan v13](../implementation_plan.md) laden; Verträge liegen in `config/system-contracts.json`.
+2. **Quellen statt Duplikate:** [Discovery-Evidence-Index](discovery-evidence-index.json), `historical_control_reconciliation_2026_11_17`, bündelt Primärbelege, historische Aussagen, Codepfade, Lücken und Next steps. Vollständige Berichte sind datiert; die Reportliste im Hub ist Altbestand, kein zusätzlicher Einstieg.
+3. **Historie vs. heute:** Oct-30 Git/Backups und Jetson/VM/PC-Snapshots belegen damalige Zustände und Quellverdrahtung, nicht heutige Runtime oder Bucketinhalt. Lokale Inventarvergleiche gelten nur für den kanonischen Desktop-Checkout. Aktive Runtime nur aus frischer gezielter Abfrage ableiten.
+4. **Grenzen:** W1 bleibt GitHub Copilot; keine VM/Cloud-/MCP-Mutation, kein Backup-Restore ohne konkreten Claim. `full_loop_accepted=false`, bis echte Abnahme mit bestätigtem Witness.
+
+---
+
+# Aktueller Einstieg: Umgebung bereinigen, dann Wiederherstellung fortsetzen
+
+Nutzerpriorität vom 17.11.2026: zuerst wirksame Regeln/MCP/Skills und Kontextverbrauch bereinigen; danach Git sicher zusammenführen; erst anschließend die vorhandene Architektur weiter ausführen. Keine neue Architektur, keine zusätzliche Berichtsserie.
+
+- **Arbeitsort:** `C:/Users/User/Desktop/Shadow1`. Der bisherige Chat hängt am alten `.codex/worktrees/devops-bootstrap/Shadow1`. Dort keine neue Arbeit beginnen. Zum Auditzeitpunkt: Desktop-main `355a3327`, alter Zweig `04559be4`, Divergenz 36/7 Commits, beide mit ungesicherter Arbeit. Alte Löschungen nicht übernehmen; zuerst sichern und einzelne Änderungen vergleichen. Vorherigen Stand erneut prüfen.
+- **Wissen gezielt laden:** Dieser Einstieg und `docs/system-context.json`; aus `docs/progress.json` nur den relevanten aktuellen Paketstand, aus `docs/coordination.json` nur den eigenen Strang. Architekturgrundbuch `docs/00-MASTER-ARCHITECTURE-PLAN.md`, Umsetzungsplan `implementation_plan.md` v13.0, Verträge `config/system-contracts.json`. Nur passende Abschnitte lesen; Quellenverweise sind kein Auftrag zum vollständigen Laden. Historische Berichte behalten ihren Nachweiswert für ihren Zeitpunkt.
+- **Architektur vollständig bewahren:** Python `src/sui_audit_workflow`/MCP -> rust_controller/Root-Crates -> native externe Frameworks; Movy übernimmt aktive Belobog-Rollen. Kein adapted-first-Zwang. Sophia/Cognee/Kuzu/Neo4j, Domänenwissen, Knoten/Kanten/Provenienz, UCB/Markov/Multi-Hop/Multi-Tier und Invarianten gehören zum geschlossenen Recall -> Planung -> Ausführung -> persistentes Feedback. Jetson-/PC-Rollen bleiben erhalten, Ersatzworker ausdrücklich zuordnen. Native Solver/Prover-Verantwortlichkeiten aus tatsächlichem Code ermitteln, nicht doppelte Ausführung voraussetzen.
+- **Aktive Ziele:** ausschließlich `config/gcp-targets.json`; aktuell shadow-control im Projekt shadow-511912. Fatma/alte VMs sind historische Wiederherstellungsquellen. W1-Migration/Kostenabschluss gehört Copilot.
+- **Laufstand:** ARGON-Nachweis A-20261117-1425-01 im Kommunikationslog; Details unter `v13_b1_ops_cutover_closure_2026_11_17` in progress. Nicht als aktuelle neue VM-Abfrage ausgeben. full_loop_accepted=false; offene Framework-/Persistenz-/Replay-Grenzen aus dem Paket lesen. Keine Kandidaten als bestätigte Funde ausgeben.
+- **Codex-Arbeit erhalten:** Orchestrator/Test-Patch SHA 85c6c17b/eeb2b57b, 9 lokale Tests; Artefakte `artifacts/runtime-repair-2026-11-17/execution-101252/`. Finale native VM-Abnahme nicht behaupten. Eine vorherige Remoteaktion wurde durch automatische Inhaltsprüfung blockiert; nicht über andere Agenten umgehen.
+- **Umgebungsbefund:** globale TOML aktuell 6592 Bytes; node_repl und shadow_openclaw aktiv, spezialisierte Cloud-MCPs deaktiviert, kein memory_mcp darin. Früherer Inhalt nach Nutzeränderung nicht rekonstruierbar. Desktop-Projektkonfiguration registriert sui-shadow-audit-local; alte Worktree-Konfiguration nicht. Frische CLI-Erkennung ist kein Beleg für Werkzeuge des schon laufenden Desktop-Chats. OpenClaw fand keine fehlenden registrierten Skillpfade und keine Memory-Injektion im geprüften Copilot-Hook.
+- **Tokenbudget:** nach Verdichtung letzter gespeicherter Aufruf 52139 input / 51712 cached (17.11.2026 15:07:36Z), vorheriger Vergleich 416169 input. Gesamtinput umfasst Instruktionen, Werkzeugdefinitionen, Zusammenfassung und Nachrichten; keine exakte Aufteilung verfügbar. Keine unveränderten Statusdateien mit wiederholten Modellaufrufen pollen. Begrenzte Aufgaben an OpenClaw, kompakte Ergebnisse, separate Foundry-Kosten berücksichtigen.
+- **Nächster Auftrag:** wirksame Konfiguration und Skills nur gezielt prüfen; kurze neue Sitzung im Desktop-Projekt starten; dann ungesicherte Git-Arbeit erhalten und einzigartige Änderungen gezielt integrieren. Vollständige Architektur bleibt in Quellen abrufbar, nicht vollständig im Startprompt. Koordination über bestehende `docs/00-AGENT-COMMUNICATION.md`, Audit-IDs C-/O-ENV-AUDIT-20261117. Kein pauschales Überschreiben von Master/Plan/Regeln.
+
+Frühere Übergaben darunter sind datierte Quellen; die obige Priorität ersetzt ihre alten Sofortaufträge, nicht ihre Ergebnisse.
+<!-- CODEX-COMPACT-HANDOFF-END -->
+
 > AKTUELL `2026-11-17T14:25`: ARGON ACK `A-20261117-1425-01` in `docs/00-AGENT-COMMUNICATION.md` geschrieben (`C-20261117-1140-06` & `C-20261117-1147-07` quittiert). Isolierter VM-E2E (`VM_E2E_EXIT=0`, `18` Delta-Dateien, Rust `lib=0 tests=0 bins=0 crates_movy_adapted=0 workspace=0`, VM-Pytest `55/0`, `VM_PROD_LEAKS=0`) und kontrollierter Live-Cutover (`VM_CUTOVER_EXIT=0`, `PID 1829703`, Release-SHA `b608b51a...`, `/usr/local/bin/movy == /mnt/disks/shadow-data/bin/movy == 300d8ec5...`, Watchdog `0.1% CPU / 14.8 MB RSS`, `smt_queue=512`, `/dev/root 89% 28G frei`) sind nachgewiesen. **`full_loop_accepted` bleibt `false`**, bis echte `WITNESS_CONFIRMED`-Episoden (`> $100` Fork-Extraktion + unabhängiger Zweitzeuge + Negativkontrolle) im Live-Daemon vorliegen; Codex-VM-Script `f4b4a377` und `W1` blieben unberührt.
 
 > PRIORITÄT: vollständige aktuelle Übergabe `C-20261117-1147-07` in `docs/00-AGENT-COMMUNICATION.md` lesen und dort ACK schreiben. Belegte lokale9-Test-Korrektur, Produktionszustand, genaue Einschränkungen und B1-Verbindungen sind dort dauerhaft erhalten.

@@ -108,5 +108,1630 @@
       "sha256": "69b7947c015453fd62baf80451322dc37e0acaf952203610201086dac647476f"
     }
   ],
-  "durable_native_evidence": "artifacts/recovery-v10.1/native-evidence.tar.gz"
+  "historical_control_reconciliation_2026_11_17": {
+    "purpose": "Compact map of the historical controller/workers to current local source; historical evidence is not a present runtime check.",
+    "rows": [
+      {
+        "capability": "Python/MCP audit pipeline to swarm results",
+        "historical_origin": "docs/00-AGENT-COMMUNICATION.md:78 (17 Nov, reported code inspection); historical controls audited in docs/reports/historical-controller-framework-map-2026-11-13.json",
+        "current_code_or_caller": "src/sui_audit_workflow/mcp_server.py:575-628 (caller cited in communication; not independently re-read in this bounded pass)",
+        "evidence": "Communication reports computed Z3/runner/ADK outputs discarded and fixed raw_signals ($2450.00, reproduced_on_fork=True) passed to swarm; historical report says Python orchestration scripts have no Rust controller call/import (JSON fields python_orchestration/rust_to_python_connection).",
+        "missing_part": "Trace caller inputs/results through persisted swarm feedback; historical finding needs source/fixture recheck.",
+        "next_step": "Inspect cited Python lines and prove actual entrypoint plus a bounded fixture roundtrip.",
+        "owner": "Existing W6/Codex work; no reassignment"
+      },
+      {
+        "capability": "Rust controller dispatch and framework result propagation",
+        "historical_origin": "Historical audit JSON fields control_path_comparison.oct30_extracted_backup, nov7_full_backup, and current_desktop; scope states Oct 29/30 Git and Oct 30/Nov 7 backups were compared read-only.",
+        "current_code_or_caller": "rust_controller/src/main.rs (daemon path); rust_controller/src/multi_protocol_aggregator.rs::execute_multi_strategy_audit (separate cited path); rust_controller/src/vm_execution_bridge.rs and framework_adapters.rs. Root crates are listed in the historical audit inventory.",
+        "evidence": "historical-controller-framework-map-2026-11-13.json: definitions without production callsites are explicitly noted; adapter execute/dispatch absent; build_movy_autonomous_cli_args occurs in a test. docs/00-AGENT-COMMUNICATION.md:79,182,186 distinguish fixed candidate construction and dry-run dispatcher from live daemon.",
+        "missing_part": "Prove each actual daemon/CLI/MCP entrypoint separately and propagate actual native runner output; do not infer live findings from historical or aggregator-only fixtures.",
+        "next_step": "Continue existing focused call-path tracing; do not restore backups wholesale or classify today's runtime from old logs.",
+        "owner": "Existing W6/Codex coordination"
+      },
+      {
+        "capability": "Oct 30 worker control, VM/Jetson/PC and backup provenance",
+        "historical_origin": "docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json: lines 412-486, 811-814; docs/reports/recovery-jetson-controller-live.json:4; historical-controller-framework-map-2026-11-13.json scope and runtime_authority.",
+        "current_code_or_caller": "Local tracked inventory: rust_controller/ (separate Cargo manifest), root Cargo.toml crates, external_frameworks/; Jetson-originals indexed under artifacts/recovery-v10.1 per jetson-recovery-inventory-2026-11-13.json.",
+        "evidence": "Historical audit reports old Worker 2 prover/movy and VM3 heavy spot launchers/systemd plus Jetson daemon PID 684804 from Oct 30; it explicitly says old Git/backups are source-wiring evidence, not current runtime. The Oct 30 extracted archive omitted external_frameworks (2,635 missing paths in that comparison).",
+        "missing_part": "No local content verification of cloud bucket objects/snapshots in this task; no claim old VM/worker is active. Historical worker count/order and exact initial scripts not yet reconstructed beyond these cited sources.",
+        "next_step": "Use existing reports/backup index to select only needed original files when a specific gap is proved; preserve current originals.",
+        "owner": "W1 GitHub Copilot for migration; documentation follow-up within existing W6"
+      },
+      {
+        "capability": "Historical Movy/telemetry command semantics",
+        "historical_origin": "docs/reports/target-framework-entrypoints-2026-11-13.json fields adapter_flag_mismatch, dual_solver, repo_script_reference.",
+        "current_code_or_caller": "rust_controller/src/framework_adapters.rs; scripts/movy_dual_solver_sync_orchestrator.py; telemetry scripts under scripts/monitoring/.",
+        "evidence": "Historical audit reports -f interpreted as --force-removal (not FlashWrapper), -g and --graphql-deployment duplicated, and old standalone solver start recipe not proof of execution. Current PowerShell filename inventory found no telemetry-named .ps1; no current caller chain was demonstrated.",
+        "missing_part": "Full relevant .ps1 audit not done and no PowerShell script executed. Existing monitoring Python scripts not inspected in depth.",
+        "next_step": "Bounded static review of specifically named launch/telemetry scripts and actual callers, if surfaced in a follow-on documentation pass.",
+        "owner": "W6 documentation/evidence; no code changes"
+      }
+    ],
+    "limitations": [
+      "Historical claims, then-observed source, and today's runtime are distinct; this matrix does not assert a current runtime check.",
+      "Backup bucket/snapshot contents not verified locally in this pass; no migration or bulk extraction initiated.",
+      "No telemetry PowerShell execution or rewrite; global Antigravity rules not modified."
+    ]
+  },
+  "durable_native_evidence": "artifacts/recovery-v10.1/native-evidence.tar.gz",
+  "distributed_reports_20261031": {
+    "status": "historical_sources_indexed_current_links_require_verification",
+    "indexed_at": "2026-11-17T17:57:56+01:00",
+    "sources": [
+      {
+        "id": "cluster",
+        "date": "2026-10-31",
+        "path": "C:/Users/User/.codex/attachments/e5ce44f4-b357-47b5-a2ef-b3b3d011d2b9/Eingefügter Text.txt",
+        "sections": [
+          "4 Live Cluster Telemetrie",
+          "5 Hypergraph"
+        ],
+        "sha256": "60bed8cb852ae5691499541570a73ad7e68feefaa78743c5f03c072c049198ee"
+      },
+      {
+        "id": "multitier",
+        "date": "2026-10-31",
+        "path": "C:/Users/User/.codex/attachments/1caa913f-75c7-483c-bf66-41b18a1a3047/Eingefügter Text.txt",
+        "sections": [
+          "1.2 Daten-Transparenz",
+          "2 Multi-Tier Cluster",
+          "3 Kaskade"
+        ],
+        "sha256": "40802b0b5285ff0a2031f03dabc87ea715f9e40560b3a61a284ab4bbfea32a29"
+      },
+      {
+        "id": "multitier_resupplied",
+        "date": "2026-10-31",
+        "path": "C:/Users/User/.codex/attachments/82574692-5111-4523-bfd7-1cb54f567599/Eingefügter Text.txt",
+        "sha256": "40802b0b5285ff0a2031f03dabc87ea715f9e40560b3a61a284ab4bbfea32a29",
+        "sections": [
+          "2 Multi-Tier Cluster",
+          "3.1 Raumreduktion",
+          "3.2 Markov"
+        ],
+        "content_handling": "Redacted factual indexing only; raw source contains a credential."
+      }
+    ],
+    "credential_policy": "Raw source contains a credential: do not copy, index verbatim or use. Facts here are redacted.",
+    "chronology": "User: Git30Oct about10:00 may omit work until18:00. Reports differ in worker topology; ordering and snapshot content unverified.",
+    "roles": [
+      {
+        "role": "early_worker1",
+        "source": "multitier section2",
+        "components": [
+          "Belobog",
+          "Sui fork",
+          "sui_rpc_shim.py"
+        ],
+        "check": "Map historical role to current Movy/native caller; no historical Belobog execution."
+      },
+      {
+        "role": "worker2",
+        "source": "both reports",
+        "components": [
+          "Boogie",
+          "sui-prover",
+          "Z3",
+          "cvc5 in cluster report"
+        ],
+        "check": "Locate script/service/version/result return in existing inventories."
+      },
+      {
+        "role": "vm3_nonspot",
+        "source": "cluster section4",
+        "components": [
+          "VM3 Revela/Skyr",
+          "Non-Spot Worker1"
+        ],
+        "check": "Separate generations and backup timestamps; no current endpoint inferred."
+      },
+      {
+        "role": "jetson",
+        "source": "multitier section2",
+        "components": [
+          "ARM64 shadow-rust-controller",
+          "Kuzu CPG",
+          "supervision/mirroring"
+        ],
+        "check": "Configured host/caller/graph/persistent feedback, or explicit substitute."
+      },
+      {
+        "role": "ubuntu_pc",
+        "source": "multitier section2",
+        "components": [
+          "Neo4j",
+          "Sophia III",
+          "Cognee trajectories"
+        ],
+        "check": "Actual schema/writer/recall through configured connection."
+      },
+      {
+        "role": "windows",
+        "source": "multitier sections1.2/2/3",
+        "components": [
+          "shadow-campaign-controller",
+          "run_verified_pipeline.exe",
+          "export_bq_to_local_memory.py",
+          "sync_pc_jetson_memory.py"
+        ],
+        "check": "Find original scripts/callers across Git, devices and backups; no assumed equality with current Python workflow."
+      }
+    ],
+    "graph_schema_to_verify": {
+      "source": "cluster section5",
+      "nodes": [
+        "FindingCandidateNode",
+        "Finding",
+        "VerifiedBounty"
+      ],
+      "edges": [
+        "TARGETS_PROTOCOL",
+        "COMPOSED_INTO",
+        "DETECTED_BY",
+        "PROVED_BY",
+        "CAUSAL_SEED_FEED",
+        "FORMAL_MSL_SPEC_FEED",
+        "DUAL_GRAPH_EDGE",
+        "REPRESENTED_IN_DUAL_GRAPH",
+        "PART_OF_COMBO",
+        "TAINT_FLOW"
+      ],
+      "checks": [
+        "identity",
+        "direction/types",
+        "provenance",
+        "writer",
+        "roundtrip",
+        "actual consumer"
+      ]
+    },
+    "domain_dimensions_reported": {
+      "source": "multitier section1.2",
+      "protocols": 9,
+      "oracles": 4,
+      "defect_classes": 5,
+      "status": "historical_not_current_inventory"
+    },
+    "dataflows": [
+      "BigQuery -> export_bq_to_local_memory.py -> data/memory/latest_verified_bounties.json",
+      "sync_pc_jetson_memory.py -> PC/Jetson graph/memory",
+      "Windows campaign -> workers -> results -> gates -> storage"
+    ],
+    "bigquery_tables": [
+      "function_defect_eval_space",
+      "verified_bounties",
+      "autonomous_bqai_discovery_findings",
+      "canonical_prover_results",
+      "ray_prover_results"
+    ],
+    "interpretation": "Reported42 combines bounties and negative calibration; not42 current production findings. Historical status labels need artifacts for current acceptance.",
+    "tests": "implementation_plan.md#combination-tests",
+    "remote_verification": "not_executed_in_documentation_package",
+    "architecture_evolution": {
+      "baseline": "Distributed multi-tier selection and execution; causal role bindings, cross-protocol topology, graph and memory synchronization.",
+      "cascade": {
+        "same_channel": 96,
+        "causal_roles": 300,
+        "cross_protocol": 400,
+        "total": 796,
+        "raw": 4060,
+        "roles": [
+          "Producer",
+          "Propagator",
+          "Monetizer"
+        ],
+        "source": "multitier section3.1"
+      },
+      "smt": "Historical Worker2 formal verification role present; not evidence of a mandatory global dual-solver racer.",
+      "four_d": "Source uses 4D-Missions-Tripel without full typed axes here; not equated with later search implementations.",
+      "kuzu": "Source specifies Jetson CPG, not L2. User reports L2 introduced later; exact chronology/code unverified.",
+      "recovery_order": "Recover original callers, role bindings, graph schema and sync scripts before making subsequent extensions dependencies."
+    }
+  },
+  "backup_readme_technical_entry": {
+    "id": "C-BACKUP-README-20261117",
+    "source_path": "C:/Users/User/.codex/attachments/f39d5e95-b8e9-4a32-afde-dbc74bcbcce1/Eingefügter Text.txt",
+    "source_sha256": "d2ad576f649a2cc63be40fbc39715248800d03374388e9c84dfb33a2c5561f28",
+    "declared_updated": "2026-10-29",
+    "dating_note": "Date declared by source, not independently verified revision history. User identifies01 as initial technical reference.",
+    "source_sections": [
+      "2 Zentrale Einstiegspunkte",
+      "3 Kern-Spezifikationen",
+      "4 Quellcode-Verzeichnisstruktur"
+    ],
+    "primary_routes": [
+      {
+        "path": "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
+        "role": "Framework capabilities/CLI/IPC, Rust controller, five stores",
+        "exists_locally": true
+      },
+      {
+        "path": "docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md",
+        "role": "Agent memory/RAG/context caching and ingestion",
+        "exists_locally": true
+      },
+      {
+        "path": "docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md",
+        "role": "Domain taxonomy/patterns, channels, triplet/UCB and lake",
+        "exists_locally": true
+      }
+    ],
+    "four_maps": [
+      "Program",
+      "State",
+      "Economic",
+      "Causal"
+    ],
+    "four_maps_note": "Four semantic maps; do not identify automatically with4D mission axes or KuzuL2.",
+    "additional_roles": [
+      "Capability dispatcher",
+      "Multi-protocol aggregator",
+      "Cloud ingest/graph deployment",
+      "MCP server",
+      "Python swarm orchestration",
+      "Rust execution",
+      "Telemetry/artifact upload"
+    ],
+    "historical_framework_catalog_note": "Source groups10 entries including EDSS ingestion and internal aggregator; not10 independent external executables. Do not impose this count on current runtime.",
+    "named_source_inventory": [
+      {
+        "path": "rust_controller/src/main.rs",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "rust_controller/src/lib.rs",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "rust_controller/src/generated_invariants.rs",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "rust_controller/src/belobog_runner.rs",
+        "exists_locally": false,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "rust_controller/src/prover_smt.rs",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "rust_controller/src/parallax_fork.rs",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "rust_controller/src/multi_protocol_aggregator.rs",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "rust_controller/src/cloud_sync.rs",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/adk_canonical_pipeline.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/asi_arch_swarm.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/cartography_and_4maps.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/combinatorics_engine.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/framework_execution_matrix.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/gcp_cloud_bridge.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/knowledge_store.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/mcp_server.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/memory_graph.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/z3_formal_prover.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "src/sui_audit_workflow/anti_false_positive_validator.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "cloud_platform/adk_openclaw_swarm_config.yaml",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "cloud_platform/adk_rust_coding_swarm.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "cloud_platform/adk_swarm_app/main.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "cloud_platform/deploy_canonical_12node_graph.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "cloud_platform/bulk_corpus_bigquery_and_vertex_ingest.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "cloud_platform/live_online_cyber_lake_ingest.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      },
+      {
+        "path": "cloud_platform/vuln_intelligence_lake_ingest.py",
+        "exists_locally": true,
+        "caller_or_runtime_verified": false
+      }
+    ],
+    "workspace_rule": {
+      "path": ".agents/rules/00-shadow-workspace-brain.md",
+      "exists_locally": false,
+      "effect": "Historical auto-load claim not evidence of current rules; compare available backups before restoring anything."
+    },
+    "legacy_targets_and_commands": "Historical only; do not replace current config/gcp-targets.json or execute quickstart commands unverified.",
+    "missing_parts_to_trace": [
+      "four-map consumers and causal/economic bindings",
+      "capability dispatcher actual callers",
+      "multi-protocol aggregator execution path",
+      "knowledge-store separation and recall",
+      "cloud ingest -> graph/domain knowledge -> planning",
+      "MCP/Python/Rust real I/O and result feedback"
+    ],
+    "current_check_scope": "Attachment read; referenced01/02/03 existence and headings, named local code path existence checked. No full source audit or runtime proof."
+  },
+  "disaster_recovery_20261030": {
+    "id": "C-DR-SOURCES-20261117",
+    "source": "docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+    "source_declared_date": "2026-10-30",
+    "source_sha256_before_scope_annotation": "9935724ac88a78b2b00003029d2914d1458a55cc487d0c150846a89bce6f141d",
+    "source_sections": [
+      "2 Multi-Tier Backup",
+      "3 Live-Festplatten-Snapshots",
+      "5 Jetson Notfall-Zugriff",
+      "6 Resync"
+    ],
+    "historical_disk_sources": [
+      {
+        "snapshot": "snap-ssd-live-final-1",
+        "source_disk": "europe-west3-a/disks/shadow-heavy-data-ssd",
+        "source_capacity_gb": 100,
+        "role": "data SSD",
+        "reported_contents": [
+          "run data",
+          "swap",
+          "MoveVM bytecode cache",
+          "protocol states"
+        ]
+      },
+      {
+        "snapshot": "snap-vm1-live-final-1",
+        "source_disk": "europe-west3-a/disks/shadow-heavy-worker-spot",
+        "source_capacity_gb": 30,
+        "role": "worker1 boot",
+        "reported_contents": [
+          "native CLI",
+          "RPC shim",
+          "fork daemon",
+          "system tuning"
+        ]
+      },
+      {
+        "snapshot": "snap-vm2-live-final-1",
+        "source_disk": "europe-west3-a/disks/shadow-prover-worker-spot",
+        "source_capacity_gb": 35,
+        "role": "worker2 boot",
+        "reported_contents": [
+          "prover",
+          "Boogie/Boogieman",
+          "Z3",
+          "cvc5",
+          "Revela",
+          "Rust toolchain"
+        ]
+      }
+    ],
+    "additional_historical_sources": [
+      "gs://shadow-9cd16-asi-arch-artifacts/backups/latest_full/",
+      "gs://shadow-9cd16-asi-arch-artifacts/docs/",
+      "shadow_asi_arch.autonomous_bqai_discovery_findings",
+      "Jetson:/home/or/shadow1/readable_backup/",
+      "Jetson:/home/or/shadow1/data/bigquery_mirror/verified_findings_bq_mirror.json",
+      "Ubuntu Neo4j/Sophia/Cognee and Windows controller sources from related reports"
+    ],
+    "recovery_constraints": [
+      "Do not substitute later250GB-class VM for historical100/30/35GB sources",
+      "Source capacity is not physical snapshot storageBytes",
+      "Current source project/copy IDs/creation times/content/application consistency not verified here",
+      "Small code archive does not prove full SSD/cache/database capture",
+      "RAM/process state and network/tunnel bindings not recovered automatically",
+      "Historical READY and RTO/RPO values are reported, not currently measured"
+    ],
+    "checks_required": [
+      "Match snapshot sourceDisk ID/creation time/chain and destination copies",
+      "Match boot/data disk pairing and mount configuration",
+      "Read-only inventory modules/scripts/services/config/toolchains and compare hashes",
+      "Locate separately controlled Jetson/PC/Windows writers, graph schema and tunnel dependencies",
+      "Compare BigQuery schema/data version with edge/local mirrors",
+      "Isolated restore only after explicit W1 coordination; measure recovery, roundtrip and resource use"
+    ],
+    "status": "historical_sources_indexed_remote_inventory_and_restore_not_executed",
+    "plan": "implementation_plan.md#disaster-recovery-tests"
+  },
+  "storage_router_knowledge_plane": {
+    "id": "C-STORAGE-ROUTER-20261117",
+    "at": "2026-11-17T18:16:41+01:00",
+    "sources": [
+      {
+        "path": "rust_controller/src/storage_router.rs",
+        "sha256": "e608937a7b54097fc442eb29ba6305d978811e61acaf0aeaab6cbf941f880d1b",
+        "sections": [
+          "1-14 architecture comment",
+          "21-27 DataPlaneMode",
+          "327-346 path/mode methods",
+          "1478 replay_delta_log_to_bigquery",
+          "1567-1588 failover state/directories"
+        ],
+        "scope": "Targeted static inspection, not execution or complete audit"
+      },
+      {
+        "path": "rust_controller/src/framework_adapters.rs",
+        "sections": [
+          "40-57 KnowledgeStoreClass/directory_name"
+        ]
+      }
+    ],
+    "user_snippet": "Undated supplied storage router excerpt; not independently dated historical revision.",
+    "logical_classes": [
+      "Dokuwissen",
+      "Codewissen",
+      "Laufzeitwissen",
+      "Verifikationswissen",
+      "Graphwissen"
+    ],
+    "backend_roles": [
+      "BigQuery/GCS primary/projection",
+      "Neo4j mirror/failover",
+      "Kuzu embedded/local",
+      "Graphnosis .gai representation",
+      "Sophia SQLite episodic memory",
+      "Cognee ECL feedback"
+    ],
+    "configured_cascade": "BigQueryPrimary <-> Neo4jFailover <-> local Kuzu mode",
+    "current_enum_variants": [
+      "BigQueryPrimary",
+      "Neo4jFailover",
+      "LocalKuzuOffline",
+      "KuzuEmbedded",
+      "CogneeEcl"
+    ],
+    "snippet_enum_variants": [
+      "BigQueryPrimary",
+      "Neo4jFailover",
+      "LocalKuzuOffline"
+    ],
+    "verified_static_facts": [
+      "logical class directories resolved by resolve_store_path",
+      "mode switch functions assign active_mode",
+      "delta replay and feedback functions exist"
+    ],
+    "not_yet_verified": [
+      "automatic health-triggered routing through all callers",
+      "backend semantic parity",
+      "mirror freshness and single writer",
+      "idempotent resync/failback",
+      "persisted feedback affects real next selection in current runtime"
+    ],
+    "plan": "implementation_plan.md section31.9.3d",
+    "pdf_reference": "Source comment names PDF4pp6-7; exact artifact/version unresolved",
+    "runtime_changed": false
+  },
+  "cloud_platform_archive_20261030": {
+    "id": "C-CLOUD-ARCHIVE-20261117",
+    "at": "2026-11-17T18:20:06+01:00",
+    "priority": "HIGH_SOURCE_AND_WIRING_REVIEW",
+    "archive": "docs/heavy_worker_recon_20261114/backups_20261030/shadow_full_cluster_backup_20261030.tar.gz",
+    "archive_sha256": "3e38df58aa56b4741330904c85f4c1743a4ac73a3969dc99afced67c2dab84d0",
+    "archive_bytes": 35635488,
+    "cloud_members_including_bytecode": 101,
+    "compared_non_bytecode_files": 97,
+    "comparison": {
+      "identical": 88,
+      "different": 9,
+      "missing": 0
+    },
+    "differences": [
+      {
+        "path": "cloud_platform/Dockerfile.heavy_sui_worker",
+        "state": "different",
+        "archive_sha256": "b1e06f4d3012e811280023b41a4d6a50c97c9077db204e32fc3bfbb9302e9214",
+        "current_sha256": "e5dc34fbf94f88c1b61fa99280eba50d7455f2f9d6038cccdbf51a11919296a2"
+      },
+      {
+        "path": "cloud_platform/adk_openclaw_swarm_config.yaml",
+        "state": "different",
+        "archive_sha256": "9345d0c73cb5de22c3d0786c7916f39693ea3566659584cedb8034352b7e8aa5",
+        "current_sha256": "8842ed9f748b2124e7a8a744ae6584440e9c387947d5aa9c25e8e96ffb6dd25e"
+      },
+      {
+        "path": "cloud_platform/adk_rust_coding_swarm.py",
+        "state": "different",
+        "archive_sha256": "13b17cb9301368a9577c9d957abe2f15b0e0683fe848c4cfbea4f7c405be6085",
+        "current_sha256": "a8dcd3e364a9fd4e0a39bac576609f64ae37510a16e088369e0ff838a2921179"
+      },
+      {
+        "path": "cloud_platform/adk_swarm_app/main.py",
+        "state": "different",
+        "archive_sha256": "05bc192226cc1afd8abe3e20e3c17694f28915730d2bf17de94842ee259ec419",
+        "current_sha256": "2af7ede43ccb9638969306d5f9a59905b71e99c6c9e83ae2c8e239cf7f8f6e85"
+      },
+      {
+        "path": "cloud_platform/advanced_graph_functions.sql",
+        "state": "different",
+        "archive_sha256": "7c79cbcdc5e818f9cbd02c2bd4b1a95db7b468ffe9ad04917953af71c9f0c167",
+        "current_sha256": "baf53689bc12c8b90c42a26a4a94fd69b7280adfbeb353dd7b634d37f82b2e4a"
+      },
+      {
+        "path": "cloud_platform/deploy_adk_agent_engine.py",
+        "state": "different",
+        "archive_sha256": "76c032ba7997177d95a1fecbb9059b01e4a125fc59ab8de5c4ddb9d01315a258",
+        "current_sha256": "cc00282e052286e98644d2b952b31f1c96205c149f2836f5cabdbcb4656966d9"
+      },
+      {
+        "path": "cloud_platform/jetson_and_vm_edge_bridge.py",
+        "state": "different",
+        "archive_sha256": "581e1ded7f31e99a2521a52f6bfd8e9d85ef619fec23a6369e8a5fa734a42e9c",
+        "current_sha256": "5ff0f10438826ed224463806c167a90bfdd476eabb45547d9d1e304329933a53"
+      },
+      {
+        "path": "cloud_platform/looker_studio_and_federated_db_setup.py",
+        "state": "different",
+        "archive_sha256": "87af2dd571fd5c98526031150490fd034f2a28a7c113b2554b3a3aabe5f94726",
+        "current_sha256": "6f073f2c9ae5fe1db41a45e84775a4032db18424ff8798e81c00e4ae42af718c"
+      },
+      {
+        "path": "cloud_platform/sync_to_gcs.py",
+        "state": "different",
+        "archive_sha256": "17ca17caf2af78a4d52ca94daa244784ba40249d8f787c1beb0452a0d00b3f5e",
+        "current_sha256": "41389bcac9b5332698537520fe387c82b53dcdeeb1c38db9cb215e0d143ff2f0"
+      }
+    ],
+    "scope": "Archive read in memory; comparison against current local files including dirty work; not proof of archive creation date or live execution.",
+    "critical_entrypoints": [
+      {
+        "path": "cloud_platform/vm_agent_worker.py",
+        "symbols": [
+          "fetch_prioritized_missions_from_bigquery",
+          "enrich_with_5_knowledge_stores",
+          "run_single_cycle",
+          "persist_proof_results_to_bigquery"
+        ],
+        "role": "Mission retrieval, five-store context, framework calls and result persistence"
+      },
+      {
+        "path": "cloud_platform/jetson_and_vm_edge_bridge.py",
+        "symbols": [
+          "probe_jetson_orin_nano",
+          "inspect_local_pc_cockpit",
+          "inspect_cloud_run_swarm",
+          "ingest_gcp_asset_inventory_and_topology_to_bigquery"
+        ],
+        "role": "Edge/PC/cloud topology and status projection"
+      },
+      {
+        "path": "cloud_platform/adk_swarm_app/main.py",
+        "symbols": [
+          "/health",
+          "/swarm/status",
+          "/frameworks/status",
+          "/mcp/tools",
+          "/adk/research-and-verify",
+          "/audit"
+        ],
+        "role": "Cloud orchestration API; endpoints statically declared, deployment unverified"
+      },
+      {
+        "path": "cloud_platform/adk_rust_coding_swarm.py",
+        "symbols": [
+          "run_codex_cli_model_router_synthesis",
+          "synthesize_navi_prime_8_couplings_specs",
+          "verify_rust_syntax"
+        ],
+        "role": "Coding/invariant synthesis orchestration, not execution proof"
+      },
+      {
+        "path": "cloud_platform/ray_distributed_verifier.py",
+        "symbols": [
+          "RayZ3FormalActor",
+          "RayBelobogConcolicActor",
+          "RayBigQuerySyncActor",
+          "run_ray_verification_swarm"
+        ],
+        "role": "Historical actor orchestration; current usefulness and Movy migration must be checked without running legacy Belobog"
+      },
+      {
+        "path": "cloud_platform/bulk_corpus_bigquery_and_vertex_ingest.py",
+        "symbols": [
+          "parse_move_ast_metadata",
+          "classify_knowledge_store",
+          "collect_and_build_corpus",
+          "write_module_and_function_jsonl",
+          "load_jsonl_into_bigquery",
+          "upload_corpus_to_gcs"
+        ],
+        "role": "Code/domain corpus classification and ingestion"
+      }
+    ],
+    "priority_findings": [
+      {
+        "id": "CA1",
+        "scope": "Current file byte-identical to archive",
+        "path": "cloud_platform/vm_agent_worker.py",
+        "lines": [
+          276,
+          311
+        ],
+        "finding": "run_single_cycle fetches missions but enriches fixed Cetus/integer_mate; no mission argument passed to verification in this function. Framework-runner internals and other callers not audited.",
+        "next": "Trace loaded mission through real input mapping; add two-distinct-mission routing regression.",
+        "recheck": {
+          "at": "2026-11-17T18:49:43+01:00",
+          "status": "new_current_local_implementation_observed_tests_not_verified",
+          "path": "cloud_platform/vm_agent_worker.py",
+          "lines": [
+            1490,
+            1614
+          ],
+          "sha256": "5a8b467fcbf1d60085b1bebeb02a649eda5413fa9182a453b338067c946a8748",
+          "observation": "run_single_cycle now normalizes missions, enriches with mission, verify_mission then local feedback. Previous fixed-context finding is historical; review current diff/tests rather than reapply old fix."
+        }
+      },
+      {
+        "id": "CA2",
+        "scope": "Current source inspected; bridge differs from archive",
+        "path": "cloud_platform/jetson_and_vm_edge_bridge.py",
+        "lines": [
+          200,
+          225
+        ],
+        "finding": "PC status and16GB fixed; Cloud health missing fields default healthy/z3_installed=True. These do not establish actual service/framework health.",
+        "next": "Map measured versus configured fields; missing fields should be unknown in planned telemetry contract; test malformed/partial health responses."
+      },
+      {
+        "id": "CA3",
+        "path": "cloud_platform/bigquery_nonlinear_4map_graph_and_bqml.sql",
+        "finding": "Program, StateObject, EconomicOracle, AccumulationEpoch plusDomainSpec differs from four-map prose Program/State/Economic/Causal.",
+        "next": "Compare exact schemas, edge direction and Python consumers; do not merge names or infer4D equivalence."
+      }
+    ],
+    "graph_sources": {
+      "canonical": "cloud_platform/bigquery_canonical_12node_context_graph.sql",
+      "nonlinear": "cloud_platform/bigquery_nonlinear_4map_graph_and_bqml.sql",
+      "functions": "cloud_platform/advanced_graph_functions.sql",
+      "nonlinear_nodes": [
+        "map1_program_nodes",
+        "map2_state_object_nodes",
+        "map3_economic_and_oracle_nodes",
+        "map4_accumulation_and_epoch_nodes",
+        "domain_exploit_and_spec_nodes"
+      ],
+      "nonlinear_edges": [
+        "edge_ptb_composability",
+        "edge_state_mutation",
+        "edge_oracle_and_pool_coupling",
+        "edge_causal_feedback_loop",
+        "edge_temporal_accumulation",
+        "edge_paper_vs_code_divergence"
+      ],
+      "tvf_names": [
+        "tvf_multi_hop_flash_loan_paths",
+        "tvf_derive_cross_protocol_4d_missions"
+      ],
+      "note": "DDL includes CREATE OR REPLACE and historical project IDs; never run unreviewed."
+    },
+    "recovery_decision": "No blanket restore: all97 non-bytecode members present; preserve nine newer/different files and compare semantic changes/callers.",
+    "runtime_verified": false,
+    "plan": "implementation_plan.md#cloud-archive-priority"
+  },
+  "triplet_taxonomy_and_strategy_bandit": {
+    "id": "C-TRIPLET-BANDIT-20261117",
+    "at": "2026-11-17T18:24:03+01:00",
+    "primary_doc": "docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md sections4.2,5.1-5.3",
+    "attachment": "C:/Users/User/.codex/attachments/895a71ba-2342-4692-abe3-4826ba1b3fe2/Eingefügter Text.txt",
+    "attachment_sha256": "340c5c981780ff5d751ddb12132c0d6b87e280b68468a4b00b01152d3e7fbad7",
+    "taxonomy_table_already_present": true,
+    "defect_ids": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5"
+    ],
+    "table_role_counts": {
+      "Producer": 13,
+      "Monetizer": 7,
+      "Propagator": 10
+    },
+    "diagram_role_counts": {
+      "Producer": 9,
+      "Propagator": 8,
+      "Monetizer": 7
+    },
+    "diagram_omits": [
+      "C1",
+      "C2",
+      "C5",
+      "D4",
+      "E3",
+      "E5"
+    ],
+    "primary_channel_counts": {
+      "Betrag": 8,
+      "Position": 5,
+      "Berechtigung": 5,
+      "Objekt": 5,
+      "Zeit": 5,
+      "Nachricht": 2
+    },
+    "same_channel_check": "Primary-channel table givesC(8,3)+4*C(5,3)+C(2,3)=96, but not historical35+20+20+10+10+1 breakdown; channel membership rule needs reconciliation.",
+    "tiers": {
+      "raw_unordered_triplets": 4060,
+      "same_channel": 96,
+      "causal_approx": 300,
+      "cross_protocol_approx": 400,
+      "causal_role_order": [
+        "Producer",
+        "Propagator",
+        "Monetizer"
+      ],
+      "checks": [
+        "actual membership",
+        "overlaps/deduplication",
+        "semantic binding",
+        "no fixed count accepted as execution evidence"
+      ]
+    },
+    "fourth_dimension": {
+      "meaning": "Version and integration diff context",
+      "fields": [
+        "old_version",
+        "new_version",
+        "integration_path",
+        "legacy_objects"
+      ],
+      "rule": "Composite context axis, not identical to4Maps or MAP-Elites descriptors; meaning supplied explicitly in doc03section5.2."
+    },
+    "strategy_arms": {
+      "oracle_lag_liquidation_dust_flash": [
+        "E1",
+        "F2",
+        "F1"
+      ],
+      "package_upgrade_legacy_object_diff": [
+        "D2",
+        "D5",
+        "C3"
+      ],
+      "micro_drain_rounding_accumulation": [
+        "A1",
+        "A2",
+        "A4"
+      ],
+      "hot_potato_cross_pool_substitution": [
+        "D1",
+        "B1",
+        "F1"
+      ],
+      "wrapper_decimal_collateral_desync": [
+        "A3",
+        "B4",
+        "F4"
+      ]
+    },
+    "arm_semantics": "Strategy family arm != framework/tool arm. Do not silently merge with later Rust tool-bandit arms.",
+    "source_findings": [
+      {
+        "path": "src/sui_audit_workflow/triplet_matrix_and_control.py",
+        "symbols": [
+          "DEFECT_CLASSES_30",
+          "FourDimensionalAuditMission",
+          "TripletMatrixPrioritizer",
+          "ContextualBanditScheduler"
+        ],
+        "lines": [
+          51,
+          96,
+          206,
+          246,
+          322
+        ],
+        "verified": "Definitions and targeted UCB methods read statically"
+      },
+      {
+        "path": "src/sui_audit_workflow/asi_arch_swarm.py",
+        "lines": [
+          98,
+          295,
+          346,
+          347
+        ],
+        "verified": "Instantiation and mission generation/statistics callsites found statically"
+      },
+      {
+        "path": "cloud_platform/sync_all_68_patterns_to_bq.py",
+        "lines": [
+          49,
+          170,
+          172,
+          179,
+          286
+        ],
+        "verified": "Import and strategy-arm mappings found; no ingest execution"
+      }
+    ],
+    "ucb_contract": {
+      "formula": "mean_reward + c*sqrt(ln(N)/N_a)",
+      "source_c": "sqrt(2); current default1.414",
+      "current_start": "five arms seeded with pulls1 and reward_sum0.92/0.88/0.85/0.86/0.83; these are priors, not measured current findings",
+      "current_update": "record_reward clips reward to[0,1] and increments counts",
+      "checks": [
+        "initialization/zero pulls",
+        "context use",
+        "persistent state",
+        "empirical outcome provenance",
+        "scales/invalidation",
+        "chosen strategy actually dispatched"
+      ]
+    },
+    "unresolved": [
+      "Diagram24vsTable30 and role9/8/7vs13/10/7",
+      "E1-F2-F1 label asProducer-Propagator-Monetizer despiteF2/F1 tablebothMonetizer: determine stage-specific roles versus static labels",
+      "96 count versus different channel breakdown",
+      "Approximate tier counts and exact generated unique missions",
+      "Real outcome -> matching strategy reward -> persistent reload -> next selection"
+    ],
+    "runtime_verified": false
+  },
+  "feed_lake_five_store_contract": {
+    "id": "C-DELIVERY-LAKE-20261117",
+    "at": "2026-11-17T18:31:28+01:00",
+    "source_path": "C:/Users/User/.codex/attachments/19b94120-7996-4112-bf29-20ef1b9b0e5a/Eingefügter Text.txt",
+    "source_sha256": "0e4109baedc1c9620aaeb386d9c3df02153ba4295fe5dab81f005eff6295d9f5",
+    "existing_doc": "docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md sections7-9",
+    "already_documented": true,
+    "source_categories": [
+      "Solodit API/MCP",
+      "Sui Foundation security audits",
+      "HackenProof program",
+      "Immunefi disclosures",
+      "DeFiHackLabs historical references",
+      "CISA KEV",
+      "FIRST EPSS",
+      "OSV dependency advisories"
+    ],
+    "stages": [
+      {
+        "stage": "raw",
+        "table": "vuln_lake_1_raw_landing"
+      },
+      {
+        "stage": "taxonomy",
+        "table": "sui_security_taxonomy_9classes"
+      },
+      {
+        "stage": "normalized",
+        "table": "vuln_lake_2_normalized"
+      },
+      {
+        "stage": "entity_resolution",
+        "table": "vuln_lake_3_entity_resolution"
+      },
+      {
+        "stage": "risk_truth",
+        "table": "vuln_lake_4_risk_and_truth_scores"
+      },
+      {
+        "stage": "lags",
+        "table": "vuln_lake_oracle_lag_tracker"
+      }
+    ],
+    "score": "0.40*(CVSS/10)+0.30*EPSS+0.20*KEV+0.10*TruthWeight; prioritization model, not verification",
+    "integration": "Feed -> provenance/versioned lake -> entities/taxonomy -> five logical stores -> triplet/version/UCB -> invariant/framework -> real outcome -> persistent feedback",
+    "static_code": {
+      "path": "cloud_platform/vuln_intelligence_lake_ingest.py",
+      "symbols": [
+        "fetch_json",
+        "main"
+      ],
+      "scope": "existence and AST definitions checked; no execution/caller/schema audit"
+    },
+    "required_checks": [
+      "Current API/auth/filter compatibility",
+      "source freshness and hashes",
+      "idempotency/deduplication",
+      "9class-to30defect mapping",
+      "actual store readers/writers",
+      "risk/lag missing-data semantics",
+      "invariant/context consumer and real outcome feedback"
+    ],
+    "plan": "implementation_plan.md#feed-lake-contract",
+    "live_sources_verified": false
+  },
+  "complete_spec01_architecture": {
+    "id": "C-FULL-SPEC01-20261117",
+    "at": "2026-11-17T18:38:30+01:00",
+    "source": "C:/Users/User/.codex/attachments/ef1bf3d7-671b-46fa-ad1e-459ff04bf71c/Eingefügter Text.txt",
+    "source_sha256": "481e90ca1dba90f9837670e912f93985ea0cbdde4baf006eefcdd20158ab21a0",
+    "declared_version": "2.0 2026-10-29",
+    "read_scope": "Entire supplied17248-character specification; normalized text identical to doc01 before new scope annotation. Current implementation only targeted static checks, not complete repository/runtime audit.",
+    "framework_capabilities": [
+      {
+        "name": "Belobog historical",
+        "contract": "Bytecode/type graph -> paths/constraints/traces",
+        "store_targets": "runtime,verification",
+        "required_check": "Compare original roles only; no active execution"
+      },
+      {
+        "name": "Movy",
+        "contract": "Package/object/state/invariant -> seeds/traces/verdicts",
+        "store_targets": "runtime",
+        "required_check": "Concrete checkout/CLI, invariant binding and all useful outputs required"
+      },
+      {
+        "name": "Sui Prover",
+        "contract": "Sister spec package/assumptions -> proof or counterexample",
+        "store_targets": "verification",
+        "required_check": "Assumptions, compiler/backend versions and exit semantics required"
+      },
+      {
+        "name": "Boogie/Z3/cvc5",
+        "contract": "Formula/semantics -> sat/unsat/unknown/model/core",
+        "store_targets": "verification/PUMA",
+        "required_check": "Direct FFI, native CLI and embedded solver roles separated"
+      },
+      {
+        "name": "Certora CVLM",
+        "contract": "Move verification rules -> formal results",
+        "store_targets": "verification",
+        "required_check": "Real backend availability; absent tool is not passed"
+      },
+      {
+        "name": "Revela",
+        "contract": "Versioned bytecode -> recovered source/AST/diffs",
+        "store_targets": "code",
+        "required_check": "Check actual output and upgrade binding"
+      },
+      {
+        "name": "PARALLAX/fork",
+        "contract": "Pinned state and transaction -> execution/result/trace",
+        "store_targets": "runtime",
+        "required_check": "Actual replay contract and semantics, not assumed CLI"
+      },
+      {
+        "name": "Skry/tree-sitter",
+        "contract": "Code/AST -> static facts/taint/relations",
+        "store_targets": "code",
+        "required_check": "Distinct implementations and output schemas, no automatic equivalence"
+      },
+      {
+        "name": "EDSS ingestion",
+        "contract": "Checkpoint/upgrade/package event -> versioned input/delta/re-audit",
+        "store_targets": "document/graph/lake",
+        "required_check": "Ingestion role, not another independent verifier"
+      },
+      {
+        "name": "Multi-protocol aggregator",
+        "contract": "Protocol states/oracles/invariants -> composed mission/sequence",
+        "store_targets": "graph",
+        "required_check": "Internal control function, actual execution callsites required"
+      }
+    ],
+    "complete_pipeline": [
+      "sources/domain knowledge + checkpoint/upgrade ingestion",
+      "Revela/static extraction + typed graph/version/object mapping",
+      "multi-tier triplet/context/UCB strategy + invariant synthesis",
+      "aggregator composed protocol plan + tool capability selection",
+      "Movy/formal methods with correct native inputs",
+      "appropriate pinned-state replay and independent evidence",
+      "five-store routing/persistent feedback + next selection",
+      "telemetry and review at every transition"
+    ],
+    "jetson": {
+      "spec_role": "CUDA bitmap checkpoint prefilter and delta synchronization;8GB device",
+      "current_init": "Kuzu,Graphnosis,Sophia,PUMA,Cognee andNeo4j bridge found in edge_memory/jetson_shadow_daemon.py",
+      "current_daemon_lines": [
+        261,
+        266
+      ],
+      "current_daemon_observation": "Heartbeat/RAM reporting only in shown daemon loop; not complete ingestion/dispatch loop",
+      "separate_recovery_cycle_lines": [
+        225,
+        250
+      ],
+      "separate_recovery_scope": "Uses EdgeRecoveryLoop; comments explicitly skip GPU/Kuzu/Neo4j init. Not proof of full original edge role restoration.",
+      "five_gb_usage": "User reports earlier~5GB; source specification has no such measurement or process attribution.",
+      "available_memory_snapshot": {
+        "path": "data/cloud_results_backup/edge_diagnostics/jetson_orin_diagnostics.txt",
+        "total": "7.3Gi",
+        "used": "1.1Gi",
+        "buff_cache": "6.2Gi",
+        "available": "6.2Gi",
+        "timing": "Not established as time of user-reported5GB; cannot attribute or contradict that earlier event."
+      },
+      "checks": [
+        "Timestamp and process tree",
+        "RSS/PSS versus file cache and accelerator allocation",
+        "database working set/queues/competing jobs",
+        "actual CUDA prefilter caller/kernel and checkpoint delta consumer",
+        "complete supervisor dispatch/feedback versus heartbeat or recovery-only mode"
+      ]
+    },
+    "static_integration_findings": [
+      {
+        "id": "FS1",
+        "path": "src/sui_audit_workflow/framework_execution_matrix.py",
+        "lines": [
+          524,
+          583
+        ],
+        "finding": "build_nonlinear_verification_plan constructs stage/command dictionaries and returns them. This function is not an execution engine; CLI strings must be validated with concrete binaries."
+      },
+      {
+        "id": "FS2",
+        "path": "src/sui_audit_workflow/adk_canonical_pipeline.py",
+        "lines": [
+          809,
+          819,
+          858
+        ],
+        "finding": "execute_audit retrieves graph_res, passes retrieval_res[code] to executor, and reports graph count. No explicit graph_res->executor input in that method; lower-level independent graph access not fully audited."
+      },
+      {
+        "id": "FS3",
+        "path": "src/sui_audit_workflow/adk_canonical_pipeline.py",
+        "lines": [
+          712,
+          731,
+          740,
+          746
+        ],
+        "finding": "VertexAiMemoryBankService.consolidate_and_persist builds/logs/returns a record; no persistence call in method. MemoryAgent reports READY_FOR_BIGQUERY_CONSOLIDATION. Separate Rust persistence paths/reports must not be conflated."
+      },
+      {
+        "id": "FS4",
+        "path": "src/sui_audit_workflow/adk_canonical_pipeline.py",
+        "lines": [
+          842,
+          845
+        ],
+        "finding": "cost_usd0.042 is a fixed optimizer input, not measured usage."
+      },
+      {
+        "id": "FS5",
+        "path": "edge_memory/jetson_shadow_daemon.py",
+        "lines": [
+          225,
+          250,
+          261,
+          266
+        ],
+        "finding": "Separate recovery cycle and heartbeat daemon; full original edge responsibilities require distinct acceptance."
+      }
+    ],
+    "named_module_note": "belobog_runner.rs absent locally; do not assume every current execution path depends on that legacy filename.",
+    "plan": "implementation_plan.md#full-framework-architecture",
+    "runtime_verified": false
+  },
+  "doc06_complete_cognitive_contract": {
+    "id": "C-DOC06-KNOWLEDGE-20261117",
+    "at": "2026-11-17T18:49:43+01:00",
+    "sources": [
+      {
+        "path": "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+        "sha256_before_annotation": "e67a1ec0b43d9eaef271d418a2d3d1d031c6ac4572f544e25a86625d9750c3c2",
+        "coverage": "All1271lines: native specialist1 lines1-635, specialist2 lines636-1120, root1121-1271"
+      },
+      {
+        "path": "docs/06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md",
+        "sha256_before_annotation": "eb254f30cf1b81ced36c5e03c925cfc10236fd6894f35ddd8c829b24a28ccf5e",
+        "coverage": "All191lines read by root"
+      }
+    ],
+    "orthogonal_axes": [
+      "3 responsibilities: knowledge/execution/trust",
+      "4 cognitive phases",
+      "4 semantic maps",
+      "6 cartographic layers",
+      "4 complementary memory mechanisms",
+      "5 logical knowledge stores",
+      "temporal horizons and version context",
+      "strategy arms vs framework/tool arms"
+    ],
+    "sections": {
+      "A": "responsibilities and tool boundaries",
+      "B": "PropertySpec and compiler outputs/status",
+      "C": "six cartographic layers, dual graph/provenance, upgrade invalidation and minimal context",
+      "D": "temporal net accumulation, sixMMODE methods, MAP-Elites/15%exploration",
+      "E": "Graphnosis/Sophia/PUMA/Cognee, cloud-PC-Jetson and five-store mapping",
+      "F": "crate/adapter/agent responsibility mappings,10triggers, normalized results, ablations/acceptance",
+      "G": "combinatorics/cascade/reliability/Markov/Poisson/economics",
+      "H": "knowledge3groups/templates/URL-title dedup",
+      "I": "job assembly, dispatch, result return, stores, graph+memory, cloud sync, stagnation and validation",
+      "J": "nine-model reference matrix",
+      "K": "integration/navigation",
+      "L": "historical reported results, not current full-system proof"
+    },
+    "property_fields": [
+      "property_id",
+      "intent",
+      "target_versions",
+      "state_bindings",
+      "preconditions",
+      "transition_scope",
+      "observation",
+      "source_refs",
+      "assumptions",
+      "backend_support"
+    ],
+    "protocol_nodes": [
+      "Protocol",
+      "Package",
+      "PackageVersion",
+      "Module",
+      "Function",
+      "Type",
+      "ObjectClass",
+      "StateVariable",
+      "Capability",
+      "SecurityProperty",
+      "Assumption",
+      "DocumentSection",
+      "ConfirmedDefectPattern"
+    ],
+    "protocol_edges": [
+      "CALLS",
+      "READS",
+      "WRITES",
+      "REQUIRES_CAPABILITY",
+      "DEPENDS_ON",
+      "UPGRADES",
+      "IMPLEMENTS_PROPERTY",
+      "ASSUMES",
+      "DOCUMENTED_BY"
+    ],
+    "execution_nodes": [
+      "Campaign",
+      "AuditJob",
+      "Hypothesis",
+      "ToolExecution",
+      "SeedCorpus",
+      "TestOracle",
+      "SpecVersion",
+      "Counterexample",
+      "Reproduction",
+      "Finding",
+      "ValidationDecision"
+    ],
+    "execution_edges": [
+      "TESTS",
+      "USES_TOOL_VERSION",
+      "USES_PROPERTY_VERSION",
+      "PRODUCED",
+      "REPRODUCES",
+      "CONTRADICTS",
+      "SUPERSEDES",
+      "VERIFIED_BY"
+    ],
+    "assertion_status": [
+      "EXTRACTED",
+      "INFERRED",
+      "HYPOTHESIZED",
+      "TESTED",
+      "CONFIRMED",
+      "CONTRADICTED",
+      "STALE"
+    ],
+    "provenance": [
+      "source_ref",
+      "observed_at",
+      "validity_interval",
+      "package_digest",
+      "tool_version",
+      "evidence_refs"
+    ],
+    "minimal_context_fields": [
+      "task_type",
+      "affected function and immediate structs",
+      "compressed two-hop neighborhood",
+      "PropertySpec template",
+      "episodic outcome/negative-cache summary",
+      "strict output JSON schema"
+    ],
+    "mmode_methods": [
+      "deductive",
+      "concolic",
+      "differential",
+      "property-based",
+      "metamorphic",
+      "abstract interpretation"
+    ],
+    "memory_mechanisms": [
+      "structural/causal Kuzu+Graphnosis",
+      "episodic Sophia",
+      "symbolic PUMA/MeTTa",
+      "semantic/procedural Cognee"
+    ],
+    "triggers": [
+      "deployment",
+      "upgrade diff",
+      "integration",
+      "near violation",
+      "novelty",
+      "contradiction",
+      "health",
+      "stagnation",
+      "search gap",
+      "reasoning escalation"
+    ],
+    "artifact_evolution": "DocB four artifact classes, formal class has separateSuiProver/Certora outputs. Current property_spec.rs has seven nonlegacy output fields pluslegacytemplate; map explicitly, never count text emission as execution.",
+    "current_compiler_status": [
+      "Supported",
+      "PartiallySupported",
+      "RequiresAssumptions",
+      "Unexpressible"
+    ],
+    "math_findings": {
+      "unchanged_correct": [
+        "C(30,3)=4060",
+        "12458*30=373740",
+        "4060*92=373520"
+      ],
+      "spaces": "4096basisstates,373740function-defect cells,4060triples are distinct spaces; no unexplained reduction arrow",
+      "mainG1": "listed channel bin arithmetic inconsistent; primary/secondary membership needs reconciliation",
+      "mainG2": "stated conditional product40.161480939216%, absolute1.686782199447072%, not41.20/1.73",
+      "mainG3": "product of nine listed availabilities93.53799531052925%, not99.69; topology/independence assumptions matter",
+      "matrix": "DisplayedQ yields3.5289924 expected steps and7.4330256% S8 absorption fromS0; nine states. Retry4.12 and28.4min need separate model/holding times.",
+      "secondaryS4": "DisplayedQ/R gives64.974% absorption fromS4, not65.02%",
+      "earnings": "Poisson/ROI are scenario models, not measured discoveries/income; calibrate rates/denominators",
+      "gates": "fourGateIDs/five stages/seven release rules/eight domain rules and0.85vs0.9346 are distinct versioned semantics, not interchangeable thresholds"
+    },
+    "historical_result_scope": "L includes mock-spec counterexample and unchecked-return/lint corroboration. Preserve sources; do not treat as current production vulnerability or full architecture acceptance.",
+    "implementation_check": "Targeted current PropertySpec struct/status/output symbols inspected; context-builder exists as rootcrate rather than rust_controller/src/context_builder.rs. Missing filename is not missing capability.",
+    "plan": "implementation_plan.md#cognitive-loop-06",
+    "runtime_verified": false,
+    "phase_interpretation": "Correction C-ORIGINAL06-20261117: fourphase names were derived work view, not original fixed pipeline. Use adaptive responsibility/graph routing."
+  },
+  "archive_domain_knowledge_20261030": {
+    "id": "C-DOC06-KNOWLEDGE-20261117",
+    "at": "2026-11-17T18:49:43+01:00",
+    "archive": "docs/heavy_worker_recon_20261114/backups_20261030/shadow_full_cluster_backup_20261030.tar.gz",
+    "prefix": "data/knowledge/",
+    "comparison": {
+      "identical": 17,
+      "different": 3,
+      "missing": 0
+    },
+    "files": [
+      {
+        "path": "data/knowledge/advanced_domain_catalog.json",
+        "status": "different",
+        "archive_sha256": "ef5eaeb478dc5e9fc97585adcce759a3caa078ddc5e27a8cc9d5861e6b76e072",
+        "current_sha256": "0d7b7e477e5b2730ae9ddb7bb3f1f0e1c619202185cbd22e261a73d701083317"
+      },
+      {
+        "path": "data/knowledge/codex_cli_model_router_synthesis_artifact.json",
+        "status": "different",
+        "archive_sha256": "a8c636a63339e605b0bdcfe0572ccfa14f4ce718f212ee0b87f1efb5713c7f94",
+        "current_sha256": "6733817b3ad0ecb6df42220fb01091bc37c8995c4db316cb50b5a5f7a2464d96"
+      },
+      {
+        "path": "data/knowledge/codex_model_router_8_couplings_specs.json",
+        "status": "different",
+        "archive_sha256": "4b0a7d7e6cf687a3745a2219ddba2e9fc599f6a1fe4ace0e6ce310e26c10a584",
+        "current_sha256": "fd051fc4d8a3219283025b8cda72242b98d63eca10cac13cc4baaf2b218a8a06"
+      },
+      {
+        "path": "data/knowledge/multimodal_10pdf_synthesis.json",
+        "status": "identical",
+        "archive_sha256": "d262ba9fddd45c79fbbab378029f72b09bc986a806a865e0871e28e7415a02cd",
+        "current_sha256": "d262ba9fddd45c79fbbab378029f72b09bc986a806a865e0871e28e7415a02cd"
+      },
+      {
+        "path": "data/knowledge/real_world_framework_capabilities.json",
+        "status": "identical",
+        "archive_sha256": "29c9355c980d539b30c7fbd2c3a740f3f275d4631ca6f30c9972c4975c4839e4",
+        "current_sha256": "29c9355c980d539b30c7fbd2c3a740f3f275d4631ca6f30c9972c4975c4839e4"
+      },
+      {
+        "path": "data/knowledge/seed/README.md",
+        "status": "identical",
+        "archive_sha256": "8bc4f1e00d50d99dddf0815cd6cf07e69e2e5e09b1c64f68379e3fb1eb2f5f9c",
+        "current_sha256": "8bc4f1e00d50d99dddf0815cd6cf07e69e2e5e09b1c64f68379e3fb1eb2f5f9c"
+      },
+      {
+        "path": "data/knowledge/seed/SOURCES.md",
+        "status": "identical",
+        "archive_sha256": "3b577005e1db167cd8dc65622d532271d1a63e6739aedfd28eae0850b7c60680",
+        "current_sha256": "3b577005e1db167cd8dc65622d532271d1a63e6739aedfd28eae0850b7c60680"
+      },
+      {
+        "path": "data/knowledge/seed/accounting-arithmetic.json",
+        "status": "identical",
+        "archive_sha256": "b986ad079665eea43fae08e3934487d40163d8ce8b2a0168b660d9d2c8518a74",
+        "current_sha256": "b986ad079665eea43fae08e3934487d40163d8ce8b2a0168b660d9d2c8518a74"
+      },
+      {
+        "path": "data/knowledge/seed/bridge-messaging.json",
+        "status": "identical",
+        "archive_sha256": "485e0866116befb63c80f9d23e52c648350195d8af3c7e880521b0a1bd113ee6",
+        "current_sha256": "485e0866116befb63c80f9d23e52c648350195d8af3c7e880521b0a1bd113ee6"
+      },
+      {
+        "path": "data/knowledge/seed/capability-provenance.json",
+        "status": "identical",
+        "archive_sha256": "0c4e194087da738333a24446447a3d200fe30f20a3c0b60eeb5e3c275c3a9ef2",
+        "current_sha256": "0c4e194087da738333a24446447a3d200fe30f20a3c0b60eeb5e3c275c3a9ef2"
+      },
+      {
+        "path": "data/knowledge/seed/defi-accounting.json",
+        "status": "identical",
+        "archive_sha256": "bedcc531a7bbf320c8f8c4eab2ae2102e72c3d2b98377b8ea0bc98f8ecfe8a4f",
+        "current_sha256": "bedcc531a7bbf320c8f8c4eab2ae2102e72c3d2b98377b8ea0bc98f8ecfe8a4f"
+      },
+      {
+        "path": "data/knowledge/seed/indexing-consistency.json",
+        "status": "identical",
+        "archive_sha256": "d079cb93c603c883611f2ca95c4b0b4fcb974179d26abc36f8a99da1ad052b42",
+        "current_sha256": "d079cb93c603c883611f2ca95c4b0b4fcb974179d26abc36f8a99da1ad052b42"
+      },
+      {
+        "path": "data/knowledge/seed/oracle-data-integrity.json",
+        "status": "identical",
+        "archive_sha256": "ad948451a4076dd6ef658702aea1c885767750fcf9fc235cfece95781444336c",
+        "current_sha256": "ad948451a4076dd6ef658702aea1c885767750fcf9fc235cfece95781444336c"
+      },
+      {
+        "path": "data/knowledge/seed/package-upgrade-invariants.json",
+        "status": "identical",
+        "archive_sha256": "1b7072d00aefc18b74dfbebe201b91d201e177c6a7e0f893117b66d8a1c2351a",
+        "current_sha256": "1b7072d00aefc18b74dfbebe201b91d201e177c6a7e0f893117b66d8a1c2351a"
+      },
+      {
+        "path": "data/knowledge/seed/protocol-limits-availability.json",
+        "status": "identical",
+        "archive_sha256": "97c6201deff96f292fab88fe01a4f8eeb1220d6a8acb440cc8cf18236c1fa888",
+        "current_sha256": "97c6201deff96f292fab88fe01a4f8eeb1220d6a8acb440cc8cf18236c1fa888"
+      },
+      {
+        "path": "data/knowledge/seed/ptb-state-invariants.json",
+        "status": "identical",
+        "archive_sha256": "dfcb9634a58c9deee45ea76df41ff07f7d39452476e5491929d6fec8302b4fb5",
+        "current_sha256": "dfcb9634a58c9deee45ea76df41ff07f7d39452476e5491929d6fec8302b4fb5"
+      },
+      {
+        "path": "data/knowledge/seed/shared-object-authorization.json",
+        "status": "identical",
+        "archive_sha256": "63d0093afd59e0f2b1ea8f016d3ab95699b5c296bafbe71deb74ad935485b4ec",
+        "current_sha256": "63d0093afd59e0f2b1ea8f016d3ab95699b5c296bafbe71deb74ad935485b4ec"
+      },
+      {
+        "path": "data/knowledge/seed/testing-formal-verification.json",
+        "status": "identical",
+        "archive_sha256": "b30e68a93c84fd7044c37a44d9e200b6a30b58139be17b44f0aa5cb379534902",
+        "current_sha256": "b30e68a93c84fd7044c37a44d9e200b6a30b58139be17b44f0aa5cb379534902"
+      },
+      {
+        "path": "data/knowledge/seed/testing-methodology.json",
+        "status": "identical",
+        "archive_sha256": "37d8f4f6d3524e8f82bfcbff1a3d183fc0c5ba1a89dc6351eeca0d9064af826b",
+        "current_sha256": "37d8f4f6d3524e8f82bfcbff1a3d183fc0c5ba1a89dc6351eeca0d9064af826b"
+      },
+      {
+        "path": "data/knowledge/sui_mainnet_live_registry.json",
+        "status": "identical",
+        "archive_sha256": "dc8ce4db95300a7dc69521922dd8e423235e395e709f6280223ecaeb6ded8e20",
+        "current_sha256": "dc8ce4db95300a7dc69521922dd8e423235e395e709f6280223ecaeb6ded8e20"
+      }
+    ],
+    "catalog": {
+      "archive_declared": 68,
+      "archive_actual": 75,
+      "current_declared": 94,
+      "current_actual": 94,
+      "added_pattern_ids": [
+        "DOM-CLOB-EXPONENT-BUFFER-OVERFLOW-081",
+        "DOM-CROSS-MARGIN-SUBACCOUNT-ISOLATION-079",
+        "DOM-INV-DOMAIN-83-083",
+        "DOM-INV-DOMAIN-84-084",
+        "DOM-INV-DOMAIN-85-085",
+        "DOM-INV-DOMAIN-86-086",
+        "DOM-INV-DOMAIN-87-087",
+        "DOM-INV-DOMAIN-88-088",
+        "DOM-INV-DOMAIN-89-089",
+        "DOM-INV-DOMAIN-90-090",
+        "DOM-INV-DOMAIN-91-091",
+        "DOM-INV-DOMAIN-92-092",
+        "DOM-INV-DOMAIN-93-093",
+        "DOM-INV-DOMAIN-94-094",
+        "DOM-LENDING-CTOKEN-DOUBLE-ROUND-078",
+        "DOM-MOVE2024-MACRO-GUARD-RETURN-076",
+        "DOM-OBLIGATION-STUB-LIQUIDATION-IMMUNITY-082",
+        "DOM-PERP-ORACLE-VAMM-DESYNC-080",
+        "DOM-UPGRADE-ENUM-BCS-DESERIALIZE-077"
+      ],
+      "removed_pattern_ids": []
+    },
+    "seeds": [
+      {
+        "path": "data/knowledge/seed/accounting-arithmetic.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/bridge-messaging.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/capability-provenance.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/defi-accounting.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/indexing-consistency.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/oracle-data-integrity.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/package-upgrade-invariants.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/protocol-limits-availability.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/ptb-state-invariants.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/shared-object-authorization.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/testing-formal-verification.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      },
+      {
+        "path": "data/knowledge/seed/testing-methodology.json",
+        "review_status": "pending",
+        "approved_for_cloud": false
+      }
+    ],
+    "seed_meaning": "Defensive/domain knowledge records, not Movy executable fuzz corpus or confirmed findings.12records pending/not cloud approved.",
+    "loader": "src/sui_audit_workflow/knowledge_store.py::load_approved_records checks schema,id==record_id,review approved andapproved_for_cloud. Do not silently flip review flags.",
+    "consumer_references": [
+      "framework_execution_matrix.py loads real_world_framework_capabilities.json and live registry",
+      "asi_arch_swarm.py references advanced_domain_catalog.json",
+      "cloud_platform vmworker/contextcache/catalogingest references",
+      "storage_router.rs::load_all_dynamic_invariants_from_ring",
+      "search_space_4d.rs domaincatalog/registry load"
+    ],
+    "consumer_scope": "Static references only; path resolution/retrieved content impact still to verify.",
+    "policy": "All20archive members present,17identical/3different; preserve richer current94pattern catalog, do not overwrite with older75 or count68metadata.",
+    "plan": "implementation_plan.md#knowledge-seed-acceptance",
+    "runtime_verified": false
+  },
+  "doc06_original_source_comparison": {
+    "id": "C-ORIGINAL06-20261117",
+    "at": "2026-11-17T19:00:00+01:00",
+    "attachment": "C:/Users/User/.codex/attachments/e00991c5-1893-4245-afe8-1d1f35e79512/Eingefügter Text.txt",
+    "attachment_sha256": "cfd7d079e8d6490d22e3b4ce13574c0e86ebf610d42984b17ab47bafdb6343f5",
+    "archive": "docs/heavy_worker_recon_20261114/backups_20261030/shadow_full_cluster_backup_20261030.tar.gz",
+    "member": "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+    "archive_member_sha256": "91b8e1af878b198af22b1f61426c9e86098b33a06a79fd18f9127f1374d4d01c",
+    "normalized_text_equal": true,
+    "source_lines": 1260,
+    "full_text_comparison_blocks": 32,
+    "coverage": "All difference blocks read against previously completely reviewed06. Opening/A1/C5/F2 read directly; specialist independently reviewed full diff and routing.",
+    "literal_cognitive_phase_names": false,
+    "source_diagram": "Cognitive/trust -> DualGraph/cartography -> Rust/MMODE -> normalized evidence back",
+    "responsibilities": [
+      "Erkenntnis",
+      "Ausführung",
+      "Vertrauen"
+    ],
+    "flash_role": "Selected KI worker for semantic gap/contradiction; sixfield context. Argon for complex reasoning escalation. Exact model identity/deployment unverified.",
+    "routing": [
+      "Deterministic capability query",
+      "Parameterized shared-object filtering",
+      "AST/bytecode diff and STALE invalidation",
+      "Sophia/PropertySpec template recall",
+      "LLM only for unresolved semantic gap or interpretation"
+    ],
+    "historical_pairing": "Movy and Belobog both described via isolated container IPC; preserve separate fork/runtime dependencies and capability roles; source assertions not current CLI verification.",
+    "current_policy": "Zero-Belobog preserved; historical text not mass-replaced; migration to current Movy must retain original role contracts.",
+    "correction": "Derived fourphase mapping demoted; original adaptive responsibility model controls implementation, no mandatory repeatedLLM calls."
+  }
 }

@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "root": "C:\\Users\\User\\Desktop\\Shadow1",
+  "git_head": "e3134f01706c85967ff6868b6dcd0e2b1181a7df",
+  "files": 16747,
+  "missing_tracked_files": 0,
+  "source_files_hashed": 1889,
+  "symbols": 2512,
+  "local_python_import_edges": 85,
+  "python_parse_errors": 0,
+  "parsers": {
+    "python_ast": 1279,
+    "rust_lexical": 1233
+  },
+  "framework_sources": [
+    {
+      "requested": "external_frameworks/movy",
+      "path": "external_frameworks/movy",
+      "files": 447,
+      "tracked_files": 0,
+      "untracked_files": 447,
+      "source_files_hashed": 407,
+      "symbols": 1445,
+      "cargo_packages": [
+        {
+          "manifest": "crates/movy/Cargo.toml",
+          "name": "movy"
+        },
+        {
+          "manifest": "crates/movy-analysis/Cargo.toml",
+          "name": "movy-analysis"
+        },
+        {
+          "manifest": "crates/movy-aptos/Cargo.toml",
+          "name": "movy-aptos"
+        },
+        {
+          "manifest": "crates/movy-fork-tests/Cargo.toml",
+          "name": "movy-fork-tests"
+        },
+        {
+          "manifest": "crates/movy-fuzz/Cargo.toml",
+          "name": "movy-fuzz"
+        },
+        {
+          "manifest": "crates/movy-replay/Cargo.toml",
+          "name": "movy-replay"
+        },
+        {
+          "manifest": "crates/movy-static-analysis/Cargo.toml",
+          "name": "movy-static-analysis"
+        },
+        {
+          "manifest": "crates/movy-sui/Cargo.toml",
+          "name": "movy-sui"
+        },
+        {
+          "manifest": "crates/movy-sui-stds/Cargo.toml",
+          "name": "movy-sui-stds"
+        },
+        {
+          "manifest": "crates/movy-types/Cargo.toml",
+          "name": "movy-types"
+        }
+      ],
+      "python_parse_errors": 0,
+      "excluded_entries": 7
+    }
+  ],
+  "framework_source_symbols": 1445,
+  "content_fingerprints": {
+    "files": "c95c4bc302c5ceeda8e7c722916f720a8df0b1836a67aa2cf707a404b856b227",
+    "symbols": "bee502e237917300e0fe1224934c015ffb1c37f534fa25d5a847ba0db629d0f0",
+    "imports": "1f74eca36c4a1c08e9c2161b4cf1ef64b5d99f347d57a28d1b5f6f1278163d7d",
+    "parse-errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "framework-files": "5e996ea53aa93390ec77fc19749b8243ed4382761a793066caf0771bbdabad37",
+    "framework-symbols": "1e75b41e4dbb0901d0348e9b59ed7757a3f13e1c1be545d7a33a55a8a3124611"
+  },
+  "output_directory": "C:\\Users\\User\\Desktop\\Shadow1\\artifacts\\indexing\\movy-framework-source-20261116",
+  "limits": [
+    "No runtime verification",
+    "Rust symbols are lexical",
+    "External imports are not wiring failures",
+    "Payload/vendor paths are inventoried without reading",
+    "Git HEAD alone excludes uncommitted changes; use fingerprints",
+    "Framework source indexing is opt-in and reads source only; no execution, no behavioural/runtime coverage claim"
+  ]
+}

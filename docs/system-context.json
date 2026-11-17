@@ -59,7 +59,7 @@
   "rule": "Only claim and edit owned paths; evidence before completion; no duplicate cloud mutations.",
   "priority_directive": "docs/00-RECOVERY-PRIORITY.md",
   "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
-  "latest_runtime_authority": "Fatma current source VM; verify target deltas",
+  "latest_runtime_authority": "Active target from config/gcp-targets.json (shadow-control / shadow-511912); Fatma is historical recovery source, not active runtime authority.",
   "implementation_authority": {
     "plan": "implementation_plan.md",
     "traceability": "docs/implementation-traceability.json",
@@ -220,5 +220,26 @@
       "/usr/local/bin/cvlm returns ToolUnavailable exit=127 (certoraSuiProver absent on VM)",
       "ityfuzz UNKNOWN_VERSION on Sui Move v6/v7 bytecode; Codespaces Windows SSH host-key ACL"
     ]
+  },
+  "session_bootstrap": {
+    "entry": "docs/00-EDITOR-HANDOFF.md",
+    "section": "CODEX-COMPACT-HANDOFF",
+    "canonical_workspace": "C:/Users/User/Desktop/Shadow1",
+    "priority": "Continue existing restoration with source-faithful adaptive routing; current agent claims and latest direct correction before old copied prompts.",
+    "load_policy": "Read compact entry; load relevant JSON keys and source sections on demand; no full Master/plan/report preload.",
+    "config_verified": "Global TOML and fresh CLI MCP inventory checked; current Desktop chat MCP availability is separate.",
+    "memory_mcp": "Absent in current global TOML; previous removed contents unverified.",
+    "routing": "docs/00-NAVIGATION-HUB.md#task-routing",
+    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
+    "work_order": "implementation_plan.md#agent-work-order",
+    "current_package": "docs/progress.json#/documentation_integration",
+    "rule": "Compact entry and selected JSON keys; relevant sections only; coordinator reviews bounded returns.",
+    "current_review_priority": "implementation_plan.md#cognitive-loop-06 and #knowledge-seed-acceptance; C06A-F combine prior checks, current code first",
+    "delivery_contract": "implementation_plan.md#worktree-experiments",
+    "feed_contract": "implementation_plan.md#feed-lake-contract",
+    "doc06_model": "Original responsibility model and adaptive graph/memory/tool routing; no compulsory fourphase LLM pipeline; use selective escalation and sixfield context.",
+    "active_directive": "docs/coordination.json#/active_directive",
+    "complete_order": "docs/00-AGENT-COMMUNICATION.md#complete-architecture-order",
+    "jetson_source": "User reports knowledge stores/KuzuCPG/scripts remain on Jetson; archive/local completeness does not establish full Jetson recovery; inspect via current configured connection before replacement."
   }
 }

@@ -1,0 +1,20 @@
+[
+  {
+    "target_protocol": "DeepBook_v3",
+    "target_module": "pool",
+    "target_function": "borrow_flashloan_base",
+    "package_digest": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+    "checkpoint": 339738000,
+    "defect_triple_id": 47,
+    "eval_space_id": 47
+  },
+  {
+    "target_protocol": "DeepBook_v3",
+    "target_module": "custodian_v2",
+    "target_function": "withdraw_available_balance",
+    "package_digest": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+    "checkpoint": 339738000,
+    "defect_triple_id": 31,
+    "eval_space_id": 31
+  }
+]

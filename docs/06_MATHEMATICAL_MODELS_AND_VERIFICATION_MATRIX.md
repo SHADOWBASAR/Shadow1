@@ -1,5 +1,12 @@
 # 06: MATHEMATICAL MODELS, MARKOV DYNAMICS & VERIFICATION MATRIX
 
+<!-- SHADOW-DOC06-REVIEW BEGIN -->
+**AktuelleIntegrationspflicht:** DiesesDokument vollständigalsQuellarchitektur einordnen, Detailabschnittegezieltladen. [Originalmodell, adaptive Übergaben, Schema-/Modellkonflikte und Abnahme](../implementation_plan.md#cognitive-loop-06), [Archivwissen/Seeds](../implementation_plan.md#knowledge-seed-acceptance). HistorischeTopologien/CLI/Gates/Leistungswerte vonaktuellerAusführungtrennen; aufgeführteZahlen/WidersprüchevorFestcodierungprüfen. DerMasterbleibtArchitekturgrundbuch, ImplementierungsplanUmsetzung, ProgressLaufstand. KeinepauschaleNeuanlagevonCratesoderPflichtausführungallerTools. Befundindex doc06_complete_cognitive_contract enthältLeseabdeckungundReferenzen.
+
+**Originaltreue:** Der bereitgestellte Originaltext entspricht dem Archivstand. Erkenntnis, Ausführung und Vertrauen sowie Graph-/Gedächtnisvermittlung sind keine feste Vierphasen-KI-Pipeline. Flash/Argon nur gezielt nach deterministischem Abruf/Recall einschalten. Historisch gemeinsamer Belobog-/Movy-Betrieb und Fork-/IPC-Abhängigkeiten sind als Quelle zu erhalten; heutige Zero-Belobog-Entscheidung davon getrennt behandeln.
+<!-- SHADOW-DOC06-REVIEW END -->
+
+
 **Project SHADOW — Mathematische Gesamtspezifikation & Formale Beweisführung**  
 **Quellen:** `docs/06`, `docs/10`, `docs/11`, `docs/12`, `docs/65`  
 **Stand:** 15.11.2026 (Aktualisiert von 05.11.2026 gemäß Master-Plan v11.3)

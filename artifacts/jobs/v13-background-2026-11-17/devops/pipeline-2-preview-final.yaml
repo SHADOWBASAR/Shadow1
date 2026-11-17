@@ -1,0 +1,183 @@
+﻿trigger:
+  branches:
+    include:
+    - main
+  paths:
+    exclude:
+    - '*.md'
+    - 'ARCHITWEKTURIDEEN/*'
+    - 'docs/*'
+pr:
+  branches:
+    include:
+    - main
+parameters:
+- name: agentPool
+  type: string
+  default: Azure Pipelines
+variables:
+- name: CARGO_TERM_COLOR
+  value: always
+- name: PYTHON_VERSION
+  value: '3.12'
+stages:
+- stage: Rust
+  displayName: Rust workspace
+  jobs:
+  - job: rust
+    timeoutInMinutes: 45
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: 6d15af64-176c-496d-b583-fd2ae21d4df4@1
+      inputs:
+        repository: self
+        fetchDepth: 1
+    - task: CmdLine@2
+      displayName: Toolchain
+      inputs:
+        script: |
+          set -e
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy
+          rustup default stable
+    - task: Cache@2
+      inputs:
+        key: 'cargo | "$(Agent.OS)" | Cargo.lock'
+        path: $(Pipeline.Workspace)/.cargo-target
+      displayName: Cache cargo target
+    - task: CmdLine@2
+      displayName: Fingerprinted source index
+      inputs:
+        script: python3 scripts/indexing/build_system_index.py --strict-python
+    - task: ecdc45f6-832d-4ad9-b52b-ee49e94659be@1
+      inputs:
+        path: artifacts/system-index
+        artifactName: source-index
+    - task: CmdLine@2
+      displayName: Graph projection format check
+      inputs:
+        script: cargo fmt --package shadow-graph-projection -- --check
+    - task: CmdLine@2
+      displayName: Clippy
+      inputs:
+        script: cargo clippy --workspace --all-targets -- -D warnings
+    - task: CmdLine@2
+      displayName: Check root Rust workspace
+      env:
+        CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+      inputs:
+        script: cargo check --workspace --locked
+    - task: CmdLine@2
+      displayName: Graph crate unit tests
+      env:
+        CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+      inputs:
+        script: cargo test --locked --workspace --all-targets
+    - task: CmdLine@2
+      displayName: Synthetic math and validation unit tests
+      env:
+        CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+      inputs:
+        script: cargo test --locked -p shadow-campaign-controller -p shadow-validators
+    - task: CmdLine@2
+      displayName: Check Rust controller
+      inputs:
+        script: cargo check --locked --manifest-path rust_controller/Cargo.toml
+    - task: CmdLine@2
+      displayName: Adapted crate regression tests
+      inputs:
+        script: cargo test --locked --workspace --manifest-path crates_movy_adapted/Cargo.toml
+    - task: CmdLine@2
+      displayName: Synthetic controller graph and math tests
+      inputs:
+        script: cargo test --locked --manifest-path rust_controller/Cargo.toml --test ci_offline
+- stage: Python
+  displayName: Selected offline Python tests
+  dependsOn: []
+  jobs:
+  - job: pytest
+    timeoutInMinutes: 30
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: UsePythonVersion@0
+      inputs:
+        versionSpec: $(PYTHON_VERSION)
+    - task: CmdLine@2
+      displayName: Install
+      inputs:
+        script: |
+          set -e
+          python -m pip install --upgrade pip
+          pip install -e ".[test]"
+    - task: CmdLine@2
+      displayName: Selected schema and report tests
+      inputs:
+        script: >
+          python -m pytest tests/test_ci_stage_summary.py tests/test_memory_preservation.py tests/test_ci_junit_collection.py tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_approved_offline_run_is_valid tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_run_rejects_live_access_and_unknown_fields tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_candidate_requires_citations_and_rejects_extra_fields tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_validation_result_requires_offline_assertions tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_defensive_knowledge_record_requires_provenance_and_review tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_cloud_knowledge_requires_approved_sources tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_record_validates_source_uri_and_review_time tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_knowledge_seed_is_blocked_from_cloud_until_approved tests/test_audit_schemas.py::AuditArtifactSchemaTests::test_search_pipeline_dry_run_does_not_connect_to_azure --junitxml=$(Build.ArtifactStagingDirectory)/junit.xml
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFiles: $(Build.ArtifactStagingDirectory)/junit.xml
+        testRunTitle: pytest
+        failTaskOnFailedTests: true
+        failTaskOnMissingResultsFile: true
+- stage: Infra
+  displayName: Bicep validation
+  dependsOn: []
+  jobs:
+  - job: bicep
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: CmdLine@2
+      displayName: Bicep build
+      inputs:
+        script: |
+          set -e
+          for f in bicep/foundry-memory.bicep bicep/telemetry.bicep bicep/main.bicep; do
+            az bicep build --file "$f" --stdout > /dev/null
+          done
+- stage: Report
+  displayName: Publish stage status
+  dependsOn:
+  - Rust
+  - Python
+  - Infra
+  condition: always()
+  variables:
+  - name: rustResult
+    value: $[ stageDependencies.Rust.rust.result ]
+  - name: pythonResult
+    value: $[ stageDependencies.Python.pytest.result ]
+  - name: infraResult
+    value: $[ stageDependencies.Infra.bicep.result ]
+  jobs:
+  - job: report
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: 6d15af64-176c-496d-b583-fd2ae21d4df4@1
+      inputs:
+        repository: self
+        fetchDepth: 1
+    - task: UsePythonVersion@0
+      inputs:
+        versionSpec: $(PYTHON_VERSION)
+    - task: CmdLine@2
+      displayName: Record stage results
+      env:
+        BUILD_COMMIT: $(Build.SourceVersion)
+        BUILD_ID: $(Build.BuildId)
+        RUST_RESULT: $(rustResult)
+        PYTHON_RESULT: $(pythonResult)
+        INFRA_RESULT: $(infraResult)
+        SUMMARY_PATH: $(Build.ArtifactStagingDirectory)/stage-summary.json
+      inputs:
+        script: python scripts/ci_stage_summary.py
+    - task: ecdc45f6-832d-4ad9-b52b-ee49e94659be@1
+      inputs:
+        path: $(Build.ArtifactStagingDirectory)/stage-summary.json
+        artifactName: stage-summary
+
+

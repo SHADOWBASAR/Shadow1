@@ -1,0 +1,340 @@
+{
+  "runId": "b925d129-437b-4b27-9ac7-3cdcef43a10d",
+  "status": "ok",
+  "summary": "completed",
+  "result": {
+    "payloads": [
+      {
+        "text": "**Aktueller Snapshot auf VM geprüft: 4 bestanden, 0 Fehler, 0 übersprungen; 3,50 s.**\n\n- VM: `shadow-control`, IAP, Projekt `shadow-511912`.\n- Interpreter: `/mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python` — Python 3.12.3.\n- Reale Backends bestätigt: Kuzu 0.11.3, Z3 4.8.12, pandas 3.1.1, Arrow 26.0.1, NetworkX 3.7.\n- Lokale Vorher-/Nachher-Hashes und VM-Snapshot stimmen überein; keine concurrent source edits erkannt.\n- Keine Produktcodeänderungen, Installationen oder Live-Store-Zugriffe.\n\n**SHA256**\n```text\nTest:   e66f87f5c38aa9c2356029843e56a528e5363907932123edabcf3524178ee570\nKuzu:   5c70238aec56aa04a6d06fd62e44f590cf06f9071f68f60f8fd07510637c71a3\nZ3:     d1efa52edfb67b4a22805732e4eec9a6d52f5e03be73da57e166b69b3f9bc5ac\nJUnit:  77a792999c0dae497ff58b878414aa34115b4ebb10fea56ffb5cf39818d4c108\nLog:    704500a98600b734fa73447dc4eff849ef0482f15428f98aa2635176eef29e0f\nFreeze: 677a2c238a07431e011a1b94ab152f0b59759cd199b585ff87ff17f3ca3038ba\nReport: 8b4daad91e26b8bc02affd9cb0f95701b3fd44166ce385ad029da59a307a6e0a\n```\n\nExakter ausgeführter Befehl steht in `artifacts/openclaw-vm-python-backends-2026-11-17/current-source/run.sh`; Quellen, JUnit, Log, Freeze und Report liegen daneben. `current_source_rerun` wurde dem bestehenden JSON-Bericht hinzugefügt, einschließlich Review-Caveat, ohne historische Aussagen zu entfernen.\n\n**Kein Ausführungsblocker.** Ergebnis gilt ausschließlich für die vorhandenen Kalibrierungsassertionen dieses Snapshots — keine Live-Graph-/Closed-Loop-Akzeptanz oder verifizierten Vulnerabilities. Die vom Reviewer genannten Assertion-Lücken bleiben bestehen.",
+        "mediaUrl": null
+      }
+    ],
+    "meta": {
+      "durationMs": 153623,
+      "agentMeta": {
+        "sessionId": "fdcf5f11-907f-4791-a640-4c624127f65d",
+        "sessionFile": "agent:shadow-framework-engineer:explicit:fdcf5f11-907f-4791-a640-4c624127f65d",
+        "provider": "shadow-foundry",
+        "model": "gpt-6.1-sol",
+        "contextTokens": 922000,
+        "contextTokensSource": "resolved",
+        "agentHarnessId": "openclaw",
+        "credentialSource": {
+          "kind": "direct",
+          "evidence": "environment",
+          "authorization": "declared"
+        },
+        "usage": {
+          "usageReport": {
+            "state": "available"
+          },
+          "input": 75,
+          "output": 4534,
+          "cacheRead": 897938,
+          "cacheWrite": 44835,
+          "reasoningTokens": 93,
+          "total": 947382,
+          "cost": {
+            "total": 0
+          }
+        },
+        "lastCallUsage": {
+          "input": 3,
+          "output": 598,
+          "cacheRead": 44044,
+          "cacheWrite": 791,
+          "cost": {
+            "total": 0
+          },
+          "contextUsage": {
+            "state": "available",
+            "promptTokens": 44838,
+            "totalTokens": 45436
+          },
+          "usageReport": {
+            "state": "available"
+          },
+          "reasoningTokens": 0,
+          "total": 45436
+        },
+        "promptTokens": 44838,
+        "contextBudgetStatus": {
+          "schemaVersion": 1,
+          "source": "pre-prompt-estimate",
+          "updatedAt": 1794874982110,
+          "provider": "shadow-foundry",
+          "model": "gpt-6.1-sol",
+          "route": "fits",
+          "shouldCompact": false,
+          "estimatedPromptTokens": 32049,
+          "contextTokenBudget": 922000,
+          "promptBudgetBeforeReserve": 902000,
+          "reserveTokens": 20000,
+          "effectiveReserveTokens": 20000,
+          "remainingPromptBudgetTokens": 869951,
+          "overflowTokens": 0,
+          "toolResultReducibleChars": 0,
+          "messageCount": 23,
+          "unwindowedMessageCount": 23,
+          "sessionId": "fdcf5f11-907f-4791-a640-4c624127f65d"
+        },
+        "codeModeEngaged": false,
+        "assistantTurns": 25,
+        "bridgeCalls": {
+          "search": 0,
+          "describe": 0,
+          "call": 0
+        },
+        "terminalReceipt": {
+          "runId": "b925d129-437b-4b27-9ac7-3cdcef43a10d",
+          "sessionId": "fdcf5f11-907f-4791-a640-4c624127f65d",
+          "turnId": "b925d129-437b-4b27-9ac7-3cdcef43a10d",
+          "requested": {
+            "provider": "shadow-foundry",
+            "model": "gpt-6.1-sol"
+          },
+          "effective": {
+            "provider": "shadow-foundry",
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol"
+          },
+          "successfulToolNames": [
+            "read",
+            "exec",
+            "process",
+            "write"
+          ],
+          "rerouted": false,
+          "terminalDisposition": "visible"
+        }
+      },
+      "aborted": false,
+      "systemPromptReport": {
+        "source": "run",
+        "generatedAt": 1794874981743,
+        "sessionId": "fdcf5f11-907f-4791-a640-4c624127f65d",
+        "sessionKey": "agent:shadow-framework-engineer:explicit:fdcf5f11-907f-4791-a640-4c624127f65d",
+        "provider": "shadow-foundry",
+        "model": "gpt-6.1-sol",
+        "workspaceDir": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-framework-engineer",
+        "bootstrapMaxChars": 6000,
+        "bootstrapTotalMaxChars": 16000,
+        "bootstrapTruncation": {
+          "warningMode": "always",
+          "warningShown": false,
+          "truncatedFiles": 0,
+          "nearLimitFiles": 0,
+          "totalNearLimit": false
+        },
+        "sandbox": {
+          "mode": "off",
+          "sandboxed": false
+        },
+        "systemPrompt": {
+          "chars": 27334,
+          "hash": "138a31268ec7ff2ec57227714b410ebfde12c2e3a538fd12c4e9688bfcf254a4",
+          "projectContextChars": 3622,
+          "nonProjectContextChars": 23712
+        },
+        "injectedWorkspaceFiles": [
+          {
+            "name": "AGENTS.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-framework-engineer\\AGENTS.md",
+            "missing": false,
+            "rawChars": 1039,
+            "injectedChars": 1039,
+            "truncated": false
+          },
+          {
+            "name": "SOUL.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-framework-engineer\\SOUL.md",
+            "missing": false,
+            "rawChars": 1526,
+            "injectedChars": 1526,
+            "truncated": false
+          },
+          {
+            "name": "IDENTITY.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-framework-engineer\\IDENTITY.md",
+            "missing": false,
+            "rawChars": 168,
+            "injectedChars": 168,
+            "truncated": false
+          },
+          {
+            "name": "USER.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-framework-engineer\\USER.md",
+            "missing": false,
+            "rawChars": 237,
+            "injectedChars": 237,
+            "truncated": false
+          }
+        ],
+        "skills": {
+          "promptChars": 1001,
+          "hash": "5aef9a84c33561fff4fa1fc19b3053821a4339ff555d5ce79e91738fe1bcdcd2",
+          "entries": [
+            {
+              "name": "shadow-framework-engineer",
+              "blockChars": 223
+            },
+            {
+              "name": "vm-isolated-test-run",
+              "blockChars": 404
+            }
+          ]
+        },
+        "tools": {
+          "listChars": 0,
+          "schemaChars": 6666,
+          "entries": [
+            {
+              "name": "ls",
+              "summaryChars": 192,
+              "summaryHash": "90bdd7a772f66ad236d45f18e28ee873b8c795fe219804f2c19074a867423e20",
+              "schemaChars": 254,
+              "schemaHash": "ebe8d6a85b7011ec7e0d43a759b3b53b1ce96e682f54a64312b10e89260e9af9",
+              "propertiesCount": 3
+            },
+            {
+              "name": "read",
+              "summaryChars": 164,
+              "summaryHash": "d136f5b09e28d671addad4ca800b75b8aa6a36002bc739ead964f618d3e34829",
+              "schemaChars": 481,
+              "schemaHash": "b1b9b637dfe1dfade40f50c37cf840a298f1992b534cb9425b7470233a6b0cbb",
+              "propertiesCount": 5
+            },
+            {
+              "name": "edit",
+              "summaryChars": 130,
+              "summaryHash": "4149500b1f6501ec6450e4c048bdb6844764dd4a888a10846726cbbc7256152e",
+              "schemaChars": 501,
+              "schemaHash": "adf3140833ca927b84c66c989d6833fdcbd9de011dd2ffc59f9a2c4d3c25f127",
+              "propertiesCount": 2
+            },
+            {
+              "name": "write",
+              "summaryChars": 49,
+              "summaryHash": "f9ce3d8ac929a51498c03331b97c59bfaa2bb4d25580a5ddf0102e6a8e173aec",
+              "schemaChars": 191,
+              "schemaHash": "b61d2da23febf5fbda55e391526f36d283e9e9fb7f1a1dbadcf5c618a0632287",
+              "propertiesCount": 2
+            },
+            {
+              "name": "apply_patch",
+              "summaryChars": 71,
+              "summaryHash": "5c1173efe93d080a386a23216bc3e58db2e0033eb3ddea697eb2439938b7cae4",
+              "schemaChars": 153,
+              "schemaHash": "05521268363ff4f191472c90d69ef08a503ba9acf1d2febc50b3ee68db32ab65",
+              "propertiesCount": 1
+            },
+            {
+              "name": "exec",
+              "summaryChars": 714,
+              "summaryHash": "f3523ff17e7a7d1622e34fc6dc416aa3a4e03589c558ed06a2e42bc7c3d968c9",
+              "schemaChars": 1549,
+              "schemaHash": "ae4801d14056df2d10528add8259c3174c0460fdc57787dfeaf900bec93f5e22",
+              "propertiesCount": 13
+            },
+            {
+              "name": "process",
+              "summaryChars": 258,
+              "summaryHash": "c9c81d9c38f731d0efcc810924c78c3161c38524baa561c6f9251638d9e164b2",
+              "schemaChars": 1164,
+              "schemaHash": "6cf3281369349e15ea532e644c8ec7f94c96fa6a4e3287272c8cfe90b0960516",
+              "propertiesCount": 12
+            },
+            {
+              "name": "sessions_yield",
+              "summaryChars": 408,
+              "summaryHash": "470a8575514ff51a8f6eec8abb2a40c7f87f58bf706c1198728a0168c73e5e22",
+              "schemaChars": 539,
+              "schemaHash": "a5313700805e438f5ff8096b2d6074432400b6bf8ef9d1e5728a825869930de1",
+              "propertiesCount": 3
+            },
+            {
+              "name": "view_image",
+              "summaryChars": 251,
+              "summaryHash": "e2376193be463d237e7adf38be13783d31bd56422917718b2dd6f3fd6ed216f2",
+              "schemaChars": 360,
+              "schemaHash": "d8118d854eb7c2cb3e6ce3b36dc55f653a1a868c02c411f95ace140807ab81a3",
+              "propertiesCount": 5
+            },
+            {
+              "name": "tool_search",
+              "summaryChars": 508,
+              "summaryHash": "aaacb4524e6a76d0f25d667edd982bc6a29629df1e2e38ffbc90facb135193e6",
+              "schemaChars": 1139,
+              "schemaHash": "0a78304973631f66103ff3f0c767433fdc00fb89d629bd5b12d1ada29940d382",
+              "propertiesCount": 3
+            },
+            {
+              "name": "tool_describe",
+              "summaryChars": 92,
+              "summaryHash": "fc74d14dc28e4026dba1a8904339a6bef1ce8118588e0bff809c37be73ce7a02",
+              "schemaChars": 125,
+              "schemaHash": "8b60055097c87990f29b27c1f82ecea48435ffb1163c486121a2189f118aa0a4",
+              "propertiesCount": 1
+            },
+            {
+              "name": "dispatch_action",
+              "summaryChars": 61,
+              "summaryHash": "0dc569a573cbc94928d868c94a178930879ac898b541cd9009338699a3e7d1fd",
+              "schemaChars": 210,
+              "schemaHash": "f48bfb0705c11b32ccbdfd456b791ce458604b1f51b1e31f61bc2d7b25ae07b9",
+              "propertiesCount": 2
+            }
+          ]
+        },
+        "currentTurn": {
+          "promptChars": 2121,
+          "runtimeContextChars": 119,
+          "modelOnlyPromptChars": 0
+        }
+      },
+      "finalPromptText": "Bounded VM test execution package, no product code changes. Canonical C:/Users/User/Desktop/Shadow1. Read progress/context and own coordination openclaw_vm_python_backends_2026_11_17. You are not alone; preserve edits. Exact permitted writes: append/update docs/reports/openclaw-vm-python-backends-2026-11-17.json with current_source_rerun and copy evidence to artifacts/openclaw-vm-python-backends-2026-11-17/current-source/. No other repo writes. Independent reviewer found current test SHA E66F87F5... differs from previously tested EDA5D455..., so earlier pass does NOT bind current source. Read independent report docs/reports/openclaw-four-format-independent-review-2026-11-17.json only relevant source_binding. Snapshot CURRENT local test tests/test_v11_dataflow_domain_openclaw.py and two actual dependency sources edge_memory/kuzu_cpg_engine.py and src/sui_audit_workflow/z3_formal_prover.py, plus strictly required package init files. Record hashes BEFORE and AFTER to detect concurrent edits. Copy snapshot to a new isolated VM scratch directory and keep exact tested snapshot copies under local artifacts/current-source/source (do not omit source evidence again). VM config/gcp-targets.json actual authorized shadow-control, project shadow-511912, zone europe-west3-a, account silaeren2018@protonmail.com IAP. Use existing /mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python verified venv; no install or global changes. Run exactly four Kuzu/Z3 tests with JUnit in isolated snapshot, scratch DB tmp_path, no live stores. Full four-format acceptance must have actual pandas/arrow/networkx available; skips are not pass. Capture report/JUnit/log/freeze hashes and copy to local artifacts. Do not claim live graph acceptance or verified vulnerabilities from calibration or historical Finding labels. Correct earlier overstatement by appending independent review caveat, not rewriting history. No code fixes, no service restart, no deployments, no migration, no GUI, no child agents; <=300s. Report actual command, interpreter, hashes, 4test counts and any blocker. Compact output.",
+      "finalAssistantVisibleText": "**Aktueller Snapshot auf VM geprüft: 4 bestanden, 0 Fehler, 0 übersprungen; 3,50 s.**\n\n- VM: `shadow-control`, IAP, Projekt `shadow-511912`.\n- Interpreter: `/mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python` — Python 3.12.3.\n- Reale Backends bestätigt: Kuzu 0.11.3, Z3 4.8.12, pandas 3.1.1, Arrow 26.0.1, NetworkX 3.7.\n- Lokale Vorher-/Nachher-Hashes und VM-Snapshot stimmen überein; keine concurrent source edits erkannt.\n- Keine Produktcodeänderungen, Installationen oder Live-Store-Zugriffe.\n\n**SHA256**\n```text\nTest:   e66f87f5c38aa9c2356029843e56a528e5363907932123edabcf3524178ee570\nKuzu:   5c70238aec56aa04a6d06fd62e44f590cf06f9071f68f60f8fd07510637c71a3\nZ3:     d1efa52edfb67b4a22805732e4eec9a6d52f5e03be73da57e166b69b3f9bc5ac\nJUnit:  77a792999c0dae497ff58b878414aa34115b4ebb10fea56ffb5cf39818d4c108\nLog:    704500a98600b734fa73447dc4eff849ef0482f15428f98aa2635176eef29e0f\nFreeze: 677a2c238a07431e011a1b94ab152f0b59759cd199b585ff87ff17f3ca3038ba\nReport: 8b4daad91e26b8bc02affd9cb0f95701b3fd44166ce385ad029da59a307a6e0a\n```\n\nExakter ausgeführter Befehl steht in `artifacts/openclaw-vm-python-backends-2026-11-17/current-source/run.sh`; Quellen, JUnit, Log, Freeze und Report liegen daneben. `current_source_rerun` wurde dem bestehenden JSON-Bericht hinzugefügt, einschließlich Review-Caveat, ohne historische Aussagen zu entfernen.\n\n**Kein Ausführungsblocker.** Ergebnis gilt ausschließlich für die vorhandenen Kalibrierungsassertionen dieses Snapshots — keine Live-Graph-/Closed-Loop-Akzeptanz oder verifizierten Vulnerabilities. Die vom Reviewer genannten Assertion-Lücken bleiben bestehen.",
+      "finalAssistantRawText": "**Aktueller Snapshot auf VM geprüft: 4 bestanden, 0 Fehler, 0 übersprungen; 3,50 s.**\n\n- VM: `shadow-control`, IAP, Projekt `shadow-511912`.\n- Interpreter: `/mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python` — Python 3.12.3.\n- Reale Backends bestätigt: Kuzu 0.11.3, Z3 4.8.12, pandas 3.1.1, Arrow 26.0.1, NetworkX 3.7.\n- Lokale Vorher-/Nachher-Hashes und VM-Snapshot stimmen überein; keine concurrent source edits erkannt.\n- Keine Produktcodeänderungen, Installationen oder Live-Store-Zugriffe.\n\n**SHA256**\n```text\nTest:   e66f87f5c38aa9c2356029843e56a528e5363907932123edabcf3524178ee570\nKuzu:   5c70238aec56aa04a6d06fd62e44f590cf06f9071f68f60f8fd07510637c71a3\nZ3:     d1efa52edfb67b4a22805732e4eec9a6d52f5e03be73da57e166b69b3f9bc5ac\nJUnit:  77a792999c0dae497ff58b878414aa34115b4ebb10fea56ffb5cf39818d4c108\nLog:    704500a98600b734fa73447dc4eff849ef0482f15428f98aa2635176eef29e0f\nFreeze: 677a2c238a07431e011a1b94ab152f0b59759cd199b585ff87ff17f3ca3038ba\nReport: 8b4daad91e26b8bc02affd9cb0f95701b3fd44166ce385ad029da59a307a6e0a\n```\n\nExakter ausgeführter Befehl steht in `artifacts/openclaw-vm-python-backends-2026-11-17/current-source/run.sh`; Quellen, JUnit, Log, Freeze und Report liegen daneben. `current_source_rerun` wurde dem bestehenden JSON-Bericht hinzugefügt, einschließlich Review-Caveat, ohne historische Aussagen zu entfernen.\n\n**Kein Ausführungsblocker.** Ergebnis gilt ausschließlich für die vorhandenen Kalibrierungsassertionen dieses Snapshots — keine Live-Graph-/Closed-Loop-Akzeptanz oder verifizierten Vulnerabilities. Die vom Reviewer genannten Assertion-Lücken bleiben bestehen.",
+      "replayInvalid": true,
+      "livenessState": "working",
+      "stopReason": "stop",
+      "executionTrace": {
+        "winnerProvider": "shadow-foundry",
+        "winnerModel": "gpt-6.1-sol",
+        "attempts": [
+          {
+            "provider": "shadow-foundry",
+            "model": "gpt-6.1-sol",
+            "result": "success",
+            "stage": "assistant"
+          }
+        ],
+        "fallbackUsed": false,
+        "runner": "embedded"
+      },
+      "requestShaping": {
+        "thinking": "low"
+      },
+      "completion": {
+        "stopReason": "stop",
+        "finishReason": "stop"
+      },
+      "toolSummary": {
+        "calls": 24,
+        "tools": [
+          "read",
+          "exec",
+          "process",
+          "write"
+        ],
+        "failures": 0
+      },
+      "finalAssistantMessageRawText": "**Aktueller Snapshot auf VM geprüft: 4 bestanden, 0 Fehler, 0 übersprungen; 3,50 s.**\n\n- VM: `shadow-control`, IAP, Projekt `shadow-511912`.\n- Interpreter: `/mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python` — Python 3.12.3.\n- Reale Backends bestätigt: Kuzu 0.11.3, Z3 4.8.12, pandas 3.1.1, Arrow 26.0.1, NetworkX 3.7.\n- Lokale Vorher-/Nachher-Hashes und VM-Snapshot stimmen überein; keine concurrent source edits erkannt.\n- Keine Produktcodeänderungen, Installationen oder Live-Store-Zugriffe.\n\n**SHA256**\n```text\nTest:   e66f87f5c38aa9c2356029843e56a528e5363907932123edabcf3524178ee570\nKuzu:   5c70238aec56aa04a6d06fd62e44f590cf06f9071f68f60f8fd07510637c71a3\nZ3:     d1efa52edfb67b4a22805732e4eec9a6d52f5e03be73da57e166b69b3f9bc5ac\nJUnit:  77a792999c0dae497ff58b878414aa34115b4ebb10fea56ffb5cf39818d4c108\nLog:    704500a98600b734fa73447dc4eff849ef0482f15428f98aa2635176eef29e0f\nFreeze: 677a2c238a07431e011a1b94ab152f0b59759cd199b585ff87ff17f3ca3038ba\nReport: 8b4daad91e26b8bc02affd9cb0f95701b3fd44166ce385ad029da59a307a6e0a\n```\n\nExakter ausgeführter Befehl steht in `artifacts/openclaw-vm-python-backends-2026-11-17/current-source/run.sh`; Quellen, JUnit, Log, Freeze und Report liegen daneben. `current_source_rerun` wurde dem bestehenden JSON-Bericht hinzugefügt, einschließlich Review-Caveat, ohne historische Aussagen zu entfernen.\n\n**Kein Ausführungsblocker.** Ergebnis gilt ausschließlich für die vorhandenen Kalibrierungsassertionen dieses Snapshots — keine Live-Graph-/Closed-Loop-Akzeptanz oder verifizierten Vulnerabilities. Die vom Reviewer genannten Assertion-Lücken bleiben bestehen.",
+      "terminalReply": {
+        "disposition": "visible",
+        "text": "**Aktueller Snapshot auf VM geprüft: 4 bestanden, 0 Fehler, 0 übersprungen; 3,50 s.**\n\n- VM: `shadow-control`, IAP, Projekt `shadow-511912`.\n- Interpreter: `/mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python` — Python 3.12.3.\n- Reale Backends bestätigt: Kuzu 0.11.3, Z3 4.8.12, pandas 3.1.1, Arrow 26.0.1, NetworkX 3.7.\n- Lokale Vorher-/Nachher-Hashes und VM-Snapshot stimmen überein; keine concurrent source edits erkannt.\n- Keine Produktcodeänderungen, Installationen oder Live-Store-Zugriffe.\n\n**SHA256**\n```text\nTest:   e66f87f5c38aa9c2356029843e56a528e5363907932123edabcf3524178ee570\nKuzu:   5c70238aec56aa04a6d06fd62e44f590cf06f9071f68f60f8fd07510637c71a3\nZ3:     d1efa52edfb67b4a22805732e4eec9a6d52f5e03be73da57e166b69b3f9bc5ac\nJUnit:  77a792999c0dae497ff58b878414aa34115b4ebb10fea56ffb5cf39818d4c108\nLog:    704500a98600b734fa73447dc4eff849ef0482f15428f98aa2635176eef29e0f\nFreeze: 677a2c238a07431e011a1b94ab152f0b59759cd199b585ff87ff17f3ca3038ba\nReport: 8b4daad91e26b8bc02affd9cb0f95701b3fd44166ce385ad029da59a307a6e0a\n```\n\nExakter ausgeführter Befehl steht in `artifacts/openclaw-vm-python-backends-2026-11-17/current-source/run.sh`; Quellen, JUnit, Log, Freeze und Report liegen daneben. `current_source_rerun` wurde dem bestehenden JSON-Bericht hinzugefügt, einschließlich Review-Caveat, ohne historische Aussagen zu entfernen.\n\n**Kein Ausführungsblocker.** Ergebnis gilt ausschließlich für die vorhandenen Kalibrierungsassertionen dieses Snapshots — keine Live-Graph-/Closed-Loop-Akzeptanz oder verifizierten Vulnerabilities. Die vom Reviewer genannten Assertion-Lücken bleiben bestehen."
+      }
+    },
+    "sourceReplyDeliveryState": "missing"
+  }
+}

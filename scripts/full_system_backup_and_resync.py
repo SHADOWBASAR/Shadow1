@@ -73,7 +73,7 @@ def create_markdown_and_json_findings(findings):
     json_path_32 = "data/findings/ALL_32_VERIFIED_FINDINGS.json"
     json_path_40 = "data/findings/ALL_40_VERIFIED_FINDINGS.json"
     json_path_48 = "data/findings/ALL_48_VERIFIED_FINDINGS.json"
-    md_path = "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md"
+    md_path = "data/findings/VERIFIED_FINDINGS_CATALOG_GENERATED.md"
     
     total_tvl = sum(f.get('delta') or 0 for f in findings)
     data_payload = {"findings": findings, "count": len(findings), "total_tvl_risk_usd": total_tvl, "timestamp": datetime.now(timezone.utc).isoformat()}
@@ -228,7 +228,7 @@ def upload_readable_backup_to_jetson(md_path, json_path, mirror_path):
 Alle 16 verifizierten Befunde, Zero-Days und 20 Master-Dokumente sind hier vollstaendig in Plain-Text Markdown und formatiertem JSON gesichert.
 
 Befehle zum Lesen:
-- Alle Befunde: cat /home/or/shadow1/readable_backup/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md | less
+- JSON-Spiegel: cat /home/or/shadow1/readable_backup/ALL_16_VERIFIED_FINDINGS.json | less
 - Zero-Day MSL Specs: cat /home/or/shadow1/readable_backup/19_ZERO_DAY_FORMAL_SPECIFICATIONS_AND_FALSIFICATION_PROOFS.md | less
 - Cross-Protocol Matrix: cat /home/or/shadow1/readable_backup/18_INTERCONNECTED_CROSS_PROTOCOL_GRAPH_AND_ZERO_DAY_ACTION_MATRIX.md | less
 - BigQuery Mirror: cat /home/or/shadow1/data/bigquery_mirror/verified_findings_bq_mirror.json | less

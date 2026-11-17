@@ -241,7 +241,7 @@ Im Rahmen des umfassenden Audits wurden folgende Schwachstellen identifiziert un
 
 ## 7. Verifikations-Status & Live-Metriken
 
-- **Gesamtkatalog ([docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md](file:///C:/Users/User/Desktop/Shadow1/docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md))**:
+- **Historischer Finding-Stand (siehe `docs/progress.json` & `docs/reports/`):**
   - **70 verifizierte Zero-Days + 9 Multi-Tier Kaskaden** ($4.013.200.000,00 USD TVL-Risiko).
 - **Domain Knowledge Catalog ([data/knowledge/advanced_domain_catalog.json](file:///C:/Users/User/Desktop/Shadow1/data/knowledge/advanced_domain_catalog.json))**:
   - **89 kanonische Patterns** (100% valides Schema über alle 5 Wissensspeicher).

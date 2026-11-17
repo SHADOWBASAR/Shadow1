@@ -1,0 +1,9 @@
+{
+  "build_id": "10",
+  "commit": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+  "stages": {
+    "rust": "Succeeded",
+    "python": "Succeeded",
+    "infra": "Succeeded"
+  }
+}

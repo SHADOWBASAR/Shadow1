@@ -56,6 +56,10 @@ data/corpus/function_defect_eval_space_373740.jsonl.gz
 
 # Ephemeral fuzzing outputs, multi-target cargo dirs, and transient sync bundles
 target_*/
+**/target/
+.pytest_cache/
+knowdit-repo-model-0.6.0/
+.backup_tokens_cleanup_20261029_2024/
 *.tar.gz
 data/movy_runs/
 data/shm_ipc/

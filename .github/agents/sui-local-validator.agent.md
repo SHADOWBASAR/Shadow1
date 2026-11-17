@@ -27,3 +27,8 @@ The schema's `network_egress_blocked` and `synthetic_objects_only` fields are re
 - No exploit/drain scripts or tests that move real assets. A regression must use synthetic local test state and assert an invariant violation or safe abort.
 
 If a command's effect or network behavior is unclear, do not run it; explain the uncertainty and request a narrower local command.
+
+<!-- SHADOW-COMMON-WORKFLOW BEGIN -->
+## Gemeinsame Projekteinordnung
+[Hub](../../docs/00-NAVIGATION-HUB.md#task-routing) und [Auftrags-/Ergebnisvorlage](../../implementation_plan.md#agent-work-order) nutzen. Quellen, Caller/I/O, echte Prüfungen und Lücken im zugewiesenen Paket melden; notwendige Rückfragen/Vertragsänderungen an Hauptagent. Read-only-/Plan-only-/Werkzeuggrenzen dieser Rolle bleiben erhalten; ohne Schreibrecht Ergänzungen mit Zielanker zurückgeben.
+<!-- SHADOW-COMMON-WORKFLOW END -->

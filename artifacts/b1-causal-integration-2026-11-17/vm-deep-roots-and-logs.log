@@ -1,0 +1,198 @@
+=== A. SYSTEMD UNIT FILES FOR SHADOW/MOVY/BRIDGE ===
+/etc/systemd/system/shadow-bridge-daemon.service:6:Environment=PYTHONUNBUFFERED=1
+/etc/systemd/system/shadow-bridge-daemon.service:8:User=User
+/etc/systemd/system/shadow-bridge-daemon.service:9:WorkingDirectory=/mnt/disks/shadow-data/Shadow1
+/etc/systemd/system/shadow-bridge-daemon.service:10:ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/Shadow1/scripts/treetracer_belobog_bridge.py --daemon --interval 15
+/etc/systemd/system/shadow-movy-engine.service:7:User=User
+/etc/systemd/system/shadow-movy-engine.service:8:WorkingDirectory=/mnt/disks/shadow-data/movy_engine
+/etc/systemd/system/shadow-movy-engine.service:9:ExecStart=/usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60
+/etc/systemd/system/shadow-movy-engine.service:13:Environment="PYTHONUNBUFFERED=1"
+/etc/systemd/system/shadow-movy-engine.service:14:Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+/etc/systemd/system/shadow-movy-orchestrator.service:7:User=User
+/etc/systemd/system/shadow-movy-orchestrator.service:8:WorkingDirectory=/mnt/disks/shadow-data
+/etc/systemd/system/shadow-movy-orchestrator.service:9:ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon
+/etc/systemd/system/shadow-ops-auto-error-watchdog.service:7:User=root
+/etc/systemd/system/shadow-ops-auto-error-watchdog.service:8:ExecStart=/usr/bin/python3 /usr/local/bin/shadow_ops_auto_error_watchdog.py
+/etc/systemd/system/shadow-prometheus-exporter.service:7:User=User
+/etc/systemd/system/shadow-prometheus-exporter.service:8:ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py
+/etc/systemd/system/shadow-rust-controller.service:7:User=User
+/etc/systemd/system/shadow-rust-controller.service:8:WorkingDirectory=/mnt/disks/shadow-data/Shadow1
+/etc/systemd/system/shadow-rust-controller.service:9:ExecStart=/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912
+/etc/systemd/system/shadow-stage3-5-verifier.service:7:User=User
+/etc/systemd/system/shadow-stage3-5-verifier.service:8:ExecStart=/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py
+/etc/systemd/system/shadow-telemetry-engine.service:7:User=User
+/etc/systemd/system/shadow-telemetry-engine.service:8:WorkingDirectory=/mnt/disks/shadow-data
+/etc/systemd/system/shadow-telemetry-engine.service:9:ExecStart=/usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py
+/etc/systemd/system/shadow-movy-engine.service:7:User=User
+/etc/systemd/system/shadow-movy-engine.service:8:WorkingDirectory=/mnt/disks/shadow-data/movy_engine
+/etc/systemd/system/shadow-movy-engine.service:9:ExecStart=/usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60
+/etc/systemd/system/shadow-movy-engine.service:13:Environment="PYTHONUNBUFFERED=1"
+/etc/systemd/system/shadow-movy-engine.service:14:Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+/etc/systemd/system/shadow-movy-orchestrator.service:7:User=User
+/etc/systemd/system/shadow-movy-orchestrator.service:8:WorkingDirectory=/mnt/disks/shadow-data
+/etc/systemd/system/shadow-movy-orchestrator.service:9:ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon
+/etc/systemd/system/sui-fork-339738000.service:8:User=User
+/etc/systemd/system/sui-fork-339738000.service:10:WorkingDirectory=/mnt/disks/shadow-data
+/etc/systemd/system/sui-fork-339738000.service:11:ExecStart=/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 339738000 --data-dir /mnt/disks/shadow-data/sui_fork_data --rpc-addr 127.0.0.1:9002
+/etc/systemd/system/sui-fork-341905794.service:8:User=User
+/etc/systemd/system/sui-fork-341905794.service:10:WorkingDirectory=/mnt/disks/shadow-data
+/etc/systemd/system/sui-fork-341905794.service:11:ExecStart=/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 341905794 --data-dir /mnt/disks/shadow-data/sui_fork_data_341905794 --rpc-addr 127.0.0.1:9005
+/etc/systemd/system/sui-rpc-shim.service:7:User=root
+/etc/systemd/system/sui-rpc-shim.service:8:ExecStart=/usr/bin/python3 -u /mnt/disks/shadow-data/bin/sui_rpc_shim.py
+/etc/systemd/system/openclaw-gateway.service:7:User=User
+/etc/systemd/system/openclaw-gateway.service:8:Environment=PYTHONPATH=/home/User/.local/lib/python3.12/site-packages
+/etc/systemd/system/openclaw-gateway.service:9:ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/bin/openclaw_gateway_daemon.py
+/etc/systemd/system/shadow-bridge-daemon.service:6:Environment=PYTHONUNBUFFERED=1
+/etc/systemd/system/shadow-bridge-daemon.service:8:User=User
+/etc/systemd/system/shadow-bridge-daemon.service:9:WorkingDirectory=/mnt/disks/shadow-data/Shadow1
+/etc/systemd/system/shadow-bridge-daemon.service:10:ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/Shadow1/scripts/treetracer_belobog_bridge.py --daemon --interval 15
+=== B. DUPLICATE BINARIES / DBS / ORCHESTRATORS SHA256 & LS ===
+-rwxr-xr-x 1 root root 130653408 Nov 17 01:09 /mnt/disks/shadow-data/bin/movy
+-rwxr-xr-x 1 root root   9053680 Nov 17 04:37 /mnt/disks/shadow-data/bin/shadow-rust-controller
+-rwxr-xr-x 1 User User 130708480 Nov 17 04:18 /usr/local/bin/movy
+-rwxr-xr-x 1 root root   9053680 Nov 17 04:37 /usr/local/bin/shadow-rust-controller
+273ab3452b6bd7e3e46f1fb1f254e73063f9f6697e885dcbeea838f022174fe4  /usr/local/bin/shadow-rust-controller
+273ab3452b6bd7e3e46f1fb1f254e73063f9f6697e885dcbeea838f022174fe4  /mnt/disks/shadow-data/bin/shadow-rust-controller
+300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2  /usr/local/bin/movy
+eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f  /mnt/disks/shadow-data/bin/movy
+-rwxrwxrwx 1 silaeren2018_protonmail_com silaeren2018_protonmail_com        0 Nov  8 20:24 /mnt/disks/shadow-data/Shadow1/asi_arch_memory.db
+-rwxrwxrwx 1 User                        User                        58568704 Nov 17 11:56 /mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db
+lrwxrwxrwx 1 User                        User                              61 Nov  8 03:38 /mnt/disks/shadow-data/asi_arch_memory.db -> /mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db
+f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769  /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py
+f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769  /mnt/disks/shadow-data/Shadow1/scripts/movy_dual_solver_sync_orchestrator.py
+-rw-rw-rw- 1 User User 224907264 Nov 17 11:56 /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db
+=== C. BLOCK DEVICES / MOUNTS / TOP DISK CONSUMERS ===
+NAME      SIZE FSTYPE   MOUNTPOINT
+loop0    13.2M squashfs /snap/canonical-livepatch/418
+loop1      74M squashfs /snap/core22/2987
+loop2    66.8M squashfs /snap/core24/2124
+loop3   354.4M squashfs /snap/google-cloud-cli/513
+loop4    44.7M squashfs /snap/snapd/28254
+loop5    32.5M squashfs /snap/snapd/28332
+sda       250G          
+├─sda1    249G ext4     /
+├─sda14     4M          
+├─sda15   106M vfat     /boot/efi
+└─sda16   913M ext4     /boot
+sdb        35G          
+├─sdb1   34.9G ext4     /mnt/ro/pd1_prover35g
+├─sdb14     4M          
+└─sdb15   106M vfat     
+sdc        30G          
+├─sdc1   29.9G ext4     /mnt/ro/pd3_revela30g
+├─sdc14     4M          
+└─sdc15   106M vfat     
+sdd       100G ext4     /mnt/ro/heavy100
+sde        30G          
+├─sde1   29.9G ext4     /mnt/ro/pd2_heavyworker30g
+├─sde14     4M          
+└─sde15   106M vfat     
+206G	/mnt/disks/shadow-data
+4.0K	/mnt/disks/vm3-revela-data
+4.0K	/mnt/disks/sdb1-backup
+4.0K	/mnt/disks/rec_sde
+4.0K	/mnt/disks/rec_sdd
+4.0K	/mnt/disks/rec_sdc
+4.0K	/mnt/disks/rec_sdb
+4.0K	/mnt/disks/prover-worker-backup
+4.0K	/mnt/disks/heavy-worker-backup
+=== D. RECENT ERRORS IN ACTIVE LOGS & WATCHDOG ===
+[2026-11-17T11:53:00.772949+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...
+[2026-11-17T11:53:00.846320+00:00] [MOVY-ORCHESTRATOR] Skipping start for 'scallop_protocol' to honor resource budget (RAM=33.27%, SHM=0.77%, active=16)
+[2026-11-17T11:53:00.846574+00:00] [MOVY-ORCHESTRATOR] Skipping start for 'triplet2_scallop_suilend_xoracle' to honor resource budget (RAM=33.27%, SHM=0.77%, active=16)
+[2026-11-17T11:53:00.846825+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...
+[2026-11-17T11:53:00.866780+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 179 contracts, 1824 functions, 3253 calls, 308 structs.
+[2026-11-17T11:53:01.550246+00:00] [MOVY-ORCHESTRATOR] Neo4j L3 graph sync complete! Total nodes: 13055, Total relationships: 18428
+[2026-11-17T11:53:12.214945+00:00] [MOVY-ORCHESTRATOR] Kùzu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'lock_held_by_active_writer'}})
+[2026-11-17T11:53:12.215003+00:00] [MOVY-ORCHESTRATOR] Kùzu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'lock_held_by_active_writer'}}
+[2026-11-17T11:53:12.256984+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...
+[2026-11-17T11:53:12.258177+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 159456 total races.
+[2026-11-17T11:53:12.282292+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.
+[2026-11-17T11:54:23.658002+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...
+[2026-11-17T11:54:26.147600+00:00] [MOVY-ORCHESTRATOR] Loaded 24259 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json
+[2026-11-17T11:54:28.804096+00:00] [MOVY-ORCHESTRATOR] Discovered 12008 total raw Crash/Objective JSON files on disk.
+[2026-11-17T11:54:51.823186+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 24259 (New: 0).
+[2026-11-17T11:54:52.653107+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json
+[2026-11-17T11:54:52.653157+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===
+[2026-11-17T11:55:52.653396+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===
+[2026-11-17T11:55:52.653472+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...
+[2026-11-17T11:55:52.697534+00:00] [MOVY-ORCHESTRATOR] Skipping start for 'scallop_protocol' to honor resource budget (RAM=31.44%, SHM=0.77%, active=16)
+[2026-11-17T11:55:52.697873+00:00] [MOVY-ORCHESTRATOR] Skipping start for 'triplet2_scallop_suilend_xoracle' to honor resource budget (RAM=31.44%, SHM=0.77%, active=16)
+[2026-11-17T11:55:52.698181+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...
+[2026-11-17T11:55:52.710296+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 179 contracts, 1824 functions, 3253 calls, 308 structs.
+[2026-11-17T11:55:53.234151+00:00] [MOVY-ORCHESTRATOR] Neo4j L3 graph sync complete! Total nodes: 13066, Total relationships: 18432
+[2026-11-17T11:56:04.222838+00:00] [MOVY-ORCHESTRATOR] Kùzu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'lock_held_by_active_writer'}})
+[2026-11-17T11:56:04.222914+00:00] [MOVY-ORCHESTRATOR] Kùzu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'lock_held_by_active_writer'}}
+[2026-11-17T11:56:04.351771+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...
+[2026-11-17T11:56:04.359058+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 159760 total races.
+[2026-11-17T11:56:04.406548+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.
+[2026-11-17T11:56:04.406686+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...
+[2026-11-17T11:56:09.340558+00:00] [MOVY-ORCHESTRATOR] Loaded 24259 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json
+[2026-11-17T11:56:10.563810+00:00] [MOVY-ORCHESTRATOR] Discovered 12008 total raw Crash/Objective JSON files on disk.
+[2026-11-17T11:56:36.463772+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 24259 (New: 0).
+[2026-11-17T11:56:37.119586+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json
+[2026-11-17T11:56:37.119615+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===
+--- shadow-rust-controller.log tail ---
+[MissionSelection] step=78 mission_idx=290 mission_target=DeepBook_v3::config_constants::max_protocol_reserve_profit_share (DT_0290) mission_score=0.9025 (total_visits=0, fb_offset=0.0000, sophia_skipped=255) | selected_arm=Knowdit_Semantics arm_score=1.1791 (cognee_penalty=-0.1500, hydrated_fb=2448, exploration=false)
+[UCB1 Scheduler] Contextual arm: Knowdit_Semantics (predicate=FLASH_03_RECEIPT_SUBSTITUTION, cognee_synced=2448, Reserve: false, share=15.25%)
+[Execution] Invoking arm=Knowdit_Semantics against /mnt/disks/shadow-data/move_targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=2288ms
+[ExecutionEvent] Recorded: arm=Knowdit_Semantics, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=26859ms, witness=true, paths=0, instr=0, cov=0.0000, reward=0.6000
+[Anti-FP Gate] 7-Rule Verdict: 0 verified, 1 rejected
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8050, cognee_events=13270, neo4j_updated=true)
+
+=======================================================
+[DAEMON ITERATION 79] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier3_CrossProtocol active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_ORDER_QUEUE_480 (sophia_skipped=305, jetson_matched=false, kuzu_w_hints=0, preconditions=2)
+[MissionSelection] step=79 mission_idx=480 mission_target=DeepBook_v3::order_queue::new_escrow (DT_0480) mission_score=0.9962 (total_visits=0, fb_offset=0.0000, sophia_skipped=305) | selected_arm=Skry_Datalog_CPG arm_score=1.2393 (cognee_penalty=-0.1500, hydrated_fb=2450, exploration=false)
+[UCB1 Scheduler] Contextual arm: Skry_Datalog_CPG (predicate=CAP_01_ADMIN_BYPASS, cognee_synced=2450, Reserve: false, share=15.18%)
+[Execution] Invoking arm=Skry_Datalog_CPG against /mnt/disks/shadow-data/move_targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=2227ms
+[ExecutionEvent] Recorded: arm=Skry_Datalog_CPG, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=41218ms, witness=true, paths=0, instr=0, cov=0.0000, reward=0.6000
+[Anti-FP Gate] 7-Rule Verdict: 0 verified, 1 rejected
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8051, cognee_events=13273, neo4j_updated=true)
+
+=======================================================
+[DAEMON ITERATION 80] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier1_SameChannel active (T1=96, T2=300, T3=400; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_CONFIG_CONSTANTS_291 (sophia_skipped=344, jetson_matched=false, kuzu_w_hints=0, preconditions=2)
+[MissionSelection] step=80 mission_idx=291 mission_target=DeepBook_v3::config_constants::default_fee_incentive_subsidy_rate (DT_0291) mission_score=0.9033 (total_visits=0, fb_offset=0.0000, sophia_skipped=344) | selected_arm=MoveScanner_Templates arm_score=1.2382 (cognee_penalty=-0.1500, hydrated_fb=2452, exploration=false)
+[UCB1 Scheduler] Contextual arm: MoveScanner_Templates (predicate=TIME_01_EPOCH_DESYNC, cognee_synced=2452, Reserve: false, share=15.11%)
+[Execution] Invoking arm=MoveScanner_Templates against /mnt/disks/shadow-data/move_targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[Parallel Slice D] repo_export_or_revela exit=0 duration=6234ms
+[ExecutionEvent] Recorded: arm=MoveScanner_Templates, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=27429ms, witness=true, paths=0, instr=0, cov=0.0000, reward=0.6000
+[Anti-FP Gate] 7-Rule Verdict: 0 verified, 1 rejected
+[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8052, cognee_events=13276, neo4j_updated=true)
+--- real_dual_solver_racer.out tail ---
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159848 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (24.237ms) vs z3=SAT (47.785ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159849 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5246.305ms) vs z3=UNKNOWN (5334.006ms) | winner=cvc5-1.4.2 | witness_u64=[]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159850 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (139.85ms) vs z3=SAT (219.036ms) | winner=cvc5-1.4.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159851 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (55.042ms) vs z3=SAT (61.775ms) | winner=cvc5-1.4.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159852 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (24.244ms) vs z3=SAT (60.995ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159853 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5214.333ms) vs z3=UNKNOWN (5069.761ms) | winner=z3-4.11.2 | witness_u64=[]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159854 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (351.96ms) vs z3=SAT (156.502ms) | winner=z3-4.11.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159855 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (55.196ms) vs z3=SAT (65.89ms) | winner=cvc5-1.4.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:56:54Z] [DUAL-SOLVER-RACER] Race #159856 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (25.83ms) vs z3=SAT (65.085ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159857 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5222.601ms) vs z3=UNKNOWN (5350.518ms) | winner=cvc5-1.4.2 | witness_u64=[]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159858 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (177.726ms) vs z3=SAT (134.288ms) | winner=z3-4.11.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159859 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (113.15ms) vs z3=SAT (39.03ms) | winner=z3-4.11.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159860 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (26.028ms) vs z3=SAT (105.885ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159861 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5345.394ms) vs z3=UNKNOWN (5190.873ms) | winner=z3-4.11.2 | witness_u64=[]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159862 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (167.742ms) vs z3=SAT (212.109ms) | winner=cvc5-1.4.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159863 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (54.236ms) vs z3=SAT (89.814ms) | winner=cvc5-1.4.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159864 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (24.361ms) vs z3=SAT (31.82ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159865 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5214.115ms) vs z3=UNKNOWN (5125.834ms) | winner=z3-4.11.2 | witness_u64=[]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159866 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (167.826ms) vs z3=SAT (205.072ms) | winner=cvc5-1.4.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159867 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (55.265ms) vs z3=SAT (78.423ms) | winner=cvc5-1.4.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159868 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (24.195ms) vs z3=SAT (50.04ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159869 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5212.324ms) vs z3=UNKNOWN (5070.017ms) | winner=z3-4.11.2 | witness_u64=[]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159870 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (163.546ms) vs z3=SAT (198.185ms) | winner=cvc5-1.4.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159871 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (44.968ms) vs z3=SAT (32.017ms) | winner=z3-4.11.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:57:02Z] [DUAL-SOLVER-RACER] Race #159872 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (13.067ms) vs z3=SAT (111.065ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+--- bridge_daemon.log tail ---
+--- journalctl shadow errors last 2h ---

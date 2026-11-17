@@ -3,7 +3,7 @@
 > **Kanonischer Status:** VERIFIED GROUND TRUTH / ACTIVE TELEMETRY ARCHIVE  
 > **Lead Directive:** Lead Architect & Chief Scientist (Argon)  
 > **Timestamp:** `2026-10-31T15:52:00+01:00`  
-> **Coverage Matrix:** `00-MASTER` bis `20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md`  
+> **Coverage Matrix:** `00-MASTER` bis `19` (historischer Stand)  
 > **Storage Sync:** Neo4j Master (`192.168.178.41:7687`), BigQuery (`shadow-9cd16.shadow_asi_arch`), Jetson Orin Nano (`192.168.178.36`)
 
 ---

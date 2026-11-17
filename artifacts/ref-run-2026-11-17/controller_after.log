@@ -1,0 +1,18 @@
+[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor in mode 'master' on /tmp/shadow_ref_run_20261117/targets/deepbook (iterations=1, interval=60s, dry_run=true)
+[Orchestrator] Initialized 4 CPU-pinned slices | movy_rocks_cache=0.00 MiB / 32 GiB budget OK
+[5-Memory Ring] Loaded 2 dynamic 4D missions (missions_file=true, isolated=true) and 2 dynamic PropertySpecs
+
+=======================================================
+[DAEMON ITERATION 1] Initiating Closed-Loop Verification
+=======================================================
+[TriggerEngine] Triggers: Deployment=true, NearViolation=true, Stagnation=false
+[SearchPlanner] Tier1_SameChannel active (T1=2, T2=0, T3=0; CypherPriority=0)
+[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_CUSTODIAN_V2_31 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=1, preconditions=3)
+[MissionSelection] step=1 mission_idx=1 mission_target=DeepBook_v3::custodian_v2::withdraw_available_balance (DT_0031) mission_score=0.8750 (total_visits=0, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Knowdit_Semantics arm_score=1.2948 (cognee_penalty=-0.1500, hydrated_fb=3208, exploration=false)
+[UCB1 Scheduler] Contextual arm: Knowdit_Semantics (predicate=CAP_02_WITNESS_LEAK, cognee_synced=3208, Reserve: false, share=15.00%)
+[FlashBracket] Venue=DeepBook pool=0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407 borrow=pool::borrow_flashloan_base repay=pool::return_flashloan_base
+[Gate-A DOF] target=deepbook validated=3 rejected=0 objects_json=/tmp/shadow_ref_run_20261117/ctrl_after/ipc/movy_objects_deepbook.json
+[Execution] Invoking arm=Knowdit_Semantics against /tmp/shadow_ref_run_20261117/targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)
+[ExecutionEvent] Recorded: arm=Knowdit_Semantics, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=1ms, witness=false, paths=42, instr=0, cov=0.7800, reward=0.6340
+
+[RUST-CONTROLLER-DAEMON] Successfully completed 1 requested iterations. Terminating daemon.

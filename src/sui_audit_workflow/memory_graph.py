@@ -24,6 +24,31 @@ from pathlib import Path
 from typing import Any
 
 
+FACTUAL_ASSERTION_STATUSES = frozenset({"EXTRACTED", "CONFIRMED"})
+TRIAL_ASSERTION_STATUSES = frozenset({"INFERRED", "HYPOTHESIZED", "TESTED", "CONTRADICTED"})
+STALE_ASSERTION_STATUS = "STALE"
+VALID_ASSERTION_STATUSES = FACTUAL_ASSERTION_STATUSES | TRIAL_ASSERTION_STATUSES | {STALE_ASSERTION_STATUS}
+VALID_GRAPH_PLANES = frozenset({"PROTOCOL_GRAPH", "EXECUTION_GRAPH"})
+_UPGRADE_PROPAGATION_EDGE_TYPES = frozenset(
+    {
+        "defines-struct",
+        "exposes-function",
+        "issues-hot-potato",
+        "consumes-hot-potato",
+        "TARGETS_SLICE",
+        "COMPILES_TO",
+        "PROVES_SPEC",
+        "VERIFIES_SPEC",
+        "PRICED_BY",
+        "USES_ORACLE",
+        "BOUND_TO",
+        "BINDS_SPEC",
+        "CALLS",
+        "MUTATES",
+    }
+)
+
+
 @dataclass(frozen=True)
 class MoveStructNode:
     """Extracted Sui Move struct and ability classification."""
@@ -127,6 +152,18 @@ class SophiaEpisodicMemory:
 
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_sophia_episodes_top_inv
                 ON sophia_episodes(topology_hash, invariant_id);
+
+                CREATE TABLE IF NOT EXISTS sophia_episode_provenance (
+                    episode_id TEXT PRIMARY KEY,
+                    package_digest TEXT NOT NULL DEFAULT '',
+                    package_version TEXT NOT NULL DEFAULT '',
+                    object_id TEXT NOT NULL DEFAULT '',
+                    source_ref TEXT NOT NULL DEFAULT '',
+                    tool_version TEXT NOT NULL DEFAULT '',
+                    assertion_status TEXT NOT NULL DEFAULT 'CONFIRMED',
+                    superseded_by TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -136,27 +173,68 @@ class SophiaEpisodicMemory:
         normalized = re.sub(r"\s+", " ", structural_signature.strip())
         return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
-    def lookup_episode(self, topology_hash: str, invariant_id: str) -> dict[str, Any] | None:
+    def lookup_episode(
+        self,
+        topology_hash: str,
+        invariant_id: str,
+        *,
+        include_stale: bool = False,
+    ) -> dict[str, Any] | None:
         """Check if this exact AST/topology + invariant combination was already analyzed.
 
-        Increments hit_count on match so Sophia-3 tracks avoided redundant reasoning loops.
+        Skips episodes marked STALE by package/object upgrade unless ``include_stale=True``.
+        Increments hit_count on valid cache hit so Sophia-3 tracks avoided redundant reasoning loops.
         """
         row = self._conn.execute(
-            "SELECT * FROM sophia_episodes WHERE topology_hash = ? AND invariant_id = ?",
+            """
+            SELECT e.*,
+                   p.package_digest AS prov_package_digest,
+                   p.package_version AS prov_package_version,
+                   p.object_id AS prov_object_id,
+                   p.source_ref AS prov_source_ref,
+                   p.tool_version AS prov_tool_version,
+                   p.assertion_status AS prov_assertion_status,
+                   p.superseded_by AS prov_superseded_by
+            FROM sophia_episodes e
+            LEFT JOIN sophia_episode_provenance p ON e.episode_id = p.episode_id
+            WHERE e.topology_hash = ? AND e.invariant_id = ?
+            """,
             (topology_hash, invariant_id),
         ).fetchone()
         if row is None:
             return None
+
+        prov_status = row["prov_assertion_status"]
+        if prov_status == STALE_ASSERTION_STATUS and not include_stale:
+            return None
+
+        result = {
+            k: row[k]
+            for k in row.keys()
+            if not k.startswith("prov_")
+        }
+        if prov_status is not None:
+            result["assertion_status"] = prov_status
+            result["package_digest"] = row["prov_package_digest"]
+            result["package_version"] = row["prov_package_version"]
+            result["object_id"] = row["prov_object_id"]
+            result["source_ref"] = row["prov_source_ref"]
+            result["tool_version"] = row["prov_tool_version"]
+            result["superseded_by"] = row["prov_superseded_by"]
+
+        if prov_status == STALE_ASSERTION_STATUS:
+            result["cache_hit"] = False
+            result["is_stale"] = True
+            return result
 
         with self._conn:
             self._conn.execute(
                 "UPDATE sophia_episodes SET hit_count = hit_count + 1 WHERE episode_id = ?",
                 (row["episode_id"],),
             )
-        updated = dict(row)
-        updated["hit_count"] += 1
-        updated["cache_hit"] = True
-        return updated
+        result["hit_count"] += 1
+        result["cache_hit"] = True
+        return result
 
     def record_episode(
         self,
@@ -167,8 +245,17 @@ class SophiaEpisodicMemory:
         confidence: float,
         notes: str,
         tokens_saved_estimate: int = 1800,
+        *,
+        package_digest: str = "",
+        package_version: str = "",
+        object_id: str = "",
+        source_ref: str = "",
+        tool_version: str = "",
+        assertion_status: str = "CONFIRMED",
     ) -> EpisodicRecord:
-        """Store an episodic outcome so future swarm runs skip redundant exploration."""
+        """Store an episodic outcome (with optional version/object provenance) so future runs skip redundant exploration."""
+        if assertion_status not in VALID_ASSERTION_STATUSES:
+            raise ValueError(f"Unsupported assertion_status: {assertion_status!r}")
         episode_id = f"EP-{hashlib.sha256(f'{topology_hash}:{invariant_id}'.encode()).hexdigest()[:16].upper()}"
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with self._conn:
@@ -195,6 +282,33 @@ class SophiaEpisodicMemory:
                     notes,
                 ),
             )
+            self._conn.execute(
+                """
+                INSERT INTO sophia_episode_provenance (
+                    episode_id, package_digest, package_version, object_id,
+                    source_ref, tool_version, assertion_status, superseded_by, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)
+                ON CONFLICT(episode_id) DO UPDATE SET
+                    package_digest = CASE WHEN excluded.package_digest != '' THEN excluded.package_digest ELSE sophia_episode_provenance.package_digest END,
+                    package_version = CASE WHEN excluded.package_version != '' THEN excluded.package_version ELSE sophia_episode_provenance.package_version END,
+                    object_id = CASE WHEN excluded.object_id != '' THEN excluded.object_id ELSE sophia_episode_provenance.object_id END,
+                    source_ref = CASE WHEN excluded.source_ref != '' THEN excluded.source_ref ELSE sophia_episode_provenance.source_ref END,
+                    tool_version = CASE WHEN excluded.tool_version != '' THEN excluded.tool_version ELSE sophia_episode_provenance.tool_version END,
+                    assertion_status = excluded.assertion_status,
+                    superseded_by = '',
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    episode_id,
+                    package_digest,
+                    package_version,
+                    object_id,
+                    source_ref,
+                    tool_version,
+                    assertion_status,
+                    now,
+                ),
+            )
         return EpisodicRecord(
             episode_id=episode_id,
             topology_hash=topology_hash,
@@ -207,6 +321,60 @@ class SophiaEpisodicMemory:
             created_at=now,
             notes=notes,
         )
+
+    def invalidate_episodes_on_upgrade(
+        self,
+        old_package_digest: str = "",
+        new_package_digest: str = "",
+        *,
+        old_package_version: str = "",
+        new_package_version: str = "",
+        object_id: str = "",
+    ) -> list[str]:
+        """Mark cached episodes matching an upgraded package or object as STALE while preserving history."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if old_package_digest:
+            clauses.append("package_digest = ?")
+            params.append(old_package_digest)
+        if old_package_version:
+            clauses.append("package_version = ?")
+            params.append(old_package_version)
+        if object_id:
+            clauses.append("object_id = ?")
+            params.append(object_id)
+        if not clauses:
+            return []
+
+        guards: list[str] = ["assertion_status != 'STALE'"]
+        guard_params: list[Any] = []
+        if new_package_digest:
+            guards.append("package_digest != ?")
+            guard_params.append(new_package_digest)
+        if new_package_version:
+            guards.append("package_version != ?")
+            guard_params.append(new_package_version)
+
+        where_sql = f"({' OR '.join(clauses)}) AND {' AND '.join(guards)}"
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        superseded_by = new_package_digest or new_package_version or object_id
+        with self._conn:
+            rows = self._conn.execute(
+                f"SELECT episode_id FROM sophia_episode_provenance WHERE {where_sql}",
+                params + guard_params,
+            ).fetchall()
+            episode_ids = [r["episode_id"] for r in rows]
+            if episode_ids:
+                placeholders = ",".join("?" for _ in episode_ids)
+                self._conn.execute(
+                    f"""
+                    UPDATE sophia_episode_provenance
+                    SET assertion_status = 'STALE', superseded_by = ?, updated_at = ?
+                    WHERE episode_id IN ({placeholders})
+                    """,
+                    [superseded_by, now, *episode_ids],
+                )
+        return episode_ids
 
     def get_memory_telemetry(self) -> dict[str, Any]:
         """Return Sophia-3 loop-prevention and token-savings telemetry."""
@@ -271,6 +439,10 @@ class CogneePropertyGraph:
                     "summary": record["summary"],
                     "defensive_guidance": record["defensive_guidance"],
                     "sources": record.get("sources", []),
+                    "review": record.get("review", {}),
+                    "source_ref": seed_file.name,
+                    "assertion_status": "EXTRACTED",
+                    "graph_plane": "PROTOCOL_GRAPH",
                 },
                 content_sha256=content_hash,
             )
@@ -279,7 +451,13 @@ class CogneePropertyGraph:
                     source_id=rec_id,
                     target_id=rel["target_record_id"],
                     edge_type=rel["type"],
-                    properties={"origin": "seed_corpus"},
+                    properties={
+                        "origin": "seed_corpus",
+                        "source_ref": seed_file.name,
+                        "assertion_status": "EXTRACTED",
+                        "graph_plane": "PROTOCOL_GRAPH",
+                        "edge_category": "factual",
+                    },
                 )
             count += 1
         return count
@@ -498,8 +676,155 @@ class CogneePropertyGraph:
         self.cognify_module(extracted)
         return extracted
 
+    @staticmethod
+    def _build_provenance_properties(
+        *,
+        assertion_status: str,
+        graph_plane: str,
+        source_ref: str = "",
+        observed_at: str = "",
+        validity_interval: str = "",
+        package_digest: str = "",
+        package_version: str = "",
+        object_id: str = "",
+        tool_version: str = "",
+        evidence_refs: list[str] | tuple[str, ...] = (),
+        extra_properties: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if assertion_status not in VALID_ASSERTION_STATUSES:
+            raise ValueError(f"Unsupported assertion_status: {assertion_status!r}")
+        if graph_plane not in VALID_GRAPH_PLANES:
+            raise ValueError(f"Unsupported graph_plane: {graph_plane!r}")
+        if assertion_status in FACTUAL_ASSERTION_STATUSES:
+            edge_category = "factual"
+        elif assertion_status == STALE_ASSERTION_STATUS:
+            edge_category = "stale"
+        else:
+            edge_category = "trial"
+        props = dict(extra_properties or {})
+        props.update(
+            {
+                "assertion_status": assertion_status,
+                "graph_plane": graph_plane,
+                "edge_category": edge_category,
+                "source_ref": source_ref,
+                "observed_at": observed_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "validity_interval": validity_interval,
+                "package_digest": package_digest,
+                "package_version": package_version,
+                "object_id": object_id,
+                "tool_version": tool_version,
+                "evidence_refs": list(evidence_refs),
+            }
+        )
+        return props
+
+    def upsert_provenanced_node(
+        self,
+        node_id: str,
+        node_label: str,
+        title: str,
+        *,
+        assertion_status: str = "EXTRACTED",
+        graph_plane: str | None = None,
+        content_sha256: str = "",
+        source_ref: str = "",
+        observed_at: str = "",
+        validity_interval: str = "",
+        package_digest: str = "",
+        package_version: str = "",
+        object_id: str = "",
+        tool_version: str = "",
+        evidence_refs: list[str] | tuple[str, ...] = (),
+        extra_properties: dict[str, Any] | None = None,
+    ) -> str:
+        """Upsert a node carrying explicit Dual-Graph plane, AssertionStatus, and provenance metadata."""
+        resolved_plane = graph_plane or (
+            "PROTOCOL_GRAPH" if assertion_status in FACTUAL_ASSERTION_STATUSES else "EXECUTION_GRAPH"
+        )
+        props = self._build_provenance_properties(
+            assertion_status=assertion_status,
+            graph_plane=resolved_plane,
+            source_ref=source_ref,
+            observed_at=observed_at,
+            validity_interval=validity_interval,
+            package_digest=package_digest,
+            package_version=package_version,
+            object_id=object_id,
+            tool_version=tool_version,
+            evidence_refs=evidence_refs,
+            extra_properties=extra_properties,
+        )
+        digest = content_sha256 or hashlib.sha256(
+            f"{node_id}:{node_label}:{package_digest}:{package_version}:{object_id}".encode("utf-8")
+        ).hexdigest()
+        self.upsert_node(
+            node_id=node_id,
+            node_label=node_label,
+            title=title,
+            properties=props,
+            content_sha256=digest,
+        )
+        return node_id
+
+    def upsert_provenanced_edge(
+        self,
+        source_id: str,
+        target_id: str,
+        edge_type: str,
+        *,
+        assertion_status: str = "EXTRACTED",
+        graph_plane: str | None = None,
+        source_ref: str = "",
+        observed_at: str = "",
+        validity_interval: str = "",
+        package_digest: str = "",
+        package_version: str = "",
+        object_id: str = "",
+        tool_version: str = "",
+        evidence_refs: list[str] | tuple[str, ...] = (),
+        semantic_similarity_only: bool = False,
+        extra_properties: dict[str, Any] | None = None,
+    ) -> str:
+        """Upsert a Dual-Graph edge enforcing factual vs. hypothesized separation and provenance.
+
+        Semantic similarity (``semantic_similarity_only=True``) is forbidden from creating
+        factual ``CALLS`` edges or ``EXTRACTED``/``CONFIRMED`` protocol-plane edges.
+        """
+        if assertion_status not in VALID_ASSERTION_STATUSES:
+            raise ValueError(f"Unsupported assertion_status: {assertion_status!r}")
+        if semantic_similarity_only and (
+            edge_type.strip().upper() == "CALLS" or assertion_status in FACTUAL_ASSERTION_STATUSES
+        ):
+            raise ValueError(
+                "Semantic similarity cannot generate a factual CALLS or EXTRACTED/CONFIRMED edge."
+            )
+        resolved_plane = graph_plane or (
+            "PROTOCOL_GRAPH" if assertion_status in FACTUAL_ASSERTION_STATUSES else "EXECUTION_GRAPH"
+        )
+        if resolved_plane == "PROTOCOL_GRAPH" and assertion_status == "HYPOTHESIZED":
+            raise ValueError("HYPOTHESIZED trial edges must stay in EXECUTION_GRAPH, not PROTOCOL_GRAPH.")
+
+        props = self._build_provenance_properties(
+            assertion_status=assertion_status,
+            graph_plane=resolved_plane,
+            source_ref=source_ref,
+            observed_at=observed_at,
+            validity_interval=validity_interval,
+            package_digest=package_digest,
+            package_version=package_version,
+            object_id=object_id,
+            tool_version=tool_version,
+            evidence_refs=evidence_refs,
+            extra_properties=extra_properties,
+        )
+        props["semantic_similarity_only"] = bool(semantic_similarity_only)
+        self.upsert_edge(source_id=source_id, target_id=target_id, edge_type=edge_type, properties=props)
+        return f"EDGE-{hashlib.sha256(f'{source_id}->{target_id}:{edge_type}'.encode()).hexdigest()[:16].upper()}"
+
     def cognify_module(self, extracted: ExtractedModuleGraph) -> None:
         """Cognify & Load phases: link extracted Move AST entities into the property graph."""
+        observed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         mod_node_id = f"MOD-{extracted.module_id}"
         self.upsert_node(
             node_id=mod_node_id,
@@ -509,42 +834,144 @@ class CogneePropertyGraph:
                 "package": extracted.package_name,
                 "file_path": extracted.file_path,
                 "imports": extracted.imports,
+                "package_digest": extracted.file_sha256,
+                "source_ref": extracted.file_path,
+                "observed_at": observed_at,
+                "assertion_status": "EXTRACTED",
+                "graph_plane": "PROTOCOL_GRAPH",
             },
             content_sha256=extracted.file_sha256,
         )
 
+        ast_edge_kwargs = {
+            "assertion_status": "EXTRACTED",
+            "graph_plane": "PROTOCOL_GRAPH",
+            "source_ref": extracted.file_path,
+            "observed_at": observed_at,
+            "package_digest": extracted.file_sha256,
+            "extra_properties": {"package": extracted.package_name},
+        }
+
         for st in extracted.structs:
             st_id = f"STRUCT-{extracted.module_id}::{st.name}"
+            st_props = asdict(st)
+            st_props.update(
+                {
+                    "package_digest": extracted.file_sha256,
+                    "source_ref": extracted.file_path,
+                    "observed_at": observed_at,
+                    "assertion_status": "EXTRACTED",
+                    "graph_plane": "PROTOCOL_GRAPH",
+                }
+            )
             self.upsert_node(
                 node_id=st_id,
                 node_label=f"MoveStruct_{st.classification}",
                 title=f"{extracted.module_id}::{st.name}",
-                properties=asdict(st),
+                properties=st_props,
                 content_sha256=st.content_sha256,
             )
-            self.upsert_edge(mod_node_id, st_id, "defines-struct")
+            self.upsert_provenanced_edge(mod_node_id, st_id, "defines-struct", **ast_edge_kwargs)
 
         for fn in extracted.functions:
             fn_id = f"FUN-{extracted.module_id}::{fn.name}"
+            fn_props = asdict(fn)
+            fn_props.update(
+                {
+                    "package_digest": extracted.file_sha256,
+                    "source_ref": extracted.file_path,
+                    "observed_at": observed_at,
+                    "assertion_status": "EXTRACTED",
+                    "graph_plane": "PROTOCOL_GRAPH",
+                }
+            )
             self.upsert_node(
                 node_id=fn_id,
                 node_label="MoveFunction",
                 title=f"{extracted.module_id}::{fn.name}",
-                properties=asdict(fn),
+                properties=fn_props,
                 content_sha256=fn.content_sha256,
             )
-            self.upsert_edge(mod_node_id, fn_id, "exposes-function")
+            self.upsert_provenanced_edge(mod_node_id, fn_id, "exposes-function", **ast_edge_kwargs)
 
             for hp in fn.issues_hot_potato:
-                self.upsert_edge(
-                    fn_id, f"STRUCT-{extracted.module_id}::{hp}", "issues-hot-potato"
+                self.upsert_provenanced_edge(
+                    fn_id, f"STRUCT-{extracted.module_id}::{hp}", "issues-hot-potato", **ast_edge_kwargs
                 )
             for hp in fn.consumes_hot_potato:
-                self.upsert_edge(
-                    fn_id, f"STRUCT-{extracted.module_id}::{hp}", "consumes-hot-potato"
+                self.upsert_provenanced_edge(
+                    fn_id, f"STRUCT-{extracted.module_id}::{hp}", "consumes-hot-potato", **ast_edge_kwargs
                 )
 
-    def query_neighbors(self, node_id: str, max_hops: int = 1) -> list[dict[str, Any]]:
+    @staticmethod
+    def _edge_matches_filters(
+        props: dict[str, Any],
+        *,
+        factual_only: bool = False,
+        hypothesized_only: bool = False,
+        include_stale: bool = True,
+        assertion_statuses: set[str] | tuple[str, ...] | None = None,
+        graph_plane: str | None = None,
+    ) -> bool:
+        status = str(props.get("assertion_status", ""))
+        if not include_stale and status == STALE_ASSERTION_STATUS:
+            return False
+        if factual_only and status not in FACTUAL_ASSERTION_STATUSES:
+            return False
+        if hypothesized_only and status not in TRIAL_ASSERTION_STATUSES:
+            return False
+        if assertion_statuses is not None and status not in set(assertion_statuses):
+            return False
+        if graph_plane is not None and props.get("graph_plane") != graph_plane:
+            return False
+        return True
+
+    def query_edges_by_epistemic_plane(
+        self,
+        *,
+        factual_only: bool = False,
+        hypothesized_only: bool = False,
+        include_stale: bool = False,
+        assertion_statuses: set[str] | tuple[str, ...] | None = None,
+        graph_plane: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Query Dual-Graph edges separating factual (EXTRACTED/CONFIRMED) vs. trial (HYPOTHESIZED) planes."""
+        if factual_only and hypothesized_only:
+            raise ValueError("factual_only and hypothesized_only cannot both be True.")
+        rows = self.memory._conn.execute(
+            "SELECT edge_id, source_id, target_id, edge_type, properties_json FROM graph_edges ORDER BY edge_id"
+        ).fetchall()
+        matched: list[dict[str, Any]] = []
+        for r in rows:
+            props = json.loads(r["properties_json"])
+            if self._edge_matches_filters(
+                props,
+                factual_only=factual_only,
+                hypothesized_only=hypothesized_only,
+                include_stale=include_stale,
+                assertion_statuses=assertion_statuses,
+                graph_plane=graph_plane,
+            ):
+                matched.append(
+                    {
+                        "edge_id": r["edge_id"],
+                        "source_id": r["source_id"],
+                        "target_id": r["target_id"],
+                        "edge_type": r["edge_type"],
+                        "properties": props,
+                    }
+                )
+        return matched
+
+    def query_neighbors(
+        self,
+        node_id: str,
+        max_hops: int = 1,
+        *,
+        factual_only: bool = False,
+        include_stale: bool = True,
+        assertion_statuses: set[str] | tuple[str, ...] | None = None,
+    ) -> list[dict[str, Any]]:
         """Traverse 1..N hops in the property graph for low-token context slicing."""
         visited: set[str] = {node_id}
         frontier: set[str] = {node_id}
@@ -565,12 +992,20 @@ class CogneePropertyGraph:
             ).fetchall()
             next_frontier: set[str] = set()
             for r in rows:
+                props = json.loads(r["properties_json"])
+                if not self._edge_matches_filters(
+                    props,
+                    factual_only=factual_only,
+                    include_stale=include_stale,
+                    assertion_statuses=assertion_statuses,
+                ):
+                    continue
                 edges_found.append(
                     {
                         "source_id": r["source_id"],
                         "target_id": r["target_id"],
                         "edge_type": r["edge_type"],
-                        "properties": json.loads(r["properties_json"]),
+                        "properties": props,
                     }
                 )
                 for endpoint in (r["source_id"], r["target_id"]):
@@ -580,6 +1015,219 @@ class CogneePropertyGraph:
             frontier = next_frontier
 
         return edges_found
+
+    def invalidate_stale_on_upgrade(
+        self,
+        old_package_digest: str = "",
+        new_package_digest: str = "",
+        *,
+        old_package_version: str = "",
+        new_package_version: str = "",
+        object_id: str = "",
+        target_node_ids: list[str] | tuple[str, ...] = (),
+        tool_version: str = "",
+        reason: str = "",
+    ) -> dict[str, Any]:
+        """Mark specs, oracles, proofs, nodes, edges, and episodes affected by a package/object upgrade as STALE."""
+        target_set = set(target_node_ids)
+        if not (old_package_digest or old_package_version or object_id or target_set):
+            raise ValueError("At least one upgrade selector (digest, version, object_id, or target_node_ids) is required.")
+
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        superseded_by = new_package_digest or new_package_version or object_id
+        stale_reason = reason or "package_or_object_upgrade"
+
+        def _is_already_new(props: dict[str, Any]) -> bool:
+            if new_package_digest and props.get("package_digest") == new_package_digest:
+                return True
+            if new_package_version and props.get("package_version") == new_package_version:
+                return True
+            return False
+
+        def _matches_selector(props: dict[str, Any], content_sha: str = "") -> bool:
+            if _is_already_new(props):
+                return False
+            if old_package_digest and (props.get("package_digest") == old_package_digest or content_sha == old_package_digest):
+                return True
+            if old_package_version and props.get("package_version") == old_package_version:
+                return True
+            if object_id and (
+                props.get("object_id") == object_id or object_id in props.get("state_object_ids", [])
+            ):
+                return True
+            return False
+
+        with self.memory._conn:
+            node_rows = self.memory._conn.execute(
+                "SELECT node_id, node_label, properties_json, content_sha256 FROM graph_nodes"
+            ).fetchall()
+            edge_rows = self.memory._conn.execute(
+                "SELECT edge_id, source_id, target_id, edge_type, properties_json FROM graph_edges"
+            ).fetchall()
+
+            nodes_by_id = {
+                r["node_id"]: {
+                    "label": r["node_label"],
+                    "props": json.loads(r["properties_json"]),
+                    "sha": r["content_sha256"],
+                }
+                for r in node_rows
+            }
+            affected_nodes: set[str] = {
+                nid
+                for nid, info in nodes_by_id.items()
+                if not info["label"].startswith("Knowledge_")
+                and (nid in target_set or _matches_selector(info["props"], info["sha"]))
+            }
+
+            # Propagate upgrade invalidation within the upgraded module AST and to dependent
+            # specs, oracles, and proofs without leaking across unrelated packages or Knowledge_* seeds.
+            ast_internal_edges = frozenset(
+                {"defines-struct", "exposes-function", "issues-hot-potato", "consumes-hot-potato", "CONTAINS_FN"}
+            )
+            artifact_label_prefixes = (
+                "PropertySpec",
+                "Spec",
+                "Oracle",
+                "Proof",
+                "Verification",
+                "CompiledArtifact",
+                "Counterexample",
+                "Finding",
+                "Decision",
+                "Execution",
+            )
+            changed = True
+            while changed:
+                changed = False
+                for er in edge_rows:
+                    if er["edge_type"] == "UPGRADES_TO":
+                        continue
+                    eprops = json.loads(er["properties_json"])
+                    if _is_already_new(eprops):
+                        continue
+                    src, dst = er["source_id"], er["target_id"]
+                    if er["edge_type"] not in _UPGRADE_PROPAGATION_EDGE_TYPES:
+                        continue
+                    if src not in affected_nodes and dst not in affected_nodes:
+                        continue
+                    for endpoint in (src, dst):
+                        if endpoint in affected_nodes:
+                            continue
+                        info = nodes_by_id.get(endpoint)
+                        if info is None or info["label"].startswith("Knowledge_") or _is_already_new(info["props"]):
+                            continue
+                        if (
+                            er["edge_type"] in ast_internal_edges
+                            or info["label"].startswith(artifact_label_prefixes)
+                            or _matches_selector(eprops)
+                        ):
+                            affected_nodes.add(endpoint)
+                            changed = True
+
+            staled_node_ids: list[str] = []
+            for nid in sorted(affected_nodes):
+                props = nodes_by_id[nid]["props"]
+                if props.get("assertion_status") == STALE_ASSERTION_STATUS:
+                    continue
+                props["previous_assertion_status"] = props.get("assertion_status", "EXTRACTED")
+                props["assertion_status"] = STALE_ASSERTION_STATUS
+                props["superseded_by"] = superseded_by
+                props["stale_reason"] = stale_reason
+                props["upgraded_at"] = now
+                self.memory._conn.execute(
+                    "UPDATE graph_nodes SET properties_json = ? WHERE node_id = ?",
+                    (json.dumps(props, sort_keys=True), nid),
+                )
+                staled_node_ids.append(nid)
+
+            staled_edge_ids: list[str] = []
+            for er in edge_rows:
+                if er["edge_type"] == "UPGRADES_TO":
+                    continue
+                eprops = json.loads(er["properties_json"])
+                if _is_already_new(eprops):
+                    continue
+                if not (
+                    _matches_selector(eprops)
+                    or er["source_id"] in affected_nodes
+                    or er["target_id"] in affected_nodes
+                ):
+                    continue
+                if eprops.get("assertion_status") == STALE_ASSERTION_STATUS:
+                    continue
+                eprops["previous_assertion_status"] = eprops.get("assertion_status", "EXTRACTED")
+                eprops["assertion_status"] = STALE_ASSERTION_STATUS
+                eprops["edge_category"] = "stale"
+                eprops["superseded_by"] = superseded_by
+                eprops["stale_reason"] = stale_reason
+                eprops["upgraded_at"] = now
+                self.memory._conn.execute(
+                    "UPDATE graph_edges SET properties_json = ? WHERE edge_id = ?",
+                    (json.dumps(eprops, sort_keys=True), er["edge_id"]),
+                )
+                staled_edge_ids.append(er["edge_id"])
+
+            staled_engram_ids: list[str] = []
+            if old_package_digest:
+                has_engrams = self.memory._conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='graphnosis_engrams'"
+                ).fetchone()
+                if has_engrams:
+                    engram_rows = self.memory._conn.execute(
+                        "SELECT engram_id FROM graphnosis_engrams WHERE package_digest = ? AND assertion_status != 'STALE'",
+                        (old_package_digest,),
+                    ).fetchall()
+                    staled_engram_ids = [r["engram_id"] for r in engram_rows]
+                    if staled_engram_ids:
+                        self.memory._conn.execute(
+                            "UPDATE graphnosis_engrams SET assertion_status = 'STALE', updated_at = ? WHERE package_digest = ?",
+                            (now, old_package_digest),
+                        )
+
+        upgrade_edge_id = ""
+        if (old_package_digest and new_package_digest) or (old_package_version and new_package_version):
+            src_ref = f"PKG-{old_package_digest}" if old_package_digest else f"PKGVER-{old_package_version}"
+            dst_ref = f"PKG-{new_package_digest}" if new_package_digest else f"PKGVER-{new_package_version}"
+            upgrade_edge_id = self.upsert_provenanced_edge(
+                src_ref,
+                dst_ref,
+                "UPGRADES_TO",
+                assertion_status="CONFIRMED",
+                graph_plane="PROTOCOL_GRAPH",
+                source_ref="upgrade_delta",
+                observed_at=now,
+                package_digest=new_package_digest,
+                package_version=new_package_version,
+                object_id=object_id,
+                tool_version=tool_version,
+                extra_properties={
+                    "old_package_digest": old_package_digest,
+                    "old_package_version": old_package_version,
+                    "stale_reason": stale_reason,
+                },
+            )
+
+        staled_episode_ids = self.memory.invalidate_episodes_on_upgrade(
+            old_package_digest=old_package_digest,
+            new_package_digest=new_package_digest,
+            old_package_version=old_package_version,
+            new_package_version=new_package_version,
+            object_id=object_id,
+        )
+
+        return {
+            "old_package_digest": old_package_digest,
+            "new_package_digest": new_package_digest,
+            "old_package_version": old_package_version,
+            "new_package_version": new_package_version,
+            "object_id": object_id,
+            "staled_node_ids": staled_node_ids,
+            "staled_edge_ids": staled_edge_ids,
+            "staled_engram_ids": staled_engram_ids,
+            "staled_episode_ids": staled_episode_ids,
+            "upgrade_edge_id": upgrade_edge_id,
+        }
 
     def export_bigquery_property_graph_ddl(
         self, project_id: str, dataset_id: str = "sui_security_graph", graph_name: str = "sui_asi_arch_graph"
@@ -1122,19 +1770,13 @@ class GraphnosisDualGraph:
             return True
 
     def cascade_stale_on_upgrade(self, old_package_digest: str, new_package_digest: str) -> list[str]:
-        """Upgrade-Delta Cascade: mark all engrams referencing old_package_digest as STALE."""
-        now = datetime.now(timezone.utc).isoformat()
-        with self.memory._conn:
-            rows = self.memory._conn.execute(
-                "SELECT engram_id FROM graphnosis_engrams WHERE package_digest = ? AND assertion_status != 'STALE'",
-                (old_package_digest,),
-            ).fetchall()
-            staled_ids = [r["engram_id"] for r in rows]
-            self.memory._conn.execute(
-                "UPDATE graphnosis_engrams SET assertion_status = 'STALE', updated_at = ? WHERE package_digest = ?",
-                (now, old_package_digest),
-            )
-            return staled_ids
+        """Upgrade-Delta Cascade: mark engrams, graph nodes/edges, and episodes for old_package_digest as STALE."""
+        res = CogneePropertyGraph(self.memory).invalidate_stale_on_upgrade(
+            old_package_digest=old_package_digest,
+            new_package_digest=new_package_digest,
+            reason="graphnosis_cascade_stale_on_upgrade",
+        )
+        return res["staled_engram_ids"]
 
     def export_gai_json(self, package_digest: str) -> dict[str, Any]:
         with self.memory._conn:

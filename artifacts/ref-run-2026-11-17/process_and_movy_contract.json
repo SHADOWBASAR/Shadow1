@@ -1,0 +1,575 @@
+{
+  "captured_at_utc": {
+    "step_29": "2026-11-17T17:31:03Z",
+    "step_55": "2026-11-17T17:32:28Z"
+  },
+  "target": {
+    "project_id": "shadow-511912",
+    "zone": "europe-west3-a",
+    "vm_name": "shadow-control",
+    "transport": "IAP"
+  },
+  "host": {
+    "uname_df": [
+      "Linux shadow-control.europe-west3-a.c.shadow-511912.internal 7.0.0-1017-gcp #19~24.04.1-Ubuntu SMP PREEMPT Thu Oct 29 22:34:06 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+      "Filesystem      Size  Used Avail Use% Mounted on",
+      "/dev/root       242G  216G   26G  90% /",
+      "/dev/root       242G  216G   26G  90% /"
+    ],
+    "df_step55": [
+      "Filesystem      Size  Used Avail Use% Mounted on",
+      "/dev/root       242G  216G   26G  90% /",
+      "/dev/root       242G  216G   26G  90% /",
+      "tmpfs            32G  709M   32G   3% /dev/shm",
+      "/dev/root       242G  216G   26G  90% /"
+    ],
+    "vm_repo_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+    "vm_repo_dirty_count": 4598
+  },
+  "systemd_units_observed": [
+    "google-cloud-ops-agent-opentelemetry-collector.service                  loaded    active   running Google Cloud Ops Agent - Metrics Agent",
+    "  multipathd.service                                                      loaded    active   running Device-Mapper Multipath Device Controller",
+    "  openclaw-gateway.service                                                loaded    active   running Project SHADOW OpenClaw WebSocket Gateway",
+    "  shadow-movy-engine.service                                              loaded    active   running SHADOW Movy L0-L9 Offline Engine & Invariant Verification Service",
+    "  shadow-movy-orchestrator.service                                        loaded    active   running Project SHADOW 8-Target Movy & Dual-Solver SMT Sync Orchestrator",
+    "  shadow-ops-auto-error-watchdog.service                                  loaded    active   running Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor",
+    "  shadow-prometheus-exporter.service                                      loaded    active   running Project SHADOW Prometheus Metrics Exporter",
+    "  shadow-rust-controller.service                                          loaded    active   running Project SHADOW Distributed Rust Controller Daemon",
+    "  shadow-telemetry-engine.service                                         loaded    active   running Project SHADOW Telemetry & Closed-Loop Crash-to-Graph Engine",
+    "  sui-fork-339738000.service                                              loaded    active   running Project SHADOW PARALLAX Native Sui Fork Daemon (CP 339738000 on 127.0.0.1:9002)",
+    "  sui-fork-341905794.service                                              loaded    active   running Project SHADOW PARALLAX Native Sui Fork Daemon (CP 341905794 on 127.0.0.1:9005)",
+    "  systemd-fsck@dev-disk-by\\x2did-google\\x2dshadowworker\\x2dpart15.service loaded    active   exited  File System Check on /dev/disk/by-id/google-shadowworker-part15",
+    "  systemd-fsck@dev-disk-by\\x2did-google\\x2dshadowworker\\x2dpart16.service loaded    active   exited  File System Check on /dev/disk/by-id/google-shadowworker-part16"
+  ],
+  "systemd_status_excerpts": {
+    "step_29": "--- unit:shadow-rust-controller ---\nactive\nenabled\n\u25cf shadow-rust-controller.service - Project SHADOW Distributed Rust Controller Daemon\n     Loaded: loaded (/etc/systemd/system/shadow-rust-controller.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 13:15:42 UTC; 4h 15min ago\n   Main PID: 1829703 (shadow-rust-con)\n      Tasks: 38 (limit: 107785)\n     Memory: 1.1G (peak: 2.4G)\n        CPU: 3h 16min 21.667s\n     CGroup: /system.slice/shadow-rust-controller.service\n             \u251c\u2500 422427 /usr/local/bin/movy sui fuzz-one -r http://127.0.0.1:9002 --checkpoint 339738000 -l /mnt/disks/shadow-data/move_targets/cetus_clmm --trace --disable-dependency-checks --install-dir /dev/shm/shadow_movy_workers/concolic_install_cetus_clmm\n             \u2514\u25001829703 /usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:shadow-telemetry-engine ---\nactive\nenabled\n\u25cf shadow-telemetry-engine.service - Project SHADOW Telemetry & Closed-Loop Crash-to-Graph Engine\n     Loaded: loaded (/etc/systemd/system/shadow-telemetry-engine.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 11:05:08 UTC; 6h ago\n   Main PID: 861 (python3)\n      Tasks: 13 (limit: 107785)\n     Memory: 177.8M (peak: 218.9M)\n        CPU: 55min 9.300s\n     CGroup: /system.slice/shadow-telemetry-engine.service\n             \u2514\u2500861 /usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:shadow-neo4j ---\ninactive\nnot-found\nUnit shadow-neo4j.service could not be found.\n--- unit:shadow-movy-orchestrator ---\nactive\nenabled\n\u25cf shadow-movy-orchestrator.service - Project SHADOW 8-Target Movy & Dual-Solver SMT Sync Orchestrator\n     Loaded: loaded (/etc/systemd/system/shadow-movy-orchestrator.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 11:05:08 UTC; 6h ago\n   Main PID: 871 (python3)\n      Tasks: 306 (limit: 107785)\n     Memory: 18.0G (peak: 21.8G)\n        CPU: 1d 23h 10min 40.545s\n     CGroup: /system.slice/shadow-movy-orchestrator.service\n             \u251c\u2500    871 /usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon\n             \u251c\u2500   1066 /bin/sh -c \"/usr/local/bin/movy sui fuzz -r http://127.0.0.1:9002 -g --graphql-deployment --checkpoint 342286025 --epoch 1303 --epoch-ms 1793971010672 --onch ... [len=20693] ... 2c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400\"\n             \u251c\u2500   1067 /usr/local/bin/movy sui fuzz -r http://127.0.0.1:9002 -g --graphql-deployment --checkpoint 342286025 --epoch 1303 --epoch-ms 1793971010672 --onchains 0x2,0x1 ... [len=20680] ... 12c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400\n             \u251c\u2500   1073 /bin/sh -c \"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/navi_prime --lc ... [len=20884] ... 2c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400\"\n             \u251c\u2500   1075 /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/navi_prime --lcov /mnt/disk ... [len=20871] ... 12c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400\n             \u251c\u2500   1076 /bin/sh -c \"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle --install-dir /dev/shm/movy_builds/x_oracle --lcov /mnt/disks/shadow ... [len=20860] ... 212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400\"\n             \u251c\u2500   1083 /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle --install-dir /dev/shm/movy_builds/x_oracle --lcov /mnt/disks/shadow-data/movy_r ... [len=20847] ... 3212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400\n             \u251c\u2500   1084 /bin/sh -c \"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook --install-dir /dev/shm/movy_builds/deepbook --lcov /mnt/disks/shadow ... [len=20860] ... 212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400\"\n             \u251c\u2500   1088 /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook --install-dir /dev/shm/movy_builds/deepbook --lcov /mnt/disks/shadow-data/movy_r ... [len=20847] ... 3212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400\n             \u251c\u2500   1092 /bin/sh -c \"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/triplet1 --lcov ... [len=20918] ... 883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400\"\n             \u251c\u2500   1093 /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/triplet1 --lcov /mnt/disks/ ... [len=20905] ... 6883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400\n             \u251c\u2500   1105 /bin/sh -c \"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -r http://127.0.0.1:9002 -g --graphql-deployment --ch ... [len=20872] ... y_runs/suilend/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400\"\n             \u251c\u2500   1106 /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -r http://127.0.0.1:9002 -g --graphql-deployment --checkpoint 342 ... [len=20859] ... vy_runs/suilend/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400\n             \u251c\u2500   1108 /bin/sh -c \"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle -r http://127.0.0.1:9005 -g --graphql-deployment --chec ... [len=20903] ... les/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400\"\n             \u251c\u2500   1109 /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle -r http://127.0.0.1:9005 -g --graphql-deployment --checkpoint 34228 ... [len=20890] ... ules/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400\n             \u251c\u2500   1113 /bin/sh -c \"/usr/local/bin/movy sui fuzz -r http://127.0.0.1:9005 -g --graphql-deployment --checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 --onch ... [len=850] ... 8a6527c99282a2551aaa7da38c -o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400\"\n             \u251c\u2500   1114 /usr/local/bin/movy sui fuzz -r http://127.0.0.1:9005 -g --graphql-deployment --checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 --onchains 0x2,0x1 ... [len=837] ... 98a6527c99282a2551aaa7da38c -o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400\n             \u2514\u25001849364 python3 /mnt/disks/shadow-data/real_dual_solver_smt_racer.py\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:shadow-orchestrator ---\ninactive\nnot-found\nUnit shadow-orchestrator.service could not be found.\n--- unit:parallax ---\ninactive\nnot-found\nUnit parallax.service could not be found.",
+    "step_55": "--- unit:shadow-movy-engine ---\nactive\n\u25cf shadow-movy-engine.service - SHADOW Movy L0-L9 Offline Engine & Invariant Verification Service\n     Loaded: loaded (/etc/systemd/system/shadow-movy-engine.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 13:15:42 UTC; 4h 16min ago\n   Main PID: 1829701 (python3)\n      Tasks: 26 (limit: 107785)\n     Memory: 3.2G (peak: 3.6G)\n        CPU: 3h 25min 3.554s\n     CGroup: /system.slice/shadow-movy-engine.service\n             \u251c\u2500 433874 /usr/local/bin/movy sui test -r http://127.0.0.1:9002 -l /mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook --only-init --checkpoint 339738000\n             \u2514\u25001829701 /usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:shadow-ops-auto-error-watchdog ---\nactive\n\u25cf shadow-ops-auto-error-watchdog.service - Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor\n     Loaded: loaded (/etc/systemd/system/shadow-ops-auto-error-watchdog.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 13:15:42 UTC; 4h 16min ago\n   Main PID: 1829698 (python3)\n      Tasks: 1 (limit: 107785)\n     Memory: 6.6M (peak: 8.8M)\n        CPU: 7.696s\n     CGroup: /system.slice/shadow-ops-auto-error-watchdog.service\n             \u2514\u25001829698 /usr/bin/python3 /usr/local/bin/shadow_ops_auto_error_watchdog.py\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:shadow-prometheus-exporter ---\nactive\n\u25cf shadow-prometheus-exporter.service - Project SHADOW Prometheus Metrics Exporter\n     Loaded: loaded (/etc/systemd/system/shadow-prometheus-exporter.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 11:05:08 UTC; 6h ago\n   Main PID: 859 (python3)\n      Tasks: 13 (limit: 107785)\n     Memory: 579.6M (peak: 1.0G)\n        CPU: 1h 4min 59.175s\n     CGroup: /system.slice/shadow-prometheus-exporter.service\n             \u2514\u2500859 /usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:sui-fork-339738000 ---\nactive\n\u25cf sui-fork-339738000.service - Project SHADOW PARALLAX Native Sui Fork Daemon (CP 339738000 on 127.0.0.1:9002)\n     Loaded: loaded (/etc/systemd/system/sui-fork-339738000.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 11:05:08 UTC; 6h ago\n   Main PID: 869 (sui-fork-real)\n      Tasks: 27 (limit: 107785)\n     Memory: 38.9M (peak: 40.9M)\n        CPU: 23.617s\n     CGroup: /system.slice/sui-fork-339738000.service\n             \u2514\u2500869 /usr/local/bin/sui-fork-real start --network mainnet --checkpoint 339738000 --data-dir /mnt/disks/shadow-data/sui_fork_data --rpc-addr 127.0.0.1:9002\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:sui-fork-341905794 ---\nactive\n\u25cf sui-fork-341905794.service - Project SHADOW PARALLAX Native Sui Fork Daemon (CP 341905794 on 127.0.0.1:9005)\n     Loaded: loaded (/etc/systemd/system/sui-fork-341905794.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 11:05:08 UTC; 6h ago\n   Main PID: 870 (sui-fork-real)\n      Tasks: 27 (limit: 107785)\n     Memory: 42.3M (peak: 44.0M)\n        CPU: 20.057s\n     CGroup: /system.slice/sui-fork-341905794.service\n             \u2514\u2500870 /usr/local/bin/sui-fork-real start --network mainnet --checkpoint 341905794 --data-dir /mnt/disks/shadow-data/sui_fork_data_341905794 --rpc-addr 127.0.0.1:9005\n\nWarning: some journal files were not opened due to insufficient permissions.\n--- unit:openclaw-gateway ---\nactive\n\u25cf openclaw-gateway.service - Project SHADOW OpenClaw WebSocket Gateway\n     Loaded: loaded (/etc/systemd/system/openclaw-gateway.service; enabled; preset: enabled)\n     Active: active (running) since Tue 2026-11-17 11:05:08 UTC; 6h ago\n   Main PID: 840 (python3)\n      Tasks: 1 (limit: 107785)\n     Memory: 15.6M (peak: 16.1M)\n        CPU: 148ms\n     CGroup: /system.slice/openclaw-gateway.service\n             \u2514\u2500840 /usr/bin/python3 /mnt/disks/shadow-data/bin/openclaw_gateway_daemon.py\n\nWarning: some journal files were not opened due to insufficient permissions."
+  },
+  "docker_ps_probe": "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock",
+  "listening_ports": [
+    "LISTEN 0      4096       127.0.0.1:7687       0.0.0.0:*          ",
+    "LISTEN 0      4096       127.0.0.1:7474       0.0.0.0:*          ",
+    "LISTEN 0      128        127.0.0.1:9002       0.0.0.0:*          ",
+    "LISTEN 0      128        127.0.0.1:9005       0.0.0.0:*"
+  ],
+  "running_processes_pgrep": [
+    {
+      "pid": 869,
+      "cmd_len": 149,
+      "cmd_preview": "/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 339738000 --data-dir /mnt/disks/shadow-data/sui_fork_data --rpc-addr 127.0.0.1:9002"
+    },
+    {
+      "pid": 870,
+      "cmd_len": 159,
+      "cmd_preview": "/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 341905794 --data-dir /mnt/disks/shadow-data/sui_fork_data_341905794 --rpc-addr 127.0.0.1:9005"
+    },
+    {
+      "pid": 871,
+      "cmd_len": 86,
+      "cmd_preview": "/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon"
+    },
+    {
+      "pid": 1066,
+      "cmd_len": 20668,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -r http://127.0.0.1:9002 -g --graphql-deployment --checkpoint 342286025 --epoch 1303 --epoch-ms 1793971010672 --onchains ... 071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1067,
+      "cmd_len": 20657,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -r http://127.0.0.1:9002 -g --graphql-deployment --checkpoint 342286025 --epoch 1303 --epoch-ms 1793971010672 --onchains 0x2,0x1,0x ... 071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1073,
+      "cmd_len": 20859,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/navi_prime --lcov / ... 071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1075,
+      "cmd_len": 20848,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/navi_prime --lcov /mnt/disks/s ... 071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1076,
+      "cmd_len": 20835,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle --install-dir /dev/shm/movy_builds/x_oracle --lcov /mnt/disks/shadow-dat ... e7071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1083,
+      "cmd_len": 20824,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle --install-dir /dev/shm/movy_builds/x_oracle --lcov /mnt/disks/shadow-data/movy_runs ... e7071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1084,
+      "cmd_len": 20835,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook --install-dir /dev/shm/movy_builds/deepbook --lcov /mnt/disks/shadow-dat ... e7071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1088,
+      "cmd_len": 20824,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook --install-dir /dev/shm/movy_builds/deepbook --lcov /mnt/disks/shadow-data/movy_runs ... e7071fcf1d1808764ee93212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1092,
+      "cmd_len": 20893,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/triplet1 --lcov /mn ... 3212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1093,
+      "cmd_len": 20882,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit --install-dir /dev/shm/movy_builds/triplet1 --lcov /mnt/disks/sha ... 3212c742e18bed8bd5206883d9b363df7c8cc44a78 -o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1105,
+      "cmd_len": 20847,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -r http://127.0.0.1:9002 -g --graphql-deployment --checkp ... disks/shadow-data/movy_runs/suilend/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1106,
+      "cmd_len": 20836,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -r http://127.0.0.1:9002 -g --graphql-deployment --checkpoint 342286 ... disks/shadow-data/movy_runs/suilend/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1108,
+      "cmd_len": 20878,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle -r http://127.0.0.1:9005 -g --graphql-deployment --checkpoi ... _runs/sui_x_oracle_rules/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1109,
+      "cmd_len": 20867,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle -r http://127.0.0.1:9005 -g --graphql-deployment --checkpoint 34228602 ... _runs/sui_x_oracle_rules/output_latest/coverage.lcov -o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1113,
+      "cmd_len": 825,
+      "cmd_preview": "/bin/sh -c /usr/local/bin/movy sui fuzz -r http://127.0.0.1:9005 -g --graphql-deployment --checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 --onchains ... 96bedecd7a065816576198a6527c99282a2551aaa7da38c -o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 1114,
+      "cmd_len": 814,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz -r http://127.0.0.1:9005 -g --graphql-deployment --checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 --onchains 0x2,0x1,0x ... 96bedecd7a065816576198a6527c99282a2551aaa7da38c -o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
+    },
+    {
+      "pid": 3870,
+      "cmd_len": 46,
+      "cmd_preview": "tini -g -- /startup/docker-entrypoint.sh neo4j"
+    },
+    {
+      "pid": 4000,
+      "cmd_len": 909,
+      "cmd_preview": "/opt/java/openjdk/bin/java -cp /var/lib/neo4j/plugins/*:/var/lib/neo4j/conf/*:/var/lib/neo4j/lib/* -XX:+UseG1GC -XX:-OmitStackTraceInFastThrow -XX:+AlwaysPreTou ... 8 -Xms12582912k -Xmx16777216k org.neo4j.server.CommunityEntryPoint --home-dir=/var/lib/neo4j --config-dir=/var/lib/neo4j/conf --console-mode"
+    },
+    {
+      "pid": 422427,
+      "cmd_len": 237,
+      "cmd_preview": "/usr/local/bin/movy sui fuzz-one -r http://127.0.0.1:9002 --checkpoint 339738000 -l /mnt/disks/shadow-data/move_targets/cetus_clmm --trace --disable-dependency-checks --install-dir /dev/shm/shadow_movy_workers/concolic_install_cetus_clmm"
+    },
+    {
+      "pid": 1829703,
+      "cmd_len": 178,
+      "cmd_preview": "/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912"
+    },
+    {
+      "pid": 1849364,
+      "cmd_len": 60,
+      "cmd_preview": "python3 /mnt/disks/shadow-data/real_dual_solver_smt_racer.py"
+    }
+  ],
+  "sha256_binaries": {
+    "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+    "/usr/local/bin/shadow-rust-controller": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "/usr/local/bin/movy": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2"
+  },
+  "proc_exe_note": "Non-root SSH user (User) could not read /proc/<pid>/exe symlinks for root-owned daemon/worker processes (readlink returned empty).",
+  "recovery_mounts": {
+    "mount_table": [
+      "/dev/sdd on /mnt/ro/heavy100 type ext4 (ro,relatime,norecovery)",
+      "/dev/sdb1 on /mnt/ro/pd1_prover35g type ext4 (ro,relatime,norecovery)",
+      "/dev/sde1 on /mnt/ro/pd2_heavyworker30g type ext4 (ro,relatime,norecovery)",
+      "/dev/sdc1 on /mnt/ro/pd3_revela30g type ext4 (ro,relatime,norecovery)",
+      "--- mount:/mnt/ro/pd1_prover35g ---",
+      "drwxr-xr-x 19 root root 4096 Nov  3 16:08 /mnt/ro/pd1_prover35g",
+      "bin",
+      "boot",
+      "dev",
+      "etc",
+      "home",
+      "lib",
+      "lib32",
+      "lib64",
+      "libx32",
+      "lost+found",
+      "media",
+      "mnt",
+      "--- mount:/mnt/ro/pd2_heavyworker30g ---",
+      "drwxr-xr-x 19 root root 4096 Nov  3 16:08 /mnt/ro/pd2_heavyworker30g",
+      "bin",
+      "boot",
+      "dev",
+      "etc",
+      "home",
+      "lib",
+      "lib32",
+      "lib64",
+      "libx32",
+      "lost+found",
+      "media",
+      "mnt",
+      "--- mount:/mnt/ro/pd3_revela30g ---",
+      "drwxr-xr-x 19 root root 4096 Nov  2 21:45 /mnt/ro/pd3_revela30g",
+      "bin",
+      "boot",
+      "dev",
+      "etc",
+      "home",
+      "lib",
+      "lib32",
+      "lib64",
+      "libx32",
+      "lost+found",
+      "media",
+      "mnt",
+      "--- mount:/mnt/ro/heavy100 ---",
+      "drwxrwxrwx 23 User User 4096 Nov  2 22:33 /mnt/ro/heavy100",
+      "CodewissenStore",
+      "Shadow1",
+      "backups",
+      "belobog-cli.gz",
+      "belobog_runs",
+      "cloud_platform",
+      "db",
+      "defi_mainnet_mv",
+      "docker",
+      "findings",
+      "launch_heavy_fuzzer_daemon.sh",
+      "launch_heavy_suite.sh"
+    ],
+    "read_tests": [
+      "READ_OK /mnt/ro/pd1_prover35g/etc/os-release size=386 sha256=594d5ddd35aedb47f00d9c34d140017907a5b9f93c975aba125fc924daac5c07",
+      "READ_OK /mnt/ro/pd2_heavyworker30g/etc/os-release size=386 sha256=594d5ddd35aedb47f00d9c34d140017907a5b9f93c975aba125fc924daac5c07",
+      "READ_OK /mnt/ro/pd3_revela30g/etc/os-release size=386 sha256=594d5ddd35aedb47f00d9c34d140017907a5b9f93c975aba125fc924daac5c07",
+      "READ_OK /mnt/ro/heavy100/launch_heavy_suite.sh size=1901 sha256=3459c787834d92f2cd4356d8e2b66715287e3196ebbca01e29df8af804077786"
+    ]
+  },
+  "memory_stores": {
+    "asi_arch_memory_db_ro": {
+      "sqlite_path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+      "exists": true,
+      "quick_check": "ok",
+      "tables": [
+        "calibration_pairs",
+        "cognee_fp_penalties",
+        "cognee_telemetry_events",
+        "domain_patterns",
+        "graph_edges",
+        "graph_nodes",
+        "multi_defect_combinations",
+        "propertyspec_templates",
+        "sophia_episodes",
+        "sync_telemetry",
+        "verified_findings_v4"
+      ],
+      "requested_counts": {
+        "sophia_episodes": 8421,
+        "cognee_telemetry_events": 14421,
+        "verified_findings_v4": 3666,
+        "domain_patterns": 82
+      },
+      "schemas": {
+        "sophia_episodes": [
+          "episode_id",
+          "topology_hash",
+          "invariant_id",
+          "target_descriptor",
+          "verdict",
+          "confidence",
+          "tokens_saved_estimate",
+          "hit_count",
+          "created_at",
+          "notes",
+          "cot_trajectory",
+          "negative_cache"
+        ],
+        "cognee_telemetry_events": [
+          "event_id",
+          "exec_id",
+          "tool_name",
+          "solver_family",
+          "property_id",
+          "pattern_code",
+          "execution_status",
+          "property_status",
+          "is_false_positive",
+          "harness_fix",
+          "created_at"
+        ],
+        "verified_findings_v4": [
+          "finding_id",
+          "protocol",
+          "affected_target",
+          "defect_class",
+          "severity",
+          "tvl_risk_usd",
+          "bounty_estimate_usd",
+          "blake3_digest",
+          "gate_status",
+          "checkpoint",
+          "updated_at"
+        ],
+        "domain_patterns": [
+          "pattern_id",
+          "pattern_code",
+          "category",
+          "title",
+          "entry_protocol",
+          "module_name",
+          "function_name",
+          "triplet_channel",
+          "move_defect_class",
+          "severity",
+          "formal_invariant"
+        ]
+      },
+      "sample_sophia_verdicts": [
+        [
+          "CLEAN_EXECUTION",
+          0,
+          607
+        ],
+        [
+          "CONSOLIDATION_ACTIVE",
+          0,
+          1770
+        ],
+        [
+          "VERIFIED_SYSTEMIC_CASCADE",
+          0,
+          4745
+        ],
+        [
+          "WITNESS_CONFIRMED",
+          0,
+          118
+        ],
+        [
+          "WITNESS_REJECTED_FP",
+          1,
+          1156
+        ],
+        [
+          "rejected_lint_fp",
+          1,
+          9
+        ],
+        [
+          "verified_pattern",
+          0,
+          16
+        ]
+      ]
+    },
+    "kuzu_db_probe_29": {
+      "kuzu_path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+      "exists": true,
+      "kuzu_version": "0.11.3",
+      "kuzu_error": "RuntimeError('IO exception: Could not set lock on file : /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db\\nSee the docs: https://docs.kuzudb.com/concurrency for more information.')"
+    },
+    "kuzu_db_probe_55": {
+      "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+      "exists": true,
+      "size": 224907264,
+      "wal_exists": false,
+      "wal_size": 0,
+      "header_hex": "4b555a55270000000000000017080000",
+      "header_ascii": "KUZU'...........",
+      "cognee_feedback_keys": [
+        "consecutive_contradictions",
+        "format",
+        "harness_repair_rules",
+        "insights",
+        "last_orchestrator_sync_ts",
+        "last_verified_cycle_ts",
+        "strategy_penalties",
+        "timestamp",
+        "total_insights_count",
+        "zero_belobog_doctrine"
+      ],
+      "cognee_feedback_counts": {
+        "consecutive_contradictions": 28,
+        "format": 13,
+        "harness_repair_rules": 6,
+        "insights": 3202,
+        "last_orchestrator_sync_ts": 32,
+        "last_verified_cycle_ts": 32,
+        "strategy_penalties": 30,
+        "timestamp": 1794880695.5388217,
+        "total_insights_count": 407,
+        "zero_belobog_doctrine": true
+      }
+    }
+  },
+  "move_targets_inventory": [
+    {
+      "name": "aftermath",
+      "has_move_toml": true,
+      "move_files": 12,
+      "mv_files": 12
+    },
+    {
+      "name": "bucket",
+      "has_move_toml": true,
+      "move_files": 11,
+      "mv_files": 11
+    },
+    {
+      "name": "cetus_clmm",
+      "has_move_toml": true,
+      "move_files": 28,
+      "mv_files": 14
+    },
+    {
+      "name": "cetus_clmm_specs",
+      "has_move_toml": true,
+      "move_files": 2,
+      "mv_files": 0
+    },
+    {
+      "name": "cetus_deps",
+      "has_move_toml": false,
+      "move_files": 14,
+      "mv_files": 0
+    },
+    {
+      "name": "deepbook",
+      "has_move_toml": true,
+      "move_files": 72,
+      "mv_files": 36
+    },
+    {
+      "name": "defi_mainnet_mv",
+      "has_move_toml": false,
+      "move_files": 0,
+      "mv_files": 273
+    },
+    {
+      "name": "feedback_msl_specs",
+      "has_move_toml": true,
+      "move_files": 33,
+      "mv_files": 0
+    },
+    {
+      "name": "libs",
+      "has_move_toml": false,
+      "move_files": 14,
+      "mv_files": 0
+    },
+    {
+      "name": "navi_prime",
+      "has_move_toml": true,
+      "move_files": 33,
+      "mv_files": 33
+    },
+    {
+      "name": "navi_prime_defensive_audit",
+      "has_move_toml": true,
+      "move_files": 5,
+      "mv_files": 3
+    },
+    {
+      "name": "pyth_oracle",
+      "has_move_toml": true,
+      "move_files": 39,
+      "mv_files": 28
+    },
+    {
+      "name": "scallop_protocol",
+      "has_move_toml": true,
+      "move_files": 76,
+      "mv_files": 38
+    },
+    {
+      "name": "shadow_formal_specs",
+      "has_move_toml": true,
+      "move_files": 2,
+      "mv_files": 1
+    },
+    {
+      "name": "sui_x_oracle",
+      "has_move_toml": true,
+      "move_files": 3,
+      "mv_files": 9
+    },
+    {
+      "name": "suilend",
+      "has_move_toml": true,
+      "move_files": 18,
+      "mv_files": 0
+    },
+    {
+      "name": "suilend_defensive_audit",
+      "has_move_toml": true,
+      "move_files": 4,
+      "mv_files": 2
+    },
+    {
+      "name": "supra_oracle",
+      "has_move_toml": true,
+      "move_files": 5,
+      "mv_files": 2
+    },
+    {
+      "name": "switchboard_oracle",
+      "has_move_toml": true,
+      "move_files": 3,
+      "mv_files": 0
+    },
+    {
+      "name": "test_coin",
+      "has_move_toml": true,
+      "move_files": 10,
+      "mv_files": 5
+    },
+    {
+      "name": "token",
+      "has_move_toml": true,
+      "move_files": 2,
+      "mv_files": 1
+    },
+    {
+      "name": "turbos",
+      "has_move_toml": true,
+      "move_files": 20,
+      "mv_files": 20
+    },
+    {
+      "name": "wormhole_bridge",
+      "has_move_toml": false,
+      "move_files": 24,
+      "mv_files": 24
+    },
+    {
+      "name": "x_oracle",
+      "has_move_toml": true,
+      "move_files": 18,
+      "mv_files": 9
+    }
+  ],
+  "movy_cli_contract": {
+    "movy --version": "error: unexpected argument '--version' found\n\nUsage: movy <COMMAND>\n\nFor more information, try '--help'.\nEXIT=2",
+    "movy --help": "Usage: movy <COMMAND>\n\nCommands:\n  sui       \n  analysis  \n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help  Print help",
+    "movy sui --help": "Usage: movy sui <COMMAND>\n\nCommands:\n  trace-tx         \n  fuzz             CLI knobs for per-build isolation, shared by every subcommand that takes\n                   [`SuiTargetArgs`]. Both knobs (`install_dir` artifact redirection) apply either\n                   way; the two converters differ only in whether the injected `extra_sources` are\n                   included: [`Self::with_extra_sources`] (the targeted package) vs\n                   [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use\n                   these instead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or\n                   passing a `default()`\n  fuzz-one         CLI knobs for per-build isolation, shared by every subcommand that takes\n                   [`SuiTargetArgs`]. Both knobs (`install_dir` artifact redirection) apply either\n                   way; the two converters differ only in whether the injected `extra_sources` are\n                   included: [`Self::with_extra_sources`] (the targeted package) vs\n                   [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use\n                   these instead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or\n                   passing a `default()`\n  test             CLI knobs for per-build isolation, shared by every subcommand that takes\n                   [`SuiTargetArgs`]. Both knobs (`install_dir` artifact redirection) apply either\n                   way; the two converters differ only in whether the injected `extra_sources` are\n                   included: [`Self::with_extra_sources`] (the targeted package) vs\n                   [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use\n                   these instead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or\n                   passing a `default()`\n  build-deploy     CLI knobs for per-build isolation, shared by every subcommand that takes\n                   [`SuiTargetArgs`]. Both knobs (`install_dir` artifact redirection) apply either\n                   way; the two converters differ only in whether the injected `extra_sources` are\n                   included: [`Self::with_extra_sources`] (the targeted package) vs\n                   [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use\n                   these instead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or\n                   passing a `default()`\n  replay-seed      \n  static-analysis  CLI knobs for per-build isolation, shared by every subcommand that takes\n                   [`SuiTargetArgs`]. Both knobs (`install_dir` artifact redirection) apply either\n                   way; the two converters differ only in whether the injected `extra_sources` are\n                   included: [`Self::with_extra_sources`] (the targeted package) vs\n                   [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use\n                   these instead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or\n                   passing a `default()`\n  help             Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help  Print help",
+    "movy analysis --help": "Usage: movy analysis <COMMAND>\n\nCommands:\n  type-graph        DOT dump of the type graph. Visualisation only \u2014 does not touch any project DB\n  call-graph        DOT dump of the call graph. Visualisation only \u2014 does not touch any project DB.\n                    The audit pipeline uses `export-repo-info` instead\n  export-repo-info  One-shot dumper for everything the audit pipeline needs from a Move package:\n                    call graph + struct + function metadata, all written into the project DB in one\n                    walk. Future repo-level static analyses get added here, not as new top-level\n                    subcommands\n  help              Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help  Print help",
+    "movy sui fuzz --help": "CLI knobs for per-build isolation, shared by every subcommand that takes [`SuiTargetArgs`]. Both\nknobs (`install_dir` artifact redirection) apply either way; the two converters differ only in\nwhether the injected `extra_sources` are included: [`Self::with_extra_sources`] (the targeted\npackage) vs [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use these\ninstead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or passing a `default()`\n\nUsage: movy sui fuzz [OPTIONS]\n\nOptions:\n      --deployer <DEPLOYER>\n          deployer to use [default:\n          0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f]\n      --attacker <ATTACKER>\n          attacker to use [default:\n          0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb]\n  -r, --rpc <RPC>\n          rpc to use [default: https://fullnode.mainnet.sui.io]\n      --time-limit <TIME_LIMIT>\n          Time limit of the fuzzing campaign\n      --cycle-limit <CYCLE_LIMIT>\n          Cycle limit fo the fuzzing campaign\n      --seed <SEED>\n          rng seed\n  -o, --output <OUTPUT>\n          Ouput directory to save all contents\n  -f, --force-removal\n          Force removal of the output directory [env: MOVY_FORCE_REMOVAL=]\n  -g, --graphql\n          Enable GraphQL fallback\n      --graphql-deployment\n          Enable GraphQL during deployment\n      --checkpoint <CHECKPOINT>\n          Checkpoint to fork, if not specified, use the latest checkpoint\n      --epoch <EPOCH>\n          The epoch of the checkpoint\n      --epoch-ms <EPOCH_MS>\n          The timestamp of the epoch\n      --onchains <ONCHAINS>\n          The onchain packages to add.\n      --histories <HISTORIES>\n          Load history objects for given packages.\n      --objects <OBJECTS>\n          The additional objects to add.\n  -l, --locals <LOCALS>\n          Local packages to build.\n      --onchain-fallback\n          Enable onchain fallback, i.e. fetching addresses if they are missing. NOTE: This is\n          dangerous and likely to cause failure.\n      --trace-movy-init\n          Trace movy_init\n      --deploy-at <DEPLOY_AT>\n          Publish local packages at fixed addresses instead of freshly derived ids (format:\n          <pkg_name>:0x<address>). Keeps package ids and type strings stable across source edits.\n          Repeatable / comma-separated; matches packages by name.\n  -u, --unpublished-dependencies\n          Build package with unpublished dependencies\n      --disable-dependency-checks\n          Disable building dependency checks\n      --install-dir <INSTALL_DIR>\n          Redirect compiled artifacts + lockfile for ALL local packages to this directory instead of\n          writing them next to the sources. Keeps the source tree read-only, and (because the\n          package build lock is keyed on the output dir) lets concurrent builds of the same source\n          with distinct install dirs run without serializing.\n      --extra-sources <EXTRA_SOURCES>\n          Extra .move source files to compile into the explicitly-listed (--locals) target package's\n          named-address scope, on top of its own sources/. Only applied to the --locals targets,\n          never their dependencies. Lets a driver inject a generated test without copying it into\n          the package. Test-mode only.\n      --include-packages <INCLUDE_PACKAGES>\n          Include specific packages\n      --include-modules <INCLUDE_MODULES>\n          Include specific modules\n      --include-functions <INCLUDE_FUNCTIONS>\n          Include specific functions\n      --include-types <INCLUDE_TYPES>\n          Include specific types\n      --exclude-packages <EXCLUDE_PACKAGES>\n          Exclude specific packages\n      --exclude-modules <EXCLUDE_MODULES>\n          Exclude specific modules\n      --exclude-functions <EXCLUDE_FUNCTIONS>\n          Exclude specific functions\n      --exclude-types <EXCLUDE_TYPES>\n          Exclude specific types\n      --privilege-functions <PRIVILEGE_FUNCTIONS>\n          \n      --typed-bug-abort\n          Detect typed bug via abort code 19260817 instead of oracle event\n      --disable-profit-oracle\n          Disable profit oracle (ProceedsOracle)\n      --disable-defects-oracle\n          Disable defect oracles (others including typed bug event-based checks)\n      --lcov <LCOV>\n          Write line coverage in lcov format to this file\n  -h, --help\n          Print help",
+    "movy sui test --help": "CLI knobs for per-build isolation, shared by every subcommand that takes [`SuiTargetArgs`]. Both\nknobs (`install_dir` artifact redirection) apply either way; the two converters differ only in\nwhether the injected `extra_sources` are included: [`Self::with_extra_sources`] (the targeted\npackage) vs [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use these\ninstead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or passing a `default()`\n\nUsage: movy sui test [OPTIONS]\n\nOptions:\n      --deployer <DEPLOYER>\n          deployer to use [default:\n          0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f]\n      --attacker <ATTACKER>\n          attacker to use [default:\n          0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb]\n  -r, --rpc <RPC>\n          rpc to use [default: https://fullnode.mainnet.sui.io]\n      --seed <SEED>\n          rng seed\n  -t, --trace\n          Print the execution trace for each generated test case\n  -g, --graphql-deployment\n          Enable GraphQL during deployment\n      --checkpoint <CHECKPOINT>\n          Checkpoint to fork, if not specified, use the latest checkpoint\n      --epoch <EPOCH>\n          The epoch of the checkpoint\n      --epoch-ms <EPOCH_MS>\n          The timestamp of the epoch\n      --onchains <ONCHAINS>\n          The onchain packages to add.\n      --histories <HISTORIES>\n          Load history objects for given packages.\n      --objects <OBJECTS>\n          The additional objects to add.\n  -l, --locals <LOCALS>\n          Local packages to build.\n      --onchain-fallback\n          Enable onchain fallback, i.e. fetching addresses if they are missing. NOTE: This is\n          dangerous and likely to cause failure.\n      --trace-movy-init\n          Trace movy_init\n      --deploy-at <DEPLOY_AT>\n          Publish local packages at fixed addresses instead of freshly derived ids (format:\n          <pkg_name>:0x<address>). Keeps package ids and type strings stable across source edits.\n          Repeatable / comma-separated; matches packages by name.\n  -u, --unpublished-dependencies\n          Build package with unpublished dependencies\n      --disable-dependency-checks\n          Disable building dependency checks\n      --install-dir <INSTALL_DIR>\n          Redirect compiled artifacts + lockfile for ALL local packages to this directory instead of\n          writing them next to the sources. Keeps the source tree read-only, and (because the\n          package build lock is keyed on the output dir) lets concurrent builds of the same source\n          with distinct install dirs run without serializing.\n      --extra-sources <EXTRA_SOURCES>\n          Extra .move source files to compile into the explicitly-listed (--locals) target package's\n          named-address scope, on top of its own sources/. Only applied to the --locals targets,\n          never their dependencies. Lets a driver inject a generated test without copying it into\n          the package. Test-mode only.\n      --include-packages <INCLUDE_PACKAGES>\n          Include specific packages\n      --include-modules <INCLUDE_MODULES>\n          Include specific modules\n      --include-functions <INCLUDE_FUNCTIONS>\n          Include specific functions\n      --include-types <INCLUDE_TYPES>\n          Include specific types\n      --exclude-packages <EXCLUDE_PACKAGES>\n          Exclude specific packages\n      --exclude-modules <EXCLUDE_MODULES>\n          Exclude specific modules\n      --exclude-functions <EXCLUDE_FUNCTIONS>\n          Exclude specific functions\n      --exclude-types <EXCLUDE_TYPES>\n          Exclude specific types\n      --privilege-functions <PRIVILEGE_FUNCTIONS>\n          \n      --lcov <LCOV>\n          Write line coverage in lcov format to this file\n      --machine-output <MACHINE_OUTPUT>\n          Write per-function structured results as JSON to this path. Schema is\n          movy_types::test_report::TestRunReport (current version: 3; LCOV embedded in `lcov`\n          field). When set, the command always exits 0 \u2014 callers consume pass/fail via the JSON\n          instead of the process exit code.\n      --machine-output-full-trace\n          When --machine-output is set, keep the full parameter-rich trace in JSON instead of movy's\n          default compact machine trace. The compact form strips framework noise and large value\n          dumps while preserving project function names and terminal calls.\n      --only-init\n          Only run movy_init, then print the resulting objects and the test functions awaiting\n          arguments, and exit\n      --object-mapping <OBJECT_MAPPING>\n          Fill an object parameter from a specific object (format: <type>/0x<object_id>). Type may\n          use a local package name, e.g. counter::counter::Counter/0x.... Repeatable; reused in\n          parameter order for same-typed params.\n      --test-ty <TEST_TY>\n          Pin a test function's type parameter (format: <pkg::module::func>:<index>/<type>). Type\n          may use a local package name. E.g. counter::counter_tests::test_foo:0/0x2::sui::SUI\n  -h, --help\n          Print help",
+    "movy sui fuzz-one --help": "CLI knobs for per-build isolation, shared by every subcommand that takes [`SuiTargetArgs`]. Both\nknobs (`install_dir` artifact redirection) apply either way; the two converters differ only in\nwhether the injected `extra_sources` are included: [`Self::with_extra_sources`] (the targeted\npackage) vs [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use these\ninstead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or passing a `default()`\n\nUsage: movy sui fuzz-one [OPTIONS]\n\nOptions:\n      --deployer <DEPLOYER>\n          deployer to use [default:\n          0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f]\n      --attacker <ATTACKER>\n          attacker to use [default:\n          0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb]\n  -r, --rpc <RPC>\n          rpc to use [default: https://fullnode.mainnet.sui.io]\n      --seed <SEED>\n          rng seed\n  -t, --trace\n          Print the execution trace for each generated test case\n  -g, --graphql-deployment\n          Enable GraphQL during deployment\n      --checkpoint <CHECKPOINT>\n          Checkpoint to fork, if not specified, use the latest checkpoint\n      --epoch <EPOCH>\n          The epoch of the checkpoint\n      --epoch-ms <EPOCH_MS>\n          The timestamp of the epoch\n      --onchains <ONCHAINS>\n          The onchain packages to add.\n      --histories <HISTORIES>\n          Load history objects for given packages.\n      --objects <OBJECTS>\n          The additional objects to add.\n  -l, --locals <LOCALS>\n          Local packages to build.\n      --onchain-fallback\n          Enable onchain fallback, i.e. fetching addresses if they are missing. NOTE: This is\n          dangerous and likely to cause failure.\n      --trace-movy-init\n          Trace movy_init\n      --deploy-at <DEPLOY_AT>\n          Publish local packages at fixed addresses instead of freshly derived ids (format:\n          <pkg_name>:0x<address>). Keeps package ids and type strings stable across source edits.\n          Repeatable / comma-separated; matches packages by name.\n  -u, --unpublished-dependencies\n          Build package with unpublished dependencies\n      --disable-dependency-checks\n          Disable building dependency checks\n      --install-dir <INSTALL_DIR>\n          Redirect compiled artifacts + lockfile for ALL local packages to this directory instead of\n          writing them next to the sources. Keeps the source tree read-only, and (because the\n          package build lock is keyed on the output dir) lets concurrent builds of the same source\n          with distinct install dirs run without serializing.\n      --extra-sources <EXTRA_SOURCES>\n          Extra .move source files to compile into the explicitly-listed (--locals) target package's\n          named-address scope, on top of its own sources/. Only applied to the --locals targets,\n          never their dependencies. Lets a driver inject a generated test without copying it into\n          the package. Test-mode only.\n      --include-packages <INCLUDE_PACKAGES>\n          Include specific packages\n      --include-modules <INCLUDE_MODULES>\n          Include specific modules\n      --include-functions <INCLUDE_FUNCTIONS>\n          Include specific functions\n      --include-types <INCLUDE_TYPES>\n          Include specific types\n      --exclude-packages <EXCLUDE_PACKAGES>\n          Exclude specific packages\n      --exclude-modules <EXCLUDE_MODULES>\n          Exclude specific modules\n      --exclude-functions <EXCLUDE_FUNCTIONS>\n          Exclude specific functions\n      --exclude-types <EXCLUDE_TYPES>\n          Exclude specific types\n      --privilege-functions <PRIVILEGE_FUNCTIONS>\n          \n      --lcov <LCOV>\n          Write line coverage in lcov format to this file\n  -h, --help\n          Print help",
+    "movy sui replay-seed --help": "Usage: movy sui replay-seed [OPTIONS] --seed <SEED> --env <ENV> --meta <META>\n\nOptions:\n  -s, --seed <SEED>      Path to a seed file\n  -e, --env <ENV>        Path to an env file, usually env.bin\n  -m, --meta <META>      Path to a fuzz meta, usually fuzz_meta.json\n      --fuzz             Redo all fuzzing components including concolic state etc\n      --trace            Replay the seed on the top of testing environment, without any fuzzing\n                         information\n      --lcov <LCOV>      Write line coverage in lcov format to this file\n  -l, --locals <LOCALS>  Local packages to use for lcov source maps\n  -h, --help             Print help",
+    "movy sui static-analysis --help": "CLI knobs for per-build isolation, shared by every subcommand that takes [`SuiTargetArgs`]. Both\nknobs (`install_dir` artifact redirection) apply either way; the two converters differ only in\nwhether the injected `extra_sources` are included: [`Self::with_extra_sources`] (the targeted\npackage) vs [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use these\ninstead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or passing a `default()`\n\nUsage: movy sui static-analysis [OPTIONS]\n\nOptions:\n  -d, --deployer <DEPLOYER>            deployer to use [default:\n                                       0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f]\n  -r, --rpc <RPC>                      rpc to use [default: https://fullnode.mainnet.sui.io]\n  -c, --checkpoint <CHECKPOINT>        checkpoint to fork\n  -o, --output <OUTPUT>                write findings to this folder\n      --onchains <ONCHAINS>            The onchain packages to add.\n      --histories <HISTORIES>          Load history objects for given packages.\n      --objects <OBJECTS>              The additional objects to add.\n  -l, --locals <LOCALS>                Local packages to build.\n      --onchain-fallback               Enable onchain fallback, i.e. fetching addresses if they are\n                                       missing. NOTE: This is dangerous and likely to cause failure.\n      --trace-movy-init                Trace movy_init\n      --deploy-at <DEPLOY_AT>          Publish local packages at fixed addresses instead of freshly\n                                       derived ids (format: <pkg_name>:0x<address>). Keeps package\n                                       ids and type strings stable across source edits. Repeatable /\n                                       comma-separated; matches packages by name.\n  -u, --unpublished-dependencies       Build package with unpublished dependencies\n      --disable-dependency-checks      Disable building dependency checks\n      --install-dir <INSTALL_DIR>      Redirect compiled artifacts + lockfile for ALL local packages\n                                       to this directory instead of writing them next to the\n                                       sources. Keeps the source tree read-only, and (because the\n                                       package build lock is keyed on the output dir) lets\n                                       concurrent builds of the same source with distinct install\n                                       dirs run without serializing.\n      --extra-sources <EXTRA_SOURCES>  Extra .move source files to compile into the\n                                       explicitly-listed (--locals) target package's named-address\n                                       scope, on top of its own sources/. Only applied to the\n                                       --locals targets, never their dependencies. Lets a driver\n                                       inject a generated test without copying it into the package.\n                                       Test-mode only.\n  -h, --help                           Print help",
+    "movy sui call-graph --help": "error: unrecognized subcommand 'call-graph'\n\nUsage: movy sui <COMMAND>\n\nFor more information, try '--help'.\nEXIT=2",
+    "movy sui type-graph --help": "error: unrecognized subcommand 'type-graph'\n\nUsage: movy sui <COMMAND>\n\nFor more information, try '--help'.\nEXIT=2",
+    "movy analysis export-repo-info --help": "One-shot dumper for everything the audit pipeline needs from a Move package: call graph + struct +\nfunction metadata, all written into the project DB in one walk. Future repo-level static analyses\nget added here, not as new top-level subcommands\n\nUsage: movy analysis export-repo-info [OPTIONS] --database-url <DATABASE_URL>\n\nOptions:\n      --package <PACKAGE>            Move package root containing `Move.toml` [default: .]\n      --test-mode                    Build the package in test mode before walking. Audit pipelines\n                                     typically leave this off; on for self-tests that want to\n                                     include `#[test]` functions\n      --database-url <DATABASE_URL>  Project DB URL \u2014 typically\n                                     `sqlite:///abs/path/db.sqlite3?mode=rwc`\n  -h, --help                         Print help",
+    "movy analysis call-graph --help": "DOT dump of the call graph. Visualisation only \u2014 does not touch any project DB. The audit pipeline\nuses `export-repo-info` instead\n\nUsage: movy analysis call-graph --modules <MODULES> --output <OUTPUT>\n\nOptions:\n  -m, --modules <MODULES>  \n  -o, --output <OUTPUT>    \n  -h, --help               Print help",
+    "movy analysis type-graph --help": "DOT dump of the type graph. Visualisation only \u2014 does not touch any project DB\n\nUsage: movy analysis type-graph --modules <MODULES> --output <OUTPUT>\n\nOptions:\n  -m, --modules <MODULES>  \n  -o, --output <OUTPUT>    \n  -h, --help               Print help",
+    "movy sui trace-tx --help": "Usage: movy sui trace-tx [OPTIONS] --tx <TX>\n\nOptions:\n  -t, --tx <TX>   The transaction digest to trace\n      --sequence  \n      --trace     \n  -h, --help      Print help",
+    "movy sui build-deploy --help": "CLI knobs for per-build isolation, shared by every subcommand that takes [`SuiTargetArgs`]. Both\nknobs (`install_dir` artifact redirection) apply either way; the two converters differ only in\nwhether the injected `extra_sources` are included: [`Self::with_extra_sources`] (the targeted\npackage) vs [`Self::without_extra_sources`] (dependencies / ABI / coverage). Call sites use these\ninstead of assembling a [`movy_sui::compile::BuildIsolation`] by hand or passing a `default()`\n\nUsage: movy sui build-deploy [OPTIONS]\n\nOptions:\n  -g, --graphql                        \n      --seed <SEED>                    rng seed\n      --checkpoint <CHECKPOINT>        Checkpoint to fork, if not specified, use the latest\n                                       checkpoint\n      --epoch <EPOCH>                  The epoch of the checkpoint\n      --epoch-ms <EPOCH_MS>            The timestamp of the epoch\n      --onchains <ONCHAINS>            The onchain packages to add.\n      --histories <HISTORIES>          Load history objects for given packages.\n      --objects <OBJECTS>              The additional objects to add.\n  -l, --locals <LOCALS>                Local packages to build.\n      --onchain-fallback               Enable onchain fallback, i.e. fetching addresses if they are\n                                       missing. NOTE: This is dangerous and likely to cause failure.\n      --trace-movy-init                Trace movy_init\n      --deploy-at <DEPLOY_AT>          Publish local packages at fixed addresses instead of freshly\n                                       derived ids (format: <pkg_name>:0x<address>). Keeps package\n                                       ids and type strings stable across source edits. Repeatable /\n                                       comma-separated; matches packages by name.\n  -u, --unpublished-dependencies       Build package with unpublished dependencies\n      --disable-dependency-checks      Disable building dependency checks\n      --install-dir <INSTALL_DIR>      Redirect compiled artifacts + lockfile for ALL local packages\n                                       to this directory instead of writing them next to the\n                                       sources. Keeps the source tree read-only, and (because the\n                                       package build lock is keyed on the output dir) lets\n                                       concurrent builds of the same source with distinct install\n                                       dirs run without serializing.\n      --extra-sources <EXTRA_SOURCES>  Extra .move source files to compile into the\n                                       explicitly-listed (--locals) target package's named-address\n                                       scope, on top of its own sources/. Only applied to the\n                                       --locals targets, never their dependencies. Lets a driver\n                                       inject a generated test without copying it into the package.\n                                       Test-mode only.\n      --deployer <DEPLOYER>            deployer to use [default:\n                                       0xb64151ee0dd0f7bab72df320c5f8e0c4b784958e7411a6c37d352fe9e176092f]\n      --attacker <ATTACKER>            attacker to use [default:\n                                       0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb]\n      --lcov <LCOV>                    Write line coverage in lcov format to this file\n  -h, --help                           Print help"
+  },
+  "shadow_rust_controller_help": "Project SHADOW: Distributed Rust Controller for Sui Move Multi-Protocol Audit Swarm\n\nUsage: shadow-rust-controller [OPTIONS] <COMMAND>\n\nCommands:\n  parallax        Orchestrate PARALLAX sui-fork replay across NAVI Prime, Cetus, Suilend, DeepBook v3 on VM 2\n  prover          Run Move Prover (Boogie / Z3 / cvc5) & Revela decompilation\n  sync            Stream audit findings to BigQuery and GCS\n  daemon          Run continuous supervisor daemon orchestrating all stages\n  synthesize      Ingest raw outputs of PARALLAX, and Prover across all 9 protocols & oracles\n  audit           Execute End-to-End Multi-Strategy Audit with Anti-FP Filter (\\Phi_{filter}), Circuit Breaker & BigQuery Sync\n  cluster-status  Display 5-node cluster topology, allowed tools, and tunnel endpoints\n  route-workload  Route an audit workload according to strict framework isolation axioms\n  consult-sol     Consult an OpenClaw specialist agent (e.g. shadow-coordinator, shadow-framework-engineer) with gpt-6.1-sol\n  kuzu-export     Export a K\u00f9zu CPG query into 4 formats (Arrow, Pandas DataFrame, NetworkX, PyG)\n  edge-sync       Synchronize edge memory across PC, Jetson Orin Nano, K\u00f9zu, and Sophia III SQLite\n  help            Print this message or the help of the given subcommand(s)\n\nOptions:\n      --data-dir <DATA_DIR>                [env: SHADOW_DATA_DIR=]\n      --sophia-db <SOPHIA_DB>              [env: SHADOW_SOPHIA_DB_PATH=]\n      --kuzu-db <KUZU_DB>                  [env: SHADOW_KUZU_DB_PATH=]\n      --cognee-feedback <COGNEE_FEEDBACK>  [env: SHADOW_COGNEE_FEEDBACK_PATH=]\n      --delta-log <DELTA_LOG>              [env: SHADOW_DELTA_LOG_PATH=]\n      --latest-bounties <LATEST_BOUNTIES>  [env: SHADOW_LATEST_BOUNTIES_PATH=]\n      --ipc-dir <IPC_DIR>                  [env: SHADOW_IPC_DIR=]\n      --telemetry-dir <TELEMETRY_DIR>      [env: SHADOW_TELEMETRY_DIR=]\n      --missions-file <MISSIONS_FILE>      [env: SHADOW_MISSIONS_FILE=]\n      --isolated                           [env: SHADOW_ISOLATED=]\n      --disable-neo4j                      [env: SHADOW_DISABLE_NEO4J=]\n  -h, --help                               Print help\n  -V, --version                            Print version\n>>> AUDIT_HELP\nExecute End-to-End Multi-Strategy Audit with Anti-FP Filter (\\Phi_{filter}), Circuit Breaker & BigQuery Sync\n\nUsage: shadow-rust-controller audit [OPTIONS]\n\nOptions:\n      --data-dir <DATA_DIR>                [env: SHADOW_DATA_DIR=]\n  -m, --mission-id <MISSION_ID>            [default: MISSION-4D-001]\n      --project <PROJECT>                  [default: shadow-511912]\n      --sophia-db <SOPHIA_DB>              [env: SHADOW_SOPHIA_DB_PATH=]\n      --dry-run                            \n      --kuzu-db <KUZU_DB>                  [env: SHADOW_KUZU_DB_PATH=]\n      --cognee-feedback <COGNEE_FEEDBACK>  [env: SHADOW_COGNEE_FEEDBACK_PATH=]\n      --delta-log <DELTA_LOG>              [env: SHADOW_DELTA_LOG_PATH=]\n      --latest-bounties <LATEST_BOUNTIES>  [env: SHADOW_LATEST_BOUNTIES_PATH=]\n      --ipc-dir <IPC_DIR>                  [env: SHADOW_IPC_DIR=]\n      --telemetry-dir <TELEMETRY_DIR>      [env: SHADOW_TELEMETRY_DIR=]\n      --missions-file <MISSIONS_FILE>      [env: SHADOW_MISSIONS_FILE=]\n      --isolated                           [env: SHADOW_ISOLATED=]\n      --disable-neo4j                      [env: SHADOW_DISABLE_NEO4J=]\n  -h, --help                               Print help\n>>> DAEMON_HELP\nRun continuous supervisor daemon orchestrating all stages\n\nUsage: shadow-rust-controller daemon [OPTIONS]\n\nOptions:\n      --data-dir <DATA_DIR>\n          [env: SHADOW_DATA_DIR=]\n  -m, --mode <MODE>\n          [default: edge]\n  -p, --poll-interval-secs <POLL_INTERVAL_SECS>\n          [default: 60]\n      --sophia-db <SOPHIA_DB>\n          [env: SHADOW_SOPHIA_DB_PATH=]\n  -i, --iterations <ITERATIONS>\n          [default: 0]\n      --kuzu-db <KUZU_DB>\n          [env: SHADOW_KUZU_DB_PATH=]\n      --cognee-feedback <COGNEE_FEEDBACK>\n          [env: SHADOW_COGNEE_FEEDBACK_PATH=]\n      --package <PACKAGE>\n          [default: /mnt/disks/shadow-data/move_targets/cetus_clmm]\n      --delta-log <DELTA_LOG>\n          [env: SHADOW_DELTA_LOG_PATH=]\n      --project <PROJECT>\n          [default: shadow-511912]\n      --dry-run\n          \n      --latest-bounties <LATEST_BOUNTIES>\n          [env: SHADOW_LATEST_BOUNTIES_PATH=]\n      --ipc-dir <IPC_DIR>\n          [env: SHADOW_IPC_DIR=]\n      --telemetry-dir <TELEMETRY_DIR>\n          [env: SHADOW_TELEMETRY_DIR=]\n      --missions-file <MISSIONS_FILE>\n          [env: SHADOW_MISSIONS_FILE=]\n      --isolated\n          [env: SHADOW_ISOLATED=]\n      --disable-neo4j\n          [env: SHADOW_DISABLE_NEO4J=]\n  -h, --help\n          Print help"
+}

@@ -1,0 +1,33 @@
+{
+  "checkpoint": 339738000,
+  "cognee_penalty": -0.15,
+  "defect_triple_id": 47,
+  "function_scores": {
+    "0x000000000000000000000000000000000000000000000000000000000000dee9::pool::borrow_flashloan_base": 803,
+    "borrow_flashloan_base": 773,
+    "deepbook::pool::borrow_flashloan_base/1000": 803,
+    "deepbook::pool::borrow_flashloan_base/850": 758,
+    "deepbook::pool::return_flashloan_base/850": 743,
+    "pool::borrow_flashloan_base": 728,
+    "pool::return_flashloan_base": 713
+  },
+  "magic_numbers": [],
+  "mission_score": 1.0,
+  "package_digest": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+  "privilege_functions": [
+    "pool::borrow_flashloan_base",
+    "borrow_flashloan_base",
+    "deepbook::pool::borrow_flashloan_base/1000",
+    "deepbook::pool::borrow_flashloan_base/850",
+    "deepbook::pool::return_flashloan_base/850",
+    "pool::return_flashloan_base"
+  ],
+  "schema_version": "shadow-movy-ipc-v1",
+  "selected_arm": "Knowdit_Semantics",
+  "target_function": "borrow_flashloan_base",
+  "target_module": "pool",
+  "target_name": "deepbook",
+  "target_protocol": "DeepBook_v3",
+  "ucb1_score": 1.2948,
+  "updated_at_ms": 1794937326110
+}

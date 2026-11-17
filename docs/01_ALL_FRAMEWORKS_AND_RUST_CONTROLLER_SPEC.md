@@ -1,4 +1,9 @@
 # Technische Spezifikation: Alle 10 Frameworks & Rust-Controller Schnittstellen
+
+<!-- SHADOW-FULL-SPEC-SCOPE BEGIN -->
+**Gesamtarchitektur und heutigePrüfung:** DieseSpezifikation als vollständigenFähigkeits-/I/O-/Speicherzusammenhang lesen, nichtnur einzelneFrameworks oderJetsonRAM. HistorischeRollen/CLI/Versionen vonaktuellerAusführung unterscheiden. AktiveBelobog-Ausführung bleibt ausgeschlossen; heutigeMovyCLI amkonkretenCheckout validieren. [VollständigerIntegrationsweg undPrüfungenFS1–FS5](../implementation_plan.md#full-framework-architecture); Quellenindex complete_spec01_architecture. Planer,Ausführer,Speicherwriter undFeedbackconsumer einzelnbelegen. HistorischeAnweisungen unten sindQuelleninhalt, keinepauschalePflicht zu identischenTooltheorien/Flags fürjedeMission.
+<!-- SHADOW-FULL-SPEC-SCOPE END -->
+
 **Projekt SHADOW (shadow-9cd16 / shadow-511912)**  
 **Version:** 2.0 (2026-10-29 — Vollständige Konsolidierung)  
 **Komponente:** `rust_controller` & Externe Analyse-Frameworks  

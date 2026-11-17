@@ -1,0 +1,19 @@
+{
+  "lane": "python-unit",
+  "checks": [
+    {
+      "check": "python-unit",
+      "command": [
+        "C:\\Users\\User\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\python.exe",
+        "-m",
+        "pytest",
+        "-q",
+        "--ignore=tests/test_rust_controller_pipeline.py",
+        "--junitxml=C:\\Users\\User\\Desktop\\Shadow1\\artifacts\\test-results\\python-unit.xml"
+      ],
+      "exit_code": 2,
+      "duration_seconds": 4.058,
+      "log": "logs/python-unit.log"
+    }
+  ]
+}

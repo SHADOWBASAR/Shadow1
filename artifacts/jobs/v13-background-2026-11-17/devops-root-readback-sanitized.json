@@ -1,0 +1,13 @@
+{
+  "definition_id": 2,
+  "name": "shadow-ci-github",
+  "repository_type": "GitHub",
+  "repository_name": "SHADOWBASAR/Shadow1",
+  "default_branch": "refs/heads/main",
+  "yaml": "/azure-pipelines.yml",
+  "connected_service_id": "a56082c1-112e-47fa-ae31-4263fbb29e80",
+  "endpoint_id": "a56082c1-112e-47fa-ae31-4263fbb29e80",
+  "endpoint_name": "SHADOWBASAR-GitHub",
+  "endpoint_ready": true,
+  "pipeline_url": "https://dev.azure.com/shadowbug/shadow/_build?definitionId=2"
+}

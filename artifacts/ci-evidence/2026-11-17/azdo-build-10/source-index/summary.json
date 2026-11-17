@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "root": "/home/runner/work/1/s",
+  "git_head": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+  "files": 6087,
+  "missing_tracked_files": 0,
+  "source_files_hashed": 1656,
+  "symbols": 2729,
+  "local_python_import_edges": 105,
+  "python_parse_errors": 0,
+  "parsers": {
+    "python_ast": 1378,
+    "rust_lexical": 1351
+  },
+  "framework_sources": [],
+  "framework_source_symbols": 0,
+  "content_fingerprints": {
+    "files": "c109b522d730a4acf45ebe7e0cd2257c60aac81524fdc140b03076ca336f4fe6",
+    "symbols": "9b9fcd81209c18e01d10b6e6303108280f78091ef7ed00b23ae5912fb59d55eb",
+    "imports": "4c00fe5d0a1f3880ec712d6d2fdcfbcb08e506d702f9c1ae193ac3538f2a0723",
+    "parse-errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "framework-files": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "framework-symbols": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "output_directory": "/home/runner/work/1/s/artifacts/system-index",
+  "limits": [
+    "No runtime verification",
+    "Rust symbols are lexical",
+    "External imports are not wiring failures",
+    "Payload/vendor paths are inventoried without reading",
+    "Git HEAD alone excludes uncommitted changes; use fingerprints",
+    "Framework source indexing is opt-in and reads source only; no execution, no behavioural/runtime coverage claim"
+  ]
+}

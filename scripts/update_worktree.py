@@ -15,7 +15,6 @@ data["total_tvl_risk_usd"] = 360786550.50
 if "documentation" in data and isinstance(data["documentation"], list):
     doc_paths = {d.get("path") for d in data["documentation"] if isinstance(d, dict)}
     new_docs = [
-        {"path": "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md", "status": "DONE"},
         {"path": "docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md", "status": "DONE"},
         {"path": "docs/22_AUTONOMOUS_ZERO_DAY_DISCOVERY_AND_CROSS_PROTOCOL_FALSIFICATION_REPORT.md", "status": "DONE"},
         {"path": "docs/23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md", "status": "DONE"},

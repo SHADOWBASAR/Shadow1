@@ -1,6 +1,18 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-17T14:25:00+01:00",
+  "updated_at": "2026-11-17T16:23:00+01:00",
+  "documentation_reconciliation_2026_11_17": {
+    "status": "bounded_documentation_reconciliation_complete_open_followup",
+    "scope": "Historical source map and navigation only; canonical Desktop checkout. No runtime/cloud/backup mutation.",
+    "source_matrix": "docs/discovery-evidence-index.json#historical_control_reconciliation_2026_11_17",
+    "communication": "docs/00-AGENT-COMMUNICATION.md#O-DOC-RECONCILE-20261117",
+    "full_loop_accepted": false,
+    "open": [
+      "Static source recheck of cited Python MCP and aggregator lines, full PowerShell monitoring review/caller mapping, and historical first/second spotworker chronology not completed in this bounded pass.",
+      "Bucket and remote snapshot contents were not locally verified; no new backup migration started.",
+      "No current runtime query was made. Historical VM/Jetson/worker observations must not be reported as active."
+    ]
+  },
   "canonical_progress": "B1/Ops/SMT/Watchdog/4-Oracle/Corpus-Priority & Controlled VM Release Cutover abgeschlossen (165 rust_controller + 67 workspace + 22 adapted + 105 pytest lokal, 9/9 Codex supervision, VM_E2E_EXIT=0 mit 55/55 VM pytest & 0 Prod-Leaks, Live Cutover PID 1829703 SHA b608b51a, Watchdog 1.38GB->14.8MB, smt_queue<=512, /dev/root 89% 28G frei); full_loop_accepted bleibt false bis WITNESS_CONFIRMED > 0 am Live-Daemon inkl. Negativkontrolle.",
   "master": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "context": "docs/system-context.json",
@@ -972,5 +984,228 @@
       "/usr/local/bin/cvlm returns ToolUnavailable exit=127 (certoraSuiProver absent on VM)",
       "ityfuzz UNKNOWN_VERSION on Sui Move v6/v7 bytecode; Codespaces Windows SSH host-key ACL"
     ]
+  },
+  "codex_environment_cleanup": {
+    "at": "2026-11-17T16:09:30+01:00",
+    "status": "compact_handoff_prepared",
+    "handoff": "docs/00-EDITOR-HANDOFF.md",
+    "audit_messages": [
+      "C-ENV-AUDIT-20261117",
+      "O-ENV-AUDIT-20261117"
+    ],
+    "last_measured_input_tokens": 52139,
+    "last_measured_cached_input_tokens": 51712,
+    "usage_timestamp_utc": "2026-11-17T15:07:36.941Z",
+    "config_changed": false,
+    "git_merged": false,
+    "remaining": [
+      "Verify runtime-specific skill loading only when needed",
+      "Preserve dirty changes and reconcile unique commits",
+      "Start fresh session in canonical Desktop checkout"
+    ],
+    "full_loop_accepted": false
+  },
+  "documentation_integration": {
+    "id": "C-DOC-INTEGRATION-20261117",
+    "at": "2026-11-17T17:57:56+01:00",
+    "owner": "Codex",
+    "status": "documentation_integrated_runtime_tests_pending",
+    "base_commit": "355a3327d6b68cbbe0c9f833f173f89abb1a131c",
+    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
+    "plan": "implementation_plan.md#integration-contract",
+    "sources": "docs/discovery-evidence-index.json#/distributed_reports_20261031",
+    "agent_files_reviewed": 11,
+    "project_skills_reviewed": 4,
+    "runtime_changed": false,
+    "platforms_deployed": false,
+    "full_loop_accepted": false,
+    "test_matrix_status": "PLANNED command_unverified",
+    "next": [
+      "Review CA1/CA2/CA3 against current callers and focused regression tests",
+      "Trace CA4 cloud/actor/ingest return paths",
+      "Verify original distributed recovery/store dependencies before additional provisioning",
+      "P0 fresh-editor entry acceptance",
+      "P1 distributed source/caller inventory",
+      "P2 actual framework I/O and Movy CLI",
+      "P3 map real test commands/jobs; P4 telemetry caller audit",
+      "P5 restore proven gaps; P6 combinations",
+      "P7 evaluate existing knowledge retrieval"
+    ],
+    "checks": {
+      "json_parse": "passed",
+      "new_links_and_explicit_anchors": "passed",
+      "links_checked": 76,
+      "scoped_git_diff_check": "passed",
+      "source_content_hashes": "recorded"
+    },
+    "architecture_correction": {
+      "at": "2026-11-17T18:03:42+01:00",
+      "id": "C-MULTITIER-CORRECTION-20261117",
+      "status": "historical_baseline_and_later_extensions_separated",
+      "runtime_changed": false,
+      "remaining": "Find historical multi-tier bindings/callers, graph consumers, sync scripts and date subsequent layers."
+    },
+    "backup_readme_followup": {
+      "at": "2026-11-17T18:11:32+01:00",
+      "id": "C-BACKUP-README-20261117",
+      "status": "historical_entry_indexed_local_path_inventory_checked",
+      "source_index": "docs/discovery-evidence-index.json#/backup_readme_technical_entry",
+      "named_code_paths": 26,
+      "present_paths": 25,
+      "runtime_verified": false,
+      "open": "Trace four-map, dispatcher, aggregator, memory and ingest consumers using01/02/03; compare missing workspace rule with backups."
+    },
+    "disaster_recovery_followup": {
+      "id": "C-DR-SOURCES-20261117",
+      "at": "2026-11-17T18:14:50+01:00",
+      "status": "historical_sources_and_required_checks_documented",
+      "source": "docs/discovery-evidence-index.json#/disaster_recovery_20261030",
+      "planned_tests": "implementation_plan.md#disaster-recovery-tests",
+      "remote_inventory_verified": false,
+      "restore_executed": false,
+      "migration_owner": "GitHub Copilot W1"
+    },
+    "storage_router_followup": {
+      "id": "C-STORAGE-ROUTER-20261117",
+      "status": "classes_backends_modes_and_required_checks_indexed",
+      "runtime_verified": false,
+      "source_index": "docs/discovery-evidence-index.json#/storage_router_knowledge_plane",
+      "planned_tests": [
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5"
+      ]
+    },
+    "cloud_archive_review": {
+      "id": "C-CLOUD-ARCHIVE-20261117",
+      "at": "2026-11-17T18:20:06+01:00",
+      "status": "archive_compared_priority_checks_documented",
+      "comparison": {
+        "identical": 88,
+        "different": 9,
+        "missing": 0
+      },
+      "priority": [
+        "CA1 mission routing and five-store context",
+        "CA2 truthful telemetry",
+        "CA3 graph schema consumers",
+        "CA4 actual cloud/actor/ingest callers"
+      ],
+      "source": "docs/discovery-evidence-index.json#/cloud_platform_archive_20261030",
+      "plan": "implementation_plan.md#cloud-archive-priority",
+      "remote_or_framework_execution": false
+    },
+    "triplet_bandit_followup": {
+      "id": "C-TRIPLET-BANDIT-20261117",
+      "at": "2026-11-17T18:24:03+01:00",
+      "status": "existing_taxonomy_and_python_definitions_callsites_indexed",
+      "table_already_present": true,
+      "priority_tests": [
+        "TB1",
+        "TB2",
+        "TB3",
+        "TB4",
+        "TB5"
+      ],
+      "plan": "implementation_plan.md#triplet-bandit-contract",
+      "runtime_verified": false
+    },
+    "delivery_and_lake": {
+      "id": "C-DELIVERY-LAKE-20261117",
+      "at": "2026-11-17T18:31:28+01:00",
+      "status": "worktree_variants_wiki_and_lake_contracts_documented",
+      "plan": [
+        "implementation_plan.md#worktree-experiments",
+        "implementation_plan.md#feed-lake-contract"
+      ],
+      "source_sections_already_present": "doc03sections7-9",
+      "pipeline_run_or_wiki_provisioned": false,
+      "test_status": "IL1-IL5 and experiment matrix PLANNED",
+      "next": "Claim bounded code/test packet; verify existing pipeline/wiki before provisioning."
+    },
+    "full_framework_architecture": {
+      "id": "C-FULL-SPEC01-20261117",
+      "at": "2026-11-17T18:38:30+01:00",
+      "status": "complete_supplied_spec_analyzed_static_integration_checks_indexed",
+      "source_index": "docs/discovery-evidence-index.json#/complete_spec01_architecture",
+      "tests": [
+        "FS1",
+        "FS2",
+        "FS3",
+        "FS4",
+        "FS5"
+      ],
+      "scope": "Full attachment analyzed; selective current source verification, no complete runtime audit",
+      "runtime_changed": false
+    },
+    "doc06_knowledge": {
+      "id": "C-DOC06-KNOWLEDGE-20261117",
+      "at": "2026-11-17T18:49:43+01:00",
+      "status": "full_sources_read_contracts_and_priority_acceptance_integrated",
+      "plan": "implementation_plan.md#cognitive-loop-06",
+      "knowledge": "implementation_plan.md#knowledge-seed-acceptance",
+      "coverage": "main06all1271lines+secondary06all191lines",
+      "archive_comparison": {
+        "identical": 17,
+        "different": 3,
+        "missing": 0
+      },
+      "priority_packages": [
+        "C06A",
+        "C06B",
+        "C06C",
+        "C06D",
+        "C06E",
+        "C06F"
+      ],
+      "tests_status": "PLANNED commands/jobs unverified",
+      "runtime_verified": false,
+      "concurrent_code_observation": "Current VMworker changed to mission-specific normalization/enrichment/verify_mission; oldCA1mustnotbereapplied; testsunverified.",
+      "checks": {
+        "changed_json": "passed",
+        "new_section_links": 2,
+        "explicit_anchors": "passed",
+        "scoped_git_diff_check": "passed"
+      }
+    },
+    "next_priority": "Claim C06A-C06F using current source/callers; combine existing CA/FS/S/TB/IL/DR/KS checks, do not repeat stale repairs.",
+    "doc06_original_correction": {
+      "id": "C-ORIGINAL06-20261117",
+      "at": "2026-11-17T19:00:00+01:00",
+      "status": "source_faithful_adaptive_routing_restored_in_documentation",
+      "archive_text_match": true,
+      "fourphase_mandatory": false,
+      "plan": "implementation_plan.md#cognitive-phase-contracts",
+      "runtime_verified": false
+    },
+    "active_coordination": {
+      "id": "C-ARGON-DIRECT-20261117-01",
+      "at": "2026-11-17T19:07:09+01:00",
+      "status": "complete_architecture_order_written_ack_pending",
+      "reply_to": "A-20261117-1900-01",
+      "message_file": "docs/00-AGENT-COMMUNICATION.md",
+      "preserve_existing_results": true,
+      "fixed_fourphase_prompt_superseded": true,
+      "runtime_actions_by_codex": false,
+      "latest_response": "C-ARCHITECTURE-COMPLETE-20261117-01",
+      "last_partner_seen": "A-20261117-1911-01",
+      "previous_correction_acknowledged": true,
+      "confirmed_partner_action": "A-1911 reports three active agents rerouted and no fixed-fourphase wrapper"
+    },
+    "jetson_source_followup": {
+      "id": "C-JETSON-SOURCE-20261117-01",
+      "at": "2026-11-17T19:18:50+01:00",
+      "source": "current user report",
+      "status": "separate_jetson_inventory_required_not_yet_verified",
+      "must_compare": [
+        "Jetson",
+        "local/archive",
+        "currentVM"
+      ],
+      "jetson_complete_copy_proven": false,
+      "no_empty_store_replacement": true
+    }
   }
 }

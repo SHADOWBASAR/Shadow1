@@ -1,0 +1,18 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-7.4.4, pluggy-1.7.0 -- /mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/bin/python
+rootdir: /mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/run
+collecting ... collected 4 items
+
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_canonical_30_defect_classes_and_14_protocols PASSED [ 25%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_movy_ingest_and_8_skry_tables PASSED [ 50%]
+tests/test_v11_dataflow_domain_openclaw.py::test_kuzu_dual_graph_and_4_formats_export PASSED [ 75%]
+tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074 PASSED [100%]
+
+=============================== warnings summary ===============================
+tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074
+  /mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/venv/lib/python3.12/site-packages/z3/z3core.py:5: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/out/junit-vm-venv.xml -
+========================= 4 passed, 1 warning in 2.20s =========================

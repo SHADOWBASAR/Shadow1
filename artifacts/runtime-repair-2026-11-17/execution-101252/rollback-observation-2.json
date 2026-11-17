@@ -1,0 +1,536 @@
+{
+  "utc": "2026-11-17T10:16:00.276728+00:00",
+  "native": [
+    {
+      "pid": 1537963,
+      "output": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest"
+    },
+    {
+      "pid": 1537965,
+      "output": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest"
+    },
+    {
+      "pid": 1537967,
+      "output": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest"
+    },
+    {
+      "pid": 1537981,
+      "output": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest"
+    },
+    {
+      "pid": 1537995,
+      "output": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest"
+    },
+    {
+      "pid": 1538047,
+      "output": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest"
+    },
+    {
+      "pid": 1538077,
+      "output": "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest"
+    }
+  ],
+  "targets": {
+    "navi_prime": {
+      "instructions_sum": 4499980,
+      "executions_total": 1197536,
+      "coverage_hits": 45,
+      "abort_seeds": 1166469,
+      "seeds_counts": 53,
+      "crashes_count": 0,
+      "timestamp": 1794910551019,
+      "age_s": 9.3
+    },
+    "x_oracle": {
+      "instructions_sum": 286238,
+      "executions_total": 43384,
+      "coverage_hits": 104,
+      "abort_seeds": 42568,
+      "seeds_counts": 2049,
+      "crashes_count": 0,
+      "timestamp": 1794910551670,
+      "age_s": 8.6
+    },
+    "triplet2_scallop_suilend_xoracle": {
+      "instructions_sum": 21624119,
+      "executions_total": 136874,
+      "coverage_hits": 0,
+      "abort_seeds": 88064,
+      "seeds_counts": 1496,
+      "crashes_count": 110,
+      "timestamp": 1794889038787,
+      "age_s": 21521.5
+    },
+    "turbos_bucket_aftermath": {
+      "instructions_sum": 2513494,
+      "executions_total": 3221,
+      "coverage_hits": 0,
+      "abort_seeds": 1617,
+      "seeds_counts": 41,
+      "crashes_count": 82,
+      "timestamp": 1794896898128,
+      "age_s": 13662.2
+    },
+    "triplet1_cetus_navi_deepbook": {
+      "instructions_sum": 161954655,
+      "executions_total": 341230,
+      "coverage_hits": 524,
+      "abort_seeds": 295475,
+      "seeds_counts": 579,
+      "crashes_count": 0,
+      "timestamp": 1794910521855,
+      "age_s": 38.4
+    },
+    "scallop_protocol": {
+      "instructions_sum": 24428289,
+      "executions_total": 56108,
+      "coverage_hits": 0,
+      "abort_seeds": 47152,
+      "seeds_counts": 2049,
+      "crashes_count": 0,
+      "timestamp": 1794889072311,
+      "age_s": 21488.0
+    },
+    "sui_x_oracle_rules": {
+      "instructions_sum": 1071621,
+      "executions_total": 2791,
+      "coverage_hits": 872,
+      "abort_seeds": 2724,
+      "seeds_counts": 8,
+      "crashes_count": 0,
+      "timestamp": 1794906726825,
+      "age_s": 3833.5
+    },
+    "deepbook": {
+      "instructions_sum": 88581250,
+      "executions_total": 231976,
+      "coverage_hits": 530,
+      "abort_seeds": 216793,
+      "seeds_counts": 1343,
+      "crashes_count": 0,
+      "timestamp": 1794910531686,
+      "age_s": 28.6
+    },
+    "cetus_clmm": {
+      "instructions_sum": 37912636,
+      "executions_total": 423497,
+      "coverage_hits": 0,
+      "abort_seeds": 423392,
+      "seeds_counts": 21,
+      "crashes_count": 5,
+      "timestamp": 1794910541250,
+      "age_s": 19.0
+    },
+    "suilend": {
+      "instructions_sum": 50487824,
+      "executions_total": 651015,
+      "coverage_hits": 685,
+      "abort_seeds": 483000,
+      "seeds_counts": 1382,
+      "crashes_count": 901,
+      "timestamp": 1794910548741,
+      "age_s": 11.6
+    }
+  },
+  "status": {
+    "timestamp": "2026-11-17T10:15:36.894050+00:00",
+    "specialist": "Movy_Graph_Harnesses_And_DualSolver_Specialist",
+    "compliance": {
+      "zero_belobog_doctrine": "Active - Belobog permanently excluded; Movy v0.0.4 Sovereign Core canonical",
+      "zero_fake_fallback": "Active - Typed offline statuses and honest witness recording",
+      "gcp_target_binding": "shadow-511912.shadow_asi_arch"
+    },
+    "resource_budget": {
+      "vcpus": 12,
+      "ram_used_pct": 32.64,
+      "ram_avail_gb": 63.51,
+      "shm_used_pct": 1.12,
+      "max_ram_pct": 75.0,
+      "max_shm_pct": 70.0,
+      "within_budget": true
+    },
+    "processes": {
+      "real_dual_solver_smt_racer": {
+        "pid": 1537961,
+        "cpu": 8.8,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      },
+      "cetus_clmm": {
+        "pid": 1537962,
+        "cpu": 0.0,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      },
+      "navi_prime": {
+        "pid": 1537964,
+        "cpu": 0.0,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      },
+      "x_oracle": {
+        "pid": 1537966,
+        "cpu": 0.0,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      },
+      "deepbook": {
+        "pid": 1537968,
+        "cpu": 0.0,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      },
+      "triplet1_cetus_navi_deepbook": {
+        "pid": 1537982,
+        "cpu": 0.0,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      },
+      "scallop_protocol": {
+        "status": "THROTTLED_RESOURCE_BUDGET",
+        "ram_used_pct": 30.48,
+        "shm_used_pct": 1.07,
+        "active_movy_workers": 14
+      },
+      "triplet2_scallop_suilend_xoracle": {
+        "status": "THROTTLED_RESOURCE_BUDGET",
+        "ram_used_pct": 30.48,
+        "shm_used_pct": 1.07,
+        "active_movy_workers": 14
+      },
+      "suilend": {
+        "pid": 1538024,
+        "cpu": 0.0,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      },
+      "sui_x_oracle_rules": {
+        "status": "THROTTLED_RESOURCE_BUDGET",
+        "ram_used_pct": 30.48,
+        "shm_used_pct": 1.07,
+        "active_movy_workers": 14
+      },
+      "turbos_bucket_aftermath": {
+        "pid": 1538052,
+        "cpu": 0.0,
+        "mem": 0.0,
+        "etime": "05:54:51",
+        "status": "RUNNING"
+      }
+    },
+    "execution_metrics": {
+      "cetus_clmm": {
+        "crashes": 2032,
+        "objectives": 0,
+        "queue_seeds": 41,
+        "coverage_hits": 0,
+        "lcov_hit_lines": 0,
+        "executions_total": 422998,
+        "instructions_sum": 37904933,
+        "tree_trace_snapshots": 12,
+        "latest_log_stat": "2026-11-17T10:15:36.166726Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5h-56m-35s, clients: 1, corpus: 21, objectives: 5, executions: 423483, exec/sec: 19.79, code-fb: 1/16384 (0%), stability: 1/1 (100%)"
+      },
+      "navi_prime": {
+        "crashes": 0,
+        "objectives": 0,
+        "queue_seeds": 73,
+        "coverage_hits": 45,
+        "lcov_hit_lines": 7,
+        "executions_total": 1196578,
+        "instructions_sum": 4498031,
+        "tree_trace_snapshots": 12,
+        "latest_log_stat": ""
+      },
+      "x_oracle": {
+        "crashes": 0,
+        "objectives": 0,
+        "queue_seeds": 2069,
+        "coverage_hits": 104,
+        "lcov_hit_lines": 21,
+        "executions_total": 43364,
+        "instructions_sum": 286110,
+        "tree_trace_snapshots": 12,
+        "latest_log_stat": "2026-11-17T10:15:36.147649Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5h-56m-44s, clients: 1, corpus: 2049, objectives: 0, executions: 43364, exec/sec: 2.026, code-fb: 25/16384 (0%)"
+      },
+      "deepbook": {
+        "crashes": 1256,
+        "objectives": 0,
+        "queue_seeds": 1363,
+        "coverage_hits": 530,
+        "lcov_hit_lines": 80,
+        "executions_total": 231976,
+        "instructions_sum": 88581250,
+        "tree_trace_snapshots": 12,
+        "latest_log_stat": "2026-11-17T10:15:31.688994Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5h-56m-25s, clients: 1, corpus: 1343, objectives: 0, executions: 231976, exec/sec: 10.85, code-fb: 123/16384 (0%), stability: 123/123 (100%)"
+      },
+      "triplet1_cetus_navi_deepbook": {
+        "crashes": 0,
+        "objectives": 0,
+        "queue_seeds": 599,
+        "coverage_hits": 524,
+        "lcov_hit_lines": 0,
+        "executions_total": 341230,
+        "instructions_sum": 161954655,
+        "tree_trace_snapshots": 12,
+        "latest_log_stat": ""
+      },
+      "scallop_protocol": {
+        "crashes": 0,
+        "objectives": 0,
+        "queue_seeds": 2069,
+        "coverage_hits": 0,
+        "lcov_hit_lines": 0,
+        "executions_total": 56108,
+        "instructions_sum": 24428289,
+        "tree_trace_snapshots": 0,
+        "latest_log_stat": ""
+      },
+      "triplet2_scallop_suilend_xoracle": {
+        "crashes": 3059,
+        "objectives": 0,
+        "queue_seeds": 1512,
+        "coverage_hits": 0,
+        "lcov_hit_lines": 0,
+        "executions_total": 136874,
+        "instructions_sum": 21624119,
+        "tree_trace_snapshots": 0,
+        "latest_log_stat": ""
+      },
+      "suilend": {
+        "crashes": 5579,
+        "objectives": 0,
+        "queue_seeds": 36731,
+        "coverage_hits": 685,
+        "lcov_hit_lines": 86,
+        "executions_total": 649992,
+        "instructions_sum": 50419963,
+        "tree_trace_snapshots": 12,
+        "latest_log_stat": "2026-11-17T10:15:32.794844Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5h-56m-29s, clients: 1, corpus: 1382, objectives: 901, executions: 650643, exec/sec: 30.42, stability: 293/293 (100%), code-fb: 293/16384 (1%)"
+      },
+      "sui_x_oracle_rules": {
+        "crashes": 0,
+        "objectives": 0,
+        "queue_seeds": 15,
+        "coverage_hits": 872,
+        "lcov_hit_lines": 0,
+        "executions_total": 2791,
+        "instructions_sum": 1071621,
+        "tree_trace_snapshots": 0,
+        "latest_log_stat": ""
+      },
+      "turbos_bucket_aftermath": {
+        "crashes": 82,
+        "objectives": 0,
+        "queue_seeds": 49,
+        "coverage_hits": 0,
+        "lcov_hit_lines": 0,
+        "executions_total": 3221,
+        "instructions_sum": 2513494,
+        "tree_trace_snapshots": 0,
+        "latest_log_stat": ""
+      }
+    },
+    "orthogonal_scans": {
+      "timestamp": "2026-11-17T10:15:04.358833+00:00",
+      "targets_scanned": 24,
+      "max_workers": 4,
+      "targets": {
+        "aftermath": {
+          "move_files": 12,
+          "bytecode_files": 12,
+          "move_scanner_findings": 9,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 32
+        },
+        "bucket": {
+          "move_files": 11,
+          "bytecode_files": 11,
+          "move_scanner_findings": 13,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 29
+        },
+        "cetus_clmm": {
+          "move_files": 112,
+          "bytecode_files": 98,
+          "move_scanner_findings": 29,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 218
+        },
+        "cetus_clmm_specs": {
+          "move_files": 2,
+          "bytecode_files": 0,
+          "move_scanner_findings": 0,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 0
+        },
+        "cetus_deps": {
+          "move_files": 168,
+          "bytecode_files": 154,
+          "move_scanner_findings": 34,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 280
+        },
+        "deepbook": {
+          "move_files": 145,
+          "bytecode_files": 109,
+          "move_scanner_findings": 36,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 289
+        },
+        "defi_mainnet_mv": {
+          "move_files": 0,
+          "bytecode_files": 273,
+          "move_scanner_findings": 0,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 0
+        },
+        "feedback_msl_specs": {
+          "move_files": 123,
+          "bytecode_files": 90,
+          "move_scanner_findings": 22,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 165
+        },
+        "libs": {
+          "move_files": 448,
+          "bytecode_files": 434,
+          "move_scanner_findings": 108,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 780
+        },
+        "navi_prime": {
+          "move_files": 52,
+          "bytecode_files": 33,
+          "move_scanner_findings": 40,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 119
+        },
+        "navi_prime_defensive_audit": {
+          "move_files": 95,
+          "bytecode_files": 93,
+          "move_scanner_findings": 28,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 179
+        },
+        "pyth_oracle": {
+          "move_files": 39,
+          "bytecode_files": 28,
+          "move_scanner_findings": 18,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 68
+        },
+        "scallop_protocol": {
+          "move_files": 182,
+          "bytecode_files": 144,
+          "move_scanner_findings": 140,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 395
+        },
+        "shadow_formal_specs": {
+          "move_files": 86,
+          "bytecode_files": 85,
+          "move_scanner_findings": 20,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 146
+        },
+        "sui_x_oracle": {
+          "move_files": 94,
+          "bytecode_files": 9,
+          "move_scanner_findings": 68,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 244
+        },
+        "suilend": {
+          "move_files": 18,
+          "bytecode_files": 0,
+          "move_scanner_findings": 17,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 51
+        },
+        "suilend_defensive_audit": {
+          "move_files": 94,
+          "bytecode_files": 92,
+          "move_scanner_findings": 26,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 178
+        },
+        "supra_oracle": {
+          "move_files": 5,
+          "bytecode_files": 2,
+          "move_scanner_findings": 4,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 19
+        },
+        "switchboard_oracle": {
+          "move_files": 3,
+          "bytecode_files": 0,
+          "move_scanner_findings": 3,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 10
+        },
+        "test_coin": {
+          "move_files": 94,
+          "bytecode_files": 89,
+          "move_scanner_findings": 28,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 180
+        },
+        "token": {
+          "move_files": 86,
+          "bytecode_files": 85,
+          "move_scanner_findings": 22,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 154
+        },
+        "turbos": {
+          "move_files": 20,
+          "bytecode_files": 20,
+          "move_scanner_findings": 5,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 22
+        },
+        "wormhole_bridge": {
+          "move_files": 24,
+          "bytecode_files": 24,
+          "move_scanner_findings": 16,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 54
+        },
+        "x_oracle": {
+          "move_files": 105,
+          "bytecode_files": 96,
+          "move_scanner_findings": 35,
+          "move_scanner_cli": "CLI_rc_0",
+          "skry_edges": 209
+        }
+      }
+    },
+    "graph_synchronization": {
+      "contracts": 179,
+      "functions": 1824,
+      "calls": 3253,
+      "structs": 308,
+      "neo4j_synced": true,
+      "neo4j_nodes": 12629,
+      "neo4j_rels": 18276,
+      "kuzu_synced": true,
+      "target_bigquery_binding": "shadow-511912.shadow_asi_arch"
+    },
+    "dual_solver_ipc": {
+      "injected_sat_seeds": 30,
+      "shm_ipc_witnesses": true
+    },
+    "consolidated_pocs": {
+      "total_pocs": 24259,
+      "new_pocs": 0,
+      "raw_crash_files": 12008
+    }
+  }
+}

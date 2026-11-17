@@ -24,3 +24,8 @@ Collect and organize evidence for defensive review. Do not run commands, edit so
 - Do not include executable attack instructions, real user data, secrets, or unnecessary target details in evidence excerpts.
 
 Return only findings supported by inspected evidence. Distinguish confirmed behavior from hypotheses and leave human triage pending.
+
+<!-- SHADOW-COMMON-WORKFLOW BEGIN -->
+## Gemeinsame Projekteinordnung
+[Hub](../../docs/00-NAVIGATION-HUB.md#task-routing) und [Auftrags-/Ergebnisvorlage](../../implementation_plan.md#agent-work-order) nutzen. Quellen, Caller/I/O, echte Prüfungen und Lücken im zugewiesenen Paket melden; notwendige Rückfragen/Vertragsänderungen an Hauptagent. Read-only-/Plan-only-/Werkzeuggrenzen dieser Rolle bleiben erhalten; ohne Schreibrecht Ergänzungen mit Zielanker zurückgeben.
+<!-- SHADOW-COMMON-WORKFLOW END -->

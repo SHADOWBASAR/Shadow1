@@ -178,9 +178,9 @@ Der lokale MCP-Server liegt in [`src/sui_audit_workflow/mcp_server.py`](file:///
 
 1. `get_live_vm_and_belobog_telemetry`: Liest in einem einzigen Aufruf den Live-Status unserer 96 GB Master-VM (`instance-20261104-130247`), alle 4 Belobog-Instanzen (`seeds_counts`, `cycle`, `abort_status`), `sui-fork` und die lokalen Caches aus.
 2. `get_verified_bounty_candidates`: Liefert alle verifizierten Bug-Bounty-Kandidaten, die das 8-Regeln-Anti-FP-Gate bestanden haben (`is_calibration_mock == FALSE`, `verified_targets > 0`).
-3. `get_live_verified_bounty_and_framework_graph`: Kombiniert den verifizierten Stand aus BigQuery (`shadow-9cd16-513712.shadow_asi_arch`), KùzuDB und den 16+ dokumentierten Zero-Days ([`docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md`](file:///c:/Users/User/Desktop/Shadow1/docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md)).
+3. `get_live_verified_bounty_and_framework_graph`: Kombiniert den verifizierten Stand aus BigQuery (`shadow-511912.shadow_asi_arch`), KùzuDB und den verifizierten Findings (`docs/progress.json`).
 4. `inspect_framework_logic_graph`: Inspiziert den KùzuDB / Dual-Graph v4 für ein spezifisches Modul oder Triplet ($D2 \times D5 \times C3$).
-5. `query_bigquery_nonlinear_graph_and_ai`: Führt parametrisierte Graph- und Mathematik-Abfragen gegen `shadow-9cd16-513712.shadow_asi_arch` (mit automatischem `maximum_bytes_billed = 100 MB` Schutz für das 1 TB Free Tier!) aus.
+5. `query_bigquery_nonlinear_graph_and_ai`: Führt parametrisierte Graph- und Mathematik-Abfragen gegen `shadow-511912.shadow_asi_arch` (mit automatischem `maximum_bytes_billed = 100 MB` Schutz für das 1 TB Free Tier!) aus.
 6. `run_heavy_verification_pipeline`: Startet die geschlossene Verifikations-Pipeline (`Belobog` $\leftrightarrow$ `Z3/cvc5` $\leftrightarrow$ `Sui Prover` $\leftrightarrow$ `PARALLAX`).
 7. `analyze_move_modules_asi_arch`: Statische AST/Bytecode-Tiefenanalyse (MoveScanner 12 Regeln + Skry Capability Graph).
 8. `sophia_memory_status`: Prüft den Status von Sophia „System 3“ (`asi_arch_memory.db` & `sophia_anti_loop.db`).

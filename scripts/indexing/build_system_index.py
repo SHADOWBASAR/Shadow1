@@ -29,7 +29,26 @@ from collections import Counter
 SOURCE_EXTENSIONS = {".py", ".rs", ".toml", ".json", ".yml", ".yaml", ".md", ".sh"}
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 # Payload/vendor/credential directories that always stay uninspected.
-PAYLOAD_DIRS = {"data", "artifacts", "target", ".venv", "node_modules", "external_frameworks", "upstream_frameworks"}
+PAYLOAD_DIRS = {
+    "data",
+    "artifacts",
+    "target",
+    "target_w2_rust",
+    "target_paket_c2",
+    "target_hydrogen_adapters",
+    "target_hydrogen_adaptive",
+    ".venv",
+    "venv",
+    ".pytest_cache",
+    "node_modules",
+    "tools",
+    "knowdit-repo-model-0.6.0",
+    "external_frameworks",
+    "upstream_frameworks",
+    ".backup_tokens_cleanup_20261029_2024",
+    "ARCHITWEKTURIDEEN",
+    "ArCHitektur DIAGrAMME",
+}
 # Hard-excluded path components, even inside an opt-in curated framework source.
 FRAMEWORK_EXCLUDE_DIRS = {"target", ".git", ".venv", "venv", "__pycache__", ".cargo", "node_modules", "data", "artifacts"}
 FRAMEWORK_SOURCE_EXTENSIONS = {".rs", ".py", ".toml", ".move", ".md"}

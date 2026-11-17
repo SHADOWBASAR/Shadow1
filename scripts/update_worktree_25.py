@@ -74,12 +74,6 @@ if doc_module:
             "dataflow_target": "Move Prover MSL Specs"
         },
         {
-            "file": "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
-            "description": "Canonical Catalog of all 24 Verified Findings & Zero-Days ($360.78M TVL Risk): Full technical inventory from Neo4j Master, witnesses, and root causes",
-            "status": "DONE",
-            "dataflow_target": "Master Finding Inventory"
-        },
-        {
             "file": "docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
             "description": "System Operations, Disaster Recovery & Resync Guide (v5.5): SOP for backup pipelines, live disk snapshots without downtime, atomic resync",
             "status": "DONE",

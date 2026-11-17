@@ -1,6 +1,37 @@
 {
   "schema_version": 1,
   "date": "2026-11-13",
+  "openclaw_documentation_reconcile_2026_11_17": {
+    "id": "O-DOC-RECONCILE-20261117",
+    "owner": "OpenClaw shadow-coordinator",
+    "scope": [
+      "docs/discovery-evidence-index.json",
+      "docs/00-NAVIGATION-HUB.md",
+      "docs/00-EDITOR-HANDOFF.md",
+      "docs/00-AGENT-COMMUNICATION.md",
+      "docs/progress.json",
+      "docs/00-PROGRESS.md"
+    ],
+    "status": "completed_with_open_items",
+    "limits": "Read-only source/code reconciliation; no runtime/cloud/backup mutation; do not modify production code or W1 migration",
+    "claim_note": "Claim is scoped to documentation reconciliation only; preserves existing W1 Copilot and all other workstream ownership.",
+    "result": "Historical entrypoints and source gaps indexed in docs/discovery-evidence-index.json; telemetry PowerShell audit not completed (no runtime). External bucket/snapshot contents remain unverified locally; W1 remains GitHub Copilot.",
+    "communication": "docs/00-AGENT-COMMUNICATION.md#O-DOC-RECONCILE-20261117",
+    "files_updated": [
+      "docs/discovery-evidence-index.json",
+      "docs/00-NAVIGATION-HUB.md",
+      "docs/00-EDITOR-HANDOFF.md",
+      "docs/00-AGENT-COMMUNICATION.md",
+      "docs/progress.json",
+      "docs/00-PROGRESS.md"
+    ],
+    "open": [
+      "Recheck cited Python MCP/aggregator source lines and caller chain",
+      "Targeted PowerShell metrics script caller inspection",
+      "Reconstruct first/second spotworker chronology from primary source",
+      "Remote bucket/snapshot content unverified"
+    ]
+  },
   "authority": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "project": "SHADOW",
   "devops": {
@@ -859,5 +890,249 @@
       "/usr/local/bin/cvlm returns ToolUnavailable exit=127 (certoraSuiProver absent on VM)",
       "ityfuzz UNKNOWN_VERSION on Sui Move v6/v7 bytecode; Codespaces Windows SSH host-key ACL"
     ]
+  },
+  "codex_environment_cleanup": {
+    "owner": "Codex",
+    "at": "2026-11-17T16:09:30+01:00",
+    "status": "handoff_prepared_git_reconciliation_pending",
+    "owned_paths": [
+      "docs/00-EDITOR-HANDOFF.md",
+      "docs/system-context.json",
+      "docs/coordination.json",
+      "docs/progress.json",
+      "docs/00-PROGRESS.md"
+    ],
+    "scope": "Environment audit and compact existing handoff only; preserve runtime, W1 and other agents work; no Git merge/reset/delete."
+  },
+  "documentation_integration": {
+    "id": "C-DOC-INTEGRATION-20261117",
+    "owner": "Codex",
+    "at": "2026-11-17T17:57:56+01:00",
+    "status": "completed_documentation_runtime_followup_open",
+    "scope": "Existing project documentation and agent/skill routing; no runtime, deployment, provider, Git merge or W1 changes.",
+    "changed_paths": [
+      ".agents/skills/shadow-core-verification/SKILL.md",
+      ".agents/skills/shadow-evidence-reviewer/SKILL.md",
+      ".agents/skills/shadow-framework-engineer/SKILL.md",
+      ".agents/skills/shadow-indexer/SKILL.md",
+      ".github/agents/bounty-report-drafter.agent.md",
+      ".github/agents/bounty-report-reviewer.agent.md",
+      ".github/agents/combination-planner.agent.md",
+      ".github/agents/discovery.agent.md",
+      ".github/agents/evidence.agent.md",
+      ".github/agents/prioritizer.agent.md",
+      ".github/agents/report.agent.md",
+      ".github/agents/sui-audit-planner.agent.md",
+      ".github/agents/sui-local-validator.agent.md",
+      ".github/agents/sui-move-reviewer.agent.md",
+      ".github/agents/validator-planner.agent.md",
+      "00-NAVIGATION-HUB.md",
+      "AGENTS.md",
+      "GEMINI.md",
+      "README.md",
+      "docs/00-AGENT-COMMUNICATION.md",
+      "docs/00-EDITOR-HANDOFF.md",
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+      "docs/00-NAVIGATION-HUB.md",
+      "docs/00-PROGRESS.md",
+      "docs/coordination.json",
+      "docs/discovery-evidence-index.json",
+      "docs/progress.json",
+      "docs/system-context.json",
+      "implementation_plan.md"
+    ],
+    "checks": "JSON/new links/explicit anchors passed",
+    "next_owner": "Existing workstream owners claim P0/P1/P2 before execution",
+    "correction": {
+      "id": "C-MULTITIER-CORRECTION-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_only",
+      "scope": "Separate historical multi-tier baseline from subsequent integration layers in existing documentation only."
+    },
+    "backup_readme_followup": {
+      "id": "C-BACKUP-README-20261117",
+      "owner": "Codex",
+      "status": "completed_source_routing_runtime_followup_open",
+      "scope": "Index supplied historical README and route existing technical sources; no runtime/source-code mutation."
+    },
+    "disaster_recovery_followup": {
+      "id": "C-DR-SOURCES-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_remote_verification_pending",
+      "scope": "Historical recovery source map and planned verification only. No disk/snapshot mutation, migration or runtime changes; W1 Copilot preserved."
+    },
+    "storage_router_followup": {
+      "id": "C-STORAGE-ROUTER-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_runtime_checks_pending",
+      "scope": "Read-only source comparison and existing documentation; no storage/runtime/code mutation."
+    },
+    "cloud_archive_review": {
+      "id": "C-CLOUD-ARCHIVE-20261117",
+      "owner": "Codex",
+      "status": "completed_static_archive_review_runtime_followup_open",
+      "scope": "Read archive members in memory, compare local files, update existing documentation only; no extraction, script execution, cloud or W1 mutation.",
+      "next_work": "CA1-CA4 bounded code/test claims required; W1 untouched"
+    },
+    "triplet_bandit_followup": {
+      "id": "C-TRIPLET-BANDIT-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_dispatch_feedback_tests_pending",
+      "scope": "Document existing taxonomy, mission context, strategy bandit and static caller evidence; no code/runtime change."
+    },
+    "delivery_and_lake": {
+      "id": "C-DELIVERY-LAKE-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_runtime_and_wiki_tests_pending",
+      "scope": "Existing documentation: Git/worktree discipline, multi-variant evaluation, wiki/retrieval acceptance, feed/lake/store integration. No remote/API/CI/runtime actions."
+    },
+    "full_framework_architecture": {
+      "id": "C-FULL-SPEC01-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_full_runtime_acceptance_pending",
+      "scope": "Full supplied specification read, static architecture crosscheck and existing documentation only; no code/runtime/deploy change."
+    },
+    "doc06_knowledge": {
+      "id": "C-DOC06-KNOWLEDGE-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_runtime_packages_pending",
+      "scope": "Full two-doc06 reading, archive knowledge comparison, existing documentation only. Two native read-only specialists covered main06A-H; root I-L and second06. No cloud/framework/code mutation.",
+      "next": "C06A-F must be explicitly claimed and executed with real tests/logs; preserve W1/parallel code work."
+    },
+    "doc06_original_correction": {
+      "id": "C-ORIGINAL06-20261117",
+      "owner": "Codex",
+      "status": "completed_documentation_source_mapping_corrected",
+      "scope": "Correct derived phase interpretation to source-faithful adaptive routing; documentation only, current execution policy unchanged."
+    }
+  },
+  "argon_operational_acceptance_2026_11_17": {
+    "at": "2026-11-17T19:00:00+01:00",
+    "lead": "ARGON (fde26d1e-10ed-4d0b-9954-264020de7a88)",
+    "communication_id": "A-20261117-1900-01",
+    "base_commit": "355a3327d6b68cbbe0c9f833f173f89abb1a131c",
+    "w1_untouched": true,
+    "codex_protected_files_untouched": true,
+    "packages": [
+      {
+        "package_id": "WP-CA1-MISSION",
+        "agent_id": "b723c046-d728-46b9-95c0-9cb19017b2c4",
+        "status": "local_verified_awaiting_independent_review",
+        "owned_paths": [
+          "cloud_platform/vm_agent_worker.py",
+          "tests/test_ca1_vm_agent_worker.py"
+        ]
+      },
+      {
+        "package_id": "WP-CA2-CA3-CA4-TELEMETRY-GRAPH",
+        "agent_id": "c663033e-345e-4164-b079-236d709e40bd",
+        "status": "local_verified_awaiting_independent_review",
+        "owned_paths": [
+          "cloud_platform/jetson_and_vm_edge_bridge.py",
+          "tests/test_ca2_ca3_telemetry_and_4maps.py"
+        ]
+      },
+      {
+        "package_id": "WP-TB-TRIPLET-BANDIT",
+        "agent_id": "5e80c740-197f-4ca4-9693-b2d4c290dcf9",
+        "status": "completed_awaiting_lead_and_reviewer_recheck",
+        "owned_paths": [
+          "src/sui_audit_workflow/triplet_matrix_and_control.py",
+          "src/sui_audit_workflow/asi_arch_swarm.py",
+          "tests/test_tb1_tb5_triplet_bandit.py"
+        ]
+      },
+      {
+        "package_id": "WP-VM-MOVY-REF-RUN",
+        "agent_id": "54873116-9712-4de2-af45-81d971c7808a",
+        "status": "in_progress_vm_ops_and_movy_ref_run",
+        "owned_paths": [
+          "artifacts/ref-run-2026-11-17/*"
+        ],
+        "constraints": "strictly read-only on production VM services, DBs, /mnt/ro/*, W1 and Codex scripts; isolated /tmp/shadow_ref_run_20261117 only"
+      },
+      {
+        "package_id": "WP-KNOWLEDGE-C06C",
+        "status": "claimed_launching",
+        "owned_paths": [
+          "tests/test_c06c_knowledge_dualgraph_roundtrip.py",
+          "src/sui_audit_workflow/memory_graph.py"
+        ],
+        "constraints": "preserve knowledge_store.py pending review gate; do not modify kuzu_cpg_engine.py or production memory stores"
+      },
+      {
+        "package_id": "WP-COGNITIVE-E2E-CONTROLS",
+        "status": "claimed_launching",
+        "owned_paths": [
+          "tests/test_c06_cognitive_end_to_end.py",
+          "rust_controller/tests/c06_cognitive_loop.rs",
+          "artifacts/c06-operational-acceptance-2026-11-17/*"
+        ],
+        "constraints": "isolated CARGO_TARGET_DIR=target_c06_accept; read-only on rust_controller/src/* and Codex/W1 files"
+      },
+      {
+        "package_id": "WP-INDEPENDENT-REVIEWER",
+        "status": "planned_after_write_packages_settle",
+        "owned_paths": [],
+        "constraints": "read-only across code/docs/artifacts; verifies frozen diffs, JUnit/logs, Gate A-D, negative controls and exact test counts"
+      }
+    ]
+  },
+  "active_directive": {
+    "id": "C-ARCHITECTURE-COMPLETE-20261117-01",
+    "at": "2026-11-17T19:16:57+01:00",
+    "status": "written_complete_order_ack_pending",
+    "message_file": "docs/00-AGENT-COMMUNICATION.md",
+    "anchor": "complete-architecture-order",
+    "reply_to": "A-20261117-1911-01",
+    "scope": "Consolidated original architecture + current policy + new repairs/knowledge + VM acceptance for existing packages; no restart or duplicate implementation",
+    "supersedes": [
+      "Fragmented handoff prompts",
+      "Fixed Cognitive1/2/Exec/3 architecture interpretation"
+    ],
+    "preserve": [
+      "Existing owners and completed CA/TB tests",
+      "A-1911 rerouted agents",
+      "W1 migration boundaries",
+      "Original source provenance and newer working code"
+    ],
+    "amendments": [
+      {
+        "id": "C-JETSON-SOURCE-20261117-01",
+        "at": "2026-11-17T19:18:50+01:00",
+        "priority": "Jetson original source inventory before replacement/empty-store reconstruction",
+        "status": "written_ack_pending",
+        "suggested_existing_owner": "WP-KNOWLEDGE-C06C",
+        "message_file": "docs/00-AGENT-COMMUNICATION.md"
+      }
+    ]
+  },
+  "communication": {
+    "channel_md": "docs/00-AGENT-COMMUNICATION.md",
+    "last_partner_message_seen": "A-20261117-1911-01",
+    "last_codex_response": {
+      "id": "C-JETSON-SOURCE-20261117-01",
+      "at": "2026-11-17T19:18:50+01:00",
+      "full_order": "C-ARCHITECTURE-COMPLETE-20261117-01",
+      "status": "written_ack_pending",
+      "subject": "Jetson stores/CPG/scripts remain separate required source"
+    }
+  },
+  "previous_directive": {
+    "id": "C-ARGON-DIRECT-20261117-01",
+    "at": "2026-11-17T19:07:09+01:00",
+    "from": "Codex",
+    "to": "ARGON/HYDROGEN and existing operational agents",
+    "status": "acknowledged_by_A-20261117-1911-01_superseded_by_complete_order",
+    "message_file": "docs/00-AGENT-COMMUNICATION.md",
+    "supersedes": "Earlier copied prompts requiring Cognitive1 -> Cognitive2 -> Exec -> Cognitive3 as a fixed execution architecture. Historical messages remain records, not active orders.",
+    "source_authority": "Original06 in backup archive and supplied source; implementation_plan.md#cognitive-phase-contracts corrected interpretation",
+    "constraints": [
+      "No mandatory fourphase wrapper or unnecessary model call",
+      "Keep completed CA/TB repairs and measured artifacts",
+      "Update existing agents with bounded current-source tests; no duplicate migration/W1",
+      "Code owner conflicts resolved in coordination before edits"
+    ],
+    "latest_response": "C-ARGON-DIRECT-20261117-02"
   }
 }

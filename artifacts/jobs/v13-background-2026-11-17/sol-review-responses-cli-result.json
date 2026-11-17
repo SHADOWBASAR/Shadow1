@@ -1,0 +1,335 @@
+{
+  "runId": "12102bc1-f18e-4bd7-90ae-9b15a65fe53c",
+  "status": "ok",
+  "summary": "completed",
+  "result": {
+    "payloads": [
+      {
+        "text": "Bericht geschrieben und JSON validiert:  \n`docs/reports/openclaw-four-format-independent-review-2026-11-17.json`\n\n**Ergebnis:** Historischer Testlauf belegt, aktuelle Testversion und Live-Vierformat-Akzeptanz nicht belegt.\n\n- JUnit unabhängig ausgewertet: **4 Tests, 4 bestanden, 0 Fehler, 0 übersprungen**. Das Venv-Log bestätigt dies. Die vier zentralen Artefakt-SHA256 stimmen vollständig mit Step2 überein.\n- Aktuelle Testdatei weiterhin **E66F87F5…**, getestete Version laut Bericht **EDA5D455…**. Der angegebene Git-Blob ist lokal nicht verfügbar; getesteter Quelltext wurde nicht mitkopiert. Daher lässt sich der historische Erfolg nicht auf die aktuelle Version übertragen.\n- Aktuelle Assertions verwerfen Fehler-Dictionaries, verlangen echte Backend-Typen und prüfen gerichtete **E1→F2→F1**-Kanten. Allerdings fehlen vollständige Inhaltsvergleiche: `tier` bleibt ungeprüft, Namensmengen verlieren Reihenfolge/Multiplizität, zusätzliche Gegenkanten sind erlaubt, und Kantenattribute werden nicht dem jeweiligen Richtungspaar zugeordnet.\n- Realexport: **5 skalare Datensätze**, fünf eindeutige IDs und gültige 64-Hex-Schlüssel; dokumentierte DataFrame-/Arrow-Metadaten. **Keine NetworkX-Kanten oder Live-Vierformat-Prüfung.** Die 180 Gesamt-Findings, Read-only-Öffnung und entfernte DB-Prüfsumme sind aufgezeichnete Provenienz, nicht unabhängig am Store nachgeprüft.\n- `Finding`/`CRITICAL` bezeichnet hier **historische Kandidaten**, keine verifizierten Schwachstellen. Kalibrierungs-Gegenbeispiele erfüllen keine Live-Gates A/B/D/C; 93,46 % sind kein hier gemessener Wahrscheinlichkeitswert.\n- Die Formulierung **„live-acceptance is present as a read-only snapshot“** überzeichnet den Nachweisumfang. Auch „exactly“ für Kanten und vollständige Alias-Inhaltsgleichheit sind stärker als die tatsächlichen Assertions.\n\nKeine Codeänderungen, VM-Aktionen, Installationen, Pipelines oder Kindagenten. Nur der angeforderte Bericht wurde geschrieben.",
+        "mediaUrl": null
+      }
+    ],
+    "meta": {
+      "durationMs": 96716,
+      "agentMeta": {
+        "sessionId": "2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+        "sessionFile": "agent:shadow-evidence-reviewer:explicit:2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+        "provider": "shadow-foundry",
+        "model": "gpt-6.1-sol",
+        "contextTokens": 922000,
+        "contextTokensSource": "resolved",
+        "agentHarnessId": "openclaw",
+        "credentialSource": {
+          "kind": "direct",
+          "evidence": "environment",
+          "authorization": "declared"
+        },
+        "usage": {
+          "usageReport": {
+            "state": "available"
+          },
+          "input": 27,
+          "output": 4078,
+          "cacheRead": 358706,
+          "cacheWrite": 70582,
+          "reasoningTokens": 51,
+          "total": 433393,
+          "cost": {
+            "total": 0
+          }
+        },
+        "lastCallUsage": {
+          "input": 3,
+          "output": 494,
+          "cacheRead": 70329,
+          "cacheWrite": 253,
+          "cost": {
+            "total": 0
+          },
+          "contextUsage": {
+            "state": "available",
+            "promptTokens": 70585,
+            "totalTokens": 71079
+          },
+          "usageReport": {
+            "state": "available"
+          },
+          "reasoningTokens": 0,
+          "total": 71079
+        },
+        "promptTokens": 70585,
+        "contextBudgetStatus": {
+          "schemaVersion": 1,
+          "source": "pre-prompt-estimate",
+          "updatedAt": 1794874346980,
+          "provider": "shadow-foundry",
+          "model": "gpt-6.1-sol",
+          "route": "fits",
+          "shouldCompact": false,
+          "estimatedPromptTokens": 13112,
+          "contextTokenBudget": 922000,
+          "promptBudgetBeforeReserve": 902000,
+          "reserveTokens": 20000,
+          "effectiveReserveTokens": 20000,
+          "remainingPromptBudgetTokens": 888888,
+          "overflowTokens": 0,
+          "toolResultReducibleChars": 0,
+          "messageCount": 1,
+          "unwindowedMessageCount": 1,
+          "sessionId": "2dd5955a-4329-450c-9e6e-03a9f6cdb4a2"
+        },
+        "codeModeEngaged": false,
+        "assistantTurns": 9,
+        "bridgeCalls": {
+          "search": 0,
+          "describe": 0,
+          "call": 0
+        },
+        "costUsd": 0,
+        "terminalReceipt": {
+          "runId": "12102bc1-f18e-4bd7-90ae-9b15a65fe53c",
+          "sessionId": "2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+          "turnId": "12102bc1-f18e-4bd7-90ae-9b15a65fe53c",
+          "requested": {
+            "provider": "shadow-foundry",
+            "model": "gpt-6.1-sol"
+          },
+          "effective": {
+            "provider": "shadow-foundry",
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol"
+          },
+          "successfulToolNames": [
+            "read",
+            "exec",
+            "write"
+          ],
+          "rerouted": false,
+          "terminalDisposition": "visible"
+        }
+      },
+      "aborted": false,
+      "systemPromptReport": {
+        "source": "run",
+        "generatedAt": 1794874346480,
+        "sessionId": "2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+        "sessionKey": "agent:shadow-evidence-reviewer:explicit:2dd5955a-4329-450c-9e6e-03a9f6cdb4a2",
+        "provider": "shadow-foundry",
+        "model": "gpt-6.1-sol",
+        "workspaceDir": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-evidence-reviewer",
+        "bootstrapMaxChars": 6000,
+        "bootstrapTotalMaxChars": 16000,
+        "bootstrapTruncation": {
+          "warningMode": "always",
+          "warningShown": false,
+          "truncatedFiles": 0,
+          "nearLimitFiles": 0,
+          "totalNearLimit": false
+        },
+        "sandbox": {
+          "mode": "off",
+          "sandboxed": false
+        },
+        "systemPrompt": {
+          "chars": 26884,
+          "hash": "fe543012053b03f1fc1d1883ba473ddb0253c0639d36b0f465628955058a903b",
+          "projectContextChars": 3587,
+          "nonProjectContextChars": 23297
+        },
+        "injectedWorkspaceFiles": [
+          {
+            "name": "AGENTS.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-evidence-reviewer\\AGENTS.md",
+            "missing": false,
+            "rawChars": 1009,
+            "injectedChars": 1009,
+            "truncated": false
+          },
+          {
+            "name": "SOUL.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-evidence-reviewer\\SOUL.md",
+            "missing": false,
+            "rawChars": 1526,
+            "injectedChars": 1526,
+            "truncated": false
+          },
+          {
+            "name": "IDENTITY.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-evidence-reviewer\\IDENTITY.md",
+            "missing": false,
+            "rawChars": 167,
+            "injectedChars": 167,
+            "truncated": false
+          },
+          {
+            "name": "USER.md",
+            "path": "C:\\Users\\User\\.openclaw-shadow-clean-20261111\\workspaces\\shadow-evidence-reviewer\\USER.md",
+            "missing": false,
+            "rawChars": 237,
+            "injectedChars": 237,
+            "truncated": false
+          }
+        ],
+        "skills": {
+          "promptChars": 589,
+          "hash": "e3b94ee54a155420251cfe5d1dc854b7f15c32cc259b10f9d4ba5482f22a3c24",
+          "entries": [
+            {
+              "name": "shadow-evidence-reviewer",
+              "blockChars": 218
+            }
+          ]
+        },
+        "tools": {
+          "listChars": 0,
+          "schemaChars": 6666,
+          "entries": [
+            {
+              "name": "ls",
+              "summaryChars": 192,
+              "summaryHash": "90bdd7a772f66ad236d45f18e28ee873b8c795fe219804f2c19074a867423e20",
+              "schemaChars": 254,
+              "schemaHash": "ebe8d6a85b7011ec7e0d43a759b3b53b1ce96e682f54a64312b10e89260e9af9",
+              "propertiesCount": 3
+            },
+            {
+              "name": "read",
+              "summaryChars": 164,
+              "summaryHash": "d136f5b09e28d671addad4ca800b75b8aa6a36002bc739ead964f618d3e34829",
+              "schemaChars": 481,
+              "schemaHash": "b1b9b637dfe1dfade40f50c37cf840a298f1992b534cb9425b7470233a6b0cbb",
+              "propertiesCount": 5
+            },
+            {
+              "name": "edit",
+              "summaryChars": 130,
+              "summaryHash": "4149500b1f6501ec6450e4c048bdb6844764dd4a888a10846726cbbc7256152e",
+              "schemaChars": 501,
+              "schemaHash": "adf3140833ca927b84c66c989d6833fdcbd9de011dd2ffc59f9a2c4d3c25f127",
+              "propertiesCount": 2
+            },
+            {
+              "name": "write",
+              "summaryChars": 49,
+              "summaryHash": "f9ce3d8ac929a51498c03331b97c59bfaa2bb4d25580a5ddf0102e6a8e173aec",
+              "schemaChars": 191,
+              "schemaHash": "b61d2da23febf5fbda55e391526f36d283e9e9fb7f1a1dbadcf5c618a0632287",
+              "propertiesCount": 2
+            },
+            {
+              "name": "apply_patch",
+              "summaryChars": 71,
+              "summaryHash": "5c1173efe93d080a386a23216bc3e58db2e0033eb3ddea697eb2439938b7cae4",
+              "schemaChars": 153,
+              "schemaHash": "05521268363ff4f191472c90d69ef08a503ba9acf1d2febc50b3ee68db32ab65",
+              "propertiesCount": 1
+            },
+            {
+              "name": "exec",
+              "summaryChars": 714,
+              "summaryHash": "f3523ff17e7a7d1622e34fc6dc416aa3a4e03589c558ed06a2e42bc7c3d968c9",
+              "schemaChars": 1549,
+              "schemaHash": "ae4801d14056df2d10528add8259c3174c0460fdc57787dfeaf900bec93f5e22",
+              "propertiesCount": 13
+            },
+            {
+              "name": "process",
+              "summaryChars": 258,
+              "summaryHash": "c9c81d9c38f731d0efcc810924c78c3161c38524baa561c6f9251638d9e164b2",
+              "schemaChars": 1164,
+              "schemaHash": "6cf3281369349e15ea532e644c8ec7f94c96fa6a4e3287272c8cfe90b0960516",
+              "propertiesCount": 12
+            },
+            {
+              "name": "sessions_yield",
+              "summaryChars": 408,
+              "summaryHash": "470a8575514ff51a8f6eec8abb2a40c7f87f58bf706c1198728a0168c73e5e22",
+              "schemaChars": 539,
+              "schemaHash": "a5313700805e438f5ff8096b2d6074432400b6bf8ef9d1e5728a825869930de1",
+              "propertiesCount": 3
+            },
+            {
+              "name": "view_image",
+              "summaryChars": 251,
+              "summaryHash": "e2376193be463d237e7adf38be13783d31bd56422917718b2dd6f3fd6ed216f2",
+              "schemaChars": 360,
+              "schemaHash": "d8118d854eb7c2cb3e6ce3b36dc55f653a1a868c02c411f95ace140807ab81a3",
+              "propertiesCount": 5
+            },
+            {
+              "name": "tool_search",
+              "summaryChars": 508,
+              "summaryHash": "aaacb4524e6a76d0f25d667edd982bc6a29629df1e2e38ffbc90facb135193e6",
+              "schemaChars": 1139,
+              "schemaHash": "0a78304973631f66103ff3f0c767433fdc00fb89d629bd5b12d1ada29940d382",
+              "propertiesCount": 3
+            },
+            {
+              "name": "tool_describe",
+              "summaryChars": 92,
+              "summaryHash": "fc74d14dc28e4026dba1a8904339a6bef1ce8118588e0bff809c37be73ce7a02",
+              "schemaChars": 125,
+              "schemaHash": "8b60055097c87990f29b27c1f82ecea48435ffb1163c486121a2189f118aa0a4",
+              "propertiesCount": 1
+            },
+            {
+              "name": "dispatch_action",
+              "summaryChars": 61,
+              "summaryHash": "0dc569a573cbc94928d868c94a178930879ac898b541cd9009338699a3e7d1fd",
+              "schemaChars": 210,
+              "schemaHash": "f48bfb0705c11b32ccbdfd456b791ce458604b1f51b1e31f61bc2d7b25ae07b9",
+              "propertiesCount": 2
+            }
+          ]
+        },
+        "currentTurn": {
+          "promptChars": 1411,
+          "runtimeContextChars": 119,
+          "modelOnlyPromptChars": 0
+        }
+      },
+      "finalPromptText": "Independent bounded evidence review, canonical C:/Users/User/Desktop/Shadow1. Use only read-only local operations and write your report docs/reports/openclaw-four-format-independent-review-2026-11-17.json. Read progress/context and relevant coordination; do not edit code or other reports. User authorized configured Foundry models as actual OpenClaw agents; this invocation is explicitly gpt-6.1-sol. Read step2 in docs/reports/openclaw-vm-python-backends-2026-11-17.json and actual copied JUnit/log/freeze/real_domain_graph_export under artifacts/openclaw-vm-python-backends-2026-11-17. Verify hashes and test counts from artifacts. Current tests/test_v11_dataflow_domain_openclaw.py sha256 e66f87f5... differs from tested EDA5D455...; inspect current file meaningfully and determine what can and cannot be claimed, do not overwrite concurrent changes. Four-format assertions should reject error dictionaries, preserve graph edge direction and data content. Calibration seeded test != live proof. Real domain Finding records are historical candidates, never call them verified vulnerabilities just because graph labels Finding. Verify scope of real read-only export (DataFrame/Arrow vs allfour graph edges), note any false acceptance wording. No VM changes, no pipelines, no dependencies, no broad scans, no child agents; <=180s, <=800word answer. Report available evidence and material limitations precisely.",
+      "finalAssistantVisibleText": "Bericht geschrieben und JSON validiert:  \n`docs/reports/openclaw-four-format-independent-review-2026-11-17.json`\n\n**Ergebnis:** Historischer Testlauf belegt, aktuelle Testversion und Live-Vierformat-Akzeptanz nicht belegt.\n\n- JUnit unabhängig ausgewertet: **4 Tests, 4 bestanden, 0 Fehler, 0 übersprungen**. Das Venv-Log bestätigt dies. Die vier zentralen Artefakt-SHA256 stimmen vollständig mit Step2 überein.\n- Aktuelle Testdatei weiterhin **E66F87F5…**, getestete Version laut Bericht **EDA5D455…**. Der angegebene Git-Blob ist lokal nicht verfügbar; getesteter Quelltext wurde nicht mitkopiert. Daher lässt sich der historische Erfolg nicht auf die aktuelle Version übertragen.\n- Aktuelle Assertions verwerfen Fehler-Dictionaries, verlangen echte Backend-Typen und prüfen gerichtete **E1→F2→F1**-Kanten. Allerdings fehlen vollständige Inhaltsvergleiche: `tier` bleibt ungeprüft, Namensmengen verlieren Reihenfolge/Multiplizität, zusätzliche Gegenkanten sind erlaubt, und Kantenattribute werden nicht dem jeweiligen Richtungspaar zugeordnet.\n- Realexport: **5 skalare Datensätze**, fünf eindeutige IDs und gültige 64-Hex-Schlüssel; dokumentierte DataFrame-/Arrow-Metadaten. **Keine NetworkX-Kanten oder Live-Vierformat-Prüfung.** Die 180 Gesamt-Findings, Read-only-Öffnung und entfernte DB-Prüfsumme sind aufgezeichnete Provenienz, nicht unabhängig am Store nachgeprüft.\n- `Finding`/`CRITICAL` bezeichnet hier **historische Kandidaten**, keine verifizierten Schwachstellen. Kalibrierungs-Gegenbeispiele erfüllen keine Live-Gates A/B/D/C; 93,46 % sind kein hier gemessener Wahrscheinlichkeitswert.\n- Die Formulierung **„live-acceptance is present as a read-only snapshot“** überzeichnet den Nachweisumfang. Auch „exactly“ für Kanten und vollständige Alias-Inhaltsgleichheit sind stärker als die tatsächlichen Assertions.\n\nKeine Codeänderungen, VM-Aktionen, Installationen, Pipelines oder Kindagenten. Nur der angeforderte Bericht wurde geschrieben.",
+      "finalAssistantRawText": "Bericht geschrieben und JSON validiert:  \n`docs/reports/openclaw-four-format-independent-review-2026-11-17.json`\n\n**Ergebnis:** Historischer Testlauf belegt, aktuelle Testversion und Live-Vierformat-Akzeptanz nicht belegt.\n\n- JUnit unabhängig ausgewertet: **4 Tests, 4 bestanden, 0 Fehler, 0 übersprungen**. Das Venv-Log bestätigt dies. Die vier zentralen Artefakt-SHA256 stimmen vollständig mit Step2 überein.\n- Aktuelle Testdatei weiterhin **E66F87F5…**, getestete Version laut Bericht **EDA5D455…**. Der angegebene Git-Blob ist lokal nicht verfügbar; getesteter Quelltext wurde nicht mitkopiert. Daher lässt sich der historische Erfolg nicht auf die aktuelle Version übertragen.\n- Aktuelle Assertions verwerfen Fehler-Dictionaries, verlangen echte Backend-Typen und prüfen gerichtete **E1→F2→F1**-Kanten. Allerdings fehlen vollständige Inhaltsvergleiche: `tier` bleibt ungeprüft, Namensmengen verlieren Reihenfolge/Multiplizität, zusätzliche Gegenkanten sind erlaubt, und Kantenattribute werden nicht dem jeweiligen Richtungspaar zugeordnet.\n- Realexport: **5 skalare Datensätze**, fünf eindeutige IDs und gültige 64-Hex-Schlüssel; dokumentierte DataFrame-/Arrow-Metadaten. **Keine NetworkX-Kanten oder Live-Vierformat-Prüfung.** Die 180 Gesamt-Findings, Read-only-Öffnung und entfernte DB-Prüfsumme sind aufgezeichnete Provenienz, nicht unabhängig am Store nachgeprüft.\n- `Finding`/`CRITICAL` bezeichnet hier **historische Kandidaten**, keine verifizierten Schwachstellen. Kalibrierungs-Gegenbeispiele erfüllen keine Live-Gates A/B/D/C; 93,46 % sind kein hier gemessener Wahrscheinlichkeitswert.\n- Die Formulierung **„live-acceptance is present as a read-only snapshot“** überzeichnet den Nachweisumfang. Auch „exactly“ für Kanten und vollständige Alias-Inhaltsgleichheit sind stärker als die tatsächlichen Assertions.\n\nKeine Codeänderungen, VM-Aktionen, Installationen, Pipelines oder Kindagenten. Nur der angeforderte Bericht wurde geschrieben.",
+      "replayInvalid": true,
+      "livenessState": "working",
+      "stopReason": "stop",
+      "executionTrace": {
+        "winnerProvider": "shadow-foundry",
+        "winnerModel": "gpt-6.1-sol",
+        "attempts": [
+          {
+            "provider": "shadow-foundry",
+            "model": "gpt-6.1-sol",
+            "result": "success",
+            "stage": "assistant"
+          }
+        ],
+        "fallbackUsed": false,
+        "runner": "embedded"
+      },
+      "requestShaping": {
+        "thinking": "low"
+      },
+      "completion": {
+        "stopReason": "stop",
+        "finishReason": "stop"
+      },
+      "toolSummary": {
+        "calls": 8,
+        "tools": [
+          "read",
+          "exec",
+          "write"
+        ],
+        "failures": 0
+      },
+      "finalAssistantMessageRawText": "Bericht geschrieben und JSON validiert:  \n`docs/reports/openclaw-four-format-independent-review-2026-11-17.json`\n\n**Ergebnis:** Historischer Testlauf belegt, aktuelle Testversion und Live-Vierformat-Akzeptanz nicht belegt.\n\n- JUnit unabhängig ausgewertet: **4 Tests, 4 bestanden, 0 Fehler, 0 übersprungen**. Das Venv-Log bestätigt dies. Die vier zentralen Artefakt-SHA256 stimmen vollständig mit Step2 überein.\n- Aktuelle Testdatei weiterhin **E66F87F5…**, getestete Version laut Bericht **EDA5D455…**. Der angegebene Git-Blob ist lokal nicht verfügbar; getesteter Quelltext wurde nicht mitkopiert. Daher lässt sich der historische Erfolg nicht auf die aktuelle Version übertragen.\n- Aktuelle Assertions verwerfen Fehler-Dictionaries, verlangen echte Backend-Typen und prüfen gerichtete **E1→F2→F1**-Kanten. Allerdings fehlen vollständige Inhaltsvergleiche: `tier` bleibt ungeprüft, Namensmengen verlieren Reihenfolge/Multiplizität, zusätzliche Gegenkanten sind erlaubt, und Kantenattribute werden nicht dem jeweiligen Richtungspaar zugeordnet.\n- Realexport: **5 skalare Datensätze**, fünf eindeutige IDs und gültige 64-Hex-Schlüssel; dokumentierte DataFrame-/Arrow-Metadaten. **Keine NetworkX-Kanten oder Live-Vierformat-Prüfung.** Die 180 Gesamt-Findings, Read-only-Öffnung und entfernte DB-Prüfsumme sind aufgezeichnete Provenienz, nicht unabhängig am Store nachgeprüft.\n- `Finding`/`CRITICAL` bezeichnet hier **historische Kandidaten**, keine verifizierten Schwachstellen. Kalibrierungs-Gegenbeispiele erfüllen keine Live-Gates A/B/D/C; 93,46 % sind kein hier gemessener Wahrscheinlichkeitswert.\n- Die Formulierung **„live-acceptance is present as a read-only snapshot“** überzeichnet den Nachweisumfang. Auch „exactly“ für Kanten und vollständige Alias-Inhaltsgleichheit sind stärker als die tatsächlichen Assertions.\n\nKeine Codeänderungen, VM-Aktionen, Installationen, Pipelines oder Kindagenten. Nur der angeforderte Bericht wurde geschrieben.",
+      "terminalReply": {
+        "disposition": "visible",
+        "text": "Bericht geschrieben und JSON validiert:  \n`docs/reports/openclaw-four-format-independent-review-2026-11-17.json`\n\n**Ergebnis:** Historischer Testlauf belegt, aktuelle Testversion und Live-Vierformat-Akzeptanz nicht belegt.\n\n- JUnit unabhängig ausgewertet: **4 Tests, 4 bestanden, 0 Fehler, 0 übersprungen**. Das Venv-Log bestätigt dies. Die vier zentralen Artefakt-SHA256 stimmen vollständig mit Step2 überein.\n- Aktuelle Testdatei weiterhin **E66F87F5…**, getestete Version laut Bericht **EDA5D455…**. Der angegebene Git-Blob ist lokal nicht verfügbar; getesteter Quelltext wurde nicht mitkopiert. Daher lässt sich der historische Erfolg nicht auf die aktuelle Version übertragen.\n- Aktuelle Assertions verwerfen Fehler-Dictionaries, verlangen echte Backend-Typen und prüfen gerichtete **E1→F2→F1**-Kanten. Allerdings fehlen vollständige Inhaltsvergleiche: `tier` bleibt ungeprüft, Namensmengen verlieren Reihenfolge/Multiplizität, zusätzliche Gegenkanten sind erlaubt, und Kantenattribute werden nicht dem jeweiligen Richtungspaar zugeordnet.\n- Realexport: **5 skalare Datensätze**, fünf eindeutige IDs und gültige 64-Hex-Schlüssel; dokumentierte DataFrame-/Arrow-Metadaten. **Keine NetworkX-Kanten oder Live-Vierformat-Prüfung.** Die 180 Gesamt-Findings, Read-only-Öffnung und entfernte DB-Prüfsumme sind aufgezeichnete Provenienz, nicht unabhängig am Store nachgeprüft.\n- `Finding`/`CRITICAL` bezeichnet hier **historische Kandidaten**, keine verifizierten Schwachstellen. Kalibrierungs-Gegenbeispiele erfüllen keine Live-Gates A/B/D/C; 93,46 % sind kein hier gemessener Wahrscheinlichkeitswert.\n- Die Formulierung **„live-acceptance is present as a read-only snapshot“** überzeichnet den Nachweisumfang. Auch „exactly“ für Kanten und vollständige Alias-Inhaltsgleichheit sind stärker als die tatsächlichen Assertions.\n\nKeine Codeänderungen, VM-Aktionen, Installationen, Pipelines oder Kindagenten. Nur der angeforderte Bericht wurde geschrieben."
+      }
+    },
+    "sourceReplyDeliveryState": "missing"
+  }
+}

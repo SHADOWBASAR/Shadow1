@@ -1,0 +1,64 @@
+{
+  "provenance": {
+    "store_path": "/mnt/disks/shadow-data/Shadow1/data/knowledge/kuzu_store/shadow_kuzu_v4_db",
+    "store_sha256": "b4aa02e0e614c5b232e686ef0cacd17c3ba84de98b52878bd461de16311ea1e5",
+    "store_bytes": 3080192,
+    "store_mtime": 1793618591.0,
+    "opened_read_only": true,
+    "copy_made": false,
+    "table": "Finding",
+    "finding_count": 180,
+    "note": "REAL read-only domain graph snapshot; not a calibration fixture."
+  },
+  "query": "MATCH (n:Finding) RETURN n.finding_id AS finding_id, n.protocol AS protocol, n.defect_class AS defect_class, n.severity AS severity, n.canonical_key AS canonical_key ORDER BY n.finding_id LIMIT 5",
+  "columns": [
+    "finding_id",
+    "protocol",
+    "defect_class",
+    "severity",
+    "canonical_key"
+  ],
+  "sample_rows": [
+    [
+      "DOM-AFTERMATH-PERP-MARGIN-LAG-042",
+      "AFTERMATH",
+      "F1 x A1 x D2",
+      "CRITICAL",
+      "5839ab86fd535f3ecec3c909eebd785435e22640c6be8480dc8883927a6f0c09"
+    ],
+    [
+      "DOM-BELOBOG-HOT-POTATO-CROSS-PACKAGE-FLASH-101",
+      "NAVI x Scallop x Cetus CLMM",
+      "F1 x B3 x A1",
+      "CRITICAL",
+      "baf128c2b82331f43710bb069f885c79652b53413d449cc8a1562d80779acc1a"
+    ],
+    [
+      "DOM-BELOBOG-ONCHAIN-ABI-22PKG-PTB-SUPERPOSITION-105",
+      "NAVI x Scallop x DeepBook v3 x Cetus",
+      "F1 x D2 x C2",
+      "CRITICAL",
+      "78057ee8dfb04816c44e688c56276763a9ff2d13582afe5c6c39d6978647f4eb"
+    ],
+    [
+      "DOM-BUCKET-BOTTLE-DOF-ORPHAN-060",
+      "BUCKET",
+      "F1 x A1 x D2",
+      "CRITICAL",
+      "9a48059b6e4c722bc7678141d321223bea83d448cbc629ba4eb29cba6e03ecd3"
+    ],
+    [
+      "DOM-BUCKET-DOF-ORPHAN-048",
+      "BUCKET",
+      "F1 x A1 x D2",
+      "CRITICAL",
+      "35d20e4ace09f0ca0d3cead620cafcdae147295fbbe667768496d4fb1731f8a4"
+    ]
+  ],
+  "arrow_num_rows": 5,
+  "df_shape": [
+    5,
+    5
+  ],
+  "stable_ids_unique": true
+}

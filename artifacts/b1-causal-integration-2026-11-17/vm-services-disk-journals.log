@@ -1,0 +1,191 @@
+=== 1. TOP DISK USAGE UNDER / /mnt/disks /mnt/disks/shadow-data ===
+206G	/mnt/disks/shadow-data
+4.0K	/mnt/disks/vm3-revela-data
+4.0K	/mnt/disks/sdb1-backup
+4.0K	/mnt/disks/rec_sde
+4.0K	/mnt/disks/rec_sdd
+4.0K	/mnt/disks/rec_sdc
+4.0K	/mnt/disks/rec_sdb
+4.0K	/mnt/disks/prover-worker-backup
+4.0K	/mnt/disks/heavy-worker-backup
+--- top shadow-data subdirs ---
+81G	/mnt/disks/shadow-data/belobog_runs
+57G	/mnt/disks/shadow-data/upstream_frameworks
+23G	/mnt/disks/shadow-data/Shadow1
+15G	/mnt/disks/shadow-data/movy_runs
+9.5G	/mnt/disks/shadow-data/logs
+5.2G	/mnt/disks/shadow-data/movy_engine
+4.2G	/mnt/disks/shadow-data/legacy_vm_archives
+4.2G	/mnt/disks/shadow-data/backups
+2.3G	/mnt/disks/shadow-data/checkpoint_full
+2.3G	/mnt/disks/shadow-data/backup_96gb_before_unification_20261107
+1.4G	/mnt/disks/shadow-data/rust_controller
+865M	/mnt/disks/shadow-data/scratch
+566M	/mnt/disks/shadow-data/shadow_migration_bundle_20261104.tar.zst
+524M	/mnt/disks/shadow-data/databases
+476M	/mnt/disks/shadow-data/bin
+329M	/mnt/disks/shadow-data/belobog_productive_worktrees
+223M	/mnt/disks/shadow-data/movy_runs_backup_pre_objects_20261105
+151M	/mnt/disks/shadow-data/movy_targets
+131M	/mnt/disks/shadow-data/move_targets
+111M	/mnt/disks/shadow-data/shadow_binaries_bundle.tar.zst
+53M	/mnt/disks/shadow-data/real_dual_solver_racer.out
+40M	/mnt/disks/shadow-data/movy_runs_navi.log
+37M	/mnt/disks/shadow-data/belobog_targets
+31M	/mnt/disks/shadow-data/mainnet_defi_repos
+13M	/mnt/disks/shadow-data/shadow-rust-controller.log
+13M	/mnt/disks/shadow-data/movy_runs_x_oracle
+13M	/mnt/disks/shadow-data/movy_runs_navi
+12M	/mnt/disks/shadow-data/sui_fork_data
+12M	/mnt/disks/shadow-data/movy_runs_suilend
+8.1M	/mnt/disks/shadow-data/sui_fork_data_341905794
+--- /mnt/disks/rec_sde contents ---
+lrwxrwxrwx 1 root root   24 Nov 15 01:12 /mnt/disks/rec_sde/Shadow1 -> /mnt/ro/heavy100/Shadow1
+
+/mnt/disks/rec_sde:
+total 8
+drwxr-xr-x  2 root root 4096 Nov 15 01:12 .
+drwxr-xr-x 11 root root 4096 Nov 15 01:12 ..
+lrwxrwxrwx  1 root root   32 Nov 15 01:12 CodewissenStore -> /mnt/ro/heavy100/CodewissenStore
+lrwxrwxrwx  1 root root   24 Nov 15 01:12 Shadow1 -> /mnt/ro/heavy100/Shadow1
+lrwxrwxrwx  1 root root   24 Nov 15 01:12 backups -> /mnt/ro/heavy100/backups
+lrwxrwxrwx  1 root root   31 Nov 15 01:12 belobog-cli.gz -> /mnt/ro/heavy100/belobog-cli.gz
+lrwxrwxrwx  1 root root   29 Nov 15 01:12 belobog_runs -> /mnt/ro/heavy100/belobog_runs
+lrwxrwxrwx  1 root root   31 Nov 15 01:12 cloud_platform -> /mnt/ro/heavy100/cloud_platform
+lrwxrwxrwx  1 root root   19 Nov 15 01:12 db -> /mnt/ro/heavy100/db
+lrwxrwxrwx  1 root root   32 Nov 15 01:12 defi_mainnet_mv -> /mnt/ro/heavy100/defi_mainnet_mv
+lrwxrwxrwx  1 root root   23 Nov 15 01:12 docker -> /mnt/ro/heavy100/docker
+lrwxrwxrwx  1 root root   25 Nov 15 01:12 findings -> /mnt/ro/heavy100/findings
+lrwxrwxrwx  1 root root   46 Nov 15 01:12 launch_heavy_fuzzer_daemon.sh -> /mnt/ro/heavy100/launch_heavy_fuzzer_daemon.sh
+lrwxrwxrwx  1 root root   38 Nov 15 01:12 launch_heavy_suite.sh -> /mnt/ro/heavy100/launch_heavy_suite.sh
+lrwxrwxrwx  1 root root   45 Nov 15 01:12 live_pipeline_heartbeat.json -> /mnt/ro/heavy100/live_pipeline_heartbeat.json
+lrwxrwxrwx  1 root root   21 Nov 15 01:12 logs -> /mnt/ro/heavy100/logs
+lrwxrwxrwx  1 root root   27 Nov 15 01:12 lost+found -> /mnt/ro/heavy100/lost+found
+lrwxrwxrwx  1 root root   25 Nov 15 01:12 packages -> /mnt/ro/heavy100/packages
+lrwxrwxrwx  1 root root   35 Nov 15 01:12 rust_bundle.tar.gz -> /mnt/ro/heavy100/rust_bundle.tar.gz
+lrwxrwxrwx  1 root root   32 Nov 15 01:12 rust_controller -> /mnt/ro/heavy100/rust_controller
+lrwxrwxrwx  1 root root   24 Nov 15 01:12 scripts -> /mnt/ro/heavy100/scripts
+lrwxrwxrwx  1 root root   37 Nov 15 01:12 start_heavy_penta.sh -> /mnt/ro/heavy100/start_heavy_penta.sh
+lrwxrwxrwx  1 root root   36 Nov 15 01:12 start_heavy_quad.sh -> /mnt/ro/heavy100/start_heavy_quad.sh
+lrwxrwxrwx  1 root root   35 Nov 15 01:12 start_heavy_tri.sh -> /mnt/ro/heavy100/start_heavy_tri.sh
+lrwxrwxrwx  1 root root   48 Nov 15 01:12 start_vm3_decompiler_diffing.sh -> /mnt/ro/heavy100/start_vm3_decompiler_diffing.sh
+lrwxrwxrwx  1 root root   30 Nov 15 01:12 sui_fork_data -> /mnt/ro/heavy100/sui_fork_data
+lrwxrwxrwx  1 root root   30 Nov 15 01:12 sui_snapshots -> /mnt/ro/heavy100/sui_snapshots
+lrwxrwxrwx  1 root root   25 Nov 15 01:12 swapfile -> /mnt/ro/heavy100/swapfile
+lrwxrwxrwx  1 root root   24 Nov 15 01:12 test_db -> /mnt/ro/heavy100/test_db
+lrwxrwxrwx  1 root root   29 Nov 15 01:12 test_fork_db -> /mnt/ro/heavy100/test_fork_db
+lrwxrwxrwx  1 root root   27 Nov 15 01:12 user_cargo -> /mnt/ro/heavy100/user_cargo
+lrwxrwxrwx  1 root root   28 Nov 15 01:12 user_rustup -> /mnt/ro/heavy100/user_rustup
+lrwxrwxrwx  1 root root   31 Nov 15 01:12 vm3_decompiler -> /mnt/ro/heavy100/vm3_decompiler
+=== 2. SYSTEMD SERVICE JOURNALD TAILS (ALL 10 SERVICES) ===
+>>> shadow-movy-orchestrator (active) <<<
+>>> shadow-movy-engine (active) <<<
+>>> shadow-ops-auto-error-watchdog (active) <<<
+>>> shadow-rust-controller (active) <<<
+>>> shadow-telemetry-engine (active) <<<
+>>> shadow-stage3-5-verifier (inactive
+unknown) <<<
+>>> shadow-bridge-daemon (inactive
+unknown) <<<
+>>> shadow-prometheus-exporter (active) <<<
+>>> sui-fork-339738000 (active) <<<
+>>> sui-fork-341905794 (active) <<<
+>>> sui-rpc-shim (inactive
+unknown) <<<
+>>> openclaw-gateway (active) <<<
+=== 3. STALE / ROOT-OWNED CHECKS & KUZU / MOVY LOGS ===
+==> /mnt/disks/shadow-data/logs/movy_8_workers/cetus_clmm.log <==
+2026-11-16T04:36:37.320350Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-26s, clients: 1, corpus: 1, objectives: 8, executions: 1204937, exec/sec: 46.01, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-16T04:36:38.392225Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 14375 done
+2026-11-16T04:36:38.392253Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-27s, clients: 1, corpus: 1, objectives: 8, executions: 1204938, exec/sec: 46.01, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-16T04:36:40.058964Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 14376 done
+2026-11-16T04:36:40.058992Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-29s, clients: 1, corpus: 1, objectives: 8, executions: 1205059, exec/sec: 46.01, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-16T04:36:45.395075Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 14377 done
+2026-11-16T04:36:45.395096Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-34s, clients: 1, corpus: 1, objectives: 8, executions: 1205270, exec/sec: 46.01, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-16T04:36:46.790687Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 14378 done
+2026-11-16T04:36:46.790716Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-35s, clients: 1, corpus: 1, objectives: 8, executions: 1205504, exec/sec: 46.02, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-16T04:36:49.537746Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 14379 done
+2026-11-16T04:36:49.537772Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-38s, clients: 1, corpus: 1, objectives: 8, executions: 1205574, exec/sec: 46.02, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-16T04:36:50.601667Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 14380 done
+2026-11-16T04:36:50.601694Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-39s, clients: 1, corpus: 1, objectives: 8, executions: 1205575, exec/sec: 46.02, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-16T04:36:51.921724Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 14381 done
+2026-11-16T04:36:51.921767Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-40s, clients: 1, corpus: 1, objectives: 8, executions: 1205609, exec/sec: 46.01, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+
+==> /mnt/disks/shadow-data/logs/movy_8_workers/deepbook.log <==
+2026-11-16T04:36:52.120408Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a from store
+2026-11-16T04:36:52.124400Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470 from store
+2026-11-16T04:36:52.127944Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470 from store
+2026-11-16T04:36:52.131399Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470 from store
+2026-11-16T04:36:52.134919Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470 from store
+2026-11-16T04:36:52.138796Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470 from store
+2026-11-16T04:36:52.142275Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470 from store
+2026-11-16T04:36:52.145775Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470 from store
+2026-11-16T04:36:52.149532Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50 from store
+2026-11-16T04:36:52.152828Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50 from store
+2026-11-16T04:36:52.225475Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d from store
+2026-11-16T04:36:52.297561Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 112313 done
+2026-11-16T04:36:52.297605Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 7h-16m-47s, clients: 1, corpus: 138, objectives: 0, executions: 4984071, exec/sec: 190.2, code-fb: 123/16384 (0%)
+2026-11-16T04:36:52.300494Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d from store
+2026-11-16T04:36:52.304121Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3 from store
+
+==> /mnt/disks/shadow-data/logs/movy_8_workers/navi_prime.log <==
+	U64(1)
+	U64(1)
+	U64(0)
+	U64(0)
+Commands:
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::new_obligation())
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::new_obligation())
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::new_pool<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(Input(0, U8(146)), Input(1, U64(0)), Input(2, U64(0))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(Result(2), Input(3, U64(134217728))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(Result(2), Input(4, U64(134217728))))
+	MoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(NestedResult(4, 0), Input(5, U64(1))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::repay_flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(Result(2), NestedResult(4, 1), Result(5)))
+	MoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(NestedResult(3, 0), Input(6, U64(1))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::repay_flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(Result(2), NestedResult(3, 1), Result(7)))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::borrow<0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeReceipt>(Result(2), Result(1), Input(7, U64(0)), Input(8, U64(0))))
+
+==> /mnt/disks/shadow-data/logs/movy_8_workers/scallop_protocol.log <==
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::open_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true)))))
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::return_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true))), NestedResult(5, 0), NestedResult(5, 2)))
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::open_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true)))))
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::return_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true))), NestedResult(7, 0), NestedResult(7, 2)))
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::open_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true)))))
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::return_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true))), NestedResult(9, 0), NestedResult(9, 2)))
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::open_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true)))))
+	MoveCall(0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::open_obligation::return_obligation(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true))), NestedResult(11, 0), NestedResult(11, 2)))
+/dev/shm:
+total 820
+drwxrwxrwt 10 root root    400 Nov 17 11:45 .
+drwxr-xr-x 16 root root   4300 Nov 17 11:05 ..
+drwxr-xr-x  2 User User     60 Nov 17 11:54 ityfuzz_snapshots
+-rw-rw-rw-  1 User User   4096 Nov 17 11:07 lttng-ust-wait-8
+-rw-r-----  1 User User   4096 Nov 17 11:07 lttng-ust-wait-8-1001
+drwxr-xr-x 10 User User    200 Nov 17 11:05 movy_builds
+-rw-r--r--  1 User User   7607 Nov 17 11:54 movy_call_graph.json
+-rw-r--r--  1 User User   7607 Nov 17 11:06 movy_call_graph_deepbook.json
+-rw-r--r--  1 User User    597 Nov 17 11:09 movy_call_graph_scallop_protocol.json
+-rw-r--r--  1 User User 360448 Nov 17 11:05 movy_repo_info.sqlite3
+-rw-r--r--  1 User User 430080 Nov 17 11:06 movy_repo_info_deepbook.sqlite3
+-rw-r--r--  1 User User   5850 Nov 17 11:54 movy_type_graph.json
+-rw-r--r--  1 User User   5850 Nov 17 11:06 movy_type_graph_deepbook.json
+-rw-r--r--  1 User User    629 Nov 17 11:09 movy_type_graph_scallop_protocol.json
+drwxr-xr-x  3 User User     60 Nov 17 11:05 shadow
+drwxrwxrwx  3 User User   1660 Nov 17 11:58 shadow_ipc
+drwxr-xr-x  3 User User     80 Nov 17 11:05 shadow_movy_static_install
+drwxr-xr-x  4 User User     80 Nov 17 11:22 shadow_movy_workers
+drwxr-xr-x  2 User User     60 Nov 17 11:56 skry_cap_graph
+drwxr-xr-x  2 User User    480 Nov 17 11:56 skry_facts
+
+/dev/shm/movy_builds:
+total 0
+drwxr-xr-x 10 User User 200 Nov 17 11:05 .
+drwxrwxrwt 10 root root 400 Nov 17 11:45 ..
+drwxr-xr-x  3 User User  80 Nov 17 11:05 deepbook
+drwxr-xr-x  3 User User  80 Nov 17 11:05 navi_prime
+drwxr-xr-x  2 User User  40 Nov 17 11:05 scallop
+drwxr-xr-x  3 User User  80 Nov 17 11:05 sui_x_oracle_rules
+drwxr-xr-x  3 User User  80 Nov 17 11:05 suilend
+drwxr-xr-x  3 User User  80 Nov 17 11:05 triplet1
+drwxr-xr-x  2 User User  40 Nov 17 11:05 triplet2
+drwxr-xr-x  3 User User  80 Nov 17 11:05 x_oracle

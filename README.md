@@ -1,5 +1,35 @@
 # Project SHADOW: Sui Move Autonomous Formal Verification & Bug Bounty Engine
 
+<!-- SHADOW-README-ROUTING BEGIN -->
+## Architektur, Wiederherstellung und gemeinsamer Einstieg
+SHADOW verbindet Domänenwissen/Recall, Invariantenplanung, native Framework-Ausführung und persistentes Feedback zur nächsten Auswahl. Rust-Controller, Root-Crates, Python/MCP und externe Frameworks gehören zusammen. Jetson, PC und Worker hatten unterschiedliche Rollen; historische Berichte beschreiben mehrere Konstellationen. Wiederherstellung und heutige Movy-Integration werden je Verbindung geprüft.
+
+1. [Hub: Aufgabe finden](docs/00-NAVIGATION-HUB.md#task-routing).
+2. [Master§48: Architektur/Quellen](docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing).
+3. [Plan§31.9: Auftrag, Schnittstellen, Tests und Plattformen](implementation_plan.md#integration-contract).
+4. [Progress](docs/progress.json), [Claims](docs/coordination.json), [Kommunikation](docs/00-AGENT-COMMUNICATION.md#agent-protocol).
+
+Neue Chats laden [Handoff](docs/00-EDITOR-HANDOFF.md) und passende Quellabschnitte. Unteragenten verwenden die [Vorlage](implementation_plan.md#agent-work-order); Hauptagent prüft und integriert Ergebnisse. Ältere Leistungszahlen/Topologien/Diagramme unten sind Architektur-/Historieninhalt, kein heutiger Betriebsnachweis. Aktuelle Läufe benötigen datierte Evidenz/Progress. Wiki und Wissensindizes sind versionierte Projektionen, keine zweite Planung.
+**Entwicklungsstände:** Ursprüngliche Multi-Tier-Steuerung zuerst; SMT/Prover als Werkzeugrolle, historische4D-Bezeichnung und späterer KuzuL2-Layer getrennt zuordnen. Keine spätere Komponente als pauschale Voraussetzung des früheren Betriebs behandeln. Details: Implementierungsplan§31.9.3a.
+
+Die Backup-README nennt [01: Framework-/Rust-Spezifikation](docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md), [02: Agenten-Memory/RAG](docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md) und [03: Domänenwissen/Kombinatorik](docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) als technische Grundlagen. Gezielt passende Abschnitte verwenden; historische Befehle/Targets und Toolzählungen vor heutiger Nutzung prüfen. Vier Karten Program/State/Economic/Causal sind gesondert zu rekonstruieren.
+
+Historische Wiederherstellung: [Dokument21](docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md#recovery-source-scope) erfasst100GB Daten-SSD,30GB VM1-Boot und35GB VM2-Boot sowie getrennte Spiegel. [DR-Prüfplan](implementation_plan.md#disaster-recovery-tests) statt Rückschluss aus der späteren großenVM verwenden.
+
+**Wissensarchitektur:** Fünf fachliche Stores (Doku/Code/Laufzeit/Verifikation/Graph) werden über Storage-Router und mehrere Backends verbunden; sie sind keine L1/L2-Zählung. Failover, Mirroring und persistentes Cognee/Sophia-Feedback sind eigenständige Abnahmen: Master§48.2b / Plan§31.9.3d.
+
+**Aktueller Prüfvorrang:** [Cloudarchiv/SteuerungsverbindungenCA1–CA4](implementation_plan.md#cloud-archive-priority): Missionrouting, fünfWissensspeicher, Graphschema und ehrlicheTelemetrie.97Archivdateien lokal vorhanden; vor neuen Plattformen tatsächliche Verbindungen prüfen. Das ist ein datierter Befund, keine aktuelle Betriebsfreigabe.
+
+**AdaptiveMissionen:** Vorhandene30Klassen, Multi-Tier-Priorisierung, Versions-/Integrationskontext und fünfStrategie-UCB-Arme sind systemweiteVerträge; vorhandenePythonsteuerung weiterverfolgen. [PrüfungTB1–TB5](implementation_plan.md#triplet-bandit-contract), keine neue alternativeSuche voraussetzen.
+
+[Quellen->CyberLake->fünfStores->Steuerung](implementation_plan.md#feed-lake-contract) und [saubereWorktrees/vergleichbareTestvarianten/Wiki](implementation_plan.md#worktree-experiments) sind verbindlichePrüfwege. VorhandeneDokumente ergänzen; realeRuns/Fehlerlogs mitCommit undArtefakt zurückmelden. NochgeplantePlattformanbindungen nichtalsaktiv ausweisen.
+
+[Dok06Gesamtintegration](implementation_plan.md#cognitive-loop-06) und [Domänenwissen/JSONSeeds](implementation_plan.md#knowledge-seed-acceptance) verbinden die quellgemäßen Verantwortlichkeiten und Rückwege. VorhandeneKatalogeundImplementierungennutzen,Artefakt-/Gate-/Modellversionentrennen, realenRücklaufabnehmen.
+
+**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
+<!-- SHADOW-README-ROUTING END -->
+
+
 Aktueller gemeinsamer Stand für VS Code, Copilot, Antigravity und Codex: [Editor-Übergabe](docs/00-EDITOR-HANDOFF.md).
 
 ## Aktueller Arbeitsstand und gemeinsame Ausführung
@@ -27,26 +57,26 @@ Zweck des Systems ist die kontinuierliche, vollautomatische Identifikation, Isol
 
 ### 1.3 Kontext
 Project SHADOW operiert über eine integrierte Multi-Tier-Infrastruktur:
-- **L1 RAM-Disk & Episodic Memory:** `/dev/shm` Zero-Copy Ringbuffer, Sophia III SQLite (`< 0.2 ms` Latenz, 16 Episoden, 24.000 Tokens Ersparnis), Graphnosis (`.gai` Dual-Graph Engramme, `< 120 MB` RAM).
+- **L1 RAM-Disk & Episodic Memory:** `/dev/shm` Zero-Copy Ringbuffer, Sophia III SQLite und Graphnosis (`.gai`); aktuelle Latenz, Speicherbedarf und Tokenwirkung benötigen datierte Messungen.
 - **L2 Embedded CPG / CFG Engine:** KùzuDB v0.11.3 (450 MB Buffer Pool, `< 5 ms` Cypher-Latenz, **180.5x Multi-Hop Speedup** vs. Neo4j, **8 deterministische Datalog-Kantentypen**).
 - **L3 Master Graph & ECL:** Neo4j 5.26.32 (`bolt://127.0.0.1:7687`, 373.740 Nodes) gekoppelt mit Cognee ECL (Extract-Cognify-Load Feedback Engine zur UCB1-Bandit-Anpassung).
-- **Cloud Spanner Enterprise Graph:** Instanz `shadow1`, Datenbank `shadow_unified_graph`, Property Graph `ShadowUnifiedGraph` (1.670 Nodes, 1.999 Edges, 542 verifizierte Findings).
-- **BigQuery AI Planetary Lake:** Dataset `shadow-9cd16-513712.shadow_asi_arch` (96 Tabellen/Views, 360,5 MB, 405.312 formal evaluierte Invarianten-Zyklen).
+- **Cloud Spanner Enterprise Graph:** Zielkonfiguration über `config/gcp-targets.json` (`shadow-511912`), Instanz `shadow1`, Property Graph `ShadowUnifiedGraph`.
+- **BigQuery AI Planetary Lake:** Zielprojekt `shadow-511912` (`europe-west3`), Datasets gemäß `config/gcp-targets.json` / `docs/progress.json`.
 - **Mainnet Fork Transport:** PARALLAX / `sui-fork-real` reine HTTP/2 Tonic gRPC Ports `:9002` (Checkpoint 339738000) und `:9005` (Checkpoint 341905794) sowie Pyth Hermes Pull-Oracle Integration.
 
 ### 1.4 Kernaussagen
-1. **Zero-Belobog Doktrin:** Belobog ist vollständig außer Betrieb genommen (`wir nutzen belobog nicht mehr, wir lassen belobog erstmal raus`). Die gesamte aktive Ausführung erfolgt über **Movy v0.0.4 Sovereign Core (20 Crates & alle CLI-Subcommands)** und **8 orthogonale Verifikationsframeworks**.
+1. **Zero-Belobog Doktrin:** Die aktive Ausführungsrichtlinie schließt Belobog aus (`wir nutzen belobog nicht mehr, wir lassen belobog erstmal raus`). Die gesamte aktive Ausführung erfolgt über **Movy v0.0.4 Sovereign Core (20 Crates & alle CLI-Subcommands)** und **8 orthogonale Verifikationsframeworks**.
 2. **Interleaved Closed-Loop (`Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`):** Der Verifikations- und Parameterfluss bildet einen lückenlosen Regelkreis, in dem Cloud-Telemetrie aus BigQuery und Spanner über Vertex AI direkt in die Fuzzer-Scheduler-Gewichte ($\gamma = 0.95$, $\epsilon_{\text{explore}} = 0.15$) und Spec-Compiler zurückgespeist wird.
 3. **4-Stufen Anti-False-Positive Pipeline:** Jede Hypothese durchläuft zwingend `Gate A` (Target Isolation) $\to$ `Gate B` (Bayesian Two-Witness Precision $\ge 93,46\%$) $\to$ `Gate D` (Circuit Breaker & Anti-Loop) $\to$ `Gate C` (PARALLAX Fork Net Extraction $> \$100$).
 4. **Pyth Hermes 4-Step Pull-Oracle PTB Prefix:** Vor jedem DeFi-Aufruf wird die kanonische Sequenz `parse_and_verify` $\to$ `create_price_infos_hot_potato` $\to$ `update_single_price_feed` $\to$ `destroy` injiziert, um `ENOT_FRESH`-Abbrüche zu verhindern.
-5. **Zero-Copy Memory Mapping:** Snapshots (`env.bin`, 2.0 GB `checkpoint_full`) werden via `memmap2` im RAM gehalten, wodurch exklusive RocksDB-Lock-Konflikte vollständig eliminiert werden.
+5. **Zero-Copy Memory Mapping:** Snapshots (`env.bin`, 2.0 GB `checkpoint_full`) werden via `memmap2` im RAM gehalten, deren tatsächliche Eignung und Lock-Verhalten je Backend geprüft werden müssen.
 
 ### 1.5 Zusammenhängende Dokumente
 - [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md): Der primäre Einstiegspunkt für Entwickler und Agenten mit Systemkarten und Quellcode-Links.
 - [AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md): Leitdirektiven, Rollendefinitionen und Verhaltensregeln für den Multi-Agenten-Verbund.
 - [GEMINI.md](file:///C:/Users/User/Desktop/Shadow1/GEMINI.md): Spezifische Anweisungen und Kontextanker für Gemini CLI und Antigravity IDE.
 - [CLAUDE.md](file:///C:/Users/User/Desktop/Shadow1/CLAUDE.md): Arbeitsrichtlinien für Claude und ausführende Subagenten.
-- [.agents/rules/00-shadow-workspace-brain.md](file:///C:/Users/User/Desktop/Shadow1/.agents/rules/00-shadow-workspace-brain.md): Automatisch geladene Workspace-Regeln.
+- [.agents/skills/](file:///C:/Users/User/Desktop/Shadow1/.agents/skills): Aktive Workspace-Skills (`shadow-core-verification`, `shadow-framework-engineer`, `shadow-evidence-reviewer`, `shadow-indexer`).
 - [docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md](file:///C:/Users/User/Desktop/Shadow1/docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md): Technische Spezifikation aller Verifikationsframeworks und IPC-Schnittstellen.
 - [docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md): Reale Sui Move Schwachstellendatenbank (MVD v3.0, 30 Defektklassen, 68 Domänenmuster).
 - [docs/graph docs und chainszugänge immer prüfen/report_graphs_spanner_pipelines.md](file:///C:/Users/User/Desktop/Shadow1/docs/graph%20docs%20und%20chainszug%C3%A4nge%20immer%20pr%C3%BCfen/report_graphs_spanner_pipelines.md): Forensischer Bestandsbericht über Spanner, BigQuery, Kùzu L2 und Master-VM Telemetrie.
@@ -164,8 +194,8 @@ Cognee ECL bestraft Falsch-Positive mit einer direkten Reduktion $\Delta \text{U
 1. **L1 RAM / SQLite / `.gai`:** `/dev/shm` IPC, Sophia III SQLite (`< 0.2 ms`), Graphnosis `.gai` Dual-Graph Engramme (`< 120 MB` RAM).
 2. **L2 Embedded CPG / CFG:** KùzuDB v0.11.3 mit CSR-Spaltenspeicherung, **180.5x Multi-Hop Speedup**, **8 Datalog-Kantentypen** (`writes_shared`, `reads_feed`, `guards`, `upgraded_from`, `pinned_to`, `takes_cap`, `checks_sender`, `wraps_object`).
 3. **L3 Master Graph:** Neo4j 5.26.32 (`:7687`, 373.740 Nodes) + Cognee ECL UCB1 Feedback.
-4. **Cloud Spanner:** Instanz `shadow1`, Property Graph `ShadowUnifiedGraph` (1.670 Nodes, 1.999 Edges, 542 verifizierte Findings).
-5. **BigQuery AI:** Dataset `shadow-9cd16-513712.shadow_asi_arch` (405.312 Telemetrie-Zeilen in `autonomous_bqai_discovery_findings`, 373.740 Rows in `function_defect_eval_space`).
+4. **Cloud Spanner:** Instanz `shadow1`, Property Graph `ShadowUnifiedGraph` (gemäß `config/gcp-targets.json`).
+5. **BigQuery AI:** Projekt `shadow-511912`, Dataset gemäß `config/gcp-targets.json` (`docs/progress.json` für aktuelle Zeilenzahlen).
 
 ---
 
@@ -265,9 +295,8 @@ movy sui replay-seed --trace --seed-file /mnt/disks/shadow-data/movy_runs/cetus/
 
 ---
 
-## 10. Verifizierter Stand Plan v11.9 (16.11.2026)
-- **Vault & Skripte:** `31` Dateien `docs/32..69b` (lokal `34` Dateien in `30..79`) plus `scripts/shadow_movy_l0_l9_engine.py`, `real_dual_solver_smt_racer.py` (`22.403 B`), `sui_rpc_shim.py` und `scripts/hooks/*` wiederhergestellt.
-- **`shadow-control` Storage & `/dev/shm`:** `/dev/shm`-Leak in `vm_execution_bridge.rs` behoben (`100 % -> 7 %`, `2,2 GB / 32 GB`, `0` Timestamp-Ordner), alle `4` `/mnt/ro/*` Recovery-Disks read-only gemountet (`fstab` `ro,noload`).
-- **`9`-Arm-Rust-Kernel & Live-Verifikation:** Lokal `133/133` (`rust_controller`), VM `193/193` (`136+22+35`), Release-Binary aktiv (`shadow-rust-controller.service`); alle `9` Arme inkl. `Knowdit_Semantics` live im Daemon; Neo4j `793` `ExecutionTargetNode` mit `0` Nulls; Sophia `6.900`, Cognee `8.583`, SMT Racer `33.744` Races / `25.308` SAT ([Bericht](file:///C:/Users/User/Desktop/Shadow1/docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json)).
+## 10. Aktueller Betriebszustand & Navigation
+- **Aktueller Status & Berichte:** Maßgebliche laufende Werte und Teststände liegen in [`docs/progress.json`](file:///C:/Users/User/Desktop/Shadow1/docs/progress.json), [`docs/00-EDITOR-HANDOFF.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md) und den datierten Berichten unter `docs/reports/`.
+- **Workspace-Skills:** Selektive Skills unter `.agents/skills/` (`shadow-core-verification`, `shadow-framework-engineer`, `shadow-evidence-reviewer`, `shadow-indexer`) sowie `.agents/skills.json`.
 
-*Für alle operativen Workflows und Sequenzdiagramme konsultiere stets [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md).*
+*Für alle operativen Workflows und Verweise konsultiere [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md).*

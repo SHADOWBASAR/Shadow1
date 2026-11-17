@@ -1,0 +1,35 @@
+{
+  "checkpoint": 339738000,
+  "cognee_penalty": -0.15,
+  "defect_triple_id": 31,
+  "function_scores": {
+    "0x000000000000000000000000000000000000000000000000000000000000dee9::custodian_v2::withdraw_available_balance": 759,
+    "custodian_v2::withdraw_available_balance": 744,
+    "deepbook::custodian_v2::withdraw_available_balance/1000": 759,
+    "deepbook::pool::borrow_flashloan_base/850": 714,
+    "deepbook::pool::return_flashloan_base/850": 699,
+    "pool::borrow_flashloan_base": 684,
+    "pool::return_flashloan_base": 669,
+    "withdraw_available_balance": 729
+  },
+  "magic_numbers": [],
+  "mission_score": 0.875,
+  "package_digest": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+  "privilege_functions": [
+    "custodian_v2::withdraw_available_balance",
+    "withdraw_available_balance",
+    "deepbook::custodian_v2::withdraw_available_balance/1000",
+    "deepbook::pool::borrow_flashloan_base/850",
+    "deepbook::pool::return_flashloan_base/850",
+    "pool::borrow_flashloan_base",
+    "pool::return_flashloan_base"
+  ],
+  "schema_version": "shadow-movy-ipc-v1",
+  "selected_arm": "Knowdit_Semantics",
+  "target_function": "withdraw_available_balance",
+  "target_module": "custodian_v2",
+  "target_name": "deepbook",
+  "target_protocol": "DeepBook_v3",
+  "ucb1_score": 1.2948,
+  "updated_at_ms": 1794937416977
+}

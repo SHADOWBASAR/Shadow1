@@ -1,0 +1,181 @@
+{
+  "artifact_id": "WP-VM-MOVY-REF-RUN-CAUSAL-TRACE-2026-11-17",
+  "target": "DeepBook_v3 (isolated copy of /mnt/disks/shadow-data/move_targets/deepbook)",
+  "evidence_sources": {
+    "controller_before_log": "artifacts/ref-run-2026-11-17/controller_before.log",
+    "controller_after_log": "artifacts/ref-run-2026-11-17/controller_after.log",
+    "ref_run_summary_json": "artifacts/ref-run-2026-11-17/ref_run_summary.json",
+    "missions_json": "artifacts/ref-run-2026-11-17/missions.json",
+    "source_files": [
+      "rust_controller/src/main.rs",
+      "rust_controller/src/storage_router.rs",
+      "rust_controller/src/scheduler.rs",
+      "rust_controller/src/search_planner.rs"
+    ]
+  },
+  "controller_entrypoint_and_call_chain": {
+    "binary_path_on_vm": "/usr/local/bin/shadow-rust-controller",
+    "binary_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "subcommand": "daemon --mode master --iterations 1 --dry-run (with --isolated, --sophia-db, --cognee-feedback, --missions-file, --disable-neo4j)",
+    "steps": [
+      {
+        "step": 1,
+        "symbol": "main() -> Commands::Daemon",
+        "location": "rust_controller/src/main.rs:207-350",
+        "behavior": "Parses StorageIsolationArgs (--isolated, --sophia-db, --cognee-feedback, --missions-file, --ipc-dir, --telemetry-dir) and sets max_iters = 1; calls apply_storage_isolation() (main.rs:2865-2935), setting StorageRouterConfig.isolated_mode = true and explicit_sophia_override = true."
+      },
+      {
+        "step": 2,
+        "symbol": "load_missions_from_file() -> SearchPlanner::partition_into_3tiers()",
+        "location": "rust_controller/src/main.rs:389-416, 2937-2988; rust_controller/src/search_planner.rs:127-157",
+        "behavior": "Loads 2 missions from missions.json: idx=0 DeepBook_v3::pool::borrow_flashloan_base [DT_0047] and idx=1 DeepBook_v3::custodian_v2::withdraw_available_balance [DT_0031]. Both match primary-channel keywords ('borrow'/'flash' and 'withdraw' in search_planner.rs:138-142), placing both in Tier1_SameChannel (T1=2, T2=0, T3=0)."
+      },
+      {
+        "step": 3,
+        "symbol": "StorageRouter::load_persisted_feedback_state()",
+        "location": "rust_controller/src/main.rs:531; rust_controller/src/storage_router.rs:1879-2142",
+        "behavior": "Reads ref_feedback.json (target_penalties, strategy_penalties, insights) and queries ref_memory.db via resolved sophia_db_path (sophia_episodes LIMIT 500 + cognee_telemetry_events LIMIT 250) into PersistedFeedbackState."
+      },
+      {
+        "step": 4,
+        "symbol": "Ucb1Bandit::hydrate_from_persisted_feedback() + sync_penalties_from_cognee_json()",
+        "location": "rust_controller/src/main.rs:532-543; rust_controller/src/scheduler.rs:615-736",
+        "behavior": "Hydrates UCB1 arm pulls/rewards and Cognee arm penalty offsets; total cognee_synced = hydrated_fb + cognee_json_synced (printed as hydrated_fb=... at main.rs:639)."
+      },
+      {
+        "step": 5,
+        "symbol": "select_next_adaptive_mission_idx()",
+        "location": "rust_controller/src/main.rs:546-563, 2478-2593",
+        "behavior": "Iterates ordered_pools (Tier1_SameChannel=[0,1] for iter_count=1 at main.rs:484-493), computes cand_score per mission from base_prior, cypher_boost, fb_offset, visit_decay, and repeat_penalty, and returns the highest-scoring non-skipped mission under MAX_VISITS_SOFT_CAP=3."
+      }
+    ]
+  },
+  "causal_derivation_from_written_fields": {
+    "written_fields_after_movy_ref_run": {
+      "ref_memory_db_sophia_episodes": {
+        "episode_id": "EP-REF-20261117-DEEPBOOK-DT0047",
+        "topology_hash": "276c6f0dd366377eb79c6c759f1233222f78a9a95136a2d1c0403374c01820d3",
+        "invariant_id": "DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+        "target_descriptor": "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]",
+        "verdict": "CLEAN_EXECUTION",
+        "confidence": 0.25,
+        "cot_trajectory": "Movy_Fuzzer",
+        "negative_cache": 0
+      },
+      "ref_memory_db_cognee_telemetry_events": {
+        "event_id": "COG-EV-REF-20261117-DEEPBOOK-DT0047",
+        "exec_id": "REF-DEEPBOOK-20261117",
+        "tool_name": "Movy_Fuzzer",
+        "solver_family": "Movy_MoveVM",
+        "property_id": "DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+        "pattern_code": "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]",
+        "property_status": "CLEAN_EXECUTION",
+        "is_false_positive": 0
+      },
+      "ref_feedback_json": {
+        "target_penalties_added": {
+          "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]": -0.18
+        },
+        "insights_appended": {
+          "insight_id": "COG-REF-20261117-DEEPBOOK-DT0047",
+          "strategy_arm": "Movy_Fuzzer",
+          "target_descriptor": "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]",
+          "ucb1_penalty_delta": -0.18
+        }
+      }
+    },
+    "persisted_feedback_state_computation": {
+      "before": {
+        "mission_0_desc": "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]",
+        "mission_0_target_episode_counts": 0,
+        "mission_0_target_penalty_offsets": 0.0,
+        "mission_1_desc": "DeepBook_v3::custodian_v2::withdraw_available_balance [DT_0031]",
+        "mission_1_target_episode_counts": 0,
+        "mission_1_target_penalty_offsets": 0.0,
+        "cognee_synced": 3207
+      },
+      "after": {
+        "json_target_penalties_read": "storage_router.rs:1925-1935 sets state.target_penalty_offsets['DeepBook_v3::pool::borrow_flashloan_base [DT_0047]'] = -0.18 (clamped to [-0.40, -0.15]).",
+        "sqlite_sophia_episodes_read": "storage_router.rs:2014-2037 reads EP-REF-20261117-DEEPBOOK-DT0047 (verdict='CLEAN_EXECUTION'): increments target_counts[desc]=1 and computes target_penalties[desc]=-0.18 (0.0 - 0.18).",
+        "sqlite_cognee_events_read": "storage_router.rs:2043-2057 reads COG-EV-REF-20261117-DEEPBOOK-DT0047 (is_false_positive=0): increments target_counts[desc]=2.",
+        "sqlite_merge_into_state": "storage_router.rs:2089-2101 adds target_episode_counts[desc] = 2 and inserts target_penalty_offsets[desc] = -0.18 (insert overwrites JSON value rather than summing).",
+        "cognee_synced_increment": "3207 -> 3208 (+1 via sync_penalties_from_cognee_json at scheduler.rs:654-663 reading the appended insights item with strategy_arm='Movy_Fuzzer' and ucb1_penalty_delta=-0.18)."
+      }
+    },
+    "mission_score_arithmetic": {
+      "formula_ref": "rust_controller/src/main.rs:2557-2560 (pool_len=2, iter_count=1, rot_start=0, cypher_boost=0.0, repeat_penalty=0.0)",
+      "before_cold_run": {
+        "mission_0_DT_0047": {
+          "step": 0,
+          "base_prior": "1.00 - 0/(2*4.0) = 1.0000",
+          "total_visits": 0,
+          "visit_decay": "min(0 * 0.22, 0.88) = 0.0000",
+          "fb_offset": 0.0,
+          "cand_score": 1.0
+        },
+        "mission_1_DT_0031": {
+          "step": 1,
+          "base_prior": "1.00 - 1/(2*4.0) = 0.8750",
+          "total_visits": 0,
+          "visit_decay": 0.0,
+          "fb_offset": 0.0,
+          "cand_score": 0.875
+        },
+        "selected": "mission_idx=0 (DT_0047, score=1.0000 > 0.8750)",
+        "observed_log_line": "[MissionSelection] step=1 mission_idx=0 mission_target=DeepBook_v3::pool::borrow_flashloan_base (DT_0047) mission_score=1.0000 (total_visits=0, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Knowdit_Semantics arm_score=1.2948 (cognee_penalty=-0.1500, hydrated_fb=3207, exploration=false)"
+      },
+      "after_cold_reload": {
+        "mission_0_DT_0047": {
+          "step": 0,
+          "base_prior": "1.00 - 0/(2*4.0) = 1.0000",
+          "total_visits": 2,
+          "visit_decay": "min(2 * 0.22, 0.88) = 0.4400",
+          "fb_offset": -0.18,
+          "cand_score": "clamp(1.0000 + 0.0 - 0.1800 - 0.4400 - 0.0, 0.02, 2.0) = 0.3800"
+        },
+        "mission_1_DT_0031": {
+          "step": 1,
+          "base_prior": "1.00 - 1/(2*4.0) = 0.8750",
+          "total_visits": 0,
+          "visit_decay": 0.0,
+          "fb_offset": 0.0,
+          "cand_score": 0.875
+        },
+        "selected": "mission_idx=1 (DT_0031, score=0.8750 > 0.3800)",
+        "observed_log_line": "[MissionSelection] step=1 mission_idx=1 mission_target=DeepBook_v3::custodian_v2::withdraw_available_balance (DT_0031) mission_score=0.8750 (total_visits=0, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Knowdit_Semantics arm_score=1.2948 (cognee_penalty=-0.1500, hydrated_fb=3208, exploration=false)"
+      }
+    }
+  },
+  "isolation_vs_production_boundary": {
+    "isolated_ref_run_daemon_dry_run": {
+      "flags": "--isolated --data-dir /tmp/shadow_ref_run_20261117/ctrl_{before,after} --sophia-db .../ref_memory.db --cognee-feedback .../ref_feedback.json --kuzu-db .../nonexistent_kuzu --missions-file .../missions.json --disable-neo4j daemon --mode master --iterations 1 --dry-run",
+      "real_persisted_memory_paths_exercised": [
+        "load_persisted_feedback_state() reads isolated ref_memory.db + ref_feedback.json (main.rs:531)",
+        "hydrate_from_persisted_feedback() + sync_penalties_from_cognee_json() compute hydrated_fb=3207 -> 3208 (main.rs:532-543)",
+        "select_next_adaptive_mission_idx() computes visit_decay + fb_offset selection shift DT_0047 -> DT_0031 (main.rs:546-555)"
+      ],
+      "dry_run_exclusions": [
+        "main.rs:2518 gates hard topology skip (`if !dry_run && persisted_fb.refuted_topologies.contains(&topo_hex)`), so sophia_skipped stays 0 in --dry-run (whereas negative_cache=0 on CLEAN_EXECUTION would not skip anyway).",
+        "main.rs:834-846 uses ArmedSeedDispatcher(..., true) dry-run execution instead of spawning live frameworks/PARALLAX.",
+        "main.rs:1692 (`if !dry_run`) skips Phase-8b controller writeback, keeping our Movy-derived writeback isolated and deterministic."
+      ]
+    },
+    "untouched_live_production_loop": {
+      "shadow_rust_controller_service": {
+        "pid": 1829703,
+        "binary": "/usr/local/bin/shadow-rust-controller",
+        "sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+        "mode": "daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912 (dry_run=false)",
+        "observed_live_behavior": "Runs non-dry-run loop (Iter 324-325 in /mnt/disks/shadow-data/shadow-rust-controller.log), actively exercising sophia_skipped=446..448, Kuzu hints, FlashBracket, Gate-A, live framework execution, and Phase-8b writeback to production asi_arch_memory.db (8448 episodes at 18:00:17Z).",
+        "untouched_by_ref_run": true
+      },
+      "shadow_movy_orchestrator_service": {
+        "pid": 871,
+        "script": "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py",
+        "sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+        "observed_live_behavior": "Remains on preimage script f4b4a377 with 8 running movy sui fuzz workers; scallop_protocol and triplet2 skipped under active=16..17 budget.",
+        "untouched_by_ref_run": true
+      }
+    }
+  }
+}

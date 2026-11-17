@@ -1,0 +1,263 @@
+I1117 00:27:20.474401       1 resolver.go:85] Model ID gemini-4-argon-high not in local config, defaulting to CCPA
+I1117 00:27:20.562541       1 resolver.go:111] Model resolved via default
+I1117 00:27:20.563091      54 server.go:1771] Starting language server process with pid 1704
+I1117 00:27:20.564605      54 server.go:1827] Language server version: 1.4.7
+I1117 00:27:20.565163      54 server.go:716] Language server will attempt to listen on host localhost
+I1117 00:27:20.583094      54 server.go:731] Language server listening on random port at 52087 for HTTPS (gRPC)
+I1117 00:27:20.583634      54 server.go:739] Language server listening on random port at 52088 for HTTP
+W1117 00:27:20.870375      33 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.870938      33 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.871494      33 errorreport.go:224] Failed to poll ListExperiments: error getting token source: You are not logged into Antigravity.
+I1117 00:27:20.871494      33 model_configs.go:346] Auth mode is unspecified, skipping fetchAvailableModels and returning empty response
+W1117 00:27:20.875118      64 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.875653      64 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.875653      64 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.875653      64 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+I1117 00:27:20.900922      99 store_client.go:714] summary store: starting background reconciliation (trigger=startup)
+I1117 00:27:20.900922      99 store_client.go:743] summary store: reconcile func returned 0 records, skipping
+W1117 00:27:20.901458      99 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.901458      99 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.901458      99 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.901458      99 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.903749      54 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.903749      54 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.903749      54 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.903749      54 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.905992      54 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.905992      54 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.905992      54 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.905992      54 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.906586      54 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.906586      54 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.907160      54 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.907160      54 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.909935     142 cache.go:135] Cache(peopleInfo): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.909935     142 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.912192     144 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.912192     144 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.912757      54 defaults.go:732] failed to get cs path: cs path /usr/bin/cs invalid
+I1117 00:27:20.912757      54 manager.go:119] Creating trajectory store manager with proto store and SQLite store
+W1117 00:27:20.914063      54 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.914063      54 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.914617      54 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.914617      54 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+I1117 00:27:20.919329      44 manager.go:91] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] is enabled
+I1117 00:27:20.920717      44 manager.go:100] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1117 00:27:20.920717      44 manager.go:91] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] is enabled
+I1117 00:27:20.920717      44 manager.go:100] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1117 00:27:20.920717      44 manager.go:91] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] is enabled
+I1117 00:27:20.921734      44 manager.go:100] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1117 00:27:20.921734      44 manager.go:88] Migration [MIGRATION_ID_LIN_BUILTIN_TO_MARKETPLACE] is disabled, skipping entirely
+I1117 00:27:20.921734      44 manager.go:88] Migration [MIGRATION_ID_ADOPT_BWG_INSTALLS] is disabled, skipping entirely
+I1117 00:27:20.921734      44 manager.go:88] Migration [MIGRATION_ID_GDRIVE_BUILTIN_PLUGIN] is disabled, skipping entirely
+I1117 00:27:20.985811      54 server.go:3370] Auth succeeded, refreshing features and managers
+W1117 00:27:20.985811     106 cache.go:135] Cache(peopleInfo): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.985811      54 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.985811     106 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.985811      54 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.986361     106 rpcs_plugin_auth.go:106] Not reloading plugin MCP servers: cannot get the signed-in user: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.986361      54 errorreport.go:224] Failed to poll ListExperiments: error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.986361     107 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+I1117 00:27:20.986361      54 server.go:3380] State refresh took 0ms
+I1117 00:27:20.986361      54 server.go:3390] [RemoteControl] Subscription callback triggered.
+E1117 00:27:20.986361     107 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.986919     107 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.986919     107 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+I1117 00:27:20.986919      54 server.go:3393] [RemoteControl] RemoteControlEnabled value: true
+I1117 00:27:20.986919      54 server.go:4169] [RemoteControl] Session toggle is off, staying disconnected
+I1117 00:27:20.986919      54 server.go:3872] [RemoteControl] Resolved proxyServerURL: ""
+I1117 00:27:20.987459      54 profiler.go:231] Continuous pprof profiling is disabled.
+I1117 00:27:20.987459     210 manager.go:91] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] is enabled
+I1117 00:27:20.987459     159 reconcile_summaries.go:94] [Summaries] reconcile checked 0 conversations, restored 0, cached 0, skipped 0, dropped 0, cancelled false in 0ms (resident: 0 -> 0)
+I1117 00:27:20.987459      54 server.go:2906] initialized server successfully in 424.368ms
+W1117 00:27:20.987994     159 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.987994     159 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.987994     159 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.987994     159 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+I1117 00:27:20.987994     210 manager.go:100] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1117 00:27:20.987994     210 manager.go:91] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] is enabled
+I1117 00:27:20.988544     210 manager.go:100] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1117 00:27:20.988544     210 manager.go:91] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] is enabled
+I1117 00:27:20.989102       1 auto_updater.go:281] Last check was less than 15 minutes ago, skipping update (fast path)
+I1117 00:27:20.989102       1 common.go:167] Launching CLI mode
+I1117 00:27:20.989102     210 manager.go:100] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] already has status MIGRATION_STATUS_COMPLETED, skipping
+E1117 00:27:20.989102       1 launchsteps.go:95] Failed to resolve GeminiDir ".gemini": .gemini must be an absolute path: path is not absolute, falling back to default
+I1117 00:27:20.989635       1 common.go:188] CLI app data directory: C:\Users\User\.gemini\antigravity-cli
+I1117 00:27:20.989635     210 manager.go:88] Migration [MIGRATION_ID_LIN_BUILTIN_TO_MARKETPLACE] is disabled, skipping entirely
+I1117 00:27:20.989635       1 server.go:305] Creating CLI server backend: product=antigravity workspaceDirs=[C:\Users\User\Desktop\Shadow1] appDataDir=C:\Users\User\.gemini\antigravity-cli languageServer=true codeAssist=true
+I1117 00:27:20.989635     210 manager.go:88] Migration [MIGRATION_ID_ADOPT_BWG_INSTALLS] is disabled, skipping entirely
+I1117 00:27:20.989635       1 auth_provider.go:954] [AuthProvider] SetEnableBusinessLogin called with enable: true
+I1117 00:27:20.989635     210 manager.go:88] Migration [MIGRATION_ID_GDRIVE_BUILTIN_PLUGIN] is disabled, skipping entirely
+W1117 00:27:20.992899     159 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.992899     159 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.992899     159 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.992899     159 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.993584     109 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.993584     109 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:20.993584     109 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:20.994142     109 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+I1117 00:27:20.996395       1 server.go:3291] GetConversationDetail: conversation fde26d1e-10ed-4d0b-9954-264020de7a88 not found locally, searching fallback import dirs
+I1117 00:27:21.092199       1 projectresolve.go:97] project: resuming conversation belonging to project ID: b804a6c8-7973-4a47-a50b-aa1084f47ddc
+I1117 00:27:21.093220       1 projectresolve.go:111] project: synced active project to "Shadow1" (id=b804a6c8-7973-4a47-a50b-aa1084f47ddc) from resumed conversation
+I1117 00:27:21.093220       1 server.go:2222] Backend project ID updated dynamically to: b804a6c8-7973-4a47-a50b-aa1084f47ddc
+W1117 00:27:22.981453     117 mcp_auth.go:771] OAuth setup failed for gdk: OAuth client ID required: server supports neither client ID metadata documents nor dynamic client registration
+W1117 00:27:23.137797     312 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.137797     312 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.137797     312 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.137797     312 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.252684     224 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.253217     224 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.253765     224 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.253765     224 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.256876       1 errorreport.go:224] Unable to start git event watcher for workspace file:///c:/Users/User/Desktop/Shadow1: failed to create git event watcher for c:/Users/User/Desktop/Shadow1: core.repositoryformatversion does not support extension: worktreeconfig: core.repositoryformatversion does not support extension: worktreeconfig
+I1117 00:27:23.257984       1 analytics.go:249] CLI startup completed (took 2.7882571s, phases [main_entered=1ms ls_start=92ms ls_ready=518ms launch_cli=519ms backend_created=523ms project_resolved=2787ms])
+W1117 00:27:23.257984     109 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.258495     109 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.258495     109 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.266566     109 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.270062     109 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.270062     109 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.270062     109 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.270062     109 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+I1117 00:27:23.268606       1 printmode.go:202] Print mode: starting (promptLength=2715, model="gemini-4-argon-high", conversationID="fde26d1e-10ed-4d0b-9954-264020de7a88")
+I1117 00:27:23.282540       1 manager.go:492] Initializing CLI store manager for workspace C:\Users\User\Desktop\Shadow1
+W1117 00:27:23.288827       1 cli_setting_manager.go:364] cli settings not available, using defaults: failed to read cli settings: open C:/Users/User/.gemini/antigravity-cli/settings.json: Das System kann die angegebene Datei nicht finden.
+I1117 00:27:23.289133       1 cli_setting_manager.go:141] applyUserSettings: inherited useG1Credits=true from C:\Users\User\.gemini\config\config.json
+I1117 00:27:23.289133       1 cli_setting_manager.go:153] applyUserSettings: stored shared config permissions: allow=4 deny=0 ask=0 from C:\Users\User\.gemini\config\config.json
+I1117 00:27:23.402033       1 cli_setting_manager.go:92] CLI settings initialized: permissions=<nil>, toolPermission=request-review
+W1117 00:27:23.402545     109 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.402545     109 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.402545     109 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.402545     109 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.442712     121 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.442712     121 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.443226     121 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.443226     121 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.443874     370 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.443874     370 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.443874     370 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.443874     370 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.443874     372 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.443874     372 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.443874     372 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.443874     372 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.836352     368 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.836352     368 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:23.836352     368 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:23.836352     368 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:24.180142     402 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.180142     402 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:24.180142     402 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.180142     402 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:24.365138     408 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.365138     408 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:24.365138     408 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.365138     408 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:24.475015     416 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.475015     416 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+W1117 00:27:24.475015     416 cache.go:135] Cache(userInfo): Singleflight refresh failed: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.475015     416 errorreport.go:224] failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.480489       1 errorreport.go:224] Unable to start git event watcher for workspace file:///C:/Users/User/Desktop/Shadow1: failed to create git event watcher for c:/Users/User/Desktop/Shadow1: core.repositoryformatversion does not support extension: worktreeconfig: core.repositoryformatversion does not support extension: worktreeconfig
+W1117 00:27:24.496376     334 plugins.go:211] Truncating suggested_prompts from 5 to 3 in file:///C:/Users/User/.gemini/config/plugins/firebase/plugin.json
+I1117 00:27:24.719276       1 hooks_manager.go:53] loaded 0 named hooks from 1 hooks.json file(s)
+I1117 00:27:24.719276       1 manager.go:680] CLI store manager initialized successfully
+I1117 00:27:24.719276     355 server.go:3599] GetG1Credits: starting fetch
+W1117 00:27:24.719818     355 cache.go:135] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.719818     355 errorreport.go:224] error getting token source: You are not logged into Antigravity.
+E1117 00:27:24.719818     355 credits_manager.go:63] failed to refresh G1 credits: failed to get load code assist response: error getting token source: You are not logged into Antigravity.
+W1117 00:27:24.725129       1 printmode.go:841] Print mode: --mode auto is unavailable (rollout flag off), continuing in the default mode
+I1117 00:27:24.727062       1 printmode.go:403] Print mode: not authenticated, trying silent auth
+I1117 00:27:24.728240     351 keyring.go:64] keyringAuth: loaded token, expiry=2026-11-17 01:26:17.7176724 +0100 CET expired=false
+I1117 00:27:24.729493       1 auth.go:157] ChainedAuth: authenticated via keyring (effective: keyring)
+I1117 00:27:24.729493       1 server_oauth.go:224] applyAuthResult: email=sketchupersin@gmail.com, authMethod=consumer, quotaProject=
+I1117 00:27:24.729493       1 server_oauth.go:229] OAuth: authenticated successfully as sketchupersin@gmail.com
+I1117 00:27:24.729493       1 server_oauth.go:235] b.codeAssistClient.AuthProvider (0x11bbdc5c4c30) is same as b.cliAuth (0x11bbdc5c4c30)
+W1117 00:27:24.730081     630 cache.go:163] Failed to refresh cache in background: admin controls not applicable
+W1117 00:27:24.730081     521 cache.go:163] Failed to refresh cache in background: admin controls not applicable
+I1117 00:27:25.225484     629 http_helpers.go:349] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Trace: 0xe8e1071883b10bad
+I1117 00:27:25.659470     626 http_helpers.go:349] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels Trace: 0x8d763bbea87f0a9c
+I1117 00:27:25.713936       1 model_resolver.go:107] Resolving model gemini-4-argon-high
+I1117 00:27:25.714573       1 model_config_manager.go:340] Propagating selected model override to backend: label="Gemini 4 Argon (High)"
+I1117 00:27:25.714573       1 printmode.go:405] Print mode: silent auth succeeded
+I1117 00:27:25.714573     359 experiment_manager.go:66] Starting experiment refresh after login
+I1117 00:27:25.714573     355 server.go:3599] GetG1Credits: starting fetch
+I1117 00:27:25.714573     358 quota_manager.go:45] doRefreshQuota: starting reload (force=true)
+I1117 00:27:25.818703     359 http_helpers.go:84] UseAICodeMendel routing switch changed: false -> true
+I1117 00:27:25.819833     359 server.go:4169] [RemoteControl] Session toggle is off, staying disconnected
+I1117 00:27:25.820395     359 server.go:3872] [RemoteControl] Resolved proxyServerURL: ""
+I1117 00:27:25.820395     359 experiment_manager.go:70] Experiments refreshed after login
+I1117 00:27:25.820395     609 manager.go:1455] Reloading system slash commands
+W1117 00:27:25.939220     782 plugins.go:211] Truncating suggested_prompts from 5 to 3 in file:///C:/Users/User/.gemini/config/plugins/firebase/plugin.json
+I1117 00:27:26.088349     577 http_helpers.go:349] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Trace: 0xde66f4380969cb28
+I1117 00:27:26.474146     577 http_helpers.go:349] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Trace: 0x946e4ac93489bf0c
+I1117 00:27:26.549722     577 model_resolver.go:107] Resolving model gemini-4-argon-high
+I1117 00:27:26.549722     577 model_config_manager.go:340] Propagating selected model override to backend: label="Gemini 4 Argon (High)"
+I1117 00:27:26.549722     355 server.go:3599] GetG1Credits: starting fetch
+I1117 00:27:26.549722     359 experiment_manager.go:66] Starting experiment refresh after login
+I1117 00:27:26.549722     358 quota_manager.go:45] doRefreshQuota: starting reload (force=true)
+I1117 00:27:26.550275     829 model_resolver.go:107] Resolving model gemini-4-argon-high
+I1117 00:27:26.550275     829 model_config_manager.go:340] Propagating selected model override to backend: label="Gemini 4 Argon (High)"
+I1117 00:27:26.550275     355 server.go:3599] GetG1Credits: starting fetch
+I1117 00:27:26.565029       1 model_resolver.go:107] Resolving model gemini-4-argon-high
+I1117 00:27:26.565620       1 server.go:3291] GetConversationDetail: conversation fde26d1e-10ed-4d0b-9954-264020de7a88 not found locally, searching fallback import dirs
+I1117 00:27:26.587309       1 session.go:156] Print mode: resuming conversation fde26d1e-10ed-4d0b-9954-264020de7a88
+I1117 00:27:26.588383       1 conversation_manager.go:1079] Streaming conversation fde26d1e-10ed-4d0b-9954-264020de7a88
+I1117 00:27:26.590045       1 server.go:3291] GetConversationDetail: conversation fde26d1e-10ed-4d0b-9954-264020de7a88 not found locally, searching fallback import dirs
+I1117 00:27:26.608134       1 server.go:1243] Starting conversation update stream for fde26d1e-10ed-4d0b-9954-264020de7a88
+I1117 00:27:26.610741       1 session.go:194] Print mode: conversation=fde26d1e-10ed-4d0b-9954-264020de7a88, sending message
+I1117 00:27:26.610741       1 manager.go:1455] Reloading system slash commands
+E1117 00:27:26.617178     886 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:26.618296     886 server.go:1314] StreamAgentStateUpdates error for fde26d1e-10ed-4d0b-9954-264020de7a88: failed to ensure trajectory loaded: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:26.618864     886 conversation_manager.go:1359] Conversation update stream for fde26d1e-10ed-4d0b-9954-264020de7a88 failed: failed to ensure trajectory loaded: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+I1117 00:27:26.619578     886 server.go:1300] Stream goroutine exited for fde26d1e-10ed-4d0b-9954-264020de7a88, sending completion signal
+I1117 00:27:26.620117     886 conversation_manager.go:1218] Stream completed for fde26d1e-10ed-4d0b-9954-264020de7a88, clearing ResponsePending
+I1117 00:27:26.620117     355 server.go:3599] GetG1Credits: starting fetch
+I1117 00:27:26.652647     359 server.go:4169] [RemoteControl] Session toggle is off, staying disconnected
+I1117 00:27:26.652647     359 server.go:3872] [RemoteControl] Resolved proxyServerURL: ""
+I1117 00:27:26.652647     359 experiment_manager.go:70] Experiments refreshed after login
+I1117 00:27:26.652647     359 experiment_manager.go:66] Starting experiment refresh after login
+I1117 00:27:26.652647     891 manager.go:1455] Reloading system slash commands
+I1117 00:27:26.654417     359 server.go:4169] [RemoteControl] Session toggle is off, staying disconnected
+I1117 00:27:26.654417     359 server.go:3872] [RemoteControl] Resolved proxyServerURL: ""
+I1117 00:27:26.654417     359 experiment_manager.go:70] Experiments refreshed after login
+I1117 00:27:26.654417     895 manager.go:1455] Reloading system slash commands
+W1117 00:27:26.660784     941 plugins.go:211] Truncating suggested_prompts from 5 to 3 in file:///C:/Users/User/.gemini/config/plugins/firebase/plugin.json
+W1117 00:27:26.772595    1165 plugins.go:211] Truncating suggested_prompts from 5 to 3 in file:///C:/Users/User/.gemini/config/plugins/firebase/plugin.json
+W1117 00:27:26.800219    1344 plugins.go:211] Truncating suggested_prompts from 5 to 3 in file:///C:/Users/User/.gemini/config/plugins/firebase/plugin.json
+I1117 00:27:26.976376     828 http_helpers.go:349] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Trace: 0x126b7e4ecb6a2d1b
+I1117 00:27:26.976888     358 quota_manager.go:45] doRefreshQuota: starting reload (force=true)
+I1117 00:27:27.079328       1 manager.go:1463] Slash commands unchanged, skipping update
+I1117 00:27:27.080016       1 conversation_manager.go:1395] Reopening the failed update stream for conversation fde26d1e-10ed-4d0b-9954-264020de7a88 before sending
+I1117 00:27:27.080824       1 server.go:1243] Starting conversation update stream for fde26d1e-10ed-4d0b-9954-264020de7a88
+E1117 00:27:27.080824    1079 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.081497    1079 server.go:1314] StreamAgentStateUpdates error for fde26d1e-10ed-4d0b-9954-264020de7a88: failed to ensure trajectory loaded: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.081497    1079 conversation_manager.go:1359] Conversation update stream for fde26d1e-10ed-4d0b-9954-264020de7a88 failed: failed to ensure trajectory loaded: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+I1117 00:27:27.081497    1079 server.go:1300] Stream goroutine exited for fde26d1e-10ed-4d0b-9954-264020de7a88, sending completion signal
+I1117 00:27:27.081497    1079 conversation_manager.go:1218] Stream completed for fde26d1e-10ed-4d0b-9954-264020de7a88, clearing ResponsePending
+I1117 00:27:27.082121     355 server.go:3599] GetG1Credits: starting fetch
+E1117 00:27:27.082121       1 errorreport.go:224] Failed to ensure trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 loaded in GetTrajectory: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.083286       1 cascade_manager.go:1914] Failed to ensure trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 loaded in GetTrajectory: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+W1117 00:27:27.083951       1 conversation_manager.go:882] Failed to get number of steps for conversation fde26d1e-10ed-4d0b-9954-264020de7a88
+I1117 00:27:27.083951       1 conversation_manager.go:889] Forwarding user message to conversation fde26d1e-10ed-4d0b-9954-264020de7a88 (items=1, media=0)
+I1117 00:27:27.083951       1 server.go:1833] Sending user message to conversation fde26d1e-10ed-4d0b-9954-264020de7a88 (items=1, media=0)
+E1117 00:27:27.085305       1 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.085305       1 errorreport.go:224] Failed to ensure trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 loaded in GetTrajectory: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.085844       1 cascade_manager.go:1914] Failed to ensure trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 loaded in GetTrajectory: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.089223       1 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.090909       1 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.093746       1 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.094379       1 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.097131       1 cascade_manager.go:1515] LoadTrajectory LoadUnsafe failed for fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.097131       1 errorreport.go:224] Failed to ensure trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 loaded in GetTrajectory: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+E1117 00:27:27.098412       1 cascade_manager.go:1914] Failed to ensure trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 loaded in GetTrajectory: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 on-demand: failed to load trajectory fde26d1e-10ed-4d0b-9954-264020de7a88: trajectory fde26d1e-10ed-4d0b-9954-264020de7a88 not found in any store
+I1117 00:27:27.099056       1 latency_breakdown.go:170] SEND_USER_CASCADE_MESSAGE_LATENCY latency breakdown: map[blocking:false cascade_id:fde26d1e-10ed-4d0b-9954-264020de7a88 hydrate_slash_commands_latency_ms:0 media_count:0 media_summaries_latency_ms:0 message_origin:AGENT_MESSAGE_ORIGIN_UNSPECIFIED resolve_agent_config_latency_ms:9 save_media_latency_ms:0 saved_media_count:0 status:ERROR total_latency_ms:11]
+E1117 00:27:27.101620       1 session.go:207] Print mode: SendUserMessage failed: trajectory not found: fde26d1e-10ed-4d0b-9954-264020de7a88
+I1117 00:27:27.103349       1 manager.go:857] CLI store manager shutting down
+W1117 00:27:27.104624     358 cache.go:135] Cache(retrieveUserQuotaSummary): Singleflight refresh failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary": context canceled
+W1117 00:27:27.104624    1151 cache.go:163] Failed to refresh cache in background: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary": context canceled
+I1117 00:27:27.110346       1 conversation_manager.go:1034] Stopping conversation stream
+I1117 00:27:27.110780     864 server.go:3219] Language server shutting down
+I1117 00:27:27.110780     864 server.go:3224] Waiting for migrations to complete to prevent partial migration state...
+I1117 00:27:27.179656     891 manager.go:1463] Slash commands unchanged, skipping update
+E1117 00:27:27.183855     162 file_watcher.go:194] skipping empty or temp file: 
+I1117 00:27:27.187798     895 manager.go:1463] Slash commands unchanged, skipping update

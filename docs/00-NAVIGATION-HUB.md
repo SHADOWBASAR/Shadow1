@@ -1,6 +1,60 @@
-# SHADOW — Navigation und aktueller Nachweisstand (Stand: 16. November 2026)
+# SHADOW — Navigation und Nachweisstand (redaktioneller Abgleich: 17.11.2026)
 
-**Verbindliche Umsetzung:** [Implementierungsplan (v11.8)](../implementation_plan.md) → [Anforderungs-/Nachweismatrix](implementation-traceability.json) → [Master §37–§44](00-MASTER-ARCHITECTURE-PLAN.md#37-verbindlicher-abgleich-mit-dem-aktuellen-implementierungsplan). [Befundindex](discovery-evidence-index.json). Vor einer neuen Aktion den offenen Übergang nachschlagen.
+<!-- SHADOW-TASK-ROUTING BEGIN -->
+<a id="task-routing"></a>
+## Aufgaben direkt finden und Ergebnisse zurückführen
+| Aufgabe | Gezielt lesen / prüfen | Dokumentieren |
+|---|---|---|
+| Neuer Chat | [Handoff](00-EDITOR-HANDOFF.md), system-context/session_bootstrap, progress/documentation_integration; Commit/Dirty prüfen | Bestehendes Paket bei echtem Fortschritt |
+| Architektur | [Master§48](00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing), passende Detailkapitel, [Verträge](../config/system-contracts.json) | Geprüfte Architekturänderung durch Hauptagent |
+| Historische Rollen | [Befundindex](discovery-evidence-index.json): distributed_reports_20261031 und historical_control_reconciliation_2026_11_17 | Fundstelle, Zeitpunkt, Caller, Evidenzklasse |
+| Movy/Python/Rust/Frameworks | [Funktionsverträge](../implementation_plan.md#source-recovery), relevantes Symbol | Echte Ausgabe, Lücke und Test |
+| Kombination/Graph/Memory/Telemetrie | [TestsF1–T1](../implementation_plan.md#combination-tests) | Commit, Status, Artefakt, offener Teil |
+| DevOps/Wiki/Codespaces/GitLab/Cloudwissen | [Plattformzuordnung](../implementation_plan.md#platform-routing); Anbindung prüfen | Job-/Indexrevision und Abnahme |
+| Haupt-/Unteragenten | [Vorlage](../implementation_plan.md#agent-work-order), [Claims](coordination.json), [Kommunikation](00-AGENT-COMMUNICATION.md#agent-protocol) | Kurzes Ergebnis; bestehende Kapitel ergänzen |
+README ist Einstieg, Master Architektur, Plan Umsetzung, Progress Zustand, Coordination Eigentum, Kommunikation Übergabe. Nur relevante Abschnitte laden; historische Sofortaufträge ersetzen nicht aktuelle Nutzerpriorität.
+**Entwicklungsstände:** Ursprüngliche Multi-Tier-Steuerung zuerst; SMT/Prover als Werkzeugrolle, historische4D-Bezeichnung und späterer KuzuL2-Layer getrennt zuordnen. Keine spätere Komponente als pauschale Voraussetzung des früheren Betriebs behandeln. Details: Implementierungsplan§31.9.3a.
+
+### Technische Ursprungsreferenzen aus der Backup-README
+- [01 Frameworks/Rust/CLI/IPC](01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md): gezielt passenden Framework- und Speicherabschnitt lesen.
+- [02 Agenten-Memory/RAG/Ingest](02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md): Verbindung zu Foundry/Vertex/Caching prüfen, damalige Beschreibung kein aktueller Anbindungsnachweis.
+- [03 Domänenwissen/Taxonomie/Kombinatorik](03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md): passende Muster, Kanäle und Auswahlgrundlagen.
+- Quellenzuordnung und Pfadinventar: Befundindex `backup_readme_technical_entry`. Vier Karten Program/State/Economic/Causal, Dispatcher und Ingest sind eigene Fähigkeiten; weder spätere4D-Suche noch KuzuL2 ersetzen sie. Historische Workspace-Brain-Regel fehlt am genannten Ort; nicht ungeprüft rekonstruieren.
+
+**Disaster-Recovery:** [Dokument21: historische100/30/35GB-Quellen](21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md#recovery-source-scope) -> [PrüfmatrixDR1–DR5](../implementation_plan.md#disaster-recovery-tests). Getrennte Worker, SSD, Jetson/PC/Windows und Spiegel gemeinsam zuordnen; spätere großeVM ersetzt den Ursprung nicht.
+
+**Storage-Router:** Fünf fachliche Wissensklassen, Backends, Failover und Cognee/Sophia getrennt prüfen. Quellen: Befundindex/storage_router_knowledge_plane; Master§48.2b und Plan§31.9.3d mit TestsS1–S5.
+
+**VORRANG Wiederherstellung:** [cloud_platform-Archivvergleich und PrüfaufträgeCA1–CA4](../implementation_plan.md#cloud-archive-priority). Originale Multi-Tier-Steuerung, fünfStores, Graphkarten,100/30/35GB-Quellen und getrennteController zuerst verbinden.97Archivdateien vorhanden; entscheidend sind Caller/Datenfluss/Telemetrie, kein Ordner-Restore.
+
+**Systemweite Auswahlsteuerung:** [Dokument03§4.2–5.3](03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) -> [Triplet-/UCB-VertragTB1–TB5](../implementation_plan.md#triplet-bandit-contract). VorhandenerPython-Priorisierer/Swarm und Cloudmappings zuerst verfolgen. Versionskontext, Strategiearm und Frameworkarm getrennt dokumentieren.
+
+**Quellen/Lake/Stores:** [Dok03§7–9](03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) -> [AbnahmeIL1–IL5](../implementation_plan.md#feed-lake-contract). **Git und Varianten:** [Worktree-/Experiment-/Wiki-Vertrag](../implementation_plan.md#worktree-experiments) für aktuellenCommit, Claims, mehrerevergleichbareRuns und realeEntscheidungsdaten.
+
+**Gesamtspezifikation01:** [AlleFähigkeiten/CLI/IPC/Stores](01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md) -> [ArchitekturketteFS1–FS5](../implementation_plan.md#full-framework-architecture). Plan/Exec,Graphwirkung,Memorypersistenz undEdgegesamtrolle getrenntprüfen.
+
+**VORRANG vollständigerRegelkreis06:** [Originalmodell und adaptive Übergaben](../implementation_plan.md#cognitive-loop-06) mit [PaketenC06A–F](../implementation_plan.md#cognitive-acceptance-06), [Archiv-Domänenwissen/SeedsKS1–KS5](../implementation_plan.md#knowledge-seed-acceptance). Große06A-Lundzweite06vollständiggelesen; gezielteQuell-/CodeabschnittestattallesjeAgentneu.
+
+**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
+
+**Aktiver Arbeitsauftrag:** `coordination.json#/active_directive` und Nachricht **C-ARGON-DIRECT-20261117-01** im gemeinsamen Kommunikations-MD. Dieser Auftrag löst den alten festen Vierphasen-Prompt ab; vorhandene Ergebnisse und Claims erhalten.
+
+**Originalbestand, neue Ergänzungen und bestehende Pakete gemeinsam bearbeiten:** [C-ARCHITECTURE-COMPLETE-20261117-01](00-AGENT-COMMUNICATION.md#complete-architecture-order). Dieser Gesamtauftrag bündelt die Quellen, bisherigen Reparaturen und VM-Abnahme; laufende Pakete erhalten, keine neue Pipeline und kein Neustart der Analyse.
+<!-- SHADOW-TASK-ROUTING END -->
+
+
+## 1. Schnellstart und Zuständigkeit
+
+- Einstieg: [Kompakter Editor-Handoff](00-EDITOR-HANDOFF.md) → [Progress: aktueller Paket-/Nachweisstand](progress.json) → [Coordination: Owner/Claims](coordination.json) → [Kommunikationslog](00-AGENT-COMMUNICATION.md) (nur anhängen).
+- Architektur: [Master-Architekturplan](00-MASTER-ARCHITECTURE-PLAN.md); Umsetzung: [implementation_plan.md v13](../implementation_plan.md); Verträge: [system-contracts.json](../config/system-contracts.json).
+- Quellenfinden: [discovery-evidence-index.json](discovery-evidence-index.json), insbesondere `historical_control_reconciliation_2026_11_17`; Matrix: [implementation-traceability.json](implementation-traceability.json). Berichte sind datierte Belege, keine Livezustandsquelle.
+- Lies aus großen Dokumenten nur den relevanten Abschnitt. Claims vor Änderungen in coordination abgleichen; Änderungen bestehender Arbeit erhalten. W1 Migration/Kostenabschluss gehört GitHub Copilot. `full_loop_accepted` bleibt false bis echte Abnahme.
+
+## 2. Wiedergefundene Steuerung: historisch vs. heute belegt
+
+[Historische Controller-/Frameworkmatrix](discovery-evidence-index.json) und [primärer Vergleich Oct 29/30 Git + Oct 30/Nov 7 Backups ↔ Desktop-Code](reports/historical-controller-framework-map-2026-11-13.json) markieren frühere Rust-/Python-Steuerpfade und offene Caller-/Outputverbindungen. [Storage-/Worker-/Jetson-/PC-/Bucket-Forensik](reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json) und [Jetson-Originalindex](reports/jetson-recovery-inventory-2026-11-13.json) sind historische Quellen, keine Behauptung aktiver alter Worker. Aktuelle lokale Codepräsenz siehe `rust_controller/`, Root-Crates `crates/`, `external_frameworks/`, `src/sui_audit_workflow/`; aktuelle Runtime nur nach frischer gezielter Prüfung behaupten. Buckets/remote Snapshots im obigen Abgleich nicht lokal erneut geprüft.
+
+
 
 [v11.8 Live-Verifikation: Closed-Loop Episoden/Neo4j, 10 Hydrierte Movy-Worker, 4-Parallel SMT, Prover & Skry (16.11.2026)](reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json) · [69 Deduplizierte Findings & PoCs](reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json) · [v11.7 Live Crash-Triage & 8 Frameworks](reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json) · [v11.6 Live-Verifikation: 208/208 VM-Rust-Tests & 8/8 Movy-Worker ZERO_PANICS (15.11.2026)](reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json) · [Gemeinsamer Editor-/KI-Stand auf main](00-EDITOR-HANDOFF.md) · [Phase 1A: Jetson 12-JSON Rescue & Orphan-Stop (15.11.2026)](reports/phase1-jetson-rescue-2026-11-15.json) · [Movy-vs-Belobog Crash-Forensik & 35 Rust-Manifeste (15.11.2026)](reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json) · [Master W1–W6, N1–N10 & System-Contracts Abgleich (15.11.2026)](reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json) · [AST/TreeTracer/MoveScanner/Skry Intelligence (15.11.2026)](reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json) · [8-Framework Multi-Protokoll & TreeTracer PoCs (15.11.2026)](reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json) · [Soll/Ist/Nachweis Audit-Matrix (15.11.2026)](reports/soll-ist-nachweis-audit-matrix-2026-11-15.json) · [Movy Capability-Chain & Framework-Routing (15.11.2026)](reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json) · [Storage/Jetson/VM/Buckets Forensik (15.11.2026)](reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json) · [VM Storage, BigQuery 109-Tabellen & Rust-Crate Live-Bericht (15.11.2026)](reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json) · [Phase 6: 80/80 VM-Rust-Tests & 8-Framework Closed-Loop (15.11.2026)](reports/phase6-vm-8framework-closed-loop-2026-11-15.json) · [Live CPU/RAM/Prozesse/Systemd & 5-Node Graph-Integritätsbericht (15.11.2026)](reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json) · [Phase 7 & 8: 6 BQ-TVFs, 5-Speicher-Ring, Prometheus & System-Index (15.11.2026)](reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json) · [Web/GitHub-MCP Movy/Belobog/Pyth-Audit (15.11.2026)](reports/web-github-mcp-movy-belobog-pyth-audit-2026-11-15.json) · [Downloads & 00-Docs Extraktionsbericht (15.11.2026)](reports/downloads-and-00-docs-deep-extraction-2026-11-15.json) · [PARALLAX & Live-Loop Bericht (14.11.2026)](reports/vm-parallax-and-live-loop-2026-11-14.json) · [Wave-2 Report 1: Docs 06–15 Deep Gaps Audit (15.11.2026)](reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json) · [Wave-2 Report 2: Real PoCs Validation Pipeline (15.11.2026)](reports/audit-real-pocs-validation-pipeline-2026-11-15.json) · [Wave-2 Report 3: Sui Audit & Jetson Data Map (15.11.2026)](reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json) · [Wave-2 Report 4: Downloads/Desktop & Codex Worktree Diff (15.11.2026)](reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json) · [Wave-2 Report 5: Live VM Kùzu, Neo4j & Movy Forensics (15.11.2026)](reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json) · [Wave-2 Report 6: Cloud Spanner & DevOps Observability Debug (15.11.2026)](reports/cloud-spanner-devops-observability-debug-2026-11-15.json) · [Wave-2 Report 7: Fatma Backup & Shadow SCP RO Audit (15.11.2026)](reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json).
 
@@ -26,14 +80,14 @@
 
 Stand: 15. November 2026. Architekturgrundbuch ist der Master (`docs/00-MASTER-ARCHITECTURE-PLAN.md`); Betriebsstatus steht in `docs/progress.json`.
 
-## 1. Kurzer Einstieg für Menschen und Agenten
+## 3. Kurzer Einstieg für Menschen und Agenten
 
 1. [Fortschritt](progress.json) und [Aufgaben](coordination.json) lesen.
 2. [Konten und Ressourcen](../config/gcp-targets.json) für jeden Cloudauftrag explizit auflösen.
 3. [Worktrees](../WORKTREE_INDEX.json) und Ausgangscommit prüfen.
 4. [Schnittstellen](../config/system-contracts.json), relevante Symbole und nur den benötigten Masterabschnitt lesen.
 
-## 2. Architektur und vollständiger Funktionsvergleich
+## 4. Architektur und vollständiger Funktionsvergleich
 
 - [Master](00-MASTER-ARCHITECTURE-PLAN.md): aktueller Vorrangblock und Abschnitt 36; ältere Kapitel bleiben erhalten.
 - [Ausführung und Koordination](00-EXECUTION-AND-COORDINATION.md): Frameworks, Graphen, Mathematik, Cloud und Abnahmen.
@@ -42,17 +96,17 @@ Stand: 15. November 2026. Architekturgrundbuch ist der Master (`docs/00-MASTER-A
 - [VM- und Datenflussaudit](70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md): Befunde mit ihrem jeweiligen Prüfzeitpunkt lesen.
 - [Graphen und Domänenwissen](10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md).
 
-## 3. Geprüfter Integrationsstand
+## 5. Geprüfter Integrationsstand (datiert; keine heutige Liveprüfung)
 
 Codebasis: `f02f654c4df9d8c237c7a3188d3d928f8be7d24c`. [Cloud-CI 43451979001](https://github.com/SHADOWBASAR/Shadow1/actions/runs/43451979001) erfolgreich: Python, Rust-Hauptworkspace, Controller und Movy-Adapter. Das belegt nicht den vollständigen nativen VM-Regelkreis. Azure-Abnahme dieses Standes bleibt offen.
 
-## 4. Quellen, Zuständigkeit und historische Navigation
+## 6. Quellen, Zuständigkeit und historische Navigation
 
 Fatma-Quelle: `shadow-9cd16-513712`; Protonmail-Datenziel: `shadow-511912`; geplante Ersin-Ausführung: `famous-analyzer-512614-f4`. Maßgeblich ist die Konfigurationsdatei, einschließlich Prüfdatum und Blockern. Migration und Abschaltung bleiben bei Copilot. W2/W4/W5 sind erst nach Übernahme tatsächlich besetzt.
 
 Der [unveränderte frühere Hub](history/2026-11-13-before-reconciliation/00-NAVIGATION-HUB.md) bewahrt alte Verweise und Behauptungen. Seine Projektzuordnung, Testsummen, Finding-Zahlen, VM-IP und Leistungswerte sind historische Angaben. Keine pauschale Live-Zertifizierung daraus ableiten.
 
-## Liveberichte und wiedergefundener Funktionsbestand
+## 7. Datierte Liveberichte und wiedergefundener Funktionsbestand
 
 [Plan v11.8: Closed-Loop Episoden/Neo4j (`6.798`/`7.992`/`3.206`, `9.236` Knoten), `10` Hydrierte Movy-Worker (`52,7 GB` RAM / `29 GB` `/dev/shm`), `4`-Parallel SMT (`18.624` Races), `cetus_clmm_specs` Prover & `skry` (`15`/`22` Fact-Dateien)](reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json) · [Plan v11.7: Live Crash-Forensik (`5.164` Witnesses), 8 Frameworks in `/usr/local/bin/`, CPU/RAM/SHM & OpenClaw Cognitive Audit](reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json) · [Plan v11.6: Vollständige Cloud-VM Unifikation (`208/208` Rust-Tests, `8/8` Worker `ZERO_PANICS`)](reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json).
 

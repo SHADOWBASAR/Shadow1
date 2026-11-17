@@ -731,13 +731,12 @@
       "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
     },
     {
-      "path": "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
-      "historical_status": "DONE",
-      "historical_function": "Canonical Catalog of all 24 Verified Findings & Zero-Days ($360.78M TVL Risk): Full technical inventory from Neo4j Master, witnesses, and root causes",
-      "current_presence": true,
-      "current_sha256": "2c9256ed84e256df1a569bec1d9d359865db99b1ca34b190d830abf66fb27ba2",
-      "assessment": "source_present_runtime_unverified",
-      "acceptance": "Trace callers, actual implementation and cloud test; presence does not establish equivalence."
+      "path": "docs/removed_legacy_doc_20_placeholder",
+      "historical_status": "REMOVED_SUPERSEDED",
+      "historical_function": "Ehemaliger statischer Katalog (durch Anti-FP Rule 9 und progress.json/reports ersetzt)",
+      "current_presence": false,
+      "assessment": "removed_legacy_catalog",
+      "acceptance": "Never treat legacy static catalog rows as verified findings."
     },
     {
       "path": "docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",

@@ -53,3 +53,8 @@ Du führst selbst keine Befehle aus und generierst keinen Live-Angriffscode.
   }
 }
 ```
+
+<!-- SHADOW-COMMON-WORKFLOW BEGIN -->
+## Gemeinsame Projekteinordnung
+[Hub](../../docs/00-NAVIGATION-HUB.md#task-routing) und [Auftrags-/Ergebnisvorlage](../../implementation_plan.md#agent-work-order) nutzen. Quellen, Caller/I/O, echte Prüfungen und Lücken im zugewiesenen Paket melden; notwendige Rückfragen/Vertragsänderungen an Hauptagent. Read-only-/Plan-only-/Werkzeuggrenzen dieser Rolle bleiben erhalten; ohne Schreibrecht Ergänzungen mit Zielanker zurückgeben.
+<!-- SHADOW-COMMON-WORKFLOW END -->

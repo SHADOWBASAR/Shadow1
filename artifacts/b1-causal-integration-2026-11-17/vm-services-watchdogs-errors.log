@@ -1,0 +1,564 @@
+=== 1. FULL SYSTEMD UNITS ===
+==> /etc/systemd/system/shadow-bridge-daemon.service <==
+[Unit]
+Description=Project SHADOW Continuous TreeTracer Belobog Bridge Daemon
+After=network.target
+
+[Service]
+Environment=PYTHONUNBUFFERED=1
+Type=simple
+User=User
+WorkingDirectory=/mnt/disks/shadow-data/Shadow1
+ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/Shadow1/scripts/treetracer_belobog_bridge.py --daemon --interval 15
+Restart=always
+RestartSec=5
+StandardOutput=append:/mnt/disks/shadow-data/logs/bridge_daemon.log
+StandardError=append:/mnt/disks/shadow-data/logs/bridge_daemon.log
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/shadow-movy-engine.service <==
+[Unit]
+Description=SHADOW Movy L0-L9 Offline Engine & Invariant Verification Service
+After=network.target
+
+[Service]
+Type=simple
+User=User
+WorkingDirectory=/mnt/disks/shadow-data/movy_engine
+ExecStart=/usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60
+Restart=always
+RestartSec=10
+LimitNOFILE=65536
+Environment="PYTHONUNBUFFERED=1"
+Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/shadow-movy-orchestrator.service <==
+[Unit]
+Description=Project SHADOW 8-Target Movy & Dual-Solver SMT Sync Orchestrator
+After=network.target sui-fork-339738000.service sui-fork-341905794.service
+
+[Service]
+Type=simple
+User=User
+WorkingDirectory=/mnt/disks/shadow-data
+ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon
+Restart=always
+RestartSec=10
+LimitNOFILE=65536
+StandardOutput=append:/mnt/disks/shadow-data/movy_orchestrator_systemd.log
+StandardError=append:/mnt/disks/shadow-data/movy_orchestrator_systemd.log
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/shadow-ops-auto-error-watchdog.service <==
+[Unit]
+Description=Project SHADOW Autonomous Ops Error Watchdog & Self-Healing Monitor
+After=network.target sui-fork-339738000.service sui-fork-341905794.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /usr/local/bin/shadow_ops_auto_error_watchdog.py
+Restart=always
+RestartSec=15
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/shadow-prometheus-exporter.service <==
+[Unit]
+Description=Project SHADOW Prometheus Metrics Exporter
+After=network.target
+
+[Service]
+Type=simple
+User=User
+ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/shadow-rust-controller.service <==
+[Unit]
+Description=Project SHADOW Distributed Rust Controller Daemon
+After=network.target
+
+[Service]
+Type=simple
+User=User
+WorkingDirectory=/mnt/disks/shadow-data/Shadow1
+ExecStart=/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912
+Restart=always
+RestartSec=10
+LimitNOFILE=65536
+StandardOutput=append:/mnt/disks/shadow-data/shadow-rust-controller.log
+StandardError=append:/mnt/disks/shadow-data/shadow-rust-controller.log
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/shadow-stage3-5-verifier.service <==
+[Unit]
+Description=Project SHADOW Stage 3-5 Unified Verifier Daemon (Revela, MoveScanner, Skry 2nd Witness, Macro-Math)
+After=network.target
+
+[Service]
+Type=simple
+User=User
+ExecStart=/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/shadow-telemetry-engine.service <==
+[Unit]
+Description=Project SHADOW Telemetry & Closed-Loop Crash-to-Graph Engine
+After=network.target
+
+[Service]
+Type=simple
+User=User
+WorkingDirectory=/mnt/disks/shadow-data
+ExecStart=/usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/openclaw-gateway.service <==
+[Unit]
+Description=Project SHADOW OpenClaw WebSocket Gateway
+After=network.target
+
+[Service]
+Type=simple
+User=User
+Environment=PYTHONPATH=/home/User/.local/lib/python3.12/site-packages
+ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/bin/openclaw_gateway_daemon.py
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/sui-fork-339738000.service <==
+[Unit]
+Description=Project SHADOW PARALLAX Native Sui Fork Daemon (CP 339738000 on 127.0.0.1:9002)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=User
+Group=User
+WorkingDirectory=/mnt/disks/shadow-data
+ExecStart=/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 339738000 --data-dir /mnt/disks/shadow-data/sui_fork_data --rpc-addr 127.0.0.1:9002
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/sui-fork-341905794.service <==
+[Unit]
+Description=Project SHADOW PARALLAX Native Sui Fork Daemon (CP 341905794 on 127.0.0.1:9005)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=User
+Group=User
+WorkingDirectory=/mnt/disks/shadow-data
+ExecStart=/usr/local/bin/sui-fork-real start --network mainnet --checkpoint 341905794 --data-dir /mnt/disks/shadow-data/sui_fork_data_341905794 --rpc-addr 127.0.0.1:9005
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+
+==> /etc/systemd/system/sui-rpc-shim.service <==
+[Unit]
+Description=Sui RPC Shim
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 -u /mnt/disks/shadow-data/bin/sui_rpc_shim.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+=== 2. RECENT SERVICE & ENGINE LOGS (TAIL & ERRORS) ===
+--- /mnt/disks/shadow-data/prometheus_exporter.log (2026-11-05 22:35:31.145469841 +0000 User 4456) ---
+    self.handle()
+  File "/usr/lib/python3.12/http/server.py", line 436, in handle
+    self.handle_one_request()
+  File "/usr/lib/python3.12/http/server.py", line 424, in handle_one_request
+    method()
+  File "/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py", line 424, in do_GET
+    self.wfile.write(text.encode("utf-8"))
+  File "/usr/lib/python3.12/socketserver.py", line 840, in write
+    self._sock.sendall(b)
+BrokenPipeError: [Errno 32] Broken pipe
+----------------------------------------
+----------------------------------------
+--- /mnt/disks/shadow-data/movy_runs/cetus_clmm.log (2026-11-17 11:59:22.398664955 +0000 User 16615308) ---
+2026-11-17T11:59:13.064888Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1134 done
+2026-11-17T11:59:13.064932Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 53m-41s, clients: 1, corpus: 34, objectives: 0, executions: 83461, exec/sec: 25.91, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-17T11:59:16.655982Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1135 done
+2026-11-17T11:59:16.656033Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 53m-45s, clients: 1, corpus: 34, objectives: 0, executions: 83520, exec/sec: 25.90, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-17T11:59:17.560142Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1136 done
+2026-11-17T11:59:17.560183Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 53m-45s, clients: 1, corpus: 34, objectives: 0, executions: 83750, exec/sec: 25.96, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-17T11:59:18.486382Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1137 done
+2026-11-17T11:59:18.486431Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 53m-46s, clients: 1, corpus: 34, objectives: 0, executions: 83925, exec/sec: 26.01, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-17T11:59:19.467835Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1138 done
+2026-11-17T11:59:19.467880Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 53m-47s, clients: 1, corpus: 34, objectives: 0, executions: 83934, exec/sec: 26.00, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+2026-11-17T11:59:22.399501Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1139 done
+2026-11-17T11:59:22.399548Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 53m-50s, clients: 1, corpus: 34, objectives: 0, executions: 83954, exec/sec: 25.99, stability: 1/1 (100%), code-fb: 1/16384 (0%)
+--- /mnt/disks/shadow-data/movy_runs/deepbook.log (2026-11-17 11:59:27.166747781 +0000 User 6917491) ---
+2026-11-17T11:59:09.322147Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 43 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_deepbook.json
+2026-11-17T11:59:09.322599Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 58 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_movy_runs.json
+2026-11-17T11:59:09.323045Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 31 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_navi_prime.json
+2026-11-17T11:59:09.323468Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 40 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_scallop_protocol.json
+2026-11-17T11:59:09.323915Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 40 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_sui_x_oracle_rules.json
+2026-11-17T11:59:09.324351Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 43 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_suilend.json
+2026-11-17T11:59:09.324782Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 43 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_triplet1_cetus_navi_deepbook.json
+2026-11-17T11:59:09.325240Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 43 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_triplet2_scallop_suilend_xoracle.json
+2026-11-17T11:59:09.325645Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 37 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_turbos_bucket_aftermath.json
+2026-11-17T11:59:09.326046Z  INFO movy_fuzz::executor: Exec 37600: live-reloaded 40 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_x_oracle.json
+2026-11-17T11:59:27.167590Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 667 done
+2026-11-17T11:59:27.167632Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 54m-2s, clients: 1, corpus: 1578, objectives: 0, executions: 37692, exec/sec: 11.62, stability: 123/123 (100%), code-fb: 123/16384 (0%)
+--- /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator.log (2026-11-06 00:54:57.276654903 +0000 User 252696) ---
+[2026-11-06T00:54:43.679713+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}
+[2026-11-06T00:54:44.123079+00:00] [MOVY-ORCHESTRATOR] Kùzu sync note: IO exception: Could not set lock on file : /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db
+See the docs: https://docs.kuzudb.com/concurrency for more information.
+[2026-11-06T00:54:44.123291+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...
+[2026-11-06T00:54:44.128174+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 452 total races.
+[2026-11-06T00:54:44.189623+00:00] [MOVY-ORCHESTRATOR] Successfully injected 19 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.
+[2026-11-06T00:54:44.189830+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...
+[2026-11-06T00:54:46.944509+00:00] [MOVY-ORCHESTRATOR] Loaded 6487 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json
+[2026-11-06T00:54:47.164231+00:00] [MOVY-ORCHESTRATOR] Discovered 60 total raw Crash/Objective JSON files on disk.
+[2026-11-06T00:54:56.994295+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 6490 (New: 3, Updated: 57).
+[2026-11-06T00:54:57.278156+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json
+[2026-11-06T00:54:57.278206+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===
+--- /mnt/disks/shadow-data/movy_runs/navi_prime.log (2026-11-17 11:59:28.290767306 +0000 User 5611688596) ---
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::borrow<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), Result(1), Input(7, U64(0)), Input(8, U64(17592186044416))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), Input(9, U64(0))))
+	MoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(5), Input(10, U64(3884779304))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::repay_flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), NestedResult(6, 1), Result(7)))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::borrow<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), Result(1), Input(11, U64(524288)), Input(12, U64(0))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), Input(13, U64(0))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), Input(14, U64(1125899906842624))))
+	MoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(3), Input(15, U64(456946824))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::repay_flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), NestedResult(10, 1), Result(12)))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), Input(16, U64(33554432))))
+	MoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(5), Input(17, U64(24988130209))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::repay_flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::Scalar>(Result(2), NestedResult(11, 1), Result(15)))
+--- /mnt/disks/shadow-data/movy_runs/orchestrator_daemon.log (2026-11-15 11:36:34.363950105 +0000 User 920349) ---
+[2026-11-15T11:34:34.363667+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...
+[2026-11-15T11:34:34.363739+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file
+[2026-11-15T11:35:34.363867+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===
+[2026-11-15T11:35:34.363938+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...
+[2026-11-15T11:35:34.364078+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files
+[2026-11-15T11:35:34.364139+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...
+[2026-11-15T11:35:34.364213+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file
+[2026-11-15T11:36:34.364303+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===
+[2026-11-15T11:36:34.364378+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...
+[2026-11-15T11:36:34.364754+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files
+[2026-11-15T11:36:34.364778+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...
+[2026-11-15T11:36:34.364897+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file
+--- /mnt/disks/shadow-data/movy_runs/scallop_protocol.log (2026-11-17 11:05:18.968299990 +0000 User 4090) ---
+  protocol::XOracle::Sui refers to { git = "https://...Labs/sui.git", path = "crates/sui-framework/packages/sui-framework", rev = "6a567f...e0" }
+
+To resolve this, you must explicitly add an override in your Move.toml:
+
+    [dependencies]
+    _sui = { ..., override = true }
+
+)
+Location: crates/movy/src/main.rs:25
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.
+--- /mnt/disks/shadow-data/movy_runs/solver_worker.log (2026-11-17 11:59:25.551719726 +0000 User 28034144) ---
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160117 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5246.065ms) vs z3=UNKNOWN (5153.216ms) | winner=z3-4.11.2 | witness_u64=[]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160118 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (248.128ms) vs z3=SAT (114.065ms) | winner=z3-4.11.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160119 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (27.75ms) vs z3=SAT (65.092ms) | winner=cvc5-1.4.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160120 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (25.454ms) vs z3=SAT (49.092ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160121 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5219.737ms) vs z3=UNKNOWN (5064.929ms) | winner=z3-4.11.2 | witness_u64=[]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160122 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (265.291ms) vs z3=SAT (240.91ms) | winner=z3-4.11.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160123 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (49.045ms) vs z3=SAT (64.685ms) | winner=cvc5-1.4.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160124 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (26.036ms) vs z3=SAT (52.704ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160125 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=UNKNOWN (5206.042ms) vs z3=UNKNOWN (5118.405ms) | winner=z3-4.11.2 | witness_u64=[]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160126 [movy_runs:MOVY_OVERFLOW_ORACLE_MOVY_RUNS] -> cvc5=SAT (137.182ms) vs z3=SAT (150.195ms) | winner=cvc5-1.4.2 | witness_u64=[2305845894814596973, 71]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160127 [movy_runs:MOVY_TYPED_BUG_19260817_MOVY_RUNS] -> cvc5=SAT (62.928ms) vs z3=SAT (67.192ms) | winner=cvc5-1.4.2 | witness_u64=[1953506172, 255]
+[2026-11-17T11:59:25Z] [DUAL-SOLVER-RACER] Race #160128 [movy_runs:MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS] -> cvc5=SAT (18.555ms) vs z3=SAT (75.958ms) | winner=cvc5-1.4.2 | witness_u64=[975332721, 0]
+--- /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules.log (2026-11-17 11:52:42.659891847 +0000 User 14961459) ---
+2026-11-17T11:05:53.883389Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 2s, clients: 1, corpus: 10, objectives: 0, executions: 10, exec/sec: 3.983, code-fb: 96/16384 (0%)
+2026-11-17T11:52:42.490688Z  INFO movy_fuzz::operations::sui_fuzz: [UserStats #0] run time: 46m-51s, clients: 1, corpus: 10, objectives: 0, executions: 11, exec/sec: 0.004, code-fb: 140/16384 (0%)
+2026-11-17T11:52:42.496551Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 46m-51s, clients: 1, corpus: 11, objectives: 0, executions: 11, exec/sec: 0.004, code-fb: 140/16384 (0%)
+2026-11-17T11:52:42.498737Z  INFO movy_fuzz::operations::sui_fuzz: [UserStats #0] run time: 46m-51s, clients: 1, corpus: 11, objectives: 0, executions: 12, exec/sec: 0.004, code-fb: 140/16384 (0%)
+2026-11-17T11:52:42.498945Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 46m-51s, clients: 1, corpus: 12, objectives: 0, executions: 12, exec/sec: 0.004, code-fb: 140/16384 (0%)
+2026-11-17T11:52:42.643677Z  INFO movy_fuzz::operations::sui_fuzz: [UserStats #0] run time: 46m-51s, clients: 1, corpus: 12, objectives: 0, executions: 13, exec/sec: 0.005, code-fb: 150/16384 (0%)
+2026-11-17T11:52:42.644046Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 46m-51s, clients: 1, corpus: 13, objectives: 0, executions: 13, exec/sec: 0.005, code-fb: 150/16384 (0%)
+2026-11-17T11:52:42.646004Z  INFO movy_fuzz::operations::sui_fuzz: [UserStats #0] run time: 46m-51s, clients: 1, corpus: 13, objectives: 0, executions: 14, exec/sec: 0.005, code-fb: 150/16384 (0%)
+2026-11-17T11:52:42.646200Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 46m-51s, clients: 1, corpus: 14, objectives: 0, executions: 14, exec/sec: 0.005, code-fb: 150/16384 (0%)
+2026-11-17T11:52:42.659775Z  INFO movy_fuzz::operations::sui_fuzz: [UserStats #0] run time: 46m-51s, clients: 1, corpus: 14, objectives: 0, executions: 15, exec/sec: 0.005, code-fb: 152/16384 (0%)
+2026-11-17T11:52:42.660023Z  INFO movy_fuzz::operations::sui_fuzz: [Testcase #0] run time: 46m-51s, clients: 1, corpus: 15, objectives: 0, executions: 15, exec/sec: 0.005, code-fb: 152/16384 (0%)
+2026-11-17T11:52:42.660212Z  INFO movy_fuzz::operations::sui_fuzz: Ingested 14 non-empty Multi-Hop PTB & SMT seeds from corpus/ and queue/
+--- /mnt/disks/shadow-data/movy_runs/suilend.log (2026-11-17 11:59:25.376716686 +0000 User 33346914) ---
+   9: <tokio::runtime::blocking::pool::Inner>::run
+  10: std::sys::backtrace::__rust_begin_short_backtrace::<<tokio::runtime::blocking::pool::Spawner>::spawn_thread::{closure#0}, ()>
+  11: <std::thread::lifecycle::spawn_unchecked<<tokio::runtime::blocking::pool::Spawner>::spawn_thread::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  12: <std::sys::thread::unix::Thread>::new::thread_start
+  13: <unknown>
+  14: <unknown>
+)
+2026-11-17T11:59:25.376635Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 54m-1s, clients: 1, corpus: 1614, objectives: 186, executions: 121445, exec/sec: 37.47, code-fb: 293/16384 (1%), stability: 293/293 (100%)
+2026-11-17T11:59:25.376807Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 3033 done
+2026-11-17T11:59:25.376813Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 54m-1s, clients: 1, corpus: 1614, objectives: 186, executions: 121445, exec/sec: 37.47, code-fb: 293/16384 (1%), stability: 293/293 (100%)
+2026-11-17T11:59:25.376999Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 3034 done
+2026-11-17T11:59:25.377007Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 54m-1s, clients: 1, corpus: 1614, objectives: 186, executions: 121445, exec/sec: 37.47, code-fb: 293/16384 (1%), stability: 293/293 (100%)
+--- /mnt/disks/shadow-data/movy_runs/triplet1.log (2026-11-15 15:58:22.096610455 +0000 User 0) ---
+--- /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook.log (2026-11-17 11:59:27.746757856 +0000 User 111762682) ---
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::new_pool<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(Input(0, U8(245)), Input(1, U64(0)), Input(2, U64(0))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::borrow<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(Result(8), Result(7), Input(3, U64(0)), Input(4, U64(0))))
+	MoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(Result(9), Input(6, U64(1))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::deposit_collateral<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(Result(8), Result(7), Result(10), Input(5, U64(16384))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::borrow<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(Result(8), Result(7), Input(7, U64(4503599627370496)), Input(8, U64(0))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::borrow<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(Result(8), Result(7), Input(9, U64(16384)), Input(10, U64(0))))
+	MoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(Result(8), Input(11, U64(134217728))))
+	MoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::GT>(NestedResult(14, 0), Input(12, U64(1))))
+=== 3. WATCHDOG / TELEMETRY / ENGINE SCRIPTS CHECK (ROOT VS USER WRITES) ===
+#!/usr/bin/env python3
+"""
+shadow_ops_auto_error_watchdog.py
+Continuous Autonomous SRE Watchdog for Project SHADOW on shadow-control.
+Monitors:
+- movy_runs/*.log for crash loops and CLI errors
+- env.bin size health (> 5 MB required for production snapshots, warns on 260 KB stubs)
+- corpus/ seed depth (warns on <= 1 seeds)
+- IPC buses & socket health (:9000, :9002, :9005, :7687, :9090, :9101)
+- Sophia III SQLite integrity
+- Kùzu database availability
+- Exports alerts to /dev/shm/shadow_ipc/ops_watchdog_alerts.json
+- Exports Prometheus metrics to /dev/shm/shadow_ipc/ops_watchdog.prom
+"""
+
+import os
+import sys
+import glob
+import json
+import time
+import socket
+import sqlite3
+import subprocess
+from datetime import datetime, timezone
+
+SHM_IPC = "/dev/shm/shadow_ipc"
+ALERTS_JSON = os.path.join(SHM_IPC, "ops_watchdog_alerts.json")
+METRICS_PROM = os.path.join(SHM_IPC, "ops_watchdog.prom")
+MOVY_RUNS = "/mnt/disks/shadow-data/movy_runs"
+SQLITE_DB = "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"
+KUZU_DIR = "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db"
+
+os.makedirs(SHM_IPC, exist_ok=True)
+
+def check_port(host, port, timeout=1.0):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+def inspect_logs():
+    alerts = []
+    log_files = glob.glob(os.path.join(MOVY_RUNS, "*.log"))
+    error_patterns = [
+        "error: unexpected argument",
+        "panicked at",
+        "Segmentation fault",
+        "ConnectionRefused",
+        "SIGSEGV",
+    ]
+    for lf in log_files:
+        try:
+            with open(lf, "r", errors="ignore") as f:
+                tail = f.readlines()[-30:]
+            tail_str = "".join(tail)
+            for ep in error_patterns:
+                if ep in tail_str:
+                    alerts.append({
+                        "source": os.path.basename(lf),
+                        "severity": "CRITICAL" if "panicked" in ep or "SIGSEGV" in ep else "WARNING",
+                        "pattern": ep,
+                        "timestamp": datetime.now(timezone.utc).isoformat()
+                    })
+                    break
+        except Exception:
+            pass
+    return alerts
+
+def inspect_env_and_corpus():
+    alerts = []
+    runs = [d for d in glob.glob(os.path.join(MOVY_RUNS, "*")) if os.path.isdir(d)]
+    for r in runs:
+        r_name = os.path.basename(r)
+        # Check env.bin
+        for env_path in [os.path.join(r, "output_latest", "env.bin"), os.path.join(r, "env.bin")]:
+            if os.path.exists(env_path):
+                sz = os.path.getsize(env_path)
+                if sz < 1024 * 1024: # Less than 1MB
+                    alerts.append({
+/usr/local/bin/shadow_ops_auto_error_watchdog.py:31:KUZU_DIR = "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db"
+/usr/local/bin/shadow_ops_auto_error_watchdog.py:39:    except Exception:
+/usr/local/bin/shadow_ops_auto_error_watchdog.py:66:        except Exception:
+/usr/local/bin/shadow_ops_auto_error_watchdog.py:115:    except Exception as e:
+/usr/local/bin/shadow_ops_auto_error_watchdog.py:178:        except Exception as e:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:29:    import kuzu
+/usr/local/bin/shadow_movy_l0_l9_engine.py:30:except ImportError:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:31:    kuzu = None
+/usr/local/bin/shadow_movy_l0_l9_engine.py:35:KUZU_DB_PATH = os.path.join(ENGINE_WORKDIR, "kuzu_l2_db")
+/usr/local/bin/shadow_movy_l0_l9_engine.py:43:KUZU_SUMMARY_JSON = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
+/usr/local/bin/shadow_movy_l0_l9_engine.py:60:    "/mnt/disks/shadow-data/belobog_productive_worktrees/src1/x_oracle",
+/usr/local/bin/shadow_movy_l0_l9_engine.py:61:    "/mnt/disks/shadow-data/belobog_productive_worktrees/src1/navi_prime_defensive_audit",
+/usr/local/bin/shadow_movy_l0_l9_engine.py:122:        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:307:        if kuzu is not None:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:317:            self.db = kuzu.Database(self.db_path)
+/usr/local/bin/shadow_movy_l0_l9_engine.py:318:            self.conn = kuzu.Connection(self.db)
+/usr/local/bin/shadow_movy_l0_l9_engine.py:322:        except Exception as e:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:352:            except Exception as e:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:364:        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:375:        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:384:            except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:395:                    except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:402:                    except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:417:                    except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:433:                        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:445:                            except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:458:                        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:472:                        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:481:                        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:494:                        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:507:                        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:577:            except Exception as e:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:603:            except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:611:            except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:817:        self.kuzu_graph = KuzuL2Graph()
+/usr/local/bin/shadow_movy_l0_l9_engine.py:861:        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:888:        except Exception:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:930:        self.kuzu_graph.populate(self.packages)
+/usr/local/bin/shadow_movy_l0_l9_engine.py:931:        k_nodes, k_edges = self.kuzu_graph.get_counts()
+/usr/local/bin/shadow_movy_l0_l9_engine.py:935:        w_queries_results = self.kuzu_graph.run_queries_w1_w10()
+/usr/local/bin/shadow_movy_l0_l9_engine.py:977:            "kuzu_nodes": k_nodes,
+/usr/local/bin/shadow_movy_l0_l9_engine.py:978:            "kuzu_edges": k_edges,
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1006:            "total_kuzu_nodes": k_nodes,
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1007:            "total_kuzu_edges": k_edges,
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1024:        # 2. kuzu_l2_summary.json
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1025:        kuzu_sum = {
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1026:            "kuzu_db_path": KUZU_DB_PATH,
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1036:        tmp_kuzu = f"{KUZU_SUMMARY_JSON}.tmp"
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1037:        with open(tmp_kuzu, "w") as f:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1038:            json.dump(kuzu_sum, f, indent=2)
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1039:        os.replace(tmp_kuzu, KUZU_SUMMARY_JSON)
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1058:            except Exception as e:
+/usr/local/bin/shadow_movy_l0_l9_engine.py:1059:                print(f"[Movy Engine Daemon Error]: {e}", file=sys.stderr)
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:5:Zero-Belobog Doctrine: belobog_runs strictly excluded.
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:35:SQLITE_SOPHIA = os.path.join(MEMORY_DIR, "sophia_anti_loop.db")
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:36:KUZU_DB_PATH = os.path.join(MEMORY_DIR, "kuzu_db")
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:41:except ImportError:
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:46:except ImportError:
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:70:    "belobog_runs",
+/usr/local/bin/shadow_closed_loop_and_telemetry_engine.py:92:    except Exception:
+=== 4. VM SHADOW1 GIT STATUS & DUPLICATE CHECK ===
+a1a0df417b7eedc99553ff2125047e83d785d071
+ M .agents/hooks/hooks.json
+ M .agents/hooks/scripts/track-telemetry.ps1
+ M .agents/hooks/scripts/track-telemetry.sh
+ M .agents/rules/00-shadow-workspace-brain.md
+ M .agents/skills_disabled/airunway-aks-setup/SKILL.md
+ M .agents/skills_disabled/airunway-aks-setup/references/gpu-profiles.md
+ M .agents/skills_disabled/airunway-aks-setup/references/model-sizing.md
+ M .agents/skills_disabled/airunway-aks-setup/references/powershell-notes.md
+ M .agents/skills_disabled/airunway-aks-setup/references/steps/step-1-verify.md
+ M .agents/skills_disabled/airunway-aks-setup/references/steps/step-2-controller.md
+ M .agents/skills_disabled/airunway-aks-setup/references/steps/step-3-gpu.md
+ M .agents/skills_disabled/airunway-aks-setup/references/steps/step-4-provider.md
+ M .agents/skills_disabled/airunway-aks-setup/references/steps/step-5-deploy.md
+ M .agents/skills_disabled/airunway-aks-setup/references/steps/step-6-summary.md
+ M .agents/skills_disabled/airunway-aks-setup/references/troubleshooting.md
+ M .agents/skills_disabled/appinsights-instrumentation/LICENSE.txt
+ M .agents/skills_disabled/appinsights-instrumentation/SKILL.md
+ M .agents/skills_disabled/appinsights-instrumentation/examples/appinsights.bicep
+ M .agents/skills_disabled/appinsights-instrumentation/references/aspnetcore.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/auto.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/container-apps.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/nodejs.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/python.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/sdk/azure-monitor-opentelemetry-exporter-java.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/sdk/azure-monitor-opentelemetry-exporter-py.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/sdk/azure-monitor-opentelemetry-py.md
+ M .agents/skills_disabled/appinsights-instrumentation/references/sdk/azure-monitor-opentelemetry-ts.md
+ M .agents/skills_disabled/appinsights-instrumentation/scripts/appinsights.ps1
+ M .agents/skills_disabled/azure-ai/SKILL.md
+ M .agents/skills_disabled/azure-ai/references/auth-best-practices.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-contentsafety-java.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-contentsafety-py.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-contentsafety-ts.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-document-intelligence-dotnet.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-document-intelligence-ts.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-openai-dotnet.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-transcription-py.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-translation-text-py.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-translation-ts.md
+ M .agents/skills_disabled/azure-ai/references/sdk/azure-ai-vision-imageanalysis-java.md
+8e181828f0cb94d73f53e2db63d81d0c894967ba024cca6d56f3051b67e0e4e9  /mnt/disks/shadow-data/Shadow1/rust_controller/src/main.rs
+2f23b45afed4117aed46259c87b6373441180053abb947b31c212356b1024686  /mnt/disks/shadow-data/rust_controller/src/main.rs
+=== 5. SMT QUEUE FILES COUNT & TIMESTAMPS ===
+total 979280
+-rw-r--r--  1 User User      497 Nov 17 11:59 movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_6ef3b8a391ace06f.smt2
+drwxrwxrwx  2 User User 26918912 Nov 17 11:59 .
+-rw-r--r--  1 User User      552 Nov 17 11:59 movy_runs_MOVY_TYPED_BUG_19260817_MOVY_RUNS_fd3cb454a95ee2f0.smt2
+-rw-r--r--  1 User User      559 Nov 17 11:59 movy_runs_MOVY_OVERFLOW_ORACLE_MOVY_RUNS_64456597c70476dd.smt2
+-rw-r--r--  1 User User      745 Nov 17 11:59 movy_runs_MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS_edf7cd597f5afc5a.smt2
+-rw-r--r--  1 User User      497 Nov 17 11:59 movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_9102e56bb863fdd8.smt2
+-rw-r--r--  1 User User      552 Nov 17 11:59 movy_runs_MOVY_TYPED_BUG_19260817_MOVY_RUNS_751068d489d30227.smt2
+-rw-r--r--  1 User User      559 Nov 17 11:59 movy_runs_MOVY_OVERFLOW_ORACLE_MOVY_RUNS_a4e6af10e54255bd.smt2
+-rw-r--r--  1 User User      745 Nov 17 11:59 movy_runs_MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS_474b980384367a80.smt2
+-rw-r--r--  1 User User      497 Nov 17 11:59 movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_eb495e366667f116.smt2
+-rw-r--r--  1 User User      552 Nov 17 11:59 movy_runs_MOVY_TYPED_BUG_19260817_MOVY_RUNS_7f5bdaed2ef0eaa0.smt2
+-rw-r--r--  1 User User      559 Nov 17 11:59 movy_runs_MOVY_OVERFLOW_ORACLE_MOVY_RUNS_492f673bbbc812fb.smt2
+-rw-r--r--  1 User User      745 Nov 17 11:59 movy_runs_MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS_e83b7caa7f492be0.smt2
+-rw-r--r--  1 User User      497 Nov 17 11:59 movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_118a3f01c96d2215.smt2
+-rw-r--r--  1 User User      552 Nov 17 11:59 movy_runs_MOVY_TYPED_BUG_19260817_MOVY_RUNS_c91e32a6f8b7fe63.smt2
+-rw-r--r--  1 User User      559 Nov 17 11:59 movy_runs_MOVY_OVERFLOW_ORACLE_MOVY_RUNS_a339113b8c1e33f9.smt2
+-rw-r--r--  1 User User      745 Nov 17 11:59 movy_runs_MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS_f1036ce0dd62cc25.smt2
+drwxrwxrwx 28 User User     4096 Nov 17 11:59 ..
+-rw-r--r--  1 User User      497 Nov 17 11:59 movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_abf17190297a771c.smt2
+238230

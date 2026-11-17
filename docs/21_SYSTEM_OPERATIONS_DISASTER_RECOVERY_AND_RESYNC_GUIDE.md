@@ -1,4 +1,20 @@
 # 21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md
+
+<!-- SHADOW-DR-SOURCE-SCOPE BEGIN -->
+<a id="recovery-source-scope"></a>
+## Aktuelle Einordnung der historischen Wiederherstellungsquellen
+Dieses Betriebshandbuch trägt den Stand30.10.2026. Es beschreibt getrennte Worker-Bootdisks, eine Daten-SSD und weitere Spiegel; die spätere große VM ersetzt diese Quellen nicht. Historische IPs, Projekte und Befehle unten sind keine aktuelle Betriebsanweisung. Aktive Ziele aus config/gcp-targets.json, Kopien/Migration mit W1 abstimmen.
+
+- `snap-ssd-live-final-1`: Quelle `shadow-heavy-data-ssd`, **100GB pd-ssd**.
+- `snap-vm1-live-final-1`: Quelle `shadow-heavy-worker-spot`, **30GB Bootdisk**.
+- `snap-vm2-live-final-1`: Quelle `shadow-prover-worker-spot`, **35GB Bootdisk**.
+- Daneben: Bucket-Fullbackup/Docs, BigQuery, Jetson-readable_backup und Jetson-bigquery_mirror; Neo4j/Sophia/Cognee/Windows-Steuerung bleiben eigene Rollen/Quellen.
+
+Die Größen bezeichnen dokumentierte Quelldisk-Kapazitäten, nicht gemessene Snapshot-Speicherbelegung. READY-/Konsistenz-/RTO-/RPO-Aussagen unten sind historische Angaben, keine heutige Wiederherstellungsabnahme. Anwendungs-/Datenbankkonsistenz, Checkpoint und vollständige Rückverbindungen separat prüfen; laufende RAM-/Prozesszustände nicht aus einer Diskkopie ableiten. Kleine Codearchive repräsentieren nicht automatisch SSD-Caches, Protokollzustände oder Datenbanken.
+
+Verbindliche [Quellen- und Testplanung](../implementation_plan.md#disaster-recovery-tests), [Hub](00-NAVIGATION-HUB.md#task-routing), Befundindex `disaster_recovery_20261030`. Keine Originale überschreiben oder historische Restore-Befehle ungeprüft ausführen.
+<!-- SHADOW-DR-SOURCE-SCOPE END -->
+
 **Project SHADOW: Autonomes Sui Move Sicherheits- & Verifikationssystem**  
 **Dokument-Version:** 1.0.0 (Master Release)  
 **Datum:** 2026-10-30  
@@ -135,7 +151,7 @@ ls -lh
 # Ausgabe:
 # - README_BACKUP.txt               (Anleitung & Status)
 # - ALL_16_VERIFIED_FINDINGS.json   (Vollständige JSON-Rohdaten der 16 Befunde)
-# - 20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md (Katalog für Menschen)
+# - Verified Findings Mirror (JSON / Neo4j Export)
 # - 19_ZERO_DAY_FORMAL_SPECIFICATIONS_AND_FALSIFICATION_PROOFS.md
 # - 18_INTERCONNECTED_CROSS_PROTOCOL_GRAPH_AND_ZERO_DAY_ACTION_MATRIX.md
 # - 17_MASTER_CLUSTER_VERIFICATION_AND_ZERO_DAY_DISCOVERY_REPORT.md

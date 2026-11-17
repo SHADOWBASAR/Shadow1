@@ -1,0 +1,31 @@
+{
+  "entries": [
+    {
+      "path": "~/.gemini/skills",
+      "include_only": [
+        "bigquery-graph-query",
+        "bigquery-graph-author",
+        "bigquery-ai-ml",
+        "bigquery-optimization",
+        "bigquery-troubleshooting"
+      ]
+    },
+    {
+      "path": "~/.gemini/config/plugins/neo4j",
+      "include_only": [
+        "neo4j-cypher-skill",
+        "neo4j-driver-python-skill"
+      ]
+    }
+  ],
+  "exclude": [
+    "shadow-7-frameworks-master",
+    "google-agents-cli-adk-code",
+    "google-agents-cli-deploy",
+    "google-agents-cli-eval",
+    "google-agents-cli-observability",
+    "google-agents-cli-publish",
+    "google-agents-cli-scaffold",
+    "google-agents-cli-workflow"
+  ]
+}

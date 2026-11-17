@@ -2163,3 +2163,293 @@ Dieser Abschnitt ergänzt den vorhandenen Plan; Kapitel 1–31 und die aktuellen
   - Live `PID 1829703` (`/proc/1829703/exe` == `/usr/local/bin/shadow-rust-controller` == `/mnt/disks/shadow-data/bin/shadow-rust-controller` == **`b608b51a...`**), `/mnt/disks/shadow-data/bin/movy` == `/usr/local/bin/movy` (`300d8ec5...`), Watchdog `PID 1829698` (`0.1% CPU / 14.8 MB RSS` vs vorher `17.9-28% CPU / 1.38 GB RSS`, `21.4G Peak`), `smt_queue=512`, `belobog_worktree_procs=0`, `tree_traces=62`, Iter 8 `Movy_Concolic paths=96655 instr=45774397 cov=0.5300`.
 - **Honest Blockers (`full_loop_accepted = false`):**
   - `WITNESS_CONFIRMED = 0` am `2026-11-17` (`CLEAN_EXECUTION=57`, `WITNESS_REJECTED_FP=795`, Post-Cutover `CLEAN_EXECUTION=8, rejected_lint_fp=1`; `main.rs:1480-1613`, `result_schema.rs:155-496`, `validation_gate.rs:67-107` verlangen `sec_confirmed`, `Rule 2` Fork-Replay, `Gate A/B/D` und `Gate C > $100`, während PARALLAX `:9002/:9005` Cetus `checked_shlw` gepatcht `$0.00` liefert); `scallop_protocol`/`triplet2` (`Move.toml` `_sui` / `crates/movy/src/main.rs:25` / un-deploytes Codex-`85c6c17b` & MoveVM `exec.rs:606`), `turbos_bucket_aftermath`/`sui_x_oracle_rules`, `certoraSuiProver` fehlt (`exit=127`), `ityfuzz` `UNKNOWN_VERSION`, Codespaces Windows OpenSSH Host-Key-ACL.
+
+<!-- SHADOW-INTEGRATION-CONTRACT BEGIN -->
+<a id="integration-contract"></a>
+### § 31.9 Gemeinsamer Einstieg, Funktionsverträge und kombinierte Abnahme
+
+#### 31.9.1 Zuständigkeiten und Dokumentation
+Dieses Kapitel ergänzt den vorhandenen Plan. [Master §48](docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing) beschreibt die Zusammenhänge; [Hub](docs/00-NAVIGATION-HUB.md#task-routing) vermittelt Aufgaben. [Progress](docs/progress.json) führt den Paketstand, [Coordination](docs/coordination.json) die Claims, [Kommunikation](docs/00-AGENT-COMMUNICATION.md#agent-protocol) die Übergaben. Quellen: [Befundindex](docs/discovery-evidence-index.json); Verträge: [system-contracts](config/system-contracts.json). Historische Kapitel bleiben datierte Quellen. Die folgenden Tests sind PLANNED bis zum tatsächlichen Lauf.
+
+Der Hauptagent hält Architektur, Abhängigkeiten und Claims zusammen, delegiert begrenzte Aufgaben und übernimmt geprüfte Ergebnisse in bestehende Kapitel. Unteragenten laden nur relevante Quellenabschnitte. Aktuellen Commit und Dirty-/Patchzustand prüfen. Kein Voll-Lesen aller Reports und keine neue MD-/JSON-Berichtsserie. Verlinkte Dateien oder vorhandene Lizenzen beweisen weder geladene Regeln noch aktive Werkzeuge oder Plattformanbindungen.
+
+<a id="agent-work-order"></a>
+#### 31.9.2 Gemeinsame Auftrags- und Ergebnisvorlage
+```text
+Paket / Ziel / fachliche Abnahme:
+Repository / Branch / Referenzcommit / Dirty- oder Patchdigest:
+Owner / Claim / erlaubte Dateien / Vorgänger:
+Quellen: Pfad + Abschnitt/JSON-Pointer/Symbol + Zeitpunkt/Evidenzklasse:
+Funktion: Caller -> Eingabeschema -> Modul/Framework -> Ausgabeschema -> Empfänger:
+Zustand: Speicher / Writer / IDs / Provenienz / Invalidierung:
+Prüfung: Voraussetzung / Umgebung / belegter Befehl oder command_unverified:
+Budget: Laufzeit / Ressourcen / Abrufumfang / verfügbare Usage-Messquelle:
+Ergebnis: Änderungen / echte Tests mit Exitstatus / Artefakte / offene Lücken:
+Rückfrage: konkrete Blockade oder Vertragsänderung an Hauptagent:
+Dokumentation: vorhandenes Progress-Paket + Kommunikations-ID + Kapitelanker:
+```
+Unteragenten melden Ergebnisse, fehlende Informationen und notwendige Vertragsänderungen an den Hauptagenten. Unabhängige Arbeit fortsetzen; Routineentscheidungen benötigen keine neue Bestätigung. Read-only-/Plan-only-Rollen bleiben erhalten und liefern Ergänzungsvorschläge mit Zielanker, wenn sie nicht schreiben dürfen. Hauptagent prüft relevanten Diff, Commitzuordnung und fachliche Aussage der Tests, bevor Master/Plan/Progress ergänzt werden. Keine vollständigen Transkripte in den Startkontext übernehmen.
+
+<a id="source-recovery"></a>
+#### 31.9.3 Verteilte Quellen und vollständige Funktionsverträge
+Die beiden Berichte vom31.10. beschreiben unterschiedliche Konstellationen: Spot-VM1/2, später genannte VM3/Non-Spot-Worker, Jetson, PC, Windows und BigQuery. Nutzer nennt Arbeiten am30.10. nach Git gegen10Uhr bis etwa18Uhr. Chronologie, direkt auf Geräten entstandene Dateien und Sicherungsinhalte gezielt zuordnen. Ein Git-Stand oder einzelnes VM-Backup repräsentiert nicht automatisch das Gesamtsystem. Quellenmatrix: `docs/discovery-evidence-index.json#/distributed_reports_20261031`.
+
+Je Fähigkeit erfassen: stabile ID, Quelle/Zeit/Knoten, heutige Datei/Symbol, tatsächlicher Caller, CLI/API/IPC/Port, Input/Output/Schema-Version, Toolversion/Checkout, Speicher/Writer, Fehler/Timeout/Retry, Telemetrie, Test und Owner. Definition, Aufrufstelle und Ausführung unterscheiden. Rust-Controller, Root-Crates, Adapter, Python/MCP und externe Frameworks getrennt verfolgen; kein adapted-first-Zwang und keine ungeprüfte Gleichsetzung heutiger und ursprünglicher Steuerung.
+
+Movy: alle acht im Master genannten Subcommand-Pfade gegen konkreten Checkout/CLI prüfen; Flags, Objekt-/Paket-/Zustandsmapping, Seeds, Traces, statische/Graph-Ausgaben und Rückgaben zuordnen. Alle weiteren Frameworks nach gleichem Vertrag. Eingebettete Solver, zusätzliche native Solver und Prover nach tatsächlichen Aufgaben trennen. Historisches Belobog erklärt Rollen und bleibt aus aktiver Ausführung ausgeschlossen. PARALLAX nur gemäß passendem Replay-Vertrag.
+
+
+#### 31.9.3a Ursprüngliche Multi-Tier-Steuerung und spätere Erweiterungen unterscheiden
+Die ursprüngliche Wiederherstellungsgrundlage ist die verteilte Multi-Tier-Kaskade mit Graph-/Domänenwissen, kausalen Rollenketten, Cross-Protokoll-Beziehungen und den zugehörigen Steuerungs-/Synchronisationsskripten. SMT, eine 4D-Bezeichnung und eine spätere Speicherklassifikation sind keine alternative Gesamtarchitektur und ersetzen diese fehlenden Verbindungen nicht.
+
+| Bestandteil | Beleg im Bericht vom31.10. | Konsequenz für Wiederherstellung |
+|---|---|---|
+| Multi-Tier | Same-Channel96 + kausale Rollen300 + Cross-Protokoll-Topologie400 =796; Producer -> Propagator -> Monetizer | Originale Auswahl, Bindings, Graphabfragen und Caller zuerst wiederfinden |
+| Graph und Gedächtnis | Jetson-Kuzu-CPG; PC-Neo4j/Sophia/Cognee; BigQuery und lokale Exporte | Damalige Schemas, gerichtete Kanten, IDs und tatsächliche Verbraucher rekonstruieren |
+| SMT/Prover | Worker2: Boogie/Sui-Prover/Z3, SSH/SMT2-Rückweg | Vorhandene formale Verifikationsrolle erhalten; kein Beleg für einen global verpflichtenden Dual-Solver-Racer |
+| 4D | Bericht nennt796 „4D-Missions-Tripel“, definiert an dieser Stelle keine vollständigen Achsentypen | Historischen Begriff erhalten; nicht mit heutiger4D-Suche oder MAP-Elites gleichsetzen |
+| Kuzu L2 | Bericht bezeichnet Kuzu als CPG auf Jetson, nennt keine L2-Schicht | Nutzer ordnet L2 später ein; Einführungszeitpunkt/Code prüfen, nicht in ursprünglichen Stand zurückprojizieren |
+| Movy und spätere Steuerung | Heutiges Integrationsziel, nicht ursprünglicher Belobog-Betrieb dieses Berichts | Originale Rollen/Verbindungen wiederherstellen, dann Fähigkeiten gezielt auf Movy abbilden |
+
+UCB, Multi-Hop, Multi-Tier, Markov, Solver-Racing und konkrete4D-Implementierungen jeweils mit eigener Quelle, Einführung/Revision, Caller und Test erfassen. Nicht jedes Modell ist für jede Mission erforderlich. Neuere Erweiterungen erst als Abhängigkeit setzen, wenn tatsächlicher Code und Vertrag dies belegen. TestsC1/C2 prüfen diese Komponenten getrennt und ihre begründete Kombination. Kein späteres Modul darf das Wiederfinden ursprünglicher Steuerung ersetzen.
+
+#### 31.9.3b Technischer Ursprung aus Backup-README
+Die als29.10. deklarierte Backup-README führt01(Frameworks/Rust/CLI/IPC),02(Agenten-Memory/RAG) und03(Domänenwissen/Kombinatorik) als Primärreferenzen. Vor neuen Entwürfen passende vorhandene Abschnitte vergleichen. Befundindex `backup_readme_technical_entry` listet Quellen und benannte lokale Codepfade mit Existenzstatus; Existenz ist kein Caller-/Laufbeweis. Vier Karten Program/State/Economic/Causal, Capability-Dispatcher, Multi-Protokoll-Aggregator, getrennte Wissensspeicher und Cloud-Ingest sind eigene Wiederherstellungsobjekte.4Maps nicht mit4D oder KuzuL2 gleichsetzen. Die referenzierte historische Workspace-Brain-Regel fehlt lokal; benötigte Inhalte aus Quellen abgleichen, keine weitere konkurrierende Regeldatei erzeugen.
+
+<a id="disaster-recovery-tests"></a>
+#### 31.9.3c Disaster-Recovery: ursprüngliche100/30/35GB-Quellen gemeinsam prüfen
+[Dokument21](docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md#recovery-source-scope) beschreibt100GB Daten-SSD plus30GB VM1-Bootdisk und35GB VM2-Bootdisk, keine ursprüngliche250GB-Gesamtinstallation. Die spätere große VM ist ein anderer Entwicklungsstand. Separate Rollen/Controller und ihre Datenverbindungen rekonstruieren. Größen sind Quelldisk-Kapazitäten, nicht gemessene Snapshot-Belegung. Quelle und Kopien ausschließlich anhand Metadaten/IDs/Zeiten zuordnen, historische Projektnamen nicht als aktuelle Ziele übernehmen.
+
+| Prüfung | Voraussetzung / Vorgehen | Abnahme / Evidenz | Status |
+|---|---|---|---|
+| DR1 Snapshot-Zuordnung | Vorhandene Inventare, dann autorisierte read-only Metadaten für drei benannte Snapshots und Kopien | sourceDisk-ID, Zeitpunkt, Herkunft/Ziel, Kapazität getrennt von storageBytes | PLANNED |
+| DR2 Diskverbund | VM1-/VM2-Boot und100GB-SSD-Zuordnung, fstab/Mounts/Services/Startskripte aus Inventar | Vollständige Geräte-/Rollen-/Pfadmatrix; keine Abhängigkeit durch spätere VM verdeckt | PLANNED |
+| DR3 Originale Steuerung | Hash-/Dateiinventar für CLI/Toolchain, Python/Rust, Controller, externe Frameworks, Cache/Seeds/Protokollzustände | Originaler Caller und Rückweg; fehlende Teile anderen Knoten/Spiegeln zugeordnet | PLANNED |
+| DR4 Getrennte Spiegel | Bucket Fullbackup/Docs, Jetson-readable_backup/BQmirror, PC-Neo4j/Sophia/Cognee, Windows | Schema/IDs/Provenienz/Datenalter, Writer, Tunnel und Synchronisation korrekt | PLANNED |
+| DR5 Wiederanlauf | Isoliertes Testziel, W1-Abstimmung und konkrete Freigabe; Originale erhalten | Tatsächliche RTO/RPO, Datenbankkonsistenz, Speicher-Roundtrip und Ausfalltest; keine historischen Garantien übernehmen | PLANNED |
+
+Metadaten/Quellenprüfung darf lesend erfolgen; keine neue Migration parallel zu W1. Snapshots nicht starten/mounten oder Originale überschreiben im Dokumentpaket. Ausführungsbefehle `command_unverified`, bis passender vorhandener Recoverypfad geprüft ist. Historische Belobog-Binaries dienen Funktionsvergleich, nicht aktiver Wiederinbetriebnahme. Movy-Zielintegration erst nach Zuordnung der ursprünglichen Rollen und Abhängigkeiten. Dokument21 genannte kleine Codearchive sind nicht automatisch vollständige SSD-/Datenbanksicherungen.
+
+#### 31.9.3d Storage-Router: fachliche Klassen, Backends und Failover
+Quellen: `rust_controller/src/storage_router.rs` Kopf/Config/Mode, `framework_adapters.rs::KnowledgeStoreClass` und technische Spezifikation01, Wissensspeicherabschnitt. Fünf fachliche Klassen nicht mit Backends oder späterem L2 verwechseln; [Master§48](docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing) enthält Zuordnung. Kommentar verweist auf§23/PDF4S.6–7; PDF-Identität/Revision noch ungeklärt.
+
+Statisch vorhanden: resolve_store_path erzeugt base_data_dir/knowledge_stores/<Klasse>; ensure_store_directories legt fünf Verzeichnisse an. switch_to_neo4j_failover, switch_to_kuzu_embedded und restore_bigquery_primary ändern active_mode. Automatische Fehlererkennung, alle tatsächlichen Query-/Write-Caller, Datenvollständigkeit und konsistenter Wiederanlauf müssen separat belegt werden. Aktuelle Enumvarianten BigQueryPrimary/Neo4jFailover/LocalKuzuOffline/KuzuEmbedded/CogneeEcl mit geliefertem dreivariantigem Ausschnitt vergleichen; keine Einführungshistorie erfinden. PersistedFeedbackState und apply_cognee_feedback/load_persisted_feedback_state sind weitere Prüfobjekte, nicht bereits angenommene Liveabnahme.
+
+| Test | Voraussetzung / geplante Abnahme | Umgebung / Owner | Status |
+|---|---|---|---|
+| S1 Fachliche Klassen | Alle fünf Pfade mit Inhalten/IDs/Provenienz und tatsächlichen Writer-/Reader-Callern verbinden | Isolierte Integration; Knowledge | PLANNED |
+| S2 BigQuery-Ausfall | Fehler am Testadapter auslösen; betroffene Operation tatsächlich über Neo4j abschließen oder ehrlich unsupported melden | Isolierte Integration; Storage | PLANNED |
+| S3 Neo4j-Ausfall | Unterstützte Operation über Kuzu, inklusive Ergebnis-/ID-/Typvergleich; keine stillen Datenverluste | Isolierte Integration; Storage | PLANNED |
+| S4 Failback/Resync | Delta-Log-Replay idempotent, Reihenfolge/Versionskonflikte/Writer-Zuständigkeit geprüft; Netzrückkehr allein reicht nicht | Integration; Storage/Reviewer | PLANNED |
+| S5 Cognee/Sophia | Echte Erfahrungsereignisse persistieren, nach Neustart laden, nächste Auswahl beeinflussen; keine Doppelzählung aus Spiegeln | Isolierte VM; Knowledge | PLANNED |
+
+Befehle command_unverified bis passende Tests/Caller zugeordnet. Read-only zuerst: Codepfade, existierende Speicherlayouts auf Jetson/PC/VM, konfigurierte statt historische Endpunkte. Keine produktiven Backends für Ausfalltests abschalten. Historische Projekt-ID im Kopfkommentar ist kein aktives Ziel. Tatsächliche Configresolver/Fallbackadressen gezielt gegen aktuelle Konfiguration prüfen.
+
+<a id="cloud-archive-priority"></a>
+#### 31.9.3e Vorrang: cloud_platform im Clusterarchiv30.10.
+Quelle: `docs/heavy_worker_recon_20261114/backups_20261030/shadow_full_cluster_backup_20261030.tar.gz`, Member `cloud_platform/`. Der vom Nutzer genannte Pfad ist ein Archivmember-Präfix, kein normaler Ordner. Read-only geprüft:101Dateien inklusive Bytecode,97ohne __pycache__;88bytegleich,9abweichend,0fehlend gegenüber lokalem Projekt. Hashes/Abweichungen im Befundindex `cloud_platform_archive_20261030`. Ordner ist wichtig, aber kein pauschales Zurückkopieren: Aufrufe, Inputs, Schemas und Rückwege prüfen, neuere Änderungen bewahren.
+
+**Vorrangige ursprüngliche Zusammenhänge:** verteilte100/30/35GB-Quellen und Jetson/PC/Windows aus Dokument21; fünf fachliche Wissensspeicher samt Storage-Router; vier Karten und Multi-Tier-Auswahl; Dispatcher/Aggregator/Python-MCP-Rust; Cloud-Ingest und persistentes Feedback. Diese Wiederherstellungsprüfung geht neuer Plattformbereitstellung und zusätzlicher Modell-/L2-Architektur vor. W1 bleibt exklusiver Migrationsowner.
+
+| ID | Vorrangige Prüfung | Konkreter Befund / Abnahme | Status |
+|---|---|---|---|
+| CA1 | VM-Mission -> fünfStores -> Runner -> persistiertesErgebnis | vm_agent_worker.run_single_cycle lädt Missionen, nutzt festen Cetus/integer_mate-Kontext und übergibt dort keine Mission an Verifikation. Zwei unterschiedliche Missionsinputs müssen nachweisbar den richtigen Kontext/Runner erreichen; tatsächlichen Dispatcher zuerst verfolgen. | HIGH / PLANNED |
+| CA2 | Ehrliche Edge-/Cloud-Telemetrie | Aktuelle Edge-Brücke enthält feste16GB/ONLINE sowie healthy/z3=True als Defaults fehlenderHealthfelder. Messwerte, Konfigwerte und unknown trennen; fehlendesTool/Teilantwort/Timeout testen. | HIGH / PLANNED |
+| CA3 | Graphschema und seine Verbraucher | SQL-Karten Program/StateObject/EconomicOracle/AccumulationEpoch plusDomainSpec gegen Python-Karten Program/State/Economic/Causal vergleichen; sechsgerichteteKanten, IDs und Provenienz abnehmen. | HIGH / PLANNED |
+| CA4 | Cloud-/Ray-/Agenten-Endpunkte und Rückweg | CloudAPI, VMWorker, RayActors, Codingswarm und Ingest mit vorhandenen Callern/Jobs/Telemetrie verbinden. Definition oder Healthantwort allein ist kein Laufbeweis; BelobogActor nicht starten. | HIGH / PLANNED |
+
+CA1–CA3 gezielte Regressionen in Codespaces/DevOps, native Gesamtverbindung anschließend auf VM. Erst reale Testbefehle ermitteln; bis dahin command_unverified. KeineArchivskripte/DDL ausführen; CREATE OR REPLACE und historische IDs vor jeder späteren Ausführung prüfen. Vollständige Actor-/Frameworkrunner-Interna, tatsächliche Clouddeployments und heutigeGraphdaten sind noch nicht auditiert. Vorhandene Neuimplementierungen vor Fehlerkorrektur vergleichen.
+
+<a id="triplet-bandit-contract"></a>
+#### 31.9.3f Systemweite Taxonomie, Multi-Tier-Missionen und Strategie-Bandit
+[Dokument03§4.2–5.3](docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) war bereits vorhanden und definiert30Defektklassen, Kanal-/Kausalrollen, drei Prioritäts-Tiers, Versions-/Integrationskontext und fünfUCB-Strategiearme. Aktueller Python-Code in triplet_matrix_and_control.py enthält die zugehörigen Definitionen; asi_arch_swarm.py erzeugt Missionen damit. Diese Kette vor einer neuen Suchimplementierung prüfen und erhalten. Die vierteDimension ist der zusammengesetzte Kontext old_version/new_version/integration_path/legacy_objects; nicht4Maps oder spätere Suchdeskriptoren.
+
+Strategiearme: oracle_lag_liquidation_dust_flash(E1/F2/F1), package_upgrade_legacy_object_diff(D2/D5/C3), micro_drain_rounding_accumulation(A1/A2/A4), hot_potato_cross_pool_substitution(D1/B1/F1), wrapper_decimal_collateral_desync(A3/B4/F4). Strategieauswahl und Framework-/Toolauswahl sind getrennte Entscheidungen; jede benötigt eigene IDs, Zustand, Caller und Rückmeldung. Nicht jedes Framework muss jedeMission ausführen, aber der Dispatcher muss seine Wahl begründen.
+
+Durchgängig zu verbinden: Quell-/Domänenkatalog ->30Klassen/Kanal-/Rollenbinding -> Tier/Triplet -> Version/Integration/LegacyObjekt -> UCB-Strategie -> Invariante/Frameworkplan -> tatsächlich passende Ausführung -> normalisiertes Ergebnis -> genau zugeordneterReward -> Cognee/Sophia/Store-Persistenz -> neueAuswahl. Cloud-Ingest, Graphschemas, Telemetrie und Recovery müssen diese Identitäten/Versionen erhalten.
+
+| Test | Abnahme | Status |
+|---|---|---|
+| TB1 Taxonomie | Alle30IDs eindeutig; Diagramm24/Tabellen30 und Rollen9/8/7vs13/10/7 klären; Primär-/Sekundärkanäle und Rollenquelle explizit | HIGH/PLANNED |
+| TB2 Tiergenerator | C(30,3)=4060; erzeugte96SameChannel mit tatsächlichen Memberships; ungefähre300/400 und Überschneidungen dedupliziert prüfen, keine feste796 als Beweis | HIGH/PLANNED |
+| TB3 Versionskontext | GleicherTriplet mit alter/neuerVersion, anderemIntegrationspfad oderLegacyObjekt erhält korrekte Identität, Invariante und Invalidierung | HIGH/PLANNED |
+| TB4 UCB | Formel mean+c*sqrt(lnN/N_a), Initialisierung/zeroPulls/Exploration, Reward[0,1], nachvollziehbare Strategiezuordnung und Wiederanlauf | HIGH/PLANNED |
+| TB5 VollständigerRücklauf | GewählteStrategie beeinflusst wirklicheWorker-/Frameworkeingabe; echtesErgebnis aktualisiert passendenArm, persistiert und beeinflusst nächstenPull | HIGH/PLANNED |
+
+E1/F2/F1 ist im DokumentRank1; Tabelle klassifiziertF2/F1 beidealsMonetizer. Rollenbindung kann phasenabhängig sein, muss aber geklärt werden statt dieseMission automatisch zu verwerfen oder statische Rollen umzuschreiben. AktuellerBandit initialisiertPulls1 mit vorgegebenenRewards: alsPriors kennzeichnen, nicht empirischeFunde. Kontextabhängigkeit und Persistenz des tatsächlichenSchedulers prüfen. Befehle command_unverified; Tests auf Codespaces/DevOps, native Kombination danachVM. Keine vorhandene Solver-/Framework-/Speicherkomponente nur aufgrund abweichender Benennung ersetzen.
+
+<a id="feed-lake-contract"></a>
+#### 31.9.3g Quellen, sechsStage-CyberLake und Rückwirkung in fünfWissensspeicher
+Dokument03§7–9 enthält diesePipeline bereits; nicht neu erfinden. Quellenkategorien Solodit/API/MCP, offizielleSui-Audits, Programminformationen/Disclosures, historischeReferenzrepos, CISAKEV/FIRSTEPSS/OSV getrennt führen. URLs, API-Schemas/Filter, Auth, Abdeckung, Updatezyklus undProgrammbedingungen vorAbruf aktuell prüfen. HistorischePayouts/Datensatzgrößen sind keine aktuellenKonstanten. ProQuelltyp Abrufstatus/Stand, Payloadhash, Lizenz/Provenienz, Cursor/Pagination und Fehler-/Ratelimitverhalten festhalten. KeineAPI-/Restore-/Exploitbefehle aus altenDokumenten ungeprüft ausführen.
+
+Stages lautQuelle: RawLanding(vuln_lake_1_raw_landing), Taxonomie(sui_security_taxonomy_9classes), Normalisierung(vuln_lake_2_normalized), EntityResolution(vuln_lake_3_entity_resolution), Risk/Truth(vuln_lake_4_risk_and_truth_scores), LagTracker(vuln_lake_oracle_lag_tracker). Diagramm enthält Seitenzuflüsse/Verzweigungen, nicht zwingend sechsserielleStufen. NeunSecurityklassen von30MoveDefektklassen unterscheiden und Mapping versionieren. CompositeRisk0.40*CVSS/10+0.30*EPSS+0.20*KEV+0.10*TruthWeight alsPriorisierungsmodell, nicht Beweis/Bounty-Wahrscheinlichkeit; MissingValues/Quellalter/Skalen prüfen. CVEs/Abhängigkeitsadvisories nicht automatisch alsSuiProtokollfehler behandeln. KEV/EPSS belegen keine konkreteMove-Invariantenverletzung, Proverergebnis keine automatischeProduktionsauswirkung.
+
+DurchgehenderVertrag: Feed->Rawhash->normalisierteEntität/Taxonomie->Graph/Domänenmuster->Doku/Code/Laufzeit/Verifikation/Graphwissen->Triplet/Versionskontext/UCB->Invariante/Frameworkeingabe->tatsächlicherRun->Erfahrung/Provenienz. EinFeed generiert nicht automatisch echtenPTBTrace oderSolverbeweis; dieseArtefakte benötigen eigene realeErzeuger undRelationen.
+
+| Test | Abnahme | Status |
+|---|---|---|
+| IL1 Quelle/Parser | VersionierterQuellsnapshot, Pagination/Deduplikation/Fehler/fehlendeFelder; Originalhash/Datum erhalten | PLANNED |
+| IL2 SechsStages | Schema-/Datensatzstände, stabileEntitäten,9zu30Mapping, Herkunft/Frische und wiederholbarerDeltaimport | PLANNED |
+| IL3 Score/Lag | Grenz-/MissingValues, belegteZeitpunkte und Einheiten; fehlendeZeit nichtNull-Lag, Score nichtBestätigung | PLANNED |
+| IL4 FünfStores | ProArtefakt richtigerStore/Writer/Provenienz/Verbraucher; keine ausFeed erfundenen Laufzeit-/Verifikationsbelege | PLANNED |
+| IL5 Steuerungswirkung | Neue/behebeneversionsgebundeneInformation beeinflusst passendenRecall/Triplet/Versionskontext/Testplan; Ergebnis fließt korrektzurück | PLANNED |
+
+Lokal vorhanden: cloud_platform/vuln_intelligence_lake_ingest.py mitfetch_json/main. Funktionsdefinition ist keinAnbindungsnachweis. Fixture-/Parser-/Vertragstests Codespaces/DevOps; autorisierteboundedLive-Leseprobe und VMIntegration nach Claim. KonkreteBefehle command_unverified, keineaktuelleFeedverfügbarkeit/BigQuery-Ausführung durchDokumentpaket behaupten.
+
+<a id="full-framework-architecture"></a>
+#### 31.9.3h Vollständige Spezifikation01 als zusammenhängende Architektur abnehmen
+Die vollständig gelieferteSpezifikation01 war vorScope-Anmerkung textgleich zur lokalenDatei. Sie beschreibt gemeinsam: strategischeAgenten, deterministischenRustkern, Python/Cloudorchestrierung, statische/bytecode/formaleDienste, EDSSIngestion, internenMulti-Protokoll-Aggregator und fünfWissensspeicher. DieZahl10 ist ein historischerFähigkeitskatalog einschließlichIngest/Aggregator, nicht zehnunabhängigeVerifier.
+
+VollständigerWeg: Quellen+Domänenwissen/Checkpoint-Upgrades -> Revela/AST/Typ-/Objekt-/Graphmapping -> Multi-Tier/Triplet/Versionskontext/UCB -> fachlicheInvarianten+Aggregator/Toolplan -> echteFrameworkeingabe -> Movy/formaleMethoden -> passendesReplay/Verifikation -> StoreRouter/Persistenz/Erfahrung -> nächsteAuswahl. FrameworkSpec muss Input,Output,oracle_hole,filled_by_agent_or_upstream unddownstream_consumers enthalten. EinPlan oderFramewerkname ersetzt keinenAusführungsbeleg. Dokument01CLI-Beispiele sind versionsabhängigeQuellen, keine freigegebenenBefehle.
+
+| Prüfung | Konkreter statischerBefund | Erforderliche Abnahme | Status |
+|---|---|---|---|
+| FS1 Plan->Ausführung | framework_execution_matrix.build_nonlinear_verification_plan erzeugtBefehls-/Stagedictionaries | TatsächlichenConsumer/Dispatcher, realeCLI undAusgaben fürallebenötigtenFähigkeiten belegen | HIGH/PLANNED |
+| FS2 Graph->Invariante/Executor | ADKexecute_audit lädtgraph_res, übergibtanderStelle nurcode anExecutor undmeldetGraphanzahl | KontrollierterGraph-/Kontextwechsel muss passendePlanung/Eingabe beeinflussen; getrennteGraphzugriffe mitprüfen | HIGH/PLANNED |
+| FS3 Memory->Persistenz | Pythonconsolidate_and_persist bautDatensatz undgibtzurück, keinWrite inMethode | ZuständigenpersistentenWriter undReadback belegen; separateRustwege nicht alsPythonbeweis ausgeben | HIGH/PLANNED |
+| FS4 Ressourcen | ADKOptimizer erhältcost_usd0.042 fest | Measured/estimated/configured/unknown getrennt; echteUsagequelle zuordnen | HIGH/PLANNED |
+| FS5 JetsonGesamtrolle | InitKuzu/Graphnosis/Sophia/PUMA/Cognee; daemon zeigtHeartbeat; recovery-cycle separaterPfad ohneGPU/Kuzu/Neo4jInit | Checkpoint/CUDAprefilter,DeltaSync,Recall,Dispatch,Feedback jeweils eigenständig belegen; Ersatzpfad muss gleicheFachabnahme erreichen | HIGH/PLANNED |
+
+Jetson~5GB ist Nutzerbeobachtung, nichtausSpezifikation herleitbareProzessmessung. VorhandenerDiagnosesnapshot zeigt1.1Gi used/6.2Gi buff-cache undavailable auf7.3Gi; Zeitpunkt nichtmit5GB-Ereignis gleichsetzen. Originalprozessbaum/RSS/PSS,Cache,Acceleratorbelegung,Queues/DBWorkingSet prüfen statt erfundenerRAM-Aufteilung. EDSS/CUDA-Pipeline nicht allein durchDaemoninitialisierung als vorhanden annehmen.
+
+Quellen undallezehnFähigkeitsverträge: Befundindex/complete_spec01_architecture. DiesePrüfungen ergänzenCA/TB/S/IL, ersetzenkeinevorhandenenbestätigtenReparaturen. NeuerePfadversionen vorImplementierung erneutlesen. KeineProduktiv-/Frameworkläufe durchdiesesDokumentpaket.
+
+<a id="combination-tests"></a>
+#### 31.9.4 Kombinationstestmatrix
+Alle Fälle sind PLANNED; Befehle zunächst `command_unverified`, bis vorhandene Tests zugeordnet sind. Owner sind vorgeschlagene Rollen bis zum Claim. Jeder Lauf referenziert Commit, Patchdigest, versionierte Eingaben, erwartete Eigenschaft und dauerhaftes Artefakt.
+
+| ID | Voraussetzung / Eingabe | Fachliche Abnahme | Umgebung / vorgeschlagener Owner | Evidenz |
+|---|---|---|---|---|
+| D1 | Repository und kompakter Einstieg | Neuer Chat findet Paket, Quellen, Vertrag und Test ohne Volllektüre | CI/Koordinator | JSON-/Linkprüfung, Einstiegstest |
+| F1 | Gepinnte Toolversion, autorisiertes Referenzpaket, tatsächliche CLI | Unterstützte Ein-/Ausgaben und Fehler korrekt zugeordnet | Codespaces-Vertrag + native VM; Framework | Version, argv, Exit, Input-/Outputdigest |
+| F2 | Tatsächliche Python/MCP/Rust-Caller | Reales Framework-Ergebnis erreicht Empfänger, keine festen Ersatzsignale | Isolierte Integration/VM; Framework | Trace und gespeicherter Ergebnisvergleich |
+| G1 | Isolierter Speicher, kanonische Knoten/Kanten/IDs | Roundtrip erhält Typen, Richtung, IDs und Provenienz | Integration; Knowledge | Abfragen und Vergleich je Speicher |
+| M1 | Gleiche Mission, gespeicherte Erfahrung, kontrollierter Neustart | Recall bleibt erhalten; nächste Auswahl verändert sich nachvollziehbar | Isolierte VM; Knowledge | Vorher/nachher Policy-/Auswahlbeleg |
+| M2 | Neue Paket-/Policyversion | Veraltete Ablehnung gezielt invalidiert; konsistenter Writer | Integration; Knowledge | Invalidierung und Speicherprüfung |
+| C1 | Domänenwissen, Invariante, erreichbarer Referenzzustand | Recall -> Planung -> Exec -> Bewertung -> Persistenz -> nächste Auswahl | VM; Framework + Knowledge | Gemeinsame Mission-/Trace-ID je Stufe |
+| C2 | Getrennte Missionsdimensionen und UCB/Markov/Multi-Hop/Multi-Tier-Referenzen | Übergänge, Skalen, Anti-Starvation korrekt; exakte Arithmetik bleibt exakt | CI + VM-Integration; Mathematik | Referenzfälle, Auswahlbegründung |
+| C3 | Historischer Kalibrierfall und gepatchte/negative Referenz | Erwartet unterschiedliche Ergebnisse; Kalibrierung kein aktueller Fund | Isolierte Regression; Reviewer | Versionierte Verdicts, Negativkontrolle |
+| R1 | Worker-Ausfall, Timeout, unknown, fehlerhafte Ausgabe; benannter Ersatz | Ehrlicher Fehler, begrenzter Retry, konsistenter Speicher/Rücklauf | Isolierte Integration; Infra/Reviewer | Fehler-/Failover-Trace |
+| T1 | Vorhandene Instrumentierung und identifizierter Telemetrie-Caller | Prozess lebt, arbeitet, erzielt Fortschritt und persistiert getrennt sichtbar | VM/Control-Plane; Ops | Frische Metriken/Logs, Datenalter, Evidenzpfad |
+
+Alle nötigen Schnittstellen und kritischen Ketten vollständig abdecken; weitere Kombinationen risikobasiert/paarweise wählen. Protokolle, Defektklassen, Orakel, Zustandsvarianten und verfügbare Frameworks sind explizite Testdimensionen. Kein blindes kartesisches Vollprodukt. Jeder reale Fehler erhält eine gezielte Regression.
+
+<a id="platform-routing"></a>
+#### 31.9.5 Plattformen, Wissensabruf und Telemetrie
+| Zweck | Vorgesehener Weg | Abnahme / Grenze |
+|---|---|---|
+| Entwicklung | Codespaces mit Devcontainer/passenden Prebuilds | Gleicher Commit/Abhängigkeiten; gezielte Vertragstests |
+| Build/Regression | Bestehende DevOps-/GitHub-Pipelines ergänzen | Job-ID, echte Exitcodes, JUnit/Artefakte, keine Doppelzuständigkeit |
+| Dokumentnavigation | DevOps-Code-Wiki als veröffentlichte Git-Sicht | Repo/Branch/Commit und Seiten prüfen; kein zweiter Master |
+| Unabhängige Zusatzmatrix | GitLab nur mit bestätigtem Projekt/Runner und definierter Aufgabe | Keine ungezielte doppelte CI; Commit/Ergebnis zurückverlinken |
+| Native Integration | Aktuelle VM aus config/gcp-targets.json | Native Verträge, Ressourcen, Persistenz, vollständiger Rücklauf |
+| Projektwissen | Vorhandener Befund-/Symbolindex; Foundry IQ oder Gemini/Vertex-Suche evaluieren | Quelle/Revision/Abschnitt/Berechtigung/Frische korrekt |
+| Domänendaten | BigQuery/Graph/Lake gemäß Schema direkt oder über passenden Retrieval-Zugang | Abfrage, Version, Provenienz; keine ungeprüfte freie SQL-Ausführung |
+
+Keine dieser Anbindungen ist durch den Plan eingerichtet. Vorhandene Zugänge und Connectoren zuerst prüfen. Foundry IQ/Gemini Enterprise/Vertex sind Abrufwege, keine automatisch gemeinsamen Gedächtnisse. Auswahl anhand zehn Projektfragen: richtige Quelle/Revision, Recall, Latenz, Tokens, Kosten und Synchronisationsaufwand. Zuerst einen Projektwissensweg abnehmen, weitere nur mit messbarem Nutzen. AST-/Symbolindex, semantische Suche und Runtime-Aufrufbeweis unterscheiden. Deep Research erhält begrenzte Fragen/Primärquellen und liefert überprüfbare Befunde an den Hauptagenten.
+
+Wissensexporte enthalten Quellpfad, Anker, Revision, Evidenzklasse und Datum; keine Secrets, Rohtranskripte oder großen Logs. Ersetzungen/Löschungen in Projektionen nachführen. Pro Kante: mission_id, trace_id, commit/patch_digest, node, tool_version, input_digest, execution_status, verdict, exit_code, duration, CPU/RAM, queue_age, data_age, evidence_uri. Hochvariable IDs in Logs/Traces statt unbeschränkt in Prometheus-Labels. Relevante PS1 über Git-Inventar/Caller finden, Altziele/Prozessnamen/synthetische Werte statisch prüfen; nicht pauschal ausführen. Vorhandenes Prometheus/Ops-Agent zuerst nutzen.
+
+#### 31.9.6 Reihenfolge
+P0 Einstieg/Regeln -> P1 verteilte Quellen -> P2 Funktionsverträge -> P3 Testumgebungen -> P5 gezielte Wiederherstellung -> P6 Kombinationen. P4 Telemetrie parallel P2/P3. P7 Wissensabruf nach kuratierten Quellen. Unabhängige Pakete parallel, Schreibpfade/Writer vorher trennen. Aktuelle Ergebnisse und historische Quellen tragen ihren Zeitpunkt. full_loop_accepted bleibt bis tatsächlicher Abnahme false.
+<a id="worktree-experiments"></a>
+#### 31.9.7 Saubere Worktrees, vergleichbare Varianten und Integrationsentscheidung
+
+**Git/Worktree-Abnahme:** Vor Arbeit tatsächliches Repository/Branch/HEAD/Dirty-Status und worktree-Liste prüfen. Gemeinsamer Integrationsstand main, Aufgabenbranch referenziert genauen Ausgangscommit. Geeigneten aktuellen Checkout/Worktree wiederverwenden; nur bei Bedarf ausdrücklich zugeordneten Worktree anlegen. Alte divergente Worktrees nicht pauschal mergen. Ungesicherte Änderungen/Dateien zuerst erhalten, einzigartige Commits/Funktionen gezielt vergleichen; keine Reset-/Clean-/Löschaktion zur Bereinigung. Getesteter Commit plus Patchdigest und Quelldigest müssen dem später integrierten Stand entsprechen. Nur beanspruchte Änderungen nach Review/Tests integrieren; keine pauschale Aufnahme fremder Dirty-Dateien, Secrets, Datenbanken oder Buildausgaben. Nach Integration main-Commit, Testnachweise und Handoff aktualisieren. Historischen Worktree erst nach gesicherter Übernahme und passender Freigabe archivieren. Aktuellen Zustand immer erneut prüfen statt alte Divergenzzahlen fest einzubauen.
+
+**Haupt-/Unteragenten:** Hauptagent hält Abhängigkeiten, Claims und Entscheidungsstand; nutzt spezialisierte begrenzte Pakete, Tests/Fehlerlogs und prüft Rückgaben nach31.9.2. Eigenständig Verbesserungsvorschläge und belegte Lücken formulieren, bestehende Kapitel/Progress ergänzen. Keine neue Berichts-/Regelserie. Schreibrechte und Freigaben pro Rolle bleiben erhalten; bei nicht funktionierender Delegation ehrlichen Blocker statt erfundener Agentenarbeit melden.
+
+**Mehrere Aufbauten testen:** Vor Experiment experiment_id, Hypothese, Ausgangsstand, variant_id, Commit/Patch, Paket-/Daten-/Checkpointdigest, Seeds, Toolversionen und CPU/RAM/Zeitbudget festlegen. Varianten z.B. ursprüngliche logische Multi-Tier-Verkabelung mit heutigemMovy, reparierter Missiondispatcher, Graph-/Knowledge-Recall an/aus in isolierterKalibrierung oder alternativeFrameworkkombination mit gleichemVertrag. Kein historischesBelobog für Baseline starten und keine Gates für vermeintlich bessere Werte umgehen. Kritische Abläufe vollständig, weitere Kombinationen paarweise/risikobasiert. Deterministische Regression einmal, stochastische/Performance-Vergleiche mit vorab festgelegten mehrerenSeeds/Wiederholungen; z.B.drei proVariante alsStartplan, Budget vorRun prüfen. Keine Wiederholungen nur bis ein gewünschtes Ergebnis erscheint.
+
+DevOps versionierteJobmatrix für Varianten; Codespaces reproduziert gezielteEntwicklungs-/Vertragstests; VM nativeE2E/Persistenz; GitLab nur definierteunabhängigeZusatzmatrix. UnterschiedlicheUmgebungen nicht ohne Ressourcenkontext direkt vergleichen. Tests liefern Exitcode/JUnit/Logs/Toolversion/Inputs/Artefakte bei Erfolg undFehler. Rohdaten dauerhaft im bestehendenArtefaktpfad `artifacts/<experiment_id>/<variant_id>/<run_id>/` oder verlinktemSpeicher; nochkeinArtefakt durchPlan behaupten. Progress enthält eine kompakteVergleichstabelle/Verweise statt Logs zu duplizieren.
+
+Entscheidung anhand: bestandeneFachabnahmen, Negativkontrollen/Fehlalarmquote, Invarianten-/Pfadabdeckung, Missionsabschluss/Fehlerrate, Latenzverteilung, Ressourcen, Kosten/Usage soweitgemessen und persistenteAuswahlwirkung. Fuzz-Aborts/Seeds/Instruktionen separat von bestätigtenErgebnissen führen. Vorab definierteVerbesserung bei gleicherEvidenzqualität nötig; Regressions-/Ausfallfälle dokumentieren. Hauptagent undReviewer empfehlen anhand echterArtefakte; Nutzerentscheidung für relevanteAusbauoptionen vorbereiten, Routinekorrekturen im Claim fortsetzen. Kein Sieger/Erfolg aus Scores oderGreenStatus allein.
+
+**Wiki und direkteAbfragen:** ExistierendeDevOps-Git-Anbindung prüfen, veröffentlichteCode-Wiki auf kontrolliertenDokumentpfad/Branch einrichten, Commitzustand sichtbar machen. ProjektKnowledge-Abfragen müssen Quelle/Anker/Revision/Berechtigung/Frische liefern. FoundryIQ oderGemini/Vertex nur nach Abrufvergleich aus31.9.5 wählen, keine parallelenWahrheiten. Abnahme: neuerEditor findet Einstieg/Owner/Test und einekonkreteQuellstelle überWiki/Abrufdienst, prüftCommit und veraltetenTreffer; Index undCodezustand dürfen nicht still auseinanderlaufen. Status bis tatsächlicherEinrichtung PLANNED.
+
+<a id="cognitive-loop-06"></a>
+### §31.10 VORRANG: Originale Architektur 06 und adaptive Ausführungssteuerung
+
+#### 31.10.1 Quellen, Geltung und Anschluss an vorhandene Arbeit
+Die [PropertySpec-/Dual-Graph-Spezifikation 06](docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md), Abschnitte A–L, und die [zweite Mathematikmatrix 06](docs/06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md) wurden vollständig gelesen. Der Befundindex `doc06_complete_cognitive_contract` enthält Abdeckung, Fundstellen und Konflikte. Dieses Kapitel ergänzt den bestehenden Plan und verbindet Quellen 01/02/03/21 sowie die bisherigen Prüfungen CA, FS, S, TB, IL und DR. Es entsteht kein neuer Implementierungsplan.
+
+Das Original unterscheidet die Verantwortlichkeiten Erkenntnis/Ausführung/Vertrauen sowie Graphvermittlung, Kartografie, Gedächtnismechanismen und fachliche Wissensspeicher. Die zuvor verwendeten vier Cognitive-Phasen sind eine nachträgliche Arbeitsansicht und keine originale, verpflichtende Pipeline. Eine feste L2-, Solver- oder Cratezahl ersetzt keinen Funktionsvertrag. Historische Adressen und Worker aus 06 sind keine aktuellen Ziele; heutige Rollen ausdrücklich anhand der Konfiguration binden. Vor Änderungen aktuellen Code und Claims erneut prüfen: Der VM-Worker wurde während dieser Analyse bereits auf missionsbezogene Aufrufe erweitert. Den alten CA1-Befund nicht erneut reparieren, sondern den neuen Stand testen.
+
+<a id="cognitive-phase-contracts"></a>
+#### 31.10.2 Originalmodell: Verantwortlichkeiten und adaptive Übergaben
+Der neue Originalanhang ist nach normalisiertem Text identisch mit Dokument06 im Archiv30.10. Er enthält keine Bezeichnungen Cognitive1/2/3 und keine feste Vierphasen-Pipeline. Die bisherige Zuordnung war eine abgeleitete Abnahmehilfe; sie darf weder Originalarchitektur ersetzen noch zusätzliche Modellaufrufe erzwingen.
+
+Die Grafik in06Zeilen17–40 unterscheidet kognitive/Vertrauensebene, Dual-Graph/Kartografie und Rust/MMODE-Ausführung. TabelleA1 beschreibt orthogonal dazu folgende Verantwortlichkeiten:
+
+| Verantwortung | Aufgabe / Komponenten | Nachweisbare Übergabe |
+|---|---|---|
+| Erkenntnisebene | Domänenkurator, Planer, Spezifikations-/Orakelautor, Skeptiker und Wartung; Hypothesen und Kombinationen | Kompakter Kontext, PropertySpec und Verifikationsauftrag; Modell nur soweit erforderlich |
+| Ausführungsebene | Rust-Scheduler/Framework-Registry, passende isolierte Fuzzer/Prover/Analyse/Replay-Worker | Tatsächliche Eingaben und normalisierte Exit-/Verdict-/Trace-Ergebnisse |
+| Vertrauensebene | Herkunft, Annahmen, Versionsbindung, Gegenbelege, unabhängige Validierung und Negativcache | Evidenzgebundene Entscheidung, State-Diff, assertion_status und Invalidierung |
+
+Graphen und Gedächtnis vermitteln zwischen diesen Verantwortlichkeiten. Der Ablauf ist trigger- und ergebnisgesteuert: Signal -> deterministischer Graph-/Code-/Recallabruf -> vorhandene PropertySpec verwenden oder fehlende Spezifikation gezielt ergänzen -> benötigte Backends ausführen -> Evidenz prüfen -> Graph/Erfahrung/Strategie aktualisieren. Rückfragen, Widerspruch, Upgrade, Stagnation oder Ausfall können andere Wege auslösen. Kein serieller Pflichtlauf aller Modelle oder Frameworks.
+
+**Flash/Argon nach06C5/F2:** Capability-Erreichbarkeit, Shared-Object-Filter, Upgrade-Diff und bekannte Invarianten zuerst durch parametrisierte Abfragen, deterministischen Code und Recall bearbeiten. Nur bei semantischer Lücke/Widerspruch ein Sechs-Felder-Paket an einen geeigneten KI-Worker geben. Komplexe ökonomische Mehrschrittkausalität kann an Argon eskalieren. Flash ist hier ein selektiv gerouteter KI-Worker, keine zusätzliche Pipelinephase. Das konkrete verfügbare Modell/Endpoint muss vor Aufruf geprüft werden; Name allein beweist keine Bereitstellung. Flash-Loan in anderen Abschnitten bezeichnet etwas anderes.
+
+Jeder tatsächlich benötigte Übergang führt Mission-/Property-/Job-/Trace-IDs, Commit/Patchdigest, Paket-/Objekt-/Checkpointversion, Quellen/Evidenz, Knoten, Status, Budget und Fehlerursache. Ein Graphzähler oder JSON-Rückgabewert ist kein Beleg für wirksame Planung oder Persistenz. Daten-, Wissens-, Steuerungs- und Evidenzrückwege müssen geschlossen sein; dafür ist kein starrer Vierphasenname erforderlich.
+
+#### 31.10.3 PropertySpec und Artefaktübersetzung
+PropertySpec enthält `property_id`, `intent`, `target_versions`, `state_bindings`, `preconditions`, `transition_scope`, `observation`, `source_refs`, `assumptions` und `backend_support`. Deterministische Identität, Paketdigest, Objekt-ID/Typ/Sharedness und Feldpfad prüfen. SingleCall, PTB, mehrere Checkpoints, Epoche und Upgrade müssen ausdrückliche Semantik besitzen.
+
+Dokument B beschreibt vier Artefaktklassen: Movy-Oracle/Harness; formale Spezifikationen mit getrennten Sui-Prover-/Certora-Ausgaben; Move-Regression; Replay. Der heutige Rust-Code hat sieben nicht historische Ausgabefelder plus ein Legacy-Template. Diese Entwicklung explizit abbilden; weder vier Klassen noch sieben Felder pauschal mit sieben ausgeführten Verfahren gleichsetzen.
+
+Je Backend: Supported, PartiallySupported, RequiresAssumptions oder Unexpressible einschließlich fehlender Aspekte und Begründung. Das JSON-Schema in 06 B hat ältere Backendnamen und unvollständige Status-/Pflichtfelder; Konversion und Roundtrip prüfen. Der aktuelle Compiler besitzt vier Statusvarianten und einen checked-Target-Einstieg, zugleich einen Templatepfad über `compile_all()`. Erst konkreter Target und kompilierte/ausgeführte Artefakte liefern Laufbelege. Fachliche Prädikate nicht durch generisches `post >= pre` ersetzen. Gemeinsame Z3-Abhängigkeit bedeutet keine unabhängige Bestätigung.
+
+#### 31.10.4 Dual-Graph, Kartografie und Gedächtnis
+Die sechs Kartografieschichten sind Code/AST/CFG/DFG/Taint, Sui-Objekt-/Capability-Zustand, kausalökonomische Transitionen, Toolfähigkeiten, Domänenfälle/Templates und kognitives Gedächtnis.
+
+Der Protocol Graph modelliert Protokoll, Paketversion, Funktion, Typ, Objekt, Capability, Eigenschaft, Annahme und Quelle. Der Execution Graph modelliert Kampagne, Job, Hypothese, ToolExecution, SeedCorpus, Oracle, SpecVersion, Counterexample, Reproduktion, Finding und Entscheidung. Fakten- und Versuchskanten getrennt halten und Brücken ausdrücklich belegen. Vollständige Typ-/Kantenlisten stehen im Befundindex und in 06 C.
+
+Jede Assertion trägt Quelle, Beobachtungszeit, Gültigkeitsintervall, Paketdigest, Toolversion und Evidenzreferenzen. Zustände: EXTRACTED, INFERRED, HYPOTHESIZED, TESTED, CONFIRMED sowie CONTRADICTED und STALE. Semantische Ähnlichkeit erzeugt keine faktische CALLS-Kante. Upgrades markieren betroffene Specs, Oracles und Beweise als STALE und prüfen betroffene Pfade erneut; alte Versionen bleiben nachvollziehbar.
+
+Kuzu/Graphnosis dienen strukturellem und kausalem Gedächtnis, Sophia episodischem Recall und Negativcache, PUMA symbolischen Typ-/Capability-Regeln, Cognee semantischem/prozeduralem Feedback. Die fünf fachlichen Stores bleiben davon verschieden. PC-Neo4j, Jetson-Edge und Cloud-Primary sind Quellenrollen; heutige Platzierung konfigurieren und abnehmen. S-Tests prüfen Failover/Resync, FS5 die vollständige Edge-Rolle, DR die ursprünglichen 100-/30-/35-GB-Sicherungen.
+
+#### 31.10.5 MMODE, Zeit und sparsamer Kontext
+Sechs Methoden: deduktiv, concolic, differenziell, property-based, metamorph und abstrakte Interpretation. Grenzen je Methode beachten: Kein Fund beweist keine Fehlerfreiheit; Differentialtests brauchen Referenzen; Metamorphik braucht geeignete algebraische Eigenschaften; Überapproximation braucht weitere Validierung.
+
+PTB, Checkpointfolge, Epoche, Upgrade und Marktbedingungen explizit binden. Nettoakkumulation mit exakten Werten einschließlich Gas und legitimen Gebühren berechnen; keine verlustbehaftete Floatrechnung für U256. Die große 06 nennt vier Horizonte, die zweite fünf Fenster einschließlich zusätzlicher Driftstufe: Zuordnung versionieren.
+
+MAP-Elites-Ziele Coverage, State Novelty, Drift, Reproduzierbarkeit und negative Kosten von Missionsdimensionen trennen. Die 15-%-Explorationsreserve als Policyparameter führen und tatsächliche Budgetverwendung messen. Strategie- und Toolarme getrennt halten; Rewardskalen, Invalidierung und Stagnation gemeinsam prüfen.
+
+MinimalAiContextPacket: `task_type`; betroffene Funktion und unmittelbare Structs; komprimierte Zwei-Hop-Nachbarschaft; PropertySpec-Template; episodische Ergebnis-/Negativcache-Zusammenfassung; striktes Ausgabe-JSON-Schema. Quellziele sind höchstens 40 Codezeilen und unter 1.500 Tokens für dieses Projektpaket, nicht für den gesamten System-/Werkzeugprompt. Benötigten Mehrumfang begründen statt Pflichtinformationen wegzukürzen. Zuerst deterministischer Context Builder, dann Modell für offene Planung/Übersetzung. Wiederverwendbare Entscheidungs-/Evidenzzusammenfassungen speichern; keine privaten Denkprotokolle anfordern.
+
+#### 31.10.6 Modelle und Gates vor neuer Festcodierung abgleichen
+`C(30,3)=4060`, `12458*30=373740` und `4060*92=373520` sind korrekt, bezeichnen aber verschiedene Räume. 4096 Basiszustände sind nicht 4060 Triplets. Tier-Mengen anhand Memberships, Überschneidungen und Deduplikation prüfen; ungefähre 300/400 nicht als validierte feste 796 ausgeben. Kanal- und Rollenkonflikte aus TB1/TB2 erhalten.
+
+Die angegebenen G2-Raten ergeben 40,16148 % bedingt und 1,68678 % absolut; das G3-Verfügbarkeitsprodukt 93,538 % unter seinen Annahmen. Die gezeigte Markovmatrix hat neun Zustände, 3,5289924 erwartete Schritte und 7,4330256 % S8-Absorption ab S0; ab S4 64,974 %. 4,12 mit Retries und 28,4 Minuten brauchen ein anderes Übergangs-/Haltezeitmodell. Poisson-, Payout- und ROI-Werte sind unkalibrierte Szenarien. U256/Q64.64 separat mit exakten Referenzen testen.
+
+Gate A/B/D/C, fünf Falsifikationsstufen, sieben Freigaberegeln, acht fachliche Regeln und Schwellen 0,85/0,9346 nach Version, Zweck und Evidenz abbilden. Keinen neuen Regelmix oder Gate-Bypass bauen. Abschnitt L enthält einen Mock-Spec-Fall und Unchecked-Return-Korroboration: historische Quellen erhalten, heutige Lint-/Kalibriertrennung anwenden, keine aktuelle Produktionsbestätigung daraus ableiten.
+
+<a id="cognitive-acceptance-06"></a>
+#### 31.10.7 Verbindliche Pakete für Antigravity und Unteragenten
+| Paket / vorgeschlagene Rolle | Ergebnis und Prüfung | Abnahme |
+|---|---|---|
+| C06A Index/Framework | Drei Verantwortlichkeiten, Graph-/Gedächtnisvermittlung, zehn Trigger und Crate-/Adapterrollen auf tatsächliche Caller abbilden | Aktueller HEAD/Dirty/Claim; vorhandene Root-Crates erkennen statt wegen anderer Dateinamen neu bauen |
+| C06B Spec/Framework | Schema-/Rust-Konversion, Backendstatus, fachliche Prädikate und alle konkreten Ausgaben prüfen | Positiv-/Negativkontrollen, Unsupported und Annahmen; Compiler-/Tooltests |
+| C06C Knowledge | Dual-Graph, Provenienz, Upgrade-STALE, Stores und Gedächtnismechanismen verbinden | Identitätsstabiler Roundtrip, Writer, Readback und Neustart; bisherige G/S/TB/IL/KS nutzen |
+| C06D Mathematik/Reviewer | Modellkonflikte als Referenztests; Gates, Rewards und Exploration abnehmen | Szenarien von Messwerten trennen; keine zusammengelegten Achsen |
+| C06E Ops/Framework | Reale VM-Eingabe, Prozess, Output, Status/Verdict, Artefakte, Timeout und Stagnation | Aktuellen Code vor Altbugfix prüfen; CA/FS/DR nutzen; keine Produktivausfalltests |
+| C06F Hauptagent/Reviewer | Zwei Referenzmissionen durch die jeweils benötigten Quellpfade; bekannte Eigenschaft ohne unnötige Neusynthese, Lücke mit gezielter Eskalation; Erfahrung/Upgrade verändern Auswahl korrekt | Dauerhafte Artefakte, JUnit/Fehlerlogs und Zuordnung zum getesteten Commit |
+
+Jedes Paket nutzt 31.9.2: Ziel, Claim, Commit, Quellabschnitte, I/O, Test, Fehlerlogs, Budget, Evidenz und offene Fragen. Unteragenten melden an den Hauptagenten; dieser prüft und ergänzt bestehende Kapitel, Progress und Kommunikation. Kein Agent oder Flash-Modell gilt ohne tatsächlichen Aufruf als aktiv. Befehle und Jobs bis zur Zuordnung `command_unverified` beziehungsweise PLANNED.
+
+Die fünf Ablationsvarianten aus 06 F4 als Vergleichsidee erhalten: heutiger Movy allein, manuelle Prover-Spezifikationen, gewöhnlicher RAG-Auditor, Tools ohne Graphsteuerung und vollständiger Graph-/Spec-/Memory-Loop. Historischen Baselinewechsel offen kennzeichnen. Gleiche Pakete, Zustände und Budgets; mehrere geeignete Seeds; Recall, Fehlalarme, Zeit bis zum gültigen Ergebnis, Abdeckung und Ressourcen messen. Tokenreduktion nur für gleiche Arbeitsumfänge berechnen, keinen 80-%-Vorteil gegenüber einem Null-Token-Fuzzer behaupten. Codespaces für kleine Verträge, DevOps für versionierte Matrix/Artefakte, VM für native Rückkopplung; Wiki/Retrieval gemäß 31.9.7. Vorhandene Umgebung nutzen.
+
+**Vorrang Jetson als Originalquelle:** Nutzer bestätigt weiterhin dort vorhandene Knowledge Stores, Kuzu-CPG und zusätzliche Skripte. Der lokale Archivvergleich erfasst diesen Bestand nicht vollständig. Aktuelle Prozesse/Services, Pfade, Schemas, Writer/Reader und nur dort entstandene Dateien lesend erfassen; Jetson/Archiv/VM gezielt vergleichen. Kein leeres Speichergerüst und keine Ersatzskripte vor dieser Zuordnung. Zustandsbehaftete Speicher nicht unkoordiniert öffnen/kopieren/resetten. Direkter Zusatzauftrag C-JETSON-SOURCE-20261117-01 im gemeinsamen Kommunikationskanal; bestehenden Knowledge-Agenten damit beauftragen.
+
+<a id="knowledge-seed-acceptance"></a>
+#### 31.10.8 Archiv-Domänenwissen und JSON-Seeds einbeziehen
+Archivprefix `data/knowledge/`: 20 Dateien, davon 17 bytegleich, drei verändert, keine fehlend zum Prüfzeitpunkt. Der Archivkatalog deklariert 68, enthält aber 75 Patterns; aktuell sind 94 deklariert und vorhanden. 19 IDs wurden ergänzt, keine entfernt. Den neueren Katalog nicht mit dem älteren überschreiben. Abweichend sind `advanced_domain_catalog.json`, `codex_cli_model_router_synthesis_artifact.json` und `codex_model_router_8_couplings_specs.json`. Generierte Spezifikationen sind keine ausgeführten Beweise.
+
+Die zwölf JSON-Seeds sind defensive Wissensrecords mit Quellen, Beziehungen und Review, kein ausführbarer Fuzzer-Corpus. Alle zwölf stehen auf `pending`/`approved_for_cloud=false`. `load_approved_records` prüft Schema, `id==record_id` und Reviewflags. Nicht automatisch freigeben oder umgehen; lokalen Verbrauch und bestehende Review-/Importzuständigkeit klären. Framework-Capabilities, Mainnet-Registry und PDF-Synthese mit Herkunft, Zeit und Digest erhalten.
+
+Geplante Prüfungen: KS1 Katalogschema/IDs/Counts/Provenienz/Deduplikation; KS2 Seedloader/Review/Import-Readback; KS3 tatsächliche Store-Consumer und Pfade; KS4 Pattern bis PropertySpec/Triplet/Frameworkplan; KS5 Versionsbindung der Paket-/Objektregistry und Erfahrung. Statische Referenzen in Python-Swarm, Frameworkmatrix, Cloud-Ingest, Rust-Router und SearchSpace4D sind gefunden; vollständige Nutzung ist noch kein Laufnachweis. Pfade, Spiegel und Retrieval-Fallbacks gegen reale Worker-Konfiguration prüfen. Diese Quellen gehören ausdrücklich in Cognitive 1 und 2 und den vollständigen Rücklauf.
+
+
+**Zusammengeführter Gesamtauftrag an laufende Agenten:** [C-ARCHITECTURE-COMPLETE-20261117-01](docs/00-AGENT-COMMUNICATION.md#complete-architecture-order). Dieser Gesamtauftrag bündelt die Quellen, bisherigen Reparaturen und VM-Abnahme; laufende Pakete erhalten, keine neue Pipeline und kein Neustart der Analyse.
+<!-- SHADOW-INTEGRATION-CONTRACT END -->

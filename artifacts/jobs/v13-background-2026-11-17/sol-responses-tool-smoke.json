@@ -1,0 +1,23 @@
+{
+  "http": 200,
+  "model": "gpt-6.1-sol",
+  "status": "completed",
+  "usage": {
+    "input_tokens": 47,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens": 18,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 65
+  },
+  "output_types": [
+    "function_call"
+  ],
+  "function_names": [
+    "emit_value"
+  ]
+}

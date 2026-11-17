@@ -1,0 +1,39 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-7.4.4, pluggy-1.4.0 -- /usr/bin/python3
+rootdir: /mnt/disks/shadow-data/scratch/openclaw_vm_python_backends_20261117/run
+collecting ... collected 1 item
+
+tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074 FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________________ test_z3_formal_prover_dom_069_to_074 _____________________
+
+    def test_z3_formal_prover_dom_069_to_074():
+        from src.sui_audit_workflow.z3_formal_prover import Z3FormalProver
+    
+        prover = Z3FormalProver()
+        proofs = [
+>           ("DOM-069", prover.prove_dom_069_volo_lst_epoch_rate_jump()),
+            ("DOM-070", prover.prove_dom_070_aftermath_clearinghouse_margin()),
+            ("DOM-071", prover.prove_dom_071_bluefin_isolated_margin()),
+            ("DOM-072", prover.prove_dom_072_typus_strike_validation()),
+            ("DOM-073", prover.prove_dom_073_move2024_macro_nonlocal_return()),
+            ("DOM-074", prover.prove_dom_074_move2024_enum_variant_deserialization()),
+        ]
+E       AttributeError: 'Z3FormalProver' object has no attribute 'prove_dom_069_volo_lst_epoch_rate_jump'
+
+tests/test_v11_dataflow_domain_openclaw.py:134: AttributeError
+=============================== warnings summary ===============================
+tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074
+  /usr/lib/python3/dist-packages/z3/z3core.py:5: DeprecationWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html
+    import pkg_resources
+
+tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074
+  /usr/lib/python3/dist-packages/pkg_resources/__init__.py:2871: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('zope')`.
+  Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+    declare_namespace(pkg)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_v11_dataflow_domain_openclaw.py::test_z3_formal_prover_dom_069_to_074
+======================== 1 failed, 2 warnings in 0.20s =========================

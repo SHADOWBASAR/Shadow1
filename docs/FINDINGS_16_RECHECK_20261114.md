@@ -15,7 +15,7 @@ Du hast **teilweise recht**: Es war **nicht nur gegen Mocks**. Die KIs haben ech
 
 ## 1. Was Datei "16" wirklich ist
 
-- `data/findings/ALL_16_VERIFIED_FINDINGS.json` + `docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md`
+- `data/findings/ALL_16_VERIFIED_FINDINGS.json` (historischer Export; ehemaliger statischer Markdown-Katalog entfernt)
 - Export aus Heim-**Neo4j** (`FindingCandidateNode`, Script `scripts/query_all_16_findings.py`, `bolt://192.168.178.41:7687`), **Timestamp 2026-10-30T21:13 UTC**.
 - Trotz Name "16": enthält **52 Einträge**, Summe `total_tvl_risk_usd = 1.259.386.550,50`.
 

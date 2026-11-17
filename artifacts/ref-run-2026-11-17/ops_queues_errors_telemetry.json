@@ -1,0 +1,1814 @@
+{
+  "captured_at_utc": "2026-11-17T18:00:42Z",
+  "captured_epoch": 1794938442.56,
+  "eval_json_files": [
+    {
+      "target": "cetus_clmm",
+      "path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/eval.json",
+      "size_bytes": 170,
+      "mtime_utc": "2026-11-17T18:00:27Z",
+      "age_secs": 15.5,
+      "data": {
+        "instructions_sum": 108435621,
+        "coverage_hits": 0,
+        "executions_total": 622929,
+        "seeds_counts": 34,
+        "abort_seeds": 622759,
+        "crashes_count": 3,
+        "cycle": 7560,
+        "timestamp": 1794938427093
+      }
+    },
+    {
+      "target": "deepbook",
+      "path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/eval.json",
+      "size_bytes": 174,
+      "mtime_utc": "2026-11-17T18:00:21Z",
+      "age_secs": 21.4,
+      "data": {
+        "instructions_sum": 153148264,
+        "coverage_hits": 530,
+        "executions_total": 295560,
+        "seeds_counts": 1578,
+        "abort_seeds": 279484,
+        "crashes_count": 0,
+        "cycle": 5830,
+        "timestamp": 1794938421147
+      }
+    },
+    {
+      "target": "navi_prime",
+      "path": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/eval.json",
+      "size_bytes": 172,
+      "mtime_utc": "2026-11-17T18:00:39Z",
+      "age_secs": 2.9,
+      "data": {
+        "instructions_sum": 4162171,
+        "coverage_hits": 45,
+        "executions_total": 1735661,
+        "seeds_counts": 72,
+        "abort_seeds": 1705740,
+        "crashes_count": 0,
+        "cycle": 29350,
+        "timestamp": 1794938439638
+      }
+    },
+    {
+      "target": "scallop_protocol",
+      "path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/eval.json",
+      "size_bytes": 170,
+      "mtime_utc": "2026-11-17T04:17:52Z",
+      "age_secs": 49370.3,
+      "data": {
+        "instructions_sum": 24428289,
+        "coverage_hits": 0,
+        "executions_total": 56108,
+        "seeds_counts": 2049,
+        "abort_seeds": 47152,
+        "crashes_count": 0,
+        "cycle": 36430,
+        "timestamp": 1794889072311
+      }
+    },
+    {
+      "target": "sui_x_oracle_rules",
+      "path": "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/eval.json",
+      "size_bytes": 165,
+      "mtime_utc": "2026-11-17T17:56:30Z",
+      "age_secs": 252.3,
+      "data": {
+        "instructions_sum": 4138826,
+        "coverage_hits": 2069,
+        "executions_total": 6392,
+        "seeds_counts": 59,
+        "abort_seeds": 6125,
+        "crashes_count": 3,
+        "cycle": 80,
+        "timestamp": 1794938190288
+      }
+    },
+    {
+      "target": "suilend",
+      "path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/eval.json",
+      "size_bytes": 177,
+      "mtime_utc": "2026-11-17T18:00:41Z",
+      "age_secs": 0.7,
+      "data": {
+        "instructions_sum": 73455861,
+        "coverage_hits": 685,
+        "executions_total": 847462,
+        "seeds_counts": 1618,
+        "abort_seeds": 619803,
+        "crashes_count": 1358,
+        "cycle": 18180,
+        "timestamp": 1794938441873
+      }
+    },
+    {
+      "target": "triplet1_cetus_navi_deepbook",
+      "path": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/eval.json",
+      "size_bytes": 173,
+      "mtime_utc": "2026-11-17T18:00:40Z",
+      "age_secs": 2.4,
+      "data": {
+        "instructions_sum": 206072510,
+        "coverage_hits": 524,
+        "executions_total": 445352,
+        "seeds_counts": 683,
+        "abort_seeds": 407772,
+        "crashes_count": 0,
+        "cycle": 5500,
+        "timestamp": 1794938440188
+      }
+    },
+    {
+      "target": "triplet2_scallop_suilend_xoracle",
+      "path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/eval.json",
+      "size_bytes": 172,
+      "mtime_utc": "2026-11-17T04:17:18Z",
+      "age_secs": 49403.8,
+      "data": {
+        "instructions_sum": 21624119,
+        "coverage_hits": 0,
+        "executions_total": 136874,
+        "seeds_counts": 1496,
+        "abort_seeds": 88064,
+        "crashes_count": 110,
+        "cycle": 1520,
+        "timestamp": 1794889038787
+      }
+    },
+    {
+      "target": "turbos_bucket_aftermath",
+      "path": "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/eval.json",
+      "size_bytes": 159,
+      "mtime_utc": "2026-11-17T11:07:55Z",
+      "age_secs": 24767.1,
+      "data": {
+        "instructions_sum": 95670,
+        "coverage_hits": 0,
+        "executions_total": 791,
+        "seeds_counts": 63,
+        "abort_seeds": 492,
+        "crashes_count": 33,
+        "cycle": 10,
+        "timestamp": 1794913675478
+      }
+    },
+    {
+      "target": "x_oracle",
+      "path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/eval.json",
+      "size_bytes": 170,
+      "mtime_utc": "2026-11-17T18:00:41Z",
+      "age_secs": 1.3,
+      "data": {
+        "instructions_sum": 446078,
+        "coverage_hits": 104,
+        "executions_total": 51198,
+        "seeds_counts": 2049,
+        "abort_seeds": 50198,
+        "crashes_count": 0,
+        "cycle": 40390,
+        "timestamp": 1794938441213
+      }
+    }
+  ],
+  "movy_sync_orchestrator_status.json": {
+    "mtime_utc": "2026-11-17T17:58:21Z",
+    "age_secs": 141.3,
+    "data": {
+      "timestamp": "2026-11-17T17:58:21.269331+00:00",
+      "specialist": "Movy_Graph_Harnesses_And_DualSolver_Specialist",
+      "compliance": {
+        "zero_belobog_doctrine": "Active - Belobog permanently excluded; Movy v0.0.4 Sovereign Core canonical",
+        "zero_fake_fallback": "Active - Typed offline statuses and honest witness recording",
+        "gcp_target_binding": "shadow-511912.shadow_asi_arch"
+      },
+      "resource_budget": {
+        "vcpus": 12,
+        "ram_used_pct": 31.15,
+        "ram_avail_gb": 64.92,
+        "shm_used_pct": 2.16,
+        "max_ram_pct": 75.0,
+        "max_shm_pct": 70.0,
+        "within_budget": true
+      },
+      "processes": {
+        "real_dual_solver_smt_racer": {
+          "pid": 1849364,
+          "cpu": 9.4,
+          "mem": 0.0,
+          "etime": "04:40:42",
+          "status": "RUNNING"
+        },
+        "cetus_clmm": {
+          "pid": 1066,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:36",
+          "status": "RUNNING"
+        },
+        "navi_prime": {
+          "pid": 1073,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:36",
+          "status": "RUNNING"
+        },
+        "x_oracle": {
+          "pid": 1076,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:36",
+          "status": "RUNNING"
+        },
+        "deepbook": {
+          "pid": 1084,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:36",
+          "status": "RUNNING"
+        },
+        "triplet1_cetus_navi_deepbook": {
+          "pid": 1092,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:36",
+          "status": "RUNNING"
+        },
+        "scallop_protocol": {
+          "status": "THROTTLED_RESOURCE_BUDGET",
+          "ram_used_pct": 29.58,
+          "shm_used_pct": 2.16,
+          "active_movy_workers": 16
+        },
+        "triplet2_scallop_suilend_xoracle": {
+          "status": "THROTTLED_RESOURCE_BUDGET",
+          "ram_used_pct": 29.58,
+          "shm_used_pct": 2.16,
+          "active_movy_workers": 16
+        },
+        "suilend": {
+          "pid": 1105,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:35",
+          "status": "RUNNING"
+        },
+        "sui_x_oracle_rules": {
+          "pid": 1108,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:35",
+          "status": "RUNNING"
+        },
+        "turbos_bucket_aftermath": {
+          "pid": 1113,
+          "cpu": 0.0,
+          "mem": 0.0,
+          "etime": "06:52:35",
+          "status": "RUNNING"
+        }
+      },
+      "execution_metrics": {
+        "cetus_clmm": {
+          "crashes": 2032,
+          "objectives": 0,
+          "queue_seeds": 56,
+          "coverage_hits": 0,
+          "lcov_hit_lines": 0,
+          "executions_total": 618977,
+          "instructions_sum": 107614913,
+          "tree_trace_snapshots": 12,
+          "latest_log_stat": "2026-11-17T17:58:15.194104Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 6h-52m-43s, clients: 1, corpus: 34, objectives: 3, executions: 619606, exec/sec: 25.02, stability: 1/1 (100%), code-fb: 1/16384 (0%)"
+        },
+        "navi_prime": {
+          "crashes": 0,
+          "objectives": 0,
+          "queue_seeds": 94,
+          "coverage_hits": 45,
+          "lcov_hit_lines": 7,
+          "executions_total": 1727274,
+          "instructions_sum": 4140853,
+          "tree_trace_snapshots": 12,
+          "latest_log_stat": ""
+        },
+        "x_oracle": {
+          "crashes": 0,
+          "objectives": 0,
+          "queue_seeds": 2071,
+          "coverage_hits": 104,
+          "lcov_hit_lines": 21,
+          "executions_total": 51002,
+          "instructions_sum": 444421,
+          "tree_trace_snapshots": 12,
+          "latest_log_stat": "2026-11-17T17:58:20.710397Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 6h-53m-5s, clients: 1, corpus: 2049, objectives: 0, executions: 51007, exec/sec: 2.058, code-fb: 25/16384 (0%)"
+        },
+        "deepbook": {
+          "crashes": 1256,
+          "objectives": 0,
+          "queue_seeds": 1600,
+          "coverage_hits": 530,
+          "lcov_hit_lines": 80,
+          "executions_total": 294051,
+          "instructions_sum": 152514889,
+          "tree_trace_snapshots": 12,
+          "latest_log_stat": "2026-11-17T17:58:19.659655Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 6h-52m-54s, clients: 1, corpus: 1578, objectives: 0, executions: 294229, exec/sec: 11.88, stability: 123/123 (100%), code-fb: 123/16384 (0%)"
+        },
+        "triplet1_cetus_navi_deepbook": {
+          "crashes": 0,
+          "objectives": 0,
+          "queue_seeds": 705,
+          "coverage_hits": 524,
+          "lcov_hit_lines": 0,
+          "executions_total": 443042,
+          "instructions_sum": 204682426,
+          "tree_trace_snapshots": 12,
+          "latest_log_stat": "2026-11-17T17:58:19.870713Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 6h-52m-56s, clients: 1, corpus: 683, objectives: 0, executions: 443201, exec/sec: 17.89, stability: 141/141 (100%), code-fb: 141/16384 (0%)"
+        },
+        "scallop_protocol": {
+          "crashes": 0,
+          "objectives": 0,
+          "queue_seeds": 2071,
+          "coverage_hits": 0,
+          "lcov_hit_lines": 0,
+          "executions_total": 56108,
+          "instructions_sum": 24428289,
+          "tree_trace_snapshots": 0,
+          "latest_log_stat": ""
+        },
+        "triplet2_scallop_suilend_xoracle": {
+          "crashes": 3059,
+          "objectives": 0,
+          "queue_seeds": 1514,
+          "coverage_hits": 0,
+          "lcov_hit_lines": 0,
+          "executions_total": 136874,
+          "instructions_sum": 21624119,
+          "tree_trace_snapshots": 0,
+          "latest_log_stat": ""
+        },
+        "suilend": {
+          "crashes": 5579,
+          "objectives": 0,
+          "queue_seeds": 35172,
+          "coverage_hits": 685,
+          "lcov_hit_lines": 86,
+          "executions_total": 843343,
+          "instructions_sum": 73090269,
+          "tree_trace_snapshots": 12,
+          "latest_log_stat": "2026-11-17T17:58:20.542198Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 6h-52m-56s, clients: 1, corpus: 1618, objectives: 1351, executions: 843343, exec/sec: 34.04, code-fb: 293/16384 (1%), stability: 293/293 (100%)"
+        },
+        "sui_x_oracle_rules": {
+          "crashes": 3,
+          "objectives": 0,
+          "queue_seeds": 68,
+          "coverage_hits": 2069,
+          "lcov_hit_lines": 0,
+          "executions_total": 6392,
+          "instructions_sum": 4138826,
+          "tree_trace_snapshots": 0,
+          "latest_log_stat": "2026-11-17T17:56:36.144972Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 6h-50m-44s, clients: 1, corpus: 59, objectives: 3, executions: 6523, exec/sec: 0.265, stability: 152/152 (100%), code-fb: 419/16384 (2%)"
+        },
+        "turbos_bucket_aftermath": {
+          "crashes": 82,
+          "objectives": 0,
+          "queue_seeds": 86,
+          "coverage_hits": 0,
+          "lcov_hit_lines": 0,
+          "executions_total": 791,
+          "instructions_sum": 95670,
+          "tree_trace_snapshots": 0,
+          "latest_log_stat": ""
+        }
+      },
+      "orthogonal_scans": {
+        "status": "cached_recent"
+      },
+      "graph_synchronization": {
+        "contracts": 179,
+        "functions": 1824,
+        "calls": 3253,
+        "structs": 308,
+        "neo4j_synced": true,
+        "neo4j_nodes": 14227,
+        "neo4j_rels": 18993,
+        "kuzu_synced": true,
+        "target_bigquery_binding": "shadow-511912.shadow_asi_arch"
+      },
+      "dual_solver_ipc": {
+        "injected_sat_seeds": 30,
+        "shm_ipc_witnesses": true
+      },
+      "consolidated_pocs": {
+        "total_pocs": 24262,
+        "new_pocs": 0,
+        "raw_crash_files": 12011
+      }
+    }
+  },
+  "solver_racing_metrics.json": {
+    "mtime_utc": "2026-11-17T15:36:43Z",
+    "age_secs": 8638.8,
+    "data": {
+      "cvc5_version": "cvc5 1.4.2 [git 282d5e0 on branch HEAD]",
+      "z3_version": "Z3 version 4.11.2 - 64 bit",
+      "total_races": 168267,
+      "sat_count": 126199,
+      "unsat_count": 0,
+      "cvc5_wins": 90229,
+      "z3_wins": 78038,
+      "avg_cvc5_ms": 1388.916,
+      "avg_z3_ms": 1371.169,
+      "recent_races": "<list len=50>"
+    }
+  },
+  "queues": {
+    "dev_shm_shadow_ipc": {
+      "exists": true,
+      "file_count": 89,
+      "ext_counts": {
+        ".json": 87,
+        ".prom": 2
+      },
+      "total_bytes": 156730,
+      "newest_age_secs": 1.0,
+      "oldest_age_secs": 1459.6,
+      "sample_files": [
+        "kuzu_l2_summary.json",
+        "live_state.json",
+        "metrics.prom",
+        "movy_control.json",
+        "movy_control_aftermath.json",
+        "movy_control_bucket.json",
+        "movy_control_cetus_clmm.json",
+        "movy_control_deepbook.json",
+        "movy_control_navi_prime.json",
+        "movy_control_scallop_protocol.json",
+        "movy_control_sui_x_oracle_rules.json",
+        "movy_control_suilend.json",
+        "movy_control_triplet1_cetus_navi_deepbook.json",
+        "movy_control_triplet2_scallop_suilend_xoracle.json",
+        "movy_control_turbos.json"
+      ]
+    },
+    "smt_queue": {
+      "exists": true,
+      "file_count": 512,
+      "ext_counts": {
+        ".smt2": 512
+      },
+      "total_bytes": 302834,
+      "newest_age_secs": 16981.4,
+      "oldest_age_secs": 17371.3,
+      "sample_files": [
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_04a1d3836b9c6054.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_050b56f0c419eedd.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_06b28b361056b937.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_07315031812d1991.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_08caa22c7b665674.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_092653ca676fe84e.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_0a2f7ac5fbbb259f.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_0d4305aed4ea12f8.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_0e18d22ee77f7000.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_1919da8dc52463bc.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_1d9685f798cd0f48.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_23b9f440cd2ca71b.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_2474581c83ee2909.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_259050a6feb097b9.smt2",
+        "movy_runs_MOVY_INFINITE_LOOP_ORACLE_MOVY_RUNS_25d1c5dad383456d.smt2"
+      ]
+    }
+  },
+  "listening_tcp": [
+    "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess",
+    "LISTEN 0      4096       127.0.0.1:38171      0.0.0.0:*",
+    "LISTEN 0      5            0.0.0.0:9101       0.0.0.0:*",
+    "LISTEN 0      5            0.0.0.0:9090       0.0.0.0:*",
+    "LISTEN 0      4096       127.0.0.1:7687       0.0.0.0:*",
+    "LISTEN 0      4096       127.0.0.1:7474       0.0.0.0:*",
+    "LISTEN 0      128        127.0.0.1:9002       0.0.0.0:*",
+    "LISTEN 0      128        127.0.0.1:9005       0.0.0.0:*",
+    "LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*",
+    "LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*",
+    "LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*",
+    "LISTEN 0      100        127.0.0.1:18789      0.0.0.0:*",
+    "LISTEN 0      128          0.0.0.0:20202      0.0.0.0:*",
+    "LISTEN 0      4096            [::]:22            [::]:*",
+    "LISTEN 0      4096               *:20201            *:*"
+  ],
+  "systemd_unit_snippets": {
+    "shadow-bridge-daemon.service": [
+      "Environment=PYTHONUNBUFFERED=1",
+      "ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/Shadow1/scripts/treetracer_belobog_bridge.py --daemon --interval 15",
+      "StandardOutput=append:/mnt/disks/shadow-data/logs/bridge_daemon.log",
+      "StandardError=append:/mnt/disks/shadow-data/logs/bridge_daemon.log"
+    ],
+    "shadow-movy-engine.service": [
+      "ExecStart=/usr/bin/python3 /usr/local/bin/shadow_movy_l0_l9_engine.py --daemon --interval 60",
+      "Environment=\"PYTHONUNBUFFERED=1\"",
+      "Environment=\"PATH=/usr/local/bin:/usr/bin:/bin\""
+    ],
+    "shadow-movy-orchestrator.service": [
+      "ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon",
+      "StandardOutput=append:/mnt/disks/shadow-data/movy_orchestrator_systemd.log",
+      "StandardError=append:/mnt/disks/shadow-data/movy_orchestrator_systemd.log"
+    ],
+    "shadow-ops-auto-error-watchdog.service": [
+      "ExecStart=/usr/bin/python3 /usr/local/bin/shadow_ops_auto_error_watchdog.py"
+    ],
+    "shadow-prometheus-exporter.service": [
+      "ExecStart=/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py"
+    ],
+    "shadow-rust-controller.service": [
+      "ExecStart=/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912",
+      "StandardOutput=append:/mnt/disks/shadow-data/shadow-rust-controller.log",
+      "StandardError=append:/mnt/disks/shadow-data/shadow-rust-controller.log"
+    ],
+    "shadow-stage3-5-verifier.service": [
+      "ExecStart=/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py",
+      "StandardOutput=journal",
+      "StandardError=journal"
+    ],
+    "shadow-telemetry-engine.service": [
+      "ExecStart=/usr/bin/python3 /usr/local/bin/shadow_closed_loop_and_telemetry_engine.py",
+      "StandardOutput=journal",
+      "StandardError=journal"
+    ]
+  },
+  "prometheus_probes": {
+    "http://127.0.0.1:9101/metrics": {
+      "reachable": true,
+      "status": 200,
+      "total_lines": 206,
+      "non_comment_lines": 112,
+      "shadow_sample_lines": [
+        "shadow_ram_used_bytes 31063707648",
+        "shadow_movy_status{target=\"cetus_clmm\"} 1",
+        "shadow_movy_executions_total{target=\"cetus_clmm\"} 622929",
+        "shadow_movy_instructions_sum{target=\"cetus_clmm\"} 108435621",
+        "shadow_movy_coverage_hits{target=\"cetus_clmm\"} 0",
+        "shadow_movy_abort_seeds_total{target=\"cetus_clmm\"} 622759",
+        "shadow_movy_crashes_total{target=\"cetus_clmm\"} 2032",
+        "shadow_movy_queue_seeds{target=\"cetus_clmm\"} 56",
+        "shadow_movy_lcov_instrumented_lines{target=\"cetus_clmm\"} 0",
+        "shadow_movy_status{target=\"navi_prime\"} 1",
+        "shadow_movy_executions_total{target=\"navi_prime\"} 1734958",
+        "shadow_movy_instructions_sum{target=\"navi_prime\"} 4161072",
+        "shadow_movy_coverage_hits{target=\"navi_prime\"} 45",
+        "shadow_movy_abort_seeds_total{target=\"navi_prime\"} 1705044",
+        "shadow_movy_crashes_total{target=\"navi_prime\"} 0",
+        "shadow_movy_queue_seeds{target=\"navi_prime\"} 94",
+        "shadow_movy_lcov_instrumented_lines{target=\"navi_prime\"} 0",
+        "shadow_movy_status{target=\"deepbook\"} 1",
+        "shadow_movy_executions_total{target=\"deepbook\"} 295560",
+        "shadow_movy_instructions_sum{target=\"deepbook\"} 153148264",
+        "shadow_movy_coverage_hits{target=\"deepbook\"} 530",
+        "shadow_movy_abort_seeds_total{target=\"deepbook\"} 279484",
+        "shadow_movy_crashes_total{target=\"deepbook\"} 1256",
+        "shadow_movy_queue_seeds{target=\"deepbook\"} 1600",
+        "shadow_movy_lcov_instrumented_lines{target=\"deepbook\"} 0",
+        "shadow_movy_status{target=\"scallop_protocol\"} 0",
+        "shadow_movy_executions_total{target=\"scallop_protocol\"} 56108",
+        "shadow_movy_instructions_sum{target=\"scallop_protocol\"} 24428289",
+        "shadow_movy_coverage_hits{target=\"scallop_protocol\"} 0",
+        "shadow_movy_abort_seeds_total{target=\"scallop_protocol\"} 47152",
+        "shadow_movy_crashes_total{target=\"scallop_protocol\"} 0",
+        "shadow_movy_queue_seeds{target=\"scallop_protocol\"} 2071",
+        "shadow_movy_lcov_instrumented_lines{target=\"scallop_protocol\"} 0",
+        "shadow_movy_status{target=\"suilend\"} 1",
+        "shadow_movy_executions_total{target=\"suilend\"} 846330",
+        "shadow_movy_instructions_sum{target=\"suilend\"} 73340683",
+        "shadow_movy_coverage_hits{target=\"suilend\"} 685",
+        "shadow_movy_abort_seeds_total{target=\"suilend\"} 619017",
+        "shadow_movy_crashes_total{target=\"suilend\"} 5579",
+        "shadow_movy_queue_seeds{target=\"suilend\"} 35172",
+        "shadow_movy_lcov_instrumented_lines{target=\"suilend\"} 0",
+        "shadow_movy_status{target=\"x_oracle\"} 1",
+        "shadow_movy_executions_total{target=\"x_oracle\"} 51188",
+        "shadow_movy_instructions_sum{target=\"x_oracle\"} 446078",
+        "shadow_movy_coverage_hits{target=\"x_oracle\"} 104",
+        "shadow_movy_abort_seeds_total{target=\"x_oracle\"} 50188",
+        "shadow_movy_crashes_total{target=\"x_oracle\"} 0",
+        "shadow_movy_queue_seeds{target=\"x_oracle\"} 2071",
+        "shadow_movy_lcov_instrumented_lines{target=\"x_oracle\"} 0",
+        "shadow_movy_status{target=\"triplet1_cetus_navi_deepbook\"} 1",
+        "shadow_movy_executions_total{target=\"triplet1_cetus_navi_deepbook\"} 444037",
+        "shadow_movy_instructions_sum{target=\"triplet1_cetus_navi_deepbook\"} 205341718",
+        "shadow_movy_coverage_hits{target=\"triplet1_cetus_navi_deepbook\"} 524",
+        "shadow_movy_abort_seeds_total{target=\"triplet1_cetus_navi_deepbook\"} 406500",
+        "shadow_movy_crashes_total{target=\"triplet1_cetus_navi_deepbook\"} 0",
+        "shadow_movy_queue_seeds{target=\"triplet1_cetus_navi_deepbook\"} 705",
+        "shadow_movy_lcov_instrumented_lines{target=\"triplet1_cetus_navi_deepbook\"} 0",
+        "shadow_movy_status{target=\"triplet2_scallop_suilend_xoracle\"} 0",
+        "shadow_movy_executions_total{target=\"triplet2_scallop_suilend_xoracle\"} 136874",
+        "shadow_movy_instructions_sum{target=\"triplet2_scallop_suilend_xoracle\"} 21624119",
+        "shadow_movy_coverage_hits{target=\"triplet2_scallop_suilend_xoracle\"} 0",
+        "shadow_movy_abort_seeds_total{target=\"triplet2_scallop_suilend_xoracle\"} 88064",
+        "shadow_movy_crashes_total{target=\"triplet2_scallop_suilend_xoracle\"} 3059",
+        "shadow_movy_queue_seeds{target=\"triplet2_scallop_suilend_xoracle\"} 1514",
+        "shadow_movy_lcov_instrumented_lines{target=\"triplet2_scallop_suilend_xoracle\"} 0",
+        "shadow_movy_active_processes 6",
+        "shadow_movy_treetracer_status 1",
+        "shadow_movy_oracles_active 7",
+        "shadow_sui_fork_real_up{port=\"9002\",checkpoint=\"339738000\"} 1",
+        "shadow_sui_fork_real_up{port=\"9005\",checkpoint=\"341905794\"} 1",
+        "shadow_sui_fork_ssd_bytes{dir=\"sui_fork_data\"} 12723975",
+        "shadow_sui_fork_ssd_bytes{dir=\"sui_fork_data_341905794\"} 8670093",
+        "shadow_dual_solver_racer_up 1",
+        "shadow_dual_solver_total_races 168267",
+        "shadow_dual_solver_sat_count 126199",
+        "shadow_dual_solver_cvc5_wins 90229",
+        "shadow_dual_solver_z3_wins 78038",
+        "shadow_sui_prover_status 1",
+        "shadow_sui_prover_verified_specs 84",
+        "shadow_certora_cvlm_status 1"
+      ],
+      "first_30_lines": [
+        "# HELP shadow_ram_used_bytes Total RAM used on Master VM in bytes",
+        "# TYPE shadow_ram_used_bytes gauge",
+        "shadow_ram_used_bytes 31063707648",
+        "# HELP shadow_movy_status Status of Movy instance per target (1=running, 0=down)",
+        "# TYPE shadow_movy_status gauge",
+        "# HELP shadow_movy_executions_total Total Movy executions per target",
+        "# TYPE shadow_movy_executions_total counter",
+        "# HELP shadow_movy_instructions_sum Total Move VM instructions executed per target",
+        "# TYPE shadow_movy_instructions_sum counter",
+        "# HELP shadow_movy_coverage_hits Cumulative coverage edge hits per target",
+        "# TYPE shadow_movy_coverage_hits counter",
+        "# HELP shadow_movy_abort_seeds_total Total aborted seed executions per target",
+        "# TYPE shadow_movy_abort_seeds_total counter",
+        "# HELP shadow_movy_crashes_total Total Movy crashes/objectives found per target",
+        "# TYPE shadow_movy_crashes_total counter",
+        "# HELP shadow_movy_queue_seeds Corpus queue seeds per target",
+        "# TYPE shadow_movy_queue_seeds gauge",
+        "# HELP shadow_movy_lcov_instrumented_lines Instrumented lines in LCOV per target",
+        "# TYPE shadow_movy_lcov_instrumented_lines gauge",
+        "# HELP shadow_movy_treetracer_status TreeTracer/eval telemetry active (1=active, 0=inactive)",
+        "# TYPE shadow_movy_treetracer_status gauge",
+        "# HELP shadow_movy_oracles_active Total native oracle modules present while Movy is active",
+        "# TYPE shadow_movy_oracles_active gauge",
+        "shadow_movy_status{target=\"cetus_clmm\"} 1",
+        "shadow_movy_executions_total{target=\"cetus_clmm\"} 622929",
+        "shadow_movy_instructions_sum{target=\"cetus_clmm\"} 108435621",
+        "shadow_movy_coverage_hits{target=\"cetus_clmm\"} 0",
+        "shadow_movy_abort_seeds_total{target=\"cetus_clmm\"} 622759",
+        "shadow_movy_crashes_total{target=\"cetus_clmm\"} 2032",
+        "shadow_movy_queue_seeds{target=\"cetus_clmm\"} 56"
+      ]
+    },
+    "http://127.0.0.1:9090/metrics": {
+      "reachable": true,
+      "status": 200,
+      "total_lines": 162,
+      "non_comment_lines": 102,
+      "shadow_sample_lines": [
+        "movy_campaign_cycles{run=\"cetus_clmm\"} 7560",
+        "movy_campaign_cycles{run=\"deepbook\"} 5830",
+        "movy_campaign_cycles{run=\"navi_prime\"} 29350",
+        "movy_campaign_cycles{run=\"scallop_protocol\"} 36430",
+        "movy_campaign_cycles{run=\"sui_x_oracle_rules\"} 80",
+        "movy_campaign_cycles{run=\"suilend\"} 18180",
+        "movy_campaign_cycles{run=\"triplet1_cetus_navi_deepbook\"} 5500",
+        "movy_campaign_cycles{run=\"triplet2_scallop_suilend_xoracle\"} 1520",
+        "movy_campaign_cycles{run=\"turbos_bucket_aftermath\"} 10",
+        "movy_campaign_cycles{run=\"x_oracle\"} 40390",
+        "movy_campaign_seeds{run=\"cetus_clmm\"} 34",
+        "movy_campaign_seeds{run=\"deepbook\"} 1578",
+        "movy_campaign_seeds{run=\"navi_prime\"} 72",
+        "movy_campaign_seeds{run=\"scallop_protocol\"} 2049",
+        "movy_campaign_seeds{run=\"sui_x_oracle_rules\"} 59",
+        "movy_campaign_seeds{run=\"suilend\"} 1618",
+        "movy_campaign_seeds{run=\"triplet1_cetus_navi_deepbook\"} 683",
+        "movy_campaign_seeds{run=\"triplet2_scallop_suilend_xoracle\"} 1496",
+        "movy_campaign_seeds{run=\"turbos_bucket_aftermath\"} 63",
+        "movy_campaign_seeds{run=\"x_oracle\"} 2049",
+        "movy_campaign_abort_seeds{run=\"cetus_clmm\"} 622759",
+        "movy_campaign_abort_seeds{run=\"deepbook\"} 279484",
+        "movy_campaign_abort_seeds{run=\"navi_prime\"} 1705740",
+        "movy_campaign_abort_seeds{run=\"scallop_protocol\"} 47152",
+        "movy_campaign_abort_seeds{run=\"sui_x_oracle_rules\"} 6125",
+        "movy_campaign_abort_seeds{run=\"suilend\"} 619803",
+        "movy_campaign_abort_seeds{run=\"triplet1_cetus_navi_deepbook\"} 407772",
+        "movy_campaign_abort_seeds{run=\"triplet2_scallop_suilend_xoracle\"} 88064",
+        "movy_campaign_abort_seeds{run=\"turbos_bucket_aftermath\"} 492",
+        "movy_campaign_abort_seeds{run=\"x_oracle\"} 50198",
+        "movy_campaign_crashes{run=\"cetus_clmm\"} 2032",
+        "movy_campaign_crashes{run=\"deepbook\"} 1256",
+        "movy_campaign_crashes{run=\"navi_prime\"} 0",
+        "movy_campaign_crashes{run=\"scallop_protocol\"} 0",
+        "movy_campaign_crashes{run=\"sui_x_oracle_rules\"} 3",
+        "movy_campaign_crashes{run=\"suilend\"} 5579",
+        "movy_campaign_crashes{run=\"triplet1_cetus_navi_deepbook\"} 0",
+        "movy_campaign_crashes{run=\"triplet2_scallop_suilend_xoracle\"} 3059",
+        "movy_campaign_crashes{run=\"turbos_bucket_aftermath\"} 82",
+        "movy_campaign_crashes{run=\"x_oracle\"} 0",
+        "movy_campaign_instructions_total{run=\"cetus_clmm\"} 108435621",
+        "movy_campaign_instructions_total{run=\"deepbook\"} 153148264",
+        "movy_campaign_instructions_total{run=\"navi_prime\"} 4162171",
+        "movy_campaign_instructions_total{run=\"scallop_protocol\"} 24428289",
+        "movy_campaign_instructions_total{run=\"sui_x_oracle_rules\"} 4138826",
+        "movy_campaign_instructions_total{run=\"suilend\"} 73455861",
+        "movy_campaign_instructions_total{run=\"triplet1_cetus_navi_deepbook\"} 206072510",
+        "movy_campaign_instructions_total{run=\"triplet2_scallop_suilend_xoracle\"} 21624119",
+        "movy_campaign_instructions_total{run=\"turbos_bucket_aftermath\"} 95670",
+        "movy_campaign_instructions_total{run=\"x_oracle\"} 446078",
+        "movy_campaign_executions_total{run=\"cetus_clmm\"} 622929",
+        "movy_campaign_executions_total{run=\"deepbook\"} 295560",
+        "movy_campaign_executions_total{run=\"navi_prime\"} 1735661",
+        "movy_campaign_executions_total{run=\"scallop_protocol\"} 56108",
+        "movy_campaign_executions_total{run=\"sui_x_oracle_rules\"} 6392",
+        "movy_campaign_executions_total{run=\"suilend\"} 847462",
+        "movy_campaign_executions_total{run=\"triplet1_cetus_navi_deepbook\"} 445352",
+        "movy_campaign_executions_total{run=\"triplet2_scallop_suilend_xoracle\"} 136874",
+        "movy_campaign_executions_total{run=\"turbos_bucket_aftermath\"} 791",
+        "movy_campaign_executions_total{run=\"x_oracle\"} 51198",
+        "movy_campaign_coverage_hits{run=\"cetus_clmm\"} 0",
+        "movy_campaign_coverage_hits{run=\"deepbook\"} 530",
+        "movy_campaign_coverage_hits{run=\"navi_prime\"} 45",
+        "movy_campaign_coverage_hits{run=\"scallop_protocol\"} 0",
+        "movy_campaign_coverage_hits{run=\"sui_x_oracle_rules\"} 2069",
+        "movy_campaign_coverage_hits{run=\"suilend\"} 685",
+        "movy_campaign_coverage_hits{run=\"triplet1_cetus_navi_deepbook\"} 524",
+        "movy_campaign_coverage_hits{run=\"triplet2_scallop_suilend_xoracle\"} 0",
+        "movy_campaign_coverage_hits{run=\"turbos_bucket_aftermath\"} 0",
+        "movy_campaign_coverage_hits{run=\"x_oracle\"} 104",
+        "movy_campaign_seeds_total 9701",
+        "movy_campaign_abort_seeds_total 3827589",
+        "movy_campaign_crashes_total 12011",
+        "movy_campaign_cycles_total 144850",
+        "movy_campaign_instructions_sum_total 596007409",
+        "movy_campaign_executions_sum_total 4198327",
+        "movy_campaign_coverage_hits_total 3957",
+        "movy_runs 0",
+        "sophia_verified_findings 2464",
+        "sophia_episodes_total 8448"
+      ],
+      "first_30_lines": [
+        "# HELP movy_campaign_cycles Fuzzing cycles completed per run",
+        "# TYPE movy_campaign_cycles counter",
+        "movy_campaign_cycles{run=\"cetus_clmm\"} 7560",
+        "movy_campaign_cycles{run=\"deepbook\"} 5830",
+        "movy_campaign_cycles{run=\"navi_prime\"} 29350",
+        "movy_campaign_cycles{run=\"scallop_protocol\"} 36430",
+        "movy_campaign_cycles{run=\"sui_x_oracle_rules\"} 80",
+        "movy_campaign_cycles{run=\"suilend\"} 18180",
+        "movy_campaign_cycles{run=\"triplet1_cetus_navi_deepbook\"} 5500",
+        "movy_campaign_cycles{run=\"triplet2_scallop_suilend_xoracle\"} 1520",
+        "movy_campaign_cycles{run=\"turbos_bucket_aftermath\"} 10",
+        "movy_campaign_cycles{run=\"x_oracle\"} 40390",
+        "# HELP movy_campaign_seeds Generated and tested seeds per run",
+        "# TYPE movy_campaign_seeds counter",
+        "movy_campaign_seeds{run=\"cetus_clmm\"} 34",
+        "movy_campaign_seeds{run=\"deepbook\"} 1578",
+        "movy_campaign_seeds{run=\"navi_prime\"} 72",
+        "movy_campaign_seeds{run=\"scallop_protocol\"} 2049",
+        "movy_campaign_seeds{run=\"sui_x_oracle_rules\"} 59",
+        "movy_campaign_seeds{run=\"suilend\"} 1618",
+        "movy_campaign_seeds{run=\"triplet1_cetus_navi_deepbook\"} 683",
+        "movy_campaign_seeds{run=\"triplet2_scallop_suilend_xoracle\"} 1496",
+        "movy_campaign_seeds{run=\"turbos_bucket_aftermath\"} 63",
+        "movy_campaign_seeds{run=\"x_oracle\"} 2049",
+        "# HELP movy_campaign_abort_seeds Aborted seed executions per run",
+        "# TYPE movy_campaign_abort_seeds counter",
+        "movy_campaign_abort_seeds{run=\"cetus_clmm\"} 622759",
+        "movy_campaign_abort_seeds{run=\"deepbook\"} 279484",
+        "movy_campaign_abort_seeds{run=\"navi_prime\"} 1705740",
+        "movy_campaign_abort_seeds{run=\"scallop_protocol\"} 47152"
+      ]
+    },
+    "http://127.0.0.1:9100/metrics": {
+      "reachable": false,
+      "error": "<urlopen error [Errno 111] Connection refused>"
+    },
+    "http://127.0.0.1:8000/metrics": {
+      "reachable": false,
+      "error": "<urlopen error [Errno 111] Connection refused>"
+    },
+    "http://127.0.0.1:9091/metrics": {
+      "reachable": false,
+      "error": "<urlopen error [Errno 111] Connection refused>"
+    }
+  },
+  "discovered_log_files": [
+    {
+      "path": "/mnt/disks/shadow-data/bridge.log",
+      "size": 32926,
+      "mtime_utc": "2026-11-08T08:51:53Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_heavy_multitarget.log",
+      "size": 10211,
+      "mtime_utc": "2026-11-08T03:17:13Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_onchain_defi_fixed.log",
+      "size": 124,
+      "mtime_utc": "2026-11-08T01:33:50Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_onchain_ptb_master.log",
+      "size": 243,
+      "mtime_utc": "2026-11-07T22:17:07Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_onchain_test.log",
+      "size": 243,
+      "mtime_utc": "2026-11-04T14:39:05Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_real_cetus.log",
+      "size": 8759,
+      "mtime_utc": "2026-11-05T07:23:13Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_real_deepbook.log",
+      "size": 19981,
+      "mtime_utc": "2026-11-05T07:24:37Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_real_scallop.log",
+      "size": 89612,
+      "mtime_utc": "2026-11-05T07:00:53Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_real_suilend.log",
+      "size": 37212,
+      "mtime_utc": "2026-11-05T07:15:40Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_source_2_fixed.log",
+      "size": 124,
+      "mtime_utc": "2026-11-08T01:33:50Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_source_3.log",
+      "size": 13420,
+      "mtime_utc": "2026-11-07T21:57:25Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_source_navi.log",
+      "size": 15981,
+      "mtime_utc": "2026-11-05T07:28:59Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/belobog_source_suilend.log",
+      "size": 20126,
+      "mtime_utc": "2026-11-05T07:29:00Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/bridge_daemon.log",
+      "size": 1942124,
+      "mtime_utc": "2026-11-13T16:44:43Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/cargo_build.log",
+      "size": 22515,
+      "mtime_utc": "2026-11-04T15:18:44Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/cargo_build_patched_belobog.log",
+      "size": 45,
+      "mtime_utc": "2026-11-04T14:44:52Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/cluster_supervisor.log",
+      "size": 7065,
+      "mtime_utc": "2026-11-05T01:46:30Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/movy_deepbook.log",
+      "size": 52428800,
+      "mtime_utc": "2026-11-15T16:23:56Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/movy_navi_prime.log",
+      "size": 52428800,
+      "mtime_utc": "2026-11-15T16:23:56Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/movy_rebuild_argon.log",
+      "size": 11056,
+      "mtime_utc": "2026-11-08T00:29:37Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/movy_suilend.log",
+      "size": 8027743,
+      "mtime_utc": "2026-11-08T23:16:23Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/movy_sync_orchestrator.log",
+      "size": 3077479,
+      "mtime_utc": "2026-11-09T12:54:55Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/movy_triplet1_cetus_navi_deepbook.log",
+      "size": 10209495,
+      "mtime_utc": "2026-11-08T23:15:50Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/prometheus_exporter.log",
+      "size": 1561,
+      "mtime_utc": "2026-11-08T09:52:18Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/rpc_gateway.log",
+      "size": 1779,
+      "mtime_utc": "2026-11-07T23:01:20Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/rpc_gateway_phase2.log",
+      "size": 1495,
+      "mtime_utc": "2026-11-08T01:33:49Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/shadow_rpc_cache_gateway.log",
+      "size": 1495,
+      "mtime_utc": "2026-11-08T01:23:45Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/shadow_stage3_to_5_verifier.log",
+      "size": 152956,
+      "mtime_utc": "2026-11-09T12:54:31Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/smt_racer.log",
+      "size": 12095487,
+      "mtime_utc": "2026-11-09T12:54:58Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/sui_fork.log",
+      "size": 85,
+      "mtime_utc": "2026-11-04T14:36:38Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/sui_fork_9002.log",
+      "size": 123,
+      "mtime_utc": "2026-11-08T00:49:46Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/sui_fork_9005.log",
+      "size": 85,
+      "mtime_utc": "2026-11-08T00:49:46Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/sui_rpc_shim.log",
+      "size": 833,
+      "mtime_utc": "2026-11-07T20:51:39Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/supervisor.log",
+      "size": 443498,
+      "mtime_utc": "2026-11-05T01:46:34Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/test_deepbook.log",
+      "size": 3036,
+      "mtime_utc": "2026-11-05T10:50:33Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/test_scallop.log",
+      "size": 89548,
+      "mtime_utc": "2026-11-05T10:50:49Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/logs/treetracer_bridge.log",
+      "size": 389300,
+      "mtime_utc": "2026-11-09T12:21:49Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_orchestrator_systemd.log",
+      "size": 2608101,
+      "mtime_utc": "2026-11-17T18:00:42Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs.log",
+      "size": 238541,
+      "mtime_utc": "2026-11-05T23:16:22Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator.log",
+      "size": 252696,
+      "mtime_utc": "2026-11-06T00:54:57Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs/orchestrator_daemon.log",
+      "size": 920349,
+      "mtime_utc": "2026-11-15T11:36:34Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs_deepbook.log",
+      "size": 1590,
+      "mtime_utc": "2026-11-05T00:37:01Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs_navi.log",
+      "size": 40901863,
+      "mtime_utc": "2026-11-05T00:39:28Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs_scallop.log",
+      "size": 1548,
+      "mtime_utc": "2026-11-05T00:37:01Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs_suilend.log",
+      "size": 141882,
+      "mtime_utc": "2026-11-05T00:39:28Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/movy_runs_x_oracle.log",
+      "size": 699180,
+      "mtime_utc": "2026-11-05T00:39:29Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/orchestrator.log",
+      "size": 1088616,
+      "mtime_utc": "2026-11-06T23:57:28Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/prometheus_exporter.log",
+      "size": 4456,
+      "mtime_utc": "2026-11-05T22:35:31Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/rust_controller.log",
+      "size": 2253721,
+      "mtime_utc": "2026-11-05T22:45:08Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/seed_injection.log",
+      "size": 1168,
+      "mtime_utc": "2026-11-15T11:30:02Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/shadow-rust-controller.log",
+      "size": 13464515,
+      "mtime_utc": "2026-11-17T18:00:17Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/sui-prover.log",
+      "size": 76,
+      "mtime_utc": "2026-11-05T00:12:55Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/sui_rpc_shim.log",
+      "size": 26363,
+      "mtime_utc": "2026-11-06T23:23:42Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/sui_rpc_shim_9000.log",
+      "size": 53,
+      "mtime_utc": "2026-11-16T15:29:15Z"
+    },
+    {
+      "path": "/mnt/disks/shadow-data/test_onchain.log",
+      "size": 8088,
+      "mtime_utc": "2026-11-04T23:18:00Z"
+    }
+  ],
+  "logs": {
+    "/mnt/disks/shadow-data/shadow-rust-controller.log": {
+      "exists": true,
+      "size_bytes": 13464515,
+      "mtime_utc": "2026-11-17T18:00:17Z",
+      "age_secs": 25.3,
+      "tail_30": [
+        "[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8448, cognee_events=14504, neo4j_updated=true)",
+        "",
+        "=======================================================",
+        "[DAEMON ITERATION 324] Initiating Closed-Loop Verification",
+        "=======================================================",
+        "[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false",
+        "[SearchPlanner] Tier1_SameChannel active (T1=96, T2=300, T3=400; CypherPriority=0)",
+        "[PropertySpec] Synthesized PROP_DYN_CETUS_REWARDER_146 (sophia_skipped=446, jetson_matched=false, kuzu_w_hints=3, preconditions=5)",
+        "[MissionSelection] step=324 mission_idx=146 mission_target=Cetus::rewarder::deposit_reward (DT_0146) mission_score=0.1208 (total_visits=3, fb_offset=-0.1800, sophia_skipped=446) | selected_arm=Knowdit_Semantics arm_score=1.0096 (cognee_penalty=-0.1500, hydrated_fb=3234, exploration=false)",
+        "[UCB1 Scheduler] Contextual arm: Knowdit_Semantics (predicate=ACC_03_RESERVE_DEPLETION, cognee_synced=3234, Reserve: false, share=15.07%)",
+        "[FlashBracket] Venue=Cetus pool=0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab borrow=pool::flash_swap repay=pool::repay_flash_swap",
+        "[Gate-A DOF] target=cetus_clmm validated=4 rejected=0 objects_json=/dev/shm/shadow_ipc/movy_objects_cetus_clmm.json",
+        "[Execution] Invoking arm=Knowdit_Semantics against /mnt/disks/shadow-data/move_targets/cetus_clmm (target=cetus_clmm, rpc=http://127.0.0.1:9002, cp=339738000)",
+        "[Parallel Slice D] repo_export_or_revela exit=0 duration=1104ms",
+        "[ExecutionEvent] Recorded: arm=Knowdit_Semantics, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=45003ms, witness=true, paths=0, instr=0, cov=0.0000, reward=0.6000",
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-324-1794938401355: REJECTED_RULE1_SINGLE_TOOL_UNCONFIRMED (REJECTED_RULE4_SINGLE_TOOL_UNCONFIRMED): Dual-tool confirmation with independent secondary backend required",
+        "[Anti-FP Gate] 7-Rule Verdict: 0 verified, 1 rejected",
+        "[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=8448, cognee_events=14507, neo4j_updated=true)",
+        "",
+        "=======================================================",
+        "[DAEMON ITERATION 325] Initiating Closed-Loop Verification",
+        "=======================================================",
+        "[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false",
+        "[SearchPlanner] Tier1_SameChannel active (T1=96, T2=300, T3=400; CypherPriority=0)",
+        "[PropertySpec] Synthesized PROP_DYN_CETUS_FLASH_LOAN_85 (sophia_skipped=448, jetson_matched=false, kuzu_w_hints=1, preconditions=3)",
+        "[MissionSelection] step=325 mission_idx=85 mission_target=Cetus::flash_loan::repay_flash_loan (DT_0085) mission_score=0.1200 (total_visits=4, fb_offset=0.0000, sophia_skipped=448) | selected_arm=Z3_cvc5_SMT arm_score=1.0274 (cognee_penalty=-0.2000, hydrated_fb=3237, exploration=false)",
+        "[UCB1 Scheduler] Contextual arm: Z3_cvc5_SMT (predicate=ACC_02_REVENUE_DEADLOCK, cognee_synced=3237, Reserve: false, share=15.04%)",
+        "[FlashBracket] Venue=Cetus pool=0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab borrow=pool::flash_swap repay=pool::repay_flash_swap",
+        "[Gate-A DOF] target=cetus_clmm validated=4 rejected=0 objects_json=/dev/shm/shadow_ipc/movy_objects_cetus_clmm.json",
+        "[Execution] Invoking arm=Z3_cvc5_SMT against /mnt/disks/shadow-data/move_targets/cetus_clmm (target=cetus_clmm, rpc=http://127.0.0.1:9002, cp=339738000)"
+      ],
+      "error_grep_tail_15": [
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-242-1794933493230: REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)",
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-243-1794933541029: REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)",
+        "[ExecutionEvent] Recorded: arm=Revela_Decompiler, status=Failed, process_exit=1, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=8040ms, witness=false, paths=39, instr=0, cov=0.0000, reward=0.1000",
+        "[ExecutionEvent] Recorded: arm=Certora_cvlm, status=ToolUnavailable, process_exit=127, verdict=ToolError, provenance=NATIVE_EXECUTION, duration=726ms, witness=false, paths=0, instr=0, cov=0.0000, reward=0.1000",
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-259-1794934213231: REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)",
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-260-1794934718203: REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)",
+        "[ExecutionEvent] Recorded: arm=Certora_cvlm, status=ToolUnavailable, process_exit=127, verdict=ToolError, provenance=NATIVE_EXECUTION, duration=446ms, witness=false, paths=0, instr=0, cov=0.0000, reward=0.1500",
+        "[ExecutionEvent] Recorded: arm=Movy_Concolic, status=Failed, process_exit=124, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=45002ms, witness=false, paths=721, instr=63230, cov=0.0000, reward=0.0500",
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-279-1794935458021: REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)",
+        "[ExecutionEvent] Recorded: arm=Movy_Concolic, status=Failed, process_exit=124, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=45002ms, witness=false, paths=721, instr=63230, cov=0.0000, reward=0.0500",
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-285-1794936214247: REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)",
+        "[ExecutionEvent] Recorded: arm=Revela_Decompiler, status=Failed, process_exit=1, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=11637ms, witness=false, paths=39, instr=0, cov=0.0000, reward=0.0500",
+        "[Anti-FP Gate Blocked] Candidate JOB-EXEC-308-1794937281159: REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)",
+        "[ExecutionEvent] Recorded: arm=Movy_Concolic, status=Failed, process_exit=124, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=45001ms, witness=false, paths=721, instr=63230, cov=0.0000, reward=0.0500",
+        "[ExecutionEvent] Recorded: arm=Certora_cvlm, status=ToolUnavailable, process_exit=127, verdict=ToolError, provenance=NATIVE_EXECUTION, duration=598ms, witness=false, paths=0, instr=0, cov=0.0000, reward=0.1000"
+      ],
+      "error_matches_in_last_512kb": 57
+    },
+    "/mnt/disks/shadow-data/movy_runs/orchestrator_daemon.log": {
+      "exists": true,
+      "size_bytes": 920349,
+      "mtime_utc": "2026-11-15T11:36:34Z",
+      "age_secs": 195848.2,
+      "tail_30": [
+        "[2026-11-15T11:31:34.361842+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-15T11:31:34.361920+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-15T11:31:34.362139+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:31:34.362175+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-15T11:31:34.362283+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:32:34.362401+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-15T11:32:34.362618+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-15T11:32:34.362769+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:32:34.362790+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-15T11:32:34.362881+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:33:34.362996+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-15T11:33:34.363069+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-15T11:33:34.363222+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:33:34.363241+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-15T11:33:34.363322+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:34:34.363433+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-15T11:34:34.363504+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-15T11:34:34.363646+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:34:34.363667+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-15T11:34:34.363739+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:35:34.363867+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-15T11:35:34.363938+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-15T11:35:34.364078+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:35:34.364139+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-15T11:35:34.364213+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:36:34.364303+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-15T11:36:34.364378+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-15T11:36:34.364754+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:36:34.364778+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-15T11:36:34.364897+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file"
+      ],
+      "error_grep_tail_15": [
+        "[2026-11-15T11:29:34.359150+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:30:34.359654+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:30:34.359925+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:31:34.362139+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:31:34.362283+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:32:34.362769+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:32:34.362881+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:33:34.363222+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:33:34.363322+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:34:34.363646+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:34:34.363739+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:35:34.364078+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:35:34.364213+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file",
+        "[2026-11-15T11:36:34.364754+00:00] [MOVY-ORCHESTRATOR] Error executing ps: [Errno 24] Too many open files",
+        "[2026-11-15T11:36:34.364897+00:00] [MOVY-ORCHESTRATOR] Error in pass: unable to open database file"
+      ],
+      "error_matches_in_last_512kb": 35
+    },
+    "/mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator.log": {
+      "exists": true,
+      "size_bytes": 252696,
+      "mtime_utc": "2026-11-06T00:54:57Z",
+      "age_secs": 1011945.3,
+      "tail_30": [
+        "[2026-11-06T00:53:33.663897+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-06T00:53:35.927966+00:00] [MOVY-ORCHESTRATOR] Loaded 6482 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-06T00:53:36.193286+00:00] [MOVY-ORCHESTRATOR] Discovered 56 total raw Crash/Objective JSON files on disk.",
+        "[2026-11-06T00:53:43.059187+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 6487 (New: 5, Updated: 51).",
+        "[2026-11-06T00:53:43.240055+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json",
+        "[2026-11-06T00:53:43.240111+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===",
+        "[2026-11-06T00:54:43.240707+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-06T00:54:43.240917+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-06T00:54:43.287934+00:00] [MOVY-ORCHESTRATOR] WARNING: Movy instance for 'cetus_clmm' is NOT running! Restarting with exact command...",
+        "[2026-11-06T00:54:43.367796+00:00] [MOVY-ORCHESTRATOR] Restarted Movy instance for 'cetus_clmm' with PID 2205074",
+        "[2026-11-06T00:54:43.368308+00:00] [MOVY-ORCHESTRATOR] WARNING: Movy instance for 'navi_prime' is NOT running! Restarting with exact command...",
+        "[2026-11-06T00:54:43.484914+00:00] [MOVY-ORCHESTRATOR] Restarted Movy instance for 'navi_prime' with PID 2205107",
+        "[2026-11-06T00:54:43.485464+00:00] [MOVY-ORCHESTRATOR] WARNING: Movy instance for 'x_oracle' is NOT running! Restarting with exact command...",
+        "[2026-11-06T00:54:43.563031+00:00] [MOVY-ORCHESTRATOR] Restarted Movy instance for 'x_oracle' with PID 2205157",
+        "[2026-11-06T00:54:43.563359+00:00] [MOVY-ORCHESTRATOR] WARNING: Movy instance for 'triplet1_cetus_navi_deepbook' is NOT running! Restarting with exact command...",
+        "[2026-11-06T00:54:43.639284+00:00] [MOVY-ORCHESTRATOR] Restarted Movy instance for 'triplet1_cetus_navi_deepbook' with PID 2205172",
+        "[2026-11-06T00:54:43.641041+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-06T00:54:43.649486+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 35 contracts, 517 functions, 385 calls, 86 structs, 517 contract_func links.",
+        "[2026-11-06T00:54:43.679713+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:54:44.123079+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu sync note: IO exception: Could not set lock on file : /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+        "See the docs: https://docs.kuzudb.com/concurrency for more information.",
+        "[2026-11-06T00:54:44.123291+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...",
+        "[2026-11-06T00:54:44.128174+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 452 total races.",
+        "[2026-11-06T00:54:44.189623+00:00] [MOVY-ORCHESTRATOR] Successfully injected 19 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.",
+        "[2026-11-06T00:54:44.189830+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-06T00:54:46.944509+00:00] [MOVY-ORCHESTRATOR] Loaded 6487 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-06T00:54:47.164231+00:00] [MOVY-ORCHESTRATOR] Discovered 60 total raw Crash/Objective JSON files on disk.",
+        "[2026-11-06T00:54:56.994295+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 6490 (New: 3, Updated: 57).",
+        "[2026-11-06T00:54:57.278156+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json",
+        "[2026-11-06T00:54:57.278206+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ==="
+      ],
+      "error_grep_tail_15": [
+        "[2026-11-06T00:36:59.155894+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:38:06.200499+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:39:13.229433+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:40:20.943353+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:41:30.124985+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:42:44.333484+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:44:17.960111+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:45:35.838043+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:47:00.957526+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:48:31.865822+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:50:01.741014+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:51:11.468441+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:52:21.549417+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:53:33.067103+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T00:54:43.679713+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}"
+      ],
+      "error_matches_in_last_512kb": 86
+    },
+    "/mnt/disks/shadow-data/logs/movy_sync_orchestrator.log": {
+      "exists": true,
+      "size_bytes": 3077479,
+      "mtime_utc": "2026-11-09T12:54:55Z",
+      "age_secs": 709547.2,
+      "tail_30": [
+        "[2026-11-09T12:52:54.673510+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-09T12:52:54.679845+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 12 contracts, 19 functions, 37 calls, 9 structs, 19 contract_func links.",
+        "[2026-11-09T12:52:54.688271+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: Couldn't connect to 127.0.0.1:7687 (resolved to ('127.0.0.1:7687',)):",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "[2026-11-09T12:52:57.892902+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 read_only audit complete: 27 tables verified active.",
+        "[2026-11-09T12:52:57.893006+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...",
+        "[2026-11-09T12:52:57.893986+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 60760 total races.",
+        "[2026-11-09T12:52:58.602888+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.",
+        "[2026-11-09T12:52:58.604370+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-09T12:53:04.962583+00:00] [MOVY-ORCHESTRATOR] Loaded 17407 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-09T12:53:06.802455+00:00] [MOVY-ORCHESTRATOR] Discovered 5158 total raw Crash/Objective JSON files on disk.",
+        "[2026-11-09T12:53:46.569549+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 17410 (New: 3, Updated: 5155).",
+        "[2026-11-09T12:53:46.592083+00:00] [MOVY-ORCHESTRATOR] PoCs mirrored to Sophia III SQLite (sophia_episodes & verified_findings_v4).",
+        "[2026-11-09T12:53:46.628755+00:00] [MOVY-ORCHESTRATOR] PoCs mirrored to shadow_unified_graph.sqlite3 (unified_verified_findings).",
+        "[2026-11-09T12:53:46.631020+00:00] [MOVY-ORCHESTRATOR] Cognee feedback penalties updated.",
+        "[2026-11-09T12:53:47.284662+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json",
+        "[2026-11-09T12:53:47.284722+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===",
+        "[2026-11-09T12:54:47.286155+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-09T12:54:47.286280+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-09T12:54:47.318428+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-09T12:54:47.320899+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 12 contracts, 19 functions, 37 calls, 9 structs, 19 contract_func links.",
+        "[2026-11-09T12:54:47.322157+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: Couldn't connect to 127.0.0.1:7687 (resolved to ('127.0.0.1:7687',)):",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "[2026-11-09T12:54:48.264780+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 read_only audit complete: 27 tables verified active.",
+        "[2026-11-09T12:54:48.264898+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...",
+        "[2026-11-09T12:54:48.265863+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 60816 total races.",
+        "[2026-11-09T12:54:48.470300+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.",
+        "[2026-11-09T12:54:48.471150+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-09T12:54:54.091465+00:00] [MOVY-ORCHESTRATOR] Loaded 17410 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-09T12:54:55.373836+00:00] [MOVY-ORCHESTRATOR] Discovered 5164 total raw Crash/Objective JSON files on disk."
+      ],
+      "error_grep_tail_15": [
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)",
+        "Failed to establish connection to ResolvedIPv4Address(('127.0.0.1', 7687)) (reason [Errno 111] Connection refused)"
+      ],
+      "error_matches_in_last_512kb": 213
+    },
+    "/mnt/disks/shadow-data/logs/prometheus_exporter.log": {
+      "exists": true,
+      "size_bytes": 1561,
+      "mtime_utc": "2026-11-08T09:52:18Z",
+      "age_secs": 806904.5,
+      "tail_30": [
+        "Exception in thread Thread-2 (run_server):",
+        "Traceback (most recent call last):",
+        "  File \"/usr/lib/python3.12/threading.py\", line 1073, in _bootstrap_inner",
+        "    self.run()",
+        "  File \"/usr/lib/python3.12/threading.py\", line 1010, in run",
+        "    self._target(*self._args, **self._kwargs)",
+        "  File \"/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py\", line 518, in run_server",
+        "    server = HTTPServer((\"0.0.0.0\", port), MetricsHandler)",
+        "             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 457, in __init__",
+        "    self.server_bind()",
+        "  File \"/usr/lib/python3.12/http/server.py\", line 136, in server_bind",
+        "    socketserver.TCPServer.server_bind(self)",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 473, in server_bind",
+        "    self.socket.bind(self.server_address)",
+        "OSError: [Errno 98] Address already in use",
+        "Traceback (most recent call last):",
+        "  File \"/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py\", line 527, in <module>",
+        "    run_server(9101)",
+        "  File \"/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py\", line 518, in run_server",
+        "    server = HTTPServer((\"0.0.0.0\", port), MetricsHandler)",
+        "             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 457, in __init__",
+        "    self.server_bind()",
+        "  File \"/usr/lib/python3.12/http/server.py\", line 136, in server_bind",
+        "    socketserver.TCPServer.server_bind(self)",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 473, in server_bind",
+        "    self.socket.bind(self.server_address)",
+        "OSError: [Errno 98] Address already in use"
+      ],
+      "error_grep_tail_15": [
+        "OSError: [Errno 98] Address already in use",
+        "OSError: [Errno 98] Address already in use"
+      ],
+      "error_matches_in_last_512kb": 2
+    },
+    "/mnt/disks/shadow-data/logs/smt_racer.log": {
+      "exists": true,
+      "size_bytes": 12095487,
+      "mtime_utc": "2026-11-09T12:54:58Z",
+      "age_secs": 709544.4,
+      "tail_30": [
+        "[2026-11-09T12:54:01Z] [DUAL-SOLVER-RACER] Race #60791 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (131.803ms) vs z3=SAT (121.993ms) | winner=z3-4.11.2 | witness_u64=[269, 0]",
+        "[2026-11-09T12:54:01Z] [DUAL-SOLVER-RACER] Race #60792 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (81.435ms) vs z3=SAT (54.7ms) | winner=z3-4.11.2 | witness_u64=[1038, 0]",
+        "[2026-11-09T12:54:07Z] [DUAL-SOLVER-RACER] Race #60793 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6065.207ms) vs z3=UNKNOWN (5236.387ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:07Z] [DUAL-SOLVER-RACER] Race #60794 [belobog_runs:MOVY_OVERFLOW_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (383.232ms) vs z3=SAT (241.128ms) | winner=z3-4.11.2 | witness_u64=[8973, 175]",
+        "[2026-11-09T12:54:08Z] [DUAL-SOLVER-RACER] Race #60795 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (68.526ms) vs z3=SAT (67.967ms) | winner=z3-4.11.2 | witness_u64=[267, 0]",
+        "[2026-11-09T12:54:08Z] [DUAL-SOLVER-RACER] Race #60796 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (44.572ms) vs z3=SAT (58.743ms) | winner=cvc5-1.4.2 | witness_u64=[67110400, 0]",
+        "[2026-11-09T12:54:14Z] [DUAL-SOLVER-RACER] Race #60797 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6107.029ms) vs z3=UNKNOWN (5267.092ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:14Z] [DUAL-SOLVER-RACER] Race #60798 [belobog_runs:MOVY_OVERFLOW_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (377.953ms) vs z3=SAT (208.619ms) | winner=z3-4.11.2 | witness_u64=[8973, 175]",
+        "[2026-11-09T12:54:14Z] [DUAL-SOLVER-RACER] Race #60799 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (84.038ms) vs z3=SAT (63.144ms) | winner=z3-4.11.2 | witness_u64=[267, 0]",
+        "[2026-11-09T12:54:14Z] [DUAL-SOLVER-RACER] Race #60800 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (24.119ms) vs z3=SAT (56.754ms) | winner=cvc5-1.4.2 | witness_u64=[1035, 0]",
+        "[2026-11-09T12:54:26Z] [DUAL-SOLVER-RACER] Race #60801 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6047.508ms) vs z3=UNKNOWN (5171.212ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:26Z] [DUAL-SOLVER-RACER] Race #60802 [belobog_runs:MOVY_OVERFLOW_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (267.419ms) vs z3=SAT (301.95ms) | winner=cvc5-1.4.2 | witness_u64=[8389390, 178]",
+        "[2026-11-09T12:54:26Z] [DUAL-SOLVER-RACER] Race #60803 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (58.228ms) vs z3=SAT (78.656ms) | winner=cvc5-1.4.2 | witness_u64=[257, 0]",
+        "[2026-11-09T12:54:26Z] [DUAL-SOLVER-RACER] Race #60804 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (58.537ms) vs z3=SAT (50.816ms) | winner=z3-4.11.2 | witness_u64=[1140, 0]",
+        "[2026-11-09T12:54:32Z] [DUAL-SOLVER-RACER] Race #60805 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6132.838ms) vs z3=UNKNOWN (5180.125ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:33Z] [DUAL-SOLVER-RACER] Race #60806 [belobog_runs:MOVY_OVERFLOW_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (348.149ms) vs z3=SAT (371.408ms) | winner=cvc5-1.4.2 | witness_u64=[8389390, 178]",
+        "[2026-11-09T12:54:33Z] [DUAL-SOLVER-RACER] Race #60807 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (61.839ms) vs z3=SAT (63.085ms) | winner=cvc5-1.4.2 | witness_u64=[392, 6]",
+        "[2026-11-09T12:54:33Z] [DUAL-SOLVER-RACER] Race #60808 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (57.133ms) vs z3=SAT (144.342ms) | winner=cvc5-1.4.2 | witness_u64=[1536, 0]",
+        "[2026-11-09T12:54:39Z] [DUAL-SOLVER-RACER] Race #60809 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6080.953ms) vs z3=UNKNOWN (5171.051ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:39Z] [DUAL-SOLVER-RACER] Race #60810 [belobog_runs:MOVY_OVERFLOW_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (275.068ms) vs z3=SAT (236.299ms) | winner=z3-4.11.2 | witness_u64=[8065929270908676079, 64]",
+        "[2026-11-09T12:54:39Z] [DUAL-SOLVER-RACER] Race #60811 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (50.415ms) vs z3=SAT (156.07ms) | winner=cvc5-1.4.2 | witness_u64=[257, 0]",
+        "[2026-11-09T12:54:39Z] [DUAL-SOLVER-RACER] Race #60812 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (25.824ms) vs z3=SAT (52.55ms) | winner=cvc5-1.4.2 | witness_u64=[1139, 0]",
+        "[2026-11-09T12:54:46Z] [DUAL-SOLVER-RACER] Race #60813 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6082.249ms) vs z3=UNKNOWN (5184.258ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:46Z] [DUAL-SOLVER-RACER] Race #60814 [belobog_runs:MOVY_OVERFLOW_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (297.299ms) vs z3=SAT (262.183ms) | winner=z3-4.11.2 | witness_u64=[67109645, 133]",
+        "[2026-11-09T12:54:46Z] [DUAL-SOLVER-RACER] Race #60815 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (143.43ms) vs z3=SAT (64.499ms) | winner=z3-4.11.2 | witness_u64=[269, 0]",
+        "[2026-11-09T12:54:46Z] [DUAL-SOLVER-RACER] Race #60816 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (22.153ms) vs z3=SAT (55.835ms) | winner=cvc5-1.4.2 | witness_u64=[2147485184, 0]",
+        "[2026-11-09T12:54:57Z] [DUAL-SOLVER-RACER] Race #60817 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6103.957ms) vs z3=UNKNOWN (5201.115ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:57Z] [DUAL-SOLVER-RACER] Race #60818 [belobog_runs:MOVY_OVERFLOW_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (229.551ms) vs z3=SAT (337.282ms) | winner=cvc5-1.4.2 | witness_u64=[8065929270908676079, 64]",
+        "[2026-11-09T12:54:58Z] [DUAL-SOLVER-RACER] Race #60819 [belobog_runs:MOVY_TYPED_BUG_19260817_BELOBOG_RUNS] -> cvc5=SAT (84.115ms) vs z3=SAT (60.438ms) | winner=z3-4.11.2 | witness_u64=[267, 0]",
+        "[2026-11-09T12:54:58Z] [DUAL-SOLVER-RACER] Race #60820 [belobog_runs:MOVY_INFINITE_LOOP_ORACLE_BELOBOG_RUNS] -> cvc5=SAT (63.289ms) vs z3=SAT (52.103ms) | winner=z3-4.11.2 | witness_u64=[2098688, 0]"
+      ],
+      "error_grep_tail_15": [
+        "[2026-11-09T12:53:03Z] [DUAL-SOLVER-RACER] Race #60761 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6067.855ms) vs z3=UNKNOWN (5185.045ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:53:10Z] [DUAL-SOLVER-RACER] Race #60765 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6107.067ms) vs z3=UNKNOWN (5206.098ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:53:22Z] [DUAL-SOLVER-RACER] Race #60769 [movy_runs:MOVY_PRECISION_LOSS_ORACLE_MOVY_RUNS] -> cvc5=TIMEOUT (6075.914ms) vs z3=UNKNOWN (5180.438ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:53:28Z] [DUAL-SOLVER-RACER] Race #60773 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6087.188ms) vs z3=UNKNOWN (5144.133ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:53:35Z] [DUAL-SOLVER-RACER] Race #60777 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6074.277ms) vs z3=UNKNOWN (5161.922ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:53:42Z] [DUAL-SOLVER-RACER] Race #60781 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6105.005ms) vs z3=UNKNOWN (5182.994ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:53:54Z] [DUAL-SOLVER-RACER] Race #60785 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6093.962ms) vs z3=UNKNOWN (5200.833ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:00Z] [DUAL-SOLVER-RACER] Race #60789 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6085.386ms) vs z3=UNKNOWN (5199.09ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:07Z] [DUAL-SOLVER-RACER] Race #60793 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6065.207ms) vs z3=UNKNOWN (5236.387ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:14Z] [DUAL-SOLVER-RACER] Race #60797 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6107.029ms) vs z3=UNKNOWN (5267.092ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:26Z] [DUAL-SOLVER-RACER] Race #60801 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6047.508ms) vs z3=UNKNOWN (5171.212ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:32Z] [DUAL-SOLVER-RACER] Race #60805 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6132.838ms) vs z3=UNKNOWN (5180.125ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:39Z] [DUAL-SOLVER-RACER] Race #60809 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6080.953ms) vs z3=UNKNOWN (5171.051ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:46Z] [DUAL-SOLVER-RACER] Race #60813 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6082.249ms) vs z3=UNKNOWN (5184.258ms) | winner=z3-4.11.2 | witness_u64=[]",
+        "[2026-11-09T12:54:57Z] [DUAL-SOLVER-RACER] Race #60817 [belobog_runs:MOVY_PRECISION_LOSS_ORACLE_BELOBOG_RUNS] -> cvc5=TIMEOUT (6103.957ms) vs z3=UNKNOWN (5201.115ms) | winner=z3-4.11.2 | witness_u64=[]"
+      ],
+      "error_matches_in_last_512kb": 659
+    },
+    "/mnt/disks/shadow-data/movy_orchestrator_systemd.log": {
+      "exists": true,
+      "size_bytes": 2608101,
+      "mtime_utc": "2026-11-17T18:00:42Z",
+      "age_secs": -0.2,
+      "tail_30": [
+        "[2026-11-17T17:57:45.073346+00:00] [MOVY-ORCHESTRATOR] Skipping start for 'triplet2_scallop_suilend_xoracle' to honor resource budget (RAM=29.58%, SHM=2.16%, active=16)",
+        "[2026-11-17T17:57:45.073623+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-17T17:57:45.085417+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 179 contracts, 1824 functions, 3253 calls, 308 structs.",
+        "[2026-11-17T17:57:45.521855+00:00] [MOVY-ORCHESTRATOR] Neo4j L3 graph sync complete! Total nodes: 14227, Total relationships: 18993",
+        "[2026-11-17T17:57:56.024745+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:57:56.024815+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:57:56.087419+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...",
+        "[2026-11-17T17:57:56.088735+00:00] [MOVY-ORCHESTRATOR] Found 37 SAT races in solver metrics out of 168267 total races.",
+        "[2026-11-17T17:57:56.109047+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.",
+        "[2026-11-17T17:57:56.109202+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-17T17:57:58.352958+00:00] [MOVY-ORCHESTRATOR] Loaded 24262 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-17T17:57:59.351194+00:00] [MOVY-ORCHESTRATOR] Discovered 12011 total raw Crash/Objective JSON files on disk.",
+        "[2026-11-17T17:58:20.581331+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 24262 (New: 0).",
+        "[2026-11-17T17:58:21.270136+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json",
+        "[2026-11-17T17:58:21.270165+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===",
+        "[2026-11-17T17:59:21.270390+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-17T17:59:21.270472+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-17T17:59:21.313058+00:00] [MOVY-ORCHESTRATOR] Skipping start for 'scallop_protocol' to honor resource budget (RAM=29.39%, SHM=2.16%, active=17)",
+        "[2026-11-17T17:59:21.313350+00:00] [MOVY-ORCHESTRATOR] Skipping start for 'triplet2_scallop_suilend_xoracle' to honor resource budget (RAM=29.39%, SHM=2.16%, active=17)",
+        "[2026-11-17T17:59:21.313658+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-17T17:59:21.325096+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 179 contracts, 1824 functions, 3253 calls, 308 structs.",
+        "[2026-11-17T17:59:21.806484+00:00] [MOVY-ORCHESTRATOR] Neo4j L3 graph sync complete! Total nodes: 14232, Total relationships: 18995",
+        "[2026-11-17T17:59:32.299963+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:59:32.300020+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:59:32.351703+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...",
+        "[2026-11-17T17:59:32.352909+00:00] [MOVY-ORCHESTRATOR] Found 37 SAT races in solver metrics out of 168267 total races.",
+        "[2026-11-17T17:59:32.372301+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.",
+        "[2026-11-17T18:00:39.182068+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-17T18:00:41.949172+00:00] [MOVY-ORCHESTRATOR] Loaded 24262 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-17T18:00:42.799706+00:00] [MOVY-ORCHESTRATOR] Discovered 12011 total raw Crash/Objective JSON files on disk."
+      ],
+      "error_grep_tail_15": [
+        "[2026-11-17T17:46:22.356319+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'lock_held_by_active_writer'}}",
+        "[2026-11-17T17:47:58.194432+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:47:58.194501+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:50:41.492973+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:50:41.493042+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:52:14.841365+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:52:14.841432+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:53:49.910461+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:53:49.910527+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:56:19.336528+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:56:19.336595+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:57:56.024745+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:57:56.024815+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}",
+        "[2026-11-17T17:59:32.299963+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu RW lock held by active daemon; read-only state preserved ({'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}})",
+        "[2026-11-17T17:59:32.300020+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu L2 Engine status: {'kuzu_db': {'mode': 'probe_note:RuntimeError'}, 'kuzu_l2_db': {'mode': 'probe_note:RuntimeError'}}"
+      ],
+      "error_matches_in_last_512kb": 406
+    },
+    "/mnt/disks/shadow-data/orchestrator.log": {
+      "exists": true,
+      "size_bytes": 1088616,
+      "mtime_utc": "2026-11-06T23:57:28Z",
+      "age_secs": 928994.5,
+      "tail_30": [
+        "[2026-11-06T23:55:40.082184+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-06T23:55:40.087712+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 35 contracts, 517 functions, 385 calls, 86 structs, 517 contract_func links.",
+        "[2026-11-06T23:55:40.109025+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:55:40.735024+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu sync note: IO exception: Could not set lock on file : /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+        "See the docs: https://docs.kuzudb.com/concurrency for more information.",
+        "[2026-11-06T23:55:40.735271+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...",
+        "[2026-11-06T23:55:40.737520+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 43428 total races.",
+        "[2026-11-06T23:55:40.782283+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.",
+        "[2026-11-06T23:55:40.782500+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-06T23:55:43.700796+00:00] [MOVY-ORCHESTRATOR] Loaded 12179 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-06T23:55:44.500381+00:00] [MOVY-ORCHESTRATOR] Discovered 5690 total raw Crash/Objective JSON files on disk.",
+        "[2026-11-06T23:56:01.908668+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 12185 (New: 6, Updated: 5684).",
+        "[2026-11-06T23:56:02.422294+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json",
+        "[2026-11-06T23:56:02.422341+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ===",
+        "[2026-11-06T23:57:02.422533+00:00] [MOVY-ORCHESTRATOR] === RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===",
+        "[2026-11-06T23:57:02.422685+00:00] [MOVY-ORCHESTRATOR] Checking health of all 8 Movy instances and Dual-Solver SMT racer...",
+        "[2026-11-06T23:57:02.452311+00:00] [MOVY-ORCHESTRATOR] Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...",
+        "[2026-11-06T23:57:02.457881+00:00] [MOVY-ORCHESTRATOR] Read from shadow_unified_graph.sqlite3: 35 contracts, 517 functions, 385 calls, 86 structs, 517 contract_func links.",
+        "[2026-11-06T23:57:02.477971+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:57:02.800201+00:00] [MOVY-ORCHESTRATOR] K\u00f9zu sync note: IO exception: Could not set lock on file : /mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+        "See the docs: https://docs.kuzudb.com/concurrency for more information.",
+        "[2026-11-06T23:57:02.800320+00:00] [MOVY-ORCHESTRATOR] Injecting Dual-Solver SAT witness models into IPC and Movy queues...",
+        "[2026-11-06T23:57:02.802137+00:00] [MOVY-ORCHESTRATOR] Found 38 SAT races in solver metrics out of 43472 total races.",
+        "[2026-11-06T23:57:02.821953+00:00] [MOVY-ORCHESTRATOR] Successfully injected 30 SAT witness seeds into Movy queues and /dev/shm/shadow_ipc.",
+        "[2026-11-06T23:57:02.822147+00:00] [MOVY-ORCHESTRATOR] Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...",
+        "[2026-11-06T23:57:05.086262+00:00] [MOVY-ORCHESTRATOR] Loaded 12185 existing PoCs from /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json",
+        "[2026-11-06T23:57:05.896427+00:00] [MOVY-ORCHESTRATOR] Discovered 5698 total raw Crash/Objective JSON files on disk.",
+        "[2026-11-06T23:57:27.424992+00:00] [MOVY-ORCHESTRATOR] Consolidated catalog saved to /mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json. Total PoCs: 12193 (New: 8, Updated: 5690).",
+        "[2026-11-06T23:57:28.106481+00:00] [MOVY-ORCHESTRATOR] Status exported to /mnt/disks/shadow-data/movy_runs/movy_sync_orchestrator_status.json",
+        "[2026-11-06T23:57:28.106528+00:00] [MOVY-ORCHESTRATOR] === PASS COMPLETE ==="
+      ],
+      "error_grep_tail_15": [
+        "[2026-11-06T23:34:54.700018+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:36:15.064127+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:37:40.099112+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:39:03.433240+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:40:24.241501+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:42:36.580952+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:45:06.709822+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:47:06.327688+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:48:29.451047+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:49:53.007637+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:51:19.999921+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:52:45.625441+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:54:09.541009+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:55:40.109025+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}",
+        "[2026-11-06T23:57:02.477971+00:00] [MOVY-ORCHESTRATOR] Neo4j sync warning: {neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} {message: Node(4131) already exists with label `ContractModule` and property `id` = 1} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}"
+      ],
+      "error_matches_in_last_512kb": 228
+    },
+    "/mnt/disks/shadow-data/prometheus_exporter.log": {
+      "exists": true,
+      "size_bytes": 4456,
+      "mtime_utc": "2026-11-05T22:35:31Z",
+      "age_secs": 1020311.4,
+      "tail_30": [
+        "    self.handle()",
+        "  File \"/usr/lib/python3.12/http/server.py\", line 436, in handle",
+        "    self.handle_one_request()",
+        "  File \"/usr/lib/python3.12/http/server.py\", line 424, in handle_one_request",
+        "    method()",
+        "  File \"/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py\", line 424, in do_GET",
+        "    self.wfile.write(text.encode(\"utf-8\"))",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 840, in write",
+        "    self._sock.sendall(b)",
+        "BrokenPipeError: [Errno 32] Broken pipe",
+        "Traceback (most recent call last):",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 318, in _handle_request_noblock",
+        "    self.process_request(request, client_address)",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 349, in process_request",
+        "    self.finish_request(request, client_address)",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 362, in finish_request",
+        "    self.RequestHandlerClass(request, client_address, self)",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 761, in __init__",
+        "    self.handle()",
+        "  File \"/usr/lib/python3.12/http/server.py\", line 436, in handle",
+        "    self.handle_one_request()",
+        "  File \"/usr/lib/python3.12/http/server.py\", line 424, in handle_one_request",
+        "    method()",
+        "  File \"/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py\", line 424, in do_GET",
+        "    self.wfile.write(text.encode(\"utf-8\"))",
+        "  File \"/usr/lib/python3.12/socketserver.py\", line 840, in write",
+        "    self._sock.sendall(b)",
+        "BrokenPipeError: [Errno 32] Broken pipe",
+        "----------------------------------------",
+        "----------------------------------------"
+      ],
+      "error_grep_tail_15": [
+        "BrokenPipeError: [Errno 32] Broken pipe",
+        "BrokenPipeError: [Errno 32] Broken pipe",
+        "BrokenPipeError: [Errno 32] Broken pipe",
+        "BrokenPipeError: [Errno 32] Broken pipe"
+      ],
+      "error_matches_in_last_512kb": 4
+    },
+    "/mnt/disks/shadow-data/rust_controller.log": {
+      "exists": true,
+      "size_bytes": 2253721,
+      "mtime_utc": "2026-11-05T22:45:08Z",
+      "age_secs": 1019733.9,
+      "tail_30": [
+        "=======================================================",
+        "[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false",
+        "[SearchPlanner] Cascade reduction: 4,096 4D states -> 373740 BigQuery vectors -> 4,060 raw triplets -> 796 focused missions (T1: 96, T2: 300, T3: 400) | Markov states: 9 | Domain patterns: 82",
+        "[UCB1 Scheduler] Selected arm: Movy_Fuzzer (15% Exploration Reserve: false, Reserve share: 100.00%)",
+        "[PropertySpec] Compiled Movy v0.0.4 autonomous oracle + QF_BV256 + 4 verification artifacts for PROP_CETUS_CHECKED_SHLW_001: compiler_status=Supported, movy_cli_len=9",
+        "[VmExecutionBridge] Executing verification bridge against packages/navi_prime_mock_specs",
+        "[VmExecutionBridge] Result: Exit: 1, stdout len: 39, stderr len: 0",
+        "[Anti-FP Gate] 7-Rule Verdict: 10 passed verified findings, 6 rejected false positives (Rejection rate: 37.5%)",
+        "[StorageRouter] Writeback JOB-TRUE-001-E1xF2xF1: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-TRUE-002-A1xD1xF1: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-CASCADE-001-NAVI-SUILEND-PYTH: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-CASCADE-003-BUCKET-SUILEND-CETUS: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-CASCADE-005-SCALLOP-NAVI-PYTH: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Writeback JOB-CASCADE-007-TURBOS-KRIYA-SUPRA: KuzuEmbedded: saved_to_kuzu_and_delta_log",
+        "[StorageRouter] Dumped latest 6-field verified bounties to: /mnt/disks/shadow-data/Shadow1/data/memory/latest_verified_bounties.json",
+        "",
+        "=======================================================",
+        "[DAEMON ITERATION 435] Initiating Closed-Loop Verification",
+        "=======================================================",
+        "[TriggerEngine] Triggers: Deployment=false, NearViolation=true, Stagnation=false",
+        "[SearchPlanner] Cascade reduction: 4,096 4D states -> 373740 BigQuery vectors -> 4,060 raw triplets -> 796 focused missions (T1: 96, T2: 300, T3: 400) | Markov states: 9 | Domain patterns: 82",
+        "[UCB1 Scheduler] Selected arm: Sui_Move_Prover (15% Exploration Reserve: false, Reserve share: 100.00%)",
+        "[PropertySpec] Compiled Movy v0.0.4 autonomous oracle + QF_BV256 + 4 verification artifacts for PROP_CETUS_CHECKED_SHLW_001: compiler_status=Supported, movy_cli_len=9",
+        "[VmExecutionBridge] Executing verification bridge against packages/navi_prime_mock_specs",
+        "[VmExecutionBridge] Result: Exit: 1, stdout len: 39, stderr len: 0",
+        "[Anti-FP Gate] 7-Rule Verdict: 10 passed verified findings, 6 rejected false positives (Rejection rate: 37.5%)"
+      ],
+      "error_grep_tail_15": [],
+      "error_matches_in_last_512kb": 0
+    }
+  },
+  "watchdog": {
+    "captured_at_utc": "2026-11-17T18:02:51Z",
+    "ops_watchdog_alerts_json": {
+      "mtime_utc": "2026-11-17T18:02:21Z",
+      "age_secs": 29.7,
+      "content": {
+        "watchdog_timestamp": "2026-11-17T18:02:21.696837+00:00",
+        "total_alerts": 14,
+        "critical_count": 0,
+        "warning_count": 14,
+        "info_count": 0,
+        "alerts": [
+          {
+            "source": "navi_prime/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (254.3 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 260368
+          },
+          {
+            "source": "movy_suilend_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (255.8 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 261968
+          },
+          {
+            "source": "movy_scallop_protocol_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (742.8 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 760643
+          },
+          {
+            "source": "movy_navi_prime_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (254.3 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 260368
+          },
+          {
+            "source": "x_oracle/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (266.0 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 272423
+          },
+          {
+            "source": "triplet2_scallop_suilend_xoracle/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (380.9 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 390055
+          },
+          {
+            "source": "triplet1_cetus_navi_deepbook/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (371.5 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 380419
+          },
+          {
+            "source": "scallop_protocol/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (363.7 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 372442
+          },
+          {
+            "source": "movy_triplet2_scallop_suilend_xoracle_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (705.2 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 722094
+          },
+          {
+            "source": "movy_cetus_clmm_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (342.7 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 350880
+          },
+          {
+            "source": "movy_triplet1_cetus_navi_deepbook_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (511.5 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 523789
+          },
+          {
+            "source": "movy_deepbook_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (277.3 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 283934
+          },
+          {
+            "source": "suilend/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (258.5 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 264724
+          },
+          {
+            "source": "movy_x_oracle_live/env.bin",
+            "severity": "WARNING",
+            "issue": "Stub env.bin detected (266.0 KB). Expected full snapshot (> 5 MB).",
+            "size_bytes": 272423
+          }
+        ]
+      }
+    },
+    "ops_watchdog_prom": {
+      "mtime_utc": "2026-11-17T18:02:21Z",
+      "age_secs": 29.7,
+      "content": [
+        "# HELP shadow_ops_watchdog_total_alerts Total active watchdog alerts",
+        "# TYPE shadow_ops_watchdog_total_alerts gauge",
+        "shadow_ops_watchdog_total_alerts 14",
+        "# HELP shadow_ops_watchdog_critical_alerts Total active critical alerts",
+        "# TYPE shadow_ops_watchdog_critical_alerts gauge",
+        "shadow_ops_watchdog_critical_alerts 0",
+        "# HELP shadow_ops_watchdog_warning_alerts Total active warning alerts",
+        "# TYPE shadow_ops_watchdog_warning_alerts gauge",
+        "shadow_ops_watchdog_warning_alerts 14"
+      ]
+    }
+  },
+  "worker_logs_stagnant_or_low_rate": {
+    "scallop_protocol.log": {
+      "size_bytes": 4090,
+      "mtime_utc": "2026-11-17T11:05:18Z",
+      "age_secs": 25052.4,
+      "tail_15": [
+        "Message:  sui command failed: Any(Package depends on multiple versions of the package with ID 0x00...0002:",
+        "",
+        "  protocol::CoinDecimalsRegistry::Sui refers to { local = \"/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-sui-stds/sui-framework/packages/sui-framework\" }",
+        "  protocol::XOracle::Sui refers to { git = \"https://...Labs/sui.git\", path = \"crates/sui-framework/packages/sui-framework\", rev = \"6a567f...e0\" }",
+        "",
+        "To resolve this, you must explicitly add an override in your Move.toml:",
+        "",
+        "    [dependencies]",
+        "    _sui = { ..., override = true }",
+        "",
+        ")",
+        "Location: crates/movy/src/main.rs:25",
+        "",
+        "Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.",
+        "Run with RUST_BACKTRACE=full to include source snippets."
+      ],
+      "error_grep_tail_10": [
+        "The application panicked (crashed).",
+        "Message:  sui command failed: Any(Package depends on multiple versions of the package with ID 0x00...0002:",
+        "The application panicked (crashed).",
+        "Message:  sui command failed: Any(Package depends on multiple versions of the package with ID 0x00...0002:"
+      ]
+    },
+    "triplet2_scallop_suilend_xoracle.log": {
+      "size_bytes": 4186,
+      "mtime_utc": "2026-11-17T11:05:19Z",
+      "age_secs": 25052.1,
+      "tail_15": [
+        "Message:  sui command failed: Any(Package depends on multiple versions of the package with ID 0x00...0002:",
+        "",
+        "  protocol::CoinDecimalsRegistry::Sui refers to { local = \"/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-sui-stds/sui-framework/packages/sui-framework\" }",
+        "  protocol::XOracle::Sui refers to { git = \"https://...Labs/sui.git\", path = \"crates/sui-framework/packages/sui-framework\", rev = \"6a567f...e0\" }",
+        "",
+        "To resolve this, you must explicitly add an override in your Move.toml:",
+        "",
+        "    [dependencies]",
+        "    _sui = { ..., override = true }",
+        "",
+        ")",
+        "Location: crates/movy/src/main.rs:25",
+        "",
+        "Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.",
+        "Run with RUST_BACKTRACE=full to include source snippets."
+      ],
+      "error_grep_tail_10": [
+        "The application panicked (crashed).",
+        "Message:  sui command failed: Any(Package depends on multiple versions of the package with ID 0x00...0002:",
+        "The application panicked (crashed).",
+        "Message:  sui command failed: Any(Package depends on multiple versions of the package with ID 0x00...0002:"
+      ]
+    },
+    "turbos_bucket_aftermath.log": {
+      "size_bytes": 14786902,
+      "mtime_utc": "2026-11-17T17:49:03Z",
+      "age_secs": 827.6,
+      "tail_15": [
+        "2026-11-17T16:47:58.066335Z  INFO movy_fuzz::executor: Exec 1700: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_sui_x_oracle_rules.json",
+        "2026-11-17T16:47:58.070625Z  INFO movy_fuzz::executor: Exec 1700: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_suilend.json",
+        "2026-11-17T16:47:58.077979Z  INFO movy_fuzz::executor: Exec 1700: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_triplet1_cetus_navi_deepbook.json",
+        "2026-11-17T16:47:58.084112Z  INFO movy_fuzz::executor: Exec 1700: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_triplet2_scallop_suilend_xoracle.json",
+        "2026-11-17T16:47:58.090243Z  INFO movy_fuzz::executor: Exec 1700: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_turbos.json",
+        "2026-11-17T16:47:58.096333Z  INFO movy_fuzz::executor: Exec 1700: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_turbos_bucket_aftermath.json",
+        "2026-11-17T16:47:58.102509Z  INFO movy_fuzz::executor: Exec 1700: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_x_oracle.json",
+        "2026-11-17T16:58:59.042799Z  INFO movy_fuzz::solver: Unsatisfiable",
+        "2026-11-17T16:58:59.343419Z  INFO movy_fuzz::solver: Unsatisfiable",
+        "2026-11-17T17:13:32.559870Z  INFO movy_fuzz::solver: Unsatisfiable",
+        "2026-11-17T17:13:32.867868Z  INFO movy_fuzz::solver: Unsatisfiable",
+        "2026-11-17T17:17:13.446873Z  INFO movy_fuzz::solver: Unsatisfiable",
+        "2026-11-17T17:40:36.689870Z  INFO movy_fuzz::solver: Unsatisfiable",
+        "2026-11-17T17:49:03.626975Z  INFO movy_fuzz::solver: Unsatisfiable",
+        "2026-11-17T17:49:03.804011Z  INFO movy_fuzz::solver: Unsatisfiable"
+      ],
+      "error_grep_tail_10": []
+    },
+    "sui_x_oracle_rules.log": {
+      "size_bytes": 15073461,
+      "mtime_utc": "2026-11-17T18:02:48Z",
+      "age_secs": 2.9,
+      "tail_15": [
+        "2026-11-17T17:56:36.144972Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 6h-50m-44s, clients: 1, corpus: 59, objectives: 3, executions: 6523, exec/sec: 0.265, stability: 152/152 (100%), code-fb: 419/16384 (2%)",
+        "2026-11-17T18:02:48.263648Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control.json",
+        "2026-11-17T18:02:48.272244Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_aftermath.json",
+        "2026-11-17T18:02:48.281088Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_bucket.json",
+        "2026-11-17T18:02:48.289577Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_cetus_clmm.json",
+        "2026-11-17T18:02:48.314496Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_deepbook.json",
+        "2026-11-17T18:02:48.325211Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_navi_prime.json",
+        "2026-11-17T18:02:48.333794Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_scallop_protocol.json",
+        "2026-11-17T18:02:48.342304Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_sui_x_oracle_rules.json",
+        "2026-11-17T18:02:48.350773Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_suilend.json",
+        "2026-11-17T18:02:48.362027Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_triplet1_cetus_navi_deepbook.json",
+        "2026-11-17T18:02:48.370644Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_triplet2_scallop_suilend_xoracle.json",
+        "2026-11-17T18:02:48.379332Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_turbos.json",
+        "2026-11-17T18:02:48.388034Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_turbos_bucket_aftermath.json",
+        "2026-11-17T18:02:48.458524Z  INFO movy_fuzz::executor: Exec 6550: live-reloaded 54 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_x_oracle.json"
+      ],
+      "error_grep_tail_10": [
+        "2026-11-17T16:49:18.891812Z ERROR move_vm_runtime::logging: [VM] Unexpected verifier/deserialization error! This likely means there is code stored on chain that is unverifiable!",
+        "Error: VMError { major_status: LOOKUP_FAILED, sub_status: None, message: None, exec_state: None, location: Module(ModuleId { address: 148619c0e6796e1a111d52e099add274020bb0e5b10ff84017d55dae93ce1151, name: Identifier(\"share_dedup\") }), indices: [(FunctionHandle, 9)], offsets: [] }",
+        "2026-11-17T16:49:18.892120Z ERROR sui_adapter_latest::execution_engine::checked: INVARIANT VIOLATION! Txn Digest: 51o5jAYDrq4m37n1NXQyY3x6GTv612wm3AtxzzB26hM7, Source: Some(VMError { major_status: UNEXPECTED_VERIFIER_ERROR, sub_status: None, message: Some(\"Unexpected verifier/deserialization error! This likely means there is code stored on chain that is unverifiable!\\nError: VMError { major_status: LOOKUP_FAILED, sub_status: None, message: None, exec_state: None, location: Module(ModuleId { address: 148619c0e6796e1a111d52e099add274020bb0e5b10ff84017d55dae93ce1151, name: Identifier(\\\"share_dedup\\\") }), indices: [(FunctionHandle, 9)], offsets: [] }\"), exec_state: None, location: Module(ModuleId { address: 148619c0e6796e1a111d52e099add274020bb0e5b10ff84017d55dae93ce1151, name: Identifier(\"share_dedup\") }), indices: [(FunctionHandle, 9)], offsets: [] }) debug_fatal=true stacktrace=<disabled>"
+      ]
+    }
+  }
+}

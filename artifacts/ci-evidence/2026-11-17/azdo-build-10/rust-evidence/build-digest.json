@@ -1,0 +1,10 @@
+{
+  "build_id": "10",
+  "commit": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
+  "branch": "refs/heads/main",
+  "lockfile_sha256": {
+    "Cargo.lock": "568c249698ccd36732d2bbdf3e733e6117a41912b9ea370588780d3cd6ff33ef",
+    "rust_controller/Cargo.lock": "35f01d769bbae91cd497636bb9087d4ede6efe7d9b5e617fe7e74307bc7957ad",
+    "crates_movy_adapted/Cargo.lock": "e3dce4f7b6ab9865c0d58b1f03f80b61f75d83371f649f3346676a971398c81a"
+  }
+}

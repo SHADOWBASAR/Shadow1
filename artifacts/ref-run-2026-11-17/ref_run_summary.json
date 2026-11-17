@@ -1,0 +1,934 @@
+{
+  "workspace_tmp": "/tmp/shadow_ref_run_20261117",
+  "timestamp_utc": "2026-11-17T17:43:36Z",
+  "target": {
+    "source_package": "/mnt/disks/shadow-data/move_targets/deepbook",
+    "isolated_copy": "/tmp/shadow_ref_run_20261117/targets/deepbook",
+    "package_digest": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+    "mission_0": {
+      "target_protocol": "DeepBook_v3",
+      "target_module": "pool",
+      "target_function": "borrow_flashloan_base",
+      "package_digest": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+      "checkpoint": 339738000,
+      "defect_triple_id": 47,
+      "eval_space_id": 47
+    },
+    "mission_1": {
+      "target_protocol": "DeepBook_v3",
+      "target_module": "custodian_v2",
+      "target_function": "withdraw_available_balance",
+      "package_digest": "0x000000000000000000000000000000000000000000000000000000000000dee9",
+      "checkpoint": 339738000,
+      "defect_triple_id": 31,
+      "eval_space_id": 31
+    },
+    "topology_hash": "276c6f0dd366377eb79c6c759f1233222f78a9a95136a2d1c0403374c01820d3"
+  },
+  "prod_integrity_unchanged": true,
+  "prod_pre": {
+    "orchestrator_sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+    "controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "movy_sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2",
+    "prod_db_size": 59330560,
+    "prod_feedback_size": 1777795
+  },
+  "prod_post": {
+    "orchestrator_sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+    "controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "movy_sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2",
+    "prod_db_size": 59330560,
+    "prod_feedback_size": 1777795
+  },
+  "memory_before": {
+    "tables": [
+      "calibration_pairs",
+      "cognee_fp_penalties",
+      "cognee_telemetry_events",
+      "domain_patterns",
+      "graph_edges",
+      "graph_nodes",
+      "multi_defect_combinations",
+      "propertyspec_templates",
+      "sophia_episodes",
+      "sync_telemetry",
+      "verified_findings_v4"
+    ],
+    "counts": {
+      "calibration_pairs": 16,
+      "cognee_fp_penalties": 26,
+      "cognee_telemetry_events": 14460,
+      "domain_patterns": 82,
+      "graph_edges": 47080,
+      "graph_nodes": 47161,
+      "multi_defect_combinations": 489,
+      "propertyspec_templates": 20,
+      "sophia_episodes": 8434,
+      "sync_telemetry": 1,
+      "verified_findings_v4": 3666
+    },
+    "deepbook_dt47_episodes": [
+      [
+        "EP-DAEMON-1794899127681-8a65a930",
+        "7904078383bea8e5ef9e942b762c87b5456f8bd2d48460d8b6f82a342327f1e6",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_172",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0172]",
+        "WITNESS_REJECTED_FP",
+        0.7137,
+        2,
+        1,
+        "Movy_Concolic",
+        "2026-11-17T11:10:54Z"
+      ],
+      [
+        "EP-DAEMON-1794921461503-3fad1c84",
+        "0a2af679b0eef12527c420025128b0ddba16ff0f245a1c54e8975dd1ec43bc93",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_99",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0099]",
+        "CLEAN_EXECUTION",
+        0.24999999999999997,
+        1,
+        0,
+        "Revela_Decompiler",
+        "2026-11-17T13:17:41Z"
+      ]
+    ],
+    "deepbook_dt47_cognee_events": [
+      [
+        "COG-EV-1794899127681-c3210162",
+        "MISSION-_mnt_disks_shadow-data_move_targets_cetus_clmm-257",
+        "Skry_Datalog_CPG",
+        "Skry_Datalog_CPG",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_172",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0172]",
+        "CLEAN_EXECUTION",
+        0,
+        "2026-11-17T07:05:27Z"
+      ],
+      [
+        "COG-EV-1794913854174-c3210162",
+        "MISSION-_mnt_disks_shadow-data_move_targets_cetus_clmm-12",
+        "Movy_Concolic",
+        "Movy_Concolic",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_172",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0172]",
+        "WITNESS_REJECTED_FP",
+        1,
+        "2026-11-17T11:10:54Z"
+      ],
+      [
+        "COG-EV-1794921461507-4cffc46e",
+        "MISSION-_mnt_disks_shadow-data_move_targets_cetus_clmm-4",
+        "Revela_Decompiler",
+        "Revela_Decompiler",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_99",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0099]",
+        "CLEAN_EXECUTION",
+        0,
+        "2026-11-17T13:17:41Z"
+      ]
+    ]
+  },
+  "feedback_before": {
+    "insights_count": 3222,
+    "strategy_penalties_keys": [
+      "Certora_cvlm",
+      "JOB-FP-001-SINGLE-TOOL",
+      "JOB-FP-002-Z3-ECHO",
+      "JOB-FP-003-NO-WITNESS",
+      "JOB-FP-004-STAGNANT",
+      "JOB-FP-005-STATIC-ONLY",
+      "JOB-FP-006-LINT-BALANCE-JOIN",
+      "Knowdit_Semantics",
+      "MoveScanner_Templates",
+      "Movy_Concolic",
+      "Movy_Fuzzer",
+      "Revela_Decompiler",
+      "Skry_Datalog_CPG",
+      "Sui_Move_Prover",
+      "Z3_cvc5_SMT",
+      "admin_pause_invariant_arm",
+      "arm_arith-03",
+      "arm_arith-04",
+      "arm_cap-01",
+      "arm_econ-11",
+      "arm_hp-02",
+      "arm_inv-13",
+      "arm_inv-20",
+      "arm_obj-07",
+      "arm_obj-08",
+      "arm_upg-09",
+      "balance_join_lint_fp",
+      "cetus_clmm_tick_arm",
+      "oracle_lag_liquidation_dust_flash",
+      "wit_table_new_infinite_loop_fp"
+    ],
+    "strategy_penalties": {
+      "Certora_cvlm": -0.4,
+      "JOB-FP-001-SINGLE-TOOL": -0.4,
+      "JOB-FP-002-Z3-ECHO": -0.4,
+      "JOB-FP-003-NO-WITNESS": -0.4,
+      "JOB-FP-004-STAGNANT": -0.4,
+      "JOB-FP-005-STATIC-ONLY": -0.4,
+      "JOB-FP-006-LINT-BALANCE-JOIN": -0.4,
+      "Knowdit_Semantics": -0.4,
+      "MoveScanner_Templates": -0.4,
+      "Movy_Concolic": -0.4,
+      "Movy_Fuzzer": -0.4,
+      "Revela_Decompiler": -0.4,
+      "Skry_Datalog_CPG": -0.4,
+      "Sui_Move_Prover": -0.4,
+      "Z3_cvc5_SMT": -0.4,
+      "admin_pause_invariant_arm": -0.4,
+      "arm_arith-03": -0.4,
+      "arm_arith-04": -0.4,
+      "arm_cap-01": -0.4,
+      "arm_econ-11": -0.4,
+      "arm_hp-02": -0.4,
+      "arm_inv-13": -0.4,
+      "arm_inv-20": -0.4,
+      "arm_obj-07": -0.4,
+      "arm_obj-08": -0.4,
+      "arm_upg-09": -0.4,
+      "balance_join_lint_fp": -0.4,
+      "cetus_clmm_tick_arm": -0.4,
+      "oracle_lag_liquidation_dust_flash": -0.4,
+      "wit_table_new_infinite_loop_fp": -0.35
+    },
+    "target_penalties": {}
+  },
+  "controller_before": {
+    "argv": [
+      "/usr/local/bin/shadow-rust-controller",
+      "--isolated",
+      "--data-dir",
+      "/tmp/shadow_ref_run_20261117/ctrl_before",
+      "--sophia-db",
+      "/tmp/shadow_ref_run_20261117/ref_memory.db",
+      "--cognee-feedback",
+      "/tmp/shadow_ref_run_20261117/ref_feedback.json",
+      "--kuzu-db",
+      "/tmp/shadow_ref_run_20261117/nonexistent_kuzu",
+      "--delta-log",
+      "/tmp/shadow_ref_run_20261117/ctrl_before/delta.jsonl",
+      "--latest-bounties",
+      "/tmp/shadow_ref_run_20261117/ctrl_before/bounties.json",
+      "--ipc-dir",
+      "/tmp/shadow_ref_run_20261117/ctrl_before/ipc",
+      "--telemetry-dir",
+      "/tmp/shadow_ref_run_20261117/ctrl_before/telem",
+      "--missions-file",
+      "/tmp/shadow_ref_run_20261117/missions.json",
+      "--disable-neo4j",
+      "daemon",
+      "--mode",
+      "master",
+      "--iterations",
+      "1",
+      "--dry-run",
+      "--package",
+      "/tmp/shadow_ref_run_20261117/targets/deepbook",
+      "--project",
+      "shadow-511912"
+    ],
+    "exit_code": 0,
+    "duration_ms": 189,
+    "stdout": "[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor in mode 'master' on /tmp/shadow_ref_run_20261117/targets/deepbook (iterations=1, interval=60s, dry_run=true)\n[Orchestrator] Initialized 4 CPU-pinned slices | movy_rocks_cache=0.00 MiB / 32 GiB budget OK\n[5-Memory Ring] Loaded 2 dynamic 4D missions (missions_file=true, isolated=true) and 2 dynamic PropertySpecs\n\n=======================================================\n[DAEMON ITERATION 1] Initiating Closed-Loop Verification\n=======================================================\n[TriggerEngine] Triggers: Deployment=true, NearViolation=true, Stagnation=false\n[SearchPlanner] Tier1_SameChannel active (T1=2, T2=0, T3=0; CypherPriority=0)\n[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_POOL_47 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=2, preconditions=4)\n[MissionSelection] step=1 mission_idx=0 mission_target=DeepBook_v3::pool::borrow_flashloan_base (DT_0047) mission_score=1.0000 (total_visits=0, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Knowdit_Semantics arm_score=1.2948 (cognee_penalty=-0.1500, hydrated_fb=3207, exploration=false)\n[UCB1 Scheduler] Contextual arm: Knowdit_Semantics (predicate=LIQ_03_UNCOLLATERALIZED_BORROW, cognee_synced=3207, Reserve: false, share=15.00%)\n[FlashBracket] Venue=DeepBook pool=0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407 borrow=pool::borrow_flashloan_base repay=pool::return_flashloan_base\n[Gate-A DOF] target=deepbook validated=3 rejected=0 objects_json=/tmp/shadow_ref_run_20261117/ctrl_before/ipc/movy_objects_deepbook.json\n[Execution] Invoking arm=Knowdit_Semantics against /tmp/shadow_ref_run_20261117/targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)\n[ExecutionEvent] Recorded: arm=Knowdit_Semantics, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=1ms, witness=false, paths=42, instr=0, cov=0.7800, reward=0.6340\n\n[RUST-CONTROLLER-DAEMON] Successfully completed 1 requested iterations. Terminating daemon.\n",
+    "stderr": ""
+  },
+  "movy_runs": {
+    "export_repo_info": {
+      "argv": [
+        "/usr/local/bin/movy",
+        "analysis",
+        "export-repo-info",
+        "--package",
+        "/tmp/shadow_ref_run_20261117/targets/deepbook",
+        "--database-url",
+        "sqlite:///tmp/shadow_ref_run_20261117/repo_info.sqlite3?mode=rwc"
+      ],
+      "cwd": "/tmp/shadow_ref_run_20261117",
+      "exit_code": 0,
+      "duration_ms": 17817,
+      "timed_out": false,
+      "stderr": "Downloading from https://github.com/MystenLabs/sui.git\nDownloading from https://github.com/MystenLabs/sui.git\n",
+      "stdout": "2026-11-17T17:42:23.629931Z  INFO sqlx::query: summary=\"PRAGMA foreign_keys = ON; \u2026\" db.statement=\"\\n\\nPRAGMA foreign_keys = ON; \\n\" rows_affected=0 rows_returned=0 elapsed=45.286\u00b5s elapsed_secs=4.5286e-5\n2026-11-17T17:42:23.630241Z  INFO sqlx::query: summary=\"SELECT sqlite_version()\" db.statement=\"\" rows_affected=0 rows_returned=1 elapsed=49.545\u00b5s elapsed_secs=4.9545e-5\n2026-11-17T17:42:23.640759Z  INFO sqlx::query: summary=\"PRAGMA journal_mode=WAL;\" db.statement=\"\" rows_affected=0 rows_returned=1 elapsed=9.801367ms elapsed_secs=0.009801367\n2026-11-17T17:42:23.641984Z  INFO sqlx::query: summary=\"PRAGMA foreign_keys=ON;\" db.statement=\"\" rows_affected=0 rows_returned=0 elapsed=25.229\u00b5s elapsed_secs=2.5229e-5\n2026-11-17T17:42:23.644213Z  INFO sqlx::query: summary=\"PRAGMA table_info(reflection)\" db.statement=\"\" rows_affected=0 rows_returned=0 elapsed=265.536\u00b5s elapsed_secs=0.000265536\n2026-11-17T17:42:23.644436Z  INFO sqlx::query: summary=\"PRAGMA table_info(specification)\" db.statement=\"\" rows_affected=0 rows_returned=0 elapsed=28.951\u00b5s elapsed_secs=2.8951e-5\n2026-11-17T17:42:23.647697Z  INFO sqlx::query: summary=\"CREATE TABLE IF NOT \u2026\" db.statement=\"\\n\\nCREATE TABLE IF NOT EXISTS \\\"project_semantic\\\" ( \\\"id\\\" integer NOT NULL PRIMARY KEY AUTOINCREMENT, \\\"name\\\" text NOT NULL, \\\"category\\\" varchar(32) NOT NULL, \\\"definition\\\" text NOT NULL, \\\"description\\\" text NOT NULL )\\n\" rows_affected=0 rows_returned=0 elapsed=2.927282ms elapsed_secs=0.002927282\n2026-11-17T17:42:23.649471Z  INFO sqlx::query: summary=\"CREATE TABLE IF NOT \u2026\" db.statement=\"\\n\\nCREATE TABLE IF NOT EXISTS \\\"project_semantic_function\\\" ( \\\"id\\\" integer NOT NULL PRIMARY KEY AUTOINCREMENT, \\\"semantic_id\\\" integer NOT NULL, \\\"name\\\" text NOT NULL, \\\"contract\\\" text NOT NULL, \\\"signature\\\" text, FOREIGN KEY (\\\"semantic_id\\\") REFERENCES \\\"project_semantic\\\" (\\\"id\\\") )\\n\" rows_affected=0 rows_returned=0 elapsed=1.586278ms elapsed_secs=0.001586278\n2026-11-17T17:42:23.650950Z  INFO sqlx::query: summary=\"CREATE TABLE IF NOT \u2026\" db.statement=\"\\n\\nCREATE TABLE IF NOT EXISTS \\\"contract\\\" ( \\\"id\\\" integer NOT NULL PRIMARY KEY AUTOINCREMENT, \\\"name\\\" text NOT NULL, \\\"relative_file_path\\\" text NOT NULL, \\\"start_line\\\" integer NOT NULL, \\\"start_column\\\" integer NOT NULL, \\\"end_line\\\" integer NOT NULL, \\\"end_column\\\" integer NOT NULL, \\\"content\\\" text NOT NULL, \\\"description\\\" text )\\n\" rows_affected=0 rows_returned=0 elapsed=1.334975ms elapsed_secs=0.001334975\n2026-11-17T17:42:23.652536Z  INFO sqlx::query: summary=\"CREATE TABLE IF NOT \u2026\" db.statement=\"\\n\\nCREATE TABLE IF NOT EXISTS \\\"interface\\\" ( \\\"id\\\" integer NOT NULL PRIMARY KEY AUTOINCREMENT, \\\"name\\\" text NOT NULL, \\\"relative_file_path\\\" text NOT NULL, \\\"start_line\\\" integer NOT NULL, \\\"start_column\\\" integer NOT NULL, \\\"end_line\\\" integer NOT NULL, \\\"end_column\\\" integer NOT NULL, \\\"content\\\" text NOT NULL, \\\"description\\\" text )\\n\" rows_affected=0 rows_returned=0 elapsed=1.444125ms elapsed_secs=0.001444125\n2026-11-17T17:42:23.654030Z  INFO sqlx::query: summary=\"CREATE TABLE IF NOT \u2026\" db.statement=\"\\n\\nCREATE TABLE IF NOT EXISTS \\\"function\\\" ( \\\"id\\\" integer NOT NULL PRIMARY KEY AUTOINCREMENT, \\\"name\\\" text NOT NULL, \\\"args\\\" text NOT NULL, \\\"relative_file_path\\\" text NOT NULL, \\\"start_line\\\" integer NOT NULL, \\\"start_column\\\" integer NOT NULL, \\\"end_line\\\" integer NOT NULL, \\\"end_column\\\" integer NOT NULL, \\\"content\\\" text, \\\"description\\\" text )\\n\" rows_affected=0 rows_returned=0 elapsed=1.351169ms elapsed_secs=0.001351169\n2026-11-17T17:42:23.655521Z  INFO sqlx::query: summary=\"CREATE TABLE IF NOT \u2026\" db.statement=\"\\n\\nCREATE TABLE IF NOT EXISTS \\\"contract_functions\\\" ( \\\"id\\\" integer NOT NULL PRIMARY KEY AUTOINCREMENT, \\\"contract_id\\\" integer NOT NULL, \\\"function_id\\\" integer NOT NULL, FOREIGN KEY (\\\"contract_id\\\") REFERENCES \\\"contract\\\" (\\\"id\\\"), FOREIGN KEY (\\\"function_id\\\") REFERENCES \\\"function\\\" (\\\"id\\\") )\\n\" rows_affected=0 rows_returned=0 elapsed=1.36861ms elapsed_secs=0.00136861\n2026-11-17T17:42:23.656949Z  INFO s",
+      "repo_info_sqlite": {
+        "exists": true,
+        "tables": [
+          "code_gen",
+          "code_gen_regen",
+          "contract",
+          "contract_functions",
+          "contract_inherit",
+          "contract_variable",
+          "function",
+          "function_call",
+          "function_state_variable",
+          "harness_run",
+          "historical_finding",
+          "historical_semantic",
+          "historical_semantic_finding_link",
+          "interface",
+          "interface_functions",
+          "line_coverage",
+          "move_function_metadata",
+          "move_struct",
+          "move_struct_ability",
+          "project",
+          "project_metadata",
+          "project_semantic",
+          "project_semantic_function",
+          "reflection",
+          "semantic_matched",
+          "specification",
+          "specification_regen",
+          "sqlite_sequence",
+          "state_variable",
+          "valid_finding"
+        ],
+        "counts": {
+          "code_gen": 0,
+          "code_gen_regen": 0,
+          "contract": 42,
+          "contract_functions": 603,
+          "contract_inherit": 0,
+          "contract_variable": 0,
+          "function": 603,
+          "function_call": 1489,
+          "function_state_variable": 0,
+          "harness_run": 0,
+          "historical_finding": 0,
+          "historical_semantic": 0,
+          "historical_semantic_finding_link": 0,
+          "interface": 0,
+          "interface_functions": 0,
+          "line_coverage": 0,
+          "move_function_metadata": 519,
+          "move_struct": 75,
+          "move_struct_ability": 166,
+          "project": 0,
+          "project_metadata": 0,
+          "project_semantic": 0,
+          "project_semantic_function": 0,
+          "reflection": 0,
+          "semantic_matched": 0,
+          "specification": 0,
+          "specification_regen": 0,
+          "sqlite_sequence": 6,
+          "state_variable": 0,
+          "valid_finding": 0
+        },
+        "details": {
+          "code_gen": {
+            "columns": [
+              "id",
+              "spec_id",
+              "harness_relative_path",
+              "harness_source",
+              "status",
+              "final_reason",
+              "agent_steps"
+            ]
+          },
+          "code_gen_regen": {
+            "columns": [
+              "child_code_gen_id",
+              "parent_code_gen_id",
+              "reason",
+              "triggered_by_reflection_id"
+            ]
+          },
+          "contract": {
+            "columns": [
+              "id",
+              "name",
+              "relative_file_path",
+              "start_line",
+              "start_column",
+              "end_line",
+              "end_column",
+              "content",
+              "description"
+            ]
+          },
+          "contract_functions": {
+            "columns": [
+              "id",
+              "contract_id",
+              "function_id"
+            ]
+          },
+          "contract_inherit": {
+            "columns": [
+              "contract_id",
+              "inherited_id"
+            ]
+          },
+          "contract_variable": {
+            "columns": [
+              "id",
+              "contract_id",
+              "state_variable_id",
+              "description"
+            ]
+          },
+          "function": {
+            "columns": [
+              "id",
+              "name",
+              "args",
+              "relative_file_path",
+              "start_line",
+              "start_column",
+              "end_line",
+              "end_column",
+              "content",
+              "description"
+            ]
+          },
+          "function_call": {
+            "columns": [
+              "id",
+              "lhs_id",
+              "rhs_id",
+              "description"
+            ]
+          },
+          "function_state_variable": {
+            "columns": [
+              "id",
+              "function_id",
+              "state_variable_id",
+              "is_write",
+              "description"
+            ]
+          },
+          "harness_run": {
+            "columns": [
+              "id",
+              "code_id",
+              "kind",
+              "seed",
+              "runs",
+              "forge_args",
+              "exit_code",
+              "stdout",
+              "stderr",
+              "duration_ms",
+              "violated",
+              "sequence_json"
+            ]
+          },
+          "historical_finding": {
+            "columns": [
+              "id",
+              "title",
+              "severity",
+              "root_cause",
+              "description",
+              "patterns",
+              "exploits"
+            ]
+          },
+          "historical_semantic": {
+            "columns": [
+              "id",
+              "name",
+              "definition",
+              "description",
+              "category"
+            ]
+          },
+          "historical_semantic_finding_link": {
+            "columns": [
+              "historical_semantic_id",
+              "historical_finding_id",
+              "strength",
+              "evidence"
+            ]
+          },
+          "interface": {
+            "columns": [
+              "id",
+              "name",
+              "relative_file_path",
+              "start_line",
+              "start_column",
+              "end_line",
+              "end_column",
+              "content",
+              "description"
+            ]
+          },
+          "interface_functions": {
+            "columns": [
+              "id",
+              "interface_id",
+              "function_id"
+            ]
+          },
+          "line_coverage": {
+            "columns": [
+              "id",
+              "run_id",
+              "relative_contract_path",
+              "line_number",
+              "hit_count"
+            ]
+          },
+          "move_function_metadata": {
+            "columns": [
+              "function_id",
+              "visibility",
+              "is_entry",
+              "generic_params"
+            ]
+          },
+          "move_struct": {
+            "columns": [
+              "id",
+              "contract_id",
+              "name",
+              "generic_params",
+              "fields"
+            ]
+          },
+          "move_struct_ability": {
+            "columns": [
+              "id",
+              "struct_id",
+              "ability"
+            ]
+          },
+          "project": {
+            "columns": [
+              "id",
+              "name",
+              "status"
+            ]
+          },
+          "project_metadata": {
+            "columns": [
+              "key",
+              "value"
+            ]
+          },
+          "project_semantic": {
+            "columns": [
+              "id",
+              "name",
+              "category",
+              "definition",
+              "description"
+            ]
+          },
+          "project_semantic_function": {
+            "columns": [
+              "id",
+              "semantic_id",
+              "name",
+              "contract",
+              "signature"
+            ]
+          },
+          "reflection": {
+            "columns": [
+              "id",
+              "run_id",
+              "spec_id",
+              "result",
+              "reason"
+            ]
+          },
+          "semantic_matched": {
+            "columns": [
+              "id",
+              "extract_id",
+              "historical_id",
+              "strength",
+              "evidence"
+            ]
+          },
+          "specification": {
+            "columns": [
+              "id",
+              "semantic_id",
+              "historical_id",
+              "finding_id",
+              "specification"
+            ]
+          },
+          "specification_regen": {
+            "columns": [
+              "child_spec_id",
+              "parent_spec_id",
+              "reason",
+              "triggered_by_reflection_id"
+            ]
+          },
+          "sqlite_sequence": {
+            "columns": [
+              "name",
+              "seq"
+            ]
+          },
+          "state_variable": {
+            "columns": [
+              "id",
+              "name",
+              "type",
+              "relative_file_path",
+              "start_line",
+              "start_column",
+              "end_line",
+              "end_column",
+              "content"
+            ]
+          },
+          "valid_finding": {
+            "columns": [
+              "id",
+              "reflection_id",
+              "severity",
+              "severity_reason"
+            ]
+          }
+        }
+      }
+    },
+    "call_graph": {
+      "argv": [
+        "/usr/local/bin/movy",
+        "analysis",
+        "call-graph",
+        "--modules",
+        "/tmp/shadow_ref_run_20261117/targets/deepbook/build/deepbook/bytecode_modules/pool.mv",
+        "--output",
+        "/tmp/shadow_ref_run_20261117/pool_call_graph.dot"
+      ],
+      "cwd": "/tmp/shadow_ref_run_20261117",
+      "exit_code": 0,
+      "duration_ms": 20,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "",
+      "output_exists": true,
+      "output_size": 32234,
+      "output_preview": "digraph {\n    0 [ label = \"0x2c8d..4809::pool::create_permissionless_pool\" ]\n    1 [ label = \"0x0000..0002::coin::value\" ]\n    2 [ label = \"0x2c8d..4809::constants::pool_creation_fee\" ]\n    3 [ label = \"0x0000..0001::type_name::with_defining_ids\" ]\n    4 [ label = \"0x2c8d..4809::registry::is_stablecoin\" ]\n    5 [ label = \"0x2c8d..4809::pool::create_pool\" ]\n    6 [ label = \"0x2c8d..4809::pool::place_limit_order\" ]\n    7 [ label = \"0x2c8d..4809::pool::place_order_int\" ]\n    8 [ label = \"0x2c8d..4809::pool::place_post_only_limit_order\" ]\n    9 [ label = \"0x2c8d..4809::pool::load_inner\" ]\n    10 [ label = \"0x0000..0002::clock::timestamp_ms\" ]\n    11 [ label = \"0x2c8d..4809::book::crosses_live_order\" ]\n    12 [ label = \"0x0000..0001::option::none\" ]\n    13 [ label = \"0x2c8d..4809::constants::post_only\" ]\n    14 [ label = \"0x2c8d..4809::constants::self_matching_allowed\" ]\n    15 [ label = \"0x2c8d..4809::order_info::order_inserted\" ]\n    16 [ label = \"0x0000..0001::option::some\" ]\n    17 [ label = \"0x2c8d..4809::pool::place_market_order\" ]\n    18 [ label = \"0x2c8d..4809::constants::immediate_or_cancel\" ]\n    19 [ label = \"0x2c8d..4809::constants::max_price\" ]\n    20 [ label = \"0x2c8d..4809::constants::min_price\" ]\n    21 [ label = \"0x2c8d..4809::pool::swap_exact_base_for_quote\" ]\n    22 [ label = \"0x0000..0002::coin::zero\" ]\n    23 [ label = \"0x2c8d..4809::pool::swap_exact_quantity\" ]\n    24 [ label = \"0x2c8d..4809::pool::swap_exact_base_for_quote_with_manager\" ]\n    25 [ label = \"0x2c8d..4809::pool::swap_exact_quantity_with_manager\" ]\n    26 [ label = \"0x2c8d..4809::pool::swap_exact_quote_for_base\" ]\n    27 [ label = \"0x2c8d..4809::pool::swap_exact_quote_for_base_with_manager\" ]\n    28 [ label = \"0x2c8d..4809::state::governance\" ]\n    29 [ label = \"0x2c8d..4809::governance::trade_params\" ]\n    30 [ label = \"0x2c8d..4809::trade_params::taker_fee\" ]\n    31 [ label = \"0x2c8d..4809::constants::fee_penalty_multiplier\" ]\n    32 [ label = \"0x2c8d..4809::math::mul\" ]\n    33 [ lab"
+    },
+    "type_graph": {
+      "argv": [
+        "/usr/local/bin/movy",
+        "analysis",
+        "type-graph",
+        "--modules",
+        "/tmp/shadow_ref_run_20261117/targets/deepbook/build/deepbook/bytecode_modules/pool.mv",
+        "--output",
+        "/tmp/shadow_ref_run_20261117/pool_type_graph.dot"
+      ],
+      "cwd": "/tmp/shadow_ref_run_20261117",
+      "exit_code": 0,
+      "duration_ms": 17,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "",
+      "output_exists": true,
+      "output_size": 22408,
+      "output_preview": "digraph {\n    0 [ label = \"Function(0x2c8d..4809::pool::create_permissionless_pool)\" ]\n    1 [ label = \"Type(0x2c8d..4809::registry::Registry)\" ]\n    2 [ label = \"Type(u64)\" ]\n    3 [ label = \"Type(0x0000..0002::coin::Coin<0xdeeb..c270::deep::DEEP>)\" ]\n    4 [ label = \"Type(0x0000..0002::tx_context::TxContext)\" ]\n    5 [ label = \"Type(0x0000..0002::object::ID)\" ]\n    6 [ label = \"Function(0x2c8d..4809::pool::place_limit_order)\" ]\n    7 [ label = \"Type(0x2c8d..4809::pool::Pool<T0, T1>)\" ]\n    8 [ label = \"Type(0x2c8d..4809::balance_manager::BalanceManager)\" ]\n    9 [ label = \"Type(0x2c8d..4809::balance_manager::TradeProof)\" ]\n    10 [ label = \"Type(u8)\" ]\n    11 [ label = \"Type(bool)\" ]\n    12 [ label = \"Type(0x0000..0002::clock::Clock)\" ]\n    13 [ label = \"Type(0x2c8d..4809::order_info::OrderInfo)\" ]\n    14 [ label = \"Function(0x2c8d..4809::pool::place_post_only_limit_order)\" ]\n    15 [ label = \"Type(0x0000..0001::option::Option<0x2c8d..4809::order_info::OrderInfo>)\" ]\n    16 [ label = \"Function(0x2c8d..4809::pool::place_market_order)\" ]\n    17 [ label = \"Function(0x2c8d..4809::pool::swap_exact_base_for_quote)\" ]\n    18 [ label = \"Type(0x0000..0002::coin::Coin<T0>)\" ]\n    19 [ label = \"Type(0x0000..0002::coin::Coin<T1>)\" ]\n    20 [ label = \"Function(0x2c8d..4809::pool::swap_exact_base_for_quote_with_manager)\" ]\n    21 [ label = \"Type(0x2c8d..4809::balance_manager::TradeCap)\" ]\n    22 [ label = \"Type(0x2c8d..4809::balance_manager::DepositCap)\" ]\n    23 [ label = \"Type(0x2c8d..4809::balance_manager::WithdrawCap)\" ]\n    24 [ label = \"Function(0x2c8d..4809::pool::swap_exact_quote_for_base)\" ]\n    25 [ label = \"Function(0x2c8d..4809::pool::swap_exact_quote_for_base_with_manager)\" ]\n    26 [ label = \"Function(0x2c8d..4809::pool::swap_exact_quantity)\" ]\n    27 [ label = \"Function(0x2c8d..4809::pool::swap_exact_quantity_with_manager)\" ]\n    28 [ label = \"Function(0x2c8d..4809::pool::modify_order)\" ]\n    29 [ label = \"Type(u128)\" ]\n    30 [ label = \"Function(0x2c8d..4809::po"
+    },
+    "static_analysis": {
+      "argv": [
+        "/usr/local/bin/movy",
+        "sui",
+        "static-analysis",
+        "-l",
+        "/tmp/shadow_ref_run_20261117/targets/deepbook",
+        "--disable-dependency-checks",
+        "--install-dir",
+        "/tmp/shadow_ref_run_20261117/movy_install",
+        "-r",
+        "http://127.0.0.1:9002",
+        "-c",
+        "339738000",
+        "-o",
+        "/tmp/shadow_ref_run_20261117/static_analysis_out"
+      ],
+      "cwd": "/tmp/shadow_ref_run_20261117",
+      "exit_code": 101,
+      "duration_ms": 11996,
+      "timed_out": false,
+      "stderr": "The application panicked (crashed).\nMessage:  sui command failed: Other(\n   0: fail to deploy with Failure { error: VMVerificationOrDeserializationError, command: Some(0) }\n\nLocation:\n   crates/movy-replay/src/exec.rs:606\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.)\nLocation: crates/movy/src/main.rs:25\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.\n",
+      "stdout": "2026-11-17T17:42:24.127964Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000000b\n2026-11-17T17:42:24.128689Z  INFO movy_replay::env: Committing testing std 0x000000000000000000000000000000000000000000000000000000000000dee9\n2026-11-17T17:42:24.129289Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000001\n2026-11-17T17:42:24.130654Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000002\n2026-11-17T17:42:24.133157Z  INFO movy_replay::env: Committing testing std 0x0000000000000000000000000000000000000000000000000000000000000003\n2026-11-17T17:42:24.134044Z  INFO movy_replay::env: Installing movy to 0x00000000000000000000000000000000000000000000000000000000deadbeef\n2026-11-17T17:42:24.421070Z  INFO movy::sui::env: Loading inner types...\n2026-11-17T17:42:24.421134Z  INFO movy::sui::env: Resolved local deployment order: /tmp/shadow_ref_run_20261117/targets/token -> /tmp/shadow_ref_run_20261117/targets/deepbook\n2026-11-17T17:42:24.421160Z  INFO movy::sui::env: Deploying the local package at /tmp/shadow_ref_run_20261117/targets/token\n2026-11-17T17:42:24.421164Z  INFO movy_replay::env: Compiling /tmp/shadow_ref_run_20261117/targets/token with non-test mode...\n2026-11-17T17:42:25.330672Z  INFO movy_replay::env: Compiled summary: Project(id=0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270, name=token, modules=[deeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270:deep], deps=[0x0000000000000000000000000000000000000000000000000000000000000001, 0x0000000000000000000000000000000000000000000000000000000000000002])\n2026-11-17T17:42:25.330773Z  INFO movy_replay::env: Using the non-test build for local dependency /tmp/shadow_ref_run_20261117/targets/token\n2026-11-17T17:42:25.330863Z  INFO movy_replay::env: Enabling onchain fallback...\n2026-11-17T17:42:25.331315Z  INFO movy_replay::env: Doing a normal deployment to 0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270...\n2026-11-17T17:42:25.586084Z  INFO movy::sui::env: Deploying the local package at /tmp/shadow_ref_run_20261117/targets/deepbook\n2026-11-17T17:42:25.586197Z  INFO movy_replay::env: Compiling /tmp/shadow_ref_run_20261117/targets/deepbook with non-test mode...\n2026-11-17T17:42:26.900180Z  INFO movy_replay::env: Compiled summary: Project(id=0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748, name=deepbook, modules=[2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:math, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:constants, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:balances, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:deep_price, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:fill, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:account, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:registry, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:balance_manager, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:utils, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:big_vector, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:order, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:order_info, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:book, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:ewma, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:trade_params, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:governance, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:history, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:vault, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809:state, 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357",
+      "output_files": {}
+    },
+    "replay_seed_queue_0": {
+      "argv": [
+        "/usr/local/bin/movy",
+        "sui",
+        "replay-seed",
+        "-s",
+        "/tmp/shadow_ref_run_20261117/replay/queue_0.json",
+        "-e",
+        "/tmp/shadow_ref_run_20261117/replay/env.bin",
+        "-m",
+        "/tmp/shadow_ref_run_20261117/replay/fuzz_meta.json",
+        "--trace",
+        "-l",
+        "/tmp/shadow_ref_run_20261117/targets/deepbook"
+      ],
+      "cwd": "/tmp/shadow_ref_run_20261117",
+      "exit_code": 0,
+      "duration_ms": 26045,
+      "timed_out": false,
+      "stdout": "2026-11-17T17:42:35.983322Z  INFO movy::sui::replay: Loading the seed /tmp/shadow_ref_run_20261117/replay/queue_0.json\n2026-11-17T17:42:35.983621Z  INFO movy::sui::replay: Loading the snapshot /tmp/shadow_ref_run_20261117/replay/env.bin\n2026-11-17T17:42:37.154353Z  INFO movy::sui::replay: Loading the fuzz metadata /tmp/shadow_ref_run_20261117/replay/fuzz_meta.json\n2026-11-17T17:43:01.934462Z  INFO movy::sui::replay: Restoring the snapshot...\n2026-11-17T17:43:01.978442Z  INFO movy_fuzz::operations::sui_replay: Replay status is Success\nTrace:\nfull_call_trace\n\nfull_call_trace_without_params\n\n",
+      "stderr": ""
+    },
+    "replay_seed_crash_0": {
+      "argv": [
+        "/usr/local/bin/movy",
+        "sui",
+        "replay-seed",
+        "-s",
+        "/tmp/shadow_ref_run_20261117/replay/crash_0.json",
+        "-e",
+        "/tmp/shadow_ref_run_20261117/replay/env.bin",
+        "-m",
+        "/tmp/shadow_ref_run_20261117/replay/fuzz_meta.json",
+        "--trace",
+        "-l",
+        "/tmp/shadow_ref_run_20261117/targets/deepbook"
+      ],
+      "cwd": "/tmp/shadow_ref_run_20261117",
+      "exit_code": 0,
+      "duration_ms": 27627,
+      "timed_out": false,
+      "stdout": "2026-11-17T17:43:02.024956Z  INFO movy::sui::replay: Loading the seed /tmp/shadow_ref_run_20261117/replay/crash_0.json\n2026-11-17T17:43:02.030991Z  INFO movy::sui::replay: Loading the snapshot /tmp/shadow_ref_run_20261117/replay/env.bin\n2026-11-17T17:43:03.183130Z  INFO movy::sui::replay: Loading the fuzz metadata /tmp/shadow_ref_run_20261117/replay/fuzz_meta.json\n2026-11-17T17:43:29.213202Z  INFO movy::sui::replay: Restoring the snapshot...\n2026-11-17T17:43:29.594581Z  INFO movy_fuzz::operations::sui_replay: Replay status is Failure { error: MoveAbort(MoveLocation { module: ModuleId { address: 2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809, name: Identifier(\"pool\") }, function: 48, instruction: 15, function_name: Some(\"load_inner_mut\") }, 12), command: Some(5) }\nTrace:\nfull_call_trace\n\u251c\u2500 0x00000000000000000000000000000000000000000000000000000000deadbeef::context::create_context(&mut g2 0x2::tx_context::TxContext {sender: 0000000000000000000000000000000000000000000000000000000000000000, tx_hash: [249u8, 235u8, 57u8, 106u8, 178u8, 213u8, 119u8, 226u8, 48u8, 54u8, 201u8, 11u8, 183u8, 63u8, 90u8, 242u8, 211u8, 206u8, 91u8, 209u8, 80u8, 231u8, 130u8, 119u8, 185u8, 159u8, 197u8, 241u8, 21u8, 253u8, 191u8, 201u8, ], epoch: 0u64, epoch_timestamp_ms: 0u64, ids_created: 0u64, }) -> 0xdeadbeef::context::MovyContext {id: 0x2::object::UID {id: 0x2::object::ID {bytes: aa42f232519bb1af43e7a7fe323b1c5a02cdd7fc648dbf1b7d1829a95ae768fa, }, }, state: 0x2::bag::Bag {id: 0x2::object::UID {id: 0x2::object::ID {bytes: 8a3c3cb9f57eee8dc16683be49bf60147e39acc0455ce28acae3fa64c74dce22, }, }, size: 0u64, }, }\n\u2502  \u251c\u2500 0x0000000000000000000000000000000000000000000000000000000000000002::object::new(&mut g2 0x2::tx_context::TxContext {sender: 0000000000000000000000000000000000000000000000000000000000000000, tx_hash: [249u8, 235u8, 57u8, 106u8, 178u8, 213u8, 119u8, 226u8, 48u8, 54u8, 201u8, 11u8, 183u8, 63u8, 90u8, 242u8, 211u8, 206u8, 91u8, 209u8, 80u8, 231u8, 130u8, 119u8, 185u8, 159u8, 197u8, 241u8, 21u8, 253u8, 191u8, 201u8, ], epoch: 0u64, epoch_timestamp_ms: 0u64, ids_created: 0u64, }) -> 0x2::object::UID {id: 0x2::object::ID {bytes: aa42f232519bb1af43e7a7fe323b1c5a02cdd7fc648dbf1b7d1829a95ae768fa, }, }\n\u2502  \u2502  \u2514\u2500 0x0000000000000000000000000000000000000000000000000000000000000002::tx_context::fresh_object_address(&mut g2 0x2::tx_context::TxContext {sender: 0000000000000000000000000000000000000000000000000000000000000000, tx_hash: [249u8, 235u8, 57u8, 106u8, 178u8, 213u8, 119u8, 226u8, 48u8, 54u8, 201u8, 11u8, 183u8, 63u8, 90u8, 242u8, 211u8, 206u8, 91u8, 209u8, 80u8, 231u8, 130u8, 119u8, 185u8, 159u8, 197u8, 241u8, 21u8, 253u8, 191u8, 201u8, ], epoch: 0u64, epoch_timestamp_ms: 0u64, ids_created: 0u64, }) -> aa42f232519bb1af43e7a7fe323b1c5a02cdd7fc648dbf1b7d1829a95ae768fa\n\u2502  \u2502     \u2514\u2500 0x0000000000000000000000000000000000000000000000000000000000000002::tx_context::fresh_id() -> aa42f232519bb1af43e7a7fe323b1c5a02cdd7fc648dbf1b7d1829a95ae768fa\n\u2502  \u2514\u2500 0x0000000000000000000000000000000000000000000000000000000000000002::bag::new(&mut g2 0x2::tx_context::TxContext {sender: 0000000000000000000000000000000000000000000000000000000000000000, tx_hash: [249u8, 235u8, 57u8, 106u8, 178u8, 213u8, 119u8, 226u8, 48u8, 54u8, 201u8, 11u8, 183u8, 63u8, 90u8, 242u8, 211u8, 206u8, 91u8, 209u8, 80u8, 231u8, 130u8, 119u8, 185u8, 159u8, 197u8, 241u8, 21u8, 253u8, 191u8, 201u8, ], epoch: 0u64, epoch_timestamp_ms: 0u64, ids_created: 0u64, }) -> 0x2::bag::Bag {id: 0x2::object::UID {id: 0x2::object::ID {bytes: 8a3c3cb9f57eee8dc16683be49bf60147e39acc0455ce28acae3fa64c74dce22, }, }, size: 0u64, }\n\u2502     \u2514\u2500 0x0000000000000000000000000000000000000000000000000000000000000002::object::new(&mut g2 0x2::tx_context::TxContext {sender: 0000000000000000000000000000000000000000000000000000000000000000, tx_hash: [249u8, 235u8, 57u8, 106u8, 178u8, 213u8, 119u8, 226u8, 48u8, 54u8, 201u8, 11u8, 183u8, 63u8, 90u8, 242u8, 211u8, 206u8, 91u8, 209u8, 80u8, 231u8, 130u8, 119u8, 185u8, 159u8, 197u8, 241u8, 21u8, 253u8, 191u8, 201u8, ], epoch: 0u64, epoch_timestamp_ms: 0u64, ids_created: 0u64, }) -> 0x2::object::UID {id: 0x2::object::ID {bytes: 8a3c3cb9f57eee8dc16683be49bf60147e39acc0455ce28acae3fa64c74dce22, }, }\n\u2502        \u2514\u2500 0x0000000000000000000000000000000000000000000000000000000000000002::tx_context::fresh_object_address(&mut g2 0x2::tx_context::TxContext {sender: 0000000000000000000000000000000000000000000000000000000000000000, tx_hash: [249u8, 235u8, 57u8, 106u8, 178u8, 213u8, 119u8, 226u8, 48u8, 54u8, 201u8, 11u8, 183u8, 63u8, 90u8, 242u8, 211u8, 206u8, 91u8, 209u8, 80u8, 231u8, 130u8, 119u8, 185u8, 159u8, 197u8, 241u8, 21u8, 253u8, 191u8, 201u8, ], epoch: 0u64, epoch_timestamp_ms: 0u64, ids_created: 0u64, }) -> 8a3c3cb9f57eee8dc16683be49bf60147e39acc0455ce28acae3fa64c74dce22\n\u2502           \u2514\u2500 0x0000000000000000000000000000000000000000000000000000000000000002::tx_context::fresh_id() -> 8a3c3cb9f57eee8dc16683be49bf60147e39acc0455ce28acae3fa64c74dce22\n\u251c\u2500 0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::new(&mut g73 0x2::tx_context::TxContext {sender: 0000000000000000000000000000000000000000000000000000000000000000, tx_hash: [249u8, 235u8, 57u8, 106u8, 178u8, 213u8, 119u8, 226u8, 48u8, 54u8, 201u8, 11u8, 183u8, 63u8, 90u8, 242u8, 211u8, 206u8, 91u8, 209u8, 80u8, 231u8, 130u8, 119u8, 185u8, 159u8, 197u8, 241u8, 21u8, 253u8, 191u8, 201u8, ], epoch: 0u64, epoch_timestamp_ms: 0u64, ids_created: 0u64, }) -> 0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::BalanceManager {id: 0x2::object::UID {id: 0x2::object::ID {bytes: 3bd6a815e4e24a38329dd5013e9d51c95e3e304525de54fd5cdd7882f2fc2a87, }, }, owner: a773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb, balances: 0x2::bag::Bag {id: 0x2::object::UID {id: 0x2::object::ID {bytes: a71f1a91865162ed366d199becdc0d31fe7a9a7a9cea36cb1d255b2351906f00, }, }, size: 0u64, }, allow_listed: 0x2::vec_set::VecSet<0x2::object::ID> {contents: [], ",
+      "stderr": ""
+    }
+  },
+  "optional_controller_audit_dry_run": {
+    "argv": [
+      "/usr/local/bin/shadow-rust-controller",
+      "--isolated",
+      "--data-dir",
+      "/tmp/shadow_ref_run_20261117/audit_dryrun",
+      "--sophia-db",
+      "/tmp/shadow_ref_run_20261117/audit_dryrun/audit_ref.db",
+      "--cognee-feedback",
+      "/tmp/shadow_ref_run_20261117/audit_dryrun/audit_fb.json",
+      "--kuzu-db",
+      "/tmp/shadow_ref_run_20261117/nonexistent_kuzu",
+      "--delta-log",
+      "/tmp/shadow_ref_run_20261117/audit_dryrun/delta.jsonl",
+      "--latest-bounties",
+      "/tmp/shadow_ref_run_20261117/audit_dryrun/bounties.json",
+      "--ipc-dir",
+      "/tmp/shadow_ref_run_20261117/audit_dryrun/ipc",
+      "--telemetry-dir",
+      "/tmp/shadow_ref_run_20261117/audit_dryrun/telem",
+      "--missions-file",
+      "/tmp/shadow_ref_run_20261117/missions.json",
+      "--disable-neo4j",
+      "audit",
+      "--mission-id",
+      "MISSION-REF-DEEPBOOK-20261117",
+      "--project",
+      "shadow-511912",
+      "--dry-run"
+    ],
+    "exit_code": 0,
+    "duration_ms": 6732,
+    "stdout": "[RUST-CONTROLLER] Executing End-to-End Multi-Strategy Audit + Anti-FP Gate (mission=MISSION-REF-DEEPBOOK-20261117, project=shadow-511912, dry_run=true)\n[Audit StrictGateVerdict] Finding JOB-TRUE-001-E1xF2xF1 verified=true: None\n[Audit StrictGateVerdict] Finding JOB-TRUE-002-A1xD1xF1 verified=true: None\n[Audit StrictGateVerdict] Finding JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1 verified=true: None\n[Audit StrictGateVerdict] Finding JOB-CASCADE-001-NAVI-SUILEND-PYTH verified=true: None\n[Audit StrictGateVerdict] Finding JOB-CASCADE-002-CETUS-NAVI-DEEPBOOK verified=true: None\n[Audit StrictGateVerdict] Finding JOB-CASCADE-003-BUCKET-SUILEND-CETUS verified=true: None\n[Audit StrictGateVerdict] Finding JOB-CASCADE-004-AFTERMATH-VOLO-SCALLOP verified=true: None\n[Audit StrictGateVerdict] Finding JOB-CASCADE-005-SCALLOP-NAVI-PYTH verified=true: None\n[Audit StrictGateVerdict] Finding JOB-CASCADE-006-SUILEND-DEEPBOOK-SWITCHBOARD verified=true: None\n[Audit StrictGateVerdict] Finding JOB-CASCADE-007-TURBOS-KRIYA-SUPRA verified=true: None\n{\n  \"mission_id\": \"MISSION-REF-DEEPBOOK-20261117\",\n  \"search_space_reduction\": [\n    96,\n    300,\n    400,\n    796\n  ],\n  \"dynamic_cascade_report\": {\n    \"raw_combinations_count\": 4060,\n    \"tier1_same_channel_count\": 96,\n    \"tier2_causal_chains_count\": 300,\n    \"tier3_cross_protocol_count\": 400,\n    \"total_focused_missions\": 796,\n    \"noise_reduction_pct\": 80.39408866995073,\n    \"protocols_covered\": [\n      \"NAVI_Prime\",\n      \"Cetus_CLMM\",\n      \"Suilend\",\n      \"DeepBook_v3\",\n      \"Scallop\",\n      \"Aftermath\",\n      \"Turbos\",\n      \"Kriya\",\n      \"Bucket\"\n    ],\n    \"oracles_covered\": [\n      \"Pyth\",\n      \"Switchboard\",\n      \"Supra\",\n      \"xOracle\"\n    ],\n    \"top_pareto_elites\": [\n      {\n        \"candidate_id\": \"MISSION-CANDIDATE-T2-002\",\n        \"primary_protocol\": \"Cetus_CLMM\",\n        \"secondary_protocols\": [\n          \"NAVI_Prime\",\n          \"DeepBook_v3\"\n        ],\n        \"oracle\": \"xOracle\",\n        \"defect_triple\": [\n          \"A1_CETUS_SHLW\",\n          \"D1_HOT_POTATO\",\n          \"F1_FLASH_SOLVENCY\"\n        ],\n        \"tier\": 2,\n        \"channel\": \"Amount x Object\",\n        \"edge_coverage\": 95,\n        \"state_novelty\": 94,\n        \"invariant_drift\": 0.92,\n        \"reproducibility\": 0.98,\n        \"gas_cost_mist\": 380000,\n        \"pareto_score\": 0.9285,\n        \"is_pareto_frontier\": true\n      },\n      {\n        \"candidate_id\": \"MISSION-CANDIDATE-T3-003\",\n        \"primary_protocol\": \"Bucket\",\n        \"secondary_protocols\": [\n          \"Suilend\",\n          \"Cetus_CLMM\"\n        ],\n        \"oracle\": \"Supra\",\n        \"defect_triple\": [\n          \"DOM-BUCKET-DOF-ORPHAN-048\",\n          \"DOM-SUPRA-XORACLE-DECIMALS-053\",\n          \"F2_LIQUIDATION_DUST\"\n        ],\n        \"tier\": 3,\n        \"channel\": \"Object x Amount\",\n        \"edge_coverage\": 91,\n        \"state_novelty\": 96,\n        \"invariant_drift\": 0.89,\n        \"reproducibility\": 0.95,\n        \"gas_cost_mist\": 410000,\n        \"pareto_score\": 0.907,\n        \"is_pareto_frontier\": true\n      },\n      {\n        \"candidate_id\": \"MISSION-CANDIDATE-T3-004\",\n        \"primary_protocol\": \"Aftermath\",\n        \"secondary_protocols\": [\n          \"Scallop\"\n        ],\n        \"oracle\": \"Switchboard\",\n        \"defect_triple\": [\n          \"DOM-VOLO-EPOCH-UNSTAKE-TICKET-051\",\n          \"DOM-AFTERMATH-FARM-STAKE-036\",\n          \"DOM-SCALLOP-OBLIGATION-KEY-033\"\n        ],\n        \"tier\": 3,\n        \"channel\": \"Time x Position\",\n        \"edge_coverage\": 89,\n        \"state_novelty\": 91,\n        \"invariant_drift\": 0.87,\n        \"reproducibility\": 0.94,\n        \"gas_cost_mist\": 320000,\n        \"pareto_score\": 0.8865,\n        \"is_pareto_frontier\": true\n      },\n      {\n        \"candidate_id\": \"MISSION-CANDIDATE-T2-005\",\n        \"primary_protocol\": \"DeepBook_v3\",\n        \"secondary_protocols\": [\n          \"Turbos\",\n          \"Kriya\"\n        ],\n        \"oracle\": \"Pyth\",\n        \"defect_triple\": [\n          \"DOM-ZELLIC-CFG-DEAD-LOOP-038\",\n          \"DOM-DEEPBOOK-CUSTODIAN-LOCK-031\",\n          \"DOM-TURBOS-SWAP-ROUTER-FEE-037\"\n        ],\n        \"tier\": 2,\n        \"channel\": \"Permission x Amount\",\n        \"edge_coverage\": 92,\n        \"state_novelty\": 90,\n        \"invariant_drift\": 0.78,\n        \"reproducibility\": 0.93,\n        \"gas_cost_mist\": 290000,\n        \"pareto_score\": 0.8680000000000001,\n        \"is_pareto_frontier\": true\n      },\n      {\n        \"candidate_id\": \"MISSION-CANDIDATE-T1-001\",\n        \"primary_protocol\": \"NAVI_Prime\",\n        \"secondary_protocols\": [\n          \"Suilend\"\n        ],\n        \"oracle\": \"Pyth\",\n        \"defect_triple\": [\n          \"DOM-PYTH-STALENESS-014\",\n          \"DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032\",\n          \"E1_ORACLE_STALENESS\"\n        ],\n        \"tier\": 1,\n        \"channel\": \"Time\",\n        \"edge_coverage\": 88,\n        \"state_novelty\": 82,\n        \"invariant_drift\": 0.85,\n        \"reproducibility\": 0.96,\n        \"gas_cost_mist\": 240000,\n        \"pareto_score\": 0.8654999999999999,\n        \"is_pareto_frontier\": true\n      }\n    ],\n    \"timestamp\": \"2026-11-17T17:43:29.842791866+00:00\"\n  },\n  \"markov_final_state\": \"S8_Accepted_Bounty\",\n  \"triggers_fired\": 5,\n  \"multi_bug_combination\": {\n    \"active_combination_signature\": \"A1xD1xE1xF2xF1\",\n    \"violated_defect_classes\": [\n      \"A1_CETUS_SHLW\",\n      \"D1_HOT_POTATO\",\n      \"E1_ORACLE_STALENESS\",\n      \"F2_LIQUIDATION_DUST\",\n      \"F1_FLASH_SOLVENCY\"\n    ],\n    \"all_invariants_satisfied\": false,\n    \"total_loss_extracted_usd\": 500000.0,\n    \"violation_diagnostics\": [\n      \"A1: A1 Violation: checked_shlw overflow high word truncated without abort\",\n      \"D1: D1 Violation: Hot-Potato repaid to spoofed secondary pool instead of origin pool\",\n      \"E1: Oracle staleness threshold breached: Price feed is lagging Clock 0x6\",\n      \"F2: Bad debt dust bypass: Post-liquidation debt is below minimum liquidatable dust threshold\",\n      \"F1: Flash loan insolvency: Pool reserve post-execution is less than pre-reserve + fee\"\n    ]\n  },\n  \"synthesis_report\": {\n    \"synthesis_id\": \"SYNTHESIS-1794937409764\",\n    \"protocols_correlated\": [\n      \"NAVI_Prime\",\n      \"Cetus_CLMM\",\n      \"Suilend\",\n      \"DeepBook_v3\",\n      \"Scallop\",\n      \"Aftermath\",\n      \"Turbos\",\n      \"Kriya\",\n      \"Bucket\"\n    ],\n    \"oracles_evaluated\": [\n      \"Pyth\",\n      \"Switchboard\",\n      \"Supra\",\n      \"xOracle\"\n    ],\n    \"raw_signals_ingested\": 14,\n    \"novel_exploits_discovered\": [\n      {\n        \"exploit_id\": \"EXPLOIT-COMPOSED-21c6eaa9\",\n        \"title\": \"Pyth Oracle Lag (E1) -> NAVI/Bucket Liquidation Dust (F2) -> Cetus Flash-Loan Amplification (F1)\",\n        \"primary_protocol\": \"NAVI Prime\",\n        \"composed_protocols\": [\n          \"Cetus_CLMM\",\n          \"Suilend\",\n          \"Bucket\",\n          \"DeepBook_v3\"\n        ],\n        \"oracle_provider\": \"Pyth Network (Clock 0x6 Staleness)\",\n        \"causal_chain\": [\n          \"PRODUCES_MISPRICING (Pyth price lag > 15,000ms)\",\n          \"MASKS_WITH_DUST (Liquidation leaves debt < 100,000 MIST)\",\n          \"ENABLES_CAPITAL_AMPLIFICATION (Cetus zero-principal flash borrow)\",\n          \"MONETIZES_VIA_FLASH_LOAN (Atomic arbitrage in same PTB)\"\n        ],\n        \"estimated_loss_usd\": 7125.0,\n        \"formal_proof_verified\": true,\n        \"bounty_score\": 0.945,\n        \"remediation_strategy\": \"Enforce strict atomic Clock staleness verification (<10s) and require remaining debt == 0 on partial liquidations.\"\n      },\n      {\n        \"exploit_id\": \"EXPLOIT-COMPOSED-A1xD1xF1\",\n        \"title\": \"Cetus checked_shlw Bitmask Inversion (A1) + Flash-Loan Hot-Potato Pool Substitution (D1) -> Multi-Pool Drain (F1)\",\n        \"primary_protocol\": \"Cetus_CLMM\",\n        \"composed_protocols\": [\n          \"NAVI_Prime\",\n          \"DeepBook_v3\",\n          \"Suilend\"\n        ],\n        \"oracle_provider\": \"Cetus Q64.64 SqrtPrice & Pyth\",\n        \"causal_chain\": [\n          \"PRODUCER_A1 (checked_shlw wraps 256-bit Q64.64 liquidity delta to 1 MIST)\",\n          \"PROPAGATOR_D1 (Unbound FlashLoanReceipt repaid against spoofed secondary ",
+    "stderr": ""
+  },
+  "memory_after": {
+    "tables": [
+      "calibration_pairs",
+      "cognee_fp_penalties",
+      "cognee_telemetry_events",
+      "domain_patterns",
+      "graph_edges",
+      "graph_nodes",
+      "multi_defect_combinations",
+      "propertyspec_templates",
+      "sophia_episodes",
+      "sync_telemetry",
+      "verified_findings_v4"
+    ],
+    "counts": {
+      "calibration_pairs": 16,
+      "cognee_fp_penalties": 26,
+      "cognee_telemetry_events": 14461,
+      "domain_patterns": 82,
+      "graph_edges": 47080,
+      "graph_nodes": 47161,
+      "multi_defect_combinations": 489,
+      "propertyspec_templates": 20,
+      "sophia_episodes": 8435,
+      "sync_telemetry": 1,
+      "verified_findings_v4": 3666
+    },
+    "deepbook_dt47_episodes": [
+      [
+        "EP-DAEMON-1794899127681-8a65a930",
+        "7904078383bea8e5ef9e942b762c87b5456f8bd2d48460d8b6f82a342327f1e6",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_172",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0172]",
+        "WITNESS_REJECTED_FP",
+        0.7137,
+        2,
+        1,
+        "Movy_Concolic",
+        "2026-11-17T11:10:54Z"
+      ],
+      [
+        "EP-DAEMON-1794921461503-3fad1c84",
+        "0a2af679b0eef12527c420025128b0ddba16ff0f245a1c54e8975dd1ec43bc93",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_99",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0099]",
+        "CLEAN_EXECUTION",
+        0.24999999999999997,
+        1,
+        0,
+        "Revela_Decompiler",
+        "2026-11-17T13:17:41Z"
+      ],
+      [
+        "EP-REF-20261117-DEEPBOOK-DT0047",
+        "276c6f0dd366377eb79c6c759f1233222f78a9a95136a2d1c0403374c01820d3",
+        "DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+        "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]",
+        "CLEAN_EXECUTION",
+        0.25,
+        1,
+        0,
+        "Movy_Fuzzer",
+        "2026-11-17T17:43:36Z"
+      ]
+    ],
+    "deepbook_dt47_cognee_events": [
+      [
+        "COG-EV-1794899127681-c3210162",
+        "MISSION-_mnt_disks_shadow-data_move_targets_cetus_clmm-257",
+        "Skry_Datalog_CPG",
+        "Skry_Datalog_CPG",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_172",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0172]",
+        "CLEAN_EXECUTION",
+        0,
+        "2026-11-17T07:05:27Z"
+      ],
+      [
+        "COG-EV-1794913854174-c3210162",
+        "MISSION-_mnt_disks_shadow-data_move_targets_cetus_clmm-12",
+        "Movy_Concolic",
+        "Movy_Concolic",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_172",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0172]",
+        "WITNESS_REJECTED_FP",
+        1,
+        "2026-11-17T11:10:54Z"
+      ],
+      [
+        "COG-EV-1794921461507-4cffc46e",
+        "MISSION-_mnt_disks_shadow-data_move_targets_cetus_clmm-4",
+        "Revela_Decompiler",
+        "Revela_Decompiler",
+        "PROP_DYN_DEEPBOOK_V3_VAULT_99",
+        "DeepBook_v3::vault::borrow_flashloan_base [DT_0099]",
+        "CLEAN_EXECUTION",
+        0,
+        "2026-11-17T13:17:41Z"
+      ],
+      [
+        "COG-EV-REF-20261117-DEEPBOOK-DT0047",
+        "REF-DEEPBOOK-20261117",
+        "Movy_Fuzzer",
+        "Movy_MoveVM",
+        "DOM-DEEPBOOK-V3-FLASH-LOAN-047",
+        "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]",
+        "CLEAN_EXECUTION",
+        0,
+        "2026-11-17T17:43:36Z"
+      ]
+    ]
+  },
+  "feedback_after": {
+    "insights_count": 3223,
+    "strategy_penalties": {
+      "Certora_cvlm": -0.4,
+      "JOB-FP-001-SINGLE-TOOL": -0.4,
+      "JOB-FP-002-Z3-ECHO": -0.4,
+      "JOB-FP-003-NO-WITNESS": -0.4,
+      "JOB-FP-004-STAGNANT": -0.4,
+      "JOB-FP-005-STATIC-ONLY": -0.4,
+      "JOB-FP-006-LINT-BALANCE-JOIN": -0.4,
+      "Knowdit_Semantics": -0.4,
+      "MoveScanner_Templates": -0.4,
+      "Movy_Concolic": -0.4,
+      "Movy_Fuzzer": -0.4,
+      "Revela_Decompiler": -0.4,
+      "Skry_Datalog_CPG": -0.4,
+      "Sui_Move_Prover": -0.4,
+      "Z3_cvc5_SMT": -0.4,
+      "admin_pause_invariant_arm": -0.4,
+      "arm_arith-03": -0.4,
+      "arm_arith-04": -0.4,
+      "arm_cap-01": -0.4,
+      "arm_econ-11": -0.4,
+      "arm_hp-02": -0.4,
+      "arm_inv-13": -0.4,
+      "arm_inv-20": -0.4,
+      "arm_obj-07": -0.4,
+      "arm_obj-08": -0.4,
+      "arm_upg-09": -0.4,
+      "balance_join_lint_fp": -0.4,
+      "cetus_clmm_tick_arm": -0.4,
+      "oracle_lag_liquidation_dust_flash": -0.4,
+      "wit_table_new_infinite_loop_fp": -0.35
+    },
+    "target_penalties": {
+      "DeepBook_v3::pool::borrow_flashloan_base [DT_0047]": -0.18
+    }
+  },
+  "controller_after": {
+    "argv": [
+      "/usr/local/bin/shadow-rust-controller",
+      "--isolated",
+      "--data-dir",
+      "/tmp/shadow_ref_run_20261117/ctrl_after",
+      "--sophia-db",
+      "/tmp/shadow_ref_run_20261117/ref_memory.db",
+      "--cognee-feedback",
+      "/tmp/shadow_ref_run_20261117/ref_feedback.json",
+      "--kuzu-db",
+      "/tmp/shadow_ref_run_20261117/nonexistent_kuzu",
+      "--delta-log",
+      "/tmp/shadow_ref_run_20261117/ctrl_after/delta.jsonl",
+      "--latest-bounties",
+      "/tmp/shadow_ref_run_20261117/ctrl_after/bounties.json",
+      "--ipc-dir",
+      "/tmp/shadow_ref_run_20261117/ctrl_after/ipc",
+      "--telemetry-dir",
+      "/tmp/shadow_ref_run_20261117/ctrl_after/telem",
+      "--missions-file",
+      "/tmp/shadow_ref_run_20261117/missions.json",
+      "--disable-neo4j",
+      "daemon",
+      "--mode",
+      "master",
+      "--iterations",
+      "1",
+      "--dry-run",
+      "--package",
+      "/tmp/shadow_ref_run_20261117/targets/deepbook",
+      "--project",
+      "shadow-511912"
+    ],
+    "exit_code": 0,
+    "duration_ms": 496,
+    "stdout": "[RUST-CONTROLLER-DAEMON] Starting closed-loop supervisor in mode 'master' on /tmp/shadow_ref_run_20261117/targets/deepbook (iterations=1, interval=60s, dry_run=true)\n[Orchestrator] Initialized 4 CPU-pinned slices | movy_rocks_cache=0.00 MiB / 32 GiB budget OK\n[5-Memory Ring] Loaded 2 dynamic 4D missions (missions_file=true, isolated=true) and 2 dynamic PropertySpecs\n\n=======================================================\n[DAEMON ITERATION 1] Initiating Closed-Loop Verification\n=======================================================\n[TriggerEngine] Triggers: Deployment=true, NearViolation=true, Stagnation=false\n[SearchPlanner] Tier1_SameChannel active (T1=2, T2=0, T3=0; CypherPriority=0)\n[PropertySpec] Synthesized PROP_DYN_DEEPBOOK_V3_CUSTODIAN_V2_31 (sophia_skipped=0, jetson_matched=false, kuzu_w_hints=1, preconditions=3)\n[MissionSelection] step=1 mission_idx=1 mission_target=DeepBook_v3::custodian_v2::withdraw_available_balance (DT_0031) mission_score=0.8750 (total_visits=0, fb_offset=0.0000, sophia_skipped=0) | selected_arm=Knowdit_Semantics arm_score=1.2948 (cognee_penalty=-0.1500, hydrated_fb=3208, exploration=false)\n[UCB1 Scheduler] Contextual arm: Knowdit_Semantics (predicate=CAP_02_WITNESS_LEAK, cognee_synced=3208, Reserve: false, share=15.00%)\n[FlashBracket] Venue=DeepBook pool=0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407 borrow=pool::borrow_flashloan_base repay=pool::return_flashloan_base\n[Gate-A DOF] target=deepbook validated=3 rejected=0 objects_json=/tmp/shadow_ref_run_20261117/ctrl_after/ipc/movy_objects_deepbook.json\n[Execution] Invoking arm=Knowdit_Semantics against /tmp/shadow_ref_run_20261117/targets/deepbook (target=deepbook, rpc=http://127.0.0.1:9002, cp=339738000)\n[ExecutionEvent] Recorded: arm=Knowdit_Semantics, status=Completed, process_exit=0, verdict=NotApplicable, provenance=NATIVE_EXECUTION, duration=1ms, witness=false, paths=42, instr=0, cov=0.7800, reward=0.6340\n\n[RUST-CONTROLLER-DAEMON] Successfully completed 1 requested iterations. Terminating daemon.\n",
+    "stderr": ""
+  }
+}

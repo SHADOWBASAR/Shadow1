@@ -1,0 +1,125 @@
+{
+  "existing_cs": "improved-cod-xrrj5xr74qqwf664g",
+  "before_list": [
+    {
+      "gitStatus": {
+        "ahead": 0,
+        "behind": 0,
+        "hasUncommittedChanges": true,
+        "hasUnpushedChanges": true,
+        "ref": "clean-3010-golden"
+      },
+      "lastUsedAt": "2026-11-17T01:29:07+01:00",
+      "name": "improved-cod-xrrj5xr74qqwf664g",
+      "state": "Shutdown"
+    }
+  ],
+  "create": {
+    "cmd": [
+      "gh",
+      "codespace",
+      "create",
+      "-R",
+      "SHADOWBASAR/Shadow1",
+      "-b",
+      "main",
+      "-m",
+      "basicLinux32gb",
+      "-d",
+      "shadow1-e1-final",
+      "--idle-timeout",
+      "15m",
+      "--retention-period",
+      "1h",
+      "-s"
+    ],
+    "rc": -1,
+    "timed_out": true,
+    "duration_s": 600.45,
+    "stdout": "",
+    "stderr": "  \u2713 Codespaces usage for this repository is paid for by SHADOWBASAR\n"
+  },
+  "created_name": "shadow1-e1-final-4qqxj6q5r4rq2qj4w",
+  "view": {
+    "cmd": [
+      "gh",
+      "codespace",
+      "view",
+      "-c",
+      "shadow1-e1-final-4qqxj6q5r4rq2qj4w",
+      "--json",
+      "name,state,machineName,gitStatus"
+    ],
+    "rc": 0,
+    "timed_out": false,
+    "duration_s": 0.78,
+    "stdout": "{\"gitStatus\":{\"ahead\":0,\"behind\":0,\"hasUncommittedChanges\":false,\"hasUnpushedChanges\":false,\"ref\":\"main\"},\"machineName\":\"basicLinux32gb\",\"name\":\"shadow1-e1-final-4qqxj6q5r4rq2qj4w\",\"state\":\"Available\"}\n",
+    "stderr": ""
+  },
+  "ssh_inet": {
+    "cmd": [
+      "gh",
+      "codespace",
+      "ssh",
+      "-c",
+      "shadow1-e1-final-4qqxj6q5r4rq2qj4w",
+      "--",
+      "-v",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "AddressFamily=inet",
+      "-o",
+      "ConnectTimeout=10",
+      "z3 --version && ls -la /home/*/.shadow-tools/bin || true"
+    ],
+    "rc": 1,
+    "timed_out": false,
+    "duration_s": 2.66,
+    "stdout": "",
+    "stderr": "OpenSSH_for_Windows_9.5p2, LibreSSL 3.8.2\ndebug1: Connecting to localhost [127.0.0.1] port 54713.\ndebug1: fd 3 clearing O_NONBLOCK\ndebug1: Connection established.\ndebug1: identity file C:\\\\Users\\\\User/.ssh/id_rsa type 0\ndebug1: identity file C:\\\\Users\\\\User/.ssh/id_rsa-cert type -1\ndebug1: Local version string SSH-2.0-OpenSSH_for_Windows_9.5\ndebug1: Remote protocol version 2.0, remote software version OpenSSH_10.2\ndebug1: compat_banner: match: OpenSSH_10.2 pat OpenSSH* compat 0x04000000\ndebug1: Authenticating to localhost:54713 as 'vscode'\ndebug1: load_hostkeys: fopen C:\\\\Users\\\\User/.ssh/known_hosts2: No such file or directory\ndebug1: load_hostkeys: fopen __PROGRAMDATA__\\\\ssh/ssh_known_hosts: No such file or directory\ndebug1: load_hostkeys: fopen __PROGRAMDATA__\\\\ssh/ssh_known_hosts2: No such file or directory\ndebug1: SSH2_MSG_KEXINIT sent\ndebug1: SSH2_MSG_KEXINIT received\ndebug1: kex: algorithm: curve25519-sha256\ndebug1: kex: host key algorithm: ssh-ed25519\ndebug1: kex: server->client cipher: chacha20-poly1305@openssh.com MAC: <implicit> compression: zlib@openssh.com\ndebug1: kex: client->server cipher: chacha20-poly1305@openssh.com MAC: <implicit> compression: zlib@openssh.com\ndebug1: expecting SSH2_MSG_KEX_ECDH_REPLY\ndebug1: SSH2_MSG_KEX_ECDH_REPLY received\ndebug1: Server host key: ssh-ed25519 SHA256:21bfDlXr24xVpq0TIw2nepkNds1nm1UTVHu2aNm0AUk\ndebug1: Forcing accepting of host key for loopback/localhost.\ndebug1: ssh_packet_send2_wrapped: resetting send seqnr 3\ndebug1: rekey out after 134217728 blocks\ndebug1: SSH2_MSG_NEWKEYS sent\ndebug1: expecting SSH2_MSG_NEWKEYS\ndebug1: ssh_packet_read_poll2: resetting read seqnr 3\ndebug1: SSH2_MSG_NEWKEYS received\ndebug1: rekey in after 134217728 blocks\ndebug1: get_agent_identities: ssh_get_authentication_socket: No such file or directory\ndebug1: Will attempt key: C:\\\\Users\\\\User/.ssh/id_rsa RSA SHA256:6f7MzRcxzfSip/f7/5VyURUJPeNwwqOgNFXjaI4MK2I explicit\ndebug1: SSH2_MSG_EXT_INFO received\ndebug1: kex_input_ext_info: server-sig-algs=<ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256>\ndebug1: kex_ext_info_check_ver: publickey-hostbound@openssh.com=<0>\ndebug1: kex_ext_info_check_ver: ping@openssh.com=<0>\ndebug1: SSH2_MSG_SERVICE_ACCEPT received\ndebug1: Authentications that can continue: publickey,keyboard-interactive\ndebug1: Next authentication method: publickey\ndebug1: Offering public key: C:\\\\Users\\\\User/.ssh/id_rsa RSA SHA256:6f7MzRcxzfSip/f7/5VyURUJPeNwwqOgNFXjaI4MK2I explicit\ndebug1: Server accepts key: C:\\\\Users\\\\User/.ssh/id_rsa RSA SHA256:6f7MzRcxzfSip/f7/5VyURUJPeNwwqOgNFXjaI4MK2I explicit\nBad permissions. Try removing permissions for user: \\\\EIGENT\\334MERRECHTE (S-1-3-4) on file C:/Users/User/.ssh/id_rsa.\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@         WARNING: UNPROTECTED PRIVATE KEY FILE!          @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nPermissions for 'C:\\\\Users\\\\User/.ssh/id_rsa' are too open.\nIt is required that your private key files are NOT accessible by others.\nThis private key will be ignored.\nLoad key \"C:\\\\Users\\\\User/.ssh/id_rsa\": bad permissions\ndebug1: No more authentication methods to try.\nvscode@localhost: Permission denied (publickey,keyboard-interactive).\nshell closed: exit status 255\n"
+  },
+  "logs": {
+    "cmd": [
+      "gh",
+      "codespace",
+      "logs",
+      "-c",
+      "shadow1-e1-final-4qqxj6q5r4rq2qj4w"
+    ],
+    "rc": -1,
+    "timed_out": true,
+    "duration_s": 30.45,
+    "stdout": "",
+    "stderr": "Bad permissions. Try removing permissions for user: \\\\EIGENT\\334MERRECHTE (S-1-3-4) on file C:/Users/User/.ssh/id_rsa.\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@         WARNING: UNPROTECTED PRIVATE KEY FILE!          @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nPermissions for 'C:\\\\Users\\\\User/.ssh/id_rsa' are too open.\nIt is required that your private key files are NOT accessible by others.\nThis private key will be ignored.\nLoad key \"C:\\\\Users\\\\User/.ssh/id_rsa\": bad permissions\n"
+  },
+  "delete": {
+    "cmd": [
+      "gh",
+      "codespace",
+      "delete",
+      "-c",
+      "shadow1-e1-final-4qqxj6q5r4rq2qj4w",
+      "--force"
+    ],
+    "rc": 0,
+    "timed_out": false,
+    "duration_s": 1.56,
+    "stdout": "",
+    "stderr": ""
+  },
+  "after_list": [
+    {
+      "gitStatus": {
+        "ahead": 0,
+        "behind": 0,
+        "hasUncommittedChanges": true,
+        "hasUnpushedChanges": true,
+        "ref": "clean-3010-golden"
+      },
+      "lastUsedAt": "2026-11-17T01:29:07+01:00",
+      "name": "improved-cod-xrrj5xr74qqwf664g",
+      "state": "Shutdown"
+    }
+  ]
+}

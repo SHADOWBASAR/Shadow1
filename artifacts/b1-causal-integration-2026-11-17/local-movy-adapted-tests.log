@@ -1,0 +1,72 @@
+﻿cargo :     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.68s
+In Zeile:1 Zeichen:999
++ ... TEXITCODE ; cargo test --locked --manifest-path crates_movy_adapted/C ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `t...get(s) in 2.68s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+     Running unittests src\lib.rs (crates_movy_adapted\target\debug\deps\movy_adapter_dof-08a2fe6dfef4fa95.exe)
+
+running 3 tests
+test tests::test_gate_a_initial_shared_version_validation ... ok
+test tests::test_dof_checkpoint_harvester_paths ... ok
+test tests::test_movy_objects_mapping_builder ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (crates_movy_adapted\target\debug\deps\movy_adapter_flash-93735ce0dc92b3d7.exe)
+
+running 3 tests
+test tests::test_5_provider_brackets_instantiation ... ok
+test tests::test_flash_wrapper_bracket_construction ... ok
+test tests::test_rule_8_conservation_and_sui_fuzz_patch_validation ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (crates_movy_adapted\target\debug\deps\movy_adapter_graph-0612aa7fc6d3d239.exe)
+
+running 3 tests
+test tests::test_parse_repo_info_json ... ok
+test tests::test_parse_call_graph_to_edges ... ok
+test tests::test_parse_type_graph_to_edges ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (crates_movy_adapted\target\debug\deps\movy_adapter_oracles-3113490ea59174e4.exe)
+
+running 3 tests
+test tests::test_generate_extra_sources_oracle_module ... ok
+test tests::test_infinite_loop_oracle_back_edge_filter ... ok
+test tests::test_oracle_violation_event_and_state ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs 
+(crates_movy_adapted\target\debug\deps\movy_adapter_orchestrator-a8a928a615a8c4d6.exe)
+
+running 4 tests
+test tests::movy_cli_subcommands_never_emit_bare_dash_f ... ok
+test tests::rocks_cache_budget_validation ... ok
+test tests::active_services_enforce_zero_belobog_and_keep_movy_execution ... ok
+test tests::allocation_covers_master_cpus_once_and_keeps_snapshots_read_only ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (crates_movy_adapted\target\debug\deps\movy_adapter_sequence-7042e3216aebb96f.exe)
+
+running 3 tests
+test tests::test_pyth_pull_oracle_ptb_prefix_structure ... ok
+test tests::test_suffix_chaining_unconsumed_hot_potato_fails ... ok
+test tests::test_suffix_chaining_valid_hot_potato_lifecycle ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (crates_movy_adapted\target\debug\deps\movy_adapter_smt-73965727ee71748c.exe)
+
+running 3 tests
+test tests::test_parse_decimal_bv256_model ... ok
+test tests::test_cetus_checked_shlw_and_model_extraction ... ok
+test tests::test_parse_hex_model_to_words_and_bcs ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
