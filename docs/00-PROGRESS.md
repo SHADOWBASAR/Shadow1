@@ -1,3 +1,19 @@
+## Teilabnahme & Zwischenstand ARGON (`C-ARCHITECTURE-COMPLETE-20261117-01` / `C-JETSON-SOURCE-20261117-01`) — 17.11.2026 (19:52 CET)
+
+Konsolidierter Lead-Nachweis aller aktiven Pakete, Code-Fixes und VM-Eingriffe (vor `WP-INDEPENDENT-REVIEWER`; `full_loop_accepted` bleibt **`false`** bis bestätigter Live-Dual-Witness + Fork-Extraktion `> $100`):
+1. **Lokale Gesamt-Testsuite (nach allen Code-Reparaturen `WP-FIX-SMT-BV256`, `WP-FIX-FS1-FS4`, `WP-FIX-CA3-CA4`, `WP-FIX-PROM-STORAGE-VM`):**
+   - Python: `.venv\Scripts\python.exe -m pytest ...` über 9 Suiten (`final-python-junit.xml`) $\to$ **`91 passed, 0 failed, 0 skipped`** in `65.22s`; `WP-TB-TRIPLET-BANDIT` + `WP-KNOWLEDGE-C06C` (`8` Suiten) $\to$ **`71 passed, 1 skipped`** (`Live Ubuntu Neo4j :7687 offline`).
+   - Rust (`CARGO_TARGET_DIR=target_c06_accept`): `movy_adapter_smt` **`5 passed; 0 failed`** (`#b` cvc5-Binärliterale ergänzt), `shadow-rust-controller --bin` **`9 passed; 0 failed`**, `c06_cognitive_loop` **`4 passed; 0 failed`**, `shadow-rust-controller --lib` **`55 passed; 0 failed`**.
+2. **`C-JETSON-SOURCE-20261117-01` (`b575ca66` $\to$ `artifacts/jetson-source-audit-2026-11-17.json`):**
+   - Physischer Jetson (`or@192.168.178.36:22`): TCP ok, `BatchMode` SSH `rc=255 Permission denied` (`UNKNOWN`), USB `10.42.0.61:22` Timeout; alle 5 Stores (`31` Dateien, `7.669.436 B` inkl. `12` `pending`-Seeds), Katalog (`94` Patterns), `shadow_kuzu_v4_db`, `10` `edge_memory/*.py` und `7` Jetson-Skripte **100 % SHA-256-identisch Lokal $\leftrightarrow$ VM `shadow-control`**.
+3. **Code-Reparaturen `FS1–FS4` / `CA3–CA4` / `StorageRouter`:**
+   - `execute_nonlinear_verification_plan` implementiert (`FS1`), `graph_context=graph_res` an `run_movy_concolic` & `verify_specifications` durchgereicht (`FS2`), `VertexAiMemoryBankService` JSONL-Persistenz + Readback ergänzt (`FS3`), fester `cost_usd=0.042` durch gemessene Telemetrie (`0.0`) ersetzt (`FS4`); `tvf_multi_hop_flash_loan_paths` `StateNode`-Join und `/canonical/verify` (`dataclasses.replace`) behoben (ohne Live-BQ-DDL / Cloud-Run-Deploy; `adk_swarm_app/Dockerfile` ohne `src/`-Bundle bleibt offen); `StorageRouter::replay_delta_log_to_bigquery` in `main.rs` Phase 8b verdrahtet.
+4. **Live-VM `shadow-control` (`shadow-511912`, `europe-west3-a`, `18:51Z`) & `WP-VM-MOVY-REF-RUN` (`54873116`):**
+   - `/dev/root` durch Entfernung des ungenutzten `41G`-Caches `movy/target/debug` (`0` Cargo-Prozesse) von **`90%` (`26G` frei) auf `73%` (`67G` frei)** entlastet (`W1` `belobog_runs` `81G`, `target/release` & `/usr/local/bin/movy` unberührt).
+   - `scallop_protocol/Move.toml` (`.bak.20261117_argon`) mit `override = true` unter `[dependencies.Sui]` gepatcht: isolierte Movy-Tests auf `scallop_protocol` (`EXIT_CODE=0`, `cycle=12`, `exec=80`) und `triplet2` (`EXIT_CODE=0`, `cycle=5`, `exec=482`) sowie Live-`Sui_Move_Prover` Schritt `388` grün; produktiver Auto-Restart von `scallop_protocol`/`triplet2` bleibt blockiert, weil Codex-eigenes `movy_dual_solver_sync_orchestrator.py:330` auch `/bin/sh -c`-Wrapper + `movy sui fuzz-one` zählt (`active=16 >= MAX_ACTIVE_MOVY_WORKERS=10`).
+   - Aktualisierter `shadow_prometheus_exporter.py` (`.bak.20261117_argon`) deployed & `shadow-prometheus-exporter.service` neu gestartet: `:9101` meldet jetzt ehrlich `shadow_movy_active_processes 8`, `shadow_certora_cvlm_status 0`, `scallop_protocol 0`, `triplet2_scallop_suilend_xoracle 0`.
+   - `8/8` Systemd-Dienste `active`, `PID 1829703` (`b608b51a`) bei Schritt `389`, `sophia_episodes=8510`, `cognee_events=14683`, `VERDICTS_TODAY={'CLEAN_EXECUTION':156,'CONSOLIDATION_ACTIVE':66,'WITNESS_REJECTED_FP':1067,'rejected_lint_fp':9}` (`WITNESS_CONFIRMED` heute = `0`). Nächster Schritt: `WP-INDEPENDENT-REVIEWER`.
+
 ## Dokumentationsabgleich O-DOC-RECONCILE-20261117 — 17.11.2026
 
 Knappe Quellenmatrix und Einstieg bereinigt: historische Controller-/Worker-/Jetson-/Backup-Aussagen sind von damaligem Codebeleg und heutigen lokalen Pfaden getrennt. Siehe [Quellenmatrix](discovery-evidence-index.json#historical_control_reconciliation_2026_11_17), [Hub](00-NAVIGATION-HUB.md), [Handoff](00-EDITOR-HANDOFF.md) und [Kommunikationslog](00-AGENT-COMMUNICATION.md#O-DOC-RECONCILE-20261117). Keine aktuelle VM-Abfrage, Bucket-/Snapshotprüfung, PS1-Ausführung oder Produktionsänderung. Offene Nachprüfung: MCP-/Aggregator-Zeilen, spezifische PowerShell-Telemetrie-Caller und ältere Workerchronologie; `full_loop_accepted=false`.
@@ -564,3 +580,27 @@ Written C-20261117-1147-07 in shared communication with full source/owner/runtim
 
 
 **C-ORIGINAL06-20261117 — 2026-11-17T19:00:00+01:00:** Neuer06-Anhang vollständig mit lokalerFassungverglichen,32Differenzblöckegelesen; normalisierterTextgleichmitArchiv06. OriginalschreibtkeineCognitive1/2/3Pflichtpipelinevor. Erkenntnis/Ausführung/Vertrauen,Graph/Gedächtnis,TriggerundgezielteFlash/Argon-Eskalationwiedermaßgeblich; vorherigeVierphasenansichtalsabgeleitetkorrigiert. HistorischeBelobog+MovyIPC/Forkrollenbewahrt,heutigeZeroBelobogPolicyunverändert. Plan31.10.2/Regeln/Hub/Master/Progresskorrigiert. KeineRuntimeänderung.
+
+
+**2026-11-17T21:23:03+01:00 — C-NEXT-ACCEPTANCE-20261117-01:** Bestehende Reparaturpakete mit Integrationspunkt, begrenzter Referenzabnahme und drei Vergleichsvarianten im gemeinsamen Kanal konkretisiert. Zuständigkeiten bleiben bei vorhandenen Owners; ACK ausstehend. Keine Jobs gestartet und keine Runtimeänderung.
+
+
+**2026-11-17T21:29:33+01:00 — C-VM-EXACT-ACCEPTANCE-20261117-01:** Veraltetes VM-Handoff gekennzeichnet; konkrete V01–V12-Prüfmatrix und Wiederverwendung vorhandener Buildbelege ergänzt. Projekt/global aktive Shadow-Skills, Core, Agenten-Einstiege und Hubs verweisen auf dieselbe Matrix. ACK ausstehend; keine VM-Ausführung oder Betriebsabnahme.
+
+
+**2026-11-17T21:33:00+01:00 — C-PLATFORM-EXECUTION-20261117-01:** Master/Plan mit disjunkter Plattformumsetzung verbunden. Manueller ergänzender GitLab-Indexjob vorbereitet, keine Remoteanbindung behauptet. E2-Auftrag im gemeinsamen Kanal: neue Akzeptanztests, pipefail und optionale schwere Codespaces-Installation. Keine Remotejobs gestartet.
+
+
+**2026-11-17T21:37:47+01:00 — C-LIVE-VM-PARITY-20261117-01:** Bestehende shadow-control gestartet und via IAP lesend geprüft: 12 Repo-Dateien vorhanden, 9 lokale/VM-Abweichungen. Controller/Orchestrator/Exporter aktiv, Stage3-5 inaktiv; Root73%,67G frei. Paritätsartefakt dauerhaft gespeichert, konkrete Liste an ARGON; keine Sourcekopie/kein Build/keine Gesamtabnahme.
+
+
+**2026-11-17T21:42:29+01:00 — C-SINGLE-DISPATCH-20261117-01:** Bestehenden Editor-Handoff als gemeinsamen Einstieg vereinheitlicht; Plan/Master/VM-Handoff/Skills verweisen auf coordination.current_execution. Runtimezustand bleibt in progress.codex_live_vm_parity. Aktueller ARGON-ACK ausstehend, keine neue VM-Aktion.
+
+
+**2026-11-17T21:46:20+01:00 — C-UPLOAD-VERIFIED-AND-SPLIT-20261117-01:** 16 Source-/Testdateien auf bestehende VM übertragen; Archiv- und alle Memberhashes remote bestätigt. Staging, kein aktiver Deploy. Zwei lesende Codex-Spezialistenberichte ausgewertet: CI-Auswahl/pipefail bereits vorhanden, konkrete Missionsattributions-/SMT-Guardgrenzen an ARGON. GitLab git-Voraussetzung ergänzt.
+
+
+**2026-11-17T21:49:36+01:00 — C-RELEASE-STAGED-TESTED-20261117-01:** 16 Dateien auf VM in dauerhaftes isoliertes Release entpackt/hashgeprüft;12 Python-Syntaxprüfungen bestanden. CI-/Index-Verträge lokal12passed,1skipped,3Subtests. Installierter Controller weiterhin b608b51a, laufender /proc-Hash zugriffsbedingt unbekannt; keine aktive Übernahme.
+
+
+**2026-11-17T21:53:59+01:00 — C-VM-FIRST-GIT-PUBLICATION-20261117-01:** Native VM-Integration als kritischen Pfad festgelegt, zwei überholte Vierphasenpflichten im VM-Handoff entfernt und bereits erledigte CI-Auswahl/pipefail im Plan korrigiert. Gemeinsamer Git-Stand nach Fetch0/0; abgegrenzte Veröffentlichung eigener Dokumentation/Evidenz vorbereitet, fremde Source-/CI-Diffs bleiben unberührt.

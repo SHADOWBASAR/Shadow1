@@ -1,5 +1,10 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
+<!-- SHADOW-SINGLE-DISPATCH BEGIN -->
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+<!-- SHADOW-SINGLE-DISPATCH END -->
+
+
 > [!IMPORTANT]
 > **Aktuelle Umsetzung verbindlich:** [implementation_plan.md](../implementation_plan.md), [Anforderungs-/Nachweismatrix](implementation-traceability.json) und Abschnitt37 zusammen lesen. Neue Umsetzung richtet sich nach dem aktuellen Plan; historische Fork-/Konto-/Statusangaben nicht als aktuelle Vorgabe übernehmen.
 
@@ -3619,3 +3624,7 @@ Dok01 beschreibtKontroll-/Ausführungs-/Ingest-/Wissensrollen gemeinsam. Nichtal
 
 **Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
 <!-- SHADOW-ARCHITECTURE-ROUTING END -->
+
+
+### 48.10 Parallele Umsetzung und gemeinsamer Integrationspunkt
+Die [Plattformaufteilung](../implementation_plan.md#parallel-platform-execution) weist Codespaces die schnelle Reparatur, DevOps die versionsgebundene Regression, GitLab einen ergänzenden Offline-Index und der VM die native V01–V12-Abnahme zu. Ein Owner pro Codepfad/Build; tatsächliche Revisionen und Run-IDs verbinden die Ergebnisse. Fehlende GitLab-Anmeldung/Runner und Edge-Verbindungen bleiben Blocker. Keine neue Architektur oder vervielfachten Vollbuilds als Ersatz für fehlende Bindungen.

@@ -1,0 +1,61 @@
+{
+  "id": "shadow-source-stage-20261117T204427Z",
+  "archive": "artifacts\\ref-run-2026-11-17\\shadow-source-stage-20261117T204427Z.tar.gz",
+  "remote_archive_basename": "shadow-source-stage-20261117T204427Z.tar.gz",
+  "sha256": "f55712d34aaa155c71cebd0deb28bb6ba6110db9505057bec641695c68081632",
+  "file_count": 16,
+  "scp_rc": 0,
+  "remote_verified": true,
+  "deployed": false,
+  "remote_verification": {
+    "remote_path": "/home/ext_silaeren2018_protonmail_com/shadow-source-stage-20261117T204427Z.tar.gz",
+    "archive_sha256": "f55712d34aaa155c71cebd0deb28bb6ba6110db9505057bec641695c68081632",
+    "file_count": 16,
+    "all_members_match": true
+  },
+  "staging_verification": {
+    "at": "2026-11-17T20:48:47.102916+00:00",
+    "release_path": "/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-source-stage-20261117T204427Z",
+    "files": 16,
+    "python_syntax": {
+      "src/sui_audit_workflow/mcp_server.py": "PASS",
+      "src/sui_audit_workflow/adk_canonical_pipeline.py": "PASS",
+      "src/sui_audit_workflow/memory_graph.py": "PASS",
+      "scripts/shadow_movy_l0_l9_engine.py": "PASS",
+      "scripts/movy_dual_solver_sync_orchestrator.py": "PASS",
+      "scripts/monitoring/shadow_prometheus_exporter.py": "PASS",
+      "tests/test_ca1_vm_agent_worker.py": "PASS",
+      "tests/test_ca2_ca3_telemetry_and_4maps.py": "PASS",
+      "tests/test_tb1_tb5_triplet_bandit.py": "PASS",
+      "tests/test_c06_cognitive_end_to_end.py": "PASS",
+      "tests/test_c06c_knowledge_dualgraph_roundtrip.py": "PASS",
+      "tests/test_telemetry_and_storage_resync.py": "PASS"
+    },
+    "running_controller": {
+      "error": "[Errno 13] Permission denied: '/proc/859/exe'"
+    },
+    "installed_paths": {
+      "/usr/local/bin/shadow-rust-controller": {
+        "exists": true,
+        "sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828"
+      },
+      "/usr/local/bin/movy": {
+        "exists": true,
+        "sha256": "300d8ec565a5b3fac83a3b173ffa5398a9d1a70c883a03bace68981ea64d12d2"
+      },
+      "/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py": {
+        "exists": true,
+        "sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769"
+      },
+      "/mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py": {
+        "exists": true,
+        "sha256": "9d4a1507eaf18b25e0b13d8220f362309798968e0634dd95d62e176c475d38c9"
+      },
+      "/usr/local/bin/shadow_movy_l0_l9_engine.py": {
+        "exists": true,
+        "sha256": "00e19e259b57798a47629e3a6b940a4283d708227a278852309717841bd18ee0"
+      }
+    },
+    "activated": false
+  }
+}

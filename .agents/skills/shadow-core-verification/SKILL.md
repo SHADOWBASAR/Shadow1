@@ -3,6 +3,16 @@ name: shadow-core-verification
 description: Canonical workflow for Project SHADOW's Zero-Belobog Sui Move verification pipeline (Movy v0.0.4, 8 orthogonal frameworks, PARALLAX replay, Gate A-D, and GCP targets). Activate for verification, controller, MCP, or pipeline tasks in Shadow1.
 ---
 
+<!-- SHADOW-SINGLE-DISPATCH BEGIN -->
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+<!-- SHADOW-SINGLE-DISPATCH END -->
+
+
+<!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
+**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Kanonischer Checkout `C:/Users/User/Desktop/Shadow1`; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](C:/Users/User/Desktop/Shadow1/docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
+<!-- SHADOW-CURRENT-VM-ROUTING END -->
+
+
 # Project SHADOW Verification & Execution Workflow
 
 1. **Authoritative Targets & Contracts:**

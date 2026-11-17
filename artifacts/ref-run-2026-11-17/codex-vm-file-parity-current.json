@@ -1,0 +1,67 @@
+{
+  "at": "2026-11-17T20:37:21.305108+00:00",
+  "files": {
+    "src/sui_audit_workflow/mcp_server.py": {
+      "exists": true,
+      "sha256": "4f5a3768da80f608bb129c623f8cc2675ca463cd95d1b89d7845cfd62c842807",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/adk_canonical_pipeline.py": {
+      "exists": true,
+      "sha256": "d2f74718e11fec57a590da82f96d6f097b0339f145f1103fe7b11181bf9a5326",
+      "same_as_local": false
+    },
+    "src/sui_audit_workflow/memory_graph.py": {
+      "exists": true,
+      "sha256": "921870b745d5b61d4039567270bcafd5ec08e9958debc20c19c5dc479abf21ef",
+      "same_as_local": false
+    },
+    "rust_controller/src/main.rs": {
+      "exists": true,
+      "sha256": "bb02e77648c89cc558726b60b9e177738466cd5653f2dc7185dfeb39f4708fa5",
+      "same_as_local": false
+    },
+    "rust_controller/src/vm_execution_bridge.rs": {
+      "exists": true,
+      "sha256": "c0365a4a42c2dcf68e2d4c99fa2fc7f8862eed4fa3f5b8224c4c7374af04ec08",
+      "same_as_local": false
+    },
+    "rust_controller/src/storage_router.rs": {
+      "exists": true,
+      "sha256": "e608937a7b54097fc442eb29ba6305d978811e61acaf0aeaab6cbf941f880d1b",
+      "same_as_local": true
+    },
+    "rust_controller/src/multi_protocol_aggregator.rs": {
+      "exists": true,
+      "sha256": "220145378f55ba5f62beff868a549839d75f19038c1b4f1491b8d74440c13169",
+      "same_as_local": true
+    },
+    "scripts/shadow_movy_l0_l9_engine.py": {
+      "exists": true,
+      "sha256": "00e19e259b57798a47629e3a6b940a4283d708227a278852309717841bd18ee0",
+      "same_as_local": false
+    },
+    "scripts/movy_dual_solver_sync_orchestrator.py": {
+      "exists": true,
+      "sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+      "same_as_local": false
+    },
+    "scripts/sync_pc_jetson_memory.py": {
+      "exists": true,
+      "sha256": "8e58cf84cdc07b38e06e06eb0fa46c53f94494feeb28dba35c06c262504cb944",
+      "same_as_local": true
+    },
+    "scripts/monitoring/shadow_prometheus_exporter.py": {
+      "exists": true,
+      "sha256": "8fa12f597fc1b16e99f466b542da8f727a164f82bc284a691b1bbbafa438b9b9",
+      "same_as_local": false
+    },
+    "crates_movy_adapted/movy_adapter_smt/src/lib.rs": {
+      "exists": true,
+      "sha256": "83e737ce0926ca3aa71d27cbeeb6b6d9d0c2a9a92177c8f3b3b5373b30e70670",
+      "same_as_local": false
+    }
+  },
+  "units": "MainPID=859\nExecStart={ path=/usr/local/bin/shadow-rust-controller ; argv[]=/usr/local/bin/shadow-rust-controller daemon --mode master --poll-interval-secs 15 --iterations 0 --package /mnt/disks/shadow-data/move_targets/cetus_clmm --project shadow-511912 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nId=shadow-rust-controller.service\nActiveState=active\n\nMainPID=871\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py --daemon ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nId=shadow-movy-orchestrator.service\nActiveState=active\n\nMainPID=848\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nId=shadow-prometheus-exporter.service\nActiveState=active\n\nMainPID=0\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /usr/local/bin/shadow_stage3_to_5_verifier.py ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nId=shadow-stage3-5-verifier.service\nActiveState=inactive\n",
+  "disk": "Filesystem      Size  Used Avail Use% Mounted on\n/dev/root       242G  176G   67G  73% /\n"
+}

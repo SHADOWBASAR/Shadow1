@@ -222,7 +222,7 @@
     ]
   },
   "session_bootstrap": {
-    "entry": "docs/00-EDITOR-HANDOFF.md",
+    "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "section": "CODEX-COMPACT-HANDOFF",
     "canonical_workspace": "C:/Users/User/Desktop/Shadow1",
     "priority": "Continue existing restoration with source-faithful adaptive routing; current agent claims and latest direct correction before old copied prompts.",
@@ -240,6 +240,7 @@
     "doc06_model": "Original responsibility model and adaptive graph/memory/tool routing; no compulsory fourphase LLM pipeline; use selective escalation and sixfield context.",
     "active_directive": "docs/coordination.json#/active_directive",
     "complete_order": "docs/00-AGENT-COMMUNICATION.md#complete-architecture-order",
-    "jetson_source": "User reports knowledge stores/KuzuCPG/scripts remain on Jetson; archive/local completeness does not establish full Jetson recovery; inspect via current configured connection before replacement."
+    "jetson_source": "User reports knowledge stores/KuzuCPG/scripts remain on Jetson; archive/local completeness does not establish full Jetson recovery; inspect via current configured connection before replacement.",
+    "current_execution": "docs/coordination.json#/current_execution"
   }
 }

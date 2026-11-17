@@ -345,7 +345,9 @@
     "traceability": "docs/implementation-traceability.json",
     "findings": "docs/discovery-evidence-index.json",
     "master_section": 44,
-    "full_loop_accepted": true
+    "full_loop_accepted": true,
+    "full_loop_accepted_scope": "historical_master_section_44_scope_only_not_current_c06_vm_acceptance",
+    "current_operational_acceptance_full_loop_accepted": false
   },
   "implementation_v11_0_claim": {
     "claimed_at": "2026-11-14T12:16:00+01:00",
@@ -1035,7 +1037,7 @@
       {
         "package_id": "WP-TB-TRIPLET-BANDIT",
         "agent_id": "5e80c740-197f-4ca4-9693-b2d4c290dcf9",
-        "status": "completed_awaiting_lead_and_reviewer_recheck",
+        "status": "lead_verified_71_passed_with_c06c_awaiting_independent_review",
         "owned_paths": [
           "src/sui_audit_workflow/triplet_matrix_and_control.py",
           "src/sui_audit_workflow/asi_arch_swarm.py",
@@ -1045,7 +1047,7 @@
       {
         "package_id": "WP-VM-MOVY-REF-RUN",
         "agent_id": "54873116-9712-4de2-af45-81d971c7808a",
-        "status": "in_progress_vm_ops_and_movy_ref_run",
+        "status": "completed_ref_run_and_causal_trace_awaiting_independent_review",
         "owned_paths": [
           "artifacts/ref-run-2026-11-17/*"
         ],
@@ -1053,16 +1055,19 @@
       },
       {
         "package_id": "WP-KNOWLEDGE-C06C",
-        "status": "claimed_launching",
+        "agent_id": "b575ca66-554c-4811-9437-f9bf64b08a42",
+        "status": "completed_c06c_frozen_and_jetson_source_audit_complete",
         "owned_paths": [
           "tests/test_c06c_knowledge_dualgraph_roundtrip.py",
-          "src/sui_audit_workflow/memory_graph.py"
+          "src/sui_audit_workflow/memory_graph.py",
+          "artifacts/jetson-source-audit-2026-11-17.json"
         ],
-        "constraints": "preserve knowledge_store.py pending review gate; do not modify kuzu_cpg_engine.py or production memory stores"
+        "constraints": "preserve knowledge_store.py pending review gate; read-only on Jetson/VM/Kuzu production stores; memory_graph.py frozen after LF normalization"
       },
       {
         "package_id": "WP-COGNITIVE-E2E-CONTROLS",
-        "status": "claimed_launching",
+        "agent_id": "3448ebb5-87cd-497c-b7fd-8a52fb7d2523",
+        "status": "lead_verified_awaiting_reviewer",
         "owned_paths": [
           "tests/test_c06_cognitive_end_to_end.py",
           "rust_controller/tests/c06_cognitive_loop.rs",
@@ -1071,8 +1076,53 @@
         "constraints": "isolated CARGO_TARGET_DIR=target_c06_accept; read-only on rust_controller/src/* and Codex/W1 files"
       },
       {
+        "package_id": "WP-FIX-SMT-BV256",
+        "agent_id": "lead-argon-direct",
+        "status": "lead_verified_awaiting_reviewer",
+        "owned_paths": [
+          "crates_movy_adapted/movy_adapter_smt/src/lib.rs"
+        ],
+        "constraints": "add #b binary bitvector parsing for cvc5 models + unit tests; preserve hex/dec behavior; 5/5 tests passed"
+      },
+      {
+        "package_id": "WP-FIX-FS1-FS4",
+        "agent_id": "lead-argon-direct",
+        "status": "lead_verified_awaiting_reviewer",
+        "f88_prior_claim_reconciled": "PAKET-B-C2-CAUSAL-LOOP (f88ad50c) completed and idle since 2026-11-17T10:39Z; disjoint FS1-FS4 fix reconciled under ARGON lead per C-ARGON-DIRECT-20261117-02",
+        "owned_paths": [
+          "src/sui_audit_workflow/adk_canonical_pipeline.py",
+          "src/sui_audit_workflow/framework_execution_matrix.py",
+          "cloud_platform/autonomous_deep_research_engine.py",
+          "tests/test_c06_cognitive_end_to_end.py"
+        ],
+        "constraints": "close FS1-FS4 cleanly while preserving all existing API contracts and pytest callers; no dirty repo writes in data/memory/*"
+      },
+      {
+        "package_id": "WP-FIX-CA3-CA4",
+        "agent_id": "lead-argon-direct",
+        "status": "lead_verified_awaiting_reviewer_no_cloud_deploy",
+        "owned_paths": [
+          "cloud_platform/advanced_graph_functions.sql",
+          "scripts/cloud_migration/align_canonical_bq_views_and_tvfs.py",
+          "cloud_platform/adk_swarm_app/main.py",
+          "tests/test_ca2_ca3_telemetry_and_4maps.py"
+        ],
+        "constraints": "fix tvf_multi_hop_flash_loan_paths StateNode join + /canonical/verify route with immutable dataclasses.replace offline-tested; Dockerfile/requirements untouched; NO live BQ DDL or Cloud Run deploy"
+      },
+      {
+        "package_id": "WP-FIX-PROM-STORAGE-VM",
+        "agent_id": "lead-argon-direct",
+        "status": "lead_verified_vm_exporter_disk_scallop_applied_awaiting_reviewer",
+        "owned_paths": [
+          "scripts/monitoring/shadow_prometheus_exporter.py",
+          "rust_controller/src/main.rs",
+          "tests/test_telemetry_and_storage_resync.py"
+        ],
+        "constraints": "preserve Codex-owned scripts/movy_dual_solver_sync_orchestrator.py (active_count double-count bug handed off to Codex), W1 belobog_runs/cloud backups, and Anti-FP Gate strictness; VM exporter + Move.toml override + 41G debug cleanup verified; main.rs Phase 8b pending release cutover on VM"
+      },
+      {
         "package_id": "WP-INDEPENDENT-REVIEWER",
-        "status": "planned_after_write_packages_settle",
+        "status": "ready_for_dispatch",
         "owned_paths": [],
         "constraints": "read-only across code/docs/artifacts; verifies frozen diffs, JUnit/logs, Gate A-D, negative controls and exact test counts"
       }
@@ -1081,7 +1131,7 @@
   "active_directive": {
     "id": "C-ARCHITECTURE-COMPLETE-20261117-01",
     "at": "2026-11-17T19:16:57+01:00",
-    "status": "written_complete_order_ack_pending",
+    "status": "acknowledged_by_A-20261117-1919-01_and_1925-01",
     "message_file": "docs/00-AGENT-COMMUNICATION.md",
     "anchor": "complete-architecture-order",
     "reply_to": "A-20261117-1911-01",
@@ -1101,21 +1151,27 @@
         "id": "C-JETSON-SOURCE-20261117-01",
         "at": "2026-11-17T19:18:50+01:00",
         "priority": "Jetson original source inventory before replacement/empty-store reconstruction",
-        "status": "written_ack_pending",
+        "status": "acknowledged_routed_readonly_to_b575ca66",
         "suggested_existing_owner": "WP-KNOWLEDGE-C06C",
+        "assigned_agent_id": "b575ca66-554c-4811-9437-f9bf64b08a42",
         "message_file": "docs/00-AGENT-COMMUNICATION.md"
+      },
+      {
+        "id": "C-NEXT-ACCEPTANCE-20261117-01",
+        "at": "2026-11-17T21:23:03+01:00",
+        "status": "written_ack_pending",
+        "message_file": "docs/00-AGENT-COMMUNICATION.md",
+        "scope": "Existing repair owners, integration checkpoint, controlled comparison and platform responsibilities"
       }
     ]
   },
   "communication": {
     "channel_md": "docs/00-AGENT-COMMUNICATION.md",
-    "last_partner_message_seen": "A-20261117-1911-01",
+    "last_partner_message_seen": "A-20261117-2135-01",
     "last_codex_response": {
-      "id": "C-JETSON-SOURCE-20261117-01",
-      "at": "2026-11-17T19:18:50+01:00",
-      "full_order": "C-ARCHITECTURE-COMPLETE-20261117-01",
-      "status": "written_ack_pending",
-      "subject": "Jetson stores/CPG/scripts remain separate required source"
+      "id": "C-VM-FIRST-GIT-PUBLICATION-20261117-01",
+      "at": "2026-11-17T21:53:59+01:00",
+      "status": "written_ack_pending"
     }
   },
   "previous_directive": {
@@ -1134,5 +1190,78 @@
       "Code owner conflicts resolved in coordination before edits"
     ],
     "latest_response": "C-ARGON-DIRECT-20261117-02"
+  },
+  "parallel_platform_execution": {
+    "at": "2026-11-17T21:33:00+01:00",
+    "message_id": "C-PLATFORM-EXECUTION-20261117-01",
+    "plan": "implementation_plan.md#parallel-platform-execution",
+    "gitlab_config": "prepared_manual_only_remote_not_verified",
+    "ci_owner": "existing E2 950cec40, status confirmation required",
+    "remote_runs_started": false,
+    "pending": [
+      "GitLab login/project/runner",
+      "Codespaces optional heavy setup status",
+      "Exact-revision CI runs",
+      "Controlled VM integration"
+    ],
+    "ci_test_selection_and_pipefail": "present_in_current_files_independent_readonly_review_no_remote_run_claimed"
+  },
+  "codex_vm_start": {
+    "at": "2026-11-17T21:35:56+01:00",
+    "project": "shadow-511912",
+    "vm": "shadow-control",
+    "zone": "europe-west3-a",
+    "state": "start_completed_guest_services_observed",
+    "max_run_duration_seconds": 28800,
+    "runtime_files_verified": "selected_12_all_present_9_different",
+    "observed_at": "2026-11-17T20:37:21.305108+00:00",
+    "artifact": "artifacts/ref-run-2026-11-17/codex-vm-file-parity-current.json"
+  },
+  "current_execution": {
+    "id": "C-SINGLE-DISPATCH-20261117-01",
+    "updated_at": "2026-11-17T21:53:59+01:00",
+    "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
+    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
+    "implementation": "implementation_plan.md#integration-contract",
+    "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
+    "state_pointer": "docs/progress.json#/codex_live_vm_parity",
+    "evidence": "artifacts/ref-run-2026-11-17/codex-latest-upload.json",
+    "next_owner": "ARGON / existing WP-VM-EXACT-FIX and deployment owner",
+    "next_action": "Use verified extracted VM release; complete targeted attribution and SMT negative tests before owner-controlled activation; no repeat upload",
+    "last_partner_message_read": "A-20261117-2135-01",
+    "partner_ack_of_current_dispatch": "pending",
+    "message_id": "C-SINGLE-DISPATCH-20261117-01",
+    "execution_priority": "Existing VM integration first; Codespaces supports disjoint edits; DevOps reproduces accepted revision; GitLab not prerequisite"
+  },
+  "codex_verified_upload": {
+    "at": "2026-11-17T21:46:20+01:00",
+    "message_id": "C-UPLOAD-VERIFIED-AND-SPLIT-20261117-01",
+    "remote_path": "/home/ext_silaeren2018_protonmail_com/shadow-source-stage-20261117T204427Z.tar.gz",
+    "files": 16,
+    "remote_hashes_verified": true,
+    "deployed": false,
+    "evidence": "artifacts/ref-run-2026-11-17/codex-latest-upload.json"
+  },
+  "codex_release_staging": {
+    "at": "2026-11-17T21:49:36+01:00",
+    "message_id": "C-RELEASE-STAGED-TESTED-20261117-01",
+    "remote_release_path": "/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-source-stage-20261117T204427Z",
+    "files": 16,
+    "python_syntax_passed": 12,
+    "local_ci_contract_tests": {
+      "passed": 12,
+      "skipped": 1,
+      "subtests_passed": 3,
+      "skips": [
+        {
+          "test": "test_rejects_symlink",
+          "reason": "symlinks unavailable on this platform"
+        }
+      ]
+    },
+    "junit": "artifacts/ref-run-2026-11-17/codex-ci-handoff-junit.xml",
+    "installed_controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "running_controller_hash": "permission_denied",
+    "activated": false
   }
 }

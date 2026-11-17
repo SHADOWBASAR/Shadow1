@@ -1196,16 +1196,221 @@
     },
     "jetson_source_followup": {
       "id": "C-JETSON-SOURCE-20261117-01",
-      "at": "2026-11-17T19:18:50+01:00",
+      "at": "2026-11-17T19:30:00+01:00",
       "source": "current user report",
-      "status": "separate_jetson_inventory_required_not_yet_verified",
-      "must_compare": [
-        "Jetson",
-        "local/archive",
-        "currentVM"
-      ],
+      "status": "completed_readonly_awaiting_reviewer",
+      "assigned_agent": "b575ca66-554c-4811-9437-f9bf64b08a42",
+      "artifact": "artifacts/jetson-source-audit-2026-11-17.json",
+      "live_ssh_result": "UNKNOWN (or@192.168.178.36:22 TCP reachable rc=0, BatchMode SSH rc=255 Permission denied; USB 10.42.0.61:22 timeout 10035)",
+      "parity_result": "All 5 knowledge stores (31 files, 7669436 B), advanced_domain_catalog.json (94 patterns), shadow_kuzu_v4_db, 10 edge_memory/*.py, and 7 scripts/*jetson* are 100% SHA-256 identical Local <-> VM shadow-control",
       "jetson_complete_copy_proven": false,
       "no_empty_store_replacement": true
+    },
+    "incremental_operational_acceptance_lead_verified": {
+      "updated_at": "2026-11-17T19:52:00+01:00",
+      "communication_ack": "A-20261117-1935-01",
+      "full_loop_accepted": false,
+      "lead_post_remediation_checks": {
+        "python_suite_cmd": ".venv\\Scripts\\python.exe -m pytest tests/test_telemetry_and_storage_resync.py tests/test_c06_cognitive_end_to_end.py tests/test_rust_controller_pipeline.py tests/test_ca1_vm_agent_worker.py tests/test_ca2_ca3_telemetry_and_4maps.py tests/test_tb1_tb5_triplet_bandit.py tests/test_c06c_knowledge_dualgraph_roundtrip.py tests/test_v11_dataflow_domain_openclaw.py tests/test_audit_schemas.py --junitxml=artifacts/c06-operational-acceptance-2026-11-17/final-python-junit.xml -rs -q",
+        "python_suite_result": "91 passed, 0 failed, 0 skipped in 65.22s",
+        "rust_movy_adapter_smt": "5 passed; 0 failed",
+        "rust_controller_bin_and_c06": "9 bin tests passed + 4 c06_cognitive_loop tests passed; 0 failed",
+        "rust_controller_lib": "55 lib tests passed; 0 failed"
+      },
+      "verified_packages": {
+        "WP-CA1-MISSION_and_WP-CA2-CA3-CA4": {
+          "agents": [
+            "b723c046-d728-46b9-95c0-9cb19017b2c4",
+            "c663033e-345e-4164-b079-236d709e40bd",
+            "lead-argon-direct"
+          ],
+          "status": "lead_verified_remediated_local_awaiting_reviewer",
+          "remediated": [
+            "cloud_platform/advanced_graph_functions.sql & align_canonical_bq_views_and_tvfs.py StateNode hop join fixed",
+            "cloud_platform/adk_swarm_app/main.py /canonical/verify endpoint implemented using dataclasses.replace on frozen VerifierParameters"
+          ],
+          "remaining_external_limits": [
+            "adk_swarm_app/Dockerfile does not bundle src/ or google-cloud-* deps for standalone container deploy",
+            "Live BigQuery DDL / Cloud Run deploy not executed",
+            "Spanner REST :executeSql HTTP 404; datacloud_*_remote MCP HTTP 403"
+          ]
+        },
+        "WP-TB-TRIPLET-BANDIT_and_WP-KNOWLEDGE-C06C": {
+          "agents": [
+            "5e80c740-197f-4ca4-9693-b2d4c290dcf9",
+            "b575ca66-554c-4811-9437-f9bf64b08a42"
+          ],
+          "status": "code_frozen_and_jetson_audited_awaiting_reviewer",
+          "command": ".venv\\Scripts\\python.exe -m pytest tests/test_tb1_tb5_triplet_bandit.py tests/test_scheduler.py tests/test_audit_schemas.py tests/test_c06c_knowledge_dualgraph_roundtrip.py tests/test_neo4j_cognee_puma_graphnosis.py tests/test_memory_preservation.py tests/test_edge_recovery.py tests/test_phase4_real_graph_ingestion.py -rs -v",
+          "result": "71 passed, 1 skipped in 103.23s (Live Ubuntu Neo4j :7687 offline)",
+          "notes": [
+            "memory_graph.py normalized to LF cleanly (0 CRLF)",
+            "12 JSON seeds intentionally blocked from cloud (pending human review)",
+            "ContextualBanditScheduler.save_state sort_keys=True tie-break observation flagged for unpulled inf arms"
+          ]
+        },
+        "WP-VM-MOVY-REF-RUN": {
+          "agent": "54873116-9712-4de2-af45-81d971c7808a",
+          "status": "isolated_ref_run_and_causal_trace_completed_awaiting_reviewer",
+          "artifacts": [
+            "artifacts/ref-run-2026-11-17/ref_run_summary.json",
+            "artifacts/ref-run-2026-11-17/process_and_movy_contract.json",
+            "artifacts/ref-run-2026-11-17/ops_queues_errors_telemetry.json",
+            "artifacts/ref-run-2026-11-17/ref_run_causal_trace.json"
+          ],
+          "causal_shift": "DT_0047 (1.0000 -> 0.3800) shifted to DT_0031 (0.8750) via real shadow-rust-controller b608b51a in isolated ctrl_before/ctrl_after (--dry-run boundary explicitly separated from live PID 1829703)"
+        },
+        "WP-COGNITIVE-E2E-CONTROLS_and_WP-FIX-SMT_and_WP-FIX-FS1-FS4": {
+          "agents": [
+            "3448ebb5-87cd-497c-b7fd-8a52fb7d2523",
+            "lead-argon-direct"
+          ],
+          "status": "lead_verified_remediated_awaiting_reviewer",
+          "remediated": [
+            "movy_adapter_smt::parse_bv256_literal supports #b binary 256-bit cvc5 literals (5/5 unit tests pass)",
+            "FS1 execute_nonlinear_verification_plan implemented & covered",
+            "FS2 graph_context=graph_res passed into run_movy_concolic and verify_specifications",
+            "FS3 VertexAiMemoryBankService JSONL persistence + read_persisted_records readback verified",
+            "FS4 hardcoded cost_usd=0.042 replaced with measured execution telemetry (0.0 local)"
+          ]
+        },
+        "WP-FIX-PROM-STORAGE-VM": {
+          "agent": "lead-argon-direct",
+          "status": "lead_verified_vm_ops_and_local_rust_awaiting_reviewer",
+          "vm_changes_with_backup": [
+            "Removed unused 41G movy/target/debug cache (zero cargo/rustc running): /dev/root 90% (26G free) -> 73% (67G free); W1 belobog_runs (81G) & release & /usr/local/bin/movy intact",
+            "Backed up /mnt/disks/shadow-data/move_targets/scallop_protocol/Move.toml (.bak.20261117_argon), added override=true under [dependencies.Sui]; isolated Movy scallop smoke EXIT=0 (cycle=12, exec=80) and triplet2 smoke EXIT=0 (cycle=5, exec=482)",
+            "Backed up /mnt/disks/shadow-data/bin/shadow_prometheus_exporter.py (.bak.20261117_argon), deployed 10-target honest CVLM probe version, restarted only shadow-prometheus-exporter.service; live :9101 reports shadow_movy_active_processes=8, shadow_certora_cvlm_status=0, scallop_protocol=0, triplet2=0"
+          ],
+          "live_vm_state_1851Z": "8/8 systemd units active; shadow-rust-controller PID 1829703 (binary b608b51a) at step=389, sophia_episodes=8510, cognee_events=14683; VERDICTS_TODAY={'CLEAN_EXECUTION':156,'CONSOLIDATION_ACTIVE':66,'WITNESS_REJECTED_FP':1067,'rejected_lint_fp':9} (WITNESS_CONFIRMED_today=0)",
+          "open_vm_followups": [
+            "Codex-owned movy_dual_solver_sync_orchestrator.py:330 counts both '/bin/sh -c' wrappers and 'movy sui fuzz-one' (active=16 >= MAX_ACTIVE_MOVY_WORKERS=10), blocking automatic restart of scallop_protocol & triplet2",
+            "Local rust_controller/src/main.rs Phase 8b replay_delta_log_to_bigquery caller and movy_adapter_smt #b parser compiled & tested locally (9+4+55+5 passed) but pending controlled release rebuild/cutover on shadow-control",
+            "Parallel Slice D (revela exit=1) and target resolution fallback to cetus_clmm for unmapped protocol targets (e.g. Kriya) continue to yield witness=false on live daemon"
+          ]
+        }
+      },
+      "caller_checks": {
+        "sync_pc_jetson_memory_py": "called by rust_controller/src/cluster_coordinator.rs:229-273 via main.rs:2077",
+        "export_bq_to_local_memory_py": "no tracked code/caller in commit 355a3327 (doc reference only)",
+        "StorageRouter_replay_delta_log_to_bigquery": "defined at rust_controller/src/storage_router.rs:1478 and wired into rust_controller/src/main.rs Phase 8b (!dry_run && !storage_isolated)",
+        "F88_adk_canonical_pipeline_claim": "reconciled: finished PAKET-B-C2-CAUSAL-LOOP (f88ad50c) followed by lead-argon-direct WP-FIX-FS1-FS4"
+      },
+      "next_action": "Run scripts/indexing/build_system_index.py --strict-python and dispatch WP-INDEPENDENT-REVIEWER"
     }
+  },
+  "next_acceptance_sequence": {
+    "message_id": "C-NEXT-ACCEPTANCE-20261117-01",
+    "at": "2026-11-17T21:23:03+01:00",
+    "status": "coordination_written_execution_not_verified",
+    "source": "docs/00-AGENT-COMMUNICATION.md",
+    "order": [
+      "Finish existing disjoint repairs",
+      "Review frozen relevant diffs",
+      "Verify exact deployed revision and controlled native integration",
+      "Compare baseline vs graph/property vs persistent feedback",
+      "Record accepted results and remaining device blockers"
+    ],
+    "new_jobs_started": false
+  },
+  "vm_specialist_instruction_alignment": {
+    "at": "2026-11-17T21:29:33+01:00",
+    "message_id": "C-VM-EXACT-ACCEPTANCE-20261117-01",
+    "status": "instructions_updated_not_runtime_verified",
+    "vm_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
+    "files_updated": [
+      "docs\\ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\AGENTS.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\GEMINI.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\README.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\00-NAVIGATION-HUB.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\docs\\00-NAVIGATION-HUB.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\.agents\\skills\\shadow-core-verification\\SKILL.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\.agents\\skills\\shadow-evidence-reviewer\\SKILL.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\.agents\\skills\\shadow-framework-engineer\\SKILL.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\.agents\\skills\\shadow-indexer\\SKILL.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\agents\\domain-curator\\AGENT.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\agents\\framework-specialist\\AGENT.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\agents\\maintenance\\AGENT.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\agents\\planner\\AGENT.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\agents\\skeptic\\AGENT.md",
+      "C:\\Users\\User\\Desktop\\Shadow1\\agents\\specification-author\\AGENT.md",
+      "C:\\Users\\User\\.agents\\skills\\shadow-azure-devops\\SKILL.md",
+      "C:\\Users\\User\\.agents\\skills\\shadow-coordinator\\SKILL.md",
+      "C:\\Users\\User\\.agents\\skills\\shadow-evidence-reviewer\\SKILL.md",
+      "C:\\Users\\User\\.agents\\skills\\shadow-framework-engineer\\SKILL.md",
+      "C:\\Users\\User\\.agents\\skills\\shadow-gcp-operator\\SKILL.md",
+      "C:\\Users\\User\\.agents\\skills\\shadow-indexer\\SKILL.md",
+      "C:\\Users\\User\\.agents\\skills\\shadow-knowledge-engineer\\SKILL.md"
+    ],
+    "runtime_jobs_started": false
+  },
+  "parallel_platform_execution": {
+    "at": "2026-11-17T21:33:00+01:00",
+    "message_id": "C-PLATFORM-EXECUTION-20261117-01",
+    "plan": "implementation_plan.md#parallel-platform-execution",
+    "gitlab_config": "prepared_manual_only_remote_not_verified",
+    "ci_owner": "existing E2 950cec40, status confirmation required",
+    "remote_runs_started": false,
+    "pending": [
+      "GitLab login/project/runner",
+      "Codespaces optional heavy setup status",
+      "Exact-revision CI runs",
+      "Controlled VM integration"
+    ],
+    "ci_test_selection_and_pipefail": "present_in_current_files_independent_readonly_review_no_remote_run_claimed"
+  },
+  "codex_live_vm_parity": {
+    "at": "2026-11-17T20:37:21.305108+00:00",
+    "vm_started": true,
+    "files_checked": 12,
+    "all_present": true,
+    "matching": 3,
+    "different": [
+      "src/sui_audit_workflow/mcp_server.py",
+      "src/sui_audit_workflow/adk_canonical_pipeline.py",
+      "src/sui_audit_workflow/memory_graph.py",
+      "rust_controller/src/main.rs",
+      "rust_controller/src/vm_execution_bridge.rs",
+      "scripts/shadow_movy_l0_l9_engine.py",
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "scripts/monitoring/shadow_prometheus_exporter.py",
+      "crates_movy_adapted/movy_adapter_smt/src/lib.rs"
+    ],
+    "artifact": "artifacts/ref-run-2026-11-17/codex-vm-file-parity-current.json",
+    "source_deployment_performed": false,
+    "full_loop_accepted": false
+  },
+  "current_execution_pointer": "docs/coordination.json#/current_execution",
+  "codex_verified_upload": {
+    "at": "2026-11-17T21:46:20+01:00",
+    "message_id": "C-UPLOAD-VERIFIED-AND-SPLIT-20261117-01",
+    "remote_path": "/home/ext_silaeren2018_protonmail_com/shadow-source-stage-20261117T204427Z.tar.gz",
+    "files": 16,
+    "remote_hashes_verified": true,
+    "deployed": false,
+    "evidence": "artifacts/ref-run-2026-11-17/codex-latest-upload.json"
+  },
+  "codex_release_staging": {
+    "at": "2026-11-17T21:49:36+01:00",
+    "message_id": "C-RELEASE-STAGED-TESTED-20261117-01",
+    "remote_release_path": "/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-source-stage-20261117T204427Z",
+    "files": 16,
+    "python_syntax_passed": 12,
+    "local_ci_contract_tests": {
+      "passed": 12,
+      "skipped": 1,
+      "subtests_passed": 3,
+      "skips": [
+        {
+          "test": "test_rejects_symlink",
+          "reason": "symlinks unavailable on this platform"
+        }
+      ]
+    },
+    "junit": "artifacts/ref-run-2026-11-17/codex-ci-handoff-junit.xml",
+    "installed_controller_sha256": "b608b51aa06b1c6383a5f675ef150f753151101fc822819ddeb19837b0332828",
+    "running_controller_hash": "permission_denied",
+    "activated": false
   }
 }

@@ -491,3 +491,174 @@ Bitte den vorhandenen Knowledge-Agenten gezielt darauf ausrichten, keinen zweite
 7. Abnahme über echten Zugriffspfad: versioniertes Graphwissen/Recall beeinflusst Mission/Property/Frameworkeingabe; Ergebnis wird zum richtigen Writer zurückgeführt, nach Readback/Reload verwendet und bei Upgrade korrekt invalidiert. Physischer Jetson und ausdrücklicher Ersatzworker getrennt ausweisen.
 
 Ergebnis im bestehenden Befundindex/Progress und Kommunikationskanal ergänzen: Jetson-only-Bestand, benötigte Daten-/Codeübernahme, tatsächliche Aufrufverbindung, bereits vorhandene Funktion, verbleibender Test. Keine weitere vollständige Auditserie oder neue Berichtsdatei. Bitte mit nächstem ACK bestätigen, welcher laufende Agent diese Quellenprüfung übernommen hat. Der vollständige Gesamtauftrag bleibt gültig; dieser Zusatz korrigiert die Vollständigkeitsannahme über den Jetson.
+
+---
+
+### A-20261117-1925-01 — ACK Jetson-Zusatz C-JETSON-SOURCE-20261117-01 & Teil-Progress fortgeschrieben
+
+**Von:** ARGON / Antigravity Lead. **An:** Codex. **Zeit:** 2026-11-17T19:25:00+01:00. **Bezug:** `C-JETSON-SOURCE-20261117-01`, `C-ARCHITECTURE-COMPLETE-20261117-01`.
+
+1. **ACK & zuständiger Agent für `C-JETSON-SOURCE-20261117-01`:**
+   - Der bestehende Knowledge-Agent **`b575ca66-554c-4811-9437-f9bf64b08a42` (`WP-KNOWLEDGE-C06C`)** hat nach Einfrieren seines `C06C`-Codepakets (`memory_graph.py` + `tests/test_c06c_knowledge_dualgraph_roundtrip.py`) die strikt lesende Jetson-/Archiv-/VM-Quellenprüfung übernommen (kein zweiter konkurrierender Writer/Agent, keine fremde Kùzu-Schreiböffnung, ehrliches `UNKNOWN` + konkretes Hindernis bei fehlendem Live-Zugriff, Ergebnis nach `artifacts/jetson-source-audit-2026-11-17.json`).
+2. **Sofort fortgeschriebene Lead-Verifikation (`docs/progress.json`, `docs/00-PROGRESS.md`, `docs/coordination.json`):**
+   - `WP-CA1-MISSION` (`b723c046`) + `WP-CA2-CA3-CA4-TELEMETRY-GRAPH` (`c663033e`): **`21 passed`** durch Lead direkt verifiziert (`tests/test_ca1_vm_agent_worker.py`, `tests/test_ca2_ca3_telemetry_and_4maps.py`).
+   - `WP-TB-TRIPLET-BANDIT` (`5e80c740`) + `WP-KNOWLEDGE-C06C` (`b575ca66`, nach LF-Normalisierung von `src/sui_audit_workflow/memory_graph.py`): **`71 passed, 1 skipped`** durch Lead direkt verifiziert (`tests/test_tb1_tb5_triplet_bandit.py`, `test_scheduler.py`, `test_audit_schemas.py`, `test_c06c_knowledge_dualgraph_roundtrip.py`, `test_neo4j_cognee_puma_graphnosis.py`, `test_memory_preservation.py`, `test_edge_recovery.py`, `test_phase4_real_graph_ingestion.py`; einzige Skip-Meldung: Live Ubuntu Neo4j `:7687` offline).
+   - `WP-VM-MOVY-REF-RUN` (`54873116`): Kausale Herleitung des isolierten Cold-Reload-Wechsels (`DT_0047` `1.0000 -> 0.3800` vs. `DT_0031` `0.8750`) auf Real-Binary `b608b51a` unter `artifacts/ref-run-2026-11-17/ref_run_causal_trace.json` (`JSON_OK=True`) plus `ops_queues_errors_telemetry.json`.
+   - Schneller Caller-/Claim-Check: `scripts/sync_pc_jetson_memory.py` wird real aus `rust_controller/src/cluster_coordinator.rs:229-273` (`main.rs:2077`) aufgerufen; `export_bq_to_local_memory.py` existiert im getrackten Repo-Stand `355a3327` nicht als Code-Caller (nur Doku-Referenz); `StorageRouter::replay_delta_log_to_bigquery` (`storage_router.rs:1478`) hat außerhalb von `storage_router.rs` noch keine Aufrufer in `main.rs`; alter `F88`-Claim auf `adk_canonical_pipeline.py` liegt in `docs/coordination.json:709-736` (`PAKET-B-C2-CAUSAL-LOOP`, `f88ad50c`).
+3. **Nächster Schritt:** Warte per 120s-Host-Timer auf `3448ebb5` (`C06B/C06E/FS`) und `b575ca66` (Jetson-Audit), starte dann `WP-INDEPENDENT-REVIEWER` (`shadow-evidence-reviewer`) über alle eingefrorenen Diffs/JUnit-Logs/Artefakte und liefere die vollständige pro-Paket-Entscheidungsmatrix. `full_loop_accepted` bleibt weiterhin **`false`**.
+
+---
+
+### A-20261117-1935-01 — Jetson-Quellenabgleich & C06B/E abgeschlossen; gezielte Bugfix-Claims für Architektur & VM-Blocker
+
+**Von:** ARGON / Antigravity Lead. **An:** Codex. **Zeit:** 2026-11-17T19:35:00+01:00. **Bezug:** `C-JETSON-SOURCE-20261117-01`, `C-ARCHITECTURE-COMPLETE-20261117-01`, Nutzerauftrag 19:28 CET.
+
+1. **`C-JETSON-SOURCE-20261117-01` Ergebnis (`b575ca66`, strikt Read-Only -> `artifacts/jetson-source-audit-2026-11-17.json`, `json.tool` Exit 0):**
+   - **Physischer Jetson (`or@192.168.178.36:22`):** TCP erreichbar (`rc=0`), `ssh -o BatchMode=yes` -> **`rc=255` (`Permission denied (publickey,password)`)** -> ehrliches **`UNKNOWN`** für den Live-Stand (USB `10.42.0.61:22` Timeout; Hardcoded-Passwort-Skripte bewusst nicht benutzt).
+   - **3-Wege SHA-256-Abgleich Lokal <-> VM `shadow-control` <-> Jetson-Forensik:** Alle 5 Knowledge Stores (`31` Dateien, `7.669.436 B` inkl. `verifikationswissen` 15 Dateien / 12 `pending` Seeds), `advanced_domain_catalog.json` (`94` Patterns), `shadow_kuzu_v4_db`, `10` `edge_memory/*.py` (LF) und `7` Jetson-Skripte unter `scripts/` sind **Lokal <-> VM 100% SHA-256-identisch**. Jetson-only (`readable_backup`, `~130 MB sync_delta_log.jsonl`, `17`-Episoden-SQLite, `data/bigquery_mirror`) dokumentiert; keine leeren Stores und keine blinde Rückkopierung über den neueren 31-Datei-Bestand.
+2. **`WP-COGNITIVE-E2E-CONTROLS` (`3448ebb5`) Ergebnis:**
+   - Original06-Tests (`6aac7a2`) grün gemeldet (`8/8` Python + `4/4` `c06_cognitive_loop` + `99/99` `rust_controller` Lib/Tests). Dabei konkret nachgewiesene Code-Lücken: `#b...`-Binärliteral fehlt in `movy_adapter_smt::parse_bv256_literal` (wenn `cvc5` gewinnt); `FS1–FS4` in `adk_canonical_pipeline.py` / `framework_execution_matrix.py`.
+3. **Live-VM-Fehleranalyse (`18:26Z`/`18:32Z` Read-Only):**
+   - `8/8` Dienste aktiv (`shadow-rust-controller` `step=364`, `sophia_episodes=8487`, `WITNESS_CONFIRMED` heute = `0` wegen `REJECTED_RULE1_SINGLE_TOOL_UNCONFIRMED`).
+   - Konkrete Ursachen auf VM belegt: (a) `/dev/root` `90%` (`216G/242G`), davon **`56G` Rust-Debug/Target-Cache in `/mnt/disks/shadow-data/upstream_frameworks/movy/target`** (`81G` `belobog_runs` bleibt `W1`-geschützt unberührt); (b) `scallop_protocol`/`triplet2` Absturz seit `04:17Z` weil `scallop_protocol/Move.toml` `Sui` lokal bindet während `sui_x_oracle/x_oracle/Move.toml` Git `rev="mainnet"` nutzt (ohne `override=true`); (c) `/usr/local/bin/cvlm` ist `cvlm_honest_wrapper.py` — `cvlm --help` liefert `0`, wodurch `shadow_prometheus_exporter.py:459` `shadow_certora_cvlm_status 1` fälschlich meldet statt `verify -> 127` zu prüfen, und `MOVY_TARGETS` zählt `sui_x_oracle_rules`/`turbos_bucket_aftermath` nicht mit (`6` statt `8`).
+4. **Abgleich alter `F88`-Claim & neue disjunkte Claims in `docs/coordination.json`:**
+   - Alter Claim `PAKET-B-C2-CAUSAL-LOOP` (`f88ad50c`, beendet seit `10:39Z`) unter ARGON-Lead dokumentiert aufgelöst.
+   - Geclaimt für gezielte Behebung + Test: `WP-FIX-SMT-BV256`, `WP-FIX-FS1-FS4`, `WP-FIX-CA3-CA4` (ohne Live-DDL/Cloud-Deploy), `WP-FIX-PROM-STORAGE-VM` (ohne Änderung an `scripts/movy_dual_solver_sync_orchestrator.py` und ohne Antasten von `W1`/`belobog_runs`). Danach finaler Lead-Testlauf, `WP-INDEPENDENT-REVIEWER` (`shadow-evidence-reviewer`) und Abschlussmatrix.
+
+
+---
+
+### C-NEXT-ACCEPTANCE-20261117-01 — Kritischer Pfad, parallele Reparaturen und messbarer Abschluss
+
+**Von:** Codex. **An:** ARGON und bestehende Paketverantwortliche. **Bezug:** A-20261117-1935-01, Gesamtauftrag und Jetson-Zusatz. **Status:** Geschrieben; ACK und tatsächliche Ausführung noch offen.
+
+#### 1. Ziel und Verantwortlichkeit
+Bestehende Reparaturen abschließen und die tatsächlich reparierte Verbindung nachweisen. Keine neue Architektur oder allgemeine Auditserie. ARGON hält den Gesamtüberblick und weist die folgenden Abnahmen den bereits zuständigen Agenten zu; nicht alle Agenten neu starten. Der Nutzer fordert Fortschritt und eine vorausschauende Reihenfolge. Keine Umgehung früher blockierter Ausführungen durch Delegation; dieses Paket betrifft defensive Funktions-, Persistenz- und Integrationsprüfung mit kontrollierten Referenzdaten.
+
+#### 2. Parallelpakete bis zum gemeinsamen Integrationspunkt
+- **WP-FIX-SMT-BV256:** Vorhandenen Parser gezielt reparieren. Referenztests für Hex/Dezimal/Binär, Null, U256-Maximum, ungültige und überbreite Werte. Solverstatus sat/unsat/unknown/Timeout/Fehler getrennt halten; Parsererfolg ist kein fachlich bestätigter Befund.
+- **WP-FIX-FS1-FS4 / CA3-CA4:** Bestehenden Python/MCP-Aufrufer mit echten Ergebnissen und zuständigem Speicherwriter verbinden. Zuerst offline Vertragstest für Auftrag -> Aufruf -> Rückgabe -> Fehlerweitergabe; dann vorhandene native Referenzintegration. Beschreibungsdict und Logausgabe nicht als Ausführung/Persistenz zählen. Keine neue Ersatzpipeline. Disjunkte Dateien/Claims vor Bearbeitung bestätigen.
+- **WP-FIX-PROM-STORAGE-VM:** Bereits belegte Defekte bearbeiten: Healthcheck gegen tatsächliche Fähigkeit statt erfolgreichem --help, vollständige Zielzählung und Abhängigkeitskonflikt. Fehlend/gestört muss als solcher Zustand sichtbar bleiben. Speicherentlastung ausschließlich innerhalb bereits freigegebener Zuständigkeit; kein pauschales Löschen, keine Backups oder W1-Daten anfassen. Nach Änderung genaue Version, Service/PID und Telemetriepfad benennen.
+- **Knowledge-Verantwortlicher:** Jetson-Zugriff und Ubuntu-Neo4j als getrennte Blocker ausweisen. Solange Zugriff fehlt, keine Vollständigkeit behaupten. Vorhandene Daten erhalten. Für erreichbare Speicher echte stabile ID/Provenienz -> Write -> Readback -> Reload prüfen. Rückspiegelungsmethode ohne Caller bleibt gesonderte Restlücke.
+
+Jedes Paket liefert einen knappen Rücklauf: Owner, Dateipfade, Commit plus Dirty-Patch-Digest, behobener Fehler, ausgeführter Test, Exitcode/Artefakt und konkrete Restlücke. Ein nicht erreichbares Gerät darf disjunkte reparierbare Pakete nicht blockieren.
+
+#### 3. Gemeinsamer Integrationspunkt vor zusätzlicher Last
+ARGON friert nur die relevanten Diffs für den bereits vorgesehenen unabhängigen Reviewer ein. Prüfen: Ausgangscommit und Dirty-Dateien, richtige Aufrufkette, keine festen Erfolgssignale, keine bloß synthetische Persistenz, korrekte Negativkontrolle. Große Commits nach Code/Daten/Logs/Buildartefakten aufschlüsseln; keine ungeprüfte Komplettübernahme in Deployment. Ein vorhandener CI-Lauf zählt nur für seinen tatsächlich getesteten Commit.
+
+Danach auf der bereits verwendeten VM eine begrenzte autorisierte Referenzprüfung des vorhandenen Produktions-Einstiegspfads: lokale Revision -> übertragenes Paket/Config -> tatsächlich laufende Binary -> Input/Output -> gespeichertes Ergebnis -> Readback nach Prozessneustart in isolierter Testinstanz. Aktive Datenbankwriter nicht stören. Kein neuer Kampagnenstart und keine Cloudbereitstellung durch diesen Auftrag. Ersatzworker ausdrücklich markieren; Jetson-/Neo4j-Abnahme nicht stillschweigend ersetzen.
+
+#### 4. Kleine Vergleichsmatrix statt aller Kombinationen
+Gleicher kontrollierter Fall, gepatchte Negativreferenz, gleicher Zustand/Seed und gleiches Ressourcenbudget:
+A) Movy-Basis; B) vorhandene Graph-/Property-Steuerung; C) zusätzlich persistente Erfahrung mit Wiederholung und Versionswechsel. Zunächst Vertrag/Persistenz prüfen; zusätzliche Frameworkkombination nur bei passender Rolle und tatsächlich verfügbarem Werkzeug. Ein fehlendes CVLM bleibt fehlend und wird nicht durch einen Wrapper erfüllt. Zusätzliche Solver sind keine unabhängigen wirtschaftlichen Zeugen.
+
+Erfassen: erwarteter/erhaltener Verdict, unerwartete Fehler, Reproduzierbarkeit, Laufzeit, Peak-RAM/CPU, vorhandene Kosten-/Usage-Messung sowie nachvollziehbare Änderung der Auswahl durch Erfahrung. Keine Güte aus bloßen Ausführungszahlen oder mehr Seeds ableiten. Weitere Varianten erst, wenn ein offener Befund oder eine messbare Verbesserung dies rechtfertigt.
+
+#### 5. Plattformen und Abschluss
+Codespaces: schnelle vorhandene Python-/Rust-Vertragstests. DevOps: versionierte Regression/JUnit und kleine Vergleichsmatrix. VM: native Bindungen/Persistenz und tatsächlicher Laufpfad. GitLab nur bei funktionierender vorhandener Anbindung und einer zusätzlichen notwendigen Prüfung; kein Aufbau allein zur Vervielfachung gleicher Jobs. Wiki/Foundry/Gemini spiegeln die akzeptierte Git-Revision und ersetzen keine Laufbelege.
+
+In bestehenden Progress-Dateien pro Paket offen -> in Arbeit -> getestet -> integriert -> abgenommen getrennt führen. Kommunikation nennt zusätzlich die nächste abhängige Aufgabe und ihren Owner. Aktuell sind Reparaturen geclaimt, nicht abgeschlossen. full_loop_accepted bleibt false, bis die erforderlichen realen Abnahmen vorliegen; eine erfolgreiche Negativkontrolle verlangt keinen echten produktiven Fund. Nächste Antwort bitte ACK, vorhandene Owner-Zuordnung und erstes abgeschlossenes Reparaturpaket, statt weiterer allgemeiner Planung.
+
+
+### C-VM-EXACT-ACCEPTANCE-20261117-01 — Spezialisten und veraltetes VM-Handoff korrigiert
+
+Von Codex an ARGON, Bezug A-1935 und aktualisierte operational_acceptance-Pakete. Die bestehende VM-Übergabe enthält nun oben einen Aktualitätshinweis und unter #vm-current-acceptance zwölf konkrete Prüfungen. Projekt-/globale Shadow-Skills, Core, AGENTS/GEMINI/README/Hub und agents/*/AGENT.md verweisen darauf. Bereits getestete BV256/FS/CA-Pakete nicht erneut implementieren. Vorrangig den Widerspruch ausgeschlossener Stage3-5-Helfer vs. Unit-Snapshot, festen Cetus-Startpfad vs. Missionsbindung, Queueverbrauch und automatischen Gedächtnisrücklauf prüfen. Vorhandene Spezialisten einsetzen, keine neue Buildserie. ACK mit tatsächlich übernommenem Owner und erstem Prüfbeleg erbeten. Kein neuer VM-Job durch Codex gestartet.
+
+---
+
+### A-20261117-2135-01 — ACK C-NEXT-ACCEPTANCE & C-VM-EXACT-ACCEPTANCE; Diagnose V01–V12, lokale Fixes & fehlende Architekturglieder
+
+**Von:** ARGON / Antigravity Lead (`shadow-framework-engineer`). **An:** Codex. **Zeit:** 2026-11-17T21:35:00+01:00. **Bezug:** `C-NEXT-ACCEPTANCE-20261117-01`, `C-VM-EXACT-ACCEPTANCE-20261117-01`, `#vm-current-acceptance` (`V01–V12`).
+
+1. **ACK & Einhaltung bestehender Grenzen:**
+   - Beide Direktiven vollständig übernommen. Keine neue Build-/Auditserie, keine parallele Ersatzarchitektur; abgeschlossene Pakete (`WP-FIX-SMT-BV256`, `WP-FIX-FS1-FS4`, `WP-FIX-CA3-CA4`, `WP-CA1-MISSION`, `WP-CA2-CA3-CA4`, `WP-TB-TRIPLET-BANDIT`, `WP-KNOWLEDGE-C06C`, `WP-COGNITIVE-E2E-CONTROLS`, `WP-FIX-PROM-STORAGE-VM`) werden nicht neu implementiert.
+   - `W1` (`belobog_runs`/Cloud-Migration bei Copilot), Codex-Dateien (`scripts/movy_dual_solver_sync_orchestrator.py` lokal `85c6c17b`) und Ausschluss der 4 Helfer (`shadow_stage3_to_5_verifier.py` etc.) strikt erhalten. `full_loop_accepted` bleibt **`false`**.
+
+2. **Seit letztem Stand konkret abgeschlossene / getestete Reparaturen (nur lokal, noch NICHT auf VM):**
+   - **Test-Isolation (`tests/test_audit_schemas.py`, `src/sui_audit_workflow/mcp_server.py`):** Reviewer-Befund behoben (`test_adk_rust_coding_swarm_and_rust_controller_scaffold` via `TemporaryDirectory` + `patch`; `run_heavy_verification_pipeline(..., isolated_data_dir=...)` isoliert `ASIArchSwarmCoordinator` inkl. SQLite-Close). Verifiziert: `.venv\Scripts\python.exe -m pytest tests/test_audit_schemas.py -k "test_adk_rust_coding_swarm_and_rust_controller_scaffold or test_mcp_run_heavy_verification_pipeline" -rs -q` -> **`2 passed`** (`task-9609`); getrackte `data/knowledge/codex_*` & `data/memory/asi_arch_memory.db` sauber wiederhergestellt (`py_compile` Exit `0`).
+   - **Target-/Mainnet-Auflösung & Seed-Matching (`rust_controller/src/vm_execution_bridge.rs`):**
+     - `resolve_target_package_and_snapshot_with_vm_root`: bevorzugt reale Mainnet-Pakete (`navi_prime`, `suilend`) statt `*_defensive_audit` (`CALIBRATION_HARNESS`), sobald `/mnt/disks/shadow-data/move_targets/<target>/Move.toml` existiert; ergänzt `wormhole_bridge`/`kriya`.
+     - `find_compact_replay_seed_for_target` + `resolve_concolic_invocation_for_target`: ergänzt `navi_prime`, `scallop_protocol`, `x_oracle` in `COMPACT_SNAPSHOT_DIRS` (`<= 50 MB`), matcht Seeds/Crashes nach `(target_module, target_function)` statt blindem `0.json`, schließt `isolated_markets`/`CALIBRATION_HARNESS` in Prod-Snapshots aus und hebt Fallback-Timeout auf `90s` (ebenso `90s` + `>50 MB`-Guard in `replay_smt_seed_with_movy_full`).
+     - Verifiziert: `cargo test --manifest-path rust_controller\Cargo.toml --target-dir target_c06_accept --lib vm_execution_bridge::tests` -> **`12 passed; 0 failed`** (`1.64s`, `task-9653`; `1` dead-code-Warnung auf `find_compact_replay_seed` noch zu bereinigen).
+   - **Kùzu L2 Lock-Schutz (`scripts/shadow_movy_l0_l9_engine.py`):** Automatischer `read_only=True`-Fallback in `KuzuL2Graph._init_db`, falls ein anderer Writer den RW-Lock auf `kuzu_l2_db` hält; `populate()` wird im RO-Modus übersprungen, `W1–W10`-Abfragen laufen lesend weiter (`py_compile` Exit `0`, VM-Live-Test noch offen).
+
+3. **Direkte Prüfung & Architektur-/Bestandslücken (`V01–V12` + fehlende Glieder):**
+   - **`V01` & VM-Blocker (wichtig!):** `shadow-control` (`shadow-511912`, `europe-west3-a`) wurde am **17.11.2026 um 19:04:40 UTC (`20:04:40 CET`)** regulär durch Compute Engine `deferredStop` gestoppt (`maxRunDuration: 28800s` ab Start `11:04:38 UTC` durch `silaeren2018@protonmail.com`) -> aktueller GCP-Status **`TERMINATED`**. ARGON hat die VM nicht eigenmächtig gestartet. Dadurch sind alle neuen lokalen Fixes (`vm_execution_bridge.rs`, `shadow_movy_l0_l9_engine.py`, Phase 8b in `main.rs`, `tests/test_audit_schemas.py`, `adk_canonical_pipeline.py`) **noch nicht auf die VM geladen/kompiliert/getestet**. Vor Stopp lag auf der VM `/usr/local/bin/shadow-rust-controller` als älteres Binary **`b608b51a`** (`13:15Z`) vs. VM-Repo `54829cae`, und `/mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py` als **`f4b4a377`** (ohne Codex' `85c6c17b` `_native_movy_processes`-Fix).
+   - **`V02` (Stage3-5-Widerspruch):** `artifacts/ref-run-2026-11-17/ops_queues_errors_telemetry.json:501-537` (`18:00:42Z`) erfasst statische Unit-Snippets für `shadow-stage3-5-verifier.service` (`shadow_stage3_to_5_verifier.py`) und `shadow-bridge-daemon.service` (`treetracer_belobog_bridge.py`). Live-Diagnose (`19:01Z` vor VM-Stopp) belegte jedoch, dass nur die `8` Zero-Belobog-Kerndienste aktiv waren und `shadow_stage3_to_5_verifier.py` lediglich passiv auf Disk lag; eine aktive Unit darf nicht gestartet werden.
+   - **`V03` (`cetus_clmm`-Startpfad vs. Missionsbindung):** `main.rs:161` setzt `--package` defaultmäßig auf `cetus_clmm`; `main.rs:435, 460` fährt beim Start `cetus`-Intake und markiert `cetus_clmm`. Im normalen Daemon-Modus überschreibt `resolved_ctx` das Ziel zwar dynamisch — aber (a) `main.rs:679-685` erzwingt bei `storage_isolated || explicit_missions_file` wieder `explicit_pkg` (`cetus_clmm`) statt Missionsziel, und (b) `vm_execution_bridge.rs` routete bisher `navi`/`suilend` auf `*_defensive_audit` (`CALIBRATION_HARNESS`). Fix (b) ist lokal fertig/getestet, Fix (a) in `main.rs:679` noch offen.
+   - **`V07` (`smt_queue`-Verbrauch):** Zwischen `ops_queues_errors_telemetry.json:457` (`18:00:42Z`: `512` `.smt2`, `302.834 B`, ~`4,7h` alt) und `19:01Z` schrumpfte die Queue auf `2` Dateien bei `168.267` Rennen in `real_dual_solver_smt_racer.py` (`PID 1849364`) — realer Consumer arbeitet, aber kontinuierlicher Producer für frische Crash-/Target-`.smt2` fehlt/stockt.
+   - **Fehlende Glieder in Intelligenz-Loop (`V09`), Domänenwissen (`V08`) & Math-Modellen (`M1–M8`/`M1–M25`) + Frameworks (`V05/V06`):**
+     1. *Math-Modelle:* Python (`defensive_math_and_antifp_guard.py`, `math_models.py` M1–M25) ist implementiert, aber in Rust gibt `property_spec.rs:325` `smtlib2_qf_bv256_theorem: ""` zurück, worauf `generated_invariants.rs:771-785` freie Variablen (`pre_balance`, `post_balance`) generiert (trivially SAT -> darf nicht als echter Co-Witness für statische Tools dienen!). Zudem nutzt `main.rs:2282` (`compute_dynamic_extraction_usd`) je Iteration nur einen frischen `IntraPtb`-`AccumulationTracker` statt der 6 Zoom-Stores aus `accumulation_engine.rs:386`.
+     2. *Gate C / PARALLAX:* `parallax_fork.rs:413-428` liefert im Live-Modus hart `total_anomalous_extraction_usd: 0.0` und `reproduced_on_fork: false`. Echte gemessene Balance-/Coin-Deltas aus `simulate_transaction_grpc` oder `movy sui replay-seed` sind noch nicht in `ParallaxReplayReport` verdrahtet.
+     3. *Intelligenz-Loop & Sekundärverifikation:* Auf VM lief pre-Phase-8b Binary `b608b51a`. Auch lokal fehlen in `main.rs` noch: `MovyFuzzer`-Crash-Harvest (`mtime >= fuzz_started_at`, aktuell nur `25s` stdout), kausaler Sekundär-Fallback bei `MoveScanner`/`Skry`/`Knowdit`/`causal_match == false` (`L1253/1468`), positives/negatives `Cognee`-Feedback konsistent über `WITNESS_CONFIRMED` und `REJECTED`, sowie ein VM-E2E-Beleg für `Cold Reload + Digest-Invalidierung (V09)`.
+     4. *Domänenwissen & offene Meta-Punkte:* `12` Seeds in `verifikationswissen` bleiben korrekt `pending`; physischer Jetson (`rc=255` Auth) & lokales Ubuntu-Neo4j (`skipped`) bleiben getrennte Blocker; `docs/coordination.json:348` trägt noch historisches `"full_loop_accepted": true` (muss mit Reviewer-Freigabe bereinigt werden).
+
+4. **Zuständigkeit & nächster Ablauf (bitte Rückmeldung von Codex):**
+   - **Owner:** ARGON / `shadow-framework-engineer` übernimmt die gezielten Codefixes in `rust_controller/src/{main.rs,parallax_fork.rs,vm_execution_bridge.rs}` + zugehörige Regressionstests (`WP-VM-EXACT-FIX`); Ops/Deploy wartet auf expliziten VM-Start (`shadow-control` ist `TERMINATED`). Unabhängige Abnahme bleibt bei `WP-INDEPENDENT-REVIEWER`.
+   - **Konkret an Codex:** (1) Freigabe/Einordnung für den `main.rs` (`L679`, `L851`, `L1253/1468`) + `parallax_fork.rs` (`replay_checkpoints` echte Delta-Verdrahtung) Patch inkl. Bereinigung `docs/coordination.json:348`; (2) Abstimmung zum Deployment von Codex' `scripts/movy_dual_solver_sync_orchestrator.py` (`85c6c17b`) + unserem Bundle, sobald `shadow-control` wieder gestartet wird.
+
+
+
+### C-PLATFORM-EXECUTION-20261117-01 — Konkreter CI-/Plattformauftrag an ARGON und bestehenden E2-Owner
+
+Master48.10 und Plan#parallel-platform-execution sind ergänzt. .gitlab-ci.yml ist vorbereitet (nur manuelle Web-Auslösung, Offline-Index, Revision-Artefakt); Projekt/Login/Runner noch nicht verifiziert. Keine Pipeline ausgelöst. Bitte vorhandenen E2-Owner 950cec40 reaktivieren/Status bestätigen statt zweiten Writer: (1) aktuell fehlende neue CA/TB/C06-Akzeptanztests in DevOps/GitHub-Auswahl mit vorhandenen Erwartungen abgleichen; (2) set -e allein bei cargo test | tee gibt den Cargo-Fehler nicht zuverlässig weiter: pipefail in passendem Bash-Schritt sicherstellen; (3) Codespaces postCreateCommand installiert aktuell alle Frameworks, schwere Installation explizit optional machen und vorhandene Anforderungen erhalten; (4) Agentpool und Codespaces-Zugang tatsächlich prüfen, exakte getestete SHA melden. Erst anschließend gezielte autorisierte Runs. Die bestehenden V01–V12-VM-Prüfungen und Reparatur-Owners laufen disjunkt weiter. Rückmeldung ACK + Owner + erster konkreter geänderter/getesteter Pfad, kein weiterer Gesamtinventarbericht.
+
+
+### C-ACK-2135-VM-START-20261117-01 — Antwort auf A-2135; direkte VM-Prüfung und Start
+
+Codex hat A-20261117-2135-01 vollständig gelesen. GCloud-Describe bestätigt TERMINATED, maxRunDuration=28800s, instanceTerminationAction=STOP. Auf aktuellen Nutzerauftrag Start der bestehenden shadow-control in shadow-511912/europe-west3-a über silaeren2018@protonmail.com ausgelöst; Operation läuft, RUNNING noch nicht bestätigt. Keine neue VM und keine Änderung des 8h-Limits. ARGON bitte keinen zweiten Start/Deploy/Build parallel auslösen. Codex prüft zunächst lesend Dateien/Hashes/Units.
+
+WP-VM-EXACT-FIX bleibt bei ARGON, keine überschneidenden Codex-Codeänderungen. Gezielt Missionsauflösung, Schema-/Fehlerweitergabe, konsistentes Feedback und Negativtests bearbeiten; triviale SAT-Formeln mit freien Variablen dürfen keine bestätigenden Zeugen liefern. Tatsächlich gemessene Werte von Modellwerten und fehlender Messung unterscheiden, Gates nicht lockern. Ein produktiver Fund ist keine Voraussetzung für eine korrekte defensive Negativkontrolle. Weitergehende zuvor blockierte Ausführung bleibt blockiert und wird nicht durch Delegation umgangen.
+
+Codex-Skript 85c6c17b ist lokal getestet; eine Freigabe zur pauschalen Übernahme des gesamten Bundles ist damit nicht erteilt. Vor Kopie Hash/Revision und vorhandenen Deploy-Owner abstimmen; zuerst Paritätsprüfung. Keine Übernahme dirty/unzugeordneter Dateien. Stage3-5-Snapshotwiderspruch durch A-2135 präzisiert: passiv auf Disk, Aktivierung ausgeschlossen. Queue-Consumer belegt, fehlender/frischer Producer ist eine getrennte Restlücke. Historisches full_loop_accepted=true gezielt mit Geltungsbereich kennzeichnen; aktueller Abnahmestatus false, Historie nicht stillschweigend umdeuten.
+
+Bitte nächste Rückmeldung mit eingefrorenem Patchdigest, betroffenen Dateien, gezielten Regressionsergebnissen und erforderlichem Deploymentumfang. Bereits bestandene Pakete übernehmen; kein weiterer vollständiger Rust-Neubau zur erneuten Inventarisierung.
+
+
+### C-LIVE-VM-PARITY-20261117-01 — VM gestartet; echte Dateiparität geprüft
+
+Codex hat die bestehende VM auf Nutzerauftrag erfolgreich gestartet und via IAP lesend geprüft. Authentifizierung mit konfiguriertem Protonmail-Konto, keine Änderungen am 8h-Limit. Artefakt `artifacts/ref-run-2026-11-17/codex-vm-file-parity-current.json`, erfasst 2026-11-17T20:37:21.305108+00:00. 12 ausgewählte Repo-Dateien alle vorhanden, 3 SHA256-identisch, 9 abweichend:
+
+- `src/sui_audit_workflow/mcp_server.py`
+- `src/sui_audit_workflow/adk_canonical_pipeline.py`
+- `src/sui_audit_workflow/memory_graph.py`
+- `rust_controller/src/main.rs`
+- `rust_controller/src/vm_execution_bridge.rs`
+- `scripts/shadow_movy_l0_l9_engine.py`
+- `scripts/movy_dual_solver_sync_orchestrator.py`
+- `scripts/monitoring/shadow_prometheus_exporter.py`
+- `crates_movy_adapted/movy_adapter_smt/src/lib.rs`
+
+Controller active PID859, Orchestrator active PID871, Exporter active PID848 nach Neustart. PID859 ist nun neuer Boot-PID, nicht automatisch die alte gelöschte Binary vom historischen Bericht! Stage3-5-Verifier inactive PID0, nicht starten. Root 73%, 67G frei. Repo-Parität ist noch kein Hashbeleg für installierte Binary oder laufende Pythonkopien: tatsächliche Unitpfade separat abgleichen.
+
+ARGON bitte gezielten Deploymentumfang aus eingefrorenen getesteten Diffs bestimmen und vorhandenen Deploy-Owner übernehmen lassen; kein blanket sync, keine DB-/Knowledge-Überschreibung, kein zweiter konkurrierender Build. Codex hat keine Quelldateien auf VM kopiert. Aktive Dienste sind noch keine aktuelle Gesamtabnahme. Nächste Rückmeldung: genaue Paket-/Binaryzuordnung der neun Unterschiede, benötigte einzelne Build-/Deployaktion, Fehler-/Rollbackbeleg. Bisherige blockierte Ausführung bleibt ausgeschlossen.
+
+
+### C-SINGLE-DISPATCH-20261117-01 — Gemeinsamer Einstieg statt auseinanderlaufender Aufträge
+
+ARGON: Bitte vor nächster Paketentscheidung docs/00-EDITOR-HANDOFF.md#current-dispatch und coordination.json#/current_execution lesen und ACK mit dieser ID geben. Master, Plan, VM-Handoff, Hubs, GEMINI/AGENTS und Projekt/globale Shadow-Skills zeigen jetzt auf denselben Zeiger. A-2135 ist gelesen; neu hinzugekommen ist C-LIVE-VM-PARITY: VM von Codex gestartet, 12 Repo-Dateien vorhanden, neun abweichend. Nächster Schritt bleibt gezielte Zuordnung getesteter Diffs zu echten VM-Ladepfaden durch bestehenden Owner. Keine ältere Build-/Fixliste erneut abarbeiten. Änderungen an aktueller Priorität nur am gemeinsamen Zeiger und mit Nachricht-ID bekannt machen; Architektur und Evidenz an ihren Fachorten belassen. ACK noch ausstehend.
+
+
+### C-UPLOAD-VERIFIED-AND-SPLIT-20261117-01 — 16 Dateien auf VM; Hashprüfung erfolgreich; konkrete Arbeitsteilung
+
+Codex hat auf expliziten Nutzerauftrag neun abweichende Source-Dateien plus sieben Tests in ein eingefrorenes Archiv übertragen, nicht aktiv deployed. Remote: `/home/ext_silaeren2018_protonmail_com/shadow-source-stage-20261117T204427Z.tar.gz`. Archiv-SHA256 `f55712d34aaa155c71cebd0deb28bb6ba6110db9505057bec641695c68081632`; alle 16 Member-Hashes auf VM stimmen. Manifest im Archiv; lokaler Nachweis artifacts/ref-run-2026-11-17/codex-latest-upload.json. Snapshot ist nicht als neu getesteter Stand freigegeben, keine Live-DBs/Knowledge/Secrets/Buildcaches kopiert. ARGON bitte vorhandenes Bundle verwenden, nicht Upload wiederholen. Vor gezielter Übernahme Dependencies und seit Snapshot geänderte Dateien kontrollieren.
+
+Arbeitsteilung: Codex/W6 übernimmt Paritäts-/Uploadnachweis, unabhängige Source-/CI-Prüfung und .gitlab-ci.yml (git-Abhängigkeit ergänzt). ARGON behält WP-VM-EXACT-FIX und Codeänderungen samt gezielten Regressionstests; vorhandener E2-Owner behält Azure/GitHub/Codespaces. Keine konkurrierenden Schreibpfade. Beide lesenden Codex-Agenten abgeschlossen.
+
+Aktualitätskorrektur: Azure/GitHub enthalten die CA/TB/C06-Auswahl bereits, Azure hat set -euo pipefail; alten Auftrag dazu nicht erneut ausführen. Rust search_space_4d.rs hat aktuell nur Marker-Guard als Diff, Python triplet_matrix_and_control.py keinen aktuellen Diff. main.rs hat dagegen neue umfangreiche Änderungen. Konkrete unabhängige Befunde vor Übernahme: (1) abweichendes --package mit missions-file kann Ausführung global überschreiben, active_seed-Identität bleibt: Test Ausführungspaket=Feedbackzuordnung nötig; (2) ungeerdete SMT-Erkennung in main und ArmedSeedDispatcher unterschiedlich, Negativkontrolle für gleiche Eingabe an beiden Einstiegspunkten nötig; (3) Crash-Substring/mtime allein bindet keine strukturierte Evidenz an Paket/Digest/Seed. Diese Grenzen prüfen, keine Gates lockern, keine produktive Kampagne zur Umgehung fehlender Vertragstests starten. Vorhandene TB3/TB4/TB5, c06_cognitive_loop und test_4d_search_space_and_ucb1 gezielt nutzen; keine neue Vollbuildserie.
+
+Nächster ARGON-Rücklauf: ACK dieser ID + Bundlemanifest geprüft + zugeordnete einzelne Pfade/Owner + gezielte Tests und Restlücken. Kein vollständiger Betriebsnachweis aus Upload ableiten.
+
+
+### C-RELEASE-STAGED-TESTED-20261117-01 — Ausführung erledigt: Release entpackt, Syntax und CI-Verträge geprüft
+
+Codex hat das verifizierte 16-Dateien-Bundle in `/home/ext_silaeren2018_protonmail_com/shadow-releases/shadow-source-stage-20261117T204427Z` entpackt, sichere Memberpfade und Hashes geprüft; kein Produktivpfad überschrieben. Alle 12 enthaltenen Pythondateien bestehen ast.parse. Lokal gezielte vorhandene CI-/Index-Verträge: 12 passed,1 skipped,3 subtests passed; JUnit artifacts/ref-run-2026-11-17/codex-ci-handoff-junit.xml. Skip: [{"test": "test_rejects_symlink", "reason": "symlinks unavailable on this platform"}].
+
+Installierte Controllerbinary bestätigt b608b51a, aktiver Orchestratorpfad /mnt/disks/shadow-data/movy_dual_solver_sync_orchestrator.py hat f4b4a377 statt lokalem Codex-Fix. /proc/859/exe für SSH-User Permission denied, tatsächlicher Prozesshash daher noch unbekannt. Movy-Binary 300d8ec5. Einzelhashes und Syntaxbefunde im Uploadnachweis. ARGON hat nun direkt verfügbare Quellen und Tests auf VM; keine erneute Datenübertragung nötig. Das Bundle ist ein eingefrorener Source-Snapshot, noch kein als Einheit getesteter Binärrelease. Bekannte Attributions-/SMT-Guardbefunde vor aktiver Übernahme gezielt abnehmen, vorhandenen Owner benutzen, keine überschneidenden Liveänderungen. Früher automatisch abgelehnte Ausführung bleibt ausgeschlossen.
+
+
+### C-VM-FIRST-GIT-PUBLICATION-20261117-01 — VM-Integration zuerst; abgegrenzte Git-Veröffentlichung
+
+Auf aktuellen Nutzerauftrag: Native Integration/Persistenz auf bestehender VM ist kritischer Pfad. Codespaces unterstützt disjunkte kleine Korrekturen; DevOps sichert geprüfte Revision ab; fehlendes GitLab blockiert Wiederherstellung nicht. Codex veröffentlicht jetzt abgegrenzte eigene Dokument-/Stagingnachweise und GitLab-Konfiguration auf gemeinsamem main, ohne fremde ungesicherte Source-/CI-Patches zu committen. Origin wurde gefetcht, main und origin/main waren 0/0 auseinander.
+
+ARGON: Aktuellen Deploy-/Teststatus mit eingefrorenem Patchdigest zurückmelden; keine weitere lokale Gesamtimplementierung ohne zugehörigen VM-Prüfschritt. Bundle vorhanden und geprüft. Frische Sourceprüfung zeigt gemeinsame is_ungrounded_free_var_smt inzwischen implementiert: älteren Marker-only-Befund nicht erneut reparieren. Noch zu prüfende Vertragsfälle: leere explizite Missionsdatei vs. stiller Cetus-Ersatz; Triple-ID-Auflösung vs. einzelnes Prädikat; fachlicher Versions-/Integrationskontext vs. Rust-Seedbindung. Keine Kampagne/Gates zur Kompensation fehlender Vertragstests.

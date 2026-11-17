@@ -1,5 +1,10 @@
 # PROJECT SHADOW — Kanonischer Master-Implementierungs-, Forschungsengine-, Soll/Ist/Nachweis-, 4-Knoten-Sync- & Multi-Phasen-Ausführungsplan (v13.0 — Kapitel 1 bis Kapitel 31 Vollständig)
 
+<!-- SHADOW-SINGLE-DISPATCH BEGIN -->
+**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+<!-- SHADOW-SINGLE-DISPATCH END -->
+
+
 > [!IMPORTANT]
 > **Verbindliche Zusammenführung & Architekturtreue (v11.2):** Dieser Implementierungsplan bestimmt die aktuellen Umsetzungsschritte innerhalb der Gesamtarchitektur ([`00-MASTER-ARCHITECTURE-PLAN.md`](file:///c:/Users/User/Desktop/Shadow1/docs/00-MASTER-ARCHITECTURE-PLAN.md) §1–§39, [`00-NAVIGATION-HUB.md`](file:///c:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md), [`00-EXECUTION-AND-COORDINATION.md`](file:///c:/Users/User/Desktop/Shadow1/docs/00-EXECUTION-AND-COORDINATION.md), [`00-RECOVERY-PRIORITY.md`](file:///c:/Users/User/Desktop/Shadow1/docs/00-RECOVERY-PRIORITY.md), [`coordination.json`](file:///c:/Users/User/Desktop/Shadow1/docs/coordination.json), [`system-contracts.json`](file:///c:/Users/User/Desktop/Shadow1/config/system-contracts.json), [`docs/06`](file:///c:/Users/User/Desktop/Shadow1/docs/06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md), [`docs/10`](file:///c:/Users/User/Desktop/Shadow1/docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md), [`docs/11`](file:///c:/Users/User/Desktop/Shadow1/docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md), [`docs/13`](file:///c:/Users/User/Desktop/Shadow1/docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md), [`docs/23`](file:///c:/Users/User/Desktop/Shadow1/docs/23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md)).
 > - **Strikte Zurückweisung von `ALL_56_VERIFIED_FINDINGS.json` und Stellvertretergrößen:** Die historische Datei `ALL_56_VERIFIED_FINDINGS.json` ist **falsch und ungültig** (enthält statische Katalogzeilen aus `docs/20` ohne Tool-Zeugen [`REJECTED_RULE9_MARKDOWN20_STATIC_CATALOG`], verworfene `balance::join`-Lints [`Rule 8`] und lokale Kalibrier-Mocks [`Gate A`]). Ebenso gelten bloße Dateigrößen (`env.bin > 5 MB`), das Kopieren eines Cetus-Snapshots auf fremde Protokolle, ungeprüfte Seed-Dateizahlen in `corpus/` oder hohe CPU-/RAM-Werte **niemals** als Qualitäts- oder Funktionsnachweis.
@@ -2304,15 +2309,15 @@ VollständigerWeg: Quellen+Domänenwissen/Checkpoint-Upgrades -> Revela/AST/Typ-
 
 | Prüfung | Konkreter statischerBefund | Erforderliche Abnahme | Status |
 |---|---|---|---|
-| FS1 Plan->Ausführung | framework_execution_matrix.build_nonlinear_verification_plan erzeugtBefehls-/Stagedictionaries | TatsächlichenConsumer/Dispatcher, realeCLI undAusgaben fürallebenötigtenFähigkeiten belegen | HIGH/PLANNED |
-| FS2 Graph->Invariante/Executor | ADKexecute_audit lädtgraph_res, übergibtanderStelle nurcode anExecutor undmeldetGraphanzahl | KontrollierterGraph-/Kontextwechsel muss passendePlanung/Eingabe beeinflussen; getrennteGraphzugriffe mitprüfen | HIGH/PLANNED |
-| FS3 Memory->Persistenz | Pythonconsolidate_and_persist bautDatensatz undgibtzurück, keinWrite inMethode | ZuständigenpersistentenWriter undReadback belegen; separateRustwege nicht alsPythonbeweis ausgeben | HIGH/PLANNED |
-| FS4 Ressourcen | ADKOptimizer erhältcost_usd0.042 fest | Measured/estimated/configured/unknown getrennt; echteUsagequelle zuordnen | HIGH/PLANNED |
-| FS5 JetsonGesamtrolle | InitKuzu/Graphnosis/Sophia/PUMA/Cognee; daemon zeigtHeartbeat; recovery-cycle separaterPfad ohneGPU/Kuzu/Neo4jInit | Checkpoint/CUDAprefilter,DeltaSync,Recall,Dispatch,Feedback jeweils eigenständig belegen; Ersatzpfad muss gleicheFachabnahme erreichen | HIGH/PLANNED |
+| FS1 Plan->Ausführung | framework_execution_matrix.execute_nonlinear_verification_plan implementiert & getestet (`test_fs1_to_fs4_remediated_execution_graph_persist_and_cost`) | TatsächlichenConsumer/Dispatcher, realeCLI undAusgaben fürallebenötigtenFähigkeiten belegen | LEAD_VERIFIED / REVIEW_PENDING |
+| FS2 Graph->Invariante/Executor | ADKexecute_audit übergibt `graph_context=graph_res` an `run_movy_concolic` & `verify_specifications` | KontrollierterGraph-/Kontextwechsel muss passendePlanung/Eingabe beeinflussen; getrennteGraphzugriffe mitprüfen | LEAD_VERIFIED / REVIEW_PENDING |
+| FS3 Memory->Persistenz | `VertexAiMemoryBankService.consolidate_and_persist` schreibt JSONL + `read_persisted_records` Readback | ZuständigenpersistentenWriter undReadback belegen; separateRustwege nicht alsPythonbeweis ausgeben | LEAD_VERIFIED / REVIEW_PENDING |
+| FS4 Ressourcen | Fester `cost_usd=0.042` entfernt; gemessene Telemetrie (`0.0` lokal / measured Usage) | Measured/estimated/configured/unknown getrennt; echteUsagequelle zuordnen | LEAD_VERIFIED / REVIEW_PENDING |
+| FS5 JetsonGesamtrolle | `artifacts/jetson-source-audit-2026-11-17.json`: physischer Jetson BatchMode SSH `rc=255` (`UNKNOWN`), USB `10.42.0.61:22` Timeout; 5 Stores Lokal<->VM SHA-256 identisch | Checkpoint/CUDAprefilter,DeltaSync,Recall,Dispatch,Feedback jeweils eigenständig belegen; Ersatzpfad muss gleicheFachabnahme erreichen | HIGH/UNKNOWN_JETSON_SSH |
 
 Jetson~5GB ist Nutzerbeobachtung, nichtausSpezifikation herleitbareProzessmessung. VorhandenerDiagnosesnapshot zeigt1.1Gi used/6.2Gi buff-cache undavailable auf7.3Gi; Zeitpunkt nichtmit5GB-Ereignis gleichsetzen. Originalprozessbaum/RSS/PSS,Cache,Acceleratorbelegung,Queues/DBWorkingSet prüfen statt erfundenerRAM-Aufteilung. EDSS/CUDA-Pipeline nicht allein durchDaemoninitialisierung als vorhanden annehmen.
 
-Quellen undallezehnFähigkeitsverträge: Befundindex/complete_spec01_architecture. DiesePrüfungen ergänzenCA/TB/S/IL, ersetzenkeinevorhandenenbestätigtenReparaturen. NeuerePfadversionen vorImplementierung erneutlesen. KeineProduktiv-/Frameworkläufe durchdiesesDokumentpaket.
+Quellen undallezehnFähigkeitsverträge: Befundindex/complete_spec01_architecture und `argon_remediation_and_vm_ops_2026_11_17`. DiesePrüfungen ergänzenCA/TB/S/IL, ersetzenkeinevorhandenenbestätigtenReparaturen (`FS1–FS4` sowie `CA3`/`CA4` offline und `WP-FIX-SMT-BV256`/`WP-FIX-PROM-STORAGE-VM` Lead-verifiziert bis `WP-INDEPENDENT-REVIEWER`). NeuerePfadversionen vorImplementierung erneutlesen. KeineProduktiv-/Frameworkläufe durchdiesesDokumentpaket.
 
 <a id="combination-tests"></a>
 #### 31.9.4 Kombinationstestmatrix
@@ -2453,3 +2458,21 @@ Geplante Prüfungen: KS1 Katalogschema/IDs/Counts/Provenienz/Deduplikation; KS2 
 
 **Zusammengeführter Gesamtauftrag an laufende Agenten:** [C-ARCHITECTURE-COMPLETE-20261117-01](docs/00-AGENT-COMMUNICATION.md#complete-architecture-order). Dieser Gesamtauftrag bündelt die Quellen, bisherigen Reparaturen und VM-Abnahme; laufende Pakete erhalten, keine neue Pipeline und kein Neustart der Analyse.
 <!-- SHADOW-INTEGRATION-CONTRACT END -->
+
+
+<a id="parallel-platform-execution"></a>
+### Parallele Plattformausführung: bestehende Fähigkeiten zur Abnahme bringen
+
+Diese Aufteilung ergänzt Plan§31.9/31.10 und die VM-Prüfmatrix V01–V12. Kein neuer Architekturstrang. ARGON verantwortet den Gesamtfortschritt und weist bestehende Spezialisten zu; die aktive Rolle muss mit konkretem Agent-/Run-ID bestätigt werden.
+
+| Strang | Owner/Zuständigkeit | Eingabe und konkretes Ergebnis | Abhängigkeit |
+|---|---|---|---|
+| Codespaces: schnelle Reparatur | Bestehender Framework-/Python-Spezialist, disjunkte Claims | Exakte Revision plus Patch; zielgerichtete CA/FS/TB/C06-Vertragstests, Fehlerlog/JUnit. CI-Owner macht Framework-Gesamtinstallation optional statt Teil jeder Umgebungserstellung. | Funktionsfähiger vorhandener Codespace-Zugang; keine nativen Dauerjobs hier |
+| DevOps: integrierte Regression | Vorhandener CI-Owner E2, Agent 950cec40, Lead bestätigt aktuellen Status | Bestehende Pipeline 2 in shadowbug/shadow. Vorhandene CA/TB/C06-Testauswahl und set -euo pipefail gegen die freizugebende Revision prüfen; nur belegte Restlücken ändern. Revision und Artefakte publizieren. Keine ungezielte zweite Rust-Buildserie. | Testbare gemeinsame Revision; Agentpool/Parallelismus frisch prüfen |
+| GitLab: ergänzender Index | Codex vorbereitet; Lead weist Einrichtung vorhandener berechtigter Rolle zu | .gitlab-ci.yml führt ausschließlich manuell gestarteten Offline-Quellindex aus und speichert Commit/Run-ID. GitLab-Authentifizierung, Projekt und Runner fehlen laut gespeichertem Setup und bleiben BLOCKED bis verifiziert. GitHub-Token ist kein GitLab-Login. | Bestehende GitHub-Quelle in GitLab verfügbar, berechtigter Login und Runner |
+| VM: reale Bindungen | Vorhandener Runtime-/Knowledge-/Ops-Verantwortlicher | V01–V12: tatsächliche Binary/Python-Revision, Missionsbindung, Graph/Memory, Framework-I/O, Queueverbrauch, Telemetrie und Readback. Vorhandene Tools/Stores nutzen. | Relevante Reparaturen geprüft; keine neue Migration/Cloudbereitstellung |
+| Unabhängige Abnahme | Bestehender Reviewer | Gleiche kontrollierte Referenz für Basis, Graph/Property, persistente Erfahrung; Fehlerquote, Reproduzierbarkeit und Ressourcen statt bloßer Exec-Zahl. | Paketdiff eingefroren; getrennte lokale/native/Produktionsbelege |
+
+Parallel laufen disjunkte Fehlerkorrektur, Offline-Index und lesende VM-Diagnose. Ein gemeinsamer Integrationspunkt verbindet getesteten Commit, übertragene Dateien und laufende Prozesse. Jetson-SSH/Ubuntu-Neo4j bleiben getrennte Blocker und dürfen nicht als erledigte Vollständigkeit erscheinen. Die fünf Stores, vier Memorymechanismen, DualGraph, Aggregator, MMODE/Triplet/Versionkontext sowie Python/MCP und native Frameworks werden über bestehende Planabnahmen erfasst, nicht durch neue Ersatzmodule ersetzt.
+
+Codespaces ist eine Entwicklungsumgebung; die dortige Sitzung allein ist kein CI-Nachweis. Vor jeder Remoteauslösung tatsächliche Revision und bestehende Claims prüfen. Ein manuell vorbereiteter GitLab-Job bedeutet noch keine eingerichtete GitLab-Plattform. Wiki/Foundry/Gemini bekommen anschließend Links auf bestätigte Run-IDs und Git-Revision, keine konkurrierende Zustandskopie.

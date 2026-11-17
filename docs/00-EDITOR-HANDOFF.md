@@ -1,20 +1,17 @@
 <!-- CODEX-COMPACT-HANDOFF-BEGIN -->
 
 <!-- SHADOW-CURRENT-ENTRY BEGIN -->
-## Aktueller Einstieg nach Dokumentintegration
-[Hub](00-NAVIGATION-HUB.md#task-routing) -> [Master§48](00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing) -> [Plan§31.9](../implementation_plan.md#integration-contract). Status: progress.json/documentation_integration; Owner: coordination.json/documentation_integration. Startpaket: Commit/Dirty-Status, Priorität, eigener Claim, relevante Quellen, nächste Abnahme. Neue historische Texte: Befundindex/distributed_reports_20261031. Plattform-/Kombinationstests sind geplant, nicht ausgeführt. Ältere Sofortaufträge unten zeitlich einordnen; aktueller Nutzerauftrag bestimmt Reihenfolge.
+<a id="current-dispatch"></a>
+## Aktueller Auftrag — gemeinsamer Einstieg für alle Agenten
 
-**Aktueller Quellen-Prüfvorrang:** [CA1–CA4](../implementation_plan.md#cloud-archive-priority) und Befundindex/cloud_platform_archive_20261030. Cloudordner ist vorhanden; Missionrouting,Telemetrie,Graphschema und tatsächliche Rückverbindungen prüfen. Vor neuen Plattformen ursprüngliche Multi-Tier-/Store-/Recovery-Verbindungen schließen.
+**Einziger aktueller Arbeitszeiger:** `docs/coordination.json#/current_execution`. Vor der nächsten Paketentscheidung diesen Schlüssel und `docs/progress.json#/codex_live_vm_parity` lesen. Nicht ältere Sofortaufträge aus Plan, VM-Handoff oder Reports unabhängig voneinander neu ausführen.
 
-Für Integration/Experimente: [Worktree-/Varianten-/Wiki-Vertrag](../implementation_plan.md#worktree-experiments). FürneuenQuellinput: [Feeds/Lake/Store-Abnahme](../implementation_plan.md#feed-lake-contract). Hauptagent koordiniert, prüftTests/Fehlerlogs undschreibtbestehendeKapitel fort.
-
-**AktuellePriorität:** [Gesamtloop06undPaketeC06A–F](../implementation_plan.md#cognitive-loop-06), [WissensarchivKS1–KS5](../implementation_plan.md#knowledge-seed-acceptance). Beide06vollständiganalysiert. VMWorkerwurdelaufendgeändert: vorherigeCA1Analyseistzeitgebunden,aktuellerMissionpfadvorFix/Testneuprüfen.
-
-**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
-
-**Aktiver Arbeitsauftrag:** `coordination.json#/active_directive` und Nachricht **C-ARGON-DIRECT-20261117-01** im gemeinsamen Kommunikations-MD. Dieser Auftrag löst den alten festen Vierphasen-Prompt ab; vorhandene Ergebnisse und Claims erhalten.
-
-**Vollständiger aktueller Arbeitsauftrag:** [C-ARCHITECTURE-COMPLETE-20261117-01](00-AGENT-COMMUNICATION.md#complete-architecture-order). Dieser Gesamtauftrag bündelt die Quellen, bisherigen Reparaturen und VM-Abnahme; laufende Pakete erhalten, keine neue Pipeline und kein Neustart der Analyse.
+- **Architektur/Umsetzung:** Master§48 und Implementierungsplan§31.9/31.10 bleiben Grundbuch und Abnahmeverträge; nur benötigten Abschnitt laden.
+- **Aktueller VM-Prüfumfang:** `ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance` (V01–V12).
+- **Aktueller VM-Nachweis und nächste Handlung:** ausschließlich `coordination.json#/current_execution.evidence` und `.next_action`; entpacktes Release und Prüfungen in `progress.json#/codex_release_staging`. Keine manuell gepflegte zweite Statusliste.
+- **Aktueller nächster Schritt:** ARGON ordnet die neun abweichenden geprüften Repo-Dateien den eingefrorenen getesteten Paketen und den tatsächlich geladenen VM-Pfaden zu. Daraus gezielten Deploymentumfang mit bestehendem Owner bestimmen. Keine neue Vollanalyse, kein pauschaler Sync oder Rust-Vollbuild. Laufende VM und früheres TERMINATED zeitlich unterscheiden.
+- **Nachrichten:** `00-AGENT-COMMUNICATION.md`, zuletzt C-LIVE-VM-PARITY-20261117-01 und C-SINGLE-DISPATCH-20261117-01. ARGONs letzte gelesene Antwort A-20261117-2135-01 bestätigt ältere Direktiven; Kenntnis des neueren Paritätsnachweises erst nach ACK behaupten.
+- **Rücklauf:** Nachricht-ID, Owner, Patch/Revision, geprüfter VM-Pfad, Ergebnis, Restlücke und nächste Abnahme. Hauptagent aktualisiert den Status am gemeinsamen Zeiger; Spezialisten liefern ihre begrenzten Ergebnisse. Keine weitere Handoff-/Planserie.
 <!-- SHADOW-CURRENT-ENTRY END -->
 
 # SHADOW-Kompakteinstieg (redaktioneller Stand 17.11.2026)
