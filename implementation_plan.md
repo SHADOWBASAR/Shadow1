@@ -2867,3 +2867,16 @@ Kuzu-Isolation muss ALLE nativen Entry-Points abdecken: Readonly-Probe, Graphsyn
 Keine weiteren Bandit-/Rewardumbauten aus dem Lifecyclefehler ableiten. Mission-/Strategie-/Tool-/Seedscheduler anhand ihrer Caller unterscheiden. Starre Rewards und p_bounty>=0.9346 nicht als kalibrierte Wahrscheinlichkeit übernehmen. KleineSnapshots/Exit0/Workerzahl sind allein keine fachlicheAbnahme. Kernreferenz und produktiveFindingmeldung bleiben getrenntePrüfbereiche.
 
 Codex-Paket C-EXPORTER-LIVENESS-20261118: scripts/monitoring/shadow_prometheus_exporter.py und tests/test_exporter_movy_liveness.py. NativeProcfs-Identität statt psSubstring; exakteOutputzuordnung, echtePIDzählung auchbeiMehrfachprozessen proZiel; Shell/grep/fuzz-one/Zombies ausgeschlossen; fehlgeschlageneAbfrage=NaN mit shadow_movy_process_probe_up=0 statt unechtem0. LokaleTests18/18 (8neu+10Supervisor). IsolierteexakteHelper aufVM8/8, liveProcprobevollständig; KEINExporterdeployment/Servicewechsel. Beleg: artifacts/ref-run-2026-11-18/codex-exporter-liveness-tests.log. ARGON integriert nachClaimprüfung und prüftEndpoint gegen tatsächlicheProzesse.
+
+
+### Reale Daten, adaptive Varianten und Offline-PoC — Ergänzung zur laufenden Abnahme
+
+Für jede Mission Eingangsprovenienz belegen: Netzwerk/Quelle, gRPC-Methode mit semantischgültigerAntwort stattTCP/HTTPallein, Checkpoint/Digest, Paket/Bytecode/Dependencies, Objekte/Typen, Oraclefeed/Pythpreis mitExponent/Konfidenz/Zeit undstalePolicyentsprechendCode. Artefaktgröße/-alterundCLIflagsbeweisendieseBindungnicht. HistorischgepinntesSnapshotdarfaltsein;aktuellesNetzundhistorischenReferenzzustandnichtvermischen.
+
+Nicht-Fuzz-Fähigkeitenbedarfsgesteuertabnehmen: Revela-Decompilation -> verwertbareCodeansicht;Skry/Tree-sitter -> fachlicheFacts;Knowdit -> semantischeInformation;MoveScanner/Sui-Auditor -> konkretezielgebundeneChecks;Prover/Boogie/Z3/cvc5 -> echteSpezifikation/Transitionsbezug. Installation/Help/Exit0isteineandereStufealsfachlicherOutputunddessenVerbrauch.
+
+AdaptiveWiederholungsvermeidung: getesteteKombinationüberPaketdigest,Checkpoint/State,Property,Objekte/Typen,Seed-/KorpusstandundTool-/Policyversionidentifizieren. ErledigterLaufistnichtvollständiggescannterZustandsraum. Solangegültig,unveränderteWiederholungbegrenzen; gezieltandereInputs/Pfade/Protokollkombinationen/Propertiesprüfen. UpgradeoderrelevanteOracle-/StateänderunginvalidiertveralteteErfahrung. Graph/RecallmussAuswahländern,ErgebnisWriterundNeustartfolgewirkungbelegen.
+
+PARALLAX-Codebefund: replay_checkpoints ruft replay_checkpoints_with_candidate_ptb zunächstmitNone/Noneauf; explizitePTBbytesoderdieKonfigurationmüssendaherimrealenCallergebundensein. LivepfadprüfterreichbaregRPC-/Forkdienste;dasistkeinautonomerOfflinebeweis. NativeZ3/cvc5-AufrufeexistierenseparatinVmExecutionBridge. Solverresultat,MovyReplayundForksimulationmüssenüberdieselbeMission/Property/Stateverknüpftwerden.
+
+Offline-ReproduktionerfordertvollständigesBundleausBytecode/Paketdependencies,gepinntemObjekt-/Checkpointzustand,Seed/PTB/Typen,Oracle-/Zeitinputs,Tool-/Policyversionen,Invariante,TraceundGegenprobe. Netzunabhängigkeitexplizitbeweisen;keineBehandlungvonRuntimecrashoderSATalsbestätigteContractlücke. NachweisderUrsacheundVerletzung;wirtschaftlicheWirkungseparatmessen,nichtpauschalvoraussetzen.

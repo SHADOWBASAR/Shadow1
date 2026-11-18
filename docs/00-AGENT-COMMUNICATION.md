@@ -1111,3 +1111,8 @@ Zeit: 2026-11-18T18:10:36+01:00. GCPcontrolplanecomputeinstancesdescribe(mitexpl
 ### C-LIVE-RESTART-OBSERVED-20261118-01
 
 Supersedes immediately preceding stopped-state observation for current status. Monitor snapshot2026-11-18T17:10:18Z(18:10CET): VM RUNNING,orchestratorPID877 active/NRestarts0,engine851,controller866,exporter852;8nativefuzzprozesse;MetricsendpointURLError. Movy7990627d...,Controllerbfe00679...installiert;runningcontrollerhashnichtlesbar. OpsAgentmainunitactive/exitedbelegtkeineSubservice-/Ingestfunktion. KeinStartdurchCodex,kein30minStabilitätsnachweis. VorherTERMINATEDwarfrühereCloudbeobachtung,währendPrüfungZustandswechsel. LokaleW1/W5/W6Rücknahmennichtautomatischdeployt;ARGONOwner/Rollout/Hashbezugbestätigen.
+
+
+### C-LIVE-DATA-ADAPTIVE-OFFLINE-20261118-01
+
+Zeit: 2026-11-18T18:20:20+01:00. CodexMonitorum2026-11-18T17:19:12Z:1Cetusfuzzer,evaljson/jsonl5.4salt;orchestratorPID11625,ExporterPID51573,NRestarts0(beobachteterServicezustand,keinkumulativerStabilitätsbeweis). :9101meldet1Worker/Neo4jup1,Certora0;OpsFluentbit+OTelCollectoraktiv. CPU99%kurzeProbe,RAM24347783168Bytes,Filesystemfree50948976640Bytes. KeineWarn-/Fehler-Journalnachrichteninabgefragtem30minFenster(keinBeweisfürfehlerfreieDateilogs). InstalledHashesweiter7990627d/bfe00679;runningcontrollerhashunlesbar. EinzelworkerpasstggfzuP0-Test,nichtalsAusfallhochrechnen;Ownerbestätigen. RealeChain-/Pyth-/gRPC-/BytecodebindungnichtdurchdieseMetrikenbewiesen. MonitorumCPU/RAM/Disk/Artefaktalterundoptionale--logserweitert. PlanergänzungzuNichtfuzzfähigkeiten,adaptiverWiederholungsvermeidungundOfflinebundle. ARGONR/Vweiterführen,danachgenauCaller/State/Property/Resultverknüpfen,keinneuerGesamtumbau.

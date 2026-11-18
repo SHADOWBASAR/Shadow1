@@ -490,11 +490,28 @@
   },
   "terminal_monitor": {
     "script": "scripts/monitoring/shadow_runtime_snapshot.py",
-    "usage": "python scripts/monitoring/shadow_runtime_snapshot.py --watch 30",
+    "usage": "python scripts/monitoring/shadow_runtime_snapshot.py --watch 30 --logs",
     "model_calls": false,
     "mutates_services": false,
     "live_cloud_status_test": "TERMINATED observed",
     "ssh_probe": "remote closed before state check added",
-    "latest_live_test": "RUNNING guest snapshot:8 native workers, services observed; metrics unavailable"
+    "latest_live_test": "18:19CET snapshot successful; resources, errors and artifact ages included"
+  },
+  "latest_monitor_observation": {
+    "observed_at": "2026-11-18T17:19:12Z",
+    "vm_status": "RUNNING",
+    "movy_workers": 1,
+    "exporter_worker_count": 1,
+    "cpu_percent_short_sample": 99.0,
+    "ram_used_bytes": 24347783168,
+    "ram_total_bytes": 101240840192,
+    "filesystem_free_bytes": 50948976640,
+    "eval_age_seconds": 5.4,
+    "ops_agent_subservices": "fluent-bit and opentelemetry collector active",
+    "recent_journal_errors": "none returned for selected services and30min window; file logs not audited",
+    "real_chain_oracle_binding": "not_proven",
+    "non_fuzz_end_to_end": "not_reaccepted",
+    "offline_bundle_validation": "pending",
+    "running_controller_hash": "unavailable"
   }
 }
