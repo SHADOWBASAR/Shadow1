@@ -68,6 +68,36 @@ class MovyLivenessTests(unittest.TestCase):
         with patch.object(Path, "iterdir", side_effect=PermissionError("denied")):
             self.assertIsNone(exporter.get_movy_process_snapshot(self.root))
 
+    def full_scrape(self, ps_result=None, ps_error=None):
+        from contextlib import ExitStack
+        stats = {target: dict(executions=0, instructions_sum=0, coverage_hits=0,
+                             abort_seeds=0, objectives=0, queue=0, lcov_lines=0,
+                             eval_fresh=False) for target in exporter.MOVY_TARGETS}
+        with ExitStack() as stack:
+            for name, value in [("get_movy_stats", stats), ("get_movy_process_snapshot", {}),
+                                ("get_ram_used_bytes", 0), ("check_socket", 0),
+                                ("get_dir_size_cached", 0), ("probe_cli_ok", 0),
+                                ("probe_cvlm_available", 0), ("probe_neo4j_metrics", (None, None, None)),
+                                ("_resolve_bin", None)]:
+                stack.enter_context(patch.object(exporter, name, return_value=value))
+            stack.enter_context(patch.object(exporter, "cached_call", side_effect=lambda key, ttl, fn, default: default))
+            stack.enter_context(patch.object(exporter.os.path, "exists", return_value=False))
+            stack.enter_context(patch.object(exporter.os.path, "isdir", return_value=False))
+            stack.enter_context(patch.object(exporter.urllib.request, "urlopen", side_effect=OSError("isolated test")))
+            stack.enter_context(patch.object(exporter.subprocess, "check_output", return_value=ps_result, side_effect=ps_error))
+            return exporter.get_metrics_text()
+
+    def test_full_metrics_scrape_includes_solver_after_movy_probe(self):
+        text = self.full_scrape(ps_result="python3 real_dual_solver_smt_racer.py\n")
+        self.assertIn("shadow_movy_active_processes 0\n", text)
+        self.assertIn("shadow_dual_solver_racer_up 1\n", text)
+        self.assertIn("shadow_sophia_episodes_total", text)
+
+    def test_full_metrics_scrape_solver_probe_failure_is_unknown(self):
+        text = self.full_scrape(ps_error=OSError("ps unavailable"))
+        self.assertIn("shadow_dual_solver_racer_up NaN\n", text)
+        self.assertIn("shadow_movy_active_processes 0\n", text)
+
     def test_relative_output_uses_worker_cwd(self):
         self.process(45, ["movy", "sui", "fuzz", "-o", "a/output_latest"])
         with patch.object(exporter.os, "readlink", return_value="/runs"):

@@ -285,7 +285,7 @@
     "state_pointer": "docs/progress.json#/vm_wave28_gate_rollback_8_movy_rc0_and_5_validated_pocs_2026_11_18",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "next_owner": "ARGON/Hydrogen lead; W1 stays GitHub Copilot",
-    "next_action": "Monitor post-Wave-2.8 multi-framework loop (RUN-DAEMON-1795017231069 WITNESS_CONFIRMED on DeepBook_v3 live; 5 validated PoCs saved in artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json) and complete independent reviewer sign-off",
+    "next_action": "ARGON/V verify corrected exporter rollout; distinguish Kuzu crash containment from actual DB recovery; confirm 30min stability and Jetson backup access; ACK Plan31.15.7 capability baseline without triplet requirement",
     "execution_priority": "Wave-2.8 live (movy 7990627d... all 8 subcommands RC=0 incl. bucket, rust_controller bfe00679...), 195+14 Rust release tests + 106 VM pytests + 9 local Kuzu/SMT pytests passing, 12 Movy workers + 9 systemd units active on shadow-control (shadow-511912)",
     "evidence": {
       "movy_sha256": "7990627da135166c3e5b5cec870dbd6848d26d9afb5c2ecda9df487e47df082d",
@@ -320,7 +320,8 @@
       "ack": "A-20261118-1715-01 (confirmed NRestarts=895 11/SEGV in _kuzu + KillMode=control-group killing 12 workers after ~3.5s; W1/W5/W6 reverted locally to c08b456; 6-layer phased plan saved in implementation_plan.md#six-layer-modular-architecture-20261118)",
       "historical_runtime_snapshot": "resolved contradiction: orchestrator spawns 12 workers on start, then crashes after ~3.5s with 11/SEGV in _kuzu.cpython-312.so, and systemd KillMode=control-group terminates all 12 child workers",
       "independent_openclaw_probe": "gateway_timeout; completion_unknown; no_retry"
-    }
+    },
+    "next_action_before_1829_review": "Monitor post-Wave-2.8 multi-framework loop (RUN-DAEMON-1795017231069 WITNESS_CONFIRMED on DeepBook_v3 live; 5 validated PoCs saved in artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json) and complete independent reviewer sign-off"
   },
   "active_directive": {
     "id": "C-MOVY-01-06-INTEGRATION-20261117",
@@ -531,5 +532,14 @@
     "packages": "K1–K4 after existing R/J/V; F01–F14",
     "status": "plan_updated_ack_pending",
     "runtime_changed": false
+  },
+  "latest_codex_review": {
+    "reviewed_message": "A-20261118-1829-01",
+    "updated_at": "2026-11-18T18:36:53+01:00",
+    "R": "isolation accepted as reported; underlying kuzu_db SIGSEGV unresolved",
+    "J": "inventory documented; current authenticated pull/consistent backup pending",
+    "V": "stage1 only; exporter rollback justified; no full acceptance",
+    "exporter_fix": "ps_out restored for independent solver probe;14local tests;not deployed",
+    "triplet_correction_ack": "not yet observed"
   }
 }

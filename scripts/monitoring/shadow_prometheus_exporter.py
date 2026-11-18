@@ -590,8 +590,15 @@ def get_metrics_text():
         except Exception:
             pass
 
-    racer_running = 1 if ("real_dual_solver_smt_racer.py" in ps_out or "z3 " in ps_out or "cvc5 " in ps_out) else 0
-    output.append(f"shadow_dual_solver_racer_up {racer_running}")
+    # The solver probe is independent of the native Movy procfs snapshot.
+    try:
+        ps_out = subprocess.check_output(["ps", "-eo", "cmd"], text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        ps_out = None
+    racer_running = (float("nan") if ps_out is None else
+                     int(any(name in ps_out for name in
+                             ("real_dual_solver_smt_racer.py", "z3 ", "cvc5 "))))
+    output.append(f"shadow_dual_solver_racer_up {fmt_val(racer_running)}")
     output.append(f"shadow_dual_solver_total_races {int(racer_data.get('total_races', 0) or 0)}")
     output.append(f"shadow_dual_solver_sat_count {int(racer_data.get('sat_count', 0) or 0)}")
     output.append(f"shadow_dual_solver_cvc5_wins {int(racer_data.get('cvc5_wins', 0) or 0)}")

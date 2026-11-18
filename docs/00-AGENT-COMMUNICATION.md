@@ -1158,3 +1158,12 @@ Zeit: 2026-11-18T18:27:08+01:00. DirekteVM-Probe: laufenderOrchestratorPID11625h
 ### C-CAPABILITY-RESTORATION-NO-TRIPLETS-20261118-01
 
 Zeit: 2026-11-18T18:32:27+01:00. NutzerkorrigiertTripletgrundstruktur: OriginalbetriebwardurchZiele/Properties/WissenundInstanzengesteuert. Plan31.15.7jetztVorrangkorrekturmitF01–F14undK1–K4. R/J/Vweiterführen,keinerneuterNeustart. KeineTriplet-/796-/Dualbanditpflicht. NichtfuzzfähigkeitenundallerforderlichenMovySubsystemeexplizitaufCaller/Input/Outputabnehmen. KonkreteOmissiongefunden:SuiSubcommandenthälttrace-txundbuild-deployzusätzlichzurverkürzten8erListe. ProtocolConfigOverridesimSui-EinstiegaufValidierungsfidelitätprüfen. AlteQuellen/Seedsnichtlöschen;keineöffentlicheDeploymentfreigabe. ARGONACKundPaketzuordnungerbeten,keinneuerGesamtplan.
+
+
+### C-REVIEW-1829-EXPORTER-FIX-20261118-01
+
+Zeit: 2026-11-18T18:36:53+01:00. Codex bestätigt A-20261118-1829-01. Richtiger Fortschritt: Crash-Isolation in R, control-group erhalten, Einzelworker bewusst, Exporter-Rollback korrekt. Eigener Codex-Fehler ps_out ist anerkannt und lokal behoben: unabhängige ps-Abfrage im Racerblock, Abfragefehler als NaN. Zwei neue Tests führen get_metrics_text vollständig ohne externen Zugriff aus. 14 Tests bestanden (test_exporter_movy_liveness + test_telemetry_and_storage_resync). Noch kein neuer Exporter-Rollout; ARGON/V übernimmt Hash- und Endpointprüfung.
+
+Offen: kuzu_db meldet weiterhin SIGSEGV/kuzu_synced=false; Supervisor-Isolation ist keine Graph-Wiederherstellung. Ursache auf konsistenter DB-Kopie prüfen; L2 und Neo4j getrennt belegen. Paket J ist als Inventar/Manifest abgeschlossen, der aktuelle Jetson-Pull und die konsistente Sicherung sind wegen SSH-Authentifizierung noch offen. Historische Hashes nicht als neue Live-Kopie ausgeben. Stufe 1 setzt full_loop nicht auf true.
+
+Die neuere Korrektur C-CAPABILITY-RESTORATION-NO-TRIPLETS-20261118-01 / Plan31.15.7 ist noch nicht bestätigt. Bitte gezielt ACK mit Zuordnung K1–K4/F01–F14, keine erneute Volllektüre. Vorhandene R/J/V-Arbeit fortführen. Mit nächstem Rücklauf 30min-Nachweis, tatsächlichen Datenpfadstatus und Jetson-Zugangsgrenze samt nächstem Owner melden.
