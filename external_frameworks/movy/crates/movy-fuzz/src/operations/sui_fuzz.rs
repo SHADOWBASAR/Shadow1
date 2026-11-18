@@ -174,6 +174,87 @@ pub fn write_atomic_tree_trace_snapshot(
 
     Some(final_path)
 }
+
+pub fn persist_verified_crash_multi_vault(output: &Option<PathBuf>, snap: &TreeTraceSnapshot) {
+    let Ok(line) = serde_json::to_string(snap) else {
+        return;
+    };
+    let mut vault_paths = Vec::with_capacity(3);
+    if let Some(out_dir) = output {
+        vault_paths.push(out_dir.join("verified_crashes_vault.jsonl"));
+    }
+    vault_paths.push(PathBuf::from(
+        "/mnt/disks/shadow-data/Shadow1/data/memory/master_live_crashes_vault.jsonl",
+    ));
+    vault_paths.push(PathBuf::from(
+        "/dev/shm/shadow_ipc/live_crashes_stream.jsonl",
+    ));
+
+    for vp in vault_paths {
+        if let Some(parent) = vp.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut fp) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&vp)
+        {
+            if writeln!(fp, "{}", line).is_ok() {
+                let _ = fp.flush();
+                let _ = fp.sync_all();
+            }
+        }
+    }
+}
+
+pub fn ingest_solver_witness_dir(out_dir: &Path, meta: &mut FuzzMetadata) -> usize {
+    let wit_dir = out_dir.join("solver_witnesses");
+    let Ok(entries) = std::fs::read_dir(&wit_dir) else {
+        return 0;
+    };
+    let mut magic_values: Vec<String> = Vec::new();
+    for entry in entries.flatten().take(64) {
+        let p = entry.path();
+        if !p.is_file() || p.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(txt) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) else {
+            continue;
+        };
+        if let Some(arr) = val.get("witness_u64").and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(n) = item.as_u64() {
+                    magic_values.push(n.to_string());
+                } else if let Some(s) = item.as_str() {
+                    magic_values.push(s.to_string());
+                }
+            }
+        }
+        if let Some(arr) = val.get("witness_hex").and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(s) = item.as_str() {
+                    let clean = s.trim().trim_start_matches("#x");
+                    if !clean.is_empty() {
+                        magic_values.push(format!("0x{}", clean));
+                    }
+                }
+            }
+        }
+    }
+    if magic_values.is_empty() {
+        return 0;
+    }
+    magic_values.sort();
+    magic_values.dedup();
+    let payload = serde_json::json!({
+        "magic_numbers": magic_values
+    })
+    .to_string();
+    crate::executor::apply_cognition_control_json(meta, &payload)
+}
 use libafl_bolts::tuples::tuple_list;
 use movy_replay::db::{ObjectStoreCachedStore, ObjectStoreInfo};
 use movy_replay::env::SuiTestingEnv;
@@ -670,6 +751,17 @@ where
                     }
                 }
             }
+            if let Some(out_dir) = output {
+                let wit_updated = ingest_solver_witness_dir(out_dir, state.fuzz_state_mut());
+                if wit_updated > 0 {
+                    info!(
+                        "Cycle {}: live-ingested {} Dual-Solver (cvc5+Z3) 256-bit witnesses from {}/solver_witnesses",
+                        cycle,
+                        wit_updated,
+                        out_dir.display()
+                    );
+                }
+            }
         }
 
         let new_crash_triggered = eval_metrics.crashes_count > prev_crashes_count;
@@ -733,6 +825,9 @@ where
                             trigger,
                             written_path.display()
                         );
+                    }
+                    if new_crash_triggered {
+                        persist_verified_crash_multi_vault(output, &snap);
                     }
                 }
             }
@@ -996,6 +1091,24 @@ mod f6_metrics_tests {
             .count();
         assert!(count <= 12, "tree trace directory must stay bounded (got {})", count);
         assert!(dir.join("cetus_clmm_15.tree.json").exists());
+
+        let vault_snap = TreeTraceSnapshot {
+            target: "w10_orderbook_hydrated".to_string(),
+            cycle: 1330,
+            timestamp: 1_795_040_000_000,
+            checkpoint: 339738000,
+            trigger: "new_crash".to_string(),
+            status: "Crash".to_string(),
+            error_trace: Some("TypedBugOracle 19260817".to_string()),
+            failure_views_compact: "pool_accounting::register_exp".to_string(),
+            sequence: "MoveCall(0xdee9::pool_accounting::register_exp)".to_string(),
+        };
+        super::persist_verified_crash_multi_vault(&Some(dir.clone()), &vault_snap);
+        let vault_file = dir.join("verified_crashes_vault.jsonl");
+        assert!(vault_file.exists(), "target verified_crashes_vault.jsonl must be created");
+        let vault_txt = std::fs::read_to_string(&vault_file).unwrap();
+        assert!(vault_txt.contains("w10_orderbook_hydrated"));
+        assert!(vault_txt.contains("TypedBugOracle 19260817"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
