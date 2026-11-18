@@ -9,6 +9,7 @@ Serves on :9101 (:9090 reserved for Telemetry Engine).
 =============================================================================
 """
 import os
+import posixpath
 import re
 import sys
 import glob
@@ -432,6 +433,65 @@ def fmt_val(v):
     return str(v)
 
 
+def get_movy_process_snapshot(proc_root="/proc"):
+    """Read native fuzz workers from procfs; never infer liveness from logs.
+
+    None denotes an unavailable/incomplete probe, distinct from no workers.
+    Output directories map to PIDs so multiple processes are not hidden by a
+    target-level gauge. No command lines or credentials are exported.
+    """
+    root = Path(proc_root)
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return None
+    workers = {}
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            comm = (entry / "comm").read_text(encoding="utf-8").strip()
+            if comm != "movy":
+                continue
+            status = (entry / "status").read_text(encoding="utf-8")
+            if any(line.startswith("State:") and line.split()[1] in {"Z", "X"}
+                   for line in status.splitlines()):
+                continue
+            raw = (entry / "cmdline").read_bytes()
+        except FileNotFoundError:
+            continue  # Process exited during the snapshot.
+        except OSError:
+            return None
+        argv = [arg.decode("utf-8", errors="surrogateescape")
+                for arg in raw.rstrip(b"\0").split(b"\0")]
+        if len(argv) < 3 or Path(argv[0]).name != "movy" or argv[1:3] != ["sui", "fuzz"]:
+            continue
+        output_dir = None
+        for index, arg in enumerate(argv[3:], 3):
+            if arg in {"-o", "--output"} and index + 1 < len(argv):
+                output_dir = argv[index + 1]
+            elif arg.startswith("--output="):
+                output_dir = arg.partition("=")[2]
+        if output_dir and not posixpath.isabs(output_dir):
+            try:
+                output_dir = posixpath.normpath(posixpath.join(os.readlink(entry / "cwd"), output_dir))
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return None
+        workers[int(entry.name)] = output_dir
+    return workers
+
+
+def get_movy_target_liveness(snapshot, runs_dir, targets):
+    """Target association requires the exact output directory, not a substring."""
+    if snapshot is None:
+        return {target: float("nan") for target in targets}
+    outputs = {os.path.normpath(value) for value in snapshot.values() if value}
+    return {target: int(os.path.normpath(os.path.join(runs_dir, target, "output_latest")) in outputs)
+            for target in targets}
+
+
 def get_metrics_text():
     output = []
 
@@ -463,21 +523,19 @@ def get_metrics_text():
     output.append("# TYPE shadow_movy_oracles_active gauge")
 
     movy_stats = get_movy_stats()
-    try:
-        ps_out = subprocess.check_output(["ps", "-eo", "cmd"], text=True, timeout=3)
-    except Exception:
-        ps_out = ""
-
-    active_count = 0
+    snapshot = get_movy_process_snapshot()
+    liveness = get_movy_target_liveness(snapshot, MOVY_DIR, MOVY_TARGETS)
+    active_count = len(snapshot) if snapshot is not None else float("nan")
+    output.append("# HELP shadow_movy_process_probe_up Whether the native process snapshot is complete")
+    output.append("# TYPE shadow_movy_process_probe_up gauge")
+    output.append(f"shadow_movy_process_probe_up {int(snapshot is not None)}")
     any_treetracer_signal = False
-    ps_bins = [ln for ln in ps_out.splitlines() if "/usr/local/bin/movy sui fuzz" in ln and "sudo -u" not in ln]
     for target in MOVY_TARGETS:
         st = movy_stats[target]
-        is_running = 1 if any(f"/movy_runs/{target}/" in ln for ln in ps_bins) else 0
-        active_count += is_running
-        if is_running and (st["eval_fresh"] or st["lcov_lines"] > 0 or st["coverage_hits"] > 0):
+        is_running = liveness[target]
+        if is_running == 1 and (st["eval_fresh"] or st["lcov_lines"] > 0 or st["coverage_hits"] > 0):
             any_treetracer_signal = True
-        output.append(f'shadow_movy_status{{target="{target}"}} {is_running}')
+        output.append(f'shadow_movy_status{{target="{target}"}} {fmt_val(is_running)}')
         output.append(f'shadow_movy_executions_total{{target="{target}"}} {st["executions"]}')
         output.append(f'shadow_movy_instructions_sum{{target="{target}"}} {st["instructions_sum"]}')
         output.append(f'shadow_movy_coverage_hits{{target="{target}"}} {st["coverage_hits"]}')
@@ -486,14 +544,14 @@ def get_metrics_text():
         output.append(f'shadow_movy_queue_seeds{{target="{target}"}} {st["queue"]}')
         output.append(f'shadow_movy_lcov_instrumented_lines{{target="{target}"}} {st["lcov_lines"]}')
 
-    output.append("# HELP shadow_movy_active_processes Total concurrently running Movy fuzz targets")
+    output.append("# HELP shadow_movy_active_processes Total native Movy sui fuzz processes (including unassociated targets)")
     output.append("# TYPE shadow_movy_active_processes gauge")
-    output.append(f"shadow_movy_active_processes {active_count}")
+    output.append(f"shadow_movy_active_processes {fmt_val(active_count)}")
 
-    treetracer_up = 1 if (active_count > 0 and any_treetracer_signal) else 0
+    treetracer_up = float("nan") if snapshot is None else int(active_count > 0 and any_treetracer_signal)
     movy_bin = _resolve_bin("movy", ["/usr/local/bin/movy", "/mnt/disks/shadow-data/bin/movy"])
     oracles_active = cached_call("movy:oracles", 60.0, count_movy_oracle_modules, 0) if (active_count > 0 and movy_bin) else 0
-    output.append(f"shadow_movy_treetracer_status {treetracer_up}")
+    output.append(f"shadow_movy_treetracer_status {fmt_val(treetracer_up)}")
     output.append(f"shadow_movy_oracles_active {oracles_active}")
 
     # 2. FRAMEWORK 2: PARALLAX & sui-fork-real (:9002 & :9005)

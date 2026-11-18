@@ -1,5 +1,69 @@
 <!-- CODEX-COMPACT-HANDOFF-BEGIN -->
 
+<!-- SHADOW-ARGON-DIRECT BEGIN -->
+<a id="argon-current-work-order"></a>
+## Aktueller Einzelauftrag an ARGON — Pakete P0 und P0b mit unabhängiger Prüfung
+
+**Auftrags-ID C-ARGON-PACKAGES-20261118-01.** Dieser Block ersetzt für diese Pakete die verstreuten älteren Sofortaufträge. Nutzer will vorhandene Implementierung fertigstellen, keine neue Gesamtkonstruktion. P0-Reparatur und P0b-Bestandsprüfung sind beauftragt; keine erneute Routinefreigabe verlangen. Weiterreichende Migration, destruktive Datenänderung oder widersprüchliche Rechte konkret an Hauptagent/Nutzer melden. Keine automatische Freigabe aus altem Report ableiten.
+
+### 1. ARGON übernimmt den Überblick
+
+Lies diesen Block, coordination.current_execution, die aktuellen Paketclaims und gezielt Plan31.13–31.15 einschließlich Prüferkorrektur. Master und Mediaoriginal nur in den zum Paket passenden Abschnitten nachladen. Nicht die gesamte Kommunikation erneut laden. Relevante aktuelle Rückläufe: A-20261118-1715-01, C-SPLIT-EXECUTION-20261118-01, C-EXPORTER-READY-20261118-01. Alte Worker-/Testzahlen sind datierte Nachweise.
+
+Bestätige zu Beginn Auftrags-ID, tatsächlichen Checkout/HEAD, Dirty-Patchstand, VM-Ziel und verfügbare Agenten. Hydrogen/Flash3.8 High nur wählen, wenn im aktuellen Modell-/Agenteninventar tatsächlich vorhanden; sonst verfügbare Spezialisten verwenden und ehrlich benennen. Keine Modellidentität oder Ausführung erfinden. Bestehende laufende Tasks übernehmen, keine doppelten Writer. Die alte completed-Markierung eines Pakets beweist keine heutige Laufbereitschaft.
+
+### 2. Paket R — Orchestrator reparieren, ein Hydrogen-Owner
+
+Dateibesitz: scripts/movy_dual_solver_sync_orchestrator.py und gezielte Supervisor-/Isolationsregressionen. Codex-Exporterdateien nicht parallel umschreiben. Aktuelle VM shadow-control/shadow-511912/europe-west3-a aus config/gcp-targets.json verifizieren.
+
+Vor Eingriff aktuellen Servicezustand und letzte konkrete Crashursache bestätigen. Diagnose vom17:12CET: nativeKuzu-SEGV nachWorkerstart, systemdbeendetCgroup. NeuerenFix wiederverwenden, falls vorhanden. Kuzu-ReadonlyProbe, Graphsync UND Skry-Ingest aus demSupervisorhauptprozess isolieren. DB-Zugriff weiterhin durchzuständigenWriter; IsolationistkeineErlaubniszumehrerenWritern. Ergebnisse überbestehendeVerträge normalisieren; Erfolg erstnachBestätigung. BehandleSignalexit(-11),Timeout,nicht0Exit,leere/kaputteAntwort undfehlgeschlagenenWrite ausdrücklich. Supervisor mussweiterarbeiten undFehler melden, nicht Erfolg erfinden.
+
+KillMode=control-group erhalten. KeinpauschalesKillMode=process: Worker dürfen beimabsichtlichenServicestop nichtalsunverwalteteDoppelprozesseweiterlaufen. FallsgetrennteWorkerunits zwingendnötigwerden, erstÄnderungsbedarf mitLifecycle-/Cleanupnachweis melden. KeinDatenreset, LockdateilöschenoderDB-Versionswechsel aufOriginaldaten.
+
+Tests: bestehendeSupervision; isolierterKindprozess mitSignalexit/Timeout/kaputterAntwort; begrenzterwiederholterProbeaufruf ohnehängendeKinder; einmaligerWorkerstart undkorrekterCleanup. Test-Mocks nur inUnitfällen, VM-Abnahme mitechterAusführung.
+
+### 3. Paket J — Jetsonbestand finden und sichern, zweiter Spezialist
+
+Nutzer hat sichbereitsperPowerShellamJetsonangemeldet. ExistierendenautorisiertenZugang prüfen; Loginmeldung nichtmitfunktionierendemneuemSSH-Kanalgleichsetzen. KeinePasswörter inDateien,Prompts,LogsoderBefehlszeilen. BenötigteinteraktiveAuthentifizierung imbestehendenKanal durchführenlassen, keineKonten-/Rechteänderung erfinden.
+
+Zuerstnurlesend: Hostidentität,Dateisysteme,benötigteKapazität,Gitstände,Controllerquellen/-binaries,systemdUnits/Timer/Cron/Startskripte,Pythonvenvs,Konfiguration undtatsächlicheDatenpfade untervorhandenemShadow-Verzeichnisgezielt erfassen. SuchealteRust-/Pythoncontroller,MCP-/Syncskripte,Kuzu/CPG/Graphnosis,Sophia/Cognee/PUMA,SeedsundDelta-Logs. Unitdefinitionen/Caller/Umgebungsbindung dokumentieren,keineSecretsausgeben. AlteIP/Pfadannahmenbestätigen,keineLegacydiensteaktivieren.
+
+FürSicherungDB-Writer/Format/Versionfeststellen. KonsistenteSnapshot-/ExportmethodeoderabgestimmteskurzesWriterfenster nutzen; laufendeDBnichtalleinperrsync/Hashfürkonsistenterklären. LesetestnuraufKopie, Originalerhalten. EinManifestimvorhandenenArtefaktlauf enthältPfad,Größe,Hash,Version,Zeitraum,WriterundSicherungskonsistenz. Kopienlokal/GCSverifizieren. JedergefundeneBestandwirdseinerRollezugeordnet;Jetson-KuzuistnichtautomatischL2. Anbindung/ImporterstnachInhalts-/Schemaabgleich.
+
+### 4. Paket V — unabhängige lesende Prüfung
+
+EinFlash-/Hydrogenprüfer,dereigeneCodeänderungennichtselbstabnimmt. PrüftR-DiffundaktuelleVM: Binary/Interpreter/Quellidentität,Servicezustand,NRestarts-Differenz,tatsächlicheWorkerproZiel,Ausgabenfrische,FehlerundWriter. Codex-Paket C-EXPORTER-LIVENESS-20261118 istbereit:20lokaleTests(8neu,10Supervisor,2bestehendeTelemetry),8isolierteVMHelpertests;NoDeployment. Beleg artifacts/ref-run-2026-11-18/codex-exporter-liveness-tests.log. ARGONprüftDiff/HashundintegriertExporterimselbenkontrolliertenRelease;EndpointgegenProzessevergleichen. NaN/Probeausfallnichtals0Workerinterpretieren.
+
+### 5. Integration und Fortsetzung durch ARGON
+
+NachR-TestsgenaueRevision/Patchstandeinfrieren,betroffeneDateienmitHashnachweisen,vorherigenServicestand/DateienfürRücknahmebewahren. KeineunbeteiligtenDiensteoderDatenändern. ErsteinTestworker,dannkonfigurierteZiele;30MinutenohneOrchestratorneustartunterLast,frischegültigeAusgabenundkeineDoppelworker. EinfehlenderneuerCrashistkeinFehler: Fortschritt/CoverageoderTaskabschlussbelegen. BeiFehlernurbetroffenenRolloutzurücknehmenundUrsachemelden.
+
+Danach gezieltGrundketteprüfen: Graph/Recall -> echteProperty -> Input -> tatsächlicherRunner -> Ergebnis -> Writer/Readback -> Neustart -> nächsteAuswahl. Move/Pyth/Pakete/Objekte/Digest/Checkpointsemantischbinden. KeinBandit-Neubau,keinpauschalerReward,keinSAT-/Exit0-/ProzesszahlbeweisfürFinding. ProduktiveFundabnahmeundkontrollierteKernreferenz getrenntführen.
+
+### 6. Rückläufe, Git und Kontextpflege
+
+JederUnteragentmeldetanARGONbeiBlockade,SchnittstellenänderungundPaketabschluss: ID,Owner,Revision/Patch,geänderteDateien,Caller/Input/Output,ausgeführteTests,Artefakt,Restlücke,nächsterSchritt. KeineVollprotokolleinChatkopieren. ARGONprüftRückläufeundaktualisiertbestehendeProgress/Coordination/Kommunikation;Master/Plan nurbeiArchitektur-/Vertragsänderung. KeinezusätzlichenBerichtsserienoderModell-PollingohneÄnderung.
+
+ARGONhältkompaktenArbeitsstand: bestätigteFakten,aktiveClaims,offeneÜbergaben,nächsterSchritt. VorCompaction/Übergabeaktualisieren. GitnachbestandenemPaketmitexplizitenDateiencommitten,keingitadd-all/Reset/fremdeÄnderungsübernahme. RemotezustandvorPushprüfen,keinForce-Push. mainnurbeiabgenommenemIntegrationsstandaktualisieren;sonstgetestetenBranchmitgenauerRestlückeveröffentlichen. Rohdaten/DBs/SecretsnichtinGit. StatuswirdnichtdurchPushzurAbnahme.
+
+**ACK zuerst mit realenOwnern/Claims; keinerneuterGesamtplan.**
+
+<a id="knowledge-plane-contract"></a>
+### Gesamtes Wissen und Gedächtnis — verbindlich für Paket J und Folgeintegration
+
+Jetsonauftrag umfasst alte Rust-/Pythoncontroller, MCP/Start-/Syncskripte UND sämtliche vorhandenen Speicher: Kuzu mit AST/CFG/CPG-/Call-/Type-/Taint-Sichten, Graphnosis, Sophia III SQLite/Episoden/Negativcache, Cognee-Erfahrung und PUMA-Regeln. PC-Neo4j sowie VM-Stores und BigQuery/Spanner/GCS werden über tatsächlich verifizierte Verbindungen zugeordnet, nicht aus historischer IP oder Dateiexistenz abgeleitet. Fünf Wissensklassen sind keine fünf Datenbanken. Je Store Pfad/Host,Version,Schema,Autoritäts-/Writerrolle,Query/Writecaller,IDs,Provenienz,Sync/Failover und letztenLaufnachweis erfassen. Jetson-Kuzu nicht automatisch L2; Neo4j weder automatisch nurAnzeige noch automatisch aktuellerMaster.
+
+DreiPflichtnachweise: (1) Abfrage/Recall liefertzielgebundeneFakten undändertProperty/Eingabe/Auswahl; (2) realeAusführunglandetbeimzuständigenWriter undistzurücklesbar; (3) Neustart/FolgeauswahlundUpgradeinvalidierungfunktionieren. KeinDatensatz-/Knotenzahlersatz. Multi-Hop mitdefiniertenKantenrichtungen/Typen,Versionen undAbbruch; 180xals historischezuprüfendeBenchmarkangabe, nichtalsgarantierterheutigerSpeedup. Suchräume373520/373740separathalten.
+
+NeueAufgabenverteilung: ARGON-R repariertOrchestrator, ARGON-JinventarisiertGeräte/Sicherung, ARGON-Vprüftunabhängig. OpenClaw erhältlesendenCodeabgleichderSpeicher-Caller,keinenzweitenJetson-/VM-Schreibauftrag. Gemini/PerplexityDeepResearchdarfnurgezielteoffeneTechnikfragenmitPrimärquellenbearbeiten; EmpfehlungeninbestehendeKapitelzurückführen,keineDatenmigrationoderneueArchitekturauseinemReportableiten. Cursor-CodeaufträgeerstmitdisjunktemClaim. DirekterFoundry-CodexCLI-Zugangistgeprüft,aberaktuellmitgroßemKontext; keineungeprüfteKostenersparnisbehaupten.
+
+<!-- SHADOW-ARGON-DIRECT END -->
+
+<!-- SHADOW-MULTIEDITOR-CURRENT BEGIN -->
+**Neuer Nutzerauftrag: Dokumentation und direkte Agentenanbindung prüfen.** [Plan §31.14](../implementation_plan.md#multi-editor-callflow-20261118) beschreibt vollständige Caller/I/O-Matrix, Rollen Codex/Cursor/ARGON/OpenClaw und selektive Indexierung. Die frühere Warteanweisung gilt nicht mehr für diese Dokumentations-/Recherchearbeit. ARGON arbeitet laut Nutzer weiter; bestehende Claims beachten. Keine zusätzliche Code-/VM-Ausführung durch diesen Eintrag beauftragt. agy1.5.10 vorhanden, CLI-Remote-Control nicht registriert; laufende ARGON-Sitzung noch nicht technisch zugeordnet. OpenClaw-Leseauftrag tatsächlich abgeschlossen.
+<!-- SHADOW-MULTIEDITOR-CURRENT END -->
+
+
 <!-- SHADOW-SELF-CONTAINED-ARCHITECTURE BEGIN -->
 <a id="architecture-at-entry"></a>
 # Zuerst lesen: vollständiger SHADOW-Arbeitsrahmen am Einstieg
@@ -84,6 +148,7 @@ Ergebnisse im vorhandenen Progress/Coordination und `00-AGENT-COMMUNICATION.md` 
 | P4e | Kontrollierter Binary- & Systemd-Cutover (`User=User`, `.venv/bin/python`, Repo-Skripte) | **Erledigt 18.11. 01:15:** alle 8 Units `active` (`shadow-rust-controller` MainPID `3096441`, `/proc/3096441/exe == bed40a73...`, `/usr/local/bin/movy == 7cb70ee8...`), `--flash-wrapper`/`--pyth-vaa-prefix`/`--disable-*-oracle` live, laufende Worker **ohne `-f`** |
 | P5 | Live-VM E2E (`V01–V12` / `C06` / 8 Frameworks / PARALLAX / Kùzu / SQLite / Neo4j) | **Erledigt 18.11. 02:58:** **12/12** persistente `movy sui fuzz`-Worker + Controller (`movy` SHA `428e52fb...`, Controller SHA `197bfb91...`) mit `184M–287M` hydrierten `env.bin`, per-target `movy_control_<target>.json`, `--flash-wrapper`/`--pyth-vaa-prefix`, `MultiProtocolAggregator::synthesize` im Daemon, Kùzu `W1–W10` `OK`, `sophia_episodes=8739`, `cognee_events=15745`, `37/94 GiB` RAM, Load `21.88`, `8/8` Units `active`; VM post-edit `movy-fuzz` `14/14` & `rust_controller` `182/182`, lokal `183/183` & `pytest 56/56` |
 | P6 | Status-Update (`progress`/`coordination`/`communication`), Index (`--strict-python`) & Commit | **Erledigt 18.11. 02:58:** Doku/Index/Commit auf `feat/movy-01-06-integration` (`full_loop_accepted` bleibt `false` bis echter `WITNESS_CONFIRMED` >$100 Fund im Live-Daemon vorliegt) |
+| P6-W2.6 | Sauberer mtime-korrigierter VM-Neubau (`movy` `03e0a22e...`, `rust_controller` `da677df9...` / PID `2353764`), Hardcode-Bereinigung & `106/106` VM-Pytests | **Erledigt 18.11. 12:20:** `movy-fuzz` `14/14`, `rust_controller` `195/195` (14 Targets), `.venv/bin/pytest` `106/106`, `movy sui replay-seed --trace` ohne `--meta` live, `9/9` Units `active`, `:9101` & `ucb1_bi_telemetry.jsonl` post-cutover verifiziert (`full_loop_accepted=false`) |
 
 **Regeln für ausführende Agenten (aus Fehlern dieser Sitzung):**
 - Subagenten können mit `unknown model key` oder `RESOURCE_EXHAUSTED (429)` abbrechen: Hauptagent prüft per `git diff --stat`, was schon geändert ist, übernimmt den Claim selbst oder startet neu — nie blind wiederholen.

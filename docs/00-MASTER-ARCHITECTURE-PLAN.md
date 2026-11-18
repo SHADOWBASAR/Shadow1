@@ -1,5 +1,8 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
+<!-- SHADOW-MULTIEDITOR-POINTER -->
+**Aktuelle Mehr-Editor-/Aufrufketten-Ergänzung:** [Implementierungsplan §31.14](../implementation_plan.md#multi-editor-callflow-20261118). Bestehende ARGON-Claims erhalten; tatsächliche Agentenanbindung prüfen; keine zusätzliche Runtimefreigabe aus Dokumentänderungen.
+
 <!-- MOVY-CARGO-UCB-SOURCE-CORRECTION-20261118 -->
 **Aktuelle Quellenkorrektur (18.11.2026):** Der untersuchte Movy-Workspace enthält **10 Cargo-Pakete**. Historische „20 Crates“-Angaben dürfen nicht als Paketanzahl umgesetzt werden; der Plan gruppiert damit logische Subsysteme. „601“ ist ein historischer Index öffentlicher Symbole, keine Zahl von Funktionen. Archiv-UCB, heutiger Tool-UCB, Root-Scheduler und Python-Strategiebandit sind getrennte Implementierungen mit unterschiedlichen Parametern/Armen. Maßgeblich sind die konkrete Zuordnung in [Plan§31.1](../implementation_plan.md#movy-native-crates) und der [Quellenvergleich](00-AGENT-COMMUNICATION.md#ucb-movy-source-contract-20261118). Historische Kapitel bleiben als zeitgebundene Quellen erhalten.
 

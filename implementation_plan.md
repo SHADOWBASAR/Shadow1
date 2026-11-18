@@ -2542,3 +2542,328 @@ Rücklauf imbestehendenKommunikationskanal: Paket,Owner,Revision/Patchdigest,ge�
 Kernabnahme undFramework-Erweiterungsabnahme bleiben getrennt. Einneuer produktiverFund ist keineVoraussetzung für einekorrektgeprüfteKernfunktion. Finding-Akzeptanz behält ihreEvidenz-/Gateanforderungen; Diagnose/Recall/Negativkontrolle benötigt keinewirtschaftlicheExtraktion.
 
 LetzteunabhängigeVM-Prüfung: neueste15Dateien übertragen, neueBinaries aktiv, aberSuilendPanic, w10Backtrace/wechselndeProzesszahl, package-missing-Warnungen und ungeklärteHarness-/Produktionsabdeckung. PARALLAX-Livebeobachtungen mitNullwerten und reproduced_on_fork:false sind kein vollständigerMessnachweis. DatierteDetails/Evidenz in Kommunikation C-INDEPENDENT-NEWEST-VM-VERIFY-20261118-01 und C-UCB-MOVY-ORIGINAL-SOURCE-20261118-01. DieseBefunde gezielt schließen, nicht pauschal alleSubsysteme erneut bauen.
+
+
+<a id="reactivation-plan-20261118"></a>
+## 31.13 Reaktivierung: geprüfter VM-Ausfall, vollständige Integration und koordinierte Abnahme
+
+**Status: NUR GESPEICHERT — AUSFÜHRUNG AUF AUSDRÜCKLICHEN NUTZERWUNSCH ANHALTEN.** Diese Ergänzung ersetzt keinen Architektur-Master und startet keine Agenten, Builds, Deployments oder Dienste. Historische Ausführungsfreigaben im Handoff sind kein neuer Auftrag. Weiterarbeit erst nach neuem Nutzerauftrag.
+
+### 31.13.1 Grundlage und aktueller Nachweis
+
+Grundlage sind 00-Master, dieser Implementierungsplan und der Media-Originalplan `media_1794961373679_add16cc4.md` unter der vorhandenen Antigravity-Brain-Quelle. Der vollständig gelesene `C:/Users/User/Downloads/shadow_reaktivierungsplan.md` ist eine zusätzliche datierte Quelle, keine ungeprüfte neue Architekturautorität. Quelle -> heutiger Code -> Aufrufer -> Eingabe/Ausgabe -> Laufnachweis -> Restlücke pro Fähigkeit zuordnen. Neuere Reparaturen erhalten; Sicherungen nur für belegte Lücken nutzen.
+
+Direkte lesende VM-Prüfung am 18.11.2026 um 16:38 CET (15:38 UTC): `shadow-control`, Projekt `shadow-511912`, Zone `europe-west3-a`, Konto `silaeren2018@protonmail.com`. Orchestrator: MainPID=0, NRestarts=770, ExecMainStatus=6, activating/auto-restart. Prozesse mit Namen movy: 0. Controller PID2707394, Engine und Exporter aktiv. tailscaled und wg-quick@wg0 inaktiv; andere Tunnel damit nicht ausgeschlossen. Vollständiger Betrieb nicht hergestellt. Diese Beobachtung ist datiert, kein unbegrenzt aktueller Status. Aktuellen Journal-/Crashgrund vor Reparatur neu prüfen.
+
+### 31.13.2 Korrekturen am Reaktivierungsvorschlag
+
+- Kuzu-Version, Dateiformat, native Crashursache und konkurrierende Writer unterscheiden; Vermutung nicht als Diagnose ausgeben. Upstream ist seit 10.10.2025 archiviert: https://github.com/kuzudb/kuzu . Wiederherstellung zunächst mit passender Version/Extensions, keine automatische Migration.
+- `env.bin >5 MB` ist kein Abnahmekriterium. TargetStateManifest, Digest, Checkpoint, Pakete, Typen, Objekte, Dependencies und tatsächliche Ausführung entscheiden. Kleine Dateien sind nur ein Diagnosehinweis.
+- Toolbandit, Python-Strategiebandit und native Seed-Steuerung nicht pauschal zusammenlegen. Tatsächliche Aufrufer, Kontexte, Budgets und Konkurrenz zuerst prüfen.
+- Vorhandene Feedback-Hydration und Python-Persistenz berücksichtigen. Fehlende Felder, Attribution und Neustartverhalten nachweisen, statt pauschal fehlende Persistenz zu behaupten.
+- Feste E0=.1 bis E3=1 Rewards nicht ungeprüft übernehmen. Reward, Vertrauen, Kosten, Duplikate, Toolunverfügbarkeit und Fehlalarme unterscheiden.
+- Historische Strafen und PARALLAX nicht mechanisch in heutige Armlisten kopieren. Kontextbezogene Resetsemantik und tatsächlichen Replay-Aufruf testen; Reset von Offsets ist nicht zwingend Löschen aller Statistiken.
+- Historische Checkpoints 339738000/341905794 an ihre Referenzmissionen binden, keine globale Vorgabe. RPC-Fallback nur bei nachgewiesener fachlicher Gleichwertigkeit.
+- Synthetische Erfolgswerte, ungemessene Reproduktion und generische Formeln gezielt gegen den aktuellen Diff prüfen. Fremde Änderungen nicht pauschal zurücksetzen. Test-Mocks bleiben isolierte Testhilfen; Runtime darf keine erfundenen Ergebnisse liefern.
+- Kontrollierte Kernreferenz und produktive Finding-Abnahme getrennt führen. Historische >$100-/WITNESS_CONFIRMED-Anforderungen bleiben für ihre Fundabnahme erhalten. Widersprüchliche full_loop-Kriterien vor Statusänderung explizit auflösen; weder E3 noch ein Unit-Test setzen diesen Wert automatisch auf true.
+
+### 31.13.3 Getrennte Arbeitsbereiche und Gesamtkette
+
+A Graphstrukturen, B Frameworkfunktionen, C Schnittstellen, D Datenfluss, E Analytics, F intelligente Steuerung getrennt bearbeiten und über reale Übergaben verbinden.
+
+Gesamtkette: Auftrag -> Domänenwissen/Graph/Recall -> zielgebundene PropertySpec -> Werkzeug-/Strategieauswahl -> native Ausführung -> Evidenzentscheidung -> zuständiger Writer -> Readback/Neustart -> veränderte nächste Auswahl. Kein erzwungener Triplet- oder Vierphasen-LLM-Lauf für Einzelzielreferenzen.
+
+Move/Sui Move, alle im Checkout unterstützten Movy-Befehle/Fähigkeiten, MoveScanner, Prover/Boogie/Z3/cvc5, Skyr/Skry, Tree-sitter, Knowdit, Revela, Certora und weitere gefundene Frameworks erhalten Version, Caller, Input, nativen Prozess, geparsten Output, Verbraucher und Test. Native Movy-Crates, Root-Crates, Controller und Adapter getrennt zählen. 601 historische öffentliche Symbole nicht mit 601 Funktionen gleichsetzen. Nicht verfügbare Erweiterungen separat offenhalten.
+
+AST/CFG/DFG/CPG, Call-/Type-/Taint-Beziehungen, Protocol- und Execution-Graph sind unterschiedliche Sichten. Stabile IDs, Kantentypen/-richtungen, Quellrevision und explizite Übergänge prüfen. Multi-Hop mit erlaubten Übergängen, Typ-/Versionsbedingungen und Abbruchbegrenzung; Graphpfad allein ist keine ausführbare Mission.
+
+Fünf Wissensklassen von Datenbanken trennen. Kuzu/Graphnosis, Neo4j, Sophia, Cognee, PUMA, BQ/GCS und benötigte weitere Stores nach tatsächlicher Rolle verbinden. Jetson-Kuzu nicht automatisch als spätere L2 behandeln. Ein Writer je zustandsbehaftetem Store; Geräte-/Ersatzworkerzuordnung ausdrücklich dokumentieren.
+
+Suchräume 373520=4060*92 und 373740=12458*30 getrennt erhalten; 737000 erst nach Quellenzuordnung. Defektklassen mit Voraussetzungen, Graphmuster, Invariante, Werkzeug und Gegenprobe verbinden. Historische 180fache Beschleunigung mit Baseline, Daten, Hardware und Messgröße prüfen, nicht als heutige Gesamtleistung ausgeben.
+
+### 31.13.4 Phasen nach späterer Wiederaufnahme
+
+| Phase | Auftrag | Abnahme |
+|---|---|---|
+| P0 Stabilisierung | Journal, Crash, Interpreter, Kuzu/DB-Pfad und Writer prüfen; Diagnose sichern, Wiederstarts kontrolliert unterbrechen, native DB-Tests auf konsistenter Kopie; minimal reparieren, erst einen Worker starten | 30min repräsentative Last ohne Orchestrator-Neustart, konfigurierte Worker mit frischen gültigen Ausgaben |
+| P1 Daten/Provenienz | Jetson-Graph/Delta, PC-Neo4j, Sophia/Cognee und VM-Daten sichern; alte Platten einzeln isoliert lesen; Release aus Commit plus zugeordnetem Patchstand bauen | Wiederherstellbare konsistente Kopien; Quell-, Build-, installiertes und laufendes Binary nachvollziehbar |
+| P2 Frameworks | CLI, Paket-/ABI-/Objektbindung, Snapshots, Pyth und Replayeingaben verbinden | Kleine echte Referenzen, reale Parserausgaben und Fehler-/Timeouttests |
+| P3 Graphen | Tatsächlichen Ingest, Labels/IDs, Multi-Hop und Verbraucher verbinden | Ingest -> Query -> begründete Property/Mission -> tatsächlicher Verbraucher, Neustartlesbarkeit |
+| P4 Daten/Analytics | Rohsignal, Laufstatus und bestätigten Befund unterscheiden; bestehende Formate minimal ergänzen | Ergebnis -> Writer -> Readback -> Analytics, idempotente Wiederholung, keine Befundzählung aus Rohsignal |
+| P5 Steuerung | Auswahl bis Runner/Abschluss verfolgen; early-exit/PendingSelection, Kontext/Reset, Reward, Persistenz und Upgrade prüfen | Reale Erfahrung verändert nach Neustart nachvollziehbar eine Entscheidung |
+| P6 Gesamtprüfung | Kontrollierte positive/patched-negative Referenz durch Python/MCP/Rust/native Tools/Memory; Neustart und Versionswechsel | Vollständige Kette, richtige Ergebnisse, persistente Rückwirkung; danach 2h Stabilität und isolierte Wiederherstellung |
+
+Bei realen Chain-/Oracle-Daten Netzwerk, Digest, Checkpoint, Funktion, Typen und Objekte binden. Bei Pyth Feed, Preisrepräsentation, Konfidenz und Veröffentlichungszeit entsprechend tatsächlichem Vertrag prüfen. Keine stillen Standardwerte. Frameworkpanic, MoveAbort, SAT, Transporterfolg und wirtschaftlicher Befund bleiben verschiedene Ergebnisse.
+
+### 31.13.5 ARGON, OpenClaw und Cloud-Plattformen
+
+ARGON führt nach Wiederaufnahme die Ausführung, Codex hält Architektur/Abnahmeüberblick. OpenClaw oder verfügbare Hydrogen-/Flash-Spezialisten erhalten begrenzte Pakete; Provider, Deployment, Tools und Auftragsannahme vorher bestätigen. Keine laufenden Agenten aus alten Session-IDs ableiten.
+
+Maximal zwei disjunkte Codepakete plus unabhängiger lesender Prüfer. Gemeinsame Controllerdateien, schwere Builds und Deployments haben jeweils einen Owner. Auftrag enthält Ziel/Capability, Originalquelle, Commit/Patch, Dateibesitz, Caller/I/O, Umgebung, Test/Gegenprobe, Budget und erwarteten Rücklauf. Vor Neuentwicklung vorhandene Implementierung suchen; vor Reparatur aktuellen Fehler reproduzieren; erste belegte Unterbrechung schließen. Hauptagent prüft Paketübergänge und erweitert bestehende Kapitel selbst.
+
+Bestehende VM zuerst: Codespaces für reproduzierbare Entwicklung/leichte Tests, GitHub Actions für Regression/Installations-Smoke, Azure DevOps für gemeinsame Testergebnisse und VM-Releases, GitLab für ergänzende vorhandene Checks. Kein zweiter Releaseowner und zunächst kein neuer Kubernetes-/Ray-Cluster. Cloud Monitoring/Logging für tatsächliche Prozesse, Errors, Frische und Ressourcen; BQ für revisionsgebundene Analytik. Wiki/Foundry IQ/Gemini Enterprise erhalten selektierte Quellen mit Revision und Frische, keine behauptete automatische Gedächtnissynchronisation.
+
+Status nur bei Abschluss, Fehler, Abhängigkeit oder relevantem Delta melden. Keine Modell-Wakeups alle20–30s ohne Änderung. Kleine Ergebnisberichte mit Artefaktlinks; verfügbare Usage erfassen, keine unbegrenzten Kontingente behaupten.
+
+### 31.13.6 Nachweise und Dokumentationszuständigkeit
+
+Master=Architektur; dieser Plan=Phasen/Abnahmen; Coordination=Auftrag/Owner; Progress=geprüfte Ergebnisse; Kommunikation=Übergaben/ACK; Artefaktspeicher=Rohbelege. Keine neue Berichtsserie pro Lesevorgang.
+
+Telemetrie verbindet Revision/Binary/Mission/Ergebnis, Ausführungsrate, Datenalter, Timeouts/Neustarts, Queuebewegung, Packagefehler, Speicher-/Writerprobleme und Ressourcen. Unknown, stale, null und gemessen unterscheiden. Konstanten/glatte Summen nicht als Liveleistung ausgeben.
+
+Pflichttests: positiver Referenzfall und gepatchte Gegenprobe; Identität durch alle Übergaben; tatsächlicher Einfluss von Graphwissen; sat/unsat/unknown/Fehler/Timeout; echter gepinnter Replay soweit nötig; Persistenz/Reload/Folgeauswahl; Upgradeinvalidierung; Workerfehler und Wiederanlauf; isolierte Wiederherstellung. RTO/RPO erst nach Messung angeben.
+
+**Speicherung dokumentiert Planung, keine Implementierung oder neue Abnahme. Nutzerauftrag: speichern und warten.**
+
+
+<a id="multi-editor-callflow-20261118"></a>
+## 31.14 Mehr-Editor-Koordination, vollständige Aufrufmatrix und selektive Indexierung
+
+### 31.14.1 Auftrag und bestätigter Stand
+
+Nutzer erlaubt nach dem Speicher-/Warteauftrag nun Dokumentergänzung, Online-Recherche und Prüfung der direkten Antigravity-Anbindung. Diese Freigabe beauftragt keine zweite konkurrierende Codeimplementierung, keinen neuen VM-Cutover und keine automatische Wiederaufnahme durch Codex. ARGON arbeitet laut Nutzer weiter; dessen aktive Claims vor Delegation bestätigen. §31.13 bleibt der gespeicherte Reaktivierungsplan.
+
+Bei dieser Prüfung: Desktop-HEAD c08b456, Branch feat/movy-01-06-integration mit offenen Änderungen; genau ein von Git registrierter Worktree. Remote main und feat zeigten beide auf 8fc7a44. Die Beobachtung ist datiert, vor Integration neu prüfen. Git allein identifiziert keinen verursachenden Editor. Keine Branchwechsel, Komplettmerges oder Sammelcommits bei laufender fremder Arbeit.
+
+### 31.14.2 Direkte Agentenanbindung statt Bildschirm-Polling
+
+Lokal agy 1.5.10; --print, JSON/stream-json, --conversation, ACP und Remote-Control sind verfügbar. `agy remote-control status` meldet bei Prüfung `not registered`. CLI-Daemon und Editor-Remote-Control sind getrennte Instanzen; ein neuer Daemon übernimmt nicht automatisch die laufende ARGON-Unterhaltung. CLI-Anmeldung ist laut Hersteller getrennt von Editor-Anmeldung.
+
+Verbindlicher Weg: zuerst tatsächliche Editor-/CLI-Sitzung, Konto und Gesprächsidentität bestätigen; dann vorhandene Sitzung gezielt verwenden. Kein blindes --continue auf die zuletzt benutzte beliebige Unterhaltung. CLI-Aufgaben mit begrenztem Auftrag und strukturiertem Rücklauf; ACP als Prozessschnittstelle, nicht als Nachweis einer bereits verbundenen Sitzung. Remote-Control-Tunnel nur falls für die bestätigte Sitzung benötigt; nicht als öffentlicher lokaler Debug-Port bereitstellen. Remote Agents laufen in eigener Umgebung und benötigen ausdrücklich angebundene Quellen/VM-Zugänge.
+
+Offizielle Referenzen:
+- https://antigravity.google/docs/remote-control/
+- https://antigravity.google/docs/cli/headless/
+- https://antigravity.google/docs/remote-agents/
+
+OpenClaw shadow-indexer hat in diesem Auftrag tatsächlich lesend geantwortet, response_id chatcmpl_94921c4b-0028-4524-892c-c09cbf2b57ba. Das bestätigt diesen Toolaufruf, nicht eine beliebige Modellauswahl oder dauerhafte Hintergrundarbeit. Gewähltes/aufgelöstes Modell und Usage nur aus vorhandener Provider-Evidenz berichten.
+
+### 31.14.3 Aufrufmatrix in vorhandenen Fachabschnitten vervollständigen
+
+Jede Capability erhält: ID; Originalquelle/Master/Mediaabschnitt; tatsächliches Symbol oder CLI; Caller; Inputschema und Semantik; Output/Fehler; Verbraucher; Store/Writer; Host/venv/Container; Versions-/Checkpointbindung; Test; Laufartefakt; Restlücke. Statisch gefundene und zur Laufzeit bewiesene Kanten unterscheiden.
+
+| Grenze | Ausgangspunkte zur Quellprüfung, keine behauptete fertige Verkabelung | Verbindlicher Nachweis |
+|---|---|---|
+| Auftrag -> Workflow | src/sui_audit_workflow/mcp_server.py, adk_canonical_pipeline.py, real_framework_runner.py | echte Parameter/Rückgaben und Fehlerweitergabe statt synthetischer raw_signals |
+| Wissen -> Property/Mission | edge_memory/kuzu_cpg_engine.py; rust_controller/src/storage_router.rs; vorhandene PropertySpec-/Planner-Pfade | tatsächliche Query mit IDs/Provenienz verändert konkrete Bedingung oder Eingabe |
+| Auswahl -> Runner | rust_controller/src/scheduler.rs, main.rs, vm_execution_bridge.rs; Python-Strategiebandit separat | ausgewähltes Werkzeug wirklich gestartet, Abschluss derselben Entscheidung zugeordnet |
+| Runner -> native Fähigkeiten | vorhandene externe Frameworks und native Movy-Crates | konkrete CLI/API, richtige Typen/Objekte/Pakete, tatsächlicher nativer Prozess und Parser |
+| Ergebnis -> Gedächtnis | bestehende Storage-/Cloud-/Sophia-/Cognee-Pfade | verantwortlicher Writer, Commit/Readback, Wiederholungsbehandlung, Neustartlesbarkeit |
+| Gedächtnis -> nächste Mission | vorhandene Recall-/Priorisierungs-/Scheduler-Einstiege | reale Folgeauswahl und Upgradeinvalidierung; keine bloße Summenzählung |
+| Runtime -> Übersicht | vorhandene Exporter/Logging/Analytics | laufendes Binary, Quelle, Datenalter, Queuefortschritt und korrekte Metrikdefinition |
+
+Frameworkinventar umfasst Move/Sui-Versionen, unterstützte Movy-Unterbefehle und Analyse-/Typ-/Callgraph-/Snapshot-/Mutations-/Oracle-/Solver-/Trace-/Replayfähigkeiten; Prover, Scanner, Skyr/Skry, Tree-sitter, Knowdit, Revela, Z3/cvc5, Certora und benötigte weitere Tools. Fähigkeiten nach echten Schnittstellen abnehmen; nicht alle Symbole gleichzeitig ausführen. Alle Einzelcapabilities erfassen, Kombinationen danach anhand realer Typ-/Zustands-/Protokollabhängigkeiten auswählen.
+
+Kombinationsmatrix enthält Defektklasse, Protokoll, Graphpfad, Objekt-/Typbindung, Version/Integration/Legacy, Zeitfenster, Invariante, Frameworkfolge und Ressourcenbudget. Erst Einzelreferenzen, dann kompatible Paarübergänge, dann kausale Multi-Hop-/Multi-Tier-Fälle. Unmögliche und nicht getestete Kombinationen ausdrücklich unterscheiden. Kein unbegrenztes kartesisches Volltesten und keine Verwechslung des Suchraums mit gefundenen Fehlern.
+
+### 31.14.4 Geteilte Aufgaben ohne konkurrierende Writer
+
+| Oberfläche | Vorgesehene Aufgabe nach bestätigtem Claim | Rücklauf |
+|---|---|---|
+| Codex | Master-/Media-Abgleich, Schnittstellen/Abnahmeüberblick, unabhängige Kontrolle | geprüfte Deltas und Restlücken |
+| Antigravity/ARGON | bestehende native/VM-Integration weiterführen, Unteragenten koordinieren | konkrete Änderungen, tatsächliche VM-/Testnachweise |
+| Cursor | abgegrenzte Python-/Schnittstellen- oder Regressionstests erst nach Claim | Diff mit Caller/I/O und Testausgabe |
+| OpenClaw | gezielte Index-/Quellvergleiche und Loganalyse; Code nur ausdrücklich zugewiesen | begrenzter Bericht mit Quellen, tatsächlichem Toolresultat und Usage sofern verfügbar |
+
+Nicht aus Editorinstallation auf aktive Agenten schließen. Maximal zwei disjunkte Codewriter plus lesender Reviewer; main.rs, DB-Writer, schwere Builds und Deployment haben jeweils einen Integrator. Gemeinsame Docs nicht gleichzeitig überschreiben: Rückläufe an Hauptagenten, dieser ergänzt bestehende Abschnitte. Jeder Auftrag benennt Kapitel, Capability, Quellenrevision/Patchstand, Dateien, Schnittstellen, Test/Gegenprobe, Budget, Output und nächste Übergabe.
+
+### 31.14.5 Bereinigung und Indexierung ohne Datenverlust
+
+OpenClaw-Prüfung: scripts/indexing/build_system_index.py schließt Payloadinhalte einschließlich data/artifacts/Frameworks standardmäßig aus; externe Frameworkquellen nur gezielt über --framework-source. Rust-Symbole dort lexikalisch, runtime_verified=false. .cursorignore fehlt. Nicht ignorierte Artefakte können weiterhin als Pfade inventarisiert werden. Vollständiger Überblick bedeutet vollständige Capability-/Pfadinventur mit selektivem Inhaltsabruf, nicht alle DBs/Logs im Modellkontext.
+
+Zuerst Bestände klassifizieren: Quellcode, native Frameworkquelle, fachliche Dokumente, aktive Konfiguration, generierte Builds/Caches, Datenbanken, historische Evidenz, Zugangsdaten. Nichts allein wegen Größe/JSON-Endung löschen. Buildcaches nur als regenerierbar kennzeichnen; DBs, Seeds, Snapshots und Nachweise erhalten. Keine globalen neuen Regeln ohne Prüfung ihrer Wirkung auf alle Editoren.
+
+Indexabnahme: Einstieg erreicht aktuelle Aufträge, externer Frameworkcode ist gezielt auffindbar, Secrets/DBpayload/Buildausgaben bleiben ausgeschlossen, Code-/Dokumentrevision und Dirty-Patchdigest sind sichtbar. Symbole, Imports, tatsächliche Aufrufe und Laufbelege getrennt darstellen. Semantischen Suchindex mit vorhandenen Quellen und ausgewählten Frameworks speisen; Wiki/Foundry/Gemini sind Projektionen mit Quellenrevision, keine zweite Statusautorität.
+
+### 31.14.6 Fertigstellung und Tests
+
+Übernahme in vorhandene Phasen §31.13: erst aktuellen VM-Fehler bestätigen und stabilisieren, dann echte Framework-/Graphübergänge, Speicherung/Recall und adaptive Folgeauswahl. Testdaten dürfen isolierte Mocks nutzen; Runtimeerfolg benötigt reale Inputs/Outputs. Smartcontractfehler, native Toolpanic, fehlende Daten, Timeout und bestätigter Befund verschieden behandeln. Pyth/Oraclewerte samt Feed, Exponent, Konfidenz und Zeit nach Vertrag binden; Move-Code/Pakete/Objekte an Digest/Checkpoint koppeln.
+
+Cloudaufgaben bleiben getrennt: Codespaces Entwicklung, GitHub/DevOps Regression und ein Releaseweg, GitLab ergänzende Checks, GCP Logging/Monitoring echte Diagnose, BQ Analyse. Ein Deployment und eine Beobachtung müssen zur gleichen getesteten Revision gehören. Dokumentänderung ist keine neue Runtimeabnahme.
+
+
+<a id="six-layer-modular-architecture-20261118"></a>
+## 31.15 Verbindlicher 6-Schichten-Ausführungs-, Test- und Multi-Plattform-Plan (Schicht A–F, P0–P6, Dual-Bandit & 373k-Suchräume)
+
+### 31.15.1 Gemessene Live-VM-Diagnose (`ACK C-ARGON-DIRECT-STABILIZATION-20261118-01`, 18.11.2026 17:12 CET / 16:12 UTC)
+
+1. **Aufklärung des Widerspruchs (`12` Movy-Worker um 12:44 CET vs. `0` persistente Movy-Worker um 16:38 / 17:12 CET):**
+   - Direkte Messung auf `shadow-control` (`shadow-511912`, `europe-west3-a`):
+     - `shadow-rust-controller.service`: `ActiveState=active`, `SubState=running`, `MainPID=636592`, `NRestarts=0`
+     - `shadow-movy-engine.service`: `ActiveState=active`, `SubState=running`, `MainPID=3716824`, `NRestarts=0`
+     - `shadow-movy-orchestrator.service`: **`ActiveState=activating`, `SubState=auto-restart`, `MainPID=0`, `NRestarts=895`, `ExecMainCode=3`, `ExecMainStatus=11` (`11/SEGV`), `KillMode=control-group`**
+   - **Exakte technische Ursache der Unterbrechung:**
+     - `scripts/movy_dual_solver_sync_orchestrator.py` startet beim Dienstbeginn (`check_and_monitor_processes()`) die 12 `movy sui fuzz`-Kindprozesse und ruft unmittelbar danach (`~3,5 s` später) im selben Python-Hauptprozess `sync_movy_graphs_to_neo4j_and_kuzu()` und `forward_movy_candidates_to_orthogonal_frameworks()` über die C++-Erweiterung `_kuzu.cpython-312-x86_64-linux-gnu.so` gegen `/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db` auf.
+     - Bei gleichzeitigem Zugriff oder beim Schließen des C++-Handles stürzt `_kuzu` nach ~3,5 Sekunden mit **`status=11/SEGV`** ab.
+     - Da `shadow-movy-orchestrator.service` mit dem Systemd-Default **`KillMode=control-group`** läuft, sendet `systemd` beim `SEGV` des Orchestrator-Hauptprozesses sofort `SIGTERM`/`SIGKILL` an die gesamte Cgroup und beendet damit alle 12 gerade gestarteten `movy sui fuzz`-Worker nach 3–4 Sekunden Laufzeit.
+     - Der einzige um 17:12 CET laufende `movy`-Prozess (`PID 702180`, `--time-limit 45 -o /dev/shm/shadow_movy_workers/nemo`) war ein 45s-Einzelaufruf des `shadow-rust-controller`, kein persistenter Orchestrator-Worker.
+2. **Bereinigung der unzulässigen Änderungen `W1`, `W5`, `W6` im lokalen Checkout (`c08b456`):**
+   - `external_frameworks/movy/crates/movy/src/sui/prepare.rs` (`W1`), `rust_controller/src/main.rs` (`W5`: Pauschalwert `250.0` bei Delta `0`, ungeprüftes `fork_reproduced = true`, `"Replay status is Success"` als alleiniger Zeuge) und `rust_controller/src/generated_invariants.rs` (`W6`: generisches `[CONCRETE_TARGET_SMT2]` ohne Transitionsgrenzen) wurden per `git checkout HEAD` vollständig auf `c08b456` zurückgesetzt.
+
+---
+
+### 31.15.2 Feste Hardware- und Topologie-Zuordnung (Kein Rückbau auf 3 VMs, Zero-Belobog)
+
+| Knoten / Plattform | Hardware / Endpunkt | Verbindliche Rolle im 6-Schichten-Modell |
+|---|---|---|
+| **Cloud-VM `shadow-control`** | `12 vCPU, 96 GB RAM`, Ubuntu, `shadow-511912` (`europe-west3-a`), NVMe `/mnt/disks/shadow-data` | **Schicht B** (alle 8 Movy-Befehle, 12 Movy-Worker, Prover, Z3/cvc5, MoveScanner, Skry, Tree-sitter, Revela, Knowdit, PARALLAX `:9002` CP `339738000` & `:9005` CP `341905794`), **Schicht D** (Datenfluss/StorageRouter), **Schicht F** (Rust-Controller & Dual-Bandit), **Schicht A** (aktive VM-Kùzu Single-Writer) |
+| **Jetson Orin Nano (Lokal)** | `192.168.178.36:/home/or/shadow1` | **Schicht A (Edge-Kùzu & Recall):** Hält den historischen Geräte-Kùzu-Graphen (`~270 MB`) und `sync_delta_log.jsonl` (`~130 MB`) sowie die 5 lokalen Wissensspeicher (`dokuwissen`, `codewissen`, `laufzeitwissen`, `verifikationswissen`, `graphwissen`). Wird in **P0b** zuerst streng read-only mit exakter Kùzu-Versionsprüfung gesichert. |
+| **Ubuntu PC (Lokal)** | `192.168.178.41:7474` / `:7687` | **Schicht A (Neo4j-Spiegel):** Hält den persistenten Property-Graph-Spiegel (`16.798` Knoten, Multi-Hop-Visualisierung & Traversal). |
+| **BigQuery & GCS Data Lake** | `shadow-511912.shadow_asi_arch` (`109` Tabellen/Views) | **Schicht E (Analytics & Langzeit-Projektion):** Hält die kombinatorischen Suchräume (`373.740` & `373.520` $\to$ `796`), CPG-/Dual-Graph-Backups und aggregiert `E0..E3`-Evidenzstufen. |
+| **GitHub Actions / Azure DevOps / GitLab CI / Codespaces** | Getrennte Pipelines & Dev-Container je Schicht | **Schicht-isolierte CI & Code-Review:** Jede der 6 Schichten (`A..F`) hat ihren eigenen Unit-/Contract-Testsatz, eigenen Dateibesitz (Claim) und kann in Codespaces/DevOps unabhängig gebaut und geprüft werden. |
+
+---
+
+### 31.15.3 Die 6 strikt getrennten Bauebenen (Eine Schicht pro Auftrag, ein isolierter Test pro Schicht)
+
+> **Oberste Bauregel:** Kein Prompt, kein Subagent und kein PR darf mehr als eine Schicht gleichzeitig ändern. Jede Schicht hat einen klar abgegrenzten Dateibesitz, einen versionierten Ein-/Ausgabevertrag (Schicht C) und einen isolierten Unit-/Contract-Test, der diese Schicht allein beweist.
+
+```mermaid
+flowchart LR
+    A["Schicht A: Graphstrukturen
+AST, CFG, Kùzu-CPG, Neo4j, BQ-Kaskade
+(keine Tool-Entscheidung)"] -->|"GraphHint.v1"| F["Schicht F: Intelligente Steuerung
+Bandit 1 (Mission/Triplet) &
+Bandit 2 (Rust Tool-UCB1 Original 30.10.)"]
+    F -->|"ToolInvocation.v1"| B["Schicht B: Frameworkfunktionen
+8 Movy-Befehle, Scanner, Prover,
+Skry, Tree-sitter, Revela, Z3/cvc5, PARALLAX
+(kein Bandit, kein Speicher)"]
+    B -->|"ToolRun.v1"| D["Schicht D: Datenfluss
+1 Caller -> 1 Tool -> 1 Writer
+Evidenzstufen E0..E3"]
+    D -->|"EvidenceRecord.v1 (E0..E3)"| E["Schicht E: Analytik
+Prometheus :9101 (Live-PIDs/Alter) &
+BigQuery Funnel (liest & zählt nur)"]
+    D -->|"Readback / Episode (E0..E3)"| F
+    C["Schicht C: Datenschnittstellen
+Versionierte JSON/Rust/Python-Schemas
+(kein Live-Lauf)"] -.-> A
+    C -.-> B
+    C -.-> D
+    C -.-> E
+    C -.-> F
+```
+
+#### Schicht A — Graphstrukturen (`GraphHint.v1`)
+- **Was sie ist:**
+  1. **Sichten-Trennung (Master §30 / §48):**
+     - **AST:** `tree-sitter` Move-2024 Parser & `MoveAstParser` (Tupel-/Referenz-Rückgabetypen, `&mut`-Shared-Object-Parameter, Entry-/Public-Package-Sichtbarkeit) sowie `Revela`-Decompiler-AST.
+     - **CFG & Call-/Type-Graph:** `movy analysis export-repo-info` (SQLite: `contract`, `function`, `function_call`, `move_struct`, `move_struct_ability`, `move_function_metadata`) sowie `movy analysis call-graph` / `type-graph` (DOT).
+     - **CPG & 8 Skry-Datalog-Kanten:** `WRITES_SHARED`, `READS_FEED`, `TAKES_CAP`, `GUARDS`, `CHECKS_SENDER`, `UPGRADED_FROM`, `PINNED_TO`, `WRAPS_OBJECT` (jeweils mit `source_revision` und `package_digest`).
+  2. **Echte SQLite-zu-Kùzu-Anbindung & Label-Vereinheitlichung:**
+     - `storage_router.rs::ingest_movy_sqlite_to_kuzu` ruft `KuzuCpgEngine.ingest_movy_repo_graph` mit echten `MERGE`-Inserts für `contracts`, `functions`, `calls` und `structs` auf (ersetzt das bisherige Nur-`SELECT COUNT(*)`-Stub-Skript in `storage_router.rs:514–539`).
+     - Vereinheitlichung der Tabellenlabels zwischen `kuzu_db` (`FunctionNode`, `SharedObjectNode`, `ProtocolNode`) und `kuzu_l2_db` (`Function`, `SharedObject`, `Package`).
+  3. **Dreistufige Kùzu/BQ-Suchraum-Filterung (ohne Triplet-Zwang für Einzelziele):**
+     - Raum 1 (Kombinatorik): $\binom{30}{3} \times 92 = 4.060 \times 92 = 373.520$ Typ-Seed-Kombinationen.
+     - Raum 2 (Funktions-Defekt-Matrix): $12.458 \times 30 = 373.740$ (`function_defect_eval_space`).
+     - 3-Stufen-Kùzu-Filter (`Tier 1`: 96 Same-Channel, `Tier 2`: 300 kausale `Producer -> Propagator -> Monetizer`, `Tier 3`: 400 Cross-Protocol = **$796$ Triplets**) plus direkte Einzelziel-/Einzelproperty-Kandidaten.
+- **Was sie NICHT ist:** Trifft keine Auswahl, welches Verifikationswerkzeug läuft, und startet keinen Runner.
+- **Hauptdateien:** `edge_memory/kuzu_cpg_engine.py`, Graph-Methoden in `rust_controller/src/storage_router.rs`, `scripts/shadow_movy_l0_l9_engine.py`.
+- **Isolierter Schicht-Test:** `test_layer_a_sqlite_ingest_and_w1_w10_graph_hint_roundtrip` (prüft echten SQLite-Ingest $\to$ Kùzu-CPG $\to$ `GraphHint.v1` mit `row_count > 0` und gültigem `package_digest`).
+
+#### Schicht B — Frameworkfunktionen (`ToolRun.v1`)
+- **Was sie ist:** Deterministischer CLI-/Prozess-Aufruf und echter Output-Parser für alle Werkzeuge auf `shadow-control`:
+  1. **Die 8 Movy-Befehle (`external_frameworks/movy`, 10 Workspace-Crates, 7 native Oracles):**
+     - `movy sui fuzz`: Mit zielspezifischen `--onchains`/`--histories`/`--objects` aus dem `TargetStateManifest` (`W3`), aktivem Snapshot-Pre-Seeding in `prepare.rs` (`W1`) und Snapshot-Merge in `fuzz.rs` nur über Größenlimit ohne `> 120s`-Zeitschranke (`W2`).
+     - `movy sui fuzz-one --include-functions <pkg>::<mod>::<fn> --trace --seed <n>`.
+     - `movy sui test --machine-output <json> --trace`: Nur `RC=0` mit ausgeführten Zielfunktionen gilt als `Completed`; `RC=124` wird strikt als `Timeout` klassifiziert.
+     - `movy sui replay-seed -s <seed> -e <env.bin> [-m <fuzz_meta.json>] --trace`: Liefert `TreeTracer`-Call-Tree, `MoveAbort`-Code und `balance_changes` (D4-Seeds + D3-Shared-Objects).
+     - `movy sui static-analysis`.
+     - `movy analysis export-repo-info`: Atomarer SQLite-Export in Temp-Datei + `rename` statt ungeprüftem Löschen vor Lauf (`W9`).
+     - `movy analysis call-graph` & `movy analysis type-graph`.
+  2. **Orthogonale Werkzeuge:**
+     - `move-scanner` (12 Bytecode/AST-Regeln `CAP-01..TIME-12`),
+     - `sui-prover` (`1.5.3` + Boogie + Z3, strikte Trennung `CALIBRATION_HARNESS` vs. `TARGET_BOUND_COMPANION_SPEC`),
+     - `z3` (`4.11.2`) & `cvc5` (`1.4.2`) (`QF_BV` 256-Bit Dual-Solver Racing + 32-Byte BCS-Seed-Generator),
+     - `skry` (Datalog/Soufflé) & `tree-sitter` (Move-2024 AST),
+     - `revela` (`-b` Stackless-Bytecode-Decompiler),
+     - `knowdit` (Semantische Regeln & PTB-Suffix-Chaining),
+     - `PARALLAX` (`sui-fork` auf `:9002` CP `339738000` und `:9005` CP `341905794`): Übergabe echter `candidate_ptb_bytes` aus dem Seed an `replay_checkpoints_with_candidate_ptb` + JSON-RPC/gRPC-v2-Unterstützung (`W4`).
+- **Was sie NICHT ist:** Kein Bandit, kein Gate-Bypass und kein Datenbank-Writer.
+- **Hauptdateien:** `rust_controller/src/vm_execution_bridge.rs`, `rust_controller/src/prover_smt.rs`, `rust_controller/src/parallax_fork.rs`, `external_frameworks/movy/**`.
+- **Isolierter Schicht-Test:** `test_layer_b_framework_cli_builders_and_real_output_parsers` (je Werkzeug ein Parser-Unit-Test auf realer Beispielausgabe + Fehler-/Timeout-Gegenprobe `RC=0`, `RC=1`, `RC=101`, `RC=124`, `RC=127`).
+
+#### Schicht C — Datenschnittstellen (`GraphHint.v1`, `ToolInvocation.v1`, `ToolRun.v1`, `EvidenceRecord.v1`)
+- **Was sie ist:** Ein festes, versioniertes Schema je Schichtgrenze in `config/system-contracts.json`, Rust (`rust_controller/src/result_schema.rs`, `crates/*`) und Python (`src/sui_audit_workflow/schemas.py`):
+  1. `GraphHint.v1` (Schicht A $\to$ F): `{ target_protocol, target_module, target_function, package_digest, checkpoint, defect_triple_id, structural_hints, shared_objects_d3, seed_refs_d4, source_revision }`.
+  2. `ToolInvocation.v1` (Schicht F $\to$ B): `{ decision_id, selected_arm, property_spec_id, spec_provenance, compiled_artifact_path, candidate_ptb_b64, timeout_secs }`.
+     - Strikte `W6`-Regel: Nur Formeln mit echten zielgebundenen Bytecode-/Transitionsrelationen tragen `[CONCRETE_TARGET_SMT2]`; generische Vorlagen ohne konkrete Transitionsgrenzen tragen `[MODEL_SPEC_TEMPLATE]` / `[UNGROUNDED_FREE_VAR_TEMPLATE]`.
+  3. `ToolRun.v1` (Schicht B $\to$ D): `{ decision_id, arm, executed_cmd, process_exit_code, execution_status, formal_verdict, duration_ms, paths_explored, instructions_executed, coverage_hits, abort_seeds, mist_deltas, raw_output_sha256, counterexample_trace }`.
+  4. `EvidenceRecord.v1` (Schicht D $\to$ E/F) mit **4 Evidenzstufen (`E0..E3`) statt Gate-Abbau**:
+     - **`E0` (`RawSignal`):** Roher Fuzzer-Crash (`crashes/*.json`), einzelnes `SAT`-Modell, statischer `MoveScanner`/`Skry`-Fund $\to$ wird für Diagnose, Graph, BigQuery-Analytics und UCB1-Exploration gespeichert, aber **niemals** als verifizierter Befund gemeldet.
+     - **`E1` (`GateAPassed`):** Kein Mock/Test/Kalibrierziel (`!is_calibration_benchmark()`), kein `version=9`-Init-Artefakt, kein `wit_table`-Pseudo-Loop, gültige Capability-Autorisierung $\to$ berechtigt für PARALLAX-/Movy-Fork-Replay.
+     - **`E2` (`ForkReproduced`):** Auf gepinntem PARALLAX-Checkpoint (`339738000` / `341905794`) oder deterministischem `movy sui replay-seed` mit echtem Zustands-/Oracle-/Abort-Nachweis reproduziert (Gate B/D bestanden) $\to$ Neo4j-Kante & hohe Bandit-Belohnung.
+     - **`E3` (`VerifiedBountyFinding`):** Unabhängiger Zweitzeuge aus getrennter Solverfamilie (`dual_tool_confirmation == true`, `p_bounty_score >= 0.9346`) **plus** gemessene PARALLAX-Netto-Extraktion $> \$100$ (Gate C) **plus** bestandene Negativkontrolle $\to$ **einzige Stufe**, die als bestätigter Befund (`WITNESS_CONFIRMED` / `verified_findings_v4`) gezählt wird.
+- **Was sie NICHT ist:** Führt keinen Live-Prozess und keinen DB-Write aus.
+- **Isolierter Schicht-Test:** `test_layer_c_contract_schemas_and_e0_to_e3_tier_promotion` (prüft Rust$\leftrightarrow$Python-JSON-Kompatibilität und weist nach, dass `E0..E2` niemals ohne gemessene `>$100`-Extraktion + Zweitzeugen auf `E3` hochgestuft werden).
+
+#### Schicht D — Datenfluss (Ein Aufrufer $\to$ Ein Werkzeug $\to$ Ein Writer)
+- **Was sie ist:**
+  1. **P0-Entkopplung des Orchestrators (`scripts/movy_dual_solver_sync_orchestrator.py` & `shadow-movy-orchestrator.service`):**
+     - Systemd-Unit erhält **`KillMode=process`** (damit ein Neustart des Python-Orchestrators **niemals** die 12 laufenden `movy sui fuzz`-Worker-Prozesse mitreißt).
+     - Alle Kùzu-Zugriffe im Orchestrator (`sync_movy_graphs_to_neo4j_and_kuzu`, `forward_movy_candidates_to_orthogonal_frameworks`) laufen in einem **isolierten Subprozess (`subprocess.run([sys.executable, ...], timeout=25)`)** statt `in-process` über `_kuzu.cpython-312.so`. Ein C++-Fehler oder Lock-Timeout in Kùzu liefert einen sauberen Exit-Code an den Orchestrator, ohne den Orchestrator-Hauptprozess durch `SIGSEGV` (`11/SEGV`) zu beenden.
+  2. **Sauberes Evidenz-Routing (`storage_router.rs` & `cloud_sync.rs`):**
+     - `E0..E3`-Ereignisse fließen mit ihrem `evidence_tier`-Feld in `sophia_episodes`, `cognee_telemetry_events`, `ucb1_bi_telemetry.jsonl` und den BigQuery-Telemetrie-Stream (`cloud_sync.rs` blockiert `E0..E2` nur für die `verified_findings`-Bounty-Tabelle, **nicht** für die Telemetrie-/Episoden-Tabellen!).
+     - Nur `E3` schreibt in `verified_findings_v4` und `latest_verified_bounties.json`.
+     - MCP-Failover in `src/sui_audit_workflow/mcp_server.py:984` markiert Neo4j-/Kùzu-Failover-Antworten explizit mit `"source": "failover"` (`W10`).
+- **Was sie NICHT ist:** Führt nicht alle 9 Arme parallel pro Iteration aus.
+- **Isolierter Schicht-Test:** `test_layer_d_orchestrator_kuzu_subprocess_isolation_and_e0_e3_writer_routing` (beweist, dass ein Exit `-11` (`SIGSEGV`) im Kùzu-Subprozess vom Orchestrator abgefangen wird und `E0` in die Telemetrie, aber nicht in `verified_findings_v4` geschrieben wird).
+
+#### Schicht E — Analytik (Prometheus `:9101` & BigQuery lesen und zählen)
+- **Was sie ist:**
+  1. **Ehrliche Live-Prozess- und Alters-Telemetrie (`scripts/monitoring/shadow_prometheus_exporter.py`):**
+     - Zählt `shadow_movy_active_processes` bei jedem Scrape direkt aus `/proc` (`pgrep -af 'movy sui fuzz'`), exportiert `shadow_orchestrator_nrestarts`, `shadow_last_crash_age_seconds` und `shadow_last_smt_witness_age_seconds`.
+  2. **BigQuery Cyber Lake Funnel (`cloud_platform/*`, `scripts/analyze_bigquery_funnel.py`):**
+     - Liest und zählt `E0` (Roh-Signale), `E1` (Gate A), `E2` (Fork-Reproduktion) und `E3` (verifizierte Bounties) getrennt nach `source_revision` und `binary_sha256`.
+     - Trennt historische MD-70-Zahlen vom 08.11. (`17,8 Mio. Execs`, `582 Hits`) strikt von aktuellen Läufen.
+- **Was sie NICHT ist:** Schreibt **nicht** die nächste Mission und greift nicht in die Bandit-Auswahl ein.
+- **Isolierter Schicht-Test:** `test_layer_e_exporter_live_proc_probe_and_bq_tier_counts` (beweist, dass der Exporter echte Prozesszahlen + Dateialter misst und keine gecachten Konstanten liefert).
+
+#### Schicht F — Intelligente Steuerung (Zwei getrennte Banditen auf Basis des Originals vom 30.10.)
+- **Was sie ist:**
+  1. **Bandit 1 — Mission-/Triplet-/Seed-Steuerung (`rust_controller/src/search_planner.rs`):**
+     - Lädt reale Missionen aus Kùzu/BigQuery (`fetch_prioritized_4d_missions` statt synthetischer Platzhalter (`W7`)) über den `373.740`-Funktions-Defekt-Raum bzw. den `373.520`-Typ-Seed-Raum ($\to 796$ Triplets) sowie Einzelziel-Missionen.
+     - Berücksichtigt Sophia-III-Negativ-Cache (`negative_cache = 1` für identischen `package_digest`) und Kùzu-Multi-Hop-Gewichte (`W1..W10`).
+  2. **Bandit 2 — Rust Tool-Arm UCB1 (`rust_controller/src/scheduler.rs`, Original-Semantik vom 30.10. aus `docs/recovery-evidence/jetson-originals/rust_controller/src/scheduler.rs`):**
+     - **Eine** kanonische Tool-Bandit-Implementierung in Rust (Python-Skripte lesen den Zustand nur über Schicht C).
+     - **Vollständige Armliste inklusive `ParallaxForkReplay`:** `MovyFuzzer`, `MovyConcolic`, `SuiMoveProver`, `Z3Cvc5Smt`, `MoveScanner`, `SkryDatalog`, `SkryTreeSitter`, `Knowdit`, `RevelaDecompile`, `ParallaxForkReplay`; nicht installierte Binaries (`CertoraCvlm` mit `shadow_certora_cvlm_status=0`) werden beim Start als `ToolUnavailable` maskiert, damit UCB1 keine Iterationen mit `exit=127` verschwendet.
+     - **Zielwechsel-Fix (Original 30.10.):** Beim Wechsel des Zielpakets wird **nur** `AntiLoopCircuitBreaker::reset_for_new_target()` zurückgesetzt — **niemals** das gelernte Bandit-Strafengedächtnis (`reset_feedback_for_new_target` löscht keine Arm-Historie mehr!).
+     - **`PendingSelection`-Sicherung:** Jede gezogene `PendingSelection` wird bei einem frühen `continue` (`main.rs:1115`) deterministisch freigegeben (`cancel_pending_selection`), sodass Explorations- und Reserve-Quoten (`15 %`) exakt erhalten bleiben.
+     - **Gemessene Belohnung aus `ToolRun.signals` + Evidenzstufe `E0..E3` (`compute_measured_reward`):**
+       - Sauberer Lauf ohne neues Coverage-/Trace-/Inversions-Signal (`CLEAN_EXECUTION` mit $\Delta\text{cov}=0, \text{signals}=0$) $\to$ **`reward = 0.0`** (keine pauschale `0.35`-Belohnung für leere Läufe!),
+       - `E0` (neues Coverage-/Trace-/SAT-Signal) $\to$ `0.10..0.25` (aus `compute_measured_reward`),
+       - `E1` (Gate A bestanden, Replay-Kandidat) $\to$ `0.35`,
+       - `E2` (auf gepinntem PARALLAX-Checkpoint `339738000` / `341905794` reproduziert) $\to$ `0.70`,
+       - `E3` (Gate C $> \$100$ + unabhängiger Zweitzeuge bestätigt) $\to$ `1.00`,
+       - Fehlalarm-Strafe nach Original (`apply_cognee_fp_penalty`, ab 3 Fehlalarmen in Folge $\times 3$ Eskalation).
+     - **SQLite-Persistenz (`ucb1_bandit_state_v2`):** Vollständiger Bandit-Zustand (`pulls`, `reward_sum`, `cognee_penalties`, `consecutive_fps`, `context_scores`) wird nach jedem abgeschlossenen Pull in SQLite gespeichert und beim Kaltstart geladen.
+- **Was sie NICHT ist:** Ist nicht der Graph selbst und führt keine CLI-Werkzeuge direkt aus.
+- **Isolierter Schicht-Test:** `test_layer_f_original_3010_ucb1_target_switch_pending_guard_and_sqlite_persistence` (deterministischer Seed-Test für Zielwechsel, `PendingSelection`-Abbruch, `E0..E3`-Reward-Zuordnung und Cold-Restart-Folgeauswahl).
+
+---
+
+### 31.15.4 Verbindliche Phasen-Reihenfolge (P0 bis P6 — Eine Phase nach der anderen mit VM-Abnahme)
+
+| Phase | Schicht | Konkreter Bauauftrag (1 Owner) | Unabhängiger Unit-/VM-Abnahmetest |
+|---|---|---|---|
+| **P0: Orchestrator & Kùzu-Prozessisolation** | **D / B** | 1. In `scripts/movy_dual_solver_sync_orchestrator.py` alle Kùzu-Aufrufe (`sync_movy_graphs_to_neo4j_and_kuzu`, `forward_movy_candidates_to_orthogonal_frameworks`) in einen isolierten Kindprozess (`subprocess.run` mit 25s Timeout) auslagern, sodass `_kuzu.cpython-312.so` niemals im Orchestrator-Hauptprozess geladen wird.<br>2. In `/etc/systemd/system/shadow-movy-orchestrator.service` `KillMode=process` setzen.<br>3. In `shadow_prometheus_exporter.py` echte `/proc`-Prozesszählung + Output-Alter aktivieren. | `pytest tests/test_movy_process_supervision.py`; auf `shadow-control`: `NRestarts` bleibt über **30 Minuten konstant (`+0`)**, alle **12 `movy sui fuzz`-Worker** laufen durchgehend (`elapsed > 30 min`), neue Crash-/Coverage-Dateien mit frischem Zeitstempel. |
+| **P0b: Jetson-Graph & historische Platten read-only sichern** | **A** | Sobald LAN-SSH-Zugriff auf Jetson (`192.168.178.36:/home/or/shadow1`) vom Nutzer freigeschaltet ist: `pip show kuzu`, `sha256sum` von `kuzu_db/*` (~270 MB), `sync_delta_log.jsonl` (~130 MB) und allen 5 Stores erfassen $\to$ Read-Only-Kopie auf PC & GCS $\to$ Lesetest auf Kopie mit identischer Kùzu-Version. Historische Fatma-Datenplatte auf VM nur **einzeln und read-only** prüfen. | `SHA-256(Jetson) == SHA-256(PC) == SHA-256(GCS)`; Read-Only-Inventar der Knoten-/Kantentabellen ohne Schreiben am Original. |
+| **P1: Provenienz & sauberer Revisions-Build** | **C / B** | `W1`, `W5`, `W6`, `W7`, `W8` sauber gegen Git-Revision bereinigen (`cluster_coordinator.rs` & `monitor.rs` lesen Ziel-Host aus `config/gcp-targets.json`); VM-Checkout `/mnt/disks/shadow-data/Shadow1` auf nachvollziehbaren Git-Commit + dokumentierten Patch-Digest bringen; `movy` und `shadow-rust-controller` einmal reproduzierbar bauen (`W11`). | `cargo test --release --all-targets` auf VM; `sha256sum /usr/local/bin/movy /usr/local/bin/shadow-rust-controller /proc/$(pidof shadow-rust-controller)/exe` stimmen exakt mit dem Build-Artefakt überein. |
+| **P2: Framework-Verträge & Chain-/Snapshot-Bindung** | **B** | `W1..W4`, `W9` umsetzen: `prepare.rs` Snapshot-Pre-Seeding aktiv; `fuzz.rs` Merge ohne `> 120s`-Sperre; `vm_execution_bridge.rs` übergibt echte Paket-/Objektlisten und Flash-Venue pro Ziel aus Config; `parallax_fork.rs` + `main.rs` übergeben echte `candidate_ptb_bytes` aus dem Seed an `:9002`/`:9005`; `export-repo-info` ersetzt SQLite atomar. | `test_layer_b_framework_cli_builders_and_real_output_parsers` grün; alle 8 Movy-Subcommands + Scanner/Prover/Skry/Tree-sitter/Revela/Z3/cvc5/PARALLAX liefern valide `ToolRun.v1`-Strukturen; Worker-Snapshots `env.bin` enthalten echte hydrierte Onchain-Objekte. |
+| **P3: Graph-Ingest & 3-Tier-Kaskade (`373k -> 796`)** | **A** | `ingest_movy_sqlite_to_kuzu` schreibt echte `export-repo-info`-Knoten/Kanten in Kùzu; Label-Harmonisierung `FunctionNode`/`Function`; Call-/Type-Graph, Skry-Facts und Tree-sitter-AST fließen in Kùzu-CPG; 3-stufige Filterung (`373.520` / `373.740` $\to$ `796` Triplets + Einzelziel-Missionen) liefert `GraphHint.v1`. | `test_layer_a_sqlite_ingest_and_w1_w10_graph_hint_roundtrip` grün; Ingest $\to$ Query verändert nachweisbar die generierte `PropertySpec` (`GraphHint != Fallback`). |
+| **P4: Datenfluss, Evidenzstufen `E0..E3` & Analytics** | **C / D / E** | `EvidenceRecord.v1` mit Stufen `E0..E3` in `result_schema.rs`, `storage_router.rs` und `cloud_sync.rs` verankern; `E0..E2` fließen als markierte Telemetrie nach SQLite/BigQuery, nur `E3` nach `verified_findings_v4`; `fetch_prioritized_4d_missions` und MCP-Failover (`source=failover`, `W10`) aktivieren. | `test_layer_c_contract_schemas_and_e0_to_e3_tier_promotion`, `test_layer_d_...`, `test_layer_e_...` grün; `E0`-Signal erscheint im BQ/SQLite-Funnel als `E0`, `verified_findings_v4`-Zähler bleibt für `E0..E2` unverändert. |
+| **P5: Dual-Bandit-Steuerung (Original 30.10. + Persistenz)** | **F** | Bandit 1 (`SearchPlanner`) und Bandit 2 (`Ucb1Bandit` mit Original-30.10.-Semantik: `ParallaxForkReplay`-Arm, Maskierung von `ToolUnavailable`-Armen, Zielwechsel setzt nur Circuit-Breaker zurück, `PendingSelection`-Guard bei `continue`, Reward nur aus `ToolRun.signals` + `E0..E3`, SQLite-Persistenz `ucb1_bandit_state_v2`) fertigstellen. | `test_layer_f_original_3010_ucb1_target_switch_pending_guard_and_sqlite_persistence` grün; Cold-Restart verändert nachweisbar die nächste Werkzeug- und Missionsauswahl. |
+| **P6: Geschlossener End-to-End-Referenzlauf** | **A$\to$F** | Kontrollierter Durchlauf über die gesamte Kette (`GraphHint -> PropertySpec -> ToolInvocation -> ToolRun -> EvidenceRecord E0..E3 -> StorageRouter -> Neustart -> geänderte Folgeauswahl`) auf positiver Referenz, gepatchter Negativkontrolle sowie den realen Kandidaten (`w9_clmm_hydrated/0.json`, `Typus RUN-DAEMON-1795001289297`, `sui_x_oracle_rules/11.json`). | Vollständige Kette lokal & auf `shadow-control` belegt; `full_loop_accepted` wird **nur** bei echtem `E3`-Befund + bestandener Negativkontrolle auf `true` gesetzt. |
+
+
+
+### Prüferkorrektur zu §31.15 und konkreter Codex-Rücklauf — 18.11.2026
+
+§31.15 übernimmt die bestätigte Orchestrator-Diagnose, seine Vorschläge sind jedoch nicht pauschal abgenommen. KillMode=control-group zunächst erhalten; KillMode=process entzieht Worker dem erwarteten Stop-/Restart-Lifecycle. Systemd rät davon ab: https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html . Separate Prozessgruppen ändern keine Cgroup-Zugehörigkeit. Falls eigenständiger Workerlebenszyklus später nötig ist: eigene verwaltete Units mit Stop-/Cleanup-/Duplikatprüfung.
+
+Kuzu-Isolation muss ALLE nativen Entry-Points abdecken: Readonly-Probe, Graphsync und Skry-Ingest. Reviewanker im untersuchten Orchestrator: _probe_kuzu_readonly_counts (um460), Graphsync (um729), Skry-Ingest (um1471); aktuelleZeilen neuauflösen. Subprozess-Signalexit, Timeout und ungültige/leere Antworten explizit behandeln. Keine fehlgeschlagene Schreiboperation als erfolgreich melden. Python-Exceptionhandler fängt nativeSIGSEGV nicht.
+
+Keine weiteren Bandit-/Rewardumbauten aus dem Lifecyclefehler ableiten. Mission-/Strategie-/Tool-/Seedscheduler anhand ihrer Caller unterscheiden. Starre Rewards und p_bounty>=0.9346 nicht als kalibrierte Wahrscheinlichkeit übernehmen. KleineSnapshots/Exit0/Workerzahl sind allein keine fachlicheAbnahme. Kernreferenz und produktiveFindingmeldung bleiben getrenntePrüfbereiche.
+
+Codex-Paket C-EXPORTER-LIVENESS-20261118: scripts/monitoring/shadow_prometheus_exporter.py und tests/test_exporter_movy_liveness.py. NativeProcfs-Identität statt psSubstring; exakteOutputzuordnung, echtePIDzählung auchbeiMehrfachprozessen proZiel; Shell/grep/fuzz-one/Zombies ausgeschlossen; fehlgeschlageneAbfrage=NaN mit shadow_movy_process_probe_up=0 statt unechtem0. LokaleTests18/18 (8neu+10Supervisor). IsolierteexakteHelper aufVM8/8, liveProcprobevollständig; KEINExporterdeployment/Servicewechsel. Beleg: artifacts/ref-run-2026-11-18/codex-exporter-liveness-tests.log. ARGON integriert nachClaimprüfung und prüftEndpoint gegen tatsächlicheProzesse.

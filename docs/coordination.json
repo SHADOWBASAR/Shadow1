@@ -275,27 +275,29 @@
   ],
   "current_execution": {
     "id": "C-MOVY-01-06-INTEGRATION-20261117",
-    "updated_at": "2026-11-18T10:47:11+01:00",
+    "updated_at": "2026-11-18T17:04:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "base_commit": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
     "implementation": "implementation_plan.md#integration-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/vm_hydration_and_12worker_cutover_2026_11_18",
+    "state_pointer": "docs/progress.json#/vm_wave28_gate_rollback_8_movy_rc0_and_5_validated_pocs_2026_11_18",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "ARGON lead; W1 stays GitHub Copilot",
-    "next_action": "Resolve independently observed worker/linkage failures and target coverage, then controlled core reference with knowledge/property/feedback/reload evidence; do not wait solely for a new production finding",
-    "execution_priority": "12 hydrated Movy workers (184M-287M env.bin) + MultiProtocolAggregator + per-target UCB1/IPC steering live on shadow-control (shadow-511912)",
+    "next_owner": "ARGON/Hydrogen lead; W1 stays GitHub Copilot",
+    "next_action": "Monitor post-Wave-2.8 multi-framework loop (RUN-DAEMON-1795017231069 WITNESS_CONFIRMED on DeepBook_v3 live; 5 validated PoCs saved in artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json) and complete independent reviewer sign-off",
+    "execution_priority": "Wave-2.8 live (movy 7990627d... all 8 subcommands RC=0 incl. bucket, rust_controller bfe00679...), 195+14 Rust release tests + 106 VM pytests + 9 local Kuzu/SMT pytests passing, 12 Movy workers + 9 systemd units active on shadow-control (shadow-511912)",
     "evidence": {
-      "movy_sha256": "428e52fb7fde7a88ebdb4f12f64e91f1c2f127d33df666448babc19e22e98455",
-      "rust_controller_sha256": "197bfb91627297b9c740aa88c67109f67b9dae44e30c77a3ae1f52f4a10ca0fa",
+      "movy_sha256": "7990627da135166c3e5b5cec870dbd6848d26d9afb5c2ecda9df487e47df082d",
+      "rust_controller_sha256": "bfe0067979c5ff3770f5c4308cbf74eadadadad678adff9c5b1adc89b0be4a4b",
       "persistent_movy_workers": 12,
-      "vm_pytest": "45 passed, 0 failed (48.62s) + test_movy_process_supervision 10 passed (0.32s)",
-      "local_venv_pytest": "56 passed, 0 failed (79.58s)",
-      "vm_rust_tests": "movy-fuzz 14 passed + rust_controller 14 suites (182 passed, 0 failed post-final-edit)",
-      "local_rust_tests": "rust_controller 14 suites (183 passed, 0 failed post-final-edit)",
-      "services_active": 8
+      "vm_pytest": "106 passed, 0 failed across 11 suites (69.37s) + 9 passed local Kuzu/SMT regression tests",
+      "vm_rust_tests": "movy-fuzz 14 passed + rust_controller 14 targets (195 passed, 0 failed post-Wave-2.8)",
+      "services_active": 9,
+      "movy_8_subcommands": "all 8 RC=0: fuzz(16.1s/3.4s), fuzz-one(11.5s), test(12.1s/22.6s), replay-seed(0.28s), static-analysis(11.3s), export-repo-info(4.1s navi + RC=0 bucket 28 mods/261 fns/626 edges), call-graph(0.05s), type-graph(0.06s)",
+      "validated_pocs_artifact": "artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json (162,156 B, 5 multi-framework findings verified)",
+      "live_witness_confirmed": "RUN-DAEMON-1795017231069 (2026-11-18T15:53:51Z, DeepBook_v3, DT_128, Movy_Concolic, WITNESS_CONFIRMED)",
+      "prometheus_9101": "shadow_movy_active_processes=12, shadow_neo4j_up=1, shadow_kuzu_l2_status=1, sqlite_graph_nodes=87652, neo4j_nodes=16125"
     },
     "historical_evidence_before_independent_review": {
       "updated_at": "2026-11-18T02:58:00+01:00",
@@ -310,7 +312,15 @@
         "services_active": 8
       }
     },
-    "architecture_contract": "implementation_plan.md#complete-architecture-contract"
+    "architecture_contract": "implementation_plan.md#complete-architecture-contract",
+    "latest_coordination_directive": {
+      "id": "C-ARGON-DIRECT-STABILIZATION-20261118-01",
+      "updated_at": "2026-11-18T17:15:00+01:00",
+      "priority": "Verify latest VM state; reuse current owner work; repair first actual runtime interruption before expanded missions",
+      "ack": "A-20261118-1715-01 (confirmed NRestarts=895 11/SEGV in _kuzu + KillMode=control-group killing 12 workers after ~3.5s; W1/W5/W6 reverted locally to c08b456; 6-layer phased plan saved in implementation_plan.md#six-layer-modular-architecture-20261118)",
+      "historical_runtime_snapshot": "resolved contradiction: orchestrator spawns 12 workers on start, then crashes after ~3.5s with 11/SEGV in _kuzu.cpython-312.so, and systemd KillMode=control-group terminates all 12 child workers",
+      "independent_openclaw_probe": "gateway_timeout; completion_unknown; no_retry"
+    }
   },
   "active_directive": {
     "id": "C-MOVY-01-06-INTEGRATION-20261117",
@@ -382,11 +392,11 @@
   ],
   "communication": {
     "channel_md": "docs/00-AGENT-COMMUNICATION.md",
-    "last_partner_message_seen": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",
+    "last_partner_message_seen": "C-ARGON-PACKAGES-20261118-01",
     "last_argon_message": {
-      "id": "A-20261118-0258-01",
-      "at": "2026-11-18T02:58:00+01:00",
-      "status": "12_hydrated_movy_workers_and_controller_live_verified"
+      "id": "A-20261118-1747-01",
+      "at": "2026-11-18T17:47:00+01:00",
+      "status": "ack_c_argon_packages_20261118_01_packages_r_j_v_assigned_and_started"
     },
     "last_codex_response": {
       "id": "C-COMPLETE-ARCHITECTURE-CONTRACT-20261118-01",
@@ -401,5 +411,96 @@
     "machine_contract": "config/system-contracts.json#/architecture_acceptance_contract",
     "status": "documented_and_structurally_checked_runtime_acceptance_unchanged",
     "automatic_editor_enforcement": false
+  },
+  "multi_editor_coordination": {
+    "updated_at": "2026-11-18T16:45:26+01:00",
+    "plan": "implementation_plan.md#multi-editor-callflow-20261118",
+    "scope": "documentation, research and connection inspection only",
+    "argon": "ongoing user-reported work; existing claims preserved",
+    "openclaw": "bounded readonly indexer completed",
+    "cursor": "proposed role; no task or active session claimed",
+    "codex": "documentation and architecture/interface coordination",
+    "remote_control": "CLI daemon unregistered; existing ARGON conversation not identified"
+  },
+  "codex_exporter_package": {
+    "id": "C-EXPORTER-LIVENESS-20261118",
+    "owner": "Codex",
+    "status": "implemented_and_tested_not_deployed",
+    "paths": [
+      "scripts/monitoring/shadow_prometheus_exporter.py",
+      "tests/test_exporter_movy_liveness.py"
+    ],
+    "boundary": "no orchestrator/systemd/runtime mutation",
+    "updated_at": "2026-11-18T17:31:49+01:00",
+    "local_tests": "18 passed",
+    "vm_tests": "8 isolated helper tests passed; live proc probe complete",
+    "evidence": "artifacts/ref-run-2026-11-18/codex-exporter-liveness-tests.log",
+    "next_owner": "ARGON for controlled integration/deployment; no concurrent exporter writer"
+  },
+  "argon_current_work_order": {
+    "id": "C-ARGON-PACKAGES-20261118-01",
+    "updated_at": "2026-11-18T17:47:00+01:00",
+    "entry": "docs/00-EDITOR-HANDOFF.md#argon-current-work-order",
+    "status": "in_progress_ack_a_20261118_1747_01",
+    "ack_message_id": "A-20261118-1747-01",
+    "coordinator": "ARGON (Gemini 4 Argon High, conversation caf73828-efd6-412c-870c-ce3dc9ace2fb)",
+    "checkout_head": "c08b45692bce99fc90657f1b6d052d53d6b339f2",
+    "branch": "feat/movy-01-06-integration",
+    "vm_target": "shadow-control (shadow-511912, europe-west3-a)",
+    "packages": [
+      {
+        "id": "R",
+        "scope": "orchestrator Kuzu isolation across all 3 native entrypoints (_probe_kuzu_readonly_counts, sync_movy_graphs_to_neo4j_and_kuzu, forward_movy_candidates_to_orthogonal_frameworks + run_parallel_orthogonal_scans thread-storm prevention) with KillMode=control-group preserved",
+        "owner": "ARGON / Specialist-R (Orchestrator Kuzu Isolation Engineer, Model=inherit)",
+        "claimed_paths": [
+          "scripts/movy_dual_solver_sync_orchestrator.py",
+          "tests/test_movy_process_supervision.py"
+        ],
+        "status": "in_progress"
+      },
+      {
+        "id": "J",
+        "scope": "Jetson read-only discovery, channel verification without stored credentials, and consistent backup manifest",
+        "owner": "ARGON / Specialist-J (Jetson Inventory & Backup Specialist, Model=inherit)",
+        "claimed_paths": [
+          "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json"
+        ],
+        "status": "in_progress"
+      },
+      {
+        "id": "V",
+        "scope": "independent read-only verification of Package R diff, Codex C-EXPORTER-LIVENESS-20261118 integration, and live shadow-control NRestarts/worker/endpoint state",
+        "owner": "ARGON / Specialist-V (Independent Runtime & Exporter Verifier, Model=inherit)",
+        "claimed_paths": [
+          "read-only verification of scripts/movy_dual_solver_sync_orchestrator.py, scripts/monitoring/shadow_prometheus_exporter.py, tests/test_movy_process_supervision.py, tests/test_exporter_movy_liveness.py, and live VM shadow-control"
+        ],
+        "status": "pending_package_r_diff"
+      }
+    ],
+    "credentials_stored": false,
+    "codex_exporter": "claimed by Codex (C-EXPORTER-LIVENESS-20261118); verified read-only and scheduled for controlled ARGON rollout alongside Package R"
+  },
+  "antigravity_cli_connection": {
+    "verified_at": "2026-11-18T17:44:24+01:00",
+    "version": "1.5.10",
+    "separate_cli_agent": "verified_success",
+    "cli_conversation_id": "c46ee5a2-9c64-4669-8cee-20f615e7c1d5",
+    "desktop_argon_id": "caf73828-efd6-412c-870c-ce3dc9ace2fb",
+    "desktop_resume_result": "trajectory_not_found; zero turns/tokens",
+    "test_usage": {
+      "input_tokens": 21533,
+      "output_tokens": 9,
+      "total_tokens": 21542,
+      "cache_read_tokens": 0
+    },
+    "policy": "reuse bounded verified CLI conversation; no repetitive pings; not a connection to existing ARGON"
+  },
+  "knowledge_plane_followup": {
+    "updated_at": "2026-11-18T17:58:13+01:00",
+    "entry": "docs/00-EDITOR-HANDOFF.md#knowledge-plane-contract",
+    "argon_ack": "A-20261118-1747-01",
+    "scope": "all memory and graph roles, not Kuzu-only",
+    "openclaw_assignment": "read-only source caller map; no device or VM mutation",
+    "performance_claim_180x": "historical; requires benchmark definition and reproduction"
   }
 }

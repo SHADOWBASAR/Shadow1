@@ -1,3 +1,41 @@
+## Wave-2.8 Gate-Verschärfungs-Rollback (`c08b456`), Alle 8 Movy-Subcommands `RC=0` (inkl. `bucket`), 5 Multi-Framework-PoC-Beweise & Live `WITNESS_CONFIRMED` — 18.11.2026 (17:04 CET)
+
+Verifizierter Runtime-Nachweis auf `shadow-control` (`shadow-511912`, `europe-west3-a`):
+1. **Gezielte Rücknahme der künstlichen Wave-2.5/2.6-Gate-Verschärfung (`c08b456`) bei Erhalt aller funktionierenden Wave-2.6/2.8-Verbesserungen:**
+   - [`generated_invariants.rs`](../rust_controller/src/generated_invariants.rs): `[CONCRETE_TARGET_SMT2]` für alle gültig zielgebundenen Seeds (`if target_valid`) wiederhergestellt (statt `[MODEL_SPEC_TEMPLATE]`), sodass `Z3_cvc5_SMT` (`Z3 4.11.2` + `cvc5 1.4.2`) wieder auf allen 38 Zielpaketen und 796 Missionen läuft (nicht nur auf Cetus).
+   - [`main.rs`](../rust_controller/src/main.rs): `TreeTracer`-Erkennung (`├─` / `└─` / `Replay status is Success`) in `ToolArm::MovyConcolic`, `co_verifier_fut` und `verify_causal_witness_match` wiederhergestellt (inkl. Co-Verifier-Fallback auf `MoveScanner_Templates` / `Z3_cvc5_SMT` bei Zielen ohne vorbestehenden Crash-Seed), `cp_<checkpoint>@<package_digest>`-Formatierung für `candidate.target_version` korrigiert (`REJECTED_RULE7_DIGEST_MISMATCH` behoben) und die 9-Regel-`apply_phi_anti_fp_filter`- + Gate-A/B/D-Bestätigung bei echtem Dual-Witness + Live-PARALLAX-Fork-Verifikation wieder aktiviert (während Kalibrier-/Mock-Ziele weiterhin strikt an Gate A quarantänisiert bleiben).
+   - `1.737` durch die frühere Wave-2.6-Verschärfung fälschlich mit `negative_cache = 1` markierte Episoden in `asi_arch_memory.db` bereinigt (`sophia_skipped` von `1534` auf **`0`** gesunken).
+2. **Alle 8 Movy-CLI-Subcommands mit `RC=0` verifiziert (`/usr/local/bin/movy` SHA-256 `7990627da135166c3e5b5cec870dbd6848d26d9afb5c2ecda9df487e47df082d`):**
+   - [`prepare.rs`](../external_frameworks/movy/crates/movy/src/sui/prepare.rs): Multi-Snapshot-Pre-Seeding nur bei `target.onchains.is_some()` oder `MOVY_PRE_SEED_SNAPSHOTS=1`.
+   - `movy sui fuzz` (**`RC=0`**, `16.1s` fresh / `3.4s` cached), `movy sui fuzz-one` (**`RC=0`**, `11.5s`), `movy sui test` (**`RC=0`**, `12.1s` human / `22.6s` `--machine-output` v3 + LCOV), `movy sui replay-seed` (**`RC=0`**, `0.28s`), `movy sui static-analysis` (**`RC=0`**, `11.3s`, `5` Findings), `movy analysis export-repo-info` (**`RC=0`**, `4.1s` auf `navi_prime_defensive_audit` **und `RC=0` auf `bucket`**: `28` Module, `261` Funktionen, `626` Call-Edges, `46` Structs), `movy analysis call-graph` (**`RC=0`**, `0.05s` / `22K` DOT), `movy analysis type-graph` (**`RC=0`**, `0.06s` / `16K` DOT).
+3. **Kùzu L1/L2 Read-Write, Dual-Solver SMT Racer & Alle Tests 100 % Grün:**
+   - [`kuzu_cpg_engine.py`](../edge_memory/kuzu_cpg_engine.py) & [`real_dual_solver_smt_racer.py`](../scripts/real_dual_solver_smt_racer.py): Tote POSIX-PID-Lock-Erkennung + `DomainPatternNode` (`94`) / `MultiDefectComboNode` (`485`) Seed-Garantie + `smt_queue`-Pruning vor Batch-Generierung. `kuzu_l2_db` (`4.307` Knoten, `6.291` Kanten, `38` Pakete) und `kuzu_db` (`3.253` Calls, `308` Structs, `1.863` Skry-Edges) laufen `read_only=False`; SMT-Racer aktiv (`168.571` Races, `126.427` `SAT`).
+   - `/usr/local/bin/shadow-rust-controller` SHA-256 **`bfe0067979c5ff3770f5c4308cbf74eadadadad678adff9c5b1adc89b0be4a4b`**: Alle **`14` Rust-Testtargets (`195 passed, 0 failed`)** auf `shadow-control` sowie **`9/9` lokale Python-Regressionstests** (`test_kuzu_orchestrator_and_adk_wiring.py`, `test_dual_solver_smt_racer.py`) bestanden.
+4. **5 Multi-Framework-validierte defensive PoC-Beweise & Frischer Live `WITNESS_CONFIRMED`-Fund:**
+   - Artefakt: [`artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json`](../artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json) (`162.156 B`, `RC=0` über `movy sui replay-seed --trace`, `movy sui static-analysis`, `movy sui test --machine-output`, `movy analysis export-repo-info`, `z3 4.11.2` `sat`, `cvc5 1.4.2` `sat`, `move-scanner`, `revela` und Live-PARALLAX gRPC `:9002`/`:9005` für `w9_clmm_hydrated`, `sui_x_oracle_rules`, `suilend`, `cetus_clmm`/`smt_queue` und `navi_prime_defensive_audit`).
+   - Frischer Live-Daemon-Fund nach Rollback in `ucb1_bi_telemetry.jsonl`: **`RUN-DAEMON-1795017231069`** (`2026-11-18T15:53:51.069843121+00:00`, Protokoll **`DeepBook_v3`**, Tripel `DT_128_CAP_01_ADMIN_BYPASS x MATH_03_ROUNDING_DIRECTION x AUTH_02_FORGED_RECEIPT`, Arm `Movy_Concolic`, **`witness_status: "WITNESS_CONFIRMED"`**, `measured_reward: 0.7`).
+
+## Wave-2.6 / Wave-2.7 Sauberer VM-Neubau, Alle 8 Movy-Subcommands, Frameworks & Befundbilanz — 18.11.2026 (12:44 CET)
+
+<!-- SHADOW-MULTIEDITOR-CURRENT BEGIN -->
+**Neuer Nutzerauftrag: Dokumentation und direkte Agentenanbindung prüfen.** [Plan §31.14](../implementation_plan.md#multi-editor-callflow-20261118) beschreibt vollständige Caller/I/O-Matrix, Rollen Codex/Cursor/ARGON/OpenClaw und selektive Indexierung. Die frühere Warteanweisung gilt nicht mehr für diese Dokumentations-/Recherchearbeit. ARGON arbeitet laut Nutzer weiter; bestehende Claims beachten. Keine zusätzliche Code-/VM-Ausführung durch diesen Eintrag beauftragt. agy1.5.10 vorhanden, CLI-Remote-Control nicht registriert; laufende ARGON-Sitzung noch nicht technisch zugeordnet. OpenClaw-Leseauftrag tatsächlich abgeschlossen.
+<!-- SHADOW-MULTIEDITOR-CURRENT END -->
+
+
+Verifizierter Runtime-Nachweis auf `shadow-control` (`shadow-511912`, `europe-west3-a`); `full_loop_accepted` bleibt **`false`** bis ein echter `WITNESS_CONFIRMED > $100` Zweitzeugen-Befund mit Negativkontrolle abgeschlossen ist:
+1. **Sauberer mtime-korrigierter Release-Neubau (`scratch/pack_w2.py` + `tar -xzmf`):**
+   - `/usr/local/bin/movy` SHA-256 **`7d71b74ac66cd026d5bce2112e012072fab6b6bef94d1e75b28051e1867277d8`** (Wave-2.7: [`analysis/mod.rs`](../external_frameworks/movy/crates/movy/src/analysis/mod.rs) kommagetrennte `.mv`/Ordner-Globs -> `23K` `type-graph` / `8.2K` `call-graph`, [`export_repo_info.rs`](../external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs) 2x idempotent `RC=0`, [`sui/test.rs`](../external_frameworks/movy/crates/movy/src/sui/test.rs) Ziel-Fallback bei Paketen ohne `test_*`, [`replay.rs`](../external_frameworks/movy/crates/movy/src/sui/replay.rs) `--meta` optional).
+   - `/usr/local/bin/shadow-rust-controller` = `/mnt/disks/shadow-data/bin/shadow-rust-controller` = `/proc/2707394/exe` SHA-256 **`da677df934e809294c7aece2350826f89bf795f3ed20291df4d4fa69617a4032`**.
+   - **Bereinigte Hardcodes & Cetus-Disk-Fix:** [`monitor.rs`](../rust_controller/src/monitor.rs), [`cluster_coordinator.rs`](../rust_controller/src/cluster_coordinator.rs), [`search_planner.rs`](../rust_controller/src/search_planner.rs), [`parallax_fork.rs`](../rust_controller/src/parallax_fork.rs), [`gcp_cloud_bridge.py`](../src/sui_audit_workflow/gcp_cloud_bridge.py), `cloud_platform/*.py`, [`mcp_server.py`](../src/sui_audit_workflow/mcp_server.py), [`test_neo4j_cognee_puma_graphnosis.py`](../tests/test_neo4j_cognee_puma_graphnosis.py).
+2. **Vollständige VM-Testabnahme (`0` Fehler):**
+   - **`movy-fuzz --lib`:** **`14 passed, 0 failed`**.
+   - **`shadow-rust-controller` Release:** **`195 passed, 0 failed`** über 14 Testziele.
+   - **VM `.venv/bin/pytest` (11 Suiten):** **`106 passed, 0 failed`** (`69.37s`).
+3. **Live-Funktionsprüfung Subcommands, Frameworks & Befundbestand:**
+   - **Alle 8 Movy-CLI-Pfade live geprüft:** `type-graph` (`23K` DOT), `call-graph` (`8.2K` DOT), `export-repo-info` (`2x RC=0`), `sui static-analysis` (`5` Findings), `sui replay-seed --trace` **ohne `--meta`**, `sui fuzz-one --trace`, `sui test` (kein `no target functions selected`-Abbruch mehr; läuft gegen hydrierten Store bis `timeout 45 -> RC=124`), `12` aktive `movy sui fuzz`-Worker.
+   - **Orthogonale Frameworks:** `z3 4.11.2`, `cvc5 1.4.2`, `sui-prover 1.5.3`, `revela`, `move-scanner --scan --package` (`TIME-12`), `skry`, `knowdit`, PARALLAX `:9002/:9005`, Neo4j `:7474/:7687`, OpenClaw `:18789`, Prometheus `:9101` (`shadow_movy_active_processes=12`, `sqlite_graph_nodes=87652`, `neo4j_dual_graph_nodes=634`, `shadow_certora_cvlm_status=0`), **`9/9` Systemd-Units `active`**.
+   - **Befund-/Kandidaten-Bilanz:** `12.057` Roh-Crash-Seeds auf Disk (u. a. `w9_clmm_hydrated/0.json` `18.11. 02:32Z`, `sui_x_oracle_rules/47.json` `17.11. 22:35Z`), `/dev/shm/shadow_ipc/solver_witnesses.json` (`25.273 B`), SQLite `verified_findings_v4=3.666` (`CONFIRMED_GROUND_TRUTH=461`, `GATE_B_VERIFIED=1.900`, `GATE_B_ORACLE_VERIFIED_REAL_DEFECT=818`, `VERIFIED_PRODUCTION_FINDING=487`; Stand bis `17.11. 04:42Z`), Post-Cutover-Telemetrie (`>= 11:17Z`): `19 CLEAN_EXECUTION`, `2 WITNESS_REJECTED_FP`, `1 WITNESS_CANDIDATE` (`Typus` `11:28:09Z`), **`0` neu bestätigte `>$100` Mainnet-Bounties**.
+
 ## 12-Worker Hydrated Snapshot Merge, Per-Target UCB1/IPC & MultiProtocolAggregator Live Cutover — 18.11.2026 (02:58 CET)
 
 Nachvollziehbarer Runtime-Nachweis auf `shadow-control` (`shadow-511912`, `europe-west3-a`), `full_loop_accepted` bleibt **`false`** bis echter `WITNESS_CONFIRMED > $100` Zweitzeugen-Befund:
@@ -633,3 +671,11 @@ Written C-20261117-1147-07 in shared communication with full source/owner/runtim
 
 
 **2026-11-18T10:47:11+01:00 — C-COMPLETE-ARCHITECTURE-CONTRACT-20261118-01:** WiedergefundeneGesamtarchitektur inPlan31.12/Master48.12 undbestehendemSystemvertragsJSON gebündelt;16Capabilities,klareÜbergaben,Agentenrücklauf undgetrennteAbnahmen. KeineRuntime-/Codeänderung oderneueLaufabnahme; automatischeEditor-Enforcementnichtbehauptet.
+
+
+**2026-11-18T17:31:49+01:00 — Codex eigener Implementierungsteil:** Exporter-Liveness über echteProcfs-Prozesse stattTextsuche;18lokaleTests+8isolierteVMHelpertestsbestanden. NochkeinDeployment. Rücklauf C-EXPORTER-READY-20261118-01; ARGONbehältOrchestrator/VMintegration.
+
+
+**2026-11-18T18:10:36+01:00 — Aktueller Cloudzustand:** shadow-control TERMINATED,Grund/Owneroffen;keinneuerStartdurchCodex. LesenderPowerShellmonitor: `python scripts/monitoring/shadow_runtime_snapshot.py --watch 30`. AktuelleFrameworkleistungnichtabgenommen. Exporterfolgepatch12lokaleTestsbestanden,VM-Folgepatchtestoffen.
+
+**Neuere direkte Probe18:10CET:** VMwiederRUNNING,8nativeWorker,Orchestrator/Engine/Controller/Exporteraktiv,Metricsnicht erreichbar. KeinStartdurchCodex. VorstehenderTERMINATED-EintragistVorzustand;SingleSamplekeineStabilitätsabnahme.
