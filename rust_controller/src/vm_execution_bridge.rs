@@ -132,17 +132,54 @@ pub const CANONICAL_GRPC_PORT_9005: &str = "http://127.0.0.1:9005";
 /// Canonical primary Sui gRPC endpoint for local replay & simulation.
 pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9002;
 
-/// The 8 canonical Movy v0.0.4 subcommands.
+/// All 10 canonical Movy v0.0.4 CLI subcommands (7 `SuiSubcommand` + 3 `AnalysisSubcommand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MovySubcommand {
+    SuiTraceTx,
     SuiFuzz,
+    SuiFuzzOne,
     SuiTest,
-    SuiFuzzOneTrace,
-    SuiReplaySeedTrace,
+    SuiBuildDeploy,
+    SuiReplaySeed,
     SuiStaticAnalysis,
     AnalysisExportRepoInfo,
     AnalysisCallGraph,
     AnalysisTypeGraph,
+}
+
+impl MovySubcommand {
+    #[allow(non_upper_case_globals)]
+    pub const SuiFuzzOneTrace: Self = Self::SuiFuzzOne;
+    #[allow(non_upper_case_globals)]
+    pub const SuiReplaySeedTrace: Self = Self::SuiReplaySeed;
+
+    pub const ALL: [Self; 10] = [
+        Self::SuiTraceTx,
+        Self::SuiFuzz,
+        Self::SuiFuzzOne,
+        Self::SuiTest,
+        Self::SuiBuildDeploy,
+        Self::SuiReplaySeed,
+        Self::SuiStaticAnalysis,
+        Self::AnalysisExportRepoInfo,
+        Self::AnalysisCallGraph,
+        Self::AnalysisTypeGraph,
+    ];
+
+    pub fn cli_subcommand_tokens(&self) -> [&'static str; 2] {
+        match self {
+            Self::SuiTraceTx => ["sui", "trace-tx"],
+            Self::SuiFuzz => ["sui", "fuzz"],
+            Self::SuiFuzzOne => ["sui", "fuzz-one"],
+            Self::SuiTest => ["sui", "test"],
+            Self::SuiBuildDeploy => ["sui", "build-deploy"],
+            Self::SuiReplaySeed => ["sui", "replay-seed"],
+            Self::SuiStaticAnalysis => ["sui", "static-analysis"],
+            Self::AnalysisExportRepoInfo => ["analysis", "export-repo-info"],
+            Self::AnalysisCallGraph => ["analysis", "call-graph"],
+            Self::AnalysisTypeGraph => ["analysis", "type-graph"],
+        }
+    }
 }
 
 /// Real CLI options supported by stock Movy v0.0.4.
@@ -187,16 +224,28 @@ pub struct MovyExecutionOptions {
     /// Default false => all defect oracles active. TypedBugOracle is always active in Movy.
     #[serde(default)]
     pub disable_defects_oracle: bool,
-    /// `--flash-wrapper <cetus|nemo|deepbook|scallop|navi>`.
+    /// `--flash-wrapper <cetus|nemo|deepbook|scallop|suilend|navi>`.
     #[serde(default)]
     pub flash_wrapper: Option<String>,
     /// `--pyth-vaa-prefix <hex|utf8>` (4-step Pyth pull PTB prefix).
     #[serde(default)]
     pub pyth_vaa_prefix: Option<String>,
+    /// `--machine-output <report.json>` for `movy sui test` (v3 `TestRunReport` JSON).
+    #[serde(default)]
+    pub machine_output: Option<PathBuf>,
+    /// `--machine-output-full-trace` for `movy sui test`.
+    #[serde(default)]
+    pub machine_output_full_trace: bool,
+    /// `--tx <digest>` for `movy sui trace-tx`.
+    #[serde(default)]
+    pub tx_digest: Option<String>,
+    /// `--sequence` for `movy sui trace-tx`.
+    #[serde(default)]
+    pub trace_sequence: bool,
 }
 
 /// Valid `--flash-wrapper` venues accepted by the in-tree Movy `FlashWrapper::from_venue`.
-pub const MOVY_FLASH_WRAPPER_VENUES: [&str; 5] = ["cetus", "nemo", "deepbook", "scallop", "navi"];
+pub const MOVY_FLASH_WRAPPER_VENUES: [&str; 6] = ["cetus", "nemo", "deepbook", "scallop", "suilend", "navi"];
 
 /// Reads Sui addresses from either a comma/whitespace separated literal or a file with such tokens.
 /// Only `0x`-prefixed hex tokens are kept, so paths are never passed where Movy expects addresses.
@@ -1468,7 +1517,7 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Builds generic Movy v0.0.4 CLI arguments across all 8 subcommands without invalid flags.
+    /// Builds generic Movy v0.0.4 CLI arguments across all 10 subcommands without invalid flags.
     pub fn build_movy_cmd_args(
         subcommand: MovySubcommand,
         local_package: &Path,
@@ -1477,6 +1526,27 @@ impl VmExecutionBridge {
         let mut args = Vec::new();
 
         match subcommand {
+            MovySubcommand::SuiTraceTx => {
+                args.push("sui".to_string());
+                args.push("trace-tx".to_string());
+                let tx = options
+                    .tx_digest
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| {
+                        local_package
+                            .to_str()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("11111111111111111111111111111111")
+                    });
+                args.push("--tx".to_string());
+                args.push(tx.to_string());
+                if options.trace_sequence {
+                    args.push("--sequence".to_string());
+                }
+                args.push("--trace".to_string());
+            }
             MovySubcommand::SuiFuzz => {
                 args.push("sui".to_string());
                 args.push("fuzz".to_string());
@@ -1550,10 +1620,17 @@ impl VmExecutionBridge {
                 if options.only_init {
                     args.push("--only-init".to_string());
                 }
+                if let Some(ref mo) = options.machine_output {
+                    args.push("--machine-output".to_string());
+                    args.push(mo.display().to_string());
+                    if options.machine_output_full_trace {
+                        args.push("--machine-output-full-trace".to_string());
+                    }
+                }
                 args.push("-l".to_string());
                 args.push(local_package.display().to_string());
             }
-            MovySubcommand::SuiFuzzOneTrace => {
+            MovySubcommand::SuiFuzzOne => {
                 args.push("sui".to_string());
                 args.push("fuzz-one".to_string());
                 if let Some(ref rpc) = options.rpc_endpoint {
@@ -1565,8 +1642,34 @@ impl VmExecutionBridge {
                 args.push("-l".to_string());
                 args.push(local_package.display().to_string());
             }
-            MovySubcommand::SuiReplaySeedTrace => {
-                // `movy sui replay-seed` requires -s <seed> -e <env.bin> -m <fuzz_meta.json>;
+            MovySubcommand::SuiBuildDeploy => {
+                // Strictly local/offline test context (`EmptyStore`), never public chain deployment!
+                if let Some(ref rpc) = options.rpc_endpoint {
+                    if !Self::is_local_movy_rpc(rpc) {
+                        return Err(format!(
+                            "refusing non-local RPC endpoint for offline movy sui build-deploy: {}",
+                            rpc
+                        ));
+                    }
+                }
+                if options.graphql {
+                    return Err(
+                        "movy sui build-deploy is restricted to local/offline test context (--graphql disabled)"
+                            .to_string(),
+                    );
+                }
+                args.push("sui".to_string());
+                args.push("build-deploy".to_string());
+                Self::append_common_sui_target_flags(&mut args, options);
+                if let Some(ref lcov) = options.lcov {
+                    args.push("--lcov".to_string());
+                    args.push(lcov.display().to_string());
+                }
+                args.push("-l".to_string());
+                args.push(local_package.display().to_string());
+            }
+            MovySubcommand::SuiReplaySeed => {
+                // `movy sui replay-seed` requires -s <seed> -e <env.bin> [-m <fuzz_meta.json>];
                 // those are not part of MovyExecutionOptions, so never emit an incomplete command.
                 return Err(
                     "replay-seed requires seed/env/meta paths; use build_movy_replay_seed_args"
@@ -1578,6 +1681,10 @@ impl VmExecutionBridge {
                 args.push("static-analysis".to_string());
                 if options.disable_dependency_checks {
                     args.push("--disable-dependency-checks".to_string());
+                }
+                if let Some(ref out) = options.out_dir {
+                    args.push("-o".to_string());
+                    args.push(out.display().to_string());
                 }
                 args.push("-l".to_string());
                 args.push(local_package.display().to_string());
@@ -1598,12 +1705,20 @@ impl VmExecutionBridge {
                 args.push("call-graph".to_string());
                 args.push("--modules".to_string());
                 args.push(local_package.display().to_string());
+                if let Some(ref out) = options.out_dir {
+                    args.push("--output".to_string());
+                    args.push(out.display().to_string());
+                }
             }
             MovySubcommand::AnalysisTypeGraph => {
                 args.push("analysis".to_string());
                 args.push("type-graph".to_string());
                 args.push("--modules".to_string());
                 args.push(local_package.display().to_string());
+                if let Some(ref out) = options.out_dir {
+                    args.push("--output".to_string());
+                    args.push(out.display().to_string());
+                }
             }
         }
 
@@ -1994,12 +2109,17 @@ impl VmExecutionBridge {
                         .map(str::trim)
                         .filter(|s| !s.is_empty());
                     let pkg_hint = json_pkg.or(toml_pkg_name.as_deref());
+                    let elite_bonus = val
+                        .get("elite_bonus")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0)
+                        .clamp(0.0, 5.0);
                     let default_score = val
                         .get("ucb1_score")
                         .and_then(|v| v.as_f64())
-                        .map(|s| ((s.clamp(0.1, 2.0)) * 500.0).round() as u64)
-                        .unwrap_or(1000)
-                        .clamp(100, 10000);
+                        .map(|s| ((s.clamp(0.1, 2.0)) * 500.0 * (1.0 + elite_bonus)).round() as u64)
+                        .unwrap_or(((1000.0 * (1.0 + elite_bonus)).round()) as u64)
+                        .clamp(100, 50000);
                     let mut normalized = Vec::new();
                     if let (Some(m), Some(f)) = (
                         val.get("target_module").and_then(|v| v.as_str()),
@@ -2013,25 +2133,27 @@ impl VmExecutionBridge {
                             normalized.push(sel);
                         }
                     }
-                    if let Some(arr) = val.get("privilege_functions").and_then(|v| v.as_array()) {
-                        for item in arr {
-                            if let Some(s) = item.as_str() {
-                                if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
-                                    s,
-                                    pkg_hint.or(toml_pkg_name.as_deref()),
-                                    default_score,
-                                ) {
-                                    if !normalized.contains(&sel) {
-                                        normalized.push(sel);
-                                    }
-                                } else if let Some(pkg) = toml_pkg_name.as_deref() {
+                    for fn_list_key in ["privilege_functions", "priority_functions"] {
+                        if let Some(arr) = val.get(fn_list_key).and_then(|v| v.as_array()) {
+                            for item in arr {
+                                if let Some(s) = item.as_str() {
                                     if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
                                         s,
-                                        Some(pkg),
+                                        pkg_hint.or(toml_pkg_name.as_deref()),
                                         default_score,
                                     ) {
                                         if !normalized.contains(&sel) {
                                             normalized.push(sel);
+                                        }
+                                    } else if let Some(pkg) = toml_pkg_name.as_deref() {
+                                        if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
+                                            s,
+                                            Some(pkg),
+                                            default_score,
+                                        ) {
+                                            if !normalized.contains(&sel) {
+                                                normalized.push(sel);
+                                            }
                                         }
                                     }
                                 }
@@ -2076,7 +2198,7 @@ impl VmExecutionBridge {
         Vec::new()
     }
 
-    /// Derives the canonical `--flash-wrapper` venue string (`cetus|nemo|deepbook|scallop|navi`) for a target name.
+    /// Derives the canonical `--flash-wrapper` venue string (`cetus|nemo|deepbook|scallop|suilend|navi`) for a target name.
     pub fn derive_flash_wrapper_for_target(target_name: &str) -> Option<String> {
         let lower = target_name.trim().to_ascii_lowercase();
         if lower.contains("canary") || lower.contains("mock") {
@@ -2084,14 +2206,15 @@ impl VmExecutionBridge {
         }
         if lower.contains("deepbook") || lower.contains("orderbook") {
             Some("deepbook".to_string())
-        } else if lower.contains("navi") && !lower.contains("triplet1") {
-            Some("navi".to_string())
-        } else if lower.contains("scallop") || lower.contains("suilend") || lower.contains("triplet2") {
+        } else if lower.contains("suilend") {
+            Some("suilend".to_string())
+        } else if lower.contains("scallop") {
             Some("scallop".to_string())
+        } else if lower.contains("navi") {
+            Some("navi".to_string())
         } else if lower.contains("nemo") {
             Some("nemo".to_string())
         } else if lower.contains("cetus")
-            || lower.contains("triplet1")
             || lower.contains("turbos")
             || lower.contains("bucket")
             || lower.contains("aftermath")
@@ -2110,8 +2233,6 @@ impl VmExecutionBridge {
             || lower.contains("pyth")
             || lower.contains("supra")
             || lower.contains("switchboard")
-            || lower.contains("triplet1")
-            || lower.contains("triplet2")
         {
             Some("504e415501000000".to_string())
         } else {
@@ -2283,7 +2404,167 @@ impl VmExecutionBridge {
         args
     }
 
+    /// Ensures a seed path passed to `movy sui replay-seed -s` is a valid JSON `MoveFuzzInput`
+    /// (`crates/movy/src/sui/replay.rs:82` uses `serde_json::from_reader`).
+    /// If `bcs_seed_path` ends with `.bcs` or is not already a valid `MoveFuzzInput` JSON,
+    /// writes a companion `<bcs_seed_path>.movy_input.json` containing a valid JSON `MoveFuzzInput` wrapper.
+    pub fn ensure_movy_fuzz_input_json_seed(bcs_seed_path: &Path) -> PathBuf {
+        let is_bcs_ext = bcs_seed_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("bcs"));
+
+        if !is_bcs_ext && bcs_seed_path.is_file() {
+            if let Ok(raw) = std::fs::read_to_string(bcs_seed_path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    if val.get("sequence").is_some() {
+                        return bcs_seed_path.to_path_buf();
+                    }
+                }
+            }
+        }
+
+        let raw_bytes = std::fs::read(bcs_seed_path).unwrap_or_default();
+        let mut magic_entries: Vec<Vec<u8>> = Vec::new();
+        if !raw_bytes.is_empty() {
+            for chunk in raw_bytes.chunks(8).take(8) {
+                magic_entries.push(chunk.to_vec());
+            }
+            if raw_bytes.len() >= 32 {
+                magic_entries.push(raw_bytes[..32].to_vec());
+            }
+        }
+        let wrapper_json = serde_json::json!({
+            "sequence": {
+                "inputs": [],
+                "commands": []
+            },
+            "outcome": serde_json::Value::Null,
+            "magic_number_pool": {
+                "0x0000000000000000000000000000000000000000000000000000000000000000": {
+                    "smt_seed": {
+                        "witness": magic_entries
+                    }
+                }
+            },
+            "flash": serde_json::Value::Null,
+            "display": format!("smt_bcs_seed_companion:{}", bcs_seed_path.display())
+        });
+
+        let companion_path = PathBuf::from(format!("{}.movy_input.json", bcs_seed_path.display()));
+        if let Some(parent) = companion_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(serialized) = serde_json::to_string_pretty(&wrapper_json) {
+            if std::fs::write(&companion_path, serialized).is_ok() {
+                return companion_path;
+            }
+        }
+        bcs_seed_path.to_path_buf()
+    }
+
+    /// Reads `/dev/shm/shadow_ipc/tree_traces/<target>_*.tree.json` (`TreeTraceSnapshot` ring written by `sui_fuzz.rs`)
+    /// and archives any crash/error trace snapshots to persistent disk (`/mnt/disks/shadow-data/movy_runs/archived_tree_traces/`
+    /// when present) before the 12-snapshot SHM ring rotates them out (`G05`, `F13`).
+    pub fn harvest_and_archive_movy_tree_traces(target: &str) -> Vec<serde_json::Value> {
+        let shm_trace_dir = std::env::var("SHADOW_TREE_TRACE_DIR")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var("SHADOW_IPC_DIR")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| PathBuf::from(s).join("tree_traces"))
+            })
+            .unwrap_or_else(|| PathBuf::from("/dev/shm/shadow_ipc/tree_traces"));
+
+        let archive_dir = std::env::var("SHADOW_TREE_TRACE_ARCHIVE_DIR")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                if Path::new("/mnt/disks/shadow-data/movy_runs").is_dir()
+                    || Path::new("/mnt/disks/shadow-data").is_dir()
+                {
+                    PathBuf::from("/mnt/disks/shadow-data/movy_runs/archived_tree_traces")
+                } else if let Ok(ipc) = std::env::var("SHADOW_IPC_DIR") {
+                    let t = ipc.trim();
+                    if !t.is_empty() {
+                        return PathBuf::from(t).join("archived_tree_traces");
+                    }
+                    std::env::temp_dir().join("shadow_archived_tree_traces")
+                } else {
+                    std::env::temp_dir().join("shadow_archived_tree_traces")
+                }
+            });
+
+        Self::harvest_and_archive_movy_tree_traces_in_dirs(target, &shm_trace_dir, &archive_dir)
+    }
+
+    pub fn harvest_and_archive_movy_tree_traces_in_dirs(
+        target: &str,
+        shm_trace_dir: &Path,
+        archive_dir: &Path,
+    ) -> Vec<serde_json::Value> {
+        let Ok(entries) = std::fs::read_dir(shm_trace_dir) else {
+            return Vec::new();
+        };
+        let clean_target = target.trim();
+        let prefix = format!("{}_", clean_target);
+        let mut traces: Vec<(u64, serde_json::Value)> = Vec::new();
+
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if fname.starts_with('.') || !fname.ends_with(".tree.json") {
+                continue;
+            }
+            if !clean_target.is_empty() && !fname.starts_with(&prefix) {
+                continue;
+            }
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            let cycle = val.get("cycle").and_then(|v| v.as_u64()).unwrap_or(0);
+            let trigger = val.get("trigger").and_then(|v| v.as_str()).unwrap_or("");
+            let status = val.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            let has_error_trace = val
+                .get("error_trace")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.trim().is_empty());
+            let has_failure_views = val
+                .get("failure_views_compact")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.trim().is_empty());
+
+            let should_archive = trigger == "new_crash"
+                || status.contains("Failure")
+                || status.contains("MoveAbort")
+                || has_error_trace
+                || has_failure_views;
+
+            if should_archive && std::fs::create_dir_all(archive_dir).is_ok() {
+                let dst = archive_dir.join(fname);
+                let _ = std::fs::write(&dst, &raw);
+            }
+            traces.push((cycle, val));
+        }
+
+        traces.sort_by_key(|(c, _)| *c);
+        traces.into_iter().map(|(_, v)| v).collect()
+    }
+
     /// Builds bounded `movy sui replay-seed` arguments:
+    /// - Ensures `seed_path` is a valid JSON `MoveFuzzInput` (creating `<seed_path>.movy_input.json` for `.bcs` seeds).
     /// - When `fuzz_meta.json <= 50 MB` and `env.bin < 500 MB` exist, passes both `-e` and `-m`.
     /// - When `fuzz_meta.json > 50 MB` (or absent) and `< 500 MB` `env.bin` exists, keeps `-e <env.bin>`
     ///   without passing the oversized metadata file.
@@ -2297,6 +2578,8 @@ impl VmExecutionBridge {
     ) -> Vec<String> {
         const MAX_COMPACT_META_BYTES: u64 = 50 * 1024 * 1024;
         const MAX_SNAPSHOT_ENV_BYTES: u64 = 500 * 1024 * 1024;
+
+        let effective_seed = Self::ensure_movy_fuzz_input_json_seed(seed_path);
 
         let find_in_pkg = |names: &[&str]| -> Option<PathBuf> {
             names
@@ -2327,25 +2610,11 @@ impl VmExecutionBridge {
 
         if meta_compact {
             return Self::build_movy_replay_seed_args(
-                seed_path,
+                &effective_seed,
                 resolved_env.as_deref(),
                 resolved_meta.as_deref(),
                 Some(package_path),
             );
-        }
-
-        if let Some(env) = resolved_env {
-            return vec![
-                "sui".to_string(),
-                "replay-seed".to_string(),
-                "-s".to_string(),
-                seed_path.display().to_string(),
-                "-e".to_string(),
-                env.display().to_string(),
-                "-l".to_string(),
-                package_path.display().to_string(),
-                "--trace".to_string(),
-            ];
         }
 
         let ctx = Self::resolve_target_package_and_snapshot(
@@ -2353,6 +2622,27 @@ impl VmExecutionBridge {
             package_path,
         );
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
+
+        if let Some(env) = resolved_env {
+            return vec![
+                "sui".to_string(),
+                "replay-seed".to_string(),
+                "-s".to_string(),
+                effective_seed.display().to_string(),
+                "-e".to_string(),
+                env.display().to_string(),
+                "--checkpoint".to_string(),
+                ctx.checkpoint.to_string(),
+                "--epoch".to_string(),
+                epoch.to_string(),
+                "--epoch-ms".to_string(),
+                epoch_ms.to_string(),
+                "-l".to_string(),
+                package_path.display().to_string(),
+                "--trace".to_string(),
+            ];
+        }
+
         vec![
             "sui".to_string(),
             "fuzz-one".to_string(),
@@ -2372,6 +2662,8 @@ impl VmExecutionBridge {
     }
 
     /// Replays an SMT-generated Move BCS seed using stock Movy v0.0.4 with compact metadata & timeout bounds.
+    /// Automatically wraps raw `.bcs` seeds into a companion `<bcs_seed_path>.movy_input.json` (`MoveFuzzInput`)
+    /// so `movy sui replay-seed -s` never fails with a JSON deserialization error on raw `.bcs` bytes (`G06`).
     pub async fn replay_smt_seed_with_movy_full(
         &self,
         package_path: &Path,
@@ -2386,9 +2678,10 @@ impl VmExecutionBridge {
             "movy"
         };
 
+        let json_seed_path = Self::ensure_movy_fuzz_input_json_seed(seed_path);
         let args = Self::build_bounded_movy_replay_seed_args(
             package_path,
-            seed_path,
+            &json_seed_path,
             env_path,
             meta_path,
         );
@@ -2948,18 +3241,42 @@ impl VmExecutionBridge {
         Ok(events)
     }
 
-    /// Builds `movy sui static-analysis` command args matching live Movy v0.0.4 CLI (`-l`, `--disable-dependency-checks`).
+    /// Builds `movy sui static-analysis` command args matching live Movy v0.0.4 CLI (`-l`, `--disable-dependency-checks`, `-o`).
     /// Requested `detectors` are applied as post-scan semantic filters because upstream `movy sui static-analysis` does not accept `--detector`.
     pub fn build_movy_static_analysis_args(
         local_package: &Path,
         _detectors: &[crate::framework_adapters::MovyStaticDetector],
     ) -> Result<Vec<String>, String> {
+        let pkg_tag: String = local_package
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("package")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .collect();
+        let output_json_path = if let Ok(ipc_dir) = std::env::var("SHADOW_IPC_DIR") {
+            let trimmed = ipc_dir.trim();
+            if !trimmed.is_empty() {
+                PathBuf::from(trimmed).join(format!("static_analysis_{}.json", pkg_tag))
+            } else if Path::new("/dev/shm").is_dir() {
+                PathBuf::from(format!("/dev/shm/shadow_ipc/static_analysis_{}.json", pkg_tag))
+            } else {
+                std::env::temp_dir().join(format!("static_analysis_{}.json", pkg_tag))
+            }
+        } else if Path::new("/dev/shm").is_dir() {
+            PathBuf::from(format!("/dev/shm/shadow_ipc/static_analysis_{}.json", pkg_tag))
+        } else {
+            std::env::temp_dir().join(format!("static_analysis_{}.json", pkg_tag))
+        };
         let args = vec![
             "sui".to_string(),
             "static-analysis".to_string(),
             "-l".to_string(),
             local_package.display().to_string(),
             "--disable-dependency-checks".to_string(),
+            "-o".to_string(),
+            output_json_path.display().to_string(),
         ];
         crate::framework_adapters::MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
         Ok(args)
@@ -3342,8 +3659,9 @@ impl VmExecutionBridge {
 
     /// Resolves Movy Concolic/TreeTracer CLI arguments and timeout budget (`(args, timeout_secs)`),
     /// matching crash/seed files against `(target_module, target_function)` when provided.
-    /// Bypasses oversized (`> 50 MB`, e.g. 649 MB `cetus_clmm`) `fuzz_meta.json` snapshots that exceed
-    /// the 90s budget, preferring compact `<= 50 MB` snapshots before falling back to `fuzz-one`.
+    /// When `fuzz_meta.json` is missing or exceeds `MAX_COMPACT_FUZZ_META_BYTES` (`50 MB`, e.g. 649 MB `cetus_clmm`),
+    /// invokes `movy sui replay-seed -s <seed_path> -e <env.bin> --checkpoint <cp> --epoch <ep> --epoch-ms <ms> --trace`
+    /// without `-m/--meta` (`G07`), falling back to `fuzz-one` only when `seed_path` or `env.bin` itself is missing.
     pub fn resolve_concolic_invocation_for_target(
         ctx: &ResolvedTargetContext,
         target_module: &str,
@@ -3355,15 +3673,13 @@ impl VmExecutionBridge {
             "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
             "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
             "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
             "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+            "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
         ];
 
-        if let (Some(env_bin), Some(meta)) = (&ctx.env_bin_path, &ctx.fuzz_meta_path) {
-            let meta_ok = std::fs::metadata(meta)
-                .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
-                .unwrap_or(false);
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
+
+        if let Some(env_bin) = &ctx.env_bin_path {
             let matched_seed = ctx
                 .snapshot_dir
                 .as_deref()
@@ -3372,21 +3688,49 @@ impl VmExecutionBridge {
             if let Some(seed) = matched_seed {
                 let seed_ok = seed.is_file()
                     && std::fs::metadata(&seed).map(|m| m.len() >= 32).unwrap_or(false);
-                if meta_ok && env_bin.is_file() && seed_ok {
-                    return (
-                        vec![
-                            "sui".to_string(),
-                            "replay-seed".to_string(),
-                            "-s".to_string(),
-                            seed.display().to_string(),
-                            "-e".to_string(),
-                            env_bin.display().to_string(),
-                            "-m".to_string(),
-                            meta.display().to_string(),
-                            "--trace".to_string(),
-                        ],
-                        90,
-                    );
+                if env_bin.is_file() && seed_ok {
+                    let meta_ok = ctx
+                        .fuzz_meta_path
+                        .as_ref()
+                        .and_then(|meta| std::fs::metadata(meta).ok())
+                        .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
+                        .unwrap_or(false);
+                    if meta_ok {
+                        let meta = ctx.fuzz_meta_path.as_ref().unwrap();
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "-m".to_string(),
+                                meta.display().to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    } else {
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "--checkpoint".to_string(),
+                                ctx.checkpoint.to_string(),
+                                "--epoch".to_string(),
+                                epoch.to_string(),
+                                "--epoch-ms".to_string(),
+                                epoch_ms.to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    }
                 }
             }
         }
@@ -3413,28 +3757,48 @@ impl VmExecutionBridge {
                 && std::fs::metadata(&meta)
                     .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
                     .unwrap_or(false);
-            if meta_ok && env_bin.is_file() {
+            if env_bin.is_file() {
                 if let Some(seed) = Self::find_compact_replay_seed_for_target(dir, target_module, target_function) {
-                    return (
-                        vec![
-                            "sui".to_string(),
-                            "replay-seed".to_string(),
-                            "-s".to_string(),
-                            seed.display().to_string(),
-                            "-e".to_string(),
-                            env_bin.display().to_string(),
-                            "-m".to_string(),
-                            meta.display().to_string(),
-                            "--trace".to_string(),
-                        ],
-                        90,
-                    );
+                    if meta_ok {
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "-m".to_string(),
+                                meta.display().to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    } else {
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "--checkpoint".to_string(),
+                                ctx.checkpoint.to_string(),
+                                "--epoch".to_string(),
+                                epoch.to_string(),
+                                "--epoch-ms".to_string(),
+                                epoch_ms.to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    }
                 }
             }
         }
 
         let install_dir = Self::effective_worker_shm_base().join(format!("concolic_install_{}", ctx.target_name));
-        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
         (
             vec![
@@ -4061,11 +4425,15 @@ mod tests {
             Some("scallop")
         );
         assert_eq!(
+            VmExecutionBridge::derive_flash_wrapper_for_target("suilend").as_deref(),
+            Some("suilend")
+        );
+        assert_eq!(
             VmExecutionBridge::derive_pyth_vaa_prefix_for_target("x_oracle").as_deref(),
             Some("504e415501000000")
         );
         assert_eq!(
-            VmExecutionBridge::derive_pyth_vaa_prefix_for_target("triplet1_cetus_navi_deepbook").as_deref(),
+            VmExecutionBridge::derive_pyth_vaa_prefix_for_target("pyth_oracle").as_deref(),
             Some("504e415501000000")
         );
         assert_eq!(

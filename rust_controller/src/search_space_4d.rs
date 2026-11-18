@@ -274,6 +274,39 @@ impl ConcreteExecutionSeed4D {
         }
     }
 
+    /// Creates a first-class single-protocol / single-property execution mission without requiring
+    /// any `triplet1`/`triplet2` campaign wrapper, while preserving the 4-step Pyth Hermes PTB prefix.
+    pub fn new_single_property_mission(
+        target_protocol: impl Into<String>,
+        target_module: impl Into<String>,
+        target_function: impl Into<String>,
+        package_digest: impl Into<String>,
+        checkpoint: u64,
+        property_predicate_idx: usize,
+        eval_space_id: usize,
+    ) -> Self {
+        Self::new_canonical(
+            target_protocol,
+            target_module,
+            target_function,
+            package_digest,
+            checkpoint,
+            property_predicate_idx % TOTAL_DEFECT_PREDICATES,
+            eval_space_id,
+        )
+    }
+
+    /// Returns true when the mission targets a concrete protocol/module/function directly
+    /// without being coupled to a synthetic `triplet1`/`triplet2` campaign name.
+    pub fn is_single_target_mission(&self) -> bool {
+        let p_low = self.target_protocol.trim().to_ascii_lowercase();
+        !p_low.is_empty()
+            && !p_low.contains("triplet1")
+            && !p_low.contains("triplet2")
+            && !self.target_module.trim().is_empty()
+            && !self.target_function.trim().is_empty()
+    }
+
     /// Validates that physical execution prerequisites are satisfied.
     pub fn validate_execution_prerequisites(&self) -> Result<(), String> {
         if self.package_digest.trim().is_empty() {
@@ -529,6 +562,84 @@ fn derive_real_coverage_and_paths(
 }
 
 impl ArmedSeedDispatcher {
+    /// Normalizes a protocol/module identifier into a clean worker target name, decoupling
+    /// single-protocol / single-property missions from legacy `triplet1`/`triplet2` campaign labels.
+    pub fn normalize_single_target_name(target_protocol: &str, target_module: &str) -> String {
+        let raw = target_protocol.trim().to_ascii_lowercase();
+        let cleaned = raw
+            .replace("triplet1", "")
+            .replace("triplet2", "")
+            .trim_matches('_')
+            .trim_matches('-')
+            .to_string();
+        if !cleaned.is_empty() {
+            cleaned
+        } else if !target_module.trim().is_empty() {
+            target_module.trim().to_ascii_lowercase()
+        } else {
+            "sui_move_target".to_string()
+        }
+    }
+
+    /// Deterministically stages the current mission's `target_module`, `target_function`,
+    /// `package_digest`, `ptb_commands` (including the 4-step Pyth Hermes prefix), and
+    /// `effective_hints` (`kuzu_hints`) into `movy_control_<target>.json` and `movy_control.json`
+    /// before `MovyFuzzer` or `MovyConcolic` executes.
+    pub fn stage_mission_ipc_control(
+        seed: &ConcreteExecutionSeed4D,
+        selected_arm: &str,
+        effective_hints: &[String],
+    ) -> Option<PathBuf> {
+        let target_name = Self::normalize_single_target_name(&seed.target_protocol, &seed.target_module);
+        let mut staged_seed = seed.clone();
+        if staged_seed.ptb_commands.is_empty() {
+            staged_seed.ptb_commands = vec![
+                "wormhole::parse_and_verify".to_string(),
+                "pyth::create_price_infos_hot_potato".to_string(),
+                "pyth::update_single_price_feed".to_string(),
+                "pyth::destroy".to_string(),
+                format!("{}::{}", staged_seed.target_module, staged_seed.target_function),
+            ];
+        }
+        staged_seed.kuzu_hints = effective_hints.to_vec();
+
+        let mut cfg = crate::storage_router::StorageRouterConfig::default();
+        if cfg!(test) && cfg.ipc_dir.is_none() {
+            cfg.ipc_dir = Some(
+                std::env::temp_dir().join(format!("shadow_stage_ipc_test_{}", std::process::id())),
+            );
+        }
+        let router = crate::storage_router::StorageRouter::new(cfg);
+        let priv_fns = vec![format!("{}::{}", staged_seed.target_module, staged_seed.target_function)];
+        let mut magic_numbers = Vec::new();
+        for hint in effective_hints {
+            for prefix in ["magic:", "guard_literal:", "treesitter_guard:"] {
+                if let Some(val) = hint.strip_prefix(prefix) {
+                    let clean = val.trim();
+                    if !clean.is_empty() && !magic_numbers.iter().any(|x| x == clean) {
+                        magic_numbers.push(clean.to_string());
+                    }
+                }
+            }
+        }
+        router
+            .write_movy_ipc_control_with_graph_weights(
+                &target_name,
+                &staged_seed,
+                selected_arm,
+                1.0,
+                1.0,
+                0.0,
+                &priv_fns,
+                &magic_numbers,
+                0,
+                0.0,
+                effective_hints,
+                0.15,
+            )
+            .ok()
+    }
+
     /// Dispatches the exact selected `ToolArm` using the concrete 4D seed context.
     pub async fn dispatch_arm_with_seed(
         arm: ToolArm,
@@ -551,6 +662,15 @@ impl ArmedSeedDispatcher {
             if !hint.trim().is_empty() && !effective_hints.contains(hint) {
                 effective_hints.push(hint.clone());
             }
+        }
+
+        if matches!(arm, ToolArm::MovyFuzzer | ToolArm::MovyConcolic) {
+            let arm_name = match arm {
+                ToolArm::MovyFuzzer => "Movy_Fuzzer",
+                ToolArm::MovyConcolic => "Movy_Concolic",
+                _ => "Movy",
+            };
+            let _ = Self::stage_mission_ipc_control(seed, arm_name, &effective_hints);
         }
 
         let mut cmd_vec = match arm {
@@ -657,6 +777,7 @@ impl ArmedSeedDispatcher {
         match arm {
             ToolArm::MovyFuzzer => {
                 solver_family = "movy_v0.0.4".to_string();
+                let _ = Self::stage_mission_ipc_control(seed, "Movy_Fuzzer", &effective_hints);
                 executed_cmd = format!(
                     "movy sui fuzz -r {} --checkpoint {} -l {} --ptb-commands {} --kuzu-hints {}",
                     ctx.parallax_rpc,
@@ -710,6 +831,7 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::MovyConcolic => {
                 solver_family = "movy_concolic_treetracer".to_string();
+                let _ = Self::stage_mission_ipc_control(seed, "Movy_Concolic", &effective_hints);
                 match VmExecutionBridge::run_movy_concolic_for_target(
                     &ctx,
                     &seed.target_module,
@@ -1745,5 +1867,44 @@ mod tests {
         );
         assert_eq!(cov_unsup, 0.0);
         assert_eq!(paths_unsup, 1);
+    }
+
+    #[test]
+    fn test_single_property_mission_and_stage_ipc_control_without_triplet() {
+        let mission = ConcreteExecutionSeed4D::new_single_property_mission(
+            "Cetus_CLMM",
+            "pool",
+            "flash_swap",
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            341905794,
+            3,
+            99,
+        );
+        assert!(mission.is_single_target_mission());
+        assert_eq!(
+            ArmedSeedDispatcher::normalize_single_target_name("triplet1_cetus_clmm", "pool"),
+            "cetus_clmm"
+        );
+        let hints = vec![
+            "W1:writes_shared(func, shared_obj)".to_string(),
+            "fn_hint:pool::repay_flash_swap".to_string(),
+            "magic:18446744073709551616".to_string(),
+        ];
+        let ipc_path = ArmedSeedDispatcher::stage_mission_ipc_control(&mission, "Movy_Fuzzer", &hints)
+            .expect("should stage IPC control file");
+        assert!(ipc_path.exists());
+        let val: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&ipc_path).unwrap()).unwrap();
+        assert_eq!(val["target_module"], "pool");
+        assert_eq!(val["target_function"], "flash_swap");
+        assert_eq!(val["single_target_priority"], true);
+        assert_eq!(val["ptb_commands"][0], "wormhole::parse_and_verify");
+        assert_eq!(val["ptb_commands"][3], "pyth::destroy");
+        assert!(val["kuzu_hints"].as_array().unwrap().len() >= 3);
+        assert!(val["magic_numbers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m.as_str() == Some("18446744073709551616")));
     }
 }

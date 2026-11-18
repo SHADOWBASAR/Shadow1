@@ -682,29 +682,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     node_visit_counts.len(), cognee_synced, tier1_indices.len(), tier2_indices.len(), tier3_indices.len()
                 );
 
-                // Initial Movy static-analysis & export-repo-info intake into Kuzu CPG
+                // Initial Movy static-analysis, call/type graph (.dot), and export-repo-info intake into Kuzu CPG
                 let intake_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
                     "cetus",
                     std::path::Path::new(&package),
                 );
-                let _ = VmExecutionBridge::run_movy_static_analysis(
-                    &intake_ctx.package_path,
-                    &[
-                        shadow_rust_controller::framework_adapters::MovyStaticDetector::PrecisionLoss,
-                        shadow_rust_controller::framework_adapters::MovyStaticDetector::BoolJudgement,
-                    ],
-                ).await;
-                let repo_db = if std::path::Path::new("/dev/shm").is_dir() {
-                    std::path::PathBuf::from("/dev/shm/movy_repo_info.sqlite3")
-                } else {
-                    std::env::temp_dir().join("movy_repo_info.sqlite3")
-                };
-                let db_url = format!("sqlite://{}?mode=rwc", repo_db.display());
-                if let Ok(rep) = VmExecutionBridge::run_movy_analysis_export_repo_info(&intake_ctx.package_path, &db_url).await {
-                    if rep.exit_code == 0 && repo_db.exists() {
-                        let _ = storage_router.ingest_movy_sqlite_to_kuzu(&repo_db);
-                    }
-                }
+                run_adaptive_movy_intake_for_target(&intake_ctx, &storage_router).await;
             }
             let mut cypher_priority_candidates: Vec<String> = Vec::new();
             let mut elite_priority_candidates: Vec<String> = Vec::new();
@@ -1303,6 +1286,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             raw_output.push_str(&format!("\n[MovyFuzzOneTrace]: exit={} {}", fr.exit_code, fr.stdout));
                                         }
                                     }
+                                    let harvested_traces = VmExecutionBridge::harvest_and_archive_movy_tree_traces(
+                                        &resolved_ctx.target_name,
+                                    );
+                                    if !harvested_traces.is_empty() {
+                                        raw_output.push_str(&format!("\n[TreeTracesHarvested]: {}", harvested_traces.len()));
+                                    }
+                                    let (tg_edges, sa_findings) = ingest_movy_graph_and_static_findings_for_target(
+                                        &resolved_ctx,
+                                        &storage_router,
+                                    );
+                                    if tg_edges > 0 || sa_findings > 0 {
+                                        raw_output.push_str(&format!(
+                                            "\n[MovyInternalGraph]: type_edges={} static_findings={}",
+                                            tg_edges, sa_findings
+                                        ));
+                                    }
                                 }
                                 Err(e) => {
                                     execution_status = "ToolUnavailable".to_string();
@@ -1384,10 +1383,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     model_txt,
                                                     &seed_dir,
                                                 ) {
+                                                    let wit_u64: Vec<u64> = gen_seed
+                                                        .extracted_words
+                                                        .values()
+                                                        .map(|w| w[0])
+                                                        .collect();
+                                                    let wit_hex: Vec<String> = gen_seed
+                                                        .bcs_hex
+                                                        .values()
+                                                        .cloned()
+                                                        .collect();
+                                                    let persisted_seeds = persist_sat_witness_and_replay_seed_to_target_pool(
+                                                        &resolved_ctx,
+                                                        active_seed,
+                                                        &effective_ipc_dir,
+                                                        &compiled_artifacts.property_id,
+                                                        Some(std::path::Path::new(&gen_seed.bcs_path)),
+                                                        &wit_u64,
+                                                        &wit_hex,
+                                                        storage_isolated,
+                                                    );
+                                                    let replay_seed_path = persisted_seeds
+                                                        .first()
+                                                        .cloned()
+                                                        .unwrap_or_else(|| {
+                                                            VmExecutionBridge::ensure_movy_fuzz_input_json_seed(
+                                                                std::path::Path::new(&gen_seed.bcs_path),
+                                                            )
+                                                        });
+                                                    raw_output.push_str(&format!(
+                                                        "\n[SatSeedPersisted]: count={} primary={}",
+                                                        persisted_seeds.len(),
+                                                        replay_seed_path.display()
+                                                    ));
                                                     let bridge = VmExecutionBridge::default();
                                                     if let Ok(rr) = bridge.replay_smt_seed_with_movy_full(
                                                         pkg_path,
-                                                        std::path::Path::new(&gen_seed.bcs_path),
+                                                        &replay_seed_path,
                                                         resolved_ctx.env_bin_path.as_deref(),
                                                         resolved_ctx.fuzz_meta_path.as_deref(),
                                                     ).await {
@@ -1465,6 +1497,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                         ToolArm::ParallaxForkReplay => {
+                            let (candidate_ptb_opt, harvested_trace_cnt) =
+                                collect_concrete_candidate_ptb_for_target(&resolved_ctx);
                             let mut fork_cfg = ParallaxForkConfig::default();
                             fork_cfg.grpc_endpoint = resolved_ctx.parallax_rpc.clone();
                             fork_cfg.vm_endpoint = resolved_ctx.parallax_rpc.clone();
@@ -1473,12 +1507,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             fork_cfg.use_grpc_streaming = false;
                             let fork_runner = ParallaxForkRunner::new(fork_cfg);
                             let protos = [active_seed.target_protocol.as_str()];
-                            match fork_runner.replay_checkpoints(&mission_key, Some(&protos)).await {
+                            match fork_runner
+                                .replay_checkpoints_with_candidate_ptb(
+                                    &mission_key,
+                                    Some(&protos),
+                                    candidate_ptb_opt.as_deref(),
+                                    None,
+                                )
+                                .await
+                            {
                                 Ok(res) => {
-                                    raw_output = format!("{:?}", res);
-                                    if res.reproduced_on_fork || res.total_anomalous_extraction_usd > 0.0 {
+                                    raw_output = format!(
+                                        "{:?}\n[TreeTracesHarvested]: {}",
+                                        res, harvested_trace_cnt
+                                    );
+                                    if res.reproduced_on_fork
+                                        && res.has_concrete_candidate_ptb()
+                                        && res.net_extracted_value_usd() > 0.0
+                                    {
                                         witness_present = true;
-                                        counterexample = Some("PARALLAX fork replay confirmed state divergence".to_string());
+                                        counterexample = Some(
+                                            "PARALLAX fork replay confirmed state divergence with concrete candidate PTB".to_string(),
+                                        );
                                     }
                                 }
                                 Err(e) => {
@@ -1542,6 +1592,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         branches_inverted = branches_inverted.max(1);
                                         witness_present = true;
                                         counterexample = Some("TreeTracer concolic branch / replay-seed trace reproduced diverging state".to_string());
+                                        let mut wit_u64: Vec<u64> =
+                                            trace_rep.inverted_candidate_offsets.iter().copied().collect();
+                                        for d in extract_mist_deltas(&raw_output) {
+                                            if d > 0 && !wit_u64.contains(&(d as u64)) {
+                                                wit_u64.push(d as u64);
+                                            }
+                                        }
+                                        let raw_seed_opt = resolved_ctx
+                                            .snapshot_dir
+                                            .as_deref()
+                                            .and_then(|sd| {
+                                                VmExecutionBridge::find_compact_replay_seed_for_target(
+                                                    sd,
+                                                    &active_seed.target_module,
+                                                    &active_seed.target_function,
+                                                )
+                                            })
+                                            .or_else(|| resolved_ctx.seed_path.clone());
+                                        let persisted = persist_sat_witness_and_replay_seed_to_target_pool(
+                                            &resolved_ctx,
+                                            active_seed,
+                                            &effective_ipc_dir,
+                                            &format!("{}_concolic", compiled_artifacts.property_id),
+                                            raw_seed_opt.as_deref(),
+                                            &wit_u64,
+                                            &[],
+                                            storage_isolated,
+                                        );
+                                        if !persisted.is_empty() {
+                                            raw_output.push_str(&format!(
+                                                "\n[ConcolicSeedPersisted]: count={}",
+                                                persisted.len()
+                                            ));
+                                        }
+                                    }
+                                    let harvested_traces = VmExecutionBridge::harvest_and_archive_movy_tree_traces(
+                                        &resolved_ctx.target_name,
+                                    );
+                                    if !harvested_traces.is_empty() {
+                                        raw_output.push_str(&format!(
+                                            "\n[TreeTracesHarvested]: {}",
+                                            harvested_traces.len()
+                                        ));
                                     }
                                 }
                                 Err(e) => {
@@ -1644,18 +1737,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .unwrap_or_else(|| pkg_path.display().to_string());
                             let (cg_out, tg_out) = if storage_isolated {
                                 (
-                                    effective_ipc_dir.join("movy_call_graph.json"),
-                                    effective_ipc_dir.join("movy_type_graph.json"),
+                                    effective_ipc_dir.join("movy_call_graph.dot"),
+                                    effective_ipc_dir.join("movy_type_graph.dot"),
                                 )
                             } else if std::path::Path::new("/dev/shm").is_dir() {
-                                (std::path::PathBuf::from("/dev/shm/movy_call_graph.json"), std::path::PathBuf::from("/dev/shm/movy_type_graph.json"))
+                                (std::path::PathBuf::from("/dev/shm/movy_call_graph.dot"), std::path::PathBuf::from("/dev/shm/movy_type_graph.dot"))
                             } else {
-                                (std::env::temp_dir().join("movy_call_graph.json"), std::env::temp_dir().join("movy_type_graph.json"))
+                                (std::env::temp_dir().join("movy_call_graph.dot"), std::env::temp_dir().join("movy_type_graph.dot"))
                             };
                             let cg_res = VmExecutionBridge::run_movy_analysis_call_graph(&mods_arg, &cg_out).await;
                             let tg_res = VmExecutionBridge::run_movy_analysis_type_graph(&mods_arg, &tg_out).await;
                             let cg_rc = cg_res.as_ref().map(|r| r.exit_code).unwrap_or(-1);
                             let tg_rc = tg_res.as_ref().map(|r| r.exit_code).unwrap_or(-1);
+                            let (tg_edges, sa_findings) = ingest_movy_graph_and_static_findings_for_target(
+                                &resolved_ctx,
+                                &storage_router,
+                            );
                             match knowdit_res {
                                 Ok(k) => {
                                     exit_code = k.exit_code;
@@ -1671,8 +1768,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                     let tool_text = format!("{}\n{}", k.stdout, k.stderr);
                                     raw_output = format!(
-                                        "KNOWDIT:\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}",
-                                        tool_text, chain_len, cg_rc, tg_rc
+                                        "KNOWDIT:\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}, internal_type_edges={}, static_findings={}",
+                                        tool_text, chain_len, cg_rc, tg_rc, tg_edges, sa_findings
                                     );
                                     if exit_code == 0 && knowdit_output_has_finding(&tool_text) {
                                         witness_present = true;
@@ -1694,6 +1791,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     instructions_executed = measured_metrics.instructions_executed;
                     };
                     let parallax_fut = async {
+                        let (candidate_ptb_opt, _harvested_trace_cnt) =
+                            collect_concrete_candidate_ptb_for_target(&resolved_ctx);
                         let mut pcfg = shadow_rust_controller::parallax_fork::ParallaxForkConfig::default();
                         pcfg.grpc_endpoint = resolved_ctx.parallax_rpc.clone();
                         pcfg.vm_endpoint = resolved_ctx.parallax_rpc.clone();
@@ -1702,7 +1801,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         pcfg.use_grpc_streaming = false;
                         let runner = shadow_rust_controller::parallax_fork::ParallaxForkRunner::new(pcfg);
                         let proto_refs = [active_seed.target_protocol.as_str()];
-                        runner.replay_checkpoints(&mission_key, Some(&proto_refs)).await.ok()
+                        runner
+                            .replay_checkpoints_with_candidate_ptb(
+                                &mission_key,
+                                Some(&proto_refs),
+                                candidate_ptb_opt.as_deref(),
+                                None,
+                            )
+                            .await
+                            .ok()
                     };
                     let co_verifier_fut = async {
                         match selected_arm {
@@ -1728,6 +1835,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
                                     match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
                                         Ok(r) => {
+                                            if !r.verification_passed {
+                                                if let Some(ref model_txt) = r.counterexample_trace {
+                                                    let seed_dir = if storage_isolated {
+                                                        effective_ipc_dir.join("smt_seeds")
+                                                    } else if std::path::Path::new("/dev/shm").is_dir() {
+                                                        std::path::PathBuf::from("/dev/shm/shadow_smt_seeds")
+                                                    } else {
+                                                        std::env::temp_dir().join("shadow_smt_seeds")
+                                                    };
+                                                    if let Ok(gen_seed) = shadow_rust_controller::prover_smt::generate_bcs_seed_from_smt_model(
+                                                        &compiled_artifacts.property_id,
+                                                        model_txt,
+                                                        &seed_dir,
+                                                    ) {
+                                                        let wit_u64: Vec<u64> = gen_seed.extracted_words.values().map(|w| w[0]).collect();
+                                                        let wit_hex: Vec<String> = gen_seed.bcs_hex.values().cloned().collect();
+                                                        let _ = persist_sat_witness_and_replay_seed_to_target_pool(
+                                                            &resolved_ctx,
+                                                            active_seed,
+                                                            &effective_ipc_dir,
+                                                            &compiled_artifacts.property_id,
+                                                            Some(std::path::Path::new(&gen_seed.bcs_path)),
+                                                            &wit_u64,
+                                                            &wit_hex,
+                                                            storage_isolated,
+                                                        );
+                                                    }
+                                                }
+                                            }
                                             let out = format!("{:?}", r);
                                             ("Z3_cvc5_SMT".to_string(), "cvc5_z3_qf_bv256".to_string(), !r.verification_passed, out)
                                         }
@@ -1972,14 +2108,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut combined_replay_trace = raw_output.clone();
                     let mut seed_replay_ok = false;
                     if !storage_isolated && sec_confirmed {
-                        if let (Some(seed_p), Some(env_p), Some(meta_p)) = (
-                            resolved_ctx.seed_path.as_deref(),
-                            resolved_ctx.env_bin_path.as_deref(),
-                            resolved_ctx.fuzz_meta_path.as_deref(),
-                        ) {
+                        if let Some(seed_p) = resolved_ctx.seed_path.as_deref() {
+                            let json_seed_p = VmExecutionBridge::ensure_movy_fuzz_input_json_seed(seed_p);
                             let bridge = VmExecutionBridge::new(pkg_path);
                             if let Ok(rep) = bridge
-                                .replay_smt_seed_with_movy_full(pkg_path, seed_p, Some(env_p), Some(meta_p))
+                                .replay_smt_seed_with_movy_full(
+                                    pkg_path,
+                                    &json_seed_p,
+                                    resolved_ctx.env_bin_path.as_deref(),
+                                    resolved_ctx.fuzz_meta_path.as_deref(),
+                                )
                                 .await
                             {
                                 let rep_txt = format!("{}\n{}", rep.stdout, rep.stderr);
@@ -2215,7 +2353,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .max(strict_top_bounty)
                     .clamp(0.0, 1.0);
                 let measured_repro = if !verified_findings.is_empty()
-                    || parallax_slice_report.as_ref().is_some_and(|p| p.reproduced_on_fork)
+                    || parallax_slice_report
+                        .as_ref()
+                        .is_some_and(|p| p.reproduced_on_fork && p.has_concrete_candidate_ptb())
                 {
                     1.0
                 } else {
@@ -3895,16 +4035,337 @@ fn collect_active_movy_worker_targets(primary_target: &str) -> Vec<String> {
     targets
 }
 
+fn resolve_static_analysis_output_path(package_path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let args = VmExecutionBridge::build_movy_static_analysis_args(
+        package_path,
+        shadow_rust_controller::framework_adapters::MovyStaticDetector::all(),
+    )
+    .ok()?;
+    args.windows(2)
+        .find(|w| w[0] == "-o")
+        .map(|w| std::path::PathBuf::from(&w[1]))
+}
+
+fn resolve_existing_static_analysis_json(package_path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let out = resolve_static_analysis_output_path(package_path)?;
+    if out.is_dir() {
+        let nested = out.join("static_analysis.json");
+        if nested.is_file() {
+            Some(nested)
+        } else {
+            None
+        }
+    } else if out.is_file() {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+fn count_static_analysis_findings(sa_json_path: &std::path::Path) -> usize {
+    let Ok(raw) = std::fs::read_to_string(sa_json_path) else {
+        return 0;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return 0;
+    };
+    if let Some(arr) = val.as_array() {
+        arr.len()
+    } else if let Some(arr) = val.get("findings").and_then(|v| v.as_array()) {
+        arr.len()
+    } else if let Some(arr) = val.get("reports").and_then(|v| v.as_array()) {
+        arr.len()
+    } else {
+        0
+    }
+}
+
+fn ingest_movy_graph_and_static_findings_in_dirs(
+    ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+    storage_router: &shadow_rust_controller::storage_router::StorageRouter,
+    worker_out: &std::path::Path,
+    explicit_sa_json: Option<&std::path::Path>,
+) -> (usize, usize) {
+    let owned_sa_json = if explicit_sa_json.is_some() {
+        None
+    } else {
+        resolve_existing_static_analysis_json(&ctx.package_path)
+    };
+    let sa_json_opt = explicit_sa_json.or(owned_sa_json.as_deref());
+    let mut graph_candidates = vec![
+        worker_out.join("movy_internal_graph.json"),
+        storage_router.effective_ipc_dir().join("movy_internal_graph.json"),
+    ];
+    if let Some(ref snap_dir) = ctx.snapshot_dir {
+        graph_candidates.push(snap_dir.join("movy_internal_graph.json"));
+    }
+
+    if let Some(ig_path) = graph_candidates.into_iter().find(|p| p.is_file()) {
+        match storage_router
+            .ingest_movy_internal_type_graph_and_static_findings(&ig_path, sa_json_opt)
+        {
+            Ok((type_edges, sa_findings)) => return (type_edges, sa_findings),
+            Err(e) => eprintln!(
+                "[MovyInternalGraph] Failed ingesting {}: {}",
+                ig_path.display(),
+                e
+            ),
+        }
+    }
+
+    let sa_only = sa_json_opt.map(count_static_analysis_findings).unwrap_or(0);
+    (0, sa_only)
+}
+
+fn ingest_movy_graph_and_static_findings_for_target(
+    ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+    storage_router: &shadow_rust_controller::storage_router::StorageRouter,
+) -> (usize, usize) {
+    let worker_out = VmExecutionBridge::effective_worker_shm_base().join(&ctx.target_name);
+    ingest_movy_graph_and_static_findings_in_dirs(ctx, storage_router, &worker_out, None)
+}
+
+fn atomic_write_json_file(dst: &std::path::Path, content: &str) -> std::io::Result<()> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let fname = dst.file_name().and_then(|n| n.to_str()).unwrap_or("seed.json");
+    let tmp = dst.with_file_name(format!(".{}.tmp.{}", fname, std::process::id()));
+    std::fs::write(&tmp, content)?;
+    std::fs::rename(&tmp, dst)
+}
+
+fn sanitize_seed_tag(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() {
+        "seed".to_string()
+    } else {
+        cleaned
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn persist_sat_witness_and_replay_seed_in_dirs(
+    ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+    seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+    worker_out: &std::path::Path,
+    effective_ipc_dir: &std::path::Path,
+    property_id: &str,
+    raw_seed_path: Option<&std::path::Path>,
+    witness_u64: &[u64],
+    witness_hex: &[String],
+    storage_isolated: bool,
+) -> Vec<std::path::PathBuf> {
+    let prop_tag = sanitize_seed_tag(property_id);
+    let json_seed_path_opt = raw_seed_path.map(VmExecutionBridge::ensure_movy_fuzz_input_json_seed);
+    let witness_entries: Vec<Vec<u8>> = witness_u64
+        .iter()
+        .take(16)
+        .map(|v| v.to_le_bytes().to_vec())
+        .collect();
+
+    let valid_movy_input_json = json_seed_path_opt
+        .as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .filter(|raw| {
+            serde_json::from_str::<serde_json::Value>(raw)
+                .is_ok_and(|v| v.get("sequence").is_some())
+        })
+        .unwrap_or_else(|| {
+            let mut fn_map = serde_json::Map::new();
+            fn_map.insert(
+                seed.target_function.clone(),
+                serde_json::json!(witness_entries),
+            );
+            let mut mod_map = serde_json::Map::new();
+            mod_map.insert(
+                seed.target_module.clone(),
+                serde_json::Value::Object(fn_map),
+            );
+            serde_json::to_string_pretty(&serde_json::json!({
+                "sequence": {
+                    "inputs": [],
+                    "commands": []
+                },
+                "outcome": serde_json::Value::Null,
+                "magic_number_pool": {
+                    "0x0000000000000000000000000000000000000000000000000000000000000000": serde_json::Value::Object(mod_map)
+                },
+                "flash": serde_json::Value::Null,
+                "display": format!(
+                    "sat_seed:{}::{}::{}",
+                    seed.target_protocol, seed.target_module, seed.target_function
+                )
+            }))
+            .unwrap_or_default()
+        });
+
+    let file_name = format!("sat_{}.movy_input.json", prop_tag);
+    let mut pool_targets = vec![
+        worker_out.join("seeds").join(&file_name),
+        worker_out.join("queue").join(&file_name),
+    ];
+    if !storage_isolated {
+        if let Some(ref snap_dir) = ctx.snapshot_dir {
+            if snap_dir.is_dir() {
+                pool_targets.push(snap_dir.join("seeds").join(&file_name));
+            }
+        }
+    }
+
+    let mut persisted_paths = Vec::new();
+    for dst in pool_targets {
+        if atomic_write_json_file(&dst, &valid_movy_input_json).is_ok() {
+            persisted_paths.push(dst);
+        }
+    }
+
+    let mut magic_numbers: Vec<String> = witness_u64.iter().map(|v| v.to_string()).collect();
+    for hx in witness_hex {
+        if !hx.trim().is_empty() && !magic_numbers.iter().any(|x| x == hx) {
+            magic_numbers.push(hx.clone());
+        }
+    }
+
+    let ipc_seed_path = effective_ipc_dir.join(format!("sat_bcs_seed_{}.json", prop_tag));
+    let ipc_payload = serde_json::json!({
+        "target": ctx.target_name,
+        "target_protocol": seed.target_protocol,
+        "target_module": seed.target_module,
+        "target_function": seed.target_function,
+        "package_digest": seed.package_digest,
+        "property_id": property_id,
+        "seed_path": raw_seed_path
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+        "movy_input_json_path": persisted_paths
+            .first()
+            .or(json_seed_path_opt.as_ref())
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+        "witness_u64": witness_u64,
+        "witness_hex": witness_hex,
+        "magic_numbers": magic_numbers,
+    });
+    if let Ok(ipc_raw) = serde_json::to_string_pretty(&ipc_payload) {
+        let _ = atomic_write_json_file(&ipc_seed_path, &ipc_raw);
+    }
+
+    persisted_paths
+}
+
+#[allow(clippy::too_many_arguments)]
+fn persist_sat_witness_and_replay_seed_to_target_pool(
+    ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+    seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+    effective_ipc_dir: &std::path::Path,
+    property_id: &str,
+    raw_seed_path: Option<&std::path::Path>,
+    witness_u64: &[u64],
+    witness_hex: &[String],
+    storage_isolated: bool,
+) -> Vec<std::path::PathBuf> {
+    let worker_out = VmExecutionBridge::effective_worker_shm_base().join(&ctx.target_name);
+    persist_sat_witness_and_replay_seed_in_dirs(
+        ctx,
+        seed,
+        &worker_out,
+        effective_ipc_dir,
+        property_id,
+        raw_seed_path,
+        witness_u64,
+        witness_hex,
+        storage_isolated,
+    )
+}
+
+fn collect_concrete_candidate_ptb_from_dirs(
+    ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+    worker_out: &std::path::Path,
+    harvested_traces: &[serde_json::Value],
+) -> (Option<Vec<u8>>, usize) {
+    let mut candidate_dirs = vec![worker_out.join("crashes")];
+    if let Some(ref snap_dir) = ctx.snapshot_dir {
+        candidate_dirs.push(snap_dir.join("crashes"));
+    }
+    candidate_dirs.push(worker_out.join("seeds"));
+
+    let mut candidate_files: Vec<std::path::PathBuf> = Vec::new();
+    for dir in candidate_dirs {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            let mut dir_files: Vec<std::path::PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    p.is_file()
+                        && !fname.starts_with('.')
+                        && !fname.ends_with(".tmp")
+                        && !fname.ends_with(".lock")
+                })
+                .collect();
+            dir_files.sort();
+            candidate_files.extend(dir_files.into_iter().rev().take(32));
+        }
+    }
+    if let Some(ref seed_p) = ctx.seed_path {
+        if seed_p.is_file() {
+            candidate_files.push(seed_p.clone());
+        }
+    }
+
+    for path in candidate_files {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Some(ptb_bytes) = ParallaxForkRunner::extract_movy_crash_ptb_bcs(&raw) {
+                if !ParallaxForkRunner::is_noop_or_empty_candidate_ptb(Some(&ptb_bytes)) {
+                    return (Some(ptb_bytes), harvested_traces.len());
+                }
+            }
+        }
+    }
+
+    for trace in harvested_traces.iter().rev() {
+        if let Ok(raw) = serde_json::to_string(trace) {
+            if let Some(ptb_bytes) = ParallaxForkRunner::extract_movy_crash_ptb_bcs(&raw) {
+                if !ParallaxForkRunner::is_noop_or_empty_candidate_ptb(Some(&ptb_bytes)) {
+                    return (Some(ptb_bytes), harvested_traces.len());
+                }
+            }
+        }
+    }
+
+    (None, harvested_traces.len())
+}
+
+fn collect_concrete_candidate_ptb_for_target(
+    ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+) -> (Option<Vec<u8>>, usize) {
+    let harvested_traces = VmExecutionBridge::harvest_and_archive_movy_tree_traces(&ctx.target_name);
+    let worker_out = VmExecutionBridge::effective_worker_shm_base().join(&ctx.target_name);
+    collect_concrete_candidate_ptb_from_dirs(ctx, &worker_out, &harvested_traces)
+}
+
 async fn run_adaptive_movy_intake_for_target(
     ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
     storage_router: &shadow_rust_controller::storage_router::StorageRouter,
 ) {
+    if let Some(sa_out) = resolve_static_analysis_output_path(&ctx.package_path) {
+        if let Some(parent) = sa_out.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     let _ = VmExecutionBridge::run_movy_static_analysis(
         &ctx.package_path,
-        &[
-            shadow_rust_controller::framework_adapters::MovyStaticDetector::PrecisionLoss,
-            shadow_rust_controller::framework_adapters::MovyStaticDetector::BoolJudgement,
-        ],
+        shadow_rust_controller::framework_adapters::MovyStaticDetector::all(),
     )
     .await;
 
@@ -3930,10 +4391,20 @@ async fn run_adaptive_movy_intake_for_target(
     let discovered_mv = VmExecutionBridge::discover_move_bytecode_files(&ctx.package_path);
     if let Some(first_mv) = discovered_mv.first() {
         let mv_str = first_mv.display().to_string();
-        let cg_out = shm_dir.join(format!("movy_call_graph_{}.json", ctx.target_name));
-        let tg_out = shm_dir.join(format!("movy_type_graph_{}.json", ctx.target_name));
+        let _ = std::fs::create_dir_all(&shm_dir);
+        let cg_out = shm_dir.join(format!("movy_call_graph_{}.dot", ctx.target_name));
+        let tg_out = shm_dir.join(format!("movy_type_graph_{}.dot", ctx.target_name));
         let _ = VmExecutionBridge::run_movy_analysis_call_graph(&mv_str, &cg_out).await;
         let _ = VmExecutionBridge::run_movy_analysis_type_graph(&mv_str, &tg_out).await;
+    }
+
+    let (type_edges, sa_findings) =
+        ingest_movy_graph_and_static_findings_for_target(ctx, storage_router);
+    if type_edges > 0 || sa_findings > 0 {
+        println!(
+            "[AdaptiveIntake] target={} type_edges={} static_findings={}",
+            ctx.target_name, type_edges, sa_findings
+        );
     }
 }
 
@@ -4823,5 +5294,163 @@ mod candidate_input_tests {
         assert_eq!(resolved.as_deref(), Some(specs.as_path()));
 
         let _ = std::fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn test_k3_k4_static_graph_ingest_sat_seed_pool_and_concrete_ptb_collection() {
+        use super::{
+            collect_concrete_candidate_ptb_from_dirs, ingest_movy_graph_and_static_findings_in_dirs,
+            persist_sat_witness_and_replay_seed_in_dirs, resolve_static_analysis_output_path,
+        };
+        use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+        use shadow_rust_controller::storage_router::{StorageRouter, StorageRouterConfig};
+        use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
+
+        let tmp = std::env::temp_dir().join(format!("shadow_k3_k4_main_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let pkg_dir = tmp.join("cetus_clmm");
+        let worker_out = tmp.join("workers").join("cetus_clmm");
+        let ipc_dir = tmp.join("ipc");
+        let trace_dir = tmp.join("tree_traces");
+        let archive_dir = tmp.join("archived_tree_traces");
+        std::fs::create_dir_all(&pkg_dir).unwrap();
+        std::fs::create_dir_all(&worker_out).unwrap();
+        std::fs::create_dir_all(&ipc_dir).unwrap();
+        std::fs::create_dir_all(&trace_dir).unwrap();
+
+        let sa_out = resolve_static_analysis_output_path(&pkg_dir).unwrap();
+        assert!(
+            sa_out
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n == "static_analysis_cetus_clmm.json"),
+            "unexpected static analysis output path: {:?}",
+            sa_out
+        );
+
+        std::fs::write(
+            worker_out.join("movy_internal_graph.json"),
+            serde_json::json!({
+                "graph": {
+                    "nodes": ["Function(0x1eab::pool::swap)", "Type(Coin<SUI>)"],
+                    "edges": [[0, 1, "FunctionReturn"], [1, 0, "MutableReference"]]
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let sa_file = tmp.join("static_analysis_cetus_clmm.json");
+        std::fs::write(
+            &sa_file,
+            serde_json::json!([
+                {"detector": "precision-loss", "module": "pool", "function": "swap"},
+                {"detector": "bool-judgement", "module": "pool", "function": "flash_swap"}
+            ])
+            .to_string(),
+        )
+        .unwrap();
+
+        let mut router_cfg = StorageRouterConfig::default();
+        router_cfg.isolated_mode = true;
+        router_cfg.base_data_dir = tmp.clone();
+        router_cfg.ipc_dir = Some(ipc_dir.clone());
+        let router = StorageRouter::new(router_cfg);
+
+        let ctx = ResolvedTargetContext {
+            target_name: "cetus_clmm".to_string(),
+            package_path: pkg_dir.clone(),
+            snapshot_dir: None,
+            env_bin_path: None,
+            fuzz_meta_path: None,
+            seed_path: None,
+            parallax_rpc: "http://127.0.0.1:9002".to_string(),
+            checkpoint: 339_738_000,
+        };
+        let (edges_cnt, findings_cnt) = ingest_movy_graph_and_static_findings_in_dirs(
+            &ctx,
+            &router,
+            &worker_out,
+            Some(&sa_file),
+        );
+        assert_eq!(edges_cnt, 2);
+        assert_eq!(findings_cnt, 2);
+
+        let seed = ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "pool",
+            "swap",
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            339_738_000,
+            0,
+            0,
+        );
+        let raw_bcs = tmp.join("sat_model.bcs");
+        std::fs::write(&raw_bcs, [0x42u8; 32]).unwrap();
+        let persisted = persist_sat_witness_and_replay_seed_in_dirs(
+            &ctx,
+            &seed,
+            &worker_out,
+            &ipc_dir,
+            "PROP_CETUS_001",
+            Some(&raw_bcs),
+            &[424242],
+            &["0xdeadbeef".to_string()],
+            true,
+        );
+        assert_eq!(persisted.len(), 2);
+        for p in &persisted {
+            let parsed: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+            assert!(parsed.get("sequence").is_some());
+        }
+        let magics = collect_sat_magic_numbers(&seed, "cetus_clmm", &ipc_dir);
+        assert!(magics.contains(&"424242".to_string()));
+        assert!(magics.contains(&"0xdeadbeef".to_string()));
+
+        // No-op empty crash must NOT produce a candidate PTB
+        std::fs::create_dir_all(worker_out.join("crashes")).unwrap();
+        std::fs::write(
+            worker_out.join("crashes").join("000_noop.json"),
+            r#"{"sequence":{"inputs":[],"commands":[]}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            trace_dir.join("cetus_clmm_1.tree.json"),
+            r#"{"target":"cetus_clmm","cycle":1,"timestamp":1,"checkpoint":339738000,"trigger":"periodic","status":"Success","error_trace":null,"failure_views_compact":"","sequence":"MoveSequence { commands: [] }"}"#,
+        )
+        .unwrap();
+        let harvested_empty = VmExecutionBridge::harvest_and_archive_movy_tree_traces_in_dirs(
+            "cetus_clmm",
+            &trace_dir,
+            &archive_dir,
+        );
+        let (noop_cand, _) =
+            collect_concrete_candidate_ptb_from_dirs(&ctx, &worker_out, &harvested_empty);
+        assert!(noop_cand.is_none(), "no-op PTB must not be returned as candidate");
+
+        // Concrete crash & new_crash TreeTraceSnapshot must be harvested and extracted
+        std::fs::write(
+            worker_out.join("crashes").join("001_concrete.json"),
+            r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x1eab","module":"pool","function":"swap"}}]}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            trace_dir.join("cetus_clmm_2.tree.json"),
+            r#"{"target":"cetus_clmm","cycle":2,"timestamp":2,"checkpoint":339738000,"trigger":"new_crash","status":"MoveAbort","error_trace":"abort 42","failure_views_compact":"pool::swap","sequence":"MoveCall(0x1eab::pool::swap)"}"#,
+        )
+        .unwrap();
+        let harvested = VmExecutionBridge::harvest_and_archive_movy_tree_traces_in_dirs(
+            "cetus_clmm",
+            &trace_dir,
+            &archive_dir,
+        );
+        assert_eq!(harvested.len(), 2);
+        assert!(archive_dir.join("cetus_clmm_2.tree.json").is_file());
+        let (concrete_cand, trace_cnt) =
+            collect_concrete_candidate_ptb_from_dirs(&ctx, &worker_out, &harvested);
+        assert_eq!(trace_cnt, 2);
+        assert!(concrete_cand.is_some());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

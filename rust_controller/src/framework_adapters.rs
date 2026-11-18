@@ -774,24 +774,34 @@ impl MovyOracleRegistry {
     }
 }
 
-/// The 5 Native Movy v0.0.4 Static Analysis Detectors (`movy sui static-analysis`).
+/// The 8 Native Movy v0.0.4 Static Analysis Detectors (`movy sui static-analysis`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MovyStaticDetector {
-    BoolJudgement,   // bool_judgement::analyze
-    InfiniteLoop,    // infinite_loop::analyze
-    PrecisionLoss,   // precision_loss::analyze
-    TypeConversion,  // type_conversion::analyze
-    UncheckedReturn, // unchecked_return::analyze
+    BoolJudgement,    // bool_judgement::analyze
+    InfiniteLoop,     // infinite_loop::analyze
+    PrecisionLoss,    // precision_loss::analyze
+    TypeConversion,   // type_conversion::analyze
+    UncheckedReturn,  // unchecked_return::analyze
+    UnusedConst,      // unused_const::analyze
+    UnusedPrivateFun, // unused_private_fun::analyze
+    UnusedStruct,     // unused_struct::analyze
 }
 
 impl MovyStaticDetector {
-    pub const ALL: [MovyStaticDetector; 5] = [
+    pub const ALL: [MovyStaticDetector; 8] = [
         MovyStaticDetector::BoolJudgement,
         MovyStaticDetector::InfiniteLoop,
         MovyStaticDetector::PrecisionLoss,
         MovyStaticDetector::TypeConversion,
         MovyStaticDetector::UncheckedReturn,
+        MovyStaticDetector::UnusedConst,
+        MovyStaticDetector::UnusedPrivateFun,
+        MovyStaticDetector::UnusedStruct,
     ];
+
+    pub fn all() -> &'static [MovyStaticDetector] {
+        &Self::ALL
+    }
 
     pub fn analyzer_symbol(&self) -> &'static str {
         match self {
@@ -800,6 +810,9 @@ impl MovyStaticDetector {
             MovyStaticDetector::PrecisionLoss => "precision_loss::analyze",
             MovyStaticDetector::TypeConversion => "type_conversion::analyze",
             MovyStaticDetector::UncheckedReturn => "unchecked_return::analyze",
+            MovyStaticDetector::UnusedConst => "unused_const::analyze",
+            MovyStaticDetector::UnusedPrivateFun => "unused_private_fun::analyze",
+            MovyStaticDetector::UnusedStruct => "unused_struct::analyze",
         }
     }
 
@@ -810,11 +823,14 @@ impl MovyStaticDetector {
             MovyStaticDetector::PrecisionLoss => "precision-loss",
             MovyStaticDetector::TypeConversion => "type-conversion",
             MovyStaticDetector::UncheckedReturn => "unchecked-return",
+            MovyStaticDetector::UnusedConst => "unused-const",
+            MovyStaticDetector::UnusedPrivateFun => "unused-private-fun",
+            MovyStaticDetector::UnusedStruct => "unused-struct",
         }
     }
 }
 
-/// Configuration for running Movy's 5 native static analysis detectors.
+/// Configuration for running Movy's 8 native static analysis detectors.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MovyStaticAnalysisConfig {
     pub active_detectors: Vec<MovyStaticDetector>,
@@ -835,6 +851,17 @@ impl MovyStaticAnalysisConfig {
             "static-analysis".to_string(),
             "-l".to_string(),
             local_package.to_string(),
+        ]
+    }
+
+    pub fn build_cli_args_with_output(&self, local_package: &str, output_path: &str) -> Vec<String> {
+        vec![
+            "sui".to_string(),
+            "static-analysis".to_string(),
+            "-l".to_string(),
+            local_package.to_string(),
+            "-o".to_string(),
+            output_path.to_string(),
         ]
     }
 }
@@ -1229,7 +1256,8 @@ mod tests {
     #[test]
     fn test_movy_7_oracles_and_5_detectors() {
         assert_eq!(MovyNativeOracleKind::ALL.len(), 7);
-        assert_eq!(MovyStaticDetector::ALL.len(), 5);
+        assert_eq!(MovyStaticDetector::ALL.len(), 8);
+        assert_eq!(MovyStaticDetector::all().len(), 8);
 
         let registry = MovyOracleRegistry::all_enabled();
         let mut args = Vec::new();

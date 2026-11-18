@@ -197,16 +197,140 @@ pub struct ParallaxReplayReport {
 }
 
 // ============================================================================
-// 3. PARALLAX Fork Runner Implementation
+// 3. PARALLAX Fork Runner & Checkpoint Driver Implementation
 // ============================================================================
+
+/// Realistic Mainnet gas budget ceiling (`<= 50_000_000_000` MIST = 50 SUI), replacing Movy's `10^16` MIST test budget.
+pub const MAX_MAINNET_GAS_BUDGET_MIST: u64 = 50_000_000_000;
+
+/// Realistic minimum Mainnet gas fee deduction in MIST when `SUI_PROTOCOL_CONFIG_OVERRIDE_* = 0` zeroes byte/storage costs.
+pub const DEFAULT_MAINNET_GAS_FEE_MIST: u64 = 5_000_000;
+
+pub type ParallaxCheckpointDriver = ParallaxForkRunner;
 
 pub struct ParallaxForkRunner {
     config: ParallaxForkConfig,
 }
 
+impl ParallaxReplayReport {
+    /// Returns whether this replay executed a concrete non-empty candidate PTB (`has_concrete_candidate_ptb`).
+    pub fn has_concrete_candidate_ptb(&self) -> bool {
+        if self.status.contains("has_concrete_candidate_ptb=false") {
+            return false;
+        }
+        self.status.contains("has_concrete_candidate_ptb=true")
+            || self.status.contains("replayed_candidate_ptb")
+    }
+
+    /// Returns the net-of-gas extracted USD value recorded by the PARALLAX fork simulation.
+    pub fn net_extracted_value_usd(&self) -> f64 {
+        self.total_anomalous_extraction_usd
+    }
+}
+
 impl ParallaxForkRunner {
     pub fn new(config: ParallaxForkConfig) -> Self {
         Self { config }
+    }
+
+    /// Enforces a realistic Mainnet gas budget ceiling (`<= 50_000_000_000` MIST = 50 SUI).
+    pub fn enforce_mainnet_gas_budget_ceiling(requested_gas_budget_mist: u64) -> u64 {
+        if requested_gas_budget_mist == 0 {
+            50_000_000
+        } else {
+            requested_gas_budget_mist.min(MAX_MAINNET_GAS_BUDGET_MIST)
+        }
+    }
+
+    /// Computes `net_extracted_value_usd` after deducting realistic Mainnet gas fees in MIST,
+    /// compensating for `movy-sui` (`SUI_PROTOCOL_CONFIG_OVERRIDE_* = 0`) zeroed byte/storage gas costs
+    /// and `ProceedsOracle` skipping `GasCoin` on `Success` (`G09`, `F10`).
+    pub fn compute_net_extracted_value_usd(
+        gross_extracted_usd: f64,
+        gas_computation_cost_mist: u64,
+        gas_storage_cost_mist: u64,
+        gas_storage_rebate_mist: u64,
+        sui_price_usd: f64,
+    ) -> f64 {
+        if !gross_extracted_usd.is_finite() || gross_extracted_usd <= 0.0 {
+            return 0.0;
+        }
+        let observed_net_gas_mist = gas_computation_cost_mist
+            .saturating_add(gas_storage_cost_mist)
+            .saturating_sub(gas_storage_rebate_mist);
+        let realistic_gas_mist = observed_net_gas_mist.max(DEFAULT_MAINNET_GAS_FEE_MIST);
+        let eff_sui_price = if sui_price_usd.is_finite() && sui_price_usd > 0.0 {
+            sui_price_usd
+        } else {
+            2.15
+        };
+        let gas_fee_usd = (realistic_gas_mist as f64 / 1_000_000_000.0) * eff_sui_price;
+        (gross_extracted_usd - gas_fee_usd).max(0.0)
+    }
+
+    /// Detects whether candidate PTB bytes are absent or represent an empty no-op PTB (`commands: []`).
+    pub fn is_noop_or_empty_candidate_ptb(candidate_ptb_bcs: Option<&[u8]>) -> bool {
+        let Some(bytes) = candidate_ptb_bcs else {
+            return true;
+        };
+        if bytes.is_empty() || bytes.iter().all(|b| *b == 0) {
+            return true;
+        }
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            let trimmed = text.trim();
+            if trimmed.is_empty() || trimmed == "{}" || trimmed == "[]" {
+                return true;
+            }
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+                let cmds_opt = val
+                    .get("commands")
+                    .or_else(|| val.pointer("/sequence/commands"))
+                    .and_then(|v| v.as_array());
+                if let Some(cmds) = cmds_opt {
+                    if cmds.is_empty() {
+                        return true;
+                    }
+                }
+            }
+            let compact: String = trimmed.chars().filter(|c| !c.is_whitespace()).collect();
+            if compact.contains("\"commands\":[]") {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Builds candidate PTB bytes and explicitly records `has_concrete_candidate_ptb: bool` (`G10`, `F10`).
+    /// Never fabricates a no-op empty PTB (`commands: []`) as a concrete candidate.
+    pub fn build_candidate_ptb_bcs(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, bool) {
+        let has_concrete_candidate_ptb = !Self::is_noop_or_empty_candidate_ptb(candidate_ptb_bcs);
+        if has_concrete_candidate_ptb {
+            (candidate_ptb_bcs.unwrap_or_default().to_vec(), true)
+        } else {
+            (Vec::new(), false)
+        }
+    }
+
+    /// Extracts concrete `MoveSequence` PTB payload bytes from a Movy crash JSON (`crashes/*.json`)
+    /// or `TreeTraceSnapshot` (`/dev/shm/shadow_ipc/tree_traces/*.tree.json`) when non-empty commands exist (`G10`).
+    pub fn extract_movy_crash_ptb_bcs(seed_or_trace_json: &str) -> Option<Vec<u8>> {
+        let val: serde_json::Value = serde_json::from_str(seed_or_trace_json).ok()?;
+        if let Some(cmds) = val
+            .pointer("/sequence/commands")
+            .or_else(|| val.get("commands"))
+            .and_then(|v| v.as_array())
+        {
+            if !cmds.is_empty() {
+                return serde_json::to_vec(&val).ok();
+            }
+        }
+        if let Some(seq_str) = val.get("sequence").and_then(|v| v.as_str()) {
+            let trimmed = seq_str.trim();
+            if !trimmed.is_empty() && !trimmed.contains("commands: []") {
+                return Some(trimmed.as_bytes().to_vec());
+            }
+        }
+        None
     }
 
     /// Probes TCP socket reachability with a 150ms timeout.
@@ -584,21 +708,26 @@ impl ParallaxForkRunner {
             Vec::new()
         };
 
-        // Execute explicit candidate PTB seed via Tonic gRPC SimulateTransaction / dev_inspect_ptb when provided;
+        // Execute explicit candidate PTB seed via Tonic gRPC SimulateTransaction / dev_inspect_ptb when non-empty/non-NoOp;
         // otherwise verify gRPC SimulateTransaction readiness while querying real fork shared objects + Clock 0x6.
+        let (built_ptb_bytes, mut has_concrete_candidate_ptb) =
+            Self::build_candidate_ptb_bcs(candidate_ptb_bytes);
         let mut status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
-        let mut total_extraction_usd = 0.0_f64;
+        let mut gross_extraction_usd = 0.0_f64;
+        let mut gas_computation_cost_mist = 0_u64;
+        let mut gas_storage_cost_mist = 0_u64;
+        let mut gas_storage_rebate_mist = 0_u64;
         let default_sender = candidate_sender
             .or(self.config.candidate_sender.as_deref())
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("0x0000000000000000000000000000000000000000000000000000000000000000");
 
-        if let Some(seed_bytes) = candidate_ptb_bytes.filter(|b| !b.is_empty()) {
+        if has_concrete_candidate_ptb {
             let ptb_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
-                transaction_bytes: seed_bytes.to_vec(),
+                transaction_bytes: built_ptb_bytes,
                 sender: default_sender.to_string(),
                 gas_price: 1_000,
-                gas_budget: 50_000_000,
+                gas_budget: Self::enforce_mainnet_gas_budget_ceiling(50_000_000),
             };
             match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
                 &self.config.grpc_endpoint,
@@ -607,9 +736,12 @@ impl ParallaxForkRunner {
             .await
             {
                 Ok(sim_resp) => {
+                    gas_computation_cost_mist = sim_resp.gas_computation_cost;
+                    gas_storage_cost_mist = sim_resp.gas_storage_cost;
+                    gas_storage_rebate_mist = sim_resp.gas_storage_rebate;
                     let real_extracted = Self::extract_real_extraction_usd_from_events(&sim_resp.events);
                     if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") && real_extracted > 0.0 {
-                        total_extraction_usd = real_extracted;
+                        gross_extraction_usd = real_extracted;
                         status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
                     } else if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") {
                         status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
@@ -622,37 +754,55 @@ impl ParallaxForkRunner {
                 }
             }
         } else if let Some(ptb_b64) = self.config.candidate_ptb_b64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            match self.dev_inspect_ptb(default_sender, ptb_b64).await {
-                Ok(inspect_json) => {
-                    let exec_status = inspect_json
-                        .get("execution_status")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("");
-                    let events = inspect_json
-                        .get("events")
-                        .and_then(|v| v.as_array())
-                        .map(|a| a.as_slice())
-                        .unwrap_or(&[]);
-                    let real_extracted = Self::extract_real_extraction_usd_from_events(events);
-                    if exec_status.eq_ignore_ascii_case("SUCCESS") && real_extracted > 0.0 {
-                        total_extraction_usd = real_extracted;
-                        status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
-                    } else if exec_status.eq_ignore_ascii_case("SUCCESS") {
-                        status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
-                    } else if !exec_status.is_empty() {
-                        status_label = format!("replayed_candidate_ptb_status_{}", exec_status);
+            let (_, b64_is_concrete) = Self::build_candidate_ptb_bcs(Some(ptb_b64.as_bytes()));
+            if b64_is_concrete {
+                has_concrete_candidate_ptb = true;
+                match self.dev_inspect_ptb(default_sender, ptb_b64).await {
+                    Ok(inspect_json) => {
+                        gas_computation_cost_mist = inspect_json
+                            .get("gas_computation_cost")
+                            .and_then(Self::parse_u64_json)
+                            .unwrap_or(0);
+                        gas_storage_cost_mist = inspect_json
+                            .get("gas_storage_cost")
+                            .and_then(Self::parse_u64_json)
+                            .unwrap_or(0);
+                        gas_storage_rebate_mist = inspect_json
+                            .get("gas_storage_rebate")
+                            .and_then(Self::parse_u64_json)
+                            .unwrap_or(0);
+                        let exec_status = inspect_json
+                            .get("execution_status")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let events = inspect_json
+                            .get("events")
+                            .and_then(|v| v.as_array())
+                            .map(|a| a.as_slice())
+                            .unwrap_or(&[]);
+                        let real_extracted = Self::extract_real_extraction_usd_from_events(events);
+                        if exec_status.eq_ignore_ascii_case("SUCCESS") && real_extracted > 0.0 {
+                            gross_extraction_usd = real_extracted;
+                            status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                        } else if exec_status.eq_ignore_ascii_case("SUCCESS") {
+                            status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                        } else if !exec_status.is_empty() {
+                            status_label = format!("replayed_candidate_ptb_status_{}", exec_status);
+                        }
+                    }
+                    Err(_) => {
+                        status_label = "replayed_candidate_ptb_grpc_error".to_string();
                     }
                 }
-                Err(_) => {
-                    status_label = "replayed_candidate_ptb_grpc_error".to_string();
-                }
             }
-        } else if !self.config.grpc_endpoint.trim().is_empty() {
+        }
+
+        if !has_concrete_candidate_ptb && !self.config.grpc_endpoint.trim().is_empty() {
             let sim_probe_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
                 transaction_bytes: Vec::new(),
                 sender: default_sender.to_string(),
                 gas_price: 1_000,
-                gas_budget: 50_000_000,
+                gas_budget: Self::enforce_mainnet_gas_budget_ceiling(50_000_000),
             };
             if let Ok(sim_resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
                 &self.config.grpc_endpoint,
@@ -716,6 +866,29 @@ impl ParallaxForkRunner {
             .first()
             .map(|c| c.sequence_number)
             .unwrap_or(self.config.checkpoint_start);
+        let observed_sui_price_usd = oracle_states
+            .iter()
+            .find(|o| o.price_usd > 0.0)
+            .map(|o| o.price_usd)
+            .unwrap_or(2.15);
+        let total_extraction_usd = if has_concrete_candidate_ptb && gross_extraction_usd > 0.0 {
+            Self::compute_net_extracted_value_usd(
+                gross_extraction_usd,
+                gas_computation_cost_mist,
+                gas_storage_cost_mist,
+                gas_storage_rebate_mist,
+                observed_sui_price_usd,
+            )
+        } else {
+            0.0
+        };
+        if has_concrete_candidate_ptb
+            && gross_extraction_usd > 0.0
+            && total_extraction_usd <= 0.0
+            && status_label == "replayed_candidate_ptb_via_tonic_grpc_extraction_observed"
+        {
+            status_label = "replayed_candidate_ptb_via_tonic_grpc_no_net_extraction".to_string();
+        }
         let per_proto_extraction = if total_extraction_usd > 0.0 && !active_protocols.is_empty() {
             total_extraction_usd / active_protocols.len() as f64
         } else {
@@ -742,13 +915,16 @@ impl ParallaxForkRunner {
                     res
                 };
                 if let Some(json) = fetched {
-                    proto_obj_accessible = true;
                     accessible_objects_count += 1;
                     let (_ver, df_cnt) = Self::extract_fork_object_telemetry(&json);
-                    if df_cnt > max_df_count {
+                    if !proto_obj_accessible {
+                        parent_obj_id = obj_id.to_string();
                         max_df_count = df_cnt;
+                    } else if df_cnt > max_df_count {
+                        max_df_count = df_cnt;
+                        parent_obj_id = obj_id.to_string();
                     }
-                    parent_obj_id = obj_id.to_string();
+                    proto_obj_accessible = true;
                 }
             }
 
@@ -785,8 +961,13 @@ impl ParallaxForkRunner {
         {
             status_label = "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction".to_string();
         }
+        status_label = format!(
+            "{};has_concrete_candidate_ptb={}",
+            status_label, has_concrete_candidate_ptb
+        );
 
         let total_checkpoints = self.config.checkpoint_end.saturating_sub(self.config.checkpoint_start).max(1);
+        let reproduced_on_fork = has_concrete_candidate_ptb && total_extraction_usd > 0.0;
 
         Ok(ParallaxReplayReport {
             mission_id: mission_id.to_string(),
@@ -797,7 +978,7 @@ impl ParallaxForkRunner {
             simulated_oracle_lag_ms: self.config.simulated_oracle_lag_ms,
             total_anomalous_extraction_usd: total_extraction_usd,
             observations,
-            reproduced_on_fork: total_extraction_usd > 0.0,
+            reproduced_on_fork,
             temporal_window: "live_grpc_window".to_string(),
             status: status_label,
             grpc_streaming_active: self.config.use_grpc_streaming,
@@ -916,7 +1097,7 @@ impl ParallaxForkRunner {
             transaction_bytes: tx_bytes,
             sender: sender_address.to_string(),
             gas_price: 1_000,
-            gas_budget: 50_000_000,
+            gas_budget: Self::enforce_mainnet_gas_budget_ceiling(50_000_000),
         };
         let mut last_err = String::new();
         for endpoint in endpoints {
@@ -1037,11 +1218,111 @@ mod tests {
             .expect("live replay with reachable endpoint returns honest report");
 
         assert_eq!(report.total_anomalous_extraction_usd, 0.0);
+        assert_eq!(report.net_extracted_value_usd(), 0.0);
         assert!(!report.reproduced_on_fork);
+        assert!(report.has_concrete_candidate_ptb());
+        assert!(report.status.contains("has_concrete_candidate_ptb=true"));
         assert_eq!(report.observations.len(), 1);
-        assert_eq!(
-            report.observations[0].dynamic_field_check.parent_object_id,
-            "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"
+        let allowed_cetus_ids: Vec<&str> = ParallaxForkRunner::resolve_protocol_shared_objects("Cetus_CLMM")
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect();
+        assert!(
+            allowed_cetus_ids.contains(&report.observations[0].dynamic_field_check.parent_object_id.as_str()),
+            "unexpected Cetus parent_object_id: {}",
+            report.observations[0].dynamic_field_check.parent_object_id
         );
+    }
+
+    #[test]
+    fn test_mainnet_gas_ceiling_net_extraction_and_noop_ptb_guards() {
+        assert_eq!(
+            ParallaxForkRunner::enforce_mainnet_gas_budget_ceiling(10_000_000_000_000_000),
+            MAX_MAINNET_GAS_BUDGET_MIST
+        );
+        assert_eq!(
+            ParallaxForkRunner::enforce_mainnet_gas_budget_ceiling(0),
+            50_000_000
+        );
+        assert_eq!(
+            ParallaxForkRunner::enforce_mainnet_gas_budget_ceiling(123_456_789),
+            123_456_789
+        );
+
+        // Gross profit smaller than DEFAULT_MAINNET_GAS_FEE_MIST (5_000_000 MIST @ $2.15 = $0.01075)
+        // must clamp net extraction cleanly to 0.0.
+        assert_eq!(
+            ParallaxForkRunner::compute_net_extracted_value_usd(0.005, 0, 0, 0, 2.15),
+            0.0
+        );
+        let net = ParallaxForkRunner::compute_net_extracted_value_usd(100.0, 2_000_000, 8_000_000, 1_000_000, 2.0);
+        assert!((net - 99.982).abs() < 1e-6);
+
+        assert_eq!(ParallaxForkRunner::build_candidate_ptb_bcs(None), (Vec::new(), false));
+        assert_eq!(
+            ParallaxForkRunner::build_candidate_ptb_bcs(Some(b"{\"sequence\":{\"inputs\":[],\"commands\":[]}}")),
+            (Vec::new(), false)
+        );
+        assert_eq!(
+            ParallaxForkRunner::build_candidate_ptb_bcs(Some(&[0u8; 8])),
+            (Vec::new(), false)
+        );
+
+        let concrete_seed = r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x1eab","module":"pool","function":"swap"}}]}}"#;
+        let (built, is_concrete) = ParallaxForkRunner::build_candidate_ptb_bcs(Some(concrete_seed.as_bytes()));
+        assert!(is_concrete);
+        assert!(!built.is_empty());
+
+        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"sequence":{"commands":[]}}"#).is_none());
+        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(concrete_seed).is_some());
+        assert!(
+            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"trigger":"new_crash","sequence":"MoveSequence { commands: [] }"}"#).is_none()
+        );
+        assert!(
+            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"trigger":"new_crash","sequence":"MoveCall(0x1eab::pool::swap)"}"#).is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn test_live_replay_without_concrete_ptb_never_marks_reproduced() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let endpoint = format!("http://{}", addr);
+        let _accept_guard = std::thread::spawn(move || {
+            for _ in 0..16 {
+                if let Ok((stream, _)) = listener.accept() {
+                    drop(stream);
+                }
+            }
+        });
+
+        let cfg = ParallaxForkConfig {
+            vm_endpoint: endpoint.clone(),
+            grpc_endpoint: endpoint,
+            use_grpc_streaming: false,
+            checkpoint_start: 341_905_794,
+            checkpoint_end: 341_905_804,
+            protocols: vec!["Cetus_CLMM".to_string()],
+            oracles: vec!["Pyth".to_string()],
+            test_fixture_mode: false,
+            ..Default::default()
+        };
+        let runner = ParallaxForkRunner::new(cfg);
+
+        for cand in [None, Some(b"{\"sequence\":{\"commands\":[]}}".as_slice())] {
+            let report = runner
+                .replay_checkpoints_with_candidate_ptb(
+                    "LIVE-NO-CONCRETE-PTB",
+                    Some(&["Cetus_CLMM"]),
+                    cand,
+                    None,
+                )
+                .await
+                .expect("live replay without concrete PTB should return honest report");
+            assert!(!report.has_concrete_candidate_ptb());
+            assert!(report.status.contains("has_concrete_candidate_ptb=false"));
+            assert_eq!(report.net_extracted_value_usd(), 0.0);
+            assert!(!report.reproduced_on_fork);
+        }
     }
 }

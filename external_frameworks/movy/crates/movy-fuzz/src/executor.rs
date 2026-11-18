@@ -139,31 +139,48 @@ pub fn apply_cognition_control_json(
     let mut updated = 0usize;
     let mut magic_registered = 0usize;
 
-    if let Some(scores_obj) = val.get("function_scores").and_then(|v| v.as_object()) {
-        for (raw_key, raw_score) in scores_obj {
-            let Some(score) = raw_score.as_u64() else {
-                continue;
-            };
-            let key_lower = raw_key.trim().to_lowercase();
-            let matching_idents: Vec<FunctionIdent> = meta
-                .target_functions
-                .iter()
-                .filter(|ident| {
-                    let full = ident.to_string().to_lowercase();
-                    let mod_fn =
-                        format!("{}::{}", ident.0.module_name, ident.1).to_lowercase();
-                    let fn_only = ident.1.to_lowercase();
-                    key_lower == full
-                        || key_lower == mod_fn
-                        || key_lower == fn_only
-                        || full.ends_with(&format!("::{}", key_lower))
-                })
-                .cloned()
-                .collect();
-            for ident in matching_idents {
-                meta.function_scores.insert(ident.clone(), score.max(1));
-                meta.specific_function_scores.insert(ident, score.max(1));
-                updated += 1;
+    let elite_bonus = val
+        .get("elite_bonus")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0)
+        .clamp(0.0, 5.0);
+    let elite_multiplier = 1.0 + elite_bonus;
+
+    for score_map_key in ["function_scores", "priority_functions"] {
+        if let Some(scores_obj) = val.get(score_map_key).and_then(|v| v.as_object()) {
+            for (raw_key, raw_score) in scores_obj {
+                let Some(base_score) = raw_score
+                    .as_u64()
+                    .or_else(|| raw_score.as_f64().map(|f| f.round().max(0.0) as u64))
+                else {
+                    continue;
+                };
+                let score = if elite_bonus > 0.0 {
+                    ((base_score as f64) * elite_multiplier).round() as u64
+                } else {
+                    base_score
+                };
+                let key_lower = raw_key.trim().to_lowercase();
+                let matching_idents: Vec<FunctionIdent> = meta
+                    .target_functions
+                    .iter()
+                    .filter(|ident| {
+                        let full = ident.to_string().to_lowercase();
+                        let mod_fn =
+                            format!("{}::{}", ident.0.module_name, ident.1).to_lowercase();
+                        let fn_only = ident.1.to_lowercase();
+                        key_lower == full
+                            || key_lower == mod_fn
+                            || key_lower == fn_only
+                            || full.ends_with(&format!("::{}", key_lower))
+                    })
+                    .cloned()
+                    .collect();
+                for ident in matching_idents {
+                    meta.function_scores.insert(ident.clone(), score.max(1));
+                    meta.specific_function_scores.insert(ident, score.max(1));
+                    updated += 1;
+                }
             }
         }
     }
@@ -178,26 +195,48 @@ pub fn apply_cognition_control_json(
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0)
         .clamp(-0.40, 0.0);
-    let derived_score = ((1000.0 * ucb1 * (1.0 + penalty)).round() as u64).max(100);
+    let derived_score = ((1000.0 * ucb1 * (1.0 + penalty) * elite_multiplier).round() as u64).max(100);
 
-    let mut privilege_hints: Vec<String> = Vec::new();
+    let mut privilege_hints: Vec<(String, u64)> = Vec::new();
     if let (Some(m), Some(f)) = (
         val.get("target_module").and_then(|v| v.as_str()),
         val.get("target_function").and_then(|v| v.as_str()),
     ) {
         if !m.is_empty() && !f.is_empty() {
-            privilege_hints.push(format!("{}::{}", m.to_lowercase(), f.to_lowercase()));
+            privilege_hints.push((
+                format!("{}::{}", m.to_lowercase(), f.to_lowercase()),
+                derived_score,
+            ));
         }
     }
-    if let Some(arr) = val.get("privilege_functions").and_then(|v| v.as_array()) {
-        for item in arr {
-            if let Some(s) = item.as_str() {
-                privilege_hints.push(s.trim().to_lowercase());
+    for list_key in ["privilege_functions", "priority_functions"] {
+        if let Some(arr) = val.get(list_key).and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(s) = item.as_str() {
+                    let trimmed = s.trim().to_lowercase();
+                    if let Some((sel, sc_str)) = trimmed.split_once('/') {
+                        let parsed = sc_str.trim().parse::<u64>().unwrap_or(derived_score);
+                        let boosted = if elite_bonus > 0.0 {
+                            ((parsed as f64) * elite_multiplier).round() as u64
+                        } else {
+                            parsed
+                        };
+                        privilege_hints.push((sel.trim().to_string(), boosted.max(derived_score)));
+                    } else if !trimmed.is_empty() {
+                        privilege_hints.push((trimmed, derived_score));
+                    }
+                }
             }
         }
     }
 
-    for hint in &privilege_hints {
+    let _disabled_mutators_count = val
+        .get("disabled_mutators")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+
+    for (hint, hint_score) in &privilege_hints {
         let matching_idents: Vec<FunctionIdent> = meta
             .target_functions
             .iter()
@@ -214,15 +253,15 @@ pub fn apply_cognition_control_json(
             meta.function_scores
                 .entry(ident.clone())
                 .and_modify(|s| {
-                    *s = (*s).max(derived_score);
+                    *s = (*s).max(*hint_score);
                 })
-                .or_insert(derived_score);
+                .or_insert(*hint_score);
             meta.specific_function_scores
                 .entry(ident)
                 .and_modify(|s| {
-                    *s = (*s).max(derived_score);
+                    *s = (*s).max(*hint_score);
                 })
-                .or_insert(derived_score);
+                .or_insert(*hint_score);
             updated += 1;
         }
     }
@@ -255,6 +294,12 @@ pub fn apply_cognition_control_json(
         .get("function_scores")
         .and_then(|v| v.as_object())
         .is_some_and(|o| !o.is_empty())
+        || val
+            .get("priority_functions")
+            .is_some_and(|v| {
+                v.as_array().is_some_and(|a| !a.is_empty())
+                    || v.as_object().is_some_and(|o| !o.is_empty())
+            })
         || !req_mod.is_empty()
         || !req_pkg.is_empty();
 

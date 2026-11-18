@@ -479,7 +479,15 @@ sys.path.insert(0, ".")
 try:
     from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
     engine = KuzuCpgEngine(db_path=r"{}", reset_existing=False)
-    res = engine.export_subgraph(r"""{}""")
+    try:
+        if hasattr(engine, "export_query_in_4_formats"):
+            res = engine.export_query_in_4_formats(r"""{}""")
+        elif hasattr(engine, "export_subgraph"):
+            res = engine.export_subgraph(r"""{}""")
+        else:
+            raise AttributeError("KuzuCpgEngine missing export_query_in_4_formats")
+    finally:
+        engine.close()
     clean = {{}}
     for k, v in res.items():
         if isinstance(v, (dict, list, str, int, float, bool)) or v is None:
@@ -491,6 +499,7 @@ except Exception as e:
     print(json.dumps({{"status": "error", "message": str(e)}}))
 "#,
             self.config.kuzu_db_path.display(),
+            cypher,
             cypher
         );
 
@@ -503,6 +512,117 @@ except Exception as e:
         let stdout = String::from_utf8_lossy(&out.stdout);
         let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
         serde_json::from_str(last_line).map_err(|e| format!("Failed to parse Kùzu 4-format export JSON: {}", e))
+    }
+
+    /// Ingests `<out_dir>/movy_internal_graph.json` (`MoveTypeGraph` producer/consumer edges, `G01`)
+    /// and `static_analysis_<target>.json` / `static_analysis.json` (`OracleFinding` entries across all
+    /// 8 Movy static bytecode detectors, `G02`) without expecting Graphviz `.dot` files to be JSON.
+    pub fn ingest_movy_internal_type_graph_and_static_findings(
+        &self,
+        internal_graph_json_path: &Path,
+        static_analysis_json_path: Option<&Path>,
+    ) -> Result<(usize, usize), String> {
+        if !internal_graph_json_path.exists() {
+            return Err(format!(
+                "movy_internal_graph.json not found: {}",
+                internal_graph_json_path.display()
+            ));
+        }
+        if internal_graph_json_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dot"))
+        {
+            return Err(format!(
+                "Refusing to parse Graphviz .dot file as MoveTypeGraph JSON ({}); pass movy_internal_graph.json instead",
+                internal_graph_json_path.display()
+            ));
+        }
+        let raw_graph = std::fs::read_to_string(internal_graph_json_path).map_err(|e| {
+            format!(
+                "Failed to read MoveTypeGraph JSON ({}): {}",
+                internal_graph_json_path.display(),
+                e
+            )
+        })?;
+        let trimmed_graph = raw_graph.trim_start();
+        if trimmed_graph.starts_with("digraph") || trimmed_graph.starts_with("strict digraph") {
+            return Err(format!(
+                "Input {} is Graphviz DOT output, not MoveTypeGraph JSON (movy_internal_graph.json)",
+                internal_graph_json_path.display()
+            ));
+        }
+        let graph_val: serde_json::Value = serde_json::from_str(&raw_graph).map_err(|e| {
+            format!(
+                "Failed to parse MoveTypeGraph JSON ({}): {}",
+                internal_graph_json_path.display(),
+                e
+            )
+        })?;
+
+        let mut type_edge_count = 0usize;
+        if let Some(edges) = graph_val
+            .get("graph")
+            .and_then(|g| g.get("edges"))
+            .and_then(|e| e.as_array())
+        {
+            type_edge_count += edges.len();
+        } else if let Some(edges) = graph_val.get("edges").and_then(|e| e.as_array()) {
+            type_edge_count += edges.len();
+        }
+        if type_edge_count == 0 {
+            let prod_cnt = graph_val
+                .get("producers")
+                .and_then(|p| p.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let cons_cnt = graph_val
+                .get("consumers")
+                .and_then(|c| c.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let nodes_cnt = graph_val
+                .get("graph")
+                .and_then(|g| g.get("nodes"))
+                .and_then(|n| n.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
+            type_edge_count = (prod_cnt + cons_cnt).max(nodes_cnt);
+        }
+
+        let mut static_findings_count = 0usize;
+        if let Some(sa_path) = static_analysis_json_path {
+            let resolved_sa = if sa_path.is_dir() {
+                sa_path.join("static_analysis.json")
+            } else {
+                sa_path.to_path_buf()
+            };
+            if resolved_sa.exists() {
+                let raw_sa = std::fs::read_to_string(&resolved_sa).map_err(|e| {
+                    format!(
+                        "Failed to read static analysis findings JSON ({}): {}",
+                        resolved_sa.display(),
+                        e
+                    )
+                })?;
+                let sa_val: serde_json::Value = serde_json::from_str(&raw_sa).map_err(|e| {
+                    format!(
+                        "Failed to parse static analysis findings JSON ({}): {}",
+                        resolved_sa.display(),
+                        e
+                    )
+                })?;
+                if let Some(arr) = sa_val.as_array() {
+                    static_findings_count = arr.len();
+                } else if let Some(arr) = sa_val.get("findings").and_then(|f| f.as_array()) {
+                    static_findings_count = arr.len();
+                } else if let Some(arr) = sa_val.get("reports").and_then(|f| f.as_array()) {
+                    static_findings_count = arr.len();
+                }
+            }
+        }
+
+        Ok((type_edge_count, static_findings_count))
     }
 
     /// Ingests Movy / SQLite tables directly into Kùzu CPG structure.
@@ -2410,24 +2530,56 @@ print(json.dumps({
             function_scores.insert(pf.clone(), scaled_base.saturating_sub(bonus).max(100));
         }
 
-        let mut priv_list = vec![mod_fn, seed.target_function.clone()];
+        let mut priv_list = vec![mod_fn.clone(), seed.target_function.clone()];
         for pf in privilege_functions {
             if !priv_list.iter().any(|x| x == pf) {
                 priv_list.push(pf.clone());
             }
         }
+        let mut effective_magic_numbers: Vec<String> = magic_numbers.to_vec();
+        let mut disabled_mutators: Vec<String> = Vec::new();
         for hint in kuzu_hints {
-            if let Some(fn_hint) = hint.strip_prefix("fn_hint:") {
-                let clean = fn_hint.trim();
-                if !clean.is_empty() {
-                    let entry = function_scores.entry(clean.to_string()).or_insert(0);
-                    *entry = (*entry).max(scaled_base.saturating_sub(25).max(100));
-                    if !priv_list.iter().any(|x| x == clean) {
-                        priv_list.push(clean.to_string());
+            for fn_prefix in ["fn_hint:", "knowdit_fn:", "movescanner_fn:", "revela_fn:"] {
+                if let Some(fn_hint) = hint.strip_prefix(fn_prefix) {
+                    let clean = fn_hint.trim();
+                    if !clean.is_empty() {
+                        let entry = function_scores.entry(clean.to_string()).or_insert(0);
+                        *entry = (*entry).max(scaled_base.saturating_sub(25).max(100));
+                        if !priv_list.iter().any(|x| x == clean) {
+                            priv_list.push(clean.to_string());
+                        }
                     }
                 }
             }
+            for magic_prefix in ["magic:", "guard_literal:", "treesitter_guard:"] {
+                if let Some(mag_val) = hint.strip_prefix(magic_prefix) {
+                    let clean = mag_val.trim();
+                    if !clean.is_empty() && !effective_magic_numbers.iter().any(|x| x == clean) {
+                        effective_magic_numbers.push(clean.to_string());
+                    }
+                }
+            }
+            if let Some(mut_name) = hint.strip_prefix("disable_mutator:") {
+                let clean = mut_name.trim();
+                if !clean.is_empty() && !disabled_mutators.iter().any(|x| x == clean) {
+                    disabled_mutators.push(clean.to_string());
+                }
+            }
         }
+
+        let priority_functions = priv_list.clone();
+        let targets = vec![serde_json::json!({
+            "target": mod_fn,
+            "target_protocol": seed.target_protocol,
+            "target_module": seed.target_module,
+            "target_function": seed.target_function,
+            "package_digest": seed.package_digest,
+            "checkpoint": seed.checkpoint,
+            "ptb_commands": seed.ptb_commands,
+            "kuzu_hints": kuzu_hints,
+            "magic_numbers": effective_magic_numbers,
+            "single_target_priority": true,
+        })];
 
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -2444,6 +2596,9 @@ print(json.dumps({
             "checkpoint": seed.checkpoint,
             "defect_triple_id": seed.defect_triple_id,
             "selected_arm": selected_arm,
+            "single_target_priority": true,
+            "ptb_commands": seed.ptb_commands,
+            "kuzu_hints": kuzu_hints,
             "mission_score": (effective_mission_score * 10000.0).round() / 10000.0,
             "ucb1_score": (arm_ucb1_score * 10000.0).round() / 10000.0,
             "cognee_penalty": (cognee_penalty * 10000.0).round() / 10000.0,
@@ -2454,7 +2609,10 @@ print(json.dumps({
             "elite_bonus": (elite_bonus * 10000.0).round() / 10000.0,
             "function_scores": function_scores,
             "privilege_functions": priv_list,
-            "magic_numbers": magic_numbers,
+            "priority_functions": priority_functions,
+            "disabled_mutators": disabled_mutators,
+            "magic_numbers": effective_magic_numbers,
+            "targets": targets,
             "updated_at_ms": now_ms,
         });
         let raw_json = serde_json::to_string_pretty(&payload)
@@ -2620,6 +2778,42 @@ mod tests {
         assert!(boosted_val["function_scores"]["pool::rebalance"].as_u64().unwrap() >= 100);
         assert_eq!(boosted_val["neo4j_visits"], 2);
         assert_eq!(boosted_val["kuzu_hints_count"], 2);
+        assert!(boosted_val["priority_functions"].is_array());
+        assert!(boosted_val["disabled_mutators"].is_array());
+        assert!(boosted_val["targets"].is_array());
+        assert!(boosted_val["ptb_commands"].is_array());
+        assert!(boosted_val["kuzu_hints"].is_array());
+
+        let internal_graph_path = tmp_base.join("movy_internal_graph.json");
+        std::fs::write(
+            &internal_graph_path,
+            serde_json::json!({
+                "graph": {
+                    "nodes": ["Function(0x1eab::pool::swap)", "Type(Coin<SUI>)"],
+                    "edges": [[0, 1, "FunctionReturn"], [1, 0, "MutableReference"]]
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let static_analysis_path = tmp_base.join("static_analysis_cetus.json");
+        std::fs::write(
+            &static_analysis_path,
+            serde_json::json!([
+                {"detector": "precision-loss", "module": "pool", "function": "swap"},
+                {"detector": "unused-private-fun", "module": "math", "function": "helper"}
+            ])
+            .to_string(),
+        )
+        .unwrap();
+        let (edges_cnt, findings_cnt) = router
+            .ingest_movy_internal_type_graph_and_static_findings(
+                &internal_graph_path,
+                Some(&static_analysis_path),
+            )
+            .expect("should parse MoveTypeGraph and static analysis JSON");
+        assert_eq!(edges_cnt, 2);
+        assert_eq!(findings_cnt, 2);
 
         let _ = std::fs::remove_dir_all(&tmp_base);
     }
