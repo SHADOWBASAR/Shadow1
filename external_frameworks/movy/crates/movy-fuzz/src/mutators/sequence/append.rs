@@ -75,17 +75,6 @@ where
         &function_ident.0.module_name,
         &function_ident.1,
     );
-    let addr_hex = addr.to_canonical_string(true);
-    if addr_hex.starts_with("0x68f8355f65af278cd8b7bee35de76f9241126a098ffc46f16d647b09e6f71dc8")
-        || addr_hex.starts_with("0x67a4b33a01ff94995372441346afd11eb7575376d08478ce713344d2220d7019")
-        || addr_hex.starts_with("0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a")
-    {
-        debug!(
-            "Skipping unlinked non-target package function in append_function: {}::{}::{}",
-            addr_hex, mname, fname
-        );
-        return None;
-    }
     let mut cmd = MoveSequenceCall::Call(MoveCall {
         module_id: addr,
         module_name: mname.clone(),
@@ -240,19 +229,7 @@ where
                         true,
                         Some((&addr, mname, fname)),
                     );
-                    let funcs = funcs
-                        .iter()
-                        .filter(|p| {
-                            let p_hex = p.0.module_address.to_canonical_string(true);
-                            !p_hex.starts_with("0x68f8355f65af278cd8b7bee35de76f9241126a098ffc46f16d647b09e6f71dc8")
-                                && !p_hex.starts_with("0x67a4b33a01ff94995372441346afd11eb7575376d08478ce713344d2220d7019")
-                                && !p_hex.starts_with("0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a")
-                                && state
-                                    .fuzz_state()
-                                    .get_package_metadata(&p.0.module_address)
-                                    .is_some()
-                        })
-                        .collect::<Vec<_>>();
+                    let funcs = funcs.iter().collect::<Vec<_>>();
                     if funcs.is_empty() {
                         debug!(
                             "No producing functions found for type {:?} in {:?}::{:?}",
