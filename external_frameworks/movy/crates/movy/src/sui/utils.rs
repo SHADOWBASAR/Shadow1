@@ -11,12 +11,12 @@ use movy_types::{error::MovyError, input::MoveAddress};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub fn read_value<T: DeserializeOwned>(path: &Path) -> Result<T, MovyError> {
-    let fp = std::fs::File::open(path)?;
+    let fp = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(path)?);
     Ok(serde_json::from_reader(fp)?)
 }
 
 pub fn read_bcs_value<T: DeserializeOwned>(path: &Path) -> Result<T, MovyError> {
-    let fp = std::fs::File::open(path)?;
+    let fp = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(path)?);
     Ok(bcs::from_reader(fp)?)
 }
 

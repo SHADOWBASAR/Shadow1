@@ -74,16 +74,30 @@ VERIFIED_ONCHAINS = [
     "0x1",
     "0x3",
     "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+    "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40",
+    "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084",
     "0xdee9",
     "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+    "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
+    "0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50",
+    "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a",
     "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
     "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
     "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+    "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5",
     "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
     "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+    "0xbf926dd620f6b479e613263dd5672c06b5fc2d558b959a28265c9fa07b4cc23b",
     "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91",
+    "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",
+    "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
     "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+    "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d",
+    "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+    "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
     "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+    "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470",
+    "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
     "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
     "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
 ]
@@ -1671,8 +1685,27 @@ def export_full_status(proc_status, graph_status, solver_status, poc_status, exe
     return full_status
 
 
+def stage_persistent_shm_cache():
+    """Restores persistent DeFi/Oracle ABI overlays into /dev/shm/shadow after VM reboot."""
+    if not os.path.isdir("/dev/shm"):
+        return
+    shm_shadow = "/dev/shm/shadow"
+    persistent_abis = "/mnt/disks/shadow-data/shadow_cache/canonical_defi_oracle_abis.json"
+    shm_abis = os.path.join(shm_shadow, "canonical_defi_oracle_abis.json")
+    try:
+        os.makedirs(shm_shadow, exist_ok=True)
+        if os.path.isfile(persistent_abis) and not os.path.isfile(shm_abis):
+            import shutil
+
+            shutil.copy2(persistent_abis, shm_abis)
+            log(f"Staged canonical DeFi/Oracle ABIs to {shm_abis}")
+    except Exception as exc:
+        log(f"Warning staging persistent SHM ABI cache: {exc}")
+
+
 def run_single_pass():
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
+    stage_persistent_shm_cache()
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()

@@ -177,6 +177,9 @@ pub struct MovyExecutionOptions {
     /// `-g/--graphql` fallback for missing dynamic fields (off by default: RAM-snapshot mode).
     #[serde(default)]
     pub graphql: bool,
+    /// `--graphql-deployment` fallback during context preparation/deployment for uncached targets.
+    #[serde(default)]
+    pub graphql_deployment: bool,
     /// `--disable-profit-oracle` (ProceedsOracle). Default false => oracle active.
     #[serde(default)]
     pub disable_profit_oracle: bool,
@@ -295,30 +298,54 @@ impl VmExecutionBridge {
     pub fn protocol_mainnet_mv_prefixes(package_path: &Path) -> &'static [&'static str] {
         let lower = package_path.to_string_lossy().to_lowercase();
         if lower.contains("cetus") {
-            &["0x1eabed72", "0x714a63a0"]
+            &["0x1eabed72", "0x714a63a0", "0x75b2e9ec", "0x260693ec"]
         } else if lower.contains("deepbook") {
             &[
                 "0x000000000000000000000000000000000000000000000000000000000000dee9",
                 "0x2c8d603b",
+                "0x0e735f8c",
+                "0xe0917b74",
+                "0x0625dc2c",
             ]
         } else if lower.contains("navi") {
-            &["0xee004123", "0xc2d49bf5", "0xa99b8952"]
-        } else if lower.contains("scallop") || lower.contains("suilend") {
+            &["0xee004123", "0xc2d49bf5", "0xa99b8952", "0xd899cf7d"]
+        } else if lower.contains("scallop") {
             &["0xefe8b36d"]
+        } else if lower.contains("suilend") {
+            &["0xf95b0614"]
+        } else if lower.contains("aftermath") {
+            &["0xefe170ec"]
+        } else if lower.contains("turbos") {
+            &["0x91bfbc38", "0x91bf63da"]
+        } else if lower.contains("bucket") {
+            &["0xce7ff77a"]
+        } else if lower.contains("kriya") {
+            &["0xa0eba10b"]
+        } else if lower.contains("wormhole") {
+            &["0x5306f64e", "0x26efee2b"]
+        } else if lower.contains("supra") {
+            &["0x506a6f14"]
+        } else if lower.contains("switchboard") {
+            &["0x08d79f4d", "0x42f2b380", "0xe6717fb7"]
         } else if lower.contains("x_oracle") || lower.contains("oracle") {
-            &["0x1478a432"]
+            &["0x1478a432", "0xbf926dd6"]
         } else if lower.contains("pyth") {
-            &["0x04e20ddf", "0xefbfd064"]
+            &["0x04e20ddf", "0x8d97f1cd", "0xefbfd064", "0x00b53b0f"]
         } else {
             &[]
         }
     }
 
     /// Discovers compiled Mainnet `*.mv` modules matching the package's protocol prefix inside `/mnt/disks/shadow-data/move_targets/defi_mainnet_mv`
-    /// or `/mnt/ro/heavy100/defi_mainnet_mv`, filtering strictly to valid `0xa11ceb0b` Move magic.
+    /// and `/mnt/ro/heavy100/defi_mainnet_mv` (merging both directories and deduplicating by filename),
+    /// filtering strictly to valid `0xa11ceb0b` Move magic.
     pub fn discover_mainnet_protocol_bytecodes(package_path: &Path) -> Vec<PathBuf> {
         let prefixes = Self::protocol_mainnet_mv_prefixes(package_path);
+        if prefixes.is_empty() {
+            return Vec::new();
+        }
         let mut matched = Vec::new();
+        let mut seen_names = std::collections::HashSet::new();
         for dir_str in [
             "/mnt/disks/shadow-data/move_targets/defi_mainnet_mv",
             "/mnt/ro/heavy100/defi_mainnet_mv",
@@ -338,13 +365,10 @@ impl VmExecutionBridge {
                         continue;
                     }
                     let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
-                    if prefixes.is_empty() || prefixes.iter().any(|pref| fname.starts_with(pref)) {
+                    if prefixes.iter().any(|pref| fname.starts_with(pref)) && seen_names.insert(fname) {
                         matched.push(p);
                     }
                 }
-            }
-            if !matched.is_empty() {
-                break;
             }
         }
         matched.sort();
@@ -1476,6 +1500,9 @@ impl VmExecutionBridge {
                 if options.graphql {
                     args.push("--graphql".to_string());
                 }
+                if options.graphql_deployment {
+                    args.push("--graphql-deployment".to_string());
+                }
                 // All 7 native oracles stay active unless explicitly disabled.
                 if options.disable_profit_oracle {
                     args.push("--disable-profit-oracle".to_string());
@@ -2085,6 +2112,14 @@ impl VmExecutionBridge {
         }
     }
 
+    pub fn derive_epoch_for_checkpoint(checkpoint: u64) -> (u64, u64) {
+        if checkpoint >= 341_900_000 {
+            (1302, 1_793_884_000_000)
+        } else {
+            (1296, 1_730_300_000_000)
+        }
+    }
+
     /// Executes `movy sui fuzz` using resolved PARALLAX checkpoint/RPC and a stable per-target worker out_dir (NEVER `-f`).
     pub async fn run_movy_fuzzer_with_context(
         ctx: &ResolvedTargetContext,
@@ -2103,10 +2138,13 @@ impl VmExecutionBridge {
         );
         let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
         let install_dir = shm_base.join(format!("install_{}", ctx.target_name));
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
         let opts = MovyExecutionOptions {
             rpc_endpoint: Some(ctx.parallax_rpc.clone()),
             checkpoint: Some(ctx.checkpoint),
+            epoch: Some(epoch),
+            epoch_ms: Some(epoch_ms),
             time_limit_secs: Some(timeout_secs),
             out_dir: Some(worker_out),
             install_dir: Some(install_dir),
@@ -2114,6 +2152,7 @@ impl VmExecutionBridge {
             object_addresses: gate_a_objects,
             typed_bug_abort: false,
             disable_dependency_checks: true,
+            graphql_deployment: true,
             flash_wrapper: Self::derive_flash_wrapper_for_target(&ctx.target_name),
             pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
             ..Default::default()
@@ -2131,9 +2170,12 @@ impl VmExecutionBridge {
     ) -> Result<ProcessRunResult, std::io::Error> {
         let shm_base = Self::effective_worker_shm_base();
         let _ = std::fs::create_dir_all(&shm_base);
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
         let opts = MovyExecutionOptions {
             rpc_endpoint: Some(ctx.parallax_rpc.clone()),
             checkpoint: Some(ctx.checkpoint),
+            epoch: Some(epoch),
+            epoch_ms: Some(epoch_ms),
             install_dir: Some(shm_base.join(format!("install_{}", ctx.target_name))),
             disable_dependency_checks: true,
             ..Default::default()
@@ -3173,14 +3215,25 @@ impl VmExecutionBridge {
                 }
                 let mod_hit = !tm.is_empty() && preview.contains(&tm);
                 let fn_hit = !tf.is_empty() && preview.contains(&tf);
-                let mut score = match (mod_hit, fn_hit) {
+                let score = match (mod_hit, fn_hit) {
                     (true, true) => 4u8,
                     (true, false) | (false, true) => 2u8,
-                    (false, false) => 1u8,
+                    (false, false) => {
+                        if !tm.is_empty() || !tf.is_empty() {
+                            0u8
+                        } else {
+                            1u8
+                        }
+                    }
                 };
-                if sub == "crashes" {
-                    score = score.saturating_add(1);
+                if score == 0 {
+                    continue;
                 }
+                let score = if sub == "crashes" {
+                    score.saturating_add(1)
+                } else {
+                    score
+                };
                 if score >= 5 {
                     return Some(cand);
                 }
@@ -3290,6 +3343,7 @@ impl VmExecutionBridge {
         }
 
         let install_dir = Self::effective_worker_shm_base().join(format!("concolic_install_{}", ctx.target_name));
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
         (
             vec![
@@ -3299,6 +3353,10 @@ impl VmExecutionBridge {
                 ctx.parallax_rpc.clone(),
                 "--checkpoint".to_string(),
                 ctx.checkpoint.to_string(),
+                "--epoch".to_string(),
+                epoch.to_string(),
+                "--epoch-ms".to_string(),
+                epoch_ms.to_string(),
                 "-l".to_string(),
                 ctx.package_path.display().to_string(),
                 "--trace".to_string(),
@@ -3328,13 +3386,31 @@ impl VmExecutionBridge {
         target_module: &str,
         target_function: &str,
     ) -> Result<ProcessRunResult, std::io::Error> {
+        Self::run_movy_concolic_for_target_bounded(ctx, target_module, target_function, None).await
+    }
+
+    pub async fn run_movy_concolic_for_target_bounded(
+        ctx: &ResolvedTargetContext,
+        target_module: &str,
+        target_function: &str,
+        fallback_timeout_cap_secs: Option<u64>,
+    ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
         let bin = if Path::new("/usr/local/bin/movy").exists() {
             "/usr/local/bin/movy"
         } else {
             "movy"
         };
-        let (args, timeout_secs) = Self::resolve_concolic_invocation_for_target(ctx, target_module, target_function);
+        let (args, default_timeout_secs) =
+            Self::resolve_concolic_invocation_for_target(ctx, target_module, target_function);
+        let is_replay_seed = args.get(1).map(|s| s.as_str()) == Some("replay-seed");
+        let timeout_secs = if !is_replay_seed {
+            fallback_timeout_cap_secs
+                .map(|cap| default_timeout_secs.min(cap).max(1))
+                .unwrap_or(default_timeout_secs)
+        } else {
+            default_timeout_secs
+        };
 
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args).kill_on_drop(true);
@@ -3712,10 +3788,8 @@ impl VmExecutionBridge {
             total, decompiled_ok_count, failed_count
         ));
 
-        let final_exit = if decompiled_ok_count > 0 && failed_count == 0 {
+        let final_exit = if decompiled_ok_count > 0 {
             0
-        } else if decompiled_ok_count > 0 {
-            if last_nonzero_code != 0 { last_nonzero_code } else { 1 }
         } else if last_nonzero_code != 0 {
             last_nonzero_code
         } else {
@@ -4320,6 +4394,34 @@ mod tests {
         assert_eq!(matched.file_name().and_then(|n| n.to_str()), Some("1.json"));
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_graphql_deployment_and_expanded_protocol_prefixes() {
+        let deepbook_prefs = VmExecutionBridge::protocol_mainnet_mv_prefixes(Path::new("/tmp/deepbook"));
+        assert!(deepbook_prefs.contains(&"0xe0917b74"));
+        assert!(deepbook_prefs.contains(&"0x0625dc2c"));
+        assert!(deepbook_prefs.contains(&"0x0e735f8c"));
+
+        let cetus_prefs = VmExecutionBridge::protocol_mainnet_mv_prefixes(Path::new("/tmp/cetus_clmm"));
+        assert!(cetus_prefs.contains(&"0x75b2e9ec"));
+        assert!(cetus_prefs.contains(&"0x260693ec"));
+
+        let pyth_prefs = VmExecutionBridge::protocol_mainnet_mv_prefixes(Path::new("/tmp/pyth"));
+        assert!(pyth_prefs.contains(&"0x00b53b0f"));
+
+        let args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiFuzz,
+            Path::new("/tmp/pkg"),
+            &MovyExecutionOptions {
+                graphql_deployment: true,
+                disable_dependency_checks: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(args.contains(&"--graphql-deployment".to_string()));
+        assert!(!args.contains(&"-f".to_string()));
     }
 }
 

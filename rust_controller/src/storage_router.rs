@@ -105,6 +105,23 @@ fn resolve_canonical_neo4j_http() -> String {
             return val;
         }
     }
+    if let Ok(bolt) = std::env::var("NEO4J_URI") {
+        let host = bolt
+            .trim()
+            .trim_start_matches("bolt://")
+            .trim_start_matches("neo4j://")
+            .trim_start_matches("neo4j+s://")
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim();
+        if !host.is_empty() && host != "127.0.0.1" && host != "localhost" {
+            let candidate = format!("http://{}:7474", host);
+            if crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint(&candidate, 150) {
+                return candidate;
+            }
+        }
+    }
     if crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint("http://127.0.0.1:7474", 150) {
         return "http://127.0.0.1:7474".to_string();
     }
@@ -869,9 +886,15 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
             }
         }
 
-        let neo4j_ok = if self.config.active_mode != DataPlaneMode::KuzuEmbedded
+        let allow_neo4j = !self.config.isolated_mode
             && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
-        {
+            && (self.config.active_mode != DataPlaneMode::KuzuEmbedded
+                || crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint(
+                    &self.config.neo4j_http_url,
+                    100,
+                ));
+
+        let neo4j_ok = if allow_neo4j {
             let cypher = "MERGE (m:MissionTripletNode {triplet_id: $triplet_id}) \
                           SET m.visit_count = coalesce(m.visit_count, 0) + 1, \
                               m.last_arm = $arm_name, \
@@ -893,22 +916,32 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
                               fn.ucb1_score = $ucb1_score, \
                               fn.updated_at = timestamp() \
                           MERGE (m)-[:EVALUATED_BY {arm: $arm_name}]->(fn)";
-            self.query_neo4j_cypher(
-                cypher,
-                serde_json::json!({
-                    "triplet_id": triplet_id,
-                    "target_key": target_key,
-                    "protocol": protocol,
-                    "module": module_name,
-                    "function": function_name,
-                    "arm_name": arm_name,
-                    "reward": reward,
-                    "verdict": verdict,
-                    "ucb1_score": ucb1_score
-                }),
-            )
-            .await
-            .is_ok()
+            match self
+                .query_neo4j_cypher(
+                    cypher,
+                    serde_json::json!({
+                        "triplet_id": triplet_id,
+                        "target_key": target_key,
+                        "protocol": protocol,
+                        "module": module_name,
+                        "function": function_name,
+                        "arm_name": arm_name,
+                        "reward": reward,
+                        "verdict": verdict,
+                        "ucb1_score": ucb1_score
+                    }),
+                )
+                .await
+            {
+                Ok(_) => true,
+                Err(err) => {
+                    eprintln!(
+                        "[NEO4J-L3] Failed to update episode metrics at {}: {}",
+                        self.config.neo4j_http_url, err
+                    );
+                    false
+                }
+            }
         } else {
             false
         };
@@ -1668,10 +1701,14 @@ for dbp in p["db_paths"]:
         &self,
     ) -> std::collections::HashMap<String, (u64, f64)> {
         let mut out = std::collections::HashMap::new();
-        if matches!(
-            self.config.active_mode,
-            DataPlaneMode::KuzuEmbedded | DataPlaneMode::LocalKuzuOffline
-        ) {
+        let allow_neo4j = !self.config.isolated_mode
+            && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
+            && (self.config.active_mode != DataPlaneMode::KuzuEmbedded
+                || crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint(
+                    &self.config.neo4j_http_url,
+                    100,
+                ));
+        if !allow_neo4j {
             return out;
         }
         let cypher = "MATCH (m:MissionTripletNode) \
@@ -1681,25 +1718,33 @@ for dbp in p["db_paths"]:
                       MATCH (fn:ExecutionTargetNode) \
                       WHERE coalesce(fn.target_key, fn.id) IS NOT NULL \
                       RETURN coalesce(fn.target_key, fn.id) AS k, coalesce(fn.visit_count, 0) AS v, coalesce(fn.ucb1, fn.ucb1_score, 0.0) AS u";
-        if let Ok(body) = self.query_neo4j_cypher(cypher, serde_json::json!({})).await {
-            if let Some(rows) = body
-                .get("results")
-                .and_then(|r| r.as_array())
-                .and_then(|a| a.first())
-                .and_then(|res| res.get("data"))
-                .and_then(|d| d.as_array())
-            {
-                for item in rows {
-                    if let Some(row) = item.get("row").and_then(|r| r.as_array()) {
-                        if row.len() >= 3 {
-                            if let Some(key) = row[0].as_str() {
-                                let visits = row[1].as_u64().unwrap_or(0);
-                                let ucb1 = row[2].as_f64().unwrap_or(0.0);
-                                out.insert(key.to_string(), (visits, ucb1));
+        match self.query_neo4j_cypher(cypher, serde_json::json!({})).await {
+            Ok(body) => {
+                if let Some(rows) = body
+                    .get("results")
+                    .and_then(|r| r.as_array())
+                    .and_then(|a| a.first())
+                    .and_then(|res| res.get("data"))
+                    .and_then(|d| d.as_array())
+                {
+                    for item in rows {
+                        if let Some(row) = item.get("row").and_then(|r| r.as_array()) {
+                            if row.len() >= 3 {
+                                if let Some(key) = row[0].as_str() {
+                                    let visits = row[1].as_u64().unwrap_or(0);
+                                    let ucb1 = row[2].as_f64().unwrap_or(0.0);
+                                    out.insert(key.to_string(), (visits, ucb1));
+                                }
                             }
                         }
                     }
                 }
+            }
+            Err(err) => {
+                eprintln!(
+                    "[NEO4J-L3] Failed to hydrate Neo4j visit counts from {}: {}",
+                    self.config.neo4j_http_url, err
+                );
             }
         }
         out

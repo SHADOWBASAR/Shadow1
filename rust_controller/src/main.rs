@@ -171,17 +171,47 @@ fn find_fresh_matching_movy_crash_summary(
                 .or_else(|| doc.pointer("/outcome/findings/0"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("MovyOracle");
+            let mut positive_mist: i128 = 0;
+            let mut negative_mist: i128 = 0;
+            if let Some(findings) = doc.pointer("/outcome/findings").and_then(|v| v.as_array()) {
+                for f in findings {
+                    if let Some(bcs) = f.pointer("/extra/balance_changes").and_then(|v| v.as_array()) {
+                        for bc in bcs {
+                            let amt = bc
+                                .get("amount")
+                                .and_then(|v| {
+                                    v.as_i64()
+                                        .map(|n| n as i128)
+                                        .or_else(|| v.as_str().and_then(|s| s.parse::<i128>().ok()))
+                                })
+                                .unwrap_or(0);
+                            if amt > 0 {
+                                positive_mist = positive_mist.saturating_add(amt);
+                            } else if amt < 0 {
+                                negative_mist = negative_mist.saturating_add(amt.saturating_abs());
+                            }
+                        }
+                    }
+                }
+            }
+            let net_positive_mist = positive_mist.saturating_sub(negative_mist);
             let mut hasher = sha2::Sha256::new();
             hasher.update(&bytes);
             let crash_sha256 = format!("{:x}", hasher.finalize());
+            let delta_tag = if net_positive_mist > 0 {
+                format!(" delta_mist={}", net_positive_mist)
+            } else {
+                String::new()
+            };
             return Some(format!(
-                "[MovyFuzzerCrashFile] path={} sha256={} oracle={} package={} module={} fn={}",
+                "[MovyFuzzerCrashFile] path={} sha256={} oracle={} package={} module={} fn={}{}",
                 path.display(),
                 crash_sha256,
                 oracle,
                 matched_pkg,
                 target_module,
-                target_function
+                target_function,
+                delta_tag
             ));
         }
     }
@@ -1001,7 +1031,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut paths_explored = 0u64;
                 let mut branches_inverted = 0u64;
                 let module_id = format!("{}::{}::{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function);
-                let dyn_spec_dir = if !dry_run && selected_arm == ToolArm::SuiMoveProver {
+                let dyn_spec_dir = if !dry_run
+                    && matches!(
+                        selected_arm,
+                        ToolArm::SuiMoveProver
+                            | ToolArm::MoveScanner
+                            | ToolArm::SuiEdssSensor
+                            | ToolArm::SkryDatalog
+                            | ToolArm::SkryTreeSitter
+                            | ToolArm::Knowdit
+                            | ToolArm::RevelaDecompile
+                    ) {
                     VmExecutionBridge::generate_dynamic_companion_spec_package(
                         pkg_path,
                         &active_seed.target_protocol,
@@ -1241,7 +1281,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                         ToolArm::ParallaxForkReplay => {
-                            let fork_runner = ParallaxForkRunner::new(ParallaxForkConfig::default());
+                            let mut fork_cfg = ParallaxForkConfig::default();
+                            fork_cfg.grpc_endpoint = resolved_ctx.parallax_rpc.clone();
+                            fork_cfg.vm_endpoint = resolved_ctx.parallax_rpc.clone();
+                            fork_cfg.checkpoint_start = resolved_ctx.checkpoint;
+                            fork_cfg.checkpoint_end = resolved_ctx.checkpoint.saturating_add(10);
+                            fork_cfg.use_grpc_streaming = false;
+                            let fork_runner = ParallaxForkRunner::new(fork_cfg);
                             let protos = [active_seed.target_protocol.as_str()];
                             match fork_runner.replay_checkpoints(&mission_key, Some(&protos)).await {
                                 Ok(res) => {
@@ -1363,8 +1409,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         || raw_output.contains("DEFECT_PATTERN")
                                         || raw_output.contains("CRITICAL")
                                         || raw_output.contains("[HIGH]")
-                                        || raw_output.contains("[LOW]")
-                                        || raw_output.contains("capgraph.mmd")
                                     {
                                         witness_present = true;
                                         counterexample = Some("Skry Datalog relational fact identified cross-module taint flow".to_string());
@@ -1389,8 +1433,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ToolArm::Knowdit => {
                             let knowdit_res = VmExecutionBridge::run_knowdit_cli(pkg_path).await;
                             let prefix = movy_adapter_sequence::build_pyth_pull_oracle_ptb_prefix(
-                                "0xwormhole",
-                                "0xpyth",
+                                shadow_rust_controller::property_spec::SUI_MAINNET_WORMHOLE_PACKAGE_ID,
+                                shadow_rust_controller::property_spec::SUI_MAINNET_PYTH_PACKAGE_ID,
                                 0,
                                 1,
                                 2,
@@ -1438,7 +1482,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if tool_text.contains("VIOLATION")
                                         || tool_text.contains("FINDING")
                                         || tool_text.contains("SUFFIX_CHAIN")
-                                        || tool_text.contains("active slices")
                                     {
                                         witness_present = true;
                                         counterexample = Some("Knowdit semantic / Movy suffix-chaining engine discovered multi-step path".to_string());
@@ -1459,9 +1502,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     instructions_executed = measured_metrics.instructions_executed;
                     };
                     let parallax_fut = async {
-                        let runner = shadow_rust_controller::parallax_fork::ParallaxForkRunner::new(
-                            shadow_rust_controller::parallax_fork::ParallaxForkConfig::default(),
-                        );
+                        let mut pcfg = shadow_rust_controller::parallax_fork::ParallaxForkConfig::default();
+                        pcfg.grpc_endpoint = resolved_ctx.parallax_rpc.clone();
+                        pcfg.vm_endpoint = resolved_ctx.parallax_rpc.clone();
+                        pcfg.checkpoint_start = resolved_ctx.checkpoint;
+                        pcfg.checkpoint_end = resolved_ctx.checkpoint.saturating_add(10);
+                        pcfg.use_grpc_streaming = false;
+                        let runner = shadow_rust_controller::parallax_fork::ParallaxForkRunner::new(pcfg);
                         let proto_refs = [active_seed.target_protocol.as_str()];
                         runner.replay_checkpoints(&mission_key, Some(&proto_refs)).await.ok()
                     };
@@ -1502,10 +1549,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                             }
                             _ => {
-                                match VmExecutionBridge::run_movy_concolic_for_target(
+                                match VmExecutionBridge::run_movy_concolic_for_target_bounded(
                                     &resolved_ctx,
                                     &active_seed.target_module,
                                     &active_seed.target_function,
+                                    Some(20),
                                 ).await {
                                     Ok(r) => {
                                         let out = format!("{}\n{}", r.stdout, r.stderr);
@@ -1740,14 +1788,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         selected_arm,
                         ToolArm::MoveScanner | ToolArm::SuiEdssSensor | ToolArm::SkryDatalog | ToolArm::SkryTreeSitter | ToolArm::Knowdit | ToolArm::RevelaDecompile
                     ) {
-                        match VmExecutionBridge::run_sui_prover_cli_with_companion(pkg_path, dyn_spec_dir_ref).await {
+                        let prover_res = match VmExecutionBridge::run_sui_prover_cli_with_companion(pkg_path, dyn_spec_dir_ref).await {
                             Ok(pr) => {
                                 let out = format!("{}\n{}", pr.stdout, pr.stderr);
                                 let (_rc, _verdict, prod_witness, _note, _prov) =
                                     classify_sui_prover_execution(pr.exit_code, &pr.stdout, &pr.stderr);
                                 ("Sui_Move_Prover".to_string(), "sui_move_prover_boogie".to_string(), prod_witness, out)
                             }
-                            Err(_) => initial_co,
+                            Err(_) => initial_co.clone(),
+                        };
+                        if prover_res.2
+                            && verify_causal_witness_match(
+                                &active_seed.target_protocol,
+                                &active_seed.target_module,
+                                &active_seed.target_function,
+                                &prover_res.3,
+                                &prover_res.0,
+                            )
+                        {
+                            prover_res
+                        } else if !is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem) {
+                            let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
+                            match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
+                                Ok(r) => (
+                                    "Z3_cvc5_SMT".to_string(),
+                                    "cvc5_z3_qf_bv256".to_string(),
+                                    !r.verification_passed,
+                                    format!("{:?}", r),
+                                ),
+                                Err(_) => prover_res,
+                            }
+                        } else {
+                            prover_res
                         }
                     } else {
                         initial_co
@@ -1816,7 +1888,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         format!("cp_{}@{}", resolved_ctx.checkpoint, active_seed.package_digest)
                     };
                     candidate.coverage_scope = format!("{}::{} (checkpoint={})", pkg_path.display(), active_seed.target_function, resolved_ctx.checkpoint);
-                    candidate.p_bounty_score = if sec_confirmed { 0.955 } else { 0.68 };
+                    candidate.p_bounty_score = if sec_confirmed {
+                        shadow_rust_controller::result_schema::compute_two_witness_posterior(
+                            0.45, 0.90, 0.10, 0.88, 0.12,
+                        )
+                    } else {
+                        shadow_rust_controller::result_schema::compute_two_witness_posterior(
+                            0.30, 0.78, 0.25, 0.50, 0.50,
+                        )
+                    };
                     candidate.delta_accum_usd = dynamic_usd;
                     candidate.gas_cost_usd = 0.05;
                     candidate.formal_invariant_violated = sec_confirmed;
@@ -1863,11 +1943,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // 8. StrictGateVerdict Evaluation & StorageRouter Writeback & UCB1 Telemetry Emission
                 let mut strictly_verified = Vec::new();
+                let gate_d_tripped = circuit_breaker.status == shadow_rust_controller::scheduler::CircuitBreakerStatus::Tripped;
                 for vf in verified_findings {
+                    let gate_a_quarantine = if vf.is_calibration_benchmark()
+                        || vf.target_module.to_ascii_lowercase().contains("isolated_markets")
+                        || vf.target_module.to_ascii_lowercase().contains("defensive_audit")
+                        || vf.package_digest.eq_ignore_ascii_case(
+                            "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
+                        )
+                    {
+                        Some(shadow_rust_controller::result_schema::GateAQuarantineReason::MockOrTestModule)
+                    } else {
+                        None
+                    };
                     let strict_verdict = StrictGateVerdict::evaluate(
-                        None,
+                        gate_a_quarantine,
                         vf.p_bounty_score,
-                        false,
+                        gate_d_tripped,
                         vf.delta_accum_usd,
                         vf.gas_cost_usd,
                     );
@@ -2160,9 +2252,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             // Phase-4 Closed-Loop Feedback
             for vf in &report.anti_fp_filter_report.passed_verified_findings {
+                let gate_a_quarantine = if vf.is_calibration_benchmark()
+                    || vf.target_module.to_ascii_lowercase().contains("isolated_markets")
+                    || vf.target_module.to_ascii_lowercase().contains("defensive_audit")
+                    || vf.package_digest.eq_ignore_ascii_case(
+                        "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
+                    )
+                {
+                    Some(shadow_rust_controller::result_schema::GateAQuarantineReason::MockOrTestModule)
+                } else {
+                    None
+                };
                 let strict_verdict = StrictGateVerdict::evaluate(
-                    None,
-                    vf.p_bounty_score.max(0.95),
+                    gate_a_quarantine,
+                    vf.p_bounty_score,
                     false,
                     vf.delta_accum_usd,
                     vf.gas_cost_usd,

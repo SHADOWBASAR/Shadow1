@@ -86,11 +86,19 @@ where
         panic!("Expected MoveCall command");
     };
     debug!("Adding function: {:?}", function_ident);
-    let function = state
+    let Some(function) = state
         .fuzz_state()
         .get_function(&addr, mname, fname)
-        .unwrap_or_else(|| panic!("Function not found: {}::{}::{}", addr, mname, fname))
-        .clone();
+        .cloned()
+    else {
+        tracing::warn!(
+            "Skipping missing function in append_function: {}::{}::{}",
+            addr,
+            mname,
+            fname
+        );
+        return None;
+    };
     let mut struct_params = function
         .parameters
         .clone()

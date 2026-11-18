@@ -295,7 +295,7 @@ impl UnifiedFrameworkController {
             ("navi_storage_reserve", "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe"),
             ("pyth_state", "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8"),
             ("wormhole_state", "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c"),
-            ("x_oracle_state", "0x93d5bf47e932c4514231d52a8a56d02581d6001f7eb3bf01c31f0f574bf3d252"),
+            ("x_oracle_state", "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f"),
             ("sui_clock", "0x0000000000000000000000000000000000000000000000000000000000000006"),
         ]
     }
@@ -304,7 +304,11 @@ impl UnifiedFrameworkController {
     pub fn verified_mainnet_protocol_packages() -> &'static [(&'static str, &'static str)] {
         &[
             ("cetus_clmm", "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"),
+            ("cetus_clmm_v12", "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40"),
+            ("cetus_clmm_v15", "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084"),
             ("deepbook_v3", "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"),
+            ("deepbook_v8", "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748"),
+            ("amm_interface", "0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50"),
             ("scallop_protocol", "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"),
             ("suilend", "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf"),
             ("navi_mainnet_upgraded", "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5"),
@@ -313,11 +317,21 @@ impl UnifiedFrameworkController {
             ("kriya_clmm", "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66"),
             ("bucket_protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2"),
             ("aftermath_amm", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c"),
-            ("pyth_oracle", "0x04442ec1e516bc471675184913642532130c3033b5a3a293b16a5069799b78ab"),
+            ("pyth_mainnet", "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91"),
+            ("pyth_original", "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e"),
+            ("pyth_v1", "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302"),
+            ("pyth_lazer_oracle", "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10"),
+            ("deepbook_predict_oracle", "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a"),
             ("wormhole_core", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a"),
+            ("wormhole_token_bridge", "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d"),
+            ("kiosk_rules", "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3"),
+            ("kiosk_card_rules", "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7"),
+            ("switchboard_std", "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470"),
+            ("switchboard_v2", "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655"),
             ("switchboard_oracle", "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73"),
             ("supra_oracle", "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321"),
-            ("x_oracle", "0x1478a4b6b59a7a8825551a1b714e87951d5b49b942b8e20e9b9b6a91b238c849"),
+            ("x_oracle", "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6"),
+            ("x_oracle_published_at", "0xbf926dd6ecdd3bb5231659b739e20cf864dc12f13c5b4c8b939d00fa70350b3a"),
         ]
     }
 

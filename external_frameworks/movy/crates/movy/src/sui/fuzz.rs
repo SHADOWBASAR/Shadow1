@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 use clap::Args;
 use color_eyre::eyre::eyre;
@@ -10,8 +10,94 @@ use movy_sui::{
     rpc::grpc::SuiGrpcArg,
     utils::TrivialBackStore,
 };
-use movy_types::error::MovyError;
+use movy_types::{
+    abi::MovePackageAbi,
+    error::MovyError,
+    input::{FunctionIdent, MoveAddress},
+};
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Default, Deserialize)]
+struct CanonicalAbiOverlay {
+    #[serde(default)]
+    abis: BTreeMap<MoveAddress, MovePackageAbi>,
+    #[serde(default)]
+    testing_abis: BTreeMap<MoveAddress, MovePackageAbi>,
+    #[serde(default)]
+    module_address_to_package: BTreeMap<MoveAddress, MoveAddress>,
+}
+
+fn hydrate_canonical_abis(meta: &mut movy_fuzz::meta::FuzzMetadata) -> usize {
+    let overlay_env = std::env::var("SHADOW_CANONICAL_ABIS_PATH").ok();
+    let overlay_candidates = [
+        overlay_env.as_deref(),
+        Some("/dev/shm/shadow/canonical_defi_oracle_abis.json"),
+        Some("/mnt/disks/shadow-data/shadow_cache/canonical_defi_oracle_abis.json"),
+    ];
+    let Some(overlay_path) = overlay_candidates
+        .into_iter()
+        .flatten()
+        .map(std::path::Path::new)
+        .find(|p| p.is_file())
+    else {
+        return 0;
+    };
+    let Ok(fp) = std::fs::File::open(overlay_path) else {
+        return 0;
+    };
+    let reader = std::io::BufReader::with_capacity(2 * 1024 * 1024, fp);
+    let Ok(overlay) = serde_json::from_reader::<_, CanonicalAbiOverlay>(reader) else {
+        return 0;
+    };
+    let mut added = 0usize;
+    for (pkg_id, pkg_abi) in overlay.testing_abis {
+        if !meta.base.testing_abis.contains_key(&pkg_id) {
+            meta.base.testing_abis.insert(pkg_id, pkg_abi.clone());
+            added += 1;
+        }
+        if !meta.base.abis.contains_key(&pkg_id) {
+            meta.base.abis.insert(pkg_id, pkg_abi.clone());
+        }
+        meta.base.type_graph.add_package(&pkg_abi);
+        for md in &pkg_abi.modules {
+            meta.base
+                .module_address_to_package
+                .entry(md.module_id.module_address)
+                .or_insert(pkg_id);
+            for st in &md.structs {
+                meta.base
+                    .structs_mapping
+                    .entry((md.module_id.clone(), st.struct_name.clone()))
+                    .or_insert_with(|| st.clone());
+            }
+            for f in &md.functions {
+                let ident = FunctionIdent::new(
+                    &md.module_id.module_address,
+                    &md.module_id.module_name,
+                    &f.name,
+                );
+                let vec = meta
+                    .base
+                    .function_name_to_idents
+                    .entry(f.name.clone())
+                    .or_default();
+                if !vec.contains(&ident) {
+                    vec.push(ident);
+                }
+            }
+        }
+    }
+    for (pkg_id, pkg_abi) in overlay.abis {
+        meta.base.abis.entry(pkg_id).or_insert(pkg_abi);
+    }
+    for (mod_addr, pkg_id) in overlay.module_address_to_package {
+        meta.base
+            .module_address_to_package
+            .entry(mod_addr)
+            .or_insert(pkg_id);
+    }
+    added
+}
 
 use crate::sui::{
     env::{FuzzTargetArgs, SuiTargetArgs},
@@ -114,7 +200,7 @@ impl SuiFuzzArgs {
             env_p.exists() && meta_p.exists() && env_p.metadata().map(|m| m.len() > 65_536).unwrap_or(false) && meta_p.metadata().map(|m2| m2.len() > 65_536).unwrap_or(false)
         }).unwrap_or(false);
 
-        let (meta, dump) = if cached_ready {
+        let (mut meta, dump) = if cached_ready {
             let out_dir = self.output.as_ref().unwrap();
             let env_p = out_dir.join("env.bin");
             let meta_p = out_dir.join("fuzz_meta.json");
@@ -145,6 +231,24 @@ impl SuiFuzzArgs {
             let dump = inner.inner.take();
             (meta, dump)
         };
+        let abis_added = hydrate_canonical_abis(&mut meta);
+        if abis_added > 0 {
+            tracing::info!(
+                "Hydrated {} canonical DeFi/Oracle package ABIs into FuzzMetadata (testing_abis={}, abis={})",
+                abis_added,
+                meta.base.testing_abis.len(),
+                meta.base.abis.len()
+            );
+            if let Some(out_dir) = &self.output
+                && let Ok(meta_bytes) = serde_json::to_vec(&meta)
+            {
+                let tmp_p = out_dir.join("fuzz_meta.json.tmp");
+                let dst_p = out_dir.join("fuzz_meta.json");
+                if std::fs::write(&tmp_p, &meta_bytes).is_ok() {
+                    let _ = std::fs::rename(&tmp_p, &dst_p);
+                }
+            }
+        }
         let lcov = self
             .lcov
             .as_ref()
@@ -169,57 +273,67 @@ impl SuiFuzzArgs {
             TrivialBackStore::T2(EmptyStore)
         };
         let store = CachedStore::new(inner);
-        let self_env_canon = self
-            .output
-            .as_ref()
-            .and_then(|p| std::fs::canonicalize(p.join("env.bin")).ok());
-        let mut seen_snaps: Vec<(std::path::PathBuf, u64)> = Vec::new();
-        for snap in [
-            "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
-            "/dev/shm/shadow/master_env.bin",
-            "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin",
-            "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
-            "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
-            "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
-        ] {
-            let p = std::path::Path::new(snap);
-            if !p.exists() {
-                continue;
-            }
-            let Ok(meta_fs) = std::fs::metadata(p) else {
-                continue;
-            };
-            let len = meta_fs.len();
-            if len <= 1_048_576 {
-                continue;
-            }
-            let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-            if self_env_canon.as_ref() == Some(&canon) {
-                continue;
-            }
-            // Skip byte-identical master copies (e.g. master_env.bin copied from cetus_clmm).
-            if seen_snaps
-                .iter()
-                .any(|(sc, sl)| *sc == canon || (*sl == len && len > 50_000_000))
-            {
-                continue;
-            }
-            if let Ok(base_snap) = read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(p) {
-                tracing::info!(
-                    "Pre-seeding CachedStore from hydrated snapshot {} ({} bytes)",
-                    p.display(),
-                    len
-                );
-                store.restore_snapshot(base_snap);
-                seen_snaps.push((canon, len));
-            }
-        }
         let initial_env_len = self
             .output
             .as_ref()
             .and_then(|p| std::fs::metadata(p.join("env.bin")).ok())
             .map(|m| m.len())
             .unwrap_or(0);
+        let should_merge_master = initial_env_len < 100_000_000
+            && self.time_limit.map(|t| t > 120).unwrap_or(true);
+        if should_merge_master {
+            let self_env_canon = self
+                .output
+                .as_ref()
+                .and_then(|p| std::fs::canonicalize(p.join("env.bin")).ok());
+            let mut seen_snaps: Vec<(std::path::PathBuf, u64)> = Vec::new();
+            for snap in [
+                "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
+                "/dev/shm/shadow/master_env.bin",
+                "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin",
+                "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
+                "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
+                "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
+            ] {
+                let p = std::path::Path::new(snap);
+                if !p.exists() {
+                    continue;
+                }
+                let Ok(meta_fs) = std::fs::metadata(p) else {
+                    continue;
+                };
+                let len = meta_fs.len();
+                if len <= 1_048_576 {
+                    continue;
+                }
+                let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+                if self_env_canon.as_ref() == Some(&canon) {
+                    continue;
+                }
+                // Skip byte-identical master copies (e.g. master_env.bin copied from cetus_clmm).
+                if seen_snaps
+                    .iter()
+                    .any(|(sc, sl)| *sc == canon || (*sl == len && len > 50_000_000))
+                {
+                    continue;
+                }
+                if let Ok(base_snap) = read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(p) {
+                    tracing::info!(
+                        "Pre-seeding CachedStore from hydrated snapshot {} ({} bytes)",
+                        p.display(),
+                        len
+                    );
+                    store.restore_snapshot(base_snap);
+                    seen_snaps.push((canon, len));
+                }
+            }
+        } else {
+            tracing::info!(
+                "Skipping extra master snapshot merges (initial_env_len={}, time_limit={:?})",
+                initial_env_len,
+                self.time_limit
+            );
+        }
         store.restore_snapshot(dump);
         if initial_env_len > 0 && initial_env_len < 10_485_760 {
             if let Some(out_dir) = &self.output {

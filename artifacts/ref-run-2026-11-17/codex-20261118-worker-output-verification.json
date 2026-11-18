@@ -1,0 +1,216 @@
+{
+  "at": "2026-11-18T09:05:19.689234+00:00",
+  "workers": [
+    {
+      "pid": "1102",
+      "output": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/cetus_clmm"
+      ],
+      "eval": {
+        "instructions_sum": 645568,
+        "coverage_hits": 235,
+        "executions_total": 7714,
+        "seeds_counts": 189,
+        "abort_seeds": 7245,
+        "crashes_count": 0,
+        "cycle": 90,
+        "timestamp": 1794992684310
+      },
+      "log_tail": "tions::sui_fuzz: [Client Heartbeat #0] run time: 5m-32s, clients: 1, corpus: 189, objectives: 0, executions: 8151, exec/sec: 24.49, code-fb: 1/16384 (0%), stability: 1/1 (100%)\n2026-11-18T09:05:13.779288Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x0b572349baf4526c92c4e5242306e07a1658fa329ae93d1b9db0fc38b8a592bb from store\n2026-11-18T09:05:17.145985Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 98 done\n2026-11-18T09:05:17.147612Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-43s, clients: 1, corpus: 189, objectives: 0, executions: 8375, exec/sec: 24.38, code-fb: 1/16384 (0%), stability: 1/1 (100%)\n2026-11-18T09:05:17.455473Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 99 done\n2026-11-18T09:05:17.455523Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-43s, clients: 1, corpus: 189, objectives: 0, executions: 8401, exec/sec: 24.44, code-fb: 1/16384 (0%), stability: 1/1 (100%)\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm.log"
+    },
+    {
+      "pid": "1105",
+      "output": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit"
+      ],
+      "eval": {
+        "instructions_sum": 171649,
+        "coverage_hits": 45,
+        "executions_total": 35222,
+        "seeds_counts": 180,
+        "abort_seeds": 33620,
+        "crashes_count": 0,
+        "cycle": 500,
+        "timestamp": 1794992719023
+      },
+      "log_tail": "920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::new_pool<0x0000000000000000000000000000000000000000000000000000000000000003::genesis::TokenDistributionSchedule>(Input(0, U8(166)), Input(1, U64(0)), Input(2, U64(0))))\n\tMoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000003::genesis::TokenDistributionSchedule>(Result(3), Input(3, U64(0))))\n\tMoveCall(0x0000000000000000000000000000000000000000000000000000000000000002::coin::split<0x0000000000000000000000000000000000000000000000000000000000000003::genesis::TokenDistributionSchedule>(NestedResult(4, 0), Input(5, U64(1))))\n\tMoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::deposit_collateral<0x0000000000000000000000000000000000000000000000000000000000000003::genesis::TokenDistributionSchedule>(Result(3), Result(1), Result(5), Input(4, U64(0))))\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/navi_prime.log"
+    },
+    {
+      "pid": "1121",
+      "output": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/x_oracle"
+      ],
+      "eval": {
+        "instructions_sum": 12250,
+        "coverage_hits": 74,
+        "executions_total": 5986,
+        "seeds_counts": 2049,
+        "abort_seeds": 5928,
+        "crashes_count": 0,
+        "cycle": 1660,
+        "timestamp": 1794992709226
+      },
+      "log_tail": "::operations::sui_fuzz: Skipping invalid corpus testcase: This testcase does not trigger any edges. Check your instrumentation!\n2026-11-18T09:05:19.120719Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-51s, clients: 1, corpus: 2049, objectives: 0, executions: 6066, exec/sec: 17.29, code-fb: 25/16384 (0%)\n2026-11-18T09:05:19.632828Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 1697 done\n2026-11-18T09:05:19.633048Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-52s, clients: 1, corpus: 2049, objectives: 0, executions: 6067, exec/sec: 17.26, code-fb: 25/16384 (0%)\n2026-11-18T09:05:19.660001Z  WARN movy_fuzz::operations::sui_fuzz: Skipping invalid corpus testcase: This testcase does not trigger any edges. Check your instrumentation!\n2026-11-18T09:05:19.660045Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-52s, clients: 1, corpus: 2049, objectives: 0, executions: 6071, exec/sec: 17.27, code-fb: 25/16384 (0%)\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/x_oracle.log"
+    },
+    {
+      "pid": "1132",
+      "output": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/deepbook"
+      ],
+      "eval": {
+        "instructions_sum": 5072079,
+        "coverage_hits": 431,
+        "executions_total": 10754,
+        "seeds_counts": 2050,
+        "abort_seeds": 7600,
+        "crashes_count": 0,
+        "cycle": 180,
+        "timestamp": 1794992709273
+      },
+      "log_tail": "693f2a3a11725182b80832880d70d6eff8adc349096c40ff78 from store\n2026-11-18T09:05:18.991355Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0xc7c4f8a7206c7a693f2a3a11725182b80832880d70d6eff8adc349096c40ff78 from store\n2026-11-18T09:05:18.997067Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0xc7c4f8a7206c7a693f2a3a11725182b80832880d70d6eff8adc349096c40ff78 from store\n2026-11-18T09:05:19.002137Z  WARN sui_adapter_latest::static_programmable_transactions::linkage::resolution: package missing for 0x67a4b33a01ff94995372441346afd11eb7575376d08478ce713344d2220d7019 from store\n2026-11-18T09:05:19.126284Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 188 done\n2026-11-18T09:05:19.126326Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-41s, clients: 1, corpus: 2050, objectives: 0, executions: 11504, exec/sec: 33.66, stability: 123/123 (100%), code-fb: 123/16384 (0%)\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/deepbook.log"
+    },
+    {
+      "pid": "1159",
+      "output": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/cetus_clmm",
+        "/mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit",
+        "/mnt/disks/shadow-data/move_targets/deepbook"
+      ],
+      "eval": {
+        "instructions_sum": 4807868,
+        "coverage_hits": 520,
+        "executions_total": 13611,
+        "seeds_counts": 1224,
+        "abort_seeds": 10274,
+        "crashes_count": 0,
+        "cycle": 180,
+        "timestamp": 1794992702391
+      },
+      "log_tail": "te_proof_as_owner(Result(0)))\n\tMoveCall(0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::new())\n\tMoveCall(0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::generate_proof_as_owner(Result(2)))\n\tMoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::new_pool<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::UncompressedG1>(Input(0, U8(228)), Input(1, U64(0)), Input(2, U64(549755813888))))\n\tMoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::UncompressedG1>(Result(4), Input(3, U64(1048576))))\n\tMoveCall(0x8920194829038471928374918237491827391827391827391827391827391827::cross_margin_pool::flash_loan<0x0000000000000000000000000000000000000000000000000000000000000002::bls12381::UncompressedG1>(Result(4), Input(4, U64(0))))\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook.log"
+    },
+    {
+      "pid": "1174",
+      "output": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/scallop_protocol"
+      ],
+      "eval": {
+        "instructions_sum": 1346646,
+        "coverage_hits": 283,
+        "executions_total": 5212,
+        "seeds_counts": 2050,
+        "abort_seeds": 4952,
+        "crashes_count": 0,
+        "cycle": 960,
+        "timestamp": 1794992717349
+      },
+      "log_tail": "177803521d195cfb11e15b910e892fddf::flash_loan::repay_flash_loan<0x0000000000000000000000000000000000000000000000000000000000000003::genesis::TokenAllocation>(Input(0, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::version::Version>(SharedObject(0x948fcbdd60b3daa28ca9eacaa02c32c86d9681993de3aeafc76569be368567ca, version=0x9, mutable=true))), Input(1, Object<0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf::market::Market>(SharedObject(0x466cad5b4dfca3068b83b41be030e2ffe9c9601c0b4f925a4a40c29f5f17d2f2, version=0x9, mutable=true))), Result(16), NestedResult(15, 1)))\n\tMoveCall(0x00000000000000000000000000000000000000000000000000000000deadbeef::context::destroy_context(Result(0)))\n\tTransferObjects([NestedResult(1, 1), NestedResult(3, 1), NestedResult(5, 1), NestedResult(7, 1), NestedResult(9, 1), NestedResult(11, 1), NestedResult(13, 1), NestedResult(15, 0)], Input(4, Address(0xa773c4c5ef0b74150638fcfe8b0cd1bb3bbf6f1af963715168ad909bbaf2eddb)))\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol.log"
+    },
+    {
+      "pid": "1217",
+      "output": "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle"
+      ],
+      "eval": {
+        "instructions_sum": 83762,
+        "coverage_hits": 693,
+        "executions_total": 1761,
+        "seeds_counts": 181,
+        "abort_seeds": 1658,
+        "crashes_count": 0,
+        "cycle": 20,
+        "timestamp": 1794992448100
+      },
+      "log_tail": "568c90db0cf9437f0d7392abfd4cb902972f3e40 from store\n2026-11-18T09:00:56.387495Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 26 done\n2026-11-18T09:00:56.387528Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1m-0s, clients: 1, corpus: 182, objectives: 0, executions: 2101, exec/sec: 34.63, code-fb: 247/16384 (1%)\n2026-11-18T09:00:56.404260Z  WARN movy_fuzz::operations::sui_fuzz: Skipping invalid corpus testcase: This testcase does not trigger any edges. Check your instrumentation!\n2026-11-18T09:00:56.404284Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1m-0s, clients: 1, corpus: 182, objectives: 0, executions: 2105, exec/sec: 34.69, code-fb: 247/16384 (1%)\n2026-11-18T09:01:01.879106Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 28 done\n2026-11-18T09:01:01.879171Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1m-6s, clients: 1, corpus: 182, objectives: 0, executions: 2375, exec/sec: 35.90, code-fb: 247/16384 (1%)\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules.log"
+    },
+    {
+      "pid": "1220",
+      "output": "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest",
+      "packages": [],
+      "eval": {
+        "instructions_sum": 158806,
+        "coverage_hits": 0,
+        "executions_total": 549,
+        "seeds_counts": 186,
+        "abort_seeds": 285,
+        "crashes_count": 0,
+        "cycle": 4,
+        "timestamp": 1794992417320
+      },
+      "log_tail": "testcase does not trigger any edges. Check your instrumentation!\n2026-11-18T09:00:49.931646Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1m-18s, clients: 1, corpus: 186, objectives: 0, executions: 970, exec/sec: 12.33, code-fb: 192/16384 (1%), stability: 188/188 (100%)\n2026-11-18T09:00:55.031809Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 15 done\n2026-11-18T09:00:55.031863Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 1m-23s, clients: 1, corpus: 186, objectives: 0, executions: 1178, exec/sec: 14.06, code-fb: 192/16384 (1%), stability: 188/188 (100%)\n2026-11-18T09:01:56.758097Z  INFO movy_fuzz::executor: Exec 1250: live-reloaded 71 cognition scores/magic_numbers from /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/movy_control.json\n2026-11-18T09:01:56.775395Z  INFO movy_fuzz::executor: Exec 1250: live-reloaded 71 cognition scores/magic_numbers from /dev/shm/shadow_ipc/movy_control_turbos_bucket_aftermath.json\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath.log"
+    },
+    {
+      "pid": "1221",
+      "output": "/mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/cetus_clmm"
+      ],
+      "eval": {
+        "instructions_sum": 168372,
+        "coverage_hits": 229,
+        "executions_total": 2495,
+        "seeds_counts": 5,
+        "abort_seeds": 2471,
+        "crashes_count": 0,
+        "cycle": 70,
+        "timestamp": 1794992693669
+      },
+      "log_tail": ", executions: 2655, exec/sec: 8.022, stability: 1/1 (100%), code-fb: 1/16384 (0%)\n2026-11-18T09:05:09.969007Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 72 done\n2026-11-18T09:05:09.969054Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-36s, clients: 1, corpus: 5, objectives: 0, executions: 2870, exec/sec: 8.522, stability: 1/1 (100%), code-fb: 1/16384 (0%)\n2026-11-18T09:05:13.130415Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 73 done\n2026-11-18T09:05:13.130469Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-40s, clients: 1, corpus: 5, objectives: 0, executions: 2879, exec/sec: 8.469, stability: 1/1 (100%), code-fb: 1/16384 (0%)\n2026-11-18T09:05:17.914492Z  INFO movy_fuzz::operations::sui_fuzz: Cycle 74 done\n2026-11-18T09:05:17.914538Z  INFO movy_fuzz::operations::sui_fuzz: [Client Heartbeat #0] run time: 5m-44s, clients: 1, corpus: 5, objectives: 0, executions: 3090, exec/sec: 8.963, stability: 1/1 (100%), code-fb: 1/16384 (0%)\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated.log"
+    },
+    {
+      "pid": "110918",
+      "output": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/scallop_protocol",
+        "/mnt/disks/shadow-data/move_targets/suilend_defensive_audit",
+        "/mnt/disks/shadow-data/move_targets/x_oracle"
+      ],
+      "eval": {
+        "instructions_sum": 792029,
+        "coverage_hits": 708,
+        "executions_total": 2149,
+        "seeds_counts": 2049,
+        "abort_seeds": 71,
+        "crashes_count": 0,
+        "cycle": 1,
+        "timestamp": 1794992638315
+      },
+      "log_tail": " e.g. the type of each return value must have `drop`. `entry` on `public` is only meaningful in niche scenarios.\n   │\n   = `public` functions can be called from PTBs. `entry` can be used to allow non-`public` functions to be called from PTBs, but it adds restrictions on the usage of input arguments and on the type of return values. Unless this `public` function interacts with an intricate set of other `entry` functions, the `entry` modifier should be removed.\n   = This warning can be suppressed with '#[allow(lint(public_entry))]' applied to the 'module' or module member ('const', 'fun', or 'struct')\n\nPlease report feedback on the linter warnings at https://forums.sui.io\n\nTotal number of linter warnings suppressed: 3 (unique lints: 3)\n[NOTE] Dependencies on Sui, MoveStdlib, Bridge, DeepBook, and SuiSystem are automatically added, but this feature is disabled for your package because you have explicitly included dependencies on Sui. Consider removing these dependencies from `Move.toml`.\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle.log"
+    },
+    {
+      "pid": "110936",
+      "output": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
+      "packages": [
+        "/mnt/disks/shadow-data/move_targets/suilend_defensive_audit"
+      ],
+      "eval": {
+        "instructions_sum": 167578,
+        "coverage_hits": 589,
+        "executions_total": 751,
+        "seeds_counts": 599,
+        "abort_seeds": 134,
+        "crashes_count": 0,
+        "cycle": 2,
+        "timestamp": 1794992617791
+      },
+      "log_tail": "full to include source snippets.\nThe application panicked (crashed).\nMessage:  sui command failed: Other(\n   0: task 13 panicked with message \"Function not found: 0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf::cell::set\"\n\nLocation:\n   crates/movy-types/src/error.rs:67\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.)\nLocation: crates/movy/src/main.rs:25\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include source snippets.\n2026-11-18T09:04:59.087953Z  INFO movy::sui::fuzz: Zero-Belobog snapshot protection: Preserving existing directory /mnt/disks/shadow-data/movy_runs/suilend/output_latest\n2026-11-18T09:04:59.093039Z  INFO movy::sui::fuzz: Fast-restoring cached snapshot from /mnt/disks/shadow-data/movy_runs/suilend/output_latest/env.bin and /mnt/disks/shadow-data/movy_runs/suilend/output_latest/fuzz_meta.json\n",
+      "log_path": "/mnt/disks/shadow-data/movy_runs/suilend.log"
+    }
+  ]
+}

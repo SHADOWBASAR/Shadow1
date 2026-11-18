@@ -3,7 +3,7 @@ mod common;
 mod infinite_loop;
 mod overflow;
 mod precision_loss;
-mod proceeds;
+pub mod proceeds;
 mod type_conversion;
 mod typed_bug;
 

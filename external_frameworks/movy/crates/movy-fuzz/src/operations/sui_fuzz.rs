@@ -267,6 +267,7 @@ where
         &mut crash_feedback,
     )?;
     let attacker = meta.attacker;
+    let gas_id = meta.gas_id;
 
     let mut state = SuperState::new(state, env);
 
@@ -301,27 +302,74 @@ where
         ph: std::marker::PhantomData,
     };
 
+    let max_mut_iters = match time_limit {
+        Some(t) if t <= 60 => 16,
+        Some(t) if t <= 120 => 32,
+        _ => 256,
+    };
     let mut stages = tuple_list!(
         calib,
-        StdMutationalStage::with_max_iterations(SequenceMutator::new(), NonZero::new(256).unwrap()),
-        StdMutationalStage::with_max_iterations(ArgMutator::new(), NonZero::new(256).unwrap()),
+        StdMutationalStage::with_max_iterations(
+            SequenceMutator::new(),
+            NonZero::new(max_mut_iters).unwrap(),
+        ),
+        StdMutationalStage::with_max_iterations(
+            ArgMutator::new(),
+            NonZero::new(max_mut_iters).unwrap(),
+        ),
     );
+
+    if executor.executor.db.get_object(&gas_id.into()).is_none() {
+        if let Ok(gas_ty) = movy_types::input::MoveTypeTag::from_str("0x2::sui::SUI") {
+            match movy_replay::db::ObjectStoreMintObject::mint_coin_id(
+                &executor.executor.db,
+                gas_ty,
+                movy_types::object::MoveOwner::AddressOwner(attacker),
+                gas_id,
+                10_000_000_000,
+            ) {
+                Ok(()) => warn!(
+                    "Auto-minted missing gas_id {} (10 SUI) for attacker {} into CachedStore",
+                    gas_id, attacker
+                ),
+                Err(e) => warn!("Failed to auto-mint missing gas_id {}: {}", gas_id, e),
+            }
+        }
+    }
 
     let mut fuzzer = StdFuzzer::new(sched, corpus_feedback, crash_feedback);
     let mut mgr = SimpleEventManager::new(SimpleMonitor::new(|s| info!("{}", s)));
     let mut last_lcov_hits = BTreeSet::<BytecodeLocation>::new();
 
     info!("Adding initial input...");
+    let start = std::time::SystemTime::now();
     let initial_input = MoveFuzzInput::new();
-    fuzzer.add_input(&mut state, &mut executor, &mut mgr, initial_input)?;
+    if let Err(e) = fuzzer.add_input(&mut state, &mut executor, &mut mgr, initial_input) {
+        warn!(
+            "Initial empty input skipped safely ({}); continuing fuzz loop",
+            e
+        );
+    }
 
     if let Some(out) = output {
         let mut loaded_seeds = 0usize;
-        for sub in ["corpus", "queue"] {
+        'seed_load: for sub in ["corpus", "queue"] {
             let seeds_dir = out.join(sub);
             if seeds_dir.exists() {
                 if let Ok(entries) = std::fs::read_dir(&seeds_dir) {
                     for entry in entries.flatten() {
+                        if let Some(limit) = time_limit {
+                            let elapsed = std::time::SystemTime::now()
+                                .duration_since(start)
+                                .unwrap_or_default();
+                            if elapsed >= Duration::from_secs((limit / 2).max(1)) {
+                                info!(
+                                    "Stopping seed ingestion after {} seeds ({:?}) to preserve fuzzing budget",
+                                    loaded_seeds, elapsed
+                                );
+                                break 'seed_load;
+                            }
+                        }
                         let path = entry.path();
                         let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
                         if !path.is_file()
@@ -345,10 +393,25 @@ where
                                 })
                             });
                             if let Ok(input) = parsed_input {
+                                if let Some(limit) = time_limit
+                                    && start.elapsed().unwrap_or_default()
+                                        > Duration::from_secs((limit / 2).max(1))
+                                {
+                                    break;
+                                }
                                 if loaded_seeds >= 2048 {
                                     break;
                                 }
-                                let all_calls_valid = !input.sequence.commands.is_empty()
+                                let all_inputs_present = input.sequence.inputs.iter().all(|arg| {
+                                    match arg {
+                                        movy_types::input::InputArgument::Object(_, obj_arg) => {
+                                            executor.executor.db.get_object(&obj_arg.id()).is_some()
+                                        }
+                                        _ => true,
+                                    }
+                                });
+                                let all_calls_valid = all_inputs_present
+                                    && !input.sequence.commands.is_empty()
                                     && input.sequence.commands.iter().all(|cmd| match cmd {
                                         movy_types::input::MoveSequenceCall::Call(mc) => {
                                             state.fuzz_state().get_function(&mc.module_id, &mc.module_name, &mc.function).is_some()
@@ -382,7 +445,15 @@ where
         match crate::flash::FlashWrapper::from_venue(venue, 1_000_000_000) {
             Some(fw) => {
                 let pkg = fw.package_address();
-                let pkg_present = state.fuzz_state().get_package_metadata(&pkg).is_some();
+                let navi_orig = movy_types::input::MoveAddress::from_str(
+                    "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+                )
+                .ok();
+                let pkg_present = state.fuzz_state().get_package_metadata(&pkg).is_some()
+                    || (venue.eq_ignore_ascii_case("navi")
+                        && navi_orig
+                            .and_then(|p| state.fuzz_state().get_package_metadata(&p))
+                            .is_some());
                 let missing_objs: Vec<_> = fw
                     .object_addresses()
                     .into_iter()
@@ -398,23 +469,18 @@ where
                     let mut flash_seed = MoveFuzzInput::new().with_flash(fw.clone());
                     if let Some(vaa) = pyth_vaa_nonempty {
                         let wormhole_pkg = movy_types::input::MoveAddress::from_str(
-                            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+                            crate::flash::CANONICAL_WORMHOLE_PKG,
                         )
                         .ok();
-                        let pyth_pkg = movy_types::input::MoveAddress::from_str(
-                            "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd",
-                        )
-                        .ok();
-                        let pyth_ready = wormhole_pkg
+                        let pyth_pkg = crate::flash::resolve_pyth_package_address(state.fuzz_state());
+                        let wormhole_ready = wormhole_pkg
                             .and_then(|p| state.fuzz_state().get_package_metadata(&p))
-                            .is_some()
-                            && pyth_pkg
-                                .and_then(|p| state.fuzz_state().get_package_metadata(&p))
-                                .is_some();
-                        if pyth_ready {
-                            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa(
+                            .is_some();
+                        if wormhole_ready && let Some(pyth_addr) = pyth_pkg {
+                            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa_and_pkg(
                                 &mut flash_seed.sequence,
                                 vaa,
+                                pyth_addr,
                             );
                         } else {
                             warn!(
@@ -439,24 +505,22 @@ where
         }
     } else if let Some(vaa) = pyth_vaa_nonempty {
         let wormhole_pkg = movy_types::input::MoveAddress::from_str(
-            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+            crate::flash::CANONICAL_WORMHOLE_PKG,
         )
         .ok();
-        let pyth_pkg = movy_types::input::MoveAddress::from_str(
-            "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd",
-        )
-        .ok();
-        let pyth_ready = wormhole_pkg
+        let pyth_pkg = crate::flash::resolve_pyth_package_address(state.fuzz_state());
+        let wormhole_ready = wormhole_pkg
             .and_then(|p| state.fuzz_state().get_package_metadata(&p))
-            .is_some()
-            && pyth_pkg
-                .and_then(|p| state.fuzz_state().get_package_metadata(&p))
-                .is_some();
-        if pyth_ready {
+            .is_some();
+        if wormhole_ready && let Some(pyth_addr) = pyth_pkg {
             let mut pyth_seed = MoveFuzzInput::new();
-            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut pyth_seed.sequence, vaa);
+            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa_and_pkg(
+                &mut pyth_seed.sequence,
+                vaa,
+                pyth_addr,
+            );
             let _ = fuzzer.add_input(&mut state, &mut executor, &mut mgr, pyth_seed);
-            info!("Injected Pyth Pull-Oracle 4-step PTB prefix seed");
+            info!("Injected Pyth Pull-Oracle 4-step PTB prefix seed (pyth_pkg={})", pyth_addr);
         } else {
             warn!("Skipping --pyth-vaa-prefix seed safely: Pyth/Wormhole package metadata absent in snapshot");
         }
@@ -469,8 +533,8 @@ where
         .build()
         .unwrap();
 
-    let start = std::time::SystemTime::now();
     let mut cycle = 1u64;
+    let mut consecutive_runtime_errs = 0u32;
     let mut prev_crashes_count = state.solutions().count() as u64;
     let mut prev_abort_seeds = executor.abort_executions();
     let mut eval_metrics = EvaluationMetrics::default();
@@ -495,10 +559,23 @@ where
             break;
         }
 
-        if let Err(e) = fuzzer.fuzz_one(&mut stages, &mut executor, &mut state, &mut mgr) {
-            match e {
+        match fuzzer.fuzz_one(&mut stages, &mut executor, &mut state, &mut mgr) {
+            Ok(_) => {
+                consecutive_runtime_errs = 0;
+            }
+            Err(e) => match e {
                 libafl::Error::InvalidCorpus(msg, _) => {
                     warn!("Skipping invalid corpus testcase: {}", msg);
+                    cycle += 1;
+                    mgr.report_progress(&mut state)?;
+                    continue;
+                }
+                ref other @ libafl::Error::Runtime(_, _) if consecutive_runtime_errs < 50 => {
+                    consecutive_runtime_errs += 1;
+                    warn!(
+                        "Recovering from transient runtime fuzz error ({}/50): {:?}",
+                        consecutive_runtime_errs, other
+                    );
                     cycle += 1;
                     mgr.report_progress(&mut state)?;
                     continue;
@@ -515,7 +592,7 @@ where
                     warn!("Getting fuzz error: {:?}", other);
                     break;
                 }
-            }
+            },
         }
 
         // Clear per-round execution outcome to avoid leaking stage indices into the next round.

@@ -80,6 +80,7 @@ impl SuiFuzzOneArgs {
             Default::default(),
             Default::default(),
         )?;
+        report.render_human(self.trace);
         // Mirror the embedded LCOV to the on-disk path; same string
         // movy embedded in the report.
         if let (Some(path), Some(lcov_text)) = (self.lcov.as_ref(), report.lcov.as_deref()) {

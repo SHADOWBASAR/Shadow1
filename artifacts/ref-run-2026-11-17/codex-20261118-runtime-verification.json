@@ -1,0 +1,233 @@
+{
+  "at": "2026-11-18T09:03:06.462323+00:00",
+  "units": {
+    "shadow-rust-controller": "MainPID=865\nNRestarts=0\nActiveState=active\nSubState=running",
+    "shadow-movy-orchestrator": "MainPID=876\nNRestarts=0\nActiveState=active\nSubState=running",
+    "shadow-movy-engine": "MainPID=850\nNRestarts=0\nActiveState=active\nSubState=running",
+    "shadow-prometheus-exporter": "MainPID=856\nNRestarts=0\nActiveState=active\nSubState=running",
+    "shadow-telemetry-engine": "MainPID=866\nNRestarts=0\nActiveState=active\nSubState=running",
+    "shadow-ops-auto-error-watchdog": "MainPID=877\nNRestarts=0\nActiveState=active\nSubState=running",
+    "sui-fork-339738000": "MainPID=874\nNRestarts=0\nActiveState=active\nSubState=running",
+    "sui-fork-341905794": "MainPID=875\nNRestarts=0\nActiveState=active\nSubState=running"
+  },
+  "workers": [
+    {
+      "pid": "1102",
+      "cpu_percent": "72.5",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin",
+          "bytes": 192286305,
+          "mtime_utc": "2026-11-07T02:12:27.774782+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/eval.json",
+          "bytes": 164,
+          "mtime_utc": "2026-11-18T09:02:33.606030+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1105",
+      "cpu_percent": "73.7",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/env.bin",
+          "bytes": 300266397,
+          "mtime_utc": "2026-11-18T01:54:19.709698+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/eval.json",
+          "bytes": 166,
+          "mtime_utc": "2026-11-18T09:03:03.043358+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1121",
+      "cpu_percent": "68.8",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/env.bin",
+          "bytes": 300264158,
+          "mtime_utc": "2026-11-18T01:54:06.501595+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/eval.json",
+          "bytes": 164,
+          "mtime_utc": "2026-11-18T09:03:05.210382+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1132",
+      "cpu_percent": "66.6",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
+          "bytes": 300261548,
+          "mtime_utc": "2026-11-18T01:54:18.658689+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/eval.json",
+          "bytes": 167,
+          "mtime_utc": "2026-11-18T09:02:59.616319+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1159",
+      "cpu_percent": "72.0",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/env.bin",
+          "bytes": 300266397,
+          "mtime_utc": "2026-11-18T01:55:01.508024+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/eval.json",
+          "bytes": 167,
+          "mtime_utc": "2026-11-18T09:03:04.826985+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1174",
+      "cpu_percent": "71.5",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/env.bin",
+          "bytes": 300296740,
+          "mtime_utc": "2026-11-18T01:54:09.044614+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/eval.json",
+          "bytes": 166,
+          "mtime_utc": "2026-11-18T09:03:05.345383+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1217",
+      "cpu_percent": "71.8",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
+          "bytes": 299867073,
+          "mtime_utc": "2026-11-17T06:39:49.847723+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/eval.json",
+          "bytes": 163,
+          "mtime_utc": "2026-11-18T09:00:48.101054+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1220",
+      "cpu_percent": "71.5",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
+          "bytes": 239248003,
+          "mtime_utc": "2026-11-17T04:49:52.055492+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/eval.json",
+          "bytes": 159,
+          "mtime_utc": "2026-11-18T09:00:17.320915+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "1221",
+      "cpu_percent": "74.4",
+      "elapsed_seconds": "241",
+      "output": "/mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest/env.bin",
+          "bytes": 192286305,
+          "mtime_utc": "2026-11-18T01:45:06.678377+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest/eval.json",
+          "bytes": 161,
+          "mtime_utc": "2026-11-18T09:02:40.496106+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "77021",
+      "cpu_percent": "53.3",
+      "elapsed_seconds": "3",
+      "output": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/env.bin",
+          "bytes": 300277378,
+          "mtime_utc": "2026-11-18T01:54:19.763698+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/eval.json",
+          "bytes": 162,
+          "mtime_utc": "2026-11-18T09:00:51.664724+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "77061",
+      "cpu_percent": "46.9",
+      "elapsed_seconds": "3",
+      "output": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/env.bin",
+          "bytes": 300233778,
+          "mtime_utc": "2026-11-18T01:54:14.436656+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/suilend/output_latest/eval.json",
+          "bytes": 163,
+          "mtime_utc": "2026-11-18T09:01:14.307901+00:00"
+        }
+      ]
+    },
+    {
+      "pid": "77107",
+      "cpu_percent": "37.1",
+      "elapsed_seconds": "3",
+      "output": "/mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest",
+      "snapshots": [
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest/env.bin",
+          "bytes": 192286305,
+          "mtime_utc": "2026-11-18T01:45:06.993379+00:00"
+        },
+        {
+          "path": "/mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest/eval.json",
+          "bytes": 168,
+          "mtime_utc": "2026-11-18T02:40:17.006241+00:00"
+        }
+      ]
+    }
+  ],
+  "controller_process_hash": "64634046867fc37530f66b3f737387d8b9b6c3d27be7fac7f85a67250176f614  /proc/865/exe",
+  "resources": "               total        used        free      shared  buff/cache   available\nMem:           96550       29474       58861         364        9525       67076\nSwap:              0           0           0\n"
+}

@@ -48,6 +48,7 @@ where
         + 'static,
 {
     let inner = env.into_inner();
+    let balance_db = inner.clone();
     let executor = SuiExecutor::new(inner)?;
     let tracer = if trace { Some(TreeTracer::new()) } else { None };
     let out = executor.run_ptb_with_movy_tracer_gas(
@@ -60,7 +61,24 @@ where
     )?;
     tracing::info!("Replay status is {:?}", &out.results.effects.status());
     if let Some(tracer) = out.tracer {
-        println!("Trace:\n{}", &tracer.take_inner().pprint_failure_views());
+        let tree = tracer.take_inner();
+        let views = tree.pprint_failure_views();
+        if views.trim().is_empty() {
+            println!("Trace:\n{}", tree.pprint());
+        } else {
+            println!("Trace:\n{}", views);
+        }
+    }
+    if let Some(bc) = crate::oracles::sui::proceeds::get_balance_changes_from_effect(
+        &balance_db,
+        &out.results.effects,
+        Vec::new(),
+        meta.gas_id.into(),
+    ) {
+        let net_positive_mist: i128 = bc.iter().filter(|c| c.amount > 0).map(|c| c.amount).sum();
+        if net_positive_mist > 0 {
+            println!("delta_mist={}", net_positive_mist);
+        }
     }
 
     Ok(())

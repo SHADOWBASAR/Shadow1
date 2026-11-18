@@ -1,0 +1,200 @@
+{
+  "external_frameworks/movy/crates/movy-fuzz/src/flash.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "e932e659350caa09275a4b7c4c227452d525ab6943352fb038924b1f5b9227fb",
+      "lf_sha256": "e932e659350caa09275a4b7c4c227452d525ab6943352fb038924b1f5b9227fb",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "95aaac58478f7c45c881e8921ab71318106507a813f67bcb8041d1ee33007929",
+      "lf_sha256": "95aaac58478f7c45c881e8921ab71318106507a813f67bcb8041d1ee33007929",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "2eebf8d126187d4e5162bea32afc824a02c400115923af7e2d1460e155633867",
+      "lf_sha256": "2eebf8d126187d4e5162bea32afc824a02c400115923af7e2d1460e155633867",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "df234c31bd71c9acd029c5c917ce27a0ae7cae70214b1d641f3be769176419ad",
+      "lf_sha256": "df234c31bd71c9acd029c5c917ce27a0ae7cae70214b1d641f3be769176419ad",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_replay.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "03906781eb183817bd499dac46d86e8386019dd74dc65e717894dd37bc46d543",
+      "lf_sha256": "71e5efbf3b49e2a34dcff54b489652fe2eeb5a6bfc6d0b896068cd3fdb4af6ce",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "0f8b569209e6467247142822fa0550f876b4ba4b5ccead923e72c5c54698a5b4",
+      "lf_sha256": "89833243be8f18fcf55893625f0ed9fe1d34fc091c4b8200e714a1f239b2ec43",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/mod.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "05be28a3a850e47031e695c459f114b536de16ac63430d961f466f0ad0db5fcc",
+      "lf_sha256": "178e7d8851645fcb62009a767f9826864d4d4a2c340ee71338df0193a9949201",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "960998dc8ef8e31a01455929c60e3ed12cc9deea780c4ef873abb04a8ac525d8",
+      "lf_sha256": "960998dc8ef8e31a01455929c60e3ed12cc9deea780c4ef873abb04a8ac525d8",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy-fuzz/src/executor.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "237a79363332e69d99e016e4bdba00ac245e306df24c3e8e12fa09ac17c672e8",
+      "lf_sha256": "237a79363332e69d99e016e4bdba00ac245e306df24c3e8e12fa09ac17c672e8",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "3afce2769977984e7d50500160c52da017cf772d1f35142c3752b7f44f38f7bd",
+      "lf_sha256": "3afce2769977984e7d50500160c52da017cf772d1f35142c3752b7f44f38f7bd",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy/src/sui/fuzz.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "cee56721a1846a8d912e7d4931f3cba4e5e0648113bef6667efde37679f1c174",
+      "lf_sha256": "cee56721a1846a8d912e7d4931f3cba4e5e0648113bef6667efde37679f1c174",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "e8b50d28208b3cf4c67f35df77900b538f60cb2e1a773fafc21b034280b3a867",
+      "lf_sha256": "e8b50d28208b3cf4c67f35df77900b538f60cb2e1a773fafc21b034280b3a867",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy/src/sui/prepare.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "4f89922ddcd6a44f9b5c0a92e2e7f064da7424e836e4415145706ac9c578b498",
+      "lf_sha256": "4f89922ddcd6a44f9b5c0a92e2e7f064da7424e836e4415145706ac9c578b498",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "ae21b92345c9d601fc087c709ceca22df4c753cf74a2b275d66c767f754f7b7c",
+      "lf_sha256": "ae21b92345c9d601fc087c709ceca22df4c753cf74a2b275d66c767f754f7b7c",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy/src/sui/fuzz_one.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "49f2a98ebcbdbb76be228c018a436dceee7977d88976f9895c8239d7a052d391",
+      "lf_sha256": "f1e49747e33d136d220fc45bd230ee186f2f75c11165e004dc6f7a2f0924b588",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "8b6ff341f74a27b28c96955c0e52d10e53dd3452aa92a2f725c83a6981567d26",
+      "lf_sha256": "8b6ff341f74a27b28c96955c0e52d10e53dd3452aa92a2f725c83a6981567d26",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "external_frameworks/movy/crates/movy/src/sui/utils.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "e7790c9328e94a79de1ce73e25b10a59e504eb270b602d43205a65e1c402764d",
+      "lf_sha256": "6e1f8b23e58f83945720d36017b94d4b5473fea765fb3874b20cbf604558cd22",
+      "matches_local": true,
+      "matches_local_lf": true
+    },
+    "native_checkout": {
+      "exists": true,
+      "sha256": "1e05c422158affcac3e2a4ebc4ea5a9e22d1b3d80f5abcc7faa00f0e74fc9bfe",
+      "lf_sha256": "1e05c422158affcac3e2a4ebc4ea5a9e22d1b3d80f5abcc7faa00f0e74fc9bfe",
+      "matches_local": false,
+      "matches_local_lf": false
+    }
+  },
+  "rust_controller/src/framework_adapters.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "9c4d44e84dc5d6aea667d33122c8adb4f5a656922b432b67c517e8e4d0ed2585",
+      "lf_sha256": "56592ec5286f953941a9d4f5de83f3d854dd59a522d408d2564eee76caa059c8",
+      "matches_local": true,
+      "matches_local_lf": true
+    }
+  },
+  "rust_controller/src/main.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "a5fc6c0280998bafc9810ffca77b662a0ba00363b919bdbf39d11dfeba136325",
+      "lf_sha256": "a5fc6c0280998bafc9810ffca77b662a0ba00363b919bdbf39d11dfeba136325",
+      "matches_local": true,
+      "matches_local_lf": true
+    }
+  },
+  "rust_controller/src/parallax_fork.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "1e5d91fcff8709ddb713f9a283a3d222e062902d67a2a39abd52231c5bd4d55e",
+      "lf_sha256": "1e5d91fcff8709ddb713f9a283a3d222e062902d67a2a39abd52231c5bd4d55e",
+      "matches_local": true,
+      "matches_local_lf": true
+    }
+  },
+  "rust_controller/src/vm_execution_bridge.rs": {
+    "repo": {
+      "exists": true,
+      "sha256": "f37fbffc46b4b55374265db7a851afef25f467b4833e5d3462e63ed5376c7d80",
+      "lf_sha256": "f37fbffc46b4b55374265db7a851afef25f467b4833e5d3462e63ed5376c7d80",
+      "matches_local": true,
+      "matches_local_lf": true
+    }
+  },
+  "scripts/movy_dual_solver_sync_orchestrator.py": {
+    "repo": {
+      "exists": true,
+      "sha256": "94ec874e041914437f2d010525962151e57ef1caa1a249ba3ec1b3a30702ed50",
+      "lf_sha256": "94ec874e041914437f2d010525962151e57ef1caa1a249ba3ec1b3a30702ed50",
+      "matches_local": true,
+      "matches_local_lf": true
+    }
+  },
+  "tests/test_movy_process_supervision.py": {
+    "repo": {
+      "exists": true,
+      "sha256": "7695565cda9fb771843229e38994ecbcfdad518a1d165aacd4f01fa9d9b2df46",
+      "lf_sha256": "7695565cda9fb771843229e38994ecbcfdad518a1d165aacd4f01fa9d9b2df46",
+      "matches_local": true,
+      "matches_local_lf": true
+    }
+  }
+}

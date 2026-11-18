@@ -75,7 +75,7 @@ impl FlashWrapper {
         } else if lower.contains("suilend") {
             Some(Self::new(
                 FlashProvider::Suilend {
-                    package: MoveAddress::from_str("0xf95b06141ed4a174f236945a106c61847125f71700b22460100ebb97906207ec").ok()?,
+                    package: MoveAddress::from_str("0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf").ok()?,
                     pool: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x84030d26f9daaa260a9f5d1346fe0aa289873d6b1d6dbca4263720760ab5f381").ok()?),
                 },
                 sui_coin,
@@ -84,7 +84,7 @@ impl FlashWrapper {
         } else if lower.contains("navi") {
             Some(Self::new(
                 FlashProvider::Navi {
-                    package: MoveAddress::from_str("0xa99b8952d4f7d947e037650304d23794387ecd905758d2b9560c798b8922a4b1").ok()?,
+                    package: MoveAddress::from_str("0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5").ok()?,
                     pool: SuiObjectInputArgument::from_address(MoveAddress::from_str("0xbb4e2f4b6205c2e2a2db474dee0166ac3804050230497c416b83135037cef38e").ok()?),
                 },
                 sui_coin,
@@ -305,9 +305,39 @@ pub fn decode_pyth_vaa_bytes(raw: &str) -> Vec<u8> {
     trimmed.as_bytes().to_vec()
 }
 
-fn build_pyth_prefix_commands() -> [MoveSequenceCall; 4] {
-    let wormhole_pkg = MoveAddress::from_str("0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a").unwrap_or_default();
-    let pyth_pkg = MoveAddress::from_str("0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd").unwrap_or_default();
+pub const CANONICAL_WORMHOLE_PKG: &str =
+    "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a";
+pub const CANONICAL_PYTH_PKG_CANDIDATES: &[&str] = &[
+    "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91",
+    "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",
+    "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10",
+    "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd",
+];
+
+pub fn resolve_pyth_package_address(meta: &crate::meta::FuzzMetadata) -> Option<MoveAddress> {
+    for raw in CANONICAL_PYTH_PKG_CANDIDATES {
+        if let Ok(addr) = MoveAddress::from_str(raw)
+            && (meta.get_package_metadata(&addr).is_some()
+                || meta.get_original_package_metadata(&addr).is_some())
+        {
+            return Some(addr);
+        }
+    }
+    None
+}
+
+fn build_pyth_prefix_commands_with_pkg(pyth_pkg: MoveAddress) -> [MoveSequenceCall; 4] {
+    let wormhole_pkg = MoveAddress::from_str(CANONICAL_WORMHOLE_PKG).unwrap_or_default();
+    let price_info_struct = MoveStructTag::from_str(&format!(
+        "{}::price_info::PriceInfo",
+        pyth_pkg
+    ))
+    .unwrap_or_else(|_| {
+        MoveStructTag::from_str(
+            "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91::price_info::PriceInfo",
+        )
+        .expect("valid default pyth PriceInfo struct tag")
+    });
 
     let cmd0 = MoveSequenceCall::Call(MoveCall {
         module_id: wormhole_pkg,
@@ -342,19 +372,25 @@ fn build_pyth_prefix_commands() -> [MoveSequenceCall; 4] {
             SequenceArgument::Input(3),
             SequenceArgument::Result(1),
             SequenceArgument::Input(4),
+            SequenceArgument::GasCoin,
             SequenceArgument::Input(2),
         ],
     });
 
     let cmd3 = MoveSequenceCall::Call(MoveCall {
         module_id: pyth_pkg,
-        module_name: "price_info".to_string(),
+        module_name: "hot_potato_vector".to_string(),
         function: "destroy".to_string(),
-        type_arguments: vec![],
+        type_arguments: vec![MoveTypeTag::Struct(price_info_struct)],
         arguments: vec![SequenceArgument::Result(2)],
     });
 
     [cmd0, cmd1, cmd2, cmd3]
+}
+
+fn build_pyth_prefix_commands() -> [MoveSequenceCall; 4] {
+    let pyth_pkg = MoveAddress::from_str(CANONICAL_PYTH_PKG_CANDIDATES[0]).unwrap_or_default();
+    build_pyth_prefix_commands_with_pkg(pyth_pkg)
 }
 
 /// Inject Pyth 4-Step Pull-Oracle PTB Prefix to ensure fresh price feed before DeFi entrypoints.
@@ -364,23 +400,34 @@ pub fn inject_pyth_pull_oracle_ptb_prefix(sequence: &mut MoveSequence) {
     sequence.commands.splice(0..0, cmds);
 }
 
-/// Prepend Pyth 4-Step Pull-Oracle PTB Prefix along with its 5 canonical input arguments
-/// (`wormhole_state`, `vaa_bytes`, `clock`, `pyth_state`, `price_info`) while shifting
-/// any pre-existing `Input` and `Result` references safely.
-pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa(sequence: &mut MoveSequence, vaa_hex_or_raw: &str) {
+/// Prepend Pyth 4-Step Pull-Oracle PTB Prefix using an explicit resolved Pyth package address
+/// along with its 5 canonical input arguments (`wormhole_state`, `vaa_bytes`, `clock`, `pyth_state`,
+/// `price_info`) while shifting any pre-existing `Input` and `Result` references safely.
+pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa_and_pkg(
+    sequence: &mut MoveSequence,
+    vaa_hex_or_raw: &str,
+    pyth_pkg: MoveAddress,
+) {
     let wormhole_state_tag = MoveStructTag::from_str(
         "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a::state::State",
     )
     .expect("valid wormhole state tag");
     let clock_tag = MoveStructTag::from_str("0x2::clock::Clock").expect("valid clock tag");
-    let pyth_state_tag = MoveStructTag::from_str(
-        "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd::state::State",
-    )
-    .expect("valid pyth state tag");
-    let price_info_tag = MoveStructTag::from_str(
-        "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd::price_info::PriceInfoObject",
-    )
-    .expect("valid price info tag");
+    let pyth_state_tag = MoveStructTag::from_str(&format!("{}::state::State", pyth_pkg))
+        .unwrap_or_else(|_| {
+            MoveStructTag::from_str(
+                "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91::state::State",
+            )
+            .expect("valid pyth state tag")
+        });
+    let price_info_tag =
+        MoveStructTag::from_str(&format!("{}::price_info::PriceInfoObject", pyth_pkg))
+            .unwrap_or_else(|_| {
+                MoveStructTag::from_str(
+                    "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91::price_info::PriceInfoObject",
+                )
+                .expect("valid price info tag")
+            });
 
     let vaa_bytes = decode_pyth_vaa_bytes(vaa_hex_or_raw)
         .into_iter()
@@ -418,7 +465,7 @@ pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa(sequence: &mut MoveSequence, 
         InputArgument::Object(
             MoveTypeTag::Struct(price_info_tag),
             SuiObjectInputArgument::from_address(
-                MoveAddress::from_str("0x7bef700f4bf92556b52dc0f3668e50455f7e0d4131c8b3f574b6c17ef0953708")
+                MoveAddress::from_str("0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37")
                     .unwrap_or_default(),
             ),
         ),
@@ -426,7 +473,17 @@ pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa(sequence: &mut MoveSequence, 
 
     shift_existing_commands(&mut sequence.commands, prefix_inputs.len() as u16, 4);
     sequence.inputs.splice(0..0, prefix_inputs);
-    sequence.commands.splice(0..0, build_pyth_prefix_commands());
+    sequence
+        .commands
+        .splice(0..0, build_pyth_prefix_commands_with_pkg(pyth_pkg));
+}
+
+/// Prepend Pyth 4-Step Pull-Oracle PTB Prefix along with its 5 canonical input arguments
+/// (`wormhole_state`, `vaa_bytes`, `clock`, `pyth_state`, `price_info`) while shifting
+/// any pre-existing `Input` and `Result` references safely.
+pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa(sequence: &mut MoveSequence, vaa_hex_or_raw: &str) {
+    let pyth_pkg = MoveAddress::from_str(CANONICAL_PYTH_PKG_CANDIDATES[0]).unwrap_or_default();
+    inject_pyth_pull_oracle_ptb_prefix_with_vaa_and_pkg(sequence, vaa_hex_or_raw, pyth_pkg);
 }
 
 #[cfg(test)]
