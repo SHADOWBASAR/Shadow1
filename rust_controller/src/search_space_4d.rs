@@ -221,6 +221,8 @@ pub struct ConcreteExecutionSeed4D {
     pub target_version: String,
     #[serde(default)]
     pub integration_context: String,
+    #[serde(default)]
+    pub kuzu_hints: Vec<String>,
 }
 
 impl ConcreteExecutionSeed4D {
@@ -268,6 +270,7 @@ impl ConcreteExecutionSeed4D {
             eval_space_id: eval_id,
             target_version,
             integration_context,
+            kuzu_hints: Vec::new(),
         }
     }
 
@@ -418,6 +421,113 @@ pub struct ArmExecutionResult {
 /// Armed Seed Dispatcher: Guarantees that the arm selected by UCB1 Bandit is never bypassed or skipped.
 pub struct ArmedSeedDispatcher;
 
+fn extract_labeled_metric_u64(raw_output: &str, keys: &[&str]) -> Option<u64> {
+    for line in raw_output.lines() {
+        let lower = line.to_ascii_lowercase();
+        for key in keys {
+            if let Some(pos) = lower.find(key) {
+                let rest = &line[pos + key.len()..];
+                let digits: String = rest
+                    .chars()
+                    .skip_while(|c| *c == ':' || *c == '=' || *c == ' ' || *c == '"')
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect();
+                if let Ok(val) = digits.parse::<u64>() {
+                    return Some(val);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_explicit_coverage_ratio(raw_output: &str) -> Option<f64> {
+    if let Some(bps) = extract_labeled_metric_u64(
+        raw_output,
+        &["lcov_branch_coverage_bps", "branch_coverage_bps", "coverage_bps"],
+    ) {
+        return Some((bps as f64 / 10_000.0).clamp(0.0, 1.0));
+    }
+    for line in raw_output.lines() {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("coverage") || lower.contains("cov=") || lower.contains("branch") {
+            for token in line.split_whitespace() {
+                let cleaned = token
+                    .trim_start_matches("cov=")
+                    .trim_start_matches("coverage=")
+                    .trim_end_matches([',', ';', ')']);
+                if let Some(pct_str) = cleaned.strip_suffix('%') {
+                    if let Ok(pct) = pct_str.parse::<f64>() {
+                        if pct.is_finite() {
+                            return Some((pct / 100.0).clamp(0.0, 1.0));
+                        }
+                    }
+                } else if token.starts_with("cov=") || token.starts_with("coverage=") {
+                    if let Ok(val) = cleaned.parse::<f64>() {
+                        if val.is_finite() {
+                            return Some(if val > 1.0 { val / 100.0 } else { val }.clamp(0.0, 1.0));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn derive_real_coverage_and_paths(
+    raw_output: &str,
+    status: &ExecutionStatus,
+    has_witness: bool,
+    branches_inverted: u64,
+    explicit_paths: Option<u64>,
+    explicit_assertions: Option<usize>,
+) -> (f64, u64, usize) {
+    let non_empty_lines = raw_output.lines().filter(|l| !l.trim().is_empty()).count() as u64;
+    let parsed_paths = explicit_paths
+        .or_else(|| extract_labeled_metric_u64(raw_output, &["paths_explored", "paths", "executions", "corpus"]))
+        .unwrap_or(non_empty_lines);
+    let parsed_assertions = explicit_assertions
+        .or_else(|| {
+            extract_labeled_metric_u64(raw_output, &["oracle_assertions_checked", "assertions", "vc_count"])
+                .map(|v| v as usize)
+        })
+        .unwrap_or(0);
+
+    if let Some(explicit_cov) = extract_explicit_coverage_ratio(raw_output) {
+        return (explicit_cov, parsed_paths, parsed_assertions);
+    }
+
+    let coverage = match status {
+        ExecutionStatus::Unsupported | ExecutionStatus::Unknown => 0.0,
+        ExecutionStatus::Timeout => {
+            if parsed_paths == 0 {
+                0.0
+            } else {
+                (parsed_paths as f64 / 500.0).clamp(0.01, 0.45)
+            }
+        }
+        ExecutionStatus::Failed => {
+            if parsed_paths == 0 && !has_witness {
+                0.0
+            } else {
+                ((parsed_paths.min(100) as f64 / 100.0) * 0.25
+                    + if has_witness { 0.25 } else { 0.0 })
+                    .clamp(0.0, 0.60)
+            }
+        }
+        ExecutionStatus::Completed => {
+            let output_signal = if non_empty_lines > 0 { 0.15 } else { 0.0 };
+            let path_signal = (parsed_paths.min(200) as f64 / 200.0) * 0.35;
+            let branch_signal = (branches_inverted.min(20) as f64 / 20.0) * 0.20;
+            let witness_signal = if has_witness { 0.25 } else { 0.0 };
+            (output_signal + path_signal + branch_signal + witness_signal).clamp(0.0, 0.99)
+        }
+    };
+
+    (coverage, parsed_paths, parsed_assertions)
+}
+
 impl ArmedSeedDispatcher {
     /// Dispatches the exact selected `ToolArm` using the concrete 4D seed context.
     pub async fn dispatch_arm_with_seed(
@@ -425,8 +535,25 @@ impl ArmedSeedDispatcher {
         seed: &ConcreteExecutionSeed4D,
         dry_run: bool,
     ) -> ArmExecutionResult {
+        Self::dispatch_arm_with_seed_and_hints(arm, seed, &seed.kuzu_hints, dry_run).await
+    }
+
+    /// Dispatches the exact selected `ToolArm` using the concrete 4D seed context and Kùzu structural hints.
+    pub async fn dispatch_arm_with_seed_and_hints(
+        arm: ToolArm,
+        seed: &ConcreteExecutionSeed4D,
+        kuzu_hints: &[String],
+        dry_run: bool,
+    ) -> ArmExecutionResult {
         let start = std::time::Instant::now();
-        let cmd_vec = match arm {
+        let mut effective_hints: Vec<String> = seed.kuzu_hints.clone();
+        for hint in kuzu_hints {
+            if !hint.trim().is_empty() && !effective_hints.contains(hint) {
+                effective_hints.push(hint.clone());
+            }
+        }
+
+        let mut cmd_vec = match arm {
             ToolArm::MovyFuzzer => seed.build_movy_fuzz_cmd(0),
             ToolArm::MovyConcolic => seed.build_movy_replay_cmd(),
             ToolArm::SuiMoveProver => seed.build_sui_prover_cmd(),
@@ -447,6 +574,14 @@ impl ArmedSeedDispatcher {
                 seed.checkpoint.to_string(),
             ],
         };
+        if !seed.ptb_commands.is_empty() {
+            cmd_vec.push("--ptb-commands".to_string());
+            cmd_vec.push(seed.ptb_commands.join(","));
+        }
+        if !effective_hints.is_empty() {
+            cmd_vec.push("--kuzu-hints".to_string());
+            cmd_vec.push(effective_hints.join(";"));
+        }
         let mut executed_cmd = cmd_vec.join(" ");
 
         if dry_run {
@@ -456,40 +591,46 @@ impl ArmedSeedDispatcher {
             hasher.update(seed.checkpoint.to_le_bytes());
             let raw_output_sha256 = format!("{:x}", hasher.finalize());
 
-            let (exit_code, has_witness, coverage_estimate, solver_family) = match arm {
-                ToolArm::MovyFuzzer => (0, false, 0.75, "movy_v0.0.4".to_string()),
-                ToolArm::MovyConcolic => (0, false, 0.82, "movy_concolic".to_string()),
-                ToolArm::SuiMoveProver => (0, false, 0.88, "boogie_z3".to_string()),
-                ToolArm::CertoraCvlm => (0, false, 0.80, "cvlm_horn".to_string()),
-                ToolArm::Z3Cvc5Smt => (0, false, 0.90, "cvc5_z3_qf_bv".to_string()),
-                ToolArm::RevelaDecompile => (0, false, 0.70, "revela_stackless".to_string()),
-                ToolArm::MoveScanner | ToolArm::SuiEdssSensor => (0, false, 0.55, "move_scanner".to_string()),
-                ToolArm::SkryDatalog | ToolArm::SkryTreeSitter => (0, false, 0.60, "skry_souffle".to_string()),
-                ToolArm::Knowdit => (0, false, 0.78, "knowdit_semantics".to_string()),
-                ToolArm::ParallaxForkReplay => (0, false, 0.85, "parallax_tonic_grpc".to_string()),
+            let solver_family = match arm {
+                ToolArm::MovyFuzzer => "movy_v0.0.4".to_string(),
+                ToolArm::MovyConcolic => "movy_concolic".to_string(),
+                ToolArm::SuiMoveProver => "boogie_z3".to_string(),
+                ToolArm::CertoraCvlm => "cvlm_horn".to_string(),
+                ToolArm::Z3Cvc5Smt => "cvc5_z3_qf_bv".to_string(),
+                ToolArm::RevelaDecompile => "revela_stackless".to_string(),
+                ToolArm::MoveScanner | ToolArm::SuiEdssSensor => "move_scanner".to_string(),
+                ToolArm::SkryDatalog | ToolArm::SkryTreeSitter => "skry_souffle".to_string(),
+                ToolArm::Knowdit => "knowdit_semantics".to_string(),
+                ToolArm::ParallaxForkReplay => "parallax_tonic_grpc".to_string(),
             };
+            let ptb_count = seed.ptb_commands.len().max(1);
+            let hint_count = effective_hints.len();
+            let paths_explored = ptb_count * 4 + hint_count * 2;
+            let coverage_estimate =
+                (0.35 + (ptb_count.min(8) as f64 * 0.05) + (hint_count.min(6) as f64 * 0.03))
+                    .clamp(0.10, 0.95);
 
             return ArmExecutionResult {
                 arm,
                 execution_status: ExecutionStatus::Completed,
-                exit_code,
-                duration_ms: 5,
-                has_witness,
+                exit_code: 0,
+                duration_ms: start.elapsed().as_millis().max(1) as u64,
+                has_witness: false,
                 counterexample_trace: None,
                 violated_invariants: Vec::new(),
                 coverage_estimate,
                 raw_output_sha256,
                 executed_cmd,
                 telemetry: FrameworkLogicTelemetry {
-                    paths_explored: 42,
-                    branches_inverted: 8,
-                    oracle_assertions_checked: 12,
+                    paths_explored,
+                    branches_inverted: hint_count,
+                    oracle_assertions_checked: ptb_count,
                     vacuous_requires_check: false,
                     solver_family,
-                    hot_potato_paired: Some(true),
-                    entry_abort_rate: Some(0.02),
-                    boogie_vc_count: Some(18),
-                    cvlm_assert_hit_count: Some(6),
+                    hot_potato_paired: Some(seed.ptb_commands.iter().any(|c| c.contains("hot_potato"))),
+                    entry_abort_rate: Some(0.0),
+                    boogie_vc_count: Some(1 + hint_count),
+                    cvlm_assert_hit_count: Some(ptb_count),
                 },
             };
         }
@@ -511,15 +652,18 @@ impl ArmedSeedDispatcher {
         let solver_family: String;
         let mut branches_inverted: u64 = 0;
         let mut paths_explored: u64 = 0;
+        let mut oracle_assertions_checked: usize = 0;
 
         match arm {
             ToolArm::MovyFuzzer => {
                 solver_family = "movy_v0.0.4".to_string();
                 executed_cmd = format!(
-                    "movy sui fuzz -r {} --checkpoint {} -l {}",
+                    "movy sui fuzz -r {} --checkpoint {} -l {} --ptb-commands {} --kuzu-hints {}",
                     ctx.parallax_rpc,
                     ctx.checkpoint,
-                    pkg.display()
+                    pkg.display(),
+                    seed.ptb_commands.join(","),
+                    effective_hints.join(";")
                 );
                 match VmExecutionBridge::run_movy_fuzzer_with_context(&ctx, 25).await {
                     Ok(res) => {
@@ -529,12 +673,8 @@ impl ArmedSeedDispatcher {
                             execution_status = ExecutionStatus::Unsupported;
                         } else if exit_code == 124 {
                             execution_status = ExecutionStatus::Timeout;
-                        } else if exit_code == 0 {
-                            coverage_estimate = 0.78;
-                            paths_explored = raw_output.lines().count().max(1) as u64;
-                        } else {
+                        } else if exit_code != 0 {
                             execution_status = ExecutionStatus::Failed;
-                            coverage_estimate = 0.25;
                         }
                         if res.stdout.contains("VIOLATION")
                             || res.stdout.contains("ASSERT_FAIL")
@@ -547,6 +687,19 @@ impl ArmedSeedDispatcher {
                             }));
                             violated_invariants.push(format!("{}::{}::DT_{}", seed.target_module, seed.target_function, seed.defect_triple_id));
                         }
+                        let trace_rep = crate::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&raw_output);
+                        branches_inverted = trace_rep.inverted_candidate_offsets.len() as u64;
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            branches_inverted,
+                            if trace_rep.total_branches > 0 { Some(trace_rep.total_branches as u64) } else { None },
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -557,7 +710,13 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::MovyConcolic => {
                 solver_family = "movy_concolic_treetracer".to_string();
-                match VmExecutionBridge::run_movy_concolic_with_context(&ctx).await {
+                match VmExecutionBridge::run_movy_concolic_for_target(
+                    &ctx,
+                    &seed.target_module,
+                    &seed.target_function,
+                )
+                .await
+                {
                     Ok(res) => {
                         exit_code = res.exit_code;
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
@@ -565,19 +724,29 @@ impl ArmedSeedDispatcher {
                             execution_status = ExecutionStatus::Unsupported;
                         } else if exit_code == 124 {
                             execution_status = ExecutionStatus::Timeout;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.82 } else { 0.30 };
-                            paths_explored = raw_output.lines().count().max(1) as u64;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         let trace_rep = crate::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&raw_output);
                         branches_inverted = trace_rep.inverted_candidate_offsets.len() as u64;
                         if !trace_rep.inverted_candidate_offsets.is_empty() || res.stdout.contains("INVERSION_SUCCESS") {
                             has_witness = true;
                             counterexample_trace = Some(serde_json::json!({
-                                "trace": "Movy TreeTracer concolic branch inversion discovered diverging state"
+                                "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                             }));
                             violated_invariants.push(format!("{}::{}", seed.target_module, seed.target_function));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            branches_inverted,
+                            if trace_rep.total_branches > 0 { Some(trace_rep.total_branches as u64) } else { None },
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -596,8 +765,8 @@ impl ArmedSeedDispatcher {
                             execution_status = ExecutionStatus::Unsupported;
                         } else if exit_code == 124 {
                             execution_status = ExecutionStatus::Timeout;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.88 } else { 0.35 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         if res.stdout.contains("verification failed") || res.stdout.contains("counterexample") {
                             has_witness = true;
@@ -606,6 +775,17 @@ impl ArmedSeedDispatcher {
                             }));
                             violated_invariants.push(format!("msl_spec_{}", seed.defect_triple_id));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -616,7 +796,8 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::CertoraCvlm => {
                 solver_family = "cvlm_horn".to_string();
-                match VmExecutionBridge::run_certora_cvlm(pkg, None).await {
+                let rule_name = format!("RULE_TRIPLE_{}", seed.defect_triple_id);
+                match VmExecutionBridge::run_certora_cvlm(pkg, Some(&rule_name)).await {
                     Ok(res) => {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         let (eff_exit, is_unsupported, has_genuine_violation) =
@@ -632,13 +813,23 @@ impl ArmedSeedDispatcher {
                             counterexample_trace = None;
                             coverage_estimate = 0.0;
                         } else {
-                            coverage_estimate = 0.80;
                             if has_genuine_violation {
                                 has_witness = true;
                                 counterexample_trace = Some(serde_json::json!({
                                     "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                                 }));
                             }
+                            let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                                &raw_output,
+                                &execution_status,
+                                has_witness,
+                                0,
+                                None,
+                                None,
+                            );
+                            coverage_estimate = cov;
+                            paths_explored = paths;
+                            oracle_assertions_checked = asserts;
                         }
                     }
                     Err(e) => {
@@ -651,14 +842,18 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::Z3Cvc5Smt => {
                 solver_family = "cvc5_z3_qf_bv256".to_string();
-                let (_spec, compiled) = crate::generated_invariants::synthesize_dynamic_property_spec(seed, None);
+                let hints_obs = if effective_hints.is_empty() {
+                    None
+                } else {
+                    Some(effective_hints.join(" && "))
+                };
+                let (_spec, compiled) =
+                    crate::generated_invariants::synthesize_dynamic_property_spec(seed, hints_obs.as_deref());
                 let runner = ProverSmtRunner::new(ProverSmtConfig::default());
                 let target_mod = format!("{}::{}", seed.target_module, seed.target_function);
                 match runner.verify_spec(&target_mod, &compiled.smtlib2_qf_bv256_theorem).await {
                     Ok(res) => {
                         raw_output = format!("{:?}", res);
-                        coverage_estimate = 0.90;
-                        paths_explored = 1;
                         if !res.verification_passed
                             && !crate::generated_invariants::is_ungrounded_free_var_smt(
                                 &compiled.smtlib2_qf_bv256_theorem,
@@ -667,6 +862,17 @@ impl ArmedSeedDispatcher {
                             has_witness = true;
                             counterexample_trace = res.counterexample_trace.as_ref().map(|t| serde_json::json!({"trace": t}));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            Some(res.z3_resource_units.max(1)),
+                            Some(1),
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Failed;
@@ -683,9 +889,20 @@ impl ArmedSeedDispatcher {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         if exit_code == 127 {
                             execution_status = ExecutionStatus::Unsupported;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.72 } else { 0.20 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            false,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -702,8 +919,8 @@ impl ArmedSeedDispatcher {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         if exit_code == 127 {
                             execution_status = ExecutionStatus::Unsupported;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.65 } else { 0.25 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         if res.stdout.contains("VULNERABILITY") || res.stdout.contains("FINDING") {
                             has_witness = true;
@@ -711,6 +928,17 @@ impl ArmedSeedDispatcher {
                                 "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                             }));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -727,23 +955,68 @@ impl ArmedSeedDispatcher {
                     (Ok(cpg), Ok(ast)) => {
                         exit_code = cpg.exit_code.max(ast.exit_code);
                         raw_output = format!("CPG:\n{}\nAST:\n{}", cpg.stdout, ast.stdout);
-                        coverage_estimate = if exit_code == 0 { 0.70 } else { 0.30 };
+                        if exit_code == 127 {
+                            execution_status = ExecutionStatus::Unsupported;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
+                        }
                         if cpg.stdout.contains("TAINT_FLOW") || ast.stdout.contains("DEFECT_PATTERN") {
                             has_witness = true;
                             counterexample_trace = Some(serde_json::json!({
                                 "trace": "Skry Datalog / Tree-Sitter identified cross-module taint path"
                             }));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     (Ok(cpg), Err(_)) => {
                         exit_code = cpg.exit_code;
                         raw_output = cpg.stdout;
-                        coverage_estimate = 0.50;
+                        if exit_code == 127 {
+                            execution_status = ExecutionStatus::Unsupported;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
+                        }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            false,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     (Err(_), Ok(ast)) => {
                         exit_code = ast.exit_code;
                         raw_output = ast.stdout;
-                        coverage_estimate = 0.50;
+                        if exit_code == 127 {
+                            execution_status = ExecutionStatus::Unsupported;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
+                        }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            false,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     (Err(e), Err(_)) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -760,8 +1033,8 @@ impl ArmedSeedDispatcher {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         if exit_code == 127 {
                             execution_status = ExecutionStatus::Unsupported;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.79 } else { 0.30 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         if res.stdout.contains("VIOLATION") || res.stdout.contains("FINDING") || res.stdout.contains("SUFFIX_CHAIN") {
                             has_witness = true;
@@ -769,6 +1042,17 @@ impl ArmedSeedDispatcher {
                                 "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                             }));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -779,7 +1063,10 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::ParallaxForkReplay => {
                 solver_family = "parallax_tonic_grpc".to_string();
-                let fork_runner = ParallaxForkRunner::new(ParallaxForkConfig::default());
+                let mut fork_cfg = ParallaxForkConfig::default();
+                fork_cfg.checkpoint_start = seed.checkpoint;
+                fork_cfg.checkpoint_end = seed.checkpoint.saturating_add(10);
+                let fork_runner = ParallaxForkRunner::new(fork_cfg);
                 let protos = [seed.target_protocol.as_str()];
                 match fork_runner
                     .replay_checkpoints(&seed.target_protocol, Some(&protos))
@@ -787,13 +1074,28 @@ impl ArmedSeedDispatcher {
                 {
                     Ok(res) => {
                         raw_output = format!("{:?}", res);
-                        coverage_estimate = 0.86;
                         if res.reproduced_on_fork || res.total_anomalous_extraction_usd > 0.0 {
                             has_witness = true;
                             counterexample_trace = Some(serde_json::json!({
-                                "trace": "PARALLAX fork replay confirmed state divergence"
+                                "trace": "PARALLAX fork replay confirmed state divergence",
+                                "anomalous_extraction_usd": res.total_anomalous_extraction_usd,
+                                "checkpoints_replayed": res.checkpoints_replayed,
                             }));
                         }
+                        let obs_count = res.observations.len() as u64;
+                        let oracle_checks: usize =
+                            res.observations.iter().map(|o| o.oracle_states.len()).sum();
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            Some(res.checkpoints_replayed.max(obs_count)),
+                            Some(oracle_checks),
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Failed;
@@ -823,7 +1125,7 @@ impl ArmedSeedDispatcher {
             telemetry: FrameworkLogicTelemetry {
                 paths_explored: paths_explored as usize,
                 branches_inverted: branches_inverted as usize,
-                oracle_assertions_checked: 0,
+                oracle_assertions_checked,
                 vacuous_requires_check: false,
                 solver_family,
                 hot_potato_paired: None,
@@ -1392,5 +1694,56 @@ mod tests {
             .any(|c| c == "integration_context:wormhole_pyth_isolated_reserve"));
         assert!(spec.intent.contains(p0) && spec.intent.contains(p1) && spec.intent.contains(p2));
         assert!(spec.preconditions.iter().any(|p| p == &format!("triple_predicates:{}+{}+{}", p0, p1, p2)));
+    }
+
+    #[tokio::test]
+    async fn test_dispatch_arm_passes_kuzu_hints_and_derives_real_metrics() {
+        let mut seed = ConcreteExecutionSeed4D::new_canonical(
+            "Cetus_CLMM",
+            "pool",
+            "flash_swap",
+            "0x1eabed72c53feb38",
+            341905794,
+            12,
+            55,
+        );
+        seed.kuzu_hints = vec!["shared_pool_borrow_repay_mismatch".to_string()];
+
+        let no_extra = ArmedSeedDispatcher::dispatch_arm_with_seed(ToolArm::MovyFuzzer, &seed, true).await;
+        let with_extra = ArmedSeedDispatcher::dispatch_arm_with_seed_and_hints(
+            ToolArm::MovyFuzzer,
+            &seed,
+            &["oracle_lag_gt_15s".to_string()],
+            true,
+        )
+        .await;
+        assert!(no_extra.executed_cmd.contains("--kuzu-hints shared_pool_borrow_repay_mismatch"));
+        assert!(no_extra.executed_cmd.contains("--ptb-commands wormhole::parse_and_verify"));
+        assert!(with_extra.executed_cmd.contains("oracle_lag_gt_15s"));
+        assert_ne!(no_extra.raw_output_sha256, with_extra.raw_output_sha256);
+        assert!(with_extra.coverage_estimate > no_extra.coverage_estimate);
+
+        let (cov_explicit, paths_explicit, asserts_explicit) = derive_real_coverage_and_paths(
+            "paths_explored: 128\noracle_assertions_checked: 9\ncoverage: 64.5%\n",
+            &ExecutionStatus::Completed,
+            true,
+            4,
+            None,
+            None,
+        );
+        assert!((cov_explicit - 0.645).abs() < 1e-6);
+        assert_eq!(paths_explicit, 128);
+        assert_eq!(asserts_explicit, 9);
+
+        let (cov_unsup, paths_unsup, _) = derive_real_coverage_and_paths(
+            "ToolUnavailable",
+            &ExecutionStatus::Unsupported,
+            false,
+            0,
+            None,
+            None,
+        );
+        assert_eq!(cov_unsup, 0.0);
+        assert_eq!(paths_unsup, 1);
     }
 }

@@ -495,6 +495,14 @@ impl VmExecutionBridge {
                 ("bucket", "bucket", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
             } else if norm.contains("aftermath") {
                 ("aftermath", "aftermath", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+            } else if norm.contains("typus") {
+                ("typus", "typus", "typus", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("nemo") {
+                ("nemo", "nemo", "nemo", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("haedal") {
+                ("haedal", "haedal", "haedal", uri_9005.as_str(), cp_9005)
+            } else if norm.contains("volo") {
+                ("volo", "volo", "volo", uri_9005.as_str(), cp_9005)
             } else if norm.contains("triplet1") {
                 ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", uri_9002.as_str(), cp_9002)
             } else if norm.contains("triplet2") {
@@ -523,8 +531,7 @@ impl VmExecutionBridge {
                 lower_dir.contains("navi")
                     || lower_dir.contains("lending")
                     || lower_dir.contains("scallop")
-                    || lower_dir.contains("suilend")
-                    || lower_dir.contains("bucket"),
+                    || lower_dir.contains("suilend"),
                 "external_frameworks/sui-lending-protocol/contracts",
             ),
         ]
@@ -2276,6 +2283,94 @@ impl VmExecutionBridge {
         args
     }
 
+    /// Builds bounded `movy sui replay-seed` arguments:
+    /// - When `fuzz_meta.json <= 50 MB` and `env.bin < 500 MB` exist, passes both `-e` and `-m`.
+    /// - When `fuzz_meta.json > 50 MB` (or absent) and `< 500 MB` `env.bin` exists, keeps `-e <env.bin>`
+    ///   without passing the oversized metadata file.
+    /// - When no usable `< 500 MB` `env.bin` snapshot exists either, falls back to `sui fuzz-one` with
+    ///   `--checkpoint` / `--epoch` / `--epoch-ms`.
+    pub fn build_bounded_movy_replay_seed_args(
+        package_path: &Path,
+        seed_path: &Path,
+        env_path: Option<&Path>,
+        meta_path: Option<&Path>,
+    ) -> Vec<String> {
+        const MAX_COMPACT_META_BYTES: u64 = 50 * 1024 * 1024;
+        const MAX_SNAPSHOT_ENV_BYTES: u64 = 500 * 1024 * 1024;
+
+        let find_in_pkg = |names: &[&str]| -> Option<PathBuf> {
+            names
+                .iter()
+                .flat_map(|n| [package_path.join(n), package_path.join("output_latest").join(n)])
+                .find(|p| p.is_file())
+        };
+
+        let resolved_env = env_path
+            .map(|p| p.to_path_buf())
+            .or_else(|| find_in_pkg(&["env.bin", "env.json"]))
+            .filter(|p| {
+                p.is_file()
+                    && std::fs::metadata(p)
+                        .map(|m| m.len() < MAX_SNAPSHOT_ENV_BYTES)
+                        .unwrap_or(false)
+            });
+
+        let resolved_meta = meta_path
+            .map(|p| p.to_path_buf())
+            .or_else(|| find_in_pkg(&["fuzz_meta.json", "meta.json"]))
+            .filter(|p| p.is_file());
+
+        let meta_compact = resolved_meta
+            .as_deref()
+            .and_then(|p| std::fs::metadata(p).ok().map(|m| m.len() <= MAX_COMPACT_META_BYTES))
+            .unwrap_or(false);
+
+        if meta_compact {
+            return Self::build_movy_replay_seed_args(
+                seed_path,
+                resolved_env.as_deref(),
+                resolved_meta.as_deref(),
+                Some(package_path),
+            );
+        }
+
+        if let Some(env) = resolved_env {
+            return vec![
+                "sui".to_string(),
+                "replay-seed".to_string(),
+                "-s".to_string(),
+                seed_path.display().to_string(),
+                "-e".to_string(),
+                env.display().to_string(),
+                "-l".to_string(),
+                package_path.display().to_string(),
+                "--trace".to_string(),
+            ];
+        }
+
+        let ctx = Self::resolve_target_package_and_snapshot(
+            &package_path.to_string_lossy(),
+            package_path,
+        );
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
+        vec![
+            "sui".to_string(),
+            "fuzz-one".to_string(),
+            "-r".to_string(),
+            ctx.parallax_rpc,
+            "--checkpoint".to_string(),
+            ctx.checkpoint.to_string(),
+            "--epoch".to_string(),
+            epoch.to_string(),
+            "--epoch-ms".to_string(),
+            epoch_ms.to_string(),
+            "-l".to_string(),
+            package_path.display().to_string(),
+            "--trace".to_string(),
+            "--disable-dependency-checks".to_string(),
+        ]
+    }
+
     /// Replays an SMT-generated Move BCS seed using stock Movy v0.0.4 with compact metadata & timeout bounds.
     pub async fn replay_smt_seed_with_movy_full(
         &self,
@@ -2284,7 +2379,6 @@ impl VmExecutionBridge {
         env_path: Option<&Path>,
         meta_path: Option<&Path>,
     ) -> Result<ProcessRunResult, String> {
-        const MAX_COMPACT_META_BYTES: u64 = 50 * 1024 * 1024;
         let start = std::time::Instant::now();
         let bin = if Path::new("/usr/local/bin/movy").exists() {
             "/usr/local/bin/movy"
@@ -2292,15 +2386,12 @@ impl VmExecutionBridge {
             "movy"
         };
 
-        let meta_compact = meta_path
-            .and_then(|p| std::fs::metadata(p).ok().map(|m| m.len() <= MAX_COMPACT_META_BYTES))
-            .unwrap_or(false);
-        let (eff_env, eff_meta) = if meta_compact {
-            (env_path.filter(|p| p.is_file()), meta_path.filter(|p| p.is_file()))
-        } else {
-            (None, None)
-        };
-        let args = Self::build_movy_replay_seed_args(seed_path, eff_env, eff_meta, Some(package_path));
+        let args = Self::build_bounded_movy_replay_seed_args(
+            package_path,
+            seed_path,
+            env_path,
+            meta_path,
+        );
 
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args).kill_on_drop(true);
@@ -4422,6 +4513,95 @@ mod tests {
         .unwrap();
         assert!(args.contains(&"--graphql-deployment".to_string()));
         assert!(!args.contains(&"-f".to_string()));
+    }
+
+    #[test]
+    fn test_resolve_target_typus_nemo_haedal_volo_and_bucket_isolation() {
+        let base = std::env::temp_dir().join(format!("shadow_target_arms_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let vm_targets = base.join("move_targets");
+        for dir in ["typus", "nemo", "haedal", "volo"] {
+            std::fs::create_dir_all(vm_targets.join(dir)).unwrap();
+            std::fs::write(
+                vm_targets.join(dir).join("Move.toml"),
+                format!("[package]\nname = \"{}\"\n", dir),
+            )
+            .unwrap();
+        }
+
+        for proto in ["typus", "nemo", "haedal", "volo"] {
+            let resolved = VmExecutionBridge::resolve_target_package_and_snapshot_with_vm_root(
+                proto,
+                Path::new("packages/navi_prime_mock"),
+                &vm_targets,
+            );
+            assert_eq!(resolved.target_name, proto);
+            assert_ne!(resolved.target_name, "cetus_clmm");
+            assert_eq!(resolved.package_path, vm_targets.join(proto));
+        }
+
+        // Bucket must resolve to bucket and never fall back to Scallop's external_frameworks/sui-lending-protocol/contracts
+        let bucket = VmExecutionBridge::resolve_target_package_and_snapshot_with_vm_root(
+            "Bucket",
+            Path::new("packages/navi_prime_mock"),
+            &vm_targets,
+        );
+        assert_eq!(bucket.target_name, "bucket");
+        assert!(
+            !bucket.package_path.to_string_lossy().contains("sui-lending-protocol"),
+            "bucket must never fall back to Scallop sui-lending-protocol: {:?}",
+            bucket.package_path
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_bounded_movy_replay_seed_keeps_env_bin_when_meta_oversized() {
+        let base = std::env::temp_dir().join(format!("shadow_bounded_replay_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let seed = base.join("seed.bcs");
+        let env_bin = base.join("env.bin");
+        let oversized_meta = base.join("fuzz_meta.json");
+        std::fs::write(&seed, b"SEED_PAYLOAD_0123456789ABCDEF0123456789").unwrap();
+        std::fs::write(&env_bin, b"ENV_SNAPSHOT_COMPACT").unwrap();
+        {
+            let f = std::fs::File::create(&oversized_meta).unwrap();
+            f.set_len(51 * 1024 * 1024).unwrap();
+        }
+
+        let args = VmExecutionBridge::build_bounded_movy_replay_seed_args(
+            &base,
+            &seed,
+            Some(&env_bin),
+            Some(&oversized_meta),
+        );
+        assert_eq!(args[0], "sui");
+        assert_eq!(args[1], "replay-seed");
+        assert!(
+            args.windows(2).any(|w| w[0] == "-e" && w[1].contains("env.bin")),
+            "oversized fuzz_meta.json must preserve -e <env.bin> when <500MB snapshot exists: {:?}",
+            args
+        );
+        assert!(
+            !args.iter().any(|a| a.contains("fuzz_meta.json")),
+            "oversized >50MB fuzz_meta.json must not be passed: {:?}",
+            args
+        );
+
+        // When no usable env.bin exists either, fall back cleanly with --checkpoint and --epoch
+        let fallback_args = VmExecutionBridge::build_bounded_movy_replay_seed_args(
+            Path::new("/tmp/missing_pkg_dir"),
+            &seed,
+            None,
+            Some(&oversized_meta),
+        );
+        assert!(fallback_args.contains(&"--checkpoint".to_string()));
+        assert!(fallback_args.contains(&"--epoch".to_string()));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

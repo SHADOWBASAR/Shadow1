@@ -687,8 +687,12 @@ impl Ucb1Bandit {
             || !state.target_penalty_offsets.is_empty()
             || state.sophia_episodes_loaded > 0
             || state.cognee_events_loaded > 0;
+        if !has_any_persisted {
+            return 0;
+        }
 
-        if has_any_persisted && self.total_steps == 0 {
+        let was_cold_start = self.total_steps == 0;
+        if was_cold_start {
             for arm in ToolArm::all_arms() {
                 let entry = self.arms.entry(*arm).or_default();
                 if entry.pulls == 0 {
@@ -700,38 +704,54 @@ impl Ucb1Bandit {
                     self.total_steps += 1;
                 }
             }
-            self.reserve_pulls = ((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(2);
+            if self.exploration_reserve_ratio > 0.0 {
+                self.reserve_pulls =
+                    ((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(2);
+            }
         }
 
         for (arm_key, &(pulls, total_reward)) in &state.arm_pulls_and_rewards {
             if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
                 if pulls > 0 && total_reward.is_finite() {
                     let entry = self.arms.entry(arm).or_default();
-                    let eff_pulls = pulls.min(25);
-                    let avg_rew = (total_reward / pulls as f64).clamp(0.05, 1.0);
-                    entry.pulls = entry.pulls.max(eff_pulls);
-                    entry.discounted_pulls = entry.pulls as f64;
-                    entry.total_reward = avg_rew * (entry.pulls as f64);
-                    entry.discounted_reward = entry.total_reward;
-                    entry.empirical_mean = avg_rew;
-                    hydrated += 1;
+                    if was_cold_start || entry.pulls == 0 {
+                        let eff_pulls = pulls.min(25);
+                        let avg_rew = (total_reward / pulls as f64).clamp(0.05, 1.0);
+                        let prev_pulls = entry.pulls;
+                        entry.pulls = entry.pulls.max(eff_pulls);
+                        entry.discounted_pulls = entry.pulls as f64;
+                        entry.total_reward = avg_rew * (entry.pulls as f64);
+                        entry.discounted_reward = entry.total_reward;
+                        entry.empirical_mean = avg_rew;
+                        if !was_cold_start {
+                            self.total_steps += entry.pulls.saturating_sub(prev_pulls);
+                        }
+                        hydrated += 1;
+                    }
                 }
             }
         }
 
         for (arm_key, &pen) in &state.arm_penalty_offsets {
             if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
-                if pen.is_finite() && pen < 0.0 {
+                if pen.is_finite()
+                    && pen < 0.0
+                    && (was_cold_start || !self.cognee_penalty_offset.contains_key(&arm))
+                {
                     self.penalize_arm(arm, pen.abs());
                     hydrated += 1;
                 }
             }
         }
 
-        self.total_steps = self.arms.values().map(|s| s.pulls).sum::<u64>().max(self.total_steps);
-        self.reserve_pulls = self
-            .reserve_pulls
-            .max(((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(1));
+        if was_cold_start {
+            self.total_steps = self.arms.values().map(|s| s.pulls).sum::<u64>().max(self.total_steps);
+            if self.exploration_reserve_ratio > 0.0 && self.total_steps > 0 {
+                self.reserve_pulls = self
+                    .reserve_pulls
+                    .max(((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(1));
+            }
+        }
         hydrated
     }
 
@@ -743,6 +763,14 @@ impl Ucb1Bandit {
         has_oracle_feed: bool,
         cpg_path_is_pool_drain: bool,
     ) -> (ToolArm, bool, f64) {
+        let mut tracking = self.lock_for_selection();
+        let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
+        let mut pending_exploration = 0u64;
+        for pending in &tracking.pending {
+            *pending_by_arm.entry(pending.arm).or_default() += 1;
+            pending_exploration += u64::from(pending.is_exploration);
+        }
+
         let pred = defect_predicate.to_uppercase();
         let compute_prior = |arm: ToolArm| -> f64 {
             let mut prior = 0.0;
@@ -797,13 +825,23 @@ impl Ucb1Bandit {
             prior
         };
 
-        for arm in ToolArm::all_arms() {
-            if let Some(stats) = self.arms.get(arm) {
-                if stats.pulls == 0 {
-                    let pen = self.cognee_penalty_offset.get(arm).copied().unwrap_or(0.0);
-                    return (*arm, true, 1.0 + compute_prior(*arm) + pen);
+        let mut least_pending_unpulled = None;
+        for &arm in ToolArm::all_arms() {
+            if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
+                let pending = pending_by_arm.get(&arm).copied().unwrap_or(0);
+                if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
+                    least_pending_unpulled = Some((arm, pending));
                 }
             }
+        }
+        if let Some((arm, _)) = least_pending_unpulled {
+            let pen = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
+            tracking.pending.push(PendingSelection {
+                arm,
+                is_exploration: true,
+                selection_id: None,
+            });
+            return (arm, true, 1.0 + compute_prior(arm) + pen);
         }
 
         let discounted_total: f64 = self
@@ -833,16 +871,22 @@ impl Ucb1Bandit {
             }
         };
 
-        let current_reserve_share = if self.total_steps > 0 {
-            self.reserve_pulls as f64 / self.total_steps as f64
-        } else {
-            0.0
-        };
-        if current_reserve_share < self.exploration_reserve_ratio {
-            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|arm| {
-                self.arms.get(arm).map(|s| s.pulls).unwrap_or(0)
+        let next_step = self.total_steps as f64 + tracking.pending.len() as f64 + 1.0;
+        let reserved = self.reserve_pulls as f64 + pending_exploration as f64;
+        if reserved < self.exploration_reserve_ratio * next_step {
+            if let Some(&least_pulled) = ToolArm::all_arms().iter().min_by_key(|&&arm| {
+                self.arms
+                    .get(&arm)
+                    .map_or(0, |stats| stats.pulls)
+                    .saturating_add(pending_by_arm.get(&arm).copied().unwrap_or(0))
             }) {
-                return (*least_pulled, true, score_for_arm(*least_pulled));
+                let score = score_for_arm(least_pulled);
+                tracking.pending.push(PendingSelection {
+                    arm: least_pulled,
+                    is_exploration: true,
+                    selection_id: None,
+                });
+                return (least_pulled, true, score);
             }
         }
 
@@ -857,6 +901,11 @@ impl Ucb1Bandit {
             }
         }
 
+        tracking.pending.push(PendingSelection {
+            arm: best_arm,
+            is_exploration: false,
+            selection_id: None,
+        });
         (best_arm, false, highest_score)
     }
 
@@ -1125,5 +1174,56 @@ mod tests {
             (score_t - score_t1).abs() > 1e-6,
             "Contextual score must reflect persisted feedback state"
         );
+    }
+
+    #[test]
+    fn test_contextual_scored_records_reserve_and_exits_round_robin() {
+        let mut bandit = Ucb1Bandit::default();
+        let mut non_exploration_count = 0usize;
+        for step in 1..=60 {
+            let (arm, is_exp, score) =
+                bandit.select_arm_contextual_scored("MATH_01_OVERFLOW_SHLW", true, true, true);
+            assert!(score.is_finite());
+            if !is_exp {
+                non_exploration_count += 1;
+            }
+            let reward = if arm == ToolArm::Z3Cvc5Smt { 0.95 } else { 0.30 };
+            bandit.update_reward(arm, reward);
+            assert_eq!(bandit.total_steps, step as u64);
+            assert!(bandit.reserve_pulls * 20 >= (step as u64) * 3);
+        }
+        assert!(
+            non_exploration_count > 30,
+            "Contextual selection must exit initial round-robin into UCB1 exploitation, got {} non-exploration steps",
+            non_exploration_count
+        );
+    }
+
+    #[test]
+    fn test_hydrate_does_not_overwrite_runtime_updates_or_empty_reserve() {
+        let mut bandit = Ucb1Bandit::default();
+        let empty_fb = crate::storage_router::PersistedFeedbackState::default();
+        assert_eq!(bandit.hydrate_from_persisted_feedback(&empty_fb), 0);
+        assert_eq!(bandit.total_steps, 0);
+        assert_eq!(bandit.reserve_pulls, 0);
+
+        // Perform runtime updates
+        for _ in 0..9 {
+            let (arm, _) = bandit.select_arm_with_reason();
+            bandit.update_reward(arm, 0.85);
+        }
+        let runtime_pulls_before = bandit.arms[&ToolArm::MovyFuzzer].pulls;
+        let runtime_reward_before = bandit.arms[&ToolArm::MovyFuzzer].total_reward;
+        let reserve_before = bandit.reserve_pulls;
+
+        let mut persisted = crate::storage_router::PersistedFeedbackState::default();
+        persisted
+            .arm_pulls_and_rewards
+            .insert("Movy_Fuzzer".to_string(), (20, 4.0));
+        bandit.hydrate_from_persisted_feedback(&persisted);
+
+        assert_eq!(bandit.arms[&ToolArm::MovyFuzzer].pulls, runtime_pulls_before);
+        assert!((bandit.arms[&ToolArm::MovyFuzzer].total_reward - runtime_reward_before).abs() < 1e-9);
+        assert_eq!(bandit.reserve_pulls, reserve_before);
     }
 }

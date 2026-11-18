@@ -23,10 +23,10 @@ use crate::generated_invariants::{
     LiquidationState, MultiBugCombinationResult, OraclePriceObservation,
 };
 use crate::parallax_fork::{ParallaxForkConfig, ParallaxForkRunner, ParallaxReplayReport};
-use crate::property_spec::PropertySpec;
 use crate::prover_smt::{ProverSmtConfig, ProverSmtRunner, ProverVerificationReport};
 use crate::result_schema::{
-    apply_phi_anti_fp_filter, AntiFpFilterReport, ExecutionStatus, NormalizedResult, PropertyStatus,
+    apply_phi_anti_fp_filter, AntiFpFilterReport, ExecutionStatus, GateAQuarantineReason,
+    NormalizedResult, PropertyStatus, StrictGateVerdict,
 };
 use crate::scheduler::{AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit};
 use crate::scheduler_mmode::{CampaignState, MarkovCampaignMachine};
@@ -179,6 +179,42 @@ impl MultiProtocolAggregator {
             "xOracle".to_string(),
         ];
         let mut discovered_exploits = Vec::new();
+        let has_parallax_evidence = inputs
+            .parallax_report
+            .as_ref()
+            .is_some_and(|p| p.reproduced_on_fork && p.total_anomalous_extraction_usd > 0.0);
+        let parallax_extraction_usd = inputs
+            .parallax_report
+            .as_ref()
+            .map(|p| p.total_anomalous_extraction_usd)
+            .unwrap_or(0.0);
+        let has_prover_witness = inputs
+            .prover_report
+            .as_ref()
+            .is_some_and(|p| p.counterexample_trace.is_some());
+        let formal_proof_verified = inputs
+            .prover_report
+            .as_ref()
+            .is_some_and(|p| !p.verification_passed || p.counterexample_trace.is_some());
+        let has_verified_evidence = has_parallax_evidence || has_prover_witness;
+
+        let compute_bounty_score = |domain_signal_strength: f64, chain_len: usize| -> f64 {
+            let parallax_contrib = if has_parallax_evidence {
+                0.45 + (parallax_extraction_usd / 1_000.0).clamp(0.0, 1.0) * 0.20
+            } else {
+                0.0
+            };
+            let prover_contrib = if has_prover_witness {
+                0.24
+            } else if formal_proof_verified {
+                0.18
+            } else {
+                0.0
+            };
+            let chain_contrib = (chain_len as f64 / 5.0).clamp(0.0, 1.0) * 0.04;
+            let signal_contrib = domain_signal_strength.clamp(0.0, 1.0) * 0.06;
+            (parallax_contrib + prover_contrib + chain_contrib + signal_contrib).clamp(0.0, 0.99)
+        };
 
         if let Some(parallax) = &inputs.parallax_report {
             signals_count += parallax.observations.len();
@@ -186,16 +222,22 @@ impl MultiProtocolAggregator {
 
             // 1. Correlate E1 x F2 x F1: Oracle lag on NAVI / Bucket / Cetus with liquidation dust & flash loan
             let has_dust_breach = parallax.total_anomalous_extraction_usd > 0.0;
-            let has_stale_pyth = parallax
+            let max_pyth_lag_ms = parallax
                 .observations
                 .iter()
-                .any(|obs| obs.oracle_states.iter().any(|o| o.provider == "Pyth" && o.is_stale));
+                .flat_map(|obs| obs.oracle_states.iter())
+                .filter(|o| o.provider == "Pyth" && o.is_stale)
+                .map(|o| o.staleness_ms)
+                .max()
+                .unwrap_or(0);
+            let has_stale_pyth = max_pyth_lag_ms > 0;
 
-            if has_dust_breach && has_stale_pyth {
+            if has_parallax_evidence && has_dust_breach && has_stale_pyth {
                 let mut hasher = Sha256::new();
                 hasher.update(parallax.mission_id.as_bytes());
                 hasher.update(&parallax.total_anomalous_extraction_usd.to_le_bytes());
                 let exploit_hash = format!("{:x}", hasher.finalize());
+                let lag_signal = (max_pyth_lag_ms as f64 / 30_000.0).clamp(0.2, 1.0);
 
                 discovered_exploits.push(ComposedProtocolExploit {
                     exploit_id: format!("EXPLOIT-COMPOSED-{}", &exploit_hash[..8]),
@@ -215,8 +257,8 @@ impl MultiProtocolAggregator {
                         "MONETIZES_VIA_FLASH_LOAN (Atomic arbitrage in same PTB)".to_string(),
                     ],
                     estimated_loss_usd: parallax.total_anomalous_extraction_usd * 12.5,
-                    formal_proof_verified: inputs.prover_report.as_ref().map(|p| !p.verification_passed || p.counterexample_trace.is_some()).unwrap_or(true),
-                    bounty_score: 0.945,
+                    formal_proof_verified,
+                    bounty_score: compute_bounty_score(lag_signal, 4),
                     remediation_strategy: "Enforce strict atomic Clock staleness verification (<10s) and require remaining debt == 0 on partial liquidations.".to_string(),
                 });
             }
@@ -227,11 +269,6 @@ impl MultiProtocolAggregator {
             .static_taint_warnings
             .iter()
             .any(|w| w.contains("bit-shift") || w.contains("checked_shlw") || w.contains("Q64.64"));
-        let has_prover_witness = inputs
-            .prover_report
-            .as_ref()
-            .map(|p| p.counterexample_trace.is_some())
-            .unwrap_or(false);
 
         if has_shlw_signal && has_prover_witness {
             discovered_exploits.push(ComposedProtocolExploit {
@@ -249,15 +286,15 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR_D1 (Unbound FlashLoanReceipt repaid against spoofed secondary pool)".to_string(),
                     "MONETIZER_F1 (Zero-principal PTB flash swap extracts unbacked reserve shares)".to_string(),
                 ],
-                estimated_loss_usd: 250_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.962,
+                estimated_loss_usd: parallax_extraction_usd.max(1.0) * 12.5,
+                formal_proof_verified: has_prover_witness,
+                bounty_score: compute_bounty_score(0.95, 3),
                 remediation_strategy: "Replace 0xFFFFFFFFFFFFFFFF << 192 mask with exact (1 << (256 - shift)) bound and bind FlashLoanReceipt.pool_id == object::id(pool).".to_string(),
             });
         }
 
         // 3. Correlate 5-Bug Mega Combination: A1 x D1 x E1 x F2 x F1
-        if discovered_exploits.len() >= 2 {
+        if discovered_exploits.len() >= 2 && has_verified_evidence {
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-A1xD1xE1xF2xF1".to_string(),
                 title: "5-Bug Composite Cascade: Cetus checked_shlw (A1) + Hot-Potato Substitution (D1) + Pyth Oracle Lag (E1) + Liquidation Dust (F2) + Flash Loan (F1)".to_string(),
@@ -277,21 +314,23 @@ impl MultiProtocolAggregator {
                     "F2_MONETIZER: Partial liquidation leaves 1 MIST sub-threshold bad-debt dust".to_string(),
                     "F1_MONETIZER: Atomic PTB flash-loan amplification extracts net positive value".to_string(),
                 ],
-                estimated_loss_usd: 500_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.981,
+                estimated_loss_usd: parallax_extraction_usd.max(1.0) * 20.0,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(1.0, 5),
                 remediation_strategy: "Enforce Q64.64 shift upper-bit guard, strict FlashReceipt pool_id bijection, <=15s Clock 0x6 oracle freshness, and zero-or-min-threshold post-liquidation debt.".to_string(),
             });
         }
 
         // 4. Correlate DOM-BUCKET-DOF-ORPHAN-048 & DOM-ZELLIC-CFG-DEAD-LOOP-038
-        let has_orphan_dof = inputs.parallax_report.as_ref().map(|p| {
-            p.observations.iter().any(|obs| obs.dynamic_field_check.has_orphaned_keys)
-        }).unwrap_or(false);
+        let orphan_dof_count = inputs.parallax_report.as_ref().map(|p| {
+            p.observations.iter().filter(|obs| obs.dynamic_field_check.has_orphaned_keys).count()
+        }).unwrap_or(0);
+        let has_orphan_dof = orphan_dof_count > 0;
         let has_cfg_loop_warning = inputs.static_taint_warnings.iter().any(|w| {
             w.contains("dead-loop") || w.contains("infinite loop") || w.contains("CFG") || w.contains("starvation")
         });
-        if has_orphan_dof || has_cfg_loop_warning {
+        if has_verified_evidence && (has_orphan_dof || has_cfg_loop_warning) {
+            let dof_signal = ((orphan_dof_count as f64 / 3.0) + if has_cfg_loop_warning { 0.3 } else { 0.0 }).clamp(0.2, 1.0);
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-DOM-048-038".to_string(),
                 title: "Bucket Dynamic Field Orphan Traversal (DOM-BUCKET-DOF-ORPHAN-048) + Zellic Bytecode CFG Dead-Loop (DOM-ZELLIC-CFG-DEAD-LOOP-038)".to_string(),
@@ -306,18 +345,23 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR_DOM_038: Move VM CFG non-terminating back-edge exploits unmetered iteration".to_string(),
                     "MONETIZER: Permanent storage rebate drain and collateral accessibility lock".to_string(),
                 ],
-                estimated_loss_usd: 180_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.952,
+                estimated_loss_usd: parallax_extraction_usd.max(1.0) * 10.0,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(dof_signal, 3),
                 remediation_strategy: "Enforce dynamic_field::remove on all child keys prior to object::delete(uid) and verify CFG loop termination bounds.".to_string(),
             });
         }
 
         // 5. Correlate DOM-SUPRA-XORACLE-DECIMALS-053 & DOM-PYTH-STALENESS-014
-        let has_multi_oracle_drift = inputs.parallax_report.as_ref().map(|p| {
-            p.observations.iter().any(|obs| obs.price_divergence_pct > 1.0)
-        }).unwrap_or(false);
-        if has_multi_oracle_drift {
+        let max_oracle_drift_pct = inputs.parallax_report.as_ref().map(|p| {
+            p.observations
+                .iter()
+                .map(|obs| obs.price_divergence_pct)
+                .fold(0.0_f64, f64::max)
+        }).unwrap_or(0.0);
+        let has_multi_oracle_drift = max_oracle_drift_pct > 1.0;
+        if has_verified_evidence && has_multi_oracle_drift {
+            let drift_signal = (max_oracle_drift_pct / 2.5).clamp(0.2, 1.0);
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-DOM-053-014".to_string(),
                 title: "Multi-Oracle Decimal Normalization Drift (DOM-SUPRA-XORACLE-DECIMALS-053) + Pyth Exponent Staleness (DOM-PYTH-STALENESS-014)".to_string(),
@@ -333,16 +377,32 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR_DOM_014: Pyth dynamic exponent shift (-8 to -6) widens valuation divergence".to_string(),
                     "MONETIZER: Cross-protocol sub-cent arbitrage extracts cumulative bad debt".to_string(),
                 ],
-                estimated_loss_usd: 320_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.968,
+                estimated_loss_usd: parallax_extraction_usd.max(1.0) * 15.0,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(drift_signal, 3),
                 remediation_strategy: "Implement dynamic exponent scaling in oracle adapter and reject feeds with decimal normalization drift > 0.05%.".to_string(),
             });
         }
 
-        // 6. Correlate DOM-VOLO-EPOCH-UNSTAKE-TICKET-051
-        let has_lst_protocol = correlated_protocols.iter().any(|p| p.contains("Aftermath") || p.contains("Volo") || p.contains("Scallop"));
-        if has_lst_protocol {
+        // 6. Correlate DOM-VOLO-EPOCH-UNSTAKE-TICKET-051 (must be gated on real PARALLAX or prover witness, never protocol strings alone)
+        let lst_parallax_divergence = inputs.parallax_report.as_ref().map(|p| {
+            p.observations
+                .iter()
+                .filter(|obs| {
+                    (obs.protocol.contains("Aftermath") || obs.protocol.contains("Volo") || obs.protocol.contains("Scallop"))
+                        && (!obs.invariant_passed || obs.anomalous_dust_extracted > 0.0 || obs.price_divergence_pct > 1.0)
+                })
+                .map(|obs| obs.price_divergence_pct.max(if obs.anomalous_dust_extracted > 0.0 { 1.0 } else { 0.0 }))
+                .fold(0.0_f64, f64::max)
+        }).unwrap_or(0.0);
+        let has_lst_parallax_anomaly = has_parallax_evidence && lst_parallax_divergence > 0.0;
+        let has_lst_prover_witness = has_prover_witness
+            && (correlated_protocols.iter().any(|p| p.contains("Aftermath") || p.contains("Volo") || p.contains("Scallop"))
+                || inputs.static_taint_warnings.iter().any(|w| {
+                    w.contains("UnstakeTicket") || w.contains("Volo") || w.contains("Aftermath") || w.contains("epoch")
+                }));
+        if has_lst_parallax_anomaly || has_lst_prover_witness {
+            let lst_signal = (lst_parallax_divergence / 2.0).clamp(0.25, 1.0);
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-DOM-051".to_string(),
                 title: "Volo UnstakeTicket Cross-Epoch Staking Exchange Rate Arbitrage & Slashing Absorption Lag (DOM-VOLO-EPOCH-UNSTAKE-TICKET-051)".to_string(),
@@ -357,9 +417,9 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR: Validator slashing loss is deferred, creating unbacked ticket redemption window".to_string(),
                     "MONETIZER: Arbitrageur burns vSUI/afSUI for unslashed SUI principal, diluting honest stakers".to_string(),
                 ],
-                estimated_loss_usd: 210_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.948,
+                estimated_loss_usd: parallax_extraction_usd.max(1.0) * 11.0,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(lst_signal, 3),
                 remediation_strategy: "Bind UnstakeTicket redemption rate to post-slashed effective epoch NAV and enforce monotonic epoch transition guards.".to_string(),
             });
         }
@@ -657,51 +717,25 @@ impl MultiProtocolAggregator {
             (arm, is_exp)
         };
 
-        if dry_run {
-            if trigger_engine
-                .check_deployment("0xnavi_cetus_bridge", &["0xcetus_clmm".to_string(), "0xnavi".to_string()])
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            let _ = trigger_engine.check_package_diff("0xnavi_prime", "digest_v1", &mut dual_graph);
-            if trigger_engine
-                .check_package_diff("0xnavi_prime", "digest_v2", &mut dual_graph)
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            let _ = trigger_engine.check_protocol_integration("0xshared_pool", "NAVI_Prime");
-            if trigger_engine
-                .check_protocol_integration("0xshared_pool", "Cetus_CLMM")
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            if trigger_engine.check_near_violation("0xnavi_prime", 0.95).is_some() {
-                triggers_fired += 1;
-            }
-        } else {
-            if trigger_engine
-                .check_deployment(
-                    &concrete_seed.package_digest,
-                    std::slice::from_ref(&concrete_seed.target_protocol),
-                )
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            let _ = trigger_engine.check_package_diff(
-                &concrete_seed.target_protocol,
+        if trigger_engine
+            .check_deployment(
                 &concrete_seed.package_digest,
-                &mut dual_graph,
-            );
-            if trigger_engine
-                .check_protocol_integration(&concrete_seed.target_module, &concrete_seed.target_protocol)
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
+                std::slice::from_ref(&concrete_seed.target_protocol),
+            )
+            .is_some()
+        {
+            triggers_fired += 1;
+        }
+        let _ = trigger_engine.check_package_diff(
+            &concrete_seed.target_protocol,
+            &concrete_seed.package_digest,
+            &mut dual_graph,
+        );
+        if trigger_engine
+            .check_protocol_integration(&concrete_seed.target_module, &concrete_seed.target_protocol)
+            .is_some()
+        {
+            triggers_fired += 1;
         }
 
         let mut markov = MarkovCampaignMachine::new(mission_id);
@@ -712,12 +746,6 @@ impl MultiProtocolAggregator {
         // 3. Compile PropertySpecs into Artifacts
         let (_dyn_spec, compiled_spec) =
             crate::generated_invariants::synthesize_dynamic_property_spec(&concrete_seed, None);
-        let spec_combo = PropertySpec::new(
-            "PROP_MEGA_A1xD1xE1xF2xF1",
-            "Multi-bug invariant across Cetus checked_shlw, Hot-Potato receipt, Pyth oracle freshness, and liquidation dust",
-            "post_reserve >= pre_reserve + fee && (post_debt == 0 || post_debt >= min_dust)",
-        );
-        let _compiled_artifacts = spec_combo.compile_all();
 
         // 4. Dispatch Heavy Framework Runners (Selected UCB1 Arm + Corroborating Runners)
         let arm_execution = crate::search_space_4d::ArmedSeedDispatcher::dispatch_arm_with_seed(
@@ -1626,7 +1654,80 @@ impl MultiProtocolAggregator {
         if markov.current_state == CampaignState::S5ForkSimulation {
             let _ = markov.transition(CampaignState::S6IndependentCheck)?;
         }
-        let anti_fp_filter_report = apply_phi_anti_fp_filter(&candidates, &tripped_jobs);
+        let mut anti_fp_filter_report = apply_phi_anti_fp_filter(&candidates, &tripped_jobs);
+
+        // Enforce ValidationGate + StrictGateVerdict (Gate A isolation, Gate B >= 0.9346, Gate D breaker, Gate C net > $100)
+        let validation_gate = crate::validation_gate::ValidationGate::from_registry_file(
+            std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+        )
+        .unwrap_or_default();
+        let mut strictly_verified = Vec::new();
+        for verified in anti_fp_filter_report.passed_verified_findings.drain(..) {
+            let source_hint = format!(
+                "{}/{}/{}",
+                verified.coverage_scope, verified.target_protocol, verified.target_module
+            );
+            let target_verdict = validation_gate.evaluate_target(
+                &source_hint,
+                &verified.package_digest,
+                &verified.property_id,
+                &verified.assumptions,
+            );
+            if let crate::validation_gate::TargetIsolationVerdict::RejectedBenignLint { reason } =
+                target_verdict
+            {
+                anti_fp_filter_report
+                    .rejected_false_positives
+                    .push((verified.job_id, format!("REJECTED_LINT_FP: {}", reason)));
+                continue;
+            }
+            let gate_a_quarantine = if verified.is_calibration_benchmark()
+                || matches!(
+                    target_verdict,
+                    crate::validation_gate::TargetIsolationVerdict::CalibrationOnly { .. }
+                )
+                || verified.target_module.to_ascii_lowercase().contains("isolated_markets")
+                || verified.target_module.to_ascii_lowercase().contains("defensive_audit")
+                || verified.package_digest.eq_ignore_ascii_case(
+                    "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
+                )
+            {
+                Some(GateAQuarantineReason::MockOrTestModule)
+            } else {
+                None
+            };
+            let gate_d_tripped = tripped_jobs.iter().any(|id| id == &verified.job_id);
+            let self_equity_usd = verified
+                .counterexample_witness
+                .as_ref()
+                .and_then(|w| w.get("attacker_self_equity_usd").and_then(|v| v.as_f64()))
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(0.0);
+            let strict_verdict = StrictGateVerdict::evaluate(
+                gate_a_quarantine,
+                verified.p_bounty_score,
+                gate_d_tripped,
+                verified.delta_accum_usd,
+                self_equity_usd,
+            );
+            if strict_verdict.overall_verified {
+                strictly_verified.push(verified);
+            } else {
+                let reason = strict_verdict
+                    .rejection_reason
+                    .unwrap_or_else(|| "REJECTED_STRICT_GATE".to_string());
+                anti_fp_filter_report
+                    .rejected_false_positives
+                    .push((verified.job_id, reason));
+            }
+        }
+        anti_fp_filter_report.passed_verified_findings = strictly_verified;
+        if anti_fp_filter_report.total_candidates_evaluated > 0 {
+            anti_fp_filter_report.filter_rejection_rate_pct =
+                (anti_fp_filter_report.rejected_false_positives.len() as f64
+                    / anti_fp_filter_report.total_candidates_evaluated as f64)
+                    * 100.0;
+        }
 
         for verified in &anti_fp_filter_report.passed_verified_findings {
             dual_graph.add_execution_node(DualGraphNode {
@@ -1666,7 +1767,7 @@ impl MultiProtocolAggregator {
             .filter(|n| n.assertion_status == AssertionStatus::Contradicted)
             .count();
 
-        if dry_run || !anti_fp_filter_report.passed_verified_findings.is_empty() {
+        if !anti_fp_filter_report.passed_verified_findings.is_empty() {
             let _ = markov.transition(CampaignState::S8AcceptedBounty)?;
         } else if !markov.current_state.is_absorbing() {
             let _ = markov.transition(CampaignState::S7NegativeCache)?;
@@ -2075,5 +2176,98 @@ mod tests {
             assert!(cand.dual_tool_confirmation);
             assert!(cand.formal_invariant_violated);
         }
+    }
+
+    #[test]
+    fn test_synthesize_gates_exploits_on_real_evidence_and_defaults_prover_false() {
+        use crate::parallax_fork::{
+            DynamicFieldIsolationState, OracleProviderState, ParallaxReplayReport,
+            ProtocolReplayObservation,
+        };
+        use crate::prover_smt::ProverVerificationReport;
+
+        // 1. Protocol names + static warnings + non-reproduced PARALLAX (extraction == 0.0) + None prover
+        // must NOT synthesize EXPLOIT-COMPOSED-DOM-* or set formal_proof_verified = true.
+        let unconfirmed_parallax = ParallaxReplayReport {
+            mission_id: "M-NO-REPRO".to_string(),
+            fork_snapshot_sha256: "abc".to_string(),
+            checkpoints_replayed: 10,
+            protocols_evaluated: vec!["Aftermath".to_string(), "Scallop".to_string(), "Bucket".to_string()],
+            oracles_evaluated: vec!["Pyth".to_string()],
+            simulated_oracle_lag_ms: 20_000,
+            total_anomalous_extraction_usd: 0.0,
+            observations: vec![ProtocolReplayObservation {
+                protocol: "Bucket".to_string(),
+                checkpoint_seq: 1,
+                oracle_price_usd: 2.0,
+                spot_price_usd: 2.05,
+                price_divergence_pct: 2.5,
+                share_ratio_delta: 0.0,
+                anomalous_dust_extracted: 0.0,
+                dynamic_field_check: DynamicFieldIsolationState {
+                    parent_object_id: "0x1".to_string(),
+                    dynamic_field_count: 1,
+                    has_orphaned_keys: true,
+                    has_type_collision: false,
+                },
+                oracle_states: vec![OracleProviderState {
+                    provider: "Pyth".to_string(),
+                    price_usd: 2.0,
+                    confidence_usd: 0.01,
+                    staleness_ms: 20_000,
+                    is_stale: true,
+                }],
+                invariant_passed: true,
+            }],
+            reproduced_on_fork: false,
+            temporal_window: "w".to_string(),
+            status: "ok".to_string(),
+            grpc_streaming_active: false,
+            grpc_endpoint_used: String::new(),
+            timestamp: String::new(),
+        };
+
+        let no_evidence = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
+            parallax_report: Some(unconfirmed_parallax.clone()),
+            prover_report: None,
+            static_taint_warnings: vec!["CFG dead-loop detected".to_string()],
+        });
+        assert!(
+            no_evidence.novel_exploits_discovered.is_empty(),
+            "Must not emit composed exploits without fork reproduction + extraction or prover counterexample"
+        );
+
+        // 2. Real PARALLAX reproduction + extraction with prover_report = None -> formal_proof_verified must be false
+        let mut confirmed_parallax = unconfirmed_parallax;
+        confirmed_parallax.reproduced_on_fork = true;
+        confirmed_parallax.total_anomalous_extraction_usd = 500.0;
+        let parallax_only = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
+            parallax_report: Some(confirmed_parallax.clone()),
+            prover_report: None,
+            static_taint_warnings: vec![],
+        });
+        assert!(!parallax_only.novel_exploits_discovered.is_empty());
+        for exp in &parallax_only.novel_exploits_discovered {
+            assert!(!exp.formal_proof_verified, "formal_proof_verified must default to false when prover_report is None");
+            assert!(exp.bounty_score > 0.0 && exp.bounty_score < 0.99);
+        }
+
+        // 3. Adding explicit prover counterexample flips formal_proof_verified to true and raises bounty_score
+        let with_prover = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
+            parallax_report: Some(confirmed_parallax),
+            prover_report: Some(ProverVerificationReport {
+                module_id: "0xbucket::bottle".to_string(),
+                spec_name: "spec".to_string(),
+                prover_backend: "z3".to_string(),
+                verification_passed: false,
+                counterexample_trace: Some("sat (model ...)".to_string()),
+                z3_resource_units: 100,
+                duration_ms: 5,
+                timestamp: String::new(),
+            }),
+            static_taint_warnings: vec![],
+        });
+        assert!(with_prover.novel_exploits_discovered.iter().all(|e| e.formal_proof_verified));
+        assert!(with_prover.highest_bounty_score > parallax_only.highest_bounty_score);
     }
 }

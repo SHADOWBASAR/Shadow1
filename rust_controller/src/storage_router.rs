@@ -1,7 +1,7 @@
 //! Storage Router: 5 Knowledge Stores, Multi-Tier Mirroring & BigQuery <-> Neo4j <-> KùzuDB Failover + Cognee ECL.
 //!
 //! Implements Section 23 & PDF 4 (pp. 6-7):
-//! - Primary Cloud: BigQuery (shadow-9cd16.shadow_asi_arch) & GCS
+//! - Primary Cloud: BigQuery (shadow-511912.shadow_asi_arch) & GCS
 //! - Local Mirror & Failover: Neo4j Bolt (:7687) / HTTP (:7474) + Kùzu Embedded (kuzu_db) + Graphnosis (.gai) on Spot-VM, PC & Jetson
 //! - Failover cascade: BIGQUERY_PRIMARY <-> NEO4J_FAILOVER <-> KUZU_EMBEDDED (LocalKuzuOffline)
 //! - Cognee ECL Feedback Engine (`cognee_feedback.json` + Neo4j `CogneeFeedbackNode` + KùzuDB)
@@ -895,6 +895,27 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
                 ));
 
         let neo4j_ok = if allow_neo4j {
+            let assertion_status = if verdict.contains("CONFIRMED")
+                || verdict.contains("PASSED")
+                || verdict.contains("CANDIDATE")
+            {
+                "VIOLATION_CANDIDATE"
+            } else if verdict.contains("REJECTED") || verdict.eq_ignore_ascii_case("dead_end_refuted") {
+                "CONTRADICTED"
+            } else {
+                "TESTED"
+            };
+            let evidence_refs: Vec<String> = if assertion_status != "CONTRADICTED"
+                && !verdict.eq_ignore_ascii_case("ToolUnavailable")
+                && !verdict.eq_ignore_ascii_case("Failed")
+            {
+                vec![mission_key.to_string()]
+            } else {
+                Vec::new()
+            };
+            let finding_id = format!("{}::{}", target_key, triplet_id);
+            let mod_state_id = format!("{}::{}::state", protocol, module_name);
+            let proto_state_id = format!("{}::protocol_state", protocol);
             let cypher = "MERGE (m:MissionTripletNode {triplet_id: $triplet_id}) \
                           SET m.visit_count = coalesce(m.visit_count, 0) + 1, \
                               m.last_arm = $arm_name, \
@@ -915,7 +936,39 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
                               fn.ucb1 = $ucb1_score, \
                               fn.ucb1_score = $ucb1_score, \
                               fn.updated_at = timestamp() \
-                          MERGE (m)-[:EVALUATED_BY {arm: $arm_name}]->(fn)";
+                          MERGE (m)-[:EVALUATED_BY {arm: $arm_name}]->(fn) \
+                          MERGE (exec:FrameworkExecutionNode {exec_id: $mission_key}) \
+                          SET exec.execution_status = 'COMPLETED', \
+                              exec.arm = $arm_name, \
+                              exec.target_key = $target_key, \
+                              exec.updated_at = timestamp() \
+                          MERGE (find:FindingCandidateNode {finding_id: $finding_id}) \
+                          SET find.property_id = $invariant_id, \
+                              find.target_protocol = $protocol, \
+                              find.package_digest = $package_digest, \
+                              find.assertion_status = $assertion_status, \
+                              find.is_compiler_lint_or_balance_join = false, \
+                              find.evidence_refs = CASE WHEN size($evidence_refs) > 0 THEN $evidence_refs ELSE coalesce(find.evidence_refs, []) END, \
+                              find.confidence_score = $ucb1_score, \
+                              find.updated_at = timestamp() \
+                          MERGE (producer:FunctionNode {node_id: $target_key}) \
+                          SET producer.id = $target_key, \
+                              producer.protocol = $protocol, \
+                              producer.module = $module, \
+                              producer.function = $function, \
+                              producer.package_digest = $package_digest, \
+                              producer.updated_at = timestamp() \
+                          MERGE (shared:StateObjectNode {node_id: $mod_state_id}) \
+                          SET shared.protocol = $protocol, \
+                              shared.module = $module \
+                          MERGE (proto_shared:StateObjectNode {node_id: $proto_state_id}) \
+                          SET proto_shared.protocol = $protocol \
+                          MERGE (exec)-[:PRODUCES_CANDIDATE]->(find) \
+                          MERGE (find)-[:VERIFIES_DEFECT_IN]->(producer) \
+                          MERGE (producer)-[:WRITES]->(shared) \
+                          MERGE (producer)-[:ACQUIRES_MUT]->(shared) \
+                          MERGE (producer)-[:READS]->(proto_shared) \
+                          MERGE (producer)-[:WRITES]->(proto_shared)";
             match self
                 .query_neo4j_cypher(
                     cypher,
@@ -928,7 +981,15 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
                         "arm_name": arm_name,
                         "reward": reward,
                         "verdict": verdict,
-                        "ucb1_score": ucb1_score
+                        "ucb1_score": ucb1_score,
+                        "mission_key": mission_key,
+                        "finding_id": finding_id,
+                        "invariant_id": invariant_id,
+                        "package_digest": digest_clean,
+                        "assertion_status": assertion_status,
+                        "evidence_refs": evidence_refs,
+                        "mod_state_id": mod_state_id,
+                        "proto_state_id": proto_state_id
                     }),
                 )
                 .await
@@ -1073,23 +1134,60 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
         }
 
         // Neo4j Failover / Dual-Sync Cypher transactional HTTP execution (:7474) with Basic Auth
+        let producer_node_id = if finding.target_module.contains("::") {
+            finding.target_module.clone()
+        } else {
+            format!("{}::{}", finding.target_protocol, finding.target_module)
+        };
+        let mod_state_id = format!("{}::{}::state", finding.target_protocol, finding.target_module);
+        let proto_state_id = format!("{}::protocol_state", finding.target_protocol);
+        let evidence_refs = if finding.evidence_refs.is_empty() {
+            vec![finding.job_id.clone()]
+        } else {
+            finding.evidence_refs.clone()
+        };
         let cypher = "MERGE (f:FindingCandidateNode {finding_id: $finding_id}) \
                       SET f.property_id = $property_id, f.status = $status, f.target_protocol = $protocol, \
-                          f.bounty_score = $score, f.package_digest = $digest, f.evaluated_tool = $evaluated_tool, \
-                          f.secondary_tool = $secondary_tool, f.updated_at = timestamp() \
+                          f.bounty_score = $score, f.confidence_score = $score, f.package_digest = $digest, \
+                          f.evaluated_tool = $evaluated_tool, f.secondary_tool = $secondary_tool, \
+                          f.assertion_status = 'VIOLATION_CANDIDATE', \
+                          f.is_compiler_lint_or_balance_join = false, \
+                          f.evidence_refs = $evidence_refs, \
+                          f.updated_at = timestamp() \
                       MERGE (dg:DualGraphNode {node_id: $finding_id}) \
                       SET dg.graph_plane = 'EXECUTION_GRAPH', dg.map_layer = 'Layer_6_Finding', \
                           dg.node_label = 'Finding', dg.protocol_name = $protocol, dg.package_version = $digest, \
-                          dg.channel = 'Betrag', dg.title = $finding_id";
+                          dg.channel = 'Betrag', dg.title = $finding_id \
+                      MERGE (exec:FrameworkExecutionNode {exec_id: $finding_id}) \
+                      SET exec.execution_status = 'COMPLETED', exec.arm = $evaluated_tool, exec.updated_at = timestamp() \
+                      MERGE (producer:FunctionNode {node_id: $producer_node_id}) \
+                      SET producer.id = $producer_node_id, producer.protocol = $protocol, \
+                          producer.module = $target_module, producer.package_digest = $digest, \
+                          producer.updated_at = timestamp() \
+                      MERGE (shared:StateObjectNode {node_id: $mod_state_id}) \
+                      SET shared.protocol = $protocol, shared.module = $target_module \
+                      MERGE (proto_shared:StateObjectNode {node_id: $proto_state_id}) \
+                      SET proto_shared.protocol = $protocol \
+                      MERGE (exec)-[:PRODUCES_CANDIDATE]->(f) \
+                      MERGE (f)-[:VERIFIES_DEFECT_IN]->(producer) \
+                      MERGE (producer)-[:WRITES]->(shared) \
+                      MERGE (producer)-[:ACQUIRES_MUT]->(shared) \
+                      MERGE (producer)-[:READS]->(proto_shared) \
+                      MERGE (producer)-[:WRITES]->(proto_shared)";
         let params = serde_json::json!({
             "finding_id": finding.job_id,
             "property_id": finding.property_id,
             "status": format!("{:?}", finding.property_status),
             "protocol": finding.target_protocol,
+            "target_module": finding.target_module,
             "score": finding.p_bounty_score,
             "digest": finding.package_digest,
             "evaluated_tool": finding.evaluated_tool,
-            "secondary_tool": finding.secondary_tool
+            "secondary_tool": finding.secondary_tool,
+            "evidence_refs": evidence_refs,
+            "producer_node_id": producer_node_id,
+            "mod_state_id": mod_state_id,
+            "proto_state_id": proto_state_id
         });
 
         let neo4j_ok = if self.config.active_mode != DataPlaneMode::KuzuEmbedded
@@ -1869,7 +1967,8 @@ print("1" if hit else "0")
             let cypher = format!(
                 "MATCH (f:FunctionNode)-[r]->(t) \
                  WHERE f.function_name CONTAINS '{}' OR f.module_name CONTAINS '{}' OR f.id CONTAINS '{}' \
-                 RETURN DISTINCT label(r) AS rel LIMIT 8",
+                 RETURN DISTINCT label(r) AS rel, coalesce(f.function_name, '') AS fn_name, \
+                        coalesce(f.module_name, '') AS mod_name LIMIT 12",
                 fn_escaped, mod_escaped, mod_escaped
             );
             let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
@@ -1887,8 +1986,20 @@ print("1" if hit else "0")
                         if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
                             if let Some(rows) = val.get("rows").and_then(|r| r.as_array()) {
                                 for r in rows {
-                                    if let Some(s) = r.as_str().or_else(|| r.get(0).and_then(|x| x.as_str())) {
-                                        hints.push(format!("kuzu_rel:{}", s));
+                                    if let Some(rel) = r.as_str().or_else(|| r.get(0).and_then(|x| x.as_str())) {
+                                        if !rel.trim().is_empty() {
+                                            hints.push(format!("kuzu_rel:{}", rel.trim()));
+                                        }
+                                    }
+                                    let fn_name = r.get(1).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
+                                    let mod_name = r.get(2).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
+                                    if !fn_name.is_empty() {
+                                        let qualified = if fn_name.contains("::") || mod_name.is_empty() {
+                                            fn_name.to_string()
+                                        } else {
+                                            format!("{}::{}", mod_name, fn_name)
+                                        };
+                                        hints.push(format!("fn_hint:{}", qualified));
                                     }
                                 }
                             }
@@ -1900,18 +2011,32 @@ print("1" if hit else "0")
 
         let m_low = module.to_lowercase();
         let f_low = function.to_lowercase();
+        let mut matched_structural = false;
         if f_low.contains("swap") || f_low.contains("borrow") || f_low.contains("withdraw") || m_low.contains("pool") {
             hints.push("W1:writes_shared(func, shared_obj)".to_string());
+            matched_structural = true;
         }
         if m_low.contains("oracle") || f_low.contains("price") || f_low.contains("feed") {
             hints.push("W4:reads_feed(func, oracle_obj, staleness_gate)".to_string());
+            matched_structural = true;
         }
         if f_low.contains("liquidat") || f_low.contains("flash") {
             hints.push("W3:rounding_farm_cumulative_truncation".to_string());
+            matched_structural = true;
         }
         if f_low.contains("admin") || f_low.contains("upgrade") || f_low.contains("cap") {
             hints.push("W2:guards(func, version_field, check_kind)".to_string());
             hints.push("W6:takes_cap(func, cap_type, owner_bound)".to_string());
+            matched_structural = true;
+        }
+        if matched_structural && !function.trim().is_empty() {
+            let fn_clean = function.trim();
+            let mod_clean = module.trim();
+            if mod_clean.is_empty() {
+                hints.push(format!("fn_hint:{}", fn_clean));
+            } else {
+                hints.push(format!("fn_hint:{}::{}", mod_clean, fn_clean));
+            }
         }
 
         hints.sort();
@@ -2202,6 +2327,40 @@ print(json.dumps({
         privilege_functions: &[String],
         magic_numbers: &[String],
     ) -> std::io::Result<PathBuf> {
+        self.write_movy_ipc_control_with_graph_weights(
+            target_name,
+            seed,
+            selected_arm,
+            mission_score,
+            arm_ucb1_score,
+            cognee_penalty,
+            privilege_functions,
+            magic_numbers,
+            0,
+            0.0,
+            &[],
+            0.0,
+        )
+    }
+
+    /// Atomically writes `movy_control_<target_name>.json` and `movy_control.json` enriched with
+    /// Neo4j visit/UCB1 priors, Kùzu W1..W10 / function-level structural weights, and MAP-Elites/Markov steering.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_movy_ipc_control_with_graph_weights(
+        &self,
+        target_name: &str,
+        seed: &crate::search_space_4d::ConcreteExecutionSeed4D,
+        selected_arm: &str,
+        mission_score: f64,
+        arm_ucb1_score: f64,
+        cognee_penalty: f64,
+        privilege_functions: &[String],
+        magic_numbers: &[String],
+        neo4j_visits: u64,
+        neo4j_ucb1: f64,
+        kuzu_hints: &[String],
+        elite_bonus: f64,
+    ) -> std::io::Result<PathBuf> {
         let mut ipc_dir = self.effective_ipc_dir();
         if std::fs::create_dir_all(&ipc_dir).is_err()
             || std::fs::write(ipc_dir.join(".perm_probe"), b"1").is_err()
@@ -2212,9 +2371,31 @@ print(json.dumps({
             let _ = std::fs::remove_file(ipc_dir.join(".perm_probe"));
         }
 
-        let scaled_base = ((mission_score.max(0.1) + arm_ucb1_score.max(0.1)) * 350.0)
-            .round()
-            .clamp(100.0, 1000.0) as u64;
+        let neo4j_boost = if neo4j_ucb1.is_finite() && neo4j_ucb1 > 0.0 {
+            neo4j_ucb1.clamp(0.0, 2.0) * 0.25
+        } else {
+            0.0
+        };
+        let neo4j_visit_decay = if neo4j_visits > 3 {
+            ((neo4j_visits - 3) as f64 * 0.04).min(0.25)
+        } else {
+            0.0
+        };
+        let effective_mission_score = (mission_score
+            + neo4j_boost
+            + if elite_bonus.is_finite() { elite_bonus.clamp(0.0, 0.5) } else { 0.0 }
+            - neo4j_visit_decay)
+            .clamp(0.05, 2.5);
+
+        let structural_weight_count = kuzu_hints
+            .iter()
+            .filter(|h| h.starts_with("W") || h.starts_with("kuzu_rel:") || h.starts_with("fn_hint:"))
+            .count() as u64;
+        let kuzu_boost = (structural_weight_count * 35).min(210);
+
+        let scaled_base = (((effective_mission_score.max(0.1) + arm_ucb1_score.max(0.1)) * 350.0) as u64
+            + kuzu_boost)
+            .clamp(100, 1000);
         let mut function_scores = std::collections::BTreeMap::new();
         let fq_fn = format!(
             "{}::{}::{}",
@@ -2235,6 +2416,18 @@ print(json.dumps({
                 priv_list.push(pf.clone());
             }
         }
+        for hint in kuzu_hints {
+            if let Some(fn_hint) = hint.strip_prefix("fn_hint:") {
+                let clean = fn_hint.trim();
+                if !clean.is_empty() {
+                    let entry = function_scores.entry(clean.to_string()).or_insert(0);
+                    *entry = (*entry).max(scaled_base.saturating_sub(25).max(100));
+                    if !priv_list.iter().any(|x| x == clean) {
+                        priv_list.push(clean.to_string());
+                    }
+                }
+            }
+        }
 
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -2251,9 +2444,14 @@ print(json.dumps({
             "checkpoint": seed.checkpoint,
             "defect_triple_id": seed.defect_triple_id,
             "selected_arm": selected_arm,
-            "mission_score": (mission_score * 10000.0).round() / 10000.0,
+            "mission_score": (effective_mission_score * 10000.0).round() / 10000.0,
             "ucb1_score": (arm_ucb1_score * 10000.0).round() / 10000.0,
             "cognee_penalty": (cognee_penalty * 10000.0).round() / 10000.0,
+            "neo4j_visits": neo4j_visits,
+            "neo4j_ucb1": (neo4j_ucb1 * 10000.0).round() / 10000.0,
+            "kuzu_hints_count": kuzu_hints.len(),
+            "kuzu_boost": kuzu_boost,
+            "elite_bonus": (elite_bonus * 10000.0).round() / 10000.0,
             "function_scores": function_scores,
             "privilege_functions": priv_list,
             "magic_numbers": magic_numbers,
@@ -2331,6 +2529,7 @@ mod tests {
         assert!(hints.iter().any(|h| h.contains("W1:writes_shared")));
         assert!(hints.iter().any(|h| h.contains("W3:rounding_farm")));
         assert!(hints.iter().any(|h| h.contains("W4:reads_feed")));
+        assert!(hints.iter().any(|h| h == "fn_hint:oracle_pool::liquidate_with_flash"));
     }
 
     #[test]
@@ -2396,6 +2595,31 @@ mod tests {
             .unwrap()
             .iter()
             .any(|x| x.as_str() == Some("pool::flash_swap")));
+
+        let boosted_path = router
+            .write_movy_ipc_control_with_graph_weights(
+                "cetus_clmm",
+                &seed,
+                "Movy_Fuzzer",
+                0.88,
+                1.12,
+                -0.28,
+                &["pool::flash_swap".to_string()],
+                &["18446744073709551616".to_string()],
+                2,
+                0.95,
+                &[
+                    "W1:writes_shared(func, shared_obj)".to_string(),
+                    "fn_hint:pool::rebalance".to_string(),
+                ],
+                0.20,
+            )
+            .expect("boosted IPC control file should be written");
+        let boosted_val: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&boosted_path).unwrap()).unwrap();
+        assert!(boosted_val["function_scores"]["pool::rebalance"].as_u64().unwrap() >= 100);
+        assert_eq!(boosted_val["neo4j_visits"], 2);
+        assert_eq!(boosted_val["kuzu_hints_count"], 2);
 
         let _ = std::fs::remove_dir_all(&tmp_base);
     }

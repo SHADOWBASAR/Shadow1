@@ -138,6 +138,32 @@ impl SignedU256 {
         (int_part, rem)
     }
 
+    /// Encodes a finite `f64` value into signed `Q64.64` fixed-point representation.
+    pub fn from_f64_q64_64(v: f64) -> Self {
+        if !v.is_finite() || v == 0.0 {
+            return Self::zero();
+        }
+        let negative = v < 0.0;
+        let abs_v = v.abs();
+        let int_part = abs_v.floor().min(u64::MAX as f64) as u64;
+        let frac_part = (abs_v.fract() * ((u64::MAX as f64) + 1.0))
+            .round()
+            .clamp(0.0, u64::MAX as f64) as u64;
+        Self {
+            negative: negative && (int_part != 0 || frac_part != 0),
+            limbs: [frac_part, int_part, 0, 0],
+        }
+    }
+
+    /// Decodes a signed `Q64.64` fixed-point number via `q64_64_integer_and_rem`.
+    pub fn q64_64_to_f64(&self) -> f64 {
+        let (int_part, rem) = self.q64_64_integer_and_rem();
+        let sign = if self.negative { -1.0 } else { 1.0 };
+        let int_mag = int_part.to_i128_saturating().unsigned_abs() as f64;
+        let frac_mag = (rem as f64) / ((u64::MAX as f64) + 1.0);
+        sign * (int_mag + frac_mag)
+    }
+
     pub fn exceeds_u192_shift_bound(&self) -> bool {
         self.limbs[3] != 0
     }
@@ -434,6 +460,138 @@ impl TemporalAccumulationStoreCluster {
 
     pub fn active_store_count(&self) -> usize {
         6
+    }
+
+    /// Populates all 5 temporal windows (`W1..W5`) and all 10 metrics (`M1..M10`)
+    /// using exact `SignedU256` and `Q64.64` share/debt drift decoding.
+    #[allow(clippy::too_many_arguments)]
+    pub fn evaluate_five_windows_and_10d(
+        &mut self,
+        five_win: &mut FiveWindowAccumulator,
+        trace_deltas_mist: &[i64],
+        checkpoints_replayed: u64,
+        reserve_delta_mist: i64,
+        share_drift_raw: f64,
+        debt_drift_raw: f64,
+        oracle_age_and_deviation: f64,
+        rounding_dust_mist: i64,
+        version_mix_count: u32,
+        cross_protocol_hops: u32,
+        reproduced_on_fork: bool,
+    ) {
+        let mut net_mist_sum: i128 = 0;
+        for &delta_mist in trace_deltas_mist {
+            if delta_mist == 0 {
+                continue;
+            }
+            let _ = self.intra_ptb_store.try_record_step(delta_mist, 5_000_000, 0, 0);
+            let _ = self.short_checkpoint_store.try_record_step(
+                delta_mist,
+                5_000_000,
+                0,
+                rounding_dust_mist,
+            );
+            let _ = self.medium_drift_store.try_record_step(
+                delta_mist / 10,
+                0,
+                0,
+                rounding_dust_mist,
+            );
+            let _ = self.epoch_boundary_store.try_record_step(reserve_delta_mist, 0, 0, 0);
+            let version_delta = if version_mix_count > 1 { delta_mist } else { 0 };
+            let _ = self.cross_version_store.try_record_step(version_delta, 0, 0, 0);
+            if cross_protocol_hops > 1 {
+                let _ = self.cross_integration_store.try_record_step(delta_mist, 0, 0, 0);
+            }
+
+            let u256_delta = SignedU256::from_i128(delta_mist as i128);
+            let _ = five_win.try_record_step_u256(TemporalZoomLevel::IntraPtb, u256_delta);
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::ShortTermCheckpoints,
+                SignedU256::from_i128((delta_mist as i128).saturating_mul(checkpoints_replayed.max(1) as i128)),
+            );
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::DriftWindow10To1000Checkpoints,
+                SignedU256::from_i128(rounding_dust_mist as i128),
+            );
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::MediumTermEpochs,
+                SignedU256::from_i128(reserve_delta_mist as i128),
+            );
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::CrossVersionUpgrade,
+                SignedU256::from_i128(version_delta as i128),
+            );
+            net_mist_sum = net_mist_sum.saturating_add(delta_mist as i128);
+        }
+
+        // Also record non-zero observation windows even when no inline trace_deltas_mist were present
+        if trace_deltas_mist.iter().all(|&d| d == 0)
+            && (reserve_delta_mist != 0 || rounding_dust_mist != 0 || checkpoints_replayed > 0)
+        {
+            let _ = self.short_checkpoint_store.try_record_step(reserve_delta_mist, 0, 0, rounding_dust_mist);
+            let _ = self.medium_drift_store.try_record_step(0, 0, 0, rounding_dust_mist);
+            let _ = self.epoch_boundary_store.try_record_step(reserve_delta_mist, 0, 0, 0);
+            let _ = five_win.try_record_step_u256(TemporalZoomLevel::IntraPtb, SignedU256::zero());
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::ShortTermCheckpoints,
+                SignedU256::from_i128(reserve_delta_mist as i128),
+            );
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::DriftWindow10To1000Checkpoints,
+                SignedU256::from_i128(rounding_dust_mist as i128),
+            );
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::MediumTermEpochs,
+                SignedU256::from_i128(reserve_delta_mist as i128),
+            );
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::CrossVersionUpgrade,
+                SignedU256::from_i128(if version_mix_count > 1 { reserve_delta_mist as i128 } else { 0 }),
+            );
+        }
+
+        let share_q64 = SignedU256::from_f64_q64_64(share_drift_raw);
+        let (share_int, share_rem) = share_q64.q64_64_integer_and_rem();
+        let share_q64_decoded = (if share_q64.negative { -1.0 } else { 1.0 })
+            * ((share_int.to_i128_saturating().unsigned_abs() as f64)
+                + (share_rem as f64) / ((u64::MAX as f64) + 1.0));
+
+        let debt_q64 = SignedU256::from_f64_q64_64(debt_drift_raw);
+        let (debt_int, debt_rem) = debt_q64.q64_64_integer_and_rem();
+        let debt_q64_decoded = (if debt_q64.negative { -1.0 } else { 1.0 })
+            * ((debt_int.to_i128_saturating().unsigned_abs() as f64)
+                + (debt_rem as f64) / ((u64::MAX as f64) + 1.0));
+
+        let w1_u256 = five_win.net_u256_for_window(TemporalZoomLevel::IntraPtb);
+        let w2_u256 = five_win.net_u256_for_window(TemporalZoomLevel::ShortTermCheckpoints);
+        let w4_u256 = five_win.net_u256_for_window(TemporalZoomLevel::MediumTermEpochs);
+        let reserve_sum = w2_u256
+            .checked_add(&w4_u256)
+            .map(|v| v.to_i128_saturating())
+            .unwrap_or(reserve_delta_mist as i128);
+
+        let unique_steps = five_win.window_steps(TemporalZoomLevel::IntraPtb)
+            + five_win.window_steps(TemporalZoomLevel::ShortTermCheckpoints)
+            + five_win.window_steps(TemporalZoomLevel::DriftWindow10To1000Checkpoints)
+            + five_win.window_steps(TemporalZoomLevel::MediumTermEpochs)
+            + five_win.window_steps(TemporalZoomLevel::CrossVersionUpgrade);
+
+        self.intra_ptb_store.cumulative_share_drift = share_q64_decoded;
+        self.metrics_10d = TenAccumulationMetrics {
+            cumulative_value_delta: w1_u256
+                .to_i128_saturating()
+                .clamp(i64::MIN as i128, i64::MAX as i128) as i64,
+            cumulative_reserve_delta: reserve_sum.clamp(i64::MIN as i128, i64::MAX as i128) as i64,
+            cumulative_share_drift: share_q64_decoded,
+            cumulative_debt_drift: debt_q64_decoded,
+            oracle_age_and_deviation,
+            rounding_remainder_sum: self.medium_drift_store.rounding_remainder_sum,
+            unique_state_transitions: unique_steps as u32,
+            version_mix: version_mix_count.max(1),
+            cross_protocol_path_count: cross_protocol_hops,
+            reproducibility_score: if reproduced_on_fork { 1.0 } else { 0.0 },
+        };
     }
 }
 

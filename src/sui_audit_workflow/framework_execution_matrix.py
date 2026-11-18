@@ -380,7 +380,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         output_schema_type="DisassembledOpcodesText",
         oracle_hole="Stack opcodes without high-level control-flow structuring.",
         filled_by_agent_or_upstream="Code Cartographer translates basic blocks into raw execution paths.",
-        downstream_consumers=["revela_decompiler", "shadow_mad_ai_engine", "zellic_movetool"],
+        downstream_consumers=["revela_decompiler", "zellic_movetool"],
     ),
     "zellic_movetool": FrameworkToolSpec(
         framework_id="zellic_movetool",
@@ -392,17 +392,6 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         oracle_hole="Produces custom Move assembly without high-level typing semantics.",
         filled_by_agent_or_upstream="Security Researcher performs byte-level mutation for verifier bugs.",
         downstream_consumers=["movy_sovereign_core", "bytecode_verifier_auditor"],
-    ),
-    "shadow_mad_ai_engine": FrameworkToolSpec(
-        framework_id="shadow_mad_ai_engine",
-        tool_name="shadow-mad-engine",
-        binary_path=f"{sys.executable} -m src.sui_audit_workflow.mad_ai_decompiler",
-        default_cli_flags=["--model", "azure-router", "--max-turns", "4", "--recompile-gate"],
-        required_inputs=["DecompiledMoveAST", "DisassembledOpcodesText"],
-        output_schema_type="VerifiedRecompilableMoveSource",
-        oracle_hole="Potential LLM semantic drift or hallucination if unconstrained.",
-        filled_by_agent_or_upstream="Validated by sui move build and unit tests against original bytecode.",
-        downstream_consumers=["tree_sitter_move", "move_prover", "certora_cvlm", "movy_sovereign_core"],
     ),
     "revela_decompiler": FrameworkToolSpec(
         framework_id="revela_decompiler",

@@ -266,22 +266,38 @@ def test_mcp_get_live_verified_bounty_and_framework_graph() -> None:
     assert response["status"] == "success"
     assert response["storage_source"] in ("neo4j_bolt_7687", "sqlite_sophia_failover")
 
-    # Verify Framework Logic Status
+    # Verify Framework Logic Status from real disk/Sophia/Kuzu/Neo4j/tool probes
     fw_status = response["framework_logic_status"]
-    assert fw_status["anti_fp_gate_5stage_passed"] is True
-    assert fw_status["solver_independence_guaranteed"] is True
-    assert fw_status["vacuous_truth_filtered"] is True
-    assert fw_status["patched_ground_truth_zero_fp"] is True
-    assert fw_status["reproducibility_threshold_met"] is True
-    assert fw_status["net_delta_accum_positive"] is True
+    assert isinstance(fw_status["sophia_sqlite_available"], bool)
+    assert isinstance(fw_status["kuzu_db_available"], bool)
+    assert isinstance(fw_status["neo4j_bolt_available"], bool)
+    assert isinstance(fw_status["parallax_grpc_available"], bool)
+    assert isinstance(fw_status["tools_available"], dict)
 
     # Zero-Fake-Fallback: When live Neo4j is offline, memory_graph.py rightly withholds unverified local candidates
     if response["storage_source"] == "sqlite_sophia_failover":
         assert response["verified_bounty_count"] == 0
         assert len(response["verified_candidates"]) == 0
-    else:
-        assert response["verified_bounty_count"] > 0
+        assert fw_status["status"] == "OFFLINE_UNVERIFIED"
+        assert fw_status["anti_fp_gate_5stage_passed"] == "OFFLINE"
+        assert fw_status["solver_independence_guaranteed"] == "OFFLINE"
+        assert fw_status["vacuous_truth_filtered"] == "OFFLINE"
+        assert fw_status["patched_ground_truth_zero_fp"] == "OFFLINE"
+        assert fw_status["reproducibility_threshold_met"] == "OFFLINE"
+        assert fw_status["net_delta_accum_positive"] == "OFFLINE"
+        assert fw_status["byte_version_binding_exact"] == "OFFLINE"
+    elif response["verified_bounty_count"] > 0:
         assert len(response["verified_candidates"]) > 0
+        assert fw_status["status"] == "VERIFIED_ONLINE"
+        assert fw_status["anti_fp_gate_5stage_passed"] is True
+        assert fw_status["solver_independence_guaranteed"] is True
+        assert fw_status["vacuous_truth_filtered"] is True
+        assert fw_status["patched_ground_truth_zero_fp"] is True
+        assert fw_status["reproducibility_threshold_met"] is True
+        assert fw_status["net_delta_accum_positive"] is True
+    else:
+        assert fw_status["status"] == "ONLINE_UNVERIFIED_EMPTY"
+        assert fw_status["anti_fp_gate_5stage_passed"] == "UNKNOWN"
 
     # Test verified bounty mapping via a deterministic verified fixture check without fabricating live DB hits
     fixture_candidate = {
@@ -331,3 +347,69 @@ def test_mcp_get_live_verified_bounty_and_framework_graph() -> None:
     assert "shared_objects" in neighborhood
     assert "capabilities" in neighborhood
     assert "oracles" in neighborhood
+
+
+def test_puma_check_hot_potato_linearity_order_makemovevec_and_no_drop() -> None:
+    from edge_memory.puma_symbolic_engine import PtbCommand, PumaSymbolicEngine, StructDef
+
+    engine = PumaSymbolicEngine(metta_file_path=":nonexistent:")
+
+    # 1. Valid linear type without drop (has store only): produced at 0, consumed at 1
+    store_only = StructDef(name="DebtReceipt", abilities={"store"})
+    valid_res = engine.check_hot_potato_linearity(
+        store_only,
+        [
+            PtbCommand(0, "MoveCall", "lending", "borrow", ["100"], ["DebtReceipt"]),
+            PtbCommand(1, "MoveCall", "lending", "repay", ["DebtReceipt"], []),
+        ],
+    )
+    assert valid_res.passed and valid_res.verdict == "VALID"
+
+    # 2. Out-of-order consumption (consumer_idx < producer_idx) -> VIOLATION
+    bad_order = engine.check_hot_potato_linearity(
+        store_only,
+        [
+            PtbCommand(0, "MoveCall", "lending", "repay", ["DebtReceipt"], []),
+            PtbCommand(1, "MoveCall", "lending", "borrow", ["100"], ["DebtReceipt"]),
+        ],
+    )
+    assert not bad_order.passed and bad_order.verdict == "VIOLATION"
+
+    # 3. MakeMoveVec hiding without consumption -> VIOLATION
+    hp = StructDef(name="FlashReceipt", abilities=set())
+    hidden_vec = engine.check_hot_potato_linearity(
+        hp,
+        [
+            PtbCommand(0, "MoveCall", "navi", "borrow_flash", ["1000"], ["FlashReceipt"]),
+            PtbCommand(1, "MakeMoveVec", "ptb", "make_move_vec", ["FlashReceipt"], ["vector<FlashReceipt>"]),
+        ],
+    )
+    assert not hidden_vec.passed and hidden_vec.verdict == "VIOLATION"
+    assert "MakeMoveVec" in hidden_vec.details
+
+
+def test_graphnosis_trigger_upgrade_cascade_transitive(tmp_path: Path) -> None:
+    from edge_memory.graphnosis_engine import AssertionStatus, GraphnosisEngine
+
+    gai = GraphnosisEngine(file_path=str(tmp_path / "graphnosis_test.gai"))
+    gai.add_node("PKG:v1", "Package", "NAVI v1", package_version="v1")
+    gai.add_node("PKG:v2", "Package", "NAVI v2", package_version="v2")
+    gai.add_node("MOD:pool", "Module", "navi::pool", properties={"package_id": "PKG:v1"})
+    gai.add_node("MOD:router", "Module", "cetus::router")
+    gai.add_node("FN:arb_swap", "Function", "arb::swap")
+
+    # Transitive chain: FN:arb_swap -CALLS-> MOD:router -DEPENDS_ON-> MOD:pool (in PKG:v1)
+    gai.add_edge("MOD:router", "MOD:pool", "DEPENDS_ON", is_directed=True)
+    gai.add_edge("FN:arb_swap", "MOD:router", "CALLS", is_directed=True)
+
+    gai.create_assertion("A-DIRECT", "PKG:v1", "direct_pkg_inv", initial_status=AssertionStatus.EXTRACTED)
+    gai.create_assertion("A-TRANS-DEP", "MOD:router", "router_dep_inv", initial_status=AssertionStatus.EXTRACTED)
+    gai.create_assertion("A-TRANS-CALL", "FN:arb_swap", "arb_call_inv", initial_status=AssertionStatus.EXTRACTED)
+    gai.create_assertion("A-NEW", "PKG:v2", "new_pkg_inv", initial_status=AssertionStatus.EXTRACTED)
+
+    stale_count = gai.trigger_upgrade_cascade("PKG:v1", "PKG:v2")
+    assert stale_count == 3
+    assert gai.assertions["A-DIRECT"].status == AssertionStatus.STALE
+    assert gai.assertions["A-TRANS-DEP"].status == AssertionStatus.STALE
+    assert gai.assertions["A-TRANS-CALL"].status == AssertionStatus.STALE
+    assert gai.assertions["A-NEW"].status == AssertionStatus.EXTRACTED

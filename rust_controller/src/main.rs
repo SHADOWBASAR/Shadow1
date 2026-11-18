@@ -20,7 +20,52 @@ use shadow_rust_controller::result_schema::{
     PropertyStatus, StrictGateVerdict,
 };
 use shadow_rust_controller::scheduler::{ToolArm, Ucb1BiTelemetryRow};
+use shadow_rust_controller::validation_gate::{TargetIsolationVerdict, ValidationGate};
 use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
+
+fn evaluate_finding_with_validation_gate(
+    vf: &NormalizedResult,
+    gate_d_tripped: bool,
+    validation_gate: &ValidationGate,
+) -> Result<StrictGateVerdict, String> {
+    let source_hint = format!(
+        "{}/{}/{}",
+        vf.coverage_scope, vf.target_protocol, vf.target_module
+    );
+    let target_verdict = validation_gate.evaluate_target(
+        &source_hint,
+        &vf.package_digest,
+        &vf.property_id,
+        &vf.assumptions,
+    );
+    if let TargetIsolationVerdict::RejectedBenignLint { reason } = target_verdict {
+        return Err(format!("REJECTED_LINT_FP: {}", reason));
+    }
+    let gate_a_quarantine = if vf.is_calibration_benchmark()
+        || matches!(target_verdict, TargetIsolationVerdict::CalibrationOnly { .. })
+        || vf.target_module.to_ascii_lowercase().contains("isolated_markets")
+        || vf.target_module.to_ascii_lowercase().contains("defensive_audit")
+        || vf.package_digest.eq_ignore_ascii_case(
+            "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
+        ) {
+        Some(shadow_rust_controller::result_schema::GateAQuarantineReason::MockOrTestModule)
+    } else {
+        None
+    };
+    let self_equity_usd = vf
+        .counterexample_witness
+        .as_ref()
+        .and_then(|w| w.get("attacker_self_equity_usd").and_then(|v| v.as_f64()))
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(0.0);
+    Ok(StrictGateVerdict::evaluate(
+        gate_a_quarantine,
+        vf.p_bounty_score,
+        gate_d_tripped,
+        vf.delta_accum_usd,
+        self_equity_usd,
+    ))
+}
 
 pub const DEFAULT_DAEMON_PACKAGE: &str = "/mnt/disks/shadow-data/move_targets/cetus_clmm";
 
@@ -594,12 +639,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let mut map_elites_archive = shadow_rust_controller::scheduler_mmode::MapElitesArchive::default();
             let mut markov_policy = shadow_rust_controller::scheduler_mmode::DirichletMarkovPolicy::default();
+            let mut dual_graph = shadow_rust_controller::dual_graph::DualGraphState::new();
             let mut node_visit_counts: std::collections::HashMap<usize, u64> = std::collections::HashMap::new();
+            let mut neo4j_map: std::collections::HashMap<String, (u64, f64)> = std::collections::HashMap::new();
 
             let (tier1_indices, tier2_indices, tier3_indices) =
                 shadow_rust_controller::search_planner::SearchPlanner::partition_into_3tiers(&dynamic_missions);
+            let initial_persisted_fb = storage_router.load_persisted_feedback_state();
+            let hydrated_fb = if !dry_run {
+                bandit.hydrate_from_persisted_feedback(&initial_persisted_fb)
+            } else {
+                0
+            };
+            let initial_cognee_synced = if !dry_run {
+                if storage_router.config.isolated_mode
+                    || storage_router.config.explicit_sophia_override
+                    || storage_router.config.cognee_feedback_path.exists()
+                {
+                    bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
+                } else if std::path::Path::new("data/memory/cognee_feedback.json").exists() {
+                    bandit.sync_penalties_from_cognee_json(std::path::Path::new("data/memory/cognee_feedback.json"))
+                } else {
+                    bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
+                }
+            } else {
+                0
+            };
+            let cognee_synced = hydrated_fb + initial_cognee_synced;
             if !dry_run && !storage_isolated {
-                let neo4j_map = storage_router.fetch_live_neo4j_visit_and_ucb1_map().await;
+                neo4j_map = storage_router.fetch_live_neo4j_visit_and_ucb1_map().await;
                 for (idx, seed) in dynamic_missions.iter().enumerate() {
                     let target_key = format!("{}::{}::{}", seed.target_protocol, seed.target_module, seed.target_function);
                     let triplet_id = format!("DT_{:04}", seed.defect_triple_id);
@@ -610,8 +678,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 println!(
-                    "[5-Memory Ring] Hydrated {} Neo4j visit counts | Tiers: T1={}, T2={}, T3={}",
-                    node_visit_counts.len(), tier1_indices.len(), tier2_indices.len(), tier3_indices.len()
+                    "[5-Memory Ring] Hydrated {} Neo4j visit counts & {} bandit feedback priors | Tiers: T1={}, T2={}, T3={}",
+                    node_visit_counts.len(), cognee_synced, tier1_indices.len(), tier2_indices.len(), tier3_indices.len()
                 );
 
                 // Initial Movy static-analysis & export-repo-info intake into Kuzu CPG
@@ -639,6 +707,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             let mut cypher_priority_candidates: Vec<String> = Vec::new();
+            let mut elite_priority_candidates: Vec<String> = Vec::new();
+            let mut p_accept_from_s3 = 0.5f64;
+            let mut expected_steps_s0 = 4.12f64;
             let mut last_mission_idx: Option<usize> = None;
             let mut seen_intake_targets: std::collections::HashSet<String> = std::collections::HashSet::new();
             seen_intake_targets.insert("cetus_clmm".to_string());
@@ -698,33 +769,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         vec![("AllMissions", all_indices.as_slice())],
                     ),
                 };
-                if !dry_run && (iter_count == 1 || iter_count % 5 == 0) {
+                if !dry_run && !storage_isolated && (iter_count == 1 || iter_count % 5 == 0) {
                     cypher_priority_candidates = storage_router.fetch_self_sorting_cypher_candidates().await;
+                    if iter_count > 1 {
+                        let refreshed = storage_router.fetch_live_neo4j_visit_and_ucb1_map().await;
+                        for (k, v) in refreshed {
+                            neo4j_map.insert(k, v);
+                        }
+                    }
+                }
+                let mut combined_priority_candidates = cypher_priority_candidates.clone();
+                for ec in &elite_priority_candidates {
+                    if !combined_priority_candidates.iter().any(|x| x == ec) {
+                        combined_priority_candidates.push(ec.clone());
+                    }
                 }
                 println!(
-                    "[SearchPlanner] {} active (T1={}, T2={}, T3={}; CypherPriority={})",
-                    tier_label, tier1_indices.len(), tier2_indices.len(), tier3_indices.len(), cypher_priority_candidates.len()
+                    "[SearchPlanner] {} active (T1={}, T2={}, T3={}; CypherPriority={}, EliteSteering={}, MarkovP_accept={:.3}, E[Steps]={:.2})",
+                    tier_label, tier1_indices.len(), tier2_indices.len(), tier3_indices.len(),
+                    cypher_priority_candidates.len(), elite_priority_candidates.len(),
+                    p_accept_from_s3, expected_steps_s0
                 );
 
-                // 3. Sophia III Anti-Loop & Cognee Penalty Synchronization (SQLite + JSON + Neo4j)
+                // 3. Sophia III Anti-Loop & Persisted Negative Cache Refresh (SQLite + JSON + Neo4j)
                 let mission_key = format!("MISSION-{}-{}", package.replace('/', "_"), iter_count);
                 if circuit_breaker.status == shadow_rust_controller::scheduler::CircuitBreakerStatus::Tripped {
                     println!("[Sophia III] Circuit Breaker tripped; resetting stagnant branch for new target");
                     circuit_breaker.reset_for_new_target();
                 }
                 let persisted_fb = storage_router.load_persisted_feedback_state();
-                let hydrated_fb = bandit.hydrate_from_persisted_feedback(&persisted_fb);
-                let cognee_json_synced = if storage_router.config.isolated_mode
-                    || storage_router.config.explicit_sophia_override
-                    || storage_router.config.cognee_feedback_path.exists()
-                {
-                    bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
-                } else if std::path::Path::new("data/memory/cognee_feedback.json").exists() {
-                    bandit.sync_penalties_from_cognee_json(std::path::Path::new("data/memory/cognee_feedback.json"))
-                } else {
-                    bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
-                };
-                let cognee_synced = hydrated_fb + cognee_json_synced;
 
                 // 4. Full-Pool Adaptive 5-Memory-Ring Selection (zero scan_limit=32 truncation, zero Tier1[0] loop)
                 let sel = select_next_adaptive_mission_idx(
@@ -735,7 +808,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     dry_run,
                     &persisted_fb,
                     &node_visit_counts,
-                    &cypher_priority_candidates,
+                    &combined_priority_candidates,
                 );
                 let mission_idx = sel.mission_idx;
                 let selected_mission_score = sel.mission_score;
@@ -750,6 +823,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &active_seed.target_module,
                     &active_seed.target_function,
                 );
+                dual_graph.add_protocol_edge(
+                    format!("edge_{}_{}_{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function),
+                    format!("{}::{}", active_seed.target_protocol, active_seed.target_module),
+                    format!("{}::{}::{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function),
+                    "HAS_ENTRYPOINT",
+                );
+                if let Some(pkg_diff_ev) = trigger_engine.check_package_diff(
+                    &active_seed.target_protocol,
+                    &active_seed.package_digest,
+                    &mut dual_graph,
+                ) {
+                    println!("[TriggerEngine] {}", pkg_diff_ev.message);
+                    seen_intake_targets.clear();
+                    bandit.reset_feedback_for_new_target();
+                }
                 let s_mod = active_seed.target_module.to_lowercase();
                 let s_fn = active_seed.target_function.to_lowercase();
                 let matched_ring_spec = dynamic_ring_specs.iter().find(|s| {
@@ -785,6 +873,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     active_spec.preconditions.extend(spec.preconditions.clone());
                 }
                 active_spec.preconditions.extend(kuzu_hints.clone());
+
+                let mut missing_semantic_refs = Vec::new();
+                if matched_ring_spec.is_none() {
+                    missing_semantic_refs.push(format!("ring_spec:{}::{}", active_seed.target_protocol, active_seed.target_module));
+                }
+                if kuzu_hints.is_empty() {
+                    missing_semantic_refs.push(format!("kuzu_cpg:{}::{}", active_seed.target_module, active_seed.target_function));
+                }
+                if is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem) {
+                    missing_semantic_refs.push(format!("grounded_smt:{}", compiled_artifacts.property_id));
+                }
+                if let Some(gap_ev) = trigger_engine.check_search_gap(&active_seed.target_protocol, &missing_semantic_refs) {
+                    let ai_packet = trigger_engine.build_minimal_ai_context_packet(
+                        "SEMANTIC_SPEC_SYNTHESIS",
+                        format!("{}::{}::{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function),
+                        kuzu_hints.clone(),
+                        Some(active_spec.clone()),
+                        vec![
+                            format!("sophia_skipped={}", sophia_skipped),
+                            format!("target_visits={}", selected_mission_visits),
+                            format!("fb_offset={:.4}", selected_mission_fb_offset),
+                            format!("markov_p_accept_s3={:.4}", p_accept_from_s3),
+                        ],
+                        "PropertySpecJSON",
+                    );
+                    if !dry_run && std::fs::create_dir_all(&effective_ipc_dir).is_ok() {
+                        if let Ok(raw_pkt) = serde_json::to_string_pretty(&ai_packet) {
+                            let _ = std::fs::write(effective_ipc_dir.join("minimal_ai_context_packet.json"), raw_pkt);
+                        }
+                    }
+                    println!(
+                        "[TriggerEngine] {} -> MinimalAiContextPacket (~{} tokens)",
+                        gap_ev.message,
+                        ai_packet.estimate_tokens()
+                    );
+                }
                 println!(
                     "[PropertySpec] Synthesized {} (sophia_skipped={}, jetson_matched={}, kuzu_w_hints={}, preconditions={})",
                     compiled_artifacts.property_id,
@@ -908,7 +1032,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 priv_candidates.push(active_seed.target_function.clone());
 
                 let flash_venue_opt = map_protocol_to_flash_venue(&active_seed.target_protocol);
-                if let Some(venue) = flash_venue_opt {
+                if let Some(venue) = flash_venue_opt.clone() {
                     let flash_hook = movy_adapter_flash::FlashBracketHook::get_venue_hook(venue.clone());
                     let inner_step = movy_adapter_flash::FlashPtbStep {
                         step_index: 1,
@@ -992,7 +1116,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         collect_worker_privilege_candidates(wt_seed)
                     };
                     let wt_magic = collect_sat_magic_numbers(wt_seed, wt, &effective_ipc_dir);
-                    let _ = storage_router.write_movy_ipc_control(
+                    let wt_target_key = format!(
+                        "{}::{}::{}",
+                        wt_seed.target_protocol, wt_seed.target_module, wt_seed.target_function
+                    );
+                    let wt_triplet_id = format!("DT_{:04}", wt_seed.defect_triple_id);
+                    let (wt_neo_visits, wt_neo_ucb1) = neo4j_map
+                        .get(&wt_target_key)
+                        .or_else(|| neo4j_map.get(&wt_triplet_id))
+                        .copied()
+                        .unwrap_or((0, 0.0));
+                    let wt_kuzu_hints = if wt == &resolved_ctx.target_name {
+                        kuzu_hints.clone()
+                    } else {
+                        storage_router.query_kuzu_w1_w10_structural_hints(
+                            &wt_seed.target_module,
+                            &wt_seed.target_function,
+                        )
+                    };
+                    let wt_dims = shadow_rust_controller::scheduler_mmode::MissionDimensions::new(
+                        wt_seed.target_protocol.clone(),
+                        [
+                            format!("DT_{}", wt_seed.defect_triple_id),
+                            wt_seed.target_module.clone(),
+                            wt_seed.target_function.clone(),
+                        ],
+                        wt_seed.package_digest.clone(),
+                        wt_seed.checkpoint.to_string(),
+                    );
+                    let wt_frontier_bonus = map_elites_archive
+                        .pareto_frontier_for_mission(&wt_dims)
+                        .iter()
+                        .map(|t| t.scalar_score)
+                        .fold(0.0f64, f64::max)
+                        * 0.15;
+                    let wt_elite_bonus = wt_frontier_bonus + (p_accept_from_s3 - 0.5).max(0.0) * 0.25;
+                    let _ = storage_router.write_movy_ipc_control_with_graph_weights(
                         wt,
                         wt_seed,
                         selected_arm.name(),
@@ -1001,6 +1160,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         active_arm_penalty,
                         &wt_priv,
                         &wt_magic,
+                        wt_neo_visits,
+                        wt_neo_ucb1,
+                        &wt_kuzu_hints,
+                        wt_elite_bonus,
                     );
                 }
                 let pkg_path = resolved_ctx.package_path.as_path();
@@ -1030,7 +1193,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut raw_output = String::new();
                 let mut paths_explored = 0u64;
                 let mut branches_inverted = 0u64;
+                let mut measured_metrics = MeasuredArtifactMetrics::default();
                 let module_id = format!("{}::{}::{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function);
+                let mut generated_tmp_spec_dir: Option<std::path::PathBuf> = None;
                 let dyn_spec_dir = if !dry_run
                     && matches!(
                         selected_arm,
@@ -1042,15 +1207,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             | ToolArm::Knowdit
                             | ToolArm::RevelaDecompile
                     ) {
-                    VmExecutionBridge::generate_dynamic_companion_spec_package(
+                    if let Some(on_disk_spec) = resolve_disk_companion_spec_dir(
                         pkg_path,
+                        &resolved_ctx.target_name,
                         &active_seed.target_protocol,
-                        &active_seed.target_module,
-                        &active_seed.target_function,
-                        &compiled_artifacts.property_id,
-                        &active_spec.observation,
-                    )
-                    .ok()
+                    ) {
+                        Some(on_disk_spec)
+                    } else {
+                        generated_tmp_spec_dir = VmExecutionBridge::generate_dynamic_companion_spec_package(
+                            pkg_path,
+                            &active_seed.target_protocol,
+                            &active_seed.target_module,
+                            &active_seed.target_function,
+                            &compiled_artifacts.property_id,
+                            &active_spec.observation,
+                        )
+                        .ok();
+                        generated_tmp_spec_dir.clone()
+                    }
                 } else {
                     None
                 };
@@ -1071,6 +1245,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     raw_output = dry_res.executed_cmd;
                     paths_explored = dry_res.telemetry.paths_explored as u64;
                     branches_inverted = dry_res.telemetry.branches_inverted as u64;
+                    measured_metrics.paths_explored = paths_explored;
+                    measured_metrics.coverage_estimate = coverage_estimate;
                 } else {
                     let primary_fut = async {
                     match selected_arm {
@@ -1164,6 +1340,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     formal_verdict = FormalVerdict::ToolError;
                                     exit_code = 127;
                                     raw_output = e.to_string();
+                                }
+                            }
+                            if pkg_path.join("Move.toml").exists() {
+                                if let Ok(test_res) = VmExecutionBridge::run_movy_sui_test(pkg_path, 45).await {
+                                    raw_output.push_str(&format!(
+                                        "\n[MovySuiTest]: exit={} {}",
+                                        test_res.exit_code, test_res.stdout
+                                    ));
                                 }
                             }
                         }
@@ -1349,10 +1533,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                     if !trace_rep.inverted_candidate_offsets.is_empty()
                                         || raw_output.contains("INVERSION_SUCCESS")
-                                        || raw_output.contains("├─")
-                                        || raw_output.contains("└─")
+                                        || raw_output.contains("VIOLATION")
+                                        || raw_output.contains("ASSERT_FAIL")
                                         || raw_output.contains("MoveAbort")
                                         || raw_output.contains("TypedBugOracle")
+                                        || extract_mist_deltas(&raw_output).iter().any(|&d| d != 0)
                                     {
                                         branches_inverted = branches_inverted.max(1);
                                         witness_present = true;
@@ -1474,15 +1659,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             match knowdit_res {
                                 Ok(k) => {
                                     exit_code = k.exit_code;
+                                    if exit_code == 127 {
+                                        execution_status = "ToolUnavailable".to_string();
+                                        exec_status_enum = ExecutionStatus::Unsupported;
+                                    } else if exit_code == 124 {
+                                        execution_status = "Timeout".to_string();
+                                        exec_status_enum = ExecutionStatus::Timeout;
+                                    } else if exit_code != 0 {
+                                        execution_status = "Failed".to_string();
+                                        exec_status_enum = ExecutionStatus::Failed;
+                                    }
                                     let tool_text = format!("{}\n{}", k.stdout, k.stderr);
                                     raw_output = format!(
                                         "KNOWDIT:\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}",
                                         tool_text, chain_len, cg_rc, tg_rc
                                     );
-                                    if tool_text.contains("VIOLATION")
-                                        || tool_text.contains("FINDING")
-                                        || tool_text.contains("SUFFIX_CHAIN")
-                                    {
+                                    if exit_code == 0 && knowdit_output_has_finding(&tool_text) {
                                         witness_present = true;
                                         counterexample = Some("Knowdit semantic / Movy suffix-chaining engine discovered multi-step path".to_string());
                                     }
@@ -1496,7 +1688,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    let measured_metrics = extract_measured_execution_metrics(selected_arm, &resolved_ctx, &raw_output);
+                    measured_metrics = extract_measured_execution_metrics(selected_arm, &resolved_ctx, &raw_output);
                     coverage_estimate = measured_metrics.coverage_estimate;
                     paths_explored = measured_metrics.paths_explored;
                     instructions_executed = measured_metrics.instructions_executed;
@@ -1564,7 +1756,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             || out.contains("ASSERT_FAIL")
                                             || out.contains("panicked at")
                                             || out.contains("TypedBugOracle")
-                                            || (r.exit_code == 0 && (out.contains("├─") || out.contains("└─")));
+                                            || extract_mist_deltas(&out).iter().any(|&d| d != 0);
                                         ("Movy_Concolic".to_string(), "movy_concolic_treetracer".to_string(), has_signal, out)
                                     }
                                     Err(e) => (
@@ -1611,7 +1803,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
 
-                if let Some(ref spec_dir) = dyn_spec_dir {
+                if let Some(ref spec_dir) = generated_tmp_spec_dir {
                     let _ = std::fs::remove_dir_all(spec_dir);
                 }
 
@@ -1672,71 +1864,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     exec_event.reward
                 );
 
-                // 6b. Post-execution Markov Campaign State Transitions & MAP-Elites 4D / 10D Insertion
-                if witness_present {
+                // 6b. Pre-Gate Markov Transition (S3 -> S4 on live witness candidate, else S7)
+                if !dry_run && witness_present && exec_status_enum == ExecutionStatus::Completed {
                     let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S4AnomalyFlagged);
                     markov_policy.record_transition(3, 4);
-                    let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S5ForkSimulation);
-                    markov_policy.record_transition(4, 5);
-                    let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S6IndependentCheck);
-                    markov_policy.record_transition(5, 6);
-                    let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S8AcceptedBounty);
-                    markov_policy.record_transition(6, 8);
                 } else {
                     let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S7NegativeCache);
                     markov_policy.record_transition(3, 7);
                 }
-
-                let mission_dims = shadow_rust_controller::scheduler_mmode::MissionDimensions::new(
-                    active_seed.target_protocol.clone(),
-                    [
-                        format!("DT_{}", active_seed.defect_triple_id),
-                        active_seed.target_module.clone(),
-                        active_seed.target_function.clone(),
-                    ],
-                    active_seed.package_digest.clone(),
-                    active_seed.checkpoint.to_string(),
-                );
-                let behavior_desc = shadow_rust_controller::scheduler_mmode::BehaviorDescriptor {
-                    state_channel: (coverage_estimate * 10.0) as u8,
-                    object_depth: active_seed.ptb_commands.len() as u8,
-                    temporal_window: (duration_ms / 100).min(255) as u8,
-                };
-                let pareto_trace = shadow_rust_controller::scheduler_mmode::ParetoTrace {
-                    trace_id: format!("TRACE-{}-{}", iter_count, Utc::now().timestamp_millis()),
-                    ptb_commands: active_seed.ptb_commands.clone(),
-                    fitness: shadow_rust_controller::scheduler_mmode::MapElitesFitness {
-                        edge_coverage: (coverage_estimate * 100.0) as usize,
-                        novel_states: if witness_present { 5 } else { 1 },
-                        invariant_drift: if witness_present { 0.85 } else { 0.05 },
-                        reproducibility_rate: if witness_present { 1.0 } else { 0.5 },
-                        gas_cost_inverted: -(duration_ms as f64 * 100.0),
-                    },
-                    scalar_score: measured_reward,
-                };
-                let _ = map_elites_archive.insert_4d_mission(mission_dims, behavior_desc, pareto_trace.clone());
-                let _ = map_elites_archive.insert_candidate(pareto_trace);
-
-                let candidate_10d = shadow_rust_controller::scheduler_mmode::ParetoTrace10D {
-                    trace_id: format!("TRACE10D-{}-{}", iter_count, Utc::now().timestamp_millis()),
-                    mission_id: mission_key.clone(),
-                    cross_protocol_chain: active_seed.target_protocol.clone(),
-                    ptb_commands: active_seed.ptb_commands.clone(),
-                    fitness_10d: shadow_rust_controller::scheduler_mmode::MapElitesFitness10D {
-                        d1_edge_coverage: coverage_estimate,
-                        d2_novel_states: if witness_present { 1.0 } else { 0.1 },
-                        d3_invariant_drift: if witness_present { 0.85 } else { 0.05 },
-                        d4_reproducibility_rate: if witness_present { 1.0 } else { 0.5 },
-                        d5_gas_efficiency_inverted: 1.0 / (duration_ms as f64 + 1.0),
-                        d6_causal_graph_reach: 0.75,
-                        d7_cross_protocol_hops: 1.0,
-                        d8_oracle_lag_deviation: 0.0,
-                        d9_rounding_remainder_bias: 0.0,
-                        d10_anti_fp_independence_score: if witness_present { 0.95 } else { 0.1 },
-                    },
-                    hypervolume_score: measured_reward,
-                };
-                let _ = map_elites_archive.insert_10d_pareto_candidate(candidate_10d);
 
                 let agg_report = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
                     parallax_report: parallax_slice_report.clone(),
@@ -1876,6 +2011,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     candidate.target_protocol = active_seed.target_protocol.clone();
                     candidate.target_module = module_id.clone();
                     candidate.evaluated_tool = selected_arm.name().to_string();
+                    let sec_tool_lc = sec_tool.to_ascii_lowercase();
                     candidate.secondary_tool = sec_tool;
                     candidate.dual_tool_confirmation = sec_confirmed;
                     candidate.primary_solver_family = selected_arm.name().to_string();
@@ -1898,7 +2034,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         )
                     };
                     candidate.delta_accum_usd = dynamic_usd;
-                    candidate.gas_cost_usd = 0.05;
+                    candidate.gas_cost_usd = if instructions_executed > 0 {
+                        (instructions_executed as f64 * 1e-7).clamp(0.005, 0.50)
+                    } else {
+                        0.05
+                    };
                     candidate.formal_invariant_violated = sec_confirmed;
                     candidate.reproduced_on_fork = fork_reproduced && sec_confirmed;
                     candidate.capability_authorization_valid = !active_spec.preconditions.iter().any(|p| {
@@ -1911,16 +2051,75 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "checkpoint": resolved_ctx.checkpoint,
                         "raw_output_sha256": exec_event.raw_output_sha256,
                     }));
+
+                    let output_oracle_hits = raw_output
+                        .lines()
+                        .chain(sec_stdout.lines())
+                        .filter(|l| {
+                            l.contains("TypedBugOracle")
+                                || l.contains("VIOLATION")
+                                || l.contains("ASSERT_FAIL")
+                                || l.contains("VIOLATED")
+                                || l.contains('✅')
+                                || l.contains('❌')
+                                || l.contains("error: prover::")
+                        })
+                        .count();
+                    let parallax_obs_count = parallax_slice_report
+                        .as_ref()
+                        .map(|p| p.observations.len())
+                        .unwrap_or(0);
+                    let oracle_assertions_checked = if matches!(selected_arm, ToolArm::MovyFuzzer | ToolArm::MovyConcolic) {
+                        (measured_metrics.paths_explored as usize)
+                            .max(measured_metrics.abort_seeds as usize)
+                            .max(output_oracle_hits)
+                            .max(parallax_obs_count)
+                    } else {
+                        output_oracle_hits
+                            .max(parallax_obs_count)
+                            .max(measured_metrics.paths_explored as usize)
+                    };
+                    let vacuous_detected = raw_output.to_ascii_lowercase().contains("vacuous")
+                        || spec_provenance == "MODEL_TEMPLATE_UNGROUNDED";
+                    let is_hot_potato_flash = flash_venue_opt.is_some()
+                        || active_seed.ptb_commands.iter().any(|c| c.contains("flash") || c.contains("repay"));
+                    let measured_entry_abort_rate = if measured_metrics.paths_explored > 0 {
+                        Some((measured_metrics.abort_seeds as f64 / measured_metrics.paths_explored as f64).clamp(0.0, 1.0))
+                    } else {
+                        None
+                    };
+                    let measured_boogie_vcs = if selected_arm == ToolArm::SuiMoveProver || sec_tool_lc.contains("prover") {
+                        Some(
+                            raw_output
+                                .lines()
+                                .chain(sec_stdout.lines())
+                                .filter(|l| l.contains('✅') || l.contains('❌') || l.contains("error: prover::"))
+                                .count(),
+                        )
+                    } else {
+                        None
+                    };
+                    let measured_cvlm_hits = if selected_arm == ToolArm::CertoraCvlm || sec_tool_lc.contains("cvlm") {
+                        Some(
+                            raw_output
+                                .lines()
+                                .chain(sec_stdout.lines())
+                                .filter(|l| l.contains("VIOLATED") || l.contains("VERIFIED") || l.contains("Counterexample"))
+                                .count(),
+                        )
+                    } else {
+                        None
+                    };
                     candidate.telemetry = Some(FrameworkLogicTelemetry {
                         paths_explored: paths_explored as usize,
                         branches_inverted: branches_inverted as usize,
-                        oracle_assertions_checked: 1,
-                        vacuous_requires_check: false,
+                        oracle_assertions_checked,
+                        vacuous_requires_check: vacuous_detected,
                         solver_family: selected_arm.name().to_string(),
-                        hot_potato_paired: Some(true),
-                        entry_abort_rate: Some(0.01),
-                        boogie_vc_count: Some(1),
-                        cvlm_assert_hit_count: Some(1),
+                        hot_potato_paired: if is_hot_potato_flash { Some(true) } else { None },
+                        entry_abort_rate: measured_entry_abort_rate,
+                        boogie_vc_count: measured_boogie_vcs,
+                        cvlm_assert_hit_count: measured_cvlm_hits,
                     });
 
                     let gate_report = apply_phi_anti_fp_filter(&[candidate], &[]);
@@ -1941,39 +2140,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
 
-                // 8. StrictGateVerdict Evaluation & StorageRouter Writeback & UCB1 Telemetry Emission
+                // 8. ValidationGate + StrictGateVerdict Evaluation & StorageRouter Writeback & Post-Gate Markov/MAP-Elites & UCB1 Telemetry
                 let mut strictly_verified = Vec::new();
                 let gate_d_tripped = circuit_breaker.status == shadow_rust_controller::scheduler::CircuitBreakerStatus::Tripped;
+                let validation_gate = ValidationGate::from_registry_file(
+                    std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+                )
+                .unwrap_or_default();
                 for vf in verified_findings {
-                    let gate_a_quarantine = if vf.is_calibration_benchmark()
-                        || vf.target_module.to_ascii_lowercase().contains("isolated_markets")
-                        || vf.target_module.to_ascii_lowercase().contains("defensive_audit")
-                        || vf.package_digest.eq_ignore_ascii_case(
-                            "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
-                        )
-                    {
-                        Some(shadow_rust_controller::result_schema::GateAQuarantineReason::MockOrTestModule)
-                    } else {
-                        None
-                    };
-                    let strict_verdict = StrictGateVerdict::evaluate(
-                        gate_a_quarantine,
-                        vf.p_bounty_score,
-                        gate_d_tripped,
-                        vf.delta_accum_usd,
-                        vf.gas_cost_usd,
-                    );
-                    println!("[StrictGateVerdict] Finding {} verified={}: {:?}", vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason);
-                    if strict_verdict.overall_verified {
-                        let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
-                        println!("[StorageRouter] Writeback {}: {}", vf.job_id, write_status);
-                        strictly_verified.push(vf);
-                    } else {
-                        let reason = strict_verdict
-                            .rejection_reason
-                            .unwrap_or_else(|| "REJECTED_STRICT_GATE".to_string());
-                        eprintln!("[StrictGateVerdict Blocked] Finding {}: {}", vf.job_id, reason);
-                        rejected_fps.push((vf.job_id, reason));
+                    match evaluate_finding_with_validation_gate(&vf, gate_d_tripped, &validation_gate) {
+                        Ok(strict_verdict) => {
+                            println!("[StrictGateVerdict] Finding {} verified={}: {:?}", vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason);
+                            if strict_verdict.overall_verified {
+                                let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
+                                println!("[StorageRouter] Writeback {}: {}", vf.job_id, write_status);
+                                strictly_verified.push(vf);
+                            } else {
+                                let reason = strict_verdict
+                                    .rejection_reason
+                                    .unwrap_or_else(|| "REJECTED_STRICT_GATE".to_string());
+                                eprintln!("[StrictGateVerdict Blocked] Finding {}: {}", vf.job_id, reason);
+                                rejected_fps.push((vf.job_id, reason));
+                            }
+                        }
+                        Err(reason) => {
+                            eprintln!("[ValidationGate Blocked] Finding {}: {}", vf.job_id, reason);
+                            rejected_fps.push((vf.job_id, reason));
+                        }
                     }
                 }
                 verified_findings = strictly_verified;
@@ -1981,6 +2174,132 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     witness_status = "WITNESS_CONFIRMED".to_string();
                 } else if !rejected_fps.is_empty() {
                     witness_status = "WITNESS_REJECTED_FP".to_string();
+                }
+
+                // Post-StrictGateVerdict Markov transitions: S8AcceptedBounty ONLY when strictly verified!
+                if markov_machine.current_state == shadow_rust_controller::scheduler_mmode::CampaignState::S4AnomalyFlagged {
+                    let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S5ForkSimulation);
+                    markov_policy.record_transition(4, 5);
+                    let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S6IndependentCheck);
+                    markov_policy.record_transition(5, 6);
+                    if !verified_findings.is_empty() {
+                        let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S8AcceptedBounty);
+                        markov_policy.record_transition(6, 8);
+                    } else {
+                        let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S7NegativeCache);
+                        markov_policy.record_transition(6, 7);
+                    }
+                }
+                if let Some(b) = markov_policy.absorption_probabilities_b() {
+                    p_accept_from_s3 = b[3][1];
+                }
+                if let Some(steps) = markov_policy.expected_steps_to_absorption() {
+                    expected_steps_s0 = steps[0];
+                }
+
+                // Post-Gate MAP-Elites 4D / 10D Archive Insertion using measured runtime metrics
+                let measured_price_div = parallax_slice_report
+                    .as_ref()
+                    .and_then(|p| p.observations.iter().map(|o| o.price_divergence_pct.abs()).reduce(f64::max))
+                    .unwrap_or(0.0);
+                let measured_share_delta = parallax_slice_report
+                    .as_ref()
+                    .and_then(|p| p.observations.iter().map(|o| o.share_ratio_delta.abs()).reduce(f64::max))
+                    .unwrap_or(0.0);
+                let strict_top_bounty = verified_findings
+                    .iter()
+                    .map(|f| f.p_bounty_score)
+                    .fold(0.0f64, f64::max);
+                let measured_drift = measured_price_div
+                    .max(measured_share_delta)
+                    .max(strict_top_bounty)
+                    .clamp(0.0, 1.0);
+                let measured_repro = if !verified_findings.is_empty()
+                    || parallax_slice_report.as_ref().is_some_and(|p| p.reproduced_on_fork)
+                {
+                    1.0
+                } else {
+                    0.0
+                };
+                let measured_novel_states = measured_metrics.paths_explored.max(branches_inverted) as usize;
+                let measured_graph_reach = (kuzu_hints.len() as f64 / 10.0).clamp(0.0, 1.0);
+                let measured_cross_hops = parallax_slice_report
+                    .as_ref()
+                    .map(|p| p.protocols_evaluated.len().max(1) as f64)
+                    .unwrap_or_else(|| agg_report.protocols_correlated.len().max(1) as f64);
+
+                let mission_dims = shadow_rust_controller::scheduler_mmode::MissionDimensions::new(
+                    active_seed.target_protocol.clone(),
+                    [
+                        format!("DT_{}", active_seed.defect_triple_id),
+                        active_seed.target_module.clone(),
+                        active_seed.target_function.clone(),
+                    ],
+                    active_seed.package_digest.clone(),
+                    active_seed.checkpoint.to_string(),
+                );
+                let behavior_desc = shadow_rust_controller::scheduler_mmode::BehaviorDescriptor {
+                    state_channel: (coverage_estimate * 10.0) as u8,
+                    object_depth: active_seed.ptb_commands.len() as u8,
+                    temporal_window: (duration_ms / 100).min(255) as u8,
+                };
+                let pareto_trace = shadow_rust_controller::scheduler_mmode::ParetoTrace {
+                    trace_id: format!("TRACE-{}-{}", iter_count, Utc::now().timestamp_millis()),
+                    ptb_commands: active_seed.ptb_commands.clone(),
+                    fitness: shadow_rust_controller::scheduler_mmode::MapElitesFitness {
+                        edge_coverage: measured_metrics.coverage_hits.max((coverage_estimate * 100.0) as u64) as usize,
+                        novel_states: measured_novel_states,
+                        invariant_drift: measured_drift,
+                        reproducibility_rate: measured_repro,
+                        gas_cost_inverted: -((instructions_executed as f64).max(duration_ms as f64 * 100.0)),
+                    },
+                    scalar_score: measured_reward,
+                };
+                let _ = map_elites_archive.insert_4d_mission(mission_dims, behavior_desc, pareto_trace.clone());
+                let _ = map_elites_archive.insert_candidate(pareto_trace);
+
+                let candidate_10d = shadow_rust_controller::scheduler_mmode::ParetoTrace10D {
+                    trace_id: format!("TRACE10D-{}-{}", iter_count, Utc::now().timestamp_millis()),
+                    mission_id: mission_key.clone(),
+                    cross_protocol_chain: active_seed.target_protocol.clone(),
+                    ptb_commands: active_seed.ptb_commands.clone(),
+                    fitness_10d: shadow_rust_controller::scheduler_mmode::MapElitesFitness10D {
+                        d1_edge_coverage: coverage_estimate,
+                        d2_novel_states: (measured_novel_states as f64 / 1000.0).clamp(0.0, 1.0),
+                        d3_invariant_drift: measured_drift,
+                        d4_reproducibility_rate: measured_repro,
+                        d5_gas_efficiency_inverted: 1.0 / (duration_ms as f64 + 1.0),
+                        d6_causal_graph_reach: measured_graph_reach,
+                        d7_cross_protocol_hops: measured_cross_hops,
+                        d8_oracle_lag_deviation: measured_price_div,
+                        d9_rounding_remainder_bias: measured_share_delta,
+                        d10_anti_fp_independence_score: strict_top_bounty,
+                    },
+                    hypervolume_score: measured_reward,
+                };
+                let _ = map_elites_archive.insert_10d_pareto_candidate(candidate_10d);
+
+                let mut ranked_elites: Vec<&shadow_rust_controller::scheduler_mmode::ParetoTrace10D> =
+                    map_elites_archive.pareto_front_10d.iter().collect();
+                ranked_elites.sort_by(|a, b| {
+                    b.hypervolume_score
+                        .partial_cmp(&a.hypervolume_score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+                elite_priority_candidates.clear();
+                for elite in ranked_elites.into_iter().take(5) {
+                    if !elite.cross_protocol_chain.is_empty()
+                        && !elite_priority_candidates.iter().any(|x| x == &elite.cross_protocol_chain)
+                    {
+                        elite_priority_candidates.push(elite.cross_protocol_chain.clone());
+                    }
+                    for cmd in &elite.ptb_commands {
+                        if let Some(last_part) = cmd.split("::").last() {
+                            if !last_part.is_empty() && !elite_priority_candidates.iter().any(|x| x == last_part) {
+                                elite_priority_candidates.push(last_part.to_string());
+                            }
+                        }
+                    }
                 }
 
                 for fp in &rejected_fps {
@@ -2059,6 +2378,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
 
+                let neo_entry = neo4j_map.entry(module_id.clone()).or_insert((0, 0.0));
+                neo_entry.0 += 1;
+                neo_entry.1 = telem_row.ucb_score;
+
                 // 8b. Closed-Loop Episodic & Anti-Repeat Graph Writeback (Sophia III + Cognee + Neo4j L3)
                 if !dry_run {
                     if !storage_isolated {
@@ -2071,8 +2394,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 eprintln!("[StorageRouter] Delta replay deferred (staying on failover/local log): {}", e);
                             }
                         }
+                        if mode != "edge" && iter_count % 5 == 0 && storage_router.is_failover_active() {
+                            if let Some(tok) = cloud_sync.fetch_gcp_access_token().await {
+                                if cloud_sync.fetch_prioritized_4d_missions(0.85, 1, Some(&tok)).await.is_ok() {
+                                    storage_router.restore_bigquery_primary();
+                                }
+                            }
+                        }
                     }
-                    if verified_findings.is_empty() {
+                    let should_apply_cognee_negative_feedback = verified_findings.is_empty()
+                        && (matches!(
+                            exec_status_enum,
+                            ExecutionStatus::Failed | ExecutionStatus::Timeout | ExecutionStatus::Unsupported
+                        ) || exec_event.formal_verdict == "ToolError"
+                            || (telem_row.witness_status == "WITNESS_REJECTED_FP" && rejected_fps.is_empty()));
+                    if should_apply_cognee_negative_feedback {
                         let _ = storage_router
                             .apply_cognee_feedback(
                                 &mission_key,
@@ -2080,8 +2416,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 selected_arm.name(),
                                 &telem_row.witness_status,
                                 &format!(
-                                    "Unproductive iteration on {} (verdict={}, provenance={})",
-                                    module_id, exec_event.formal_verdict, exec_event.spec_provenance
+                                    "Blocked/error/FP iteration on {} (status={}, verdict={}, provenance={})",
+                                    module_id, exec_event.execution_status, exec_event.formal_verdict, exec_event.spec_provenance
                                 ),
                             )
                             .await;
@@ -2251,34 +2587,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .await?;
 
             // Phase-4 Closed-Loop Feedback
+            let mut strictly_verified_ids = std::collections::HashSet::new();
+            let mut strict_rejected_fps: Vec<(String, String)> = Vec::new();
+            let mut first_strict_bounty_score: Option<f64> = None;
+            let audit_validation_gate = ValidationGate::from_registry_file(
+                std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+            )
+            .unwrap_or_default();
             for vf in &report.anti_fp_filter_report.passed_verified_findings {
-                let gate_a_quarantine = if vf.is_calibration_benchmark()
-                    || vf.target_module.to_ascii_lowercase().contains("isolated_markets")
-                    || vf.target_module.to_ascii_lowercase().contains("defensive_audit")
-                    || vf.package_digest.eq_ignore_ascii_case(
-                        "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
-                    )
-                {
-                    Some(shadow_rust_controller::result_schema::GateAQuarantineReason::MockOrTestModule)
-                } else {
-                    None
-                };
-                let strict_verdict = StrictGateVerdict::evaluate(
-                    gate_a_quarantine,
-                    vf.p_bounty_score,
-                    false,
-                    vf.delta_accum_usd,
-                    vf.gas_cost_usd,
-                );
-                println!(
-                    "[Audit StrictGateVerdict] Finding {} verified={}: {:?}",
-                    vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason
-                );
-                let _ = storage_router.write_verified_finding(vf, &cloud_sync, None).await;
+                match evaluate_finding_with_validation_gate(
+                    vf,
+                    report.circuit_breaker_tripped_on_stagnant_job,
+                    &audit_validation_gate,
+                ) {
+                    Ok(strict_verdict) => {
+                        println!(
+                            "[Audit StrictGateVerdict] Finding {} verified={}: {:?}",
+                            vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason
+                        );
+                        if strict_verdict.overall_verified {
+                            let _ = storage_router.write_verified_finding(vf, &cloud_sync, None).await;
+                            strictly_verified_ids.insert(vf.job_id.clone());
+                            if first_strict_bounty_score.is_none() {
+                                first_strict_bounty_score = Some(vf.p_bounty_score);
+                            }
+                        } else {
+                            let reason = strict_verdict
+                                .rejection_reason
+                                .unwrap_or_else(|| "REJECTED_STRICT_GATE".to_string());
+                            eprintln!("[Audit StrictGateVerdict Blocked] Finding {}: {}", vf.job_id, reason);
+                            strict_rejected_fps.push((vf.job_id.clone(), reason));
+                        }
+                    }
+                    Err(reason) => {
+                        eprintln!("[Audit ValidationGate Blocked] Finding {}: {}", vf.job_id, reason);
+                        strict_rejected_fps.push((vf.job_id.clone(), reason));
+                    }
+                }
             }
 
             let mut seen_fp_rules = std::collections::HashSet::new();
-            for fp in &report.anti_fp_filter_report.rejected_false_positives {
+            for fp in report
+                .anti_fp_filter_report
+                .rejected_false_positives
+                .iter()
+                .chain(strict_rejected_fps.iter())
+            {
                 let rule_key = fp.1.split(':').next().unwrap_or(fp.1.as_str()).trim().to_string();
                 if seen_fp_rules.len() >= 8 || !seen_fp_rules.insert(rule_key) {
                     continue;
@@ -2294,6 +2648,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .await;
             }
 
+            let discounted_total: f64 = bandit
+                .arms
+                .values()
+                .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
+                .sum();
+            let ln_t = discounted_total.max(1.0).ln();
+            let sel_stats = bandit.arms.get(&summary.selected_arm);
+            let sel_pulls = sel_stats
+                .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
+                .unwrap_or(0.0);
+            let sel_mean = sel_stats.map(|s| s.empirical_mean).unwrap_or(summary.measured_reward);
+            let sel_bonus = if sel_pulls > 0.0 {
+                bandit.exploration_c * (ln_t / sel_pulls).sqrt()
+            } else {
+                0.0
+            };
+            let sel_penalty = bandit
+                .cognee_penalty_offset
+                .get(&summary.selected_arm)
+                .copied()
+                .unwrap_or(0.0);
+            let sel_ucb = (sel_mean + sel_bonus + sel_penalty).max(0.0);
+
             if !dry_run {
                 let mission_key = format!(
                     "{}::{}::{} [DT_{:04}]",
@@ -2302,17 +2679,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     summary.target_function,
                     summary.defect_triple_id
                 );
-                let witness_status =
-                    if report.anti_fp_filter_report.passed_verified_findings.is_empty() {
-                        if report.anti_fp_filter_report.rejected_false_positives.is_empty() {
-                            "CLEAN_EXECUTION".to_string()
-                        } else {
-                            "WITNESS_REJECTED_FP".to_string()
-                        }
-                    } else {
-                        "PASSED_STRICT_GATES".to_string()
-                    };
-                if report.anti_fp_filter_report.passed_verified_findings.is_empty() {
+                let witness_status = if !strictly_verified_ids.is_empty() {
+                    "PASSED_STRICT_GATES".to_string()
+                } else if !report.anti_fp_filter_report.rejected_false_positives.is_empty()
+                    || !strict_rejected_fps.is_empty()
+                {
+                    "WITNESS_REJECTED_FP".to_string()
+                } else {
+                    "CLEAN_EXECUTION".to_string()
+                };
+                let should_penalize_audit = strictly_verified_ids.is_empty()
+                    && (matches!(
+                        summary.arm_execution_status,
+                        ExecutionStatus::Failed | ExecutionStatus::Timeout | ExecutionStatus::Unsupported
+                    ) || (witness_status == "WITNESS_REJECTED_FP" && seen_fp_rules.is_empty()));
+                if should_penalize_audit {
                     let _ = storage_router
                         .apply_cognee_feedback(
                             &mission_key,
@@ -2320,7 +2701,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             summary.selected_arm.name(),
                             &witness_status,
                             &format!(
-                                "Audit mission={} completed without verified fork finding (arm={:?}, status={:?})",
+                                "Audit mission={} blocked/failed/FP (arm={:?}, status={:?})",
                                 mission_id, summary.selected_arm, summary.arm_execution_status
                             ),
                         )
@@ -2337,12 +2718,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         summary.selected_arm.name(),
                         summary.selected_arm.name(),
                         summary.measured_reward,
-                        report
-                            .anti_fp_filter_report
-                            .passed_verified_findings
-                            .first()
-                            .map(|f| f.p_bounty_score)
-                            .unwrap_or(summary.measured_reward),
+                        first_strict_bounty_score.unwrap_or(summary.measured_reward),
                         &witness_status,
                         &summary.package_digest,
                     )
@@ -2355,13 +2731,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     d1_protocol: summary.target_protocol.clone(),
                     d2_triplet: format!("DT_{:04}", summary.defect_triple_id),
                     arm_name: summary.selected_arm.name().to_string(),
-                    discounted_pulls: 1.0,
-                    empirical_mean: summary.measured_reward,
-                    exploration_bonus: 0.10,
-                    cognee_penalty: 0.0,
-                    ucb_score: summary.measured_reward,
+                    discounted_pulls: sel_pulls,
+                    empirical_mean: sel_mean,
+                    exploration_bonus: sel_bonus,
+                    cognee_penalty: sel_penalty,
+                    ucb_score: sel_ucb,
                     measured_reward: summary.measured_reward,
-                    coverage_delta_bps: (summary.measured_reward * 10000.0) as u32,
+                    coverage_delta_bps: (summary.measured_reward * 10000.0).clamp(0.0, 10000.0) as u32,
                     witness_status,
                     duration_ms: summary.duration_ms,
                     timestamp_utc: Utc::now().to_rfc3339(),
@@ -2375,22 +2751,46 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = telem_row.append_bi_telemetry_jsonl(&telem_path);
             } else {
                 for vf in &report.anti_fp_filter_report.passed_verified_findings {
+                    let vf_arm = shadow_rust_controller::scheduler::Ucb1Bandit::map_cognee_arm_to_tool_arm(&vf.evaluated_tool)
+                        .unwrap_or(summary.selected_arm);
+                    let vf_stats = bandit.arms.get(&vf_arm);
+                    let vf_pulls = vf_stats
+                        .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
+                        .unwrap_or(sel_pulls);
+                    let vf_mean = vf_stats.map(|s| s.empirical_mean).unwrap_or(sel_mean);
+                    let vf_bonus = if vf_pulls > 0.0 {
+                        bandit.exploration_c * (ln_t / vf_pulls).sqrt()
+                    } else {
+                        0.0
+                    };
+                    let vf_penalty = bandit.cognee_penalty_offset.get(&vf_arm).copied().unwrap_or(0.0);
+                    let vf_ucb = (vf_mean + vf_bonus + vf_penalty).max(0.0);
+                    let vf_cov_bps = vf
+                        .telemetry
+                        .as_ref()
+                        .map(|t| ((t.paths_explored as f64).min(1000.0) * 10.0) as u32)
+                        .unwrap_or_else(|| (summary.measured_reward * 10000.0).clamp(0.0, 10000.0) as u32);
+                    let vf_status = if strictly_verified_ids.contains(&vf.job_id) {
+                        "PASSED_STRICT_GATES".to_string()
+                    } else {
+                        "WITNESS_REJECTED_FP".to_string()
+                    };
                     let telem_row = Ucb1BiTelemetryRow {
                         run_id: format!("RUN-AUDIT-{}", Utc::now().timestamp_millis()),
                         source_revision: "v0.0.4-sovereign".to_string(),
                         mission_id: mission_id.clone(),
                         d1_protocol: vf.target_protocol.clone(),
-                        d2_triplet: "MULTI_STRATEGY".to_string(),
+                        d2_triplet: format!("DT_{:04}", summary.defect_triple_id),
                         arm_name: vf.evaluated_tool.clone(),
-                        discounted_pulls: 1.0,
-                        empirical_mean: 0.85,
-                        exploration_bonus: 0.10,
-                        cognee_penalty: 0.0,
-                        ucb_score: 0.95,
-                        measured_reward: 0.85,
-                        coverage_delta_bps: 8500,
-                        witness_status: "PASSED_STRICT_GATES".to_string(),
-                        duration_ms: 1000,
+                        discounted_pulls: vf_pulls,
+                        empirical_mean: vf_mean,
+                        exploration_bonus: vf_bonus,
+                        cognee_penalty: vf_penalty,
+                        ucb_score: vf_ucb,
+                        measured_reward: summary.measured_reward,
+                        coverage_delta_bps: vf_cov_bps,
+                        witness_status: vf_status,
+                        duration_ms: summary.duration_ms,
                         timestamp_utc: Utc::now().to_rfc3339(),
                     };
                     let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {
@@ -2593,9 +2993,8 @@ pub fn verify_causal_witness_match(
     }
 
     let has_trace_signal = has_violation_kw
-        || trimmed.contains("├─")
-        || trimmed.contains("└─")
         || lower.contains("inverted")
+        || extract_mist_deltas(trimmed).iter().any(|&d| d != 0)
         || (lower.contains("eligiblemainnet")
             && (lower.contains("cap-") || lower.contains("oracle-") || has_violation_kw));
 
@@ -2637,8 +3036,9 @@ fn extract_mist_deltas(text: &str) -> Vec<i64> {
     deltas
 }
 
-/// Computes dynamic net extraction USD via `AccumulationTracker` + `ParallaxReplayReport`
-/// (zero hardcoded `$250.0` fallback). Returns `(delta_accum_usd, reproduced_on_fork)`.
+/// Computes dynamic net extraction USD via `TemporalAccumulationStoreCluster` (`W1..W5`, `M1..M10`,
+/// `SignedU256` / `Q64.64`) + `ParallaxReplayReport` (zero hardcoded `$250.0` fallback).
+/// Returns `(delta_accum_usd, reproduced_on_fork)`.
 pub fn compute_dynamic_extraction_usd(
     trace_output: &str,
     sec_output: &str,
@@ -2646,42 +3046,115 @@ pub fn compute_dynamic_extraction_usd(
     sui_price_usd: f64,
 ) -> (f64, bool) {
     use shadow_rust_controller::accumulation_engine::{
-        AccumulationTracker, FiveWindowAccumulator, SignedU256, TemporalZoomLevel,
+        FiveWindowAccumulator, SignedU256, TemporalAccumulationStoreCluster, TemporalZoomLevel,
     };
 
-    let (parallax_usd, fork_reproduced) = match parallax_report {
-        Some(rep) => (
-            if rep.total_anomalous_extraction_usd.is_finite() && rep.total_anomalous_extraction_usd > 0.0 {
-                rep.total_anomalous_extraction_usd
-            } else {
-                0.0
-            },
-            rep.reproduced_on_fork,
-        ),
-        None => (0.0, false),
-    };
+    let (parallax_usd, fork_reproduced, checkpoints_replayed, proto_hops, max_staleness_ms, share_delta, dust_mist, div_pct) =
+        match parallax_report {
+            Some(rep) => {
+                let max_stale = rep
+                    .observations
+                    .iter()
+                    .flat_map(|o| o.oracle_states.iter().map(|os| os.staleness_ms as f64))
+                    .reduce(f64::max)
+                    .unwrap_or(rep.simulated_oracle_lag_ms as f64);
+                let total_share: f64 = rep.observations.iter().map(|o| o.share_ratio_delta).sum();
+                let total_dust_usd: f64 = rep.observations.iter().map(|o| o.anomalous_dust_extracted).sum();
+                let total_div: f64 = rep.observations.iter().map(|o| o.price_divergence_pct).sum();
+                let dust_in_mist = if sui_price_usd.is_finite() && sui_price_usd > 0.0 {
+                    ((total_dust_usd / sui_price_usd) * 1_000_000_000.0).round() as i64
+                } else {
+                    0
+                };
+                (
+                    if rep.total_anomalous_extraction_usd.is_finite() && rep.total_anomalous_extraction_usd > 0.0 {
+                        rep.total_anomalous_extraction_usd
+                    } else {
+                        0.0
+                    },
+                    rep.reproduced_on_fork,
+                    rep.checkpoints_replayed,
+                    rep.protocols_evaluated.len() as u32,
+                    max_stale,
+                    total_share,
+                    dust_in_mist,
+                    total_div,
+                )
+            }
+            None => (0.0, false, 0, 0, 0.0, 0.0, 0, 0.0),
+        };
 
-    let mut tracker = AccumulationTracker::new(TemporalZoomLevel::IntraPtb, "DYNAMIC_REPLAY_TRACKER");
-    let mut five_win = FiveWindowAccumulator::default();
-    for delta_mist in extract_mist_deltas(trace_output)
+    let trace_deltas: Vec<i64> = extract_mist_deltas(trace_output)
         .into_iter()
         .chain(extract_mist_deltas(sec_output))
-    {
-        if delta_mist != 0 {
-            let _ = tracker.try_record_step(delta_mist, 5_000_000, 0, 0);
-            let _ = five_win.try_record_step_u256(
-                TemporalZoomLevel::IntraPtb,
-                SignedU256::from_i128(delta_mist as i128),
-            );
-        }
-    }
-    let _intra_ptb_u256 = five_win.net_u256_for_window(TemporalZoomLevel::IntraPtb);
-    let net_mist = tracker.net_accumulated_extraction_exact_mist();
-    let trace_usd = if net_mist > 0 && sui_price_usd.is_finite() && sui_price_usd > 0.0 {
-        ((net_mist as f64) / 1_000_000_000.0) * sui_price_usd
+        .collect();
+    let combined_lower = format!("{}\n{}", trace_output, sec_output).to_ascii_lowercase();
+    let version_mix_count = if combined_lower.contains("v1") && combined_lower.contains("v2") {
+        2
+    } else {
+        1
+    };
+    let reserve_delta_mist = if sui_price_usd.is_finite() && sui_price_usd > 0.0 && parallax_usd > 0.0 {
+        ((parallax_usd / sui_price_usd) * 1_000_000_000.0).round() as i64
+    } else {
+        0
+    };
+
+    let mut cluster = TemporalAccumulationStoreCluster::new();
+    let mut five_win = FiveWindowAccumulator::default();
+    cluster.evaluate_five_windows_and_10d(
+        &mut five_win,
+        &trace_deltas,
+        checkpoints_replayed,
+        reserve_delta_mist,
+        share_delta,
+        div_pct / 100.0,
+        max_staleness_ms,
+        dust_mist,
+        version_mix_count,
+        proto_hops,
+        fork_reproduced,
+    );
+
+    let intra_ptb_net_mist = cluster.intra_ptb_store.net_accumulated_extraction_exact_mist();
+    let w1_u256 = five_win.net_u256_for_window(TemporalZoomLevel::IntraPtb);
+    let _w2_u256 = five_win.net_u256_for_window(TemporalZoomLevel::ShortTermCheckpoints);
+    let _w3_u256 = five_win.net_u256_for_window(TemporalZoomLevel::DriftWindow10To1000Checkpoints);
+    let _w4_u256 = five_win.net_u256_for_window(TemporalZoomLevel::MediumTermEpochs);
+    let _w5_u256 = five_win.net_u256_for_window(TemporalZoomLevel::CrossVersionUpgrade);
+
+    // Exact Q64.64 conversion of net intra-PTB extraction in SUI for M1/M3/M4 consistency
+    let net_sui_q64 = if intra_ptb_net_mist > 0 {
+        let sui_val = (intra_ptb_net_mist as f64) / 1_000_000_000.0;
+        let q64 = SignedU256::from_f64_q64_64(sui_val);
+        let (int_u256, rem_q64) = q64.q64_64_integer_and_rem();
+        (int_u256.to_i128_saturating() as f64) + (rem_q64 as f64) / ((u64::MAX as f64) + 1.0)
     } else {
         0.0
     };
+    let trace_usd = if net_sui_q64 > 0.0 && sui_price_usd.is_finite() && sui_price_usd > 0.0 {
+        net_sui_q64 * sui_price_usd
+    } else {
+        0.0
+    };
+
+    if !w1_u256.is_zero() || cluster.metrics_10d.unique_state_transitions > 0 {
+        println!(
+            "[Accumulation10D] stores={} W1_u256_i128={} M1={} M2={} M3_q64={:.6} M4_q64={:.6} M5={:.1} M6={} M7={} M8={} M9={} M10={:.2}",
+            cluster.active_store_count(),
+            w1_u256.to_i128_saturating(),
+            cluster.metrics_10d.cumulative_value_delta,
+            cluster.metrics_10d.cumulative_reserve_delta,
+            cluster.metrics_10d.cumulative_share_drift,
+            cluster.metrics_10d.cumulative_debt_drift,
+            cluster.metrics_10d.oracle_age_and_deviation,
+            cluster.metrics_10d.rounding_remainder_sum,
+            cluster.metrics_10d.unique_state_transitions,
+            cluster.metrics_10d.version_mix,
+            cluster.metrics_10d.cross_protocol_path_count,
+            cluster.metrics_10d.reproducibility_score,
+        );
+    }
 
     (parallax_usd.max(trace_usd), fork_reproduced)
 }
@@ -2757,6 +3230,121 @@ pub fn classify_sui_prover_execution(
     }
 
     (raw_exit_code, FormalVerdict::ToolError, false, None, spec_provenance)
+}
+
+/// Checks Knowdit output for genuine findings (`defect_patterns` non-empty array/object,
+/// non-zero `SUFFIX_CHAIN_LEN`, or explicit `VIOLATION`/`FINDING`/`SUFFIX_CHAIN` keywords)
+/// without false positives on empty `"defect_patterns": []` or `SUFFIX_CHAIN_LEN=0`.
+pub fn knowdit_output_has_finding(tool_text: &str) -> bool {
+    let trimmed = tool_text.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+
+    let json_candidate = if trimmed.starts_with('{') {
+        Some(trimmed)
+    } else if let (Some(start), Some(end)) = (trimmed.find('{'), trimmed.rfind('}')) {
+        (start < end).then(|| &trimmed[start..=end])
+    } else {
+        None
+    };
+
+    if let Some(raw_json) = json_candidate {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_json) {
+            let has_defect_patterns = val
+                .get("defect_patterns")
+                .map(|v| {
+                    v.as_array().is_some_and(|a| !a.is_empty())
+                        || v.as_object().is_some_and(|o| !o.is_empty())
+                })
+                .unwrap_or(false);
+            let has_suffix_chain_json = val
+                .get("SUFFIX_CHAIN_LEN")
+                .or_else(|| val.get("suffix_chain_len"))
+                .and_then(|v| v.as_u64())
+                .is_some_and(|len| len > 0);
+            if has_defect_patterns || has_suffix_chain_json {
+                return true;
+            }
+        }
+    }
+
+    for token in trimmed.split_whitespace() {
+        if let Some(rest) = token.strip_prefix("SUFFIX_CHAIN_LEN=") {
+            if rest
+                .trim_matches(|c: char| !c.is_ascii_digit())
+                .parse::<u64>()
+                .is_ok_and(|n| n > 0)
+            {
+                return true;
+            }
+        }
+    }
+
+    trimmed.contains("VIOLATION")
+        || trimmed.contains("FINDING")
+        || trimmed.lines().any(|l| {
+            l.contains("SUFFIX_CHAIN")
+                && !l.contains("SUFFIX_CHAIN_LEN=0")
+                && !l.contains("\"SUFFIX_CHAIN_LEN\": 0")
+                && !l.contains("\"SUFFIX_CHAIN_LEN\":0")
+                && !l.contains("\"suffix_chain_len\": 0")
+                && !l.contains("\"suffix_chain_len\":0")
+        })
+}
+
+/// Prefers on-disk `<target>_specs` / `cetus_clmm_specs` companion packages matching the target protocol
+/// before falling back to generated dynamic companion specs.
+pub fn resolve_disk_companion_spec_dir(
+    pkg_path: &std::path::Path,
+    target_name: &str,
+    target_protocol: &str,
+) -> Option<std::path::PathBuf> {
+    let pkg_lc = pkg_path.to_string_lossy().to_ascii_lowercase();
+    let target_is_mock = pkg_lc.contains("mock") || pkg_lc.contains("calibration");
+
+    let resolved = VmExecutionBridge::resolve_spec_companion_package(pkg_path);
+    if resolved != pkg_path && resolved.join("Move.toml").exists() {
+        return Some(resolved);
+    }
+
+    let proto_slug = target_protocol
+        .trim()
+        .to_ascii_lowercase()
+        .replace(['-', ' '], "_");
+    let target_slug = target_name
+        .trim()
+        .to_ascii_lowercase()
+        .replace(['-', ' '], "_");
+
+    if let Some(parent) = pkg_path.parent() {
+        for slug in [&target_slug, &proto_slug] {
+            if slug.is_empty() {
+                continue;
+            }
+            let cand = parent.join(format!("{}_specs", slug));
+            let cand_lc = cand.to_string_lossy().to_ascii_lowercase();
+            if cand.join("Move.toml").exists() && (target_is_mock || !cand_lc.contains("mock")) {
+                return Some(cand);
+            }
+        }
+    }
+
+    if proto_slug.contains("cetus") && !target_is_mock {
+        for cand in [
+            "packages/cetus_clmm_specs",
+            "../packages/cetus_clmm_specs",
+            "/mnt/disks/shadow-data/move_targets/cetus_clmm_specs",
+            "/mnt/disks/shadow-data/Shadow1/packages/cetus_clmm_specs",
+        ] {
+            let p = std::path::PathBuf::from(cand);
+            if p.join("Move.toml").exists() {
+                return Some(p);
+            }
+        }
+    }
+
+    None
 }
 
 /// Extracts genuine execution metrics from tool artifacts (`<worker_out>/eval.json`, `<snapshot_dir>/eval.json`,
@@ -4187,5 +4775,53 @@ mod candidate_input_tests {
             .any(|p| p == "integration_context:pyth_hermes_flash_borrow_repay"));
 
         let _ = std::fs::remove_dir_all(&crash_dir);
+    }
+
+    #[test]
+    fn knowdit_and_concolic_and_companion_spec_strictness() {
+        use super::{knowdit_output_has_finding, resolve_disk_companion_spec_dir};
+
+        // Knowdit must ignore empty defect_patterns / zero SUFFIX_CHAIN_LEN and trigger on real findings
+        assert!(!knowdit_output_has_finding(
+            r#"{"status":"OK","defect_patterns":[],"SUFFIX_CHAIN_LEN":0}"#
+        ));
+        assert!(knowdit_output_has_finding(
+            r#"{"status":"OK","defect_patterns":["CAP-01"]}"#
+        ));
+        assert!(knowdit_output_has_finding(
+            r#"{"status":"OK","defect_patterns":[],"SUFFIX_CHAIN_LEN":3}"#
+        ));
+        assert!(knowdit_output_has_finding("KNOWDIT: VIOLATION detected on pool::swap"));
+
+        // Benign TreeTracer tree formatting alone must not pass causal witness matching
+        assert!(!verify_causal_witness_match(
+            "cetus",
+            "pool",
+            "swap",
+            "├─ 0x1eab::pool::swap benign_trace",
+            "Movy_Concolic"
+        ));
+        assert!(verify_causal_witness_match(
+            "cetus",
+            "pool",
+            "swap",
+            "├─ 0x1eab::pool::swap delta_mist=1200000000",
+            "Movy_Concolic"
+        ));
+
+        // On-disk <target>_specs companion package must be preferred before dynamic generation
+        let tmp_root = std::env::temp_dir().join(format!("shadow_disk_spec_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp_root);
+        let pkg = tmp_root.join("my_proto");
+        let specs = tmp_root.join("my_proto_specs");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::create_dir_all(&specs).unwrap();
+        std::fs::write(pkg.join("Move.toml"), "[package]\nname = \"my_proto\"\n").unwrap();
+        std::fs::write(specs.join("Move.toml"), "[package]\nname = \"my_proto_specs\"\n").unwrap();
+
+        let resolved = resolve_disk_companion_spec_dir(&pkg, "my_proto", "my_proto");
+        assert_eq!(resolved.as_deref(), Some(specs.as_path()));
+
+        let _ = std::fs::remove_dir_all(&tmp_root);
     }
 }

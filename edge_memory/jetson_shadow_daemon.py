@@ -31,16 +31,46 @@ EDGE_DIR = Path(__file__).resolve().parent
 if str(EDGE_DIR) not in sys.path:
     sys.path.insert(0, str(EDGE_DIR))
 
-from kuzu_cpg_engine import KuzuCpgEngine
-from graphnosis_engine import GraphnosisEngine, AssertionStatus
-from sophia_episodic_memory import SophiaEpisodicMemory
-from puma_symbolic_engine import PumaSymbolicEngine, StructDef, PtbCommand
-from cognee_ecl_feedback import CogneeEclFeedbackEngine
+KuzuCpgEngine = None
+GraphnosisEngine = None
+AssertionStatus = None
+SophiaEpisodicMemory = None
+PumaSymbolicEngine = None
+StructDef = None
+PtbCommand = None
+CogneeEclFeedbackEngine = None
+GraphDatabase = None
 
-try:
-    from neo4j import GraphDatabase
-except ImportError:
-    GraphDatabase = None
+
+def _ensure_edge_engine_imports() -> None:
+    """Lazy-load heavy C++/graph/driver modules so `recovery-cycle` CLI starts fast."""
+    global KuzuCpgEngine, GraphnosisEngine, AssertionStatus
+    global SophiaEpisodicMemory, PumaSymbolicEngine, StructDef, PtbCommand
+    global CogneeEclFeedbackEngine, GraphDatabase
+    if KuzuCpgEngine is not None:
+        return
+    from kuzu_cpg_engine import KuzuCpgEngine as _KuzuCpgEngine
+    from graphnosis_engine import GraphnosisEngine as _GraphnosisEngine, AssertionStatus as _AssertionStatus
+    from sophia_episodic_memory import SophiaEpisodicMemory as _SophiaEpisodicMemory
+    from puma_symbolic_engine import (
+        PumaSymbolicEngine as _PumaSymbolicEngine,
+        StructDef as _StructDef,
+        PtbCommand as _PtbCommand,
+    )
+    from cognee_ecl_feedback import CogneeEclFeedbackEngine as _CogneeEclFeedbackEngine
+    try:
+        from neo4j import GraphDatabase as _GraphDatabase
+    except ImportError:
+        _GraphDatabase = None
+    KuzuCpgEngine = _KuzuCpgEngine
+    GraphnosisEngine = _GraphnosisEngine
+    AssertionStatus = _AssertionStatus
+    SophiaEpisodicMemory = _SophiaEpisodicMemory
+    PumaSymbolicEngine = _PumaSymbolicEngine
+    StructDef = _StructDef
+    PtbCommand = _PtbCommand
+    CogneeEclFeedbackEngine = _CogneeEclFeedbackEngine
+    GraphDatabase = _GraphDatabase
 
 
 def _resolve_default_base_dir() -> str:
@@ -77,6 +107,7 @@ class JetsonShadowDaemon:
         neo4j_hosts: Optional[List[str]] = None,
         neo4j_auth: tuple = ("neo4j", "shadow2026!"),
     ) -> None:
+        _ensure_edge_engine_imports()
         self.base_dir = Path(base_dir if base_dir is not None else _resolve_default_base_dir())
         self.data_dir = self.base_dir / "data"
         self.memory_dir = self.data_dir / "memory"
@@ -257,17 +288,63 @@ class JetsonShadowDaemon:
         }
 
     def status_report(self) -> Dict[str, Any]:
-        """Compile status report for CLI and IPC clients."""
+        """Compile status report for CLI and IPC clients from live Kuzu/Neo4j/RAM probes."""
+        ram_metrics = self.get_system_ram_metrics()
+        ram_probe_ok = "error" not in ram_metrics
+        ram_budget_ok = bool(ram_metrics.get("jetson_ram_budget_compliant", False)) if ram_probe_ok else False
+
+        kuzu_path = self.memory_dir / "kuzu_db"
+        kuzu_exists = kuzu_path.exists()
+        kuzu_connected = False
+        if getattr(self.kuzu, "conn", None) is not None:
+            try:
+                self.kuzu.conn.execute("RETURN 1").get_next()
+                kuzu_connected = True
+            except Exception:
+                kuzu_connected = False
+
+        neo4j_connected = False
+        if self.neo4j_driver is not None:
+            try:
+                self.neo4j_driver.verify_connectivity()
+                neo4j_connected = True
+            except Exception:
+                neo4j_connected = False
+
+        sophia_ok = False
+        sophia_stats: Dict[str, Any] = {}
+        try:
+            sophia_stats = self.sophia.get_statistics()
+            sophia_ok = True
+        except Exception as exc:
+            sophia_stats = {"error": str(exc)}
+
+        if kuzu_connected and neo4j_connected and ram_probe_ok and ram_budget_ok:
+            derived_status = "ONLINE"
+        elif kuzu_connected or neo4j_connected or sophia_ok:
+            derived_status = "DEGRADED"
+        else:
+            derived_status = "OFFLINE"
+
         return {
-            "status": "ONLINE",
+            "status": derived_status,
             "role": "Jetson Orin Nano Edge Memory Controller",
             "architecture": "aarch64",
-            "ram": self.get_system_ram_metrics(),
-            "kuzu_db": str(self.memory_dir / "kuzu_db"),
+            "ram": ram_metrics,
+            "kuzu_db": str(kuzu_path),
+            "kuzu_connected": kuzu_connected,
             "graphnosis_summary": self.graphnosis.get_summary(),
-            "sophia_episodes": self.sophia.get_statistics(),
+            "sophia_episodes": sophia_stats,
             "cognee_penalties": self.cognee.strategy_penalties,
-            "neo4j_connected": self.neo4j_driver is not None,
+            "neo4j_connected": neo4j_connected,
+            "probes": {
+                "kuzu_db_exists": kuzu_exists,
+                "kuzu_connected": kuzu_connected,
+                "neo4j_connected": neo4j_connected,
+                "ram_probe_ok": ram_probe_ok,
+                "ram_budget_compliant": ram_budget_ok,
+                "sophia_connected": sophia_ok,
+            },
             "timestamp": time.time(),
         }
 

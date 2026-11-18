@@ -742,6 +742,7 @@ pub fn is_ungrounded_free_var_smt(smt_text: &str) -> bool {
             || lower.contains("(declare-const post_balance"));
     lower.contains("[ungrounded_free_var_template]")
         || lower.contains("model_template_ungrounded")
+        || lower.contains("[model_spec_template]")
         || (has_free_balance_vars && !lower.contains("[concrete_target_smt2]"))
 }
 
@@ -817,42 +818,62 @@ pub fn synthesize_dynamic_property_spec(
     if target_valid {
         let lower_proto = seed.target_protocol.to_ascii_lowercase();
         let lower_fn = seed.target_function.to_ascii_lowercase();
-        let concrete_transition = if lower_fn.contains("shlw") || lower_proto.contains("cetus") && obs.contains("post_val") {
-            ";; Concrete transition relation: swap/shift bound must preserve pre <= post without upper 64-bit truncation\n\
-             (declare-const pre_val (_ BitVec 256))\n\
-             (declare-const post_val (_ BitVec 256))\n\
-             (declare-const shift_n (_ BitVec 256))\n\
-             (assert (bvugt pre_val (_ bv0 256)))\n\
-             (assert (or (bvult post_val pre_val) (not (= (bvlshr shift_n (_ bv192 256)) (_ bv0 256)))))\n"
-                .to_string()
+        if lower_fn.contains("shlw") || (lower_proto.contains("cetus") && obs.contains("post_val")) {
+            let concrete_transition = format!(
+                ";; Concrete target-bound transition relation ({}::{}) with 256-bit overflow mask\n\
+                 (declare-const pre_val (_ BitVec 256))\n\
+                 (declare-const post_val (_ BitVec 256))\n\
+                 (declare-const shift_n (_ BitVec 256))\n\
+                 (define-fun shlw_mask () (_ BitVec 256) (bvshl (_ bv18446744073709551615 256) (_ bv192 256)))\n\
+                 (assert (bvugt pre_val (_ bv0 256)))\n\
+                 (assert (or (bvult post_val pre_val) (and (bvugt shift_n shlw_mask) (not (= (bvlshr shift_n (_ bv192 256)) (_ bv0 256))))))\n",
+                seed.target_module.trim(),
+                seed.target_function.trim()
+            );
+            compiled.smtlib2_qf_bv256_theorem = format!(
+                ";; [CONCRETE_TARGET_SMT2] target={} digest={} cp={}\n\
+                 ;; [DEFECT_TRIPLE] #{} = ({} -> {} -> {})\n\
+                 ;; [OBSERVATION] {}\n\
+                 (set-logic QF_BV)\n\
+                 {}\
+                 (check-sat)\n\
+                 (get-model)\n",
+                qualified_target,
+                seed.package_digest,
+                seed.checkpoint,
+                seed.defect_triple_id,
+                tp0,
+                tp1,
+                tp2,
+                obs,
+                concrete_transition
+            );
         } else {
-            ";; Concrete transition relation: economic invariant across producer -> propagator -> monetizer\n\
-             (declare-const pre_balance (_ BitVec 256))\n\
-             (declare-const post_balance (_ BitVec 256))\n\
-             (declare-const debt_floor (_ BitVec 256))\n\
-             (assert (bvugt pre_balance (_ bv0 256)))\n\
-             (assert (bvugt debt_floor (_ bv0 256)))\n\
-             (assert (or (bvult post_balance pre_balance) (bvult post_balance debt_floor)))\n"
-                .to_string()
-        };
-        compiled.smtlib2_qf_bv256_theorem = format!(
-            ";; [CONCRETE_TARGET_SMT2] target={} digest={} cp={}\n\
-             ;; [DEFECT_TRIPLE] #{} = ({} -> {} -> {})\n\
-             ;; [OBSERVATION] {}\n\
-             (set-logic QF_BV)\n\
-             {}\
-             (check-sat)\n\
-             (get-model)\n",
-            qualified_target,
-            seed.package_digest,
-            seed.checkpoint,
-            seed.defect_triple_id,
-            tp0,
-            tp1,
-            tp2,
-            obs,
-            concrete_transition
-        );
+            // Generic balance fallback lacks concrete bytecode transition bounds; keep [MODEL_SPEC_TEMPLATE]
+            // so `is_ungrounded_free_var_smt` routes verification to MoveScanner AST checks instead of trivial SAT.
+            compiled.smtlib2_qf_bv256_theorem = format!(
+                ";; [MODEL_SPEC_TEMPLATE] target={} digest={} cp={} -- generic fallback lacks concrete bytecode transition bounds; route to MoveScanner AST checks\n\
+                 ;; [DEFECT_TRIPLE] #{} = ({} -> {} -> {})\n\
+                 ;; [OBSERVATION] {}\n\
+                 (set-logic QF_BV)\n\
+                 (declare-const pre_balance (_ BitVec 256))\n\
+                 (declare-const post_balance (_ BitVec 256))\n\
+                 (declare-const debt_floor (_ BitVec 256))\n\
+                 (assert (bvugt pre_balance (_ bv0 256)))\n\
+                 (assert (bvugt debt_floor (_ bv0 256)))\n\
+                 (assert (or (bvult post_balance pre_balance) (bvult post_balance debt_floor)))\n\
+                 (check-sat)\n\
+                 (get-model)\n",
+                qualified_target,
+                seed.package_digest,
+                seed.checkpoint,
+                seed.defect_triple_id,
+                tp0,
+                tp1,
+                tp2,
+                obs
+            );
+        }
     } else {
         compiled.smtlib2_qf_bv256_theorem = format!(
             ";; [UNGROUNDED_FREE_VAR_TEMPLATE] Unconstrained or unqualified model for {} (CP {}) -- NOT a standalone target-bound exploit witness\n\
@@ -1171,5 +1192,24 @@ mod tests {
         assert!(!artifacts.sui_prover_msl_spec.is_empty());
         assert!(!artifacts.certora_cvlm_rule.is_empty());
         assert!(!artifacts.parallax_replay_payload.is_empty());
+        assert!(artifacts.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
+        assert!(!is_ungrounded_free_var_smt(&artifacts.smtlib2_qf_bv256_theorem));
+    }
+
+    #[test]
+    fn test_generic_fallback_keeps_model_spec_template_for_movescanner_routing() {
+        let generic_seed = crate::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
+            "Suilend",
+            "lending_market",
+            "borrow",
+            "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+            341905794,
+            19,
+            101,
+        );
+        let (_spec, compiled) = synthesize_dynamic_property_spec(&generic_seed, None);
+        assert!(compiled.smtlib2_qf_bv256_theorem.contains("[MODEL_SPEC_TEMPLATE]"));
+        assert!(!compiled.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
+        assert!(is_ungrounded_free_var_smt(&compiled.smtlib2_qf_bv256_theorem));
     }
 }

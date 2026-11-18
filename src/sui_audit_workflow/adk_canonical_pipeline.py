@@ -784,32 +784,137 @@ class VerifierAgent:
         prior_verdicts: Optional[List[Dict[str, Any]]] = None,
         graph_context: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        graph_items = [g for g in (graph_context or []) if isinstance(g, dict)]
+        graph_items = [g for g in (graph_context or []) if isinstance(g, dict) and g]
+        prior_items = [v for v in (prior_verdicts or []) if isinstance(v, dict) and v]
+
+        graph_query_ids = [
+            str(g.get("query_id") or g.get("name"))
+            for g in graph_items
+            if g.get("query_id") or g.get("name")
+        ]
+        graph_protocols: List[str] = []
+        graph_row_count = 0
+        for g in graph_items:
+            if isinstance(g.get("protocol"), str) and g["protocol"]:
+                graph_protocols.append(g["protocol"])
+            for gp in (g.get("protocols_14") or []):
+                if isinstance(gp, str) and gp:
+                    graph_protocols.append(gp)
+            graph_row_count += int(g.get("row_count", 0) or 0)
+            if isinstance(g.get("sample"), list):
+                graph_row_count += len(g["sample"])
+
+        prior_invariant_ids = [
+            str(v.get("invariant_id") or v.get("invariant_name"))
+            for v in prior_items
+            if v.get("invariant_id") or v.get("invariant_name")
+        ]
+        prior_tokens: Set[str] = set()
+        for v in prior_items:
+            for d in (v.get("domains") or []):
+                if isinstance(d, str) and d.strip():
+                    prior_tokens.update(tok for tok in d.lower().replace("-", "_").split("_") if len(tok) >= 3)
+            for field_name in ("invariant_id", "invariant_name", "defensive_guidance"):
+                val = v.get(field_name)
+                if isinstance(val, str) and val.strip():
+                    prior_tokens.update(
+                        tok for tok in val.lower().replace("::", "_").replace("-", "_").split("_") if len(tok) >= 4
+                    )
+
+        proto_tokens = {
+            tok for tok in target_protocol.lower().replace("-", "_").replace(" ", "_").split("_") if len(tok) >= 3
+        }
+        mod_fn_tokens = {
+            tok
+            for raw in (str(anomaly_data.get("module_name") or ""), str(anomaly_data.get("target_function") or ""))
+            for tok in raw.lower().replace("::", "_").split("_")
+            if len(tok) >= 4
+        }
+        graph_proto_tokens = {
+            tok
+            for gp in graph_protocols
+            for tok in gp.lower().replace("-", "_").split("_")
+            if len(tok) >= 3
+        }
+
         logger.info(
-            f"[{self.params.role}] Running Sui/Move Prover + Z3 SMT verification with timeout {self.v_params.solver_timeout_ms}ms (graph_nodes={len(graph_items)})"
+            f"[{self.params.role}] Running Sui/Move Prover + Z3 SMT verification for {target_protocol} "
+            f"with timeout {self.v_params.solver_timeout_ms}ms (graph_nodes={len(graph_items)}, prior_verdicts={len(prior_items)})"
         )
         t0 = time.perf_counter()
-        proofs = self.runner.verify_all_invariants()
+        all_proofs = self.runner.verify_all_invariants()
+
+        def _proof_haystack(p: Any) -> str:
+            return " ".join(
+                [
+                    str(getattr(p, "protocol_name", "")),
+                    str(getattr(p, "module_name", "")),
+                    str(getattr(p, "function_name", "")),
+                    str(getattr(p, "invariant_name", "")),
+                ]
+            ).lower()
+
+        matched_proofs = [
+            p
+            for p in all_proofs
+            if any(tok in _proof_haystack(p) for tok in proto_tokens)
+            or any(tok in _proof_haystack(p) for tok in mod_fn_tokens)
+        ]
+        # Cross-protocol graph neighbors or prior Verifikationswissen domains expand scope when protocol has matches or no direct hits
+        context_matched_proofs = [
+            p
+            for p in all_proofs
+            if p not in matched_proofs
+            and (
+                any(tok in _proof_haystack(p) for tok in prior_tokens)
+                or (
+                    target_protocol in graph_protocols
+                    and any(tok in _proof_haystack(p) for tok in graph_proto_tokens)
+                )
+            )
+        ]
+        scoped_proofs = matched_proofs + context_matched_proofs
+        proofs = scoped_proofs if scoped_proofs else all_proofs
         dur_ms = max(1, int((time.perf_counter() - t0) * 1000))
         counterexamples = [p for p in proofs if p.counterexample_found]
         holding = [p for p in proofs if p.property_holds]
+
+        graph_context_applied = bool(graph_items) and (
+            bool(graph_query_ids) or bool(graph_protocols) or graph_row_count > 0 or bool(context_matched_proofs)
+        )
+        selected_invariant = (
+            matched_proofs[0].invariant_name
+            if matched_proofs
+            else (
+                prior_invariant_ids[0]
+                if prior_invariant_ids
+                else (self.v_params.invariants[0] if self.v_params.invariants else "inv_solvency")
+            )
+        )
 
         return {
             "protocol_name": target_protocol,
             "package_id": anomaly_data.get("package_id", "0x0"),
             "function_name": anomaly_data.get("target_function", "unknown"),
-            "invariant_checked": self.v_params.invariants[0] if self.v_params.invariants else "inv_solvency",
+            "invariant_checked": selected_invariant,
             "property_holds": len(counterexamples) == 0,
             "counterexample_found": len(counterexamples) > 0,
             "proof_timeout": False,
             "spec_coverage": round(sum(p.spec_coverage for p in proofs) / max(1, len(proofs)), 4),
             "solver_engine": "sui_prover_z3_smt",
             "proofs_executed": len(proofs),
+            "total_runner_proofs": len(all_proofs),
+            "protocol_matched_proofs": len(matched_proofs),
+            "context_expanded_proofs": len(context_matched_proofs),
+            "protocol_filter_fallback": len(scoped_proofs) == 0,
             "properties_holding": len(holding),
             "counterexamples_found": len(counterexamples),
-            "verifikationswissen_invariants_loaded": len(prior_verdicts or []),
-            "graph_context_applied": len(graph_items) > 0,
+            "verifikationswissen_invariants_loaded": len(prior_items),
+            "prior_verdicts_applied": len(prior_items) > 0,
+            "prior_invariant_ids": prior_invariant_ids[:10],
+            "graph_context_applied": graph_context_applied,
             "graph_context_consumed": len(graph_items),
+            "graph_query_ids": graph_query_ids,
             "counterexample_trace": counterexamples[0].counterexample_trace if counterexamples else "UNSAT: All invariants held.",
             "execution_duration_ms": dur_ms,
         }

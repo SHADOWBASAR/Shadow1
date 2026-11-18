@@ -210,26 +210,52 @@ class GraphnosisEngine:
         return True
 
     def trigger_upgrade_cascade(self, old_package_id: str, new_package_id: str) -> int:
-        """UPGRADES_TO Stale-Kaskade: Alle Assertions, die am alten Package hängen, werden STALE."""
-        self.add_edge(
+        """UPGRADES_TO Stale-Kaskade: Alle Assertions am alten Package sowie transitiv abhängige Knoten werden STALE."""
+        upgrade_edge = self.add_edge(
             source_id=old_package_id,
             target_id=new_package_id,
             relation="UPGRADES_TO",
             is_directed=True,
         )
 
+        # Transitive closure of affected nodes starting at old_package_id and its member nodes
+        affected_nodes: Set[str] = {old_package_id}
+        for nid, node in self.nodes.items():
+            if node.properties.get("package_id") == old_package_id and nid != new_package_id:
+                affected_nodes.add(nid)
+
+        cascade_relations = {"DEPENDS_ON", "CALLS", "UPGRADES_TO"}
+        queue: List[str] = list(affected_nodes)
+        while queue:
+            curr = queue.pop(0)
+            for edge in self.edges.values():
+                if edge.edge_id == upgrade_edge.edge_id or edge.relation not in cascade_relations:
+                    continue
+                if edge.target_id == curr and edge.source_id != new_package_id:
+                    if edge.source_id not in affected_nodes:
+                        affected_nodes.add(edge.source_id)
+                        queue.append(edge.source_id)
+                elif not edge.is_directed and edge.source_id == curr and edge.target_id != new_package_id:
+                    if edge.target_id not in affected_nodes:
+                        affected_nodes.add(edge.target_id)
+                        queue.append(edge.target_id)
+
+            for nid, node in self.nodes.items():
+                if node.properties.get("package_id") == curr and nid != new_package_id:
+                    if nid not in affected_nodes:
+                        affected_nodes.add(nid)
+                        queue.append(nid)
+
         stale_count = 0
         for rec in self.assertions.values():
-            # Check if subject node is old package or transitively belongs to it
-            subj = self.nodes.get(rec.subject_node_id)
-            if subj and (subj.node_id == old_package_id or subj.properties.get("package_id") == old_package_id):
+            if rec.subject_node_id in affected_nodes:
                 if rec.status != AssertionStatus.STALE:
-                    self.transition_status(
+                    if self.transition_status(
                         rec.assertion_id,
                         AssertionStatus.STALE,
                         reason=f"Package upgrade cascade: {old_package_id} -> {new_package_id}",
-                    )
-                    stale_count += 1
+                    ):
+                        stale_count += 1
         return stale_count
 
     def get_summary(self) -> Dict[str, Any]:

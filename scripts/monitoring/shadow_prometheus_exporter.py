@@ -95,6 +95,8 @@ MOVY_TARGETS = [
     "turbos_bucket_aftermath",
     "triplet1_cetus_navi_deepbook",
     "triplet2_scallop_suilend_xoracle",
+    "w9_clmm_hydrated",
+    "w10_orderbook_hydrated",
 ]
 
 
@@ -207,13 +209,13 @@ def probe_cvlm_available(ttl=60.0):
     return cached_call("cli:cvlm_real", ttl, _run, 0)
 
 
-def probe_neo4j_counts():
+def probe_neo4j_metrics():
     if check_socket("127.0.0.1", 7687) != 1:
-        return None, None
+        return None, None, None
     try:
         from neo4j import GraphDatabase
     except Exception:
-        return None, None
+        return None, None, None
     pw = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
     user = os.environ.get("NEO4J_USER", "neo4j")
     driver = None
@@ -222,17 +224,24 @@ def probe_neo4j_counts():
         with driver.session() as session:
             nodes_rec = session.run("MATCH (n) RETURN count(n) AS cnt").single()
             rels_rec = session.run("MATCH ()-[r]->() RETURN count(r) AS cnt").single()
+            dual_rec = session.run("MATCH (n:DualGraphNode) RETURN count(n) AS cnt").single()
             nodes = int(nodes_rec["cnt"]) if nodes_rec else None
             rels = int(rels_rec["cnt"]) if rels_rec else None
-            return nodes, rels
+            dual_nodes = int(dual_rec["cnt"]) if dual_rec else None
+            return nodes, rels, dual_nodes
     except Exception:
-        return None, None
+        return None, None, None
     finally:
         if driver is not None:
             try:
                 driver.close()
             except Exception:
                 pass
+
+
+def probe_neo4j_counts():
+    nodes, rels, _ = probe_neo4j_metrics()
+    return nodes, rels
 
 
 def count_movy_oracle_modules():
@@ -635,17 +644,31 @@ def get_metrics_text():
     output.append(f"shadow_sophia_verified_findings_total {sophia_findings}")
     output.append(f"shadow_sophia_multi_defect_combinations {sophia_defects}")
 
-    # 8. FRAMEWORK 8: Kùzu CFG & Neo4j L3 Dual-Graph (:7687 live Bolt probe)
+    # 8. FRAMEWORK 8: SQLite Graph Mirror, Kùzu L2 & Neo4j L3 Dual-Graph (:7687 live Bolt probe)
     output.append("# HELP shadow_neo4j_up Neo4j Bolt port 7687 reachability (1=up, 0=down)")
     output.append("# TYPE shadow_neo4j_up gauge")
     output.append("# HELP shadow_kuzu_l2_status Kùzu L2 embedded database file presence status")
     output.append("# TYPE shadow_kuzu_l2_status gauge")
-    output.append("# HELP shadow_kuzu_cfg_nodes Total CFG nodes in shadow_unified_graph SQLite")
+    output.append("# HELP sqlite_graph_nodes Rows in SOPHIA_DB graph_nodes SQLite mirror; not Kuzu L2; zero on unavailable or failed read")
+    output.append("# TYPE sqlite_graph_nodes gauge")
+    output.append("# HELP sqlite_graph_edges Rows in SOPHIA_DB graph_edges SQLite mirror; not Kuzu L2; zero on unavailable or failed read")
+    output.append("# TYPE sqlite_graph_edges gauge")
+    output.append("# HELP sqlite_unified_cfg_nodes Total CFG nodes in shadow_unified_graph SQLite; not Kuzu L2")
+    output.append("# TYPE sqlite_unified_cfg_nodes gauge")
+    output.append("# HELP sqlite_unified_cfg_edges Total CFG call edges in shadow_unified_graph SQLite; not Kuzu L2")
+    output.append("# TYPE sqlite_unified_cfg_edges gauge")
+    output.append("# HELP shadow_kuzu_cfg_nodes Deprecated alias of sqlite_unified_cfg_nodes; shadow_unified_graph SQLite CFG mirror, not Kuzu L2")
     output.append("# TYPE shadow_kuzu_cfg_nodes gauge")
-    output.append("# HELP shadow_kuzu_cfg_edges Total CFG call edges in shadow_unified_graph SQLite")
+    output.append("# HELP shadow_kuzu_cfg_edges Deprecated alias of sqlite_unified_cfg_edges; shadow_unified_graph SQLite CFG mirror, not Kuzu L2")
     output.append("# TYPE shadow_kuzu_cfg_edges gauge")
-    output.append("# HELP shadow_neo4j_nodes_total Total nodes in live Neo4j L3 Master (NaN if unreachable)")
+    output.append("# HELP neo4j_dual_graph_nodes Neo4j nodes labeled DualGraphNode only; not all database nodes; zero on unavailable or failed read")
+    output.append("# TYPE neo4j_dual_graph_nodes gauge")
+    output.append("# HELP neo4j_relationships All directed Neo4j relationships; not restricted to verified or DualGraph entities; zero on unavailable or failed read")
+    output.append("# TYPE neo4j_relationships gauge")
+    output.append("# HELP shadow_neo4j_nodes_total Total nodes across all labels in live Neo4j L3 Master (NaN if unreachable)")
     output.append("# TYPE shadow_neo4j_nodes_total gauge")
+    output.append("# HELP shadow_neo4j_dual_graph_nodes Neo4j DualGraphNode label-subset count (NaN if unreachable)")
+    output.append("# TYPE shadow_neo4j_dual_graph_nodes gauge")
     output.append("# HELP shadow_neo4j_relationships_total Total relationships in live Neo4j L3 Master (NaN if unreachable)")
     output.append("# TYPE shadow_neo4j_relationships_total gauge")
 
@@ -653,6 +676,25 @@ def get_metrics_text():
     kuzu_up = 1 if (os.path.exists(KUZU_DIR) and (os.path.isdir(KUZU_DIR) or os.path.getsize(KUZU_DIR) > 0)) else 0
     output.append(f"shadow_neo4j_up {neo4j_up}")
     output.append(f"shadow_kuzu_l2_status {kuzu_up}")
+
+    sqlite_graph_nodes, sqlite_graph_edges = 0, 0
+    if os.path.exists(SOPHIA_DB):
+        sconn = None
+        try:
+            sconn = open_sqlite_ro(SOPHIA_DB)
+            gn_row, ge_row = sconn.execute(
+                "SELECT (SELECT count(*) FROM graph_nodes), (SELECT count(*) FROM graph_edges)"
+            ).fetchone()
+            sqlite_graph_nodes = int(gn_row)
+            sqlite_graph_edges = int(ge_row)
+        except Exception:
+            sqlite_graph_nodes, sqlite_graph_edges = 0, 0
+        finally:
+            if sconn is not None:
+                try:
+                    sconn.close()
+                except Exception:
+                    pass
 
     contracts_cnt, funcs_cnt, calls_cnt, structs_cnt = 0, 0, 0, 0
     if os.path.exists(SHADOW_UNIFIED_SQLITE):
@@ -677,10 +719,18 @@ def get_metrics_text():
                 except Exception:
                     pass
 
-    neo4j_nodes, neo4j_rels = probe_neo4j_counts()
-    output.append(f"shadow_kuzu_cfg_nodes {contracts_cnt + funcs_cnt + structs_cnt}")
+    unified_cfg_nodes = contracts_cnt + funcs_cnt + structs_cnt
+    neo4j_nodes, neo4j_rels, neo4j_dual_nodes = probe_neo4j_metrics()
+    output.append(f"sqlite_graph_nodes {sqlite_graph_nodes}")
+    output.append(f"sqlite_graph_edges {sqlite_graph_edges}")
+    output.append(f"sqlite_unified_cfg_nodes {unified_cfg_nodes}")
+    output.append(f"sqlite_unified_cfg_edges {calls_cnt}")
+    output.append(f"shadow_kuzu_cfg_nodes {unified_cfg_nodes}")
     output.append(f"shadow_kuzu_cfg_edges {calls_cnt}")
+    output.append(f"neo4j_dual_graph_nodes {0 if neo4j_dual_nodes is None else neo4j_dual_nodes}")
+    output.append(f"neo4j_relationships {0 if neo4j_rels is None else neo4j_rels}")
     output.append(f"shadow_neo4j_nodes_total {fmt_val(neo4j_nodes)}")
+    output.append(f"shadow_neo4j_dual_graph_nodes {fmt_val(neo4j_dual_nodes)}")
     output.append(f"shadow_neo4j_relationships_total {fmt_val(neo4j_rels)}")
 
     # 9. FRAMEWORK 9: Graphnosis (.gai Engrams parsed dynamically)

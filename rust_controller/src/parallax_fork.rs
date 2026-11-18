@@ -123,6 +123,10 @@ pub struct ParallaxForkConfig {
     pub max_parallel_dry_runs: usize,
     pub test_fixture_mode: bool,
     pub recorded_checkpoint_fixtures: Option<Vec<GrpcCheckpointData>>,
+    #[serde(default)]
+    pub candidate_ptb_b64: Option<String>,
+    #[serde(default)]
+    pub candidate_sender: Option<String>,
 }
 
 impl Default for ParallaxForkConfig {
@@ -154,6 +158,8 @@ impl Default for ParallaxForkConfig {
             max_parallel_dry_runs: 100,
             test_fixture_mode: false,
             recorded_checkpoint_fixtures: None,
+            candidate_ptb_b64: None,
+            candidate_sender: None,
         }
     }
 }
@@ -269,6 +275,158 @@ impl ParallaxForkRunner {
         Ok(streamed_checkpoints)
     }
 
+    /// Maps a protocol or oracle identifier to matching verified Mainnet shared objects from
+    /// `UnifiedFrameworkController::verified_mainnet_shared_objects()`, falling back to Clock `0x6`.
+    pub fn resolve_protocol_shared_objects(protocol: &str) -> Vec<(&'static str, &'static str)> {
+        const CLOCK_ID: &str = "0x0000000000000000000000000000000000000000000000000000000000000006";
+        let norm = protocol.trim().to_ascii_lowercase();
+        let catalog = crate::framework_adapters::UnifiedFrameworkController::verified_mainnet_shared_objects();
+        let prefix = if norm.contains("cetus") {
+            Some("cetus_")
+        } else if norm.contains("deepbook") {
+            Some("deepbook_")
+        } else if norm.contains("scallop") {
+            Some("scallop_")
+        } else if norm.contains("suilend") {
+            Some("suilend_")
+        } else if norm.contains("navi") {
+            Some("navi_")
+        } else if norm.contains("pyth") {
+            Some("pyth_")
+        } else if norm.contains("wormhole") {
+            Some("wormhole_")
+        } else if norm.contains("xoracle") || norm.contains("x_oracle") {
+            Some("x_oracle_")
+        } else {
+            None
+        };
+
+        let mut matched: Vec<(&'static str, &'static str)> = prefix
+            .map(|pfx| {
+                catalog
+                    .iter()
+                    .copied()
+                    .filter(|(label, _)| label.starts_with(pfx))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        if matched.is_empty() {
+            matched.push(("sui_clock", CLOCK_ID));
+        }
+        matched
+    }
+
+    fn parse_u64_json(val: &serde_json::Value) -> Option<u64> {
+        val.as_u64()
+            .or_else(|| val.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
+    }
+
+    fn parse_f64_json(val: &serde_json::Value) -> Option<f64> {
+        val.as_f64()
+            .or_else(|| val.as_u64().map(|u| u as f64))
+            .or_else(|| val.as_str().and_then(|s| s.trim().parse::<f64>().ok()))
+    }
+
+    /// Extracts `(version_or_lamport, dynamic_field_count)` from either GraphQL `checkpoint_full`
+    /// object JSON or `sui_getObject` JSON-RPC response payloads.
+    pub fn extract_fork_object_telemetry(obj_json: &serde_json::Value) -> (Option<u64>, usize) {
+        let version = [
+            "/version",
+            "/result/data/version",
+            "/asMoveObject/version",
+            "/lamport_version",
+            "/result/data/lamport_version",
+        ]
+        .iter()
+        .find_map(|ptr| obj_json.pointer(ptr).and_then(Self::parse_u64_json));
+
+        let df_count = if let Some(nodes) = obj_json
+            .pointer("/dynamicFields/nodes")
+            .and_then(|v| v.as_array())
+        {
+            nodes.len()
+        } else if let Some(dfs) = obj_json
+            .pointer("/dynamic_fields")
+            .and_then(|v| v.as_array())
+        {
+            dfs.len()
+        } else if let Some(sz) = obj_json
+            .pointer("/result/data/content/fields/size")
+            .or_else(|| obj_json.pointer("/asMoveObject/contents/json/size"))
+            .and_then(Self::parse_u64_json)
+        {
+            sz as usize
+        } else if let Some(fields) = obj_json
+            .pointer("/result/data/content/fields")
+            .and_then(|v| v.as_object())
+        {
+            fields
+                .values()
+                .filter_map(|v| v.pointer("/fields/size").and_then(Self::parse_u64_json))
+                .map(|n| n as usize)
+                .sum()
+        } else {
+            0
+        };
+
+        (version, df_count)
+    }
+
+    fn extract_clock_timestamp_ms_from_json(obj_json: &serde_json::Value) -> Option<u64> {
+        [
+            "/result/data/content/fields/timestamp_ms",
+            "/asMoveObject/contents/json/timestamp_ms",
+            "/content/fields/timestamp_ms",
+            "/fields/timestamp_ms",
+        ]
+        .iter()
+        .find_map(|ptr| obj_json.pointer(ptr).and_then(Self::parse_u64_json))
+    }
+
+    fn extract_oracle_fields_from_json(obj_json: &serde_json::Value) -> (f64, f64, Option<u64>) {
+        let fields = obj_json
+            .pointer("/result/data/content/fields")
+            .or_else(|| obj_json.pointer("/asMoveObject/contents/json"))
+            .or_else(|| obj_json.pointer("/content/fields"));
+        let Some(f) = fields else {
+            return (0.0, 0.0, None);
+        };
+        let price = f
+            .get("price_usd")
+            .or_else(|| f.get("price"))
+            .and_then(Self::parse_f64_json)
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(0.0);
+        let conf = f
+            .get("confidence_usd")
+            .or_else(|| f.get("conf"))
+            .and_then(Self::parse_f64_json)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0);
+        let pub_ms = f
+            .get("publish_time_ms")
+            .or_else(|| f.get("timestamp_ms"))
+            .or_else(|| f.get("publish_time"))
+            .and_then(Self::parse_u64_json)
+            .map(|t| if t < 10_000_000_000 { t.saturating_mul(1000) } else { t });
+        (price, conf, pub_ms)
+    }
+
+    fn extract_real_extraction_usd_from_events(events: &[serde_json::Value]) -> f64 {
+        let mut total = 0.0;
+        for evt in events {
+            for key in ["anomalous_extraction_usd", "net_profit_usd", "extracted_usd"] {
+                if let Some(val) = evt.get(key).and_then(Self::parse_f64_json) {
+                    if val.is_finite() && val > 0.0 {
+                        total += val;
+                    }
+                }
+            }
+        }
+        total
+    }
+
     /// Run checkpoint replay across all target protocols and oracles on VM 2.
     /// In live mode: checks genuine gRPC connection and returns typed error if offline.
     /// In test_fixture_mode: executes deterministic replay using test fixture specifications.
@@ -276,6 +434,20 @@ impl ParallaxForkRunner {
         &self,
         mission_id: &str,
         custom_protocols: Option<&[&str]>,
+    ) -> Result<ParallaxReplayReport, String> {
+        self.replay_checkpoints_with_candidate_ptb(mission_id, custom_protocols, None, None)
+            .await
+    }
+
+    /// Run checkpoint replay with optional explicit candidate PTB bytes (or `config.candidate_ptb_b64`).
+    /// Keeps `total_anomalous_extraction_usd = 0.0` and `reproduced_on_fork = false` whenever no
+    /// genuine extraction is observed from real fork simulation events.
+    pub async fn replay_checkpoints_with_candidate_ptb(
+        &self,
+        mission_id: &str,
+        custom_protocols: Option<&[&str]>,
+        candidate_ptb_bytes: Option<&[u8]>,
+        candidate_sender: Option<&str>,
     ) -> Result<ParallaxReplayReport, String> {
         let active_protocols: Vec<String> = match custom_protocols {
             Some(custom) => custom.iter().map(|s| s.to_string()).collect(),
@@ -412,15 +584,76 @@ impl ParallaxForkRunner {
             Vec::new()
         };
 
-        // Fail-closed: Verify real Tonic HTTP/2 SimulateTransaction service readiness; raw ping alone cannot confirm profit.
+        // Execute explicit candidate PTB seed via Tonic gRPC SimulateTransaction / dev_inspect_ptb when provided;
+        // otherwise verify gRPC SimulateTransaction readiness while querying real fork shared objects + Clock 0x6.
         let mut status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
-        let sim_probe_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
-            transaction_bytes: Vec::new(),
-            sender: "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
-            gas_price: 1_000,
-            gas_budget: 50_000_000,
-        };
-        if !self.config.grpc_endpoint.trim().is_empty() {
+        let mut total_extraction_usd = 0.0_f64;
+        let default_sender = candidate_sender
+            .or(self.config.candidate_sender.as_deref())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("0x0000000000000000000000000000000000000000000000000000000000000000");
+
+        if let Some(seed_bytes) = candidate_ptb_bytes.filter(|b| !b.is_empty()) {
+            let ptb_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
+                transaction_bytes: seed_bytes.to_vec(),
+                sender: default_sender.to_string(),
+                gas_price: 1_000,
+                gas_budget: 50_000_000,
+            };
+            match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                &self.config.grpc_endpoint,
+                &ptb_req,
+            )
+            .await
+            {
+                Ok(sim_resp) => {
+                    let real_extracted = Self::extract_real_extraction_usd_from_events(&sim_resp.events);
+                    if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") && real_extracted > 0.0 {
+                        total_extraction_usd = real_extracted;
+                        status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                    } else if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") {
+                        status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                    } else if !sim_resp.execution_status.is_empty() {
+                        status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
+                    }
+                }
+                Err(_) => {
+                    status_label = "replayed_candidate_ptb_grpc_error".to_string();
+                }
+            }
+        } else if let Some(ptb_b64) = self.config.candidate_ptb_b64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            match self.dev_inspect_ptb(default_sender, ptb_b64).await {
+                Ok(inspect_json) => {
+                    let exec_status = inspect_json
+                        .get("execution_status")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let events = inspect_json
+                        .get("events")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.as_slice())
+                        .unwrap_or(&[]);
+                    let real_extracted = Self::extract_real_extraction_usd_from_events(events);
+                    if exec_status.eq_ignore_ascii_case("SUCCESS") && real_extracted > 0.0 {
+                        total_extraction_usd = real_extracted;
+                        status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                    } else if exec_status.eq_ignore_ascii_case("SUCCESS") {
+                        status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                    } else if !exec_status.is_empty() {
+                        status_label = format!("replayed_candidate_ptb_status_{}", exec_status);
+                    }
+                }
+                Err(_) => {
+                    status_label = "replayed_candidate_ptb_grpc_error".to_string();
+                }
+            }
+        } else if !self.config.grpc_endpoint.trim().is_empty() {
+            let sim_probe_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
+                transaction_bytes: Vec::new(),
+                sender: default_sender.to_string(),
+                gas_price: 1_000,
+                gas_budget: 50_000_000,
+            };
             if let Ok(sim_resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
                 &self.config.grpc_endpoint,
                 &sim_probe_req,
@@ -435,39 +668,123 @@ impl ParallaxForkRunner {
             }
         }
 
-        let live_clock_ms = self.fetch_live_clock_timestamp_ms().await;
-        let oracle_states: Vec<OracleProviderState> = self
-            .config
-            .oracles
-            .iter()
-            .map(|prov| OracleProviderState {
+        // Cache fetched fork shared objects to avoid redundant I/O across protocols and oracles.
+        const CLOCK_ID: &str = "0x0000000000000000000000000000000000000000000000000000000000000006";
+        let mut obj_cache: std::collections::HashMap<String, Option<serde_json::Value>> =
+            std::collections::HashMap::new();
+        let clock_json = self.fetch_fork_object(CLOCK_ID).await.ok();
+        let live_clock_ms = clock_json
+            .as_ref()
+            .and_then(Self::extract_clock_timestamp_ms_from_json);
+        let clock_accessible = clock_json.is_some();
+        obj_cache.insert(CLOCK_ID.to_string(), clock_json);
+
+        let mut oracle_states = Vec::with_capacity(self.config.oracles.len());
+        for prov in &self.config.oracles {
+            let obj_entry = Self::resolve_protocol_shared_objects(prov).into_iter().next();
+            let fetched_oracle = if let Some((_, obj_id)) = obj_entry {
+                if let Some(cached) = obj_cache.get(obj_id) {
+                    cached.clone()
+                } else {
+                    let res = self.fetch_fork_object(obj_id).await.ok();
+                    obj_cache.insert(obj_id.to_string(), res.clone());
+                    res
+                }
+            } else {
+                None
+            };
+            let (price_usd, confidence_usd, pub_ms) = fetched_oracle
+                .as_ref()
+                .map(Self::extract_oracle_fields_from_json)
+                .unwrap_or((0.0, 0.0, None));
+            let staleness_ms = match (live_clock_ms, pub_ms) {
+                (Some(clock_ms), Some(p_ms)) => clock_ms.saturating_sub(p_ms),
+                _ if fetched_oracle.is_some() || clock_accessible => 0,
+                _ => self.config.simulated_oracle_lag_ms,
+            };
+            let is_stale = pub_ms.is_some() && live_clock_ms.is_some() && staleness_ms > 10_000;
+            oracle_states.push(OracleProviderState {
                 provider: prov.clone(),
-                price_usd: 0.0,
-                confidence_usd: 0.0,
-                staleness_ms: live_clock_ms.map(|_| 0).unwrap_or(self.config.simulated_oracle_lag_ms),
-                is_stale: false,
-            })
-            .collect();
-        let observations: Vec<ProtocolReplayObservation> = active_protocols
-            .iter()
-            .map(|proto| ProtocolReplayObservation {
+                price_usd,
+                confidence_usd,
+                staleness_ms,
+                is_stale,
+            });
+        }
+
+        let observed_cp = grpc_checkpoints
+            .first()
+            .map(|c| c.sequence_number)
+            .unwrap_or(self.config.checkpoint_start);
+        let per_proto_extraction = if total_extraction_usd > 0.0 && !active_protocols.is_empty() {
+            total_extraction_usd / active_protocols.len() as f64
+        } else {
+            0.0
+        };
+
+        let mut accessible_objects_count = usize::from(clock_accessible);
+        let mut observations = Vec::with_capacity(active_protocols.len());
+        for proto in &active_protocols {
+            let shared_objs = Self::resolve_protocol_shared_objects(proto);
+            let mut parent_obj_id = shared_objs
+                .first()
+                .map(|(_, id)| (*id).to_string())
+                .unwrap_or_else(|| CLOCK_ID.to_string());
+            let mut max_df_count = 0usize;
+            let mut proto_obj_accessible = false;
+
+            for (_, obj_id) in shared_objs.into_iter().take(2) {
+                let fetched = if let Some(cached) = obj_cache.get(obj_id) {
+                    cached.clone()
+                } else {
+                    let res = self.fetch_fork_object(obj_id).await.ok();
+                    obj_cache.insert(obj_id.to_string(), res.clone());
+                    res
+                };
+                if let Some(json) = fetched {
+                    proto_obj_accessible = true;
+                    accessible_objects_count += 1;
+                    let (_ver, df_cnt) = Self::extract_fork_object_telemetry(&json);
+                    if df_cnt > max_df_count {
+                        max_df_count = df_cnt;
+                    }
+                    parent_obj_id = obj_id.to_string();
+                }
+            }
+
+            let oracle_price_usd = oracle_states
+                .iter()
+                .find(|o| o.price_usd > 0.0)
+                .map(|o| o.price_usd)
+                .unwrap_or(0.0);
+            observations.push(ProtocolReplayObservation {
                 protocol: proto.clone(),
-                checkpoint_seq: self.config.checkpoint_start,
-                oracle_price_usd: 0.0,
+                checkpoint_seq: observed_cp,
+                oracle_price_usd,
                 spot_price_usd: 0.0,
                 price_divergence_pct: 0.0,
                 share_ratio_delta: 0.0,
-                anomalous_dust_extracted: 0.0,
+                anomalous_dust_extracted: per_proto_extraction,
                 dynamic_field_check: DynamicFieldIsolationState {
-                    parent_object_id: format!("fork_cp_{}_{}", self.config.checkpoint_start, proto.to_lowercase()),
-                    dynamic_field_count: 0,
+                    parent_object_id: if proto_obj_accessible || parent_obj_id != CLOCK_ID {
+                        parent_obj_id
+                    } else {
+                        CLOCK_ID.to_string()
+                    },
+                    dynamic_field_count: max_df_count,
                     has_orphaned_keys: false,
                     has_type_collision: false,
                 },
                 oracle_states: oracle_states.clone(),
-                invariant_passed: true,
-            })
-            .collect();
+                invariant_passed: per_proto_extraction <= 0.0,
+            });
+        }
+
+        if accessible_objects_count > 0
+            && status_label == "replayed_in_parallel_forks_via_tonic_grpc_no_extraction"
+        {
+            status_label = "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction".to_string();
+        }
 
         let total_checkpoints = self.config.checkpoint_end.saturating_sub(self.config.checkpoint_start).max(1);
 
@@ -478,9 +795,9 @@ impl ParallaxForkRunner {
             protocols_evaluated: active_protocols,
             oracles_evaluated: self.config.oracles.clone(),
             simulated_oracle_lag_ms: self.config.simulated_oracle_lag_ms,
-            total_anomalous_extraction_usd: 0.0,
+            total_anomalous_extraction_usd: total_extraction_usd,
             observations,
-            reproduced_on_fork: false,
+            reproduced_on_fork: total_extraction_usd > 0.0,
             temporal_window: "live_grpc_window".to_string(),
             status: status_label,
             grpc_streaming_active: self.config.use_grpc_streaming,
@@ -576,9 +893,7 @@ impl ParallaxForkRunner {
     /// Fetches the real Clock 0x6 timestamp_ms from `checkpoint_full` or the JSON-RPC shim (`:9000`).
     pub async fn fetch_live_clock_timestamp_ms(&self) -> Option<u64> {
         let res = self.fetch_fork_object("0x0000000000000000000000000000000000000000000000000000000000000006").await.ok()?;
-        res.pointer("/result/data/content/fields/timestamp_ms")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<u64>().ok())
+        Self::extract_clock_timestamp_ms_from_json(&res)
     }
 
     /// Executes PTB simulation via pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
@@ -628,5 +943,105 @@ impl ParallaxForkRunner {
             }
         }
         Err(format!("Failed Tonic gRPC SimulateTransaction: {}", last_err))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_protocol_shared_objects_maps_catalog_and_clock() {
+        let cetus_objs = ParallaxForkRunner::resolve_protocol_shared_objects("Cetus_CLMM");
+        assert!(cetus_objs.iter().any(|(k, _)| *k == "cetus_global_config"));
+        assert!(cetus_objs
+            .iter()
+            .any(|(_, id)| *id == "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"));
+
+        let scallop_objs = ParallaxForkRunner::resolve_protocol_shared_objects("Scallop");
+        assert!(scallop_objs.iter().any(|(k, _)| *k == "scallop_market_core"));
+
+        let unknown_objs = ParallaxForkRunner::resolve_protocol_shared_objects("Typus");
+        assert_eq!(unknown_objs[0].0, "sui_clock");
+        assert!(unknown_objs[0].1.ends_with("0006"));
+    }
+
+    #[test]
+    fn test_extract_fork_object_telemetry_and_clock() {
+        let rpc_obj = serde_json::json!({
+            "result": {
+                "data": {
+                    "objectId": "0x0000000000000000000000000000000000000000000000000000000000000006",
+                    "version": "341905794",
+                    "content": {
+                        "fields": {
+                            "timestamp_ms": "1730500001234",
+                            "pools": { "fields": { "size": "17" } }
+                        }
+                    }
+                }
+            }
+        });
+        let (ver, df_cnt) = ParallaxForkRunner::extract_fork_object_telemetry(&rpc_obj);
+        assert_eq!(ver, Some(341_905_794));
+        assert_eq!(df_cnt, 17);
+        assert_eq!(
+            ParallaxForkRunner::extract_clock_timestamp_ms_from_json(&rpc_obj),
+            Some(1_730_500_001_234)
+        );
+
+        let gql_obj = serde_json::json!({
+            "address": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+            "version": 8888,
+            "dynamicFields": { "nodes": [ {}, {}, {} ] }
+        });
+        let (gql_ver, gql_df) = ParallaxForkRunner::extract_fork_object_telemetry(&gql_obj);
+        assert_eq!(gql_ver, Some(8888));
+        assert_eq!(gql_df, 3);
+    }
+
+    #[tokio::test]
+    async fn test_live_replay_with_reachable_non_grpc_tcp_stays_honest_zero_extraction() {
+        // Bind a local TCP listener that accepts TCP reachability probes without fabricating extraction.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let endpoint = format!("http://{}", addr);
+        let _accept_guard = std::thread::spawn(move || {
+            for _ in 0..8 {
+                if let Ok((stream, _)) = listener.accept() {
+                    drop(stream);
+                }
+            }
+        });
+
+        let cfg = ParallaxForkConfig {
+            vm_endpoint: endpoint.clone(),
+            grpc_endpoint: endpoint,
+            use_grpc_streaming: false,
+            checkpoint_start: 341_905_794,
+            checkpoint_end: 341_905_804,
+            protocols: vec!["Cetus_CLMM".to_string()],
+            oracles: vec!["Pyth".to_string()],
+            test_fixture_mode: false,
+            ..Default::default()
+        };
+        let runner = ParallaxForkRunner::new(cfg);
+        let report = runner
+            .replay_checkpoints_with_candidate_ptb(
+                "LIVE-HONEST-ZERO-CHECK",
+                Some(&["Cetus_CLMM"]),
+                Some(b"candidate_ptb_seed"),
+                None,
+            )
+            .await
+            .expect("live replay with reachable endpoint returns honest report");
+
+        assert_eq!(report.total_anomalous_extraction_usd, 0.0);
+        assert!(!report.reproduced_on_fork);
+        assert_eq!(report.observations.len(), 1);
+        assert_eq!(
+            report.observations[0].dynamic_field_check.parent_object_id,
+            "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"
+        );
     }
 }

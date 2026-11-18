@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, str::FromStr, sync::Arc};
 
 use clap::Args;
 use color_eyre::eyre::eyre;
@@ -6,8 +6,10 @@ use movy_fuzz::{
     input::MoveFuzzInput,
     meta::FuzzMetadata,
     operations::sui_replay::{sui_fuzz_replay_seed, sui_plain_replay_seed},
+    oracles::sui::proceeds::get_balance_changes_from_effect,
 };
 use movy_replay::{
+    db::ObjectStoreMintObject,
     env::SuiTestingEnv,
     exec::SuiExecutor,
     tracer::{SelectiveTracer, TeeTracer, lcov::LineCoverageCollector, tree::TreeTracer},
@@ -17,8 +19,13 @@ use movy_sui::database::{
     graphql::GraphQlDatabase,
 };
 use movy_sui::lcov::LineCoverageMap;
-use movy_types::error::MovyError;
-use sui_types::effects::TransactionEffectsAPI;
+use movy_types::{
+    abi::MoveAddress,
+    error::MovyError,
+    input::MoveTypeTag,
+    object::MoveOwner,
+};
+use sui_types::{base_types::SuiAddress, effects::TransactionEffectsAPI};
 
 use crate::sui::utils::{read_bcs_value, read_value};
 
@@ -28,8 +35,32 @@ pub struct SuiReplaySeedArgs {
     pub seed: PathBuf,
     #[arg(short, long, help = "Path to an env file, usually env.bin")]
     pub env: PathBuf,
-    #[arg(short, long, help = "Path to a fuzz meta, usually fuzz_meta.json")]
-    pub meta: PathBuf,
+    #[arg(
+        short,
+        long,
+        help = "Path to a fuzz meta, usually fuzz_meta.json (optional for plain --trace replay)"
+    )]
+    pub meta: Option<PathBuf>,
+    #[arg(
+        long,
+        default_value_t = 342_286_025,
+        help = "Fallback Sui checkpoint when --meta is omitted"
+    )]
+    pub checkpoint: u64,
+    #[arg(
+        long,
+        default_value_t = 1303,
+        help = "Fallback epoch when --meta is omitted"
+    )]
+    pub epoch: u64,
+    #[arg(
+        long,
+        default_value_t = 1_793_971_010_672,
+        help = "Fallback epoch timestamp in ms when --meta is omitted"
+    )]
+    pub epoch_ms: u64,
+    #[arg(long, help = "Optional attacker address when --meta is omitted")]
+    pub attacker: Option<String>,
     #[arg(
         long,
         help = "Redo all fuzzing components including concolic state etc"
@@ -52,8 +83,64 @@ impl SuiReplaySeedArgs {
         let seed: MoveFuzzInput = read_value(&self.seed)?;
         tracing::info!("Loading the snapshot {}", self.env.display());
         let env: CachedSnapshot = read_bcs_value(&self.env)?;
-        tracing::info!("Loading the fuzz metadata {}", self.meta.display());
-        let meta: FuzzMetadata = read_value(&self.meta)?;
+
+        let Some(meta_path) = self.meta.as_ref() else {
+            if self.fuzz || self.lcov.is_some() {
+                return Err(eyre!("--meta is required when --fuzz or --lcov is enabled").into());
+            }
+            let gql = GraphQlDatabase::new_mystens(self.checkpoint);
+            let db = CachedStore::new(gql);
+            tracing::info!("Restoring the snapshot without oversized fuzz_meta.json...");
+            db.restore_snapshot(env);
+            let attacker: MoveAddress = match self.attacker.as_deref() {
+                Some(raw) => MoveAddress::from_str(raw)?,
+                None => SuiAddress::ZERO.into(),
+            };
+            let gas_id = db.mint_coin(
+                MoveTypeTag::from_str("0x2::sui::SUI")?,
+                MoveOwner::AddressOwner(attacker),
+                10_000_000_000,
+            )?;
+            let env = SuiTestingEnv::new(Arc::new(db));
+            let inner = env.into_inner();
+            let balance_db = inner.clone();
+            let executor = SuiExecutor::new(inner)?;
+            let tracer = if self.trace { Some(TreeTracer::new()) } else { None };
+            let out = executor.run_ptb_with_movy_tracer_gas(
+                seed.sequence.to_ptb()?,
+                self.epoch,
+                self.epoch_ms,
+                attacker.into(),
+                gas_id.into(),
+                tracer,
+            )?;
+            tracing::info!("Replay status is {:?}", &out.results.effects.status());
+            if let Some(tracer) = out.tracer {
+                let tree = tracer.take_inner();
+                let views = tree.pprint_failure_views();
+                if views.trim().is_empty() {
+                    println!("Trace:\n{}", tree.pprint());
+                } else {
+                    println!("Trace:\n{}", views);
+                }
+            }
+            if let Some(bc) = get_balance_changes_from_effect(
+                &balance_db,
+                &out.results.effects,
+                Vec::new(),
+                gas_id.into(),
+            ) {
+                let net_positive_mist: i128 =
+                    bc.iter().filter(|c| c.amount > 0).map(|c| c.amount).sum();
+                if net_positive_mist > 0 {
+                    println!("delta_mist={}", net_positive_mist);
+                }
+            }
+            return Ok(());
+        };
+
+        tracing::info!("Loading the fuzz metadata {}", meta_path.display());
+        let meta: FuzzMetadata = read_value(meta_path)?;
         let gql = GraphQlDatabase::new_mystens(meta.checkpoint);
         let db = CachedStore::new(gql);
         tracing::info!("Restoring the snapshot...");

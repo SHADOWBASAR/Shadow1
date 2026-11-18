@@ -281,8 +281,17 @@ impl NormalizedResult {
         if self.package_digest.trim().is_empty() {
             return Err("REJECTED_RULE7_MISSING_PROVENANCE: Missing immutable package_digest".to_string());
         }
-        if !self.target_version.trim().is_empty() && self.package_digest.trim().is_empty() {
-            return Err("REJECTED_RULE7_DIGEST_MISMATCH: Target version does not match package digest".to_string());
+        let tv = self.target_version.trim();
+        let pd = self.package_digest.trim();
+        if !tv.is_empty() {
+            if let Some((_, embedded_digest)) = tv.split_once('@') {
+                let emb = embedded_digest.trim();
+                if !emb.is_empty() && !emb.eq_ignore_ascii_case(pd) {
+                    return Err("REJECTED_RULE7_DIGEST_MISMATCH: Target version does not match package digest".to_string());
+                }
+            } else if tv.starts_with("0x") && pd.starts_with("0x") && !tv.eq_ignore_ascii_case(pd) {
+                return Err("REJECTED_RULE7_DIGEST_MISMATCH: Target version does not match package digest".to_string());
+            }
         }
         if self.property_status == PropertyStatus::ViolationCandidate && self.p_bounty_score < 0.85 {
             return Err(format!(

@@ -252,6 +252,22 @@ impl PropertySpec {
         for (k, v) in &self.state_bindings {
             backend_bindings.insert(k.clone(), v.object_type.clone());
         }
+        let mut backend_support_map = std::collections::BTreeMap::new();
+        for (k, v) in &self.backend_support {
+            let mapped = match v {
+                CompilerStatus::Supported => shadow_property_model::CompilerStatus::Supported,
+                CompilerStatus::PartiallySupported => {
+                    shadow_property_model::CompilerStatus::PartiallySupported
+                }
+                CompilerStatus::RequiresAssumptions => {
+                    shadow_property_model::CompilerStatus::RequiresAssumptions
+                }
+                CompilerStatus::Unexpressible => {
+                    shadow_property_model::CompilerStatus::Unexpressible
+                }
+            };
+            backend_support_map.insert(k.clone(), mapped);
+        }
         let backend_model = shadow_property_model::PropertySpecModel {
             property_id: self.property_id.clone(),
             intent: self.intent.clone(),
@@ -266,7 +282,7 @@ impl PropertySpec {
             observation: self.observation.clone(),
             source_refs: self.source_refs.clone(),
             assumptions: self.assumptions.clone(),
-            backend_support: std::collections::BTreeMap::new(),
+            backend_support: backend_support_map,
         };
         let predicate_input = format!("{} {} {}", self.property_id, self.intent, self.observation);
         let backend_pred = shadow_property_backends::TypedPredicateAst::parse_from_text(&predicate_input);
@@ -389,26 +405,25 @@ impl PropertySpec {
             )
         };
 
+        let backend_msl_raw = backend_bundle.sui_prover_spec.code_or_payload.trim();
+        let target_attr = format!("#[ext(spec(prove, target = {target_fn}))]");
+        let bound_backend_msl = if backend_msl_raw.contains("#[ext(spec(prove))]") {
+            backend_msl_raw.replace("#[ext(spec(prove))]", &target_attr)
+        } else if backend_msl_raw.contains("target =") {
+            backend_msl_raw.to_string()
+        } else {
+            format!("{target_attr}\n{backend_msl_raw}")
+        };
         let prover_msl = format!(
             "// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {}\n\
              // Intent: {}\n\
-             module specs::spec_{safe_id};\n\
-             #[mode(spec), ext(spec_only)]\n\
-             use prover::prover::{{requires, ensures, asserts}};\n\
-             #[mode(spec)]\n\
-             #[ext(spec(prove, target = {target_fn}))]\n\
-             public fun spec_{safe_id}(pre_val: u64, post_val: u64) {{\n\
-                 requires(pre_val > 0);\n\
-                 ensures(post_val >= pre_val);\n\
-                 asserts({});\n\
-             }}\n\
-             // Backend MSL template ({:?}):\n\
-             /* {} */",
+             // Observation: {}\n\
+             // TypedPredicateAst: {:?}\n\
+             {bound_backend_msl}",
             self.property_id,
             self.intent,
             self.observation,
             backend_pred,
-            backend_bundle.sui_prover_spec.code_or_payload.trim()
         );
 
         let certora_cvlm = format!(
@@ -448,6 +463,74 @@ impl PropertySpec {
         })
         .to_string();
 
+        let compiler_status = if concrete_target.is_none() {
+            // Non-executable placeholder SPEC template path
+            CompilerStatus::PartiallySupported
+        } else if !self.backend_support.is_empty() {
+            let has_supported = self
+                .backend_support
+                .values()
+                .any(|s| *s == CompilerStatus::Supported);
+            let all_supported = self
+                .backend_support
+                .values()
+                .all(|s| *s == CompilerStatus::Supported);
+            let all_unexpressible = self
+                .backend_support
+                .values()
+                .all(|s| *s == CompilerStatus::Unexpressible);
+            let has_unexpressible_or_partial = self
+                .backend_support
+                .values()
+                .any(|s| matches!(s, CompilerStatus::Unexpressible | CompilerStatus::PartiallySupported));
+            let has_requires_assumptions = self
+                .backend_support
+                .values()
+                .any(|s| *s == CompilerStatus::RequiresAssumptions);
+
+            if all_unexpressible {
+                CompilerStatus::Unexpressible
+            } else if all_supported && self.assumptions.is_empty() {
+                CompilerStatus::Supported
+            } else if has_unexpressible_or_partial && has_supported {
+                CompilerStatus::PartiallySupported
+            } else if has_requires_assumptions || !self.assumptions.is_empty() {
+                CompilerStatus::RequiresAssumptions
+            } else {
+                CompilerStatus::PartiallySupported
+            }
+        } else {
+            let movy_status = CompilerStatus::Supported;
+            let smt_status = if self.assumptions.is_empty() {
+                CompilerStatus::Supported
+            } else {
+                CompilerStatus::RequiresAssumptions
+            };
+            let prover_status = if self.assumptions.is_empty() && !self.state_bindings.is_empty() {
+                CompilerStatus::Supported
+            } else {
+                CompilerStatus::RequiresAssumptions
+            };
+            let cvlm_status = prover_status.clone();
+            let parallax_status = if pyth_prefix.is_some() || !self.state_bindings.is_empty() {
+                CompilerStatus::Supported
+            } else {
+                CompilerStatus::RequiresAssumptions
+            };
+            let statuses = [
+                movy_status,
+                smt_status,
+                prover_status,
+                cvlm_status,
+                parallax_status,
+            ];
+            if statuses.iter().all(|s| *s == CompilerStatus::Supported) {
+                CompilerStatus::Supported
+            } else {
+                CompilerStatus::RequiresAssumptions
+            }
+        };
+
         CompiledArtifacts {
             property_id: self.property_id.clone(),
             concolic_oracle_code: concolic_code,
@@ -458,7 +541,7 @@ impl PropertySpec {
             certora_cvlm_rule: certora_cvlm,
             move_regression_test: regression_test,
             parallax_replay_payload: parallax_replay,
-            compiler_status: CompilerStatus::PartiallySupported,
+            compiler_status,
         }
     }
 }
@@ -1214,5 +1297,46 @@ mod tests {
         assert_eq!(prefix[1].package_id, SUI_ORIGINAL_PYTH_PACKAGE_ID);
         assert_eq!(prefix[2].package_id, SUI_ORIGINAL_PYTH_PACKAGE_ID);
         assert_eq!(prefix[3].package_id, SUI_ORIGINAL_PYTH_PACKAGE_ID);
+    }
+
+    #[test]
+    fn test_compile_all_for_target_derives_status_and_avoids_vacuous_prover_wrapper() {
+        let mut spec = PropertySpec::new(
+            "M8_SHLW_CHECK",
+            "Cetus checked_shlw upper 64-bit overflow",
+            "M8BitShift256Overflow shift_bits: 64",
+        );
+        // Without state bindings or backend_support -> RequiresAssumptions on concrete target
+        let req_assump = spec
+            .compile_all_for_target_checked("cetus::clmm_math::checked_shlw")
+            .unwrap();
+        assert_eq!(req_assump.compiler_status, CompilerStatus::RequiresAssumptions);
+        assert!(!req_assump.sui_prover_msl_spec.contains("requires(pre_val > 0)"));
+        assert!(!req_assump.sui_prover_msl_spec.contains("ensures(post_val >= pre_val)"));
+        assert!(req_assump.sui_prover_msl_spec.contains("target = cetus::clmm_math::checked_shlw"));
+        assert!(req_assump.sui_prover_msl_spec.contains("ensures((x >> 192) == 0)"));
+
+        // With state bindings and all Supported backend_support -> Supported
+        spec.state_bindings.insert(
+            "pool".to_string(),
+            StateBinding {
+                object_id: "0x1".to_string(),
+                object_type: "0x2::pool::Pool".to_string(),
+                is_shared: true,
+                lock_contention_ms: 1.0,
+                field_keys: vec![],
+            },
+        );
+        let full = spec
+            .compile_all_for_target_checked("cetus::clmm_math::checked_shlw")
+            .unwrap();
+        assert_eq!(full.compiler_status, CompilerStatus::Supported);
+
+        // Explicit Unexpressible across backends -> Unexpressible
+        spec.backend_support.insert("Sui_Move_Prover".to_string(), CompilerStatus::Unexpressible);
+        let unexp = spec
+            .compile_all_for_target_checked("cetus::clmm_math::checked_shlw")
+            .unwrap();
+        assert_eq!(unexp.compiler_status, CompilerStatus::Unexpressible);
     }
 }

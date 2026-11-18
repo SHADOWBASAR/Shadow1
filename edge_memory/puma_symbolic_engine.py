@@ -82,39 +82,41 @@ class PumaSymbolicEngine:
         struct_def: StructDef,
         ptb_commands: List[PtbCommand],
     ) -> RuleEvaluationResult:
-        """Rule 1: Verify that a Hot-Potato struct produced in a PTB is consumed in the same PTB."""
-        if not struct_def.is_hot_potato:
+        """Rule 1: Verify that a linear type without `drop` produced in a PTB is consumed after production."""
+        if "drop" in struct_def.abilities:
             return RuleEvaluationResult(
                 rule_name="HotPotatoLinearity",
                 passed=True,
                 verdict="VALID",
-                details=f"Struct '{struct_def.name}' is not a hot potato (abilities: {struct_def.abilities})",
+                details=f"Struct '{struct_def.name}' has 'drop' ability (abilities: {struct_def.abilities})",
                 severity="INFO",
             )
 
-        # Struct is a Hot Potato. Trace creation and consumption.
+        # Linear type without `drop` (including strict Hot Potatoes without `drop` and `store`).
         produced = False
         consumed = False
         producer_idx = -1
         consumer_idx = -1
+        unconsumed_producers: List[int] = []
 
         for cmd in ptb_commands:
-            # Check if command produces the hot potato
-            for out in cmd.produces_output:
-                if struct_def.name in out:
-                    produced = True
-                    producer_idx = cmd.command_index
+            # Rejection: MakeMoveVec hides linear types in a vector without explicit consumption
+            if cmd.command_type == "MakeMoveVec":
+                for arg in cmd.arguments:
+                    if struct_def.name in arg:
+                        return RuleEvaluationResult(
+                            rule_name="HotPotatoLinearity",
+                            passed=False,
+                            verdict="VIOLATION",
+                            details=(
+                                f"Linear type '{struct_def.name}' cannot be hidden in MakeMoveVec without "
+                                f"explicit consumption at PTB command {cmd.command_index}."
+                            ),
+                            severity="CRITICAL",
+                        )
 
-            # Check if command consumes the hot potato
-            for arg in cmd.arguments:
-                if struct_def.name in arg:
-                    # In Move, consuming means passing by-value to a function that unpacks or burns it
-                    if not cmd.command_type.startswith("Transfer"):
-                        consumed = True
-                        consumer_idx = cmd.command_index
-
-            # Rejection: If passed to TransferObjects or MakeMoveVec, hot potato leaks
-            if cmd.command_type == "TransferObjects":
+            # Rejection: If passed to TransferObjects without key+store, linear resource leaks
+            if cmd.command_type == "TransferObjects" and not struct_def.can_public_transfer:
                 for arg in cmd.arguments:
                     if struct_def.name in arg:
                         return RuleEvaluationResult(
@@ -128,14 +130,35 @@ class PumaSymbolicEngine:
                             severity="CRITICAL",
                         )
 
-        if produced and not consumed:
+            # Check if command consumes the linear type
+            for arg in cmd.arguments:
+                if struct_def.name in arg:
+                    if not cmd.command_type.startswith("Transfer"):
+                        consumed = True
+                        consumer_idx = cmd.command_index
+                        # Match against an earlier producer (producer_idx < consumer_idx)
+                        matched_pos = next(
+                            (i for i, p_idx in enumerate(unconsumed_producers) if p_idx < cmd.command_index),
+                            None,
+                        )
+                        if matched_pos is not None:
+                            unconsumed_producers.pop(matched_pos)
+
+            # Check if command produces the linear type
+            for out in cmd.produces_output:
+                if struct_def.name in out:
+                    produced = True
+                    producer_idx = cmd.command_index
+                    unconsumed_producers.append(cmd.command_index)
+
+        if produced and (not consumed or unconsumed_producers or not (producer_idx < consumer_idx)):
             return RuleEvaluationResult(
                 rule_name="HotPotatoLinearity",
                 passed=False,
                 verdict="VIOLATION",
                 details=(
-                    f"Hot-Potato '{struct_def.name}' was produced at command {producer_idx} "
-                    f"but NEVER consumed within PTB scope."
+                    f"Hot-Potato '{struct_def.name}' produced at command {producer_idx} "
+                    f"was not properly consumed after production within PTB scope (consumer_idx={consumer_idx})."
                 ),
                 severity="CRITICAL",
             )
