@@ -605,5 +605,27 @@
     "jetson": "manifest/inventory reported; current live backup blocked",
     "exporter": "NameError fixed locally;full-scrape regression added;14tests passed;pending rollout",
     "full_loop_accepted_by_this_review": false
+  },
+  "openclaw_actual_runtime_verification": {
+    "observed_at": "2026-11-18T18:47:38+01:00",
+    "launcher_path_fixed": true,
+    "actual_config": "C:/Users/User/.openclaw-shadow-clean-20261111/openclaw.json",
+    "gateway_connectivity": "ok; healthHTTP200 on18790",
+    "default_model": "shadow-foundry/model-router",
+    "version": "2026.11.2",
+    "task_outcome": "direct CLI task timeout; completion unknown; no retry",
+    "previous_default_config_audit": "not proof of active config",
+    "model_or_permission_config_changed": false
+  },
+  "existing_cognitive_contract_tests": {
+    "observed_at": "2026-11-18T18:47:38+01:00",
+    "suite": "tests/test_c06_cognitive_end_to_end.py",
+    "selection": "known_property_deterministic or graph_version_object or real_backend_persistence",
+    "local_project_venv_passed": 3,
+    "vm_project_venv_passed": 3,
+    "vm_duration_seconds": 1.25,
+    "vm_test_sha256": "bf5378b16f6799ff1a4b2c50cff502df10f19b0b9207757178b12c7040193b40",
+    "uses_isolated_fixtures": true,
+    "live_jetson_daemon_loop_proven": false
   }
 }
