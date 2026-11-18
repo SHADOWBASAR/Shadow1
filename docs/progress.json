@@ -527,5 +527,20 @@
     "blanket_data_deletion": "not_established",
     "non_fuzz_cli_and_feedback": "individual live acceptance still required",
     "openclaw_gateway": "configured local endpoint unavailable"
+  },
+  "capability_restoration_plan": {
+    "entry": "implementation_plan.md#capability-restoration-without-triplets",
+    "status": "planned_not_executed",
+    "baseline_without_triplet_requirement": true,
+    "capability_groups": 14,
+    "integration_packages": [
+      "K1 data and analysis",
+      "K2 graph recall property verification",
+      "K3 native execution tracing replay",
+      "K4 feedback evidence telemetry"
+    ],
+    "existing_RJV": "continue; no restart from this plan",
+    "new_cli_inventory_gap": "trace-tx and build-deploy absent from prior eight-command subset",
+    "runtime_changed": false
   }
 }

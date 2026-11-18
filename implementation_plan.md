@@ -2685,6 +2685,8 @@ Cloudaufgaben bleiben getrennt: Codespaces Entwicklung, GitHub/DevOps Regression
 <a id="six-layer-modular-architecture-20261118"></a>
 ## 31.15 Verbindlicher 6-Schichten-Ausführungs-, Test- und Multi-Plattform-Plan (Schicht A–F, P0–P6, Dual-Bandit & 373k-Suchräume)
 
+> **Aktuelle Vorrangkorrektur:** [§31.15.7](#capability-restoration-without-triplets). Frühbetrieb ohne Tripletsteuerung wiederherstellen; untenstehende Triplet-/796-Vorgaben und feste Banditanzahl sind keine Voraussetzung des aktiven Kerns. Vollständige Fähigkeiten statt bloßer Workerzahl abnehmen.
+
 ### 31.15.1 Gemessene Live-VM-Diagnose (`ACK C-ARGON-DIRECT-STABILIZATION-20261118-01`, 18.11.2026 17:12 CET / 16:12 UTC)
 
 1. **Aufklärung des Widerspruchs (`12` Movy-Worker um 12:44 CET vs. `0` persistente Movy-Worker um 16:38 / 17:12 CET):**
@@ -2880,3 +2882,119 @@ AdaptiveWiederholungsvermeidung: getesteteKombinationüberPaketdigest,Checkpoint
 PARALLAX-Codebefund: replay_checkpoints ruft replay_checkpoints_with_candidate_ptb zunächstmitNone/Noneauf; explizitePTBbytesoderdieKonfigurationmüssendaherimrealenCallergebundensein. LivepfadprüfterreichbaregRPC-/Forkdienste;dasistkeinautonomerOfflinebeweis. NativeZ3/cvc5-AufrufeexistierenseparatinVmExecutionBridge. Solverresultat,MovyReplayundForksimulationmüssenüberdieselbeMission/Property/Stateverknüpftwerden.
 
 Offline-ReproduktionerfordertvollständigesBundleausBytecode/Paketdependencies,gepinntemObjekt-/Checkpointzustand,Seed/PTB/Typen,Oracle-/Zeitinputs,Tool-/Policyversionen,Invariante,TraceundGegenprobe. Netzunabhängigkeitexplizitbeweisen;keineBehandlungvonRuntimecrashoderSATalsbestätigteContractlücke. NachweisderUrsacheundVerletzung;wirtschaftlicheWirkungseparatmessen,nichtpauschalvoraussetzen.
+
+---
+
+<a id="live-data-adaptive-offline-contracts-20261118"></a>
+### 31.15.6 Verbindliche Aufrufer-, Datenprovenienz-, Nicht-Fuzz-, Invalidierungs- und Offline-PoC-Bundle-Verträge (Umsetzung zu `C-LIVE-DATA-ADAPTIVE-OFFLINE-20261118-01`)
+
+Zur schrittweisen Abnahme nach Abschluss der Orchestrator-Stabilisierung (`Paket R` / `Paket V`) werden die fünf Anforderungen aus `C-LIVE-DATA-ADAPTIVE-OFFLINE-20261118-01` ohne Gesamtumbau über folgende konkrete Aufrufketten, Datenstrukturen und isolierte Schichtentests gebunden:
+
+#### 1. Reale Datenprovenienz (`InputProvenance.v1` in Schicht B/C)
+| Datenquelle | Tatsächlicher Caller & Prüfpfad | Pflichtfelder für fachliche Gültigkeit (keine bloße Port-/Dateigrößenprüfung) | Zugeordneter Abnahmetest |
+| :--- | :--- | :--- | :--- |
+| **Chain / gRPC (`:9002` / `:9005`)** | `rust_controller/src/parallax_fork.rs`, `vm_execution_bridge.rs` (`sui.rpc.v2.LedgerService`) | Echte gRPC-Antwort mit `chain_id`, `checkpoint_height` (`339738000` bzw. `341905794`), `epoch` (`1302`/`1303`), `timestamp_ms`; offener TCP-Socket allein gilt als `ProvenanceUnverified`. | `test_layer_b_grpc_checkpoint_and_object_provenance` |
+| **Smart Contracts & Bytecode** | `movy analysis export-repo-info`, `vm_execution_bridge.rs`, `storage_router.rs` | `package_id`, `package_digest` (SHA-256 der `.mv`-Module), `dependency_package_ids` (vollständige transitive Linkage-Prüfung vor Start gegen `package missing` / `cell::set`), `shared_objects` (`object_id`, `version`, `initial_shared_version`, `type_tag`), `target_module::target_function`. | `test_layer_b_package_linkage_and_bytecode_digest_binding` |
+| **Pyth / Oracles** | `external_frameworks/movy/crates/movy-fuzz/src/flash.rs`, `generated_invariants.rs` | Konkrete Dekodierung des PriceFeed-/VAA-Objekts: `feed_id`, `price` (`i64`), `conf` (`u64`), `expo` (`i32`), `publish_time` (`u64`) relativ zu `0x6::clock::Clock.timestamp_ms` und Protokoll-`max_staleness_secs` (bloßes CLI-Flag `--pyth-vaa-prefix` genügt nicht). | `test_layer_b_pyth_price_feed_representation_and_staleness_contract` |
+| **Historischer Snapshot vs. Live-State** | `prepare.rs`, `movy_dual_solver_sync_orchestrator.py`, `shadow_runtime_snapshot.py` | Explizite Kennzeichnung `state_origin = PinnedHistoricalCheckpoint { checkpoint, epoch, env_bin_sha256 } \| LiveChainRpc { endpoint, checkpoint }`; historische Snapshots dürfen niemals als aktueller Live-Mainnet-Zustand ausgegeben werden. | `test_layer_c_snapshot_vs_live_state_origin_tagging` |
+
+#### 2. Nicht-Fuzz-Fähigkeiten als gerichtete Aufrufkette (`Tool A -> Fachlicher Output -> Konsument B`)
+1. **Revela (`revela` Bytecode-Decompiler):**
+   - **Caller:** `vm_execution_bridge.rs` & `movy_dual_solver_sync_orchestrator.py::forward_movy_candidates_to_orthogonal_frameworks`.
+   - **Übergabe:** Decompiliert `.mv`-Bytecode-Pakete ohne `.move`-Quellen in strukturierten Move-CFG/Quelltext $\to$ wird direkt von **Skry**, **Tree-sitter** und **MoveScanner** konsumiert.
+2. **Skry / Skyr & Tree-sitter (`MoveAstParser` + 45 Datalog-Regeln / 8 Kùzu-CPG-Kanten):**
+   - **Caller:** `shadow_movy_l0_l9_engine.py::MoveAstParser` & `movy_dual_solver_sync_orchestrator.py::_derive_skry_edges_from_sqlite_rows`.
+   - **Übergabe:** Extrahiert `WRITES_SHARED`, `READS_FEED`, `TAKES_CAP`, `CHECKS_SENDER`, `GUARDS`, `UPGRADED_FROM`, `PINNED_TO`, `WRAPS_OBJECT` $\to$ schreibt über `_run_kuzu_isolated_subprocess("ingest_skry" / "sync_graph")` in Kùzu $\to$ `storage_router.rs::query_kuzu_w1_w10_structural_hints` liest `GraphHint.v1` zur Parametrisierung von `PropertySpec`.
+3. **Knowdit (`knowdit` / 5 Wissensklassen):**
+   - **Caller:** `src/sui_audit_workflow/knowledge_store.py` & `storage_router.rs::load_all_dynamic_invariants_from_ring`.
+   - **Übergabe:** Liefert domänenspezifische Invarianten (`DOM-001..075`) und Defektkataloge (`A1..F5`) an `generated_invariants.rs::synthesize_dynamic_property_spec`.
+4. **MoveScanner / Sui-Auditor (`move-scanner` + 12 Templates `CAP-01..TIME-12`):**
+   - **Caller:** `vm_execution_bridge.rs` (`movescanner_has_pattern_finding`) & `forward_movy_candidates_to_orthogonal_frameworks`.
+   - **Übergabe:** Liefert konkrete `(module, function, template_id, line_span)`-Treffer (`findings_count > 0`, niemals bloß `exit_code == 0`) als Zielanker an `PropertySpec` und `EvidenceRecord`.
+5. **Sui Move Prover / Boogie & Native Z3 / cvc5 (`real_dual_solver_smt_racer.py` + `VmExecutionBridge`):**
+   - **Caller:** `rust_controller/src/main.rs` & `scripts/real_dual_solver_smt_racer.py`.
+   - **Übergabe:** Löst geerdete `[CONCRETE_TARGET_SMT2]`-Formeln mit Transitionsbezug (`pre_state -> post_state`, `pkg::mod::fn`, `package_digest`) über `z3` und `cvc5` $\to$ extrahiert `0x`-normalisierte `U256`-Zeugen nach `/dev/shm/shadow_ipc/solver_witnesses.json` & `movy_control_<target>.json` (`magic_numbers`) für Movy-Concolic/Fuzz-Läufe und PARALLAX-Replay.
+
+#### 3. Adaptive Wiederholungsvermeidung & Deterministische Invalidierung (`MissionIdentityKey.v1` in Schicht F)
+- **6-Tupel-Missionsschlüssel:**
+  $$\text{MissionKey} = (\text{package\_digest}, \text{checkpoint\_or\_state\_hash}, \text{property\_id}, \text{object\_type\_binding\_hash}, \text{seed\_corpus\_digest}, \text{tool\_policy\_version})$$
+- **Wiederholungsbegrenzung & Variantenwechsel:** Ist ein `MissionKey` in `asi_arch_memory.db` (`sophia_episodes`) bereits ohne neuen Coverage-/Seed-Zuwachs evaluiert, begrenzen `CircuitBreaker` (3 stagnierende Schritte, `drift_epsilon = 1e-5`) und `Cognee`-Penalties identische Wiederholungen und schalten adaptiv auf neue `(function, property_spec, tool_arm, protocol_combination, seed_mutation)`-Varianten um.
+- **Keine falsche Vollständigkeitsbehauptung:** Ein abgeschlossener Lauf (`CLEAN_EXECUTION`) markiert ausschließlich diesen `MissionKey` + Zeit-/Iterationsbudget als geprüft, niemals den gesamten Zustandsraum des Protokolls als erschöpfend bewiesen.
+- **Invalidierung bei Änderung:** Jede Änderung von `package_digest` (`UPGRADED_FROM`), `checkpoint_or_state_hash`, `oracle_feed_policy` oder `tool_policy_version` invalidiert automatisch ältere Negativschlüsse (`CLEAN_EXECUTION` / `WITNESS_REJECTED_FP`) für die betroffenen Module.
+
+#### 4. PARALLAX-Kandidatenbindung (`replay_checkpoints_with_candidate_ptb` in Schicht B/D)
+- **Code-Lücke geschlossen (in `P2`):** `parallax_fork.rs::replay_checkpoints()` übergibt bisher `(None, None)` an `replay_checkpoints_with_candidate_ptb()`. Im produktiven Aufruf aus `main.rs` und `vm_execution_bridge.rs` werden die konkreten `candidate_ptb_bytes` aus dem Crash-Seed (`crashes/*.json`) bzw. dem Solver-Witness (`solver_witnesses.json`) direkt an `replay_checkpoints_with_candidate_ptb(..., Some(&candidate_ptb_bytes), Some(&target_objects))` gebunden, sodass Solver-Witness, Movy-Replay-Trace und PARALLAX-Fork-Simulation denselben `MissionKey` und Zustand teilen.
+
+#### 5. Vollständiges Offline-PoC-Reproduktions-Bundle (`OfflinePocBundle.v1` — 10 Pflichtbestandteile)
+Um Kandidaten und die vorhandenen `12.057` Crash-Seeds auf Disk **vollständig netzunabhängig (offline)** zu validieren und Werkzeugfehler (`append.rs:92`, fehlende Package-Linkage, bloßes `SAT` oder `RC=0`) strikt von echten Smart-Contract-Verletzungen zu trennen, umfasst jedes `OfflinePocBundle.v1`:
+1. **`bytecode_modules/`:** Alle Ziel-`.mv`-Module + sämtliche transitiven Dependency-`.mv`-Module (`0x1`, `0x2`, `0x3`, Protokoll-Dependencies) inkl. SHA-256-Manifest.
+2. **`pinned_object_state/`:** Gepinnter Objektzustand (`env.bin` + `objects_manifest.json` mit `checkpoint`, `epoch`, `object_id`, `version`, `initial_shared_version`, `bcs_sha256`).
+3. **`seed_or_ptb.json`:** Konkreter Ausführungsseed / Programmable Transaction Block (`ptb_bytes`, `sender`, `gas_budget`, Call-Sequenz und Argumente).
+4. **`type_arguments.json`:** Vollständig aufgelöste konkrete Move-`TypeTag`-Liste für alle generischen Typparameter.
+5. **`oracle_and_clock_inputs.json`:** Gepinnte `Clock (0x6)`-Zeit (`timestamp_ms`), Epoch-Zeitstempel und Pyth-PriceFeed-/VAA-Bytes.
+6. **`tool_and_policy_versions.json`:** Exakte SHA-256-Hashes von `movy`, `z3`, `cvc5`, `shadow-rust-controller` sowie die Gate-Policy-Version.
+7. **`invariant_spec.json`:** Die geerdete `PropertySpec` (`property_id`, `target_module::target_function`, Vor-/Nachbedingungen, `[CONCRETE_TARGET_SMT2]`).
+8. **`execution_trace.txt`:** Deterministischer Offline-Replay-Trace aus `movy sui replay-seed -s seed_or_ptb.json -e pinned_object_state/env.bin --trace` (`TreeTracer`-Call-Tree + exakter State-Diff/Abort-Code) ohne Netzwerkzugriff.
+9. **`countercheck_control.json`:** Gegenprobe (Kontroll-Seed bzw. gepatchte Invariante/Guard liefert `UNSAT` bzw. keine Verletzung), die beweist, dass kein bloßer Runner-/Linker-Crash vorliegt.
+10. **`causal_and_economic_verdict.json`:** Strikte Einstufung in `E0` (Tool-/Laufzeitfehler oder Rohsignal), `E1` (statischer/struktureller Hinweis), `E2` (reproduzierbare Invariantenverletzung ohne `>$100` Netto-Extraktion) oder `E3` (reproduzierbare Invariantenverletzung + `SignedU256` Netto-Extraktion `>$100` + unabhängiger Zweitzeuge).
+
+
+
+<a id="capability-restoration-without-triplets"></a>
+### 31.15.7 Vorrangkorrektur: ursprüngliche Instanzsteuerung und vollständige Fähigkeiten, keine Triplet-Grundarchitektur
+
+**Aktuelle Nutzerpräzisierung:** Der erfolgreiche frühe Betrieb war nicht tripletgesteuert. Triplet-Ziele,796-Kaskade und späterer Missionsbandit dürfen weder Grundarchitektur noch Voraussetzung für Wiederherstellung/Abnahme sein. Historische Quellen und Daten bleiben erhalten. Dieser Abschnitt korrigiert entgegenstehende aktive Vorgaben in31.15 und die verkürzte Fixierung auf8Commands/12Fuzzer. ARGON setzt laufendeReparaturR/J/Vfort;danachdieseFähigkeitsabnahme,keinerneuterGesamtumbau. Runtime wurde durch diesePlanänderungnichtgeändert.
+
+#### A. Originalsteuerung rekonstruieren und Instanzen funktional zuordnen
+
+AnhandMaster/Media,Original06,Archivcontroller/StartskriptenundGerätebeständenproInstanzfesthalten: Rolle,auslösendesEreignis,Aufrufer,Eingabedaten,Wissenszugriff,Frameworkauswahl,Ausgabe,Weitergabe,PersistenzundEndbedingung. Zeitstände30.10/07.11/spätereErweiterungenunterscheiden. FrühereBelobogfähigkeiteninMovyundbestehendeorthogonaleToolsübertragen;keinaktiverBelobog-Neustart.
+
+Diebestehenden12TARGET_COMMANDSenthalten2spätereTripletkampagnen;dieseZahlisteinKonfigurationsstand,keinSollfürdenOriginalbetrieb. NeuenaktivenMissionskatalogausverifiziertenEinzelzielen/PropertiesundexplizitenProtokollübergängenableiten. KeinepauschaleMigrationoderLöschungalterSeeds. Tripletartefaktehistorisch/optionalführen,nichtautomatischstarten. Mehrprotokollfähigkeitbleibterhalten: SieentstehtaustatsächlichenObjekt-,Typ-,Wert-/OracleabhängigkeitenundausführbarenAufrufsequenzen,nichtauseinererzwungenenDreiergruppe.
+
+#### B. Fähigkeits- und Instanzmatrix: vorhandene Umsetzung zuerst
+
+| Paket/Fähigkeit | Eingabe und tatsächlicher Verbraucher | Isolierte Abnahme und Leistungszweck |
+|---|---|---|
+| F01 Daten-/State-Resolver | Paketversion,Bytecode,Objekte,Checkpoint,Typen,Oracle-/Pythzustand -> alleWerkzeuge | Identitäten/Abhängigkeitenvollständig;ungültigeLäufevorherablehnen |
+| F02 Bytecode-/Quellaufbereitung | nativesDisassemble/movetool/Revela, falls tatsächlichverfügbar -> AST/Analyse/Spec | realeStruktur,FehlerstatusundOriginalbytecodebezug;RekompilierungbeweistkeineSemantikgleichheit |
+| F03 Struktur-/Regelanalyse | Tree-sitter/Skry/Scanner/Sui-Auditor/Knowdit -> Graphfacts/prüfbareHypothesen | echteKanten/RegelbefundeundihreVerbraucher;keinebloßeKatalogzählung |
+| F04 Native Movy-Analyse | export-repo-info,call-graph,type-graph,static-analysis -> Typ-/Callgraph/Property/Seeds | strukturierteOutputsmitIDs/Versionen;direkteÜbergabeanCPGundEingabenauswahl |
+| F05 Graph-/Recall-Planung | KuzuAST/CFG/CPG,Neo4j,Sophia,Cognee,PUMA -> zielgebundenePropertyundEingabesequenz | AbfrageändertkonkreteEntscheidung;wenigerungültige/duplizierteTests |
+| F06 Property-Übersetzung | OriginalPropertySpecundvorhandener7Artefaktcompiler -> tatsächlichbenötigteBackends | jederelevanteAusgabezumrichtigenTool;Typ-/Arithmetik-/Objektbezug,keinTemplatealskonkreterBeweis |
+| F07 Formale Analyse | Prover/BoogieundpassendeZ3/cvc5Formeln;CertorabeiverfügbarerIntegration | echteVor-/Nachbedingungen,Transitionsbezug,Vacuity-/Negativtests;SAT/UNKNOWN/Fehlergetrennt |
+| F08 Native Movy-Fuzz-/Concolic-Ausführung | aufbereiteterState,Typ-/Callgraph,Seeds,Mutatoren,Oracles,Scheduler -> Coverage/Traces/Kandidaten | neuePfad-/OracleprüfungstattnurExeczahl;allebenötigtennativenHooksdurchCallerbelegen |
+| F09 Einzeltest und Trace | sui test,fuzz-one,trace-tx undTreeTracer/Tee-/Concolic-/Coverage-Tracer soweit tatsächlichunterstützt | verständlicherCall-/WertpfadmitSeed-/Transaktionsbezug;Exit0alleingenügtnicht |
+| F10 Replay und Fork | replay-seed undPARALLAXmitkonkreterPTB/State -> reproduzierbaresVerhalten/Gegenprobe | deterministischeReproduktion,gemesseneAuswirkungen;Solver/Fork/ReplaynichtalsidentischeZeugenführen |
+| F11 Lokales Testpaket-Build | vorhandenesbuild-deploynurimexplizitenlokalenTestkontext | PaketbereitstellungfürReferenzen;keineautomatischeöffentlicheChaintransaktion |
+| F12 Erfahrungsrücklauf | ToolRun/Evidenz -> zuständigerWriter/Sophia/Cognee/Graph -> Auswahl | Readback,Neustart,FolgeauswahlundUpgradeinvalidierung;keinesynthetischenErfolge |
+| F13 Corpus-/Evidenzpflege | Seeds,env/meta,eval.jsonl,TreeTraces,Replaybundle | WiederverwendungohneDatenverlust,Versionierung;wichtigeBelegevorSHM-Rotationdauerhaftsichern |
+| F14 Telemetrie/Analytik | realeProzesse/Events/Latenzen/Fehler/Ressourcen -> Ops/Progress/BQ | Wartezeit,Ausführung,DatenfehlerundfachlicheErgebnisseunterscheiden;keineFakeLivewerte |
+
+DiesisteineAbnahmematrix,keineForderungnach14Dauerprozessen. InstanzenproRollebedarfsgesteuertmitBudgetausführen. SchnelleAnalysenbeiPaketänderungwiederverwenden,schwereToolsgezieltnachHypotheseaufrufen. FürjedeZeilebestehendeImplementationmitDatei/Symbol,Caller,Input/Output,Worker-/KnotenrolleundTestnachweiserfassen. FehlendeVerbindungminimalergänzen;keinneuerParalleladapterohnebelegteLücke.
+
+#### C. CLI-Vollständigkeit und Ausführungsfidelität
+
+AktuellerQuellbefund external_frameworks/movy/crates/movy/src/sui/mod.rs::SuiSubcommand führtTraceTx,Fuzz,FuzzOne,Test,BuildDeploy,ReplaySeed,StaticAnalysis. Diegebräuchliche8erListe(5Sui+3Analyse)ließtrace-tx/build-deployaus. VollständigesInventarausClapRegistryUNDinstallierterBinaryhilfeerzeugen;Version/Hashbeilegen. ZusatzcommandsnachCapabilityabnehmen,keineunbelegteOptionausaltemMarkdownübernehmen. Flags jeSubcommand getrennt;keinpauschales--traceoder--state-snapshotohneCLIbeleg.
+
+DerselbeSui-EinstiegsetztlokaleProtocolConfigOverrides(u.a.Gaskosten). DerenAuswirkungaufSimulation/ReplayundwirtschaftlicheAussagenprüfen;TestinstrumentierungnichtstillschweigendmitunverändertemChainverhaltenidentifizieren. VorhandenePythprefix-/FlashwrapperflagsgegenwirklicheFunktion/ABIundOraclezustandprüfen. StatischerPrefixistkeinnachgewiesenesgültigesOracleupdate.
+
+#### D. Adaptive Auswahl ohne Tripletpflicht
+
+1. Ziel/Paket/PropertymitgültigemZustandauflösen,Domänenwissen/Recallbeiziehen.
+2. VorhandeneAnalyse-/GraphresultatefürdieseRevisionwiederverwenden;fehlendeFaktenübergeeignetesToolbeschaffen.
+3. Typ-/ObjektbedingungenundPropertybestimmendieausführbarenEingaben/Sequenzen;ProtokollwechselnurüberbegründeteAbhängigkeiten.
+4. VorhandeneToolauswahl/UCBallokiertZeit/Toolbudget;Strategie-/SeedschedulerbleibeneigenständigeRollenmitnachgewiesenenAufrufern. KeinUCB-NeubauausWorkerproblemableiten.
+5. Coverage-/Trace-/Oracle-/ProverergebnisseverursachengezielteneueVarianten,etwaandereFunktion,Typ-/Objektbindung,Grenzwert,Sequenzlänge,ZeitfensteroderPaketversion. DieVariationmussvorhandenenRegelnundToolfähigkeitenentsprechen.
+6. GleicheMissionunterunverändertenBedingungenwiedererkennen;vollerLaufbedeutetnichtvollerZustandsraum. UnveränderteDoppelarbeitbegrenzen,neueInformationundVersionsänderungenberücksichtigen.
+7. InteressantenKandidatenreproduzieren,minimieren,spezifizierenundmitGegenprobevalidieren. Ergebnis/FehlschlagmitUrsachepersistierenundnächsteEntscheidungnachNeustartnachweisen.
+
+#### E. Reihenfolge und Paketabnahme für ARGON
+
+ZuerstlaufendesR/J/VabschließenundReferenzstandfesthalten. DanachinFähigkeitspaketenumsetzen:
+- K1:F01–F04,Daten-/AnalyseoutputsmitbestehendemCode;einOwner.
+- K2:F05–F07,Graph/Recall/PropertyundgezielteVerifikation;mitK1-Verträgenverbinden.
+- K3:F08–F11,nativeAusführung,alleunterstütztenCLI-/TracerpfadeundReplay;eigenerOwner,keineöffentlicheDeploymentaktion.
+- K4:F12–F14,Erfahrungswirkung,EvidenzpflegeundvollständigeTelemetrie;bestehendeCodex-/ARGONpatchesübernehmen.
+Jeweilsmax2disjunkteCodewriterpluslesenderPrüfer. IntegrationsfixdarfnachabgestimmtemClaimbeideSeiteneinerGrenzeändern;diealteRegelkeinPRdürfemehralseineSchichtändernwirdentsprechendpräzisiert. KeinebaulicheTrennung,dieVerdrahtungverhindert.
+
+GemeinsameAbnahme: EinzelzielmitkonkreterPropertyohneTripletdatei;positiverReferenzfallundgepatchteGegenprobe;NichtfuzzanalysewirktaufInput;nativerTracezumRun;gezielteformalePrüfung;Replaybundle;persistierterFehlschlag/ErfolgverändertFolgeauswahl;UpgradelöstgezielteNeuprüfungaus. DanachbegründeterMulti-ProtokollfallalsseparateFähigkeit. GegenüberfrühermitgleichemFallundBudgetZeitbisErgebnis,Fehlalarme,ungültigeRuns,uniqueCoverageundRessourcenvergleichen;keineÜberlegenheitszahlvorausschicken.

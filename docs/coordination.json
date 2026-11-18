@@ -425,60 +425,79 @@
   "codex_exporter_package": {
     "id": "C-EXPORTER-LIVENESS-20261118",
     "owner": "Codex",
-    "status": "implemented_and_tested_not_deployed",
+    "status": "helper_tests_passed_22_22_on_vm_service_rolled_back_due_to_line_585_ps_out_name_error",
     "paths": [
       "scripts/monitoring/shadow_prometheus_exporter.py",
       "tests/test_exporter_movy_liveness.py"
     ],
-    "boundary": "no orchestrator/systemd/runtime mutation",
-    "updated_at": "2026-11-18T17:31:49+01:00",
-    "local_tests": "18 passed",
-    "vm_tests": "8 isolated helper tests passed; live proc probe complete",
+    "boundary": "no orchestrator/systemd/runtime mutation; local files untouched by ARGON",
+    "updated_at": "2026-11-18T18:29:00+01:00",
+    "local_tests": "18 passed (plus 10/10 in latest Codex revision)",
+    "vm_tests": "22/22 pytest passed on shadow-control (14 supervision + 8 exporter liveness); runtime service start hit NameError: name 'ps_out' is not defined at line 585/593 in get_metrics_text (racer_running check); staged copy preserved at /tmp/codex_exporter_88f34b13.py and VM service rolled back to pre-rollout backup 3a859bc4... (MainPID 51573 active, NRestarts=0)",
     "evidence": "artifacts/ref-run-2026-11-18/codex-exporter-liveness-tests.log",
-    "next_owner": "ARGON for controlled integration/deployment; no concurrent exporter writer"
+    "next_owner": "Codex to fix undefined ps_out in get_metrics_text() line 585/593; ARGON will re-deploy upon fix"
   },
   "argon_current_work_order": {
     "id": "C-ARGON-PACKAGES-20261118-01",
-    "updated_at": "2026-11-18T17:47:00+01:00",
+    "updated_at": "2026-11-18T18:29:00+01:00",
     "entry": "docs/00-EDITOR-HANDOFF.md#argon-current-work-order",
-    "status": "in_progress_ack_a_20261118_1747_01",
-    "ack_message_id": "A-20261118-1747-01",
+    "status": "packages_r_and_j_completed_package_v_stage1_verified_1worker_nrestarts_0_plan_31_15_6_extended",
+    "ack_message_id": "A-20261118-1829-01",
     "coordinator": "ARGON (Gemini 4 Argon High, conversation caf73828-efd6-412c-870c-ce3dc9ace2fb)",
-    "checkout_head": "c08b45692bce99fc90657f1b6d052d53d6b339f2",
+    "checkout_head": "8332a66",
     "branch": "feat/movy-01-06-integration",
-    "vm_target": "shadow-control (shadow-511912, europe-west3-a)",
+    "vm_target": "shadow-control (shadow-511912, europe-west3-a; restarted at 17:09:38Z after GCP 8h maxRunDuration=28800s STOP at 16:59:35Z)",
     "packages": [
       {
         "id": "R",
         "scope": "orchestrator Kuzu isolation across all 3 native entrypoints (_probe_kuzu_readonly_counts, sync_movy_graphs_to_neo4j_and_kuzu, forward_movy_candidates_to_orthogonal_frameworks + run_parallel_orthogonal_scans thread-storm prevention) with KillMode=control-group preserved",
-        "owner": "ARGON / Specialist-R (Orchestrator Kuzu Isolation Engineer, Model=inherit)",
+        "owner": "ARGON / Specialist-R (c899247e-8934-413e-9946-d86575e2629f)",
         "claimed_paths": [
           "scripts/movy_dual_solver_sync_orchestrator.py",
           "tests/test_movy_process_supervision.py"
         ],
-        "status": "in_progress"
+        "sha256": {
+          "scripts/movy_dual_solver_sync_orchestrator.py": "aff5dbcb44cea61fbc18c95ce08581e8470951abd01aa8d7d8ad8dfb29e32b90",
+          "tests/test_movy_process_supervision.py": "b27689928ca944b91eb773e15e83343e7e79628b4d03a680f4692da8f9774b89"
+        },
+        "tests": "29/29 local pytest passed; 22/22 VM pytest passed on shadow-control (0.89s)",
+        "status": "completed_and_deployed_stage1_1worker"
       },
       {
         "id": "J",
-        "scope": "Jetson read-only discovery, channel verification without stored credentials, and consistent backup manifest",
-        "owner": "ARGON / Specialist-J (Jetson Inventory & Backup Specialist, Model=inherit)",
+        "scope": "Jetson read-only discovery, channel verification without stored credentials, and consistent backup manifest across all memory/graph roles (Jetson-Kuzu Tier-1 Edge != L2)",
+        "owner": "ARGON / Specialist-J (26ceab8a-ba90-44e0-ad3e-931756e04ecd)",
         "claimed_paths": [
           "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json"
         ],
-        "status": "in_progress"
+        "sha256": {
+          "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json": "ac42f50a138513ad87ad5ff05153ec4e0b2851459c72da6ad6188821781abec5"
+        },
+        "status": "completed_manifest_verified_awaiting_interactive_ssh_pubkey_auth_for_live_pull"
       },
       {
         "id": "V",
         "scope": "independent read-only verification of Package R diff, Codex C-EXPORTER-LIVENESS-20261118 integration, and live shadow-control NRestarts/worker/endpoint state",
-        "owner": "ARGON / Specialist-V (Independent Runtime & Exporter Verifier, Model=inherit)",
+        "owner": "ARGON / Specialist-V (7d090aa5-b08a-45da-8850-b3908c43a4eb)",
         "claimed_paths": [
           "read-only verification of scripts/movy_dual_solver_sync_orchestrator.py, scripts/monitoring/shadow_prometheus_exporter.py, tests/test_movy_process_supervision.py, tests/test_exporter_movy_liveness.py, and live VM shadow-control"
         ],
-        "status": "pending_package_r_diff"
+        "stage1_findings": {
+          "orchestrator_main_pid": 11625,
+          "worker_cap_dropin": "SHADOW_MAX_MOVY_WORKERS=1 (/etc/systemd/system/shadow-movy-orchestrator.service.d/worker-cap.conf)",
+          "kill_mode": "control-group",
+          "nrestarts_t0": 0,
+          "nrestarts_t1": 0,
+          "nrestarts_delta": 0,
+          "active_worker": "cetus_clmm (PID 11631, ppid 11625, 41065 execs, 63.07 exec/s, eval.json age 0.77s, eval.jsonl growing)",
+          "kuzu_isolation_proof": "kuzu_db native SIGSEGV caught in isolated subprocess (mode=subproc_signal_-11, kuzu_synced=false) without crashing MainPID 11625; kuzu_l2_db read_only_verified (Function=4031, SharedObject=58, Package=35, Oracle=48); neo4j_synced=true (17601 nodes, 22337 rels)",
+          "exporter_finding": "NameError: name 'ps_out' is not defined at shadow_prometheus_exporter.py:585 in get_metrics_text(); rolled back on VM to pre-rollout backup 3a859bc4... (MainPID 51573, NRestarts=0)"
+        },
+        "status": "stage1_1worker_verified_holding_before_stage2_scaleup_per_user_planning_instruction"
       }
     ],
     "credentials_stored": false,
-    "codex_exporter": "claimed by Codex (C-EXPORTER-LIVENESS-20261118); verified read-only and scheduled for controlled ARGON rollout alongside Package R"
+    "codex_exporter": "local files preserved untouched; VM service rolled back to 3a859bc4... after line-585 ps_out NameError reported in A-20261118-1829-01"
   },
   "antigravity_cli_connection": {
     "verified_at": "2026-11-18T17:44:24+01:00",
@@ -496,11 +515,21 @@
     "policy": "reuse bounded verified CLI conversation; no repetitive pings; not a connection to existing ARGON"
   },
   "knowledge_plane_followup": {
-    "updated_at": "2026-11-18T17:58:13+01:00",
+    "updated_at": "2026-11-18T18:29:00+01:00",
     "entry": "docs/00-EDITOR-HANDOFF.md#knowledge-plane-contract",
-    "argon_ack": "A-20261118-1747-01",
-    "scope": "all memory and graph roles, not Kuzu-only",
+    "argon_ack": "A-20261118-1829-01",
+    "plan_contract": "implementation_plan.md#live-data-adaptive-offline-contracts-20261118",
+    "scope": "all memory and graph roles, real data provenance (Chain/gRPC, Bytecode/Linkage, Pyth/Oracles, Snapshot-Origin), non-fuzz directed call-chain (Revela->Skry/Tree-sitter->Kuzu->Knowdit/MoveScanner->Prover/Z3/cvc5), 6-tuple MissionKey repetition avoidance & invalidation, PARALLAX candidate_ptb binding, and 10-part OfflinePocBundle.v1",
     "openclaw_assignment": "read-only source caller map; no device or VM mutation",
     "performance_claim_180x": "historical; requires benchmark definition and reproduction"
+  },
+  "capability_restoration_priority": {
+    "updated_at": "2026-11-18T18:32:27+01:00",
+    "plan": "implementation_plan.md#capability-restoration-without-triplets",
+    "baseline": "target/property/knowledge driven original control",
+    "triplets": "not required or default for active core; historical artifacts retained",
+    "packages": "K1–K4 after existing R/J/V; F01–F14",
+    "status": "plan_updated_ack_pending",
+    "runtime_changed": false
   }
 }

@@ -679,3 +679,5 @@ Written C-20261117-1147-07 in shared communication with full source/owner/runtim
 **2026-11-18T18:10:36+01:00 — Aktueller Cloudzustand:** shadow-control TERMINATED,Grund/Owneroffen;keinneuerStartdurchCodex. LesenderPowerShellmonitor: `python scripts/monitoring/shadow_runtime_snapshot.py --watch 30`. AktuelleFrameworkleistungnichtabgenommen. Exporterfolgepatch12lokaleTestsbestanden,VM-Folgepatchtestoffen.
 
 **Neuere direkte Probe18:10CET:** VMwiederRUNNING,8nativeWorker,Orchestrator/Engine/Controller/Exporteraktiv,Metricsnicht erreichbar. KeinStartdurchCodex. VorstehenderTERMINATED-EintragistVorzustand;SingleSamplekeineStabilitätsabnahme.
+
+**Planpräzisierung18.11.2026:** §31.15.7hatVorrang: ursprünglicheZiel-/Property-/WissenssteuerungohneTripletpflicht,F01–F14undK1–K4stattFuzzerzählung. BestehendeR/J/Vfortsetzen. NurPlanungpräzisiert,keinRuntimeumbau.

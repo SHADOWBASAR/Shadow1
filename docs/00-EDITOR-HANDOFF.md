@@ -4,6 +4,9 @@
 <a id="argon-current-work-order"></a>
 ## Aktueller Einzelauftrag an ARGON — Pakete P0 und P0b mit unabhängiger Prüfung
 
+**Vorrang für Folgepakete nach R/J/V:** [Plan §31.15.7](../implementation_plan.md#capability-restoration-without-triplets): Originalsteuerung ohne Tripletpflicht; F01–F14 einschließlich Nichtfuzzanalyse/Trace/Prover/Recall/Evidenzpflege abnehmen. Tripletkampagnen nicht als Grundstruktur starten. TatsächlichesCLIinventar enthält zusätzlich trace-tx/build-deploy; lokaleFähigkeit ist keineöffentlicheDeploymentfreigabe.
+
+
 **Auftrags-ID C-ARGON-PACKAGES-20261118-01.** Dieser Block ersetzt für diese Pakete die verstreuten älteren Sofortaufträge. Nutzer will vorhandene Implementierung fertigstellen, keine neue Gesamtkonstruktion. P0-Reparatur und P0b-Bestandsprüfung sind beauftragt; keine erneute Routinefreigabe verlangen. Weiterreichende Migration, destruktive Datenänderung oder widersprüchliche Rechte konkret an Hauptagent/Nutzer melden. Keine automatische Freigabe aus altem Report ableiten.
 
 ### 1. ARGON übernimmt den Überblick
