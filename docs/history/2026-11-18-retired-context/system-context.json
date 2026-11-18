@@ -1,16 +1,17 @@
 {
   "read_order": [
-    "docs/00-RECOVERY-PRIORITY.md",
-    "docs/coordination.json",
+    "docs/00-EDITOR-HANDOFF.md#current-dispatch",
+    "docs/coordination.json#/current_execution",
+    "docs/progress.json#/current_execution_pointer",
     "config/gcp-targets.json",
-    "config/system-contracts.json",
-    "targeted index symbols/imports",
-    "relevantMastersection only"
+    "config/system-contracts.json#/architecture_acceptance_contract",
+    "implementation_plan.md#complete-architecture-contract",
+    "targeted source sections and package evidence only"
   ],
   "full_master_auto_load": false,
   "migration_owner": "GitHub Copilot",
   "coordination_owner": "Codex",
-  "native_subagents": "R2 math_restore R3 restore_frameworks R4 edge_restore actually ran this recovery batch",
+  "native_subagents": "Historical recovery runs only; current running agents and ownership must be verified from live agent tools and current coordination claims.",
   "devops_workitems": [
     {
       "id": "W1",
@@ -55,16 +56,16 @@
       "devops_url": "https://dev.azure.com/shadowbug/shadow/_workitems/edit/6"
     }
   ],
-  "source_index_summary": "artifacts/system-index-desktop/summary.json",
+  "source_index_summary": null,
   "rule": "Only claim and edit owned paths; evidence before completion; no duplicate cloud mutations.",
-  "priority_directive": "docs/00-RECOVERY-PRIORITY.md",
+  "priority_directive": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
   "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
   "latest_runtime_authority": "Active target from config/gcp-targets.json (shadow-control / shadow-511912); Fatma is historical recovery source, not active runtime authority.",
   "implementation_authority": {
     "plan": "implementation_plan.md",
     "traceability": "docs/implementation-traceability.json",
     "findings": "docs/discovery-evidence-index.json",
-    "master_section": 45,
+    "master_section": 48,
     "full_loop_accepted": false,
     "latest_vm_and_bq_verification": "docs/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json",
     "verified_stores_2026_11_15": {
@@ -164,7 +165,8 @@
       "docs/reports/external-frameworks-real-builds-2026-11-17.json",
       "docs/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.json",
       "docs/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.json"
-    ]
+    ],
+    "current_contract": "implementation_plan.md#complete-architecture-contract"
   },
   "v13_execution_closure_2026_11_17": {
     "git_commit_sha": "9d21b5467560d46954a8bb5ce776e1d1e6aee776",
@@ -181,7 +183,7 @@
     "vm_prometheus_bq_vectors_synced": 67866,
     "vm_prometheus_spanner_docs_indexed": 1689
   },
-  "updated_at": "2026-11-17T22:26:12+01:00",
+  "updated_at": "2026-11-18T10:59:15+01:00",
   "local_rust_controller_tests": "159/159 CI passed on 9d21b54 (local post-workspace 13 suites green prior to final #[cfg(test)] line)",
   "vm_rust_controller_tests": "239 passed / 0 failed across workspace + crates_movy_adapted + rust_controller (161/161)",
   "pre_revert_restoration_status": "COMPLETED_LOCAL_34_ITEMS_AND_VM_PHASE1_TO_3_VERIFIED",
@@ -255,5 +257,32 @@
     "architecture_relative": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
     "container_rule": "Resolve capability host/container/venv and mounted data paths before interpreting missing imports. Do not activate historical Belobog containers.",
     "git_ownership_rule": "Use repository owner User for VM Git checks or narrowly scoped per-command safe.directory; never set global wildcard safe.directory."
+  },
+  "source_index_resolution": {
+    "previous_path": "artifacts/system-index-desktop/summary.json",
+    "previous_path_exists_at_review": false,
+    "status": "index_unavailable_not_runtime_blocker",
+    "rule": "Use targeted tracked-source searches until a source-revision-bound index is verified. Do not substitute an old artifact index or infer missing framework capability from an absent index."
+  },
+  "current_state_resolution": {
+    "task": "docs/coordination.json#/current_execution",
+    "runtime": "Resolve state_pointer and acceptance_pointer from current_execution; verify observation timestamp and actual runtime identity.",
+    "historical_fields": [
+      "devops_workitems",
+      "implementation_authority.verified_stores_2026_11_15",
+      "implementation_authority.latest_vm_and_bq_verification",
+      "v13_execution_closure_2026_11_17",
+      "v13_b1_ops_cutover_closure_2026_11_17",
+      "local_rust_controller_tests",
+      "vm_rust_controller_tests",
+      "pre_revert_restoration_status",
+      "external_frameworks_present_locally"
+    ],
+    "rule": "Historical snapshots are preserved, not current task instructions, active agents, current blockers or runtime acceptance. Validate each referenced artifact by existence, source revision, runtime and observation time before use. File count does not establish a blocker."
+  },
+  "capability_inventory_resolution": {
+    "movy": "601 historical public symbols (355 functions, 195 structs, 35 enums, 16 traits), not 601 callable functions or 20 native crates. Re-inventory the actual checkout and CLI before assigning integration work.",
+    "ucb": "Tool selection, strategy selection and native seed scheduling are distinct. Check actual caller, context, reward scale and attribution, exploration accounting, discount/offset, persisted history, circuit breaker, invalidation and subsequent selection; arm inventory alone is insufficient.",
+    "agent_delivery": "Bound package to capability IDs, owned files, caller/I/O, actual VM/container/venv, test evidence and remaining gap. Parent verifies returned evidence before advancing the existing plan."
   }
 }

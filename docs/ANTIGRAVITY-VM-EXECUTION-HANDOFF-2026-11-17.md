@@ -15,7 +15,7 @@ ARGON setzt den vorhandenen Plan auf der bestehenden VM um und koordiniert getre
 
 Ziel ist eine reale Mission mit vollständigem Daten- und Ergebnisrücklauf: Domänenwissen und Erfahrung beeinflussen die Auswahl; native Frameworks bearbeiten versionierte reale Eingaben; fachliche Ergebnisse werden eingeordnet, gespeichert und verändern eine spätere Auswahl. Ein aktiver Dienst oder eine steigende Zahl allein erfüllt dieses Ziel nicht.
 
-Nur `docs/progress.json`, `docs/system-context.json`, zuständige Koordinationsabschnitte und folgende aktuellen Ergebnisse zuerst lesen:
+Nur `docs/progress.json`, `docs/coordination.json`, zuständige Koordinationsabschnitte und folgende aktuellen Ergebnisse zuerst lesen:
 
 - `docs/reports/background-execution-2026-11-17.json`
 - `docs/reports/paket2-integration-2026-11-17.json`

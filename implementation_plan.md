@@ -220,11 +220,11 @@ fälschlich `overflow = false` zurückgegeben und das Ergebnis lautlos auf $(n \
 
 ---
 
-## Kapitel 3: Vollständige Aktivierung von Movy v0.0.4 (20 Crates & CLI) & der 8 Orthogonalen Frameworks (Zero-Belobog)
+## Kapitel 3: Vollständige Aktivierung von Movy v0.0.4 (10 Workspace-Crates / 20 logische Subsysteme) & der 8 Orthogonalen Frameworks (Zero-Belobog)
 
-### § 3.1 Movy v0.0.4 Sovereign Core: Alle 20 Crates, alle 8 CLI-Subcommands & 7 SHADOW-Erweiterungscrates
+### § 3.1 Movy v0.0.4 Sovereign Core: 10 echte Workspace-Crates, 20 logische Subsysteme, alle CLI-Subcommands & 7 SHADOW-Erweiterungscrates
 Gemäß **Zero-Belobog-Doktrin** (`AGENTS.md §1`) läuft kein einziger aktiver Job über Belobog; sämtliches Greybox-/Concolic-Hybrid-Fuzzing erfolgt über **Movy v0.0.4**:
-- **Alle 20 Movy-Kern-Crates (verifiziert):** `movy` (CLI Binary), `movy-fuzz`, `movy-sui`, `movy-replay`, `movy-analysis`, `movy-static-analysis`, `movy-types`, `movy-engine`, `movy-oracle`, `movy-mutator`, `movy-scheduler`, `movy-corpus`, `movy-coverage`, `movy-trace`, `movy-concolic` / `movy-smt`, `movy-ptb`, `movy-store`, `movy-rpc`, `movy-telemetry`, `movy-macros`.
+- **Die 10 echten Movy-Workspace-Crates (`members = ["crates/*"]`, verifiziert gegen `Cargo.toml` — siehe [§ 31.1](#movy-native-crates)):** `movy` (CLI Binary; direkte Runtime-Abhängigkeiten auf 7 Workspace-Crates), `movy-fuzz`, `movy-sui`, `movy-replay`, `movy-analysis`, `movy-static-analysis`, `movy-types`, `movy-sui-stds` sowie die nicht im aktiven CLI-Runtimepfad hängenden Crates `movy-aptos` (TODO-Stub) und `movy-fork-tests` (Offline-Testharness). *Historische „20 Crates“-Nennungen gruppieren 20 logische Subsysteme innerhalb dieser 10 Cargo-Crates (`engine`, `oracle`, `mutator`, `scheduler`, `corpus`, `coverage`, `trace`, `concolic`/`smt`, `ptb`, `store`, `rpc`, `telemetry`, `macros` als Module/Subsysteme, keine separaten Cargo-Manifeste).*
 - **Alle 8 aktivierten Movy CLI-Subcommands in `UnifiedFrameworkController`:**
   1. `movy sui fuzz` (Hauptkampagne mit `--state-snapshot`, `--track-objects`, `--flash-wrapper`, `--pyth-vaa-prefix`)
   2. `movy sui test` (Deterministischer Move-Unit-/Invarianten-Harness-Lauf)
@@ -440,7 +440,7 @@ Nachweise: [`vm-full-storage-bq-and-crate-execution-2026-11-15.json`](file:///c:
 ---
 
 ### § 7.2 Aufschlüsselung aller 601 Öffentlichen Symbole von Movy v0.0.4 & Behebung der Fork-Löschung (`-f`)
-Direkt aus `/mnt/disks/shadow-data/upstream_frameworks/movy/crates` (`Commit 5f95c15e985834e0bdcf26e7a685eeb94917f694`, **20 Crates**) inventarisiert: **601 Public Symbols** (**355 `pub fn`**, **195 `pub struct`**, **35 `pub enum`**, **16 `pub trait`**):
+Direkt aus `/mnt/disks/shadow-data/upstream_frameworks/movy/crates` (`Commit 5f95c15e985834e0bdcf26e7a685eeb94917f694`, **10 Workspace-Crates / 20 logische Subsysteme**) inventarisiert: **601 Öffentliche Symbole** (**355 `pub fn`**, **195 `pub struct`**, **35 `pub enum`**, **16 `pub trait`** — nicht 601 Funktionen):
 
 1. **`movy` (47 Symbole: `16 fn`, `27 struct`, `4 enum`):** `SuiArgs`, `SuiSubcommand` (`TraceTx`, `Fuzz`, `FuzzOne`, `Test`, `BuildDeploy`, `ReplaySeed`, `StaticAnalysis`), `SuiFuzzArgs`, `SuiTestArgs`, `SuiReplaySeedArgs`, `SuiTargetArgs`, `BuildIsolationArgs`, `prepare_fuzz_context`, `resolve_type_tag`, `dump_only_init`.
 2. **`movy-fuzz` (115 Symbole: `70 fn`, `32 struct`, `6 trait`, `7 enum`):** `sui_fuzz::fuzz`, `SuiFuzzExecutor`, `SuperState`, `WeightedScheduler`, `MoveFuzzInputScore`, `OkFeedback`, `AppendOutcomeFeedback`, `SequenceMutator`, `ArgMutator` (`PtbMutator`), **alle 7 Oracles** (`BoolJudgementOracle`, `InfiniteLoopOracle`, `OverflowOracle`, `PrecisionLossOracle`, `ProceedsOracle`, `TypeConversionOracle`, `TypedBugOracle`), `FlashWrapper::from_venue`, `inject_pyth_pull_oracle_ptb_prefix`, `solver::solve`.
@@ -493,7 +493,7 @@ Durch Abgleich mit `wormhole-foundation/wormhole` und `pyth-network/pyth-crossch
 
 > [!IMPORTANT]
 > **SCHLUSS MIT MANUELLEN EINZELSUCHEN — AUTOMATISIERTE INDEX-, CI- & GRAPH-STEUERUNG:**
-> Statt Dateien manuell einzeln abzusuchen oder den Überblick über 35 Rust-Crates, 20 Movy-Crates, 11 `00`-Markdown-Dokumente und 5 Speicherknoten zu verlieren, arbeitet das System ab sofort über eine **dreistufige Führungs-Hierarchie (`Argon`, `Carbon`, `Hydrogen`)**, die spezialisierte **`Flash-High`-Subagenten** über **automatisierte Indexierungs-, Vertrags- und Telemetrie-Gates** steuert.
+> Statt Dateien manuell einzeln abzusuchen oder den Überblick über 35 SHADOW-Rust-Crates (`16` Root, `7` `movy_adapter_*`, `6` Legacy-Adapter, `6` Agents) + `rust_controller`, 10 Movy-Workspace-Crates (`20` logische Subsysteme), `11` `00`-Markdown-Dokumente und 5 Speicherknoten zu verlieren, arbeitet das System ab sofort über eine **dreistufige Führungs-Hierarchie (`Argon`, `Carbon`, `Hydrogen`)**, die spezialisierte **`Flash-High`-Subagenten** über **automatisierte Indexierungs-, Vertrags- und Telemetrie-Gates** steuert.
 
 ```mermaid
 flowchart TD
@@ -2037,10 +2037,11 @@ Kanonischer Verifikationsbericht: [v12-3-movy-intree-crates-eval-jsonl-graph-kuz
 
 ---
 
-## Kapitel 31: Master-Plan v13.0 — Vollständige 20-Crate / 601-Funktions-Architektur von Movy v0.0.4 (Über Belobog hinaus), Vereinigung der 4 Cargo-Welten, Datenbank-Eichung (Zero-Null/Zero-Tombstone) & Automatisierte Codespaces/GitHub-CI/Azure-DevOps (`W1..W6`) Pipeline
+## Kapitel 31: Master-Plan v13.0 — Movy mit 10 Workspace-Crates, logischen Subsystemen und versioniertem Symbolinventar; Vereinigung der Cargo-Welten und reproduzierbare Integration
 
-### § 31.1 Warum Movy v0.0.4 weit mehr ist als Belobog: Alle 10 Workspace-Crates / 20 Module & 601+ Public Functions im Detail
-Während Belobog (`abortfuzz/belobog`) lediglich ein JSON-basierter Fuzzer mit 4 Crates (`belobog`, `belobog-fork`, `belobog-cli`, `belobog-types`) war, umfasst **Movy v0.0.4 (`external_frameworks/movy/crates/`)** **10 echte Workspace-Crates (20 logische Subsystem-Module) mit 601+ öffentlichen Rust-Symbolen** (`355 pub fn`, `195 pub struct`, `35 pub enum`, `16 pub trait`), die weit über Belobog hinausgehen:
+<a id="movy-native-crates"></a>
+### § 31.1 Tatsächliche 10 Workspace-Crates, logische Subsysteme und historisches Inventar öffentlicher Symbole
+Der konkrete Movy-Checkout enthält **10 echte Workspace-Crates**. Die „20“ bezeichnet in früheren Planabschnitten eine logische Subsystemgruppierung, keine 20 Cargo-Pakete. Der historische Index `355 pub fn + 195 pub struct + 35 pub enum + 16 pub trait = 601` zählt **öffentliche Symbole**, nicht 601 Funktionen und nicht automatisch 601 angebundene Laufzeitfähigkeiten. Die frühere Belobog-Steuerung wird nach ihren tatsächlichen Funktionen verglichen, nicht als bloßes JSON-System abgewertet. Aktuelle Cargo-Manifeste und Aufrufer entscheiden über den tatsächlichen Umfang. [Quellenabgleich mit exakter Media-Datei und UCB-Versionen](docs/00-AGENT-COMMUNICATION.md#ucb-movy-source-contract-20261118).
 
 | Movy Crate (`external_frameworks/movy/crates/`) | Logische Module & Kern-Structs (`601+` Symbole) | Was Movy kann, was Belobog NICHT konnte | Wie es in unserer v13.0 Architektur instanziiert wird |
 | :--- | :--- | :--- | :--- |
@@ -2051,7 +2052,11 @@ Während Belobog (`abortfuzz/belobog`) lediglich ein JSON-basierter Fuzzer mit 4
 | **5. `movy-sui`** | `database/cache.rs` (`CachedStore`, `CachedSnapshot`), `database/file.rs` (`RocksCachedStore`), `database/dex.rs` (`DexForkedReplayStore`), `database/graphql.rs` (`GraphQlDatabase`), `rpc/grpc.rs` (`SuiGrpcClient`), `cheats/scenario.rs` (`CheatScenario`: `next_tx`, `later_epoch`, `later_ms`, `take_shared`), `compile.rs`, `lcov.rs`, `schema.rs` | **`< 50 ms` Binary-Snapshot (`env.bin`)**, Zstd-RocksDB (`RocksCachedStore`), DEX-Pool-Forking (`DexForkedReplayStore`), Tonic gRPC (`SuiGrpcClient`), **Multi-Tx/Multi-Epochen-Cheatcodes (`CheatScenario`)** und 21-Tabellen SQLite-Export (`schema.rs`). | `CachedSnapshot` + `GraphQlDatabase` + `RocksCachedStore` für Single-PTB Fuzzing; `CheatScenario` (`later_epoch`, `later_ms`) für Multi-Epochen-/Oracle-Lag-Angriffe ($\Delta t_2 \dots \Delta t_5$). |
 | **6. `movy-fuzz`** | `executor.rs` (`SuiFuzzExecutor`), `meta.rs` (`FuzzMetadata`, `MagicNumberPool`), `flash.rs` (`FlashWrapper` 5 Venues + Pyth Prefix), `solver.rs` (Z3 256-Bit Solver), `sched.rs` (`Booster`), `state.rs`, `mutators/sequence/*` (`SequenceMutator`), `mutators/arg/*` (`ArgMutator`), `mutators/havoc.rs`, `operations/sui_fuzz.rs`, `operations/sui_test.rs`, `oracles/sui/*` (7 native + Belobog-Erweiterungen + `EvaluationMetrics` `eval.jsonl`) | Kombiniert LibAFL-Mutations-Fuzzing mit integriertem 256-Bit Concolic-Z3-Solver, Power-Scheduler (`Booster`), 5-Venue `FlashWrapper` und Bytecode-Instruktions-Streaming (`eval.jsonl`). | **Live-Kognitions-Hook in `sui_fuzz.rs`:** Liest alle 50 Zyklen `/dev/shm/shadow_ipc/movy_control_<target>.json` und aktualisiert live `fuzz_meta.function_scores`, `magic_numbers` und `sequence_hooks` ohne Neustart! |
 | **7. `movy`** | `sui/fuzz.rs`, `sui/prepare.rs`, `sui/replay.rs`, `sui/test.rs`, `sui/trace.rs`, `sui/compile.rs`, `sui/deploy.rs`, `analysis/mod.rs` | Vereinigt alle Subcommands (`fuzz`, `test`, `fuzz-one`, `replay-seed`, `trace-tx`, `static-analysis`, `build-deploy`, `export-repo-info`, `call-graph`, `type-graph`) in einem einzigen `125 MB` Binary (`/usr/local/bin/movy`). | Aktiviert auf `shadow-control` mit Zero-Panic-Guarantee und `-g --graphql-deployment` + `290` On-Chain Object IDs. |
-| **8.–10. `movy-sui-stds`, `movy-aptos`, `movy-fork-tests`** | Eingebettete Move v6 Standardbibliotheken (`0x1`, `0x2`, `0x3`), Cross-VM-Interfaces und Fork-Test-Harnesses. | Keine Abhängigkeit von externen Move-Stdlib-Downloads beim Decompilieren/Kompilieren. | Direkt in `/usr/local/bin/movy` einkompiliert. |
+| **8. `movy-sui-stds`** | Eingebettete Sui-/Testing-Standardpakete und ABI-Zugriff. | Unterstützt Standardpakete im vorhandenen Sui-Unterbau. | Tatsächliche Cargo-Abhängigkeit des CLI-Pakets. |
+| **9. `movy-aptos`** | Im untersuchten `src/lib.rs` TODO und einfache `add`-Funktion. | Keine belegte produktive Aptos-Integration. | Kein nachgewiesener Bestandteil des produktiven Sui-CLI-Abhängigkeitspfads. |
+| **10. `movy-fork-tests`** | Eigenes Offline-/InProcess-Testharness für Forkpatches. | Testet reale Ausführungsbausteine mit kontrollierten Eingaben. | Eigenständiges Testpaket, kein automatisch aktiver Produktionsworker. |
+
+**UCB-Quellenabgleich:** Archiv30.10 enthält klassischen Tool-UCB1 mit Explorationsreserve/CircuitBreaker; heutiger Controller ergänzt Discounting, Kontext und Persistenz. Controller-Rewarddiscount-Default0.98, Root-Scheduler0.95 und Cognee-Offsetdecay0.95 sind unterschiedliche Parameterrollen. Python-Strategiearme sind nicht identisch mit Toolarmen. Diese Unterschiede und die offene Explorationsattribution sind im oben verlinkten Kommunikationsabschnitt belegt; keine stillschweigende Parameterangleichung.
 
 ---
 
@@ -2180,6 +2185,8 @@ Der Hauptagent hält Architektur, Abhängigkeiten und Claims zusammen, delegiert
 
 <a id="agent-work-order"></a>
 #### 31.9.2 Gemeinsame Auftrags- und Ergebnisvorlage
+Vorlage ergänzt durch den [vollständigen Architekturvertrag](#complete-architecture-contract) und die maschinenlesbaren Capability-Abnahmen in config/system-contracts.json.
+
 ```text
 Paket / Ziel / fachliche Abnahme:
 Repository / Branch / Referenzcommit / Dirty- oder Patchdigest:
@@ -2495,3 +2502,43 @@ Der Nutzer hat die Implementierung des Plans freigegeben. Core-Abnahme und Frame
 Runtimeumgebung zuerst feststellen: Hostprogramm, tatsächlicher Pythoncaller oder Container und Mounts. Fehlendes Modul im Systempython beweist keinen Ausfall einer Container-/venv-Fähigkeit. Historische Dockerdefinitionen bleiben Quellen, keine aktive Belobog-Ausführung.
 
 Akzeptierte Tests: vorhandene CA/TB/C06 sowie gezielte neue Release-/Telemetrie-Regressionsfälle. Kernabnahme verlangt einen kontrollierten positiven und gepatchten negativen Referenzfall, wirksames Wissen und persistente Folgeauswahl, keinen neuen produktiven Fund. Certora/ItyFuzz und nicht erreichbare Originalgeräte bleiben separat offen. Aktuelle Pakete und Evidence in Coordination/Progress fortschreiben; keine festen Zahlen als laufende Freigabe.
+
+
+<a id="complete-architecture-contract"></a>
+### §31.12 Vollständiger Architektur- und Agentenvertrag aus den wiedergefundenen Quellen
+
+#### 31.12.1 Geltung und Quellen
+Dieser Abschnitt bündelt den vorhandenen Plan, keinen neuen Parallelplan. Dokumente01/06/10, Media1794961373679_add16cc4, Originalarchive und aktuelleCode-/VM-Nachweise bleiben mitDatum/Rolle unterscheidbar. Die exakteMedia-Datei war vor der gezielten Quellenkorrektur textidentisch mit diesemPlan. Historische Betriebsbefehle und Erfolgszahlen sind Quelleninhalt. Master ist Architektur, dieserPlan Umsetzung/Abnahme, Coordination aktuellerAuftrag, Progress gemessenerZustand. Maschinenlesbarer Vertrag: config/system-contracts.json#/architecture_acceptance_contract.
+
+#### 31.12.2 Vollständiger Aufbau und adaptive Übergaben
+- **Control-Plane:** IDE/Windows, Python/MCP und Hauptagent koordinieren Aufträge, Quellen, Claims und Ergebnisse. Modelle erhalten gezielten Kontext bei semantischer Lücke; kein serieller Pflichtaufruf aller KIs.
+- **Edge-/Knowledge-Rollen:** Jetson, ursprünglicher Ubuntu-PC und konfigurierte Ersatzknoten erhalten ihreRecall-/Graph-/Syncaufgaben. Kuzu/Graphnosis, Sophia, Cognee und PUMA sind unterschiedlicheMechanismen. Neo4j/BQ/Spanner/GCS und erforderliche Projektionen erhalten klareReader/Writer und gemeinsameIDs. FünfWissensklassen sind Dokument/Code/Laufzeit/Verifikation/Graph, keineProduktzählung.
+- **Heavy-Ausführung:** Vorhandener RustController, PythonWorkflow und nativeFrameworks arbeiten mit passendenHost-/venv-/Containerumgebungen. Movy hat10Workspacepakete; logischeSubsysteme, ShadowRoot-Crates, Controller und Adapter sind getrennt. AptosTODO und Fork-Testharness gelten nicht als produktiveSui-Fähigkeiten.
+- **Steuerung:** Trigger -> tatsächlicherKatalog/Graph/Recall -> Hypothese/PropertySpec mitVersions-/Objektbindung -> geeigneterStrategie-/Toolpfad -> echteFrameworkeingabe -> normalisiertesErgebnis/Fehler -> fachlicheEvidenzentscheidung -> zuständigerWriter -> Readback/Recall -> begründeteFolgeauswahl. Widerspruch,Upgrade,Stagnation undAusfall lösen passendeRücksprünge aus. DieEinzelprotokollreferenz funktioniert ohne erzwungeneTriplets.
+- **Erweiterungen:** Multi-Tier-Routing, Multi-Hop-Pfade, Defekttriplets, zeitlicheAkkumulation, Versions-/Integrations-/Legacykontext und MAP-Elites-Deskriptoren ergänzen dieseGrundsteuerung mit expliziterAbbildung; sie ersetzen sie nicht.
+
+#### 31.12.3 Funktionsabdeckung statt Paket-/Prozesszählung
+Jedes Paket nennt relevanteCapability-IDs aus demJSON-Vertrag, tatsächlichenCaller, Eingabeidentität, Modul/Framework, Ausgabe, Empfänger/Writer und passendesAbnahmeszenario. Bedingt nötige Fähigkeiten wieOracleinput,Objektzustand,Multiprotokoll-/Zeitscope oderReplay werden für die betreffendeMission ausdrücklich ausgewählt. Nicht jedesFramework läuft bei jederMission. Unavailable bleibt unavailable; keinHelp-/Wrapper-/Defaultwert ersetzt eine Fähigkeit. Root-Crates, alledeklariertenControllermodule, Python/MCP, nativeMovy-Funktionen und Fachframeworks müssen in diesemZusammenhang zugeordnet sein; bloßeInstallation erfüllt ihn nicht.
+
+#### 31.12.4 UCB, Invarianten und Erfahrung korrekt zusammenführen
+ArchivToolbandit, heutigerController, RootScheduler, PythonStrategiebandit und nativerMovyScheduler sind verschiedeneInstanzen. Parameter,Arme,Kontext,Reward,Reserve,PendingSelection undPersistenz proInstanz ausweisen; keinegemeinsameGammaannahme. Auswahl->tatsächlicherAbschluss->richtigzugeordneterReward muss getestet sein.15%Pullquote ist nicht automatisch15%Rechenbudget. Priors/heuristischeNamen undModellwerte bleiben von empirischenBeobachtungen/Graphantworten getrennt.
+
+Domänenwissen muss einebenannteProperty oderEingabe verändern. PropertySpec bindet echteZielmodule,Typen,Objekte,Versionen,Vorbedingungen undZeitfenster an unterstützteBackendartefakte. U256/Rundung/Akkumulation nicht mitFloat-Schätzwerten als gemessenenSchaden ersetzen. FreieVariablen/SAT,unbekannteBeobachtungen,DefaultNull undinvariant_passed ohneMessung ergeben keineBestätigung. Erfahrung benötigt echtenWrite,Readback,isoliertenReload undUpgradeinvalidierung; steigendeZeilenzahl allein genügt nicht.
+
+#### 31.12.5 Paketannahme und Rücklauf für jeden Haupt-/Unteragenten
+Vor schreibenderArbeit: Repository/Rolle/Branch/Commit/Dirtydigest feststellen, aktuellenAuftrag lesen und Quellenabschnitte/Fingerprints sowie Capability-IDs zurückmelden. Genau einenOwner proDateipfad undBuild. DerHauptagent prüft, dass derAgent seinekonkreteAufgabe, aktiveUmgebung und erwarteteÜbergabe richtigbenannt hat. EineLesebestätigung beweist keinVerständnis und ersetzt keinenCode-/Evidenzreview.
+
+Rücklauf imbestehendenKommunikationskanal: Paket,Owner,Revision/Patchdigest,geänderteDateien,ausgeführterTest/Exitcode,Artefakt,tatsächlichgeladenerVM-Pfad,Restlücke,nächsterOwner. Read-only undlokal/native/aktivabgenommen getrenntführen. BeiUnklarheit abhängigeArbeit anhalten unddisjunkteAufgabe fortsetzen, keinenErfolg erfinden. Hauptagent aktualisiert vorhandeneProgress-/Planabschnitte; kein weitererPlan- oderBerichtsordner.
+
+#### 31.12.6 Feste Integrations- und Testreihenfolge
+1. GegenwärtigeKernel-/Linkagefehler und realeZielabdeckung klären; ursprünglicheGrundsteuerung nicht erneuterfinden. Quellenübertragung bereitsbestätigterDateien nicht wiederholen.
+2. KontrollierteEinzelmission über tatsächlichenMCP-/Workflow-/Controllerpfad mitpositiver undgepatchterNegativreferenz prüfen. Missionsidentität,Propertybindung,Frameworkausgabe undFehlerweitergabe müssen passen.
+3. RealeGraph-/Recallantwort undpersistentenFolgerücklauf einschließlichReload/Upgrade testen. Kontext-/Reward-/Reserveattribution prüfen.
+4. Nur für benötigteOracle-/Objekt-/Multiprotokoll-/Zeit-/Replaypfade deren Zusatzverträge mitversioniertenEingaben abnehmen; keineCLI-Flags oderCachegrößen alsErsatz.
+5. GefrorenenRelease mitvollständigenDependencies/Lockfiles/Hash-/Testbindung kontrolliert übernehmen; aktiveProzesse undOutputfrische nachweisen. Rollback undbestehendeDatenwriter erhalten.
+6. ErstnachkorrekterFunktion Varianten Basis / Graph+Property / persistenteErfahrung mitgleicherAusgangslage undgleichenBudgets vergleichen. Codespaces entwickelt,DevOps reproduziert,VM belegt nativeIntegration;GitLab blockiert dieAbnahme nicht.
+
+#### 31.12.7 Abschlussgrenzen und bekannte aktuelle Fälle
+Kernabnahme undFramework-Erweiterungsabnahme bleiben getrennt. Einneuer produktiverFund ist keineVoraussetzung für einekorrektgeprüfteKernfunktion. Finding-Akzeptanz behält ihreEvidenz-/Gateanforderungen; Diagnose/Recall/Negativkontrolle benötigt keinewirtschaftlicheExtraktion.
+
+LetzteunabhängigeVM-Prüfung: neueste15Dateien übertragen, neueBinaries aktiv, aberSuilendPanic, w10Backtrace/wechselndeProzesszahl, package-missing-Warnungen und ungeklärteHarness-/Produktionsabdeckung. PARALLAX-Livebeobachtungen mitNullwerten und reproduced_on_fork:false sind kein vollständigerMessnachweis. DatierteDetails/Evidenz in Kommunikation C-INDEPENDENT-NEWEST-VM-VERIFY-20261118-01 und C-UCB-MOVY-ORIGINAL-SOURCE-20261118-01. DieseBefunde gezielt schließen, nicht pauschal alleSubsysteme erneut bauen.

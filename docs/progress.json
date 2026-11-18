@@ -299,5 +299,13 @@
       "certoraSuiProver remains unavailable in runtime (ToolUnavailable)",
       "scallop_protocol logs occasional VMVerificationOrDeserializationError on mutated flash-loan PTBs while continuing at ~40 exec/sec without panic"
     ]
+  },
+  "complete_architecture_contract": {
+    "at": "2026-11-18T10:47:11+01:00",
+    "message_id": "C-COMPLETE-ARCHITECTURE-CONTRACT-20261118-01",
+    "entry": "implementation_plan.md#complete-architecture-contract",
+    "machine_contract": "config/system-contracts.json#/architecture_acceptance_contract",
+    "status": "documented_and_structurally_checked_runtime_acceptance_unchanged",
+    "automatic_editor_enforcement": false
   }
 }

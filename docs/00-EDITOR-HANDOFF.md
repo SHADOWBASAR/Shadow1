@@ -1,20 +1,69 @@
 <!-- CODEX-COMPACT-HANDOFF-BEGIN -->
 
+<!-- SHADOW-SELF-CONTAINED-ARCHITECTURE BEGIN -->
+<a id="architecture-at-entry"></a>
+# Zuerst lesen: vollständiger SHADOW-Arbeitsrahmen am Einstieg
+
+Dieser Einstieg enthält die wesentlichen Architekturgrenzen. Ältere Verlaufsberichte weiter unten sind datierte Historie, keine unabhängig aktiven Bauaufträge. Maßgeblicher nächster Auftrag: `docs/coordination.json#/current_execution`. Tatsächlichen Checkout, Branch, Commit und Dirty-Stand vor jeder Paketentscheidung feststellen.
+
+## A. Was wiederhergestellt und erweitert wird
+Früher funktionierende verteilte Steuerung mit Windows/Control-Plane, Jetson/Edge, Ubuntu/Knowledge und Heavy-Workern erhalten. Nicht alles lag in Git oder auf einer VM. Host, Container, venv, gemountete Daten und tatsächlichen Servicebenutzer je Fähigkeit bestimmen. Originale Einzelziel-/Property-Steuerung benötigt keinen erzwungenen Tripletlauf. Aktive Ausführung bleibt gemäß Nutzerauftrag Movy; historische Belobog-Skripte/Container erklären Fähigkeiten, werden dadurch nicht aktiviert.
+
+## B. Was die Intelligenz tatsächlich leisten muss
+Signal/Trigger -> tatsächliches Domänenwissen/Graph/Recall -> zielgebundene Hypothese und PropertySpec -> geeignete Strategie/Tools -> echte native Eingaben/Ausgaben -> fachliche Evidenzentscheidung -> zuständiger Speicherwriter -> Readback/Recall -> nachvollziehbar veränderte nächste Auswahl. Adaptive Übergaben statt starrer Cognitive-1/2/Exec/3-Pflichtpipeline. Modelle gezielt für semantische Lücken einsetzen; nicht alle KIs/Frameworks seriell erzwingen.
+
+Fünf fachliche Wissensklassen: Dokument-, Code-, Laufzeit-, Verifikations- und Graphwissen. Gedächtnismechanismen unterscheiden: Kuzu/Graphnosis strukturell, Sophia episodisch/Negativcache, Cognee Erfahrung/Feedback, PUMA symbolische Regeln. Neo4j/BQ/Spanner/GCS sind konkrete Backends/Projektionen, keine austauschbaren Bezeichnungen für diese Klassen. IDs, Provenienz, Writer und Versionsinvalidierung müssen passen.
+
+## C. Rust, Python und Movy richtig aufteilen
+SHADOW-Root-Crates, vollständiger rust_controller mit Aggregator/Graph/Property/Scheduler/Trigger/Accumulation/Replay, Python/MCP/Workflow und native Frameworks haben getrennte Rollen. Drei Adapter oder neun Toolarme sind kein vollständiges Controllerinventar.
+
+Der untersuchte Movy-Workspace hat **10 Cargo-Pakete**, nicht20nativeCrates: movy-types, movy-analysis, movy-static-analysis, movy-replay, movy-sui, movy-fuzz, movy, movy-sui-stds, movy-aptos, movy-fork-tests. „20“ war logische Subsystemgruppierung; „601“ historisch öffentliche Symbole, nicht601Funktionen. Aptos ist hier nochPlaceholder, fork-tests einTestharness. Relevante Analyse/Typ-/Callgraph-, Objekt-/DOF-/Snapshot-, Mutations-/Oracle-/Solver-/Trace-/Test-/Replayfähigkeiten nach tatsächlichem Aufrufer nutzen. Nicht sämtliche Funktionen gleichzeitig starten.
+
+## D. UCB und Suchräume nicht vermischen
+Archiv-Tool-UCB, heutiger Rust-Toolbandit, Root-Scheduler, Python-Strategiebandit und Movys interner Fuzzing-Scheduler sind getrennt. Defaultwerte getrennt: Rust-Rewarddiscount0.98, Root-Scheduler0.95, Cognee-Offsetdecay0.95; tatsächliche Laufwerte prüfen, nicht blind angleichen. Auswahl, Exploration, Abschluss und Reward müssen derselben Mission zugeordnet sein.15%Pullquote ist keine gemessene15%CPUquote. Priors/Namensheuristiken sind keine empirischen Rewards/Graphbeweise.
+
+Multi-Tier-Routing, Multi-Hop-Graphpfade, Defekttriplet, old/newVersion+Integrationspfad+Legacyobjekte, Ausführungsseed und MAP-Elites-Deskriptoren getrennt halten. search_space_4d.rs ersetzt diese Gesamtsteuerung nicht.
+
+## E. Was eine fachlich gültige Ausführung erfordert
+PropertySpec an echtes Zielpaket, Modul/Funktion, Digest, Checkpoint, Typen/Objekte, Vorbedingungen und Zeitfenster binden. Oracle-/Pythflags oder großerCache beweisen keine gültigen Oracleupdates/auflösbarenDependencies. Audit-Harness und Produktionsabdeckung unterscheiden. Prover/Boogie, nativeZ3/cvc5, Revela, Scanner, Skry, Knowdit und benötigte weitereTools über realeCLI-/Parserverträge anbinden. Wrapper/Help/Exit0 allein ist keine fachliche Bestätigung.
+
+FreieVariablen/SAT, unbeobachteteNullwerte und invariant_passed ohne Messung sind keine Zeugen. Prozessabsturz ist zunächst Werkzeug-/Laufzeitfehler. Für Finding-Akzeptanz gelten bestehende Evidenzgates; Recall/Diagnose/Negativtest benötigen keinen wirtschaftlichenFund. Kernabnahme über kontrolliertepositive/negativeReferenz und echtenFeedback-/Reload-/Upgradepfad, nicht ausschließlich Warten auf neuenProduktionsfund. Certora/ItyFuzz bleiben bei fehlenderKompatibilität separat offen.
+
+## F. Aktuelle konkrete Fehler — datierter Prüfstand, keine erneute Vollinventur
+Unabhängig geprüft18.11.2026ca10:03–10:07CET:15neuesteDateien imVM-Projekt identisch, Movyd49649ca..., laufenderController64634046...,8Unitsaktiv. Trotzdem SuilendPanic `Function not found ...::cell::set`, w10Backtrace und wechselndeWorkerzahl, package-missing-Warnungen. Navi/Suilend nutzen *_defensive_audit-Pfade; Produktionsbindung belegen. PARALLAX-Livebericht enthält nochNullbeobachtungen/invariant_passed:true und reproduced_on_fork:false. DieseBefunde gezielt mit aktuellerQuelle/Logs überprüfen, nicht erneut Uploadmangel behaupten. RAM,Prozesszahl undSnapshotgröße sind keine Funktionsabnahme.
+
+## G. Paketauftrag und Nachweis, bevor weitergebaut wird
+Hauptagent nennt Owner, disjunkteDateien und konkreteCapability-IDs aus `config/system-contracts.json#/architecture_acceptance_contract`. Unteragent benennt Quellenabschnitt, Caller->Input->Modul->Output->Writer, tatsächlichen Ausführungsort und Abnahmetest; sonst ist sein Paket nicht ausreichend definiert. Vor einem Codepatch die zugehörigen Quellen in [Plan§31.12](../implementation_plan.md#complete-architecture-contract) und dem tatsächlichen Code gezielt prüfen. Lesebestätigung ist kein Beweis für Verständnis; Hauptagent prüft Diff und Rücklauf.
+
+Pro Paket: Commit/Patchdigest, geänderteDateien, echterTest/Exitcode, dauerhafteArtefakte, aktiveVM-Version, Restlücke und nächsterOwner. LokaleTests, nativeVM-Tests und tatsächlichgeladenerStand getrennt. EinWriter proDateipfad, einBuild-Owner, kein pauschalerWorktree-Merge/Reset oder zweiterVollbuild. Aktuellen gemeinsamen Checkout verwenden; Originaldaten und zustandsbehafteteWriter erhalten.
+
+## H. Arbeitsverteilung und Dokumentation
+ARGON koordiniert seine bestehenden Runtime-/Framework-/Knowledge-/Ops-Claims; Codex prüft unabhängige Quellen-/Release-/Evidenzzuordnung und seine ausdrücklich übernommenen Pfade. W1 bleibt bei bisherigemMigrationsowner. VM für nativeIntegration/Persistenz, Codespaces für disjunkteEntwicklung, DevOps für versionsgebundeneRegression; GitLab ist keine Voraussetzung für Kernabnahme.
+
+Ergebnisse im vorhandenen Progress/Coordination und `00-AGENT-COMMUNICATION.md` fortschreiben. Master=Architektur, Implementierungsplan=Umsetzung/Abnahme. Keine neuePlan-/Handoffserie. Nur relevante Fachabschnitte nachladen; keine pauschale Volllektüre allerReports. AutomatischesNeuladen oder Editor-Enforcement wird durch diesenText nicht behauptet.
+<!-- SHADOW-SELF-CONTAINED-ARCHITECTURE END -->
+
+
+**Vollständiger Arbeitsvertrag:** [Architektur und Capability-Abnahmen](../implementation_plan.md#complete-architecture-contract); maschinenlesbar `config/system-contracts.json#/architecture_acceptance_contract`. Vor Paketstart Caller, konkrete Umgebung, gewählte Capability-IDs und erwarteten Nachweis benennen; Hauptagent prüft den Rücklauf.
+
+
 <!-- SHADOW-CURRENT-ENTRY BEGIN -->
 <a id="current-dispatch"></a>
 ## Aktueller Auftrag — gemeinsamer Einstieg für alle Agenten
 
-**Einziger aktueller Arbeitszeiger:** `docs/coordination.json#/current_execution`. Vor der nächsten Paketentscheidung diesen Schlüssel und `docs/progress.json#/codex_live_vm_parity` lesen. Nicht ältere Sofortaufträge aus Plan, VM-Handoff oder Reports unabhängig voneinander neu ausführen.
+**Einziger aktueller Arbeitszeiger:** `docs/coordination.json#/current_execution`. Vor der nächsten Paketentscheidung diesen Schlüssel sowie dessen `state_pointer` und `acceptance_pointer` lesen. Nicht ältere Sofortaufträge aus Plan, VM-Handoff oder Reports unabhängig voneinander neu ausführen.
 
 - **Architektur/Umsetzung:** Master§48 und Implementierungsplan§31.9/31.10 bleiben Grundbuch und Abnahmeverträge; nur benötigten Abschnitt laden.
 - **Aktueller VM-Prüfumfang:** `ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance` (V01–V12).
-- **Aktueller VM-Nachweis und nächste Handlung:** ausschließlich `coordination.json#/current_execution.evidence` und `.next_action`; entpacktes Release und Prüfungen in `progress.json#/codex_release_staging`. Keine manuell gepflegte zweite Statusliste.
+- **Aktueller VM-Nachweis und nächste Handlung:** ausschließlich `coordination.json#/current_execution.evidence` und `.next_action`; Aktueller Nachweis wird vom gemeinsamen Zeiger aufgelöst; alte Stagingprüfungen sind datierte Historie. Keine manuell gepflegte zweite Statusliste.
 - **Aktueller nächster Schritt:** ausschließlich `coordination.json#/current_execution.next_action` lesen; Releaseumfang und aktuelle Prüflage nicht hier duplizieren.
-- **Nachrichten:** `00-AGENT-COMMUNICATION.md`, zuletzt C-LIVE-VM-PARITY-20261117-01 und C-SINGLE-DISPATCH-20261117-01. ARGONs letzte gelesene Antwort A-20261117-2135-01 bestätigt ältere Direktiven; Kenntnis des neueren Paritätsnachweises erst nach ACK behaupten.
+- **Nachrichten:** neueste relevante Antwort und offene Nachrichten-IDs aus `coordination.json#/communication` und `00-AGENT-COMMUNICATION.md` lesen; alte feste ACK-/Nachrichtenlisten unten sind historisch. Kenntnis einer neuen Nachricht erst nach tatsächlicher Bestätigung behaupten.
 - **Rücklauf:** Nachricht-ID, Owner, Patch/Revision, geprüfter VM-Pfad, Ergebnis, Restlücke und nächste Abnahme. Hauptagent aktualisiert den Status am gemeinsamen Zeiger; Spezialisten liefern ihre begrenzten Ergebnisse. Keine weitere Handoff-/Planserie.
 
 <a id="movy-full-integration-plan"></a>
 ### Ausführungsplan Movy-Vollintegration auf shadow-control (Stand 18.11.2026 00:40, Branch `feat/movy-01-06-integration`)
+
+> **Zeitgebundener Verlauf:** Die folgenden Momentaufnahmen und P4/P5/P6-Angaben bleiben als Historie erhalten. Sie ersetzen weder den aktuellen Arbeitsrahmen oben noch die spätere unabhängige VM-Prüfung. Erledigte Builds/Uploads daraus nicht erneut ausführen. Ein neuer Produktionsfund ist keine Voraussetzung für die getrennte Kernfunktionsabnahme.
 
 **Ziel (Nutzer):** Das früher funktionierende System wiederherstellen — Domänenwissen → Kùzu-CPG/Neo4j → Rust-Controller → Movy mit allen Oracles + TreeTracer + PTB/Flash/Pyth + analysis → echte Funde. Ausführung **auf der VM**, nicht lokal. Keine neue Architektur, keine weitere Dateiflut: nur gezielte, getestete Korrekturen.
 
@@ -83,7 +132,7 @@
 Nutzerpriorität vom 17.11.2026: zuerst wirksame Regeln/MCP/Skills und Kontextverbrauch bereinigen; danach Git sicher zusammenführen; erst anschließend die vorhandene Architektur weiter ausführen. Keine neue Architektur, keine zusätzliche Berichtsserie.
 
 - **Arbeitsort:** `C:/Users/User/Desktop/Shadow1`. Der bisherige Chat hängt am alten `.codex/worktrees/devops-bootstrap/Shadow1`. Dort keine neue Arbeit beginnen. Zum Auditzeitpunkt: Desktop-main `355a3327`, alter Zweig `04559be4`, Divergenz 36/7 Commits, beide mit ungesicherter Arbeit. Alte Löschungen nicht übernehmen; zuerst sichern und einzelne Änderungen vergleichen. Vorherigen Stand erneut prüfen.
-- **Wissen gezielt laden:** Dieser Einstieg und `docs/system-context.json`; aus `docs/progress.json` nur den relevanten aktuellen Paketstand, aus `docs/coordination.json` nur den eigenen Strang. Architekturgrundbuch `docs/00-MASTER-ARCHITECTURE-PLAN.md`, Umsetzungsplan `implementation_plan.md` v13.0, Verträge `config/system-contracts.json`. Nur passende Abschnitte lesen; Quellenverweise sind kein Auftrag zum vollständigen Laden. Historische Berichte behalten ihren Nachweiswert für ihren Zeitpunkt.
+- **Wissen gezielt laden:** Dieser Einstieg und `docs/coordination.json`; aus `docs/progress.json` nur den relevanten aktuellen Paketstand, aus `docs/coordination.json` nur den eigenen Strang. Architekturgrundbuch `docs/00-MASTER-ARCHITECTURE-PLAN.md`, Umsetzungsplan `implementation_plan.md` v13.0, Verträge `config/system-contracts.json`. Nur passende Abschnitte lesen; Quellenverweise sind kein Auftrag zum vollständigen Laden. Historische Berichte behalten ihren Nachweiswert für ihren Zeitpunkt.
 - **Architektur vollständig bewahren:** Python `src/sui_audit_workflow`/MCP -> rust_controller/Root-Crates -> native externe Frameworks; Movy übernimmt aktive Belobog-Rollen. Kein adapted-first-Zwang. Sophia/Cognee/Kuzu/Neo4j, Domänenwissen, Knoten/Kanten/Provenienz, UCB/Markov/Multi-Hop/Multi-Tier und Invarianten gehören zum geschlossenen Recall -> Planung -> Ausführung -> persistentes Feedback. Jetson-/PC-Rollen bleiben erhalten, Ersatzworker ausdrücklich zuordnen. Native Solver/Prover-Verantwortlichkeiten aus tatsächlichem Code ermitteln, nicht doppelte Ausführung voraussetzen.
 - **Aktive Ziele:** ausschließlich `config/gcp-targets.json`; aktuell shadow-control im Projekt shadow-511912. Fatma/alte VMs sind historische Wiederherstellungsquellen. W1-Migration/Kostenabschluss gehört Copilot.
 - **Laufstand:** ARGON-Nachweis A-20261117-1425-01 im Kommunikationslog; Details unter `v13_b1_ops_cutover_closure_2026_11_17` in progress. Nicht als aktuelle neue VM-Abfrage ausgeben. full_loop_accepted=false; offene Framework-/Persistenz-/Replay-Grenzen aus dem Paket lesen. Keine Kandidaten als bestätigte Funde ausgeben.
@@ -149,7 +198,7 @@ Stand: 16. November 2026. GitHub-main ist der gemeinsame Integrationszweig. `imp
 
 ## Zuerst lesen
 
-1. docs/progress.json und docs/system-context.json.
+1. docs/progress.json und docs/coordination.json.
 2. docs/00-RECOVERY-PRIORITY.md sowie den beanspruchten Strang in docs/coordination.json.
 3. config/gcp-targets.json und nur die relevanten Symbole/Planabschnitte.
 
@@ -214,5 +263,5 @@ OpenClaw shadow-coordinator übernimmt verbleibende Umsetzung und gezielte Unit-
 **Aktuell verbindlich — v13-Ausführung / ARGON führt (17.11.2026):** Nutzer hebt frühere Beschränkung auf reine Plan-/Abnahmerückmeldung auf. ARGON koordiniert tatsächliche verbleibende Implementierung, parallele Spezialisten, Unit-/reale Funktionstests und read-only Live-Ops-Diagnose. OpenClaw-Koordination/deren zwei bestätigte Worker werden anhand background-execution-2026-11-17.json integriert; keine doppelten Writer. Neue Rolle liest geltende agent.md/AGENTS einmal, danach begrenzte Aufgaben statt erneuter Gesamt-Audits. §31.6 und alle vier Legacy-Ausschlüsse gelten weiterhin. Schritte mit IDs, Revisionen, Nachweisen und Blockern fortschreiben.
 
 
-**Stand 17.11.2026 (Commit `9d21b5467560d46954a8bb5ce776e1d1e6aee776` & v13-Abschluss):** Code/Adapter/Knowledge-Stores/Reports sind auf `main` gepusht und per GitHub Actions `CI` (`44019884905`), `frameworks-smoke` (`44019884911`) und Azure DevOps `shadow-ci-github` Build `10` (`20261117.3`) grün verifiziert; auf `shadow-control` laufen `8/8` Systemd-Units (`PID 1853005`, `273ab345...`), `10` aktive `movy`-Prozesse (`300d8ec5...`), Neo4j/Kùzu/BigQuery/Spanner/SQLite (`7.396` `sophia_episodes`, `67.866` BQ-Vektoren, `1.689` Spanner-Docs). `full_loop_accepted` bleibt `false`, bis der Live-Daemon echte `WITNESS_CONFIRMED`-Episoden samt Negativkontrolle erzeugt; `W1` bleibt unberührt bei GitHub Copilot. Details in `docs/progress.json`, `docs/system-context.json`, `docs/coordination.json` und den 6 Berichten unter `docs/reports/*-2026-11-17.json`.
+**Stand 17.11.2026 (Commit `9d21b5467560d46954a8bb5ce776e1d1e6aee776` & v13-Abschluss):** Code/Adapter/Knowledge-Stores/Reports sind auf `main` gepusht und per GitHub Actions `CI` (`44019884905`), `frameworks-smoke` (`44019884911`) und Azure DevOps `shadow-ci-github` Build `10` (`20261117.3`) grün verifiziert; auf `shadow-control` laufen `8/8` Systemd-Units (`PID 1853005`, `273ab345...`), `10` aktive `movy`-Prozesse (`300d8ec5...`), Neo4j/Kùzu/BigQuery/Spanner/SQLite (`7.396` `sophia_episodes`, `67.866` BQ-Vektoren, `1.689` Spanner-Docs). `full_loop_accepted` bleibt `false`, bis der Live-Daemon echte `WITNESS_CONFIRMED`-Episoden samt Negativkontrolle erzeugt; `W1` bleibt unberührt bei GitHub Copilot. Details in `docs/progress.json`, `docs/coordination.json`, `docs/coordination.json` und den 6 Berichten unter `docs/reports/*-2026-11-17.json`.
 

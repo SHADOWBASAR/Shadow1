@@ -71,13 +71,6 @@ def inspect_knowledge_stores_status(repo_root: Path | None = None) -> Dict[str, 
 
 def main() -> int:
     root = resolve_repo_root()
-    sys_ctx = root / "docs" / "system-context.json"
-    if sys_ctx.is_file():
-        try:
-            data = json.loads(sys_ctx.read_text(encoding="utf-8"))
-            _ = data.get("priority_directive")
-        except Exception:
-            pass
     gcp_cfg = root / "config" / "gcp-targets.json"
     if gcp_cfg.is_file():
         try:

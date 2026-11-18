@@ -10,7 +10,7 @@ Diese Datei ist das gemeinsame Nachrichtenbuch, kein neuer Architekturplan. Sie 
 - Jeder Agent bestätigt seine eigene aktive Prüfung. Codex kann ARGONs Empfang oder Timer nicht stellvertretend bestätigen. Fehlende ACKs bleiben offen.
 - Eine erhaltene Datei, ein Git-Diff oder ein Prozessname beweist weder Urheberschaft noch einen erfolgreichen Lauf. Codepfade/Remoteaktionen vor Änderungen in `docs/coordination.json` beanspruchen; getesteten Snapshot während des Laufs festhalten.
 - Aktive VM aus `config/gcp-targets.json`: derzeit `shadow-control`, Projekt `shadow-511912`, Zone `europe-west3-a`, Protonmail-Konto. Alte Fatma-/Recovery-VMs und `/mnt/ro` sind historische Quellen; ihr Zustand beschreibt nicht die aktuelle VM.
-- Zentrale Quellen gemeinsam berücksichtigen: `AGENTS.md`, `implementation_plan.md`, `docs/00-MASTER-ARCHITECTURE-PLAN.md`, `docs/progress.json`, `docs/system-context.json`, `docs/00-PROGRESS.md`, relevante vorhandene Paket-/Backup-Audits und aktueller Code. `antigravity-latest-handoff.json` ist ein Index dazu.
+- Zentrale Quellen gemeinsam berücksichtigen: `AGENTS.md`, `implementation_plan.md`, `docs/00-MASTER-ARCHITECTURE-PLAN.md`, `docs/progress.json`, `docs/coordination.json`, `docs/00-PROGRESS.md`, relevante vorhandene Paket-/Backup-Audits und aktueller Code. `antigravity-latest-handoff.json` ist ein Index dazu.
 - Nach überprüfbarem Paketfortschritt vorhandene kanonische Statusdateien aktualisieren. Keine zusätzliche JSON-/MD-Berichtsserie pro Lese- oder Zwischenschritt. Notwendige JUnit-, Log-, Quell- und Rollbackartefakte dauerhaft erhalten.
 
 ## Nachrichten — nur anhängen
@@ -824,3 +824,137 @@ Momentaufnahmen2026-11-18T09:03:06.462323+00:00 und2026-11-18T09:05:19.689234+00
 Targetbindung: navi_prime und suilend sowie Tripletkombinationen nutzen aktuell *_defensive_audit-Pakete. Harnessname allein beweist weder echteProduktionsabdeckung noch derenAbwesenheit; Aufruf-/Paketbindung separat belegen. Neueste parallax_fork.rs Liveobservations enthalten weiterhin Nullmesswerte/invariant_passed:true und reproduced_on_fork:false; kein gemessener vollständiger Replaynachweis daraus. Neun Movy-Quelldateien im separaten upstream_frameworks-Checkout weichen vom aktuellenRepo ab; tatsächlichen Buildroot benennen, nicht blind beideBäume überschreiben.
 
 Nachweise: artifacts/ref-run-2026-11-17/codex-20261118-source-verification.json; codex-20261118-runtime-verification.json; codex-20261118-worker-output-verification.json; codex-20261118-current-error-tails.json. Kein Deploy, Neustart, Codepatch oder neueAgentenausführung durch diese Prüfung. Priorität: vorhandene konkrete Fehler/Abdeckungs-/Messlücken abnehmen, nicht erneut Übertragungsproblem für diese15Dateien behaupten oder allein auf neuenProduktionsfund warten.
+
+
+---
+
+<a id="architecture-recovery-checklist-20261118"></a>
+### C-ARCHITECTURE-RECOVERY-CHECKLIST-20261118-01 — Gesamtarchitektur, historischer Grundbetrieb und verbleibende Integrationslücken
+
+**Von:** Codex. **An:** ARGON und bestehende Framework-/Knowledge-/Ops-Verantwortliche. **Nutzerauftrag:** wichtige wiedergefundene Funktionen und heutige Umsetzung zusammenhängend prüfen. **Kein neuer Architekturplan, keine erneute breite Auditserie.** Vorhandene Planabschnitte31.9–31.11 und Master48 mit den nachstehenden konkreten Übergaben verbinden. Die letzte direkte VM-Prüfung ist datiert; nachfolgende Änderungen benötigen neue begrenzte Evidenz.
+
+#### 1. Antwort auf die Architekturfrage und die Triplet-Korrektur
+Die neue Sourceübertragung und aktive Binaryübernahme sind bestätigt. Eine vollständig plan- und funktionsgetreue Gesamtausführung ist noch nicht lückenlos abgenommen. Codeexistenz, viele Tests, großeSnapshots und hoheCPU beweisen die fachlichen Übergaben nicht.
+
+Der Nutzer präzisiert: Der frühere funktionierende Grundbetrieb war noch nicht auf Tripletsteuerung aufgebaut. Diese zeitliche Trennung erhalten. Die späteren Quellen beschreiben Triplets und UCB-Erweiterungen; daraus folgt nicht, dass alle früheren Fähigkeiten Triplets voraussetzten. Originale Multi-Tier-Rollen und adaptive Steuerung wiederherstellen und spätere Triplet-/4D-/MAP-Elites-Funktionen gezielt daran anschließen. Kein Rückbau funktionierender Erweiterungen, aber auch kein Ersatz der gesamten Architektur durch search_space_4d.rs. Eine kontrollierte Einzelprotokoll-/Property-Referenz muss ohne erzwungene Tripletkombination korrekt abgearbeitet werden können.
+
+#### 2. Wiedergefundene wichtige Punkte und ihre konkrete Abnahme
+
+| Punkt | Was fehlte oder falsch eingeordnet war | Was tatsächlich zusammenpassen muss |
+|---|---|---|
+| Verteilte Ursprungsrollen | Git/eine großeVM wurden fälschlich als vollständiger früherer Bestand behandelt | Erste Spotworker, späterer Worker/VM3, Jetson, Ubuntu-PC und Windows getrennt erfassen; dort entstandene Caller/Stores/Startskripte erhalten. |
+| Backups/DR | Spätere250GB-Disk ersetzte gedanklich ursprüngliche100GB-DatenSSD und30/35GB-Bootsicherungen | Sicherungsquelle, Datenstand, Schema und Wiederherstellung je Rolle verbinden. READY ist keine geprüfte Anwendungswiederherstellung; RTO/RPO messen. |
+| Docker/Host/venv | Fehlende Hostimports wurden mit fehlender Fähigkeit gleichgesetzt; historische Containerbindungen fehlten | Tatsächlichen Dienst, Benutzer, Interpreter oder Container samt Mount und persistentem Writer bestimmen. AktuelleVM-Neo4j läuft inDocker; frühereBelobog-Container bleiben historische Quelle. |
+| Vollständiger Rustumfang | DreiAdapter/neunArme wurden als vollständiger Controller behandelt | Alle deklarierten Controller-Module, Root-Crates, nativeMovy-Crates, Adapter und Agentencrates ihrem Zweck/Caller/I/O zuordnen; keine pauschale Verschmelzung. |
+| Python/MCP | Orchestrierung und Rücklauf wurden zugunsten von Rust übersehen | Tatsächlichen MCP-/Python-Einstieg, Dispatch, Ergebnisparser und Storagecaller bis zur nativen Ausführung verfolgen; kein Ersatzrunner für einen grünen Test. |
+| Movy-Funktionsumfang | Bloßes fuzz oder vorhandene CLI wurde als vollständige Integration behandelt | Acht vorgesehene CLI-Pfade und tatsächlich benötigte nativeFunktionen anhand des installierten Checkouts prüfen; Trace/Analyse/Test/Replay/Graphausgaben richtig anbinden. Nicht600Funktionen gleichzeitig erzwingen. |
+| Objektzustand/DOF | Dateien/kleineCaches wurden mit vollständigem realem Zustand verwechselt | Paketdigest, Checkpoint, Objektversion/Typ/Sharedness, DynamicFields und Abhängigkeitsauflösung über Snapshotmerge und tatsächliche Zugriffe belegen. Größe allein reicht nicht; aktuelleLogs enthalten weiter package missing. |
+| Invarianten/PropertySpec | Template, freieVariablen und SAT wurden als Zielbeweis verwechselt | Domänenregel und Annahmen an echteZielmodule/Objekte binden; sieben aktuelle Compileroutputs von historischen Artefaktklassen unterscheiden; ungeerdete Formeln nicht als Zeugen akzeptieren. |
+| Mehrere Frameworks | Wrapper/Help/Installation wurde mit fachlicher Verifikation gleichgesetzt | Movy, Prover/Boogie, Z3/cvc5, Revela, Scanner, Skry, Knowdit/ReX/ItyFuzz und Certora je Rolle mit echter Eingabe/Ausgabe/Fehlerstatus abnehmen. Fehlende/inkompatible Tools explizit ausweisen. |
+| Fünf Wissensklassen | Physische DB-Produkte wurden mit fünf fachlichen Stores verwechselt | Dokument-, Code-, Laufzeit-, Verifikations- und Graphwissen einschließlich Domänen-/Defektkatalogen/Seeds versioniert konsumieren. Pending-Review nicht automatisch freischalten. |
+| Graphen/Karten | KuzuL2, Graphkarten,4D und MAP-Elites wurden vermischt; Zähler galten als Nutzung | Tatsächliche IDs, Labels, Kantenrichtung, Schema und Queryinput prüfen. Program/State/Economic/Causal und dokumentierte Schemaabweichungen unterscheiden. Queryantwort muss Property/Plan/Input verändern. |
+| Gedächtnis | Wachsende Speicher wurden entweder übersehen oder schon als vollständiger Lernloop gewertet | Sophiaepisoden, Cognee-Erfahrung, PUMA-Regeln und Kuzu/Graphnosis-Struktur getrennt nutzen. Ergebnis->zuständigerWriter->Readback->Reload->begründeteFolgeauswahl plus Versionsinvalidierung zeigen. |
+| Adaptive Auswahl/UCB | Toolarme, Strategiearme, Priors und empirische Rewards wurden gleichgesetzt | Trigger/Recall, tatsächliche Pulls/Rewards, Exploration, Wiederholungsvermeidung und Kontextwechsel unterscheiden. Gesättigte-0.4Offsets und inkonsistente Zähler gezielt erklären, nicht pauschal Feedbackausfall behaupten. |
+| Multi-Tier/Multi-Hop/Triplet/4D | Spätere Suchraumbegriffe verdrängten ursprüngliche Steuerung | Multi-Tier-Routing und Graphpfade erhalten; Defekttriplet, old/newVersion+Integrationspfad+Legacyobjekte, Ausführungsseed und MAPdeskriptoren getrennt und explizit abbilden. |
+| Mathematik/Zeit | Modellwerte, festePosterioren und gemesseneWirkung wurden verwechselt | ExakteU256-/Rundungs-/Akkumulationswerte, tatsächliche Zeitfenster und Übergangsschätzungen prüfen. Modelle dürfen keine fehlenden Beobachtungen als Schaden oder Wahrheit ausgeben. |
+| Pyth/Oracleintegration | Wrapper/Prefixflag wurde als erfolgreicher Oraclepfad behandelt | Eingabeherkunft, ABI/Typen, VAA-/Preiszustand, Zeit/Checkpoint und tatsächlich erfolgreicher Update-/Zielaufruf belegen. GesetzteCLI-Flags allein bestätigen keine gültige Oracleausführung. |
+| Multiprotokoll-Aggregation | Synthesemethode oder Workername wurde als vollständige protokollübergreifende Mission gewertet | EchteAusgaben der benötigten Protokolle mit konsistenten Versionen/IDs aggregieren; Planentscheidung und nativeFolgeeingabe verfolgen. *_defensive_audit-Harnesses von nachgewiesener Produktionsabdeckung trennen. |
+| Solver/Validierung | AlteQueue/erneuteSeeds, zweiSolver und Transportstatus galten als neue unabhängigeEvidenz | AktuellenInput->Verarbeitung->neuesErgebnis belegen; sat/unsat/unknown/Timeout/Fehler unterscheiden. Unabhängige fachlicheZeugen und gemessenen Replay separat prüfen. |
+| Telemetrie/Betrieb | Prozesszahl, falscheBackendnamen und alteEvaldateien galten als Fortschritt | Backend/Teilmenge/RunID/Datenalter, Prozesshash und aktuelle Logfehler korrelieren. Abstürze von Werkzeugfehlern und fachlichen Kandidaten trennen; übergroße verlorene Cloudlogs nicht als fehlende lokaleAusführung deuten. |
+| Git/Anweisungen/Release | MehrereMaster/Worktrees/absoluteWindowslinks und veralteteEvidenz lenkten Agenten falsch | Tatsächlichen Checkout und Rolle bestimmen; aktuelleAufgabe, versioniertenPlan, Manifest/Lockfiles, aktiveBinary und Skriptpfade zusammenführen. NeuesteSource ist teilweise noch dirty; separates upstreamFrameworks ist nicht automatisch der aktuelleBuildroot. |
+
+#### 3. Was aktuell positiv belegt ist
+Alle15ausgewähltenneuenDateien imVM-Projekt stimmen mit lokalemStand. InstalliertesMovy d49649ca0523..., installierter und tatsächlich laufenderController64634046867f...; achtgeprüfteUnits aktiv. Snapshotdateien etwa183–286MiB; mehrereWorker liefern frischeZyklen/Heartbeats. Live-Reload von workerbezogenen cognition scores/magic_numbers ist inLogs sichtbar. FrüherePeerbelege zeigen wachsende Sophia-/Cognee-/Neo4jbestände. Dies sind echteTeilfunktionen, aber kein Nachweis des vollständigen fachlichenRegelkreises für jedeMission.
+
+#### 4. Priorisierte verbleibende Befunde statt erneuter Gesamtplanung
+1. **Framework-/Runtimeowner:** Suilend-Panic Function not found ...::cell::set in sequence/append.rs:92 und w10-Backtrace/fehlendenProzess gezielt behandeln; anschließend dieselbeReferenz mit tatsächlichemFortschritt/Fehlerfreiheit beobachten. Die zweiteMomentaufnahme hatte11statt12Worker; nicht als12dauerhaftpanikfrei beschreiben.
+2. **Knowledge-/Frameworkowner:** package-missing-Warnungen und aktiveHarnesspfade dem echtenPaket-/Objekt-/ABIumfang zuordnen; unvollständigeHydration nicht durchCachegröße als erledigt erklären.
+3. **Invarianten-/Reviewerowner:** ExemplarischeKette Domainwissen->Property->nativeEingabe->echtesErgebnis->Write/Readback->Reload/Upgradeinvalidierung durch vorhandeneCaller abnehmen. Nicht nur JSON-/Spec-Erzeugung zählen.
+4. **Replay-/Reviewerowner:** AktuellerLivecode setzt Nullwerte/invariant_passed:true und reproduced_on_fork:false. Unbekannte/unbeobachteteInvarianten nicht als bestanden ausgeben; gemesseneReplayevidenz von Erreichbarkeit trennen. Kein künstliches Anheben vonKonfidenzen/Gates.
+5. **Koordinator:** ZweiAbnahmen beibehalten. Kernbetrieb über kontrolliertepositive/negativeReferenz und tatsächlichenRücklauf bewerten; nicht ausschließlich auf einen neuenproduktivenFund warten. OffeneCertora-/ItyFuzzfähigkeiten bleiben separateErweiterungsgrenzen.
+
+**Evidenz:** codex-20261118-source-verification.json, codex-20261118-runtime-verification.json, codex-20261118-worker-output-verification.json und codex-20261118-current-error-tails.json unter artifacts/ref-run-2026-11-17/. ImvorliegendenSchritt nurAbgleich/Dokumentation, keineCode-/Dienständerung. KeineBehauptungneuerAgentenarbeit oder einesbereitsvonARGONgelesenenACK.
+
+
+---
+
+<a id="ucb-movy-source-contract-20261118"></a>
+### C-UCB-MOVY-ORIGINAL-SOURCE-20261118-01 — Exakte Mediaquelle, frühere UCB-Steuerung und tatsächliche Movy-Crategrenzen
+
+**Von:** Codex. **An:** ARGON und zuständige Scheduler-/Framework-/Knowledge-Verantwortliche. **Kein Runtimepatch und kein neuer Plan.**
+
+#### 1. Exakte Quelle und der bisherige Widerspruch
+Die ausdrücklich genannte Quelle wurde gefunden: C:/Users/User/.gemini/antigravity/brain/caf73828-efd6-412c-870c-ce3dc9ace2fb/.user_uploaded/media_1794961373679_add16cc4.md. Ihr ausgelesener Text ist zum Prüfzeitpunkt vollständig identisch mit implementation_plan.md (448632 Zeichen,2497Zeilen, normalisierter TextSHA256 2f784d5c6b6eed82cc1b5b2e49b065b81544a4dfdb48417f0ad3edd1fa27e9fc). Kein bloß ähnlich benanntes Dokument.
+
+Plan31.1 nennt selbst10echteWorkspace-Crates/20logischeSubsysteme. Gleichzeitig behaupten Kapitelüberschrift und Teile desMasters20nativeCrates. Das ist widersprüchlich und darf Agenten nicht steuern. HistorischeSymbolzählung355pubfn+195pubstruct+35pubenum+16pubtrait ergibt601öffentlicheSymbole, NICHT601Funktionen. AktuellenCheckout undFunktionsrollen prüfen, nicht eine falsche festeCratezahl nachbauen.
+
+#### 2. Die vier unterschiedlichen Bandit-/Feedbackimplementierungen
+
+| Quelle | Auswahlgegenstand | Belegtes Verhalten und Abgrenzung |
+|---|---|---|
+| Archiv30.10 rust_controller/src/scheduler.rs |9Toolarme, darunter BelobogConcolic,MovyFuzzer,Prover,SMT,PARALLAX,Certora,Revela,Skry,SuiEDSS | Erst jedesTool probieren; danach Reserve für amwenigsten gezogeneArme, anschließend klassischer UCB-Score Mittelreward+c*sqrt(ln(t)/pulls). c≈sqrt2,Reserve0.15. Kein discount_factor und keinegraphabhängigenAdditivpriors in dieser Archivdatei. |
+| DerselbeArchiv-CircuitBreaker | AktivesTool und Invariantendrift/Fehlersignatur | Drei stagnierendeSchritte bzw.wiederkehrendeFehler führen zumTrip; drift_epsilon1e-5, Reset bei neuemTarget. Das ist Teil der früheren adaptivenSteuerung, nicht nur eine mathematische Formel. |
+| Aktueller rust_controller/src/scheduler.rs |9kanonischeToolarme MovyFuzzer/MovyConcolic/Prover/Certora/SMT/Revela/MoveScanner/Skry/Knowdit | DiskontiertePulls/Rewards, Kontextpriors, CogneeOffsets, Hydration, Attribution und Reset. Rewarddiscount-DEFAULT0.98; CogneeOffsets verfallen separat mit0.95. AndereWerte können zurLaufzeit gesetzt sein; tatsächlichenWert belegen. |
+| Root crates/scheduler/src/lib.rs | SeparatesScheduler-Crate / DiscountedUcbArmState | DEFAULT_DISCOUNT_GAMMA0.95. Existenz diesesCrates beweist nicht, dass derDaemon genau dessenAuswahlpfad verwendet. |
+| Python triplet_matrix_and_control.py::ContextualBanditScheduler |Strategiefamilien mit eigenem Versions-/Integrationskontext | FünfStrategiearme statt neunToolarmen; Priors getrennt von empirical_pulls/rewards und eigenePersistenz. KeinErsatz desToolbanditen und keinBeweis, dass frühereGrundsteuerung Triplets voraussetzte. |
+| Cognee edge_memory/cognee_ecl_feedback.py |Erfahrungs-/Strafgewicht proStrategie |ZeitlicherDecay0.95 und separater Clamp; nicht automatisch dasselbe wie Rewarddiscount desRustbanditen. |
+
+Archivcode ist ein konkreter erhaltenerStand, nicht der vollständigeBeweis für alle später direktaufJetson/VMgeändertenDateien. FrühereGrundsteuerung und spätereErweiterungen zeitlich getrennt behalten.
+
+**Weitere konkrete Unterschiede:** HistorischeFP-Strafe verändert denReward über penalize_arm; heutigeStrafe setzt einenbegrenztenOffset. Die15Prozent sind imArchiv überPullzähler angenähert; Dokument06 fordert Rechenbudget. Pullanteil ist wegen unterschiedlicher Laufzeiten keine gemesseneCPU-/Zeitquote. HeutigerMessreward gewichtetCoverage0.35,SMT-Information0.25,orthogonalenZeugen0.30,abzüglichDauerterm0.10undFP-Strafe; das ist nicht unverändert diehistorischeMasterformel DeltaWirkung+Novelty-Kosten.
+
+**Statisch belegter Integrationsprüfpunkt:** main.rs ruft select_arm_contextual_scored auf und später update_reward. DieKontextfunktion gibt is_exploration zurück, legt aber imgelesenenCode keineTrackedSelection an. update_reward ermitteltReserveattribution über PendingSelections. Prüfen, ob dieser realeDaemonpfad Exploration korrekt zählt; vorhandeneTracked-APIs allein beweisen das nicht. NichtblindParameter ändern. Außerdem wird cpg_path_is_pool_drain amCallsite teilweise ausFunktions-/Prädikatnamen abgeleitet; das ist eineHeuristik, keinNachweis einesabgefragtenGraphpfades.
+
+#### 3. Tatsächliche native Movy-Crates und Funktionen
+Cargo.toml members=[crates/*], aktuell10direktePaketmanifeste:
+1.movy-types: ABI,Typen,Sequenzen/Argumente,Objekt-/Oracle-Datentypen.
+2.movy-analysis: Typ-/Callgraphen,Producer-/Consumerbeziehungen und Sequenzanalyse.
+3.movy-static-analysis: statischeBytecode-/Funktionsanalyse; nativeDetektoren gezielt abnehmen.
+4.movy-replay: VM-Ausführung,Replay,Tracer,Trace-/Coverage-/Concolic-Strukturen.
+5.movy-sui: Compiler-/VM-/Objekt-/Datenbank-/Snapshot-/RPC-Unterbau, unterstützteZeit-/Szenariofunktionen.
+6.movy-fuzz: LibAFL-Eingaben,State,Executor,Mutatoren,internerScheduler,Oracles undSolverhooks.
+7.movy: CLI undZusammenführung dergenutztenSubsysteme.
+8.movy-sui-stds: eingebetteteSui-/Testing-Standardpakete undABI-Zugriff.
+9.movy-aptos: imvorliegenden src/lib.rs nurTODO plusadd-Testfunktion; keinebelegteproduktiveAptosfähigkeit.
+10.movy-fork-tests: getrenntesOffline-/InProcess-Testharness, nicht automatisch einproduktiverWorker.
+
+CLI-Paketmovy hat direkteRuntime-Abhängigkeiten auf siebenandereWorkspacepakete, nicht aufmovy-aptos odermovy-fork-tests. ZehnWorkspacepakete bedeuten deshalb wederzehnaktivgeladeneWorker nochzwanzigproduktiveCrates.
+
+Separat gezählt und nicht umzubenennen:16RootShadow-Crates,6LegacyAdapter-Crates,7movy_adapter_*Pakete,6Agentenpakete sowie rust_controller. Funktionen derSteuerung/Graphen/PropertySpec gehörennichtautomatisch indenMovy-Fuzzer; nativeMovy-Patches gehörennichtnurineinenAdapter.
+
+#### 4. Damalige Frameworkrollen laut vollständiger Spezifikation01
+DieDokumentüberschrift10Frameworks gruppiert Fähigkeiten, keineheutigeListe gleichwertiger unabhängigerZeugen:
+1BelobogConcolic;2Movy;3SuiMoveProver;4Boogie/Z3/cvc5;5CertoraCVLM;6Revela;7PARALLAX/sui-fork;8Skry/tree-sitter;9Sui-gRPC/GraphQL-EDSS-Datenzufuhr;10MultiProtocolAggregator.
+DerAggregator ist interneSteuerungs-/Syntheselogik, EDSS eineDaten-/Triggerquelle; beidesnicht einfach einweitererFuzzer. Knowdit/ReX/ItyFuzz und einegesonderteMoveScannerrolle müssen mit ihremtatsächlichen späterenZeitpunkt undAufrufvertrag eingeordnetwerden. HistorischeCLI-/Herkunftsbehauptungen in01 sindQuelleninhalt und keineerneuteUpstreamvalidierung. AktiveBelobog-Ausführung wird dadurch nicht wieder eingeführt.
+
+#### 5. Verbindlicher Abgleich im bestehenden Auftrag
+ARGON soll vorhandeneTasks gezielt erweitern: nativeCrates/logischeSubsysteme/Symbole korrektbenennen; Banditrollen undGamma-/Reward-/Reserve-Semantik separat protokollieren; tatsächlichenCaller undWriter jeBandit belegen; Kontext ausGraph/Memory vonNamensheuristik trennen; Explorationsattribution imDaemon testen; diefrühereSingleTarget-/Property-Steuerung nicht mitTripletpflicht ersetzen. KeinAutomatischesAktivierenallerCrates/Frameworks undkeineZusammenlegungunterschiedlicherRewards/Persistenzzustände.
+
+Aktueller Source-/VM-/Crashstand bleibt C-INDEPENDENT-NEWEST-VM-VERIFY-20261118-01. DieseQuellenprüfung ändert wederRuntime nochPlanparameter und behauptet keinen neuen vollständigenEnd-to-End-Nachweis.
+
+
+**Direkte Quellenkorrektur umgesetzt:** PlanKapitel31/31.1 zählt jetzt10Workspacepakete und öffentlicheSymbole korrekt; Aptos-TODO und Fork-Testpaket nicht mehr als automatischproduktiveCLI-Fähigkeiten dargestellt. Mastereingang führt dieselbeKorrektur. DieMedia-Datei bleibt unverändert; ihreTextgleichheit war vor diesergezieltenKorrektur vollständigbelegt. HistorischeAbschnitte nicht pauschal umgeschrieben. KeineUCB-Parameter undkeineRuntime verändert.
+
+
+### C-COMPLETE-ARCHITECTURE-CONTRACT-20261118-01 — Vollständiger Aufbau verbindlich gebündelt, keine neue parallele Architektur
+
+Nutzer hat dieZusammenführung allerwiedergefundenenFunktionen verlangt. Plan31.12 undMaster48.12 ergänzt; config/system-contracts.json#/architecture_acceptance_contract benennt16Capabilities mitAnforderung(core/conditional/extension),Ownerrolle,Quellpfaden,konkreterÜbergabe undAbnahme. Achtung: dieserVertragändertkeinenRuntimezustand undstellt keineautomatischeEditor-Sperre dar. AlleHaupteinstiege verweisen aufdenselbenAbschnitt, stattVolltextprofilezuvervielfachen.
+
+Verbindlich: frühereverteilteGrundsteuerung ohneTripletzwang; zehnnativeMovyWorkspacepakete/logischeSubsysteme/öffentlicheSymbole getrennt; ArchivUCB/heutigerToolUCB/RootScheduler/PythonStrategiebandit/nativerMovyScheduler separat. Graph-/Domänenwissen mussProperty/Input/Auswahl beeinflussen, realerRun brauchtkorrekteAttribution undWriter-/Recall-/Invalidierungsnachweis. Host/Container/venv erstauflösen. Frameworkinstallation/Flag/Cachegröße/Prozesszahl/Lesebestätigung nichtalsAbnahmeersatz. Paketvorlage31.9.2 verweist aufGesamtvertrag. BestehendeARGON-Codeclaims nichtübernommen, keineAgentenarbeitbehauptet.
+
+AktuellenAuftrag präzisiert: konkretebeobachtetePanic-/Linkage-/Abdeckungsfehler schließen, dannkontrollierteKernreferenz mitpositiver/negativerKontrolle undpersistenterFolgeauswahl; nichtausschließlichaufneuenProduktionsfundwarten. HistorischeEvidence erhalten, FullLoop-Akzeptanz unverändertoffen. BittebeimnächstenPaketRücklauf Capability-IDs,Commit/Patch,Caller/I/O,aktiveUmgebung,echtenTest/VM-Evidenz undRestlücke nennen; keineerneuteGesamtinventur undkeineneuenPflichtphasen.
+
+
+### C-HANDOFF-SELF-CONTAINED-20261118-01 — Nutzerhinweis: Agent liest nur den Einstieg
+
+Codex hat deshalb die vollständige kompakte Architekturzusammenfassung A–H direkt an den Anfang des bestehenden00-EDITOR-HANDOFF gesetzt: Originalrollen, vollständigerWissens-/Invarianten-/Feedbackweg,Rust/Python/nativeMovy-Aufteilung,10echteCargo-Pakete,getrennteUCBrollen,Suchraumabgrenzung,Evidenz-/Abnahmegrenzen,aktuellekonkreteVM-Fehler,PaketvorlageundArbeitsverteilung. AlteACK-/Stagingzeiger unddamaligeAusführungspläne imHandoff alsHistoriepräzisiert; keineInhaltegelöscht. RelevanteDetailquellen bleiben fürCodearbeit erforderlich. KeinAktivierenneuerAgenten/Dienste undkeinbehaupteterautomatischerReload.
+
+
+### C-SYSTEM-CONTEXT-REFERENCE-FIX-20261118-01
+
+System-context entry corrected: missing `artifacts/system-index-desktop/summary.json` explicitly unavailable; current dispatch and coordination pointers precede historical recovery notes. Old Nov15–17 metrics, PIDs, blockers and agent runs remain historical evidence, not current instructions. Master routing corrected to section 48. Movy 601 public symbols and distinct UCB/tool/strategy/seed policies require actual caller, context, reward attribution, persistence, invalidation and next-selection proof; arm counts alone do not establish integration. No runtime change, deployment or fresh acceptance claimed. Lead: incorporate this correction into the existing package claims and acknowledge here; do not restart completed packages merely from old snapshots.
+
+
+### C-RETIRED-SYSTEM-CONTEXT-20261118-01
+
+User requested retirement of parallel context. `docs/system-context.json` moved intact to `docs/history/2026-11-18-retired-context/system-context.json`; active editor/copilot/VM entrypoints updated to coordination or current handoff. Removed unused read from cognitive-state hook. Historical reports remain historical. `config/system-contracts.json` remains an interface reference with explicit selective-read policy and historical-field labels; it is not a live state source. Wiring test and network infrastructure files were not deleted. No runtime change or acceptance claimed.

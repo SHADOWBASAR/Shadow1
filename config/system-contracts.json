@@ -645,5 +645,360 @@
       "user attachments peer diagnostics2026-11-17"
     ],
     "provenance_rule": "Direct Codex observations, peer reports and historical claims remain distinct; event fields/runtime admission not changed"
+  },
+  "architecture_acceptance_contract": {
+    "schema_version": 1,
+    "updated_at": "2026-11-18T10:47:11+01:00",
+    "entry": "implementation_plan.md#complete-architecture-contract",
+    "foundations": [
+      "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
+      "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+      "docs/10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md",
+      "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md"
+    ],
+    "authority": {
+      "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+      "implementation": "implementation_plan.md",
+      "task_state": "docs/coordination.json#/current_execution",
+      "runtime_evidence": "docs/progress.json#/acceptance",
+      "communication": "docs/00-AGENT-COMMUNICATION.md",
+      "historical_sources": "Timestamped evidence and source content, not independent current execution instructions"
+    },
+    "architecture_rules": [
+      "Original distributed control can execute a single-target property without mandatory triplets.",
+      "Triplets, version/integration/legacy context, execution seeds and MAP-Elites descriptors are separate contracts.",
+      "Adaptive knowledge/execution/trust responsibilities; no mandatory four-phase LLM pipeline.",
+      "Five knowledge classes are not five database products; four memory mechanisms have separate roles.",
+      "Native Movy, SHADOW root crates, controller, adapters and Python/MCP remain separately owned capabilities.",
+      "Historical Belobog explains capabilities; it is not reactivated by this contract.",
+      "No newer production finding is required to accept a controlled positive/negative core reference."
+    ],
+    "agent_receipt_required": [
+      "package_id",
+      "owner",
+      "claimed_paths",
+      "base_commit",
+      "patch_digest",
+      "source_sections_and_fingerprints",
+      "required_capability_ids",
+      "actual_caller",
+      "input_output_identity",
+      "runtime_location_and_interpreter_or_container",
+      "test_command_and_result",
+      "evidence_path",
+      "remaining_gap",
+      "next_owner"
+    ],
+    "receipt_limit": "A receipt shows declared sources and decisions; it is not proof an editor actually understood them. Parent reviews code and evidence.",
+    "completion_rule": "Missing required evidence remains pending/blocked. A document update, process start, unit pass or candidate alone cannot set runtime acceptance. Conditional capabilities apply only to the declared mission; extensions have separate acceptance.",
+    "capabilities": [
+      {
+        "id": "distributed_roles",
+        "requirement": "core",
+        "owner_role": "coordinator",
+        "acceptance": "Historical Edge/PC/Windows/heavy-worker roles mapped explicitly to current nodes and authoritative writers.",
+        "handoff": "role -> configured node -> connection -> actual caller",
+        "source_paths": [
+          "config/gcp-targets.json",
+          "rust_controller/src/cluster_coordinator.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "source_and_runtime_identity",
+        "requirement": "core",
+        "owner_role": "deployment_owner",
+        "acceptance": "Source commit+patch+lockfiles maps to installed and running binaries/scripts, interpreter or container and mounts.",
+        "handoff": "source -> build -> installed path -> process -> configured target",
+        "source_paths": [
+          "config/system-contracts.json",
+          "WORKTREE_INDEX.json"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "mission_identity",
+        "requirement": "core",
+        "owner_role": "framework_engineer",
+        "acceptance": "Package/module/function/version/objects/property remain the same across dispatch, result and feedback; empty explicit mission fails visibly.",
+        "handoff": "mission -> dispatcher -> native input -> result attribution",
+        "source_paths": [
+          "rust_controller/src/main.rs",
+          "rust_controller/src/vm_execution_bridge.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "domain_and_graph_context",
+        "requirement": "core",
+        "owner_role": "knowledge_engineer",
+        "acceptance": "An actual knowledge/graph answer changes one identified property, input or selection with stable IDs and provenance.",
+        "handoff": "five knowledge classes -> graph/recall -> planning decision",
+        "source_paths": [
+          "src/sui_audit_workflow/knowledge_store.py",
+          "src/sui_audit_workflow/memory_graph.py",
+          "rust_controller/src/storage_router.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "property_and_math_binding",
+        "requirement": "core",
+        "owner_role": "framework_engineer",
+        "acceptance": "Actual target code and state assumptions bind the property; ungrounded/synthetic observations cannot prove an invariant.",
+        "handoff": "domain rule -> PropertySpec -> supported output -> real target",
+        "source_paths": [
+          "rust_controller/src/property_spec.rs",
+          "rust_controller/src/generated_invariants.rs",
+          "crates/property-backends/src/vm_cascade.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "adaptive_tool_selection",
+        "requirement": "core",
+        "owner_role": "scheduler_owner",
+        "acceptance": "Selected arm, completed result, reward, exploration attribution and policy version correlate; contextual priors distinguish graph facts from heuristics.",
+        "handoff": "trigger/context -> tool decision -> result -> reward update",
+        "source_paths": [
+          "rust_controller/src/scheduler.rs",
+          "rust_controller/src/scheduler_mmode.rs",
+          "crates/scheduler/src/lib.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "python_mcp_dispatch",
+        "requirement": "core",
+        "owner_role": "framework_engineer",
+        "acceptance": "Existing Python/MCP entrypoint uses its actual interpreter and invokes the intended existing controller/framework, preserving errors.",
+        "handoff": "MCP -> Python workflow -> native caller -> normalized return",
+        "source_paths": [
+          "src/sui_audit_workflow/mcp_server.py",
+          "src/sui_audit_workflow/adk_canonical_pipeline.py",
+          "src/sui_audit_workflow/real_framework_runner.py"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "native_framework_contracts",
+        "requirement": "core",
+        "owner_role": "framework_engineer",
+        "acceptance": "Each capability in the selected mission has verified CLI/schema/version and meaningful error/timeout handling; no all-tools requirement per mission.",
+        "handoff": "registered tool -> supported invocation -> versioned output",
+        "source_paths": [
+          "src/sui_audit_workflow/framework_execution_matrix.py",
+          "rust_controller/src/framework_adapters.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "persistent_feedback",
+        "requirement": "core",
+        "owner_role": "knowledge_engineer",
+        "acceptance": "Actual result reaches its writer, is read back, survives isolated reload, affects next selection and is invalidated on target upgrade.",
+        "handoff": "result -> Sophia/Cognee/graph writer -> readback -> next decision",
+        "source_paths": [
+          "rust_controller/src/storage_router.rs",
+          "edge_memory/cognee_ecl_feedback.py",
+          "src/sui_audit_workflow/memory_graph.py"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "telemetry_and_failure_visibility",
+        "requirement": "core",
+        "owner_role": "ops_owner",
+        "acceptance": "Correct backend/subset, run identity, age and failures; running process and old metrics are not progress.",
+        "handoff": "producer/log -> export -> correlated worker/result",
+        "source_paths": [
+          "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
+          "scripts/monitoring/shadow_prometheus_exporter.py"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "objects_and_dynamic_fields",
+        "requirement": "conditional",
+        "owner_role": "framework_engineer",
+        "acceptance": "For object-state missions, actual object/type/version/dependency access matches snapshot and target; cache size alone is insufficient.",
+        "handoff": "package/object refs -> store/hydration -> resolved execution",
+        "source_paths": [
+          "external_frameworks/movy/crates/movy/src/sui/fuzz.rs",
+          "external_frameworks/movy/crates/movy-sui/src/database/cache.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "oracle_inputs",
+        "requirement": "conditional",
+        "owner_role": "framework_engineer",
+        "acceptance": "For oracle missions, actual ABI/state/time/input and successful intended update path are demonstrated; flags/prefix alone are insufficient.",
+        "handoff": "oracle source -> typed input -> intended update -> property",
+        "source_paths": [
+          "external_frameworks/movy/crates/movy-fuzz/src/flash.rs",
+          "rust_controller/src/vm_execution_bridge.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "multi_protocol_and_time",
+        "requirement": "conditional",
+        "owner_role": "framework_engineer",
+        "acceptance": "For composed/time-scoped missions, exact participating targets, versions and observation windows remain consistent; single-target baseline still works.",
+        "handoff": "strategy/context -> aggregator -> actual calls -> attributed observations",
+        "source_paths": [
+          "rust_controller/src/multi_protocol_aggregator.rs",
+          "rust_controller/src/accumulation_engine.rs",
+          "src/sui_audit_workflow/triplet_matrix_and_control.py"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "measured_replay",
+        "requirement": "conditional",
+        "owner_role": "evidence_reviewer",
+        "acceptance": "For claims requiring replay, actual pinned execution and observed effects support verdict; transport success/default zeros are not an effect measurement.",
+        "handoff": "versioned evidence -> controlled replay -> measured observations -> verdict",
+        "source_paths": [
+          "rust_controller/src/parallax_fork.rs",
+          "rust_controller/src/validation_gate.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "recovery_and_cloud_sync",
+        "requirement": "conditional",
+        "owner_role": "knowledge_engineer",
+        "acceptance": "For restore/sync tasks, consistent snapshot/source revision and IDs survive restore/readback; unavailable original devices are explicit.",
+        "handoff": "authoritative writer -> snapshot/delta -> target -> readback",
+        "source_paths": [
+          "scripts/sync_pc_jetson_memory.py",
+          "rust_controller/src/cloud_sync.rs"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      },
+      {
+        "id": "certora_and_ityfuzz",
+        "requirement": "extension",
+        "owner_role": "framework_engineer",
+        "acceptance": "Real supported backend/version must execute; missing Certora or incompatible bytecode stays blocked, never replaced by help/wrapper success.",
+        "handoff": "tool availability -> actual supported input -> meaningful result",
+        "source_paths": [
+          "config/system-contracts.json"
+        ],
+        "runtime_status": "not_reaccepted_by_this_document_change"
+      }
+    ],
+    "movy_inventory": {
+      "workspace_packages": [
+        {
+          "package": "movy",
+          "manifest": "external_frameworks/movy/crates/movy/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        },
+        {
+          "package": "movy-analysis",
+          "manifest": "external_frameworks/movy/crates/movy-analysis/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        },
+        {
+          "package": "movy-aptos",
+          "manifest": "external_frameworks/movy/crates/movy-aptos/Cargo.toml",
+          "scope": "placeholder_not_runtime_capability"
+        },
+        {
+          "package": "movy-fork-tests",
+          "manifest": "external_frameworks/movy/crates/movy-fork-tests/Cargo.toml",
+          "scope": "offline_test_harness"
+        },
+        {
+          "package": "movy-fuzz",
+          "manifest": "external_frameworks/movy/crates/movy-fuzz/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        },
+        {
+          "package": "movy-replay",
+          "manifest": "external_frameworks/movy/crates/movy-replay/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        },
+        {
+          "package": "movy-static-analysis",
+          "manifest": "external_frameworks/movy/crates/movy-static-analysis/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        },
+        {
+          "package": "movy-sui",
+          "manifest": "external_frameworks/movy/crates/movy-sui/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        },
+        {
+          "package": "movy-sui-stds",
+          "manifest": "external_frameworks/movy/crates/movy-sui-stds/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        },
+        {
+          "package": "movy-types",
+          "manifest": "external_frameworks/movy/crates/movy-types/Cargo.toml",
+          "scope": "native_runtime_or_library"
+        }
+      ],
+      "actual_package_count": 10,
+      "historical_logical_group_count": 20,
+      "historical_public_symbol_count": 601,
+      "symbol_count_is_not_function_count": true,
+      "cli_runtime_dependencies": [
+        "movy-fuzz",
+        "movy-sui",
+        "movy-types",
+        "movy-replay",
+        "movy-analysis",
+        "movy-static-analysis",
+        "movy-sui-stds"
+      ]
+    },
+    "bandit_roles": [
+      {
+        "implementation": "archive30.10 rust_controller/src/scheduler.rs",
+        "selects": "tools",
+        "discount": "not present in inspected archive member",
+        "exploration": "0.15 selection reserve, not measured CPU budget"
+      },
+      {
+        "implementation": "rust_controller/src/scheduler.rs",
+        "selects": "tools",
+        "reward_discount_default": 0.98,
+        "offset_decay": 0.95,
+        "live_parameters_verified": false
+      },
+      {
+        "implementation": "crates/scheduler/src/lib.rs",
+        "selects": "separate scheduler crate",
+        "discount_default": 0.95,
+        "active_caller_required": true
+      },
+      {
+        "implementation": "src/sui_audit_workflow/triplet_matrix_and_control.py",
+        "selects": "five strategy families",
+        "priors_are_not_empirical_results": true
+      },
+      {
+        "implementation": "movy-fuzz internal scheduler",
+        "selects": "native fuzzing input/power scheduling",
+        "not_the_controller_tool_bandit": true
+      }
+    ]
+  },
+  "document_usage": {
+    "role": "Interface and acceptance reference, not live runtime state or agent task queue.",
+    "load": "Read only the capability or interface required for the claimed package; do not preload this JSON.",
+    "current_task": "docs/coordination.json#/current_execution",
+    "current_evidence": "docs/progress.json",
+    "historical_fields": [
+      "source_revision",
+      "mathematics.observed_gaps",
+      "reconciliation_20261117"
+    ],
+    "validation": "Check every source path, symbol, caller and revision before applying old observations. No implicit requirement to activate every listed framework or model."
   }
 }

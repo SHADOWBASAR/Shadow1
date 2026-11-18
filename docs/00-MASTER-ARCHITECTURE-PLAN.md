@@ -1,5 +1,9 @@
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
+<!-- MOVY-CARGO-UCB-SOURCE-CORRECTION-20261118 -->
+**Aktuelle Quellenkorrektur (18.11.2026):** Der untersuchte Movy-Workspace enthält **10 Cargo-Pakete**. Historische „20 Crates“-Angaben dürfen nicht als Paketanzahl umgesetzt werden; der Plan gruppiert damit logische Subsysteme. „601“ ist ein historischer Index öffentlicher Symbole, keine Zahl von Funktionen. Archiv-UCB, heutiger Tool-UCB, Root-Scheduler und Python-Strategiebandit sind getrennte Implementierungen mit unterschiedlichen Parametern/Armen. Maßgeblich sind die konkrete Zuordnung in [Plan§31.1](../implementation_plan.md#movy-native-crates) und der [Quellenvergleich](00-AGENT-COMMUNICATION.md#ucb-movy-source-contract-20261118). Historische Kapitel bleiben als zeitgebundene Quellen erhalten.
+
+
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
 **Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
@@ -30,7 +34,7 @@
 ## 🧭 EINLEITUNG (LEITGEDANKE, ZWECK, KONTEXT, KERNAUSSAGEN & ZUSAMMENHÄNGENDE DOKUMENTE)
 
 ### Leitgedanke (Executive Summary)
-Das fundamentale Leitprinzip von Project SHADOW lautet: **„Ein souveräner MoveVM-Ausführungs- und Verifikationskern (`Movy v0.0.4`, 20 Crates + 7 Adapter-Crates), geführt durch 8 orthogonale Verifikations-Frameworks und gespeist durch einen geschlossenen kognitiven Regelkreis aus 75 Domänenmustern (`DOM-001`..`DOM-075`), KùzuDB v0.11.3 CSR-Graph (180,5x Multi-Hop-Beschleunigung), BigQuery AI 6 TVFs, Cloud Spanner (`MovyAuditGraph`), Sophia III System-3 Episodic Memory (`asi_arch_memory.db`) und Prometheus-Telemetrie — unter strikter Einhaltung der Zero-Belobog-Doktrin.“**  
+Das fundamentale Leitprinzip von Project SHADOW lautet: **„Ein souveräner MoveVM-Ausführungs- und Verifikationskern (`Movy v0.0.4`, 10 Workspace-Crates plus 7 getrennte SHADOW-Adapter-Crates), geführt durch 8 orthogonale Verifikations-Frameworks und gespeist durch einen geschlossenen kognitiven Regelkreis aus 75 Domänenmustern (`DOM-001`..`DOM-075`), KùzuDB v0.11.3 CSR-Graph (180,5x Multi-Hop-Beschleunigung), BigQuery AI 6 TVFs, Cloud Spanner (`MovyAuditGraph`), Sophia III System-3 Episodic Memory (`asi_arch_memory.db`) und Prometheus-Telemetrie — unter strikter Einhaltung der Zero-Belobog-Doktrin.“**
 Belobog (MoveBit/BitsLabSec, Dez 2025) war ein historischer 4-Crate-Vorgänger mit monolithischem JSON-RPC und 44 GB Log-Overhead; seine aktiven Fuzzer-Prozesse wurden vollständig stillgelegt. Seine 38,11 Milliarden Instruktions-Seeds und der DeepBook-Flash-Wrapper wurden verlustfrei in Movy v0.0.4 überführt.
 
 ### Zweck des Dokuments
@@ -38,7 +42,7 @@ Dieses Dokument ist der **kanonische Master-Architektur- und Exekutionsplan** vo
 1. Das strikte Dogma der „Zwei Welten, eine Pipeline“ (Welt 1 Cloud Kognition vs. Welt 2 Sandboxed Heavy Compute).
 2. Die Spezifikation der Hardware-Topologie und Multi-Cloud-Infrastruktur (Master-VM `34.107.93.237`, Jetson Orin Nano, Google Cloud, Azure).
 3. Die mathematische Formalisierung des Verifikationsprozesses (9-Zustands-Markov-Kette, Bayesian Two-Witness Gate B mit $93{,}46\%$, Multi-Hop Amplifikation mit $441{,}98\times$ und Zeitreihen-Akkumulation $\Delta_{\text{accum}}$).
-4. Die vollständige Spezifikation der drei Rust-Workspaces (16 Root-Crates, 7 Adapter-Crates, 22 Controller-Module) und der 20 nativen Movy v0.0.4 Crates.
+4. Die vollständige Spezifikation der drei Rust-Workspaces (16 Root-Crates, 7 Adapter-Crates, Controller-Module) und der 10 nativen Movy v0.0.4 Workspace-Crates (20 logische Subsysteme, 601 öffentliche Symbole).
 5. Sektion 27 (Plan v8.2 Master-Synthese): Der geschlossene kognitive Regelkreis `Cognitive 1 × Cognitive 2 × Exec × Cognitive 3`, KùzuDB v0.11.3 Multi-Hop ($180{,}5\times$), Pyth Hermes 4-Step Pull-Oracle PTB-Präfix und der 4-Phasen-Master-Operationsplan.
 
 ### Kontext & Historische Evolution
@@ -3240,7 +3244,7 @@ Existenz ist keine Freigabe, alte Abläufe auszuführen oder zu indexieren.
 
 ### 34.1 Ein gemeinsamer Einstieg
 
-Aktuelle Steuerung: `docs/coordination.json`. Kompakter Agenteneinstieg: `docs/system-context.json`. Vollständiger Ausführungsplan: `docs/00-EXECUTION-AND-COORDINATION.md`. Schnittstellen, Mathematik und alle Rust-Workspaces: `config/system-contracts.json`. Das Architekturgrundbuch und die älteren Quelldokumente bleiben erhalten; Laufbehauptungen brauchen einen aktuellen Nachweis.
+Aktuelle Steuerung: `docs/coordination.json`. Kompakter Agenteneinstieg: `docs/00-EDITOR-HANDOFF.md#current-dispatch`. Vollständiger Ausführungsplan: `docs/00-EXECUTION-AND-COORDINATION.md`. Schnittstellen, Mathematik und alle Rust-Workspaces: `config/system-contracts.json`. Das Architekturgrundbuch und die älteren Quelldokumente bleiben erhalten; Laufbehauptungen brauchen einen aktuellen Nachweis.
 
 ### 34.2 Zuständigkeiten und Plattformen
 
@@ -3632,3 +3636,7 @@ Die [Plattformaufteilung](../implementation_plan.md#parallel-platform-execution)
 
 ### 48.11 Abnahmegrenzen und plattformbezogener Einstieg
 Der [freigegebene Integrationsplan](../implementation_plan.md#accepted-plan-implementation) wird in vorhandenen Paketen umgesetzt. Kernregelkreis und Framework-Erweiterungen haben getrennte Abnahmen. Projektlinks sind relativ zum tatsächlichen Desktop-/VM-Checkout; Host-, Container- und venv-Fähigkeiten mit ihrem Caller/Mount bestimmen. Agentenprofile dürfen weder eine feste Vierphasenpflicht noch Katalogzahlen als Laufnachweis erzwingen. Quellengebundene neue Telemetrie unterscheidet SQLite-Graph, Kuzu und Neo4j-Teilmengen. Aktuelle Zustände liegen ausschließlich in Progress/Coordination.
+
+
+### 48.12 Vollständiger Funktions- und Agentenvertrag
+[Plan§31.12](../implementation_plan.md#complete-architecture-contract) verbindet ursprünglicheRollen, vollständigeRust-/Python-/Frameworkaufgaben, fünfWissensklassen, vierGedächtnismechanismen, getrennteBanditrollen undadaptiveÜbergaben. Der JSON-Vertrag architecture_acceptance_contract in system-contracts benennt Capability,Owner,Caller/I/O,Quellen undAbnahme; er ist keine neueLaufbehauptung. KeinTripletzwang fürursprünglicheGrundsteuerung, keine20nativeMovy-Crates, keinePflichtpipelineallerKIs. Quellen-/Test-/VM-Belege entscheiden überAbschluss, nichtLesebestätigungen oderProzesszahlen.

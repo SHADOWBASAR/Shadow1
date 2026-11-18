@@ -143,7 +143,7 @@ Bereits im Codex-Worktree korrigiert und gezielt geprüft: unsicherer Neo4j-Fall
 
 - `docs/coordination.json`: echte DevOps-Tasks, Rollen, Abhängigkeiten, Claim-Regel.
 - `config/system-contracts.json`: vollständiger maschinenlesbarer Schnittstellen-/Modellstand.
-- `docs/system-context.json`: kompakter Einstieg für Agenten.
+- `docs/coordination.json`: kompakter Einstieg für Agenten.
 - `artifacts/system-index-desktop/summary.json`:4970GitbekanntePfadpositionen,1279Symbole,0Python-Parsefehler zumIndexzeitpunkt; fehlendehistorischePfadesindseparatgezählt.
 - `artifacts/cutover-2026-11-13/`: Migrationsbelege zur Übergabe an Copilot; kein Abschluss weiterer Quellen behauptet.
 - GitHub-Frameworksmoke43447287179: erfolgreich aufb828cb0553332cc6b2d48db07e1e0b32fe991d8f; vierTools geprüft, Prover-Build übersprungen.
