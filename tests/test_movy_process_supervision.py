@@ -70,6 +70,7 @@ def test_eight_native_workers_with_shells_allow_two_missing_restarts(supervisor,
 
 
 def test_ten_actual_workers_block_restart(supervisor, monkeypatch):
+    monkeypatch.setattr(supervisor, "MAX_ACTIVE_MOVY_WORKERS", 10)
     rows = [ps_row(3000 + i, command(f"test_other_{i}")) for i in range(10)]
     result = monitor(supervisor, monkeypatch, rows, {"test_dead": command("test_dead")})
     assert result["test_dead"]["status"] == "THROTTLED_RESOURCE_BUDGET"
@@ -78,12 +79,25 @@ def test_ten_actual_workers_block_restart(supervisor, monkeypatch):
 
 
 def test_restarts_increment_count_and_honor_cap(supervisor, monkeypatch):
+    monkeypatch.setattr(supervisor, "MAX_ACTIVE_MOVY_WORKERS", 10)
     rows = [ps_row(4000 + i, command(f"test_other_{i}")) for i in range(9)]
     targets = {name: command(name) for name in ("test_dead_a", "test_dead_b")}
     result = monitor(supervisor, monkeypatch, rows, targets)
     assert result["test_dead_a"]["status"] == "RESTARTED"
     assert result["test_dead_b"]["active_movy_workers"] == 10
     supervisor.subprocess.Popen.assert_called_once()
+
+
+def test_twelve_default_workers_cap_matches_configured_targets(supervisor, monkeypatch):
+    assert supervisor.MAX_ACTIVE_MOVY_WORKERS == 12
+    assert len(supervisor.TARGET_COMMANDS) == 12
+    assert "w9_clmm_hydrated" in supervisor.TARGET_COMMANDS
+    assert "w10_orderbook_hydrated" in supervisor.TARGET_COMMANDS
+    rows = [ps_row(4500 + i, command(f"test_other_{i}")) for i in range(12)]
+    result = monitor(supervisor, monkeypatch, rows, {"test_dead_13": command("test_dead_13")})
+    assert result["test_dead_13"]["status"] == "THROTTLED_RESOURCE_BUDGET"
+    assert result["test_dead_13"]["active_movy_workers"] == 12
+    supervisor.subprocess.Popen.assert_not_called()
 
 
 def test_target_requires_exact_output_argument(supervisor, monkeypatch):

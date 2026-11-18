@@ -2042,6 +2042,49 @@ impl VmExecutionBridge {
         Vec::new()
     }
 
+    /// Derives the canonical `--flash-wrapper` venue string (`cetus|nemo|deepbook|scallop|navi`) for a target name.
+    pub fn derive_flash_wrapper_for_target(target_name: &str) -> Option<String> {
+        let lower = target_name.trim().to_ascii_lowercase();
+        if lower.contains("canary") || lower.contains("mock") {
+            return None;
+        }
+        if lower.contains("deepbook") || lower.contains("orderbook") {
+            Some("deepbook".to_string())
+        } else if lower.contains("navi") && !lower.contains("triplet1") {
+            Some("navi".to_string())
+        } else if lower.contains("scallop") || lower.contains("suilend") || lower.contains("triplet2") {
+            Some("scallop".to_string())
+        } else if lower.contains("nemo") {
+            Some("nemo".to_string())
+        } else if lower.contains("cetus")
+            || lower.contains("triplet1")
+            || lower.contains("turbos")
+            || lower.contains("bucket")
+            || lower.contains("aftermath")
+            || lower.contains("clmm")
+        {
+            Some("cetus".to_string())
+        } else {
+            Some("cetus".to_string())
+        }
+    }
+
+    /// Derives the 4-step Pyth Hermes Pull-Oracle VAA prefix hex for oracle/cross-protocol targets.
+    pub fn derive_pyth_vaa_prefix_for_target(target_name: &str) -> Option<String> {
+        let lower = target_name.trim().to_ascii_lowercase();
+        if lower.contains("oracle")
+            || lower.contains("pyth")
+            || lower.contains("supra")
+            || lower.contains("switchboard")
+            || lower.contains("triplet1")
+            || lower.contains("triplet2")
+        {
+            Some("504e415501000000".to_string())
+        } else {
+            None
+        }
+    }
+
     /// Executes `movy sui fuzz` using resolved PARALLAX checkpoint/RPC and a stable per-target worker out_dir (NEVER `-f`).
     pub async fn run_movy_fuzzer_with_context(
         ctx: &ResolvedTargetContext,
@@ -2069,8 +2112,10 @@ impl VmExecutionBridge {
             install_dir: Some(install_dir),
             privilege_functions: priv_funcs,
             object_addresses: gate_a_objects,
-            typed_bug_abort: true,
+            typed_bug_abort: false,
             disable_dependency_checks: true,
+            flash_wrapper: Self::derive_flash_wrapper_for_target(&ctx.target_name),
+            pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
             ..Default::default()
         };
         let args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzz, &ctx.package_path, &opts)
@@ -3826,6 +3871,42 @@ mod tests {
         assert!(args.contains(&"--graphql".to_string()));
         assert!(args.contains(&"--disable-profit-oracle".to_string()));
         assert!(!args.contains(&"--disable-defects-oracle".to_string()));
+    }
+
+    #[test]
+    fn test_derive_flash_wrapper_and_pyth_vaa_prefix_for_target() {
+        assert_eq!(
+            VmExecutionBridge::derive_flash_wrapper_for_target("cetus_clmm").as_deref(),
+            Some("cetus")
+        );
+        assert_eq!(
+            VmExecutionBridge::derive_flash_wrapper_for_target("deepbook").as_deref(),
+            Some("deepbook")
+        );
+        assert_eq!(
+            VmExecutionBridge::derive_flash_wrapper_for_target("w10_orderbook_hydrated").as_deref(),
+            Some("deepbook")
+        );
+        assert_eq!(
+            VmExecutionBridge::derive_flash_wrapper_for_target("navi_prime").as_deref(),
+            Some("navi")
+        );
+        assert_eq!(
+            VmExecutionBridge::derive_flash_wrapper_for_target("scallop_protocol").as_deref(),
+            Some("scallop")
+        );
+        assert_eq!(
+            VmExecutionBridge::derive_pyth_vaa_prefix_for_target("x_oracle").as_deref(),
+            Some("504e415501000000")
+        );
+        assert_eq!(
+            VmExecutionBridge::derive_pyth_vaa_prefix_for_target("triplet1_cetus_navi_deepbook").as_deref(),
+            Some("504e415501000000")
+        );
+        assert_eq!(
+            VmExecutionBridge::derive_pyth_vaa_prefix_for_target("cetus_clmm"),
+            None
+        );
     }
 
     #[test]

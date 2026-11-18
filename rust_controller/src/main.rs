@@ -949,15 +949,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     collect_active_movy_worker_targets(&resolved_ctx.target_name)
                 };
                 for wt in &worker_targets {
-                    let wt_magic = collect_sat_magic_numbers(active_seed, wt, &effective_ipc_dir);
+                    let wt_seed = select_seed_for_worker_target(
+                        wt,
+                        &resolved_ctx.target_name,
+                        active_seed,
+                        &dynamic_missions,
+                        iter_count,
+                    );
+                    let wt_priv = if wt == &resolved_ctx.target_name {
+                        priv_candidates.clone()
+                    } else {
+                        collect_worker_privilege_candidates(wt_seed)
+                    };
+                    let wt_magic = collect_sat_magic_numbers(wt_seed, wt, &effective_ipc_dir);
                     let _ = storage_router.write_movy_ipc_control(
                         wt,
-                        active_seed,
+                        wt_seed,
                         selected_arm.name(),
                         selected_mission_score,
                         selected_arm_score,
                         active_arm_penalty,
-                        &priv_candidates,
+                        &wt_priv,
                         &wt_magic,
                     );
                 }
@@ -1526,9 +1538,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 std::path::PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/movy_analysis.sqlite3")
                             };
                             let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
-                            VmExecutionBridge::run_movy_analysis_export_repo_info(pkg_path, &db_url)
-                                .await
-                                .ok()
+                            match VmExecutionBridge::run_movy_analysis_export_repo_info(pkg_path, &db_url).await {
+                                Ok(res) if res.exit_code == 0 => Some(res),
+                                _ => VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok(),
+                            }
                         } else {
                             VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok()
                         }
@@ -1676,6 +1689,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     hypervolume_score: measured_reward,
                 };
                 let _ = map_elites_archive.insert_10d_pareto_candidate(candidate_10d);
+
+                let agg_report = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
+                    parallax_report: parallax_slice_report.clone(),
+                    prover_report: None,
+                    static_taint_warnings: kuzu_hints.clone(),
+                });
+                println!(
+                    "  [MultiProtocolAggregator] Correlated protocols={:?} novel_exploits={} highest_bounty_score={:.2}",
+                    agg_report.protocols_correlated,
+                    agg_report.novel_exploits_discovered.len(),
+                    agg_report.highest_bounty_score
+                );
 
                 // 7. Genuine Disjoint Secondary Verification & 7-Rule Gate (Zero Mock Audit in Daemon)
                 let mut verified_findings: Vec<NormalizedResult> = Vec::new();
@@ -3051,6 +3076,93 @@ fn collect_sat_magic_numbers(
     out
 }
 
+fn select_seed_for_worker_target<'a>(
+    worker_target: &str,
+    primary_target: &str,
+    active_seed: &'a shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+    dynamic_missions: &'a [shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D],
+    iter_count: u64,
+) -> &'a shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D {
+    if worker_target == primary_target || dynamic_missions.is_empty() {
+        return active_seed;
+    }
+    let wt = worker_target.to_ascii_lowercase();
+    let matches_token = |m: &&shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D, tok: &str| {
+        let p = m.target_protocol.to_ascii_lowercase();
+        let md = m.target_module.to_ascii_lowercase();
+        p.contains(tok) || md.contains(tok)
+    };
+    let keywords: Vec<&str> = if wt.contains("triplet1") {
+        vec!["cetus", "navi", "deepbook"]
+    } else if wt.contains("triplet2") {
+        vec!["scallop", "suilend", "oracle", "pyth"]
+    } else if wt.contains("turbos") || wt.contains("bucket") || wt.contains("aftermath") {
+        vec!["turbos", "bucket", "aftermath", "cetus"]
+    } else if wt.contains("clmm") || wt.contains("cetus") {
+        vec!["cetus"]
+    } else if wt.contains("orderbook") || wt.contains("deepbook") {
+        vec!["deepbook"]
+    } else if wt.contains("navi") {
+        vec!["navi"]
+    } else if wt.contains("scallop") {
+        vec!["scallop"]
+    } else if wt.contains("suilend") {
+        vec!["suilend"]
+    } else if wt.contains("oracle") || wt.contains("pyth") {
+        vec!["oracle", "pyth", "x_oracle"]
+    } else {
+        vec![wt.as_str()]
+    };
+    let mut matching: Vec<&shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D> =
+        dynamic_missions
+            .iter()
+            .filter(|m| keywords.iter().any(|k| matches_token(m, k)))
+            .collect();
+    if matching.is_empty() {
+        active_seed
+    } else {
+        matching.sort_by_key(|m| (m.defect_triple_id, m.eval_space_id));
+        matching[(iter_count as usize) % matching.len()]
+    }
+}
+
+fn collect_worker_privilege_candidates(
+    seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let pkg_clean = seed.package_digest.trim();
+    if pkg_clean.starts_with("0x") && pkg_clean[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+        out.push(format!(
+            "{}::{}::{}/1000",
+            pkg_clean, seed.target_module, seed.target_function
+        ));
+    }
+    out.push(format!("{}::{}", seed.target_module, seed.target_function));
+    out.push(seed.target_function.clone());
+    if let Some(venue) = map_protocol_to_flash_venue(&seed.target_protocol) {
+        let hook = movy_adapter_flash::FlashBracketHook::get_venue_hook(venue);
+        if pkg_clean.starts_with("0x") && pkg_clean[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+            out.push(format!("{}::{}/850", pkg_clean, hook.borrow_fn));
+            out.push(format!("{}::{}/850", pkg_clean, hook.repay_fn));
+        }
+        out.push(hook.borrow_fn);
+        out.push(hook.repay_fn);
+    }
+    for verb in [
+        "flash_loan",
+        "repay_flash_loan",
+        "liquidate",
+        "swap",
+        "borrow",
+        "update_single_price_feed",
+    ] {
+        if !out.iter().any(|x| x == verb) {
+            out.push(verb.to_string());
+        }
+    }
+    out
+}
+
 fn collect_active_movy_worker_targets(primary_target: &str) -> Vec<String> {
     let mut targets: Vec<String> = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -3073,6 +3185,7 @@ fn collect_active_movy_worker_targets(primary_target: &str) -> Vec<String> {
                 let excluded_worker = name_lc.starts_with("install_")
                     || name_lc.starts_with("concolic_install")
                     || name_lc.starts_with("movy_test_install")
+                    || name_lc.starts_with("backups")
                     || name_lc.contains("belobog")
                     || matches!(name_lc.as_str(), "movy_runs" | "smt_queue" | "tmp");
                 if !excluded_worker

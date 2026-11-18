@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-18T01:18:00+01:00",
+  "updated_at": "2026-11-18T02:58:00+01:00",
   "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration. Blocker/release-hold JSON artifacts cleared per user directive.",
   "current_phase": "PHASE_5_6_MOVY_01_06_VM_CUTOVER_VERIFIED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
@@ -233,5 +233,71 @@
       "info": 0
     },
     "note": "full_loop_accepted remains false until a live WITNESS_CONFIRMED >$100 extraction episode with independent second witness and negative control completes in the daemon."
+  },
+  "vm_hydration_and_12worker_cutover_2026_11_18": {
+    "at": "2026-11-18T02:58:00+01:00",
+    "host": "shadow-control (shadow-511912, europe-west3-a)",
+    "movy_sha256": "428e52fb7fde7a88ebdb4f12f64e91f1c2f127d33df666448babc19e22e98455",
+    "rust_controller_sha256": "197bfb91627297b9c740aa88c67109f67b9dae44e30c77a3ae1f52f4a10ca0fa",
+    "movy_fuzz_release_tests_vm": "14 passed, 0 failed (0.10s)",
+    "rust_controller_release_tests_vm": "14 suites, 182 passed, 0 failed (post-final-edit)",
+    "rust_controller_local_tests": "14 suites, 183 passed, 0 failed (post-final-edit)",
+    "vm_pytest_suites": "45 passed, 0 failed (48.62s) + test_movy_process_supervision 10 passed (0.32s)",
+    "local_venv_pytest_suite": "56 passed, 0 failed (79.58s, incl. 12-worker cap regression)",
+    "persistent_movy_workers_active": 12,
+    "persistent_movy_worker_targets": [
+      "cetus_clmm",
+      "navi_prime",
+      "x_oracle",
+      "deepbook",
+      "triplet1_cetus_navi_deepbook",
+      "scallop_protocol",
+      "triplet2_scallop_suilend_xoracle",
+      "suilend",
+      "sui_x_oracle_rules",
+      "turbos_bucket_aftermath",
+      "w9_clmm_hydrated",
+      "w10_orderbook_hydrated"
+    ],
+    "hydrated_env_bin_sizes_mb": {
+      "cetus_clmm": 184,
+      "deepbook": 287,
+      "navi_prime": 287,
+      "scallop_protocol": 287,
+      "sui_x_oracle_rules": 286,
+      "suilend": 287,
+      "triplet1_cetus_navi_deepbook": 287,
+      "triplet2_scallop_suilend_xoracle": 287,
+      "turbos_bucket_aftermath": 229,
+      "w9_clmm_hydrated": 184,
+      "w10_orderbook_hydrated": 184,
+      "x_oracle": 287
+    },
+    "host_utilization_observed": {
+      "ram_used_gib": 37,
+      "ram_total_gib": 94,
+      "ram_available_gib": 56,
+      "dev_shm_used": "1.8G / 32G (6%)",
+      "load_average": "21.88, 17.50, 20.62"
+    },
+    "systemd_services_active": [
+      "shadow-rust-controller.service",
+      "shadow-movy-orchestrator.service",
+      "shadow-movy-engine.service",
+      "shadow-ops-auto-error-watchdog.service",
+      "shadow-prometheus-exporter.service",
+      "shadow-telemetry-engine.service",
+      "sui-fork-339738000.service",
+      "sui-fork-341905794.service"
+    ],
+    "sophia_episodes_total": 8739,
+    "cognee_telemetry_events": 15745,
+    "dr_and_memory_audit": "5 GCE PDs READY, 10 cutover-513712 snapshots READY; VM asi_arch_memory.db (76.8 MB) strictly supersedes /mnt/ro/heavy100 (417 KB)",
+    "honest_limits": [
+      "full_loop_accepted remains false pending genuine >$100 WITNESS_CONFIRMED cross-witness episode",
+      "bucket decompiled target exits 1 on both movy export-repo-info and revela fallback in Parallel Slice D",
+      "certoraSuiProver remains unavailable in runtime (ToolUnavailable)",
+      "scallop_protocol logs occasional VMVerificationOrDeserializationError on mutated flash-loan PTBs while continuing at ~40 exec/sec without panic"
+    ]
   }
 }

@@ -148,18 +148,23 @@ PARALLAX_RPC_EPOCH_1302 = "http://127.0.0.1:9005"
 MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
 MAX_RAM_USAGE_PCT = 75.0
 MAX_SHM_USAGE_PCT = 70.0
-MAX_ACTIVE_MOVY_WORKERS = 10
+MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
 
 # Target definitions and run commands using canonical Movy v0.0.4 CLI flags (NO -f / --force-removal)
 TARGET_COMMANDS = {
     "cetus_clmm": (
-        f"/usr/local/bin/movy sui fuzz -r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
+        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
+        f"--install-dir {MOVY_BUILD_ROOT}/cetus_clmm "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/coverage.lcov "
+        f"--flash-wrapper cetus "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400"
     ),
     "navi_prime": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
         f"--install-dir {MOVY_BUILD_ROOT}/navi_prime "
         f"--lcov /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/coverage.lcov "
+        f"--flash-wrapper navi "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
     ),
@@ -167,6 +172,7 @@ TARGET_COMMANDS = {
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle "
         f"--install-dir {MOVY_BUILD_ROOT}/x_oracle "
         f"--lcov /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/coverage.lcov "
+        f"--pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
     ),
@@ -174,45 +180,51 @@ TARGET_COMMANDS = {
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook "
         f"--install-dir {MOVY_BUILD_ROOT}/deepbook "
         f"--lcov /mnt/disks/shadow-data/movy_runs/deepbook/output_latest/coverage.lcov "
+        f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
     ),
     "triplet1_cetus_navi_deepbook": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
+        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
+        f"-l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
+        f"-l /mnt/disks/shadow-data/move_targets/deepbook "
         f"--install-dir {MOVY_BUILD_ROOT}/triplet1 "
         f"--lcov /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/coverage.lcov "
+        f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
-        f"--deploy-at ScallopProtocol:0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/scallop "
         f"--lcov /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/coverage.lcov "
+        f"--flash-wrapper scallop "
         "-o /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
         f"-l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -l /mnt/disks/shadow-data/move_targets/x_oracle "
-        f"--deploy-at ScallopProtocol:0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/triplet2 "
         f"--lcov /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/coverage.lcov "
+        f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
         "-o /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/suilend "
         f"--lcov /mnt/disks/shadow-data/movy_runs/suilend/output_latest/coverage.lcov "
+        f"--flash-wrapper scallop "
         "-o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
     ),
     "sui_x_oracle_rules": (
         f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle "
         f"-r {PARALLAX_RPC_EPOCH_1302} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/sui_x_oracle_rules "
         f"--lcov /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/coverage.lcov "
+        f"--pyth-vaa-prefix 504e415501000000 "
         "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
-        f"/usr/local/bin/movy sui fuzz -r {PARALLAX_RPC_EPOCH_1302} --graphql-deployment "
+        f"/usr/local/bin/movy sui fuzz --flash-wrapper cetus -r {PARALLAX_RPC_EPOCH_1302} --graphql-deployment "
         "--checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 "
         "--onchains 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
         "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
@@ -223,6 +235,22 @@ TARGET_COMMANDS = {
         "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
         "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c "
         "-o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
+    ),
+    "w9_clmm_hydrated": (
+        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
+        f"--install-dir {MOVY_BUILD_ROOT}/w9_clmm_hydrated "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest/coverage.lcov "
+        f"--flash-wrapper cetus "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
+        "-o /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest --time-limit 86400"
+    ),
+    "w10_orderbook_hydrated": (
+        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook "
+        f"--install-dir {MOVY_BUILD_ROOT}/w10_orderbook_hydrated "
+        f"--lcov /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest/coverage.lcov "
+        f"--flash-wrapper deepbook "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
+        "-o /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest --time-limit 86400"
     ),
 }
 

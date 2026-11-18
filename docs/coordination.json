@@ -275,24 +275,26 @@
   ],
   "current_execution": {
     "id": "C-MOVY-01-06-INTEGRATION-20261117",
-    "updated_at": "2026-11-18T01:18:00+01:00",
+    "updated_at": "2026-11-18T02:58:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "base_commit": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
     "implementation": "implementation_plan.md#integration-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/vm_cutover_2026_11_18",
+    "state_pointer": "docs/progress.json#/vm_hydration_and_12worker_cutover_2026_11_18",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "next_owner": "ARGON lead; W1 stays GitHub Copilot",
-    "next_action": "Monitor live daemon on shadow-control for first WITNESS_CONFIRMED >$100 cross-witness episode; keep full_loop_accepted=false until confirmed",
-    "execution_priority": "Live monitoring on shadow-control (shadow-511912); release cutover completed cleanly",
+    "next_action": "Monitor live 12 hydrated Movy workers + shadow-rust-controller on shadow-control for first WITNESS_CONFIRMED >$100 cross-witness episode; keep full_loop_accepted=false until confirmed",
+    "execution_priority": "12 hydrated Movy workers (184M-287M env.bin) + MultiProtocolAggregator + per-target UCB1/IPC steering live on shadow-control (shadow-511912)",
     "evidence": {
-      "movy_sha256": "7cb70ee8c2798f571d7a57da09ddc6aae8887a6377adaada95a0f59ef6ac1d03",
-      "rust_controller_sha256": "bed40a734885c26aaa36f99ed92a67314fb39330797b3323fa190eba42b71b95",
-      "controller_main_pid": 3096441,
-      "vm_pytest": "18 passed, 0 failed (23.42s)",
-      "vm_rust_tests": "movy-fuzz 14 passed + rust_controller 14 suites (181 passed, 0 failed)",
+      "movy_sha256": "428e52fb7fde7a88ebdb4f12f64e91f1c2f127d33df666448babc19e22e98455",
+      "rust_controller_sha256": "197bfb91627297b9c740aa88c67109f67b9dae44e30c77a3ae1f52f4a10ca0fa",
+      "persistent_movy_workers": 12,
+      "vm_pytest": "45 passed, 0 failed (48.62s) + test_movy_process_supervision 10 passed (0.32s)",
+      "local_venv_pytest": "56 passed, 0 failed (79.58s)",
+      "vm_rust_tests": "movy-fuzz 14 passed + rust_controller 14 suites (182 passed, 0 failed post-final-edit)",
+      "local_rust_tests": "rust_controller 14 suites (183 passed, 0 failed post-final-edit)",
       "services_active": 8
     }
   },
@@ -368,9 +370,9 @@
     "channel_md": "docs/00-AGENT-COMMUNICATION.md",
     "last_partner_message_seen": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",
     "last_argon_message": {
-      "id": "A-20261118-0118-01",
-      "at": "2026-11-18T01:18:00+01:00",
-      "status": "vm_cutover_and_live_verification_complete"
+      "id": "A-20261118-0258-01",
+      "at": "2026-11-18T02:58:00+01:00",
+      "status": "12_hydrated_movy_workers_and_controller_live_verified"
     },
     "last_codex_response": {
       "id": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",

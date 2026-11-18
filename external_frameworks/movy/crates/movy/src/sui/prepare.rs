@@ -233,6 +233,9 @@ pub(crate) async fn prepare_fuzz_context(
         }
     }
     for extra_snap_str in [
+        "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
+        "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
+        "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
         "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
         "/dev/shm/shadow/checkpoint_full/env_snapshots/movy_scallop_protocol_live/env.bin",
         "/dev/shm/shadow/checkpoint_full/env_snapshots/movy_suilend_live/env.bin",
@@ -242,7 +245,7 @@ pub(crate) async fn prepare_fuzz_context(
         "/dev/shm/shadow/checkpoint_full/env_snapshots/movy_triplet2_scallop_suilend_xoracle_live/env.bin",
     ] {
         let ep = std::path::Path::new(extra_snap_str);
-        if ep.exists() {
+        if ep.exists() && chosen_master.is_none_or(|mp| std::fs::canonicalize(mp).ok() != std::fs::canonicalize(ep).ok()) {
             if let Ok(extra_snap) = crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(ep) {
                 env.restore_snapshot(extra_snap);
                 tracing::info!("Merged additional protocol snapshot {} into base CachedStore", ep.display());

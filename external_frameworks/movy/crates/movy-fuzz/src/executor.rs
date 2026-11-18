@@ -227,29 +227,62 @@ pub fn apply_cognition_control_json(
         }
     }
 
-    let mut parsed_witnesses = crate::input::parse_targeted_solver_witnesses_str(content);
-    for (idx, mut wit) in parsed_witnesses.drain(..).enumerate() {
-        if !strict_checkpoint {
-            // Allow live SAT/cognition magic numbers from the controller to inject
-            // even when fork checkpoint differs from the local worker checkpoint.
-            wit.checkpoint = None;
+    let norm_hex = |s: &str| -> String {
+        let stripped = s.trim().trim_start_matches("0x").trim_start_matches("0X").trim_start_matches('0');
+        stripped.to_ascii_lowercase()
+    };
+    let req_pkg = val
+        .get("package_digest")
+        .and_then(|v| v.as_str())
+        .map(norm_hex)
+        .unwrap_or_default();
+    let pkg_matches = !req_pkg.is_empty()
+        && meta
+            .target_packages
+            .iter()
+            .any(|p| norm_hex(&p.to_canonical_string(true)) == req_pkg);
+    let req_mod = val
+        .get("target_module")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let mod_matches = !req_mod.is_empty()
+        && meta
+            .target_functions
+            .iter()
+            .any(|f| f.0.module_name.to_ascii_lowercase() == req_mod);
+    let has_scoping = val
+        .get("function_scores")
+        .and_then(|v| v.as_object())
+        .is_some_and(|o| !o.is_empty())
+        || !req_mod.is_empty()
+        || !req_pkg.is_empty();
+
+    if updated > 0 || pkg_matches || mod_matches || meta.target_functions.is_empty() || !has_scoping {
+        let mut parsed_witnesses = crate::input::parse_targeted_solver_witnesses_str(content);
+        for (idx, mut wit) in parsed_witnesses.drain(..).enumerate() {
+            if !strict_checkpoint {
+                // Allow live SAT/cognition magic numbers from the controller to inject
+                // even when fork checkpoint differs from the local worker checkpoint.
+                wit.checkpoint = None;
+            }
+            let val_count = wit.values_u64.len()
+                + wit.values_u128.len()
+                + wit.values_u256.len()
+                + wit.generic_values.len();
+            if val_count == 0 {
+                continue;
+            }
+            let scope_key = if !wit.target_module.is_empty() && !wit.target_function.is_empty() {
+                format!("ctrl:{}::{}#{}", wit.target_module, wit.target_function, idx)
+            } else if !wit.target_hint.is_empty() {
+                format!("ctrl:{}#{}", wit.target_hint, idx)
+            } else {
+                format!("ctrl:global#{}", idx)
+            };
+            crate::input::register_cognition_control_witness(&scope_key, wit);
+            magic_registered += val_count;
         }
-        let val_count = wit.values_u64.len()
-            + wit.values_u128.len()
-            + wit.values_u256.len()
-            + wit.generic_values.len();
-        if val_count == 0 {
-            continue;
-        }
-        let scope_key = if !wit.target_module.is_empty() && !wit.target_function.is_empty() {
-            format!("ctrl:{}::{}#{}", wit.target_module, wit.target_function, idx)
-        } else if !wit.target_hint.is_empty() {
-            format!("ctrl:{}#{}", wit.target_hint, idx)
-        } else {
-            format!("ctrl:global#{}", idx)
-        };
-        crate::input::register_cognition_control_witness(&scope_key, wit);
-        magic_registered += val_count;
     }
 
     if updated > 0 || magic_registered > 0 {
@@ -262,6 +295,46 @@ pub fn apply_cognition_control_json(
     updated + magic_registered
 }
 
+fn resolve_worker_output_and_target() -> &'static (Option<std::path::PathBuf>, Option<String>) {
+    static WORKER_SCOPE: std::sync::OnceLock<(Option<std::path::PathBuf>, Option<String>)> =
+        std::sync::OnceLock::new();
+    WORKER_SCOPE.get_or_init(|| {
+        let mut out_dir: Option<std::path::PathBuf> = None;
+        let args: Vec<String> = std::env::args().collect();
+        let mut i = 1usize;
+        while i < args.len() {
+            let a = &args[i];
+            if (a == "-o" || a == "--output") && i + 1 < args.len() {
+                out_dir = Some(std::path::PathBuf::from(&args[i + 1]));
+                i += 2;
+                continue;
+            }
+            if let Some(rest) = a.strip_prefix("--output=") {
+                out_dir = Some(std::path::PathBuf::from(rest));
+            }
+            i += 1;
+        }
+        let target_from_env = std::env::var("SHADOW_WORKER_TARGET")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let target_name = target_from_env.or_else(|| {
+            out_dir.as_ref().and_then(|dir| {
+                let leaf = dir.file_name().and_then(|s| s.to_str())?;
+                if leaf == "output_latest" {
+                    dir.parent()
+                        .and_then(|p| p.file_name())
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.to_string())
+                } else {
+                    Some(leaf.to_string())
+                }
+            })
+        });
+        (out_dir, target_name)
+    })
+}
+
 fn maybe_reload_cognition_control<S: HasFuzzMetadata>(state: &mut S, executions: u64) {
     if executions != 1 && !executions.is_multiple_of(50) {
         return;
@@ -270,47 +343,67 @@ fn maybe_reload_cognition_control<S: HasFuzzMetadata>(state: &mut S, executions:
         std::sync::Mutex<std::collections::BTreeMap<std::path::PathBuf, std::time::SystemTime>>,
     > = std::sync::OnceLock::new();
 
-    let ipc_dir = std::path::Path::new("/dev/shm/shadow_ipc");
-    if !ipc_dir.exists() {
-        return;
+    let (out_dir_opt, target_name_opt) = resolve_worker_output_and_target();
+    let mut paths: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(out_dir) = out_dir_opt {
+        let local_ctrl = out_dir.join("movy_control.json");
+        if local_ctrl.is_file() {
+            paths.push(local_ctrl);
+        }
     }
+
+    let ipc_dir = std::path::Path::new("/dev/shm/shadow_ipc");
+    if ipc_dir.exists() {
+        if let Some(tname) = target_name_opt {
+            let scoped = ipc_dir.join(format!("movy_control_{}.json", tname));
+            if scoped.is_file() {
+                paths.push(scoped);
+            } else {
+                let global = ipc_dir.join("movy_control.json");
+                if global.is_file() {
+                    paths.push(global);
+                }
+            }
+        } else if let Ok(entries) = std::fs::read_dir(ipc_dir) {
+            let mut ipc_paths: Vec<std::path::PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|n| n.starts_with("movy_control") && n.ends_with(".json"))
+                })
+                .collect();
+            ipc_paths.sort();
+            paths.extend(ipc_paths);
+        }
+    }
+
     let mtime_cache =
         LAST_SEEN_MTIMES.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
-    if let Ok(entries) = std::fs::read_dir(ipc_dir) {
-        let mut paths: Vec<std::path::PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.file_name()
-                    .and_then(|s| s.to_str())
-                    .is_some_and(|n| n.starts_with("movy_control") && n.ends_with(".json"))
-            })
-            .collect();
-        paths.sort();
-        for path in paths {
-            let cur_mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-            if executions > 1
-                && let Some(mt) = cur_mtime
-                && let Ok(guard) = mtime_cache.lock()
-                && guard.get(&path) == Some(&mt)
+    for path in paths {
+        let cur_mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        if executions > 1
+            && let Some(mt) = cur_mtime
+            && let Ok(guard) = mtime_cache.lock()
+            && guard.get(&path) == Some(&mt)
+        {
+            continue;
+        }
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            if let Some(mt) = cur_mtime
+                && let Ok(mut guard) = mtime_cache.lock()
             {
-                continue;
+                guard.insert(path.clone(), mt);
             }
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                if let Some(mt) = cur_mtime
-                    && let Ok(mut guard) = mtime_cache.lock()
-                {
-                    guard.insert(path.clone(), mt);
-                }
-                let count = apply_cognition_control_json(state.fuzz_state_mut(), &content);
-                if count > 0 {
-                    info!(
-                        "Exec {}: live-reloaded {} cognition scores/magic_numbers from {}",
-                        executions,
-                        count,
-                        path.display()
-                    );
-                }
+            let count = apply_cognition_control_json(state.fuzz_state_mut(), &content);
+            if count > 0 {
+                info!(
+                    "Exec {}: live-reloaded {} cognition scores/magic_numbers from {}",
+                    executions,
+                    count,
+                    path.display()
+                );
             }
         }
     }
@@ -643,6 +736,20 @@ mod tests {
             apply_cognition_control_json(&mut meta, strict_ctrl),
             0,
             "strict_checkpoint: true must reject mismatched checkpoints"
+        );
+
+        let unrelated_ctrl = r#"{
+            "checkpoint": 342286025,
+            "target_name": "turbos_bucket_aftermath",
+            "target_module": "completely_unrelated_module",
+            "package_digest": "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+            "function_scores": { "completely_unrelated_module::swap": 555 },
+            "magic_numbers": ["99887766"]
+        }"#;
+        assert_eq!(
+            apply_cognition_control_json(&mut meta, unrelated_ctrl),
+            0,
+            "unrelated target control JSON must not register witnesses or scores on this worker"
         );
     }
 }

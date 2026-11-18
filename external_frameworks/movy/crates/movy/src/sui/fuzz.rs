@@ -16,7 +16,10 @@ use serde::{Deserialize, Serialize};
 use crate::sui::{
     env::{FuzzTargetArgs, SuiTargetArgs},
     prepare::prepare_fuzz_context,
-    utils::{MovyInitRoles, RngSeed, SuiOnchainArguments, may_save_bytes, may_save_json_value},
+    utils::{
+        MovyInitRoles, RngSeed, SuiOnchainArguments, may_save_bytes, may_save_json_value,
+        read_bcs_value,
+    },
 };
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize)]
@@ -166,7 +169,74 @@ impl SuiFuzzArgs {
             TrivialBackStore::T2(EmptyStore)
         };
         let store = CachedStore::new(inner);
+        let self_env_canon = self
+            .output
+            .as_ref()
+            .and_then(|p| std::fs::canonicalize(p.join("env.bin")).ok());
+        let mut seen_snaps: Vec<(std::path::PathBuf, u64)> = Vec::new();
+        for snap in [
+            "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
+            "/dev/shm/shadow/master_env.bin",
+            "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin",
+            "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
+            "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
+            "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
+        ] {
+            let p = std::path::Path::new(snap);
+            if !p.exists() {
+                continue;
+            }
+            let Ok(meta_fs) = std::fs::metadata(p) else {
+                continue;
+            };
+            let len = meta_fs.len();
+            if len <= 1_048_576 {
+                continue;
+            }
+            let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            if self_env_canon.as_ref() == Some(&canon) {
+                continue;
+            }
+            // Skip byte-identical master copies (e.g. master_env.bin copied from cetus_clmm).
+            if seen_snaps
+                .iter()
+                .any(|(sc, sl)| *sc == canon || (*sl == len && len > 50_000_000))
+            {
+                continue;
+            }
+            if let Ok(base_snap) = read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(p) {
+                tracing::info!(
+                    "Pre-seeding CachedStore from hydrated snapshot {} ({} bytes)",
+                    p.display(),
+                    len
+                );
+                store.restore_snapshot(base_snap);
+                seen_snaps.push((canon, len));
+            }
+        }
+        let initial_env_len = self
+            .output
+            .as_ref()
+            .and_then(|p| std::fs::metadata(p.join("env.bin")).ok())
+            .map(|m| m.len())
+            .unwrap_or(0);
         store.restore_snapshot(dump);
+        if initial_env_len > 0 && initial_env_len < 10_485_760 {
+            if let Some(out_dir) = &self.output {
+                if let Ok(merged_bytes) = bcs::to_bytes(&store.dump_snapshot()) {
+                    let tmp_p = out_dir.join("env.bin.tmp");
+                    let dst_p = out_dir.join("env.bin");
+                    if std::fs::write(&tmp_p, &merged_bytes).is_ok() {
+                        let _ = std::fs::rename(&tmp_p, &dst_p);
+                        tracing::info!(
+                            "Persisted merged hydrated snapshot to {} ({} bytes)",
+                            dst_p.display(),
+                            merged_bytes.len()
+                        );
+                    }
+                }
+            }
+        }
         let flash_wrapper = self.flash_wrapper.clone();
         let pyth_vaa_prefix = self.pyth_vaa_prefix.clone();
         tokio::task::spawn_blocking(move || {
