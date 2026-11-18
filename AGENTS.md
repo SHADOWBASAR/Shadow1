@@ -4,6 +4,10 @@
 **Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
+<!-- SHADOW-MOVY-PLAN BEGIN -->
+**Aktiver Ausführungsplan (18.11.2026):** [Movy-Vollintegration auf shadow-control](docs/00-EDITOR-HANDOFF.md#movy-full-integration-plan) — Phasen P4a–P6 der Reihe nach, Ausführung auf der VM, je Phase ein Owner, Abnahme nur mit Testzahlen/SHA/VM-Ausgabe. Dort stehen auch Movy-CLI-Fakten (7 Oracles, TreeTracer-Wege, verbotenes `-f`), SSH-Quoting-Regel und das Vorgehen bei Subagenten-Abbruch (Modellfehler/429).
+<!-- SHADOW-MOVY-PLAN END -->
+
 
 <!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
 **Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout laut system-context verwenden; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.

@@ -18,6 +18,8 @@ import hashlib
 import json
 import logging
 import os
+import shutil
+import subprocess
 import tempfile
 import time
 from dataclasses import asdict, dataclass, field
@@ -604,6 +606,9 @@ class ExecutorAgent:
         module_info: Dict[str, Any],
         max_eval_scan: int = 10000,
         graph_context: Optional[List[Dict[str, Any]]] = None,
+        execute_live_commands: bool = False,
+        isolated_data_dir: Optional[str | Path] = None,
+        timeout_seconds: int = 10,
     ) -> Dict[str, Any]:
         mod_name = str(module_info.get("module_name") or "pool")
         proto_name = str(module_info.get("protocol") or "NAVI_Prime")
@@ -629,9 +634,116 @@ class ExecutorAgent:
             if top_targets
             else f"{mod_name}::execute"
         )
+
+        # Live native dispatch ONLY when execute_live_commands=True and not isolated_data_dir
+        if execute_live_commands and isolated_data_dir is None:
+            execution_mode = "live_native"
+            movy_info = fw_inventory.get("movy") if isinstance(fw_inventory.get("movy"), dict) else {}
+            movy_bin = movy_info.get("binary_path") or shutil.which("movy")
+            rust_ctrl_candidates = [
+                shutil.which("shadow-rust-controller"),
+                str(PROJECT_ROOT / "rust_controller" / "target" / "release" / "shadow-rust-controller"),
+                str(PROJECT_ROOT / "rust_controller" / "target" / "release" / "shadow-rust-controller.exe"),
+            ]
+            rust_ctrl_bin = next((c for c in rust_ctrl_candidates if c and Path(c).exists()), None)
+
+            proto_slug = proto_name.lower()
+            pkg_candidates = [
+                module_info.get("package_path"),
+                f"/mnt/disks/shadow-data/move_targets/{proto_slug}",
+                str(PROJECT_ROOT / "packages" / proto_slug),
+            ]
+            pkg_dir = next((str(p) for p in pkg_candidates if p and Path(str(p)).exists()), None)
+
+            if movy_bin and pkg_dir:
+                cmd = [
+                    str(movy_bin),
+                    "sui",
+                    "static-analysis",
+                    "--disable-dependency-checks",
+                    "-l",
+                    pkg_dir,
+                ]
+                try:
+                    proc = subprocess.run(
+                        cmd,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout_seconds,
+                    )
+                    live_status = "ExecutedNative" if proc.returncode == 0 else f"Exited({proc.returncode})"
+                    live_dispatch: Dict[str, Any] = {
+                        "executed": True,
+                        "status": live_status,
+                        "binary": str(movy_bin),
+                        "rust_controller_binary": rust_ctrl_bin,
+                        "target_dir": pkg_dir,
+                        "command": cmd,
+                        "returncode": proc.returncode,
+                        "output_preview": (proc.stdout or proc.stderr)[:300],
+                    }
+                except subprocess.TimeoutExpired:
+                    live_dispatch = {
+                        "executed": True,
+                        "status": "Timeout",
+                        "binary": str(movy_bin),
+                        "rust_controller_binary": rust_ctrl_bin,
+                        "target_dir": pkg_dir,
+                        "command": cmd,
+                        "returncode": 124,
+                        "output_preview": "timeout",
+                    }
+                except OSError as exc:
+                    live_dispatch = {
+                        "executed": False,
+                        "status": "ExecutionError",
+                        "binary": str(movy_bin),
+                        "rust_controller_binary": rust_ctrl_bin,
+                        "target_dir": pkg_dir,
+                        "command": cmd,
+                        "error": str(exc),
+                    }
+            elif movy_bin:
+                live_dispatch = {
+                    "executed": False,
+                    "status": "TargetPathMissing",
+                    "binary": str(movy_bin),
+                    "rust_controller_binary": rust_ctrl_bin,
+                    "reason": f"No local Move package directory found for {proto_name}",
+                }
+            elif rust_ctrl_bin:
+                live_dispatch = {
+                    "executed": False,
+                    "status": "ToolUnavailable",
+                    "binary": None,
+                    "rust_controller_binary": rust_ctrl_bin,
+                    "reason": "movy binary missing on host (shadow-rust-controller present)",
+                }
+            else:
+                live_dispatch = {
+                    "executed": False,
+                    "status": "ToolUnavailable",
+                    "binary": None,
+                    "rust_controller_binary": None,
+                    "reason": "movy and shadow-rust-controller binaries missing on host",
+                }
+            potential_anomaly = bool(
+                live_dispatch.get("executed") and live_dispatch.get("returncode") == 0
+            )
+        else:
+            execution_mode = "offline_isolated"
+            live_dispatch = {
+                "executed": False,
+                "status": "SkippedOfflineOrIsolated",
+                "isolated_data_dir": str(isolated_data_dir) if isolated_data_dir is not None else None,
+            }
+            potential_anomaly = True
+
         return {
             "framework": "movy_v0.0.4_sovereign_core",
             "zero_belobog_doctrine": True,
+            "execution_mode": execution_mode,
+            "live_dispatch": live_dispatch,
             "package_id": module_info.get("package_id", "0x0"),
             "protocol": proto_name,
             "module_name": mod_name,
@@ -649,7 +761,7 @@ class ExecutorAgent:
             "priority_373k_non_test_count": prio.get("production_eval_rows", 0),
             "priority_373k_filtered_tests": prio.get("filtered_test_or_mock_eval_rows", 0),
             "top_priority_targets": top_targets[:5],
-            "potential_anomaly_detected": True,
+            "potential_anomaly_detected": potential_anomaly,
         }
 
 
@@ -822,11 +934,15 @@ class AdkCanonicalAuditPipeline:
         project_id: str = "shadow-511912",
         dataset_id: str = "shadow_asi_arch",
         memory_store_path: Optional[Path | str] = None,
+        execute_live_commands: bool = False,
+        isolated_data_dir: Optional[Path | str] = None,
     ):
         self.ops = ops_params or OpsParameters()
         self.graph = graph_params or GraphParameters()
         self.project_id = project_id
         self.dataset_id = dataset_id
+        self.execute_live_commands = execute_live_commands
+        self.isolated_data_dir = isolated_data_dir
         self.runner = RealFrameworkRunner()
         self.km = KnowledgeIsolationManager()
         self.mem_service = VertexAiMemoryBankService(project_id, dataset_id, storage_path=memory_store_path)
@@ -861,9 +977,17 @@ class AdkCanonicalAuditPipeline:
             self.mem_service
         )
 
-    def execute_audit(self, target_protocol: str = "NAVI_Prime", target_module: str = "lending") -> Dict[str, Any]:
+    def execute_audit(
+        self,
+        target_protocol: str = "NAVI_Prime",
+        target_module: str = "lending",
+        execute_live_commands: Optional[bool] = None,
+        isolated_data_dir: Optional[Path | str] = None,
+    ) -> Dict[str, Any]:
         logger.info(f"=== Starting Canonical ADK Pipeline Execution for {target_protocol}::{target_module} ===")
         t_start = time.time()
+        effective_live = self.execute_live_commands if execute_live_commands is None else execute_live_commands
+        effective_iso = self.isolated_data_dir if isolated_data_dir is None else isolated_data_dir
 
         # Phase 1: Planning & Isolated Retrieval (Dokuwissen + Codewissen)
         logger.info(f"--- {PipelinePhase.PHASE_1_RETRIEVAL_AND_CODE.value} ---")
@@ -883,6 +1007,8 @@ class AdkCanonicalAuditPipeline:
         concolic_res = self.executor.run_movy_concolic(
             retrieval_res["code"],
             graph_context=graph_res,
+            execute_live_commands=effective_live,
+            isolated_data_dir=effective_iso,
         )
 
         # Phase 4: Deductive Invariant Verification (Verifikationswissen + Sui Prover / Z3)

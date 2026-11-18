@@ -346,13 +346,15 @@ def check_and_monitor_processes() -> dict:
             break
     if not smt_running and os.path.exists(SOLVER_RACER_PY):
         log("WARNING: real_dual_solver_smt_racer is NOT running! Restarting...")
-        out_log = open("/mnt/disks/shadow-data/real_dual_solver_racer.out", "a")
-        proc = subprocess.Popen(
-            ["python3", SOLVER_RACER_PY],
-            stdout=out_log,
-            stderr=subprocess.STDOUT,
-            preexec_fn=os.setpgrp,
-        )
+        racer_log_path = os.path.join(BASE_DIR, "real_dual_solver_racer.out")
+        os.makedirs(os.path.dirname(racer_log_path), exist_ok=True)
+        with open(racer_log_path, "a", encoding="utf-8") as out_log:
+            proc = subprocess.Popen(
+                [sys.executable, SOLVER_RACER_PY],
+                stdout=out_log,
+                stderr=subprocess.STDOUT,
+                preexec_fn=os.setpgrp,
+            )
         proc_info["real_dual_solver_smt_racer"] = {
             "pid": proc.pid,
             "cpu": 0.0,
@@ -411,6 +413,138 @@ def check_and_monitor_processes() -> dict:
             log(f"Started Movy instance for '{target}' with PID {proc.pid}")
 
     return proc_info
+
+
+def _probe_kuzu_readonly_counts(kp: str) -> dict:
+    """Read-only schema-aware probe across kuzu_db (FunctionNode), kuzu_l2_db (Function), and kuzu_cpg.db (CpgNode).
+
+    Always closes Connection and Database before returning so no RO handle spans a subsequent RW open.
+    """
+    try:
+        from edge_memory.kuzu_cpg_engine import inspect_kuzu_db_schema_and_counts
+
+        info = inspect_kuzu_db_schema_and_counts(kp)
+        counts = info.get("counts", {})
+        status = info.get("status", "unknown")
+        if status == "read_only_verified":
+            return {"mode": "read_only_verified", "counts": counts, "tables": info.get("tables", [])}
+        return {"mode": status, "counts": counts, "error": info.get("error")}
+    except Exception as exc:
+        if "lock" in str(exc).lower():
+            return {"mode": "lock_held_by_active_writer", "counts": {}}
+        return {"mode": f"probe_note:{exc.__class__.__name__}", "counts": {}, "error": str(exc)}
+
+
+def _derive_skry_edges_from_sqlite_rows(functions: list, structs: list) -> list:
+    """Derive 3-tuple Skry Datalog edges from SQLite function and struct metadata."""
+    skry_edges = []
+    for f in functions or []:
+        try:
+            f_name = str(f[1] if len(f) > 1 else f[0])
+            f_args = str(f[2]) if len(f) > 2 else ""
+        except Exception:
+            continue
+        if not f_name:
+            continue
+        fn_id = f"FN-{f_name}"
+        mod = f_name.split("::")[-2] if "::" in f_name else "module"
+        args_lower = f_args.lower()
+        fn_lower = f_name.lower()
+        if "&mut" in f_args or any(t in args_lower for t in ("storage", "market", "pool", "vault")):
+            skry_edges.append((fn_id, "WRITES_SHARED", f"OBJ-SHARED-{mod}"))
+        if any(t in args_lower or t in fn_lower for t in ("clock", "pyth", "oracle", "price", "switchboard", "supra")):
+            skry_edges.append((fn_id, "READS_FEED", f"OBJ-FEED-{mod}-oracle"))
+        if "cap" in args_lower or "admin" in args_lower:
+            skry_edges.append((fn_id, "TAKES_CAP", f"OBJ-CAP-{mod}-admin"))
+        if "txcontext" in args_lower or "sender" in args_lower:
+            skry_edges.append((fn_id, "CHECKS_SENDER", fn_id))
+        if any(t in fn_lower for t in ("assert", "check", "guard", "verify", "when_not_paused")):
+            skry_edges.append((fn_id, "GUARDS", fn_id))
+
+    for s in structs or []:
+        try:
+            s_name = str(s[2]) if len(s) > 2 else str(s[0])
+            fields = str(s[4]) if len(s) > 4 else ""
+            c_name = str(s[1]) if len(s) > 1 else "module"
+        except Exception:
+            continue
+        if any(k in fields.lower() for k in ("uid", "id", "wrapper")):
+            skry_edges.append((f"OBJ-SHARED-{c_name}-{s_name}", "WRAPS_OBJECT", f"OBJ-INNER-{c_name}-{s_name}"))
+    return skry_edges
+
+
+def _ensure_kuzu_anchor_seeds(engine) -> dict:
+    """Populate canonical MissionTripletNode, ProtocolNode, and DualGraphNode seeds if empty."""
+    def _cnt(table_name: str) -> int:
+        try:
+            rows, _ = engine.query(f"MATCH (n:{table_name}) RETURN count(n)")
+            return int(rows[0][0]) if rows else 0
+        except Exception:
+            return 0
+
+    proto_cnt = _cnt("ProtocolNode")
+    mission_cnt = _cnt("MissionTripletNode")
+    dual_cnt = _cnt("DualGraphNode")
+    seeded = {"seed_populated": False, "dual_nodes_seeded": 0}
+    if proto_cnt > 0 and mission_cnt > 0 and dual_cnt > 0:
+        return seeded
+
+    catalog_candidates = [
+        WORKSPACE_DIR / "data" / "knowledge_stores" / "dokuwissen" / "advanced_domain_catalog.json",
+        WORKSPACE_DIR / "data" / "knowledge" / "advanced_domain_catalog.json",
+    ]
+    catalog_path = next((str(p) for p in catalog_candidates if p.exists()), None)
+
+    triplets_data = None
+    if mission_cnt == 0:
+        try:
+            from edge_memory.sync_unified_multi_graph import build_796_missions
+
+            triplets_data = build_796_missions()
+        except Exception:
+            triplets_data = [
+                {
+                    "mission_id": "MISSION-RANK1-E1-F2-F1",
+                    "tier": "Tier_1_Same_Channel",
+                    "channel": "Zeit_Position_Betrag",
+                    "producer": "E1",
+                    "propagator": "F2",
+                    "monetizer": "F1",
+                    "bounty_score": 0.968,
+                    "oracle_rule": "requires oracle.lag > 15s && liq.amount < dust_threshold && flash.profit > 0",
+                }
+            ]
+
+    if proto_cnt == 0 or mission_cnt == 0:
+        engine.populate_seed_data(domain_catalog_path=catalog_path, triplets_data=triplets_data)
+        seeded["seed_populated"] = True
+
+    if dual_cnt == 0 and getattr(engine, "conn", None) is not None:
+        try:
+            from edge_memory.sync_unified_multi_graph import build_174_dual_graph_nodes_and_99_edges
+
+            dg_nodes, dg_edges = build_174_dual_graph_nodes_and_99_edges()
+            for n in dg_nodes:
+                engine.conn.execute(
+                    "MERGE (d:DualGraphNode {node_id: $node_id}) "
+                    "SET d.graph_plane = $graph_plane, d.map_layer = $map_layer, "
+                    "d.node_label = $node_label, d.protocol_name = $protocol_name, d.package_version = $package_version, "
+                    "d.channel = $channel, d.title = $title, d.properties_json = $properties_json, d.content_sha256 = $content_sha256",
+                    n,
+                )
+            for e in dg_edges:
+                engine.conn.execute(
+                    "MATCH (a:DualGraphNode), (b:DualGraphNode) "
+                    "WHERE a.node_id = $source_id AND b.node_id = $target_id "
+                    "MERGE (a)-[r:DualGraphEdge {edge_id: $edge_id}]->(b) "
+                    "SET r.edge_type = $edge_type, r.channel = $channel, r.properties_json = $properties_json",
+                    e,
+                )
+            seeded["dual_nodes_seeded"] = len(dg_nodes)
+        except Exception:
+            engine.upsert_dual_graph_finding("FIND-SEED-ANCHOR-001", "PROP-SEED-001", "NAVI_Prime")
+            seeded["dual_nodes_seeded"] = 2
+    return seeded
 
 
 def sync_movy_graphs_to_neo4j_and_kuzu():
@@ -531,49 +665,58 @@ def sync_movy_graphs_to_neo4j_and_kuzu():
     except Exception as e:
         log(f"Neo4j sync status: offline or withheld ({e.__class__.__name__})")
 
-    # 2. Sync to Kùzu (using KuzuCpgEngine with reset_existing=False; fallback to read_only=True on lock contention)
+    # 2. Sync to Kùzu (schema-valid RO probe closed BEFORE RW acquisition; seed anchors & pass Skry edges)
     kuzu_synced = False
     kuzu_table_stats = {}
     try:
-        import kuzu
         kuzu_candidates = [KUZU_DIR]
         if IS_VM:
             l2_candidate = os.path.join(BASE_DIR, "movy_engine/kuzu_l2_db")
             if l2_candidate not in kuzu_candidates:
                 kuzu_candidates.append(l2_candidate)
+        ro_probes = {}
         for kp in kuzu_candidates:
             if not os.path.exists(kp):
                 continue
-            try:
-                ro_db = kuzu.Database(kp, read_only=True)
-                ro_conn = kuzu.Connection(ro_db)
-                res_fn = ro_conn.execute("MATCH (f:MoveFunction) RETURN count(f);")
-                fn_cnt = res_fn.get_next()[0] if res_fn.has_next() else 0
-                kuzu_table_stats[os.path.basename(kp)] = {"mode": "read_only_verified", "move_functions": fn_cnt}
+            ro_probes[os.path.basename(kp)] = _probe_kuzu_readonly_counts(kp)
+            if ro_probes[os.path.basename(kp)].get("mode") == "read_only_verified":
                 kuzu_synced = True
-                del ro_conn
-                del ro_db
-            except Exception as ro_e:
-                if "lock" in str(ro_e).lower():
-                    kuzu_table_stats[os.path.basename(kp)] = {"mode": "lock_held_by_active_writer"}
-                else:
-                    kuzu_table_stats[os.path.basename(kp)] = {"mode": f"probe_note:{ro_e.__class__.__name__}"}
 
+        derived_skry_edges = _derive_skry_edges_from_sqlite_rows(functions, structs)
         try:
-            from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+            from edge_memory.kuzu_cpg_engine import KuzuCpgEngine, extract_cpg_movy_seed_data
+
+            if not derived_skry_edges:
+                derived_skry_edges = extract_cpg_movy_seed_data().get("skry_edges", [])
 
             engine = KuzuCpgEngine(db_path=KUZU_DIR, reset_existing=False)
-            if getattr(engine, "conn", None) is not None and contracts:
-                kuzu_table_stats = engine.ingest_movy_repo_graph(
-                    contracts=contracts, functions=functions, calls=calls, structs=structs, skry_edges=None
-                )
-                kuzu_synced = True
-            elif not kuzu_synced:
-                kuzu_table_stats = {"mode": "lock_held_by_active_daemon_read_only_deferred"}
-                kuzu_synced = True
+            try:
+                if getattr(engine, "conn", None) is not None:
+                    seed_info = _ensure_kuzu_anchor_seeds(engine)
+                    if contracts or functions or calls or structs or derived_skry_edges:
+                        ingest_stats = engine.ingest_movy_repo_graph(
+                            contracts=contracts,
+                            functions=functions,
+                            calls=calls,
+                            structs=structs,
+                            skry_edges=derived_skry_edges,
+                        )
+                    else:
+                        ingest_stats = {}
+                    kuzu_table_stats = {
+                        "ro_probes": ro_probes,
+                        "seed_info": seed_info,
+                        **ingest_stats,
+                    }
+                    kuzu_synced = True
+                elif not kuzu_synced:
+                    kuzu_table_stats = {"ro_probes": ro_probes, "mode": "kuzu_unavailable"}
+            finally:
+                engine.close()
         except Exception as inner_e:
             if "lock" in str(inner_e).lower():
-                log(f"Kùzu RW lock held by active daemon; read-only state preserved ({kuzu_table_stats})")
+                log(f"Kùzu RW lock held by active daemon; read-only state preserved ({ro_probes})")
+                kuzu_table_stats = {"ro_probes": ro_probes, "mode": "lock_held_by_active_daemon"}
                 kuzu_synced = True
             else:
                 raise inner_e
@@ -590,6 +733,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu():
         "neo4j_nodes": neo4j_nodes,
         "neo4j_rels": neo4j_rels,
         "kuzu_synced": kuzu_synced,
+        "kuzu_stats": kuzu_table_stats,
         "target_bigquery_binding": f"{TARGET_PROJECT_ID}.{TARGET_DATASET_ID}",
     }
 
@@ -1284,25 +1428,27 @@ def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_
 
     kuzu_ingest_stat = {}
     try:
-        import kuzu
-        try:
-            ro_db = kuzu.Database(KUZU_DIR, read_only=True)
-            ro_conn = kuzu.Connection(ro_db)
-            res_fn = ro_conn.execute("MATCH (f:MoveFunction) RETURN count(f);")
-            fn_cnt = res_fn.get_next()[0] if res_fn.has_next() else 0
-            kuzu_ingest_stat = {"mode": "read_only_verified", "move_functions": fn_cnt, "skry_edges_derived": len(skry_edges)}
-            del ro_conn
-            del ro_db
-        except Exception:
-            pass
-        try:
-            from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
-            kuzu_engine = KuzuCpgEngine(db_path=KUZU_DIR, reset_existing=False)
-            if getattr(kuzu_engine, "conn", None) is not None:
-                kuzu_ingest_stat = kuzu_engine.ingest_movy_repo_graph(skry_edges=skry_edges)
-        except Exception as inner_e:
-            if "lock" not in str(inner_e).lower() and not kuzu_ingest_stat:
-                kuzu_ingest_stat = {"error": str(inner_e)}
+        if os.path.exists(KUZU_DIR):
+            probe = _probe_kuzu_readonly_counts(KUZU_DIR)
+            fn_cnt = probe.get("counts", {}).get("FunctionNode", 0)
+            kuzu_ingest_stat = {
+                "mode": probe.get("mode", "read_only_verified"),
+                "function_nodes": fn_cnt,
+                "skry_edges_derived": len(skry_edges),
+            }
+        if skry_edges:
+            try:
+                from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+
+                kuzu_engine = KuzuCpgEngine(db_path=KUZU_DIR, reset_existing=False)
+                try:
+                    if getattr(kuzu_engine, "conn", None) is not None:
+                        kuzu_ingest_stat = kuzu_engine.ingest_movy_repo_graph(skry_edges=skry_edges)
+                finally:
+                    kuzu_engine.close()
+            except Exception as inner_e:
+                if "lock" not in str(inner_e).lower() and not kuzu_ingest_stat:
+                    kuzu_ingest_stat = {"error": str(inner_e)}
     except Exception as e:
         kuzu_ingest_stat = {"error": str(e)}
 

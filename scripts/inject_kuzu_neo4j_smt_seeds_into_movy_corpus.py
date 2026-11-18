@@ -27,15 +27,60 @@ import argparse
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
-# Target paths
+# Target paths (env/repo-root aware across local checkout & Cloud VM)
+_CANDIDATE_REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = (
+    Path(os.environ["SHADOW_REPO_ROOT"])
+    if os.environ.get("SHADOW_REPO_ROOT") and Path(os.environ["SHADOW_REPO_ROOT"]).is_dir()
+    else (
+        Path("/mnt/disks/shadow-data/Shadow1")
+        if Path("/mnt/disks/shadow-data/Shadow1/data/knowledge_stores").is_dir()
+        and not (_CANDIDATE_REPO_ROOT / "data" / "knowledge_stores").is_dir()
+        else _CANDIDATE_REPO_ROOT
+    )
+)
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+
 IS_VM = os.path.exists("/mnt/disks/shadow-data")
-BASE_DIR = "/mnt/disks/shadow-data" if IS_VM else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
+BASE_DIR = os.environ.get("SHADOW_BASE_DIR") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT / "data"))
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
 SHM_DIR = "/dev/shm/shadow_ipc" if os.path.exists("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
 IPC_SEEDS_DIR = os.path.join(SHM_DIR, "seeds")
 SQLITE_UNIFIED = os.path.join(MOVY_RUNS_DIR, "shadow_unified_graph.sqlite3")
 SOLVER_METRICS = os.path.join(MOVY_RUNS_DIR, "solver_racing_metrics.json")
 SOLVER_WITNESSES_SHM = os.path.join(SHM_DIR, "solver_witnesses.json")
+
+
+def inspect_5_knowledge_stores_read_only(repo_root: Optional[Path | str] = None) -> Dict[str, Any]:
+    """Read-only verification of all 5 `data/knowledge_stores/*` stores preserving `load_approved_records` pending gates."""
+    root = Path(repo_root) if repo_root is not None else REPO_ROOT
+    stores_root = root / "data" / "knowledge_stores"
+    expected = ("codewissen", "dokuwissen", "graphwissen", "laufzeitwissen", "verifikationswissen")
+    report: Dict[str, Any] = {"repo_root": str(root), "stores": {}}
+    for name in expected:
+        sdir = stores_root / name
+        manifest = sdir / "STORE_MANIFEST.json"
+        files = sorted(f.name for f in sdir.iterdir() if f.is_file()) if sdir.is_dir() else []
+        entry: Dict[str, Any] = {
+            "exists": sdir.is_dir(),
+            "has_manifest": manifest.is_file(),
+            "file_count": len(files),
+        }
+        if name == "verifikationswissen" and sdir.is_dir():
+            try:
+                from sui_audit_workflow.knowledge_store import load_approved_records
+
+                approved, blocked = load_approved_records(sdir)
+                entry["approved_count"] = len(approved)
+                entry["blocked_pending_count"] = len(blocked)
+            except Exception as exc:
+                entry["gate_check_error"] = str(exc)
+        report["stores"][name] = entry
+    report["all_5_present"] = all(
+        info.get("exists") and info.get("has_manifest") for info in report["stores"].values()
+    )
+    return report
 
 ALL_MOVY_TARGETS = [
     "cetus_clmm",
@@ -825,9 +870,15 @@ def generate_multi_hop_ptb_seeds(witnesses: List[Dict[str, Any]]) -> List[Dict[s
     return generated_seeds
 
 
-def inject_seeds_into_directories(seeds: List[Dict[str, Any]]) -> Dict[str, Any]:
+def inject_seeds_into_directories(
+    seeds: List[Dict[str, Any]],
+    movy_runs_dir: Optional[str] = None,
+    ipc_seeds_dir: Optional[str] = None,
+) -> Dict[str, Any]:
     """Injects generated seeds into Movy target queue/corpus, --ptb-files and /dev/shm/shadow_ipc."""
-    os.makedirs(IPC_SEEDS_DIR, exist_ok=True)
+    effective_runs_dir = movy_runs_dir or MOVY_RUNS_DIR
+    effective_ipc_dir = ipc_seeds_dir or IPC_SEEDS_DIR
+    os.makedirs(effective_ipc_dir, exist_ok=True)
     injected_by_target = {t: 0 for t in ALL_MOVY_TARGETS}
     total_injected = 0
     seeds_by_target: Dict[str, List[Dict[str, Any]]] = {t: [] for t in ALL_MOVY_TARGETS}
@@ -841,20 +892,20 @@ def inject_seeds_into_directories(seeds: List[Dict[str, Any]]) -> Dict[str, Any]
         
         # Prepare targets
         target_dirs = []
-        if IS_VM:
+        if IS_VM and movy_runs_dir is None:
             # Main latest queue and corpus
-            q_dir = os.path.join(MOVY_RUNS_DIR, target, "output_latest", "queue")
-            c_dir = os.path.join(MOVY_RUNS_DIR, target, "output_latest", "corpus")
+            q_dir = os.path.join(effective_runs_dir, target, "output_latest", "queue")
+            c_dir = os.path.join(effective_runs_dir, target, "output_latest", "corpus")
             target_dirs.extend([q_dir, c_dir])
             # Other active run directories if present
-            live_q = os.path.join(MOVY_RUNS_DIR, f"movy_{target}_live", "queue")
-            live_c = os.path.join(MOVY_RUNS_DIR, f"movy_{target}_live", "corpus")
+            live_q = os.path.join(effective_runs_dir, f"movy_{target}_live", "queue")
+            live_c = os.path.join(effective_runs_dir, f"movy_{target}_live", "corpus")
             for ld in [live_q, live_c]:
                 if os.path.exists(os.path.dirname(ld)):
                     target_dirs.append(ld)
         else:
-            local_q = os.path.join(MOVY_RUNS_DIR, target, "output_latest", "queue")
-            local_c = os.path.join(MOVY_RUNS_DIR, target, "output_latest", "corpus")
+            local_q = os.path.join(effective_runs_dir, target, "output_latest", "queue")
+            local_c = os.path.join(effective_runs_dir, target, "output_latest", "corpus")
             target_dirs.extend([local_q, local_c])
 
         # Write seed JSON to all corresponding target directories
@@ -871,7 +922,7 @@ def inject_seeds_into_directories(seeds: List[Dict[str, Any]]) -> Dict[str, Any]
                 print(f"[!] Error writing {fpath}: {e}")
 
         # Also write to /dev/shm/shadow_ipc/seeds/
-        shm_path = os.path.join(IPC_SEEDS_DIR, f"{seed_id}.json")
+        shm_path = os.path.join(effective_ipc_dir, f"{seed_id}.json")
         try:
             with open(shm_path, "w", encoding="utf-8") as f:
                 json.dump(seed, f, indent=2)
@@ -884,7 +935,7 @@ def inject_seeds_into_directories(seeds: List[Dict[str, Any]]) -> Dict[str, Any]
         if not target_seed_list:
             continue
         # Write to movy_runs/<target>/ptb_seeds.json
-        ptb_target_path = os.path.join(MOVY_RUNS_DIR, target, "ptb_seeds.json")
+        ptb_target_path = os.path.join(effective_runs_dir, target, "ptb_seeds.json")
         os.makedirs(os.path.dirname(ptb_target_path), exist_ok=True)
         try:
             with open(ptb_target_path, "w", encoding="utf-8") as f:
@@ -894,7 +945,7 @@ def inject_seeds_into_directories(seeds: List[Dict[str, Any]]) -> Dict[str, Any]
             print(f"[!] Error writing {ptb_target_path}: {e}")
 
         # Also write to /dev/shm/shadow_ipc/seeds/ptb_seeds_{target}.json
-        shm_ptb_path = os.path.join(IPC_SEEDS_DIR, f"ptb_seeds_{target}.json")
+        shm_ptb_path = os.path.join(effective_ipc_dir, f"ptb_seeds_{target}.json")
         try:
             with open(shm_ptb_path, "w", encoding="utf-8") as f:
                 json.dump(target_seed_list, f, indent=2)
@@ -902,7 +953,7 @@ def inject_seeds_into_directories(seeds: List[Dict[str, Any]]) -> Dict[str, Any]
             pass
 
     # Write global all-seeds file
-    all_ptb_path = os.path.join(MOVY_RUNS_DIR, "ptb_seeds_all.json")
+    all_ptb_path = os.path.join(effective_runs_dir, "ptb_seeds_all.json")
     try:
         with open(all_ptb_path, "w", encoding="utf-8") as f:
             json.dump(seeds, f, indent=2)
@@ -915,7 +966,7 @@ def inject_seeds_into_directories(seeds: List[Dict[str, Any]]) -> Dict[str, Any]
         "total_files_written": total_injected,
         "ptb_files_created": ptb_files_written,
         "injected_by_target": injected_by_target,
-        "ipc_seeds_dir": IPC_SEEDS_DIR
+        "ipc_seeds_dir": effective_ipc_dir,
     }
 
 

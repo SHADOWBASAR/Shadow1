@@ -153,12 +153,11 @@ class MoveAstParser:
                 is_cap=is_cap,
             )
 
-        # 2. Parse Functions with balanced braces
+        # 2. Parse Functions with balanced braces (supports Move-2024 tuples & &/&mut refs)
         fun_pattern = re.compile(
-            r"((?:public(?:\([a-z_]+\))?\s+)?(?:entry\s+)?fun)\s+([A-Za-z0-9_]+)(?:<[^>]*>)?\s*\(([^)]*)\)(?:\s*:\s*([A-Za-z0-9_:<,\s>]+))?\s*\{",
+            r"((?:public(?:\([a-z_]+\))?\s+)?(?:entry\s+)?fun)\s+([A-Za-z0-9_]+)(?:<[^>]*>)?\s*\(([^)]*)\)(?:\s*:\s*([A-Za-z0-9_:<,\s>&()]+?))?(?:\s+acquires\s+[A-Za-z0-9_:<,\s>]+)?\s*\{",
             re.MULTILINE,
         )
-        lines = content.splitlines()
 
         for fm in fun_pattern.finditer(content):
             vis_decl = fm.group(1).strip()
@@ -184,12 +183,32 @@ class MoveAstParser:
             line_no = content[:fm.start()].count("\n") + 1
             is_entry_or_public = "public" in vis_decl or "entry" in vis_decl
 
-            # Parse params
+            # Parse params cleanly while respecting commas inside `<...>` or `(...)`
             params = []
-            for p in params_str.split(","):
-                pp = p.strip().split(":")
-                if len(pp) == 2:
-                    params.append((pp[0].strip(), pp[1].strip()))
+            cur_param: List[str] = []
+            angle_depth = 0
+            paren_depth = 0
+            for ch in params_str:
+                if ch == "<":
+                    angle_depth += 1
+                elif ch == ">" and angle_depth > 0:
+                    angle_depth -= 1
+                elif ch == "(":
+                    paren_depth += 1
+                elif ch == ")" and paren_depth > 0:
+                    paren_depth -= 1
+                if ch == "," and angle_depth == 0 and paren_depth == 0:
+                    token = "".join(cur_param).strip()
+                    cur_param = []
+                    if ":" in token:
+                        pname, ptype = token.split(":", 1)
+                        params.append((pname.strip(), ptype.strip()))
+                else:
+                    cur_param.append(ch)
+            tail_token = "".join(cur_param).strip()
+            if ":" in tail_token:
+                pname, ptype = tail_token.split(":", 1)
+                params.append((pname.strip(), ptype.strip()))
 
             fid = f"{pkg_name}::{module_name}::{fname}"
             fdef = FuncDef(
@@ -305,6 +324,8 @@ class KuzuL2Graph:
         self.conn = None
         self.is_ready = False
         self.read_only = False
+        self._writer_lock_cm: Any = None
+        self.last_populate_errors: List[str] = []
         if kuzu is not None and open_on_init:
             self._init_db()
 
@@ -317,10 +338,53 @@ class KuzuL2Graph:
         return self.is_ready
 
     def close(self) -> None:
+        conn = getattr(self, "conn", None)
+        db = getattr(self, "db", None)
+        lock_cm = getattr(self, "_writer_lock_cm", None)
         self.conn = None
         self.db = None
+        self._writer_lock_cm = None
         self.is_ready = False
         self.read_only = False
+        try:
+            if conn is not None and hasattr(conn, "close"):
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            if db is not None and hasattr(db, "close"):
+                try:
+                    db.close()
+                except Exception:
+                    pass
+        finally:
+            if lock_cm is not None:
+                try:
+                    lock_cm.__exit__(None, None, None)
+                except Exception:
+                    pass
+
+    def __enter__(self) -> "KuzuL2Graph":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def _acquire_writer_lock(self) -> Any:
+        try:
+            from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+        except ImportError:
+            return None
+        lock_path = os.path.join(os.path.dirname(os.path.abspath(self.db_path)), "edge_recovery.writer.lock")
+        cm = acquire_edge_writer_lock(lock_path)
+        cm.__enter__()
+        return cm
 
     def _init_db(self, read_only: bool = False):
         parent_dir = os.path.dirname(self.db_path)
@@ -333,7 +397,8 @@ class KuzuL2Graph:
             if use_ro:
                 self.db = kuzu.Database(self.db_path, read_only=True)
             else:
-                self.db = kuzu.Database(self.db_path)
+                self._writer_lock_cm = self._acquire_writer_lock()
+                self.db = kuzu.Database(self.db_path, read_only=False)
             self.conn = kuzu.Connection(self.db)
             self.read_only = use_ro
             if not use_ro:
@@ -353,7 +418,12 @@ class KuzuL2Graph:
                 except Exception as ro_e:
                     e = ro_e
             self.close()
-            print(f"[Kùzu] Initialization error: {e}")
+            print(f"[Kùzu] Initialization error: {e}", file=sys.stderr)
+
+    def _log_populate_error(self, context: str, exc: Exception) -> None:
+        msg = f"[Kùzu L2 Populate Warning] {context}: {exc.__class__.__name__}: {exc}"
+        self.last_populate_errors.append(msg)
+        print(msg, file=sys.stderr)
 
     def _init_schema(self):
         node_schemas = [
@@ -383,19 +453,20 @@ class KuzuL2Graph:
             try:
                 self.conn.execute(s)
             except Exception as e:
-                # Table might exist or dialect difference
-                pass
+                if "already exists" not in str(e).lower():
+                    self._log_populate_error("init_schema", e)
 
     def populate(self, packages: List[MovePackageInfo]):
         if not self.is_ready:
             print("[Kùzu] Database not ready, skipping populate.")
             return
+        self.last_populate_errors = []
 
         # Ensure TxContext node exists
         try:
             self.conn.execute("MERGE (:TxContext {id: 'tx_context', name: 'TxContext'});")
-        except Exception:
-            pass
+        except Exception as exc:
+            self._log_populate_error("merge_tx_context", exc)
 
         # Package Upgrade Edges (V1 -> V2)
         try:
@@ -405,8 +476,8 @@ class KuzuL2Graph:
             self.conn.execute("MERGE (:Package {id: 'cetus_clmm_v1', name: 'cetus_clmm_v1', version: 1});")
             self.conn.execute("MERGE (:Package {id: 'cetus_clmm', name: 'cetus_clmm', version: 2});")
             self.conn.execute("MATCH (p2:Package {id: 'cetus_clmm'}), (p1:Package {id: 'cetus_clmm_v1'}) MERGE (p2)-[:upgraded_from]->(p1);")
-        except Exception:
-            pass
+        except Exception as exc:
+            self._log_populate_error("merge_upgrade_baseline", exc)
 
         for pkg in packages:
             # Package node
@@ -414,8 +485,8 @@ class KuzuL2Graph:
                 self.conn.execute(
                     f"MERGE (:Package {{id: '{pkg.name}', name: '{pkg.name}', version: {pkg.version}}});"
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                self._log_populate_error(f"merge_package:{pkg.name}", exc)
 
             # Structs -> SharedObject or CapObject
             for sname, sdef in pkg.structs.items():
@@ -425,15 +496,15 @@ class KuzuL2Graph:
                         self.conn.execute(
                             f"MERGE (:SharedObject {{id: '{sid}', name: '{sname}', obj_type: '{sid}', virtual_offset_shares: 0, allows_direct_balance_join: true, breaker_cap: 996000}});"
                         )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        self._log_populate_error(f"merge_shared_struct:{sid}", exc)
                 if sdef.is_cap:
                     try:
                         self.conn.execute(
                             f"MERGE (:CapObject {{id: '{sid}', name: '{sname}', cap_type: '{sname}'}});"
                         )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        self._log_populate_error(f"merge_cap_struct:{sid}", exc)
 
             # Functions and Edges
             for mod_name, funcs in pkg.modules.items():
@@ -447,8 +518,8 @@ class KuzuL2Graph:
                         self.conn.execute(
                             f"MATCH (p:Package {{id: '{pkg.name}'}}), (f:Function {{id: '{fn_id}'}}) MERGE (p)-[:CONTAINS]->(f);"
                         )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        self._log_populate_error(f"merge_function:{fn_id}", exc)
 
                     # Edge: writes_shared
                     for ws_type in fn.writes_shared:
@@ -463,8 +534,8 @@ class KuzuL2Graph:
                             self.conn.execute(
                                 f"MATCH (f:Function {{id: '{fn_id}'}}), (o:SharedObject {{id: '{ws_id}'}}) MERGE (f)-[:writes_shared {{df_key_type: 'String', has_domain_prefix: {'true' if has_df_prefix else 'false'}, user_controlled_key: {'true' if user_df_key else 'false'}}}]->(o);"
                             )
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            self._log_populate_error(f"edge_writes_shared:{fn_id}->{ws_id}", exc)
 
                     # Edge: guards
                     for gkind in fn.guards_version:
@@ -475,8 +546,8 @@ class KuzuL2Graph:
                                 self.conn.execute(
                                     f"MATCH (f:Function {{id: '{fn_id}'}}), (o:SharedObject {{id: '{ws_id}'}}) MERGE (f)-[:guards {{check_id: 'version_guard', check_kind: '{gkind}'}}]->(o);"
                                 )
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                self._log_populate_error(f"edge_guards:{fn_id}->{ws_id}", exc)
 
                     # Edge: reads_feed
                     for rf in fn.reads_feed:
@@ -488,8 +559,8 @@ class KuzuL2Graph:
                             self.conn.execute(
                                 f"MATCH (f:Function {{id: '{fn_id}'}}), (or:Oracle {{id: '{oracle_id}'}}) MERGE (f)-[:reads_feed {{feed_id: '{rf['feed_id']}', max_age_guard: {'true' if rf['max_age_guard'] else 'false'}, conf_guard: {'true' if rf['conf_guard'] else 'false'}, staleness_window_ms: {rf['staleness_window_ms']}}}]->(or);"
                             )
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            self._log_populate_error(f"edge_reads_feed:{fn_id}->{oracle_id}", exc)
 
                     # Edge: takes_cap
                     for tc in fn.takes_cap:
@@ -502,8 +573,8 @@ class KuzuL2Graph:
                             self.conn.execute(
                                 f"MATCH (f:Function {{id: '{fn_id}'}}), (c:CapObject {{id: '{cap_id}'}}) MERGE (f)-[:takes_cap {{cap_type: '{tc['cap_type']}', passed_by_value: {'true' if tc['passed_by_value'] else 'false'}, stored_in_shared: {'true' if tc['stored_in_shared'] else 'false'}, checks_owner_field: {'true' if tc['checks_owner_field'] else 'false'}}}]->(c);"
                             )
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            self._log_populate_error(f"edge_takes_cap:{fn_id}->{cap_id}", exc)
 
                     # Edge: checks_sender
                     if fn.checks_sender:
@@ -511,8 +582,8 @@ class KuzuL2Graph:
                             self.conn.execute(
                                 f"MATCH (f:Function {{id: '{fn_id}'}}), (ctx:TxContext {{id: 'tx_context'}}) MERGE (f)-[:checks_sender {{has_check: true, uses_gas_sponsor: {'true' if fn.uses_gas_sponsor else 'false'}, validates_tx_effects: {'true' if fn.validates_tx_effects else 'false'}, checks_sender_eq_sponsor: false}}]->(ctx);"
                             )
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            self._log_populate_error(f"edge_checks_sender:{fn_id}", exc)
 
                     # Edge: pinned_to
                     for pt in fn.pinned_types:
@@ -524,8 +595,8 @@ class KuzuL2Graph:
                             self.conn.execute(
                                 f"MATCH (f:Function {{id: '{fn_id}'}}), (t:TypeTag {{id: '{tt_id}'}}) MERGE (f)-[:pinned_to {{generic_param_idx: 0, bound_to_pool_type: {'true' if pt['bound_to_pool_type'] else 'false'}, uses_type_name_get: {'true' if pt['uses_type_name_get'] else 'false'}}}]->(t);"
                             )
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            self._log_populate_error(f"edge_pinned_to:{fn_id}->{tt_id}", exc)
 
                     # Edge: wraps_object
                     for wo in fn.wraps_object:
@@ -537,8 +608,8 @@ class KuzuL2Graph:
                             self.conn.execute(
                                 f"MATCH (f:Function {{id: '{fn_id}'}}), (o:Object {{id: '{obj_id}'}}) MERGE (f)-[:wraps_object {{wrapper_type: 'Receipt', inner_type: 'Token', verifies_inner_package_id: false, verifies_inner_object_id: {'true' if wo['verifies_inner_object_id'] else 'false'}}}]->(o);"
                             )
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            self._log_populate_error(f"edge_wraps_object:{fn_id}->{obj_id}", exc)
 
     def run_queries_w1_w10(self) -> Dict[str, Any]:
         """Runs the 10 canonical Cypher queries W1-W10 against Kùzu graph."""

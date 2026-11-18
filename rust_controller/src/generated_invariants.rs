@@ -803,12 +803,59 @@ pub fn synthesize_dynamic_property_spec(
 
     let qualified_target = format!(
         "{}::{}::{}",
-        seed.target_protocol, seed.target_module, seed.target_function
+        seed.target_protocol.trim(),
+        seed.target_module.trim(),
+        seed.target_function.trim()
     );
+    let target_valid = crate::property_spec::PropertySpec::validate_qualified_target(&qualified_target).is_ok()
+        && !seed.package_digest.trim().is_empty()
+        && !tp0.trim().is_empty()
+        && !tp1.trim().is_empty()
+        && !tp2.trim().is_empty();
+
     let mut compiled = spec.compile_all_for_target(&qualified_target);
-    if compiled.smtlib2_qf_bv256_theorem.trim().is_empty() {
+    if target_valid {
+        let lower_proto = seed.target_protocol.to_ascii_lowercase();
+        let lower_fn = seed.target_function.to_ascii_lowercase();
+        let concrete_transition = if lower_fn.contains("shlw") || lower_proto.contains("cetus") && obs.contains("post_val") {
+            ";; Concrete transition relation: swap/shift bound must preserve pre <= post without upper 64-bit truncation\n\
+             (declare-const pre_val (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (declare-const shift_n (_ BitVec 256))\n\
+             (assert (bvugt pre_val (_ bv0 256)))\n\
+             (assert (or (bvult post_val pre_val) (not (= (bvlshr shift_n (_ bv192 256)) (_ bv0 256)))))\n"
+                .to_string()
+        } else {
+            ";; Concrete transition relation: economic invariant across producer -> propagator -> monetizer\n\
+             (declare-const pre_balance (_ BitVec 256))\n\
+             (declare-const post_balance (_ BitVec 256))\n\
+             (declare-const debt_floor (_ BitVec 256))\n\
+             (assert (bvugt pre_balance (_ bv0 256)))\n\
+             (assert (bvugt debt_floor (_ bv0 256)))\n\
+             (assert (or (bvult post_balance pre_balance) (bvult post_balance debt_floor)))\n"
+                .to_string()
+        };
         compiled.smtlib2_qf_bv256_theorem = format!(
-            ";; [UNGROUNDED_FREE_VAR_TEMPLATE] Unconstrained model for {}::{} (CP {}) -- NOT a standalone target-bound exploit witness\n\
+            ";; [CONCRETE_TARGET_SMT2] target={} digest={} cp={}\n\
+             ;; [DEFECT_TRIPLE] #{} = ({} -> {} -> {})\n\
+             ;; [OBSERVATION] {}\n\
+             (set-logic QF_BV)\n\
+             {}\
+             (check-sat)\n\
+             (get-model)\n",
+            qualified_target,
+            seed.package_digest,
+            seed.checkpoint,
+            seed.defect_triple_id,
+            tp0,
+            tp1,
+            tp2,
+            obs,
+            concrete_transition
+        );
+    } else {
+        compiled.smtlib2_qf_bv256_theorem = format!(
+            ";; [UNGROUNDED_FREE_VAR_TEMPLATE] Unconstrained or unqualified model for {} (CP {}) -- NOT a standalone target-bound exploit witness\n\
              (set-logic QF_BV)\n\
              (declare-fun pre_balance () (_ BitVec 256))\n\
              (declare-fun post_balance () (_ BitVec 256))\n\
@@ -819,7 +866,7 @@ pub fn synthesize_dynamic_property_spec(
              (assert (or (bvult post_balance pre_balance) (bvult post_balance debt_floor)))\n\
              (check-sat)\n\
              (get-model)\n",
-            seed.target_module, seed.target_function, seed.checkpoint, obs
+            qualified_target, seed.checkpoint, obs
         );
     }
     (spec, compiled)

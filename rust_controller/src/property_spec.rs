@@ -198,6 +198,16 @@ impl PropertySpec {
         {
             return Err("target_function must be a qualified Move function (pkg::mod::fn)".into());
         }
+        if parts.iter().any(|part| {
+            let low = part.to_ascii_lowercase();
+            low == "mock"
+                || low.starts_with("mock_")
+                || low.ends_with("_mock")
+                || low.contains("placeholder")
+                || low == "unqualified"
+        }) {
+            return Err("target_function references a mock/placeholder target; bind a real pkg::mod::fn".into());
+        }
         Ok(trimmed.to_string())
     }
 
@@ -225,26 +235,78 @@ impl PropertySpec {
         } else {
             id_clean
         };
-        let target_fn = match Self::validate_ok_target(qualified_target) {
-            Some(t) => t,
-            None => Self::PLACEHOLDER_TARGET_FUNCTION.to_string(),
-        };
+        let concrete_target = Self::validate_ok_target(qualified_target);
+        let target_fn = concrete_target
+            .clone()
+            .unwrap_or_else(|| Self::PLACEHOLDER_TARGET_FUNCTION.to_string());
 
         let pyth_prefix = self.compile_pyth_pull_ptb_prefix();
 
+        // Wire shadow_property_backends::PropertySpecCompiler + TypedPredicateAst + VmExecutionCascadePipeline
+        let backend_scope = match self.transition_scope {
+            TransitionScope::SingleCall => shadow_property_model::TransitionScope::SingleCall,
+            TransitionScope::TransactionBlock => shadow_property_model::TransitionScope::TransactionBlock,
+            TransitionScope::StateTransitionSequence => shadow_property_model::TransitionScope::StateTransitionSequence,
+        };
+        let mut backend_bindings = std::collections::BTreeMap::new();
+        for (k, v) in &self.state_bindings {
+            backend_bindings.insert(k.clone(), v.object_type.clone());
+        }
+        let backend_model = shadow_property_model::PropertySpecModel {
+            property_id: self.property_id.clone(),
+            intent: self.intent.clone(),
+            target_versions: if self.target_versions.is_empty() {
+                vec!["v1".to_string()]
+            } else {
+                self.target_versions.clone()
+            },
+            state_bindings: backend_bindings,
+            preconditions: self.preconditions.clone(),
+            transition_scope: backend_scope,
+            observation: self.observation.clone(),
+            source_refs: self.source_refs.clone(),
+            assumptions: self.assumptions.clone(),
+            backend_support: std::collections::BTreeMap::new(),
+        };
+        let predicate_input = format!("{} {} {}", self.property_id, self.intent, self.observation);
+        let backend_pred = shadow_property_backends::TypedPredicateAst::parse_from_text(&predicate_input);
+        let backend_bundle = shadow_property_backends::PropertySpecCompiler::compile_with_predicate(
+            &backend_model,
+            &backend_pred,
+        );
+
+        let target_parts: Vec<&str> = target_fn.split("::").collect();
+        let target_mod = target_parts.get(1).copied().unwrap_or("target_mod");
+        let target_entry = target_parts.get(2).copied().unwrap_or("target_fun");
+        let cascade_plan = shadow_property_backends::VmExecutionCascadePipeline::execute_cascade_movy_sovereign(
+            &safe_id,
+            shadow_property_backends::MovySeedReplayRecord {
+                seed_id: format!("seed_{safe_id}"),
+                reproduced: false,
+                invariant_breached: false,
+                oracle_assertions_checked: 0,
+                lcov_branch_coverage_bps: 0,
+                tracked_shared_objects: Vec::new(),
+                mutations_count: 0,
+            },
+            Some(shadow_property_backends::SuiProverZ3ExecutionRecord {
+                target_module: target_mod.to_string(),
+                target_function: target_entry.to_string(),
+                spec_proved: false,
+                counterexample_found: false,
+                is_sat: false,
+                vacuous_requires: false,
+                solver_family: "Z3_cvc5_QF_BV256".to_string(),
+                counterexample_model: std::collections::BTreeMap::new(),
+                boogie_vc_count: 0,
+                duration_ms: 0,
+            }),
+            None,
+        );
+
         let concolic_code = format!(
-            "// AUTO-GENERATED CONCOLIC ORACLE: {}\n\
-             #[test_only]\n\
-             module shadow_oracles::{safe_id}_oracle {{\n\
-                 public fun verify_invariant(pre_val: u64, post_val: u64): bool {{\n\
-                     // Preconditions: {:?}\n\
-                     // Observation: {}\n\
-                     post_val >= pre_val\n\
-                 }}\n\
-             }}",
-            self.property_id,
-            self.preconditions,
-            self.observation
+            "// AUTO-GENERATED CONCOLIC ORACLE: {} (target: {})\n{}",
+            self.property_id, target_fn, backend_bundle.concolic_oracle.code_or_payload
         );
 
         let movy_autonomous_oracle_code = if let Some(ref steps) = pyth_prefix {
@@ -263,6 +325,70 @@ impl PropertySpec {
             String::new()
         };
 
+        let mut movy_cartesian_cli_matrix = Vec::new();
+        if let Some(ref bound_target) = concrete_target {
+            let mut primary_args = vec![
+                "movy".to_string(),
+                "sui".to_string(),
+                "fuzz".to_string(),
+                "--target".to_string(),
+                bound_target.clone(),
+                "--graphql".to_string(),
+            ];
+            let lower_text = predicate_input.to_lowercase();
+            if pyth_prefix.is_some() || lower_text.contains("flash") || lower_text.contains("swap") {
+                primary_args.push("--flash-wrapper".to_string());
+                primary_args.push(if lower_text.contains("nemo") {
+                    "nemo".to_string()
+                } else if lower_text.contains("deepbook") {
+                    "deepbook".to_string()
+                } else if lower_text.contains("scallop") {
+                    "scallop".to_string()
+                } else if lower_text.contains("navi") {
+                    "navi".to_string()
+                } else {
+                    "cetus".to_string()
+                });
+            }
+            if pyth_prefix.is_some() {
+                primary_args.push("--pyth-vaa-prefix".to_string());
+                primary_args.push("hermes_latest".to_string());
+            }
+            movy_cartesian_cli_matrix.push(primary_args);
+            movy_cartesian_cli_matrix.push(vec![
+                "movy".to_string(),
+                "sui".to_string(),
+                "fuzz-one".to_string(),
+                "--trace".to_string(),
+                "--target".to_string(),
+                bound_target.clone(),
+            ]);
+        }
+
+        let smt_theorem = if let Some(ref bound_target) = concrete_target {
+            let raw_smt = backend_bundle
+                .smtlib2_qf_bv256
+                .as_ref()
+                .map(|a| a.code_or_payload.as_str())
+                .unwrap_or("");
+            format!(
+                ";; [CONCRETE_TARGET_SMT2] target={} intent={}\n\
+                 ;; [PREDICATE_AST] {:?}\n\
+                 {}",
+                bound_target, self.intent, backend_pred, raw_smt
+            )
+        } else {
+            format!(
+                ";; [UNGROUNDED_FREE_VAR_TEMPLATE] Non-executable placeholder target {} -- reject empty/mock/unqualified inputs\n\
+                 (set-logic QF_BV)\n\
+                 (declare-fun pre_balance () (_ BitVec 256))\n\
+                 (declare-fun post_balance () (_ BitVec 256))\n\
+                 (assert (bvult post_balance pre_balance))\n\
+                 (check-sat)\n",
+                target_fn
+            )
+        };
+
         let prover_msl = format!(
             "// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {}\n\
              // Intent: {}\n\
@@ -275,10 +401,14 @@ impl PropertySpec {
                  requires(pre_val > 0);\n\
                  ensures(post_val >= pre_val);\n\
                  asserts({});\n\
-             }}",
+             }}\n\
+             // Backend MSL template ({:?}):\n\
+             /* {} */",
             self.property_id,
             self.intent,
-            self.observation
+            self.observation,
+            backend_pred,
+            backend_bundle.sui_prover_spec.code_or_payload.trim()
         );
 
         let certora_cvlm = format!(
@@ -299,12 +429,10 @@ impl PropertySpec {
         );
 
         let regression_test = format!(
-            "// AUTO-GENERATED MOVE REGRESSION TEST: {}\n\
-             #[test]\n\
-             fun test_{safe_id}_regression() {{\n\
-                 assert!(true, 0);\n\
-             }}",
-            self.property_id
+            "// AUTO-GENERATED MOVE REGRESSION TEST: {} (target={})\n{}",
+            self.property_id,
+            target_fn,
+            backend_bundle.move_regression_test.code_or_payload
         );
 
         let parallax_replay = serde_json::json!({
@@ -314,6 +442,9 @@ impl PropertySpec {
             "scope": format!("{:?}", self.transition_scope),
             "assert_observation": self.observation,
             "pyth_pull_oracle_prefix": pyth_prefix,
+            "backend_payload": backend_bundle.parallax_replay_payload.code_or_payload,
+            "cascade_commands": cascade_plan.normalized_commands,
+            "artifact_contracts": cascade_plan.artifact_contracts,
         })
         .to_string();
 
@@ -321,8 +452,8 @@ impl PropertySpec {
             property_id: self.property_id.clone(),
             concolic_oracle_code: concolic_code,
             movy_autonomous_oracle_code,
-            movy_cartesian_cli_matrix: Vec::new(),
-            smtlib2_qf_bv256_theorem: String::new(),
+            movy_cartesian_cli_matrix,
+            smtlib2_qf_bv256_theorem: smt_theorem,
             sui_prover_msl_spec: prover_msl,
             certora_cvlm_rule: certora_cvlm,
             move_regression_test: regression_test,

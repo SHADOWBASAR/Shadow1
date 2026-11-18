@@ -77,6 +77,18 @@ pub struct SuiFuzzArgs {
     pub disable_defects_oracle: bool,
     #[arg(long, help = "Write line coverage in lcov format to this file")]
     pub lcov: Option<PathBuf>,
+    #[arg(
+        long,
+        help = "Optional flash-loan venue wrapper (cetus, nemo, deepbook, scallop, navi)"
+    )]
+    #[serde(default)]
+    pub flash_wrapper: Option<String>,
+    #[arg(
+        long,
+        help = "Optional Pyth Pull-Oracle VAA prefix payload (hex or UTF-8) prepended as 4-step PTB prefix"
+    )]
+    #[serde(default)]
+    pub pyth_vaa_prefix: Option<String>,
 }
 
 impl SuiFuzzArgs {
@@ -155,19 +167,37 @@ impl SuiFuzzArgs {
         };
         let store = CachedStore::new(inner);
         store.restore_snapshot(dump);
+        let flash_wrapper = self.flash_wrapper.clone();
+        let pyth_vaa_prefix = self.pyth_vaa_prefix.clone();
         tokio::task::spawn_blocking(move || {
             let env = SuiTestingEnv::new(store.wrapped());
-            sui_fuzz::fuzz(
-                meta,
-                env,
-                &self.output,
-                self.time_limit,
-                self.cycle_limit,
-                self.typed_bug_abort,
-                self.disable_profit_oracle,
-                self.disable_defects_oracle,
-                lcov,
-            )
+            if flash_wrapper.is_some() || pyth_vaa_prefix.is_some() {
+                sui_fuzz::fuzz_with_flash_and_pyth(
+                    meta,
+                    env,
+                    &self.output,
+                    self.time_limit,
+                    self.cycle_limit,
+                    self.typed_bug_abort,
+                    self.disable_profit_oracle,
+                    self.disable_defects_oracle,
+                    lcov,
+                    flash_wrapper,
+                    pyth_vaa_prefix,
+                )
+            } else {
+                sui_fuzz::fuzz(
+                    meta,
+                    env,
+                    &self.output,
+                    self.time_limit,
+                    self.cycle_limit,
+                    self.typed_bug_abort,
+                    self.disable_profit_oracle,
+                    self.disable_defects_oracle,
+                    lcov,
+                )
+            }
         })
         .await??;
         Ok(())

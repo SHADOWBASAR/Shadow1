@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from typing import Any
 
 
@@ -395,7 +396,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
     "shadow_mad_ai_engine": FrameworkToolSpec(
         framework_id="shadow_mad_ai_engine",
         tool_name="shadow-mad-engine",
-        binary_path="python -m src.sui_audit_workflow.mad_ai_decompiler",
+        binary_path=f"{sys.executable} -m src.sui_audit_workflow.mad_ai_decompiler",
         default_cli_flags=["--model", "azure-router", "--max-turns", "4", "--recompile-gate"],
         required_inputs=["DecompiledMoveAST", "DisassembledOpcodesText"],
         output_schema_type="VerifiedRecompilableMoveSource",
@@ -407,7 +408,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         framework_id="revela_decompiler",
         tool_name="revela",
         binary_path="/usr/local/bin/revela",
-        default_cli_flags=["--disassemble", "--output-dir", "/tmp/revela_ast", "--skip-types"],
+        default_cli_flags=["-b"],
         required_inputs=["PackageId", "CompiledMoveBytecode"],
         output_schema_type="DecompiledMoveAST",
         oracle_hole="Blind to package upgrade semantic diffs and cross-module capability flows.",
@@ -440,7 +441,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         framework_id="movy_sovereign_core",
         tool_name="movy",
         binary_path="/usr/local/bin/movy",
-        default_cli_flags=["sui", "fuzz", "--max-depth", "12", "--trace"],
+        default_cli_flags=["sui", "fuzz", "--rpc", "http://127.0.0.1:9002", "--time-limit", "300"],
         required_inputs=["PackageId", "SharedObjectId", "EconomicInvariantRules", "SMTModelSatisfyingAssignments"],
         output_schema_type="ConcolicFuzzBreachTrace",
         oracle_hole="Understands only bytecode/type validity; blind to economic solvency invariants.",
@@ -529,13 +530,17 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
     profile = registry.get(protocol_key, registry["NAVI_Prime"])
     shared_objs = list(profile.core_shared_objects.values())
     primary_shared = shared_objs[0] if shared_objs else "0x0"
+    proto_slug = protocol_key.lower()
+    primary_entry = profile.primary_entry_functions[0] if profile.primary_entry_functions else "pool::swap"
+    primary_mod = primary_entry.split("::")[0] if "::" in primary_entry else "pool"
+    mv_target = f"/mnt/disks/shadow-data/move_targets/{proto_slug}/build/{proto_slug}/bytecode_modules/{primary_mod}.mv"
 
     stages = [
         {
             "stage": 1,
             "framework": "revela_decompiler",
-            "command": f"revela --disassemble --package {profile.package_id} --output-dir /tmp/{protocol_key}_ast",
-            "inputs": {"package_id": profile.package_id},
+            "command": f"revela -b {mv_target}",
+            "inputs": {"package_id": profile.package_id, "bytecode_module": mv_target},
             "feeds_into": ["tree_sitter_move", "movy_sovereign_core", "move_prover"],
         },
         {
@@ -553,8 +558,9 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
             "stage": 3,
             "framework": "movy_sovereign_core",
             "command": (
-                f"movy sui fuzz --package-id {profile.package_id} "
-                f"--shared-object {primary_shared} --trace --max-depth 12"
+                f"movy sui fuzz --rpc http://127.0.0.1:9002 "
+                f"--onchains {profile.package_id} --objects {primary_shared} "
+                f"-o /mnt/disks/shadow-data/movy_runs/{proto_slug}/output_latest --time-limit 300"
             ),
             "inputs": {
                 "package_id": profile.package_id,

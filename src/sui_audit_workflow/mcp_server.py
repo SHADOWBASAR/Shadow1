@@ -5,15 +5,19 @@ from __future__ import annotations
 import json
 import os
 import time
+import warnings
 from pathlib import Path
 from typing import Any, Literal
 
 from jsonschema import Draft202012Validator, SchemaError
 
 try:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp import FastMCP as _BaseFastMCP
+    _HAVE_FASTMCP = True
 except ModuleNotFoundError:
-    class FastMCP:  # type: ignore[no-redef]
+    _HAVE_FASTMCP = False
+
+    class _BaseFastMCP:  # type: ignore[no-redef]
         def __init__(self, name: str, **kwargs: Any) -> None:
             self.name = name
             self.kwargs = kwargs
@@ -25,6 +29,63 @@ except ModuleNotFoundError:
 
         def run(self, *args: Any, **kwargs: Any) -> None:
             raise RuntimeError("mcp package is not installed in this Python environment")
+
+
+FastMCP = _BaseFastMCP
+
+
+def _create_fastmcp_server() -> Any:
+    """Create FastMCP server cleanly from any CWD without .env PermissionError or pydantic warnings."""
+    if not _HAVE_FASTMCP:
+        return _BaseFastMCP("sui-shadow-audit-local", json_response=True)
+
+    with warnings.catch_warnings():
+        try:
+            from pydantic.warnings import UnsupportedFieldAttributeWarning
+
+            warnings.filterwarnings("ignore", category=UnsupportedFieldAttributeWarning)
+        except Exception:
+            pass
+        try:
+            from pydantic_settings.exceptions import IncompleteFieldDefinitionWarning
+
+            warnings.filterwarnings("ignore", category=IncompleteFieldDefinitionWarning)
+        except Exception:
+            pass
+        warnings.filterwarnings("ignore", message=".*Field.*not used.*")
+        warnings.filterwarnings("ignore", message=".*IncompleteFieldDefinition.*")
+        warnings.filterwarnings("ignore", message=".*has an incomplete definition.*")
+
+        settings_cls = None
+        orig_env_file: Any = None
+        patched_env_file = False
+        try:
+            import mcp.server.fastmcp.server as fastmcp_srv
+
+            settings_cls = getattr(fastmcp_srv, "Settings", None)
+            if settings_cls is not None and isinstance(getattr(settings_cls, "model_config", None), dict):
+                cwd_env = Path(".env")
+                if not cwd_env.exists() or not os.access(cwd_env, os.R_OK):
+                    orig_env_file = settings_cls.model_config.get("env_file")
+                    settings_cls.model_config["env_file"] = None
+                    patched_env_file = True
+        except Exception:
+            pass
+
+        try:
+            return _BaseFastMCP("sui-shadow-audit-local", json_response=True)
+        except PermissionError:
+            if settings_cls is not None and isinstance(getattr(settings_cls, "model_config", None), dict):
+                if not patched_env_file:
+                    orig_env_file = settings_cls.model_config.get("env_file")
+                    patched_env_file = True
+                settings_cls.model_config["env_file"] = None
+                return _BaseFastMCP("sui-shadow-audit-local", json_response=True)
+            raise
+        finally:
+            if patched_env_file and settings_cls is not None and isinstance(getattr(settings_cls, "model_config", None), dict):
+                settings_cls.model_config["env_file"] = orig_env_file
+
 
 from .asi_arch_swarm import ASIArchSwarmCoordinator, DEFAULT_DB_PATH
 from .cli import FORMAT_CHECKER, SCHEMA_DIR, SCHEMA_FILES
@@ -38,7 +99,7 @@ except ModuleNotFoundError:
 
 MAX_ARTIFACT_BYTES = 1_000_000
 ROOT_DIR = Path(__file__).resolve().parents[2]
-mcp = FastMCP("sui-shadow-audit-local", json_response=True)
+mcp = _create_fastmcp_server()
 
 _SWARM_INSTANCE: ASIArchSwarmCoordinator | None = None
 
@@ -430,29 +491,74 @@ spec fun balance_conservation<T>(pool: &Pool<T>, total_shares: u64): bool {
     }
 
 
+def resolve_gcp_target_binding() -> dict[str, str]:
+    """Resolve canonical GCP project, region, and account from `config/gcp-targets.json`."""
+    from .gcp_cloud_bridge import load_gcp_targets_config
+
+    cfg = load_gcp_targets_config()
+    runtime = cfg.get("runtime") if isinstance(cfg.get("runtime"), dict) else {}
+    accounts = cfg.get("accounts") if isinstance(cfg.get("accounts"), dict) else {}
+    project_id = str(cfg.get("project_id") or runtime.get("project_id") or "shadow-511912").strip() or "shadow-511912"
+    region = str(cfg.get("region") or "europe-west3").strip() or "europe-west3"
+    expected_account = str(
+        runtime.get("account") or accounts.get("project_current_owner") or "silaeren2018@protonmail.com"
+    ).strip()
+    return {
+        "project_id": project_id,
+        "region": region,
+        "expected_account": expected_account,
+    }
+
+
+def resolve_project_id_from_gcp_targets(explicit_project_id: str | None = None) -> str:
+    """Return explicit project override if provided, otherwise canonical project_id from `config/gcp-targets.json`."""
+    if explicit_project_id is not None and str(explicit_project_id).strip():
+        return str(explicit_project_id).strip()
+    return resolve_gcp_target_binding()["project_id"]
+
+
+def _inspect_adc_project_and_account() -> tuple[str | None, str | None, str | None]:
+    """Inspect active ADC quota_project and gcloud active account cleanly without crashing."""
+    adc_project: str | None = None
+    adc_error: str | None = None
+    active_account: str | None = None
+    try:
+        import google.auth
+
+        creds, detected_proj = google.auth.default()
+        adc_project = getattr(creds, "quota_project_id", None) or detected_proj
+        active_account = getattr(creds, "service_account_email", None)
+    except Exception as exc:
+        adc_error = f"{exc.__class__.__name__}: {exc}"
+    return adc_project, active_account, adc_error
+
+
 @mcp.tool()
 def query_bigquery_nonlinear_graph_and_ai(
     query_type: Literal["iso_gql_attack_chain", "cyclic_feedback_loop", "graph_table_ai_generate", "custom_gql"] = "graph_table_ai_generate",
     custom_query: str | None = None,
-    project_id: str = "shadow-511912",
+    project_id: str | None = None,
     dataset_id: str = "shadow_asi_arch",
     limit: int = 5,
 ) -> dict[str, Any]:
     """Executes live BigQuery ISO GQL (GRAPH shadow_asi_arch.shadow_nonlinear_4map_graph MATCH ...) + AI.GENERATE + ML.GENERATE_TEXT_EMBEDDING directly against shadow-511912.shadow_asi_arch to find new multi-protocol vulnerability combinations."""
-    import time
     start_t = time.perf_counter()
+    binding = resolve_gcp_target_binding()
+    resolved_project = resolve_project_id_from_gcp_targets(project_id)
+    resolved_region = binding["region"]
+    expected_account = binding["expected_account"]
 
     bt = chr(96)
     if query_type == "iso_gql_attack_chain":
         sql = (
-            f"GRAPH {bt}{project_id}.{dataset_id}.shadow_nonlinear_4map_graph{bt}\n"
+            f"GRAPH {bt}{resolved_project}.{dataset_id}.shadow_nonlinear_4map_graph{bt}\n"
             f"MATCH p = (d:DomainSpecNode)-[:PaperVsCodeDivergence]->(pr:ProgramNode)-[:StateMutation]->(st:StateNode)-[:OraclePoolCoupling]->(ec:EconomicNode)\n"
             f"RETURN TO_JSON(p) AS attack_chain\n"
             f"LIMIT {limit};"
         )
     elif query_type == "cyclic_feedback_loop":
         sql = (
-            f"GRAPH {bt}{project_id}.{dataset_id}.shadow_nonlinear_4map_graph{bt}\n"
+            f"GRAPH {bt}{resolved_project}.{dataset_id}.shadow_nonlinear_4map_graph{bt}\n"
             f"MATCH p = (src:EconomicNode)-[:CausalFeedbackLoop]->{{1, 5}}(dst:EconomicNode)\n"
             f"WHERE src.node_id = 'ECON_ORACLE_PYTH_SUI_USD'\n"
             f"RETURN TO_JSON(p) AS cyclic_feedback_path\n"
@@ -461,7 +567,7 @@ def query_bigquery_nonlinear_graph_and_ai(
     elif query_type == "graph_table_ai_generate":
         sql = f"""WITH graph_paths AS (
   SELECT * FROM GRAPH_TABLE(
-    {bt}{project_id}.{dataset_id}.shadow_nonlinear_4map_graph{bt}
+    {bt}{resolved_project}.{dataset_id}.shadow_nonlinear_4map_graph{bt}
     MATCH (d:DomainSpecNode)-[:PaperVsCodeDivergence]->(pr:ProgramNode)-[:StateMutation]->(st:StateNode)
     COLUMNS (
       d.pattern_code AS pattern_code,
@@ -479,11 +585,11 @@ SELECT
   ARRAY_LENGTH(emb.text_embedding) AS embedding_dim,
   AI.GENERATE(
     CONCAT('Summarize defensive vulnerability in 1 concise sentence: Pattern ', gp.pattern_code, ' in Move function ', gp.move_fn, ' (', gp.discrepancy, ')'),
-    connection_id => '{project_id}.europe-west3.vertex_ai_conn'
+    connection_id => '{resolved_project}.{resolved_region}.vertex_ai_conn'
   ).result AS ai_defensive_summary
 FROM graph_paths gp
 JOIN ML.GENERATE_TEXT_EMBEDDING(
-  MODEL {bt}{project_id}.{dataset_id}.text_embedding_model{bt},
+  MODEL {bt}{resolved_project}.{dataset_id}.text_embedding_model{bt},
   (
     SELECT pattern_code, CONCAT(pattern_code, ': ', discrepancy) AS content
     FROM graph_paths
@@ -505,12 +611,53 @@ LIMIT {limit};"""
             from google.oauth2.credentials import Credentials
 
             client = bigquery.Client(
-                project=project_id,
-                location="europe-west3",
+                project=resolved_project,
+                location=resolved_region,
                 credentials=Credentials(token=access_token),
             )
         else:
-            client = bigquery.Client(project=project_id, location="europe-west3")
+            adc_project, adc_account, adc_err = _inspect_adc_project_and_account()
+            if adc_err:
+                return {
+                    "status": "query_failed",
+                    "query_type": query_type,
+                    "project_id": resolved_project,
+                    "expected_project": resolved_project,
+                    "expected_account": expected_account,
+                    "error": f"Missing or invalid GCP credentials for {resolved_project} ({expected_account}): {adc_err}",
+                    "executed_sql": sql,
+                }
+            if adc_project and adc_project != resolved_project:
+                return {
+                    "status": "query_failed",
+                    "query_type": query_type,
+                    "project_id": resolved_project,
+                    "expected_project": resolved_project,
+                    "expected_account": expected_account,
+                    "detected_project": adc_project,
+                    "detected_account": adc_account,
+                    "error": (
+                        f"Workstation ADC project mismatch: ADC targets '{adc_project}', "
+                        f"expected '{resolved_project}' (account '{expected_account}')."
+                    ),
+                    "executed_sql": sql,
+                }
+            if adc_account and expected_account and adc_account != expected_account and adc_account.endswith("@developer.gserviceaccount.com") is False:
+                return {
+                    "status": "query_failed",
+                    "query_type": query_type,
+                    "project_id": resolved_project,
+                    "expected_project": resolved_project,
+                    "expected_account": expected_account,
+                    "detected_project": adc_project,
+                    "detected_account": adc_account,
+                    "error": (
+                        f"Workstation ADC account mismatch: active '{adc_account}' != expected '{expected_account}' "
+                        f"for project '{resolved_project}'."
+                    ),
+                    "executed_sql": sql,
+                }
+            client = bigquery.Client(project=resolved_project, location=resolved_region)
         job = client.query(sql)
         rows = []
         for row in job.result():
@@ -528,9 +675,9 @@ LIMIT {limit};"""
         return {
             "status": "success",
             "query_type": query_type,
-            "project_id": project_id,
+            "project_id": resolved_project,
             "dataset_id": dataset_id,
-            "location": "europe-west3",
+            "location": resolved_region,
             "rows_returned": len(rows),
             "results": rows,
             "duration_ms": round(duration_ms, 2),
@@ -539,6 +686,9 @@ LIMIT {limit};"""
     except Exception as e:
         return {
             "status": "query_failed",
+            "project_id": resolved_project,
+            "expected_project": resolved_project,
+            "expected_account": expected_account,
             "error": str(e),
             "query_type": query_type,
             "executed_sql": sql,

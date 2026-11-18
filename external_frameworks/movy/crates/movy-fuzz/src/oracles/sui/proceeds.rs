@@ -5,10 +5,18 @@ use std::{
 
 use tracing::debug;
 
-use movy_replay::tracer::oracle::SuiGeneralOracle;
+use move_trace_format::format::Frame;
+use movy_replay::tracer::{
+    concolic::ConcolicState,
+    oracle::SuiGeneralOracle,
+    state::TraceState,
+};
 use movy_types::{
     error::MovyError,
-    input::{InputArgument, MoveSequence, SuiObjectInputArgument},
+    input::{
+        FunctionIdent, InputArgument, MoveAddress, MoveSequence, MoveSequenceCall,
+        SuiObjectInputArgument,
+    },
     oracle::OracleFinding,
 };
 use serde_json::json;
@@ -34,6 +42,41 @@ use crate::{
 #[derive(Debug, Default, Clone)]
 pub struct ProceedsOracle {
     input_objects: Vec<InputObjectKind>,
+    has_testing_mint: bool,
+}
+
+/// Returns `true` when the target Move call invokes Sui's test-only coin mint helpers
+/// (`0x2::coin::create_treasury_cap_for_testing` or `0x2::coin::mint_for_testing`),
+/// which synthesize unbacked test balances and must not emit `Severity::Critical` proceeds hits.
+pub fn is_testing_coin_helper(addr: &MoveAddress, module: &str, function: &str) -> bool {
+    *addr == MoveAddress::two()
+        && module == "coin"
+        && matches!(
+            function,
+            "create_treasury_cap_for_testing" | "mint_for_testing"
+        )
+}
+
+/// Scans a PTB `MoveSequence` for direct calls to `0x2::coin::*_for_testing` helpers.
+pub fn sequence_uses_testing_coin_mint(sequence: &MoveSequence) -> bool {
+    sequence.commands.iter().any(|cmd| match cmd {
+        MoveSequenceCall::Call(mc) => {
+            is_testing_coin_helper(&mc.module_id, &mc.module_name, &mc.function)
+        }
+        _ => false,
+    })
+}
+
+impl ProceedsOracle {
+    pub fn has_testing_mint(&self) -> bool {
+        self.has_testing_mint
+    }
+
+    pub fn observe_function_call(&mut self, func: &FunctionIdent) {
+        if is_testing_coin_helper(&func.0.module_address, &func.0.module_name, &func.1) {
+            self.has_testing_mint = true;
+        }
+    }
 }
 
 pub fn get_balance_changes_from_effect<P: ObjectStore>(
@@ -178,6 +221,7 @@ where
         _state: &mut S,
         sequence: &MoveSequence,
     ) -> Result<(), MovyError> {
+        self.has_testing_mint = sequence_uses_testing_coin_mint(sequence);
         self.input_objects = sequence
             .inputs
             .iter()
@@ -210,12 +254,30 @@ where
         Ok(())
     }
 
+    fn open_frame(
+        &mut self,
+        _frame: &Box<Frame>,
+        _trace_state: &TraceState,
+        _symbol_stack: &ConcolicState,
+        current_function: &FunctionIdent,
+        _state: &mut S,
+    ) -> Result<Vec<OracleFinding>, MovyError> {
+        self.observe_function_call(current_function);
+        Ok(Vec::new())
+    }
+
     fn done_execution<T: ObjectStore>(
         &mut self,
         db: T,
         state: &mut S,
         effects: &TransactionEffects,
     ) -> Result<Vec<OracleFinding>, MovyError> {
+        if self.has_testing_mint {
+            debug!(
+                "Skipping ProceedsOracle Critical hit: sequence executed 0x2::coin::*_for_testing helper"
+            );
+            return Ok(Vec::new());
+        }
         if !state
             .extra_state()
             .global_outcome
@@ -260,5 +322,73 @@ where
             }
         }
         Ok(vec![])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use movy_types::input::MoveCall;
+    use std::str::FromStr;
+
+    #[test]
+    fn test_proceeds_oracle_filters_testing_coin_mints() {
+        let two = MoveAddress::two();
+        assert!(is_testing_coin_helper(
+            &two,
+            "coin",
+            "create_treasury_cap_for_testing"
+        ));
+        assert!(is_testing_coin_helper(&two, "coin", "mint_for_testing"));
+        assert!(!is_testing_coin_helper(&two, "coin", "split"));
+
+        let mint_seq = MoveSequence {
+            inputs: vec![],
+            commands: vec![MoveSequenceCall::Call(MoveCall {
+                module_id: two,
+                module_name: "coin".to_string(),
+                function: "mint_for_testing".to_string(),
+                type_arguments: vec![],
+                arguments: vec![],
+            })],
+        };
+        assert!(sequence_uses_testing_coin_mint(&mint_seq));
+
+        let create_cap_seq = MoveSequence {
+            inputs: vec![],
+            commands: vec![MoveSequenceCall::Call(MoveCall {
+                module_id: two,
+                module_name: "coin".to_string(),
+                function: "create_treasury_cap_for_testing".to_string(),
+                type_arguments: vec![],
+                arguments: vec![],
+            })],
+        };
+        assert!(sequence_uses_testing_coin_mint(&create_cap_seq));
+
+        let cetus_pkg = MoveAddress::from_str(
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        )
+        .unwrap();
+        let legit_seq = MoveSequence {
+            inputs: vec![],
+            commands: vec![MoveSequenceCall::Call(MoveCall {
+                module_id: cetus_pkg,
+                module_name: "pool".to_string(),
+                function: "swap".to_string(),
+                type_arguments: vec![],
+                arguments: vec![],
+            })],
+        };
+        assert!(!sequence_uses_testing_coin_mint(&legit_seq));
+
+        let mut oracle = ProceedsOracle::default();
+        assert!(!oracle.has_testing_mint());
+        oracle.observe_function_call(&FunctionIdent::new(
+            &two,
+            "coin",
+            "mint_for_testing",
+        ));
+        assert!(oracle.has_testing_mint());
     }
 }

@@ -24,6 +24,7 @@ DEFAULT_CVLM_CANDIDATES = (
     os.environ.get("SHADOW_CVLM_ROOT", ""),
     "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto",
     str(REPO_ROOT / "external_frameworks" / "cvl-move-proto"),
+    str(REPO_ROOT / "external_frameworks" / "certora"),
 )
 EXCLUDED_DIRS = {"build", "target", ".git", "node_modules"}
 
@@ -202,6 +203,8 @@ def find_real_certora_prover() -> str | None:
         os.environ.get("SHADOW_CERTORA_BIN", ""),
         shutil.which("certoraSuiProver") or "",
         shutil.which("certoraRun") or "",
+        shutil.which("certoraSuiProver.exe") or "",
+        shutil.which("certoraRun.exe") or "",
         "/usr/local/bin/certoraSuiProver",
         "/usr/local/bin/certoraRun",
     ]
@@ -221,8 +224,22 @@ def find_real_certora_prover() -> str | None:
 
 
 def run_verify(args: argparse.Namespace) -> int:
-    """Parse CVLM specs and either fail honestly (127) or invoke `certoraSuiProver`."""
+    """Parse CVLM specs and either fail honestly (127/2) or invoke `certoraSuiProver`."""
     package_dir = Path(args.package).resolve()
+    if not package_dir.is_dir():
+        err_payload = {
+            "framework": "certora_cvlm_proto",
+            "wrapper": "scripts/cvlm_honest_wrapper.py",
+            "status": "PACKAGE_NOT_FOUND",
+            "verified": False,
+            "package": str(package_dir),
+            "exit_code": 2,
+        }
+        if args.output_json:
+            _atomic_write_json(Path(args.output_json), err_payload)
+        print(json.dumps(err_payload, indent=2))
+        return 2
+
     cvlm_root = find_cvlm_root(args.cvlm_root)
     core_modules, summary_modules, summary_decls = inspect_cvlm_proto(cvlm_root)
     parsed = parse_cvlm_package(package_dir)
@@ -290,16 +307,25 @@ def run_verify(args: argparse.Namespace) -> int:
     cmd = [prover_bin]
     if args.rule:
         cmd.extend(["--rule", args.rule])
-    proc = subprocess.run(cmd, cwd=str(package_dir), capture_output=True, text=True)
-    payload["status"] = "EXECUTED_CERTORA_PROVER" if proc.returncode == 0 else "CERTORA_PROVER_FAILED"
-    payload["execution_mode"] = "CERTORA_CLOUD_PROVER"
-    payload["exit_code"] = proc.returncode
-    payload["prover_stdout"] = proc.stdout
-    payload["prover_stderr"] = proc.stderr
+    try:
+        proc = subprocess.run(cmd, cwd=str(package_dir), capture_output=True, text=True, timeout=120)
+        payload["status"] = "EXECUTED_CERTORA_PROVER" if proc.returncode == 0 else "CERTORA_PROVER_FAILED"
+        payload["execution_mode"] = "CERTORA_CLOUD_PROVER"
+        payload["exit_code"] = proc.returncode
+        payload["prover_stdout"] = proc.stdout
+        payload["prover_stderr"] = proc.stderr
+        exit_rc = proc.returncode
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        payload["status"] = f"CERTORA_EXEC_ERROR({exc.__class__.__name__})"
+        payload["execution_mode"] = "CERTORA_CLOUD_PROVER"
+        payload["exit_code"] = 124 if isinstance(exc, subprocess.TimeoutExpired) else 127
+        payload["prover_stdout"] = ""
+        payload["prover_stderr"] = str(exc)
+        exit_rc = payload["exit_code"]
     if args.output_json:
         _atomic_write_json(Path(args.output_json), payload)
     print(json.dumps(payload, indent=2))
-    return proc.returncode
+    return exit_rc
 
 
 def build_parser() -> argparse.ArgumentParser:

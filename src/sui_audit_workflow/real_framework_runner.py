@@ -18,6 +18,9 @@ import json
 import os
 import re
 import shutil
+import socket
+import subprocess
+import sys
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -148,8 +151,8 @@ class RealFrameworkRunner:
             "movy sui replay-seed --trace",
             "movy sui static-analysis",
             "movy analysis export-repo-info",
-            "call-graph",
-            "type-graph",
+            "movy analysis call-graph",
+            "movy analysis type-graph",
         ]
 
         # Extract Movy Sovereign Oracle modules
@@ -505,23 +508,97 @@ class RealFrameworkRunner:
 
         return results
 
+    @staticmethod
+    def probe_parallax_endpoints(
+        host: str = "127.0.0.1",
+        ports: tuple[int, ...] = (9002, 9005),
+        timeout_sec: float = 0.5,
+    ) -> Dict[str, Any]:
+        """Probe PARALLAX / `sui-fork-real` HTTP/2 Tonic gRPC ports without fabricating live state."""
+        port_status: Dict[str, Any] = {}
+        for port in ports:
+            listening = False
+            try:
+                with socket.create_connection((host, port), timeout=timeout_sec):
+                    listening = True
+            except OSError:
+                listening = False
+            port_status[str(port)] = {
+                "endpoint": f"http://{host}:{port}",
+                "listening": listening,
+                "status": "ONLINE" if listening else "OFFLINE",
+            }
+        return {
+            "any_online": any(v["listening"] for v in port_status.values()),
+            "ports": port_status,
+        }
+
     def inspect_all_frameworks(self) -> Dict[str, Any]:
         """Inspect all orthogonal verification/decompiler/graph frameworks without fabricating binary availability."""
         specs = {
-            "movy": {"bins": ["movy"], "repo": MOVY_UPSTREAM_ROOT},
-            "sui-prover": {"bins": ["sui-prover"], "repo": SUI_PROVER_ROOT},
-            "boogie": {"bins": ["boogie"], "repo": EXTERNAL_FRAMEWORKS_DIR / "boogie"},
-            "cvlm": {"bins": ["cvlm", "certoraRun"], "repo": EXTERNAL_FRAMEWORKS_DIR / "certora"},
-            "z3": {"bins": ["z3"], "repo": None},
-            "cvc5": {"bins": ["cvc5"], "repo": None},
-            "revela": {"bins": ["revela", "sui-revela"], "repo": EXTERNAL_FRAMEWORKS_DIR / "revela"},
-            "move-scanner": {"bins": ["move-scanner"], "repo": EXTERNAL_FRAMEWORKS_DIR / "move-scanner"},
-            "skry": {"bins": ["skry"], "repo": EXTERNAL_FRAMEWORKS_DIR / "skry"},
+            "movy": {
+                "bins": ["movy"],
+                "repo": MOVY_UPSTREAM_ROOT if MOVY_UPSTREAM_ROOT.exists() else MOVY_ROOT,
+                "probe_args": ["--version"],
+            },
+            "sui-prover": {
+                "bins": ["sui-prover"],
+                "repo": SUI_PROVER_ROOT,
+                "probe_args": ["--version"],
+            },
+            "boogie": {
+                "bins": ["boogie"],
+                "repo": EXTERNAL_FRAMEWORKS_DIR / "boogie",
+                "probe_args": ["/version"],
+            },
+            "cvlm": {
+                "bins": ["certoraSuiProver", "certoraRun", "cvlm"],
+                "repo": EXTERNAL_FRAMEWORKS_DIR / "cvl-move-proto",
+                "probe_args": ["--version"],
+            },
+            "z3": {
+                "bins": ["z3"],
+                "repo": None,
+                "probe_args": ["--version"],
+            },
+            "cvc5": {
+                "bins": ["cvc5"],
+                "repo": None,
+                "probe_args": ["--version"],
+            },
+            "revela": {
+                "bins": ["revela", "sui-revela"],
+                "repo": EXTERNAL_FRAMEWORKS_DIR / "revela",
+                "probe_args": ["--help"],
+            },
+            "move-scanner": {
+                "bins": ["move-scanner"],
+                "repo": EXTERNAL_FRAMEWORKS_DIR / "move-scanner",
+                "probe_args": ["--version"],
+            },
+            "skry": {
+                "bins": ["skry"],
+                "repo": EXTERNAL_FRAMEWORKS_DIR / "skry",
+                "probe_args": ["--help"],
+            },
             "knowdit-parser": {
-                "bins": ["knowdit", "knowdit-parser", "sui-move-knowledge-graph"],
+                "bins": ["knowdit-parser", "knowdit", "sui-move-knowledge-graph"],
                 "repo": EXTERNAL_FRAMEWORKS_DIR / "Sui_Move_to_Knowledge_Graph",
+                "probe_args": ["--help"],
+            },
+            "sui-fork-real": {
+                "bins": ["sui-fork-real"],
+                "repo": PROJECT_ROOT / "rust_controller",
+                "probe_args": ["--help"],
             },
         }
+        venv_bin = str(Path(sys.executable).resolve().parent)
+        search_prefixes = (
+            venv_bin,
+            "/usr/local/bin",
+            "/mnt/disks/shadow-data/bin",
+            str(PROJECT_ROOT / "tools" / "bin"),
+        )
         out: Dict[str, Any] = {}
         for name, cfg in specs.items():
             found_bin = None
@@ -530,23 +607,77 @@ class RealFrameworkRunner:
                 if w:
                     found_bin = w
                     break
-                for prefix in ("/usr/local/bin", "/mnt/disks/shadow-data/bin"):
-                    cand = Path(prefix) / b
-                    if cand.exists():
-                        found_bin = str(cand)
+                for prefix in search_prefixes:
+                    for cand_name in (b, f"{b}.exe"):
+                        cand = Path(prefix) / cand_name
+                        if cand.is_file():
+                            found_bin = str(cand)
+                            break
+                    if found_bin:
                         break
                 if found_bin:
                     break
             repo_path = cfg["repo"]
+            if name == "cvlm" and not repo_path.exists() and (EXTERNAL_FRAMEWORKS_DIR / "certora").exists():
+                repo_path = EXTERNAL_FRAMEWORKS_DIR / "certora"
+
+            backend_ready = found_bin is not None
+            status_str = "Available" if found_bin is not None else "ToolUnavailable"
+            if name == "cvlm":
+                real_certora = shutil.which("certoraSuiProver") or shutil.which("certoraRun")
+                certora_key_set = bool(os.environ.get("CERTORAKEY", "").strip())
+                if found_bin and not (real_certora and certora_key_set):
+                    # Honest wrapper exists without upstream prover or CERTORAKEY
+                    backend_ready = False
+                    status_str = "ToolUnavailable"
+
             out[name] = {
                 "binary_available": found_bin is not None,
+                "backend_ready": backend_ready,
+                "status": status_str,
                 "binary_path": found_bin,
+                "probe_args": cfg["probe_args"],
                 "repo_exists": bool(repo_path and repo_path.exists()),
                 "repo_path": str(repo_path) if repo_path else None,
             }
+        out["parallax_grpc"] = self.probe_parallax_endpoints()
         out["z3_python_binding"] = HAVE_Z3
         out["zero_belobog_doctrine"] = True
         return out
+
+    def check_native_cli_health(self, timeout_sec: float = 3.0) -> Dict[str, Any]:
+        """Probe available native CLIs honestly (no fabricated output when absent)."""
+        inventory = self.inspect_all_frameworks()
+        results: Dict[str, Any] = {}
+        for name, info in inventory.items():
+            if not isinstance(info, dict) or "binary_path" not in info:
+                continue
+            bpath = info.get("binary_path")
+            if not bpath:
+                results[name] = {"status": "ToolUnavailable", "binary_path": None}
+                continue
+            cmd = [str(bpath), *list(info.get("probe_args") or ["--version"])]
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec)
+                combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".strip()
+                if name == "cvlm" and ("MISSING" in combined or "CERTORAKEY=UNSET" in combined):
+                    results[name] = {
+                        "status": "ToolUnavailable",
+                        "binary_path": bpath,
+                        "detail": combined[:200],
+                    }
+                else:
+                    results[name] = {
+                        "status": "Available" if proc.returncode == 0 else f"Exited({proc.returncode})",
+                        "binary_path": bpath,
+                        "detail": combined[:200],
+                    }
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                results[name] = {
+                    "status": f"ProbeError({exc.__class__.__name__})",
+                    "binary_path": bpath,
+                }
+        return results
 
     def get_protocol_and_oracle_registry(self) -> Dict[str, Any]:
         """Return all 14 canonical protocols + 4 oracle feeds hydrated from laufzeitwissen / knowledge."""
@@ -590,6 +721,7 @@ class RealFrameworkRunner:
         if not chosen:
             return {"status": "KUZU_DB_MISSING", "queries": {}}
 
+        engine = None
         try:
             engine = KuzuCpgEngine(db_path=chosen, reset_existing=False, read_only=True)
             if engine.conn is None:
@@ -599,6 +731,12 @@ class RealFrameworkRunner:
             return res
         except Exception as exc:
             return {"status": "KUZU_ERROR", "db_path": chosen, "error": str(exc), "queries": {}}
+        finally:
+            if engine is not None and hasattr(engine, "close"):
+                try:
+                    engine.close()
+                except Exception:
+                    pass
 
     def prioritize_373k_production_targets(
         self,

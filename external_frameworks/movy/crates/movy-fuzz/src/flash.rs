@@ -1,6 +1,9 @@
 use std::{fmt::Display, str::FromStr};
 
-use movy_types::input::{MoveAddress, MoveStructTag, MoveTypeTag, SuiObjectInputArgument};
+use movy_types::input::{
+    InputArgument, MoveAddress, MoveCall, MoveSequence, MoveSequenceCall, MoveStructTag,
+    MoveTypeTag, SequenceArgument, SuiObjectInputArgument,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Hash, PartialEq, Eq)]
@@ -36,6 +39,18 @@ impl FlashWrapper {
                 sui_coin,
                 amount,
             ))
+        } else if lower.contains("nemo") {
+            Some(Self::new(
+                FlashProvider::Nemo {
+                    package: MoveAddress::from_str("0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809").ok()?,
+                    coin: MoveTypeTag::Struct(sui_coin.clone()),
+                    version: SuiObjectInputArgument::from_address(MoveAddress::from_str("0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407").ok()?),
+                    py_state: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab").ok()?),
+                    clock: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x6").ok()?),
+                },
+                sui_coin,
+                amount,
+            ))
         } else if lower.contains("deepbook") {
             Some(Self::new(
                 FlashProvider::DeepBookV3 {
@@ -66,7 +81,7 @@ impl FlashWrapper {
                 sui_coin,
                 amount,
             ))
-        } else {
+        } else if lower.contains("navi") {
             Some(Self::new(
                 FlashProvider::Navi {
                     package: MoveAddress::from_str("0xa99b8952d4f7d947e037650304d23794387ecd905758d2b9560c798b8922a4b1").ok()?,
@@ -75,6 +90,58 @@ impl FlashWrapper {
                 sui_coin,
                 amount,
             ))
+        } else {
+            None
+        }
+    }
+
+    pub fn package_address(&self) -> MoveAddress {
+        match &self.provider {
+            FlashProvider::Cetus { package, .. }
+            | FlashProvider::Nemo { package, .. }
+            | FlashProvider::DeepBookV3 { package, .. }
+            | FlashProvider::Scallop { package, .. }
+            | FlashProvider::Navi { package, .. }
+            | FlashProvider::Suilend { package, .. } => *package,
+        }
+    }
+
+    pub fn object_addresses(&self) -> Vec<MoveAddress> {
+        match &self.provider {
+            FlashProvider::Cetus {
+                global_config,
+                pool,
+                clock,
+                ..
+            } => vec![
+                MoveAddress::from(global_config.id()),
+                MoveAddress::from(pool.id()),
+                MoveAddress::from(clock.id()),
+            ],
+            FlashProvider::Nemo {
+                version,
+                py_state,
+                clock,
+                ..
+            } => vec![
+                MoveAddress::from(version.id()),
+                MoveAddress::from(py_state.id()),
+                MoveAddress::from(clock.id()),
+            ],
+            FlashProvider::DeepBookV3 {
+                pool,
+                balance_manager,
+                ..
+            } => {
+                let mut objs = vec![MoveAddress::from(pool.id())];
+                if let Some(bm) = balance_manager {
+                    objs.push(MoveAddress::from(bm.id()));
+                }
+                objs
+            }
+            FlashProvider::Scallop { pool, .. }
+            | FlashProvider::Navi { pool, .. }
+            | FlashProvider::Suilend { pool, .. } => vec![MoveAddress::from(pool.id())],
         }
     }
 }
@@ -173,10 +240,72 @@ impl Display for FlashProvider {
     }
 }
 
-/// Inject Pyth 4-Step Pull-Oracle PTB Prefix to ensure fresh price feed before DeFi entrypoints.
-pub fn inject_pyth_pull_oracle_ptb_prefix(sequence: &mut movy_types::input::MoveSequence) {
-    use movy_types::input::{MoveAddress, MoveCall, MoveSequenceCall, SequenceArgument};
+fn shift_sequence_arg(arg: &mut SequenceArgument, input_offset: u16, cmd_offset: u16) {
+    match arg {
+        SequenceArgument::GasCoin => {}
+        SequenceArgument::Input(i) => *i = i.saturating_add(input_offset),
+        SequenceArgument::Result(i) => *i = i.saturating_add(cmd_offset),
+        SequenceArgument::NestedResult(i, _sub) => *i = i.saturating_add(cmd_offset),
+    }
+}
 
+fn shift_existing_commands(commands: &mut [MoveSequenceCall], input_offset: u16, cmd_offset: u16) {
+    for cmd in commands.iter_mut() {
+        match cmd {
+            MoveSequenceCall::Call(mc) => {
+                for arg in &mut mc.arguments {
+                    shift_sequence_arg(arg, input_offset, cmd_offset);
+                }
+            }
+            MoveSequenceCall::TransferObjects(args, dest) => {
+                for arg in args.iter_mut() {
+                    shift_sequence_arg(arg, input_offset, cmd_offset);
+                }
+                shift_sequence_arg(dest, input_offset, cmd_offset);
+            }
+            MoveSequenceCall::SplitCoins(coin, amounts) => {
+                shift_sequence_arg(coin, input_offset, cmd_offset);
+                for arg in amounts.iter_mut() {
+                    shift_sequence_arg(arg, input_offset, cmd_offset);
+                }
+            }
+            MoveSequenceCall::MergeCoins(coin, sources) => {
+                shift_sequence_arg(coin, input_offset, cmd_offset);
+                for arg in sources.iter_mut() {
+                    shift_sequence_arg(arg, input_offset, cmd_offset);
+                }
+            }
+            MoveSequenceCall::MakeMoveVec(_, args) => {
+                for arg in args.iter_mut() {
+                    shift_sequence_arg(arg, input_offset, cmd_offset);
+                }
+            }
+            MoveSequenceCall::Upgrade(_, _, _, ticket) => {
+                shift_sequence_arg(ticket, input_offset, cmd_offset);
+            }
+            MoveSequenceCall::Publish(_, _) => {}
+        }
+    }
+}
+
+pub fn decode_pyth_vaa_bytes(raw: &str) -> Vec<u8> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let hex_candidate = trimmed.strip_prefix("0x").unwrap_or(trimmed);
+    if !hex_candidate.is_empty()
+        && hex_candidate.len() % 2 == 0
+        && hex_candidate.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        if let Ok(bytes) = const_hex::decode(hex_candidate) {
+            return bytes;
+        }
+    }
+    trimmed.as_bytes().to_vec()
+}
+
+fn build_pyth_prefix_commands() -> [MoveSequenceCall; 4] {
     let wormhole_pkg = MoveAddress::from_str("0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a").unwrap_or_default();
     let pyth_pkg = MoveAddress::from_str("0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd").unwrap_or_default();
 
@@ -225,5 +354,130 @@ pub fn inject_pyth_pull_oracle_ptb_prefix(sequence: &mut movy_types::input::Move
         arguments: vec![SequenceArgument::Result(2)],
     });
 
-    sequence.commands.splice(0..0, vec![cmd0, cmd1, cmd2, cmd3]);
+    [cmd0, cmd1, cmd2, cmd3]
+}
+
+/// Inject Pyth 4-Step Pull-Oracle PTB Prefix to ensure fresh price feed before DeFi entrypoints.
+pub fn inject_pyth_pull_oracle_ptb_prefix(sequence: &mut MoveSequence) {
+    shift_existing_commands(&mut sequence.commands, 0, 4);
+    let cmds = build_pyth_prefix_commands();
+    sequence.commands.splice(0..0, cmds);
+}
+
+/// Prepend Pyth 4-Step Pull-Oracle PTB Prefix along with its 5 canonical input arguments
+/// (`wormhole_state`, `vaa_bytes`, `clock`, `pyth_state`, `price_info`) while shifting
+/// any pre-existing `Input` and `Result` references safely.
+pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa(sequence: &mut MoveSequence, vaa_hex_or_raw: &str) {
+    let wormhole_state_tag = MoveStructTag::from_str(
+        "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a::state::State",
+    )
+    .expect("valid wormhole state tag");
+    let clock_tag = MoveStructTag::from_str("0x2::clock::Clock").expect("valid clock tag");
+    let pyth_state_tag = MoveStructTag::from_str(
+        "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd::state::State",
+    )
+    .expect("valid pyth state tag");
+    let price_info_tag = MoveStructTag::from_str(
+        "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd::price_info::PriceInfoObject",
+    )
+    .expect("valid price info tag");
+
+    let vaa_bytes = decode_pyth_vaa_bytes(vaa_hex_or_raw)
+        .into_iter()
+        .map(InputArgument::U8)
+        .collect::<Vec<_>>();
+
+    let prefix_inputs = [
+        InputArgument::Object(
+            MoveTypeTag::Struct(wormhole_state_tag),
+            SuiObjectInputArgument::shared_object(
+                MoveAddress::from_str("0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c")
+                    .unwrap_or_default(),
+                1,
+                false,
+            ),
+        ),
+        InputArgument::Vector(MoveTypeTag::U8, vaa_bytes),
+        InputArgument::Object(
+            MoveTypeTag::Struct(clock_tag),
+            SuiObjectInputArgument::shared_object(
+                MoveAddress::from_str("0x6").unwrap_or_default(),
+                1,
+                false,
+            ),
+        ),
+        InputArgument::Object(
+            MoveTypeTag::Struct(pyth_state_tag),
+            SuiObjectInputArgument::shared_object(
+                MoveAddress::from_str("0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8")
+                    .unwrap_or_default(),
+                1,
+                false,
+            ),
+        ),
+        InputArgument::Object(
+            MoveTypeTag::Struct(price_info_tag),
+            SuiObjectInputArgument::from_address(
+                MoveAddress::from_str("0x7bef700f4bf92556b52dc0f3668e50455f7e0d4131c8b3f574b6c17ef0953708")
+                    .unwrap_or_default(),
+            ),
+        ),
+    ];
+
+    shift_existing_commands(&mut sequence.commands, prefix_inputs.len() as u16, 4);
+    sequence.inputs.splice(0..0, prefix_inputs);
+    sequence.commands.splice(0..0, build_pyth_prefix_commands());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_from_venue_supports_all_canonical_venues_including_nemo() {
+        assert!(matches!(
+            FlashWrapper::from_venue("cetus", 1000).map(|w| w.provider),
+            Some(FlashProvider::Cetus { .. })
+        ));
+        assert!(matches!(
+            FlashWrapper::from_venue("nemo", 1000).map(|w| w.provider),
+            Some(FlashProvider::Nemo { .. })
+        ));
+        assert!(matches!(
+            FlashWrapper::from_venue("deepbook", 1000).map(|w| w.provider),
+            Some(FlashProvider::DeepBookV3 { .. })
+        ));
+        assert!(matches!(
+            FlashWrapper::from_venue("scallop", 1000).map(|w| w.provider),
+            Some(FlashProvider::Scallop { .. })
+        ));
+        assert!(matches!(
+            FlashWrapper::from_venue("navi", 1000).map(|w| w.provider),
+            Some(FlashProvider::Navi { .. })
+        ));
+        assert!(FlashWrapper::from_venue("unknown_venue", 1000).is_none());
+    }
+
+    #[test]
+    fn test_inject_pyth_prefix_with_vaa_shifts_existing_args() {
+        let mut seq = MoveSequence {
+            inputs: vec![InputArgument::U64(42)],
+            commands: vec![MoveSequenceCall::Call(MoveCall {
+                module_id: MoveAddress::two(),
+                module_name: "pool".to_string(),
+                function: "swap".to_string(),
+                type_arguments: vec![],
+                arguments: vec![SequenceArgument::Input(0), SequenceArgument::Result(0)],
+            })],
+        };
+        inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut seq, "0xdeadbeef");
+        assert_eq!(seq.inputs.len(), 6);
+        assert_eq!(seq.commands.len(), 5);
+        match &seq.commands[4] {
+            MoveSequenceCall::Call(mc) => {
+                assert_eq!(mc.arguments, vec![SequenceArgument::Input(5), SequenceArgument::Result(4)]);
+            }
+            other => panic!("unexpected command: {:?}", other),
+        }
+    }
 }

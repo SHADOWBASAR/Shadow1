@@ -2,10 +2,9 @@
 """
 real_dual_solver_smt_racer.py
 Genuine 256-bit QF_BV Dual-Solver Racer (cvc5 1.4.2 vs. Z3 4.11.2)
-Consumes real fuzzer seeds from Belobog and Movy queues + /dev/shm/shadow_ipc,
+Consumes real fuzzer seeds from Movy queues + /dev/shm/shadow_ipc (Zero-Belobog Doctrine),
 generates 256-bit QF_BV SMT-LIB2 queries parameterized by seed inputs across P1-P8,
-races /mnt/disks/shadow-data/bin/cvc5 (1.4.2) against /mnt/disks/shadow-data/bin/z3 (4.11.2),
-and writes SAT witness models back to /dev/shm/shadow_ipc and Movy/Belobog witness directories.
+races resolved cvc5 against Z3 binaries, and writes SAT witness models back to IPC & Movy witness dirs.
 """
 
 import concurrent.futures
@@ -14,17 +13,53 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-CVC5_BIN = "/mnt/disks/shadow-data/bin/cvc5"
-Z3_BIN = "/mnt/disks/shadow-data/bin/z3"
-SMT_DIR = "/mnt/disks/shadow-data/movy_runs/smt_queue"
-METRICS_PATH = "/mnt/disks/shadow-data/movy_runs/solver_racing_metrics.json"
-LOG_PATH = "/mnt/disks/shadow-data/movy_runs/solver_worker.log"
-SHM_WITNESS_PATH = "/dev/shm/shadow_ipc/solver_witnesses.json"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+IS_VM = os.path.exists("/mnt/disks/shadow-data")
+BASE_DIR = os.environ.get("SHADOW_BASE_DIR") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT / "data"))
+MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
+SHM_DIR = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
+
+
+def _resolve_solver_bin(name: str, env_key: str, extra_candidates: tuple[str, ...]) -> str:
+    env_val = os.environ.get(env_key, "").strip()
+    if env_val and os.path.isfile(env_val):
+        return env_val
+    venv_bin = str(Path(sys.executable).resolve().parent)
+    candidates = [
+        *extra_candidates,
+        shutil.which(name) or "",
+        os.path.join(venv_bin, name),
+        os.path.join(venv_bin, f"{name}.exe"),
+        str(REPO_ROOT / "tools" / "bin" / name),
+        str(REPO_ROOT / "tools" / "bin" / f"{name}.exe"),
+    ]
+    for cand in candidates:
+        if cand and os.path.isfile(cand):
+            return cand
+    return extra_candidates[0] if extra_candidates else name
+
+
+CVC5_BIN = _resolve_solver_bin(
+    "cvc5",
+    "SHADOW_CVC5_BIN",
+    ("/mnt/disks/shadow-data/bin/cvc5", "/usr/local/bin/cvc5", "/usr/bin/cvc5"),
+)
+Z3_BIN = _resolve_solver_bin(
+    "z3",
+    "SHADOW_Z3_BIN",
+    ("/mnt/disks/shadow-data/bin/z3", "/usr/local/bin/z3", "/usr/bin/z3"),
+)
+SMT_DIR = os.path.join(MOVY_RUNS_DIR, "smt_queue")
+METRICS_PATH = os.path.join(MOVY_RUNS_DIR, "solver_racing_metrics.json")
+LOG_PATH = os.path.join(MOVY_RUNS_DIR, "solver_worker.log")
+SHM_WITNESS_PATH = os.path.join(SHM_DIR, "solver_witnesses.json")
 
 
 def log(msg: str):
@@ -215,8 +250,19 @@ def build_p1_to_p8_smt2(seed_id: str, target_hint: str, params: list, variant: i
 
 def run_solver(cmd: list, solver_name: str) -> dict:
     t0 = time.perf_counter()
+    exe = cmd[0] if cmd else ""
+    resolved_exe = exe if (exe and os.path.isfile(exe)) else shutil.which(exe)
+    if not resolved_exe:
+        return {
+            "solver": solver_name,
+            "status": "TOOL_UNAVAILABLE",
+            "elapsed_ms": 0.0,
+            "returncode": 127,
+            "witness_hex": [],
+            "raw_output": f"ToolUnavailable: {exe}",
+        }
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=6.0)
+        proc = subprocess.run([resolved_exe, *cmd[1:]], capture_output=True, text=True, timeout=6.0)
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         out = (proc.stdout or "").strip()
         status = "UNKNOWN"
@@ -247,6 +293,16 @@ def run_solver(cmd: list, solver_name: str) -> dict:
             "witness_hex": [],
             "raw_output": "timeout",
         }
+    except OSError as exc:
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        return {
+            "solver": solver_name,
+            "status": "TOOL_UNAVAILABLE",
+            "elapsed_ms": elapsed_ms,
+            "returncode": 127,
+            "witness_hex": [],
+            "raw_output": f"{exc.__class__.__name__}: {exc}",
+        }
 
 
 def race_smt2(smt_path: str) -> tuple:
@@ -259,6 +315,7 @@ def race_smt2(smt_path: str) -> tuple:
 
 
 def _atomic_write_json(target_path: str, payload) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(target_path)), exist_ok=True)
     tmp_path = f"{target_path}.tmp.{os.getpid()}"
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
@@ -269,13 +326,13 @@ def _atomic_write_json(target_path: str, payload) -> None:
 
 def discover_seed_files() -> list:
     patterns = [
-        "/mnt/disks/shadow-data/movy_runs/*_live/crashes/*",
-        "/mnt/disks/shadow-data/movy_runs/*/output_latest/crashes/*",
-        "/mnt/disks/shadow-data/movy_runs/*/output_latest/queue/*",
-        "/dev/shm/shadow_ipc/*.smt2",
-        "/dev/shm/shadow_ipc/solver_invariants/*.json",
+        os.path.join(MOVY_RUNS_DIR, "*_live", "crashes", "*"),
+        os.path.join(MOVY_RUNS_DIR, "*", "output_latest", "crashes", "*"),
+        os.path.join(MOVY_RUNS_DIR, "*", "output_latest", "queue", "*"),
+        os.path.join(SHM_DIR, "*.smt2"),
+        os.path.join(SHM_DIR, "solver_invariants", "*.json"),
     ]
-    # SHADOW_V11_8_PARALLEL_4: also include up to 120 .smt2 problems from smt_queue per scan without sorting 96k paths
+    # SHADOW_V11_8_PARALLEL_4: also include up to 240 .smt2 problems from smt_queue per scan without sorting 96k paths
     import itertools
     smt_queue_samples = []
     try:
@@ -298,7 +355,7 @@ def discover_seed_files() -> list:
 def scan_movy_logs_for_anomalies() -> list:
     """Scans live movy logs (bounded tail read) for precision loss, overflow, or unexpected aborts."""
     anomalies = []
-    log_files = glob.glob("/mnt/disks/shadow-data/movy_runs/*.log")
+    log_files = glob.glob(os.path.join(MOVY_RUNS_DIR, "*.log"))
     for lf in log_files:
         try:
             with open(lf, "rb") as fb:
@@ -444,13 +501,58 @@ def select_racer_batch(
     return stale_due[:min(4, max_batch)]
 
 
+def _probe_solver_version(bin_path: str) -> str:
+    if not bin_path or not os.path.isfile(bin_path):
+        return "ToolUnavailable"
+    try:
+        out = subprocess.check_output([bin_path, "--version"], text=True, timeout=5)
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+        return lines[0] if lines else "unknown"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"ToolUnavailable({exc.__class__.__name__})"
+
+
+def _derive_target_hint(seed_path: str) -> str:
+    try:
+        rel = Path(seed_path).resolve().relative_to(Path(MOVY_RUNS_DIR).resolve())
+        if rel.parts:
+            return rel.parts[0]
+    except Exception:
+        pass
+    parts = Path(seed_path).parts
+    return parts[-3] if len(parts) >= 3 else "multi_target"
+
+
+def prune_smt_queue_if_needed(smt_dir: str, max_files: int = MAX_GENERATED_SMT_FILES) -> int:
+    """Bounded FIFO pruning of generated .smt2 files so smt_queue stays within `max_files`."""
+    try:
+        entries = [e for e in os.scandir(smt_dir) if e.is_file() and e.name.endswith(".smt2")]
+    except OSError:
+        return 0
+    if len(entries) <= max_files:
+        return 0
+    entries.sort(key=lambda e: e.stat().st_mtime)
+    remove_cnt = len(entries) - max_files
+    removed = 0
+    for ent in entries[:remove_cnt]:
+        try:
+            os.remove(ent.path)
+            removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def main():
     os.makedirs(SMT_DIR, exist_ok=True)
     os.makedirs(os.path.dirname(SHM_WITNESS_PATH), exist_ok=True)
 
-    cvc5_ver = subprocess.check_output([CVC5_BIN, "--version"], text=True).splitlines()[0].strip()
-    z3_ver = subprocess.check_output([Z3_BIN, "--version"], text=True).splitlines()[0].strip()
+    cvc5_ver = _probe_solver_version(CVC5_BIN)
+    z3_ver = _probe_solver_version(Z3_BIN)
     log(f"Started Real Dual-Solver SMT Racer: [{cvc5_ver}] vs [{z3_ver}]")
+    if cvc5_ver.startswith("ToolUnavailable") and z3_ver.startswith("ToolUnavailable"):
+        log("WARNING: Neither cvc5 nor z3 binary available on host; exiting cleanly (ToolUnavailable).")
+        return 127
 
     seen_mtimes = {}
     metrics = {
@@ -487,7 +589,8 @@ def main():
             time.sleep(10.0)
             continue
 
-        # Count current smt_queue files cleanly without overflowing disk
+        # Count & bound current smt_queue files cleanly without overflowing disk
+        prune_smt_queue_if_needed(SMT_DIR, MAX_GENERATED_SMT_FILES)
         try:
             existing_smt_count = sum(1 for _ in os.scandir(SMT_DIR))
         except OSError:
@@ -497,8 +600,7 @@ def main():
         for seed_path, seed_mtime in new_batch:
             seen_mtimes[seed_path] = (seed_mtime, now_ts)
             seed_id = os.path.basename(seed_path)
-            parts = seed_path.split("/")
-            target_hint = parts[4] if len(parts) > 4 else "multi_target"
+            target_hint = _derive_target_hint(seed_path)
 
             if seed_path.endswith(".smt2"):
                 smt_path = seed_path
@@ -579,11 +681,11 @@ def main():
             if witness_hex:
                 try:
                     _atomic_write_json(SHM_WITNESS_PATH, metrics["recent_races"][-10:])
-                    wit_dir = f"/mnt/disks/shadow-data/movy_runs/{target_hint}/output_latest/solver_witnesses"
+                    wit_dir = os.path.join(MOVY_RUNS_DIR, target_hint, "output_latest", "solver_witnesses")
                     os.makedirs(wit_dir, exist_ok=True)
                     _atomic_write_json(os.path.join(wit_dir, f"witness_{metrics['total_races'] % 128}.json"), entry)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    log(f"Warning writing witness output: {exc}")
 
             _atomic_write_json(METRICS_PATH, metrics)
 
@@ -591,4 +693,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main() or 0)

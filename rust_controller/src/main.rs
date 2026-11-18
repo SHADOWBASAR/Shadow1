@@ -1836,19 +1836,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
 
-                // 8. StorageRouter Writeback & UCB1 Telemetry Emission
-                for vf in &verified_findings {
-                    let write_status = storage_router.write_verified_finding(vf, &cloud_sync, None).await?;
-                    println!("[StorageRouter] Writeback {}: {}", vf.job_id, write_status);
-
+                // 8. StrictGateVerdict Evaluation & StorageRouter Writeback & UCB1 Telemetry Emission
+                let mut strictly_verified = Vec::new();
+                for vf in verified_findings {
                     let strict_verdict = StrictGateVerdict::evaluate(
                         None,
-                        vf.p_bounty_score.max(0.95),
+                        vf.p_bounty_score,
                         false,
                         vf.delta_accum_usd,
                         vf.gas_cost_usd,
                     );
                     println!("[StrictGateVerdict] Finding {} verified={}: {:?}", vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason);
+                    if strict_verdict.overall_verified {
+                        let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
+                        println!("[StorageRouter] Writeback {}: {}", vf.job_id, write_status);
+                        strictly_verified.push(vf);
+                    } else {
+                        let reason = strict_verdict
+                            .rejection_reason
+                            .unwrap_or_else(|| "REJECTED_STRICT_GATE".to_string());
+                        eprintln!("[StrictGateVerdict Blocked] Finding {}: {}", vf.job_id, reason);
+                        rejected_fps.push((vf.job_id, reason));
+                    }
+                }
+                verified_findings = strictly_verified;
+                if !verified_findings.is_empty() {
+                    witness_status = "WITNESS_CONFIRMED".to_string();
+                } else if !rejected_fps.is_empty() {
+                    witness_status = "WITNESS_REJECTED_FP".to_string();
                 }
 
                 for fp in &rejected_fps {
@@ -2502,7 +2517,9 @@ pub fn compute_dynamic_extraction_usd(
     parallax_report: Option<&shadow_rust_controller::parallax_fork::ParallaxReplayReport>,
     sui_price_usd: f64,
 ) -> (f64, bool) {
-    use shadow_rust_controller::accumulation_engine::{AccumulationTracker, TemporalZoomLevel};
+    use shadow_rust_controller::accumulation_engine::{
+        AccumulationTracker, FiveWindowAccumulator, SignedU256, TemporalZoomLevel,
+    };
 
     let (parallax_usd, fork_reproduced) = match parallax_report {
         Some(rep) => (
@@ -2517,14 +2534,20 @@ pub fn compute_dynamic_extraction_usd(
     };
 
     let mut tracker = AccumulationTracker::new(TemporalZoomLevel::IntraPtb, "DYNAMIC_REPLAY_TRACKER");
+    let mut five_win = FiveWindowAccumulator::default();
     for delta_mist in extract_mist_deltas(trace_output)
         .into_iter()
         .chain(extract_mist_deltas(sec_output))
     {
         if delta_mist != 0 {
             let _ = tracker.try_record_step(delta_mist, 5_000_000, 0, 0);
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::IntraPtb,
+                SignedU256::from_i128(delta_mist as i128),
+            );
         }
     }
+    let _intra_ptb_u256 = five_win.net_u256_for_window(TemporalZoomLevel::IntraPtb);
     let net_mist = tracker.net_accumulated_extraction_exact_mist();
     let trace_usd = if net_mist > 0 && sui_price_usd.is_finite() && sui_price_usd > 0.0 {
         ((net_mist as f64) / 1_000_000_000.0) * sui_price_usd

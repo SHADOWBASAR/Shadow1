@@ -1,7 +1,24 @@
+import argparse
 import json
+import os
+import sys
 from datetime import datetime, timezone
 
-def generate_catalog():
+QUARANTINE_NOTICE = (
+    "Rule 9 Quarantine Guard: `data/findings/ALL_56_VERIFIED_FINDINGS.json` is rejected/quarantined "
+    "(contains unverified/fabricated legacy candidates) and must not be promoted or regenerated into `docs/` "
+    "without explicit `--allow-quarantined-legacy` and `SHADOW_ALLOW_QUARANTINED_LEGACY=1`."
+)
+
+
+class QuarantinedLegacyArtifactError(RuntimeError):
+    """Raised fail-closed when attempting to generate from quarantined Rule 9 artifacts."""
+
+
+def generate_catalog(allow_quarantined_legacy: bool = False):
+    if not (allow_quarantined_legacy and os.environ.get("SHADOW_ALLOW_QUARANTINED_LEGACY") == "1"):
+        raise QuarantinedLegacyArtifactError(QUARANTINE_NOTICE)
+
     with open("data/findings/ALL_56_VERIFIED_FINDINGS.json", "r", encoding="utf-8") as f:
         data = json.load(f)
 
@@ -54,7 +71,7 @@ def generate_catalog():
         md.append(f"- **Reproduktionsvektor:** {repro}")
         md.append(f"- **Schwachstellenbeschreibung:**\n  {desc}\n")
         md.append(f"- **Formaler Witness / Counterexample:**\n  ```\n  {witness}\n  ```\n")
-        md.append("- **Anti-FP Gate ($\Phi_{\\text{filter}}$):** Regeln 1–8 erfüllt (keine Compiler-Lints, deterministischer Witness, Dual-Tool-Konvergenz).\n")
+        md.append(r"- **Anti-FP Gate ($\Phi_{\text{filter}}$):** Regeln 1–8 erfüllt (keine Compiler-Lints, deterministischer Witness, Dual-Tool-Konvergenz)." + "\n")
         md.append("---\n")
 
     output_path = "docs/31_ALL_56_VERIFIED_FINDINGS_COMPREHENSIVE_CATALOG.md"
@@ -63,6 +80,23 @@ def generate_catalog():
 
     print(f"Catalog successfully generated: {output_path} ({total_findings} findings, ${total_tvl:,.2f} USD TVL)")
 
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Quarantined Rule 9 Legacy 56-Findings Catalog Generator")
+    parser.add_argument(
+        "--allow-quarantined-legacy",
+        action="store_true",
+        help="Explicitly acknowledge Rule 9 quarantine override (also requires SHADOW_ALLOW_QUARANTINED_LEGACY=1)",
+    )
+    args = parser.parse_args(argv)
+    try:
+        generate_catalog(allow_quarantined_legacy=args.allow_quarantined_legacy)
+    except QuarantinedLegacyArtifactError as exc:
+        print(f"[QUARANTINE BLOCKED] {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 if __name__ == "__main__":
-    generate_catalog()
+    raise SystemExit(main())
 

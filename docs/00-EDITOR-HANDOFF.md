@@ -12,6 +12,61 @@
 - **Aktueller nächster Schritt:** ausschließlich `coordination.json#/current_execution.next_action` lesen; Releaseumfang und aktuelle Prüflage nicht hier duplizieren.
 - **Nachrichten:** `00-AGENT-COMMUNICATION.md`, zuletzt C-LIVE-VM-PARITY-20261117-01 und C-SINGLE-DISPATCH-20261117-01. ARGONs letzte gelesene Antwort A-20261117-2135-01 bestätigt ältere Direktiven; Kenntnis des neueren Paritätsnachweises erst nach ACK behaupten.
 - **Rücklauf:** Nachricht-ID, Owner, Patch/Revision, geprüfter VM-Pfad, Ergebnis, Restlücke und nächste Abnahme. Hauptagent aktualisiert den Status am gemeinsamen Zeiger; Spezialisten liefern ihre begrenzten Ergebnisse. Keine weitere Handoff-/Planserie.
+
+<a id="movy-full-integration-plan"></a>
+### Ausführungsplan Movy-Vollintegration auf shadow-control (Stand 18.11.2026 00:40, Branch `feat/movy-01-06-integration`)
+
+**Ziel (Nutzer):** Das früher funktionierende System wiederherstellen — Domänenwissen → Kùzu-CPG/Neo4j → Rust-Controller → Movy mit allen Oracles + TreeTracer + PTB/Flash/Pyth + analysis → echte Funde. Ausführung **auf der VM**, nicht lokal. Keine neue Architektur, keine weitere Dateiflut: nur gezielte, getestete Korrekturen.
+
+**Live-VM-Befund 18.11. 00:36 (read-only):** alle 8 Units aktiv (`shadow-rust-controller`, `shadow-movy-orchestrator`, `shadow-movy-engine`, `shadow-prometheus-exporter`, `shadow-telemetry-engine`, `shadow-ops-auto-error-watchdog`, `sui-fork-339738000`, `openclaw-gateway`); 8 Movy-Worker laufen mit `-r http://127.0.0.1:9002 -g --graphql-deployment --checkpoint 342286025 --onchains …`; `/usr/local/bin/movy == /mnt/disks/shadow-data/bin/movy == 300d8ec5…`, Controller `b608b51a…`. Das installierte Movy kennt `--typed-bug-abort`, aber **noch nicht** `--flash-wrapper`, `--pyth-vaa-prefix`, `--disable-profit-oracle`, `--disable-defects-oracle` → Neubau nötig. Load ~16, RAM 66 GiB frei, `/` 65 GB frei. VM-Repo meldet `dubious ownership` für root-git (als `User` prüfen).
+
+**Lokal erledigt und getestet (nicht deployt):**
+1. `rust_controller/src/vm_execution_bridge.rs` — Movy-CLI-Steuerung: neue Optionen `onchain_packages`, `history_addresses`, `graphql`, `disable_profit_oracle`, `disable_defects_oracle`, `flash_wrapper` (nur cetus|nemo|deepbook|scallop|navi), `pyth_vaa_prefix`; `--histories/--objects` als Adresslisten statt Pfade (`resolve_movy_address_list`); `movy_oracle_disable_flags` (leere Liste = alle 7 Oracles aktiv); **Bugfix** `typed_bug_abort` war bei jeder Oracle-Liste `true` → `oracle::crash_because`-Events (Custom-Invarianten) wurden verworfen, jetzt Event-Modus; **Bugfix** replay-seed suchte `env.json/meta.json` statt `env.bin/fuzz_meta.json`; generischer replay-seed-Zweig ohne `-s/-e/-m` gibt jetzt Fehler statt kaputtem Kommando. 10 neue Unit-Tests.
+2. `property_spec.rs` (fehlende Felder nach Backend-Struct-Erweiterung), `generated_invariants.rs` (leerer `package_digest` ⇒ ungrounded, fail-closed), `parallax_fork.rs` (fail-closed-Meldung erfüllt Guardrail-Vertrag).
+3. Frühere Pakete (Subagenten, s. Git-Diff): Movy `flash.rs`/`sui_fuzz.rs`/`fuzz.rs`/`proceeds.rs` (Flash-Wrapper + Pyth-Prefix), Python Kùzu/Orchestrator/MCP/Monitoring-Fixes (pytest 109 passed, 1 skipped laut Subagentenbericht).
+
+**Offene Phasen (Reihenfolge verbindlich, jeweils ein Owner):**
+| Phase | Inhalt | Abnahme |
+| :-- | :-- | :-- |
+| P4a | Lokal `cargo test` rust_controller grün | **Erledigt 18.11. 00:37:** `182 passed / 0 failed` (`lib` 67, `main` 10, `c06_cognitive_loop` 4, 11 weitere Suites) |
+| P4b | Backup VM nach `/mnt/disks/shadow-data/backups/pre_cutover_20261118/` | **Erledigt 18.11. 00:40:** alte Binaries, Units, Repo-Dateien, `upstream_movy` & Standalone-Python gesichert |
+| P4c | Voll-Sync Code-Stand (`a1a0df4..HEAD` + Working Tree) nach `/mnt/disks/shadow-data/Shadow1` & 5 Movy-Dateien nach `upstream_frameworks/movy` | **Erledigt 18.11. 01:12:** 35 Rust/Movy + 269 Python/Config/Knowledge/Tests + 11 `cloud_platform`/`pyproject.toml`; alle 5 VM-Movy-Marker erhalten (`executor.rs` unberührt) |
+| P4d | Auf VM als `User`: `1×` `movy` Release-Build/Test & `1×` `rust_controller` Release-Build/Test & VM-`.venv` Pytest | **Erledigt:** `movy-fuzz --lib` **14 passed / 0 failed** (`0.04s`), `movy` SHA `7cb70ee8...`; `rust_controller` Release-Tests **14 Suites / 0 failed** (`181 passed`), SHA `bed40a73...`; VM-Pytest **`18 passed / 0 failed`** (`23.42s`) |
+| P4e | Kontrollierter Binary- & Systemd-Cutover (`User=User`, `.venv/bin/python`, Repo-Skripte) | **Erledigt 18.11. 01:15:** alle 8 Units `active` (`shadow-rust-controller` MainPID `3096441`, `/proc/3096441/exe == bed40a73...`, `/usr/local/bin/movy == 7cb70ee8...`), `--flash-wrapper`/`--pyth-vaa-prefix`/`--disable-*-oracle` live, laufende Worker **ohne `-f`** |
+| P5 | Live-VM E2E (`V01–V12` / `C06` / 8 Frameworks / PARALLAX / Kùzu / SQLite / Neo4j) | **Erledigt 18.11. 01:16:** Kùzu `W1–W10` `OK` (`FunctionNode=3246`, `kuzu_w_hints=2` im Controller); `movy sui static-analysis` `rc=0`, `replay-seed --trace` `rc=0` (`Replay status is Success`); `z3/cvc5/sui-prover/revela/move-scanner/skry/knowdit/cvlm` `rc=0`; PARALLAX `:9002/:9005` `v2/GetServiceInfo` HTTP 200; `sophia_episodes=8710`, `cognee_events=15480`, `neo4j=15119/19327`, `:9101` & `:9090` live |
+| P6 | Status-Update (`progress`/`coordination`/`communication`), Index (`--strict-python`) & Commit | **In Arbeit:** Doku/Index/Commit auf `feat/movy-01-06-integration` (`full_loop_accepted` bleibt `false` bis echter `WITNESS_CONFIRMED` >$100 Fund im Live-Daemon vorliegt) |
+
+**Regeln für ausführende Agenten (aus Fehlern dieser Sitzung):**
+- Subagenten können mit `unknown model key` oder `RESOURCE_EXHAUSTED (429)` abbrechen: Hauptagent prüft per `git diff --stat`, was schon geändert ist, übernimmt den Claim selbst oder startet neu — nie blind wiederholen.
+- Nach Subagenten-Edits immer `cargo check`/`cargo test` selbst ausführen; Struct-Erweiterungen in `crates/*` brechen Initialisierer in `rust_controller`.
+- PowerShell + `gcloud compute ssh --command`: keine `"`, Backticks oder Pipes mit Anführungszeichen; Diagnoseskript per `gcloud compute scp` nach `/tmp` und `sudo bash /tmp/x.sh` ausführen. IAP: `--account=silaeren2018@protonmail.com --project=shadow-511912 --zone=europe-west3-a --tunnel-through-iap`.
+- Movy-Fakten: es gibt genau 7 native Oracles (BoolJudgement, InfiniteLoop, PrecisionLoss, TypeConversion, Overflow, Proceeds, TypedBug), standardmäßig alle aktiv; **kein** `--oracles`/`--trace` auf `sui fuzz`; TreeTracer über `sui test --trace`, `sui fuzz-one --trace`, `sui replay-seed -s -e env.bin -m fuzz_meta.json --trace`, `sui trace-tx --tx … --trace`; `-f` bleibt verboten.
+- Zero-Belobog bleibt aktiv; Belobog-Wissen (Flash-Venues, PTB) ist in Movy portiert, nicht Belobog starten.
+
+#### Verifizierte Steuerkette & Verbindliche Anti-Fehler-Regeln (für alle Agenten)
+
+| Glied | Modell / Zahlen | Verifizierte Code-Anker |
+| :--- | :--- | :--- |
+| **Domain Recall** | `DOM-001..075`, `30` Klassen (`A1..F5`), `16` Kalibrierpaare | `crates/domain/src/lib.rs`, `storage_router.rs::load_all_dynamic_invariants_from_ring`, `main.rs` |
+| **AST / Decompile → CPG** | `Revela`, `MoveScanner` (`12` Templates), `Skry` (`45` Regeln), `movy analysis export-repo-info` | `vm_execution_bridge.rs`, `storage_router.rs::ingest_movy_sqlite_to_kuzu`, `shadow_movy_l0_l9_engine.py::MoveAstParser` |
+| **Kùzu L2 CPG** | `8` Datalog-Kanten (`WRITES_SHARED..WRAPS_OBJECT`), `W1..W10`, Single-Writer-Lock | `edge_memory/kuzu_cpg_engine.py::acquire_edge_writer_lock`, `storage_router.rs::query_kuzu_w1_w10_structural_hints` |
+| **Defekt-Tripel & Filter** | `C(30,3)=4.060 → 796` (`96` T1 + `300` T2 `Prod→Prop→Mon` + `400` T3) | `search_space_4d.rs::resolve_defect_triple_predicates`, `search_planner.rs::partition_into_3tiers` |
+| **Math-Modelle & Bandit** | `S0..S8` Markov (`P(S8\|S0)=7.433%`), `D-UCB1` + Cognee-Penalty (`[-0.40,-0.15]`), `AccumulationTracker` + `FiveWindowAccumulator` (`SignedU256`) | `scheduler_mmode.rs`, `scheduler.rs::Ucb1Bandit`, `accumulation_engine.rs`, `main.rs::compute_dynamic_extraction_usd` |
+| **PropertySpec → 7 Artefakte** | `[CONCRETE_TARGET_SMT2]`, Move-Spec, `movy::oracle::crash_because`, Pyth-4-Step-PTB | `generated_invariants.rs::synthesize_dynamic_property_spec`, `property_spec.rs` |
+| **Execution & Gates A–D** | `Movy` (`7` Oracles, `TreeTracer` via `replay-seed --trace`), `Z3/cvc5`, `sui-prover`, `PARALLAX :9002/:9005`, Gate B `≥93.46%` / Gate C `>$100` | `vm_execution_bridge.rs`, `result_schema.rs`, `main.rs` (`StrictGateVerdict::evaluate` zwingend **vor** `write_verified_finding`) |
+| **Feedback & IPC** | `asi_arch_memory.db` (`Sophia III`), Neo4j `MissionTripletNode`/`ExecutionTargetNode`, `/dev/shm/shadow_ipc/movy_control*.json` | `storage_router.rs::write_movy_ipc_control`, VM-Movy `executor.rs::maybe_reload_cognition_control` |
+
+**10 Verbindliche Anti-Fehler-Regeln:**
+1. Roh-Crashes (`*/crashes/*.json`) niemals unbesehen als Treffer zählen (`InfiniteLoopOracle` auf `wit_table::new`/`vec_set::insert` und `version=9`/`*_mock` gehören in Gate A).
+2. Niemals `-f` / `--force-removal` an `movy sui fuzz` übergeben.
+3. Statische Katalogzeilen (`ALL_56_VERIFIED_FINDINGS.json`, Rule 9, `balance::join` Rule 8) strikt von bestätigten Live-Evidenzen trennen.
+4. Ungrounded SMT2 (`[UNGROUNDED_FREE_VAR_TEMPLATE]` ohne `pkg::mod::fn` und `package_digest`) niemals als Beweis werten.
+5. Zwei Solver (`Z3 + cvc5`) oder Prover-Echo ersetzen kein Gate C (`>$100` auf PARALLAX Fork).
+6. `StrictGateVerdict::evaluate` muss zwingend **vor** `storage_router.write_verified_finding` greifen (kein unverified Persistieren, kein `.max(0.95)`-Override).
+7. Kùzu-CPG-Zugriffe nur über `acquire_edge_writer_lock` bzw. `read_only=True` (`kuzu_db` / `kuzu_l2_db` / `kuzu_cpg.db` sauber trennen).
+8. Oracle-Targets (`x_oracle`, `triplet2`) benötigen Pyth-4-Step-PTB-Prefix + hydrierte Mainnet-Shared-Objects.
+9. Dokumentierte Komponenten ohne produktiven Aufrufer (`Leontief (I-A)^-1`) nicht als laufenden Hot-Path behaupten; `FiveWindowAccumulator` wird jetzt in `compute_dynamic_extraction_usd` mitgespeist.
+10. Desktop-Checkout und VM (`/mnt/disks/shadow-data/upstream_frameworks/movy`, `/mnt/disks/shadow-data/Shadow1`) vor jedem Release-Build per Diff abgleichen.
 <!-- SHADOW-CURRENT-ENTRY END -->
 
 # SHADOW-Kompakteinstieg (redaktioneller Stand 17.11.2026)

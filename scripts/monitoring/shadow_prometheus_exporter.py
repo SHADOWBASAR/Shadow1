@@ -10,6 +10,7 @@ Serves on :9101 (:9090 reserved for Telemetry Engine).
 """
 import os
 import re
+import sys
 import glob
 import json
 import time
@@ -17,25 +18,71 @@ import math
 import socket
 import shutil
 import sqlite3
+import tempfile
 import subprocess
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
-RUNS_DIR = "/mnt/disks/shadow-data/movy_runs"
-MOVY_DIR = "/mnt/disks/shadow-data/movy_runs"
-SHM_DIR = "/dev/shm"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+IS_VM = os.path.isdir("/mnt/disks/shadow-data")
+BASE_DIR = os.environ.get("SHADOW_DATA_ROOT") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT))
+VM_SHADOW_DIR = "/mnt/disks/shadow-data/Shadow1" if IS_VM else str(REPO_ROOT)
+
+RUNS_DIR = os.environ.get("SHADOW_MOVY_RUNS_DIR") or (os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs"))
+MOVY_DIR = RUNS_DIR
+SHM_DIR = "/dev/shm" if os.path.isdir("/dev/shm") else os.path.join(tempfile.gettempdir(), "shadow_shm")
 BRIDGE_JSON = os.path.join(SHM_DIR, "movy_bridge_seeds.json")
-IPC_DIR = "/dev/shm/shadow_ipc"
+IPC_DIR = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else os.path.join(tempfile.gettempdir(), "shadow_ipc")
 SOLVER_METRICS = os.path.join(MOVY_DIR, "solver_racing_metrics.json")
-POC_CATALOG = "/mnt/disks/shadow-data/Shadow1/data/all_preserved_pocs_and_validated_findings.json"
+POC_CATALOG = os.path.join(VM_SHADOW_DIR, "data", "all_preserved_pocs_and_validated_findings.json")
 SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_DIR, "shadow_unified_graph.sqlite3")
-SOPHIA_DB = "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"
-KUZU_DIR = "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db"
-GRAPHNOSIS_GAI = "/mnt/disks/shadow-data/Shadow1/data/memory/graphnosis.gai"
-EXECUTION_EVENTS_JSONL = "/mnt/disks/shadow-data/Shadow1/artifacts/telemetry/execution_events.jsonl"
-MOVY_ORACLES_SUI_DIR = "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui"
+SOPHIA_DB = os.path.join(VM_SHADOW_DIR, "data", "memory", "asi_arch_memory.db")
+KUZU_DIR = os.path.join(VM_SHADOW_DIR, "data", "memory", "kuzu_db")
+GRAPHNOSIS_GAI = os.path.join(VM_SHADOW_DIR, "data", "memory", "graphnosis.gai")
+EXECUTION_EVENTS_JSONL = os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "execution_events.jsonl")
+MOVY_ORACLES_SUI_DIR = (
+    "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui"
+    if os.path.isdir("/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui")
+    else str(REPO_ROOT / "external_frameworks" / "movy" / "crates" / "movy-fuzz" / "src" / "oracles" / "sui")
+)
+
+
+def _resolve_gcp_targets():
+    cfg_path = REPO_ROOT / "config" / "gcp-targets.json"
+    if not cfg_path.is_file() and os.path.isfile("/mnt/disks/shadow-data/Shadow1/config/gcp-targets.json"):
+        cfg_path = Path("/mnt/disks/shadow-data/Shadow1/config/gcp-targets.json")
+    defaults = {
+        "project_id": "shadow-511912",
+        "region": "europe-west3",
+        "dataset": "shadow_asi_arch",
+    }
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        defaults["project_id"] = str(data.get("project_id") or defaults["project_id"])
+        defaults["region"] = str(data.get("region") or defaults["region"])
+        datasets = data.get("datasets") or {}
+        if datasets.get("canonical_projection"):
+            defaults["dataset"] = str(datasets["canonical_projection"])
+    except Exception:
+        pass
+    return defaults
+
+
+def _resolve_bin(name: str, extra_candidates=None):
+    for cand in (extra_candidates or ()):
+        if cand and os.access(cand, os.X_OK):
+            return cand
+    found = shutil.which(name)
+    if found and os.access(found, os.X_OK):
+        return found
+    if os.name == "nt" and not name.lower().endswith(".exe"):
+        found_exe = shutil.which(f"{name}.exe")
+        if found_exe and os.access(found_exe, os.X_OK):
+            return found_exe
+    return None
 
 MOVY_TARGETS = [
     "cetus_clmm",
@@ -69,7 +116,7 @@ def get_ram_used_bytes():
 
 def open_sqlite_ro(db_path):
     """Open SQLite strictly Read-Only via URI mode=ro (no WAL/SHM writes)."""
-    uri = f"file:{db_path}?mode=ro"
+    uri = f"{Path(db_path).resolve().as_uri()}?mode=ro"
     conn = sqlite3.connect(uri, uri=True, timeout=5.0)
     conn.execute("PRAGMA busy_timeout=5000;")
     return conn
@@ -128,10 +175,14 @@ def probe_cli_ok(cmd, ttl=60.0):
     key = "cli:" + " ".join(cmd)
 
     def _run():
-        bin_path = shutil.which(cmd[0]) if not os.path.isabs(cmd[0]) else cmd[0]
-        if not bin_path or not os.access(bin_path, os.X_OK):
+        bin_name = os.path.basename(cmd[0])
+        bin_path = _resolve_bin(
+            bin_name,
+            [cmd[0], f"/usr/local/bin/{bin_name}", f"/mnt/disks/shadow-data/bin/{bin_name}"],
+        )
+        if not bin_path:
             return 0
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+        res = subprocess.run([bin_path, *cmd[1:]], capture_output=True, text=True, timeout=3)
         return 1 if res.returncode == 0 else 0
 
     return cached_call(key, ttl, _run, 0)
@@ -141,11 +192,11 @@ def probe_cvlm_available(ttl=60.0):
     """Return 1 only if a real Certora CVLM prover backend + key is active (not honest-unavailable wrapper)."""
 
     def _run():
-        real_prover = shutil.which("certoraSuiProver") or shutil.which("certoraRun")
+        real_prover = _resolve_bin("certoraSuiProver") or _resolve_bin("certoraRun")
         if real_prover and os.access(real_prover, os.X_OK) and os.environ.get("CERTORAKEY", "").strip():
             return 1
-        wrapper = "/usr/local/bin/cvlm"
-        if not os.access(wrapper, os.X_OK):
+        wrapper = _resolve_bin("cvlm", ["/usr/local/bin/cvlm", "/mnt/disks/shadow-data/bin/cvlm"])
+        if not wrapper or not os.access(wrapper, os.X_OK):
             return 0
         res = subprocess.run([wrapper, "--version"], capture_output=True, text=True, timeout=3)
         combined = f"{res.stdout}\n{res.stderr}"
@@ -214,7 +265,8 @@ def count_sui_prover_verified_specs():
     # Also count formal spec definitions across target *_specs Move packages
     for spec_glob in (
         "/mnt/disks/shadow-data/move_targets/*_specs/sources/*.move",
-        "/mnt/disks/shadow-data/Shadow1/rust_controller/sui-prover*",
+        os.path.join(VM_SHADOW_DIR, "rust_controller", "sui-prover*"),
+        str(REPO_ROOT / "move_targets" / "*_specs" / "sources" / "*.move"),
     ):
         for path in glob.glob(spec_glob):
             if os.path.isfile(path):
@@ -230,7 +282,11 @@ def count_sui_prover_verified_specs():
 
 def count_cvlm_asserts():
     cnt = 0
-    for base in ("/mnt/disks/shadow-data/move_targets", "/mnt/disks/shadow-data/movy_targets"):
+    for base in (
+        "/mnt/disks/shadow-data/move_targets",
+        "/mnt/disks/shadow-data/movy_targets",
+        str(REPO_ROOT / "move_targets"),
+    ):
         if not os.path.isdir(base):
             continue
         for root, _, files in os.walk(base):
@@ -250,7 +306,12 @@ def count_cvlm_asserts():
 
 def count_revela_target_files():
     cnt = 0
-    for base in ("/mnt/disks/shadow-data/upstream_frameworks/sui-revela", "/mnt/disks/shadow-data/move_targets"):
+    for base in (
+        "/mnt/disks/shadow-data/upstream_frameworks/sui-revela",
+        "/mnt/disks/shadow-data/move_targets",
+        str(REPO_ROOT / "external_frameworks" / "sui-revela"),
+        str(REPO_ROOT / "move_targets"),
+    ):
         if not os.path.isdir(base):
             continue
         for root, _, files in os.walk(base):
@@ -261,12 +322,15 @@ def count_revela_target_files():
 
 
 def count_skry_files():
-    base = "/mnt/disks/shadow-data/upstream_frameworks/skry"
-    if not os.path.isdir(base):
-        return 0
     cnt = 0
-    for _, _, files in os.walk(base):
-        cnt += len(files)
+    for base in (
+        "/mnt/disks/shadow-data/upstream_frameworks/skry",
+        str(REPO_ROOT / "external_frameworks" / "skry"),
+    ):
+        if not os.path.isdir(base):
+            continue
+        for _, _, files in os.walk(base):
+            cnt += len(files)
     return cnt
 
 
@@ -418,7 +482,8 @@ def get_metrics_text():
     output.append(f"shadow_movy_active_processes {active_count}")
 
     treetracer_up = 1 if (active_count > 0 and any_treetracer_signal) else 0
-    oracles_active = cached_call("movy:oracles", 60.0, count_movy_oracle_modules, 0) if (active_count > 0 and os.access("/usr/local/bin/movy", os.X_OK)) else 0
+    movy_bin = _resolve_bin("movy", ["/usr/local/bin/movy", "/mnt/disks/shadow-data/bin/movy"])
+    oracles_active = cached_call("movy:oracles", 60.0, count_movy_oracle_modules, 0) if (active_count > 0 and movy_bin) else 0
     output.append(f"shadow_movy_treetracer_status {treetracer_up}")
     output.append(f"shadow_movy_oracles_active {oracles_active}")
 
@@ -475,7 +540,7 @@ def get_metrics_text():
     output.append("# HELP shadow_certora_cvlm_asserts_total Total CVLM assertions in target models")
     output.append("# TYPE shadow_certora_cvlm_asserts_total counter")
 
-    prover_up = probe_cli_ok(["/usr/local/bin/sui-prover", "--version"])
+    prover_up = probe_cli_ok(["sui-prover", "--version"])
     prover_cnt = cached_call("prover:specs", 60.0, count_sui_prover_verified_specs, 0)
     cvlm_up = probe_cvlm_available()
     cvlm_cnt = cached_call("cvlm:asserts", 60.0, count_cvlm_asserts, 0)
@@ -495,9 +560,9 @@ def get_metrics_text():
     output.append("# HELP shadow_skry_datalog_rules_evaluated Total files in Skry Datalog analyzer workspace")
     output.append("# TYPE shadow_skry_datalog_rules_evaluated counter")
 
-    revela_up = probe_cli_ok(["/usr/local/bin/revela", "--version"])
+    revela_up = probe_cli_ok(["revela", "--version"])
     rev_cnt = cached_call("revela:files", 60.0, count_revela_target_files, 0)
-    skry_up = probe_cli_ok(["/usr/local/bin/skry", "--help"])
+    skry_up = probe_cli_ok(["skry", "--help"])
     skry_cnt = cached_call("skry:files", 60.0, count_skry_files, 0)
 
     output.append(f"shadow_revela_status {revela_up}")
@@ -680,14 +745,18 @@ def get_metrics_text():
         tok = _gce_access_token()
         if not tok:
             return 0
+        gcp = _resolve_gcp_targets()
+        project_id = gcp["project_id"]
+        region = gcp["region"]
+        dataset = gcp["dataset"]
         payload = json.dumps({
-            "query": "SELECT COUNT(*) AS cnt FROM `shadow-511912.shadow_asi_arch.verified_invariants`",
+            "query": f"SELECT COUNT(*) AS cnt FROM `{project_id}.{dataset}.verified_invariants`",
             "useLegacySql": False,
-            "location": "europe-west3",
+            "location": region,
             "maxResults": 1,
         }).encode("utf-8")
         req = urllib.request.Request(
-            "https://bigquery.googleapis.com/bigquery/v2/projects/shadow-511912/queries",
+            f"https://bigquery.googleapis.com/bigquery/v2/projects/{project_id}/queries",
             data=payload,
             headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
             method="POST",
@@ -701,7 +770,8 @@ def get_metrics_text():
         tok = _gce_access_token()
         if not tok:
             return 0
-        db_path = "projects/shadow-511912/instances/shadow-spanner-free/databases/shadow_graph_from_513712"
+        gcp = _resolve_gcp_targets()
+        db_path = f"projects/{gcp['project_id']}/instances/shadow-spanner-free/databases/shadow_graph_from_513712"
         headers = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
         sess_req = urllib.request.Request(
             f"https://spanner.googleapis.com/v1/{db_path}/sessions",
@@ -755,18 +825,24 @@ def get_metrics_text():
         output.append(f'movy_fuzz_executions_total{{target="{target}"}} {st["executions"]}')
 
     try:
-        st_shm = os.statvfs("/dev/shm")
+        st_shm = os.statvfs(SHM_DIR)
         shm_free = st_shm.f_bavail * st_shm.f_frsize
     except Exception:
         shm_free = 0
     output.append(f"shadow_shm_free_bytes {shm_free}")
     output.append("")
 
-    try:
-        with open("/dev/shm/shadow_ipc/recovery-campaigns.prom", encoding="utf-8") as recovery:
-            output.append(recovery.read())
-    except FileNotFoundError:
-        pass
+    for prom_name in ("recovery-campaigns.prom", "ops_watchdog.prom"):
+        prom_path = os.path.join(IPC_DIR, prom_name)
+        try:
+            with open(prom_path, encoding="utf-8") as prom_file:
+                prom_text = prom_file.read().strip()
+            if prom_text:
+                output.append(prom_text)
+        except FileNotFoundError:
+            pass
+        except Exception as exc:
+            print(f"[!] Failed reading {prom_path}: {exc}", file=sys.stderr)
     return "\n".join(output)
 
 
@@ -778,8 +854,8 @@ def _bg_metrics_updater():
     while True:
         try:
             _CACHED_METRICS_TEXT = get_metrics_text()
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[!] Exporter background update error: {exc}", file=sys.stderr)
         time.sleep(15)
 
 

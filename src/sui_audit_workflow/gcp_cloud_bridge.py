@@ -234,7 +234,7 @@ class CloudCodeAssistConfig:
 
     api_endpoint: str = "cloudaicompanion.googleapis.com"
     service_name: str = "cloud_code_assist"
-    enabled_projects: tuple[str, ...] = ("shadow-511912", "shadow-9cd16")
+    enabled_projects: tuple[str, ...] = ("shadow-511912",)
     features: tuple[str, ...] = (
         "code_generation",
         "code_explanation",
@@ -480,8 +480,8 @@ class ThreeLayerMemoryAndSearchBridge:
 
     def __init__(
         self,
-        gcp_project_primary: str = "shadow-511912",
-        gcp_project_secondary: str = "shadow-511912",
+        gcp_project_primary: str | None = None,
+        gcp_project_secondary: str | None = None,
         bigquery_dataset: str = "shadow_asi_arch",
         azure_foundry_endpoint: str | None = None,
         azure_foundry_api_key: str | None = None,
@@ -492,15 +492,30 @@ class ThreeLayerMemoryAndSearchBridge:
         spanner_graph_name: str = "ShadowUnifiedGraph",
     ) -> None:
         self.gcp_targets = load_gcp_targets_config()
-        self.gcp_project_primary = gcp_project_primary
-        self.gcp_project_secondary = gcp_project_secondary
+        default_project = str(
+            self.gcp_targets.get("project_id")
+            or os.getenv("GOOGLE_CLOUD_PROJECT")
+            or "shadow-511912"
+        ).strip() or "shadow-511912"
+        self.gcp_project_primary = (
+            str(gcp_project_primary).strip()
+            if gcp_project_primary is not None and str(gcp_project_primary).strip()
+            else default_project
+        )
+        self.gcp_project_secondary = (
+            str(gcp_project_secondary).strip()
+            if gcp_project_secondary is not None and str(gcp_project_secondary).strip()
+            else default_project
+        )
         self.bigquery_dataset = bigquery_dataset
         self.gcp_region = str(self.gcp_targets.get("region") or "europe-west3")
         self.security_graph_dataset = "sui_security_graph"
         self.spanner_instance = spanner_instance
         self.spanner_database = spanner_database
         self.spanner_graph_name = spanner_graph_name
-        self.code_assist_config = code_assist_config or CloudCodeAssistConfig()
+        self.code_assist_config = code_assist_config or CloudCodeAssistConfig(
+            enabled_projects=tuple(dict.fromkeys((self.gcp_project_primary, self.gcp_project_secondary)))
+        )
         self.context_cache_policy = context_cache_policy or VertexContextCachePolicy()
         self.azure_router_config = AzureFoundryModelRouter(
             endpoint=azure_foundry_endpoint,

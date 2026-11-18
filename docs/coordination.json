@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "date": "2026-11-17",
-  "updated_at": "2026-11-17T23:15:00+01:00",
+  "date": "2026-11-18",
+  "updated_at": "2026-11-18T01:18:00+01:00",
   "authority": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -275,22 +275,30 @@
   ],
   "current_execution": {
     "id": "C-MOVY-01-06-INTEGRATION-20261117",
-    "updated_at": "2026-11-17T23:15:00+01:00",
+    "updated_at": "2026-11-18T01:18:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "base_commit": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
     "implementation": "implementation_plan.md#integration-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/codex_direct_live_architecture_check",
+    "state_pointer": "docs/progress.json#/vm_cutover_2026_11_18",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "ARGON lead + controlled subagents (Agent A Rust/Movy/PARALLAX, Agent B Python/Kuzu/MCP/Cloud, Agent C Review/VM-Verify); W1 stays GitHub Copilot",
-    "next_action": "Complete Phase 2 Movy FlashWrapper/ProceedsOracle + Phase 3 01/06 PropertySpec->SMT/PARALLAX gRPC/RA1/Kuzu/MCP loop + controlled VM deployment on shadow-control (without GitLab)",
-    "execution_priority": "VM runtime execution on shadow-control (shadow-511912); local tests validate pre-deploy"
+    "next_owner": "ARGON lead; W1 stays GitHub Copilot",
+    "next_action": "Monitor live daemon on shadow-control for first WITNESS_CONFIRMED >$100 cross-witness episode; keep full_loop_accepted=false until confirmed",
+    "execution_priority": "Live monitoring on shadow-control (shadow-511912); release cutover completed cleanly",
+    "evidence": {
+      "movy_sha256": "7cb70ee8c2798f571d7a57da09ddc6aae8887a6377adaada95a0f59ef6ac1d03",
+      "rust_controller_sha256": "bed40a734885c26aaa36f99ed92a67314fb39330797b3323fa190eba42b71b95",
+      "controller_main_pid": 3096441,
+      "vm_pytest": "18 passed, 0 failed (23.42s)",
+      "vm_rust_tests": "movy-fuzz 14 passed + rust_controller 14 suites (181 passed, 0 failed)",
+      "services_active": 8
+    }
   },
   "active_directive": {
     "id": "C-MOVY-01-06-INTEGRATION-20261117",
-    "status": "active",
+    "status": "cutover_verified_monitoring_live_witness",
     "message_file": "docs/00-AGENT-COMMUNICATION.md",
     "anchor": "complete-architecture-order",
     "scope": "Full Movy v0.0.4 integration + 01/06 Erkenntnis/Ausfuehrung/Vertrauen loop + VM execution on shadow-control; Zero-Belobog; GitLab deferred by user"
@@ -309,7 +317,7 @@
           "rust_controller/src/**",
           "rust_controller/tests/**"
         ],
-        "status": "ready"
+        "status": "completed"
       },
       {
         "id": "AGENT-B-PYTHON-KUZU-CLOUD",
@@ -322,7 +330,7 @@
           "cloud_platform/**",
           "tests/**"
         ],
-        "status": "ready"
+        "status": "completed"
       },
       {
         "id": "AGENT-C-REVIEW-VM",
@@ -330,7 +338,7 @@
         "paths": [
           "read-only verification + VM shadow-control rollout checks"
         ],
-        "status": "ready"
+        "status": "completed"
       }
     ]
   },
@@ -338,31 +346,36 @@
     {
       "id": "P2-MOVY",
       "scope": "Wire FlashWrapper + Pyth PTB prefix & fix ProceedsOracle mint_for_testing FP",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "P3-RUST-06",
-      "scope": "Concrete PropertySpec SMT2/Move/PARALLAX gRPC live replay + RA1 defaults + Skry flags",
-      "status": "pending"
+      "scope": "Concrete PropertySpec SMT2/Move/PARALLAX gRPC live replay + RA1 defaults + Skry flags + StrictGateVerdict order + FiveWindowAccumulator",
+      "status": "completed"
     },
     {
       "id": "P3-PYTHON-KUZU",
-      "scope": "Unify Kuzu schema/lock + AST return regex + MCP native verification + cloud_sync token/BI stream",
-      "status": "pending"
+      "scope": "Unify Kuzu schema/lock + AST return regex + MCP native verification + cloud_sync token/BI stream + Python 3.12 pydantic warning fix",
+      "status": "completed"
     },
     {
       "id": "P4-VM-CUTOVER",
-      "scope": "shadow-control .venv systemd execs + orchestrator 85c6c17b + single release build + V01-V12 E2E",
-      "status": "pending"
+      "scope": "shadow-control .venv systemd execs + User=User + single release build + V01-V12 E2E",
+      "status": "completed"
     }
   ],
   "communication": {
     "channel_md": "docs/00-AGENT-COMMUNICATION.md",
-    "last_partner_message_seen": "A-20261117-2157-01",
+    "last_partner_message_seen": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",
+    "last_argon_message": {
+      "id": "A-20261118-0118-01",
+      "at": "2026-11-18T01:18:00+01:00",
+      "status": "vm_cutover_and_live_verification_complete"
+    },
     "last_codex_response": {
       "id": "C-ACCEPTED-PLAN-IMPLEMENTATION-RESULTS-20261117-01",
       "at": "2026-11-17T22:41:00+01:00",
-      "status": "written_ack_pending"
+      "status": "acknowledged_and_superseded_by_vm_cutover"
     }
   }
 }

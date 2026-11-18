@@ -168,6 +168,50 @@ pub struct MovyExecutionOptions {
     pub epoch: Option<u64>,
     pub epoch_ms: Option<u64>,
     pub database_url: Option<String>,
+    /// `--onchains` (comma-separated package addresses).
+    #[serde(default)]
+    pub onchain_packages: Vec<String>,
+    /// `--histories` as explicit package addresses (preferred over the `histories` file).
+    #[serde(default)]
+    pub history_addresses: Vec<String>,
+    /// `-g/--graphql` fallback for missing dynamic fields (off by default: RAM-snapshot mode).
+    #[serde(default)]
+    pub graphql: bool,
+    /// `--disable-profit-oracle` (ProceedsOracle). Default false => oracle active.
+    #[serde(default)]
+    pub disable_profit_oracle: bool,
+    /// `--disable-defects-oracle` (BoolJudgement/InfiniteLoop/PrecisionLoss/TypeConversion/Overflow).
+    /// Default false => all defect oracles active. TypedBugOracle is always active in Movy.
+    #[serde(default)]
+    pub disable_defects_oracle: bool,
+    /// `--flash-wrapper <cetus|nemo|deepbook|scallop|navi>`.
+    #[serde(default)]
+    pub flash_wrapper: Option<String>,
+    /// `--pyth-vaa-prefix <hex|utf8>` (4-step Pyth pull PTB prefix).
+    #[serde(default)]
+    pub pyth_vaa_prefix: Option<String>,
+}
+
+/// Valid `--flash-wrapper` venues accepted by the in-tree Movy `FlashWrapper::from_venue`.
+pub const MOVY_FLASH_WRAPPER_VENUES: [&str; 5] = ["cetus", "nemo", "deepbook", "scallop", "navi"];
+
+/// Reads Sui addresses from either a comma/whitespace separated literal or a file with such tokens.
+/// Only `0x`-prefixed hex tokens are kept, so paths are never passed where Movy expects addresses.
+pub fn resolve_movy_address_list(spec: &Path) -> Vec<String> {
+    let raw = if spec.is_file() {
+        std::fs::read_to_string(spec).unwrap_or_default()
+    } else {
+        spec.display().to_string()
+    };
+    raw.split(|c: char| c == ',' || c.is_whitespace())
+        .map(|t| t.trim().trim_matches('"'))
+        .filter(|t| {
+            t.len() > 2
+                && (t.starts_with("0x") || t.starts_with("0X"))
+                && t[2..].chars().all(|c| c.is_ascii_hexdigit())
+        })
+        .map(|t| t.to_lowercase())
+        .collect()
 }
 
 /// Resolved Move target package, persistent Movy snapshot files, seed file, and PARALLAX gRPC endpoint.
@@ -1351,16 +1395,30 @@ impl VmExecutionBridge {
             args.push("--deploy-at".to_string());
             args.push(deploy_at.clone());
         }
-        if let Some(ref hist) = options.histories {
-            args.push("--histories".to_string());
-            args.push(hist.display().to_string());
+        if !options.onchain_packages.is_empty() {
+            args.push("--onchains".to_string());
+            args.push(options.onchain_packages.join(","));
         }
-        if !options.object_addresses.is_empty() {
+        // Movy expects comma-separated MoveAddress lists, never file paths.
+        let mut histories = options.history_addresses.clone();
+        if histories.is_empty() {
+            if let Some(ref hist) = options.histories {
+                histories = resolve_movy_address_list(hist);
+            }
+        }
+        if !histories.is_empty() {
+            args.push("--histories".to_string());
+            args.push(histories.join(","));
+        }
+        let mut objects = options.object_addresses.clone();
+        if objects.is_empty() {
+            if let Some(obj) = options.objects.as_ref().or(options.objects_file.as_ref()) {
+                objects = resolve_movy_address_list(obj);
+            }
+        }
+        if !objects.is_empty() {
             args.push("--objects".to_string());
-            args.push(options.object_addresses.join(","));
-        } else if let Some(ref obj) = options.objects.as_ref().or(options.objects_file.as_ref()) {
-            args.push("--objects".to_string());
-            args.push(obj.display().to_string());
+            args.push(objects.join(","));
         }
         for src in &options.extra_sources {
             args.push("--extra-sources".to_string());
@@ -1415,6 +1473,34 @@ impl VmExecutionBridge {
                     args.push("--cycle-limit".to_string());
                     args.push(climit.to_string());
                 }
+                if options.graphql {
+                    args.push("--graphql".to_string());
+                }
+                // All 7 native oracles stay active unless explicitly disabled.
+                if options.disable_profit_oracle {
+                    args.push("--disable-profit-oracle".to_string());
+                }
+                if options.disable_defects_oracle {
+                    args.push("--disable-defects-oracle".to_string());
+                }
+                if let Some(ref venue) = options.flash_wrapper {
+                    let v = venue.trim().to_lowercase();
+                    if !MOVY_FLASH_WRAPPER_VENUES.contains(&v.as_str()) {
+                        return Err(format!(
+                            "invalid --flash-wrapper venue '{}'; expected one of {:?}",
+                            venue, MOVY_FLASH_WRAPPER_VENUES
+                        ));
+                    }
+                    args.push("--flash-wrapper".to_string());
+                    args.push(v);
+                }
+                if let Some(ref vaa) = options.pyth_vaa_prefix {
+                    let vaa = vaa.trim();
+                    if !vaa.is_empty() {
+                        args.push("--pyth-vaa-prefix".to_string());
+                        args.push(vaa.to_string());
+                    }
+                }
                 args.push("-l".to_string());
                 args.push(local_package.display().to_string());
             }
@@ -1446,11 +1532,12 @@ impl VmExecutionBridge {
                 args.push(local_package.display().to_string());
             }
             MovySubcommand::SuiReplaySeedTrace => {
-                args.push("sui".to_string());
-                args.push("replay-seed".to_string());
-                args.push("--trace".to_string());
-                args.push("-l".to_string());
-                args.push(local_package.display().to_string());
+                // `movy sui replay-seed` requires -s <seed> -e <env.bin> -m <fuzz_meta.json>;
+                // those are not part of MovyExecutionOptions, so never emit an incomplete command.
+                return Err(
+                    "replay-seed requires seed/env/meta paths; use build_movy_replay_seed_args"
+                        .to_string(),
+                );
             }
             MovySubcommand::SuiStaticAnalysis => {
                 args.push("sui".to_string());
@@ -2069,9 +2156,17 @@ impl VmExecutionBridge {
             seed_path.display().to_string(),
         ];
 
+        // Movy writes `env.bin` + `fuzz_meta.json` (sui/fuzz.rs); legacy names are last resort.
+        let find_in_pkg = |names: &[&str]| -> Option<PathBuf> {
+            let pkg = package_dir?;
+            names
+                .iter()
+                .flat_map(|n| [pkg.join(n), pkg.join("output_latest").join(n)])
+                .find(|p| p.is_file())
+        };
         let resolved_env = env_path
             .map(|p| p.to_path_buf())
-            .or_else(|| package_dir.map(|p| p.join("env.json")).filter(|p| p.exists()));
+            .or_else(|| find_in_pkg(&["env.bin", "env.json"]));
         if let Some(env) = resolved_env {
             args.push("-e".to_string());
             args.push(env.display().to_string());
@@ -2079,7 +2174,7 @@ impl VmExecutionBridge {
 
         let resolved_meta = meta_path
             .map(|p| p.to_path_buf())
-            .or_else(|| package_dir.map(|p| p.join("meta.json")).filter(|p| p.exists()));
+            .or_else(|| find_in_pkg(&["fuzz_meta.json", "meta.json"]));
         if let Some(meta) = resolved_meta {
             args.push("-m".to_string());
             args.push(meta.display().to_string());
@@ -2692,6 +2787,31 @@ impl VmExecutionBridge {
         Ok(args)
     }
 
+    /// Maps a requested oracle set onto Movy's real toggles `(disable_profit, disable_defects)`.
+    /// Empty set => every oracle active. Movy's defect group (BoolJudgement, InfiniteLoop,
+    /// PrecisionLoss, TypeConversion, Overflow) can only be toggled as a whole, so it stays active
+    /// if any member is requested. TypedBugOracle is always active in Movy.
+    pub fn movy_oracle_disable_flags(
+        oracles: &[crate::framework_adapters::MovyNativeOracleKind],
+    ) -> (bool, bool) {
+        use crate::framework_adapters::MovyNativeOracleKind as K;
+        if oracles.is_empty() {
+            return (false, false);
+        }
+        let profit = oracles.contains(&K::ProceedsOracle);
+        let defects = oracles.iter().any(|o| {
+            matches!(
+                o,
+                K::BoolJudgementOracle
+                    | K::InfiniteLoopOracle
+                    | K::PrecisionLossOracle
+                    | K::TypeConversionOracle
+                    | K::OverflowOracle
+            )
+        });
+        (!profit, !defects)
+    }
+
     /// Builds `movy sui fuzz` command args strictly matching stock Movy v0.0.4 CLI (OHNE `-f`, OHNE `--trace`, OHNE `--oracles`, OHNE `-e`/`-m`!).
     pub fn build_movy_fuzz_snapshot_args(
         local_package: &Path,
@@ -2728,7 +2848,11 @@ impl VmExecutionBridge {
             time_limit_secs: Some(time_limit_secs),
             out_dir: Some(out_dir.to_path_buf()),
             install_dir,
-            typed_bug_abort: !oracles.is_empty(),
+            // Event mode (false) is required: `movy::oracle::crash_because` emits a `Crash` event and
+            // does not abort, so abort mode would silently drop all custom-invariant findings.
+            typed_bug_abort: false,
+            disable_profit_oracle: Self::movy_oracle_disable_flags(oracles).0,
+            disable_defects_oracle: Self::movy_oracle_disable_flags(oracles).1,
             lcov: tracer.lcov_output_path.as_ref().map(PathBuf::from),
             disable_dependency_checks: true,
             ..Default::default()
@@ -3647,9 +3771,145 @@ mod tests {
             Path::new("/tmp/test_out"),
         ).expect("snapshot fuzz args build failed");
 
-        assert!(args.contains(&"--typed-bug-abort".to_string()), "native bug oracles enable --typed-bug-abort on sui fuzz");
+        // Event-mode: typed_bug_abort is now false (using oracle::crash_because events).
+        // With both ProceedsOracle and PrecisionLossOracle, neither profit nor defects are disabled.
+        assert!(!args.contains(&"--disable-profit-oracle".to_string()),
+            "ProceedsOracle is requested => --disable-profit-oracle must NOT be emitted");
+        assert!(!args.contains(&"--disable-defects-oracle".to_string()),
+            "PrecisionLossOracle is a defect => --disable-defects-oracle must NOT be emitted");
         assert!(args.contains(&"--rpc".to_string()));
         assert!(args.contains(&"http://127.0.0.1:9002".to_string()));
+    }
+
+    #[test]
+    fn test_movy_oracle_disable_flags_all_active() {
+        let (dp, dd) = VmExecutionBridge::movy_oracle_disable_flags(&[]);
+        assert!(!dp, "empty oracle list => all active, no disables");
+        assert!(!dd, "empty oracle list => all active, no disables");
+    }
+
+    #[test]
+    fn test_movy_oracle_disable_flags_profit_only() {
+        let (dp, dd) = VmExecutionBridge::movy_oracle_disable_flags(&[MovyNativeOracleKind::ProceedsOracle]);
+        assert!(!dp, "ProceedsOracle requested => profit stays enabled");
+        assert!(dd, "no defect oracle requested => defects disabled");
+    }
+
+    #[test]
+    fn test_movy_oracle_disable_flags_defects_only() {
+        let oracles = vec![MovyNativeOracleKind::OverflowOracle, MovyNativeOracleKind::BoolJudgementOracle];
+        let (dp, dd) = VmExecutionBridge::movy_oracle_disable_flags(&oracles);
+        assert!(dp, "no ProceedsOracle => profit disabled");
+        assert!(!dd, "defect oracles requested => defects enabled");
+    }
+
+    #[test]
+    fn test_build_movy_cmd_args_flash_and_pyth_flags() {
+        let opts = MovyExecutionOptions {
+            rpc_endpoint: Some("http://127.0.0.1:9002".to_string()),
+            time_limit_secs: Some(60),
+            out_dir: Some(PathBuf::from("/tmp/flash_test")),
+            flash_wrapper: Some("cetus".to_string()),
+            pyth_vaa_prefix: Some("abcdef01".to_string()),
+            graphql: true,
+            disable_profit_oracle: true,
+            ..Default::default()
+        };
+        let args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiFuzz,
+            Path::new("dummy/pkg"),
+            &opts,
+        )
+        .unwrap();
+        assert!(args.windows(2).any(|w| w == ["--flash-wrapper", "cetus"]));
+        assert!(args.windows(2).any(|w| w == ["--pyth-vaa-prefix", "abcdef01"]));
+        assert!(args.contains(&"--graphql".to_string()));
+        assert!(args.contains(&"--disable-profit-oracle".to_string()));
+        assert!(!args.contains(&"--disable-defects-oracle".to_string()));
+    }
+
+    #[test]
+    fn test_build_movy_cmd_args_invalid_flash_venue_rejected() {
+        let opts = MovyExecutionOptions {
+            rpc_endpoint: Some("http://127.0.0.1:9002".to_string()),
+            flash_wrapper: Some("INVALID".to_string()),
+            ..Default::default()
+        };
+        let result = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiFuzz,
+            Path::new("dummy/pkg"),
+            &opts,
+        );
+        assert!(result.is_err(), "Invalid flash venue must be rejected");
+    }
+
+    #[test]
+    fn test_build_movy_cmd_args_replay_seed_requires_dedicated_builder() {
+        let opts = MovyExecutionOptions::default();
+        let result = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiReplaySeedTrace,
+            Path::new("dummy/pkg"),
+            &opts,
+        );
+        assert!(result.is_err(), "SuiReplaySeedTrace via build_movy_cmd_args must fail");
+    }
+
+    #[test]
+    fn test_replay_seed_fallback_prefers_env_bin_and_fuzz_meta_json() {
+        let base = std::env::temp_dir().join(format!("shadow_replay_fallback_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let seed = base.join("seed.json");
+        let env_bin = base.join("env.bin");
+        let fuzz_meta = base.join("fuzz_meta.json");
+        std::fs::write(&seed, b"{}").unwrap();
+        std::fs::write(&env_bin, b"ENV").unwrap();
+        std::fs::write(&fuzz_meta, b"{}").unwrap();
+
+        let args = VmExecutionBridge::build_movy_replay_seed_args(
+            &seed,
+            None,
+            None,
+            Some(&base),
+        );
+        assert!(args.windows(2).any(|w| w[0] == "-e" && w[1].contains("env.bin")),
+            "fallback must find env.bin, not env.json");
+        assert!(args.windows(2).any(|w| w[0] == "-m" && w[1].contains("fuzz_meta.json")),
+            "fallback must find fuzz_meta.json, not meta.json");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_resolve_movy_address_list_from_string_and_file() {
+        let addrs = resolve_movy_address_list(Path::new("0x1,0x2,0xdeadbeef"));
+        assert_eq!(addrs, vec!["0x1", "0x2", "0xdeadbeef"]);
+
+        // Non-hex or path-like values are filtered out
+        let no_addrs = resolve_movy_address_list(Path::new("/mnt/disks/shadow/data"));
+        assert!(no_addrs.is_empty(), "filesystem paths must not pass the hex filter");
+
+        let mixed = resolve_movy_address_list(Path::new("0xABC,notanaddr,0x123"));
+        assert_eq!(mixed, vec!["0xabc", "0x123"]);
+    }
+
+    #[test]
+    fn test_onchain_packages_emitted_in_fuzz_args() {
+        let opts = MovyExecutionOptions {
+            rpc_endpoint: Some("http://127.0.0.1:9002".to_string()),
+            onchain_packages: vec!["0xabc".to_string(), "0xdef".to_string()],
+            history_addresses: vec!["0x111".to_string()],
+            ..Default::default()
+        };
+        let args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiFuzz,
+            Path::new("dummy/pkg"),
+            &opts,
+        )
+        .unwrap();
+        assert!(args.windows(2).any(|w| w == ["--onchains", "0xabc,0xdef"]));
+        assert!(args.windows(2).any(|w| w == ["--histories", "0x111"]));
     }
 
     #[test]

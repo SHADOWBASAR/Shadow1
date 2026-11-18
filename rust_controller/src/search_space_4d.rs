@@ -1324,6 +1324,29 @@ mod tests {
         let bare_free_vars = "(set-logic QF_BV)\n(declare-fun pre_balance () (_ BitVec 256))\n(declare-fun post_balance () (_ BitVec 256))\n(assert (bvult post_balance pre_balance))\n(check-sat)\n";
         assert!(crate::generated_invariants::is_ungrounded_free_var_smt(bare_free_vars));
 
+        // Fail-closed rejection on empty/unqualified/mock seeds
+        for bad_proto in ["", "mock_pkg", "target_pkg"] {
+            let ungrounded_seed = ConcreteExecutionSeed4D::new_canonical(
+                bad_proto,
+                "pool",
+                "swap",
+                "",
+                0,
+                0,
+                0,
+            );
+            let (_spec, ungrounded_compiled) =
+                crate::generated_invariants::synthesize_dynamic_property_spec(&ungrounded_seed, None);
+            assert!(
+                crate::generated_invariants::is_ungrounded_free_var_smt(
+                    &ungrounded_compiled.smtlib2_qf_bv256_theorem
+                ),
+                "Empty/mock target '{}' must fail closed to ungrounded SMT template",
+                bad_proto
+            );
+        }
+
+        // Valid qualified target + resolved defect triple emits [CONCRETE_TARGET_SMT2]
         let seed = ConcreteExecutionSeed4D::new_canonical(
             "Cetus",
             "pool",
@@ -1334,7 +1357,8 @@ mod tests {
             0,
         );
         let (_spec, compiled) = crate::generated_invariants::synthesize_dynamic_property_spec(&seed, None);
-        assert!(crate::generated_invariants::is_ungrounded_free_var_smt(
+        assert!(compiled.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
+        assert!(!crate::generated_invariants::is_ungrounded_free_var_smt(
             &compiled.smtlib2_qf_bv256_theorem
         ));
     }

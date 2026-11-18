@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-17T23:15:00+01:00",
+  "updated_at": "2026-11-18T01:18:00+01:00",
   "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration. Blocker/release-hold JSON artifacts cleared per user directive.",
-  "current_phase": "PHASE_2_3_MOVY_01_06_INTEGRATION_AND_VM_CUTOVER",
+  "current_phase": "PHASE_5_6_MOVY_01_06_VM_CUTOVER_VERIFIED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "acceptance": {
     "core_runtime": {
@@ -172,5 +172,66 @@
     "verified_findings_v4": 3666,
     "dual_solver_total_races": 168267,
     "neo4j_nodes_total": 14783
+  },
+  "vm_cutover_2026_11_18": {
+    "at": "2026-11-18T01:16:16+01:00",
+    "host": "shadow-control (shadow-511912, europe-west3-a)",
+    "backup_dir": "/mnt/disks/shadow-data/backups/pre_cutover_20261118",
+    "movy_sha256": "7cb70ee8c2798f571d7a57da09ddc6aae8887a6377adaada95a0f59ef6ac1d03",
+    "movy_fuzz_lib_release_tests": "14 passed, 0 failed (0.04s on VM)",
+    "rust_controller_sha256": "bed40a734885c26aaa36f99ed92a67314fb39330797b3323fa190eba42b71b95",
+    "rust_controller_main_pid": 3096441,
+    "rust_controller_proc_exe_match": true,
+    "rust_controller_release_tests": "14 suites, 181 passed, 0 failed (VM)",
+    "rust_controller_local_tests": "182 passed, 0 failed before main.rs M1/M2 edit; bin 10 passed + c06 4 passed after M1/M2 edit",
+    "vm_python_tests": "18 passed, 0 failed (23.42s in /mnt/disks/shadow-data/Shadow1/.venv/bin/pytest)",
+    "systemd_python_execs": "/mnt/disks/shadow-data/Shadow1/.venv/bin/python (User=User across all 5 Python units + shadow-rust-controller)",
+    "active_services": [
+      "shadow-rust-controller",
+      "shadow-movy-orchestrator",
+      "shadow-movy-engine",
+      "shadow-prometheus-exporter",
+      "shadow-telemetry-engine",
+      "shadow-ops-auto-error-watchdog",
+      "sui-fork-339738000",
+      "openclaw-gateway"
+    ],
+    "movy_flags_live": [
+      "--typed-bug-abort",
+      "--disable-profit-oracle",
+      "--disable-defects-oracle",
+      "--flash-wrapper",
+      "--pyth-vaa-prefix"
+    ],
+    "kuzu_w1_w10_status": "OK (FunctionNode=3246, ProtocolNode=14, MissionTripletNode=1591, DualGraphNode=1074, daemon kuzu_w_hints=2)",
+    "parallax_v2_grpc_ports": {
+      "9002": "http=200 grpc-status=13",
+      "9005": "http=200 grpc-status=13"
+    },
+    "frameworks_live_rc0": [
+      "movy static-analysis",
+      "movy replay-seed --trace",
+      "z3 4.11.2",
+      "cvc5 1.4.2",
+      "sui-prover 1.5.3",
+      "revela 1.0.1-alpha",
+      "move-scanner",
+      "skry (45 rules)",
+      "knowdit",
+      "cvlm (honest wrapper; certoraSuiProver remains unavailable in runtime)"
+    ],
+    "sophia_episodes_total": 8710,
+    "cognee_telemetry_events": 15480,
+    "verified_findings_v4": 3666,
+    "neo4j_nodes_total": 15119,
+    "neo4j_relationships_total": 19327,
+    "dual_solver_races_total": 168267,
+    "dual_solver_sat_races": 37,
+    "watchdog_alerts": {
+      "critical": 0,
+      "warning": 14,
+      "info": 0
+    },
+    "note": "full_loop_accepted remains false until a live WITNESS_CONFIRMED >$100 extraction episode with independent second witness and negative control completes in the daemon."
   }
 }

@@ -3,6 +3,7 @@ use std::{
     io::Write,
     num::NonZero,
     path::{Path, PathBuf},
+    str::FromStr,
     time::Duration,
 };
 
@@ -208,7 +209,7 @@ where
     )
 }
 
-fn fuzz_impl<T>(
+fn fuzz_impl_with_options<T>(
     meta: FuzzMetadata,
     env: SuiTestingEnv<T>,
     output: &Option<PathBuf>,
@@ -218,6 +219,8 @@ fn fuzz_impl<T>(
     disable_profit_oracle: bool,
     disable_defects_oracle: bool,
     lcov: Option<(PathBuf, LineCoverageMap)>,
+    flash_wrapper: Option<String>,
+    pyth_vaa_prefix: Option<String>,
 ) -> Result<(), MovyError>
 where
     T: ObjectStoreCachedStore
@@ -370,47 +373,94 @@ where
         info!("Ingested {} non-empty Multi-Hop PTB & SMT seeds from corpus/ and queue/", loaded_seeds);
     }
 
-    // if let Some(flash) = &self.flash {
-    //     let flash_wrapper = FlashWrapper::from_str_with_store(flash, &db)?;
-    //     let mut flash_seed = SuiFuzzInput::flash(flash_wrapper.clone())?;
+    let pyth_vaa_nonempty = pyth_vaa_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
-    //     tokio::task::block_in_place(|| {
-    //         tokio::runtime::Handle::current().block_on(async {
-    //             state
-    //                 .fuzz_state_mut()
-    //                 .analyze_object_types(&rpc, &executor.db)
-    //                 .await?;
-    //             match flash_wrapper.provider {
-    //                 FlashProvider::Cetus { package, .. } => {
-    //                     state
-    //                         .fuzz_state_mut()
-    //                         .add_single_package(&rpc, package, &executor.db)
-    //                         .await?;
-    //                 }
-    //                 FlashProvider::Nemo { package, .. } => {
-    //                     state
-    //                         .fuzz_state_mut()
-    //                         .add_single_package(&rpc, package, &executor.db)
-    //                         .await?;
-    //                 }
-    //             }
+    if let Some(venue) = flash_wrapper.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        match crate::flash::FlashWrapper::from_venue(venue, 1_000_000_000) {
+            Some(fw) => {
+                let pkg = fw.package_address();
+                let pkg_present = state.fuzz_state().get_package_metadata(&pkg).is_some();
+                let missing_objs: Vec<_> = fw
+                    .object_addresses()
+                    .into_iter()
+                    .filter(|addr| executor.executor.db.get_object(&(*addr).into()).is_none())
+                    .collect();
 
-    //             Ok::<_, MovyError>(())
-    //         })
-    //     })?;
-    //     executor.disable_oracles();
-    //     process_key_store(&mut flash_seed.ptb, &state, &executor.db);
-
-    //     info!("We will add an input:\n{}", &flash_seed);
-    //     let (result, _corpus_id) =
-    //         fuzzer.evaluate_input(&mut state, &mut executor, &mut mgr, &flash_seed)?;
-
-    //     if !result.is_corpus() || result.is_solution() {
-    //         return Err(eyre!("flash input is unexpected with {:?}", result).into());
-    //     }
-    //     remove_process_key_store(&mut flash_seed.ptb);
-    //     executor.enable_oracles();
-    // }
+                if !pkg_present || !missing_objs.is_empty() {
+                    warn!(
+                        "Skipping --flash-wrapper {} seed injection safely: package_present={}, missing_objects={:?}",
+                        venue, pkg_present, missing_objs
+                    );
+                } else {
+                    let mut flash_seed = MoveFuzzInput::new().with_flash(fw.clone());
+                    if let Some(vaa) = pyth_vaa_nonempty {
+                        let wormhole_pkg = movy_types::input::MoveAddress::from_str(
+                            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+                        )
+                        .ok();
+                        let pyth_pkg = movy_types::input::MoveAddress::from_str(
+                            "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd",
+                        )
+                        .ok();
+                        let pyth_ready = wormhole_pkg
+                            .and_then(|p| state.fuzz_state().get_package_metadata(&p))
+                            .is_some()
+                            && pyth_pkg
+                                .and_then(|p| state.fuzz_state().get_package_metadata(&p))
+                                .is_some();
+                        if pyth_ready {
+                            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa(
+                                &mut flash_seed.sequence,
+                                vaa,
+                            );
+                        } else {
+                            warn!(
+                                "Skipping --pyth-vaa-prefix injection on flash seed for {}: Pyth/Wormhole package metadata absent in snapshot",
+                                venue
+                            );
+                        }
+                    }
+                    match fuzzer.add_input(&mut state, &mut executor, &mut mgr, flash_seed) {
+                        Ok(corpus_id) => {
+                            info!("Seeded flash-loan input {} into corpus (id={:?})", fw, corpus_id);
+                        }
+                        Err(e) => {
+                            warn!("Flash-loan seed {} skipped safely ({}); continuing fuzz loop", fw, e);
+                        }
+                    }
+                }
+            }
+            None => {
+                warn!("Unknown --flash-wrapper venue '{}'; expected cetus|nemo|deepbook|scallop|navi", venue);
+            }
+        }
+    } else if let Some(vaa) = pyth_vaa_nonempty {
+        let wormhole_pkg = movy_types::input::MoveAddress::from_str(
+            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+        )
+        .ok();
+        let pyth_pkg = movy_types::input::MoveAddress::from_str(
+            "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd",
+        )
+        .ok();
+        let pyth_ready = wormhole_pkg
+            .and_then(|p| state.fuzz_state().get_package_metadata(&p))
+            .is_some()
+            && pyth_pkg
+                .and_then(|p| state.fuzz_state().get_package_metadata(&p))
+                .is_some();
+        if pyth_ready {
+            let mut pyth_seed = MoveFuzzInput::new();
+            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut pyth_seed.sequence, vaa);
+            let _ = fuzzer.add_input(&mut state, &mut executor, &mut mgr, pyth_seed);
+            info!("Injected Pyth Pull-Oracle 4-step PTB prefix seed");
+        } else {
+            warn!("Skipping --pyth-vaa-prefix seed safely: Pyth/Wormhole package metadata absent in snapshot");
+        }
+    }
 
     #[cfg(feature = "pprof")]
     let guard = pprof::ProfilerGuardBuilder::default()
@@ -659,7 +709,7 @@ pub fn fuzz(
     disable_defects_oracle: bool,
     lcov: Option<(PathBuf, LineCoverageMap)>,
 ) -> Result<(), MovyError> {
-    fuzz_impl(
+    fuzz_impl_with_options(
         meta,
         env,
         output,
@@ -669,6 +719,44 @@ pub fn fuzz(
         disable_profit_oracle,
         disable_defects_oracle,
         lcov,
+        None,
+        None,
+    )?;
+    Ok(())
+}
+
+pub fn fuzz_with_flash_and_pyth(
+    meta: FuzzMetadata,
+    env: SuiTestingEnv<
+        impl ObjectStoreCachedStore
+        + ObjectStoreInfo
+        + ObjectSuiStoreCommit
+        + BackingStore
+        + Clone
+        + 'static,
+    >,
+    output: &Option<PathBuf>,
+    time_limit: Option<u64>,
+    cycles_limit: Option<u64>,
+    typed_bug_abort: bool,
+    disable_profit_oracle: bool,
+    disable_defects_oracle: bool,
+    lcov: Option<(PathBuf, LineCoverageMap)>,
+    flash_wrapper: Option<String>,
+    pyth_vaa_prefix: Option<String>,
+) -> Result<(), MovyError> {
+    fuzz_impl_with_options(
+        meta,
+        env,
+        output,
+        time_limit,
+        cycles_limit,
+        typed_bug_abort,
+        disable_profit_oracle,
+        disable_defects_oracle,
+        lcov,
+        flash_wrapper,
+        pyth_vaa_prefix,
     )?;
     Ok(())
 }

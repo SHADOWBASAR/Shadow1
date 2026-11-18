@@ -1103,6 +1103,10 @@ impl FullForkPtbVerifier {
         }
     }
 
+    pub fn grpc_simulation_path() -> &'static str {
+        "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction"
+    }
+
     pub async fn verify_candidate_in_full_fork(
         candidate_id: &str,
         property_id: &str,
@@ -1126,36 +1130,47 @@ impl FullForkPtbVerifier {
         };
         let endpoint = endpoint_owned.as_str();
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(500))
-            .build()
-            .unwrap_or_default();
-
-        let rpc_payload = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "sui_dryRunTransactionBlock",
-            "params": [format!("candidate_ptb_{}", candidate_id)]
-        });
+        let is_synthetic = candidate_id.trim().is_empty()
+            || candidate_id.to_ascii_lowercase().contains("synthetic")
+            || ptb_commands_count < 2
+            || !observed_delta_usd.is_finite()
+            || observed_delta_usd <= 0.0;
 
         let mut live_fork_confirmed = false;
-        if let Ok(resp) = client.post(endpoint).json(&rpc_payload).send().await {
-            if resp.status().is_success() {
-                if let Ok(json) = resp.json::<serde_json::Value>().await {
-                    if json.get("error").is_none() && json.get("result").is_some() {
-                        live_fork_confirmed = true;
-                    }
+        if !is_synthetic {
+            let sim_client = SuiSimulationClient::new(endpoint_kind);
+            let tx_bytes = format!("candidate_ptb_{}", candidate_id).into_bytes();
+            let _envelope = sim_client.build_replay_payload(
+                &tx_bytes,
+                "0x0000000000000000000000000000000000000000000000000000000000000000",
+                50_000_000,
+            );
+            let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
+                transaction_bytes: tx_bytes,
+                sender: "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+                gas_price: 1_000,
+                gas_budget: 50_000_000,
+            };
+            // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
+            // (never raw HTTP/2 socket ping alone and never JSON-RPC `sui_dryRunTransactionBlock`).
+            if let Ok(resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                endpoint,
+                &grpc_req,
+            )
+            .await
+            {
+                let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
+                let has_concrete_effects =
+                    !resp.events.is_empty() || !resp.return_values.is_empty() || resp.gas_computation_cost > 0;
+                if status_ok && resp.error_message.is_none() && has_concrete_effects {
+                    live_fork_confirmed = true;
                 }
             }
-        }
-        if !live_fork_confirmed {
-            // Do NOT promote raw HTTP/2 socket reachability alone as a PTB replay proof (`R2` fail-closed contract).
-            live_fork_confirmed = false;
         }
 
         let is_verified = live_fork_confirmed && observed_delta_usd > 100.0 && ptb_commands_count >= 2;
         let status = if is_verified {
-            "CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_RPC"
+            "CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC"
         } else if observed_delta_usd > 100.0 && ptb_commands_count >= 2 {
             "REJECTED_UNVERIFIED_FORK_REPLAY"
         } else {

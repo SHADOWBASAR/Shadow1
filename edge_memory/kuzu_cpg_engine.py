@@ -28,6 +28,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 _LOCAL_LOCKS = set()
+_LOCAL_LOCK_REFS: Dict[str, int] = {}
+_LOCAL_LOCK_OWNERS: Dict[str, Tuple[int, bool]] = {}
 _LOCAL_LOCKS_LOCK = threading.Lock()
 
 
@@ -39,21 +41,32 @@ def acquire_edge_writer_lock(
 ):
     """Reusable cross-process file-lock context manager using O_CREAT | O_EXCL.
 
-    Compatible with edge_recovery.writer.lock semantics and reentrant within
-    the current process.
+    Compatible with edge_recovery.writer.lock semantics and refcounted-reentrant
+    within the current process so nested RW engine/method locks never unlink early.
     """
     p = Path(lock_path).resolve()
     p.parent.mkdir(parents=True, exist_ok=True)
     str_path = str(p)
 
     with _LOCAL_LOCKS_LOCK:
-        if str_path in _LOCAL_LOCKS:
+        if _LOCAL_LOCK_REFS.get(str_path, 0) > 0:
+            _LOCAL_LOCK_REFS[str_path] += 1
+            _LOCAL_LOCKS.add(str_path)
+            entered_reentrant = True
+        else:
+            entered_reentrant = False
+
+    if entered_reentrant:
+        try:
             yield p
-            return
+        finally:
+            _release_local_lock_ref(str_path, p)
+        return
 
     deadline = time.time() + timeout_seconds
     fd = None
     created = False
+    adopted = False
     while time.time() < deadline:
         try:
             fd = os.open(str_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -64,35 +77,48 @@ def acquire_edge_writer_lock(
             try:
                 content = p.read_text(encoding="utf-8", errors="ignore")
                 if content.startswith(f"{os.getpid()}:") or '"node_id"' in content:
-                    with _LOCAL_LOCKS_LOCK:
-                        _LOCAL_LOCKS.add(str_path)
-                    try:
-                        yield p
-                    finally:
-                        with _LOCAL_LOCKS_LOCK:
-                            _LOCAL_LOCKS.discard(str_path)
-                    return
+                    adopted = True
+                    break
             except Exception:
                 pass
             time.sleep(retry_interval)
 
-    if not created or fd is None:
+    if not created and not adopted:
         raise TimeoutError(f"Could not acquire edge writer lock at {lock_path} within {timeout_seconds}s")
 
     with _LOCAL_LOCKS_LOCK:
+        _LOCAL_LOCK_REFS[str_path] = _LOCAL_LOCK_REFS.get(str_path, 0) + 1
         _LOCAL_LOCKS.add(str_path)
+        if created and fd is not None:
+            _LOCAL_LOCK_OWNERS.setdefault(str_path, (fd, True))
+        else:
+            _LOCAL_LOCK_OWNERS.setdefault(str_path, (-1, False))
     try:
         yield p
     finally:
-        with _LOCAL_LOCKS_LOCK:
-            _LOCAL_LOCKS.discard(str_path)
+        _release_local_lock_ref(str_path, p)
+
+
+def _release_local_lock_ref(str_path: str, lock_path: Path) -> None:
+    owner_fd = -1
+    should_unlink = False
+    with _LOCAL_LOCKS_LOCK:
+        remaining = _LOCAL_LOCK_REFS.get(str_path, 0) - 1
+        if remaining > 0:
+            _LOCAL_LOCK_REFS[str_path] = remaining
+            return
+        _LOCAL_LOCK_REFS.pop(str_path, None)
+        _LOCAL_LOCKS.discard(str_path)
+        owner_fd, should_unlink = _LOCAL_LOCK_OWNERS.pop(str_path, (-1, False))
+    if owner_fd >= 0:
         try:
-            os.close(fd)
+            os.close(owner_fd)
         except OSError:
             pass
+    if should_unlink:
         try:
-            if p.exists():
-                p.unlink()
+            if lock_path.exists():
+                lock_path.unlink()
         except OSError:
             pass
 
@@ -463,34 +489,92 @@ class KuzuCpgEngine:
         self.lock_path = Path(self.db_path).parent / "edge_recovery.writer.lock"
         self.db = None
         self.conn = None
+        self.read_only = bool(read_only)
+        self._writer_lock_cm: Any = None
         if kuzu is not None:
             p = Path(self.db_path)
             p.parent.mkdir(parents=True, exist_ok=True)
-            # Safety invariant: never delete or unlink existing DB when reset_existing=False
-            if reset_existing and p.exists():
-                try:
-                    if p.is_dir():
-                        shutil.rmtree(p)
-                    else:
-                        p.unlink()
-                        for wal in p.parent.glob(p.name + "*"):
-                            wal.unlink(missing_ok=True)
-                except Exception:
-                    pass
             # 450 MB buffer pool size compliant with Jetson RAM budget (< 1.2 GB)
             buffer_pool_size = max_db_size_mb * 1024 * 1024
-            use_ro = bool(read_only and not reset_existing and p.exists())
-            if use_ro:
+            if read_only and not reset_existing:
+                if not p.exists():
+                    raise RuntimeError(
+                        f"Kùzu read_only=True requires existing database at {self.db_path}"
+                    )
                 try:
-                    self.db = kuzu.Database(self.db_path, buffer_pool_size=buffer_pool_size, read_only=True)
-                except Exception:
-                    self.db = kuzu.Database(self.db_path, buffer_pool_size=buffer_pool_size)
-                    use_ro = False
+                    self.db = kuzu.Database(
+                        self.db_path, buffer_pool_size=buffer_pool_size, read_only=True
+                    )
+                    self.conn = kuzu.Connection(self.db)
+                    self.read_only = True
+                except Exception as ro_exc:
+                    self.close()
+                    raise RuntimeError(
+                        f"Kùzu read-only open failed at {self.db_path} (fail-closed, no RW fallback): {ro_exc}"
+                    ) from ro_exc
             else:
-                self.db = kuzu.Database(self.db_path, buffer_pool_size=buffer_pool_size)
-            self.conn = kuzu.Connection(self.db)
-            if not use_ro:
-                self.init_schema()
+                lock_cm = acquire_edge_writer_lock(self.lock_path)
+                lock_cm.__enter__()
+                self._writer_lock_cm = lock_cm
+                try:
+                    # Safety invariant: never delete or unlink existing DB when reset_existing=False
+                    if reset_existing and p.exists():
+                        try:
+                            if p.is_dir():
+                                shutil.rmtree(p)
+                            else:
+                                p.unlink()
+                                for wal in p.parent.glob(p.name + "*"):
+                                    wal.unlink(missing_ok=True)
+                        except Exception:
+                            pass
+                    self.db = kuzu.Database(
+                        self.db_path, buffer_pool_size=buffer_pool_size, read_only=False
+                    )
+                    self.conn = kuzu.Connection(self.db)
+                    self.read_only = False
+                    self.init_schema()
+                except BaseException:
+                    self.close()
+                    raise
+
+    def close(self) -> None:
+        """Deterministically close Kùzu connection, database handle, and release writer lock."""
+        conn = getattr(self, "conn", None)
+        db = getattr(self, "db", None)
+        lock_cm = getattr(self, "_writer_lock_cm", None)
+        self.conn = None
+        self.db = None
+        self._writer_lock_cm = None
+        try:
+            if conn is not None and hasattr(conn, "close"):
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            if db is not None and hasattr(db, "close"):
+                try:
+                    db.close()
+                except Exception:
+                    pass
+        finally:
+            if lock_cm is not None:
+                try:
+                    lock_cm.__exit__(None, None, None)
+                except Exception:
+                    pass
+
+    def __enter__(self) -> "KuzuCpgEngine":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def init_schema(self) -> None:
         """Create Node and Edge tables if they do not already exist."""
@@ -1119,105 +1203,121 @@ class KuzuCpgEngine:
         except Exception:
             pass
 
-        # 6. Explicit skry_edges list if provided
-        if skry_edges and isinstance(skry_edges, list):
+        # 6. Explicit skry_edges list if provided (supports dicts AND 3-tuples (src, rel, dst))
+        if skry_edges:
             for edge in skry_edges:
-                if not isinstance(edge, dict):
+                if isinstance(edge, dict):
+                    rel_type = str(edge.get("rel") or edge.get("edge_type") or "").strip().upper()
+                    src_id = str(edge.get("from") or edge.get("src") or edge.get("source_id") or "").strip()
+                    dst_id = str(edge.get("to") or edge.get("dst") or edge.get("target_id") or "").strip()
+                    src_rev = str(edge.get("source_revision") or "v11.0")
+                    pkg_dig = str(edge.get("package_digest") or "sha256")
+                elif isinstance(edge, (list, tuple)) and len(edge) >= 3:
+                    src_id = str(edge[0] or "").strip()
+                    rel_type = str(edge[1] or "").strip().upper()
+                    dst_id = str(edge[2] or "").strip()
+                    src_rev = str(edge[3]) if len(edge) > 3 and edge[3] else "v11.0"
+                    pkg_dig = str(edge[4]) if len(edge) > 4 and edge[4] else "sha256"
+                else:
                     continue
-                rel_type = edge.get("rel") or edge.get("edge_type", "")
-                src_id = edge.get("from") or edge.get("source_id", "")
-                dst_id = edge.get("to") or edge.get("target_id", "")
-                src_rev = edge.get("source_revision", "v11.0")
-                pkg_dig = edge.get("package_digest", "sha256")
+
+                if not src_id or not rel_type or not dst_id:
+                    continue
+
                 if rel_type in ("WRITES_SHARED", "READS_FEED", "TAKES_CAP"):
                     try:
                         self.conn.execute(
                             "MERGE (fn:FunctionNode {id: $fid}) ON CREATE SET fn.package_id = 'sui_pkg', fn.module_name = 'mod', fn.function_name = $fid, fn.is_entry = false, fn.visibility = 'public'",
-                            {"fid": src_id}
+                            {"fid": src_id},
                         )
                         self.conn.execute(
                             "MERGE (sh:SharedObjectNode {id: $sid}) ON CREATE SET sh.object_id = $sid, sh.struct_tag = '0x2::object::Shared', sh.initial_version = 1, sh.is_consensus_shared = true",
-                            {"sid": dst_id}
+                            {"sid": dst_id},
                         )
                         self.conn.execute(
-                            f"MATCH (f:FunctionNode), (s:SharedObjectNode) WHERE f.id = '{src_id}' AND s.id = '{dst_id}' "
-                            f"CREATE (f)-[:{rel_type} {{source_revision: '{src_rev}', package_digest: '{pkg_dig}'}}]->(s)"
+                            f"MATCH (f:FunctionNode), (s:SharedObjectNode) WHERE f.id = $src AND s.id = $dst "
+                            f"CREATE (f)-[:{rel_type} {{source_revision: $rev, package_digest: $dig}}]->(s)",
+                            {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         key = f"skry_{rel_type.lower()}"
                         if key in stats:
                             stats[key] += 1
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        print(f"[Kùzu Skry Edge Warning] {rel_type} ({src_id}->{dst_id}): {exc}", file=sys.stderr)
                 elif rel_type in ("GUARDS", "CHECKS_SENDER"):
                     try:
                         self.conn.execute(
                             "MERGE (f1:FunctionNode {id: $f1}) ON CREATE SET f1.package_id = 'sui_pkg', f1.module_name = 'mod', f1.function_name = $f1, f1.is_entry = false, f1.visibility = 'public'",
-                            {"f1": src_id}
+                            {"f1": src_id},
                         )
                         self.conn.execute(
                             "MERGE (f2:FunctionNode {id: $f2}) ON CREATE SET f2.package_id = 'sui_pkg', f2.module_name = 'mod', f2.function_name = $f2, f2.is_entry = false, f2.visibility = 'public'",
-                            {"f2": dst_id}
+                            {"f2": dst_id},
                         )
                         self.conn.execute(
-                            f"MATCH (f1:FunctionNode), (f2:FunctionNode) WHERE f1.id = '{src_id}' AND f2.id = '{dst_id}' "
-                            f"CREATE (f1)-[:{rel_type} {{source_revision: '{src_rev}', package_digest: '{pkg_dig}'}}]->(f2)"
+                            f"MATCH (f1:FunctionNode), (f2:FunctionNode) WHERE f1.id = $src AND f2.id = $dst "
+                            f"CREATE (f1)-[:{rel_type} {{source_revision: $rev, package_digest: $dig}}]->(f2)",
+                            {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         key = f"skry_{rel_type.lower()}"
                         if key in stats:
                             stats[key] += 1
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        print(f"[Kùzu Skry Edge Warning] {rel_type} ({src_id}->{dst_id}): {exc}", file=sys.stderr)
                 elif rel_type == "UPGRADED_FROM":
                     try:
                         self.conn.execute(
                             "MERGE (p1:ProtocolNode {id: $p1}) ON CREATE SET p1.name = $p1, p1.package_address = '0x0', p1.tvl_tier = 'Tier_1_DEX', p1.is_cross_protocol = false",
-                            {"p1": src_id}
+                            {"p1": src_id},
                         )
                         self.conn.execute(
                             "MERGE (p2:ProtocolNode {id: $p2}) ON CREATE SET p2.name = $p2, p2.package_address = '0x0', p2.tvl_tier = 'Tier_1_DEX', p2.is_cross_protocol = false",
-                            {"p2": dst_id}
+                            {"p2": dst_id},
                         )
                         self.conn.execute(
-                            f"MATCH (p1:ProtocolNode), (p2:ProtocolNode) WHERE p1.id = '{src_id}' AND p2.id = '{dst_id}' "
-                            f"CREATE (p1)-[:UPGRADED_FROM {{source_revision: '{src_rev}', package_digest: '{pkg_dig}'}}]->(p2)"
+                            "MATCH (p1:ProtocolNode), (p2:ProtocolNode) WHERE p1.id = $src AND p2.id = $dst "
+                            "CREATE (p1)-[:UPGRADED_FROM {source_revision: $rev, package_digest: $dig}]->(p2)",
+                            {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         stats["skry_upgraded_from"] += 1
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        print(f"[Kùzu Skry Edge Warning] UPGRADED_FROM ({src_id}->{dst_id}): {exc}", file=sys.stderr)
                 elif rel_type == "PINNED_TO":
                     try:
                         self.conn.execute(
                             "MERGE (e:ExecutionNode {id: $eid}) ON CREATE SET e.tx_digest = $eid, e.sender = '0x0', e.gas_used = 1000, e.status = 'SUCCESS'",
-                            {"eid": src_id}
+                            {"eid": src_id},
                         )
                         self.conn.execute(
                             "MERGE (p:ProtocolNode {id: $pid}) ON CREATE SET p.name = $pid, p.package_address = '0x0', p.tvl_tier = 'Tier_1_DEX', p.is_cross_protocol = false",
-                            {"pid": dst_id}
+                            {"pid": dst_id},
                         )
                         self.conn.execute(
-                            f"MATCH (e:ExecutionNode), (p:ProtocolNode) WHERE e.id = '{src_id}' AND p.id = '{dst_id}' "
-                            f"CREATE (e)-[:PINNED_TO {{source_revision: '{src_rev}', package_digest: '{pkg_dig}'}}]->(p)"
+                            "MATCH (e:ExecutionNode), (p:ProtocolNode) WHERE e.id = $src AND p.id = $dst "
+                            "CREATE (e)-[:PINNED_TO {source_revision: $rev, package_digest: $dig}]->(p)",
+                            {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         stats["skry_pinned_to"] += 1
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        print(f"[Kùzu Skry Edge Warning] PINNED_TO ({src_id}->{dst_id}): {exc}", file=sys.stderr)
                 elif rel_type == "WRAPS_OBJECT":
                     try:
                         self.conn.execute(
                             "MERGE (s1:SharedObjectNode {id: $s1}) ON CREATE SET s1.object_id = $s1, s1.struct_tag = 'tag1', s1.initial_version = 1, s1.is_consensus_shared = true",
-                            {"s1": src_id}
+                            {"s1": src_id},
                         )
                         self.conn.execute(
                             "MERGE (s2:SharedObjectNode {id: $s2}) ON CREATE SET s2.object_id = $s2, s2.struct_tag = 'tag2', s2.initial_version = 1, s2.is_consensus_shared = false",
-                            {"s2": dst_id}
+                            {"s2": dst_id},
                         )
                         self.conn.execute(
-                            f"MATCH (s1:SharedObjectNode), (s2:SharedObjectNode) WHERE s1.id = '{src_id}' AND s2.id = '{dst_id}' "
-                            f"CREATE (s1)-[:WRAPS_OBJECT {{source_revision: '{src_rev}', package_digest: '{pkg_dig}'}}]->(s2)"
+                            "MATCH (s1:SharedObjectNode), (s2:SharedObjectNode) WHERE s1.id = $src AND s2.id = $dst "
+                            "CREATE (s1)-[:WRAPS_OBJECT {source_revision: $rev, package_digest: $dig}]->(s2)",
+                            {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         stats["skry_wraps_object"] += 1
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        print(f"[Kùzu Skry Edge Warning] WRAPS_OBJECT ({src_id}->{dst_id}): {exc}", file=sys.stderr)
 
         stats["contracts"] = stats["contracts_ingested"]
         stats["functions"] = stats["functions_ingested"]
@@ -2062,66 +2162,182 @@ def main_cli() -> None:
 
     is_ro_cli = bool(args.query or args.export_4_formats or args.multihop_benchmark) and not bool(args.ingest_movy_sqlite or args.upsert_finding)
     engine = KuzuCpgEngine(db_path=args.db_path, reset_existing=False, read_only=is_ro_cli)
-    if args.multihop_benchmark:
-        print(json.dumps(engine.benchmark_multihop_vs_neo4j(neo4j_uri=args.neo4j_uri), indent=2))
-        return
-    if args.export_4_formats:
-        res = engine.export_query_in_4_formats(args.export_4_formats)
-        safe_res = {}
-        for k, v in res.items():
-            if k == "dataframe" and v is not None:
-                safe_res[k] = v.to_dict(orient="records") if hasattr(v, "to_dict") else str(v)
-            elif k == "arrow" and v is not None:
-                safe_res[k] = {col: [str(x) for x in v[col].to_pylist()] for col in v.column_names} if hasattr(v, "column_names") else str(v)
-            elif k == "networkx" and v is not None:
-                safe_res[k] = {"num_nodes": v.number_of_nodes(), "num_edges": v.number_of_edges()} if hasattr(v, "number_of_nodes") else str(v)
-            else:
-                safe_res[k] = v
-        print(json.dumps(safe_res, indent=2))
-    elif args.ingest_movy_sqlite:
-        sqlite_path = args.ingest_movy_sqlite
-        if not os.path.exists(sqlite_path):
-            print(json.dumps({"error": f"SQLite not found: {sqlite_path}"}))
+    try:
+        if args.multihop_benchmark:
+            print(json.dumps(engine.benchmark_multihop_vs_neo4j(neo4j_uri=args.neo4j_uri), indent=2))
             return
-        conn = sqlite3.connect(sqlite_path)
-        cur = conn.cursor()
-        contracts, functions, calls, structs = [], [], [], []
-        try:
-            contracts = cur.execute("SELECT id, name, relative_file_path FROM contract").fetchall()
-        except Exception:
-            pass
-        try:
-            functions = cur.execute("SELECT id, name, args, relative_file_path, 'public', 1 FROM function").fetchall()
-        except Exception:
-            pass
-        try:
-            calls = cur.execute("SELECT lhs_id, rhs_id, description FROM function_call").fetchall()
-        except Exception:
-            pass
-        try:
-            structs = cur.execute("SELECT s.id, c.name, s.name, s.generic_params, s.fields FROM move_struct s JOIN contract c ON s.contract_id = c.id").fetchall()
-        except Exception:
-            pass
-        conn.close()
-        res = engine.ingest_movy_repo_graph(contracts=contracts, functions=functions, calls=calls, structs=structs)
-        print(json.dumps(res, indent=2))
-    elif args.upsert_finding:
-        payload = json.loads(args.upsert_finding)
-        res = engine.upsert_dual_graph_finding(
-            finding_id=payload["finding_id"],
-            property_id=payload.get("property_id", "PROP-UNKNOWN"),
-            protocol_name=payload.get("protocol_name", "Sui_Move"),
-            channel=payload.get("channel", "Betrag"),
-            delta_accum_net=float(payload.get("delta_accum_net", 0.0)),
-            reproducibility_score=float(payload.get("reproducibility_score", 1.0)),
-            checkpoint_seq=int(payload.get("checkpoint_seq", 0)),
-        )
-        print(json.dumps(res))
-    elif args.query:
-        rows, elapsed_ms = engine.query(args.query)
-        print(json.dumps({"rows": rows, "elapsed_ms": round(elapsed_ms, 3)}))
+        if args.export_4_formats:
+            res = engine.export_query_in_4_formats(args.export_4_formats)
+            safe_res = {}
+            for k, v in res.items():
+                if k == "dataframe" and v is not None:
+                    safe_res[k] = v.to_dict(orient="records") if hasattr(v, "to_dict") else str(v)
+                elif k == "arrow" and v is not None:
+                    safe_res[k] = {col: [str(x) for x in v[col].to_pylist()] for col in v.column_names} if hasattr(v, "column_names") else str(v)
+                elif k == "networkx" and v is not None:
+                    safe_res[k] = {"num_nodes": v.number_of_nodes(), "num_edges": v.number_of_edges()} if hasattr(v, "number_of_nodes") else str(v)
+                else:
+                    safe_res[k] = v
+            print(json.dumps(safe_res, indent=2))
+        elif args.ingest_movy_sqlite:
+            sqlite_path = args.ingest_movy_sqlite
+            if not os.path.exists(sqlite_path):
+                print(json.dumps({"error": f"SQLite not found: {sqlite_path}"}))
+                return
+            conn = sqlite3.connect(sqlite_path)
+            cur = conn.cursor()
+            contracts, functions, calls, structs = [], [], [], []
+            try:
+                contracts = cur.execute("SELECT id, name, relative_file_path FROM contract").fetchall()
+            except Exception:
+                pass
+            try:
+                functions = cur.execute("SELECT id, name, args, relative_file_path, 'public', 1 FROM function").fetchall()
+            except Exception:
+                pass
+            try:
+                calls = cur.execute("SELECT lhs_id, rhs_id, description FROM function_call").fetchall()
+            except Exception:
+                pass
+            try:
+                structs = cur.execute("SELECT s.id, c.name, s.name, s.generic_params, s.fields FROM move_struct s JOIN contract c ON s.contract_id = c.id").fetchall()
+            except Exception:
+                pass
+            conn.close()
+            res = engine.ingest_movy_repo_graph(contracts=contracts, functions=functions, calls=calls, structs=structs)
+            print(json.dumps(res, indent=2))
+        elif args.upsert_finding:
+            payload = json.loads(args.upsert_finding)
+            res = engine.upsert_dual_graph_finding(
+                finding_id=payload["finding_id"],
+                property_id=payload.get("property_id", "PROP-UNKNOWN"),
+                protocol_name=payload.get("protocol_name", "Sui_Move"),
+                channel=payload.get("channel", "Betrag"),
+                delta_accum_net=float(payload.get("delta_accum_net", 0.0)),
+                reproducibility_score=float(payload.get("reproducibility_score", 1.0)),
+                checkpoint_seq=int(payload.get("checkpoint_seq", 0)),
+            )
+            print(json.dumps(res))
+        elif args.query:
+            rows, elapsed_ms = engine.query(args.query)
+            print(json.dumps({"rows": rows, "elapsed_ms": round(elapsed_ms, 3)}))
+        else:
+            print(json.dumps(engine.benchmark_latency()))
+    finally:
+        engine.close()
+
+
+KUZU_DB_SCHEMA_ANCHORS: Dict[str, Tuple[str, ...]] = {
+    "kuzu_db": ("FunctionNode", "ProtocolNode", "MissionTripletNode", "DualGraphNode"),
+    "kuzu_cpg.db": ("CpgNode", "TaintFlow", "VerifiedBounty"),
+    "kuzu_l2_db": ("Function", "SharedObject", "Package", "Oracle"),
+}
+
+
+def resolve_kuzu_db_targets(base_dir: Optional[Path | str] = None) -> Dict[str, Path]:
+    """Resolve canonical paths for `kuzu_db`, `kuzu_cpg.db`, and `kuzu_l2_db` across local and VM layouts."""
+    if base_dir is not None:
+        root = Path(base_dir)
+        mem = root / "data" / "memory" if (root / "data").is_dir() else root
+        l2 = root / "movy_engine" / "kuzu_l2_db" if (root / "movy_engine").exists() else mem / "kuzu_l2_db"
+        return {
+            "kuzu_db": mem / "kuzu_db",
+            "kuzu_cpg.db": mem / "kuzu_cpg.db",
+            "kuzu_l2_db": l2,
+        }
+
+    repo_root = Path(__file__).resolve().parent.parent
+    vm_root = Path("/mnt/disks/shadow-data")
+    if vm_root.exists():
+        mem = vm_root / "Shadow1" / "data" / "memory"
+        l2 = vm_root / "movy_engine" / "kuzu_l2_db"
     else:
-        print(json.dumps(engine.benchmark_latency()))
+        mem = repo_root / "data" / "memory"
+        l2 = mem / "kuzu_l2_db"
+    return {
+        "kuzu_db": mem / "kuzu_db",
+        "kuzu_cpg.db": mem / "kuzu_cpg.db",
+        "kuzu_l2_db": l2,
+    }
+
+
+def inspect_kuzu_db_schema_and_counts(db_path: Path | str) -> Dict[str, Any]:
+    """Read-only, schema-aware Kùzu probe for `kuzu_db`, `kuzu_cpg.db`, and `kuzu_l2_db`.
+
+    Always closes `Connection` and `Database` before returning and never queries
+    non-existent `MoveFunction` tables.
+    """
+    p = Path(db_path)
+    name = p.name
+    if not p.exists():
+        return {"db_path": str(p), "db_name": name, "status": "missing", "counts": {}}
+    if kuzu is None:
+        return {"db_path": str(p), "db_name": name, "status": "kuzu_unavailable", "counts": {}}
+
+    anchors = KUZU_DB_SCHEMA_ANCHORS.get(
+        name,
+        ("FunctionNode", "Function", "CpgNode", "ProtocolNode", "MissionTripletNode", "DualGraphNode"),
+    )
+    ro_db = None
+    ro_conn = None
+    try:
+        ro_db = kuzu.Database(str(p), read_only=True)
+        ro_conn = kuzu.Connection(ro_db)
+        present_tables: List[str] = []
+        try:
+            tbl_res = ro_conn.execute("CALL SHOW_TABLES() RETURN *;")
+            try:
+                while tbl_res.has_next():
+                    row = tbl_res.get_next()
+                    if len(row) >= 2:
+                        present_tables.append(str(row[1]))
+                    elif row:
+                        present_tables.append(str(row[0]))
+            finally:
+                tbl_res.close()
+        except Exception:
+            present_tables = []
+
+        target_tables = (
+            [t for t in anchors if t in present_tables]
+            if present_tables
+            else list(anchors)
+        )
+        counts: Dict[str, int] = {}
+        for tbl in target_tables:
+            try:
+                qres = ro_conn.execute(f"MATCH (n:{tbl}) RETURN count(n);")
+                try:
+                    counts[tbl] = int(qres.get_next()[0]) if qres.has_next() else 0
+                finally:
+                    qres.close()
+            except Exception:
+                continue
+
+        return {
+            "db_path": str(p),
+            "db_name": name,
+            "status": "read_only_verified",
+            "tables": present_tables,
+            "counts": counts,
+        }
+    except Exception as exc:
+        err_msg = str(exc)
+        status = "lock_held_by_active_writer" if "lock" in err_msg.lower() else f"probe_error:{exc.__class__.__name__}"
+        return {"db_path": str(p), "db_name": name, "status": status, "error": err_msg, "counts": {}}
+    finally:
+        if ro_conn is not None and hasattr(ro_conn, "close"):
+            try:
+                ro_conn.close()
+            except Exception:
+                pass
+        if ro_db is not None and hasattr(ro_db, "close"):
+            try:
+                ro_db.close()
+            except Exception:
+                pass
+        del ro_conn
+        del ro_db
 
 
 def extract_cpg_movy_seed_data(max_nodes: int = 250) -> Dict[str, Any]:

@@ -86,22 +86,22 @@ impl<I, S> SequenceMutator<I, S> {
             }
             match provider {
                 FlashProvider::Cetus { .. } => {
-                    if idx as usize >= ptb.commands.len() - 3 || idx == 0 {
+                    if idx as usize >= ptb.commands.len().saturating_sub(3) || idx == 0 {
                         return;
                     }
                 }
                 FlashProvider::Nemo { .. } => {
-                    if idx as usize >= ptb.commands.len() - 1 || idx <= 1 {
+                    if idx as usize >= ptb.commands.len().saturating_sub(1) || idx <= 1 {
                         return;
                     }
                 }
                 FlashProvider::DeepBookV3 { .. } => {
-                    if idx as usize >= ptb.commands.len() - 2 || idx == 0 {
+                    if idx as usize >= ptb.commands.len().saturating_sub(2) || idx == 0 {
                         return;
                     }
                 }
                 FlashProvider::Scallop { .. } | FlashProvider::Navi { .. } | FlashProvider::Suilend { .. } => {
-                    if idx as usize >= ptb.commands.len() - 1 || idx == 0 {
+                    if idx as usize >= ptb.commands.len().saturating_sub(1) || idx == 0 {
                         return;
                     }
                 }
@@ -363,19 +363,19 @@ impl<I, S> SequenceMutator<I, S> {
             let (idx, used_arguments) = if let Some(provider) = &self.flash {
                 match provider {
                     FlashProvider::Cetus { .. } => (
-                        ptb.commands.len() - 3,
+                        ptb.commands.len().saturating_sub(3),
                         vec![SequenceArgument::NestedResult(0, 2)],
                     ),
                     FlashProvider::Nemo { .. } => (
-                        ptb.commands.len() - 1,
+                        ptb.commands.len().saturating_sub(1),
                         vec![SequenceArgument::NestedResult(1, 1)],
                     ),
                     FlashProvider::DeepBookV3 { .. } => (
-                        ptb.commands.len() - 2,
+                        ptb.commands.len().saturating_sub(2),
                         vec![SequenceArgument::NestedResult(0, 0)],
                     ),
                     FlashProvider::Scallop { .. } | FlashProvider::Navi { .. } | FlashProvider::Suilend { .. } => (
-                        ptb.commands.len() - 1,
+                        ptb.commands.len().saturating_sub(1),
                         vec![SequenceArgument::Result(0)],
                     ),
                 }

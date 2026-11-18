@@ -436,16 +436,22 @@ index 3b52fc6..ac05748 100644
 +    }
 +}
 diff --git a/crates/movy-fuzz/src/flash.rs b/crates/movy-fuzz/src/flash.rs
-index c4395f2..ea8c185 100644
+index c4395f2..760936e 100644
 --- a/crates/movy-fuzz/src/flash.rs
 +++ b/crates/movy-fuzz/src/flash.rs
-@@ -1,4 +1,4 @@
+@@ -1,6 +1,9 @@
 -use std::fmt::Display;
 +use std::{fmt::Display, str::FromStr};
  
- use movy_types::input::{MoveAddress, MoveStructTag, MoveTypeTag, SuiObjectInputArgument};
+-use movy_types::input::{MoveAddress, MoveStructTag, MoveTypeTag, SuiObjectInputArgument};
++use movy_types::input::{
++    InputArgument, MoveAddress, MoveCall, MoveSequence, MoveSequenceCall, MoveStructTag,
++    MoveTypeTag, SequenceArgument, SuiObjectInputArgument,
++};
  use serde::{Deserialize, Serialize};
-@@ -10,6 +10,75 @@ pub struct FlashWrapper {
+ 
+ #[derive(Debug, Clone, Serialize, Deserialize, Hash, PartialEq, Eq)]
+@@ -10,6 +13,139 @@ pub struct FlashWrapper {
      pub initial_flash_amount: u64,
  }
  
@@ -470,6 +476,18 @@ index c4395f2..ea8c185 100644
 +                    coin_b: MoveTypeTag::Struct(sui_coin.clone()),
 +                    global_config: SuiObjectInputArgument::from_address(MoveAddress::from_str("0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f").ok()?),
 +                    pool: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab").ok()?),
++                    clock: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x6").ok()?),
++                },
++                sui_coin,
++                amount,
++            ))
++        } else if lower.contains("nemo") {
++            Some(Self::new(
++                FlashProvider::Nemo {
++                    package: MoveAddress::from_str("0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809").ok()?,
++                    coin: MoveTypeTag::Struct(sui_coin.clone()),
++                    version: SuiObjectInputArgument::from_address(MoveAddress::from_str("0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407").ok()?),
++                    py_state: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab").ok()?),
 +                    clock: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x6").ok()?),
 +                },
 +                sui_coin,
@@ -505,7 +523,7 @@ index c4395f2..ea8c185 100644
 +                sui_coin,
 +                amount,
 +            ))
-+        } else {
++        } else if lower.contains("navi") {
 +            Some(Self::new(
 +                FlashProvider::Navi {
 +                    package: MoveAddress::from_str("0xa99b8952d4f7d947e037650304d23794387ecd905758d2b9560c798b8922a4b1").ok()?,
@@ -514,6 +532,58 @@ index c4395f2..ea8c185 100644
 +                sui_coin,
 +                amount,
 +            ))
++        } else {
++            None
++        }
++    }
++
++    pub fn package_address(&self) -> MoveAddress {
++        match &self.provider {
++            FlashProvider::Cetus { package, .. }
++            | FlashProvider::Nemo { package, .. }
++            | FlashProvider::DeepBookV3 { package, .. }
++            | FlashProvider::Scallop { package, .. }
++            | FlashProvider::Navi { package, .. }
++            | FlashProvider::Suilend { package, .. } => *package,
++        }
++    }
++
++    pub fn object_addresses(&self) -> Vec<MoveAddress> {
++        match &self.provider {
++            FlashProvider::Cetus {
++                global_config,
++                pool,
++                clock,
++                ..
++            } => vec![
++                MoveAddress::from(global_config.id()),
++                MoveAddress::from(pool.id()),
++                MoveAddress::from(clock.id()),
++            ],
++            FlashProvider::Nemo {
++                version,
++                py_state,
++                clock,
++                ..
++            } => vec![
++                MoveAddress::from(version.id()),
++                MoveAddress::from(py_state.id()),
++                MoveAddress::from(clock.id()),
++            ],
++            FlashProvider::DeepBookV3 {
++                pool,
++                balance_manager,
++                ..
++            } => {
++                let mut objs = vec![MoveAddress::from(pool.id())];
++                if let Some(bm) = balance_manager {
++                    objs.push(MoveAddress::from(bm.id()));
++                }
++                objs
++            }
++            FlashProvider::Scallop { pool, .. }
++            | FlashProvider::Navi { pool, .. }
++            | FlashProvider::Suilend { pool, .. } => vec![MoveAddress::from(pool.id())],
 +        }
 +    }
 +}
@@ -521,7 +591,7 @@ index c4395f2..ea8c185 100644
  impl Display for FlashWrapper {
      fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
          f.write_fmt(format_args!(
-@@ -36,6 +105,25 @@ pub enum FlashProvider {
+@@ -36,6 +172,25 @@ pub enum FlashProvider {
          py_state: SuiObjectInputArgument,
          clock: SuiObjectInputArgument,
      },
@@ -547,7 +617,7 @@ index c4395f2..ea8c185 100644
  }
  
  impl Display for FlashProvider {
-@@ -69,6 +157,73 @@ impl Display for FlashProvider {
+@@ -69,6 +224,260 @@ impl Display for FlashProvider {
                  version.id(),
                  py_state.id()
              )),
@@ -563,14 +633,76 @@ index c4395f2..ea8c185 100644
 +            Self::Suilend { package, pool } => f.write_fmt(format_args!(
 +                "Suilend(package={}, pool={})", package, pool.id()
 +            )),
-         }
-     }
- }
++        }
++    }
++}
 +
-+/// Inject Pyth 4-Step Pull-Oracle PTB Prefix to ensure fresh price feed before DeFi entrypoints.
-+pub fn inject_pyth_pull_oracle_ptb_prefix(sequence: &mut movy_types::input::MoveSequence) {
-+    use movy_types::input::{MoveAddress, MoveCall, MoveSequenceCall, SequenceArgument};
++fn shift_sequence_arg(arg: &mut SequenceArgument, input_offset: u16, cmd_offset: u16) {
++    match arg {
++        SequenceArgument::GasCoin => {}
++        SequenceArgument::Input(i) => *i = i.saturating_add(input_offset),
++        SequenceArgument::Result(i) => *i = i.saturating_add(cmd_offset),
++        SequenceArgument::NestedResult(i, _sub) => *i = i.saturating_add(cmd_offset),
++    }
++}
 +
++fn shift_existing_commands(commands: &mut [MoveSequenceCall], input_offset: u16, cmd_offset: u16) {
++    for cmd in commands.iter_mut() {
++        match cmd {
++            MoveSequenceCall::Call(mc) => {
++                for arg in &mut mc.arguments {
++                    shift_sequence_arg(arg, input_offset, cmd_offset);
++                }
++            }
++            MoveSequenceCall::TransferObjects(args, dest) => {
++                for arg in args.iter_mut() {
++                    shift_sequence_arg(arg, input_offset, cmd_offset);
++                }
++                shift_sequence_arg(dest, input_offset, cmd_offset);
++            }
++            MoveSequenceCall::SplitCoins(coin, amounts) => {
++                shift_sequence_arg(coin, input_offset, cmd_offset);
++                for arg in amounts.iter_mut() {
++                    shift_sequence_arg(arg, input_offset, cmd_offset);
++                }
++            }
++            MoveSequenceCall::MergeCoins(coin, sources) => {
++                shift_sequence_arg(coin, input_offset, cmd_offset);
++                for arg in sources.iter_mut() {
++                    shift_sequence_arg(arg, input_offset, cmd_offset);
++                }
++            }
++            MoveSequenceCall::MakeMoveVec(_, args) => {
++                for arg in args.iter_mut() {
++                    shift_sequence_arg(arg, input_offset, cmd_offset);
++                }
++            }
++            MoveSequenceCall::Upgrade(_, _, _, ticket) => {
++                shift_sequence_arg(ticket, input_offset, cmd_offset);
++            }
++            MoveSequenceCall::Publish(_, _) => {}
++        }
++    }
++}
++
++pub fn decode_pyth_vaa_bytes(raw: &str) -> Vec<u8> {
++    let trimmed = raw.trim();
++    if trimmed.is_empty() {
++        return Vec::new();
++    }
++    let hex_candidate = trimmed.strip_prefix("0x").unwrap_or(trimmed);
++    if !hex_candidate.is_empty()
++        && hex_candidate.len() % 2 == 0
++        && hex_candidate.bytes().all(|b| b.is_ascii_hexdigit())
++    {
++        if let Ok(bytes) = const_hex::decode(hex_candidate) {
++            return bytes;
++        }
++    }
++    trimmed.as_bytes().to_vec()
++}
++
++fn build_pyth_prefix_commands() -> [MoveSequenceCall; 4] {
 +    let wormhole_pkg = MoveAddress::from_str("0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a").unwrap_or_default();
 +    let pyth_pkg = MoveAddress::from_str("0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd").unwrap_or_default();
 +
@@ -619,8 +751,133 @@ index c4395f2..ea8c185 100644
 +        arguments: vec![SequenceArgument::Result(2)],
 +    });
 +
-+    sequence.commands.splice(0..0, vec![cmd0, cmd1, cmd2, cmd3]);
++    [cmd0, cmd1, cmd2, cmd3]
 +}
++
++/// Inject Pyth 4-Step Pull-Oracle PTB Prefix to ensure fresh price feed before DeFi entrypoints.
++pub fn inject_pyth_pull_oracle_ptb_prefix(sequence: &mut MoveSequence) {
++    shift_existing_commands(&mut sequence.commands, 0, 4);
++    let cmds = build_pyth_prefix_commands();
++    sequence.commands.splice(0..0, cmds);
++}
++
++/// Prepend Pyth 4-Step Pull-Oracle PTB Prefix along with its 5 canonical input arguments
++/// (`wormhole_state`, `vaa_bytes`, `clock`, `pyth_state`, `price_info`) while shifting
++/// any pre-existing `Input` and `Result` references safely.
++pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa(sequence: &mut MoveSequence, vaa_hex_or_raw: &str) {
++    let wormhole_state_tag = MoveStructTag::from_str(
++        "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a::state::State",
++    )
++    .expect("valid wormhole state tag");
++    let clock_tag = MoveStructTag::from_str("0x2::clock::Clock").expect("valid clock tag");
++    let pyth_state_tag = MoveStructTag::from_str(
++        "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd::state::State",
++    )
++    .expect("valid pyth state tag");
++    let price_info_tag = MoveStructTag::from_str(
++        "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd::price_info::PriceInfoObject",
++    )
++    .expect("valid price info tag");
++
++    let vaa_bytes = decode_pyth_vaa_bytes(vaa_hex_or_raw)
++        .into_iter()
++        .map(InputArgument::U8)
++        .collect::<Vec<_>>();
++
++    let prefix_inputs = [
++        InputArgument::Object(
++            MoveTypeTag::Struct(wormhole_state_tag),
++            SuiObjectInputArgument::shared_object(
++                MoveAddress::from_str("0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c")
++                    .unwrap_or_default(),
++                1,
++                false,
++            ),
++        ),
++        InputArgument::Vector(MoveTypeTag::U8, vaa_bytes),
++        InputArgument::Object(
++            MoveTypeTag::Struct(clock_tag),
++            SuiObjectInputArgument::shared_object(
++                MoveAddress::from_str("0x6").unwrap_or_default(),
++                1,
++                false,
++            ),
++        ),
++        InputArgument::Object(
++            MoveTypeTag::Struct(pyth_state_tag),
++            SuiObjectInputArgument::shared_object(
++                MoveAddress::from_str("0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8")
++                    .unwrap_or_default(),
++                1,
++                false,
++            ),
++        ),
++        InputArgument::Object(
++            MoveTypeTag::Struct(price_info_tag),
++            SuiObjectInputArgument::from_address(
++                MoveAddress::from_str("0x7bef700f4bf92556b52dc0f3668e50455f7e0d4131c8b3f574b6c17ef0953708")
++                    .unwrap_or_default(),
++            ),
++        ),
++    ];
++
++    shift_existing_commands(&mut sequence.commands, prefix_inputs.len() as u16, 4);
++    sequence.inputs.splice(0..0, prefix_inputs);
++    sequence.commands.splice(0..0, build_pyth_prefix_commands());
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn test_from_venue_supports_all_canonical_venues_including_nemo() {
++        assert!(matches!(
++            FlashWrapper::from_venue("cetus", 1000).map(|w| w.provider),
++            Some(FlashProvider::Cetus { .. })
++        ));
++        assert!(matches!(
++            FlashWrapper::from_venue("nemo", 1000).map(|w| w.provider),
++            Some(FlashProvider::Nemo { .. })
++        ));
++        assert!(matches!(
++            FlashWrapper::from_venue("deepbook", 1000).map(|w| w.provider),
++            Some(FlashProvider::DeepBookV3 { .. })
++        ));
++        assert!(matches!(
++            FlashWrapper::from_venue("scallop", 1000).map(|w| w.provider),
++            Some(FlashProvider::Scallop { .. })
++        ));
++        assert!(matches!(
++            FlashWrapper::from_venue("navi", 1000).map(|w| w.provider),
++            Some(FlashProvider::Navi { .. })
++        ));
++        assert!(FlashWrapper::from_venue("unknown_venue", 1000).is_none());
++    }
++
++    #[test]
++    fn test_inject_pyth_prefix_with_vaa_shifts_existing_args() {
++        let mut seq = MoveSequence {
++            inputs: vec![InputArgument::U64(42)],
++            commands: vec![MoveSequenceCall::Call(MoveCall {
++                module_id: MoveAddress::two(),
++                module_name: "pool".to_string(),
++                function: "swap".to_string(),
++                type_arguments: vec![],
++                arguments: vec![SequenceArgument::Input(0), SequenceArgument::Result(0)],
++            })],
++        };
++        inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut seq, "0xdeadbeef");
++        assert_eq!(seq.inputs.len(), 6);
++        assert_eq!(seq.commands.len(), 5);
++        match &seq.commands[4] {
++            MoveSequenceCall::Call(mc) => {
++                assert_eq!(mc.arguments, vec![SequenceArgument::Input(5), SequenceArgument::Result(4)]);
++            }
++            other => panic!("unexpected command: {:?}", other),
+         }
+     }
+ }
 diff --git a/crates/movy-fuzz/src/input.rs b/crates/movy-fuzz/src/input.rs
 index fa4d627..ec286a3 100644
 --- a/crates/movy-fuzz/src/input.rs
@@ -1774,10 +2031,10 @@ index 57db519..2b1c15d 100644
                  if !matches!(instantiated_ret_ty, MoveTypeTag::Struct(_)) {
                      continue; // Only process struct return types
 diff --git a/crates/movy-fuzz/src/mutators/sequence.rs b/crates/movy-fuzz/src/mutators/sequence.rs
-index 113fe96..9229f61 100644
+index 113fe96..7ff30e1 100644
 --- a/crates/movy-fuzz/src/mutators/sequence.rs
 +++ b/crates/movy-fuzz/src/mutators/sequence.rs
-@@ -80,10 +80,13 @@ impl<I, S> SequenceMutator<I, S> {
+@@ -80,15 +80,28 @@ impl<I, S> SequenceMutator<I, S> {
          S: HasFuzzEnv,
      {
          if let Some(provider) = &self.flash {
@@ -1787,28 +2044,28 @@ index 113fe96..9229f61 100644
 +            }
              match provider {
                  FlashProvider::Cetus { .. } => {
-                     if idx as usize >= ptb.commands.len() - 3 || idx == 0 {
+-                    if idx as usize >= ptb.commands.len() - 3 || idx == 0 {
 -                        // We cannot remove the first or last commands (flash & repay)
++                    if idx as usize >= ptb.commands.len().saturating_sub(3) || idx == 0 {
                          return;
                      }
                  }
-@@ -92,6 +95,16 @@ impl<I, S> SequenceMutator<I, S> {
-                         return;
-                     }
-                 }
+                 FlashProvider::Nemo { .. } => {
+-                    if idx as usize >= ptb.commands.len() - 1 || idx <= 1 {
++                    if idx as usize >= ptb.commands.len().saturating_sub(1) || idx <= 1 {
++                        return;
++                    }
++                }
 +                FlashProvider::DeepBookV3 { .. } => {
-+                    if idx as usize >= ptb.commands.len() - 2 || idx == 0 {
++                    if idx as usize >= ptb.commands.len().saturating_sub(2) || idx == 0 {
 +                        return;
 +                    }
 +                }
 +                FlashProvider::Scallop { .. } | FlashProvider::Navi { .. } | FlashProvider::Suilend { .. } => {
-+                    if idx as usize >= ptb.commands.len() - 1 || idx == 0 {
-+                        return;
-+                    }
-+                }
-             }
-         } else if idx as usize >= ptb.commands.len() {
-             return;
++                    if idx as usize >= ptb.commands.len().saturating_sub(1) || idx == 0 {
+                         return;
+                     }
+                 }
 @@ -144,13 +157,13 @@ impl<I, S> SequenceMutator<I, S> {
              }
          }
@@ -1830,16 +2087,25 @@ index 113fe96..9229f61 100644
          for (arg, param) in movecall.arguments.iter().zip(function.parameters.iter()) {
              if matches!(
                  param,
-@@ -357,6 +370,14 @@ impl<I, S> SequenceMutator<I, S> {
-                         ptb.commands.len() - 1,
+@@ -350,13 +363,21 @@ impl<I, S> SequenceMutator<I, S> {
+             let (idx, used_arguments) = if let Some(provider) = &self.flash {
+                 match provider {
+                     FlashProvider::Cetus { .. } => (
+-                        ptb.commands.len() - 3,
++                        ptb.commands.len().saturating_sub(3),
+                         vec![SequenceArgument::NestedResult(0, 2)],
+                     ),
+                     FlashProvider::Nemo { .. } => (
+-                        ptb.commands.len() - 1,
++                        ptb.commands.len().saturating_sub(1),
                          vec![SequenceArgument::NestedResult(1, 1)],
                      ),
 +                    FlashProvider::DeepBookV3 { .. } => (
-+                        ptb.commands.len() - 2,
++                        ptb.commands.len().saturating_sub(2),
 +                        vec![SequenceArgument::NestedResult(0, 0)],
 +                    ),
 +                    FlashProvider::Scallop { .. } | FlashProvider::Navi { .. } | FlashProvider::Suilend { .. } => (
-+                        ptb.commands.len() - 1,
++                        ptb.commands.len().saturating_sub(1),
 +                        vec![SequenceArgument::Result(0)],
 +                    ),
                  }
@@ -1978,16 +2244,17 @@ index 12840eb..08d3f7d 100644
          if !param.is_mutable() {
              return MutationResult::Skipped;
 diff --git a/crates/movy-fuzz/src/operations/sui_fuzz.rs b/crates/movy-fuzz/src/operations/sui_fuzz.rs
-index 0bceda6..ecb002e 100644
+index 0bceda6..ed1a25d 100644
 --- a/crates/movy-fuzz/src/operations/sui_fuzz.rs
 +++ b/crates/movy-fuzz/src/operations/sui_fuzz.rs
-@@ -1,7 +1,13 @@
+@@ -1,7 +1,14 @@
 -use std::{collections::BTreeSet, num::NonZero, path::PathBuf, time::Duration};
 +use std::{
 +    collections::BTreeSet,
 +    io::Write,
 +    num::NonZero,
 +    path::{Path, PathBuf},
++    str::FromStr,
 +    time::Duration,
 +};
  
@@ -1997,7 +2264,7 @@ index 0bceda6..ecb002e 100644
  use crate::meta::{FuzzMetadata, HasFuzzMetadata};
  use crate::mutators::arg::ArgMutator;
  use crate::mutators::sequence::SequenceMutator;
-@@ -15,24 +21,169 @@ use crate::state::{ExtraNonSerdeFuzzState, HasExtraState, HasFuzzEnv, SuperState
+@@ -15,24 +22,169 @@ use crate::state::{ExtraNonSerdeFuzzState, HasExtraState, HasFuzzEnv, SuperState
  use crate::utils::{AppendOutcomeFeedback, SelectiveCorpus};
  use libafl::{
      Evaluator, Fuzzer, HasMetadata, StdFuzzer,
@@ -2169,7 +2436,25 @@ index 0bceda6..ecb002e 100644
  use sui_types::storage::BackingStore;
  use sui_types::storage::{BackingPackageStore, ObjectStore};
  use tracing::{info, warn};
-@@ -142,6 +293,8 @@ where
+@@ -57,7 +209,7 @@ where
+     )
+ }
+ 
+-fn fuzz_impl<T>(
++fn fuzz_impl_with_options<T>(
+     meta: FuzzMetadata,
+     env: SuiTestingEnv<T>,
+     output: &Option<PathBuf>,
+@@ -67,6 +219,8 @@ fn fuzz_impl<T>(
+     disable_profit_oracle: bool,
+     disable_defects_oracle: bool,
+     lcov: Option<(PathBuf, LineCoverageMap)>,
++    flash_wrapper: Option<String>,
++    pyth_vaa_prefix: Option<String>,
+ ) -> Result<(), MovyError>
+ where
+     T: ObjectStoreCachedStore
+@@ -142,6 +296,8 @@ where
              .map(|_| movy_replay::tracer::lcov::LineCoverageCollector::new()),
          epoch: state.fuzz_state().epoch,
          epoch_ms: state.fuzz_state().epoch_ms,
@@ -2178,10 +2463,51 @@ index 0bceda6..ecb002e 100644
          ph: std::marker::PhantomData,
      };
  
-@@ -159,6 +312,64 @@ where
+@@ -159,47 +315,152 @@ where
      let initial_input = MoveFuzzInput::new();
      fuzzer.add_input(&mut state, &mut executor, &mut mgr, initial_input)?;
  
+-    // if let Some(flash) = &self.flash {
+-    //     let flash_wrapper = FlashWrapper::from_str_with_store(flash, &db)?;
+-    //     let mut flash_seed = SuiFuzzInput::flash(flash_wrapper.clone())?;
+-
+-    //     tokio::task::block_in_place(|| {
+-    //         tokio::runtime::Handle::current().block_on(async {
+-    //             state
+-    //                 .fuzz_state_mut()
+-    //                 .analyze_object_types(&rpc, &executor.db)
+-    //                 .await?;
+-    //             match flash_wrapper.provider {
+-    //                 FlashProvider::Cetus { package, .. } => {
+-    //                     state
+-    //                         .fuzz_state_mut()
+-    //                         .add_single_package(&rpc, package, &executor.db)
+-    //                         .await?;
+-    //                 }
+-    //                 FlashProvider::Nemo { package, .. } => {
+-    //                     state
+-    //                         .fuzz_state_mut()
+-    //                         .add_single_package(&rpc, package, &executor.db)
+-    //                         .await?;
+-    //                 }
+-    //             }
+-
+-    //             Ok::<_, MovyError>(())
+-    //         })
+-    //     })?;
+-    //     executor.disable_oracles();
+-    //     process_key_store(&mut flash_seed.ptb, &state, &executor.db);
+-
+-    //     info!("We will add an input:\n{}", &flash_seed);
+-    //     let (result, _corpus_id) =
+-    //         fuzzer.evaluate_input(&mut state, &mut executor, &mut mgr, &flash_seed)?;
+-
+-    //     if !result.is_corpus() || result.is_solution() {
+-    //         return Err(eyre!("flash input is unexpected with {:?}", result).into());
+-    //     }
+-    //     remove_process_key_store(&mut flash_seed.ptb);
+-    //     executor.enable_oracles();
+-    // }
 +    if let Some(out) = output {
 +        let mut loaded_seeds = 0usize;
 +        for sub in ["corpus", "queue"] {
@@ -2240,10 +2566,98 @@ index 0bceda6..ecb002e 100644
 +        info!("Ingested {} non-empty Multi-Hop PTB & SMT seeds from corpus/ and queue/", loaded_seeds);
 +    }
 +
-     // if let Some(flash) = &self.flash {
-     //     let flash_wrapper = FlashWrapper::from_str_with_store(flash, &db)?;
-     //     let mut flash_seed = SuiFuzzInput::flash(flash_wrapper.clone())?;
-@@ -210,6 +421,14 @@ where
++    let pyth_vaa_nonempty = pyth_vaa_prefix
++        .as_deref()
++        .map(str::trim)
++        .filter(|s| !s.is_empty());
++
++    if let Some(venue) = flash_wrapper.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
++        match crate::flash::FlashWrapper::from_venue(venue, 1_000_000_000) {
++            Some(fw) => {
++                let pkg = fw.package_address();
++                let pkg_present = state.fuzz_state().get_package_metadata(&pkg).is_some();
++                let missing_objs: Vec<_> = fw
++                    .object_addresses()
++                    .into_iter()
++                    .filter(|addr| executor.executor.db.get_object(&(*addr).into()).is_none())
++                    .collect();
++
++                if !pkg_present || !missing_objs.is_empty() {
++                    warn!(
++                        "Skipping --flash-wrapper {} seed injection safely: package_present={}, missing_objects={:?}",
++                        venue, pkg_present, missing_objs
++                    );
++                } else {
++                    let mut flash_seed = MoveFuzzInput::new().with_flash(fw.clone());
++                    if let Some(vaa) = pyth_vaa_nonempty {
++                        let wormhole_pkg = movy_types::input::MoveAddress::from_str(
++                            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
++                        )
++                        .ok();
++                        let pyth_pkg = movy_types::input::MoveAddress::from_str(
++                            "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd",
++                        )
++                        .ok();
++                        let pyth_ready = wormhole_pkg
++                            .and_then(|p| state.fuzz_state().get_package_metadata(&p))
++                            .is_some()
++                            && pyth_pkg
++                                .and_then(|p| state.fuzz_state().get_package_metadata(&p))
++                                .is_some();
++                        if pyth_ready {
++                            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa(
++                                &mut flash_seed.sequence,
++                                vaa,
++                            );
++                        } else {
++                            warn!(
++                                "Skipping --pyth-vaa-prefix injection on flash seed for {}: Pyth/Wormhole package metadata absent in snapshot",
++                                venue
++                            );
++                        }
++                    }
++                    match fuzzer.add_input(&mut state, &mut executor, &mut mgr, flash_seed) {
++                        Ok(corpus_id) => {
++                            info!("Seeded flash-loan input {} into corpus (id={:?})", fw, corpus_id);
++                        }
++                        Err(e) => {
++                            warn!("Flash-loan seed {} skipped safely ({}); continuing fuzz loop", fw, e);
++                        }
++                    }
++                }
++            }
++            None => {
++                warn!("Unknown --flash-wrapper venue '{}'; expected cetus|nemo|deepbook|scallop|navi", venue);
++            }
++        }
++    } else if let Some(vaa) = pyth_vaa_nonempty {
++        let wormhole_pkg = movy_types::input::MoveAddress::from_str(
++            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
++        )
++        .ok();
++        let pyth_pkg = movy_types::input::MoveAddress::from_str(
++            "0x04e20dd46d1e7ec813cb95026b3ea40408a7ac71dc734baa5279b20160d3a9dd",
++        )
++        .ok();
++        let pyth_ready = wormhole_pkg
++            .and_then(|p| state.fuzz_state().get_package_metadata(&p))
++            .is_some()
++            && pyth_pkg
++                .and_then(|p| state.fuzz_state().get_package_metadata(&p))
++                .is_some();
++        if pyth_ready {
++            let mut pyth_seed = MoveFuzzInput::new();
++            crate::flash::inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut pyth_seed.sequence, vaa);
++            let _ = fuzzer.add_input(&mut state, &mut executor, &mut mgr, pyth_seed);
++            info!("Injected Pyth Pull-Oracle 4-step PTB prefix seed");
++        } else {
++            warn!("Skipping --pyth-vaa-prefix seed safely: Pyth/Wormhole package metadata absent in snapshot");
++        }
++    }
+ 
+     #[cfg(feature = "pprof")]
+     let guard = pprof::ProfilerGuardBuilder::default()
+@@ -210,6 +471,14 @@ where
  
      let start = std::time::SystemTime::now();
      let mut cycle = 1u64;
@@ -2258,7 +2672,7 @@ index 0bceda6..ecb002e 100644
      loop {
          if let Some(limit) = time_limit {
              let current = std::time::SystemTime::now();
-@@ -234,6 +453,14 @@ where
+@@ -234,6 +503,14 @@ where
                      mgr.report_progress(&mut state)?;
                      continue;
                  }
@@ -2273,7 +2687,7 @@ index 0bceda6..ecb002e 100644
                  other => {
                      warn!("Getting fuzz error: {:?}", other);
                      break;
-@@ -244,14 +471,148 @@ where
+@@ -244,14 +521,148 @@ where
          // Clear per-round execution outcome to avoid leaking stage indices into the next round.
          state.extra_state_mut().global_outcome = None;
  
@@ -2284,9 +2698,9 @@ index 0bceda6..ecb002e 100644
                  lcov_map.write_lcov(hits.clone(), lcov_path)?;
 -                last_lcov_hits = hits;
 +                last_lcov_hits = hits.clone();
-+            }
-+        }
-+
+             }
+         }
+ 
 +        let current_hits = hits.len() as u64;
 +
 +        eval_metrics.instructions_sum = executor.instructions_executed();
@@ -2305,9 +2719,9 @@ index 0bceda6..ecb002e 100644
 +            if let Some(out_dir) = output {
 +                eval_metrics.append_jsonl(&out_dir.join("eval.jsonl"));
 +                eval_metrics.dump_json(&out_dir.join("eval.json"));
-             }
-         }
- 
++            }
++        }
++
 +        if cycle == 1 || cycle % 50 == 0 {
 +            let mut candidate_paths = vec![PathBuf::from("/dev/shm/shadow_ipc/movy_control.json")];
 +            if let Some(out_dir) = output {
@@ -2424,7 +2838,7 @@ index 0bceda6..ecb002e 100644
          info!("Cycle {} done", cycle);
          cycle += 1;
          mgr.report_progress(&mut state)?;
-@@ -264,9 +625,22 @@ where
+@@ -264,9 +675,22 @@ where
          report.flamegraph(file).unwrap();
      }
  
@@ -2447,10 +2861,60 @@ index 0bceda6..ecb002e 100644
  pub fn fuzz(
      meta: FuzzMetadata,
      env: SuiTestingEnv<
-@@ -298,3 +672,166 @@ pub fn fuzz(
+@@ -285,7 +709,7 @@ pub fn fuzz(
+     disable_defects_oracle: bool,
+     lcov: Option<(PathBuf, LineCoverageMap)>,
+ ) -> Result<(), MovyError> {
+-    fuzz_impl(
++    fuzz_impl_with_options(
+         meta,
+         env,
+         output,
+@@ -295,6 +719,207 @@ pub fn fuzz(
+         disable_profit_oracle,
+         disable_defects_oracle,
+         lcov,
++        None,
++        None,
      )?;
      Ok(())
  }
++
++pub fn fuzz_with_flash_and_pyth(
++    meta: FuzzMetadata,
++    env: SuiTestingEnv<
++        impl ObjectStoreCachedStore
++        + ObjectStoreInfo
++        + ObjectSuiStoreCommit
++        + BackingStore
++        + Clone
++        + 'static,
++    >,
++    output: &Option<PathBuf>,
++    time_limit: Option<u64>,
++    cycles_limit: Option<u64>,
++    typed_bug_abort: bool,
++    disable_profit_oracle: bool,
++    disable_defects_oracle: bool,
++    lcov: Option<(PathBuf, LineCoverageMap)>,
++    flash_wrapper: Option<String>,
++    pyth_vaa_prefix: Option<String>,
++) -> Result<(), MovyError> {
++    fuzz_impl_with_options(
++        meta,
++        env,
++        output,
++        time_limit,
++        cycles_limit,
++        typed_bug_abort,
++        disable_profit_oracle,
++        disable_defects_oracle,
++        lcov,
++        flash_wrapper,
++        pyth_vaa_prefix,
++    )?;
++    Ok(())
++}
 +
 +#[cfg(test)]
 +mod f6_metrics_tests {
@@ -3062,6 +3526,184 @@ index 73630b3..5de5c40 100644
              });
              Ok(vec![OracleFinding {
                  oracle: "PrecisionLossOracle".to_string(),
+diff --git a/crates/movy-fuzz/src/oracles/sui/proceeds.rs b/crates/movy-fuzz/src/oracles/sui/proceeds.rs
+index 6cda11e..f592ccc 100644
+--- a/crates/movy-fuzz/src/oracles/sui/proceeds.rs
++++ b/crates/movy-fuzz/src/oracles/sui/proceeds.rs
+@@ -5,10 +5,18 @@ use std::{
+ 
+ use tracing::debug;
+ 
+-use movy_replay::tracer::oracle::SuiGeneralOracle;
++use move_trace_format::format::Frame;
++use movy_replay::tracer::{
++    concolic::ConcolicState,
++    oracle::SuiGeneralOracle,
++    state::TraceState,
++};
+ use movy_types::{
+     error::MovyError,
+-    input::{InputArgument, MoveSequence, SuiObjectInputArgument},
++    input::{
++        FunctionIdent, InputArgument, MoveAddress, MoveSequence, MoveSequenceCall,
++        SuiObjectInputArgument,
++    },
+     oracle::OracleFinding,
+ };
+ use serde_json::json;
+@@ -34,6 +42,41 @@ use crate::{
+ #[derive(Debug, Default, Clone)]
+ pub struct ProceedsOracle {
+     input_objects: Vec<InputObjectKind>,
++    has_testing_mint: bool,
++}
++
++/// Returns `true` when the target Move call invokes Sui's test-only coin mint helpers
++/// (`0x2::coin::create_treasury_cap_for_testing` or `0x2::coin::mint_for_testing`),
++/// which synthesize unbacked test balances and must not emit `Severity::Critical` proceeds hits.
++pub fn is_testing_coin_helper(addr: &MoveAddress, module: &str, function: &str) -> bool {
++    *addr == MoveAddress::two()
++        && module == "coin"
++        && matches!(
++            function,
++            "create_treasury_cap_for_testing" | "mint_for_testing"
++        )
++}
++
++/// Scans a PTB `MoveSequence` for direct calls to `0x2::coin::*_for_testing` helpers.
++pub fn sequence_uses_testing_coin_mint(sequence: &MoveSequence) -> bool {
++    sequence.commands.iter().any(|cmd| match cmd {
++        MoveSequenceCall::Call(mc) => {
++            is_testing_coin_helper(&mc.module_id, &mc.module_name, &mc.function)
++        }
++        _ => false,
++    })
++}
++
++impl ProceedsOracle {
++    pub fn has_testing_mint(&self) -> bool {
++        self.has_testing_mint
++    }
++
++    pub fn observe_function_call(&mut self, func: &FunctionIdent) {
++        if is_testing_coin_helper(&func.0.module_address, &func.0.module_name, &func.1) {
++            self.has_testing_mint = true;
++        }
++    }
+ }
+ 
+ pub fn get_balance_changes_from_effect<P: ObjectStore>(
+@@ -178,6 +221,7 @@ where
+         _state: &mut S,
+         sequence: &MoveSequence,
+     ) -> Result<(), MovyError> {
++        self.has_testing_mint = sequence_uses_testing_coin_mint(sequence);
+         self.input_objects = sequence
+             .inputs
+             .iter()
+@@ -210,12 +254,30 @@ where
+         Ok(())
+     }
+ 
++    fn open_frame(
++        &mut self,
++        _frame: &Box<Frame>,
++        _trace_state: &TraceState,
++        _symbol_stack: &ConcolicState,
++        current_function: &FunctionIdent,
++        _state: &mut S,
++    ) -> Result<Vec<OracleFinding>, MovyError> {
++        self.observe_function_call(current_function);
++        Ok(Vec::new())
++    }
++
+     fn done_execution<T: ObjectStore>(
+         &mut self,
+         db: T,
+         state: &mut S,
+         effects: &TransactionEffects,
+     ) -> Result<Vec<OracleFinding>, MovyError> {
++        if self.has_testing_mint {
++            debug!(
++                "Skipping ProceedsOracle Critical hit: sequence executed 0x2::coin::*_for_testing helper"
++            );
++            return Ok(Vec::new());
++        }
+         if !state
+             .extra_state()
+             .global_outcome
+@@ -262,3 +324,71 @@ where
+         Ok(vec![])
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use movy_types::input::MoveCall;
++    use std::str::FromStr;
++
++    #[test]
++    fn test_proceeds_oracle_filters_testing_coin_mints() {
++        let two = MoveAddress::two();
++        assert!(is_testing_coin_helper(
++            &two,
++            "coin",
++            "create_treasury_cap_for_testing"
++        ));
++        assert!(is_testing_coin_helper(&two, "coin", "mint_for_testing"));
++        assert!(!is_testing_coin_helper(&two, "coin", "split"));
++
++        let mint_seq = MoveSequence {
++            inputs: vec![],
++            commands: vec![MoveSequenceCall::Call(MoveCall {
++                module_id: two,
++                module_name: "coin".to_string(),
++                function: "mint_for_testing".to_string(),
++                type_arguments: vec![],
++                arguments: vec![],
++            })],
++        };
++        assert!(sequence_uses_testing_coin_mint(&mint_seq));
++
++        let create_cap_seq = MoveSequence {
++            inputs: vec![],
++            commands: vec![MoveSequenceCall::Call(MoveCall {
++                module_id: two,
++                module_name: "coin".to_string(),
++                function: "create_treasury_cap_for_testing".to_string(),
++                type_arguments: vec![],
++                arguments: vec![],
++            })],
++        };
++        assert!(sequence_uses_testing_coin_mint(&create_cap_seq));
++
++        let cetus_pkg = MoveAddress::from_str(
++            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
++        )
++        .unwrap();
++        let legit_seq = MoveSequence {
++            inputs: vec![],
++            commands: vec![MoveSequenceCall::Call(MoveCall {
++                module_id: cetus_pkg,
++                module_name: "pool".to_string(),
++                function: "swap".to_string(),
++                type_arguments: vec![],
++                arguments: vec![],
++            })],
++        };
++        assert!(!sequence_uses_testing_coin_mint(&legit_seq));
++
++        let mut oracle = ProceedsOracle::default();
++        assert!(!oracle.has_testing_mint());
++        oracle.observe_function_call(&FunctionIdent::new(
++            &two,
++            "coin",
++            "mint_for_testing",
++        ));
++        assert!(oracle.has_testing_mint());
++    }
++}
 diff --git a/crates/movy-fuzz/src/sched.rs b/crates/movy-fuzz/src/sched.rs
 index 4cc3d57..53aae3e 100644
 --- a/crates/movy-fuzz/src/sched.rs
@@ -6031,10 +6673,28 @@ index a75134e..106f76d 100644
              env.load_history(*hist, checkpoint, &rpc.graphql).await?;
          }
 diff --git a/crates/movy/src/sui/fuzz.rs b/crates/movy/src/sui/fuzz.rs
-index cf9c378..114b366 100644
+index cf9c378..9f569d0 100644
 --- a/crates/movy/src/sui/fuzz.rs
 +++ b/crates/movy/src/sui/fuzz.rs
-@@ -83,28 +83,53 @@ impl SuiFuzzArgs {
+@@ -77,34 +77,71 @@ pub struct SuiFuzzArgs {
+     pub disable_defects_oracle: bool,
+     #[arg(long, help = "Write line coverage in lcov format to this file")]
+     pub lcov: Option<PathBuf>,
++    #[arg(
++        long,
++        help = "Optional flash-loan venue wrapper (cetus, nemo, deepbook, scallop, navi)"
++    )]
++    #[serde(default)]
++    pub flash_wrapper: Option<String>,
++    #[arg(
++        long,
++        help = "Optional Pyth Pull-Oracle VAA prefix payload (hex or UTF-8) prepended as 4-step PTB prefix"
++    )]
++    #[serde(default)]
++    pub pyth_vaa_prefix: Option<String>,
+ }
+ 
+ impl SuiFuzzArgs {
      pub async fn run(self) -> Result<(), MovyError> {
          if let Some(output) = &self.output {
              if output.exists() {
@@ -6102,7 +6762,7 @@ index cf9c378..114b366 100644
          let lcov = self
              .lcov
              .as_ref()
-@@ -121,14 +146,8 @@ impl SuiFuzzArgs {
+@@ -121,14 +158,8 @@ impl SuiFuzzArgs {
                  })
              })
              .transpose()?;
@@ -6119,6 +6779,55 @@ index cf9c378..114b366 100644
          let inner = if self.graphql {
              TrivialBackStore::T1(GraphQlDatabase::new_mystens(meta.checkpoint))
          } else {
+@@ -136,19 +167,37 @@ impl SuiFuzzArgs {
+         };
+         let store = CachedStore::new(inner);
+         store.restore_snapshot(dump);
++        let flash_wrapper = self.flash_wrapper.clone();
++        let pyth_vaa_prefix = self.pyth_vaa_prefix.clone();
+         tokio::task::spawn_blocking(move || {
+             let env = SuiTestingEnv::new(store.wrapped());
+-            sui_fuzz::fuzz(
+-                meta,
+-                env,
+-                &self.output,
+-                self.time_limit,
+-                self.cycle_limit,
+-                self.typed_bug_abort,
+-                self.disable_profit_oracle,
+-                self.disable_defects_oracle,
+-                lcov,
+-            )
++            if flash_wrapper.is_some() || pyth_vaa_prefix.is_some() {
++                sui_fuzz::fuzz_with_flash_and_pyth(
++                    meta,
++                    env,
++                    &self.output,
++                    self.time_limit,
++                    self.cycle_limit,
++                    self.typed_bug_abort,
++                    self.disable_profit_oracle,
++                    self.disable_defects_oracle,
++                    lcov,
++                    flash_wrapper,
++                    pyth_vaa_prefix,
++                )
++            } else {
++                sui_fuzz::fuzz(
++                    meta,
++                    env,
++                    &self.output,
++                    self.time_limit,
++                    self.cycle_limit,
++                    self.typed_bug_abort,
++                    self.disable_profit_oracle,
++                    self.disable_defects_oracle,
++                    lcov,
++                )
++            }
+         })
+         .await??;
+         Ok(())
 diff --git a/crates/movy/src/sui/prepare.rs b/crates/movy/src/sui/prepare.rs
 index c3f5bd7..2c3ce4e 100644
 --- a/crates/movy/src/sui/prepare.rs

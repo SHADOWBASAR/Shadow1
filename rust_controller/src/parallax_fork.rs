@@ -379,7 +379,10 @@ impl ParallaxForkRunner {
             });
         }
 
-        // Live mode: Enforce real TCP connectivity check
+        // Live mode: Enforce real TCP + Tonic gRPC fail-closed checks (reject synthetic-only runs offline/unconfirmed)
+        if mission_id.to_ascii_lowercase().contains("synthetic") {
+            return Err("Rejected synthetic mission replay in live PARALLAX fork mode (fail-closed; no fork was accessed)".to_string());
+        }
         let is_reachable = Self::probe_endpoint_reachability(&self.config.grpc_endpoint, 150);
         if !is_reachable {
             return Err(format!(
@@ -408,6 +411,27 @@ impl ParallaxForkRunner {
             Vec::new()
         };
 
+        // Fail-closed: Verify real Tonic HTTP/2 SimulateTransaction service readiness; raw ping alone cannot confirm profit.
+        let mut status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
+        let sim_probe_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
+            transaction_bytes: Vec::new(),
+            sender: "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+            gas_price: 1_000,
+            gas_budget: 50_000_000,
+        };
+        if !self.config.grpc_endpoint.trim().is_empty() {
+            if let Ok(sim_resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                &self.config.grpc_endpoint,
+                &sim_probe_req,
+            )
+            .await
+            {
+                if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") && !sim_resp.events.is_empty() {
+                    status_label = "replayed_in_parallel_forks_via_tonic_grpc".to_string();
+                }
+            }
+        }
+
         let total_checkpoints = self.config.checkpoint_end.saturating_sub(self.config.checkpoint_start);
 
         Ok(ParallaxReplayReport {
@@ -421,7 +445,7 @@ impl ParallaxForkRunner {
             observations: Vec::new(),
             reproduced_on_fork: false,
             temporal_window: "live_grpc_window".to_string(),
-            status: "replayed_in_parallel_forks_via_grpc".to_string(),
+            status: status_label,
             grpc_streaming_active: self.config.use_grpc_streaming,
             grpc_endpoint_used: self.config.grpc_endpoint.clone(),
             timestamp: Utc::now().to_rfc3339(),
@@ -520,40 +544,52 @@ impl ParallaxForkRunner {
             .and_then(|s| s.parse::<u64>().ok())
     }
 
-    /// Executes an inspect / dry-run transaction block against the JSON-RPC shim (`:9000`) or Mainnet.
+    /// Executes PTB simulation via pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
     pub async fn dev_inspect_ptb(
         &self,
         sender_address: &str,
         tx_bytes_b64: &str,
     ) -> Result<serde_json::Value, String> {
-        let rpc_endpoints = [
-            "http://127.0.0.1:9000",
+        let tx_bytes = tx_bytes_b64.as_bytes().to_vec();
+        if tx_bytes.is_empty() {
+            return Err("Empty PTB transaction bytes for Tonic gRPC SimulateTransaction".to_string());
+        }
+        let endpoints = [
+            self.config.grpc_endpoint.as_str(),
+            "http://127.0.0.1:9005",
+            "http://127.0.0.1:9002",
             SUI_GRPC_MAINNET_ENDPOINT,
         ];
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(2500))
-            .build()
-            .map_err(|e| e.to_string())?;
-
-        let body = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "sui_devInspectTransactionBlock",
-            "params": [
-                sender_address,
-                tx_bytes_b64
-            ]
-        });
-
-        for endpoint in rpc_endpoints {
-            if let Ok(res) = client.post(endpoint).json(&body).send().await {
-                if let Ok(json) = res.json::<serde_json::Value>().await {
-                    if json.get("result").is_some() {
-                        return Ok(json);
-                    }
+        let req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
+            transaction_bytes: tx_bytes,
+            sender: sender_address.to_string(),
+            gas_price: 1_000,
+            gas_budget: 50_000_000,
+        };
+        let mut last_err = String::new();
+        for endpoint in endpoints {
+            if endpoint.trim().is_empty() {
+                continue;
+            }
+            match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(endpoint, &req).await {
+                Ok(resp) => {
+                    return Ok(serde_json::json!({
+                        "grpc_path": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
+                        "endpoint": endpoint,
+                        "execution_status": resp.execution_status,
+                        "gas_computation_cost": resp.gas_computation_cost,
+                        "gas_storage_cost": resp.gas_storage_cost,
+                        "gas_storage_rebate": resp.gas_storage_rebate,
+                        "events": resp.events,
+                        "error_message": resp.error_message,
+                        "duration_ms": resp.duration_ms,
+                    }));
+                }
+                Err(e) => {
+                    last_err = format!("{}: {}", endpoint, e);
                 }
             }
         }
-        Err("Failed dev_inspect_ptb against :9000 and Mainnet".to_string())
+        Err(format!("Failed Tonic gRPC SimulateTransaction: {}", last_err))
     }
 }

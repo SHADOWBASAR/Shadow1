@@ -40,8 +40,10 @@ NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS", "shadow2026!")
 SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB", str(ROOT_DIR / "data" / "memory" / "asi_arch_memory.db"))
 if not os.path.exists(SOPHIA_DB) and os.path.exists("/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"):
     SOPHIA_DB = "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"
-SHM_IPC = os.getenv("SHADOW_SHM_IPC", "/dev/shm/shadow_ipc")
-SHM_SNAPSHOTS = os.getenv("SHADOW_SHM_SNAPSHOTS", "/dev/shm/ityfuzz_snapshots")
+_DEFAULT_SHM_IPC = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else str(ROOT_DIR / "data" / "shm_ipc")
+_DEFAULT_SHM_SNAP = "/dev/shm/ityfuzz_snapshots" if os.path.isdir("/dev/shm") else str(ROOT_DIR / "data" / "shm_ipc" / "ityfuzz_snapshots")
+SHM_IPC = os.getenv("SHADOW_SHM_IPC", _DEFAULT_SHM_IPC)
+SHM_SNAPSHOTS = os.getenv("SHADOW_SHM_SNAPSHOTS", _DEFAULT_SHM_SNAP)
 
 SKIP_DIRS = {".git", "target", "build", "dependencies", "node_modules", "__pycache__"}
 
@@ -107,7 +109,12 @@ def find_knowdit_parser() -> str | None:
         os.environ.get("SHADOW_KNOWDIT_PARSER_BIN", ""),
         "/usr/local/bin/knowdit-parser",
         "/mnt/disks/shadow-data/bin/knowdit-parser",
+        str(ROOT_DIR / "tools" / "bin" / "knowdit-parser"),
+        str(ROOT_DIR / "tools" / "bin" / "knowdit-parser.exe"),
+        str(ROOT_DIR / "external_frameworks" / "Sui_Move_to_Knowledge_Graph" / "target" / "release" / "knowdit-parser"),
+        str(ROOT_DIR / "external_frameworks" / "Sui_Move_to_Knowledge_Graph" / "target" / "release" / "knowdit-parser.exe"),
         shutil.which("knowdit-parser") or "",
+        shutil.which("sui-move-knowledge-graph") or "",
     ]
     for raw in candidates:
         if raw and Path(raw).is_file() and os.access(raw, os.X_OK):
@@ -181,7 +188,11 @@ def run_knowdit_parser(
             cmd = [parser_bin, "-p", str(bdir), "--skip-build", "-n", "-o", str(out_json)]
             if sources_dir is not None:
                 cmd.extend(["-s", str(sources_dir)])
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                result["warnings"].append(f"knowdit-parser execution error on {bdir}: {exc.__class__.__name__}: {exc}")
+                continue
             for line in (proc.stdout + "\n" + proc.stderr).splitlines():
                 if "Fail to deserialize" in line:
                     result["warnings"].append(line.strip())
@@ -525,6 +536,7 @@ def step_rex_cycle(analysis: dict[str, Any]) -> bool:
     if not os.path.exists(SOPHIA_DB):
         return False
     clamped_penalty = max(-0.40, min(-0.15, -0.35))
+    conn = None
     try:
         conn = sqlite3.connect(SOPHIA_DB, timeout=15)
         cur = conn.cursor()
@@ -559,11 +571,16 @@ def step_rex_cycle(analysis: dict[str, Any]) -> bool:
             ("balance_join_unused_return", clamped_penalty, 1, time.time()),
         )
         conn.commit()
-        conn.close()
         return True
     except Exception as exc:
         logger.warning("Sophia DB update skipped: %s", exc)
         return False
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def update_live_state(analysis: dict[str, Any], snapshot_count: int) -> None:

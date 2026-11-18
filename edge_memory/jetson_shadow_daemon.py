@@ -8,9 +8,9 @@ Coordinates all 4 cognitive memory layers on the NVIDIA Jetson Orin Nano (ARM64)
 - Layer 4:  Cognee ECL (Extract-Cognify-Load Feedback, UCB1 Penalties, Harness Repair)
 
 Connects to:
-- PC Neo4j Bolt Server (bolt://192.168.178.41:7687 / bolt://192.168.178.69:7687 / localhost)
-- Cloud Primary BigQuery (shadow-9cd16)
-- Native aarch64 shadow-rust-controller binary (/home/or/shadow1/rust_controller/target/release/shadow-rust-controller)
+- Neo4j Bolt Server (resolved via `NEO4J_HOST` / `bolt://127.0.0.1:7687`)
+- Cloud Primary BigQuery (`shadow-511912` resolved via `config/gcp-targets.json`)
+- Native aarch64 shadow-rust-controller binary (`rust_controller/target/release/shadow-rust-controller`)
 
 Enforces total Edge RAM Budget < 1.2 GB (leaving > 6.1 GB free on Jetson Orin Nano 8GB).
 """
@@ -43,19 +43,51 @@ except ImportError:
     GraphDatabase = None
 
 
+def _resolve_default_base_dir() -> str:
+    env_base = os.environ.get("SHADOW_BASE_DIR", "").strip()
+    if env_base:
+        return env_base
+    if Path("/home/or/shadow1").exists():
+        return "/home/or/shadow1"
+    return str(EDGE_DIR.parent)
+
+
+def _resolve_gcp_targets(base_dir: Path) -> Dict[str, Any]:
+    candidates = [
+        base_dir / "config" / "gcp-targets.json",
+        EDGE_DIR.parent / "config" / "gcp-targets.json",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            try:
+                data = json.loads(cand.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except (OSError, json.JSONDecodeError):
+                continue
+    return {}
+
+
 class JetsonShadowDaemon:
     """Master edge daemon and memory synchronizer on Jetson Orin Nano."""
 
     def __init__(
         self,
-        base_dir: str = "/home/or/shadow1",
+        base_dir: Optional[str] = None,
         neo4j_hosts: Optional[List[str]] = None,
         neo4j_auth: tuple = ("neo4j", "shadow2026!"),
     ) -> None:
-        self.base_dir = Path(base_dir)
+        self.base_dir = Path(base_dir if base_dir is not None else _resolve_default_base_dir())
         self.data_dir = self.base_dir / "data"
         self.memory_dir = self.data_dir / "memory"
         self.stores_dir = self.data_dir / "knowledge_stores"
+        self.gcp_targets = _resolve_gcp_targets(self.base_dir)
+        self.gcp_project_id = str(
+            os.environ.get("GOOGLE_CLOUD_PROJECT")
+            or self.gcp_targets.get("project_id")
+            or "shadow-511912"
+        )
+        self.gcp_region = str(self.gcp_targets.get("region") or "europe-west3")
 
         # Initialize sub-engines
         print("[Edge Daemon] Initializing Layer 1A: Kùzu Embedded CPG...")
@@ -73,15 +105,43 @@ class JetsonShadowDaemon:
         print("[Edge Daemon] Initializing Layer 4: Cognee ECL Feedback Memory...")
         self.cognee = CogneeEclFeedbackEngine(storage_path=str(self.memory_dir / "cognee_feedback.json"))
 
-        # Neo4j connection configuration
-        self.neo4j_candidates = neo4j_hosts or [
-            os.environ.get("NEO4J_HOST", "bolt://192.168.178.41:7687"),
-            "bolt://192.168.178.69:7687",
-            "bolt://127.0.0.1:7687",
-        ]
+        # Neo4j connection configuration (env/local; no legacy hardcoded LAN cluster assumptions)
+        if neo4j_hosts is not None:
+            self.neo4j_candidates = list(neo4j_hosts)
+        else:
+            env_hosts = [
+                os.environ.get("NEO4J_HOST", "").strip(),
+                os.environ.get("NEO4J_FALLBACK_HOST", "").strip(),
+                "bolt://127.0.0.1:7687",
+            ]
+            self.neo4j_candidates = list(dict.fromkeys(h for h in env_hosts if h))
         self.neo4j_auth = neo4j_auth
         self.neo4j_driver = None
         self._init_neo4j_connection()
+
+    def close(self) -> None:
+        if getattr(self, "kuzu", None) is not None and hasattr(self.kuzu, "close"):
+            try:
+                self.kuzu.close()
+            except Exception:
+                pass
+        if getattr(self, "sophia", None) is not None and hasattr(self.sophia, "close"):
+            try:
+                self.sophia.close()
+            except Exception:
+                pass
+        if getattr(self, "neo4j_driver", None) is not None:
+            try:
+                self.neo4j_driver.close()
+            except Exception:
+                pass
+            self.neo4j_driver = None
+
+    def __enter__(self) -> "JetsonShadowDaemon":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
 
     def _init_neo4j_connection(self) -> None:
         """Attempt connection to Neo4j on PC host with automatic candidate fallback."""
@@ -215,7 +275,7 @@ class JetsonShadowDaemon:
 def main():
     parser = argparse.ArgumentParser(description="Jetson SHADOW Master Edge Daemon")
     parser.add_argument("command", choices=["status", "benchmark", "sync", "daemon", "recovery-cycle"], default="status", nargs="?")
-    parser.add_argument("--base-dir", default="/home/or/shadow1")
+    parser.add_argument("--base-dir", default=_resolve_default_base_dir())
     parser.add_argument("--input", help="Versioned mission/result JSON for recovery-cycle")
     parser.add_argument("--node-id")
     parser.add_argument("--writer-id")
