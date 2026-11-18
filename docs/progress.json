@@ -513,5 +513,19 @@
     "non_fuzz_end_to_end": "not_reaccepted",
     "offline_bundle_validation": "pending",
     "running_controller_hash": "unavailable"
+  },
+  "worker_capacity_and_retention_review": {
+    "observed_at": "2026-11-18T18:27:08+01:00",
+    "configured_source_targets": 12,
+    "runtime_cap": 1,
+    "runtime_cap_source": "/proc/11625/environ SHADOW_MAX_MOVY_WORKERS",
+    "owner_confirmation": "requested from ARGON; no cap change by Codex",
+    "active_cetus_force_removal": false,
+    "eval_json_semantics": "atomic latest snapshot replacement",
+    "eval_jsonl_semantics": "append; observed file growth",
+    "tree_trace_retention": "12 newest per target in SHM; not complete historical evidence",
+    "blanket_data_deletion": "not_established",
+    "non_fuzz_cli_and_feedback": "individual live acceptance still required",
+    "openclaw_gateway": "configured local endpoint unavailable"
   }
 }
