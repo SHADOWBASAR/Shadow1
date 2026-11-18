@@ -2,7 +2,10 @@
 
 import importlib.util
 import io
+import json
 import shlex
+import sqlite3
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -147,3 +150,214 @@ def test_configured_workers_do_not_repeat_graphql_deployment_aliases(supervisor)
     for target, cmd in supervisor.TARGET_COMMANDS.items():
         argv = shlex.split(cmd)
         assert sum(arg in ("-g", "--graphql-deployment") for arg in argv) <= 1, target
+
+
+def _init_minimal_sqlite_and_fs(supervisor, monkeypatch, tmp_path: Path) -> tuple[Path, Path]:
+    monkeypatch.setattr(supervisor.os.path, "exists", lambda p: Path(p).exists())
+    monkeypatch.delattr(supervisor, "open", raising=False)
+    sqlite_path = tmp_path / "shadow_unified_graph.sqlite3"
+    sq = sqlite3.connect(str(sqlite_path))
+    sq.executescript(
+        """
+        CREATE TABLE contract (id INTEGER PRIMARY KEY, name TEXT, relative_file_path TEXT);
+        CREATE TABLE function (id INTEGER PRIMARY KEY, name TEXT, args TEXT, relative_file_path TEXT);
+        CREATE TABLE function_call (lhs_id INTEGER, rhs_id INTEGER);
+        CREATE TABLE move_struct (id INTEGER PRIMARY KEY, contract_id INTEGER, name TEXT, generic_params TEXT, fields TEXT);
+        CREATE TABLE contract_functions (contract_id INTEGER, function_id INTEGER);
+        INSERT INTO contract VALUES (1, 'pool', 'sources/pool.move');
+        INSERT INTO function VALUES (1, 'pool::flash_swap', 'pool: &mut Pool, clock: &Clock', 'sources/pool.move');
+        INSERT INTO move_struct VALUES (1, 1, 'Pool', 'A,B', 'id: UID, reserve: u64');
+        """
+    )
+    sq.commit()
+    sq.close()
+    kuzu_dir = tmp_path / "kuzu_db"
+    kuzu_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(supervisor, "IS_VM", False)
+    monkeypatch.setattr(supervisor, "SHADOW_UNIFIED_SQLITE", str(sqlite_path))
+    monkeypatch.setattr(supervisor, "KUZU_DIR", str(kuzu_dir))
+    monkeypatch.setattr(supervisor, "NEO4J_URI", "bolt://127.0.0.1:1")
+    return sqlite_path, kuzu_dir
+
+
+def test_kuzu_subprocess_handles_sigsegv_signal_exit_without_crashing_supervisor(
+    supervisor, monkeypatch, tmp_path: Path
+):
+    _, kuzu_dir = _init_minimal_sqlite_and_fs(supervisor, monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        supervisor.subprocess,
+        "run",
+        Mock(return_value=SimpleNamespace(returncode=-11, stdout="", stderr="Segmentation fault")),
+    )
+
+    probe = supervisor._probe_kuzu_readonly_counts(str(kuzu_dir))
+    assert probe["mode"] == "subproc_signal_-11"
+    assert probe["counts"] == {}
+    assert "signal 11" in probe["error"]
+
+    sync_res = supervisor.sync_movy_graphs_to_neo4j_and_kuzu()
+    assert sync_res["kuzu_synced"] is False
+    assert sync_res["kuzu_stats"]["mode"] == "subproc_signal_-11"
+    assert sync_res["kuzu_stats"]["ro_probes"]["kuzu_db"]["mode"] == "subproc_signal_-11"
+
+    move_pkg = tmp_path / "pkg_segv"
+    move_pkg.mkdir()
+    (move_pkg / "pool.move").write_text(
+        "module demo::pool { public fun swap(p: &mut Pool, c: &clock::Clock) { assert!(true, 0); } }",
+        encoding="utf-8",
+    )
+    fw = supervisor.forward_movy_candidates_to_orthogonal_frameworks(str(move_pkg))
+    assert fw["skry_datalog"]["edges_derived"] >= 2
+    assert fw["skry_datalog"]["kuzu_ingest"]["ok"] is False
+    assert fw["skry_datalog"]["kuzu_ingest"]["mode"] == "subproc_signal_-11"
+
+
+def test_kuzu_subprocess_handles_timeout_nonzero_and_malformed_json(
+    supervisor, monkeypatch, tmp_path: Path
+):
+    _, kuzu_dir = _init_minimal_sqlite_and_fs(supervisor, monkeypatch, tmp_path)
+
+    # 1. TimeoutExpired
+    def _raise_timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=args[0], timeout=kwargs.get("timeout", 15.0))
+
+    monkeypatch.setattr(supervisor.subprocess, "run", _raise_timeout)
+    t_res = supervisor._run_kuzu_isolated_subprocess("probe_ro", {"db_path": str(kuzu_dir)}, timeout_secs=15.0)
+    assert t_res["ok"] is False
+    assert t_res["mode"] == "subproc_timeout"
+    sync_timeout = supervisor.sync_movy_graphs_to_neo4j_and_kuzu()
+    assert sync_timeout["kuzu_synced"] is False
+    assert sync_timeout["kuzu_stats"]["mode"] == "subproc_timeout"
+
+    # 2. Non-zero exit code (returncode=1)
+    monkeypatch.setattr(
+        supervisor.subprocess,
+        "run",
+        Mock(return_value=SimpleNamespace(returncode=1, stdout="", stderr="kuzu fatal exception")),
+    )
+    nz_res = supervisor._run_kuzu_isolated_subprocess("sync_graph", {"db_path": str(kuzu_dir)})
+    assert nz_res["ok"] is False
+    assert nz_res["mode"] == "subproc_exit_1"
+    assert nz_res["exit_code"] == 1
+    sync_nz = supervisor.sync_movy_graphs_to_neo4j_and_kuzu()
+    assert sync_nz["kuzu_synced"] is False
+    assert sync_nz["kuzu_stats"]["mode"] == "subproc_exit_1"
+
+    # 3. Empty and malformed JSON stdout
+    for bad_stdout in ("", "{bad json", "[1, 2, 3]"):
+        monkeypatch.setattr(
+            supervisor.subprocess,
+            "run",
+            Mock(return_value=SimpleNamespace(returncode=0, stdout=bad_stdout, stderr="")),
+        )
+        bad_res = supervisor._run_kuzu_isolated_subprocess("sync_graph", {"db_path": str(kuzu_dir)})
+        assert bad_res["ok"] is False
+        assert bad_res["mode"] == "subproc_invalid_json"
+        sync_bad = supervisor.sync_movy_graphs_to_neo4j_and_kuzu()
+        assert sync_bad["kuzu_synced"] is False
+        assert sync_bad["kuzu_stats"]["mode"] == "subproc_invalid_json"
+
+    # 4. RO probe succeeds, but sync_graph write fails -> kuzu_synced MUST remain False
+    def _ro_ok_write_fail(*args, **kwargs):
+        req = json.loads(kwargs.get("input") or "{}")
+        if req.get("op") == "probe_ro":
+            payload = {"ok": True, "status": "read_only_verified", "counts": {"FunctionNode": 7}, "tables": ["FunctionNode"]}
+        else:
+            payload = {"ok": False, "mode": "lock_held_by_active_daemon", "error": "Could not set lock on file"}
+        return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(supervisor.subprocess, "run", _ro_ok_write_fail)
+    sync_lock_fail = supervisor.sync_movy_graphs_to_neo4j_and_kuzu()
+    assert sync_lock_fail["kuzu_synced"] is False
+    assert sync_lock_fail["kuzu_stats"]["ro_probes"]["kuzu_db"]["mode"] == "read_only_verified"
+    assert sync_lock_fail["kuzu_stats"]["mode"] == "lock_held_by_active_daemon"
+
+
+def test_repeated_kuzu_probes_and_parallel_scan_batch_single_kuzu_subprocess(
+    supervisor, monkeypatch, tmp_path: Path
+):
+    _, kuzu_dir = _init_minimal_sqlite_and_fs(supervisor, monkeypatch, tmp_path)
+    recorded_calls = []
+
+    def _fake_kuzu_subproc(*args, **kwargs):
+        req = json.loads(kwargs.get("input") or "{}")
+        op = req.get("op")
+        payload = req.get("payload") or {}
+        recorded_calls.append((op, kwargs.get("timeout"), payload))
+        if op == "probe_ro":
+            out = {"ok": True, "status": "read_only_verified", "counts": {"FunctionNode": 12}, "tables": ["FunctionNode"]}
+        elif op == "ingest_skry":
+            edges = payload.get("skry_edges") or []
+            out = {"ok": True, "mode": "ingested", "skry_edges": len(edges), "skry_edges_derived": len(edges)}
+        else:
+            out = {"ok": True, "mode": "synced"}
+        return SimpleNamespace(returncode=0, stdout=json.dumps(out), stderr="")
+
+    monkeypatch.setattr(supervisor.subprocess, "run", _fake_kuzu_subproc)
+
+    # Repeated bounded read-only probes
+    for _ in range(5):
+        p = supervisor._probe_kuzu_readonly_counts(str(kuzu_dir))
+        assert p["mode"] == "read_only_verified"
+        assert p["counts"]["FunctionNode"] == 12
+    assert len(recorded_calls) == 5
+    assert all(op == "probe_ro" and timeout == 15.0 for op, timeout, _ in recorded_calls)
+
+    # Parallel orthogonal scan across 4 target directories batches Kuzu ingest into 1 subprocess call
+    recorded_calls.clear()
+    move_targets = tmp_path / "move_targets"
+    for idx in range(4):
+        tdir = move_targets / f"target_{idx}"
+        tdir.mkdir(parents=True, exist_ok=True)
+        (tdir / f"mod_{idx}.move").write_text(
+            "module demo::m { public fun act(s: &mut State, ctx: &TxContext) { assert!(tx_context::sender(ctx) != @0x0, 1); } }",
+            encoding="utf-8",
+        )
+    movy_runs = tmp_path / "movy_runs"
+    movy_runs.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(supervisor, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(supervisor, "MOVY_RUNS", str(movy_runs))
+    monkeypatch.setattr(
+        supervisor,
+        "ORTHOGONAL_SCAN_SUMMARY_PATH",
+        str(movy_runs / "orthogonal_scan_summary.json"),
+    )
+    monkeypatch.setattr(supervisor, "_find_tool_bin", lambda *a, **kw: None)
+
+    scan_summary = supervisor.run_parallel_orthogonal_scans(force=True)
+    assert scan_summary["targets_scanned"] == 4
+    assert len(recorded_calls) == 1
+    op, timeout, payload = recorded_calls[0]
+    assert op == "ingest_skry"
+    assert timeout == 25.0
+    assert len(payload["skry_edges"]) >= 3
+    assert scan_summary["kuzu_batch_ingest"]["ok"] is True
+
+
+def test_single_worker_start_and_clean_stop_lifecycle(supervisor, monkeypatch):
+    cmd = command("cetus_clmm")
+    targets = {"cetus_clmm": cmd}
+
+    # 1. Initial start when no worker is running -> launches exactly one worker in its own process group
+    res_start = monitor(supervisor, monkeypatch, [], targets)
+    assert res_start["cetus_clmm"]["status"] == "RESTARTED"
+    assert res_start["cetus_clmm"]["pid"] == 99001
+    assert supervisor.subprocess.Popen.call_count == 1
+    _, popen_kwargs = supervisor.subprocess.Popen.call_args
+    assert popen_kwargs["shell"] is False
+    assert popen_kwargs["preexec_fn"] is supervisor.os.setpgrp
+
+    # 2. Subsequent monitor pass while worker 99001 is alive -> reports RUNNING without duplicate spawn
+    res_running = monitor(supervisor, monkeypatch, [ps_row(99001, cmd)], targets)
+    assert res_running["cetus_clmm"]["status"] == "RUNNING"
+    assert res_running["cetus_clmm"]["pid"] == 99001
+    assert supervisor.subprocess.Popen.call_count == 1
+
+    # 3. After service/cgroup stop clears the process table, no orphan native process remains
+    assert supervisor._native_movy_processes([]) == {}
+    monkeypatch.setattr(supervisor, "MAX_ACTIVE_MOVY_WORKERS", 0)
+    res_stopped = monitor(supervisor, monkeypatch, [], targets)
+    assert res_stopped["cetus_clmm"]["status"] == "THROTTLED_RESOURCE_BUDGET"
+    assert res_stopped["cetus_clmm"]["active_movy_workers"] == 0
+    assert supervisor.subprocess.Popen.call_count == 1
+

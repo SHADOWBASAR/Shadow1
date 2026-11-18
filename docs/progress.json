@@ -544,28 +544,44 @@
     "runtime_changed": false
   },
   "argon_packages_r_j_v_stage1_2026_11_18": {
-    "updated_at": "2026-11-18T18:30:00+01:00",
-    "message_id": "A-20261118-1829-01",
+    "updated_at": "2026-11-18T18:51:00+01:00",
+    "message_id": "A-20261118-1851-01",
     "vm_stop_cause_verified": "GCP scheduling.maxRunDuration.seconds=28800 (8h) with instanceTerminationAction=STOP triggered at 16:59:35Z after 8h uptime from 08:58:47Z; restarted by ARGON at 17:09:38Z",
     "package_r": {
       "owner": "Specialist-R (c899247e-8934-413e-9946-d86575e2629f)",
-      "status": "completed_and_deployed_stage1",
+      "status": "completed_30m_stability_verified",
       "orchestrator_sha256": "aff5dbcb44cea61fbc18c95ce08581e8470951abd01aa8d7d8ad8dfb29e32b90",
       "supervision_test_sha256": "b27689928ca944b91eb773e15e83343e7e79628b4d03a680f4692da8f9774b89",
       "local_pytest": "29 passed, 0 failed",
-      "vm_pytest": "22 passed, 0 failed in 0.89s (14 supervision + 8 exporter liveness)"
+      "vm_pytest": "26 passed, 0 failed in 0.82s (14 supervision + 12 exporter liveness)"
     },
     "package_j": {
       "owner": "Specialist-J (26ceab8a-ba90-44e0-ad3e-931756e04ecd)",
-      "status": "completed_manifest_verified",
+      "status": "completed_live_ro_backup_and_copy_verification_done",
       "manifest_path": "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json",
-      "manifest_sha256": "ac42f50a138513ad87ad5ff05153ec4e0b2851459c72da6ad6188821781abec5",
+      "manifest_sha256": "af3c659eb93cf5d03f1657175937714e68901de9fe6f12f07afa5eda037c6225",
+      "pulled_backup_dir": "artifacts/ref-run-2026-11-18/jetson_ro_backup/ (95/95 files, 402,226,532 B, 0 SHA-256 mismatches, 0 active writers verified via lsof/fuser before snapshot)",
       "credentials_stored": false,
-      "jetson_kuzu_is_not_l2": true
+      "jetson_kuzu_is_not_l2": true,
+      "ro_copy_verified_counts": {
+        "kuzu_db_tables": 18,
+        "kuzu_db_dual_graph_nodes": 6,
+        "sophia_episodes": 17,
+        "multi_defect_combinations": 485,
+        "graph_nodes": 160,
+        "graph_edges": 92,
+        "domain_patterns": 68,
+        "propertyspec_templates": 20,
+        "calibration_pairs": 16,
+        "cognee_fp_penalties": 13,
+        "sync_delta_log_lines": 70042,
+        "graphnosis_nodes": 163,
+        "graphnosis_edges": 94
+      }
     },
     "package_v_stage1": {
       "owner": "Specialist-V (7d090aa5-b08a-45da-8850-b3908c43a4eb)",
-      "verified_at": "2026-11-18T17:23:05Z",
+      "verified_at": "2026-11-18T17:44:13Z",
       "orchestrator_main_pid": 11625,
       "intentional_single_worker_cap": true,
       "worker_cap_dropin": "/etc/systemd/system/shadow-movy-orchestrator.service.d/worker-cap.conf (SHADOW_MAX_MOVY_WORKERS=1)",
@@ -573,30 +589,32 @@
       "nrestarts_t0": 0,
       "nrestarts_t1": 0,
       "nrestarts_delta": 0,
-      "continuous_uptime_seconds": 660,
+      "continuous_uptime_seconds": 1846,
       "active_worker": {
         "target": "cetus_clmm",
         "pid": 11631,
         "ppid": 11625,
         "force_removal_flag": false,
-        "executions_total": 41065,
-        "exec_per_sec": 63.07,
-        "eval_json_age_seconds": 0.77
+        "eval_json_age_seconds": 3.0,
+        "eval_jsonl_bytes": 672637
       },
       "kuzu_isolation_production_proof": {
         "kuzu_db_ro_probe": "subproc_signal_-11 (Kuzu subprocess terminated by signal 11; caught without crashing MainPID 11625, kuzu_synced=false)",
+        "kuzu_db_wal_diagnosis_on_tmp_copy": "on /tmp/kuzu_db_ro_copy_20261118 (original untouched), 6093-byte kuzu_db.wal from 15:45 UTC causes RC=-11 SIGSEGV; moving copy WAL aside yields RC=0 with all 35 tables intact (FunctionNode=2729, MovyFunctionNode=1223, CALLS=3257, WRITES_SHARED=1691, MissionTripletNode=796, MultiDefectComboNode=485, DualGraphNode=174, DomainPatternNode=94)",
         "kuzu_l2_db_ro_probe": "read_only_verified (Function=4031, SharedObject=58, Package=35, Oracle=48)",
         "neo4j_synced": true,
         "neo4j_nodes": 17601,
         "neo4j_rels": 22337
       },
-      "codex_exporter_finding": {
+      "codex_exporter_deployed": {
         "local_files_modified_by_argon": false,
-        "service_start_error": "NameError: name 'ps_out' is not defined at scripts/monitoring/shadow_prometheus_exporter.py:585 in get_metrics_text (racer_running check)",
-        "vm_rollback_applied": "restored pre-rollout backup 3a859bc43ca4248982505a5a5d9ff3b5f59c66e8994043751d4e1ff56e62bcf5 (MainPID 51573 active, NRestarts=0); Codex staged copy preserved at /tmp/codex_exporter_88f34b13.py"
+        "lf_sha256": "ae0f084fecda80a61b6d9165c2c1abc38e3c1f249b00c21aa42b126a9ea457ca",
+        "test_lf_sha256": "035464016bc9ec045277dd0181dcf2e074fe7e2a3dd97032cf3322d6e46f2a43",
+        "vm_pytest": "26 passed in 0.82s",
+        "service_state": "active (MainPID 275978, NRestarts=0, shadow_movy_process_probe_up=1, shadow_dual_solver_racer_up=1)"
       }
     },
-    "plan_extension": "implementation_plan.md#live-data-adaptive-offline-contracts-20261118 (§31.15.6)"
+    "plan_extension": "implementation_plan.md#k1-k4-f01-f14-package-assignment-20261118 (§31.15.6 & §31.15.8)"
   },
   "codex_review_argon_1829": {
     "updated_at": "2026-11-18T18:36:53+01:00",

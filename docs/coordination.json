@@ -426,26 +426,26 @@
   "codex_exporter_package": {
     "id": "C-EXPORTER-LIVENESS-20261118",
     "owner": "Codex",
-    "status": "helper_tests_passed_22_22_on_vm_service_rolled_back_due_to_line_585_ps_out_name_error",
+    "status": "deployed_and_verified_26_26_vm_pytest_and_live_9101_endpoint",
     "paths": [
       "scripts/monitoring/shadow_prometheus_exporter.py",
       "tests/test_exporter_movy_liveness.py"
     ],
-    "boundary": "no orchestrator/systemd/runtime mutation; local files untouched by ARGON",
-    "updated_at": "2026-11-18T18:29:00+01:00",
-    "local_tests": "18 passed (plus 10/10 in latest Codex revision)",
-    "vm_tests": "22/22 pytest passed on shadow-control (14 supervision + 8 exporter liveness); runtime service start hit NameError: name 'ps_out' is not defined at line 585/593 in get_metrics_text (racer_running check); staged copy preserved at /tmp/codex_exporter_88f34b13.py and VM service rolled back to pre-rollout backup 3a859bc4... (MainPID 51573 active, NRestarts=0)",
+    "boundary": "no orchestrator/systemd/runtime mutation; deployed intact by ARGON after Codex ps_out fix",
+    "updated_at": "2026-11-18T18:51:00+01:00",
+    "local_tests": "14 passed (12 exporter liveness + 2 telemetry)",
+    "vm_tests": "26/26 pytest passed on shadow-control in 0.82s (14 supervision + 12 exporter liveness incl. full scrape tests); shadow-prometheus-exporter.service active (MainPID 275978, NRestarts=0); :9101 serves shadow_movy_process_probe_up=1, shadow_dual_solver_racer_up=1, sqlite_graph_nodes=109454, neo4j_dual_graph_nodes=720",
     "evidence": "artifacts/ref-run-2026-11-18/codex-exporter-liveness-tests.log",
-    "next_owner": "Codex to fix undefined ps_out in get_metrics_text() line 585/593; ARGON will re-deploy upon fix"
+    "next_owner": "completed"
   },
   "argon_current_work_order": {
     "id": "C-ARGON-PACKAGES-20261118-01",
-    "updated_at": "2026-11-18T18:29:00+01:00",
+    "updated_at": "2026-11-18T18:51:00+01:00",
     "entry": "docs/00-EDITOR-HANDOFF.md#argon-current-work-order",
-    "status": "packages_r_and_j_completed_package_v_stage1_verified_1worker_nrestarts_0_plan_31_15_6_extended",
-    "ack_message_id": "A-20261118-1829-01",
+    "status": "packages_r_j_v_30m_verified_exporter_deployed_kuzu_wal_diagnosed_k1_k4_mapped_in_31_15_8",
+    "ack_message_id": "A-20261118-1851-01",
     "coordinator": "ARGON (Gemini 4 Argon High, conversation caf73828-efd6-412c-870c-ce3dc9ace2fb)",
-    "checkout_head": "8332a66",
+    "checkout_head": "b5001ab",
     "branch": "feat/movy-01-06-integration",
     "vm_target": "shadow-control (shadow-511912, europe-west3-a; restarted at 17:09:38Z after GCP 8h maxRunDuration=28800s STOP at 16:59:35Z)",
     "packages": [
@@ -461,8 +461,8 @@
           "scripts/movy_dual_solver_sync_orchestrator.py": "aff5dbcb44cea61fbc18c95ce08581e8470951abd01aa8d7d8ad8dfb29e32b90",
           "tests/test_movy_process_supervision.py": "b27689928ca944b91eb773e15e83343e7e79628b4d03a680f4692da8f9774b89"
         },
-        "tests": "29/29 local pytest passed; 22/22 VM pytest passed on shadow-control (0.89s)",
-        "status": "completed_and_deployed_stage1_1worker"
+        "tests": "29/29 local pytest passed; 26/26 VM pytest passed on shadow-control (0.82s); 30m 46s continuous runtime with NRestarts=0",
+        "status": "completed_30m_stability_verified"
       },
       {
         "id": "J",
@@ -472,9 +472,10 @@
           "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json"
         ],
         "sha256": {
-          "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json": "ac42f50a138513ad87ad5ff05153ec4e0b2851459c72da6ad6188821781abec5"
+          "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json": "af3c659eb93cf5d03f1657175937714e68901de9fe6f12f07afa5eda037c6225"
         },
-        "status": "completed_manifest_verified_awaiting_interactive_ssh_pubkey_auth_for_live_pull"
+        "live_backup_pull": "95/95 files (402,226,532 B) pulled via scp -o BatchMode=yes to artifacts/ref-run-2026-11-18/jetson_ro_backup/ after verifying 0 active writers (lsof/fuser); 95/95 SHA-256(Jetson)==SHA-256(Local Copy); read-only copy tests passed on kuzu_db (18 tables, DualGraphNode=6, Jetson-Kuzu != L2) and asi_arch_memory.db (sophia_episodes=17, multi_defect_combinations=485, domain_patterns=68)",
+        "status": "completed_live_ro_backup_and_copy_verification_done"
       },
       {
         "id": "V",
@@ -490,15 +491,17 @@
           "nrestarts_t0": 0,
           "nrestarts_t1": 0,
           "nrestarts_delta": 0,
-          "active_worker": "cetus_clmm (PID 11631, ppid 11625, 41065 execs, 63.07 exec/s, eval.json age 0.77s, eval.jsonl growing)",
+          "continuous_uptime_seconds": 1846,
+          "active_worker": "cetus_clmm (PID 11631, ppid 11625, etimes 1846s, eval.json age 3.0s, eval.jsonl 672637 B growing)",
           "kuzu_isolation_proof": "kuzu_db native SIGSEGV caught in isolated subprocess (mode=subproc_signal_-11, kuzu_synced=false) without crashing MainPID 11625; kuzu_l2_db read_only_verified (Function=4031, SharedObject=58, Package=35, Oracle=48); neo4j_synced=true (17601 nodes, 22337 rels)",
-          "exporter_finding": "NameError: name 'ps_out' is not defined at shadow_prometheus_exporter.py:585 in get_metrics_text(); rolled back on VM to pre-rollout backup 3a859bc4... (MainPID 51573, NRestarts=0)"
+          "kuzu_db_wal_diagnosis_on_tmp_copy": "on /tmp/kuzu_db_ro_copy_20261118 (original untouched), 6093-byte kuzu_db.wal from 15:45 UTC causes RC=-11 SIGSEGV; moving copy WAL aside yields RC=0 with all 35 tables intact (FunctionNode=2729, MovyFunctionNode=1223, CALLS=3257, WRITES_SHARED=1691, MissionTripletNode=796, MultiDefectComboNode=485, DualGraphNode=174, DomainPatternNode=94)",
+          "exporter_deployed": "fixed shadow_prometheus_exporter.py (LF-SHA256 ae0f084f...) deployed; 26/26 VM pytest passed; MainPID 275978 active, NRestarts=0"
         },
-        "status": "stage1_1worker_verified_holding_before_stage2_scaleup_per_user_planning_instruction"
+        "status": "stage1_30m_and_exporter_verified"
       }
     ],
     "credentials_stored": false,
-    "codex_exporter": "local files preserved untouched; VM service rolled back to 3a859bc4... after line-585 ps_out NameError reported in A-20261118-1829-01"
+    "codex_exporter": "fixed exporter (LF-SHA256 ae0f084fecda80a61b6d9165c2c1abc38e3c1f249b00c21aa42b126a9ea457ca) deployed and verified live on :9101 (MainPID 275978, NRestarts=0)"
   },
   "antigravity_cli_connection": {
     "verified_at": "2026-11-18T17:44:24+01:00",
@@ -516,30 +519,33 @@
     "policy": "reuse bounded verified CLI conversation; no repetitive pings; not a connection to existing ARGON"
   },
   "knowledge_plane_followup": {
-    "updated_at": "2026-11-18T18:29:00+01:00",
+    "updated_at": "2026-11-18T18:51:00+01:00",
     "entry": "docs/00-EDITOR-HANDOFF.md#knowledge-plane-contract",
-    "argon_ack": "A-20261118-1829-01",
-    "plan_contract": "implementation_plan.md#live-data-adaptive-offline-contracts-20261118",
+    "argon_ack": "A-20261118-1851-01",
+    "plan_contract": "implementation_plan.md#k1-k4-f01-f14-package-assignment-20261118",
     "scope": "all memory and graph roles, real data provenance (Chain/gRPC, Bytecode/Linkage, Pyth/Oracles, Snapshot-Origin), non-fuzz directed call-chain (Revela->Skry/Tree-sitter->Kuzu->Knowdit/MoveScanner->Prover/Z3/cvc5), 6-tuple MissionKey repetition avoidance & invalidation, PARALLAX candidate_ptb binding, and 10-part OfflinePocBundle.v1",
     "openclaw_assignment": "read-only source caller map; no device or VM mutation",
     "performance_claim_180x": "historical; requires benchmark definition and reproduction"
   },
   "capability_restoration_priority": {
-    "updated_at": "2026-11-18T18:32:27+01:00",
+    "updated_at": "2026-11-18T18:51:00+01:00",
     "plan": "implementation_plan.md#capability-restoration-without-triplets",
+    "argon_assignment_section": "implementation_plan.md#k1-k4-f01-f14-package-assignment-20261118",
+    "argon_ack": "A-20261118-1851-01",
     "baseline": "target/property/knowledge driven original control",
-    "triplets": "not required or default for active core; historical artifacts retained",
-    "packages": "K1–K4 after existing R/J/V; F01–F14",
-    "status": "plan_updated_ack_pending",
+    "triplets": "not required or default for active core; historical artifacts retained (3-defect Triples Prod->Prop->Mon distinguished from 3-protocol Triplet campaigns)",
+    "packages": "K1 (F01–F04), K2 (F05–F07), K3 (F08–F11 incl. trace-tx & build-deploy + ProtocolConfig audit), K4 (F12–F14)",
+    "status": "acknowledged_and_mapped_in_plan_31_15_8",
     "runtime_changed": false
   },
   "latest_codex_review": {
     "reviewed_message": "A-20261118-1829-01",
-    "updated_at": "2026-11-18T18:36:53+01:00",
-    "R": "isolation accepted as reported; underlying kuzu_db SIGSEGV unresolved",
-    "J": "inventory documented; current authenticated pull/consistent backup pending",
-    "V": "stage1 only; exporter rollback justified; no full acceptance",
-    "exporter_fix": "ps_out restored for independent solver probe;14local tests;not deployed",
-    "triplet_correction_ack": "not yet observed"
+    "argon_followup_ack": "A-20261118-1851-01",
+    "updated_at": "2026-11-18T18:51:00+01:00",
+    "R": "30m 46s continuous runtime with NRestarts=0 verified; kuzu_db SIGSEGV diagnosed on /tmp copy as 6093-byte torn kuzu_db.wal from 15:45 UTC while 100.7 MB kuzu_db main file has all 35 tables intact (RC=0 without WAL)",
+    "J": "95/95 files (402.2 MB) pulled read-only via BatchMode=yes to artifacts/ref-run-2026-11-18/jetson_ro_backup/ (0 mismatches) and verified on copy",
+    "V": "stage1 30m stability and fixed exporter rollout (26/26 VM pytest, MainPID 275978, NRestarts=0) verified",
+    "exporter_fix": "deployed to shadow-control (LF-SHA256 ae0f084f...); 26/26 VM pytest passed; :9101 live",
+    "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
   }
 }
