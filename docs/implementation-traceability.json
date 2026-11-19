@@ -143,5 +143,22 @@
     "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
     "docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json",
     "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json"
-  ]
+  ],
+  "v13_audit_and_wave1_wave2_sync_2026_11_19": {
+    "date": "2026-11-19",
+    "commit": "423c6a8",
+    "plan_anchor": "implementation_plan.md#v13-audit-corrections-20261119",
+    "master_anchor": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
+    "system_contracts_anchor": "config/system-contracts.json#/architecture_acceptance_contract/v13_cooperative_handoff_and_acceptance_contract",
+    "vm_verified_packages": [
+      "E0_gce_snapshot_restore_disk_zram_ops_agent_9090",
+      "A_kuzu_l2_db_1010_w1_w10_hits_62_gate_b"
+    ],
+    "local_verified_pending_vm_build_and_v": [
+      "B_reward_cognee_bandit_sophia_e2_e3_208_rust_tests",
+      "CD_parallax_grpc_v2_pyth_w10_balanced_smt_212_rust_37_python_tests"
+    ],
+    "core_loop_accepted": false,
+    "full_loop_accepted": false
+  }
 }

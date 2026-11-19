@@ -274,30 +274,38 @@
     }
   ],
   "current_execution": {
-    "id": "C-MOVY-01-06-INTEGRATION-20261117",
-    "updated_at": "2026-11-18T17:04:00+01:00",
+    "id": "C-V13-COOPERATIVE-LOOP-20261119",
+    "updated_at": "2026-11-19T13:23:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "base_commit": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098",
-    "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
-    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing",
-    "implementation": "implementation_plan.md#integration-contract",
+    "base_commit": "423c6a8",
+    "entry": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
+    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
+    "implementation": "implementation_plan.md#v13-audit-corrections-20261119",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/vm_wave28_gate_rollback_8_movy_rc0_and_5_validated_pocs_2026_11_18",
+    "state_pointer": "docs/progress.json#/v13_wave1_wave2_execution_2026_11_19",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "ARGON/Hydrogen lead; W1 stays GitHub Copilot",
-    "next_action": "ARGON/V verify corrected exporter rollout; distinguish Kuzu crash containment from actual DB recovery; confirm 30min stability and Jetson backup access; ACK Plan31.15.7 capability baseline without triplet requirement",
-    "execution_priority": "Wave-2.8 live (movy 7990627d... all 8 subcommands RC=0 incl. bucket, rust_controller bfe00679...), 195+14 Rust release tests + 106 VM pytests + 9 local Kuzu/SMT pytests passing, 12 Movy workers + 9 systemd units active on shadow-control (shadow-511912)",
+    "next_owner": "ARGON lead (Specialist-VM-Build c4bdd524 active on shadow-control, then independent Specialist-V); W1 stays GitHub Copilot",
+    "next_action": "Complete single --release -j 4 VM build/test/cutover of commit 423c6a8 on shadow-control (movy + shadow-rust-controller + orchestrator + balanced SMT racer + archive 4 mock/2 stagnant output_latest via mv), then run independent Package V 10-scenario acceptance & live 8-link reference episode verification",
+    "execution_priority": "V13 commit 423c6a8 frozen: E0 (GCE snapshot READY, /tmp restore test OK, disk 91%->81%, 16G zram0, Ops Agent severity>=ERROR, :9090 fixed) & Package A (live kuzu_l2_db 0->1010 W1-W10 hits, 5755 L2 edges, Gate B 62) VM-verified; Packages B & C+D locally verified (212/212 Rust + 37/37 Python tests); single VM release build active (c4bdd524); core_loop_accepted=false, full_loop_accepted=false until Package V",
     "evidence": {
+      "commit_sha": "423c6a8",
+      "gce_snapshot": "shadow-control-pre-v13-e0-20261119 (READY)",
+      "isolated_restore_test": "PASSED (/tmp/shadow_restore_test_20261119, 0 SHA-256 mismatches, SQLite quick_check=ok, Kuzu RO RC=0 35 tables)",
+      "vm_disk_and_swap": "/dev/root 81% (48G free, 24.99 GiB target/debug freed); /dev/zram0 16G zstd active",
+      "live_kuzu_l2": "schema_valid=true, populate_errors=0, query_errors={}, 5755 L2 edges, 1010 W1-W10 hits, 62 Gate B candidates",
+      "local_rust_tests": "212 passed, 0 failed (--test-threads=1, incl. 7/7 v13_package_b_regressions + 4/4 v13_package_cd_regressions)",
+      "local_pytest": "37 passed, 0 failed (supervision 18, smt_racer 3, metric_provenance 4, telemetry_9090 6, kuzu_l2 6)",
+      "verified_pyth_price_info_objects_cp341905794": {
+        "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+        "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+      },
+      "refuted_18_11_claims": "0/5 shadow_validated_pocs_report.json are mainnet exploits; RUN-DAEMON-1795017231069 unbacked (0 DB/PTB rows); 0/2623 cross-protocol DeFi Result PTBs"
+    },
+    "historical_wave28_evidence_2026_11_18_superseded": {
+      "updated_at": "2026-11-18T17:04:00+01:00",
       "movy_sha256": "7990627da135166c3e5b5cec870dbd6848d26d9afb5c2ecda9df487e47df082d",
       "rust_controller_sha256": "bfe0067979c5ff3770f5c4308cbf74eadadadad678adff9c5b1adc89b0be4a4b",
-      "persistent_movy_workers": 12,
-      "vm_pytest": "106 passed, 0 failed across 11 suites (69.37s) + 9 passed local Kuzu/SMT regression tests",
-      "vm_rust_tests": "movy-fuzz 14 passed + rust_controller 14 targets (195 passed, 0 failed post-Wave-2.8)",
-      "services_active": 9,
-      "movy_8_subcommands": "all 8 RC=0: fuzz(16.1s/3.4s), fuzz-one(11.5s), test(12.1s/22.6s), replay-seed(0.28s), static-analysis(11.3s), export-repo-info(4.1s navi + RC=0 bucket 28 mods/261 fns/626 edges), call-graph(0.05s), type-graph(0.06s)",
-      "validated_pocs_artifact": "artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json (162,156 B, 5 multi-framework findings verified)",
-      "live_witness_confirmed": "RUN-DAEMON-1795017231069 (2026-11-18T15:53:51Z, DeepBook_v3, DT_128, Movy_Concolic, WITNESS_CONFIRMED)",
-      "prometheus_9101": "shadow_movy_active_processes=12, shadow_neo4j_up=1, shadow_kuzu_l2_status=1, sqlite_graph_nodes=87652, neo4j_nodes=16125"
+      "note": "Superseded by A-20261119-AUDIT-01 & A-20261119-W1W2-01; validated_pocs_artifact & RUN-DAEMON-1795017231069 refuted as mainnet verified findings"
     },
     "historical_evidence_before_independent_review": {
       "updated_at": "2026-11-18T02:58:00+01:00",

@@ -1,4 +1,6 @@
-# SHADOW — Navigation und Nachweisstand (redaktioneller Abgleich: 17.11.2026)
+# SHADOW — Navigation und Nachweisstand (redaktioneller Abgleich: 19.11.2026)
+
+**Aktueller V13-Audit- & Ausführungsstand (`2026-11-19`, Commit `423c6a8`):** [V13-Audit-Korrekturen §31.15.10](../implementation_plan.md#v13-audit-corrections-20261119) · [Master §48.13 (8-Glieder-Vertrag, E2/E3, `sui.rpc.v2`, Topologie)](00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract) · [Audit-Baseline 2026-11-19](00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline) · [Progress MD](00-PROGRESS.md) · [`progress.json`](progress.json) · [`coordination.json#/current_execution`](coordination.json) · [`system-contracts.json`](../config/system-contracts.json). **`Paket E0` + `Paket A` LIVE auf `shadow-control` verifiziert; `Paket B` + `Paket C+D` lokal verifiziert (`212/212` Rust + `37/37` Pytest), VM-Release-Build aktiv (`c4bdd524`); `Paket V` (10 Szenarien) ausstehend; `core_loop_accepted=false`, `full_loop_accepted=false`.**
 
 **Speicher-/Graph-Gesamtvertrag:** [Sophia, Cognee, Neo4j, Kuzu und verteilte Rollen](00-EDITOR-HANDOFF.md#knowledge-plane-contract). Aktuelle ARGON-Pakete R/J/V bestätigt; historische Worktreewerte vor Nutzung mit Git abgleichen.
 

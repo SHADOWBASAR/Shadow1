@@ -3116,5 +3116,11 @@ Auswertung durch **`Arch-Extractor-1`** ([7f2d512d-c222-4a9b-bed9-cedac81d86e6](
    - **Neo4j L3 auf dediziertem PC (nicht Laptop):** empfohlen (`+13,5 GiB` RAM + GC-CPU auf `shadow-control`, unkritische `15–40 ms` RTT, da außerhalb des Movy-Hot-Paths).
    - **PARALLAX `sui-fork-real` bleibt lokal auf `shadow-control`:** verbraucht dort nur `~85 MB` RAM gesamt (`45,2 MB + 40,4 MB`) bei `<0,5 ms` Loopback-Latenz; Auslagerung auf ARM64-Jetson (8 GB) würde nur `85 MB` sparen, aber `aarch64`-Rebuild, RocksDB-Sync und `20–50 ms` WAN-RTT je RPC erzeugen. Jetson bleibt Tier-1-Edge-Knowledge-, Backup-Pull- und Monitoring-Knoten.
 
+#### 3. Aktueller Umsetzungsstand (`2026-11-19`, Commit `423c6a8` / `A-20261119-W1W2-01`)
+- **`Paket E0` (VM LIVE VERIFIZIERT):** GCE-Snapshot `shadow-control-pre-v13-e0-20261119` (`READY`), isolierter `/tmp`-Restore-Test bestanden (`0` SHA-256-Abweichungen, SQLite `ok`, Kùzu RO `RC=0` 35 Tab.), `24,99 GiB` `target/debug` freigegeben (`/` `91 % -> 81 %`), `16G zram0`-Swap aktiv, Ops-Agent-Severity-Fix aktiv, `:9090` live korrigiert (`6/6` VM-Pytests, `NRestarts=0`).
+- **`Paket A` (VM LIVE VERIFIZIERT):** `scripts/shadow_movy_l0_l9_engine.py` (`012539e3...`) live ausgerollt (`6/6` VM-Pytests), Alt-`kuzu_l2_db` per `mv` archiviert, Live-L2 jetzt `5.755` echte L2-Kanten, **`W1–W10 = 1.010`**, **`Gate B = 62`**, `0` Fehler, `shadow-movy-engine.service` `NRestarts=0`.
+- **`Paket B` & `Paket C+D` (LOKAL VERIFIZIERT & COMMITTET `423c6a8`, VM-Release-Build aktiv `c4bdd524`):** **`212/212` Rust-Tests** (`--test-threads=1`) + **`37/37` Pytests** grün (`0` Fehler); verifizierte Mainnet-Pyth-`PriceInfoObject`s `USDC_USD` (`0x5dec...`) & `SUI_USD` (`0x801d...`) auf `:9005` CP `341905794`.
+- **`Paket V` (10 isolierte Abnahmeszenarien + Live-8-Glieder-Referenzepisode):** Folgt unmittelbar nach dem VM-Release-Build (`c4bdd524`); `core_loop_accepted = false`, `full_loop_accepted = false` bis Abschluss.
+
 
 
