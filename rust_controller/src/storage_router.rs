@@ -661,7 +661,7 @@ import sys, json
 sys.path.insert(0, ".")
 try:
     from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
-    engine = KuzuCpgEngine(db_path=r"{}", reset_existing=False)
+    engine = KuzuCpgEngine(db_path=r"{}", reset_existing=False, read_only=True)
     try:
         if hasattr(engine, "export_query_in_4_formats"):
             res = engine.export_query_in_4_formats(r"""{}""")
@@ -820,7 +820,7 @@ import sqlite3, json, sys
 sys.path.insert(0, ".")
 try:
     from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
-    engine = KuzuCpgEngine(db_path=r"{}", reset_existing=False)
+    engine = KuzuCpgEngine(db_path=r"{}", reset_existing=False, read_only=True)
 
     conn = sqlite3.connect(r"{}")
     cursor = conn.cursor()

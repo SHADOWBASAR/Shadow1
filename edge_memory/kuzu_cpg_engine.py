@@ -2383,13 +2383,23 @@ def main_cli() -> None:
         return
 
     is_ro_cli = bool(args.query or args.export_4_formats or args.multihop_benchmark) and not bool(args.ingest_movy_sqlite or args.upsert_finding)
-    try:
-        engine = KuzuCpgEngine(db_path=args.db_path, reset_existing=False, read_only=is_ro_cli)
-    except RuntimeError:
-        if is_ro_cli:
-            engine = KuzuCpgEngine(db_path=args.db_path, reset_existing=False, read_only=False)
-        else:
-            raise
+    if is_ro_cli:
+        # Strict fail-closed read-only CLI open (NEVER fall back to read_only=False).
+        # Retry transiently while a live daemon writer finishes a short transaction on kuzu_db.
+        ro_deadline = time.monotonic() + 10.0
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                engine = KuzuCpgEngine(db_path=args.db_path, reset_existing=False, read_only=True)
+                break
+            except RuntimeError as exc:
+                if "Could not set lock on file" in str(exc) and time.monotonic() < ro_deadline:
+                    time.sleep(min(0.25 * attempt, 1.0))
+                    continue
+                raise
+    else:
+        engine = KuzuCpgEngine(db_path=args.db_path, reset_existing=False, read_only=False)
     try:
         if args.multihop_benchmark:
             print(json.dumps(engine.benchmark_multihop_vs_neo4j(neo4j_uri=args.neo4j_uri), indent=2))

@@ -1048,10 +1048,12 @@ mod f6_metrics_tests {
     //! REAL (not derived from a single fixed coverage proxy). Pure/serde-only,
     //! no MoveVM or snapshot required.
     use super::{
-        EvaluationMetrics, TreeTraceSnapshot, resolve_trace_target_name,
+        EvaluationMetrics, TreeTraceSnapshot, collect_prioritized_startup_seed_paths,
+        resolve_cognition_control_paths, resolve_trace_target_name,
         write_atomic_tree_trace_snapshot,
     };
     use std::path::PathBuf;
+    use std::time::Duration;
 
     #[test]
     fn metrics_fields_are_independent_not_proxy_derived() {

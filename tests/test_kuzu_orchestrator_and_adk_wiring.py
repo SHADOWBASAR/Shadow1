@@ -81,6 +81,13 @@ def test_kuzu_writer_lock_acquired_before_rw_database_open_and_fail_closed_ro(
     with pytest.raises(RuntimeError, match="fail-closed"):
         kce.KuzuCpgEngine(db_path=str(db_path), reset_existing=False, read_only=True)
 
+    # main_cli(--query) must ALSO fail closed and NEVER fall back to read_only=False
+    events.clear()
+    monkeypatch.setattr("sys.argv", ["kuzu_cpg_engine.py", "--db-path", str(db_path), "--query", "MATCH (n) RETURN count(n)"])
+    with pytest.raises(RuntimeError, match="fail-closed"):
+        kce.main_cli()
+    assert "db_open:ro=False" not in events, f"main_cli --query illegally fell back to RW: {events}"
+
 
 def test_kuzu_tuple_and_dict_skry_edges_and_w1_to_w10_seeds(tmp_path: Path) -> None:
     if importlib.util.find_spec("kuzu") is None:
