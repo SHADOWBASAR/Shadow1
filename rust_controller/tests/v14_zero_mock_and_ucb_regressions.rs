@@ -1522,3 +1522,204 @@ async fn test_v14_p0_dead_end_refuted_sets_sophia_negative_cache_without_cognee_
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
+    use shadow_rust_controller::dual_graph::AssertionStatus;
+    use shadow_rust_controller::invariant_synthesizer::{
+        DomainKnowledgeIndex, MarkovInvariantSynthesizer,
+    };
+    use shadow_rust_controller::mission_filter::{
+        collect_live_movy_hotspots, expand_hotspot_and_coupling_priorities,
+        select_next_adaptive_mission_idx,
+    };
+    use shadow_rust_controller::storage_router::PersistedFeedbackState;
+
+    // 1. Load real repo DomainKnowledgeIndex (`94` catalog via shadow_domain + `12` seeds +
+    //    `8` domain_sources + `8` couplings + Graphnosis `.gai` 160n/92e/16a)
+    let root = DomainKnowledgeIndex::resolve_workspace_root(std::path::Path::new("."));
+    let idx = DomainKnowledgeIndex::load_from_root(&root);
+    assert!(
+        idx.catalog_patterns.len() >= 90,
+        "Expected >=90 real catalog patterns from shadow_domain, got {}",
+        idx.catalog_patterns.len()
+    );
+    assert_eq!(idx.defect_classes.len(), 30, "canonical_30_defect_classes must return 30");
+    assert_eq!(idx.canonical_protocols.len(), 14, "canonical_14_protocols must return 14");
+    assert!(
+        idx.seed_records.len() >= 10,
+        "Expected >=10 local seed records, got {}",
+        idx.seed_records.len()
+    );
+    assert!(
+        idx.domain_sources.len() >= 8,
+        "Expected >=8 domain_sources benchmarks, got {}",
+        idx.domain_sources.len()
+    );
+    assert_eq!(idx.couplings.len(), 8, "Expected 8 cross-protocol couplings");
+    assert!(
+        idx.graphnosis_nodes_count >= 150
+            && idx.graphnosis_edges_count >= 90
+            && idx.graphnosis_assertions_count >= 16,
+        "Expected Graphnosis .gai >=150n/90e/16a, got {}n/{}e/{}a",
+        idx.graphnosis_nodes_count,
+        idx.graphnosis_edges_count,
+        idx.graphnosis_assertions_count
+    );
+
+    // 2. MarkovInvariantSynthesizer matches real Cetus pattern + Graphnosis + emits custom Movy oracle
+    let tmp = unique_tmp_dir("p1_domain_oracle");
+    let pkg_dir = tmp.join("cetus_pkg");
+    std::fs::create_dir_all(pkg_dir.join("sources")).unwrap();
+    std::fs::write(
+        pkg_dir.join("sources/clmm_math.move"),
+        "module cetus_clmm::clmm_math {\n    public fun checked_shlw(n: u256): (u256, bool) {\n        let mask = 0xffffffffffffffff << 192;\n        if (n > mask) { return (0, true) };\n        (n << 64, false)\n    }\n}\n",
+    )
+    .unwrap();
+    let seed = ConcreteExecutionSeed4D::new_canonical(
+        "Cetus",
+        "clmm_math",
+        "checked_shlw",
+        "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        341_905_794,
+        1,
+        0,
+    );
+    let mut synth = MarkovInvariantSynthesizer::with_knowledge_root(&root);
+    let policy = DirichletMarkovPolicy::default();
+    let archive = MapElitesArchive::default();
+    let plan = synth.synthesize_next_plan(
+        &pkg_dir,
+        &seed,
+        &policy,
+        &archive,
+        &[],
+        &["kuzu_rel:WRITES_SHARED->Pool".to_string()],
+        &[],
+    );
+    assert!(plan.smt_plan.is_grounded());
+    assert!(
+        plan.matched_domain_pattern_ids
+            .iter()
+            .any(|p| p == "DOM-CETUS-SHLW-001"),
+        "Expected DOM-CETUS-SHLW-001 in {:?}",
+        plan.matched_domain_pattern_ids
+    );
+    assert!(
+        !plan.matched_graphnosis_props.is_empty(),
+        "Expected Graphnosis property match for Cetus::clmm_math::checked_shlw"
+    );
+    assert!(
+        !plan.matched_coupling_partners.is_empty(),
+        "Expected coupled partner protocols for Cetus"
+    );
+    let oracle_src = plan
+        .custom_movy_oracle_move
+        .as_deref()
+        .expect("custom Movy --extra-sources oracle must be synthesized");
+    assert!(oracle_src.contains("module 0xdeadbeef::shadow_oracle_clmm_math;"));
+    assert!(oracle_src.contains("movy_pre_checked_shlw"));
+    assert!(oracle_src.contains("movy_post_checked_shlw"));
+    assert!(oracle_src.contains("oracle::crash_because"));
+
+    // 3. Live Movy hotspot collection + coupling expansion steers mission selector onto hot targets
+    let runs_dir = tmp.join("movy_runs");
+    let navi_out = runs_dir.join("navi_prime/output_latest");
+    let cold_out = runs_dir.join("deepbook/output_latest");
+    let corrupt_out = runs_dir.join("x_oracle/output_latest");
+    std::fs::create_dir_all(&navi_out).unwrap();
+    std::fs::create_dir_all(&cold_out).unwrap();
+    std::fs::create_dir_all(&corrupt_out).unwrap();
+    std::fs::write(
+        navi_out.join("eval.json"),
+        r#"{"cycles":60,"executions_total":5970,"code_fb_edges_hit":380,"code_fb_edges_total":16384,"crashes_count":1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        cold_out.join("eval.json"),
+        r#"{"cycles":10,"executions_total":999999,"code_fb_edges_hit":0,"code_fb_edges_total":16384,"crashes_count":0}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        corrupt_out.join("eval.json"),
+        r#"{"cycles":5,"executions_total":500,"code_fb_edges_hit":99999,"code_fb_edges_total":16384,"crashes_count":0}"#,
+    )
+    .unwrap();
+    let hotspots = collect_live_movy_hotspots(&runs_dir);
+    assert_eq!(hotspots.len(), 1, "Zero-edge and corrupted hit>total workers must not become hotspots");
+    assert_eq!(hotspots[0].worker_target, "navi_prime");
+    assert_eq!(hotspots[0].code_fb_edges_hit, 380);
+    assert_eq!(hotspots[0].crashes_count, 1);
+
+    let expanded = expand_hotspot_and_coupling_priorities(&hotspots, &idx);
+    assert!(expanded.iter().any(|x| x.eq_ignore_ascii_case("navi")));
+    assert!(
+        expanded.iter().any(|x| x.to_ascii_lowercase().contains("pyth") || x.to_ascii_lowercase().contains("cetus")),
+        "Coupling expansion for navi_prime must pull in partner protocols: {:?}",
+        expanded
+    );
+
+    let missions = vec![
+        ConcreteExecutionSeed4D::new_canonical("DeepBook_v3", "pricing_config", "get_fee", "0xdee9", 341_905_794, 1, 0),
+        ConcreteExecutionSeed4D::new_canonical("NAVI_Prime", "lending", "borrow", "0xd899", 341_905_794, 2, 0),
+    ];
+    let sel = select_next_adaptive_mission_idx(
+        &missions,
+        &[("Tier1", &[0, 1])],
+        1,
+        None,
+        false,
+        &PersistedFeedbackState::default(),
+        &std::collections::HashMap::new(),
+        &expanded,
+        "v0.0.4-sovereign-v13",
+    );
+    assert_eq!(
+        sel.mission_idx, 1,
+        "Hotspot + coupling priority must steer selector onto NAVI_Prime over cold DeepBook getter"
+    );
+
+    // 4. DualGraph Kuzu SHM v2 ingestion + finding/coverage feedback -> derived AutoComboCandidates
+    let mut dg = DualGraphState::new();
+    let added = dg.ingest_kuzu_hints_as_protocol_edges(
+        "NAVI_Prime",
+        "lending",
+        "borrow",
+        &[
+            "kuzu_rel:WRITES_SHARED->Storage".to_string(),
+            "kuzu_rel:READS_FEED->PriceOracle".to_string(),
+        ],
+        "0xd899",
+    );
+    assert_eq!(added, 2);
+    let derived = dg.record_finding_or_coverage_feedback(
+        "NAVI_Prime",
+        "lending",
+        "borrow",
+        "0xd899",
+        "Movy_Concolic",
+        AssertionStatus::Confirmed,
+        &["sha256:abc123".to_string()],
+        &["Pyth Oracle".to_string(), "Cetus".to_string()],
+        0.90,
+        1_795_128_000,
+    );
+    assert_eq!(derived.len(), 2);
+    assert!(dg.execution_nodes.contains_key("EXEC::Movy_Concolic::NAVI_Prime::lending::borrow"));
+    assert!(dg.execution_edges.iter().any(|e| e.relation == "CONFIRMED_WITNESS_ON"));
+    assert!(dg.execution_edges.iter().any(|e| e.relation == "COUPLED_PARTNER_STEER"));
+
+    // 5. Original 19b9e17 crates (`shadow_campaign_controller`, `shadow_replay`, `shadow_validators`) active API check
+    let mk_stats = shadow_campaign_controller::markov::AbsorbingMarkovSystem::compute_statistics();
+    assert!((mk_stats.base_expected_steps - 3.529).abs() < 0.01);
+    assert!((shadow_replay::compute_net_accumulation(250.0, 0.25, 0.75) - 249.0).abs() < 1e-9);
+    let wit = shadow_validators::seed_feedback::Z3BitVectorWitness::new_u256(
+        "pre_val",
+        "0x0000000000000001000000000000000000000000000000000000000000000000",
+        "shlw_boundary",
+    );
+    let concolic_seeds = shadow_validators::seed_feedback::Z3SeedFeedbackTransmuter::transmute_to_concolic_seeds(&[wit]);
+    assert_eq!(concolic_seeds.len(), 3);
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

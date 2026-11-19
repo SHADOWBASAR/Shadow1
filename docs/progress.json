@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-19T20:07:00+01:00",
+  "updated_at": "2026-11-20T00:08:00+01:00",
   "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration (revision d34bcd9, A-20261119-V13-CUTOVER-PAKETV-01). V13 Packages E0, A, B, C+D and independent Package V (10/10 scenarios S1-S10 + live 8-link cooperative handoff trace) are ALL LIVE-VERIFIED on shadow-control (0 laptop Cargo builds; 8/8 systemd services active NRestarts=0; 12/12 canonical Movy workers alive — 6 actively fuzzing real mainnet functions with live Rung 3->4 IPC, 6 freshly archived workers alive in GraphQL --histories pagination). core_loop_accepted=true; full_loop_accepted remains false (0 new post-cutover E3 >$100 production mainnet bounty claims yet).",
   "current_phase": "V13_LIVE_CUTOVER_AND_PAKET_V_CORE_LOOP_ACCEPTED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
@@ -962,5 +962,59 @@
     ],
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "v14_p1_domain_knowledge_dual_graph_and_oom_cutover_2026_11_20": {
+    "completed_at_utc": "2026-11-19T23:06:00Z",
+    "message_id": "A-20261120-P1-KNOWLEDGE-OOM-01",
+    "base_commit": "bf36a67",
+    "pre_mutation_backup": "/mnt/disks/shadow-data/backups/pre_v14_p1_20261119/ (shadow-rust-controller + movy_dual_solver_sync_orchestrator.py)",
+    "independent_ro_review": {
+      "reviewer": "research subagent f5fb8876 (RO Diff & Evidence Reviewer)",
+      "blockers_caught_and_fixed_before_vm_build": [
+        "mission_filter.rs collect_live_movy_hotspots gated strictly on m.code_fb_valid using u64 validated_unique_edges + code_fb_edges_total (rejects corrupted hit>total)",
+        "invariant_synthesizer.rs coupled_partner_tokens_for_protocol replaced capturing closure with non-capturing fn push_unique_partner",
+        "main.rs DualGraphFeedback gated strictly on clean_grounded_exec (blocks ToolError, Timeout, NotApplicable, MODEL_TEMPLATE_UNGROUNDED, RetroactiveFpRejection, calibration/synthetic, and StagnantRepeat); bare knowledge_correlation removed",
+        "movy_dual_solver_sync_orchestrator.py _enforce_fast_worker_rss_sweep removed early break to sweep duplicate PIDs sharing an output_dir"
+      ],
+      "final_verdict": "PASS"
+    },
+    "oom_root_cause_and_kernel_fix": {
+      "observed_oom": "2026-11-19 22:21:18 UTC: PID 1184917 (movy) escalated to 71.86 GiB anon-rss inside the 120s 2-strike blind window between 60s orchestrator polls -> global kernel OOM (zram0 peaked 10.5 GiB)",
+      "mitigation_implemented": [
+        "Per-worker kernel RLIMIT_AS = 22.0 GiB (23622320128 bytes) via Linux stdlib resource.prlimit (preserves preexec_fn=os.setpgrp and leaves all 12 TARGET_COMMANDS untouched)",
+        "Immediate 1-strike hard RSS recycle at >= 20.0 GiB (preserves tested 14.0-19.9 GiB 2-strike soft-guard band)",
+        "Fast 5-second RSS & RLIMIT_AS sweep (_enforce_fast_worker_rss_sweep) during the 60s daemon sleep"
+      ],
+      "live_verified_on_all_12_workers": "12/12 Movy workers report Max address space = 23622320128 bytes in /proc/<pid>/limits, RSS 589-1776 MB, swap dropped 10.5 GiB -> 6.1 GiB, 57 GiB RAM available, 0 new OOM kills"
+    },
+    "phase_p1_wiring_and_live_signals": {
+      "original_19b9e17_crates_actively_wired": [
+        "shadow_domain (load_domain_catalog_from_path 94 patterns, canonical_30_defect_classes, canonical_14_protocols)",
+        "shadow_campaign_controller (AbsorbingMarkovSystem::compute_statistics -> base_expected_steps=3.529, E[Steps]=4.12, P(Bounty|E1)=0.4120)",
+        "shadow_validators (Z3SeedFeedbackTransmuter::transmute_to_concolic_seeds + transmute_to_movy_corpus)",
+        "shadow_replay (compute_net_accumulation + TemporalZoomWindow, preserving Gate C non-double-subtraction)"
+      ],
+      "live_controller_signals": {
+        "shadow_rust_controller_sha256": "9ddbae7a03cb24d853407af1813ce83addcb21bfb16ead6024dab0a5d4339937",
+        "shadow_rust_controller_pid_verified": "PID 1655848 (/proc/1655848/exe == /usr/local/bin/shadow-rust-controller == staged binary)",
+        "domain_knowledge_loaded": "94 catalog patterns (shadow_domain), 30 defect_classes, 14 protocols, 12 local read-only seeds (pending/approved_for_cloud=false preserved), 8 domain_sources, 8 couplings, Graphnosis 174n/99e/16a",
+        "kuzu_shm_v2_live": "schema_version=2, 1643 structural edges, 1040 targets, 130 modules, 990 KB lock-free SHM; live [KuzuCache] FreshIndex hints=2..5",
+        "movy_hotspots_and_bandit_state": "schema_version=3, total_steps=594, high_water across 3 protocols (deepbook@@0xdee9:123, scallop_protocol@@0xefe8...:80, cetus_clmm@@0x1eab...:1); 3 positive Class-2 rewards in strategy_bandit_history (rows 290, 326, 344); 0.0 on all non-witness/error runs"
+      },
+      "vm_tests_passed": {
+        "vm_pytest_supervision": "23 passed in 2.83s",
+        "vm_rust_v14_regressions": "9 passed, 0 failed in 0.89s (incl. test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates)",
+        "vm_rust_full_release_suite": "cargo test --release -j 4 -- --test-threads=1 exited 0 (0 failed across all 19 test binaries)",
+        "laptop_cargo_builds": 0
+      }
+    },
+    "honest_open_gaps_for_p2_p6": [
+      "Movy --extra-sources reader gap (confirmed by Codex): /dev/shm/shadow_ipc/oracles/shadow_oracle_*.move is written atomically, but MovyExecutionOptions.extra_sources does not yet pass it (planned P3 with safe Move-compile preflight)",
+      "DomainKnowledgeIndex::match_for_target substring false match on short function names (e.g. take matching unstake) and non-DeFi helpers (init/empty/poke) in mission corpus -> fix in P2",
+      "collect_live_movy_hotspots historical crashes/ directory count outweighs fresh eval.json crashes -> normalize in P2",
+      "2-level UCB (Level-1 strategy arms from triplet_matrix_and_control.py + 4th-dimension version/upgrade context vs Level-2 tool arms incl. ParallaxForkReplay in all_arms()) -> P2",
+      "Skry/tree-sitter-move + Revela + Knowdit -> Kuzu AST+CFG+CPG roundtrip -> P3",
+      "core_loop_accepted=true, full_loop_accepted=false (0 new post-cutover E3 > production mainnet findings)"
+    ]
   }
 }

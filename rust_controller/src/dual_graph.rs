@@ -91,6 +91,183 @@ impl DualGraphState {
         });
     }
 
+    /// Adds or updates a deduplicated execution edge in `EXECUTION_GRAPH`.
+    pub fn add_execution_edge(
+        &mut self,
+        id: impl Into<String>,
+        src: impl Into<String>,
+        dst: impl Into<String>,
+        relation: impl Into<String>,
+        assertion_status: AssertionStatus,
+        created_at: u64,
+    ) {
+        let id_s = id.into();
+        let src_s = src.into();
+        let dst_s = dst.into();
+        let rel_s = relation.into();
+        if let Some(existing) = self.execution_edges.iter_mut().find(|e| {
+            e.source_id == src_s && e.target_id == dst_s && e.relation == rel_s
+        }) {
+            existing.assertion_status = assertion_status;
+            existing.created_at = created_at;
+            return;
+        }
+        self.execution_edges.push(DualGraphEdge {
+            id: id_s,
+            source_id: src_s,
+            target_id: dst_s,
+            relation: rel_s,
+            assertion_status,
+            created_at,
+        });
+    }
+
+    /// Ingests real Kùzu L2 SHM v2 structural hints (`kuzu_rel:*`, `W1..W10`) as
+    /// `PROTOCOL_GRAPH` edges bound to `protocol::module::function`.
+    pub fn ingest_kuzu_hints_as_protocol_edges(
+        &mut self,
+        protocol: &str,
+        module: &str,
+        function: &str,
+        kuzu_hints: &[String],
+        package_digest: &str,
+    ) -> usize {
+        if kuzu_hints.is_empty() {
+            return 0;
+        }
+        let fn_node_id = format!("{}::{}::{}", protocol.trim(), module.trim(), function.trim());
+        if !self.protocol_nodes.contains_key(&fn_node_id) {
+            let mut props = HashMap::new();
+            props.insert("protocol".to_string(), protocol.to_string());
+            props.insert("module".to_string(), module.to_string());
+            props.insert("function".to_string(), function.to_string());
+            self.add_protocol_node(DualGraphNode {
+                id: fn_node_id.clone(),
+                label: "FunctionNode".to_string(),
+                graph_plane: "PROTOCOL_GRAPH".to_string(),
+                assertion_status: AssertionStatus::Extracted,
+                source_ref: "kuzu_l2_shm_v2".to_string(),
+                observed_at: 0,
+                package_digest: package_digest.to_string(),
+                evidence_refs: Vec::new(),
+                properties: props,
+            });
+        }
+
+        let before = self.protocol_edges.len();
+        for hint in kuzu_hints.iter().take(16) {
+            let trimmed = hint.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let (rel, dst) = if let Some(rest) = trimmed.strip_prefix("kuzu_rel:") {
+                let mut parts = rest.splitn(2, "->");
+                let r = parts.next().unwrap_or("KUZU_REL").trim();
+                let target = parts.next().unwrap_or(rest).trim();
+                (
+                    format!("KUZU_{}", r.to_ascii_uppercase().replace(' ', "_")),
+                    target.to_string(),
+                )
+            } else {
+                ("KUZU_W_SIGNAL".to_string(), trimmed.to_string())
+            };
+            self.add_protocol_edge(
+                format!("kuzu_{}_{}_{}", fn_node_id, rel, dst),
+                fn_node_id.clone(),
+                dst,
+                rel,
+            );
+        }
+        self.protocol_edges.len().saturating_sub(before)
+    }
+
+    /// Records a real finding, E2/E3 witness, or verified coverage-frontier gain into
+    /// `EXECUTION_GRAPH` and derives immediate in-memory `AutoComboCandidate` steering chains
+    /// connecting the active target to coupled partner protocols.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_finding_or_coverage_feedback(
+        &mut self,
+        protocol: &str,
+        module: &str,
+        function: &str,
+        package_digest: &str,
+        arm: &str,
+        status: AssertionStatus,
+        evidence_refs: &[String],
+        partner_protocols: &[String],
+        priority_hint: f64,
+        observed_at: u64,
+    ) -> Vec<AutoComboCandidate> {
+        let target_id = format!("{}::{}::{}", protocol.trim(), module.trim(), function.trim());
+        let exec_node_id = format!("EXEC::{}::{}", arm.trim(), target_id);
+        let mut props = HashMap::new();
+        props.insert("arm".to_string(), arm.to_string());
+        props.insert("protocol".to_string(), protocol.to_string());
+        props.insert("module".to_string(), module.to_string());
+        props.insert("function".to_string(), function.to_string());
+        self.add_execution_node(DualGraphNode {
+            id: exec_node_id.clone(),
+            label: "FrameworkExecutionNode".to_string(),
+            graph_plane: "EXECUTION_GRAPH".to_string(),
+            assertion_status: status.clone(),
+            source_ref: arm.to_string(),
+            observed_at,
+            package_digest: package_digest.to_string(),
+            evidence_refs: evidence_refs.to_vec(),
+            properties: props,
+        });
+
+        let primary_rel = match status {
+            AssertionStatus::Confirmed => "CONFIRMED_WITNESS_ON",
+            AssertionStatus::Contradicted => "CONTRADICTED_ON",
+            _ => "COVERAGE_FRONTIER_EXTENDED_ON",
+        };
+        self.add_execution_edge(
+            format!("exec_{}_{}", exec_node_id, target_id),
+            exec_node_id.clone(),
+            target_id.clone(),
+            primary_rel,
+            status.clone(),
+            observed_at,
+        );
+
+        let mut derived_combos = Vec::new();
+        if matches!(status, AssertionStatus::Confirmed | AssertionStatus::Tested) {
+            let clean_partners: Vec<String> = partner_protocols
+                .iter()
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case(protocol.trim()))
+                .collect();
+            for partner in clean_partners.iter().take(4) {
+                self.add_execution_edge(
+                    format!("steer_{}_to_{}", target_id, partner),
+                    target_id.clone(),
+                    partner.clone(),
+                    "COUPLED_PARTNER_STEER",
+                    status.clone(),
+                    observed_at,
+                );
+                let monetizer = clean_partners
+                    .iter()
+                    .find(|p| *p != partner)
+                    .cloned()
+                    .unwrap_or_else(|| format!("{}::pool::liquidate", partner));
+                derived_combos.push(AutoComboCandidate {
+                    producer_id: target_id.clone(),
+                    propagator_id: partner.clone(),
+                    monetizer_id: monetizer,
+                    seed_evidence: if evidence_refs.is_empty() {
+                        vec![format!("dual_graph:{}:{}", arm, observed_at)]
+                    } else {
+                        evidence_refs.iter().take(3).cloned().collect()
+                    },
+                    priority_hint: priority_hint.clamp(0.10, 1.0),
+                });
+            }
+        }
+        derived_combos
+    }
+
     /// Incremental upgrade delta: Sets all dependent edges from the old package to STALE.
     pub fn apply_package_upgrade(&mut self, old_pkg: &str, _new_pkg: &str) -> usize {
         let mut stale_count = 0;

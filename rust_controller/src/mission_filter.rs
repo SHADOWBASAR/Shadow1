@@ -8,7 +8,10 @@
 
 use sha2::Digest;
 use std::collections::HashMap;
+use std::path::Path;
 
+use crate::bandit_policy::parse_movy_eval_metrics_file;
+use crate::invariant_synthesizer::DomainKnowledgeIndex;
 use crate::search_space_4d::ConcreteExecutionSeed4D;
 use crate::storage_router::{PersistedFeedbackState, SophiaMissionKey};
 use crate::validation_gate::normalize_sui_address;
@@ -252,6 +255,203 @@ pub fn is_verified_defi_module_id_hint(mod_id: &str) -> bool {
         .any(|tok| lower.contains(tok))
 }
 
+/// Real measured hotspot record extracted from a live Movy worker's `output_latest/eval.json[l]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveMovyHotspot {
+    pub worker_target: String,
+    pub code_fb_edges_hit: u64,
+    pub code_fb_edges_total: u64,
+    pub crashes_count: u64,
+    pub priority_score: f64,
+}
+
+fn canonical_protocol_token(raw: &str) -> String {
+    let alnum: String = raw
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    if alnum.contains("cetus") || alnum.contains("w9clmm") {
+        "cetus".to_string()
+    } else if alnum.contains("navi") {
+        "navi".to_string()
+    } else if alnum.contains("deepbook") || alnum.contains("w10orderbook") {
+        "deepbook".to_string()
+    } else if alnum.contains("suilend") {
+        "suilend".to_string()
+    } else if alnum.contains("scallop") {
+        "scallop".to_string()
+    } else if alnum.contains("bucket") {
+        "bucket".to_string()
+    } else if alnum.contains("aftermath") {
+        "aftermath".to_string()
+    } else if alnum.contains("turbos") {
+        "turbos".to_string()
+    } else if alnum.contains("typus") {
+        "typus".to_string()
+    } else if alnum.contains("kriya") {
+        "kriya".to_string()
+    } else if alnum.contains("volo") {
+        "volo".to_string()
+    } else if alnum.contains("haedal") {
+        "haedal".to_string()
+    } else if alnum.contains("bluefin") {
+        "bluefin".to_string()
+    } else if alnum.contains("nemo") {
+        "nemo".to_string()
+    } else if alnum.contains("pyth") {
+        "pyth".to_string()
+    } else if alnum.contains("supra") {
+        "supra".to_string()
+    } else if alnum.contains("switchboard") {
+        "switchboard".to_string()
+    } else if alnum.contains("xoracle") {
+        "x_oracle".to_string()
+    } else if alnum.contains("wormhole") {
+        "wormhole".to_string()
+    } else {
+        alnum
+    }
+}
+
+/// Scans `movy_runs_dir` (e.g. `/mnt/disks/shadow-data/movy_runs`) for active Movy workers with
+/// real validated `code_fb_edges_hit > 0` or `crashes_count > 0` (using `parse_movy_eval_metrics_file`;
+/// never derives coverage from `executions_total`).
+pub fn collect_live_movy_hotspots(movy_runs_dir: &Path) -> Vec<LiveMovyHotspot> {
+    if !movy_runs_dir.is_dir() {
+        return Vec::new();
+    }
+    let Ok(entries) = std::fs::read_dir(movy_runs_dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let Some(name) = dir.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let name_lc = name.to_ascii_lowercase();
+        if name_lc.starts_with("install_")
+            || name_lc.starts_with("concolic_install")
+            || name_lc.starts_with("movy_test_install")
+            || name_lc.starts_with("backups")
+            || name_lc.contains("belobog")
+            || matches!(name_lc.as_str(), "movy_runs" | "smt_queue" | "tmp")
+        {
+            continue;
+        }
+        let latest = dir.join("output_latest");
+        if !latest.is_dir() {
+            continue;
+        }
+
+        let mut best_hit = 0u64;
+        let mut best_total = 0u64;
+        for fname in ["eval.json", "eval.jsonl"] {
+            let p = latest.join(fname);
+            if p.is_file() {
+                if let Some(m) = parse_movy_eval_metrics_file(&p) {
+                    if m.code_fb_valid {
+                        let hit = m.validated_unique_edges;
+                        let total = m.code_fb_edges_total.unwrap_or(0);
+                        if hit > best_hit || (hit == best_hit && total > best_total) {
+                            best_hit = hit;
+                            best_total = total;
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut crashes_count = 0u64;
+        let eval_json_path = latest.join("eval.json");
+        if let Ok(raw) = std::fs::read_to_string(&eval_json_path) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if let Some(c) = v.get("crashes_count").and_then(|x| x.as_u64()) {
+                    crashes_count = crashes_count.max(c);
+                }
+            }
+        }
+        let crashes_dir = latest.join("crashes");
+        if let Ok(c_entries) = std::fs::read_dir(&crashes_dir) {
+            let file_cnt = c_entries
+                .flatten()
+                .filter(|e| e.path().is_file())
+                .count() as u64;
+            crashes_count = crashes_count.max(file_cnt);
+        }
+
+        if best_hit == 0 && crashes_count == 0 {
+            continue;
+        }
+        let crash_bonus = if crashes_count > 0 { 0.60 } else { 0.0 };
+        let cov_ratio = if best_total > 0 {
+            (best_hit as f64 / best_total as f64).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let cov_abs = (best_hit as f64 / 300.0).clamp(0.0, 0.40);
+        let priority_score = (crash_bonus + cov_ratio * 0.40 + cov_abs).clamp(0.05, 1.0);
+        out.push(LiveMovyHotspot {
+            worker_target: name.to_string(),
+            code_fb_edges_hit: best_hit,
+            code_fb_edges_total: best_total,
+            crashes_count,
+            priority_score,
+        });
+    }
+
+    out.sort_by(|a, b| {
+        b.crashes_count
+            .cmp(&a.crashes_count)
+            .then_with(|| b.code_fb_edges_hit.cmp(&a.code_fb_edges_hit))
+            .then_with(|| a.worker_target.cmp(&b.worker_target))
+    });
+    out
+}
+
+/// Expands live Movy hotspots (`crashes_count > 0` / high `code_fb_edges_hit`) into canonical
+/// priority tokens plus coupled partner protocols/functions from `DomainKnowledgeIndex`.
+pub fn expand_hotspot_and_coupling_priorities(
+    hotspots: &[LiveMovyHotspot],
+    knowledge_index: &DomainKnowledgeIndex,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut push_unique = |tok: String| {
+        let t = tok.trim().to_string();
+        if !t.is_empty() && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&t)) {
+            out.push(t);
+        }
+    };
+
+    for h in hotspots.iter().take(6) {
+        let wt_lc = h.worker_target.to_ascii_lowercase();
+        let mut proto_tokens = Vec::new();
+        if wt_lc.contains("turbos") || wt_lc.contains("bucket") || wt_lc.contains("aftermath") {
+            proto_tokens.push("turbos".to_string());
+            proto_tokens.push("bucket".to_string());
+            proto_tokens.push("aftermath".to_string());
+        } else {
+            let p = canonical_protocol_token(&h.worker_target);
+            if !p.is_empty() {
+                proto_tokens.push(p);
+            }
+        }
+        for p in proto_tokens {
+            push_unique(p.clone());
+            for partner in knowledge_index.coupled_partner_tokens_for_protocol(&p).into_iter().take(4) {
+                push_unique(partner);
+            }
+        }
+    }
+    out.truncate(24);
+    out
+}
+
 /// Selected mission record returned by `select_next_adaptive_mission_idx`.
 #[derive(Debug, Clone)]
 pub struct AdaptiveMissionSelection {
@@ -354,13 +554,22 @@ pub fn select_next_adaptive_mission_idx(
                 })
                 .copied()
                 .unwrap_or(0.0);
-            let cypher_boost = if cypher_priority_candidates.iter().any(|c| {
-                c.contains(&cand_seed.target_function) || c.contains(&cand_seed.target_module)
-            }) {
-                0.25
-            } else {
-                0.0
-            };
+            let seed_fn_lc = cand_seed.target_function.to_ascii_lowercase();
+            let seed_mod_lc = cand_seed.target_module.to_ascii_lowercase();
+            let seed_proto_tok = canonical_protocol_token(&cand_seed.target_protocol);
+            let mut cypher_boost = 0.0f64;
+            for c in cypher_priority_candidates {
+                let c_lc = c.to_ascii_lowercase();
+                if (!seed_fn_lc.is_empty() && c_lc.contains(&seed_fn_lc))
+                    || (!seed_mod_lc.is_empty() && c_lc.contains(&seed_mod_lc))
+                {
+                    cypher_boost = cypher_boost.max(0.30);
+                    break;
+                }
+                if !seed_proto_tok.is_empty() && canonical_protocol_token(&c_lc) == seed_proto_tok {
+                    cypher_boost = cypher_boost.max(0.20);
+                }
+            }
             let repeat_penalty = if last_mission_idx == Some(cand_idx) && pool_len > 1 {
                 0.95
             } else {

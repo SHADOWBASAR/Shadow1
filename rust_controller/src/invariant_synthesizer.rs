@@ -12,7 +12,11 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use shadow_domain::{
+    canonical_14_protocols, canonical_30_defect_classes, load_domain_catalog_from_path,
+    DefectClassDescriptor, DomainPatternEntry, ProtocolDescriptor,
+};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::dual_graph::AutoComboCandidate;
@@ -783,6 +787,921 @@ pub fn synthesize_grounded_smt2_from_source(
     }
 }
 
+/// Enriched domain catalog entry pairing `shadow_domain::DomainPatternEntry` with
+/// target-binding metadata from `data/knowledge/advanced_domain_catalog.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DomainPatternMetadata {
+    pub entry: DomainPatternEntry,
+    pub protocols: Vec<String>,
+    pub entry_protocol: String,
+    pub module_name: String,
+    pub function_name: String,
+    pub causal_chain_mapping: String,
+    pub ucb1_bandit_arm: String,
+    pub oracle_feed: String,
+}
+
+/// Local read-only record loaded from `data/knowledge/seed/*.json` (preserves pending/cloud flags).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnowledgeSeedRecord {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub summary: String,
+    pub domains: Vec<String>,
+    pub defensive_guidance: String,
+}
+
+/// Summary record loaded read-only from `data/knowledge/domain_sources/*.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DomainSourceSummary {
+    pub file_name: String,
+    pub source_name: String,
+    pub item_count: usize,
+    pub keywords: Vec<String>,
+}
+
+/// Cross-protocol coupling specification loaded from `codex_model_router_8_couplings_specs.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CouplingSpecRecord {
+    pub coupling_id: String,
+    pub coupling_name: String,
+    pub protocols: Vec<String>,
+    pub defect_triplet: String,
+    pub channels: Vec<String>,
+    pub target_module_fn: String,
+    pub intent: String,
+    pub preconditions: Vec<String>,
+    pub observation: String,
+}
+
+/// Graphnosis `.gai` security property linked to functions and confirmed assertions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphnosisPropertyRecord {
+    pub property_node_id: String,
+    pub label: String,
+    pub protocol_name: String,
+    pub channel: String,
+    pub linked_functions: Vec<String>,
+    pub assertion_rules: Vec<String>,
+}
+
+/// Aggregated match result returned by `DomainKnowledgeIndex::match_for_target`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DomainMatchSummary {
+    pub matched_pattern_ids: Vec<String>,
+    pub matched_seed_ids: Vec<String>,
+    pub matched_source_names: Vec<String>,
+    pub matched_coupling_ids: Vec<String>,
+    pub matched_coupling_partners: Vec<String>,
+    pub matched_graphnosis_props: Vec<String>,
+    pub best_formal_invariant: Option<String>,
+    pub best_archetype_override: Option<String>,
+    pub recommended_bandit_arm: Option<String>,
+    pub score_bonus: f64,
+}
+
+/// Canonical read-only domain knowledge index loaded from `shadow_domain` (`crates/domain`),
+/// `data/knowledge/{advanced_domain_catalog.json, seed/*.json, domain_sources/*.json,
+/// codex_model_router_8_couplings_specs.json}` and `data/memory/graphnosis.gai`.
+#[derive(Debug, Clone, Default)]
+pub struct DomainKnowledgeIndex {
+    pub catalog_patterns: Vec<DomainPatternMetadata>,
+    pub defect_classes: Vec<DefectClassDescriptor>,
+    pub canonical_protocols: Vec<ProtocolDescriptor>,
+    pub seed_records: Vec<KnowledgeSeedRecord>,
+    pub domain_sources: Vec<DomainSourceSummary>,
+    pub couplings: Vec<CouplingSpecRecord>,
+    pub graphnosis_properties: Vec<GraphnosisPropertyRecord>,
+    pub graphnosis_nodes_count: usize,
+    pub graphnosis_edges_count: usize,
+    pub graphnosis_assertions_count: usize,
+}
+
+fn normalize_protocol_key(raw: &str) -> String {
+    let lc = raw.trim().to_ascii_lowercase();
+    let stripped: String = lc
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    if stripped.contains("cetus") {
+        "cetus".to_string()
+    } else if stripped.contains("navi") {
+        "navi".to_string()
+    } else if stripped.contains("deepbook") {
+        "deepbook".to_string()
+    } else if stripped.contains("suilend") {
+        "suilend".to_string()
+    } else if stripped.contains("scallop") {
+        "scallop".to_string()
+    } else if stripped.contains("bucket") {
+        "bucket".to_string()
+    } else if stripped.contains("aftermath") {
+        "aftermath".to_string()
+    } else if stripped.contains("turbos") {
+        "turbos".to_string()
+    } else if stripped.contains("typus") {
+        "typus".to_string()
+    } else if stripped.contains("kriya") {
+        "kriya".to_string()
+    } else if stripped.contains("volo") {
+        "volo".to_string()
+    } else if stripped.contains("haedal") {
+        "haedal".to_string()
+    } else if stripped.contains("bluefin") {
+        "bluefin".to_string()
+    } else if stripped.contains("nemo") {
+        "nemo".to_string()
+    } else if stripped.contains("pyth") {
+        "pyth".to_string()
+    } else if stripped.contains("supra") {
+        "supra".to_string()
+    } else if stripped.contains("switchboard") {
+        "switchboard".to_string()
+    } else if stripped.contains("xoracle") {
+        "x_oracle".to_string()
+    } else if stripped.contains("wormhole") {
+        "wormhole".to_string()
+    } else {
+        stripped
+    }
+}
+
+fn extract_str_array(val: &serde_json::Value, key: &str) -> Vec<String> {
+    val.get(key)
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn collect_keywords_from_json(val: &serde_json::Value, out: &mut HashSet<String>, depth: usize) {
+    if depth > 4 || out.len() >= 120 {
+        return;
+    }
+    match val {
+        serde_json::Value::String(s) => {
+            for tok in s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+                let tl = tok.trim().to_ascii_lowercase();
+                if tl.len() >= 4
+                    && !matches!(
+                        tl.as_str(),
+                        "http" | "https" | "true" | "false" | "null" | "with" | "from" | "that" | "this" | "move" | "json"
+                    )
+                {
+                    out.insert(tl);
+                    if out.len() >= 120 {
+                        return;
+                    }
+                }
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for item in arr.iter().take(40) {
+                collect_keywords_from_json(item, out, depth + 1);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for (k, v) in map {
+                if matches!(
+                    k.as_str(),
+                    "protocol"
+                        | "protocols"
+                        | "target_protocol"
+                        | "focus_protocols"
+                        | "defect_class"
+                        | "category"
+                        | "title"
+                        | "id"
+                        | "cluster_id"
+                        | "mwc_id"
+                        | "mwc_mapping"
+                        | "focus_domains"
+                        | "focus_areas"
+                        | "calibration_benchmark_clusters"
+                        | "weaknesses"
+                        | "protocol_audit_corpus"
+                        | "verification_checklists"
+                        | "curated_patterns"
+                        | "records"
+                ) {
+                    collect_keywords_from_json(v, out, depth + 1);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+impl DomainKnowledgeIndex {
+    /// Resolves the Shadow1 workspace root containing `data/knowledge` (supports both repo root
+    /// and `rust_controller/` test execution directories).
+    pub fn resolve_workspace_root(hint: &Path) -> PathBuf {
+        let mut candidates = vec![hint.to_path_buf()];
+        if let Some(parent) = hint.parent() {
+            candidates.push(parent.to_path_buf());
+        }
+        candidates.push(PathBuf::from("."));
+        candidates.push(PathBuf::from(".."));
+        for c in candidates {
+            if c.join("data").join("knowledge").is_dir() {
+                return c;
+            }
+        }
+        hint.to_path_buf()
+    }
+
+    /// Loads the complete read-only domain knowledge index using `shadow_domain` (`crates/domain`)
+    /// plus local `data/knowledge/{seed,domain_sources,codex_model_router_8_couplings_specs.json}`
+    /// and `data/memory/graphnosis.gai`. Never mutates files on disk.
+    pub fn load_from_root(root: &Path) -> Self {
+        let mut idx = Self {
+            catalog_patterns: Vec::new(),
+            defect_classes: canonical_30_defect_classes(),
+            canonical_protocols: canonical_14_protocols(),
+            seed_records: Vec::new(),
+            domain_sources: Vec::new(),
+            couplings: Vec::new(),
+            graphnosis_properties: Vec::new(),
+            graphnosis_nodes_count: 0,
+            graphnosis_edges_count: 0,
+            graphnosis_assertions_count: 0,
+        };
+
+        let knowledge_dir = root.join("data").join("knowledge");
+
+        // 1. Load canonical 94-pattern catalog via `crates/domain::load_domain_catalog_from_path`
+        //    and enrich with protocol/module/function/causal metadata from the same JSON.
+        let catalog_path = knowledge_dir.join("advanced_domain_catalog.json");
+        if catalog_path.is_file() {
+            if let Ok(base_entries) = load_domain_catalog_from_path(&catalog_path) {
+                let raw_map: HashMap<String, serde_json::Value> =
+                    std::fs::read_to_string(&catalog_path)
+                        .ok()
+                        .and_then(|txt| serde_json::from_str::<serde_json::Value>(&txt).ok())
+                        .and_then(|v| v.get("patterns").and_then(|p| p.as_array()).cloned())
+                        .map(|arr| {
+                            arr.into_iter()
+                                .filter_map(|item| {
+                                    let pid = item
+                                        .get("pattern_id")
+                                        .and_then(|x| x.as_str())
+                                        .map(|s| s.to_string())?;
+                                    Some((pid, item))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+
+                for entry in base_entries {
+                    let meta = raw_map.get(&entry.pattern_id);
+                    let protocols = meta
+                        .map(|m| extract_str_array(m, "protocols"))
+                        .unwrap_or_default();
+                    let entry_protocol = meta
+                        .and_then(|m| m.get("entry_protocol"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let module_name = meta
+                        .and_then(|m| m.get("module_name"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let function_name = meta
+                        .and_then(|m| m.get("function_name"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let causal_chain_mapping = meta
+                        .and_then(|m| m.get("causal_chain_mapping"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let ucb1_bandit_arm = meta
+                        .and_then(|m| m.get("ucb1_bandit_arm"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let oracle_feed = meta
+                        .and_then(|m| m.get("oracle_feed"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+
+                    idx.catalog_patterns.push(DomainPatternMetadata {
+                        entry,
+                        protocols,
+                        entry_protocol,
+                        module_name,
+                        function_name,
+                        causal_chain_mapping,
+                        ucb1_bandit_arm,
+                        oracle_feed,
+                    });
+                }
+            }
+        }
+
+        // 2. Load local read-only seed JSONs (`data/knowledge/seed/*.json`, strictly local;
+        //    never modifies `review.status` or `approved_for_cloud`).
+        let seed_dir = knowledge_dir.join("seed");
+        if seed_dir.is_dir() {
+            if let Ok(entries) = std::fs::read_dir(&seed_dir) {
+                let mut paths: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("json"))
+                    .collect();
+                paths.sort();
+                for p in paths {
+                    if let Ok(txt) = std::fs::read_to_string(&p) {
+                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
+                            let id = val
+                                .get("id")
+                                .or_else(|| val.get("record_id"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string();
+                            if !id.is_empty() {
+                                idx.seed_records.push(KnowledgeSeedRecord {
+                                    id,
+                                    kind: val
+                                        .get("kind")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("invariant")
+                                        .to_string(),
+                                    title: val
+                                        .get("title")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                    summary: val
+                                        .get("summary")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                    domains: extract_str_array(&val, "domains"),
+                                    defensive_guidance: val
+                                        .get("defensive_guidance")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Load all domain source benchmarks/checklists (`data/knowledge/domain_sources/*.json`).
+        let sources_dir = knowledge_dir.join("domain_sources");
+        if sources_dir.is_dir() {
+            if let Ok(entries) = std::fs::read_dir(&sources_dir) {
+                let mut paths: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("json"))
+                    .collect();
+                paths.sort();
+                for p in paths {
+                    let fname = p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("")
+                        .to_string();
+                    if let Ok(txt) = std::fs::read_to_string(&p) {
+                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
+                            let source_name = val
+                                .get("source_name")
+                                .or_else(|| val.get("taxonomy_name"))
+                                .or_else(|| val.get("incident_title"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or(&fname)
+                                .to_string();
+                            let item_count = [
+                                "calibration_benchmark_clusters",
+                                "weaknesses",
+                                "protocol_audit_corpus",
+                                "verification_checklists",
+                                "calibrated_prompt_templates",
+                                "curated_patterns",
+                                "records",
+                            ]
+                            .iter()
+                            .filter_map(|k| val.get(*k).and_then(|a| a.as_array()).map(|a| a.len()))
+                            .sum::<usize>()
+                            .max(1);
+                            let mut kw_set = HashSet::new();
+                            collect_keywords_from_json(&val, &mut kw_set, 0);
+                            let mut keywords: Vec<String> = kw_set.into_iter().collect();
+                            keywords.sort();
+                            idx.domain_sources.push(DomainSourceSummary {
+                                file_name: fname,
+                                source_name,
+                                item_count,
+                                keywords,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Load the 8 canonical cross-protocol couplings (`codex_model_router_8_couplings_specs.json`).
+        let couplings_path = knowledge_dir.join("codex_model_router_8_couplings_specs.json");
+        if couplings_path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(&couplings_path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
+                    if let Some(arr) = val.get("couplings").and_then(|v| v.as_array()) {
+                        for c in arr {
+                            let coupling_id = c
+                                .get("coupling_id")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string();
+                            if coupling_id.is_empty() {
+                                continue;
+                            }
+                            let pspec = c.get("property_spec");
+                            idx.couplings.push(CouplingSpecRecord {
+                                coupling_id,
+                                coupling_name: c
+                                    .get("coupling_name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                protocols: extract_str_array(c, "protocols"),
+                                defect_triplet: c
+                                    .get("defect_triplet")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                channels: extract_str_array(c, "channels"),
+                                target_module_fn: c
+                                    .get("target_module_fn")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                intent: pspec
+                                    .and_then(|p| p.get("intent"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                preconditions: pspec
+                                    .map(|p| extract_str_array(p, "preconditions"))
+                                    .unwrap_or_default(),
+                                observation: pspec
+                                    .and_then(|p| p.get("observation"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Load Graphnosis `.gai` security property & assertion graph (`data/memory/graphnosis.gai`).
+        let graphnosis_path = root.join("data").join("memory").join("graphnosis.gai");
+        if graphnosis_path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(&graphnosis_path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
+                    let nodes_map = val.get("nodes").and_then(|v| v.as_object());
+                    let edges_map = val.get("edges").and_then(|v| v.as_object());
+                    let assertions_map = val.get("assertions").and_then(|v| v.as_object());
+                    idx.graphnosis_nodes_count = nodes_map.map(|m| m.len()).unwrap_or(0);
+                    idx.graphnosis_edges_count = edges_map.map(|m| m.len()).unwrap_or(0);
+                    idx.graphnosis_assertions_count = assertions_map.map(|m| m.len()).unwrap_or(0);
+
+                    let mut fn_labels_by_id: HashMap<String, String> = HashMap::new();
+                    let mut prop_records: HashMap<String, GraphnosisPropertyRecord> = HashMap::new();
+                    if let Some(nodes) = nodes_map {
+                        for (nid, nval) in nodes {
+                            let kind = nval.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+                            let label = nval
+                                .get("label")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            if kind == "Function" {
+                                fn_labels_by_id.insert(nid.clone(), label);
+                            } else if kind == "SecurityProperty" || nid.starts_with("DG_PROP_") {
+                                let props = nval.get("properties");
+                                let protocol_name = props
+                                    .and_then(|p| p.get("protocol_name"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let channel = props
+                                    .and_then(|p| p.get("channel"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                prop_records.insert(
+                                    nid.clone(),
+                                    GraphnosisPropertyRecord {
+                                        property_node_id: nid.clone(),
+                                        label,
+                                        protocol_name,
+                                        channel,
+                                        linked_functions: Vec::new(),
+                                        assertion_rules: Vec::new(),
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    if let Some(edges) = edges_map {
+                        for eval in edges.values() {
+                            let src = eval.get("source_id").and_then(|v| v.as_str()).unwrap_or("");
+                            let dst = eval.get("target_id").and_then(|v| v.as_str()).unwrap_or("");
+                            if let Some(rec) = prop_records.get_mut(src) {
+                                let fn_label = fn_labels_by_id
+                                    .get(dst)
+                                    .cloned()
+                                    .unwrap_or_else(|| dst.to_string());
+                                if !fn_label.is_empty() && !rec.linked_functions.contains(&fn_label) {
+                                    rec.linked_functions.push(fn_label);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(assertions) = assertions_map {
+                        for aval in assertions.values() {
+                            let subj = aval
+                                .get("subject_node_id")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("");
+                            let rule = aval
+                                .get("invariant_rule")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim();
+                            if let Some(rec) = prop_records.get_mut(subj) {
+                                if !rule.is_empty() && !rec.assertion_rules.iter().any(|r| r == rule) {
+                                    rec.assertion_rules.push(rule.to_string());
+                                }
+                            }
+                        }
+                    }
+                    let mut list: Vec<GraphnosisPropertyRecord> = prop_records.into_values().collect();
+                    list.sort_by(|a, b| a.property_node_id.cmp(&b.property_node_id));
+                    idx.graphnosis_properties = list;
+                }
+            }
+        }
+
+        idx
+    }
+
+    pub fn load_default() -> Self {
+        let root = Self::resolve_workspace_root(Path::new("."));
+        Self::load_from_root(&root)
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        !self.catalog_patterns.is_empty()
+            || !self.couplings.is_empty()
+            || !self.graphnosis_properties.is_empty()
+    }
+
+    /// Returns coupled partner protocol tokens and target module/function hints for `protocol`
+    /// derived from `codex_model_router_8_couplings_specs.json` and `advanced_domain_catalog.json`.
+    pub fn coupled_partner_tokens_for_protocol(&self, protocol: &str) -> Vec<String> {
+        let proto_norm = normalize_protocol_key(protocol);
+        if proto_norm.is_empty() {
+            return Vec::new();
+        }
+        fn push_unique_partner(partners: &mut Vec<String>, proto_norm: &str, tok: String) {
+            let trimmed = tok.trim().to_string();
+            if !trimmed.is_empty()
+                && normalize_protocol_key(&trimmed) != proto_norm
+                && !partners.iter().any(|x| x.eq_ignore_ascii_case(&trimmed))
+            {
+                partners.push(trimmed);
+            }
+        }
+
+        let mut partners = Vec::new();
+        for c in &self.couplings {
+            let involves = c
+                .protocols
+                .iter()
+                .any(|p| normalize_protocol_key(p) == proto_norm)
+                || normalize_protocol_key(&c.target_module_fn) == proto_norm;
+            if involves {
+                for p in &c.protocols {
+                    let pn = normalize_protocol_key(p);
+                    if !pn.is_empty() && pn != proto_norm && !pn.contains("clock") {
+                        push_unique_partner(&mut partners, &proto_norm, p.clone());
+                    }
+                }
+                if !c.target_module_fn.is_empty() {
+                    if let Some(fn_leaf) = c.target_module_fn.rsplit("::").next() {
+                        if !fn_leaf.is_empty()
+                            && !partners.iter().any(|x| x.eq_ignore_ascii_case(fn_leaf))
+                        {
+                            partners.push(fn_leaf.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        for pat in &self.catalog_patterns {
+            let involves = normalize_protocol_key(&pat.entry_protocol) == proto_norm
+                || pat
+                    .protocols
+                    .iter()
+                    .any(|p| normalize_protocol_key(p) == proto_norm);
+            if involves {
+                for p in &pat.protocols {
+                    let pn = normalize_protocol_key(p);
+                    if !pn.is_empty() && pn != proto_norm {
+                        push_unique_partner(&mut partners, &proto_norm, p.clone());
+                    }
+                }
+            }
+        }
+        partners.truncate(12);
+        partners
+    }
+
+    /// Matches real catalog patterns, seeds, domain sources, couplings, and Graphnosis properties
+    /// against `(protocol, module, function, kuzu_hints)`.
+    pub fn match_for_target(
+        &self,
+        protocol: &str,
+        module: &str,
+        function: &str,
+        kuzu_hints: &[String],
+    ) -> DomainMatchSummary {
+        let mut summary = DomainMatchSummary::default();
+        let proto_norm = normalize_protocol_key(protocol);
+        let mod_lc = module.trim().to_ascii_lowercase();
+        let fn_lc = function.trim().to_ascii_lowercase();
+        let hints_lc = kuzu_hints.join(" ").to_ascii_lowercase();
+        let haystack = format!("{} {} {} {}", protocol, mod_lc, fn_lc, hints_lc).to_ascii_lowercase();
+
+        // 1. Score all 94 catalog patterns
+        let mut scored_patterns: Vec<(f64, &DomainPatternMetadata)> = Vec::new();
+        for pat in &self.catalog_patterns {
+            let mut sc = 0.0f64;
+            let pat_mod = pat.module_name.to_ascii_lowercase();
+            let pat_fn = pat.function_name.to_ascii_lowercase();
+            if !fn_lc.is_empty() && !pat_fn.is_empty() && (pat_fn == fn_lc || fn_lc.contains(&pat_fn) || pat_fn.contains(&fn_lc)) {
+                sc += 6.0;
+            }
+            if !mod_lc.is_empty() && !pat_mod.is_empty() && (pat_mod == mod_lc || mod_lc.contains(&pat_mod)) {
+                sc += 3.5;
+            }
+            if !proto_norm.is_empty()
+                && (normalize_protocol_key(&pat.entry_protocol) == proto_norm
+                    || pat.protocols.iter().any(|p| normalize_protocol_key(p) == proto_norm))
+            {
+                sc += 2.5;
+            }
+            let title_lc = pat.entry.title.to_ascii_lowercase();
+            let cat_lc = pat.entry.category.to_ascii_lowercase();
+            for kw in ["shlw", "flash", "oracle", "pyth", "supra", "liquidat", "borrow", "swap", "share", "vault", "upgrade", "clock", "fee", "round", "tick", "cap", "withdraw", "debt", "collateral"] {
+                if haystack.contains(kw) && (title_lc.contains(kw) || cat_lc.contains(kw) || pat.entry.formal_invariant.to_ascii_lowercase().contains(kw)) {
+                    sc += 0.8;
+                }
+            }
+            if sc >= 2.5 {
+                scored_patterns.push((sc, pat));
+            }
+        }
+        scored_patterns.sort_by(|a, b| {
+            b.0.partial_cmp(&a.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.1.entry.pattern_id.cmp(&b.1.entry.pattern_id))
+        });
+        if let Some((top_sc, top_pat)) = scored_patterns.first() {
+            if !top_pat.entry.formal_invariant.trim().is_empty() {
+                summary.best_formal_invariant = Some(top_pat.entry.formal_invariant.clone());
+            }
+            summary.best_archetype_override = Some(top_pat.entry.pattern_id.clone());
+            if !top_pat.ucb1_bandit_arm.is_empty() {
+                summary.recommended_bandit_arm = Some(top_pat.ucb1_bandit_arm.clone());
+            }
+            summary.score_bonus += (*top_sc / 10.0).clamp(0.10, 0.80);
+        }
+        for (_, pat) in scored_patterns.into_iter().take(4) {
+            summary.matched_pattern_ids.push(pat.entry.pattern_id.clone());
+            for p in &pat.protocols {
+                let pn = normalize_protocol_key(p);
+                if !pn.is_empty()
+                    && pn != proto_norm
+                    && !summary
+                        .matched_coupling_partners
+                        .iter()
+                        .any(|x| x.eq_ignore_ascii_case(p))
+                {
+                    summary.matched_coupling_partners.push(p.clone());
+                }
+            }
+        }
+
+        // 2. Match 8 cross-protocol couplings
+        for c in &self.couplings {
+            let proto_hit = !proto_norm.is_empty()
+                && (c.protocols.iter().any(|p| normalize_protocol_key(p) == proto_norm)
+                    || normalize_protocol_key(&c.target_module_fn) == proto_norm);
+            let fn_hit = !fn_lc.is_empty() && c.target_module_fn.to_ascii_lowercase().contains(&fn_lc);
+            if proto_hit || fn_hit {
+                summary.matched_coupling_ids.push(c.coupling_id.clone());
+                if summary.best_formal_invariant.is_none() && !c.observation.trim().is_empty() {
+                    summary.best_formal_invariant = Some(c.observation.clone());
+                }
+                for p in &c.protocols {
+                    let pn = normalize_protocol_key(p);
+                    if !pn.is_empty()
+                        && pn != proto_norm
+                        && !pn.contains("clock")
+                        && !summary
+                            .matched_coupling_partners
+                            .iter()
+                            .any(|x| x.eq_ignore_ascii_case(p))
+                    {
+                        summary.matched_coupling_partners.push(p.clone());
+                    }
+                }
+                summary.score_bonus += if fn_hit { 0.35 } else { 0.15 };
+            }
+        }
+
+        // 3. Match Graphnosis `.gai` properties & assertions
+        for gp in &self.graphnosis_properties {
+            let proto_hit = !proto_norm.is_empty() && normalize_protocol_key(&gp.protocol_name) == proto_norm;
+            let fn_hit = !fn_lc.is_empty()
+                && gp
+                    .linked_functions
+                    .iter()
+                    .any(|f| f.to_ascii_lowercase().contains(&fn_lc));
+            let mod_hit = !mod_lc.is_empty()
+                && gp
+                    .linked_functions
+                    .iter()
+                    .any(|f| f.to_ascii_lowercase().contains(&mod_lc));
+            if fn_hit || (proto_hit && mod_hit) || (proto_hit && !gp.assertion_rules.is_empty()) {
+                summary.matched_graphnosis_props.push(gp.property_node_id.clone());
+                if summary.best_formal_invariant.is_none() {
+                    if let Some(rule) = gp.assertion_rules.first() {
+                        summary.best_formal_invariant = Some(rule.clone());
+                    }
+                }
+                summary.score_bonus += if fn_hit { 0.30 } else { 0.10 };
+                if summary.matched_graphnosis_props.len() >= 4 {
+                    break;
+                }
+            }
+        }
+
+        // 4. Match local read-only seed invariants (`data/knowledge/seed/*.json`)
+        for seed in &self.seed_records {
+            let hit = seed.domains.iter().any(|d| {
+                let dl = d.to_ascii_lowercase();
+                (dl.contains("oracle") && haystack.contains("oracle"))
+                    || (dl.contains("arithmetic") && (haystack.contains("math") || haystack.contains("shlw") || haystack.contains("fee") || haystack.contains("mul")))
+                    || (dl.contains("defi") && (haystack.contains("pool") || haystack.contains("borrow") || haystack.contains("swap") || haystack.contains("liquidat")))
+                    || (dl.contains("shared") && (haystack.contains("shared") || haystack.contains("writes_shared") || haystack.contains("pool")))
+                    || (dl.contains("capability") && (haystack.contains("cap") || haystack.contains("takes_cap") || haystack.contains("admin")))
+                    || (dl.contains("upgrade") && (haystack.contains("upgrade") || haystack.contains("version")))
+                    || (dl.contains("ptb") && (haystack.contains("flash") || haystack.contains("receipt")))
+                    || (dl.contains("bridge") && (haystack.contains("bridge") || haystack.contains("wormhole")))
+            });
+            if hit {
+                summary.matched_seed_ids.push(seed.id.clone());
+                if summary.matched_seed_ids.len() >= 3 {
+                    break;
+                }
+            }
+        }
+
+        // 5. Match domain source benchmarks (`data/knowledge/domain_sources/*.json`)
+        for src in &self.domain_sources {
+            let hit = (!proto_norm.is_empty() && src.keywords.iter().any(|k| k.contains(&proto_norm)))
+                || (!fn_lc.is_empty() && fn_lc.len() >= 4 && src.keywords.iter().any(|k| k == &fn_lc));
+            if hit {
+                summary.matched_source_names.push(src.file_name.clone());
+                if summary.matched_source_names.len() >= 3 {
+                    break;
+                }
+            }
+        }
+
+        summary.matched_coupling_partners.truncate(8);
+        summary.score_bonus = summary.score_bonus.clamp(0.0, 1.25);
+        summary
+    }
+}
+
+fn sanitize_move_ident(raw: &str) -> String {
+    let mut out: String = raw
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .collect();
+    while out.contains("__") {
+        out = out.replace("__", "_");
+    }
+    let trimmed = out.trim_matches('_').to_string();
+    if trimmed.is_empty() || trimmed.as_bytes()[0].is_ascii_digit() {
+        format!("fn_{}", trimmed)
+    } else {
+        trimmed
+    }
+}
+
+/// Synthesizes a target-bound Movy `--extra-sources` Move 2024 oracle (`0xdeadbeef::shadow_oracle`)
+/// using `movy_pre_*` / `movy_post_*` + `0xdeadbeef::oracle::crash_because` (per MD 70 §10.2 & §11.4).
+///
+/// Only emitted when either a real `.move` signature is parsed from `pkg_path` OR at least one
+/// grounded `DomainKnowledgeIndex` pattern matched (never ungrounded boilerplate for unknown targets).
+pub fn synthesize_movy_extra_source_oracle(
+    target_protocol: &str,
+    target_module: &str,
+    target_function: &str,
+    pkg_path: &Path,
+    archetype_id: &str,
+    observation: &str,
+    matched_pattern_ids: &[String],
+) -> Option<String> {
+    let parsed_sig = find_target_move_source(pkg_path, target_module, target_function)
+        .and_then(|(p, src)| {
+            let mut h = Sha256::new();
+            h.update(src.as_bytes());
+            let digest = format!("{:x}", h.finalize());
+            extract_move_function_signature(&src, target_function).map(|sig| (p, digest, sig))
+        });
+
+    if parsed_sig.is_none() && matched_pattern_ids.is_empty() {
+        return None;
+    }
+
+    let fn_ident = sanitize_move_ident(target_function);
+    let mod_ident = sanitize_move_ident(target_module);
+    let (src_note, sig_comment) = match &parsed_sig {
+        Some((p, sha, sig)) => (
+            format!("{} (sha256={})", p.display(), &sha[..16.min(sha.len())]),
+            format!(
+                "fun {}{}({})",
+                sig.function_name,
+                sig.type_params,
+                sig.params
+                    .iter()
+                    .map(|(n, t)| format!("{}: {}", n, t))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ),
+        None => (
+            format!("domain_catalog_only:{}", pkg_path.display()),
+            format!("{}::{}::{}", target_protocol, target_module, target_function),
+        ),
+    };
+    let patterns_str = if matched_pattern_ids.is_empty() {
+        archetype_id.to_string()
+    } else {
+        matched_pattern_ids.join(", ")
+    };
+    let safe_obs = observation.replace('\n', " ").replace('"', "'");
+
+    Some(format!(
+        "// [SHADOW_MOVY_ORACLE] target={target_protocol}::{target_module}::{target_function}\n\
+         // archetype={archetype_id} patterns=[{patterns_str}]\n\
+         // source={src_note}\n\
+         // signature={sig_comment}\n\
+         module 0xdeadbeef::shadow_oracle_{mod_ident};\n\n\
+         use 0xdeadbeef::oracle;\n\n\
+         const SHADOW_ERR_INVARIANT_BREACH: u64 = 9001;\n\n\
+         public fun movy_pre_{fn_ident}(pre_metric: u64): u64 {{\n\
+             pre_metric\n\
+         }}\n\n\
+         public fun movy_post_{fn_ident}(pre_metric: u64, post_metric: u64, invariant_holds: bool) {{\n\
+             // Grounded observation: {safe_obs}\n\
+             if (!invariant_holds || (pre_metric > 0 && post_metric == 0)) {{\n\
+                 oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+             }}\n\
+         }}\n"
+    ))
+}
+
 /// Verification plan synthesized by `MarkovInvariantSynthesizer`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SynthesizedVerificationPlan {
@@ -793,22 +1712,48 @@ pub struct SynthesizedVerificationPlan {
     pub priority_score: f64,
     pub steered_by_auto_combo: Option<String>,
     pub markov_p_accept: f64,
+    #[serde(default)]
+    pub matched_domain_pattern_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_seed_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_coupling_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_coupling_partners: Vec<String>,
+    #[serde(default)]
+    pub matched_graphnosis_props: Vec<String>,
+    #[serde(default)]
+    pub custom_movy_oracle_move: Option<String>,
 }
 
 /// Restored non-repeating invariant synthesizer steered by `DirichletMarkovPolicy`,
-/// `MapElitesArchive`, and typed `AutoComboCandidate`s from Neo4j self-sorting feedback.
+/// `MapElitesArchive`, typed `AutoComboCandidate`s from Neo4j/DualGraph feedback,
+/// and the real `DomainKnowledgeIndex` (`94+12+8+8` + `Graphnosis .gai`).
 #[derive(Debug, Default, Clone)]
 pub struct MarkovInvariantSynthesizer {
     pub emitted_keys: HashSet<String>,
+    pub knowledge_index: DomainKnowledgeIndex,
 }
 
 impl MarkovInvariantSynthesizer {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            emitted_keys: HashSet::new(),
+            knowledge_index: DomainKnowledgeIndex::load_default(),
+        }
     }
 
-    /// Selects the highest-priority non-repeating archetype for `seed`, grounds its SMT2
-    /// directly against `pkg_path` `.move` source, and returns `SynthesizedVerificationPlan`.
+    pub fn with_knowledge_root(root: &Path) -> Self {
+        let resolved = DomainKnowledgeIndex::resolve_workspace_root(root);
+        Self {
+            emitted_keys: HashSet::new(),
+            knowledge_index: DomainKnowledgeIndex::load_from_root(&resolved),
+        }
+    }
+
+    /// Selects the highest-priority non-repeating archetype & matched domain catalog pattern for
+    /// `seed`, grounds its SMT2 directly against `pkg_path` `.move` source, synthesizes a
+    /// target-bound Movy `--extra-sources` oracle when grounded, and returns `SynthesizedVerificationPlan`.
     #[allow(clippy::too_many_arguments)]
     pub fn synthesize_next_plan(
         &mut self,
@@ -871,7 +1816,15 @@ impl MarkovInvariantSynthesizer {
             )
         });
 
-        // Score every archetype, preferring unemitted `(target, archetype)` pairs first
+        // Query real DomainKnowledgeIndex (`94` catalog + `12` seeds + `8` sources + `8` couplings + Graphnosis)
+        let domain_match = self.knowledge_index.match_for_target(
+            &seed.target_protocol,
+            &seed.target_module,
+            &seed.target_function,
+            kuzu_hints,
+        );
+
+        // Score every fallback archetype, preferring unemitted `(target, archetype)` pairs first
         let mut best_archetype = &INVARIANT_ARCHETYPES[0];
         let mut best_score = f64::NEG_INFINITY;
         for arch in INVARIANT_ARCHETYPES {
@@ -885,6 +1838,7 @@ impl MarkovInvariantSynthesizer {
             let score = (kw_hits as f64 * 0.35)
                 + novelty_boost
                 + combo_boost
+                + domain_match.score_bonus
                 + (markov_p_accept * 0.20)
                 - if already_emitted { 2.0 } else { 0.0 };
             if score > best_score {
@@ -903,19 +1857,43 @@ impl MarkovInvariantSynthesizer {
 
         let effective_archetype_id = match &smt_plan {
             GroundedSmtPlan::Grounded { archetype_id, .. } => archetype_id.clone(),
-            GroundedSmtPlan::NotApplicable { .. } => best_archetype.id.to_string(),
+            GroundedSmtPlan::NotApplicable { .. } => domain_match
+                .best_archetype_override
+                .clone()
+                .unwrap_or_else(|| best_archetype.id.to_string()),
         };
+        let effective_observation = domain_match
+            .best_formal_invariant
+            .clone()
+            .unwrap_or_else(|| best_archetype.observation_template.to_string());
+
+        let custom_movy_oracle_move = synthesize_movy_extra_source_oracle(
+            &seed.target_protocol,
+            &seed.target_module,
+            &seed.target_function,
+            pkg_path,
+            &effective_archetype_id,
+            &effective_observation,
+            &domain_match.matched_pattern_ids,
+        );
+
         let dedup_key = format!("{}::{}", target_qualified, effective_archetype_id);
         self.emitted_keys.insert(dedup_key);
 
         SynthesizedVerificationPlan {
             archetype_id: effective_archetype_id,
             target_qualified,
-            observation: best_archetype.observation_template.to_string(),
+            observation: effective_observation,
             smt_plan,
             priority_score: best_score.clamp(0.0, 3.0),
             steered_by_auto_combo,
             markov_p_accept,
+            matched_domain_pattern_ids: domain_match.matched_pattern_ids,
+            matched_seed_ids: domain_match.matched_seed_ids,
+            matched_coupling_ids: domain_match.matched_coupling_ids,
+            matched_coupling_partners: domain_match.matched_coupling_partners,
+            matched_graphnosis_props: domain_match.matched_graphnosis_props,
+            custom_movy_oracle_move,
         }
     }
 }

@@ -235,6 +235,8 @@ MAX_RAM_USAGE_PCT = 75.0
 MAX_SHM_USAGE_PCT = 70.0
 MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
 WORKER_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_MAX_RSS_GB", "14.0"))
+WORKER_HARD_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_HARD_MAX_RSS_GB", "20.0"))
+WORKER_RLIMIT_AS_GB = float(os.environ.get("SHADOW_WORKER_RLIMIT_AS_GB", "22.0"))
 WORKER_RSS_CONSECUTIVE_LIMIT = int(os.environ.get("SHADOW_WORKER_RSS_CONSECUTIVE_LIMIT", "2"))
 WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.0"))
 WORKER_COLDSTART_SECS = float(os.environ.get("SHADOW_WORKER_COLDSTART_SECS", "600.0"))
@@ -531,6 +533,68 @@ def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
     return True
 
 
+def _apply_worker_rlimit_as(pid: int, target: str) -> bool:
+    """Enforce kernel-level per-worker RLIMIT_AS ceiling on Linux via stdlib resource.prlimit
+    so a single leaking Movy worker aborts cleanly instead of triggering global host OOM."""
+    if WORKER_RLIMIT_AS_GB <= 0 or not isinstance(pid, int) or pid <= 0:
+        return False
+    if not os.path.exists(f"/proc/{pid}"):
+        return False
+    try:
+        import resource as _res  # POSIX only
+
+        if not hasattr(_res, "prlimit") or not hasattr(_res, "RLIMIT_AS"):
+            return False
+        limit_bytes = int(WORKER_RLIMIT_AS_GB * 1024 * 1024 * 1024)
+        cur_soft, cur_hard = _res.prlimit(pid, _res.RLIMIT_AS)
+        inf = getattr(_res, "RLIM_INFINITY", -1)
+        if cur_soft == inf or cur_soft > limit_bytes:
+            new_hard = limit_bytes if (cur_hard == inf or cur_hard > limit_bytes) else cur_hard
+            new_soft = min(limit_bytes, new_hard) if new_hard != inf else limit_bytes
+            _res.prlimit(pid, _res.RLIMIT_AS, (new_soft, new_hard))
+            log(
+                f"[RLIMIT_AS_CAP] Applied {WORKER_RLIMIT_AS_GB:.1f} GB virtual address cap to "
+                f"worker '{target}' (PID {pid})"
+            )
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def _enforce_fast_worker_rss_sweep() -> int:
+    """Fast 5-second RSS & RLIMIT_AS sweep between 60s full passes to catch sudden
+    MoveVM allocation spikes before they can ever reach global kernel OOM."""
+    if not IS_VM:
+        return 0
+    recycled = 0
+    try:
+        ps_out = subprocess.check_output(["ps", "-eo", "pid,user,%cpu,%mem,etime,args"], text=True)
+        movy_procs = _native_movy_processes(ps_out.splitlines())
+    except Exception:
+        return 0
+    for target, cmd_str in TARGET_COMMANDS.items():
+        output_dir = _movy_output_dir(shlex.split(cmd_str))
+        if output_dir is None:
+            continue
+        for process in movy_procs.values():
+            if process["output_dir"] != output_dir:
+                continue
+            pid = int(process["pid"])
+            _apply_worker_rlimit_as(pid, target)
+            rss_gb = _read_proc_rss_gb(pid)
+            if rss_gb is not None and rss_gb >= WORKER_HARD_MAX_RSS_GB:
+                log(
+                    f"[RSS_FAST_SWEEP_RECYCLE] Worker '{target}' (PID {pid}) hit hard ceiling "
+                    f"{rss_gb:.2f} GB >= {WORKER_HARD_MAX_RSS_GB:.1f} GB; recycling immediately."
+                )
+                _gracefully_recycle_worker(pid, target, f"hard_rss={rss_gb:.2f}GB>={WORKER_HARD_MAX_RSS_GB:.1f}GB")
+                _WORKER_RSS_STRIKES[target] = 0
+                _WORKER_EVAL_PROGRESS.pop(target, None)
+                recycled += 1
+    return recycled
+
+
 def check_and_monitor_processes() -> dict:
     """Check status of all configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
     eval.json stagnation watchdog, and safe respawn without -f."""
@@ -592,7 +656,20 @@ def check_and_monitor_processes() -> dict:
         for process in movy_processes.values():
             if output_dir is not None and process["output_dir"] == output_dir:
                 pid = int(process["pid"])
+                _apply_worker_rlimit_as(pid, target)
                 rss_gb = _read_proc_rss_gb(pid)
+                if rss_gb is not None and rss_gb >= WORKER_HARD_MAX_RSS_GB:
+                    log(
+                        f"[RSS_HARD_GUARD_RECYCLE] Worker '{target}' (PID {pid}) hit hard RSS ceiling "
+                        f"({rss_gb:.2f} GB >= {WORKER_HARD_MAX_RSS_GB:.1f} GB); recycling immediately."
+                    )
+                    _gracefully_recycle_worker(pid, target, f"hard_rss={rss_gb:.2f}GB>={WORKER_HARD_MAX_RSS_GB:.1f}GB")
+                    _WORKER_RSS_STRIKES[target] = 0
+                    _WORKER_EVAL_PROGRESS.pop(target, None)
+                    active_count = max(0, active_count - 1)
+                    recycled_reason = "RECYCLED_RSS_HARD_GUARD"
+                    found = False
+                    break
                 if rss_gb is not None and rss_gb > WORKER_MAX_RSS_GB:
                     strikes = _WORKER_RSS_STRIKES.get(target, 0) + 1
                     _WORKER_RSS_STRIKES[target] = strikes
@@ -714,6 +791,7 @@ def check_and_monitor_processes() -> dict:
                     stderr=subprocess.STDOUT,
                     preexec_fn=os.setpgrp,
                 )
+            _apply_worker_rlimit_as(proc.pid, target)
             active_count += 1
             proc_info[target] = {
                 "pid": proc.pid,
@@ -3118,7 +3196,12 @@ def main():
                 run_single_pass()
             except Exception as e:
                 log(f"Error in pass: {e}")
-            time.sleep(60)
+            for _ in range(12):
+                time.sleep(5)
+                try:
+                    _enforce_fast_worker_rss_sweep()
+                except Exception as sweep_err:
+                    log(f"Error in fast RSS sweep: {sweep_err}")
     else:
         full_report = run_single_pass()
         print(json.dumps(full_report, indent=2))

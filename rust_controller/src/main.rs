@@ -741,15 +741,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut cypher_priority_candidates: Vec<String> = Vec::new();
             let mut auto_combo_candidates: Vec<shadow_rust_controller::dual_graph::AutoComboCandidate> = Vec::new();
             let mut elite_priority_candidates: Vec<String> = Vec::new();
-            let mut p_accept_from_s3 = 0.5f64;
-            let mut expected_steps_s0 = 4.12f64;
+            let mut hotspot_priority_candidates: Vec<String> = Vec::new();
+            let mut dynamic_feedback_priorities: Vec<String> = Vec::new();
+            let markov_baseline = shadow_campaign_controller::markov::AbsorbingMarkovSystem::compute_statistics();
+            println!(
+                "[MarkovBaseline shadow_campaign_controller] base_expected_steps={:.3} E[Steps]={:.2} E[Time]={:.1}m P(Bounty|E1)={:.4} P(Bounty)={:.4}",
+                markov_baseline.base_expected_steps,
+                markov_baseline.expected_steps_with_retries,
+                markov_baseline.expected_time_minutes,
+                markov_baseline.conditional_bounty_prob_given_defect,
+                markov_baseline.unconditional_bounty_prob
+            );
+            let mut p_accept_from_s3 = markov_baseline.conditional_bounty_prob_given_defect;
+            let mut expected_steps_s0 = markov_baseline.expected_steps_with_retries;
             let mut last_mission_idx: Option<usize> = None;
             let mut last_measured_drift = 0.0f64;
             let mut kuzu_cache = shadow_rust_controller::kuzu_cache::KuzuHintCache::default();
             let mut cross_protocol_window =
                 shadow_rust_controller::cross_protocol_correlator::RollingCrossProtocolWindow::default();
             let mut invariant_synthesizer =
-                shadow_rust_controller::invariant_synthesizer::MarkovInvariantSynthesizer::new();
+                shadow_rust_controller::invariant_synthesizer::MarkovInvariantSynthesizer::with_knowledge_root(
+                    std::path::Path::new("."),
+                );
+            {
+                let ki = &invariant_synthesizer.knowledge_index;
+                println!(
+                    "[DomainKnowledge] Loaded {} catalog patterns (shadow_domain), {} defect_classes, {} protocols, {} seeds, {} domain_sources, {} couplings, Graphnosis={}n/{}e/{}a",
+                    ki.catalog_patterns.len(),
+                    ki.defect_classes.len(),
+                    ki.canonical_protocols.len(),
+                    ki.seed_records.len(),
+                    ki.domain_sources.len(),
+                    ki.couplings.len(),
+                    ki.graphnosis_nodes_count,
+                    ki.graphnosis_edges_count,
+                    ki.graphnosis_assertions_count
+                );
+            }
             let mut refuted_mission_keys: std::collections::HashSet<String> =
                 std::collections::HashSet::new();
             let mut seen_intake_targets: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -829,16 +857,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                if !dry_run && !storage_isolated && (iter_count == 1 || iter_count % 3 == 0) {
+                    let live_hotspots = shadow_rust_controller::mission_filter::collect_live_movy_hotspots(
+                        std::path::Path::new("/mnt/disks/shadow-data/movy_runs"),
+                    );
+                    hotspot_priority_candidates =
+                        shadow_rust_controller::mission_filter::expand_hotspot_and_coupling_priorities(
+                            &live_hotspots,
+                            &invariant_synthesizer.knowledge_index,
+                        );
+                    let top_summary: Vec<String> = live_hotspots
+                        .iter()
+                        .take(5)
+                        .map(|h| {
+                            format!(
+                                "{}(hit={}/{},crashes={})",
+                                h.worker_target, h.code_fb_edges_hit, h.code_fb_edges_total, h.crashes_count
+                            )
+                        })
+                        .collect();
+                    println!(
+                        "[MovyHotspots] active={} top={:?} expanded_priorities={}",
+                        live_hotspots.len(),
+                        top_summary,
+                        hotspot_priority_candidates.len()
+                    );
+                }
                 let mut combined_priority_candidates = cypher_priority_candidates.clone();
-                for ec in &elite_priority_candidates {
-                    if !combined_priority_candidates.iter().any(|x| x == ec) {
-                        combined_priority_candidates.push(ec.clone());
+                for src in [
+                    &elite_priority_candidates,
+                    &hotspot_priority_candidates,
+                    &dynamic_feedback_priorities,
+                ] {
+                    for ec in src {
+                        if !combined_priority_candidates
+                            .iter()
+                            .any(|x| x.eq_ignore_ascii_case(ec))
+                        {
+                            combined_priority_candidates.push(ec.clone());
+                        }
                     }
                 }
                 println!(
-                    "[SearchPlanner] {} active (T1={}, T2={}, T3={}; AutoCombos={}, CypherPriority={}, EliteSteering={}, MarkovP_accept={:.3}, E[Steps]={:.2})",
+                    "[SearchPlanner] {} active (T1={}, T2={}, T3={}; AutoCombos={}, CypherPriority={}, EliteSteering={}, Hotspots={}, GraphFeedback={}, MarkovP_accept={:.3}, E[Steps]={:.2})",
                     tier_label, tier1_indices.len(), tier2_indices.len(), tier3_indices.len(),
                     auto_combo_candidates.len(), cypher_priority_candidates.len(), elite_priority_candidates.len(),
+                    hotspot_priority_candidates.len(), dynamic_feedback_priorities.len(),
                     p_accept_from_s3, expected_steps_s0
                 );
 
@@ -940,6 +1004,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     format!("{}::{}::{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function),
                     "HAS_ENTRYPOINT",
                 );
+                let kuzu_dg_edges = dual_graph.ingest_kuzu_hints_as_protocol_edges(
+                    &active_seed.target_protocol,
+                    &active_seed.target_module,
+                    &active_seed.target_function,
+                    &kuzu_hints,
+                    &active_seed.package_digest,
+                );
                 if let Some(pkg_diff_ev) = trigger_engine.check_package_diff(
                     &active_seed.target_protocol,
                     &active_seed.package_digest,
@@ -996,7 +1067,56 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(ref combo_ref) = markov_plan.steered_by_auto_combo {
                     active_spec.preconditions.push(format!("auto_combo:{}", combo_ref));
                 }
+                for pid in &markov_plan.matched_domain_pattern_ids {
+                    active_spec.preconditions.push(format!("domain_pattern:{}", pid));
+                }
+                for cid in &markov_plan.matched_coupling_ids {
+                    active_spec.preconditions.push(format!("coupling:{}", cid));
+                }
+                for gp in &markov_plan.matched_graphnosis_props {
+                    active_spec.preconditions.push(format!("graphnosis:{}", gp));
+                }
+                for sid in &markov_plan.matched_seed_ids {
+                    active_spec.preconditions.push(format!("seed_invariant:{}", sid));
+                }
                 active_spec.preconditions.extend(kuzu_hints.clone());
+
+                let mut emitted_movy_oracle_path: Option<std::path::PathBuf> = None;
+                if !dry_run {
+                    if let Some(ref oracle_move_src) = markov_plan.custom_movy_oracle_move {
+                        let oracle_dir = effective_ipc_dir.join("oracles");
+                        if std::fs::create_dir_all(&oracle_dir).is_ok() {
+                            let target_oracle_path = oracle_dir.join(format!(
+                                "shadow_oracle_{}.move",
+                                sanitize_seed_tag(&resolved_ctx.target_name)
+                            ));
+                            let tmp_oracle_path = oracle_dir.join(format!(
+                                ".shadow_oracle_{}.{}.tmp",
+                                sanitize_seed_tag(&resolved_ctx.target_name),
+                                std::process::id()
+                            ));
+                            if std::fs::write(&tmp_oracle_path, oracle_move_src).is_ok()
+                                && std::fs::rename(&tmp_oracle_path, &target_oracle_path).is_ok()
+                            {
+                                emitted_movy_oracle_path = Some(target_oracle_path);
+                            }
+                        }
+                    }
+                }
+                println!(
+                    "[DomainKnowledge] target={} patterns={:?} seeds={:?} couplings={:?} partners={:?} graphnosis={:?} kuzu_dg_edges={} movy_oracle={}",
+                    markov_plan.target_qualified,
+                    markov_plan.matched_domain_pattern_ids,
+                    markov_plan.matched_seed_ids,
+                    markov_plan.matched_coupling_ids,
+                    markov_plan.matched_coupling_partners,
+                    markov_plan.matched_graphnosis_props,
+                    kuzu_dg_edges,
+                    emitted_movy_oracle_path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "none".to_string())
+                );
 
                 let has_grounded_smt = grounded_smt_plan.is_grounded()
                     && !is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem);
@@ -1248,11 +1368,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &dynamic_missions,
                         iter_count,
                     );
-                    let wt_priv = if wt == &resolved_ctx.target_name {
+                    let mut wt_priv = if wt == &resolved_ctx.target_name {
                         priv_candidates.clone()
                     } else {
                         collect_worker_privilege_candidates(wt_seed)
                     };
+                    let wt_lc = wt.to_ascii_lowercase();
+                    let wt_is_coupled_partner = markov_plan.matched_coupling_partners.iter().any(|p| {
+                        let pl = p.to_ascii_lowercase();
+                        wt_lc.contains(&pl) || pl.contains(&wt_lc)
+                    }) || dynamic_feedback_priorities.iter().any(|p| {
+                        let pl = p.to_ascii_lowercase();
+                        !pl.is_empty() && (wt_lc.contains(&pl) || pl.contains(&wt_lc))
+                    });
+                    if wt_is_coupled_partner {
+                        if !wt_priv.iter().any(|x| x == &active_seed.target_function) {
+                            wt_priv.push(active_seed.target_function.clone());
+                        }
+                        let qual_fn = format!("{}::{}", active_seed.target_module, active_seed.target_function);
+                        if !wt_priv.iter().any(|x| x == &qual_fn) {
+                            wt_priv.push(qual_fn);
+                        }
+                    }
                     let wt_magic = collect_sat_magic_numbers(wt_seed, wt, &effective_ipc_dir);
                     let wt_target_key = format!(
                         "{}::{}::{}",
@@ -1291,7 +1428,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .map(|t| t.scalar_score)
                         .fold(0.0f64, f64::max)
                         * 0.15;
-                    let wt_elite_bonus = wt_frontier_bonus + (p_accept_from_s3 - 0.5).max(0.0) * 0.25;
+                    let wt_partner_bonus = if wt_is_coupled_partner { 0.25 } else { 0.0 };
+                    let wt_elite_bonus =
+                        wt_frontier_bonus + wt_partner_bonus + (p_accept_from_s3 - 0.5).max(0.0) * 0.25;
                     let _ = storage_router.write_movy_ipc_control_with_graph_weights(
                         wt,
                         wt_seed,
@@ -1587,11 +1726,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         .values()
                                                         .map(|w| w[0])
                                                         .collect();
-                                                    let wit_hex: Vec<String> = gen_seed
+                                                    let mut wit_hex: Vec<String> = gen_seed
                                                         .bcs_hex
                                                         .values()
                                                         .cloned()
                                                         .collect();
+                                                    // Actively wire original 19b9e17 `shadow_validators::seed_feedback::Z3SeedFeedbackTransmuter`
+                                                    // to expand grounded Z3 bitvector witnesses into Exact/Plus1/Minus1/BitFlip/Dust BCS seeds.
+                                                    let z3_bv_witnesses: Vec<shadow_validators::seed_feedback::Z3BitVectorWitness> =
+                                                        gen_seed
+                                                            .bcs_hex
+                                                            .iter()
+                                                            .take(4)
+                                                            .map(|(var, hex_s)| {
+                                                                shadow_validators::seed_feedback::Z3BitVectorWitness::new_u256(
+                                                                    var,
+                                                                    hex_s,
+                                                                    &compiled_artifacts.property_id,
+                                                                )
+                                                            })
+                                                            .collect();
+                                                    if !z3_bv_witnesses.is_empty() {
+                                                        let mut transmuted = shadow_validators::seed_feedback::Z3SeedFeedbackTransmuter::transmute_to_concolic_seeds(&z3_bv_witnesses);
+                                                        transmuted.extend(shadow_validators::seed_feedback::Z3SeedFeedbackTransmuter::transmute_to_movy_corpus(&z3_bv_witnesses));
+                                                        let transmuted_cnt = transmuted.len();
+                                                        for sv in transmuted {
+                                                            if wit_hex.len() >= 16 {
+                                                                break;
+                                                            }
+                                                            if !wit_hex.iter().any(|x| x == &sv.bcs_bytes_hex) {
+                                                                wit_hex.push(sv.bcs_bytes_hex);
+                                                            }
+                                                        }
+                                                        println!(
+                                                            "[Z3SeedFeedbackTransmuter] Transmuted {} witnesses -> {} boundary/movy BCS seeds",
+                                                            z3_bv_witnesses.len(),
+                                                            transmuted_cnt
+                                                        );
+                                                    }
                                                     let persisted_seeds = persist_sat_witness_and_replay_seed_to_target_pool(
                                                         &resolved_ctx,
                                                         active_seed,
@@ -2469,6 +2641,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         0.05
                     };
+                    let net_accum_usd = shadow_replay::compute_net_accumulation(
+                        dynamic_usd,
+                        candidate.gas_cost_usd,
+                        0.0,
+                    );
+                    let replay_zoom_window = if corr_summary.executed_cross_protocol_ptb {
+                        shadow_replay::TemporalZoomWindow::ShortTermCheckpoints
+                    } else {
+                        shadow_replay::TemporalZoomWindow::IntraPtb
+                    };
                     candidate.formal_invariant_violated = sec_confirmed;
                     candidate.reproduced_on_fork = fork_reproduced && sec_confirmed;
                     candidate.capability_authorization_valid = !active_spec.preconditions.iter().any(|p| {
@@ -2482,6 +2664,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "trace": counterexample.clone().unwrap_or_default(),
                         "checkpoint": resolved_ctx.checkpoint,
                         "raw_output_sha256": exec_event.raw_output_sha256,
+                        "net_accumulation_usd": net_accum_usd,
+                        "temporal_zoom_window": format!("{:?}", replay_zoom_window),
                     }));
 
                     let output_oracle_hits = raw_output
@@ -2857,6 +3041,101 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
+                }
+
+                // DualGraph Finding & Coverage-Frontier Feedback -> immediate partner combination steering
+                // Strictly gated on clean grounded execution (never fires on ToolError, Timeout,
+                // NotApplicable, MODEL_TEMPLATE_UNGROUNDED, RetroactiveFpRejection, or StagnantRepeat).
+                let clean_grounded_exec = execution_status == "Completed"
+                    && (exit_code == 0
+                        || !verified_findings.is_empty()
+                        || !technical_verified_sub_threshold.is_empty())
+                    && formal_verdict != FormalVerdict::NotApplicable
+                    && bandit_decision.outcome_class
+                        != shadow_rust_controller::bandit_policy::BanditOutcomeClass::TechnicalErrorOrTimeout
+                    && bandit_decision.outcome_class
+                        != shadow_rust_controller::bandit_policy::BanditOutcomeClass::RetroactiveFpRejection
+                    && !shadow_rust_controller::bandit_policy::is_calibration_or_synthetic(
+                        &spec_provenance,
+                        &target_coverage_key,
+                    );
+                let has_positive_graph_signal = clean_grounded_exec
+                    && (!verified_findings.is_empty()
+                        || !technical_verified_sub_threshold.is_empty()
+                        || bandit_decision.net_new_unique_edges_delta > 0
+                        || corr_summary.executed_cross_protocol_ptb);
+                if !dry_run && has_positive_graph_signal {
+                    let mut feedback_partners = markov_plan.matched_coupling_partners.clone();
+                    for p in &corr_summary.partner_protocols {
+                        if !feedback_partners.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+                            feedback_partners.push(p.clone());
+                        }
+                    }
+                    let dg_status = if !verified_findings.is_empty()
+                        || !technical_verified_sub_threshold.is_empty()
+                    {
+                        shadow_rust_controller::dual_graph::AssertionStatus::Confirmed
+                    } else {
+                        shadow_rust_controller::dual_graph::AssertionStatus::Tested
+                    };
+                    let dg_priority = if !verified_findings.is_empty() {
+                        0.95
+                    } else if !technical_verified_sub_threshold.is_empty() {
+                        0.85
+                    } else if bandit_decision.net_new_unique_edges_delta > 0 {
+                        0.70
+                    } else {
+                        0.55
+                    };
+                    let derived_combos = dual_graph.record_finding_or_coverage_feedback(
+                        &active_seed.target_protocol,
+                        &active_seed.target_module,
+                        &active_seed.target_function,
+                        &active_seed.package_digest,
+                        selected_arm.name(),
+                        dg_status.clone(),
+                        &real_evidence_refs,
+                        &feedback_partners,
+                        dg_priority,
+                        Utc::now().timestamp().max(0) as u64,
+                    );
+                    let derived_cnt = derived_combos.len();
+                    for dc in derived_combos {
+                        let dup = auto_combo_candidates.iter().any(|existing| {
+                            existing.producer_id == dc.producer_id
+                                && existing.propagator_id == dc.propagator_id
+                                && existing.monetizer_id == dc.monetizer_id
+                        });
+                        if !dup {
+                            if auto_combo_candidates.len() >= 64 {
+                                auto_combo_candidates.remove(0);
+                            }
+                            auto_combo_candidates.push(dc);
+                        }
+                    }
+                    cross_protocol_window.set_auto_combos(auto_combo_candidates.clone());
+                    for partner in &feedback_partners {
+                        let pt = partner.trim();
+                        if !pt.is_empty()
+                            && !dynamic_feedback_priorities
+                                .iter()
+                                .any(|x| x.eq_ignore_ascii_case(pt))
+                        {
+                            if dynamic_feedback_priorities.len() >= 16 {
+                                dynamic_feedback_priorities.remove(0);
+                            }
+                            dynamic_feedback_priorities.push(pt.to_string());
+                        }
+                    }
+                    println!(
+                        "[DualGraphFeedback] status={:?} exec_nodes={} exec_edges={} proto_edges={} derived_combos={} feedback_priorities={:?}",
+                        dg_status,
+                        dual_graph.execution_nodes.len(),
+                        dual_graph.execution_edges.len(),
+                        dual_graph.protocol_edges.len(),
+                        derived_cnt,
+                        dynamic_feedback_priorities
+                    );
                 }
 
                 if !rejected_fps.is_empty() {

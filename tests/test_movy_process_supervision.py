@@ -841,4 +841,39 @@ def test_no_fake_gate_stamps_on_raw_crashes_l1_hash_skip_and_honest_orthogonal(
     assert fw["move_scanner"]["findings"][0]["detector"] == "CAP-01"
 
 
+def test_hard_rss_ceiling_recycles_immediately_on_first_strike_and_fast_sweep(supervisor, monkeypatch):
+    """P1 OOM-prevention regression: crossing WORKER_HARD_MAX_RSS_GB (20 GB) recycles
+    immediately on strike 1 (no 120s blind window) and fast 5s sweep also recycles it."""
+    supervisor.reset_worker_watchdog_state()
+    recycled_calls = []
+    monkeypatch.setattr(
+        supervisor,
+        "_gracefully_recycle_worker",
+        lambda pid, target, reason: (recycled_calls.append((pid, target, reason)), True)[1],
+    )
+    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda pid: 21.5 if pid == 7101 else 1.2)
+    cmd = command("w10_orderbook_hydrated")
+    res = monitor(
+        supervisor,
+        monkeypatch,
+        [ps_row(7101, cmd)],
+        {"w10_orderbook_hydrated": cmd},
+    )
+    assert res["w10_orderbook_hydrated"]["status"] == "RECYCLED_RSS_HARD_GUARD"
+    assert len(recycled_calls) == 1
+    assert recycled_calls[0][0] == 7101
+    assert "hard_rss=21.50GB>=20.0GB" in recycled_calls[0][2]
+
+    # Fast 5s sweep also catches an immediate 22.0 GB spike without waiting 60s
+    recycled_calls.clear()
+    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda pid: 22.0)
+    snapshot = "    PID USER %CPU %MEM ELAPSED COMMAND\n" + ps_row(7102, cmd)
+    monkeypatch.setattr(supervisor.subprocess, "check_output", Mock(return_value=snapshot))
+    monkeypatch.setattr(supervisor, "TARGET_COMMANDS", {"w10_orderbook_hydrated": cmd})
+    assert supervisor._enforce_fast_worker_rss_sweep() == 1
+    assert len(recycled_calls) == 1
+    assert recycled_calls[0][0] == 7102
+
+
+
 
