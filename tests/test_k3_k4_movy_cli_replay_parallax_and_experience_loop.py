@@ -228,11 +228,14 @@ def test_k4_parallax_gas_ceiling_net_extraction_concrete_ptb_and_main_wiring() -
     assert "pub const DEFAULT_MAINNET_GAS_FEE_MIST: u64 = 5_000_000;" in parallax_src
 
     replay_fn = _extract_rust_fn_block(parallax_src, "pub async fn replay_checkpoints_with_candidate_ptb(")
-    assert "Self::build_candidate_ptb_bcs(candidate_ptb_bytes)" in replay_fn
+    assert "Self::classify_candidate_ptb(candidate_ptb_bytes)" in replay_fn
     assert "Self::enforce_mainnet_gas_budget_ceiling(" in replay_fn
     assert "Self::compute_net_extracted_value_usd(" in replay_fn
     assert "has_concrete_candidate_ptb && total_extraction_usd > 0.0" in replay_fn
     assert "has_concrete_candidate_ptb={}" in replay_fn
+
+    build_ptb_fn = _extract_rust_fn_block(parallax_src, "pub fn build_candidate_ptb_bcs(")
+    assert "Self::classify_candidate_ptb(candidate_ptb_bcs)" in build_ptb_fn
 
     has_ptb_fn = _extract_rust_fn_block(parallax_src, "pub fn has_concrete_candidate_ptb(&self) -> bool")
     assert 'if self.status.contains("has_concrete_candidate_ptb=false")' in has_ptb_fn

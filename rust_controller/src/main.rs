@@ -1595,9 +1595,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         if !res.fork_snapshot_sha256.trim().is_empty() {
                                             real_evidence_refs.push(format!("replay:{}", res.fork_snapshot_sha256.trim()));
                                         }
-                                        counterexample = Some(
-                                            "PARALLAX fork replay confirmed state divergence with concrete candidate PTB".to_string(),
-                                        );
+                                        counterexample = Some(format!(
+                                            "PARALLAX fork replay confirmed state divergence with concrete candidate PTB (net_extracted_value_usd={:.4})",
+                                            res.net_extracted_value_usd()
+                                        ));
                                     }
                                 }
                                 Err(e) => {

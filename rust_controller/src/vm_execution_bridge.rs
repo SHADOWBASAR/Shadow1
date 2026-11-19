@@ -3403,7 +3403,18 @@ impl VmExecutionBridge {
             .timeout(std::time::Duration::from_millis(5000))
             .connect_timeout(std::time::Duration::from_millis(1500));
 
-        let channel = endpoint_obj.connect().await.map_err(|e| {
+        let channel = tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} connect timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC LedgerService endpoint {} is unreachable: {}", endpoint, e),
@@ -3411,7 +3422,18 @@ impl VmExecutionBridge {
         })?;
 
         let mut grpc_client = tonic::client::Grpc::new(channel);
-        grpc_client.ready().await.map_err(|e| {
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC LedgerService endpoint {} not ready: {}", endpoint, e),
@@ -3425,10 +3447,18 @@ impl VmExecutionBridge {
             proto::GetServiceInfoRequest,
             proto::GetServiceInfoResponse,
         >::default();
-        let response = grpc_client
-            .unary(tonic::Request::new(proto::GetServiceInfoRequest {}), path, codec)
-            .await
-            .map_err(|status| Self::format_tonic_status_io_error("GetServiceInfo", status))?;
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(5000),
+            grpc_client.unary(tonic::Request::new(proto::GetServiceInfoRequest {}), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("gRPC GetServiceInfo failed: grpc_status=DeadlineExceeded (4); grpc_message=timeout on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("GetServiceInfo", status))?;
         let inner = response.into_inner();
         Ok(GrpcServiceInfoResponse {
             chain_id: inner.chain_id.unwrap_or_default(),
@@ -3457,7 +3487,18 @@ impl VmExecutionBridge {
             .timeout(std::time::Duration::from_millis(5000))
             .connect_timeout(std::time::Duration::from_millis(1500));
 
-        let channel = endpoint_obj.connect().await.map_err(|e| {
+        let channel = tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} connect timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC LedgerService endpoint {} is unreachable: {}", endpoint, e),
@@ -3465,7 +3506,18 @@ impl VmExecutionBridge {
         })?;
 
         let mut grpc_client = tonic::client::Grpc::new(channel);
-        grpc_client.ready().await.map_err(|e| {
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC LedgerService endpoint {} not ready: {}", endpoint, e),
@@ -3493,10 +3545,18 @@ impl VmExecutionBridge {
         };
         let codec =
             tonic::codec::ProstCodec::<proto::GetObjectRequest, proto::GetObjectResponse>::default();
-        let response = grpc_client
-            .unary(tonic::Request::new(proto_req), path, codec)
-            .await
-            .map_err(|status| Self::format_tonic_status_io_error("GetObject", status))?;
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(5000),
+            grpc_client.unary(tonic::Request::new(proto_req), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("gRPC GetObject failed: grpc_status=DeadlineExceeded (4); grpc_message=timeout on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("GetObject", status))?;
         let obj = response.into_inner().object.ok_or_else(|| {
             std::io::Error::new(
                 std::io::ErrorKind::NotFound,
@@ -3573,9 +3633,14 @@ impl VmExecutionBridge {
             ));
         }
 
-        let channel = match endpoint_obj.connect().await {
-            Ok(ch) => ch,
-            Err(e) => {
+        let channel = match tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        {
+            Ok(Ok(ch)) => ch,
+            Ok(Err(e)) => {
                 let ep_kind = Self::resolve_grpc_endpoint_kind(endpoint);
                 let _ = tokio::task::spawn_blocking(move || {
                     SuiSimulationClient::new(ep_kind).probe_http2_endpoint(100)
@@ -3586,10 +3651,27 @@ impl VmExecutionBridge {
                     format!("Offline: Sui gRPC endpoint {} is unreachable: {}", endpoint, e),
                 ));
             }
+            Err(_) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("Offline: Sui gRPC endpoint {} connect timed out", endpoint),
+                ));
+            }
         };
 
         let mut grpc_client = tonic::client::Grpc::new(channel);
-        grpc_client.ready().await.map_err(|e| {
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC endpoint {} not ready: {}", endpoint, e),
@@ -3629,10 +3711,18 @@ impl VmExecutionBridge {
             proto::SimulateTransactionRequest,
             proto::SimulateTransactionResponse,
         >::default();
-        let response = grpc_client
-            .unary(tonic::Request::new(proto_req), path, codec)
-            .await
-            .map_err(|status| Self::format_tonic_status_io_error("SimulateTransaction", status))?;
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(5000),
+            grpc_client.unary(tonic::Request::new(proto_req), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("gRPC SimulateTransaction failed: grpc_status=DeadlineExceeded (4); grpc_message=timeout on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("SimulateTransaction", status))?;
 
         let inner: proto::SimulateTransactionResponse = response.into_inner();
         let duration_ms = start.elapsed().as_millis() as u64;
@@ -3733,7 +3823,18 @@ impl VmExecutionBridge {
             .timeout(std::time::Duration::from_millis(10000))
             .connect_timeout(std::time::Duration::from_millis(1500));
 
-        let channel = endpoint_obj.connect().await.map_err(|e| {
+        let channel = tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC SubscriptionService endpoint {} connect timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC SubscriptionService endpoint {} is unreachable: {}", endpoint, e),
@@ -3741,7 +3842,18 @@ impl VmExecutionBridge {
         })?;
 
         let mut grpc_client = tonic::client::Grpc::new(channel);
-        grpc_client.ready().await.map_err(|e| {
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC SubscriptionService endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC SubscriptionService endpoint {} not ready: {}", endpoint, e),
@@ -3766,17 +3878,45 @@ impl VmExecutionBridge {
             proto::SubscribeCheckpointsRequest,
             proto::SubscribeCheckpointsResponse,
         >::default();
-        let response = grpc_client
-            .server_streaming(tonic::Request::new(proto_req), path, codec)
-            .await
-            .map_err(|status| Self::format_tonic_status_io_error("SubscribeCheckpoints", status))?;
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(2500),
+            grpc_client.server_streaming(tonic::Request::new(proto_req), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC SubscribeCheckpoints handshake timed out on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("SubscribeCheckpoints", status))?;
 
         let mut stream: tonic::Streaming<proto::SubscribeCheckpointsResponse> = response.into_inner();
         let mut events = Vec::with_capacity(count);
+        let stream_deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2000);
 
-        while let Some(msg) = stream.message().await.map_err(|s| {
-            Self::format_tonic_status_io_error("SubscribeCheckpoints/stream", s)
-        })? {
+        while events.len() < count {
+            let now = tokio::time::Instant::now();
+            if now >= stream_deadline {
+                break;
+            }
+            let per_msg_wait = std::time::Duration::from_millis(500)
+                .min(stream_deadline.saturating_duration_since(now));
+            let msg = match tokio::time::timeout(per_msg_wait, stream.message()).await {
+                Ok(Ok(Some(m))) => m,
+                Ok(Ok(None)) => break,
+                Ok(Err(s)) => {
+                    return Err(Self::format_tonic_status_io_error(
+                        "SubscribeCheckpoints/stream",
+                        s,
+                    ));
+                }
+                Err(_) => {
+                    // Historical pinned sui-fork daemons keep SubscribeCheckpoints open after
+                    // emitting any buffered checkpoint; return collected events cleanly instead of blocking.
+                    break;
+                }
+            };
             let ckpt = msg.checkpoint.as_ref();
             let summary = ckpt.and_then(|c| c.summary.as_ref());
             let seq = ckpt
@@ -3806,9 +3946,6 @@ impl VmExecutionBridge {
                 timestamp_ms,
                 transaction_count: tx_count,
             });
-            if events.len() >= count {
-                break;
-            }
         }
 
         Ok(events)

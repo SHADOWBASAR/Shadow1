@@ -131,9 +131,14 @@ pub struct ParallaxForkConfig {
 
 impl Default for ParallaxForkConfig {
     fn default() -> Self {
+        let default_grpc = std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| PARALLAX_VM2_GRPC_ENDPOINT.to_string());
         Self {
             vm_endpoint: "http://vm2-parallax-forks.shadow.internal:8080".to_string(),
-            grpc_endpoint: PARALLAX_VM2_GRPC_ENDPOINT.to_string(),
+            grpc_endpoint: default_grpc,
             use_grpc_streaming: true,
             checkpoint_start: 54_000_000,
             checkpoint_end: 54_005_000,
