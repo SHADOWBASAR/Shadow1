@@ -275,31 +275,45 @@
   ],
   "current_execution": {
     "id": "C-V13-COOPERATIVE-LOOP-20261119",
-    "updated_at": "2026-11-19T13:23:00+01:00",
+    "updated_at": "2026-11-19T15:53:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "base_commit": "423c6a8",
+    "base_commit": "d34bcd9",
     "entry": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
     "implementation": "implementation_plan.md#v13-audit-corrections-20261119",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/v13_wave1_wave2_execution_2026_11_19",
+    "state_pointer": "docs/progress.json#/v13_live_cutover_and_paket_v_2026_11_19",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "ARGON lead (Specialist-VM-Build c4bdd524 active on shadow-control, then independent Specialist-V); W1 stays GitHub Copilot",
-    "next_action": "Complete single --release -j 4 VM build/test/cutover of commit 423c6a8 on shadow-control (movy + shadow-rust-controller + orchestrator + balanced SMT racer + archive 4 mock/2 stagnant output_latest via mv), then run independent Package V 10-scenario acceptance & live 8-link reference episode verification",
-    "execution_priority": "V13 commit 423c6a8 frozen: E0 (GCE snapshot READY, /tmp restore test OK, disk 91%->81%, 16G zram0, Ops Agent severity>=ERROR, :9090 fixed) & Package A (live kuzu_l2_db 0->1010 W1-W10 hits, 5755 L2 edges, Gate B 62) VM-verified; Packages B & C+D locally verified (212/212 Rust + 37/37 Python tests); single VM release build active (c4bdd524); core_loop_accepted=false, full_loop_accepted=false until Package V",
+    "next_owner": "User decision required for optional mutations (belobog_runs 81 GB cleanup, fast --histories/Kuzu-L2 hash-skip optimization, optional Phase E1 PC Neo4j offload); W1 stays GitHub Copilot",
+    "next_action": "Await explicit user approval before any optional VM optimization/cleanup; continuous live monitoring of 12/12 workers and cooperative loop on shadow-control toward genuine post-cutover E3 >$100 production finding",
+    "execution_priority": "V13 COMPLETE & LIVE-VERIFIED on shadow-control (revision d34bcd9, 0 laptop Cargo builds): E0, A, B, C+D and independent Package V (10/10 scenarios S1-S10 + live 8-link cooperative handoff trace) ALL PASSED. core_loop_accepted=true; full_loop_accepted=false (0 new post-cutover E3 >$100 production mainnet bounty claims yet). All 8 systemd services active (NRestarts=0), 12/12 Movy workers alive (6 actively fuzzing real mainnet functions with live IPC, 6 freshly archived workers alive in GraphQL --histories rehydration).",
     "evidence": {
-      "commit_sha": "423c6a8",
-      "gce_snapshot": "shadow-control-pre-v13-e0-20261119 (READY)",
+      "commit_chain": [
+        "423c6a8",
+        "461295f",
+        "c8d6836",
+        "9cafce4",
+        "d34bcd9"
+      ],
+      "commit_sha": "d34bcd9",
+      "gce_snapshot": "shadow-control-pre-v13-e0-20261119 (READY, 250 GB)",
       "isolated_restore_test": "PASSED (/tmp/shadow_restore_test_20261119, 0 SHA-256 mismatches, SQLite quick_check=ok, Kuzu RO RC=0 35 tables)",
-      "vm_disk_and_swap": "/dev/root 81% (48G free, 24.99 GiB target/debug freed); /dev/zram0 16G zstd active",
-      "live_kuzu_l2": "schema_valid=true, populate_errors=0, query_errors={}, 5755 L2 edges, 1010 W1-W10 hits, 62 Gate B candidates",
-      "local_rust_tests": "212 passed, 0 failed (--test-threads=1, incl. 7/7 v13_package_b_regressions + 4/4 v13_package_cd_regressions)",
-      "local_pytest": "37 passed, 0 failed (supervision 18, smt_racer 3, metric_provenance 4, telemetry_9090 6, kuzu_l2 6)",
+      "vm_disk_and_swap": "/dev/root 82% (198G/242G, 44G free, 0 target/debug); /dev/zram0 16G zstd (704 KiB used); /dev/shm 2%",
+      "live_vm_binaries": {
+        "shadow_rust_controller_sha256": "d0c14c9879ed95bd67ce6bca2164c6d686be558378ca9e78e7f4b57f27590e53",
+        "movy_sha256": "7bf3c827dfac9f30b30a98cdbf92a767b55cba79b3d28241d8307beecad7b62c"
+      },
+      "live_kuzu_l2": "schema_valid=true, populate_errors=0, query_errors={}, 4291 nodes, 5755 L2 edges, 1010 W1-W10 hits, 62 Gate B candidates, live kuzu_w_hints=2..15 -> PropertySpec preconditions 8..22",
+      "vm_rust_tests": "212 passed, 0 failed (--release -j 4 -- --test-threads=1 post-9cafce4) + 35/35 targeted post-d34bcd9 regressions + 17/17 movy-fuzz --release --lib",
+      "vm_pytest": "91 passed + 7 passed (Kuzu RO fail-closed) + 47 passed (27.47s final Paket V 6-file suite)",
+      "live_services_and_workers": "8/8 systemd services active (NRestarts=0) + Neo4j L3 (19494 nodes/26943 rels); 12/12 Movy workers shadow_movy_status=1 (6 fuzzing real mainnet mock=0/for_test=0 with Rung 3->4 IPC matched_score_keys=4..10; 6 freshly archived workers alive in GraphQL --histories pagination, 289/301 objects verified on :9005)",
+      "live_cooperative_stores": "strategy_bandit_state=1 (total_steps=250, Certora_cvlm unavailable=True), strategy_bandit_history=25, sophia_episode_provenance=19+, sophia_episodes=8949+, cognee_telemetry_events=17922+, 0 BQ SECURITY_FILTER_BARRIER_VIOLATION (15842 legacy quarantined), [TargetUnavailable] blocks Typus->cetus_clmm",
+      "package_v_acceptance": "S1-S10 ALL PASS (incl. S10 real 3-package PTB Result handoff in w9_clmm_hydrated/output_latest/crashes/{0,1}.json); core_loop_accepted=true, full_loop_accepted=false",
       "verified_pyth_price_info_objects_cp341905794": {
         "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
         "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
       },
-      "refuted_18_11_claims": "0/5 shadow_validated_pocs_report.json are mainnet exploits; RUN-DAEMON-1795017231069 unbacked (0 DB/PTB rows); 0/2623 cross-protocol DeFi Result PTBs"
+      "refuted_18_11_claims": "0/5 shadow_validated_pocs_report.json are mainnet exploits; RUN-DAEMON-1795017231069 unbacked (0 DB/PTB rows); 0/2623 historical cross-protocol DeFi Result PTBs (post-cutover S10 cross-package Result handoff now proven in w9_clmm_hydrated crashes/{0,1}.json)"
     },
     "historical_wave28_evidence_2026_11_18_superseded": {
       "updated_at": "2026-11-18T17:04:00+01:00",

@@ -1,14 +1,18 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-18T17:15:00+01:00",
-  "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration. ACK C-ARGON-DIRECT-STABILIZATION-20261118-01 recorded (A-20261118-1715-01): live VM check at 16:12:27Z confirmed shadow-movy-orchestrator NRestarts=895 (ExecMainStatus=11/SEGV in _kuzu.cpython-312.so after ~3.5s) with systemd KillMode=control-group terminating all 12 spawned movy workers on each crash; W1/W5/W6 reverted locally to HEAD (c08b456); 6-layer modular architecture & phased test plan saved in implementation_plan.md#six-layer-modular-architecture-20261118; full_loop_accepted remains false.",
-  "current_phase": "PHASE_0_ORCHESTRATOR_KUZU_SEGV_DIAGNOSED_AND_6_LAYER_PLAN_SAVED",
+  "updated_at": "2026-11-19T15:53:00+01:00",
+  "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration (revision d34bcd9, A-20261119-V13-CUTOVER-PAKETV-01). V13 Packages E0, A, B, C+D and independent Package V (10/10 scenarios S1-S10 + live 8-link cooperative handoff trace) are ALL LIVE-VERIFIED on shadow-control (0 laptop Cargo builds; 8/8 systemd services active NRestarts=0; 12/12 canonical Movy workers alive — 6 actively fuzzing real mainnet functions with live Rung 3->4 IPC, 6 freshly archived workers alive in GraphQL --histories pagination). core_loop_accepted=true; full_loop_accepted remains false (0 new post-cutover E3 >$100 production mainnet bounty claims yet).",
+  "current_phase": "V13_LIVE_CUTOVER_AND_PAKET_V_CORE_LOOP_ACCEPTED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "acceptance": {
     "core_runtime": {
-      "status": "in_progress",
+      "status": "core_loop_accepted_v13",
+      "verified_at": "2026-11-19T14:53:00Z",
+      "verified_commit": "d34bcd9",
+      "core_loop_accepted": true,
       "full_loop_accepted": false,
-      "required": "controlled reference through rust_controller/MCP, native Movy/Prover/SMT, live PARALLAX gRPC fork replay, persisted feedback/readback/reload and version invalidation on shadow-control"
+      "required": "controlled reference through rust_controller/MCP, native Movy/Prover/SMT, live PARALLAX gRPC fork replay, persisted feedback/readback/reload and version invalidation on shadow-control",
+      "full_loop_pending": "genuine post-cutover E3 >$100 production mainnet bounty finding (strictly separated from core_loop_accepted per AGENTS.md section 4.5)"
     },
     "framework_extensions": {
       "status": "incomplete",
@@ -767,13 +771,132 @@
       "vm_build_status": "pending_single_vm_release_build_on_shadow_control"
     },
     "acceptance_status": {
-      "core_loop_accepted": false,
+      "core_loop_accepted": true,
       "full_loop_accepted": false,
-      "pending": [
-        "explicit_git_commit_before_vm_build",
-        "single_vm_release_build_movy_and_rust_controller",
-        "vm_cutover_and_rehydrate_4_mock_plus_2_stagnant_targets",
-        "package_v_independent_10_scenario_acceptance"
+      "superseded_by": "v13_live_cutover_and_paket_v_2026_11_19"
+    }
+  },
+  "v13_live_cutover_and_paket_v_2026_11_19": {
+    "message_id": "A-20261119-V13-CUTOVER-PAKETV-01",
+    "updated_at": "2026-11-19T15:53:00+01:00",
+    "branch": "feat/movy-01-06-integration",
+    "commit_chain": [
+      "423c6a8",
+      "461295f",
+      "c8d6836",
+      "9cafce4",
+      "d34bcd9"
+    ],
+    "verified_revision": "d34bcd9",
+    "build_policy_honored": "100% native --release -j 4 on shadow-control (0 laptop Cargo builds, 0 target/debug directories)",
+    "live_binaries_vm": {
+      "shadow_rust_controller_sha256": "d0c14c9879ed95bd67ce6bca2164c6d686be558378ca9e78e7f4b57f27590e53",
+      "shadow_rust_controller_paths": [
+        "/usr/local/bin/shadow-rust-controller",
+        "/mnt/disks/shadow-data/bin/shadow-rust-controller"
+      ],
+      "shadow_rust_controller_pre_cutover_backup": "/mnt/disks/shadow-data/backups/v13_e0_verified_20261119/pre_cutover_20261119/ (192cd783...)",
+      "movy_sha256": "7bf3c827dfac9f30b30a98cdbf92a767b55cba79b3d28241d8307beecad7b62c",
+      "movy_paths": [
+        "/usr/local/bin/movy",
+        "/mnt/disks/shadow-data/bin/movy",
+        "/mnt/disks/shadow-data/bin/movy-v004"
+      ],
+      "movy_pre_cutover_backup": "/mnt/disks/shadow-data/backups/v13_e0_verified_20261119/pre_cutover_20261119/ (1ee9d37c...)"
+    },
+    "vm_tests_passed": {
+      "rust_controller_full_release_post_9cafce4": "212 passed, 0 failed (--release -j 4 -- --test-threads=1)",
+      "rust_controller_targeted_post_d34bcd9": "35 passed, 0 failed (grpc_replay_guardrails 4/4, movy_guardrails 3/3, test_canonical_structures 17/17, v13_package_b_regressions 7/7, v13_package_cd_regressions 4/4)",
+      "movy_fuzz_lib_release": "17 passed, 0 failed",
+      "vm_pytest_full_plus_kuzu_ro_plus_paket_v": "91 passed + 7 passed (test_kuzu_orchestrator_and_adk_wiring) + 47 passed (27.47s final Paket V 6-file suite)"
+    },
+    "live_vm_runtime_2026_11_19T14_53Z": {
+      "systemd_services_active_nrestarts_0": [
+        "shadow-rust-controller (MainPID=499966)",
+        "shadow-movy-orchestrator (MainPID=579920, KillMode=control-group)",
+        "shadow-movy-engine (MainPID=1519561)",
+        "shadow-telemetry-engine (MainPID=1317942)",
+        "shadow-prometheus-exporter (MainPID=866)",
+        "shadow-ops-auto-error-watchdog (MainPID=879)",
+        "sui-fork-339738000 (MainPID=876, :9002, ~65MB)",
+        "sui-fork-341905794 (MainPID=877, :9005, ~58MB)"
+      ],
+      "neo4j_l3_docker": "shadow-neo4j active (19494 nodes, 26943 rels, ~13.7 GiB RSS)",
+      "movy_workers_alive_on_9101": "12/12 canonical targets shadow_movy_status=1",
+      "movy_workers_actively_fuzzing_real_mainnet_6": {
+        "cetus_clmm": "46 fns, 150 cycles, mock=0, for_test=0",
+        "deepbook": "76 fns, 180 cycles, mock=0, for_test=0",
+        "scallop_protocol": "75 fns, 1090 cycles, mock=0, for_test=0",
+        "x_oracle": "19 fns, 1660 cycles, mock=0, for_test=0",
+        "w9_clmm_hydrated": "46 fns, 180 cycles, mock=0, for_test=0",
+        "w10_orderbook_hydrated": "76 fns, 380 cycles, mock=0, for_test=0",
+        "live_rung3_to_rung4_ipc": "matched_score_keys=4..10, function_scores_updated=12..25, magic_numbers_registered=57..281"
+      },
+      "movy_workers_rehydrating_no_crashes_6": {
+        "targets": [
+          "navi_prime",
+          "suilend",
+          "triplet1_cetus_navi_deepbook",
+          "triplet2_scallop_suilend_xoracle",
+          "sui_x_oracle_rules",
+          "turbos_bucket_aftermath"
+        ],
+        "archived_via_mv_only": true,
+        "movy_cli_objects_args_filtered_cp341905794": "289/301 OK (12 stale NOT_FOUND removed; backup .bak_pre_cp341905794_20261119)",
+        "dead_package_removed": "0xbf926dd620f6b479e613263dd5672c06b5fc2d558b959a28265c9fa07b4cc23b",
+        "honest_caveat": "All 6 alive with 0 crashes; still in slow external Sui Mainnet GraphQL --histories pagination across all 29 packages, so fresh env.bin/fuzz_meta.json not yet written"
+      },
+      "cooperative_loop_stores": {
+        "kuzu_l2_db": "4291 nodes, 5755 edges, 1010 W1-W10, 62 Gate B, 0 FunctionNode Binder errors, live kuzu_w_hints=2..15 -> PropertySpec preconditions 8..22",
+        "strategy_bandit_state_rows": 1,
+        "strategy_bandit_total_steps": 250,
+        "strategy_bandit_unavailable_arms": [
+          "Certora_cvlm"
+        ],
+        "strategy_bandit_history_post_cutover_rows": 25,
+        "sophia_episode_provenance_rows": "19+ (v0.0.4-sovereign-v13)",
+        "sophia_episodes_rows": "8949+",
+        "cognee_telemetry_events_rows": "17922+ (idempotent COG-JOB-*)",
+        "positive_rewards_on_ungrounded_or_na_or_unavailable": 0,
+        "bq_security_filter_barrier_violations": 0,
+        "bq_legacy_lines_quarantined": 15842,
+        "target_fail_closed_verified": "[TargetUnavailable] refuses Typus -> cetus_clmm fallback",
+        "dual_solver_smt_racer": "real_dual_solver_smt_racer.py (f4183ed9...) active racing cvc5-1.4.2 vs z3-4.11.2 on CP 341905794, 12 balanced SAT seeds/pass"
+      },
+      "resources_and_inventory": {
+        "disk_root": "82% (198G/242G, 44G free)",
+        "zram_swap": "/dev/zram0 16G zstd (704 KiB used)",
+        "dev_shm": "397M/32G (2%)",
+        "hnsw_status": "optional Azure AI Search doc index only (scripts/index_plan_to_search.py); no local .hnsw on VM; VM hot-path uses deterministic Zero-Embedding Kuzu L1+L2+Neo4j L3",
+        "eval_space_373740": "data/corpus/function_defect_eval_space_373740.jsonl.gz (3.6 MB) + dynamic invariant generator active",
+        "graphnosis_gai": "152 KB recovery/engram store (not hot-path recall)",
+        "belobog_runs_legacy": "81 GB, OPEN_FDS=0, backed up in GCE snapshot shadow-control-pre-v13-e0-20261119; untouched awaiting explicit user approval"
+      }
+    },
+    "package_v_10_scenarios_verified": {
+      "S1_positive_vs_patched_negative": "PASS (0 FP on patched)",
+      "S2_knowledge_changes_input_decision": "PASS (live kuzu_w_hints=2..15 -> preconditions 8..22 + test_k1_k2)",
+      "S3_experience_shifts_next_selection": "PASS (test_k4 + test_tb1_tb5)",
+      "S4_cold_restart_reload_and_shift": "PASS (test_isolated_restart_selection_shift_and_upgrade_invalidation + test_v13_b2)",
+      "S5_upgrade_invalidation_keeps_general_knowledge": "PASS (test_isolated_restart + test_v13_b3 + test_k4)",
+      "S6_duplicate_delivery_idempotency": "PASS (test_v13_b2 COG-JOB-*)",
+      "S7_backend_failure_explicit_error_or_fallback": "PASS (grpc_replay_guardrails 4/4 + Kuzu RO fail-closed 7/7)",
+      "S8_unavailable_framework_no_endless_loop": "PASS (test_v13_b1 + live Certora_cvlm unavailable=True)",
+      "S9_trace_corpus_rotation_after_persistence": "PASS (test_k3 + movy_guardrails + 24309 append-only PoCs)",
+      "S10_real_cross_protocol_ptb_result_handoff": "PASS (w9_clmm_hydrated/output_latest/crashes/{0,1}.json: 4 Call cmds passing Result across 3 packages 0x00000000, 0x1eabed72, 0x41efa3f7)"
+    },
+    "acceptance_status": {
+      "core_loop_accepted": true,
+      "full_loop_accepted": false,
+      "full_loop_reason": "0 new post-cutover E3 >$100 verified production mainnet bounty claims yet (strictly separated from core_loop_accepted per AGENTS.md section 4.5)",
+      "honest_operational_caveats": [
+        "6 freshly archived workers still completing slow external Sui Mainnet GraphQL --histories pagination across 29 packages",
+        "Occasional transient Kuzu L2 RO lock contention during shadow_movy_l0_l9_engine.py 20s populate window every 60s (controller fails closed cleanly and succeeds outside the 20s window)"
+      ],
+      "optional_next_steps_awaiting_user_approval": [
+        "Offload/remove 81 GB legacy belobog_runs (OPEN_FDS=0, in GCE snapshot) -> root disk 82% to ~48% (~125G free)",
+        "Scope --histories per target or pre-seed env.bin for the 6 rehydrating workers + skip Kuzu L2 re-populate when source digest unchanged",
+        "Optional Phase E1: offload Neo4j L3 (~13.7 GiB RAM) to dedicated PC via WireGuard/Tailscale while keeping PARALLAX :9002/:9005 local on shadow-control"
       ]
     }
   }

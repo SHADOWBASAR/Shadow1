@@ -146,19 +146,34 @@
   ],
   "v13_audit_and_wave1_wave2_sync_2026_11_19": {
     "date": "2026-11-19",
-    "commit": "423c6a8",
+    "commit_chain": [
+      "423c6a8",
+      "461295f",
+      "c8d6836",
+      "9cafce4",
+      "d34bcd9"
+    ],
+    "commit": "d34bcd9",
     "plan_anchor": "implementation_plan.md#v13-audit-corrections-20261119",
     "master_anchor": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
     "system_contracts_anchor": "config/system-contracts.json#/architecture_acceptance_contract/v13_cooperative_handoff_and_acceptance_contract",
     "vm_verified_packages": [
       "E0_gce_snapshot_restore_disk_zram_ops_agent_9090",
-      "A_kuzu_l2_db_1010_w1_w10_hits_62_gate_b"
+      "A_kuzu_l2_db_1010_w1_w10_hits_62_gate_b_and_live_controller_hints",
+      "B_reward_cognee_bandit_sophia_e2_e3_212_plus_35_vm_rust_tests",
+      "CD_parallax_grpc_v2_pyth_w10_balanced_smt_movy_17_lib_and_12_workers_live",
+      "V_independent_10_scenarios_S1_to_S10_and_live_8_link_cooperative_handoff"
     ],
-    "local_verified_pending_vm_build_and_v": [
-      "B_reward_cognee_bandit_sophia_e2_e3_208_rust_tests",
-      "CD_parallax_grpc_v2_pyth_w10_balanced_smt_212_rust_37_python_tests"
-    ],
-    "core_loop_accepted": false,
-    "full_loop_accepted": false
+    "live_vm_binaries": {
+      "shadow_rust_controller_sha256": "d0c14c9879ed95bd67ce6bca2164c6d686be558378ca9e78e7f4b57f27590e53",
+      "movy_sha256": "7bf3c827dfac9f30b30a98cdbf92a767b55cba79b3d28241d8307beecad7b62c"
+    },
+    "core_loop_accepted": true,
+    "full_loop_accepted": false,
+    "optional_next_steps_awaiting_user_approval": [
+      "belobog_runs_81gb_offload_or_cleanup",
+      "scoped_histories_fast_rehydration_and_kuzu_l2_hash_skip",
+      "phase_e1_optional_pc_neo4j_wireguard_offload"
+    ]
   }
 }
