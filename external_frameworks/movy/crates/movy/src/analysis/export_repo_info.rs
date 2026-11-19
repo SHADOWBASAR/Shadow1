@@ -48,6 +48,21 @@ impl ExportRepoInfoArgs {
         let struct_count = walk.structure.structs.len();
         let fn_metadata_count = walk.structure.function_metadata.len();
 
+        if let Some(raw_db_path) = self.database_url.strip_prefix("sqlite://") {
+            let clean_path = raw_db_path.split('?').next().unwrap_or(raw_db_path);
+            if !clean_path.is_empty() && clean_path != ":memory:" {
+                let db_path = std::path::Path::new(clean_path);
+                if let Some(parent) = db_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if db_path.is_file() {
+                    let _ = std::fs::remove_file(db_path);
+                    let _ = std::fs::remove_file(format!("{}-wal", clean_path));
+                    let _ = std::fs::remove_file(format!("{}-shm", clean_path));
+                }
+            }
+        }
+
         let repo = RepoDatabase::open_url(self.database_url).await?;
         let _ = repo.init_schema().await;
         repo.write_repo_info(&walk.call_graph, &walk.structure)

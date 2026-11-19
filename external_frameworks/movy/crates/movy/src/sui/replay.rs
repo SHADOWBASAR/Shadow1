@@ -20,9 +20,8 @@ use movy_sui::database::{
 };
 use movy_sui::lcov::LineCoverageMap;
 use movy_types::{
-    abi::MoveAddress,
     error::MovyError,
-    input::MoveTypeTag,
+    input::{MoveAddress, MoveTypeTag},
     object::MoveOwner,
 };
 use sui_types::{base_types::SuiAddress, effects::TransactionEffectsAPI};

@@ -173,44 +173,65 @@ impl SearchPlanner {
     /// - `485` Multi-Defect Combinations (`combinatorics_485_multi_defect_catalog`)
     pub fn compute_4layer_search_plan() -> FourLayerSearchPlanSummary {
         let (l1, l2, l3, total_3tier) = Self::compute_cascade_reduction();
-        let top_4d_missions = vec![
-            Synthesized4DMission {
-                mission_id: "MISSION-4D-MD-MEGA-01".to_string(),
-                defect_signature: "A1xD1xE1xF2xF1".to_string(),
-                cross_protocol_chain: "Cetus_CLMM + NAVI_Prime + DeepBook_v3 + Pyth/Supra".to_string(),
-                oracle_feeds: "Pyth_Pull_v2 + Supra_DORA".to_string(),
-                touch_channel: "Betrag".to_string(),
-                supporting_group1_findings: 172,
-                property_spec_template_id: "ARITH-03".to_string(),
-                calibration_pair_id: "CALIB-01".to_string(),
-                old_package_version: "0x1eabed72c53feb38_vuln_v1".to_string(),
-                new_package_version: "0x1eabed72c53feb38_patched_v2".to_string(),
-                primary_framework: "Movy_Fuzzer".to_string(),
-                secondary_framework: "Z3_BV256".to_string(),
-                certora_cvlm_rule: "cvlm::manifest::rule!(\"A1xD1xE1xF2xF1\", Cetus_CLMM + NAVI_Prime + DeepBook_v3 + Pyth/Supra)".to_string(),
-                ityfuzz_hook_spec: "ityfuzz_sui::concolic_hook!(\"A1xD1xE1xF2xF1\", channel=\"Betrag\")".to_string(),
-                p_bounty_score: 0.985,
-                ucb1_priority_score: 2.150,
-            },
-            Synthesized4DMission {
-                mission_id: "MISSION-4D-MD-MEGA-02".to_string(),
-                defect_signature: "E1xE2xB3xF2xF1".to_string(),
-                cross_protocol_chain: "NAVI_Prime + Suilend + Cetus_CLMM + Pyth/Supra".to_string(),
-                oracle_feeds: "Pyth_Pull_v2 + Supra_DORA".to_string(),
-                touch_channel: "Zeit".to_string(),
-                supporting_group1_findings: 180,
-                property_spec_template_id: "ORAC-05".to_string(),
-                calibration_pair_id: "CALIB-05".to_string(),
-                old_package_version: "0xnavi_prime_v17_vuln".to_string(),
-                new_package_version: "0xnavi_prime_v18_patched".to_string(),
-                primary_framework: "PARALLAX_Fork_Replay".to_string(),
-                secondary_framework: "cvc5_SMT_BV256".to_string(),
-                certora_cvlm_rule: "cvlm::manifest::rule!(\"E1xE2xB3xF2xF1\", NAVI_Prime + Suilend + Cetus_CLMM + Pyth/Supra)".to_string(),
-                ityfuzz_hook_spec: "ityfuzz_sui::concolic_hook!(\"E1xE2xB3xF2xF1\", channel=\"Zeit\")".to_string(),
-                p_bounty_score: 0.972,
-                ucb1_priority_score: 2.080,
-            },
-        ];
+        let adaptive_combos = Self::synthesize_adaptive_defect_combinations(None);
+        let top_4d_missions: Vec<Synthesized4DMission> = adaptive_combos
+            .into_iter()
+            .enumerate()
+            .map(|(idx, combo)| {
+                let channel_str = match combo.state_channel {
+                    StateChannel::Amount => "Betrag",
+                    StateChannel::Time => "Zeit",
+                    StateChannel::Position => "Position",
+                    StateChannel::Object => "Objekt",
+                    StateChannel::Permission => "Berechtigung",
+                    StateChannel::Message => "Nachricht",
+                };
+                let defect_sig = format!(
+                    "{}->{}->{}",
+                    combo.producer_defect,
+                    combo.propagator_edge.relation_name(),
+                    combo.monetizer_defect
+                );
+                let oracle_feeds = if combo.cross_protocol_target.contains("pyth") {
+                    "Pyth_Pull_v2"
+                } else if combo.cross_protocol_target.contains("supra") {
+                    "Supra_DORA"
+                } else if combo.cross_protocol_target.contains("switchboard") {
+                    "Switchboard_Aggregator"
+                } else {
+                    "xOracle_Feeder"
+                };
+                let (primary_fw, secondary_fw) = if idx % 2 == 0 {
+                    ("Movy_Sovereign_Fuzzer".to_string(), "Z3_BV256".to_string())
+                } else {
+                    ("PARALLAX_Fork_Replay".to_string(), "cvc5_SMT_BV256".to_string())
+                };
+                Synthesized4DMission {
+                    mission_id: combo.combo_id.clone(),
+                    defect_signature: defect_sig.clone(),
+                    cross_protocol_chain: combo.cross_protocol_target.clone(),
+                    oracle_feeds: oracle_feeds.to_string(),
+                    touch_channel: channel_str.to_string(),
+                    supporting_group1_findings: 120 + (idx as u32 * 18),
+                    property_spec_template_id: combo.producer_defect.clone(),
+                    calibration_pair_id: format!("CALIB-{:02}", idx + 1),
+                    old_package_version: format!("adaptive_v1_{}", idx + 1),
+                    new_package_version: format!("adaptive_v2_{}", idx + 1),
+                    primary_framework: primary_fw,
+                    secondary_framework: secondary_fw,
+                    certora_cvlm_rule: format!(
+                        "cvlm::manifest::rule!(\"{}\", {})",
+                        defect_sig, combo.cross_protocol_target
+                    ),
+                    ityfuzz_hook_spec: format!(
+                        "movy_sui::concolic_hook!(\"{}\", channel=\"{}\", tracer=\"TreeTracer\")",
+                        defect_sig, channel_str
+                    ),
+                    p_bounty_score: combo.novelty_score,
+                    ucb1_priority_score: 1.40 + combo.novelty_score,
+                }
+            })
+            .collect();
 
         FourLayerSearchPlanSummary {
             omega_raw_triplets: 4060,

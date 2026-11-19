@@ -137,9 +137,9 @@ def test_harvested_args_select_graphql_once_and_preserve_inputs(supervisor, monk
     assert sum(arg in ("-g", "--graphql-deployment") for arg in argv) == 1
     assert "--graphql-deployment" in argv
     values = dict(zip(argv[1::2], argv[2::2]))
-    assert values["--checkpoint"] == "342286025"
-    assert values["--epoch"] == "1303"
-    assert values["--epoch-ms"] == "1793971010672"
+    assert values["--checkpoint"] == str(supervisor.MAINNET_LATEST_CHECKPOINT)
+    assert values["--epoch"] == str(supervisor.MAINNET_LATEST_EPOCH)
+    assert values["--epoch-ms"] == str(supervisor.MAINNET_LATEST_EPOCH_MS)
     assert values["--onchains"].split(",") == supervisor.VERIFIED_ONCHAINS
     assert values["--histories"] == values["--onchains"]
     assert values["--objects"].split(",") == ["0xfeed", "0xbeef", *supervisor.CANONICAL_ROOT_OBJECTS]
@@ -150,6 +150,8 @@ def test_configured_workers_do_not_repeat_graphql_deployment_aliases(supervisor)
     for target, cmd in supervisor.TARGET_COMMANDS.items():
         argv = shlex.split(cmd)
         assert sum(arg in ("-g", "--graphql-deployment") for arg in argv) <= 1, target
+        assert "_defensive_audit" not in cmd, f"{target} must not load local defensive_audit mocks"
+        assert "-f" not in argv and "--force-removal" not in argv, target
 
 
 def _init_minimal_sqlite_and_fs(supervisor, monkeypatch, tmp_path: Path) -> tuple[Path, Path]:
@@ -360,4 +362,161 @@ def test_single_worker_start_and_clean_stop_lifecycle(supervisor, monkeypatch):
     assert res_stopped["cetus_clmm"]["status"] == "THROTTLED_RESOURCE_BUDGET"
     assert res_stopped["cetus_clmm"]["active_movy_workers"] == 0
     assert supervisor.subprocess.Popen.call_count == 1
+
+
+def test_checkpoint_341905794_pyth_objects_and_w10_w9_movy_controls(supervisor, tmp_path: Path):
+    assert supervisor.MAINNET_LATEST_CHECKPOINT == 341905794
+    assert supervisor.MAINNET_LATEST_EPOCH == 1302
+    assert supervisor.PARALLAX_RPC == "http://127.0.0.1:9005"
+    # Verified Mainnet Pyth PriceInfoObject IDs (grpc-status: 0 on :9005 CP 341905794)
+    assert "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab" in supervisor.CANONICAL_ROOT_OBJECTS
+    assert "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37" in supervisor.CANONICAL_ROOT_OBJECTS
+    for target, cmd in supervisor.TARGET_COMMANDS.items():
+        assert "--checkpoint 341905794" in cmd, target
+        assert "-r http://127.0.0.1:9005" in cmd, target
+
+    ipc_dir = tmp_path / "ipc"
+    runs_dir = tmp_path / "runs"
+    ipc_dir.mkdir()
+    runs_dir.mkdir()
+    # Seed a legacy dirty control file containing /850 suffix and 0xdee9:: prefix to verify cleanup
+    (ipc_dir / "movy_control_deepbook.json").write_text(
+        json.dumps({
+            "function_scores": {
+                "0xdee9::pool::borrow_flashloan_base/850": 900,
+                "0xdee9::validator_set::request_withdraw_stake/1000": 945,
+            }
+        }),
+        encoding="utf-8",
+    )
+    # Restore real open for file IO
+    import builtins
+    orig_open = getattr(supervisor, "open", None)
+    supervisor.open = builtins.open
+    try:
+        written = supervisor.generate_target_movy_controls(
+            ipc_dir=str(ipc_dir),
+            movy_runs_dir=str(runs_dir),
+            solver_witnesses_path=str(ipc_dir / "solver_witnesses.json"),
+        )
+    finally:
+        if orig_open is not None:
+            supervisor.open = orig_open
+
+    db_ctrl = json.loads(Path(written["deepbook"]).read_text(encoding="utf-8"))
+    w10_ctrl = json.loads(Path(written["w10_orderbook_hydrated"]).read_text(encoding="utf-8"))
+    cetus_ctrl = json.loads(Path(written["cetus_clmm"]).read_text(encoding="utf-8"))
+    w9_ctrl = json.loads(Path(written["w9_clmm_hydrated"]).read_text(encoding="utf-8"))
+
+    # DeepBook v3 package ID used (never 0xdee9), and zero /score suffixes in function_scores
+    assert db_ctrl["package_digest"] == "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+    assert w10_ctrl["package_digest"] == "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+    for ctrl in (db_ctrl, w10_ctrl, cetus_ctrl, w9_ctrl):
+        assert ctrl["checkpoint"] == 341905794
+        for key in ctrl["function_scores"].keys():
+            assert not key.lower().startswith("0xdee9::"), f"Legacy 0xdee9 leaked: {key}"
+            assert not key.endswith("/850") and not key.endswith("/1000"), f"Suffix leaked: {key}"
+
+    # Distinct worker_role and search_focus between W10 vs deepbook and W9 vs cetus_clmm
+    assert w10_ctrl["worker_role"] != db_ctrl["worker_role"]
+    assert w10_ctrl["search_focus"] != db_ctrl["search_focus"]
+    assert "flashloan" in w10_ctrl["search_focus"]
+    assert w9_ctrl["worker_role"] != cetus_ctrl["worker_role"]
+    assert w9_ctrl["search_focus"] != cetus_ctrl["search_focus"]
+    assert "tick" in w9_ctrl["search_focus"]
+
+
+def test_per_worker_sustained_rss_ceiling_recycles_only_runaway_worker(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    targets = {
+        "w10_orderbook_hydrated": command("w10_orderbook_hydrated"),
+        "cetus_clmm": command("cetus_clmm"),
+    }
+    rows = [
+        ps_row(7001, targets["w10_orderbook_hydrated"]),
+        ps_row(7002, targets["cetus_clmm"]),
+    ]
+    recycled_calls = []
+    monkeypatch.setattr(supervisor, "WORKER_MAX_RSS_GB", 14.0)
+    monkeypatch.setattr(supervisor, "WORKER_RSS_CONSECUTIVE_LIMIT", 2)
+    monkeypatch.setattr(
+        supervisor,
+        "_read_proc_rss_gb",
+        lambda pid: 16.5 if pid == 7001 else 4.2,
+    )
+    monkeypatch.setattr(supervisor, "_read_worker_eval_snapshot", lambda _d: None)
+    monkeypatch.setattr(
+        supervisor,
+        "_gracefully_recycle_worker",
+        lambda pid, target, reason: recycled_calls.append((pid, target, reason)) or True,
+    )
+
+    # Strike 1: warns without killing
+    r1 = monitor(supervisor, monkeypatch, rows, targets)
+    assert r1["w10_orderbook_hydrated"]["status"] == "RUNNING"
+    assert r1["cetus_clmm"]["status"] == "RUNNING"
+    assert recycled_calls == []
+    assert supervisor.subprocess.Popen.call_count == 0
+
+    # Strike 2 (>= 2 consecutive checks > 14 GB): recycles ONLY w10 and respawns it cleanly
+    r2 = monitor(supervisor, monkeypatch, rows, targets)
+    assert len(recycled_calls) == 1
+    assert recycled_calls[0][0] == 7001
+    assert recycled_calls[0][1] == "w10_orderbook_hydrated"
+    assert r2["w10_orderbook_hydrated"]["status"] == "RECYCLED_RSS_GUARD"
+    assert r2["cetus_clmm"]["status"] == "RUNNING"
+    assert supervisor.subprocess.Popen.call_count == 1
+
+
+def test_stagnant_worker_eval_json_watchdog_recycles_cleanly(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    targets = {"sui_x_oracle_rules": command("sui_x_oracle_rules")}
+    rows = [ps_row(8001, targets["sui_x_oracle_rules"])]
+    recycled_calls = []
+    monkeypatch.setattr(supervisor, "WORKER_STAGNANT_SECS", 600.0)
+    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda _pid: 2.0)
+    monkeypatch.setattr(
+        supervisor,
+        "_gracefully_recycle_worker",
+        lambda pid, target, reason: recycled_calls.append((pid, target, reason)) or True,
+    )
+
+    # First check at t=1000 observes eval snapshot (execs=100, cycle=5, mtime=1000)
+    monkeypatch.setattr(supervisor.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(supervisor, "_read_worker_eval_snapshot", lambda _d: (100, 5, 1000.0))
+    r1 = monitor(supervisor, monkeypatch, rows, targets)
+    assert r1["sui_x_oracle_rules"]["status"] == "RUNNING"
+    assert recycled_calls == []
+
+    # Second check at t=1700 (> 600s later) with unchanged execs/cycle/mtime -> recycles cleanly
+    monkeypatch.setattr(supervisor.time, "time", lambda: 1700.0)
+    r2 = monitor(supervisor, monkeypatch, rows, targets)
+    assert len(recycled_calls) == 1
+    assert recycled_calls[0][0] == 8001
+    assert r2["sui_x_oracle_rules"]["status"] == "RECYCLED_STAGNANT_WORKER"
+    assert supervisor.subprocess.Popen.call_count == 1
+
+
+def test_graph_sync_prefers_fresher_movy_analysis_sqlite(supervisor, monkeypatch, tmp_path: Path):
+    import os
+    monkeypatch.setattr(supervisor.os.path, "exists", lambda p: Path(p).exists())
+    monkeypatch.delattr(supervisor, "open", raising=False)
+
+    stale_db = tmp_path / "shadow_unified_graph.sqlite3"
+    fresh_db = tmp_path / "movy_analysis.sqlite3"
+    for p, cnt in ((stale_db, 1), (fresh_db, 3)):
+        conn = sqlite3.connect(str(p))
+        conn.execute("CREATE TABLE contract (id INTEGER PRIMARY KEY, name TEXT, relative_file_path TEXT)")
+        conn.execute("CREATE TABLE function (id INTEGER PRIMARY KEY, name TEXT, args TEXT, relative_file_path TEXT)")
+        for idx in range(1, cnt + 1):
+            conn.execute("INSERT INTO contract VALUES (?, ?, 'a.move')", (idx, f"mod_{idx}"))
+        conn.commit()
+        conn.close()
+
+    os.utime(stale_db, (1000, 1000))
+    os.utime(fresh_db, (5000, 5000))
+    monkeypatch.setattr(supervisor, "SHADOW_UNIFIED_SQLITE", str(stale_db))
+    monkeypatch.setattr(supervisor, "MOVY_ANALYSIS_SQLITE", str(fresh_db))
+    assert supervisor.select_freshest_graph_sqlite_path() == str(fresh_db)
+
 

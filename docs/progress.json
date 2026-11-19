@@ -645,5 +645,136 @@
     "vm_test_sha256": "bf5378b16f6799ff1a4b2c50cff502df10f19b0b9207757178b12c7040193b40",
     "uses_isolated_fixtures": true,
     "live_jetson_daemon_loop_proven": false
+  },
+  "read_only_5package_audit_2026_11_19": {
+    "message_id": "A-20261119-AUDIT-01",
+    "observed_at_utc": "2026-11-19T10:24:00Z..10:40:24Z",
+    "mode": "strictly_read_only_zero_mutations",
+    "host": "shadow-control (shadow-511912, europe-west3-a, n2-custom-12-98304; 8h maxRunDuration cleared at 10:03:29Z)",
+    "local_checkout": "feat/movy-01-06-integration HEAD 7a044592 (23 uncommitted modified files)",
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 main a1a0df41 (dirty)",
+    "running_binaries": {
+      "movy_sha256": "1ee9d37c72920d89e54b5f19ccf13a129fdaedf5e254ebff94d77e9b1d1999c3",
+      "rust_controller_sha256": "192cd783dd74412a334ea5cdd8358ddf5c6fa2c6327c28915bd6b7c983f7d07b",
+      "sui_fork_real_sha256": "0e0e0948450b7b77bc89808aaa1c7d9295932b65163bf02beec5f13a861b8108",
+      "stale_shadow_data_bin_drift": true
+    },
+    "acute_operational_risks": {
+      "root_disk_used_pct": 91,
+      "root_disk_free_gib": 24,
+      "belobog_runs_gib": 81,
+      "unused_target_debug_gib": 25.8,
+      "swap_bytes": 0,
+      "historical_global_ooms_72h": 9,
+      "oom_victims": "9/9 single movy processes (58.1-69.9 GiB anon-rss; 5x w10_orderbook_hydrated, 2x deepbook, 1x turbos_bucket_aftermath, 1x interactive user.slice)",
+      "stagnant_workers_over_1500s": [
+        "sui_x_oracle_rules",
+        "turbos_bucket_aftermath"
+      ]
+    },
+    "verified_key_findings": {
+      "movy_local_execution_real": true,
+      "sui_fork_real_grpc_v2_real_and_low_ram_mb": 85.6,
+      "rust_controller_parallax_grpc_wire_mismatch": "vm_execution_bridge.rs hand-written Prost + JSON instead of BCS -> 151x REJECTED_RULE2_FORK_REPLAY_FAILED",
+      "cached_defensive_audit_workers": [
+        "navi_prime",
+        "suilend",
+        "triplet1_cetus_navi_deepbook",
+        "triplet2_scallop_suilend_xoracle"
+      ],
+      "w10_vs_deepbook_snapshot_identical": true,
+      "solver_witnesses_json_suilend_ratio": "10/10",
+      "kuzu_l2_w1_w10_edges": 0,
+      "neo4j_finding_candidate_path_refs": "0/1439 (460 detached)",
+      "red_flags_confirmed": [
+        "NotApplicable_positive_reward_2777_of_2777",
+        "MODEL_TEMPLATE_UNGROUNDED_positive_reward_98_of_98",
+        "Skry_exit124_and_Certora_exit127_positive_reward",
+        "strategy_bandit_state_and_history_0_rows",
+        "double_is_fp_cognee_write_and_ram_vs_log_split",
+        "sophia_negative_cache_missing_4_of_6_missionkey_fields",
+        "jetson_matched_local_disk_only",
+        "zero_live_llm_calls_in_daemon_loop"
+      ],
+      "validated_pocs_mainnet_exploits": "0/5",
+      "verified_findings_v4_with_mainnet_ptb_replay_digest": "0/3841",
+      "cross_protocol_defi_result_handoff_ptbs": "0/2623",
+      "economic_100usd_conflated_with_technical_proof": true,
+      "cloud_logging_severity_error_blindspot": true,
+      "restore_script_downgrade_and_missing_db_restore_bug": true,
+      "isolated_restore_tests_run": 0
+    },
+    "acceptance_status": {
+      "core_loop_accepted": false,
+      "full_loop_accepted": false
+    },
+    "plan_anchor": "implementation_plan.md#v13-audit-corrections-20261119",
+    "handoff_anchor": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
+    "next_repair_sequence_pending_approval": [
+      "E0_backup_restore_disk_oom_telemetry",
+      "B_reward_cognee_bandit_sophia_e2_e3",
+      "CD_parallax_grpc_mainnet_pyth_w10",
+      "A_kuzu_l2_neo4j_nonfuzz_consumers",
+      "V_10_isolated_acceptance_scenarios",
+      "E1_optional_pc_neo4j_wireguard_offload"
+    ]
+  },
+  "v13_wave1_wave2_execution_2026_11_19": {
+    "message_id": "A-20261119-W1W2-01",
+    "updated_at": "2026-11-19T13:22:00+01:00",
+    "branch": "feat/movy-01-06-integration",
+    "package_e0_vm_verified": {
+      "owner": "Specialist-E0 (0e0bd3f0-f567-4f38-af9a-07417488ab7d)",
+      "gce_snapshot": "shadow-control-pre-v13-e0-20261119 (READY, 250 GB, 53237017536 B, europe-west3)",
+      "backup_bundle": "/mnt/disks/shadow-data/backups/v13_e0_verified_20261119/ (480M)",
+      "isolated_tmp_restore_test": "PASSED (0 binary SHA-256 mismatches, SQLite PRAGMA quick_check=ok, Kuzu RO RC=0 35 tables)",
+      "disk_relief_target_debug_only": "91% (23G free) -> 81% (48G free), 24.99 GiB freed; target/release, belobog_runs, DBs untouched",
+      "zram_swap": "/dev/zram0 16G zstd active (0B disk, vm.swappiness=20, shadow-zram-swap.service enabled)",
+      "ops_agent_severity_fix": "VERIFIED (gcloud logging read severity>=ERROR receives live movy_logs & syslog errors with full message)",
+      "telemetry_9090_fix": "VERIFIED (sha256 04fc5864..., 6/6 local + 6/6 VM pytest, movy_runs=13, kuzu_nodes=7168 decoupled from sqlite_graph_nodes=120161, NaN on error, NRestarts=0)"
+    },
+    "package_a_vm_verified": {
+      "owner": "Specialist-A (f8cc37b1-8f35-4541-b56b-2303e06f950a) + Lead task-4226",
+      "script_sha256": "012539e33a9dff8ce6aa25072174184bdec631923864ac25cae3c16708033f93",
+      "tests": "6/6 local + 6/6 VM pytest passed (7.35s) + 7/7 existing Kuzu/ADK regression tests",
+      "legacy_db_archived_via_mv": "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db.legacy_collision_backup_20261119T111847Z",
+      "live_vm_kuzu_l2": {
+        "schema_valid": true,
+        "populate_errors_count": 0,
+        "query_errors_count": 0,
+        "nodes": 4291,
+        "edges": 5755,
+        "writes_shared": 843,
+        "reads_feed": 197,
+        "takes_cap": 404,
+        "w1_w10_hits_total": 1010,
+        "gate_b_verified_count": 62,
+        "service_state": "shadow-movy-engine.service active/running MainPID=1519561 NRestarts=0"
+      }
+    },
+    "package_b_local_verified": {
+      "owner": "Specialist-B (8982af41-f26d-4b82-bcbd-134156d155e3) + Lead task-4265",
+      "tests": "208/208 local rust_controller tests passed (--test-threads=1, 0 failed, incl. 7/7 v13_package_b_regressions)",
+      "vm_build_status": "pending_single_vm_release_build"
+    },
+    "package_cd_local_verified": {
+      "owner": "Specialist-CD (3826df59-e5ab-431e-ac62-94e6984bbb37)",
+      "verified_mainnet_pyth_price_info_objects_cp341905794": {
+        "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+        "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+      },
+      "local_tests": "212/212 rust_controller tests passed (--test-threads=1, incl. 4/4 v13_package_cd_regressions) + 37/37 Python tests passed",
+      "vm_build_status": "pending_single_vm_release_build_on_shadow_control"
+    },
+    "acceptance_status": {
+      "core_loop_accepted": false,
+      "full_loop_accepted": false,
+      "pending": [
+        "explicit_git_commit_before_vm_build",
+        "single_vm_release_build_movy_and_rust_controller",
+        "vm_cutover_and_rehydrate_4_mock_plus_2_stagnant_targets",
+        "package_v_independent_10_scenario_acceptance"
+      ]
+    }
   }
 }

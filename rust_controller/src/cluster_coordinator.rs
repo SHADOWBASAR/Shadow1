@@ -82,14 +82,19 @@ impl Default for ClusterCoordinator {
         );
 
         // 2. GCP Spot VM 1: Heavy Fuzzer (shadow-control)
+        let vm1_host = std::env::var("SHADOW_CONTROL_HOST")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "127.0.0.1".to_string());
         nodes.insert(
             ClusterNodeRole::GcpVm1HeavyFuzzer,
             ClusterNodeInfo {
                 name: "shadow-control (VM 1)".to_string(),
                 role: ClusterNodeRole::GcpVm1HeavyFuzzer,
-                primary_ip: "136.92.3.59".to_string(),
+                primary_ip: vm1_host,
                 vpc_internal_ip: Some("10.156.0.2".to_string()),
-                secondary_ip: Some("35.242.243.240".to_string()),
+                secondary_ip: Some("10.156.0.2".to_string()),
                 port_mappings: [
                     ("tunnel_neo4j_bolt".to_string(), 7687),
                     ("ssh".to_string(), 22),
@@ -102,12 +107,17 @@ impl Default for ClusterCoordinator {
         );
 
         // 3. GCP Spot VM 2: Formal Prover Cluster
+        let vm2_host = std::env::var("SHADOW_PROVER_HOST")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "10.156.0.2".to_string());
         nodes.insert(
             ClusterNodeRole::GcpVm2ProverCluster,
             ClusterNodeInfo {
                 name: "shadow-prover-worker-spot (VM 2)".to_string(),
                 role: ClusterNodeRole::GcpVm2ProverCluster,
-                primary_ip: "35.246.204.23".to_string(),
+                primary_ip: vm2_host,
                 vpc_internal_ip: Some("10.156.0.3".to_string()),
                 secondary_ip: None,
                 port_mappings: [

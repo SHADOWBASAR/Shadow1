@@ -107,9 +107,11 @@ MATCH (producer)-[:WRITES|ACQUIRES_MUT]->(shared:StateObjectNode)<-[:READS|ACQUI
 MATCH (propagator)-[:WRITES|ACQUIRES_MUT]->(economic:StateObjectNode)<-[:READS|ACQUIRES_MUT]-(monetizer:FunctionNode)
 WHERE producer <> propagator AND propagator <> monetizer AND producer <> monetizer
   AND NOT EXISTS {
-    MATCH (dead:SophiaEpisodeNode)
-    WHERE dead.combo_hash = producer.node_id + ':' + propagator.node_id + ':' + monetizer.node_id
-      AND dead.status = 'dead_end_refuted'
+    MATCH (dead:ExecutionTargetNode)
+    WHERE (dead.target_key = producer.node_id
+           OR dead.combo_hash = producer.node_id + ':' + propagator.node_id + ':' + monetizer.node_id)
+      AND (dead.last_verdict IN ['dead_end_refuted', 'WITNESS_REJECTED_FP']
+           OR coalesce(dead.negative_cache, false) = true)
       AND dead.package_digest = producer.package_digest
   }
 RETURN producer.node_id AS producer_id, propagator.node_id AS propagator_id,

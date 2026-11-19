@@ -30,26 +30,28 @@ try:
 except ImportError:
     kuzu = None
 
-# Paths
-ENGINE_WORKDIR = "/mnt/disks/shadow-data/movy_engine"
-KUZU_DB_PATH = os.path.join(ENGINE_WORKDIR, "kuzu_l2_db")
+# Paths (env-configurable with canonical VM defaults)
+ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", "/mnt/disks/shadow-data/movy_engine")
+KUZU_DB_PATH = os.environ.get("SHADOW_KUZU_L2_DB_PATH", os.path.join(ENGINE_WORKDIR, "kuzu_l2_db"))
 FINDINGS_DIR = os.path.join(ENGINE_WORKDIR, "findings")
 STATIC_REPORTS_DIR = os.path.join(ENGINE_WORKDIR, "static_analysis_reports")
 RUNS_DIR = os.path.join(ENGINE_WORKDIR, "runs")
-TARGETS_DIR = "/mnt/disks/shadow-data/move_targets"
+TARGETS_DIR = os.environ.get("SHADOW_MOVE_TARGETS_DIR", "/mnt/disks/shadow-data/move_targets")
 
-SHM_DIR = "/dev/shm/shadow_ipc"
+SHM_DIR = os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc")
 MOVY_STATUS_JSON = os.path.join(SHM_DIR, "movy_l0_l9_status.json")
 KUZU_SUMMARY_JSON = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
 
-LOCAL_RPC = "http://127.0.0.1:9002"
-SUI_FORK_RPC = "http://127.0.0.1:9002"
-PINNED_CHECKPOINT = 339738000
+LOCAL_RPC = os.environ.get("SHADOW_PARALLAX_RPC", "http://127.0.0.1:9005")
+SUI_FORK_RPC = os.environ.get("SHADOW_SUI_FORK_RPC", LOCAL_RPC)
+PINNED_CHECKPOINT = int(os.environ.get("SHADOW_PINNED_CHECKPOINT", "341905794"))
 
-# Canonical package search roots
+INT64_MAX = (1 << 63) - 1
+Q64_ENCODED_SCALE = 1 << 62
+RAY_ENCODED_SCALE = INT64_MAX
+
+# Canonical production package search roots (deduplicated; excludes synthetic *_defensive_audit targets)
 PACKAGE_SEARCH_PATHS = [
-    "/mnt/disks/shadow-data/shadow_canary_pkg",
-    "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_defensive_audit",
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/protocol",
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/pyth_rule",
@@ -57,10 +59,70 @@ PACKAGE_SEARCH_PATHS = [
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook",
     "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/margin_liquidation",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
-    "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_defensive_audit",
     "/mnt/disks/shadow-data/move_targets",
 ]
+
+# Expected Kùzu L2 schema contract (used for drift detection against legacy kuzu_cpg.db clones)
+EXPECTED_L2_NODE_SCHEMAS: Dict[str, Set[str]] = {
+    "Function": {
+        "id", "name", "pkg", "module", "is_entry_or_public",
+        "rounding_dir", "scale_factor", "mints_shares",
+    },
+    "SharedObject": {
+        "id", "name", "obj_type", "virtual_offset_shares",
+        "allows_direct_balance_join", "breaker_cap",
+    },
+    "Oracle": {"id", "name", "staleness_window_ms", "tau_keeper"},
+    "CapObject": {"id", "name", "cap_type"},
+    "Package": {"id", "name", "version"},
+    "TxContext": {"id", "name"},
+    "TypeTag": {"id", "name"},
+    "DynamicField": {"id", "name"},
+    "Object": {"id", "name"},
+}
+
+EXPECTED_L2_REL_SCHEMAS: Dict[str, Tuple[str, str, Set[str]]] = {
+    "writes_shared": ("Function", "SharedObject", {"df_key_type", "has_domain_prefix", "user_controlled_key"}),
+    "reads_feed": ("Function", "Oracle", {"feed_id", "max_age_guard", "conf_guard", "staleness_window_ms"}),
+    "guards": ("Function", "SharedObject", {"check_id", "check_kind"}),
+    "upgraded_from": ("Package", "Package", set()),
+    "pinned_to": ("Function", "TypeTag", {"generic_param_idx", "bound_to_pool_type", "uses_type_name_get"}),
+    "takes_cap": ("Function", "CapObject", {"cap_type", "passed_by_value", "stored_in_shared", "checks_owner_field"}),
+    "checks_sender": (
+        "Function",
+        "TxContext",
+        {"has_check", "uses_gas_sponsor", "validates_tx_effects", "checks_sender_eq_sponsor"},
+    ),
+    "wraps_object": (
+        "Function",
+        "Object",
+        {"wrapper_type", "inner_type", "verifies_inner_package_id", "verifies_inner_object_id"},
+    ),
+    "CONTAINS": ("Package", "Function", set()),
+}
+
+
+def normalize_cap_type(raw_type: str) -> str:
+    """Normalize Move capability type strings by stripping leading '&' and '&mut ' modifiers."""
+    cleaned = (raw_type or "").strip()
+    while True:
+        updated = re.sub(r"^&\s*(?:mut\s+)?", "", cleaned).strip()
+        if updated == cleaned:
+            break
+        cleaned = updated
+    return cleaned
+
+
+def encode_scale_factor_i64(scale_factor: int) -> int:
+    """Encode Move fixed-point scale factors into distinct signed INT64 values for Kùzu."""
+    val = int(scale_factor)
+    if -(1 << 63) <= val <= INT64_MAX:
+        return val
+    if val == (1 << 64):
+        return Q64_ENCODED_SCALE
+    if val >= 10**27:
+        return RAY_ENCODED_SCALE
+    return min(max(val, Q64_ENCODED_SCALE + 1), INT64_MAX - 1)
 
 
 @dataclass
@@ -70,6 +132,8 @@ class StructDef:
     fields: Dict[str, str]
     is_shared: bool = False
     is_cap: bool = False
+    virtual_offset_shares: int = 0
+    allows_direct_balance_join: bool = True
 
 
 @dataclass
@@ -87,6 +151,7 @@ class FuncDef:
     rounding_dir: str = "trunc"
     scale_factor: int = 1000000
     mints_shares: bool = False
+    has_share_offset_guard: bool = False
     writes_shared: List[str] = field(default_factory=list)
     reads_feed: List[Dict[str, Any]] = field(default_factory=list)
     guards_version: List[str] = field(default_factory=list)
@@ -106,6 +171,7 @@ class MovePackageInfo:
     version: int = 1
     modules: Dict[str, List[FuncDef]] = field(default_factory=dict)
     structs: Dict[str, StructDef] = field(default_factory=dict)
+    upgraded_from: Optional[str] = None
 
 
 class MoveAstParser:
@@ -145,12 +211,21 @@ class MoveAstParser:
 
             is_shared = ("key" in abilities) and ("Pool" in sname or "Vault" in sname or "Market" in sname or "Storage" in sname)
             is_cap = "Cap" in sname or "Admin" in sname or "Emergency" in sname
+            fields_text = " ".join(f"{k} {v}" for k, v in fields.items()).lower()
+            has_virtual_offset = bool(
+                re.search(r"virtual_offset|virtual_shares|dead_shares|minimum_liquidity", fields_text)
+            )
+            allows_direct_join = not bool(
+                re.search(r"no_direct_balance_join|disallow_direct_balance_join", fields_text)
+            )
             structs[sname] = StructDef(
                 name=sname,
                 abilities=abilities,
                 fields=fields,
                 is_shared=is_shared,
                 is_cap=is_cap,
+                virtual_offset_shares=1000 if has_virtual_offset else 0,
+                allows_direct_balance_join=allows_direct_join,
             )
 
         # 2. Parse Functions with balanced braces (supports Move-2024 tuples & &/&mut refs)
@@ -249,23 +324,25 @@ class MoveAstParser:
 
             # Minting shares
             fdef.mints_shares = bool(re.search(r"(mint|deposit|supply|add_liquidity)", fname, re.IGNORECASE) and re.search(r"(share|shares|lp)", body, re.IGNORECASE))
+            fdef.has_share_offset_guard = bool(re.search(r"MINIMUM_LIQUIDITY|dead_shares|virtual_shares|virtual_offset", body))
 
             # Shared object writes
             for p_name, p_type in params:
-                if "&mut" in p_type and any(kw in p_type for kw in ["Pool", "Vault", "Market", "Storage", "Account", "Global"]):
-                    clean_type = re.sub(r"&mut\s*", "", p_type).strip()
+                if re.search(r"&\s*mut\b", p_type) and any(kw in p_type for kw in ["Pool", "Vault", "Market", "Storage", "Account", "Global"]):
+                    clean_type = re.sub(r"&\s*mut\s*", "", p_type).strip()
                     fdef.writes_shared.append(clean_type)
             if "transfer::share_object" in body:
                 fdef.writes_shared.append(f"{module_name}::SharedState")
 
-            # Takes capability
+            # Takes capability (normalize leading '&' / '&mut ' consistently on cap_type)
             for p_name, p_type in params:
                 if any(kw in p_type for kw in ["Cap", "Admin", "Owner", "Auth"]):
-                    passed_by_val = not p_type.startswith("&")
-                    stored_shared = "transfer::share_object" in body or "df::add" in body
+                    passed_by_val = not p_type.strip().startswith("&")
+                    cap_type_norm = normalize_cap_type(p_type)
+                    stored_shared = passed_by_val and ("transfer::share_object" in body or "df::add" in body)
                     checks_owner = bool(re.search(r"assert!\s*\([^)]*sender", body))
                     fdef.takes_cap.append({
-                        "cap_type": p_type,
+                        "cap_type": cap_type_norm,
                         "passed_by_value": passed_by_val,
                         "stored_in_shared": stored_shared,
                         "checks_owner_field": checks_owner,
@@ -325,7 +402,10 @@ class KuzuL2Graph:
         self.is_ready = False
         self.read_only = False
         self._writer_lock_cm: Any = None
+        self.schema_valid: bool = True
+        self.schema_errors: List[str] = []
         self.last_populate_errors: List[str] = []
+        self.last_query_errors: Dict[str, str] = {}
         if kuzu is not None and open_on_init:
             self._init_db()
 
@@ -386,6 +466,175 @@ class KuzuL2Graph:
         cm.__enter__()
         return cm
 
+    def _exec_write(self, cypher: str, params: Optional[Dict[str, Any]] = None) -> None:
+        res = self.conn.execute(cypher, params) if params is not None else self.conn.execute(cypher)
+        if res is not None and hasattr(res, "close"):
+            try:
+                res.close()
+            except Exception:
+                pass
+
+    def _fetch_all(self, cypher: str, params: Optional[Dict[str, Any]] = None) -> Tuple[List[str], List[List[Any]]]:
+        res = self.conn.execute(cypher, params) if params is not None else self.conn.execute(cypher)
+        try:
+            cols = list(res.get_column_names()) if hasattr(res, "get_column_names") else []
+            rows: List[List[Any]] = []
+            while res.has_next():
+                rows.append(list(res.get_next()))
+            return cols, rows
+        finally:
+            if res is not None and hasattr(res, "close"):
+                try:
+                    res.close()
+                except Exception:
+                    pass
+
+    def _introspect_tables(self) -> Dict[str, Tuple[str, str]]:
+        """Returns {lower_name: (actual_name, table_type)} from CALL SHOW_TABLES()."""
+        cols, rows = self._fetch_all("CALL SHOW_TABLES() RETURN *;")
+        cols_low = [c.lower() for c in cols]
+        name_idx = cols_low.index("name") if "name" in cols_low else 1
+        type_idx = cols_low.index("type") if "type" in cols_low else 2
+        tables: Dict[str, Tuple[str, str]] = {}
+        for row in rows:
+            if len(row) > max(name_idx, type_idx):
+                actual_name = str(row[name_idx])
+                tbl_type = str(row[type_idx]).upper()
+                tables[actual_name.lower()] = (actual_name, tbl_type)
+        return tables
+
+    def _introspect_table_columns(self, actual_table_name: str) -> Set[str]:
+        """Returns lowercase property/column names from CALL TABLE_INFO(...)."""
+        safe_name = actual_table_name.replace("'", "")
+        cols, rows = self._fetch_all(f"CALL TABLE_INFO('{safe_name}') RETURN *;")
+        cols_low = [c.lower() for c in cols]
+        name_idx = cols_low.index("name") if "name" in cols_low else 1
+        return {str(row[name_idx]).lower() for row in rows if len(row) > name_idx}
+
+    def _introspect_rel_connections(self, actual_rel_name: str) -> Set[Tuple[str, str]]:
+        """Returns {(src_lower, dst_lower)} from CALL SHOW_CONNECTION(...)."""
+        safe_name = actual_rel_name.replace("'", "")
+        cols, rows = self._fetch_all(f"CALL SHOW_CONNECTION('{safe_name}') RETURN *;")
+        cols_low = [c.lower() for c in cols]
+        src_idx = cols_low.index("source table name") if "source table name" in cols_low else 0
+        dst_idx = cols_low.index("destination table name") if "destination table name" in cols_low else 1
+        conns: Set[Tuple[str, str]] = set()
+        for row in rows:
+            if len(row) > max(src_idx, dst_idx):
+                conns.add((str(row[src_idx]).lower(), str(row[dst_idx]).lower()))
+        return conns
+
+    def _detect_preexisting_rel_collisions(self) -> List[str]:
+        """Checks existing REL tables before DDL creation to prevent mutating a legacy kuzu_cpg.db clone."""
+        collisions: List[str] = []
+        try:
+            tables = self._introspect_tables()
+        except Exception:
+            return collisions
+        for rel_name, (exp_src, exp_dst, exp_props) in EXPECTED_L2_REL_SCHEMAS.items():
+            entry = tables.get(rel_name.lower())
+            if entry is None:
+                continue
+            actual_name, tbl_type = entry
+            if tbl_type != "REL":
+                collisions.append(
+                    f"Preexisting table '{actual_name}' has type '{tbl_type}', expected REL for '{rel_name}'"
+                )
+                continue
+            try:
+                conns = self._introspect_rel_connections(actual_name)
+                if (exp_src.lower(), exp_dst.lower()) not in conns:
+                    collisions.append(
+                        f"Preexisting REL '{actual_name}' connects {sorted(conns)} instead of ({exp_src} -> {exp_dst}) "
+                        f"[case-insensitive legacy kuzu_cpg.db collision]"
+                    )
+                actual_props = self._introspect_table_columns(actual_name)
+                missing_props = {p.lower() for p in exp_props} - actual_props
+                if missing_props:
+                    collisions.append(
+                        f"Preexisting REL '{actual_name}' missing L2 properties {sorted(missing_props)} "
+                        f"(found={sorted(actual_props)})"
+                    )
+            except Exception as exc:
+                collisions.append(f"Preexisting REL '{actual_name}' introspection failed: {exc}")
+        return collisions
+
+    def validate_schema(self) -> List[str]:
+        """Introspects Kùzu catalog via CALL SHOW_TABLES/SHOW_CONNECTION/TABLE_INFO and flags any L2 schema drift."""
+        errors: List[str] = []
+        if self.conn is None:
+            self.schema_errors = ["No active Kùzu connection for schema validation"]
+            self.schema_valid = False
+            return list(self.schema_errors)
+
+        try:
+            tables = self._introspect_tables()
+        except Exception as exc:
+            msg = f"Schema catalog introspection failed: {exc.__class__.__name__}: {exc}"
+            self.schema_errors = [msg]
+            self.schema_valid = False
+            self._log_populate_error("validate_schema", exc)
+            return list(self.schema_errors)
+
+        for node_name, exp_cols in EXPECTED_L2_NODE_SCHEMAS.items():
+            entry = tables.get(node_name.lower())
+            if entry is None:
+                errors.append(f"Missing required NODE table '{node_name}'")
+                continue
+            actual_name, tbl_type = entry
+            if tbl_type != "NODE":
+                errors.append(f"Table '{actual_name}' has type '{tbl_type}', expected NODE '{node_name}'")
+                continue
+            try:
+                actual_cols = self._introspect_table_columns(actual_name)
+                missing_cols = {c.lower() for c in exp_cols} - actual_cols
+                if missing_cols:
+                    errors.append(
+                        f"NODE table '{node_name}' (actual '{actual_name}') missing columns {sorted(missing_cols)}"
+                    )
+            except Exception as exc:
+                errors.append(f"NODE table '{actual_name}' TABLE_INFO failed: {exc}")
+
+        for rel_name, (exp_src, exp_dst, exp_props) in EXPECTED_L2_REL_SCHEMAS.items():
+            entry = tables.get(rel_name.lower())
+            if entry is None:
+                errors.append(f"Missing required REL table '{rel_name}' ({exp_src} -> {exp_dst})")
+                continue
+            actual_name, tbl_type = entry
+            if tbl_type != "REL":
+                errors.append(f"Table '{actual_name}' has type '{tbl_type}', expected REL '{rel_name}'")
+                continue
+            try:
+                conns = self._introspect_rel_connections(actual_name)
+                if (exp_src.lower(), exp_dst.lower()) not in conns:
+                    errors.append(
+                        f"REL table '{rel_name}' (actual '{actual_name}') connects {sorted(conns)} "
+                        f"instead of expected ({exp_src} -> {exp_dst}) [possible legacy kuzu_cpg.db case collision]"
+                    )
+                actual_props = self._introspect_table_columns(actual_name)
+                missing_props = {p.lower() for p in exp_props} - actual_props
+                if missing_props:
+                    errors.append(
+                        f"REL table '{rel_name}' (actual '{actual_name}') missing properties {sorted(missing_props)} "
+                        f"(actual={sorted(actual_props)})"
+                    )
+            except Exception as exc:
+                errors.append(f"REL table '{actual_name}' introspection failed: {exc}")
+
+        self.schema_errors = errors
+        self.schema_valid = len(errors) == 0
+        if errors:
+            for err in errors:
+                msg = f"[Kùzu L2 Schema Drift ERROR] {err}"
+                self.last_populate_errors.append(msg)
+                print(msg, file=sys.stderr)
+            print(
+                f"[Kùzu L2 Schema Drift ERROR] Refusing silent 0-edge corruption on {self.db_path}. "
+                f"Archive the colliding DB via `mv {self.db_path} {self.db_path}.legacy_backup` and re-initialize.",
+                file=sys.stderr,
+            )
+        return list(errors)
+
     def _init_db(self, read_only: bool = False):
         parent_dir = os.path.dirname(self.db_path)
         if parent_dir:
@@ -393,6 +642,8 @@ class KuzuL2Graph:
         if os.path.isdir(self.db_path) and not os.listdir(self.db_path):
             os.rmdir(self.db_path)
         use_ro = bool(read_only and os.path.exists(self.db_path))
+        self.schema_errors = []
+        self.schema_valid = True
         try:
             if use_ro:
                 self.db = kuzu.Database(self.db_path, read_only=True)
@@ -402,9 +653,15 @@ class KuzuL2Graph:
             self.conn = kuzu.Connection(self.db)
             self.read_only = use_ro
             if not use_ro:
-                self._init_schema()
+                preexisting_collisions = self._detect_preexisting_rel_collisions()
+                if not preexisting_collisions:
+                    self._init_schema()
+            self.validate_schema()
             self.is_ready = True
-            print(f"[Kùzu] Initialized database at {self.db_path} (read_only={use_ro})")
+            print(
+                f"[Kùzu] Initialized database at {self.db_path} "
+                f"(read_only={use_ro}, schema_valid={self.schema_valid})"
+            )
         except Exception as e:
             if not use_ro and "lock" in str(e).lower() and os.path.exists(self.db_path):
                 try:
@@ -412,8 +669,12 @@ class KuzuL2Graph:
                     self.db = kuzu.Database(self.db_path, read_only=True)
                     self.conn = kuzu.Connection(self.db)
                     self.read_only = True
+                    self.validate_schema()
                     self.is_ready = True
-                    print(f"[Kùzu] RW lock held; attached read-only at {self.db_path}")
+                    print(
+                        f"[Kùzu] RW lock held; attached read-only at {self.db_path} "
+                        f"(schema_valid={self.schema_valid})"
+                    )
                     return
                 except Exception as ro_e:
                     e = ro_e
@@ -451,7 +712,7 @@ class KuzuL2Graph:
 
         for s in node_schemas + rel_schemas:
             try:
-                self.conn.execute(s)
+                self._exec_write(s)
             except Exception as e:
                 if "already exists" not in str(e).lower():
                     self._log_populate_error("init_schema", e)
@@ -462,46 +723,105 @@ class KuzuL2Graph:
             return
         self.last_populate_errors = []
 
-        # Ensure TxContext node exists
+        if not self.schema_valid:
+            summary = "; ".join(self.schema_errors[:4])
+            self._log_populate_error(
+                "schema_drift",
+                RuntimeError(
+                    f"Refusing to populate Kùzu L2 DB with schema drift ({len(self.schema_errors)} errors): {summary}"
+                ),
+            )
+            return
+
+        # Ensure TxContext node exists (PK-only MERGE + SET)
         try:
-            self.conn.execute("MERGE (:TxContext {id: 'tx_context', name: 'TxContext'});")
+            self._exec_write(
+                "MERGE (ctx:TxContext {id: $id}) SET ctx.name = $name;",
+                {"id": "tx_context", "name": "TxContext"},
+            )
         except Exception as exc:
             self._log_populate_error("merge_tx_context", exc)
 
-        # Package Upgrade Edges (V1 -> V2)
-        try:
-            # Gate A: navi_prime_mock excluded from live L2 graph
-            self.conn.execute("MERGE (:Package {id: 'navi_prime_defensive_audit', name: 'navi_prime_defensive_audit', version: 2});")
-            # Gate A: mock upgrade edge excluded
-            self.conn.execute("MERGE (:Package {id: 'cetus_clmm_v1', name: 'cetus_clmm_v1', version: 1});")
-            self.conn.execute("MERGE (:Package {id: 'cetus_clmm', name: 'cetus_clmm', version: 2});")
-            self.conn.execute("MATCH (p2:Package {id: 'cetus_clmm'}), (p1:Package {id: 'cetus_clmm_v1'}) MERGE (p2)-[:upgraded_from]->(p1);")
-        except Exception as exc:
-            self._log_populate_error("merge_upgrade_baseline", exc)
-
+        # First pass: merge all Package nodes cleanly (PK-only MERGE + SET)
+        pkg_names = {pkg.name for pkg in packages}
         for pkg in packages:
-            # Package node
             try:
-                self.conn.execute(
-                    f"MERGE (:Package {{id: '{pkg.name}', name: '{pkg.name}', version: {pkg.version}}});"
+                self._exec_write(
+                    "MERGE (p:Package {id: $id}) SET p.name = $name, p.version = $version;",
+                    {"id": pkg.name, "name": pkg.name, "version": int(pkg.version)},
                 )
             except Exception as exc:
                 self._log_populate_error(f"merge_package:{pkg.name}", exc)
 
-            # Structs -> SharedObject or CapObject
+        # Link real package upgrades (explicit upgraded_from or matching *_v1 -> *_v2 / base pairs)
+        for pkg in packages:
+            old_pkg_name = pkg.upgraded_from
+            if not old_pkg_name:
+                if pkg.name.endswith("_v2") and f"{pkg.name[:-3]}_v1" in pkg_names:
+                    old_pkg_name = f"{pkg.name[:-3]}_v1"
+                elif f"{pkg.name}_v1" in pkg_names:
+                    old_pkg_name = f"{pkg.name}_v1"
+            if old_pkg_name:
+                try:
+                    if old_pkg_name not in pkg_names:
+                        self._exec_write(
+                            "MERGE (p:Package {id: $id}) SET p.name = $name, p.version = $version;",
+                            {"id": old_pkg_name, "name": old_pkg_name, "version": max(1, int(pkg.version) - 1)},
+                        )
+                    self._exec_write(
+                        "MATCH (p2:Package {id: $new_id}), (p1:Package {id: $old_id}) MERGE (p2)-[:upgraded_from]->(p1);",
+                        {"new_id": pkg.name, "old_id": old_pkg_name},
+                    )
+                except Exception as exc:
+                    self._log_populate_error(f"edge_upgraded_from:{pkg.name}->{old_pkg_name}", exc)
+
+        for pkg in packages:
+            # Aggregate per-SharedObject offset/direct-join attributes across structs and functions
+            shared_offset_by_name: Dict[str, int] = {}
+            shared_direct_join_by_name: Dict[str, bool] = {}
+            for sname, sdef in pkg.structs.items():
+                if sdef.is_shared:
+                    shared_offset_by_name[sname] = max(
+                        shared_offset_by_name.get(sname, 0),
+                        int(sdef.virtual_offset_shares),
+                    )
+                    shared_direct_join_by_name[sname] = bool(sdef.allows_direct_balance_join)
+            for funcs in pkg.modules.values():
+                for fn in funcs:
+                    if fn.has_share_offset_guard:
+                        for ws_type in fn.writes_shared:
+                            ws_clean = ws_type.split("<")[0].split("::")[-1].strip()
+                            if ws_clean:
+                                shared_offset_by_name[ws_clean] = max(shared_offset_by_name.get(ws_clean, 0), 1000)
+
+            # Structs -> SharedObject or CapObject (PK-only MERGE + SET)
             for sname, sdef in pkg.structs.items():
                 sid = f"{pkg.name}::{sname}"
                 if sdef.is_shared:
                     try:
-                        self.conn.execute(
-                            f"MERGE (:SharedObject {{id: '{sid}', name: '{sname}', obj_type: '{sid}', virtual_offset_shares: 0, allows_direct_balance_join: true, breaker_cap: 996000}});"
+                        self._exec_write(
+                            "MERGE (o:SharedObject {id: $id}) "
+                            "SET o.name = $name, o.obj_type = $obj_type, "
+                            "o.virtual_offset_shares = $virtual_offset_shares, "
+                            "o.allows_direct_balance_join = $allows_direct_balance_join, "
+                            "o.breaker_cap = $breaker_cap;",
+                            {
+                                "id": sid,
+                                "name": sname,
+                                "obj_type": sid,
+                                "virtual_offset_shares": int(shared_offset_by_name.get(sname, sdef.virtual_offset_shares)),
+                                "allows_direct_balance_join": bool(shared_direct_join_by_name.get(sname, sdef.allows_direct_balance_join)),
+                                "breaker_cap": 996000,
+                            },
                         )
                     except Exception as exc:
                         self._log_populate_error(f"merge_shared_struct:{sid}", exc)
                 if sdef.is_cap:
+                    cap_norm = normalize_cap_type(sname)
                     try:
-                        self.conn.execute(
-                            f"MERGE (:CapObject {{id: '{sid}', name: '{sname}', cap_type: '{sname}'}});"
+                        self._exec_write(
+                            "MERGE (c:CapObject {id: $id}) SET c.name = $name, c.cap_type = $cap_type;",
+                            {"id": sid, "name": sname, "cap_type": cap_norm},
                         )
                     except Exception as exc:
                         self._log_populate_error(f"merge_cap_struct:{sid}", exc)
@@ -509,30 +829,70 @@ class KuzuL2Graph:
             # Functions and Edges
             for mod_name, funcs in pkg.modules.items():
                 for fn in funcs:
-                    fn_id = re.sub(r"[^A-Za-z0-9_:<, >]", "_", fn.id)
-                    fn_name = re.sub(r"[^A-Za-z0-9_:<, >]", "_", fn.name)
+                    fn_id = fn.id
+                    fn_name = fn.name
+                    encoded_scale = encode_scale_factor_i64(fn.scale_factor)
                     try:
-                        self.conn.execute(
-                            f"MERGE (:Function {{id: '{fn_id}', name: '{fn_name}', pkg: '{pkg.name}', module: '{fn.module}', is_entry_or_public: {'true' if fn.is_entry_or_public else 'false'}, rounding_dir: '{fn.rounding_dir}', scale_factor: {fn.scale_factor}, mints_shares: {'true' if fn.mints_shares else 'false'}}});"
+                        self._exec_write(
+                            "MERGE (f:Function {id: $id}) "
+                            "SET f.name = $name, f.pkg = $pkg, f.module = $module, "
+                            "f.is_entry_or_public = $is_entry_or_public, f.rounding_dir = $rounding_dir, "
+                            "f.scale_factor = $scale_factor, f.mints_shares = $mints_shares;",
+                            {
+                                "id": fn_id,
+                                "name": fn_name,
+                                "pkg": pkg.name,
+                                "module": fn.module,
+                                "is_entry_or_public": bool(fn.is_entry_or_public),
+                                "rounding_dir": str(fn.rounding_dir),
+                                "scale_factor": encoded_scale,
+                                "mints_shares": bool(fn.mints_shares),
+                            },
                         )
-                        self.conn.execute(
-                            f"MATCH (p:Package {{id: '{pkg.name}'}}), (f:Function {{id: '{fn_id}'}}) MERGE (p)-[:CONTAINS]->(f);"
+                        self._exec_write(
+                            "MATCH (p:Package {id: $pkg_id}), (f:Function {id: $fn_id}) MERGE (p)-[:CONTAINS]->(f);",
+                            {"pkg_id": pkg.name, "fn_id": fn_id},
                         )
                     except Exception as exc:
                         self._log_populate_error(f"merge_function:{fn_id}", exc)
 
                     # Edge: writes_shared
                     for ws_type in fn.writes_shared:
-                        ws_clean = ws_type.split("<")[0].split("::")[-1]
+                        ws_clean = ws_type.split("<")[0].split("::")[-1].strip()
+                        if not ws_clean:
+                            continue
                         ws_id = f"{pkg.name}::{ws_clean}"
                         try:
-                            self.conn.execute(
-                                f"MERGE (:SharedObject {{id: '{ws_id}', name: '{ws_clean}', obj_type: '{ws_id}', virtual_offset_shares: 0, allows_direct_balance_join: true, breaker_cap: 996000}});"
+                            self._exec_write(
+                                "MERGE (o:SharedObject {id: $id}) "
+                                "SET o.name = $name, o.obj_type = $obj_type, "
+                                "o.virtual_offset_shares = $virtual_offset_shares, "
+                                "o.allows_direct_balance_join = $allows_direct_balance_join, "
+                                "o.breaker_cap = $breaker_cap;",
+                                {
+                                    "id": ws_id,
+                                    "name": ws_clean,
+                                    "obj_type": ws_id,
+                                    "virtual_offset_shares": int(shared_offset_by_name.get(ws_clean, 0)),
+                                    "allows_direct_balance_join": bool(shared_direct_join_by_name.get(ws_clean, True)),
+                                    "breaker_cap": 996000,
+                                },
                             )
                             has_df_prefix = fn.dynamic_fields[0]["has_domain_prefix"] if fn.dynamic_fields else True
                             user_df_key = fn.dynamic_fields[0]["user_controlled_key"] if fn.dynamic_fields else False
-                            self.conn.execute(
-                                f"MATCH (f:Function {{id: '{fn_id}'}}), (o:SharedObject {{id: '{ws_id}'}}) MERGE (f)-[:writes_shared {{df_key_type: 'String', has_domain_prefix: {'true' if has_df_prefix else 'false'}, user_controlled_key: {'true' if user_df_key else 'false'}}}]->(o);"
+                            self._exec_write(
+                                "MATCH (f:Function {id: $fn_id}), (o:SharedObject {id: $ws_id}) "
+                                "MERGE (f)-[r:writes_shared]->(o) "
+                                "SET r.df_key_type = $df_key_type, "
+                                "r.has_domain_prefix = $has_domain_prefix, "
+                                "r.user_controlled_key = $user_controlled_key;",
+                                {
+                                    "fn_id": fn_id,
+                                    "ws_id": ws_id,
+                                    "df_key_type": "String",
+                                    "has_domain_prefix": bool(has_df_prefix),
+                                    "user_controlled_key": bool(user_df_key),
+                                },
                             )
                         except Exception as exc:
                             self._log_populate_error(f"edge_writes_shared:{fn_id}->{ws_id}", exc)
@@ -540,38 +900,83 @@ class KuzuL2Graph:
                     # Edge: guards
                     for gkind in fn.guards_version:
                         for ws_type in fn.writes_shared:
-                            ws_clean = ws_type.split("<")[0].split("::")[-1]
+                            ws_clean = ws_type.split("<")[0].split("::")[-1].strip()
+                            if not ws_clean:
+                                continue
                             ws_id = f"{pkg.name}::{ws_clean}"
                             try:
-                                self.conn.execute(
-                                    f"MATCH (f:Function {{id: '{fn_id}'}}), (o:SharedObject {{id: '{ws_id}'}}) MERGE (f)-[:guards {{check_id: 'version_guard', check_kind: '{gkind}'}}]->(o);"
+                                self._exec_write(
+                                    "MATCH (f:Function {id: $fn_id}), (o:SharedObject {id: $ws_id}) "
+                                    "MERGE (f)-[r:guards]->(o) "
+                                    "SET r.check_id = $check_id, r.check_kind = $check_kind;",
+                                    {
+                                        "fn_id": fn_id,
+                                        "ws_id": ws_id,
+                                        "check_id": "version_guard",
+                                        "check_kind": str(gkind),
+                                    },
                                 )
                             except Exception as exc:
                                 self._log_populate_error(f"edge_guards:{fn_id}->{ws_id}", exc)
 
-                    # Edge: reads_feed
+                    # Edge: reads_feed (uses alias `ora`, never reserved Cypher keyword `or`)
                     for rf in fn.reads_feed:
-                        oracle_id = f"oracle_{rf['feed_id']}"
+                        feed_id = str(rf["feed_id"])
+                        oracle_id = f"oracle_{pkg.name}_{feed_id}"
                         try:
-                            self.conn.execute(
-                                f"MERGE (:Oracle {{id: '{oracle_id}', name: '{rf['feed_id']}', staleness_window_ms: {rf['staleness_window_ms']}, tau_keeper: 10000}});"
+                            self._exec_write(
+                                "MERGE (ora:Oracle {id: $id}) "
+                                "SET ora.name = $name, ora.staleness_window_ms = $staleness_window_ms, "
+                                "ora.tau_keeper = $tau_keeper;",
+                                {
+                                    "id": oracle_id,
+                                    "name": feed_id,
+                                    "staleness_window_ms": int(rf["staleness_window_ms"]),
+                                    "tau_keeper": 10000,
+                                },
                             )
-                            self.conn.execute(
-                                f"MATCH (f:Function {{id: '{fn_id}'}}), (or:Oracle {{id: '{oracle_id}'}}) MERGE (f)-[:reads_feed {{feed_id: '{rf['feed_id']}', max_age_guard: {'true' if rf['max_age_guard'] else 'false'}, conf_guard: {'true' if rf['conf_guard'] else 'false'}, staleness_window_ms: {rf['staleness_window_ms']}}}]->(or);"
+                            self._exec_write(
+                                "MATCH (f:Function {id: $fn_id}), (ora:Oracle {id: $oracle_id}) "
+                                "MERGE (f)-[r:reads_feed]->(ora) "
+                                "SET r.feed_id = $feed_id, r.max_age_guard = $max_age_guard, "
+                                "r.conf_guard = $conf_guard, r.staleness_window_ms = $staleness_window_ms;",
+                                {
+                                    "fn_id": fn_id,
+                                    "oracle_id": oracle_id,
+                                    "feed_id": feed_id,
+                                    "max_age_guard": bool(rf["max_age_guard"]),
+                                    "conf_guard": bool(rf["conf_guard"]),
+                                    "staleness_window_ms": int(rf["staleness_window_ms"]),
+                                },
                             )
                         except Exception as exc:
                             self._log_populate_error(f"edge_reads_feed:{fn_id}->{oracle_id}", exc)
 
-                    # Edge: takes_cap
+                    # Edge: takes_cap (PK-only MERGE + normalized cap_type prevents duplicate PK errors)
                     for tc in fn.takes_cap:
-                        cap_clean = tc["cap_type"].replace("&mut", "").replace("&", "").strip().split("::")[-1]
+                        cap_norm = normalize_cap_type(str(tc["cap_type"]))
+                        cap_clean = cap_norm.split("<")[0].split("::")[-1].strip()
+                        if not cap_clean:
+                            continue
                         cap_id = f"{pkg.name}::{cap_clean}"
                         try:
-                            self.conn.execute(
-                                f"MERGE (:CapObject {{id: '{cap_id}', name: '{cap_clean}', cap_type: '{tc['cap_type']}'}});"
+                            self._exec_write(
+                                "MERGE (c:CapObject {id: $id}) SET c.name = $name, c.cap_type = $cap_type;",
+                                {"id": cap_id, "name": cap_clean, "cap_type": cap_norm},
                             )
-                            self.conn.execute(
-                                f"MATCH (f:Function {{id: '{fn_id}'}}), (c:CapObject {{id: '{cap_id}'}}) MERGE (f)-[:takes_cap {{cap_type: '{tc['cap_type']}', passed_by_value: {'true' if tc['passed_by_value'] else 'false'}, stored_in_shared: {'true' if tc['stored_in_shared'] else 'false'}, checks_owner_field: {'true' if tc['checks_owner_field'] else 'false'}}}]->(c);"
+                            self._exec_write(
+                                "MATCH (f:Function {id: $fn_id}), (c:CapObject {id: $cap_id}) "
+                                "MERGE (f)-[r:takes_cap]->(c) "
+                                "SET r.cap_type = $cap_type, r.passed_by_value = $passed_by_value, "
+                                "r.stored_in_shared = $stored_in_shared, r.checks_owner_field = $checks_owner_field;",
+                                {
+                                    "fn_id": fn_id,
+                                    "cap_id": cap_id,
+                                    "cap_type": cap_norm,
+                                    "passed_by_value": bool(tc["passed_by_value"]),
+                                    "stored_in_shared": bool(tc["stored_in_shared"]),
+                                    "checks_owner_field": bool(tc["checks_owner_field"]),
+                                },
                             )
                         except Exception as exc:
                             self._log_populate_error(f"edge_takes_cap:{fn_id}->{cap_id}", exc)
@@ -579,44 +984,85 @@ class KuzuL2Graph:
                     # Edge: checks_sender
                     if fn.checks_sender:
                         try:
-                            self.conn.execute(
-                                f"MATCH (f:Function {{id: '{fn_id}'}}), (ctx:TxContext {{id: 'tx_context'}}) MERGE (f)-[:checks_sender {{has_check: true, uses_gas_sponsor: {'true' if fn.uses_gas_sponsor else 'false'}, validates_tx_effects: {'true' if fn.validates_tx_effects else 'false'}, checks_sender_eq_sponsor: false}}]->(ctx);"
+                            self._exec_write(
+                                "MATCH (f:Function {id: $fn_id}), (ctx:TxContext {id: $ctx_id}) "
+                                "MERGE (f)-[r:checks_sender]->(ctx) "
+                                "SET r.has_check = $has_check, r.uses_gas_sponsor = $uses_gas_sponsor, "
+                                "r.validates_tx_effects = $validates_tx_effects, "
+                                "r.checks_sender_eq_sponsor = $checks_sender_eq_sponsor;",
+                                {
+                                    "fn_id": fn_id,
+                                    "ctx_id": "tx_context",
+                                    "has_check": True,
+                                    "uses_gas_sponsor": bool(fn.uses_gas_sponsor),
+                                    "validates_tx_effects": bool(fn.validates_tx_effects),
+                                    "checks_sender_eq_sponsor": False,
+                                },
                             )
                         except Exception as exc:
                             self._log_populate_error(f"edge_checks_sender:{fn_id}", exc)
 
                     # Edge: pinned_to
                     for pt in fn.pinned_types:
-                        tt_id = f"type_tag_{fn.module}"
+                        tt_id = f"type_tag_{pkg.name}_{fn.module}"
                         try:
-                            self.conn.execute(
-                                f"MERGE (:TypeTag {{id: '{tt_id}', name: '{tt_id}'}});"
+                            self._exec_write(
+                                "MERGE (t:TypeTag {id: $id}) SET t.name = $name;",
+                                {"id": tt_id, "name": tt_id},
                             )
-                            self.conn.execute(
-                                f"MATCH (f:Function {{id: '{fn_id}'}}), (t:TypeTag {{id: '{tt_id}'}}) MERGE (f)-[:pinned_to {{generic_param_idx: 0, bound_to_pool_type: {'true' if pt['bound_to_pool_type'] else 'false'}, uses_type_name_get: {'true' if pt['uses_type_name_get'] else 'false'}}}]->(t);"
+                            self._exec_write(
+                                "MATCH (f:Function {id: $fn_id}), (t:TypeTag {id: $tt_id}) "
+                                "MERGE (f)-[r:pinned_to]->(t) "
+                                "SET r.generic_param_idx = $generic_param_idx, "
+                                "r.bound_to_pool_type = $bound_to_pool_type, "
+                                "r.uses_type_name_get = $uses_type_name_get;",
+                                {
+                                    "fn_id": fn_id,
+                                    "tt_id": tt_id,
+                                    "generic_param_idx": 0,
+                                    "bound_to_pool_type": bool(pt["bound_to_pool_type"]),
+                                    "uses_type_name_get": bool(pt["uses_type_name_get"]),
+                                },
                             )
                         except Exception as exc:
                             self._log_populate_error(f"edge_pinned_to:{fn_id}->{tt_id}", exc)
 
                     # Edge: wraps_object
                     for wo in fn.wraps_object:
-                        obj_id = f"obj_{fn.module}"
+                        obj_id = f"obj_{pkg.name}_{fn.module}"
                         try:
-                            self.conn.execute(
-                                f"MERGE (:Object {{id: '{obj_id}', name: '{obj_id}'}});"
+                            self._exec_write(
+                                "MERGE (o:Object {id: $id}) SET o.name = $name;",
+                                {"id": obj_id, "name": obj_id},
                             )
-                            self.conn.execute(
-                                f"MATCH (f:Function {{id: '{fn_id}'}}), (o:Object {{id: '{obj_id}'}}) MERGE (f)-[:wraps_object {{wrapper_type: 'Receipt', inner_type: 'Token', verifies_inner_package_id: false, verifies_inner_object_id: {'true' if wo['verifies_inner_object_id'] else 'false'}}}]->(o);"
+                            self._exec_write(
+                                "MATCH (f:Function {id: $fn_id}), (o:Object {id: $obj_id}) "
+                                "MERGE (f)-[r:wraps_object]->(o) "
+                                "SET r.wrapper_type = $wrapper_type, r.inner_type = $inner_type, "
+                                "r.verifies_inner_package_id = $verifies_inner_package_id, "
+                                "r.verifies_inner_object_id = $verifies_inner_object_id;",
+                                {
+                                    "fn_id": fn_id,
+                                    "obj_id": obj_id,
+                                    "wrapper_type": "Receipt",
+                                    "inner_type": "Token",
+                                    "verifies_inner_package_id": False,
+                                    "verifies_inner_object_id": bool(wo["verifies_inner_object_id"]),
+                                },
                             )
                         except Exception as exc:
                             self._log_populate_error(f"edge_wraps_object:{fn_id}->{obj_id}", exc)
 
     def run_queries_w1_w10(self) -> Dict[str, Any]:
-        """Runs the 10 canonical Cypher queries W1-W10 against Kùzu graph."""
+        """Runs the 10 canonical Cypher queries W1-W10 against Kùzu graph with explicit error reporting."""
         if not self.is_ready:
-            return {}
+            err_msg = "Kùzu L2 database is not ready"
+            self.last_query_errors = {"_database": err_msg}
+            print(f"[Kùzu L2 Query Error] _database: {err_msg}", file=sys.stderr)
+            return {"query_errors": dict(self.last_query_errors)}
 
-        results = {}
+        results: Dict[str, Any] = {}
+        query_errors: Dict[str, str] = {}
 
         queries = {
             "W1_UNCHECKED_SHARED_OBJECT": (
@@ -635,9 +1081,9 @@ class KuzuL2Graph:
                 "RETURN f1.id, f2.id, o.name;"
             ),
             "W4_LAG_WINDOW_BREAKER": (
-                "MATCH (f:Function)-[:reads_feed]->(or:Oracle) "
-                "WHERE or.staleness_window_ms > or.tau_keeper "
-                "RETURN f.id, or.name, or.staleness_window_ms;"
+                "MATCH (f:Function)-[e:reads_feed]->(ora:Oracle) "
+                "WHERE e.staleness_window_ms > ora.tau_keeper "
+                "RETURN f.id, ora.name, e.staleness_window_ms;"
             ),
             "W5_SHARE_INFLATION": (
                 "MATCH (f:Function)-[:writes_shared]->(p:SharedObject) "
@@ -656,7 +1102,7 @@ class KuzuL2Graph:
             ),
             "W8_TYPE_CONFUSION": (
                 "MATCH (f:Function)-[e:pinned_to]->(t:TypeTag) "
-                "WHERE e.bound_to_pool_type = false OR e.uses_type_name_get = true "
+                "WHERE e.bound_to_pool_type = false AND e.uses_type_name_get = true "
                 "RETURN f.id, t.name;"
             ),
             "W9_DYNAMIC_FIELD_COLLISION": (
@@ -671,50 +1117,97 @@ class KuzuL2Graph:
             ),
         }
 
+        if not self.schema_valid:
+            drift_msg = (
+                f"SchemaDriftError: Kùzu L2 schema mismatch ({len(self.schema_errors)} issues): "
+                + "; ".join(self.schema_errors[:3])
+            )
+            print(f"[Kùzu L2 Query Error] {drift_msg}", file=sys.stderr)
+            for q_id, q_cypher in queries.items():
+                query_errors[q_id] = drift_msg
+                results[q_id] = {
+                    "cypher": q_cypher,
+                    "hit_count": 0,
+                    "hits": [],
+                    "error": drift_msg,
+                }
+            results["query_errors"] = query_errors
+            self.last_query_errors = dict(query_errors)
+            return results
+
         for q_id, q_cypher in queries.items():
-            hits = []
+            hits: List[List[str]] = []
+            err_msg: Optional[str] = None
+            res = None
             try:
                 res = self.conn.execute(q_cypher)
                 while res.has_next():
                     row = res.get_next()
                     hits.append([str(col) for col in row])
-            except Exception as e:
-                # Query syntax fallback / empty graph
-                pass
+            except Exception as exc:
+                err_msg = f"{exc.__class__.__name__}: {exc}"
+                query_errors[q_id] = err_msg
+                print(f"[Kùzu L2 Query Error] {q_id}: {err_msg}", file=sys.stderr)
+            finally:
+                if res is not None and hasattr(res, "close"):
+                    try:
+                        res.close()
+                    except Exception:
+                        pass
 
             results[q_id] = {
                 "cypher": q_cypher,
                 "hit_count": len(hits),
                 "hits": hits[:50],  # cap representation
+                "error": err_msg,
             }
 
+        results["query_errors"] = query_errors
+        self.last_query_errors = dict(query_errors)
         return results
 
+    def get_edge_breakdown(self) -> Dict[str, int]:
+        """Counts REAL L2 edges per expected (src_label, rel, dst_label) tuple, never legacy kuzu_cpg edges."""
+        breakdown: Dict[str, int] = {et: 0 for et in EXPECTED_L2_REL_SCHEMAS}
+        if not self.is_ready or self.conn is None:
+            return breakdown
+        for et, (src_lbl, dst_lbl, _props) in EXPECTED_L2_REL_SCHEMAS.items():
+            res = None
+            try:
+                res = self.conn.execute(f"MATCH (:{src_lbl})-[e:{et}]->(:{dst_lbl}) RETURN count(e);")
+                if res.has_next():
+                    breakdown[et] = int(res.get_next()[0])
+            except Exception:
+                breakdown[et] = 0
+            finally:
+                if res is not None and hasattr(res, "close"):
+                    try:
+                        res.close()
+                    except Exception:
+                        pass
+        return breakdown
+
     def get_counts(self) -> Tuple[int, int]:
-        """Returns (node_count, edge_count)."""
-        if not self.is_ready:
+        """Returns (l2_node_count, l2_edge_count) restricted strictly to L2 node & typed L2 edge tables."""
+        if not self.is_ready or self.conn is None:
             return (0, 0)
         nodes = 0
-        edges = 0
-        node_tables = ["Function", "SharedObject", "Oracle", "CapObject", "Package", "TxContext", "TypeTag", "DynamicField", "Object"]
-        edge_tables = ["writes_shared", "reads_feed", "guards", "upgraded_from", "pinned_to", "takes_cap", "checks_sender", "wraps_object", "CONTAINS"]
-
-        for nt in node_tables:
+        for nt in EXPECTED_L2_NODE_SCHEMAS:
+            res = None
             try:
-                res = self.conn.execute(f"MATCH (n:{nt}) RETURN count(*);")
+                res = self.conn.execute(f"MATCH (n:{nt}) RETURN count(n);")
                 if res.has_next():
-                    nodes += res.get_next()[0]
+                    nodes += int(res.get_next()[0])
             except Exception:
                 pass
+            finally:
+                if res is not None and hasattr(res, "close"):
+                    try:
+                        res.close()
+                    except Exception:
+                        pass
 
-        for et in edge_tables:
-            try:
-                res = self.conn.execute(f"MATCH ()-[e:{et}]->() RETURN count(*);")
-                if res.has_next():
-                    edges += res.get_next()[0]
-            except Exception:
-                pass
-
+        edges = sum(self.get_edge_breakdown().values())
         return nodes, edges
 
 
@@ -896,6 +1389,8 @@ class DualWitnessBayesFilter:
 
         # Cross-reference with graph hits (Witness 1 = Graph Query, Witness 2 = Arithmetic Invariant)
         for w_id, w_data in w_hits.items():
+            if w_id == "query_errors" or not isinstance(w_data, dict):
+                continue
             for hit in w_data.get("hits", []):
                 fn_id = hit[0] if len(hit) > 0 else ""
                 if fn_id in m_by_target:
@@ -916,37 +1411,69 @@ class DualWitnessBayesFilter:
 class MovyOfflineEngine:
     """Master Orchestrator for Movy Offline Engine (L0-L9)."""
 
-    def __init__(self):
+    def __init__(
+        self,
+        workdir: Optional[str] = None,
+        kuzu_db_path: Optional[str] = None,
+        shm_dir: Optional[str] = None,
+        search_paths: Optional[List[str]] = None,
+        include_defensive_audit: bool = False,
+        run_movy_campaigns: bool = True,
+    ):
+        self.workdir = workdir or ENGINE_WORKDIR
+        self.kuzu_db_path = kuzu_db_path or (
+            os.path.join(self.workdir, "kuzu_l2_db") if workdir else KUZU_DB_PATH
+        )
+        self.findings_dir = os.path.join(self.workdir, "findings")
+        self.static_reports_dir = os.path.join(self.workdir, "static_analysis_reports")
+        self.runs_dir = os.path.join(self.workdir, "runs")
+        self.shm_dir = shm_dir or SHM_DIR
+        self.movy_status_json = os.path.join(self.shm_dir, "movy_l0_l9_status.json")
+        self.kuzu_summary_json = os.path.join(self.shm_dir, "kuzu_l2_summary.json")
+        self.search_paths = list(search_paths) if search_paths is not None else list(PACKAGE_SEARCH_PATHS)
+        self.include_defensive_audit = bool(include_defensive_audit)
+        self.run_movy_campaigns = bool(run_movy_campaigns)
+
         self.packages: List[MovePackageInfo] = []
-        self.kuzu_graph = KuzuL2Graph()
+        self.kuzu_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
         self.breaker = GateDCircuitBreakerMonitor()
         self.movy_bin = "/usr/local/bin/movy" if os.path.exists("/usr/local/bin/movy") else "movy"
         self.cycle = 0
 
-        os.makedirs(ENGINE_WORKDIR, exist_ok=True)
-        os.makedirs(FINDINGS_DIR, exist_ok=True)
-        os.makedirs(STATIC_REPORTS_DIR, exist_ok=True)
-        os.makedirs(RUNS_DIR, exist_ok=True)
-        os.makedirs(SHM_DIR, exist_ok=True)
+        os.makedirs(self.workdir, exist_ok=True)
+        os.makedirs(self.findings_dir, exist_ok=True)
+        os.makedirs(self.static_reports_dir, exist_ok=True)
+        os.makedirs(self.runs_dir, exist_ok=True)
+        os.makedirs(self.shm_dir, exist_ok=True)
 
-    def discover_packages(self) -> List[str]:
+    @staticmethod
+    def _is_defensive_audit_path(pkg_path: str) -> bool:
+        base = os.path.basename(os.path.normpath(pkg_path)).lower()
+        return base.endswith("_defensive_audit") or "_defensive_audit" in base
+
+    def discover_packages(self, include_defensive_audit: Optional[bool] = None) -> List[str]:
+        allow_audit = self.include_defensive_audit if include_defensive_audit is None else bool(include_defensive_audit)
         found_roots = set()
-        for base_p in PACKAGE_SEARCH_PATHS:
+        for base_p in self.search_paths:
             if not os.path.exists(base_p):
                 continue
             if os.path.isfile(os.path.join(base_p, "Move.toml")):
-                found_roots.add(os.path.abspath(base_p))
+                abs_p = os.path.abspath(base_p)
+                if allow_audit or not self._is_defensive_audit_path(abs_p):
+                    found_roots.add(abs_p)
             else:
                 for root, dirs, files in os.walk(base_p):
                     if "Move.toml" in files:
-                        found_roots.add(os.path.abspath(root))
+                        abs_r = os.path.abspath(root)
+                        if allow_audit or not self._is_defensive_audit_path(abs_r):
+                            found_roots.add(abs_r)
                         dirs.clear()  # don't recurse into subpackages of package
         return sorted(list(found_roots))
 
     def run_movy_static_analysis(self, pkg_path: str) -> Optional[Dict[str, Any]]:
         """Runs movy sui static-analysis against local RPC if package compiles."""
         pkg_name = os.path.basename(pkg_path)
-        out_dir = os.path.join(STATIC_REPORTS_DIR, pkg_name)
+        out_dir = os.path.join(self.static_reports_dir, pkg_name)
         os.makedirs(out_dir, exist_ok=True)
 
         cmd = [
@@ -1032,19 +1559,40 @@ class MovyOfflineEngine:
         # L2: Populate Kùzu Graph & Query W1-W10, then immediately release lock for external readers
         print("[L2] Ingesting nodes and edges into Kùzu L2 Graph DB...")
         k_nodes, k_edges = 0, 0
-        w_queries_results = {}
+        k_edge_breakdown: Dict[str, int] = {}
+        k_schema_valid = False
+        k_schema_errors: List[str] = []
+        k_populate_errors: List[str] = []
+        w_queries_results: Dict[str, Any] = {}
         try:
             if self.kuzu_graph.ensure_open(read_only=False):
                 if not getattr(self.kuzu_graph, "read_only", False):
                     self.kuzu_graph.populate(self.packages)
                 k_nodes, k_edges = self.kuzu_graph.get_counts()
-                print(f"[L2] Kùzu DB State: {k_nodes} nodes, {k_edges} edges (read_only={getattr(self.kuzu_graph, 'read_only', False)}).")
+                k_edge_breakdown = self.kuzu_graph.get_edge_breakdown()
+                k_schema_valid = self.kuzu_graph.schema_valid
+                k_schema_errors = list(self.kuzu_graph.schema_errors)
+                k_populate_errors = list(self.kuzu_graph.last_populate_errors)
+                print(
+                    f"[L2] Kùzu DB State: {k_nodes} nodes, {k_edges} edges "
+                    f"(read_only={getattr(self.kuzu_graph, 'read_only', False)}, schema_valid={k_schema_valid})."
+                )
                 print("[L2] Executing 10 Cypher Queries (W1-W10)...")
                 w_queries_results = self.kuzu_graph.run_queries_w1_w10()
         finally:
             self.kuzu_graph.close()
-        total_w_hits = sum(r["hit_count"] for r in w_queries_results.values())
-        print(f"[L2] W1-W10 Finished: {total_w_hits} graph hit candidates found.")
+
+        query_errors = dict(w_queries_results.get("query_errors", {}))
+        w_query_items = {
+            k: v
+            for k, v in w_queries_results.items()
+            if k != "query_errors" and isinstance(v, dict) and "hit_count" in v
+        }
+        total_w_hits = sum(r["hit_count"] for r in w_query_items.values())
+        print(
+            f"[L2] W1-W10 Finished: {total_w_hits} graph hit candidates found "
+            f"(query_errors={len(query_errors)})."
+        )
 
         # L3 & L8: Move Arithmetic Pre-Filter (M1-M8 / P1-P8)
         print("[L3] Running Mathematical Pre-Filter Models (P1-P8)...")
@@ -1065,16 +1613,17 @@ class MovyOfflineEngine:
 
         # L4-L7: Deterministic Movy Campaigns on Select Targets
         movy_campaigns = {}
-        for pkg in self.packages:
-            if pkg.name in ["shadow_canary_pkg", "cetus_clmm", "deepbook", "x_oracle"]:
-                # Try test only-init
-                init_res = self.run_movy_test_only_init(pkg.root_path)
-                # Try static analysis
-                sa_res = self.run_movy_static_analysis(pkg.root_path)
-                movy_campaigns[pkg.name] = {
-                    "only_init": init_res,
-                    "static_analysis": sa_res,
-                }
+        if self.run_movy_campaigns:
+            for pkg in self.packages:
+                if pkg.name in ["cetus_clmm", "deepbook", "x_oracle"]:
+                    # Try test only-init
+                    init_res = self.run_movy_test_only_init(pkg.root_path)
+                    # Try static analysis
+                    sa_res = self.run_movy_static_analysis(pkg.root_path)
+                    movy_campaigns[pkg.name] = {
+                        "only_init": init_res,
+                        "static_analysis": sa_res,
+                    }
 
         elapsed = time.time() - t0
 
@@ -1086,7 +1635,13 @@ class MovyOfflineEngine:
             "packages_scanned": len(self.packages),
             "kuzu_nodes": k_nodes,
             "kuzu_edges": k_edges,
+            "kuzu_edge_breakdown": k_edge_breakdown,
+            "kuzu_schema_valid": k_schema_valid,
+            "kuzu_schema_errors": k_schema_errors,
+            "kuzu_populate_errors_count": len(k_populate_errors),
+            "kuzu_populate_errors": k_populate_errors[:50],
             "w_queries": w_queries_results,
+            "query_errors": query_errors,
             "arithmetic_findings_p1_p8_count": len(all_arithmetic_findings),
             "arithmetic_findings": all_arithmetic_findings[:100],
             "gate_b_verified_candidates": gate_b_verified,
@@ -1095,7 +1650,7 @@ class MovyOfflineEngine:
         }
 
         # Write Findings JSON
-        findings_file = os.path.join(FINDINGS_DIR, f"cycle_{self.cycle}_findings.json")
+        findings_file = os.path.join(self.findings_dir, f"cycle_{self.cycle}_findings.json")
         with open(findings_file, "w") as f:
             json.dump(report_data, f, indent=2)
 
@@ -1107,14 +1662,25 @@ class MovyOfflineEngine:
 
     def export_ipc_telemetry(self, rep: Dict[str, Any], k_nodes: int, k_edges: int, w_hits: int, m_findings: int, gate_b_count: int):
         """Atomically exports state to /dev/shm/shadow_ipc for Prometheus bridge."""
+        w_queries = rep.get("w_queries", {})
+        query_errors = dict(w_queries.get("query_errors", rep.get("query_errors", {})))
+        w_breakdown = {
+            k: v["hit_count"]
+            for k, v in w_queries.items()
+            if k != "query_errors" and isinstance(v, dict) and "hit_count" in v
+        }
+
         summary = {
             "engine": "SHADOW_MOVY_OFFLINE_L0_L9_ENGINE",
             "cycle": self.cycle,
             "uptime_ts": time.time(),
-            "status": "ONLINE",
+            "status": "ONLINE" if rep.get("kuzu_schema_valid", True) and not query_errors else "DEGRADED",
             "packages_count": len(self.packages),
             "total_kuzu_nodes": k_nodes,
             "total_kuzu_edges": k_edges,
+            "kuzu_schema_valid": bool(rep.get("kuzu_schema_valid", True)),
+            "kuzu_query_errors_count": len(query_errors),
+            "kuzu_populate_errors_count": int(rep.get("kuzu_populate_errors_count", 0)),
             "w1_w10_hits_total": w_hits,
             "p1_p8_arithmetic_findings_total": m_findings,
             "gate_b_verified_count": gate_b_count,
@@ -1122,31 +1688,37 @@ class MovyOfflineEngine:
             "gate_d_status": rep["gate_d_circuit_breaker"]["status"],
             "circuit_breaker_tripped": rep["gate_d_circuit_breaker"]["is_tripped"],
             "movy_campaign_runs": len(rep.get("movy_campaigns", {})),
+            "local_rpc": LOCAL_RPC,
             "pinned_checkpoint": PINNED_CHECKPOINT,
         }
 
         # 1. movy_l0_l9_status.json
-        tmp_status = f"{MOVY_STATUS_JSON}.tmp"
+        tmp_status = f"{self.movy_status_json}.tmp"
         with open(tmp_status, "w") as f:
             json.dump(summary, f, indent=2)
-        os.replace(tmp_status, MOVY_STATUS_JSON)
+        os.replace(tmp_status, self.movy_status_json)
 
         # 2. kuzu_l2_summary.json
         kuzu_sum = {
-            "kuzu_db_path": KUZU_DB_PATH,
+            "kuzu_db_path": self.kuzu_db_path,
+            "schema_valid": bool(rep.get("kuzu_schema_valid", True)),
+            "schema_errors": list(rep.get("kuzu_schema_errors", [])),
+            "populate_errors_count": int(rep.get("kuzu_populate_errors_count", 0)),
             "nodes": k_nodes,
             "edges": k_edges,
+            "edge_counts": dict(rep.get("kuzu_edge_breakdown", {})),
             "edge_types": [
                 "writes_shared", "reads_feed", "guards", "upgraded_from",
                 "pinned_to", "takes_cap", "checks_sender", "wraps_object"
             ],
-            "w1_w10_breakdown": {k: v["hit_count"] for k, v in rep.get("w_queries", {}).items()},
+            "w1_w10_breakdown": w_breakdown,
+            "query_errors": query_errors,
             "last_update": time.time(),
         }
-        tmp_kuzu = f"{KUZU_SUMMARY_JSON}.tmp"
+        tmp_kuzu = f"{self.kuzu_summary_json}.tmp"
         with open(tmp_kuzu, "w") as f:
             json.dump(kuzu_sum, f, indent=2)
-        os.replace(tmp_kuzu, KUZU_SUMMARY_JSON)
+        os.replace(tmp_kuzu, self.kuzu_summary_json)
 
 
 def main():
@@ -1154,9 +1726,14 @@ def main():
     parser.add_argument("--once", action="store_true", help="Run a single evaluation cycle and exit")
     parser.add_argument("--daemon", action="store_true", help="Run continuously as systemd daemon")
     parser.add_argument("--interval", type=int, default=60, help="Daemon cycle sleep interval in seconds")
+    parser.add_argument(
+        "--include-defensive-audit",
+        action="store_true",
+        help="Include synthetic *_defensive_audit packages (test/calibration only)",
+    )
     args = parser.parse_args()
 
-    engine = MovyOfflineEngine()
+    engine = MovyOfflineEngine(include_defensive_audit=args.include_defensive_audit)
 
     if args.once or not args.daemon:
         engine.execute_full_cycle()

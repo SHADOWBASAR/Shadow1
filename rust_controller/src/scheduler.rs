@@ -212,6 +212,8 @@ pub struct Ucb1Bandit {
     pub discount_factor: f64,
     #[serde(default)]
     pub cognee_penalty_offset: HashMap<ToolArm, f64>,
+    #[serde(default)]
+    pub unavailable_arms: HashSet<ToolArm>,
     selection_tracking: SelectionTracking,
 }
 
@@ -232,6 +234,8 @@ impl<'de> Deserialize<'de> for Ucb1Bandit {
             discount_factor: f64,
             #[serde(default)]
             cognee_penalty_offset: HashMap<ToolArm, f64>,
+            #[serde(default)]
+            unavailable_arms: HashSet<ToolArm>,
             #[serde(default)]
             selection_tracking: Option<SelectionTrackingState>,
         }
@@ -274,6 +278,7 @@ impl<'de> Deserialize<'de> for Ucb1Bandit {
             arms: snapshot.arms,
             discount_factor: snapshot.discount_factor,
             cognee_penalty_offset: snapshot.cognee_penalty_offset,
+            unavailable_arms: snapshot.unavailable_arms,
             selection_tracking: SelectionTracking(Mutex::new(tracking)),
         })
     }
@@ -299,7 +304,38 @@ impl Ucb1Bandit {
             arms,
             discount_factor: default_discount(),
             cognee_penalty_offset: HashMap::new(),
+            unavailable_arms: HashSet::new(),
             selection_tracking: SelectionTracking::default(),
+        }
+    }
+
+    /// Masks an unavailable tool arm (e.g. `Certora_cvlm` returning `ToolUnavailable` / exit=127)
+    /// so it stops consuming exploration reserve pulls or UCB1 selections.
+    pub fn mark_arm_unavailable(&mut self, arm: ToolArm) {
+        self.unavailable_arms.insert(arm);
+        let _ = self.cancel_pending_selections(arm);
+    }
+
+    /// Re-enables a previously masked tool arm.
+    pub fn mark_arm_available(&mut self, arm: ToolArm) {
+        self.unavailable_arms.remove(&arm);
+    }
+
+    /// Returns true if the arm is currently masked as unavailable.
+    pub fn is_arm_unavailable(&self, arm: ToolArm) -> bool {
+        self.unavailable_arms.contains(&arm)
+    }
+
+    fn available_arms(&self) -> Vec<ToolArm> {
+        let avail: Vec<ToolArm> = ToolArm::all_arms()
+            .iter()
+            .copied()
+            .filter(|a| !self.unavailable_arms.contains(a))
+            .collect();
+        if avail.is_empty() {
+            ToolArm::all_arms().to_vec()
+        } else {
+            avail
         }
     }
 
@@ -323,6 +359,7 @@ impl Ucb1Bandit {
     }
 
     fn choose_arm_with_reason(&self, tracking: &SelectionTrackingState) -> (ToolArm, bool) {
+        let active_arms = self.available_arms();
         let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
         let mut pending_exploration = 0u64;
         for pending in &tracking.pending {
@@ -331,7 +368,7 @@ impl Ucb1Bandit {
         }
 
         let mut least_pending_unpulled = None;
-        for &arm in ToolArm::all_arms() {
+        for &arm in &active_arms {
             if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
                 let pending = pending_by_arm.get(&arm).copied().unwrap_or(0);
                 if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
@@ -346,7 +383,7 @@ impl Ucb1Bandit {
         let next_step = self.total_steps as f64 + tracking.pending.len() as f64 + 1.0;
         let reserved = self.reserve_pulls as f64 + pending_exploration as f64;
         if reserved < self.exploration_reserve_ratio * next_step {
-            if let Some(least_pulled) = ToolArm::all_arms().iter().min_by_key(|&&arm| {
+            if let Some(least_pulled) = active_arms.iter().min_by_key(|&&arm| {
                 self.arms
                     .get(&arm)
                     .map_or(0, |stats| stats.pulls)
@@ -356,16 +393,16 @@ impl Ucb1Bandit {
             }
         }
 
-        let discounted_total: f64 = self
-            .arms
-            .values()
+        let discounted_total: f64 = active_arms
+            .iter()
+            .filter_map(|a| self.arms.get(a))
             .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
             .sum();
         let ln_t = discounted_total.max(1.0).ln();
-        let mut best_arm = ToolArm::MovyFuzzer;
+        let mut best_arm = active_arms[0];
         let mut highest_score = f64::NEG_INFINITY;
 
-        for arm in ToolArm::all_arms() {
+        for arm in &active_arms {
             if let Some(stats) = self.arms.get(arm) {
                 let n_a = if stats.discounted_pulls > 0.0 {
                     stats.discounted_pulls
@@ -543,18 +580,202 @@ impl Ucb1Bandit {
         }
     }
 
-    /// Strictly clamps delta UCB1 penalty offset to [-0.40, -0.15] per Sophia III / Cognee ECL spec.
+    /// Strictly clamps delta UCB1 penalty offset to [-0.40, -0.15] per Sophia III / Cognee ECL spec,
+    /// NEVER weakening (moving upward) an existing deeper negative penalty.
     pub fn penalize_arm(&mut self, arm: ToolArm, penalty: f64) {
         if penalty.is_finite() {
-            let clamped_mag = penalty.abs().clamp(0.15, 0.40);
-            self.cognee_penalty_offset.insert(arm, -clamped_mag);
+            let target = -penalty.abs().clamp(0.15, 0.40);
+            let current = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
+            let updated = if current < 0.0 {
+                current.min(target).clamp(-0.40, -0.15)
+            } else {
+                target
+            };
+            self.cognee_penalty_offset.insert(arm, updated);
         }
     }
 
+    /// Accumulates Cognee FP penalty downward clamped strictly within `[-0.40, -0.15]`.
+    /// Calling `apply_cognee_fp_penalty(arm, 1)` on an arm already at `-0.40` keeps it at `-0.40`
+    /// instead of overwriting upward to `-0.15`.
     pub fn apply_cognee_fp_penalty(&mut self, arm: ToolArm, fp_count: usize) {
         if fp_count > 0 {
-            self.penalize_arm(arm, 0.15 * fp_count as f64);
+            let current = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
+            let step = 0.15 * fp_count as f64;
+            let updated = (current - step).clamp(-0.40, -0.15);
+            self.cognee_penalty_offset.insert(arm, updated);
         }
+    }
+
+    /// Serializes full `Ucb1Bandit` state (`pulls`, `discounted_pulls`, `empirical_mean`,
+    /// `total_steps`, `reserve_pulls`, `cognee_penalty_offset`, `unavailable`) for direct
+    /// persistence into `asi_arch_memory.db::strategy_bandit_state`.
+    pub fn to_sqlite_state_json(&self) -> serde_json::Value {
+        let mut arms_obj = serde_json::Map::new();
+        for &arm in ToolArm::all_arms() {
+            let stats = self.arms.get(&arm).cloned().unwrap_or_default();
+            let penalty = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
+            let unavailable = self.unavailable_arms.contains(&arm);
+            arms_obj.insert(
+                arm.name().to_string(),
+                serde_json::json!({
+                    "pulls": stats.pulls,
+                    "total_reward": stats.total_reward,
+                    "empirical_mean": stats.empirical_mean,
+                    "last_selected_step": stats.last_selected_step,
+                    "discounted_pulls": stats.discounted_pulls,
+                    "discounted_reward": stats.discounted_reward,
+                    "cognee_penalty_offset": penalty,
+                    "unavailable": unavailable
+                }),
+            );
+        }
+        let mut pen_obj = serde_json::Map::new();
+        for (&arm, &pen) in &self.cognee_penalty_offset {
+            if pen.is_finite() && pen != 0.0 {
+                pen_obj.insert(arm.name().to_string(), serde_json::json!(pen));
+            }
+        }
+        let unavail_vec: Vec<String> = self
+            .unavailable_arms
+            .iter()
+            .map(|a| a.name().to_string())
+            .collect();
+        serde_json::json!({
+            "schema_version": 2,
+            "total_steps": self.total_steps,
+            "exploration_c": self.exploration_c,
+            "exploration_reserve_ratio": self.exploration_reserve_ratio,
+            "reserve_pulls": self.reserve_pulls,
+            "discount_factor": self.discount_factor,
+            "arms": arms_obj,
+            "cognee_penalty_offset": pen_obj,
+            "unavailable_arms": unavail_vec
+        })
+    }
+
+    /// Restores `Ucb1Bandit` directly from a persisted `strategy_bandit_state` JSON payload.
+    /// Returns `true` when non-empty persisted bandit state was restored.
+    pub fn load_from_sqlite_state_json(&mut self, val: &serde_json::Value) -> bool {
+        let Some(obj) = val.as_object() else {
+            return false;
+        };
+        let Some(arms_map) = obj.get("arms").and_then(|v| v.as_object()) else {
+            return false;
+        };
+        let mut restored_any = false;
+        for (arm_key, raw_arm) in arms_map {
+            let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) else {
+                continue;
+            };
+            let Some(aobj) = raw_arm.as_object() else {
+                continue;
+            };
+            let pulls = aobj.get("pulls").and_then(|v| v.as_u64()).unwrap_or(0);
+            let total_reward = aobj
+                .get("total_reward")
+                .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
+            let empirical_mean = aobj
+                .get("empirical_mean")
+                .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite())
+                .unwrap_or_else(|| if pulls > 0 { total_reward / pulls as f64 } else { 0.0 });
+            let last_selected_step = aobj
+                .get("last_selected_step")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let discounted_pulls = aobj
+                .get("discounted_pulls")
+                .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(pulls as f64);
+            let discounted_reward = aobj
+                .get("discounted_reward")
+                .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite())
+                .unwrap_or(empirical_mean * discounted_pulls);
+
+            self.arms.insert(
+                arm,
+                ArmStats {
+                    pulls,
+                    total_reward,
+                    empirical_mean,
+                    last_selected_step,
+                    discounted_pulls,
+                    discounted_reward,
+                },
+            );
+            if pulls > 0 {
+                restored_any = true;
+            }
+            if let Some(pen) = aobj
+                .get("cognee_penalty_offset")
+                .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite() && *v < 0.0)
+            {
+                self.cognee_penalty_offset.insert(arm, pen.clamp(-0.40, -0.15));
+                restored_any = true;
+            }
+            if aobj.get("unavailable").and_then(|v| v.as_bool()).unwrap_or(false) {
+                self.unavailable_arms.insert(arm);
+                restored_any = true;
+            }
+        }
+        if let Some(pen_map) = obj.get("cognee_penalty_offset").and_then(|v| v.as_object()) {
+            for (arm_key, v) in pen_map {
+                if let (Some(arm), Some(pen)) = (Self::map_cognee_arm_to_tool_arm(arm_key), v.as_f64()) {
+                    if pen.is_finite() && pen < 0.0 {
+                        self.cognee_penalty_offset.insert(arm, pen.clamp(-0.40, -0.15));
+                        restored_any = true;
+                    }
+                }
+            }
+        }
+        if let Some(unavail_arr) = obj.get("unavailable_arms").and_then(|v| v.as_array()) {
+            for item in unavail_arr {
+                if let Some(arm) = item.as_str().and_then(Self::map_cognee_arm_to_tool_arm) {
+                    self.unavailable_arms.insert(arm);
+                    restored_any = true;
+                }
+            }
+        }
+        if !restored_any {
+            return false;
+        }
+        if let Some(ts) = obj.get("total_steps").and_then(|v| v.as_u64()) {
+            self.total_steps = ts;
+        } else {
+            self.total_steps = self.arms.values().map(|s| s.pulls).sum();
+        }
+        if let Some(rp) = obj.get("reserve_pulls").and_then(|v| v.as_u64()) {
+            self.reserve_pulls = rp;
+        }
+        if let Some(df) = obj
+            .get("discount_factor")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
+        {
+            self.discount_factor = df;
+        }
+        if let Some(ec) = obj
+            .get("exploration_c")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v >= 0.0)
+        {
+            self.exploration_c = ec;
+        }
+        if let Some(er) = obj
+            .get("exploration_reserve_ratio")
+            .and_then(|v| v.as_f64())
+            .filter(|v| validate_reserve_ratio(*v).is_ok())
+        {
+            self.exploration_reserve_ratio = er;
+        }
+        self.selection_tracking.lock().pending.clear();
+        true
     }
 
     /// Invalidate feedback tied to a previous package/policy without losing real pull counts.
@@ -716,7 +937,7 @@ impl Ucb1Bandit {
                     let entry = self.arms.entry(arm).or_default();
                     if was_cold_start || entry.pulls == 0 {
                         let eff_pulls = pulls.min(25);
-                        let avg_rew = (total_reward / pulls as f64).clamp(0.05, 1.0);
+                        let avg_rew = (total_reward / pulls as f64).clamp(0.0, 1.0);
                         let prev_pulls = entry.pulls;
                         entry.pulls = entry.pulls.max(eff_pulls);
                         entry.discounted_pulls = entry.pulls as f64;
@@ -825,8 +1046,9 @@ impl Ucb1Bandit {
             prior
         };
 
+        let active_arms = self.available_arms();
         let mut least_pending_unpulled = None;
-        for &arm in ToolArm::all_arms() {
+        for &arm in &active_arms {
             if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
                 let pending = pending_by_arm.get(&arm).copied().unwrap_or(0);
                 if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
@@ -844,9 +1066,9 @@ impl Ucb1Bandit {
             return (arm, true, 1.0 + compute_prior(arm) + pen);
         }
 
-        let discounted_total: f64 = self
-            .arms
-            .values()
+        let discounted_total: f64 = active_arms
+            .iter()
+            .filter_map(|a| self.arms.get(a))
             .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
             .sum();
         let ln_t = discounted_total.max(1.0).ln();
@@ -874,7 +1096,7 @@ impl Ucb1Bandit {
         let next_step = self.total_steps as f64 + tracking.pending.len() as f64 + 1.0;
         let reserved = self.reserve_pulls as f64 + pending_exploration as f64;
         if reserved < self.exploration_reserve_ratio * next_step {
-            if let Some(&least_pulled) = ToolArm::all_arms().iter().min_by_key(|&&arm| {
+            if let Some(&least_pulled) = active_arms.iter().min_by_key(|&&arm| {
                 self.arms
                     .get(&arm)
                     .map_or(0, |stats| stats.pulls)
@@ -890,10 +1112,10 @@ impl Ucb1Bandit {
             }
         }
 
-        let mut best_arm = ToolArm::MovyFuzzer;
+        let mut best_arm = active_arms[0];
         let mut highest_score = f64::NEG_INFINITY;
 
-        for arm in ToolArm::all_arms() {
+        for arm in &active_arms {
             let score = score_for_arm(*arm);
             if score > highest_score {
                 highest_score = score;
@@ -944,6 +1166,55 @@ pub fn compute_measured_reward(
     let pen = fp_penalty.max(0.0);
     let score = cov + smt + wit - dur - pen;
     score.clamp(0.0, 1.0)
+}
+
+/// V13 Grounded Execution Reward: strictly separates tool exit=0 from security evidence.
+///
+/// MUST return `0.0` (NO `0.05` floor, NO `+0.25` for exit=0 without witness, NO `+0.35` for skipped Z3!)
+/// whenever ANY of the following holds:
+/// - `formal_verdict` is `"NotApplicable"` or `"ToolError"`
+/// - `spec_provenance` is `"MODEL_TEMPLATE_UNGROUNDED"`
+/// - `execution_status != "Completed"` (e.g. `"Timeout"`, `"Failed"`, `"ToolUnavailable"`, `"TargetUnavailable"`)
+/// - `exit_code != 0`, EXCEPT formal prover `CounterexampleFound` with `exit_code == 1`,
+///   `execution_status == "Completed"`, `witness_present == true`, and grounded prover spec provenance
+///   (e.g. `"TARGET_BOUND_COMPANION_SPEC"`, `"MODEL_SPEC_BOUND_TO_TARGET_DIGEST"`, `"FORMAL_PROVER_SPEC"`,
+///   `"CERTORA_CVLM_SPEC"` — never `"MODEL_TEMPLATE_UNGROUNDED"` or `"NATIVE_EXECUTION"`)
+/// - `!witness_present`
+pub fn compute_grounded_execution_reward(
+    execution_status: &str,
+    exit_code: i32,
+    formal_verdict: &str,
+    spec_provenance: &str,
+    witness_present: bool,
+    coverage_delta_bps: u32,
+    smt_ig_bits: f64,
+    duration_ms: u64,
+    budget_ms: u64,
+    fp_penalty: f64,
+) -> f64 {
+    let formal_prover_counterexample_exit = exit_code == 1
+        && formal_verdict.eq_ignore_ascii_case("CounterexampleFound")
+        && (spec_provenance.eq_ignore_ascii_case("TARGET_BOUND_COMPANION_SPEC")
+            || spec_provenance.eq_ignore_ascii_case("MODEL_SPEC_BOUND_TO_TARGET_DIGEST")
+            || spec_provenance.eq_ignore_ascii_case("FORMAL_PROVER_SPEC")
+            || spec_provenance.eq_ignore_ascii_case("CERTORA_CVLM_SPEC"));
+    if !execution_status.eq_ignore_ascii_case("Completed")
+        || (exit_code != 0 && !formal_prover_counterexample_exit)
+        || formal_verdict.eq_ignore_ascii_case("NotApplicable")
+        || formal_verdict.eq_ignore_ascii_case("ToolError")
+        || spec_provenance.eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
+        || !witness_present
+    {
+        return 0.0;
+    }
+    compute_measured_reward(
+        coverage_delta_bps,
+        smt_ig_bits,
+        true,
+        duration_ms,
+        budget_ms,
+        fp_penalty,
+    )
 }
 
 /// Structured BI telemetry row directly serializable to BigQuery `ucb1_bandit_arm_bi_telemetry`.

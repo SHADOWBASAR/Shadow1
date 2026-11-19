@@ -1662,6 +1662,7 @@ impl MultiProtocolAggregator {
         )
         .unwrap_or_default();
         let mut strictly_verified = Vec::new();
+        let mut technical_sub_threshold = Vec::new();
         for verified in anti_fp_filter_report.passed_verified_findings.drain(..) {
             let source_hint = format!(
                 "{}/{}/{}",
@@ -1673,13 +1674,25 @@ impl MultiProtocolAggregator {
                 &verified.property_id,
                 &verified.assumptions,
             );
-            if let crate::validation_gate::TargetIsolationVerdict::RejectedBenignLint { reason } =
-                target_verdict
-            {
-                anti_fp_filter_report
-                    .rejected_false_positives
-                    .push((verified.job_id, format!("REJECTED_LINT_FP: {}", reason)));
-                continue;
+            match &target_verdict {
+                crate::validation_gate::TargetIsolationVerdict::RejectedBenignLint { reason } => {
+                    anti_fp_filter_report
+                        .rejected_false_positives
+                        .push((verified.job_id, format!("REJECTED_LINT_FP: {}", reason)));
+                    continue;
+                }
+                crate::validation_gate::TargetIsolationVerdict::RejectedUnverifiedTarget {
+                    reason,
+                } => {
+                    if !dry_run || !verified.package_digest.starts_with("sha256_") {
+                        anti_fp_filter_report.rejected_false_positives.push((
+                            verified.job_id,
+                            format!("REJECTED_GATE_A_UNVERIFIED_TARGET: {}", reason),
+                        ));
+                        continue;
+                    }
+                }
+                _ => {}
             }
             let gate_a_quarantine = if verified.is_calibration_benchmark()
                 || matches!(
@@ -1710,8 +1723,11 @@ impl MultiProtocolAggregator {
                 verified.delta_accum_usd,
                 self_equity_usd,
             );
-            if strict_verdict.overall_verified {
+            if strict_verdict.economic_bounty_eligible {
                 strictly_verified.push(verified);
+            } else if strict_verdict.is_technical_witness_sub_threshold() {
+                // E2 technical witness <= $100: NEVER classify as rejected FP!
+                technical_sub_threshold.push(verified);
             } else {
                 let reason = strict_verdict
                     .rejection_reason
@@ -1722,6 +1738,7 @@ impl MultiProtocolAggregator {
             }
         }
         anti_fp_filter_report.passed_verified_findings = strictly_verified;
+        anti_fp_filter_report.technical_witnesses_sub_threshold = technical_sub_threshold;
         if anti_fp_filter_report.total_candidates_evaluated > 0 {
             anti_fp_filter_report.filter_rejection_rate_pct =
                 (anti_fp_filter_report.rejected_false_positives.len() as f64

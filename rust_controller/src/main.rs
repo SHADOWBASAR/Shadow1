@@ -38,8 +38,14 @@ fn evaluate_finding_with_validation_gate(
         &vf.property_id,
         &vf.assumptions,
     );
-    if let TargetIsolationVerdict::RejectedBenignLint { reason } = target_verdict {
-        return Err(format!("REJECTED_LINT_FP: {}", reason));
+    match &target_verdict {
+        TargetIsolationVerdict::RejectedBenignLint { reason } => {
+            return Err(format!("REJECTED_LINT_FP: {}", reason));
+        }
+        TargetIsolationVerdict::RejectedUnverifiedTarget { reason } => {
+            return Err(format!("REJECTED_GATE_A_UNVERIFIED_TARGET: {}", reason));
+        }
+        _ => {}
     }
     let gate_a_quarantine = if vf.is_calibration_benchmark()
         || matches!(target_verdict, TargetIsolationVerdict::CalibrationOnly { .. })
@@ -68,6 +74,7 @@ fn evaluate_finding_with_validation_gate(
 }
 
 pub const DEFAULT_DAEMON_PACKAGE: &str = "/mnt/disks/shadow-data/move_targets/cetus_clmm";
+pub const DAEMON_TOOL_POLICY_VERSION: &str = "v0.0.4-sovereign-v13";
 
 pub use shadow_rust_controller::generated_invariants::is_ungrounded_free_var_smt;
 
@@ -645,13 +652,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let (tier1_indices, tier2_indices, tier3_indices) =
                 shadow_rust_controller::search_planner::SearchPlanner::partition_into_3tiers(&dynamic_missions);
+            let mut hydrated_from_bandit_state = false;
+            if !dry_run {
+                match storage_router.load_bandit_state() {
+                    Ok(Some(state_json)) => {
+                        if bandit.load_from_sqlite_state_json(&state_json) {
+                            hydrated_from_bandit_state = true;
+                            println!(
+                                "[BanditPersistence] Restored Ucb1Bandit directly from strategy_bandit_state (total_steps={}, reserve_pulls={}, unavailable={})",
+                                bandit.total_steps,
+                                bandit.reserve_pulls,
+                                bandit.unavailable_arms.len()
+                            );
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        eprintln!("[BanditPersistence] Warning loading strategy_bandit_state: {}", e);
+                    }
+                }
+            }
             let initial_persisted_fb = storage_router.load_persisted_feedback_state();
-            let hydrated_fb = if !dry_run {
+            let hydrated_fb = if !dry_run && !hydrated_from_bandit_state {
                 bandit.hydrate_from_persisted_feedback(&initial_persisted_fb)
             } else {
                 0
             };
-            let initial_cognee_synced = if !dry_run {
+            let initial_cognee_synced = if !dry_run && !hydrated_from_bandit_state {
                 if storage_router.config.isolated_mode
                     || storage_router.config.explicit_sophia_override
                     || storage_router.config.cognee_feedback_path.exists()
@@ -665,7 +692,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 0
             };
-            let cognee_synced = hydrated_fb + initial_cognee_synced;
+            let cognee_synced = if hydrated_from_bandit_state {
+                bandit.total_steps as usize
+            } else {
+                hydrated_fb + initial_cognee_synced
+            };
             if !dry_run && !storage_isolated {
                 neo4j_map = storage_router.fetch_live_neo4j_visit_and_ucb1_map().await;
                 for (idx, seed) in dynamic_missions.iter().enumerate() {
@@ -852,7 +883,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     custom_obs_owned.as_deref(),
                 );
                 if let Some(spec) = matched_ring_spec {
-                    active_spec.intent = format!("{} | Jetson Ring: {}", active_spec.intent, spec.intent);
+                    active_spec.intent = format!("{} | Local Ring Spec: {}", active_spec.intent, spec.intent);
                     active_spec.preconditions.extend(spec.preconditions.clone());
                 }
                 active_spec.preconditions.extend(kuzu_hints.clone());
@@ -893,7 +924,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
                 println!(
-                    "[PropertySpec] Synthesized {} (sophia_skipped={}, jetson_matched={}, kuzu_w_hints={}, preconditions={})",
+                    "[PropertySpec] Synthesized {} (sophia_skipped={}, local_ring_spec_matched={}, kuzu_w_hints={}, preconditions={})",
                     compiled_artifacts.property_id,
                     sophia_skipped,
                     matched_ring_spec.is_some(),
@@ -974,14 +1005,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let explicit_pkg_label = VmExecutionBridge::read_move_toml_package_name(explicit_pkg)
                     .or_else(|| explicit_pkg.file_name().and_then(|n| n.to_str()).map(|s| s.to_string()))
                     .unwrap_or_default();
-                if should_override_context_with_cli_package_for_seed(
+                let did_cli_override = should_override_context_with_cli_package_for_seed(
                     &package,
                     storage_isolated,
                     explicit_missions_file,
                     explicit_pkg.join("Move.toml").is_file(),
                     &explicit_pkg_label,
                     &active_seed.target_protocol,
-                ) {
+                );
+                if did_cli_override {
                     resolved_ctx.package_path = explicit_pkg.to_path_buf();
                     resolved_ctx.snapshot_dir = None;
                     resolved_ctx.env_bin_path = None;
@@ -994,6 +1026,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         active_seed.target_protocol,
                         explicit_pkg.display()
                     );
+                }
+                if !dry_run {
+                    if let Err(unavail_reason) = shadow_rust_controller::validation_gate::verify_resolved_target_package_match(
+                        &active_seed.target_protocol,
+                        &resolved_ctx.target_name,
+                        &resolved_ctx.package_path,
+                        did_cli_override,
+                    ) {
+                        eprintln!(
+                            "[TargetUnavailable] {} (iter={}) — skipping cleanly without cetus_clmm fallback",
+                            unavail_reason, iter_count
+                        );
+                        bandit.cancel_pending_selections(selected_arm);
+                        if max_iters > 0 && iter_count >= max_iters {
+                            println!("\n[RUST-CONTROLLER-DAEMON] Completed {} requested iterations. Terminating daemon.", iter_count);
+                            break;
+                        }
+                        continue;
+                    }
                 }
                 let pkg_selector_ref = VmExecutionBridge::read_move_toml_package_name(&resolved_ctx.package_path)
                     .or_else(|| {
@@ -1164,6 +1215,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 let start_exec = std::time::Instant::now();
                 let mut witness_present = false;
+                let mut movescanner_structural_hint = false;
+                let mut real_evidence_refs: Vec<String> = Vec::new();
                 let mut counterexample: Option<String> = None;
                 let mut coverage_estimate = 0.0f64;
                 let mut exit_code = 0i32;
@@ -1269,16 +1322,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         &active_seed.target_module,
                                         &active_seed.target_function,
                                     ) {
+                                        if let Some(p_part) = fresh_crash.split("path=").nth(1) {
+                                            if let Some(crash_path) = p_part.split_whitespace().next() {
+                                                real_evidence_refs.push(crash_path.to_string());
+                                            }
+                                        }
                                         raw_output.push('\n');
                                         raw_output.push_str(&fresh_crash);
                                     }
-                                    if res.stdout.contains("VIOLATION")
-                                        || res.stdout.contains("ASSERT_FAIL")
-                                        || res.stdout.contains("panicked at")
-                                        || res.stdout.contains("TypedBugOracle")
-                                        || raw_output.contains("[MovyFuzzerCrashFile]")
+                                    if exit_code == 0
+                                        && (res.stdout.contains("VIOLATION")
+                                            || res.stdout.contains("ASSERT_FAIL")
+                                            || res.stdout.contains("panicked at")
+                                            || res.stdout.contains("TypedBugOracle")
+                                            || raw_output.contains("[MovyFuzzerCrashFile]"))
                                     {
                                         witness_present = true;
+                                        formal_verdict = FormalVerdict::CounterexampleFound;
                                         counterexample = Some("Movy v0.0.4 execution trace triggered invariant/oracle violation".to_string());
                                     }
                                     if witness_present || iter_count % 5 == 0 {
@@ -1290,6 +1350,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         &resolved_ctx.target_name,
                                     );
                                     if !harvested_traces.is_empty() {
+                                        for tp in harvested_traces.iter().take(4) {
+                                            if let Some(p_str) = tp.get("path").and_then(|v| v.as_str()) {
+                                                real_evidence_refs.push(p_str.to_string());
+                                            } else if let Some(cyc) = tp.get("cycle").and_then(|v| v.as_u64()) {
+                                                real_evidence_refs.push(format!(
+                                                    "trace:{}_{}.tree.json",
+                                                    resolved_ctx.target_name, cyc
+                                                ));
+                                            }
+                                        }
                                         raw_output.push_str(&format!("\n[TreeTracesHarvested]: {}", harvested_traces.len()));
                                     }
                                     let (tg_edges, sa_findings) = ingest_movy_graph_and_static_findings_for_target(
@@ -1411,6 +1481,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                                 std::path::Path::new(&gen_seed.bcs_path),
                                                             )
                                                         });
+                                                    real_evidence_refs.push(replay_seed_path.display().to_string());
                                                     raw_output.push_str(&format!(
                                                         "\n[SatSeedPersisted]: count={} primary={}",
                                                         persisted_seeds.len(),
@@ -1450,9 +1521,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 Ok(res) => {
                                     exit_code = res.exit_code;
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
-                                    if exit_code == 127 {
-                                        execution_status = "ToolUnavailable".to_string();
-                                        exec_status_enum = ExecutionStatus::Unsupported;
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    if exit_code == 127 || exit_code == 124 {
+                                        execution_status = st_label.to_string();
+                                        exec_status_enum = st_enum;
                                         formal_verdict = FormalVerdict::ToolError;
                                     } else if res.stdout.contains("VIOLATED") || res.stdout.contains("Counterexample") {
                                         formal_verdict = FormalVerdict::CounterexampleFound;
@@ -1461,8 +1533,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     } else if exit_code == 0 {
                                         formal_verdict = FormalVerdict::Verified;
                                     } else {
-                                        execution_status = "Failed".to_string();
-                                        exec_status_enum = ExecutionStatus::Failed;
+                                        execution_status = st_label.to_string();
+                                        exec_status_enum = st_enum;
                                         formal_verdict = FormalVerdict::ToolError;
                                     }
                                 }
@@ -1480,13 +1552,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 Ok(res) => {
                                     exit_code = res.exit_code;
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
-                                    if exit_code == 127 {
-                                        execution_status = "ToolUnavailable".to_string();
-                                        exec_status_enum = ExecutionStatus::Unsupported;
-                                    } else if exit_code != 0 {
-                                        execution_status = "Failed".to_string();
-                                        exec_status_enum = ExecutionStatus::Failed;
-                                    }
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    execution_status = st_label.to_string();
+                                    exec_status_enum = st_enum;
                                 }
                                 Err(e) => {
                                     execution_status = "ToolUnavailable".to_string();
@@ -1521,11 +1589,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         "{:?}\n[TreeTracesHarvested]: {}",
                                         res, harvested_trace_cnt
                                     );
-                                    if res.reproduced_on_fork
-                                        && res.has_concrete_candidate_ptb()
-                                        && res.net_extracted_value_usd() > 0.0
-                                    {
+                                    if res.reproduced_on_fork && res.has_concrete_candidate_ptb() {
                                         witness_present = true;
+                                        formal_verdict = FormalVerdict::CounterexampleFound;
+                                        if !res.fork_snapshot_sha256.trim().is_empty() {
+                                            real_evidence_refs.push(format!("replay:{}", res.fork_snapshot_sha256.trim()));
+                                        }
                                         counterexample = Some(
                                             "PARALLAX fork replay confirmed state divergence with concrete candidate PTB".to_string(),
                                         );
@@ -1544,13 +1613,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 Ok(res) => {
                                     exit_code = res.exit_code;
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
-                                    if exit_code == 127 {
-                                        execution_status = "ToolUnavailable".to_string();
-                                        exec_status_enum = ExecutionStatus::Unsupported;
-                                    } else if exit_code != 0 {
-                                        execution_status = "Failed".to_string();
-                                        exec_status_enum = ExecutionStatus::Failed;
-                                    }
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    execution_status = st_label.to_string();
+                                    exec_status_enum = st_enum;
                                     let trace_rep = shadow_rust_controller::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&raw_output);
                                     branches_inverted = trace_rep.inverted_candidate_offsets.len() as u64;
                                     if trace_rep.branches.len() >= 2 {
@@ -1581,16 +1646,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             ));
                                         }
                                     }
-                                    if !trace_rep.inverted_candidate_offsets.is_empty()
-                                        || raw_output.contains("INVERSION_SUCCESS")
-                                        || raw_output.contains("VIOLATION")
-                                        || raw_output.contains("ASSERT_FAIL")
-                                        || raw_output.contains("MoveAbort")
-                                        || raw_output.contains("TypedBugOracle")
-                                        || extract_mist_deltas(&raw_output).iter().any(|&d| d != 0)
+                                    if exit_code == 0
+                                        && (!trace_rep.inverted_candidate_offsets.is_empty()
+                                            || raw_output.contains("INVERSION_SUCCESS")
+                                            || raw_output.contains("VIOLATION")
+                                            || raw_output.contains("ASSERT_FAIL")
+                                            || raw_output.contains("MoveAbort")
+                                            || raw_output.contains("TypedBugOracle")
+                                            || extract_mist_deltas(&raw_output).iter().any(|&d| d != 0))
                                     {
                                         branches_inverted = branches_inverted.max(1);
                                         witness_present = true;
+                                        formal_verdict = FormalVerdict::CounterexampleFound;
                                         counterexample = Some("TreeTracer concolic branch / replay-seed trace reproduced diverging state".to_string());
                                         let mut wit_u64: Vec<u64> =
                                             trace_rep.inverted_candidate_offsets.iter().copied().collect();
@@ -1621,6 +1688,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             storage_isolated,
                                         );
                                         if !persisted.is_empty() {
+                                            for pp in persisted.iter().take(2) {
+                                                real_evidence_refs.push(pp.display().to_string());
+                                            }
                                             raw_output.push_str(&format!(
                                                 "\n[ConcolicSeedPersisted]: count={}",
                                                 persisted.len()
@@ -1631,6 +1701,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         &resolved_ctx.target_name,
                                     );
                                     if !harvested_traces.is_empty() {
+                                        for tp in harvested_traces.iter().take(4) {
+                                            if let Some(p_str) = tp.get("path").and_then(|v| v.as_str()) {
+                                                real_evidence_refs.push(p_str.to_string());
+                                            } else if let Some(cyc) = tp.get("cycle").and_then(|v| v.as_u64()) {
+                                                real_evidence_refs.push(format!(
+                                                    "trace:{}_{}.tree.json",
+                                                    resolved_ctx.target_name, cyc
+                                                ));
+                                            }
+                                        }
                                         raw_output.push_str(&format!(
                                             "\n[TreeTracesHarvested]: {}",
                                             harvested_traces.len()
@@ -1650,16 +1730,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 Ok(res) => {
                                     exit_code = res.exit_code;
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
-                                    if exit_code == 127 {
-                                        execution_status = "ToolUnavailable".to_string();
-                                        exec_status_enum = ExecutionStatus::Unsupported;
-                                    } else if exit_code != 0 {
-                                        execution_status = "Failed".to_string();
-                                        exec_status_enum = ExecutionStatus::Failed;
-                                    }
-                                    if movescanner_has_pattern_finding(&raw_output) {
-                                        witness_present = true;
-                                        counterexample = Some("MoveScanner rule template detected vulnerable bytecode pattern".to_string());
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    execution_status = st_label.to_string();
+                                    exec_status_enum = st_enum;
+                                    // Heuristic regex hits from MoveScanner_Templates are structural hints ONLY:
+                                    // NEVER claim witness_present=true or high bandit reward without corroboration!
+                                    if exit_code == 0 && movescanner_has_pattern_finding(&raw_output) {
+                                        movescanner_structural_hint = true;
+                                        raw_output.push_str(
+                                            "\n[MoveScannerStructuralHint] heuristic_regex_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
+                                        );
                                     }
                                 }
                                 Err(e) => {
@@ -1675,29 +1755,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let ast_res = VmExecutionBridge::run_tree_sitter_ast(pkg_path).await;
                             match (cpg_res, ast_res) {
                                 (Ok(cpg), Ok(ast)) => {
-                                    exit_code = if cpg.exit_code == 0 {
+                                    exit_code = if cpg.exit_code == 124 || ast.exit_code == 124 {
+                                        124
+                                    } else if cpg.exit_code == 0 {
                                         0
                                     } else if ast.exit_code == 127 {
                                         cpg.exit_code
                                     } else {
                                         cpg.exit_code.max(ast.exit_code)
                                     };
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    execution_status = st_label.to_string();
+                                    exec_status_enum = st_enum;
                                     raw_output = format!("CPG:\n{}\n{}\nAST:\n{}", cpg.stdout, cpg.stderr, ast.stdout);
-                                    if raw_output.contains("TAINT_FLOW")
-                                        || raw_output.contains("DEFECT_PATTERN")
-                                        || raw_output.contains("CRITICAL")
-                                        || raw_output.contains("[HIGH]")
+                                    if exit_code == 0
+                                        && (raw_output.contains("TAINT_FLOW")
+                                            || raw_output.contains("DEFECT_PATTERN")
+                                            || raw_output.contains("CRITICAL")
+                                            || raw_output.contains("[HIGH]"))
                                     {
                                         witness_present = true;
+                                        formal_verdict = FormalVerdict::CounterexampleFound;
                                         counterexample = Some("Skry Datalog relational fact identified cross-module taint flow".to_string());
                                     }
                                 }
                                 (Ok(cpg), Err(_)) => {
                                     exit_code = cpg.exit_code;
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    execution_status = st_label.to_string();
+                                    exec_status_enum = st_enum;
                                     raw_output = format!("{}\n{}", cpg.stdout, cpg.stderr);
                                 }
                                 (Err(_), Ok(ast)) => {
                                     exit_code = ast.exit_code;
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    execution_status = st_label.to_string();
+                                    exec_status_enum = st_enum;
                                     raw_output = ast.stdout;
                                 }
                                 (Err(e), Err(_)) => {
@@ -1756,16 +1849,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             match knowdit_res {
                                 Ok(k) => {
                                     exit_code = k.exit_code;
-                                    if exit_code == 127 {
-                                        execution_status = "ToolUnavailable".to_string();
-                                        exec_status_enum = ExecutionStatus::Unsupported;
-                                    } else if exit_code == 124 {
-                                        execution_status = "Timeout".to_string();
-                                        exec_status_enum = ExecutionStatus::Timeout;
-                                    } else if exit_code != 0 {
-                                        execution_status = "Failed".to_string();
-                                        exec_status_enum = ExecutionStatus::Failed;
-                                    }
+                                    let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
+                                    execution_status = st_label.to_string();
+                                    exec_status_enum = st_enum;
                                     let tool_text = format!("{}\n{}", k.stdout, k.stderr);
                                     raw_output = format!(
                                         "KNOWDIT:\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}, internal_type_edges={}, static_findings={}",
@@ -1773,6 +1859,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     );
                                     if exit_code == 0 && knowdit_output_has_finding(&tool_text) {
                                         witness_present = true;
+                                        formal_verdict = FormalVerdict::CounterexampleFound;
                                         counterexample = Some("Knowdit semantic / Movy suffix-chaining engine discovered multi-step path".to_string());
                                     }
                                 }
@@ -1949,23 +2036,58 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 hasher.update(raw_output.as_bytes());
                 let raw_output_sha256 = format!("{:x}", hasher.finalize());
 
-                let mut measured_reward: f64 = 0.10;
-                if execution_status == "Completed" || exit_code == 0 {
-                    measured_reward += 0.25;
+                // Corroboration check for MoveScanner regex structural hints:
+                // Only promote a MoveScanner regex hint to witness_present=true when an independent
+                // dynamic/formal co-verifier confirms a causal witness on the exact target!
+                if !dry_run && movescanner_structural_hint && !witness_present && exec_status_enum == ExecutionStatus::Completed {
+                    if let Some(ref co) = precomputed_co_verifier {
+                        if co.2
+                            && verify_causal_witness_match(
+                                &active_seed.target_protocol,
+                                &active_seed.target_module,
+                                &active_seed.target_function,
+                                &co.3,
+                                &co.0,
+                            )
+                        {
+                            witness_present = true;
+                            formal_verdict = FormalVerdict::CounterexampleFound;
+                            counterexample = Some(format!(
+                                "MoveScanner structural hint corroborated by independent verifier {}",
+                                co.0
+                            ));
+                        }
+                    }
                 }
-                if witness_present {
-                    measured_reward += 0.35;
-                }
-                measured_reward += coverage_estimate * 0.30;
-                if duration_ms < 500 {
-                    measured_reward += 0.05;
-                } else if duration_ms > 10_000 {
-                    measured_reward = (measured_reward - 0.10).max(0.05);
-                }
-                let measured_reward = measured_reward.clamp(0.05, 1.0);
 
-                let exec_event = ExecutionEvent {
-                    job_id: format!("JOB-EXEC-{}-{}", iter_count, Utc::now().timestamp_millis()),
+                let smt_ig_bits = if matches!(selected_arm, ToolArm::Z3Cvc5Smt | ToolArm::SuiMoveProver | ToolArm::CertoraCvlm)
+                    && witness_present
+                    && spec_provenance != "MODEL_TEMPLATE_UNGROUNDED"
+                {
+                    (branches_inverted.max(1) as f64 * 16.0).min(64.0)
+                } else {
+                    0.0
+                };
+                let measured_reward = shadow_rust_controller::scheduler::compute_grounded_execution_reward(
+                    &execution_status,
+                    exit_code,
+                    formal_verdict.as_str(),
+                    &spec_provenance,
+                    witness_present,
+                    (coverage_estimate.clamp(0.0, 1.0) * 10_000.0) as u32,
+                    smt_ig_bits,
+                    duration_ms,
+                    60_000,
+                    0.0,
+                );
+
+                let mut exec_event = ExecutionEvent {
+                    job_id: format!(
+                        "JOB-EXEC-{}-{}-{}",
+                        std::process::id(),
+                        iter_count,
+                        Utc::now().timestamp_millis()
+                    ),
                     mission_id: mission_key.clone(),
                     arm: selected_arm.name().to_string(),
                     package_path: pkg_path.display().to_string(),
@@ -2023,9 +2145,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // 7. Genuine Disjoint Secondary Verification & 7-Rule Gate (Zero Mock Audit in Daemon)
                 let mut verified_findings: Vec<NormalizedResult> = Vec::new();
+                let mut technical_verified_sub_threshold: Vec<NormalizedResult> = Vec::new();
                 let mut rejected_fps: Vec<(String, String)> = Vec::new();
                 let mut witness_status = if witness_present {
                     "WITNESS_CANDIDATE".to_string()
+                } else if movescanner_structural_hint {
+                    "STRUCTURAL_HINT_ONLY".to_string()
+                } else if execution_status != "Completed" {
+                    execution_status.clone()
                 } else {
                     "CLEAN_EXECUTION".to_string()
                 };
@@ -2137,7 +2264,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         parallax_slice_report.as_ref(),
                         2.0,
                     );
-                    if seed_replay_ok && dynamic_usd > 100.0 {
+                    // Technical fork reproduction (E2) is strictly independent of the economic $100 threshold (E3)!
+                    if seed_replay_ok {
                         fork_reproduced = true;
                     }
 
@@ -2183,7 +2311,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let pl = p.to_lowercase();
                         pl.contains("dummy_admin_cap") || pl.contains("unauthorized_admin") || pl.contains("synthetic_capability")
                     });
-                    candidate.evidence_refs = vec![exec_event.raw_output_sha256.clone()];
+                    let mut cand_refs = real_evidence_refs.clone();
+                    cand_refs.push(format!("sha256:{}", exec_event.raw_output_sha256));
+                    candidate.evidence_refs = cand_refs;
                     candidate.counterexample_witness = Some(serde_json::json!({
                         "trace": counterexample.clone().unwrap_or_default(),
                         "checkpoint": resolved_ctx.checkpoint,
@@ -2288,11 +2418,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for vf in verified_findings {
                     match evaluate_finding_with_validation_gate(&vf, gate_d_tripped, &validation_gate) {
                         Ok(strict_verdict) => {
-                            println!("[StrictGateVerdict] Finding {} verified={}: {:?}", vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason);
-                            if strict_verdict.overall_verified {
+                            println!(
+                                "[StrictGateVerdict] Finding {} E2_technical={} E3_bounty={} class={}: {:?}",
+                                vf.job_id,
+                                strict_verdict.technical_verified,
+                                strict_verdict.economic_bounty_eligible,
+                                strict_verdict.classification,
+                                strict_verdict.rejection_reason
+                            );
+                            if strict_verdict.economic_bounty_eligible {
                                 let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
                                 println!("[StorageRouter] Writeback {}: {}", vf.job_id, write_status);
                                 strictly_verified.push(vf);
+                            } else if strict_verdict.is_technical_witness_sub_threshold() {
+                                // Strictly separate E2 technical witness (<= $100, e.g. DoS/freeze/auth-bypass)
+                                // from False Positives: NEVER push to rejected_fps or S7NegativeCache or Cognee FP penalties!
+                                println!(
+                                    "[TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); preserved as TECHNICAL_WITNESS_SUB_THRESHOLD",
+                                    vf.job_id, strict_verdict.gate_c_net_extraction_usd
+                                );
+                                technical_verified_sub_threshold.push(vf);
                             } else {
                                 let reason = strict_verdict
                                     .rejection_reason
@@ -2310,11 +2455,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 verified_findings = strictly_verified;
                 if !verified_findings.is_empty() {
                     witness_status = "WITNESS_CONFIRMED".to_string();
+                } else if !technical_verified_sub_threshold.is_empty() {
+                    witness_status = "TECHNICAL_WITNESS_SUB_THRESHOLD".to_string();
                 } else if !rejected_fps.is_empty() {
                     witness_status = "WITNESS_REJECTED_FP".to_string();
                 }
 
-                // Post-StrictGateVerdict Markov transitions: S8AcceptedBounty ONLY when strictly verified!
+                // Post-StrictGateVerdict Markov transitions:
+                // - S8AcceptedBounty ONLY when strictly verified E3 bounty
+                // - E2 sub-threshold technical witnesses stay at S6IndependentCheck (NEVER pushed into S7NegativeCache!)
+                // - Only genuine FP rejections transition into S7NegativeCache
                 if markov_machine.current_state == shadow_rust_controller::scheduler_mmode::CampaignState::S4AnomalyFlagged {
                     let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S5ForkSimulation);
                     markov_policy.record_transition(4, 5);
@@ -2323,7 +2473,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if !verified_findings.is_empty() {
                         let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S8AcceptedBounty);
                         markov_policy.record_transition(6, 8);
-                    } else {
+                    } else if technical_verified_sub_threshold.is_empty() {
                         let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S7NegativeCache);
                         markov_policy.record_transition(6, 7);
                     }
@@ -2442,25 +2592,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
 
-                for fp in &rejected_fps {
-                    let _ = storage_router.apply_cognee_feedback(
-                        &format!("DAEMON-FP-{}", iter_count),
-                        selected_arm.name(),
-                        selected_arm.name(),
-                        "FALSIFIED_FALSE_POSITIVE",
-                        &fp.1,
-                    ).await;
+                if !rejected_fps.is_empty() {
+                    let combined_fp_reason = rejected_fps
+                        .iter()
+                        .map(|(_, r)| r.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    let _ = storage_router
+                        .apply_cognee_feedback(
+                            &exec_event.job_id,
+                            selected_arm.name(),
+                            selected_arm.name(),
+                            "FALSIFIED_FALSE_POSITIVE",
+                            &combined_fp_reason,
+                        )
+                        .await;
                 }
 
-                if !verified_findings.is_empty() {
+                // Single unified reward applied identically to RAM Ucb1Bandit, ucb1_bi_telemetry.jsonl,
+                // execution_events.jsonl, strategy_bandit_state/history, and sophia_episodes!
+                let final_reward = if !verified_findings.is_empty() {
                     let dump_path = storage_router.dump_latest_verified_bounties(&verified_findings)?;
                     println!("[StorageRouter] Dumped verified bounties to: {}", dump_path.display());
-                    bandit.update_reward(selected_arm, measured_reward);
+                    measured_reward
+                } else if !technical_verified_sub_threshold.is_empty() {
+                    // Valid E2 technical witness (<= $100) — NO FP penalty!
+                    measured_reward
                 } else if !rejected_fps.is_empty() {
-                    bandit.apply_cognee_fp_penalty(selected_arm, 1);
-                    bandit.update_reward(selected_arm, 0.15);
+                    bandit.apply_cognee_fp_penalty(selected_arm, rejected_fps.len());
+                    0.0
                 } else {
-                    bandit.update_reward(selected_arm, measured_reward);
+                    measured_reward
+                };
+                exec_event.reward = final_reward;
+                bandit.update_reward(selected_arm, final_reward);
+                if execution_status == "ToolUnavailable" || exit_code == 127 {
+                    eprintln!(
+                        "[UCB1 Scheduler] Masking unavailable tool arm={} (exit={}) so it stops consuming exploration reserve pulls",
+                        selected_arm.name(),
+                        exit_code
+                    );
+                    bandit.mark_arm_unavailable(selected_arm);
                 }
 
                 let telem_row = Ucb1BiTelemetryRow {
@@ -2471,11 +2643,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     d2_triplet: format!("DT_{}_{}", active_seed.defect_triple_id, pred_label),
                     arm_name: selected_arm.name().to_string(),
                     discounted_pulls: bandit.arms.get(&selected_arm).map(|s| s.discounted_pulls).unwrap_or(iter_count as f64),
-                    empirical_mean: bandit.arms.get(&selected_arm).map(|s| s.empirical_mean).unwrap_or(measured_reward),
+                    empirical_mean: bandit.arms.get(&selected_arm).map(|s| s.empirical_mean).unwrap_or(final_reward),
                     exploration_bonus: if is_exploration { 0.15 } else { 0.05 },
                     cognee_penalty: bandit.cognee_penalty_offset.get(&selected_arm).copied().unwrap_or(0.0),
                     ucb_score: selected_arm_score,
-                    measured_reward,
+                    measured_reward: final_reward,
                     coverage_delta_bps: (coverage_estimate * 10000.0) as u32,
                     witness_status,
                     duration_ms,
@@ -2522,8 +2694,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 neo_entry.0 += 1;
                 neo_entry.1 = telem_row.ucb_score;
 
-                // 8b. Closed-Loop Episodic & Anti-Repeat Graph Writeback (Sophia III + Cognee + Neo4j L3)
+                // 8b. Closed-Loop Episodic & Anti-Repeat Graph Writeback (Sophia III + Cognee + Bandit SQLite + Neo4j L3)
                 if !dry_run {
+                    if let Err(e) = storage_router.persist_bandit_state(
+                        &bandit,
+                        selected_arm.name(),
+                        final_reward,
+                        final_reward.clamp(0.0, 1.0),
+                        &pred_label,
+                        &exec_event.job_id,
+                        &exec_event.spec_provenance,
+                    ) {
+                        eprintln!("[BanditPersistence] Failed to persist strategy_bandit_state: {}", e);
+                    }
                     if !storage_isolated {
                         match storage_router.replay_delta_log_to_bigquery(&cloud_sync, None).await {
                             Ok(replayed) if replayed > 0 => {
@@ -2543,15 +2726,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     let should_apply_cognee_negative_feedback = verified_findings.is_empty()
+                        && technical_verified_sub_threshold.is_empty()
+                        && rejected_fps.is_empty()
                         && (matches!(
                             exec_status_enum,
-                            ExecutionStatus::Failed | ExecutionStatus::Timeout | ExecutionStatus::Unsupported
-                        ) || exec_event.formal_verdict == "ToolError"
-                            || (telem_row.witness_status == "WITNESS_REJECTED_FP" && rejected_fps.is_empty()));
+                            ExecutionStatus::Failed | ExecutionStatus::Timeout
+                        ) || (exec_event.formal_verdict == "ToolError" && execution_status != "ToolUnavailable")
+                            || telem_row.witness_status == "WITNESS_REJECTED_FP");
                     if should_apply_cognee_negative_feedback {
                         let _ = storage_router
                             .apply_cognee_feedback(
-                                &mission_key,
+                                &exec_event.job_id,
                                 selected_arm.name(),
                                 selected_arm.name(),
                                 &telem_row.witness_status,
@@ -2562,9 +2747,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                             .await;
                     }
+                    let sophia_mk = shadow_rust_controller::storage_router::SophiaMissionKey::from_seed(
+                        active_seed,
+                        Some(&compiled_artifacts.property_id),
+                        DAEMON_TOOL_POLICY_VERSION,
+                    );
                     if let Ok((ep_cnt, ev_cnt, neo_ok)) = storage_router
-                        .record_daemon_iteration_memory_and_graph_with_digest(
-                            &mission_key,
+                        .record_daemon_iteration_with_mission_key(
+                            &exec_event.job_id,
                             &compiled_artifacts.property_id,
                             &active_seed.target_protocol,
                             &active_seed.target_module,
@@ -2572,10 +2762,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             active_seed.defect_triple_id,
                             selected_arm.name(),
                             &telem_row.arm_name,
-                            measured_reward,
+                            final_reward,
                             telem_row.ucb_score,
                             &telem_row.witness_status,
-                            &active_seed.package_digest,
+                            &sophia_mk,
+                            &real_evidence_refs,
                         )
                         .await
                     {
@@ -2586,7 +2777,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
 
-                circuit_breaker.record_step(selected_arm, measured_reward, None);
+                circuit_breaker.record_step(selected_arm, final_reward, None);
 
                 if max_iters > 0 && iter_count >= max_iters {
                     println!("\n[RUST-CONTROLLER-DAEMON] Successfully completed {} requested iterations. Terminating daemon.", iter_count);
@@ -2745,12 +2936,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             "[Audit StrictGateVerdict] Finding {} verified={}: {:?}",
                             vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason
                         );
-                        if strict_verdict.overall_verified {
+                        if strict_verdict.economic_bounty_eligible {
                             let _ = storage_router.write_verified_finding(vf, &cloud_sync, None).await;
                             strictly_verified_ids.insert(vf.job_id.clone());
                             if first_strict_bounty_score.is_none() {
                                 first_strict_bounty_score = Some(vf.p_bounty_score);
                             }
+                        } else if strict_verdict.is_technical_witness_sub_threshold() {
+                            println!(
+                                "[Audit TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); NOT pushed to rejected FPs",
+                                vf.job_id, strict_verdict.gate_c_net_extraction_usd
+                            );
                         } else {
                             let reason = strict_verdict
                                 .rejection_reason
@@ -3637,20 +3833,35 @@ fn select_next_adaptive_mission_idx(
                 cand_seed.target_protocol, cand_seed.target_module, cand_seed.target_function
             );
             let desc_key = format!("{} [DT_{:04}]", target_key, cand_seed.defect_triple_id);
-            let topo_key = format!("{}:DT_{:04}", target_key, cand_seed.defect_triple_id);
+            let mission_key_6tuple = shadow_rust_controller::storage_router::SophiaMissionKey::from_seed(
+                cand_seed,
+                None,
+                DAEMON_TOOL_POLICY_VERSION,
+            );
+            let mk_hex = mission_key_6tuple.compute_hash();
+            let legacy_topo_key = format!("{}:DT_{:04}", target_key, cand_seed.defect_triple_id);
             let mut th = sha2::Sha256::new();
-            th.update(topo_key.as_bytes());
-            let topo_hex = format!("{:x}", th.finalize());
+            th.update(legacy_topo_key.as_bytes());
+            let legacy_topo_hex = format!("{:x}", th.finalize());
 
-            if !dry_run && persisted_fb.refuted_topologies.contains(&topo_hex) {
-                let same_digest = persisted_fb
-                    .refuted_topology_digests
-                    .get(&topo_hex)
-                    .map(|stored| stored.is_empty() || stored == &cand_seed.package_digest)
-                    .unwrap_or(true);
-                if same_digest {
-                    sophia_skipped += 1;
-                    continue;
+            let matched_refuted_hash = if persisted_fb.refuted_topologies.contains(&mk_hex) {
+                Some(mk_hex.as_str())
+            } else if persisted_fb.refuted_topologies.contains(&legacy_topo_hex) {
+                Some(legacy_topo_hex.as_str())
+            } else {
+                None
+            };
+            if !dry_run {
+                if let Some(ref_hash) = matched_refuted_hash {
+                    let same_digest = persisted_fb
+                        .refuted_topology_digests
+                        .get(ref_hash)
+                        .map(|stored| stored.is_empty() || stored == &cand_seed.package_digest)
+                        .unwrap_or(true);
+                    if same_digest {
+                        sophia_skipped += 1;
+                        continue;
+                    }
                 }
             }
 
@@ -5452,5 +5663,52 @@ mod candidate_input_tests {
         assert!(concrete_cand.is_some());
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_v13_main_validation_gate_enforces_unverified_target_and_e2_e3_separation() {
+        use super::evaluate_finding_with_validation_gate;
+        use shadow_rust_controller::result_schema::{ExecutionStatus, NormalizedResult, PropertyStatus};
+        use shadow_rust_controller::validation_gate::ValidationGate;
+
+        let gate = ValidationGate::new();
+        let mut base = NormalizedResult::default();
+        base.job_id = "JOB-MAIN-V13-1".to_string();
+        base.property_id = "PROP_SWAP".to_string();
+        base.execution_status = ExecutionStatus::Completed;
+        base.property_status = PropertyStatus::ViolationCandidate;
+        base.target_protocol = "Aftermath".to_string();
+        base.target_module = "pool".to_string();
+        base.coverage_scope = "sources".to_string();
+        base.p_bounty_score = 0.96;
+        base.delta_accum_usd = 500.0;
+
+        // 1. Fake 0x*_mainnet digest MUST fail closed at Gate A
+        let mut fake_mainnet = base.clone();
+        fake_mainnet.package_digest = "0xaftermath_mainnet".to_string();
+        let err = evaluate_finding_with_validation_gate(&fake_mainnet, false, &gate)
+            .expect_err("Fake 0x*_mainnet digest must be rejected fail-closed at Gate A");
+        assert!(err.contains("REJECTED_GATE_A_UNVERIFIED_TARGET"));
+
+        // 2. 0x1 prefix spoof MUST fail closed at Gate A
+        let mut prefix_spoof = base.clone();
+        prefix_spoof.package_digest =
+            "0x1deadbeef0000000000000000000000000000000000000000000000000000000".to_string();
+        let err2 = evaluate_finding_with_validation_gate(&prefix_spoof, false, &gate)
+            .expect_err("0x1 prefix spoof must be rejected fail-closed at Gate A");
+        assert!(err2.contains("REJECTED_GATE_A_UNVERIFIED_TARGET"));
+
+        // 3. Verified Cetus mainnet target with $0 extraction (DoS/freeze) is E2 technical_verified, NOT FP!
+        let mut dos_e2 = base.clone();
+        dos_e2.target_protocol = "Cetus".to_string();
+        dos_e2.package_digest =
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string();
+        dos_e2.delta_accum_usd = 0.0;
+        let v = evaluate_finding_with_validation_gate(&dos_e2, false, &gate)
+            .expect("Verified Cetus mainnet target should reach StrictGateVerdict");
+        assert!(v.technical_verified);
+        assert!(!v.economic_bounty_eligible);
+        assert!(v.is_technical_witness_sub_threshold());
+        assert!(!v.is_false_positive_rejection());
     }
 }

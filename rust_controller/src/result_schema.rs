@@ -135,11 +135,24 @@ impl Default for NormalizedResult {
     }
 }
 
+/// Canonical mapping from subprocess exit code to `(execution_status_label, ExecutionStatus)`.
+/// Ensures exit 124 (timeout) is ALWAYS `"Timeout"` (never `"Completed"`) and exit 127 is `"ToolUnavailable"`.
+pub fn classify_exit_code_status(exit_code: i32) -> (&'static str, ExecutionStatus) {
+    match exit_code {
+        0 => ("Completed", ExecutionStatus::Completed),
+        124 => ("Timeout", ExecutionStatus::Timeout),
+        127 => ("ToolUnavailable", ExecutionStatus::Unsupported),
+        _ => ("Failed", ExecutionStatus::Failed),
+    }
+}
+
 /// Summary report emitted by the Anti-False-Positive Filter ($\Phi_{\text{filter}}$).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntiFpFilterReport {
     pub total_candidates_evaluated: usize,
     pub passed_verified_findings: Vec<NormalizedResult>,
+    #[serde(default)]
+    pub technical_witnesses_sub_threshold: Vec<NormalizedResult>,
     pub rejected_false_positives: Vec<(String, String)>,
     pub filter_rejection_rate_pct: f64,
 }
@@ -209,21 +222,16 @@ impl NormalizedResult {
         }
 
         // --------------------------------------------------------------------
-        // Rule 3: Economic Viability Filter (Netto-Akkumulation > Gas-Kosten, kein Rundungs-Noise)
+        // Rule 3 (V13 E2 != E3 Separation): Technical verification (E2) is strictly separated
+        // from economic $100 bounty prioritization (E3). Non-monetary or sub-$100 technical bugs
+        // (e.g., DoS, fund freeze, auth bypass, or <$100 extraction) MUST NOT be rejected here
+        // as False Positives; economic bounty eligibility is evaluated separately at Gate C (E3).
         // --------------------------------------------------------------------
-        if self.property_status == PropertyStatus::ViolationCandidate && self.delta_accum_usd > 0.0 {
-            if self.delta_accum_usd <= self.gas_cost_usd {
-                return Err(format!(
-                    "REJECTED_RULE3_ECONOMIC_UNVIABLE: Gross extraction ${:.4} does not exceed gas cost ${:.4}",
-                    self.delta_accum_usd, self.gas_cost_usd
-                ));
-            }
-            if (self.delta_accum_usd - self.gas_cost_usd) < 0.01 {
-                return Err(format!(
-                    "REJECTED_RULE3_ROUNDING_NOISE: Net profit ${:.4} is insignificant rounding noise (< $0.01)",
-                    self.delta_accum_usd - self.gas_cost_usd
-                ));
-            }
+        if !self.delta_accum_usd.is_finite() || self.delta_accum_usd < 0.0 {
+            return Err(format!(
+                "REJECTED_RULE3_INVALID_EXTRACTION_METRIC: delta_accum_usd ({}) must be finite and non-negative",
+                self.delta_accum_usd
+            ));
         }
 
         // --------------------------------------------------------------------
@@ -338,6 +346,15 @@ impl NormalizedResult {
         Ok(())
     }
 
+    /// Evaluates whether this finding meets the E3 economic bounty threshold (`net_extraction > $100`),
+    /// strictly independent of E2 technical verification soundness.
+    pub fn is_economic_bounty_eligible(&self, attacker_self_equity_usd: f64) -> bool {
+        self.delta_accum_usd.is_finite()
+            && self.gas_cost_usd.is_finite()
+            && attacker_self_equity_usd.is_finite()
+            && (self.delta_accum_usd - self.gas_cost_usd - attacker_self_equity_usd) > 100.0
+    }
+
     /// Evaluates whether the candidate finding passes the 9-Rule Ground-Truth Gate (PDF 4, pp. 12-13 + Move Linter Guard + Anti-Markdown-20 Guard).
     pub fn passes_ground_truth_gate(&self) -> bool {
         self.explain_gate_verdict(false).is_ok()
@@ -401,6 +418,7 @@ pub fn apply_phi_anti_fp_filter(
     AntiFpFilterReport {
         total_candidates_evaluated: total,
         passed_verified_findings: passed,
+        technical_witnesses_sub_threshold: Vec::new(),
         rejected_false_positives: rejected,
         filter_rejection_rate_pct: rejection_rate,
     }
@@ -452,8 +470,12 @@ pub enum GateAQuarantineReason {
     AdminOnlyEntry,
 }
 
-/// Strict 4-Gate Pipeline Verdict combining Gate A, Gate B (Bayesian Posterior >= 0.9346),
-/// Gate D (Circuit Breaker != Tripped), and Gate C (Net Extraction - Attacker Self Equity > $100).
+/// Strict 4-Gate Pipeline Verdict strictly separating:
+/// - **E2 (`technical_verified`)**: Gate A + Gate B (Bayesian Posterior >= 0.9346) + Gate D (Circuit Breaker != Tripped)
+///   — INDEPENDENT of the economic `$100` bounty threshold!
+/// - **E3 (`economic_bounty_eligible` / `overall_verified`)**: E2 + Gate C (`Net Extraction - Attacker Self Equity > $100`).
+/// Technically valid findings with `<= $100` net extraction (e.g., DoS, freeze, auth bypass) are classified as
+/// `TECHNICAL_WITNESS_SUB_THRESHOLD` and MUST NOT be treated as False Positives.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StrictGateVerdict {
     pub gate_a_passed: bool,
@@ -463,6 +485,12 @@ pub struct StrictGateVerdict {
     pub gate_d_circuit_breaker_tripped: bool,
     pub gate_c_net_extraction_usd: f64,
     pub gate_c_passed: bool,
+    #[serde(default)]
+    pub technical_verified: bool,
+    #[serde(default)]
+    pub economic_bounty_eligible: bool,
+    #[serde(default)]
+    pub classification: String,
     pub overall_verified: bool,
     pub rejection_reason: Option<String>,
 }
@@ -478,8 +506,17 @@ impl StrictGateVerdict {
         let gate_a_passed = gate_a_quarantine.is_none();
         let gate_b_passed = gate_b_posterior >= 0.9346;
         let gate_c_net = net_extraction_usd - attacker_self_equity_usd;
-        let gate_c_passed = gate_c_net > 100.0;
-        let overall_verified = gate_a_passed && gate_b_passed && !gate_d_tripped && gate_c_passed;
+        let gate_c_passed = gate_c_net.is_finite() && gate_c_net > 100.0;
+        let technical_verified = gate_a_passed && gate_b_passed && !gate_d_tripped;
+        let economic_bounty_eligible = technical_verified && gate_c_passed;
+        let overall_verified = economic_bounty_eligible;
+        let classification = if economic_bounty_eligible {
+            "VERIFIED_BOUNTY_E3".to_string()
+        } else if technical_verified {
+            "TECHNICAL_WITNESS_SUB_THRESHOLD".to_string()
+        } else {
+            "REJECTED_FP".to_string()
+        };
         let rejection_reason = if !gate_a_passed {
             Some(format!("REJECTED_GATE_A_QUARANTINE: {:?}", gate_a_quarantine.unwrap()))
         } else if !gate_b_passed {
@@ -487,7 +524,10 @@ impl StrictGateVerdict {
         } else if gate_d_tripped {
             Some("REJECTED_GATE_D_CIRCUIT_BREAKER_TRIPPED".to_string())
         } else if !gate_c_passed {
-            Some(format!("REJECTED_GATE_C_NET_EXTRACTION_LOW: net extraction ${:.2} <= $100.0", gate_c_net))
+            Some(format!(
+                "TECHNICAL_WITNESS_SUB_THRESHOLD (GATE_C_NET_EXTRACTION_LOW): technical E2 verified; net extraction ${:.2} <= $100.0 bounty threshold",
+                gate_c_net
+            ))
         } else {
             None
         };
@@ -499,8 +539,22 @@ impl StrictGateVerdict {
             gate_d_circuit_breaker_tripped: gate_d_tripped,
             gate_c_net_extraction_usd: gate_c_net,
             gate_c_passed,
+            technical_verified,
+            economic_bounty_eligible,
+            classification,
             overall_verified,
             rejection_reason,
         }
+    }
+
+    /// Returns `true` when the finding is technically verified (E2) but below the `$100` E3 bounty threshold.
+    /// Such findings MUST NOT be routed to `rejected_fps`, `S7NegativeCache`, or negative Cognee FP penalties.
+    pub fn is_technical_witness_sub_threshold(&self) -> bool {
+        self.technical_verified && !self.economic_bounty_eligible
+    }
+
+    /// Returns `true` only when a technical verification gate (A, B, or D) failed.
+    pub fn is_false_positive_rejection(&self) -> bool {
+        !self.technical_verified
     }
 }

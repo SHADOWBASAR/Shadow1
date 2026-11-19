@@ -270,6 +270,137 @@ use sui_types::storage::BackingStore;
 use sui_types::storage::{BackingPackageStore, ObjectStore};
 use tracing::{info, warn};
 
+pub const DEFAULT_MAX_STARTUP_SEEDS: usize = 4096;
+
+/// Wraps a LibAFL mutator so `disabled_mutators` in `movy_control_<target>.json` takes live effect
+/// without silently discarding controller steering.
+struct ControllableMutator<M> {
+    inner: M,
+}
+
+impl<M> ControllableMutator<M> {
+    fn new(inner: M) -> Self {
+        Self { inner }
+    }
+}
+
+impl<M: libafl_bolts::Named> libafl_bolts::Named for ControllableMutator<M> {
+    fn name(&self) -> &std::borrow::Cow<'static, str> {
+        self.inner.name()
+    }
+}
+
+impl<I, S, M> libafl::mutators::Mutator<I, S> for ControllableMutator<M>
+where
+    M: libafl::mutators::Mutator<I, S> + libafl_bolts::Named,
+{
+    fn mutate(
+        &mut self,
+        state: &mut S,
+        input: &mut I,
+    ) -> Result<libafl::mutators::MutationResult, libafl::Error> {
+        if crate::executor::is_mutator_disabled(self.inner.name().as_ref()) {
+            return Ok(libafl::mutators::MutationResult::Skipped);
+        }
+        self.inner.mutate(state, input)
+    }
+
+    fn post_exec(
+        &mut self,
+        state: &mut S,
+        new_corpus_id: Option<libafl::corpus::CorpusId>,
+    ) -> Result<(), libafl::Error> {
+        self.inner.post_exec(state, new_corpus_id)
+    }
+}
+
+pub fn resolve_max_startup_seeds() -> usize {
+    std::env::var("MOVY_MAX_STARTUP_SEEDS")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(DEFAULT_MAX_STARTUP_SEEDS)
+}
+
+/// Collects candidate seed files across `corpus/` and `queue/` in deterministic order:
+/// 1. Priority SMT/SAT witness seeds (`smt_sat_witness_*`, `sat_bcs_seed_*`) FIRST,
+/// 2. Newest modification time (`mtime`) first within each tier,
+/// 3. Lexicographical path tie-breaker for full determinism.
+pub fn collect_prioritized_startup_seed_paths(dirs: &[PathBuf], max_candidates: usize) -> Vec<PathBuf> {
+    let mut entries: Vec<(bool, std::time::SystemTime, PathBuf)> = Vec::new();
+    for dir in dirs {
+        if !dir.exists() {
+            continue;
+        }
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let path = entry.path();
+            let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if !path.is_file()
+                || fname.starts_with('.')
+                || fname.ends_with(".metadata")
+                || fname == "0.json"
+            {
+                continue;
+            }
+            let is_priority =
+                fname.starts_with("smt_sat_witness_") || fname.starts_with("sat_bcs_seed_");
+            let mtime = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            entries.push((is_priority, mtime, path));
+        }
+    }
+    entries.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    entries
+        .into_iter()
+        .take(max_candidates)
+        .map(|(_, _, p)| p)
+        .collect()
+}
+
+/// Resolves target-specific `movy_control_<target>.json` / `<out_dir>/movy_control.json` paths first,
+/// falling back to global `<ipc_dir>/movy_control.json` ONLY when NO target-specific file exists.
+pub fn resolve_cognition_control_paths(output: Option<&Path>, ipc_dir: &Path) -> Vec<PathBuf> {
+    let mut target_specific: Vec<PathBuf> = Vec::new();
+    let mut seen = BTreeSet::new();
+    if let Some(out_dir) = output {
+        let local_ctrl = out_dir.join("movy_control.json");
+        if local_ctrl.is_file() && seen.insert(local_ctrl.clone()) {
+            target_specific.push(local_ctrl);
+        }
+        let trace_target = resolve_trace_target_name(out_dir);
+        let scoped_target = ipc_dir.join(format!("movy_control_{}.json", trace_target));
+        if scoped_target.is_file() && seen.insert(scoped_target.clone()) {
+            target_specific.push(scoped_target);
+        }
+        if let Some(out_name) = out_dir.file_name().and_then(|s| s.to_str()) {
+            if out_name != "output_latest" && out_name != trace_target {
+                let scoped_leaf = ipc_dir.join(format!("movy_control_{}.json", out_name));
+                if scoped_leaf.is_file() && seen.insert(scoped_leaf.clone()) {
+                    target_specific.push(scoped_leaf);
+                }
+            }
+        }
+    }
+    if !target_specific.is_empty() {
+        return target_specific;
+    }
+    let global_ctrl = ipc_dir.join("movy_control.json");
+    if global_ctrl.is_file() {
+        vec![global_ctrl]
+    } else {
+        Vec::new()
+    }
+}
+
 pub fn oracles<S, E>(
     typed_bug_abort: bool,
     disable_profit_oracle: bool,
@@ -391,11 +522,11 @@ where
     let mut stages = tuple_list!(
         calib,
         StdMutationalStage::with_max_iterations(
-            SequenceMutator::new(),
+            ControllableMutator::new(SequenceMutator::new()),
             NonZero::new(max_mut_iters).unwrap(),
         ),
         StdMutationalStage::with_max_iterations(
-            ArgMutator::new(),
+            ControllableMutator::new(ArgMutator::new()),
             NonZero::new(max_mut_iters).unwrap(),
         ),
     );
@@ -433,88 +564,90 @@ where
     }
 
     if let Some(out) = output {
+        let max_startup_seeds = resolve_max_startup_seeds();
+        let seed_dirs = vec![out.join("corpus"), out.join("queue")];
+        // Collect deterministically prioritized seed paths (SMT/SAT witnesses first, then newest mtime)
+        let candidate_paths = collect_prioritized_startup_seed_paths(
+            &seed_dirs,
+            max_startup_seeds.saturating_mul(2),
+        );
         let mut loaded_seeds = 0usize;
-        'seed_load: for sub in ["corpus", "queue"] {
-            let seeds_dir = out.join(sub);
-            if seeds_dir.exists() {
-                if let Ok(entries) = std::fs::read_dir(&seeds_dir) {
-                    for entry in entries.flatten() {
-                        if let Some(limit) = time_limit {
-                            let elapsed = std::time::SystemTime::now()
-                                .duration_since(start)
-                                .unwrap_or_default();
-                            if elapsed >= Duration::from_secs((limit / 2).max(1)) {
-                                info!(
-                                    "Stopping seed ingestion after {} seeds ({:?}) to preserve fuzzing budget",
-                                    loaded_seeds, elapsed
-                                );
-                                break 'seed_load;
-                            }
+        let mut loaded_priority_seeds = 0usize;
+        for path in candidate_paths {
+            if let Some(limit) = time_limit {
+                let elapsed = std::time::SystemTime::now()
+                    .duration_since(start)
+                    .unwrap_or_default();
+                if elapsed >= Duration::from_secs((limit / 2).max(1)) {
+                    info!(
+                        "Stopping seed ingestion after {} seeds ({} SMT/SAT priority, {:?}) to preserve fuzzing budget",
+                        loaded_seeds, loaded_priority_seeds, elapsed
+                    );
+                    break;
+                }
+            }
+            if loaded_seeds >= max_startup_seeds {
+                break;
+            }
+            let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            let is_priority =
+                fname.starts_with("smt_sat_witness_") || fname.starts_with("sat_bcs_seed_");
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                let parsed_input = serde_json::from_str::<MoveFuzzInput>(&content).or_else(|_| {
+                    let v: serde_json::Value = serde_json::from_str(&content)?;
+                    let seq_val = v.get("sequence").cloned().unwrap_or(v);
+                    let seq: movy_types::input::MoveSequence = serde_json::from_value(seq_val)?;
+                    Ok::<MoveFuzzInput, serde_json::Error>(MoveFuzzInput {
+                        sequence: seq,
+                        outcome: None,
+                        magic_number_pool: std::collections::BTreeMap::new(),
+                        flash: None,
+                        display: None,
+                    })
+                });
+                if let Ok(input) = parsed_input {
+                    let all_inputs_present = input.sequence.inputs.iter().all(|arg| match arg {
+                        movy_types::input::InputArgument::Object(_, obj_arg) => {
+                            executor.executor.db.get_object(&obj_arg.id()).is_some()
                         }
-                        let path = entry.path();
-                        let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                        if !path.is_file()
-                            || fname.starts_with('.')
-                            || fname.ends_with(".metadata")
-                            || fname == "0.json"
-                        {
-                            continue;
-                        }
-                        if let Ok(content) = std::fs::read_to_string(&path) {
-                            let parsed_input = serde_json::from_str::<MoveFuzzInput>(&content).or_else(|_| {
-                                let v: serde_json::Value = serde_json::from_str(&content)?;
-                                let seq_val = v.get("sequence").cloned().unwrap_or(v);
-                                let seq: movy_types::input::MoveSequence = serde_json::from_value(seq_val)?;
-                                Ok::<MoveFuzzInput, serde_json::Error>(MoveFuzzInput {
-                                    sequence: seq,
-                                    outcome: None,
-                                    magic_number_pool: std::collections::BTreeMap::new(),
-                                    flash: None,
-                                    display: None,
-                                })
-                            });
-                            if let Ok(input) = parsed_input {
-                                if let Some(limit) = time_limit
-                                    && start.elapsed().unwrap_or_default()
-                                        > Duration::from_secs((limit / 2).max(1))
-                                {
-                                    break;
-                                }
-                                if loaded_seeds >= 2048 {
-                                    break;
-                                }
-                                let all_inputs_present = input.sequence.inputs.iter().all(|arg| {
-                                    match arg {
-                                        movy_types::input::InputArgument::Object(_, obj_arg) => {
-                                            executor.executor.db.get_object(&obj_arg.id()).is_some()
-                                        }
-                                        _ => true,
-                                    }
-                                });
-                                let all_calls_valid = all_inputs_present
-                                    && !input.sequence.commands.is_empty()
-                                    && input.sequence.commands.iter().all(|cmd| match cmd {
-                                        movy_types::input::MoveSequenceCall::Call(mc) => {
-                                            state.fuzz_state().get_function(&mc.module_id, &mc.module_name, &mc.function).is_some()
-                                                && state.fuzz_state().get_package_metadata(&mc.module_id).is_some()
-                                        }
-                                        _ => true,
-                                    })
-                                    && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                        crate::mutators::object_data::ObjectData::from_ptb(&input.sequence, &state);
-                                    }))
-                                    .is_ok();
-                                if all_calls_valid {
-                                    let _ = fuzzer.add_input(&mut state, &mut executor, &mut mgr, input);
-                                    loaded_seeds += 1;
-                                }
+                        _ => true,
+                    });
+                    let all_calls_valid = all_inputs_present
+                        && !input.sequence.commands.is_empty()
+                        && input.sequence.commands.iter().all(|cmd| match cmd {
+                            movy_types::input::MoveSequenceCall::Call(mc) => {
+                                state
+                                    .fuzz_state()
+                                    .get_function(&mc.module_id, &mc.module_name, &mc.function)
+                                    .is_some()
+                                    && state
+                                        .fuzz_state()
+                                        .get_package_metadata(&mc.module_id)
+                                        .is_some()
                             }
+                            _ => true,
+                        })
+                        && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            crate::mutators::object_data::ObjectData::from_ptb(
+                                &input.sequence,
+                                &state,
+                            );
+                        }))
+                        .is_ok();
+                    if all_calls_valid {
+                        let _ = fuzzer.add_input(&mut state, &mut executor, &mut mgr, input);
+                        loaded_seeds += 1;
+                        if is_priority {
+                            loaded_priority_seeds += 1;
                         }
                     }
                 }
             }
         }
-        info!("Ingested {} non-empty Multi-Hop PTB & SMT seeds from corpus/ and queue/", loaded_seeds);
+        info!(
+            "Ingested {} non-empty Multi-Hop PTB & SMT seeds ({} priority smt_sat_witness/sat_bcs_seed, cap={}) from corpus/ and queue/",
+            loaded_seeds, loaded_priority_seeds, max_startup_seeds
+        );
     }
 
     let pyth_vaa_nonempty = pyth_vaa_prefix
@@ -709,34 +842,10 @@ where
         }
 
         if cycle == 1 || cycle % 50 == 0 {
-            let mut candidate_paths = vec![PathBuf::from("/dev/shm/shadow_ipc/movy_control.json")];
-            if let Some(out_dir) = output {
-                candidate_paths.push(out_dir.join("movy_control.json"));
-                if let Some(target_dir_name) = out_dir
-                    .parent()
-                    .and_then(|p| p.file_name())
-                    .and_then(|s| s.to_str())
-                {
-                    candidate_paths.push(PathBuf::from(format!(
-                        "/dev/shm/shadow_ipc/movy_control_{}.json",
-                        target_dir_name
-                    )));
-                }
-                if let Some(out_name) = out_dir.file_name().and_then(|s| s.to_str()) {
-                    candidate_paths.push(PathBuf::from(format!(
-                        "/dev/shm/shadow_ipc/movy_control_{}.json",
-                        out_name
-                    )));
-                }
-            }
-            let mut seen_ctrl = BTreeSet::new();
+            let ipc_dir = Path::new("/dev/shm/shadow_ipc");
+            let candidate_paths = resolve_cognition_control_paths(output.as_deref(), ipc_dir);
             for ctrl_path in candidate_paths {
-                if !seen_ctrl.insert(ctrl_path.clone()) {
-                    continue;
-                }
-                if ctrl_path.exists()
-                    && let Ok(content) = std::fs::read_to_string(&ctrl_path)
-                {
+                if let Ok(content) = std::fs::read_to_string(&ctrl_path) {
                     let updated = crate::executor::apply_cognition_control_json(
                         state.fuzz_state_mut(),
                         &content,
@@ -1111,5 +1220,70 @@ mod f6_metrics_tests {
         assert!(vault_txt.contains("TypedBugOracle 19260817"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_cognition_control_paths_never_pollutes_target_specific_with_global() {
+        let base = std::env::temp_dir().join(format!(
+            "movy_ctrl_scope_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let ipc_dir = base.join("ipc");
+        let out_dir = base.join("w10_orderbook_hydrated").join("output_latest");
+        std::fs::create_dir_all(&ipc_dir).unwrap();
+        std::fs::create_dir_all(&out_dir).unwrap();
+
+        let global_path = ipc_dir.join("movy_control.json");
+        std::fs::write(&global_path, "{}").unwrap();
+
+        // Without target-specific file -> falls back to global
+        let fallback = resolve_cognition_control_paths(Some(&out_dir), &ipc_dir);
+        assert_eq!(fallback, vec![global_path.clone()]);
+
+        // With target-specific movy_control_<target>.json -> global MUST NOT be included
+        let target_path = ipc_dir.join("movy_control_w10_orderbook_hydrated.json");
+        std::fs::write(&target_path, "{}").unwrap();
+        let scoped = resolve_cognition_control_paths(Some(&out_dir), &ipc_dir);
+        assert_eq!(scoped, vec![target_path]);
+        assert!(!scoped.contains(&global_path));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn collect_prioritized_startup_seed_paths_puts_smt_witnesses_first_and_sorts_by_mtime() {
+        let base = std::env::temp_dir().join(format!(
+            "movy_seed_prio_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let qdir = base.join("queue");
+        std::fs::create_dir_all(&qdir).unwrap();
+
+        let old_regular = qdir.join("regular_old.json");
+        std::fs::write(&old_regular, "{}").unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+        let smt_seed = qdir.join("smt_sat_witness_P4_0.json");
+        std::fs::write(&smt_seed, "{}").unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+        let sat_bcs = qdir.join("sat_bcs_seed_P1.json");
+        std::fs::write(&sat_bcs, "{}").unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+        let new_regular = qdir.join("regular_new.json");
+        std::fs::write(&new_regular, "{}").unwrap();
+        // Hidden / metadata / 0.json must be ignored
+        std::fs::write(qdir.join(".hidden.json"), "{}").unwrap();
+        std::fs::write(qdir.join("foo.metadata"), "{}").unwrap();
+        std::fs::write(qdir.join("0.json"), "{}").unwrap();
+
+        let ordered = collect_prioritized_startup_seed_paths(&[qdir], 3);
+        assert_eq!(ordered.len(), 3);
+        // Priority SMT/SAT seeds come BEFORE regular_new even though regular_new has newer mtime!
+        assert_eq!(ordered[0], sat_bcs);
+        assert_eq!(ordered[1], smt_seed);
+        assert_eq!(ordered[2], new_regular);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

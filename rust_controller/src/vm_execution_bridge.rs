@@ -35,65 +35,321 @@ pub struct ProcessRunResult {
     pub duration_ms: u64,
 }
 
+/// Wire-exact `sui.rpc.v2` Prost message definitions matching MystenLabs `sui-rpc` (`aef7655`)
+/// and live `sui-fork-real` (`sui-fork/1.82.3`) on `:9002` / `:9005`.
 pub mod proto {
     #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Bcs {
+        #[prost(string, optional, tag = "1")]
+        pub name: Option<String>,
+        #[prost(bytes = "vec", optional, tag = "2")]
+        pub value: Option<Vec<u8>>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetServiceInfoRequest {}
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetServiceInfoResponse {
+        #[prost(string, optional, tag = "1")]
+        pub chain_id: Option<String>,
+        #[prost(string, optional, tag = "2")]
+        pub chain: Option<String>,
+        #[prost(uint64, optional, tag = "3")]
+        pub epoch: Option<u64>,
+        #[prost(uint64, optional, tag = "4")]
+        pub checkpoint_height: Option<u64>,
+        #[prost(message, optional, tag = "5")]
+        pub timestamp: Option<::prost_types::Timestamp>,
+        #[prost(uint64, optional, tag = "6")]
+        pub lowest_available_checkpoint: Option<u64>,
+        #[prost(uint64, optional, tag = "7")]
+        pub lowest_available_checkpoint_objects: Option<u64>,
+        #[prost(string, optional, tag = "8")]
+        pub server: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetObjectRequest {
+        #[prost(string, optional, tag = "1")]
+        pub object_id: Option<String>,
+        #[prost(uint64, optional, tag = "2")]
+        pub version: Option<u64>,
+        #[prost(message, optional, tag = "3")]
+        pub read_mask: Option<::prost_types::FieldMask>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Object {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub object_id: Option<String>,
+        #[prost(uint64, optional, tag = "3")]
+        pub version: Option<u64>,
+        #[prost(string, optional, tag = "4")]
+        pub digest: Option<String>,
+        #[prost(string, optional, tag = "6")]
+        pub object_type: Option<String>,
+        #[prost(bool, optional, tag = "7")]
+        pub has_public_transfer: Option<bool>,
+        #[prost(message, optional, tag = "8")]
+        pub contents: Option<Bcs>,
+        #[prost(string, optional, tag = "10")]
+        pub previous_transaction: Option<String>,
+        #[prost(uint64, optional, tag = "11")]
+        pub storage_rebate: Option<u64>,
+        #[prost(message, optional, boxed, tag = "100")]
+        pub json: Option<Box<::prost_types::Value>>,
+        #[prost(uint64, optional, tag = "101")]
+        pub balance: Option<u64>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetObjectResponse {
+        #[prost(message, optional, tag = "1")]
+        pub object: Option<Object>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Transaction {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(int32, optional, tag = "3")]
+        pub version: Option<i32>,
+        #[prost(string, optional, tag = "5")]
+        pub sender: Option<String>,
+    }
+
+    pub mod simulate_transaction_request {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+        #[repr(i32)]
+        pub enum TransactionChecks {
+            Enabled = 0,
+            Disabled = 1,
+        }
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
     pub struct SimulateTransactionRequest {
-        #[prost(bytes = "vec", tag = "1")]
-        pub transaction_bytes: Vec<u8>,
-        #[prost(string, tag = "2")]
-        pub sender: String,
-        #[prost(uint64, tag = "3")]
-        pub gas_budget: u64,
-        #[prost(uint64, tag = "4")]
-        pub gas_price: u64,
-        #[prost(string, repeated, tag = "5")]
-        pub gas_payment_objects: Vec<String>,
+        #[prost(message, optional, tag = "1")]
+        pub transaction: Option<Transaction>,
+        #[prost(message, optional, tag = "2")]
+        pub read_mask: Option<::prost_types::FieldMask>,
+        #[prost(enumeration = "simulate_transaction_request::TransactionChecks", optional, tag = "3")]
+        pub checks: Option<i32>,
+        #[prost(bool, optional, tag = "4")]
+        pub do_gas_selection: Option<bool>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GasCostSummary {
+        #[prost(uint64, optional, tag = "1")]
+        pub computation_cost: Option<u64>,
+        #[prost(uint64, optional, tag = "2")]
+        pub storage_cost: Option<u64>,
+        #[prost(uint64, optional, tag = "3")]
+        pub storage_rebate: Option<u64>,
+        #[prost(uint64, optional, tag = "4")]
+        pub non_refundable_storage_fee: Option<u64>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct ExecutionError {
+        #[prost(string, optional, tag = "1")]
+        pub description: Option<String>,
+        #[prost(uint64, optional, tag = "2")]
+        pub command: Option<u64>,
+        #[prost(int32, optional, tag = "3")]
+        pub kind: Option<i32>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct ExecutionStatus {
+        #[prost(bool, optional, tag = "1")]
+        pub success: Option<bool>,
+        #[prost(message, optional, tag = "2")]
+        pub error: Option<ExecutionError>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct TransactionEffects {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(int32, optional, tag = "3")]
+        pub version: Option<i32>,
+        #[prost(message, optional, tag = "4")]
+        pub status: Option<ExecutionStatus>,
+        #[prost(uint64, optional, tag = "5")]
+        pub epoch: Option<u64>,
+        #[prost(message, optional, tag = "6")]
+        pub gas_used: Option<GasCostSummary>,
+        #[prost(string, optional, tag = "7")]
+        pub transaction_digest: Option<String>,
+        #[prost(uint64, optional, tag = "11")]
+        pub lamport_version: Option<u64>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Event {
+        #[prost(string, optional, tag = "1")]
+        pub package_id: Option<String>,
+        #[prost(string, optional, tag = "2")]
+        pub module: Option<String>,
+        #[prost(string, optional, tag = "3")]
+        pub sender: Option<String>,
+        #[prost(string, optional, tag = "4")]
+        pub event_type: Option<String>,
+        #[prost(message, optional, tag = "5")]
+        pub contents: Option<Bcs>,
+        #[prost(message, optional, boxed, tag = "6")]
+        pub json: Option<Box<::prost_types::Value>>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct TransactionEvents {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(message, repeated, tag = "3")]
+        pub events: Vec<Event>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct BalanceChange {
+        #[prost(string, optional, tag = "1")]
+        pub address: Option<String>,
+        #[prost(string, optional, tag = "2")]
+        pub coin_type: Option<String>,
+        #[prost(string, optional, tag = "3")]
+        pub amount: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct ExecutedTransaction {
+        #[prost(string, optional, tag = "1")]
+        pub digest: Option<String>,
+        #[prost(message, optional, tag = "2")]
+        pub transaction: Option<Transaction>,
+        #[prost(message, optional, tag = "4")]
+        pub effects: Option<TransactionEffects>,
+        #[prost(message, optional, tag = "5")]
+        pub events: Option<TransactionEvents>,
+        #[prost(uint64, optional, tag = "6")]
+        pub checkpoint: Option<u64>,
+        #[prost(message, optional, tag = "7")]
+        pub timestamp: Option<::prost_types::Timestamp>,
+        #[prost(message, repeated, tag = "8")]
+        pub balance_changes: Vec<BalanceChange>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct CommandOutput {
+        #[prost(message, optional, tag = "2")]
+        pub value: Option<Bcs>,
+        #[prost(message, optional, boxed, tag = "3")]
+        pub json: Option<Box<::prost_types::Value>>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct CommandResult {
+        #[prost(message, repeated, tag = "1")]
+        pub return_values: Vec<CommandOutput>,
+        #[prost(message, repeated, tag = "2")]
+        pub mutated_by_ref: Vec<CommandOutput>,
     }
 
     #[derive(Clone, PartialEq, ::prost::Message)]
     pub struct SimulateTransactionResponse {
-        #[prost(string, tag = "1")]
-        pub execution_status: String,
-        #[prost(uint64, tag = "2")]
-        pub gas_computation_cost: u64,
-        #[prost(uint64, tag = "3")]
-        pub gas_storage_cost: u64,
-        #[prost(uint64, tag = "4")]
-        pub gas_storage_rebate: u64,
-        #[prost(bytes = "vec", repeated, tag = "5")]
-        pub return_values: Vec<Vec<u8>>,
-        #[prost(string, repeated, tag = "6")]
-        pub events_json: Vec<String>,
-        #[prost(string, optional, tag = "7")]
-        pub error_message: Option<String>,
+        #[prost(message, optional, tag = "1")]
+        pub transaction: Option<ExecutedTransaction>,
+        #[prost(message, repeated, tag = "2")]
+        pub command_outputs: Vec<CommandResult>,
     }
 
     #[derive(Clone, PartialEq, ::prost::Message)]
     pub struct SubscribeCheckpointsRequest {
-        #[prost(uint64, optional, tag = "1")]
-        pub start_checkpoint_seq: Option<u64>,
-        #[prost(uint64, optional, tag = "2")]
-        pub end_checkpoint_seq: Option<u64>,
+        #[prost(message, optional, tag = "1")]
+        pub read_mask: Option<::prost_types::FieldMask>,
     }
 
     #[derive(Clone, PartialEq, ::prost::Message)]
-    pub struct CheckpointSubscriptionEvent {
-        #[prost(uint64, tag = "1")]
-        pub sequence_number: u64,
-        #[prost(uint64, tag = "2")]
-        pub epoch: u64,
-        #[prost(string, tag = "3")]
-        pub checkpoint_digest: String,
-        #[prost(uint64, tag = "4")]
-        pub timestamp_ms: u64,
-        #[prost(uint64, tag = "5")]
-        pub transaction_count: u64,
-        #[prost(string, repeated, tag = "6")]
-        pub transaction_digests: Vec<String>,
+    pub struct CheckpointSummary {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(uint64, optional, tag = "3")]
+        pub epoch: Option<u64>,
+        #[prost(uint64, optional, tag = "4")]
+        pub sequence_number: Option<u64>,
+        #[prost(uint64, optional, tag = "5")]
+        pub total_network_transactions: Option<u64>,
+        #[prost(message, optional, tag = "9")]
+        pub timestamp: Option<::prost_types::Timestamp>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Checkpoint {
+        #[prost(uint64, optional, tag = "1")]
+        pub sequence_number: Option<u64>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(message, optional, tag = "3")]
+        pub summary: Option<CheckpointSummary>,
+        #[prost(message, repeated, tag = "6")]
+        pub transactions: Vec<ExecutedTransaction>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct SubscribeCheckpointsResponse {
+        #[prost(uint64, optional, tag = "1")]
+        pub cursor: Option<u64>,
+        #[prost(message, optional, tag = "2")]
+        pub checkpoint: Option<Checkpoint>,
+    }
+
+    /// Converts a `google.protobuf.Value` returned by `sui.rpc.v2` (`Object.json`, `Event.json`)
+    /// into standard `serde_json::Value`.
+    pub fn prost_value_to_serde_json(val: &::prost_types::Value) -> serde_json::Value {
+        match &val.kind {
+            Some(::prost_types::value::Kind::NullValue(_)) | None => serde_json::Value::Null,
+            Some(::prost_types::value::Kind::NumberValue(n)) => serde_json::Number::from_f64(*n)
+                .map(serde_json::Value::Number)
+                .unwrap_or(serde_json::Value::Null),
+            Some(::prost_types::value::Kind::StringValue(s)) => serde_json::Value::String(s.clone()),
+            Some(::prost_types::value::Kind::BoolValue(b)) => serde_json::Value::Bool(*b),
+            Some(::prost_types::value::Kind::StructValue(st)) => {
+                let mut map = serde_json::Map::new();
+                for (k, v) in &st.fields {
+                    map.insert(k.clone(), prost_value_to_serde_json(v));
+                }
+                serde_json::Value::Object(map)
+            }
+            Some(::prost_types::value::Kind::ListValue(lv)) => serde_json::Value::Array(
+                lv.values.iter().map(prost_value_to_serde_json).collect(),
+            ),
+        }
     }
 }
 
-/// Request for modern Sui gRPC `sui.rpc.v2beta2.LiveDataService/SimulateTransaction`.
+/// Response returned from `sui.rpc.v2.LedgerService/GetServiceInfo`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GrpcServiceInfoResponse {
+    pub chain_id: String,
+    pub chain: String,
+    pub epoch: u64,
+    pub checkpoint_height: u64,
+    pub server: String,
+    pub duration_ms: u64,
+}
+
+/// Request for Sui gRPC `sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GrpcSimulateTransactionRequest {
     pub transaction_bytes: Vec<u8>,
@@ -102,7 +358,7 @@ pub struct GrpcSimulateTransactionRequest {
     pub gas_budget: u64,
 }
 
-/// Response returned from modern Sui gRPC `sui.rpc.v2.LedgerService.SimulateTransaction`.
+/// Response returned from Sui gRPC `sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GrpcSimulateTransactionResponse {
     pub execution_status: String,
@@ -3093,8 +3349,210 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes zero-gas dry-run transaction simulation via `sui.rpc.v2beta2.LiveDataService/SimulateTransaction`.
-    /// Zero-Mock: Connects via native Tonic HTTP/2 gRPC + `SuiSimulationClient` verification. If offline or failing, returns an explicit typed io::Error.
+    /// Returns `true` when `bytes` are raw UTF-8 JSON (e.g. a Movy crash/queue seed JSON)
+    /// rather than binary BCS-encoded Sui `TransactionData`.
+    pub fn is_raw_json_payload(bytes: &[u8]) -> bool {
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            return false;
+        };
+        let trimmed = text.trim();
+        if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
+            return false;
+        }
+        serde_json::from_str::<serde_json::Value>(trimmed).is_ok()
+    }
+
+    fn format_tonic_status_io_error(method: &str, status: tonic::Status) -> std::io::Error {
+        let code = status.code();
+        let kind = match code {
+            tonic::Code::InvalidArgument => std::io::ErrorKind::InvalidInput,
+            tonic::Code::NotFound => std::io::ErrorKind::NotFound,
+            tonic::Code::PermissionDenied | tonic::Code::Unauthenticated => {
+                std::io::ErrorKind::PermissionDenied
+            }
+            tonic::Code::DeadlineExceeded => std::io::ErrorKind::TimedOut,
+            tonic::Code::Unavailable => std::io::ErrorKind::ConnectionRefused,
+            tonic::Code::Unimplemented => std::io::ErrorKind::Unsupported,
+            _ => std::io::ErrorKind::Other,
+        };
+        let msg = status.message().replace(['\r', '\n'], " ");
+        std::io::Error::new(
+            kind,
+            format!(
+                "gRPC {} failed: grpc_status={:?} ({}); grpc_message={}",
+                method,
+                code,
+                code as i32,
+                msg.trim()
+            ),
+        )
+    }
+
+    /// Queries `/sui.rpc.v2.LedgerService/GetServiceInfo` over pure HTTP/2 Tonic gRPC.
+    pub async fn get_service_info_grpc(
+        endpoint: &str,
+    ) -> Result<GrpcServiceInfoResponse, std::io::Error> {
+        let start = std::time::Instant::now();
+        let endpoint_obj = tonic::transport::Endpoint::from_shared(endpoint.to_string())
+            .map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("Invalid endpoint {}: {}", endpoint, e),
+                )
+            })?
+            .timeout(std::time::Duration::from_millis(5000))
+            .connect_timeout(std::time::Duration::from_millis(1500));
+
+        let channel = endpoint_obj.connect().await.map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} is unreachable: {}", endpoint, e),
+            )
+        })?;
+
+        let mut grpc_client = tonic::client::Grpc::new(channel);
+        grpc_client.ready().await.map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} not ready: {}", endpoint, e),
+            )
+        })?;
+
+        let path = tonic::codegen::http::uri::PathAndQuery::from_static(
+            "/sui.rpc.v2.LedgerService/GetServiceInfo",
+        );
+        let codec = tonic::codec::ProstCodec::<
+            proto::GetServiceInfoRequest,
+            proto::GetServiceInfoResponse,
+        >::default();
+        let response = grpc_client
+            .unary(tonic::Request::new(proto::GetServiceInfoRequest {}), path, codec)
+            .await
+            .map_err(|status| Self::format_tonic_status_io_error("GetServiceInfo", status))?;
+        let inner = response.into_inner();
+        Ok(GrpcServiceInfoResponse {
+            chain_id: inner.chain_id.unwrap_or_default(),
+            chain: inner.chain.unwrap_or_default(),
+            epoch: inner.epoch.unwrap_or(0),
+            checkpoint_height: inner.checkpoint_height.unwrap_or(0),
+            server: inner.server.unwrap_or_default(),
+            duration_ms: start.elapsed().as_millis() as u64,
+        })
+    }
+
+    /// Queries `/sui.rpc.v2.LedgerService/GetObject` over pure HTTP/2 Tonic gRPC and returns
+    /// normalized JSON compatible with PARALLAX Clock / Oracle / Shared-Object telemetry parsers.
+    pub async fn get_object_grpc(
+        endpoint: &str,
+        object_id: &str,
+        version: Option<u64>,
+    ) -> Result<serde_json::Value, std::io::Error> {
+        let endpoint_obj = tonic::transport::Endpoint::from_shared(endpoint.to_string())
+            .map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("Invalid endpoint {}: {}", endpoint, e),
+                )
+            })?
+            .timeout(std::time::Duration::from_millis(5000))
+            .connect_timeout(std::time::Duration::from_millis(1500));
+
+        let channel = endpoint_obj.connect().await.map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} is unreachable: {}", endpoint, e),
+            )
+        })?;
+
+        let mut grpc_client = tonic::client::Grpc::new(channel);
+        grpc_client.ready().await.map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} not ready: {}", endpoint, e),
+            )
+        })?;
+
+        let path = tonic::codegen::http::uri::PathAndQuery::from_static(
+            "/sui.rpc.v2.LedgerService/GetObject",
+        );
+        let proto_req = proto::GetObjectRequest {
+            object_id: Some(object_id.trim().to_string()),
+            version,
+            read_mask: Some(::prost_types::FieldMask {
+                paths: vec![
+                    "object_id".to_string(),
+                    "version".to_string(),
+                    "digest".to_string(),
+                    "object_type".to_string(),
+                    "json".to_string(),
+                    "bcs".to_string(),
+                    "balance".to_string(),
+                    "storage_rebate".to_string(),
+                ],
+            }),
+        };
+        let codec =
+            tonic::codec::ProstCodec::<proto::GetObjectRequest, proto::GetObjectResponse>::default();
+        let response = grpc_client
+            .unary(tonic::Request::new(proto_req), path, codec)
+            .await
+            .map_err(|status| Self::format_tonic_status_io_error("GetObject", status))?;
+        let obj = response.into_inner().object.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("gRPC GetObject returned empty object for {}", object_id),
+            )
+        })?;
+
+        let json_fields = obj
+            .json
+            .as_deref()
+            .map(proto::prost_value_to_serde_json)
+            .unwrap_or(serde_json::Value::Null);
+        let obj_id = obj.object_id.unwrap_or_else(|| object_id.to_string());
+        let obj_ver = obj.version.unwrap_or(0);
+        let obj_digest = obj.digest.unwrap_or_default();
+        let obj_type = obj.object_type.unwrap_or_default();
+        let bcs_len = obj
+            .bcs
+            .as_ref()
+            .and_then(|b| b.value.as_ref())
+            .map(|v| v.len())
+            .unwrap_or(0);
+
+        Ok(serde_json::json!({
+            "source": "sui.rpc.v2.LedgerService/GetObject",
+            "grpc_status": "OK",
+            "address": obj_id,
+            "objectId": obj_id,
+            "version": obj_ver,
+            "digest": obj_digest,
+            "objectType": obj_type,
+            "bcs_bytes_len": bcs_len,
+            "balance": obj.balance,
+            "storage_rebate": obj.storage_rebate,
+            "json": json_fields,
+            "content": {
+                "fields": json_fields
+            },
+            "result": {
+                "data": {
+                    "objectId": obj_id,
+                    "version": obj_ver.to_string(),
+                    "digest": obj_digest,
+                    "type": obj_type,
+                    "content": {
+                        "fields": json_fields
+                    }
+                }
+            }
+        }))
+    }
+
+    /// Executes zero-gas dry-run transaction simulation via wire-exact
+    /// `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
+    /// Zero-Mock: Refuses empty or raw JSON non-BCS payloads with `InvalidInput`;
+    /// connects via native Tonic HTTP/2 gRPC and propagates exact `grpc_status` & `grpc_message`.
     pub async fn simulate_transaction_grpc(
         endpoint: &str,
         req: &GrpcSimulateTransactionRequest,
@@ -3107,6 +3565,13 @@ impl VmExecutionBridge {
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("Invalid endpoint {}: {}", endpoint, e)))?
             .timeout(std::time::Duration::from_millis(5000))
             .connect_timeout(std::time::Duration::from_millis(1500));
+
+        if req.transaction_bytes.is_empty() || Self::is_raw_json_payload(&req.transaction_bytes) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Refused non-BCS payload (empty or raw JSON seed) for sui.rpc.v2.TransactionExecutionService/SimulateTransaction; BCS TransactionData required",
+            ));
+        }
 
         let channel = match endpoint_obj.connect().await {
             Ok(ch) => ch,
@@ -3135,46 +3600,128 @@ impl VmExecutionBridge {
             "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
         );
         let proto_req = proto::SimulateTransactionRequest {
-            transaction_bytes: req.transaction_bytes.clone(),
-            sender: req.sender.clone(),
-            gas_budget: req.gas_budget,
-            gas_price: req.gas_price,
-            gas_payment_objects: vec![],
+            transaction: Some(proto::Transaction {
+                bcs: Some(proto::Bcs {
+                    name: Some("TransactionData".to_string()),
+                    value: Some(req.transaction_bytes.clone()),
+                }),
+                digest: None,
+                version: None,
+                sender: if req.sender.trim().is_empty() {
+                    None
+                } else {
+                    Some(req.sender.clone())
+                },
+            }),
+            read_mask: Some(::prost_types::FieldMask {
+                paths: vec![
+                    "transaction.effects".to_string(),
+                    "transaction.events".to_string(),
+                    "transaction.balance_changes".to_string(),
+                    "command_outputs".to_string(),
+                ],
+            }),
+            checks: Some(proto::simulate_transaction_request::TransactionChecks::Enabled as i32),
+            do_gas_selection: Some(false),
         };
 
-        let codec = tonic::codec::ProstCodec::<proto::SimulateTransactionRequest, proto::SimulateTransactionResponse>::default();
+        let codec = tonic::codec::ProstCodec::<
+            proto::SimulateTransactionRequest,
+            proto::SimulateTransactionResponse,
+        >::default();
         let response = grpc_client
             .unary(tonic::Request::new(proto_req), path, codec)
             .await
-            .map_err(|status| {
-                std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    format!("gRPC SimulateTransaction call failed with status: {}", status),
-                )
-            })?;
+            .map_err(|status| Self::format_tonic_status_io_error("SimulateTransaction", status))?;
 
         let inner: proto::SimulateTransactionResponse = response.into_inner();
         let duration_ms = start.elapsed().as_millis() as u64;
 
-        let events: Vec<serde_json::Value> = inner
-            .events_json
-            .iter()
-            .filter_map(|s: &String| serde_json::from_str(s.as_str()).ok())
-            .collect();
+        let exec_tx = inner.transaction.as_ref();
+        let effects = exec_tx.and_then(|tx| tx.effects.as_ref());
+        let gas = effects.and_then(|eff| eff.gas_used.as_ref());
+        let status_obj = effects.and_then(|eff| eff.status.as_ref());
+
+        let (execution_status, error_message) = match status_obj {
+            Some(st) if st.success == Some(true) => ("SUCCESS".to_string(), None),
+            Some(st) => {
+                let err_msg = st
+                    .error
+                    .as_ref()
+                    .and_then(|e| e.description.clone())
+                    .or_else(|| Some("Transaction execution failed".to_string()));
+                ("FAILURE".to_string(), err_msg)
+            }
+            None => ("UNKNOWN".to_string(), None),
+        };
+
+        let mut events: Vec<serde_json::Value> = Vec::new();
+        if let Some(ev_wrap) = exec_tx.and_then(|tx| tx.events.as_ref()) {
+            for ev in &ev_wrap.events {
+                let parsed_json = ev
+                    .json
+                    .as_deref()
+                    .map(proto::prost_value_to_serde_json)
+                    .unwrap_or(serde_json::Value::Null);
+                let mut obj = match parsed_json {
+                    serde_json::Value::Object(m) => m,
+                    other => {
+                        let mut m = serde_json::Map::new();
+                        if !other.is_null() {
+                            m.insert("parsed".to_string(), other);
+                        }
+                        m
+                    }
+                };
+                if let Some(ref pkg) = ev.package_id {
+                    obj.entry("package_id".to_string())
+                        .or_insert_with(|| serde_json::Value::String(pkg.clone()));
+                }
+                if let Some(ref m) = ev.module {
+                    obj.entry("module".to_string())
+                        .or_insert_with(|| serde_json::Value::String(m.clone()));
+                }
+                if let Some(ref et) = ev.event_type {
+                    obj.entry("event_type".to_string())
+                        .or_insert_with(|| serde_json::Value::String(et.clone()));
+                }
+                events.push(serde_json::Value::Object(obj));
+            }
+        }
+        if let Some(tx) = exec_tx {
+            for bc in &tx.balance_changes {
+                events.push(serde_json::json!({
+                    "kind": "balance_change",
+                    "address": bc.address,
+                    "coin_type": bc.coin_type,
+                    "amount": bc.amount,
+                }));
+            }
+        }
+
+        let mut return_values: Vec<Vec<u8>> = Vec::new();
+        for cmd_res in &inner.command_outputs {
+            for out in &cmd_res.return_values {
+                if let Some(bytes) = out.value.as_ref().and_then(|b| b.value.clone()) {
+                    return_values.push(bytes);
+                }
+            }
+        }
 
         Ok(GrpcSimulateTransactionResponse {
-            execution_status: inner.execution_status,
-            gas_computation_cost: inner.gas_computation_cost,
-            gas_storage_cost: inner.gas_storage_cost,
-            gas_storage_rebate: inner.gas_storage_rebate,
-            return_values: inner.return_values,
+            execution_status,
+            gas_computation_cost: gas.and_then(|g| g.computation_cost).unwrap_or(0),
+            gas_storage_cost: gas.and_then(|g| g.storage_cost).unwrap_or(0),
+            gas_storage_rebate: gas.and_then(|g| g.storage_rebate).unwrap_or(0),
+            return_values,
             events,
-            error_message: inner.error_message,
+            error_message,
             duration_ms,
         })
     }
 
-    /// Establishes an async streaming connection to `sui.rpc.v2beta2.SubscriptionService/SubscribeCheckpoints`.
+    /// Establishes an async streaming connection to wire-exact
+    /// `/sui.rpc.v2.SubscriptionService/SubscribeCheckpoints`.
     /// Zero-Mock: Connects via native Tonic HTTP/2 gRPC. If offline or failing, returns an explicit typed io::Error.
     pub async fn subscribe_checkpoints_grpc_stream(
         endpoint: &str,
@@ -3205,33 +3752,59 @@ impl VmExecutionBridge {
             "/sui.rpc.v2.SubscriptionService/SubscribeCheckpoints",
         );
         let proto_req = proto::SubscribeCheckpointsRequest {
-            start_checkpoint_seq: Some(start_seq),
-            end_checkpoint_seq: Some(start_seq + count as u64),
+            read_mask: Some(::prost_types::FieldMask {
+                paths: vec![
+                    "sequence_number".to_string(),
+                    "digest".to_string(),
+                    "summary".to_string(),
+                    "transactions.digest".to_string(),
+                ],
+            }),
         };
 
-        let codec = tonic::codec::ProstCodec::<proto::SubscribeCheckpointsRequest, proto::CheckpointSubscriptionEvent>::default();
+        let codec = tonic::codec::ProstCodec::<
+            proto::SubscribeCheckpointsRequest,
+            proto::SubscribeCheckpointsResponse,
+        >::default();
         let response = grpc_client
             .server_streaming(tonic::Request::new(proto_req), path, codec)
             .await
-            .map_err(|status| {
-                std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    format!("gRPC SubscribeCheckpoints failed with status: {}", status),
-                )
-            })?;
+            .map_err(|status| Self::format_tonic_status_io_error("SubscribeCheckpoints", status))?;
 
-        let mut stream: tonic::Streaming<proto::CheckpointSubscriptionEvent> = response.into_inner();
+        let mut stream: tonic::Streaming<proto::SubscribeCheckpointsResponse> = response.into_inner();
         let mut events = Vec::with_capacity(count);
 
         while let Some(msg) = stream.message().await.map_err(|s| {
-            std::io::Error::new(std::io::ErrorKind::Other, format!("Streaming error: {}", s))
+            Self::format_tonic_status_io_error("SubscribeCheckpoints/stream", s)
         })? {
+            let ckpt = msg.checkpoint.as_ref();
+            let summary = ckpt.and_then(|c| c.summary.as_ref());
+            let seq = ckpt
+                .and_then(|c| c.sequence_number)
+                .or_else(|| summary.and_then(|s| s.sequence_number))
+                .or(msg.cursor)
+                .unwrap_or(start_seq);
+            let epoch = summary.and_then(|s| s.epoch).unwrap_or(0);
+            let digest = ckpt
+                .and_then(|c| c.digest.clone())
+                .or_else(|| summary.and_then(|s| s.digest.clone()))
+                .unwrap_or_default();
+            let timestamp_ms = summary
+                .and_then(|s| s.timestamp.as_ref())
+                .map(|ts| {
+                    let secs = ts.seconds.max(0) as u64;
+                    let nanos = ts.nanos.max(0) as u64;
+                    secs.saturating_mul(1000).saturating_add(nanos / 1_000_000)
+                })
+                .unwrap_or(0);
+            let tx_count = ckpt.map(|c| c.transactions.len()).unwrap_or(0);
+
             events.push(GrpcCheckpointSubscriptionEvent {
-                sequence_number: msg.sequence_number,
-                epoch: msg.epoch,
-                checkpoint_digest: msg.checkpoint_digest,
-                timestamp_ms: msg.timestamp_ms,
-                transaction_count: msg.transaction_count as usize,
+                sequence_number: seq,
+                epoch,
+                checkpoint_digest: digest,
+                timestamp_ms,
+                transaction_count: tx_count,
             });
             if events.len() >= count {
                 break;

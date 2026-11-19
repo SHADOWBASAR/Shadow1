@@ -231,12 +231,56 @@ def test_neo4j_live_bolt_bridge(episodic_mem: SophiaEpisodicMemory) -> None:
         assert len(results) == 1
         assert results[0]["answer"] == 42
 
-        # Anti-FP Cypher Gate test
+        # Ephemeral Anti-FP Cypher Gate test (cleaned up in finally)
+        bridge.execute_cypher(
+            """
+            MERGE (pkg:PackageVersionNode {package_digest: '0xtest_ephemeral_navi_digest', test_ephemeral_gate: true})
+            SET pkg.protocol_name = 'NAVI_Prime'
+            MERGE (fn:FunctionNode {function_id: '0xtest_ephemeral_navi::entry_borrow', test_ephemeral_gate: true})
+            SET fn.function_name = 'entry_borrow'
+            MERGE (spec:PropertySpecNode {spec_id: 'SPEC-EPHEMERAL-001', test_ephemeral_gate: true})
+            MERGE (art1:CompiledArtifactNode {artifact_id: 'ART-EPHEMERAL-1', test_ephemeral_gate: true})
+            MERGE (art2:CompiledArtifactNode {artifact_id: 'ART-EPHEMERAL-2', test_ephemeral_gate: true})
+            MERGE (exec1:FrameworkExecutionNode {exec_id: 'EXEC-EPHEMERAL-1', test_ephemeral_gate: true})
+            SET exec1.execution_status = 'COMPLETED',
+                exec1.property_status = 'VIOLATION_CANDIDATE',
+                exec1.solver_family = 'Movy_Fuzzer',
+                exec1.vacuous_requires_check = false,
+                exec1.tool_name = 'Movy_Sovereign_Core'
+            MERGE (exec2:FrameworkExecutionNode {exec_id: 'EXEC-EPHEMERAL-2', test_ephemeral_gate: true})
+            SET exec2.execution_status = 'COMPLETED',
+                exec2.solver_family = 'CVC5_BV256',
+                exec2.tool_name = 'CVC5_NonLinear_SMT_Verifier'
+            MERGE (find:FindingCandidateNode {finding_id: 'FIND-BOUNTY-001-NAVI-E1F2F1', test_ephemeral_gate: true})
+            SET find.package_digest = '0xtest_ephemeral_navi_digest'
+            MERGE (fork:ParallaxForkReplayNode {replay_id: 'FORK-EPHEMERAL-1', test_ephemeral_gate: true})
+            SET fork.reproducibility_score = 0.99,
+                fork.delta_accum_net = 1250000.0,
+                fork.checkpoint_seq = 339738000
+            MERGE (gt:CalibrationPairNode {pair_id: 'GT-EPHEMERAL-1', test_ephemeral_gate: true})
+            SET gt.patched_false_positive_count = 0
+            MERGE (pkg)-[:CONTAINS_FN]->(fn)
+            MERGE (spec)-[:TARGETS_SLICE]->(fn)
+            MERGE (spec)-[:COMPILES_TO {compiler_status: 'SUPPORTED'}]->(art1)
+            MERGE (art1)-[:EXECUTED_BY]->(exec1)
+            MERGE (spec)-[:COMPILES_TO {compiler_status: 'SUPPORTED'}]->(art2)
+            MERGE (art2)-[:EXECUTED_BY]->(exec2)
+            MERGE (exec1)-[:PRODUCES_CANDIDATE]->(find)
+            MERGE (exec2)-[:CORROBORATED_BY]->(find)
+            MERGE (exec1)-[:REPLAYED_ON_SNAPSHOT]->(fork)
+            MERGE (spec)-[:CALIBRATED_AGAINST]->(gt)
+            """
+        )
         bounties = bridge.get_verified_bounties(limit=5)
         assert len(bounties) > 0
         finding_ids = [b["finding_id"] for b in bounties]
         assert "FIND-BOUNTY-001-NAVI-E1F2F1" in finding_ids
     finally:
+        try:
+            if not bridge.failover_active:
+                bridge.execute_cypher("MATCH (n {test_ephemeral_gate: true}) DETACH DELETE n")
+        except Exception:
+            pass
         bridge.close()
 
 

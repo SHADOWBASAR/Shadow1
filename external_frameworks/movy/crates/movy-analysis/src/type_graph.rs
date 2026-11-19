@@ -209,6 +209,9 @@ fn producer_allowed(module_id: &MoveModuleId, function: &MoveFunctionAbi) -> boo
     let addr = module_id.module_address;
     let module = module_id.module_name.as_str();
     let name = function.name.as_str();
+    if name.ends_with("_for_testing") || name.contains("_for_testing_") {
+        return false;
+    }
     let is_stdlib = addr == MoveAddress::one();
     let is_sui = addr == MoveAddress::two();
     let is_other_sui_std = addr.is_sui_std() && !is_stdlib && !is_sui;

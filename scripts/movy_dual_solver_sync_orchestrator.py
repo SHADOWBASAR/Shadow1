@@ -14,6 +14,8 @@ Compliant with:
 """
 
 import os
+import re
+import signal
 import sys
 import time
 import glob
@@ -56,6 +58,11 @@ IS_VM = os.path.exists("/mnt/disks/shadow-data")
 BASE_DIR = "/mnt/disks/shadow-data" if IS_VM else str(WORKSPACE_DIR / "data")
 MOVY_RUNS = os.path.join(BASE_DIR, "movy_runs")
 SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3")
+MOVY_ANALYSIS_SQLITE = (
+    os.path.join(BASE_DIR, "Shadow1/data/movy_analysis.sqlite3")
+    if IS_VM
+    else str(WORKSPACE_DIR / "data" / "movy_analysis.sqlite3")
+)
 SOLVER_METRICS = os.path.join(MOVY_RUNS, "solver_racing_metrics.json")
 SOLVER_RACER_PY = os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py") if IS_VM else str(WORKSPACE_DIR / "scripts" / "real_dual_solver_smt_racer.py")
 SHM_IPC = "/dev/shm/shadow_ipc" if os.path.exists("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
@@ -103,6 +110,13 @@ VERIFIED_ONCHAINS = [
     "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
 ]
 
+# Verified real Sui Mainnet Pyth PriceInfoObject IDs confirmed grpc-status: 0
+# on shadow-control :9005 (CP 341905794, Move type 0x8d97f1cd...::price_info::PriceInfoObject):
+VERIFIED_PYTH_PRICE_INFO_OBJECTS = {
+    "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+    "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
+}
+
 CANONICAL_ROOT_OBJECTS = [
     "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
     "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
@@ -113,12 +127,33 @@ CANONICAL_ROOT_OBJECTS = [
     "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
     "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
     "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8",
+    "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+    "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
     "0x0000000000000000000000000000000000000000000000000000000000000006",
 ]
 
+DEEPBOOK_V3_PACKAGE_ID = "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+CETUS_CLMM_PACKAGE_ID = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+
+MAINNET_LATEST_CHECKPOINT = int(
+    os.environ.get("SHADOW_MOVY_CHECKPOINT")
+    or os.environ.get("SHADOW_MAINNET_CHECKPOINT")
+    or "341905794"
+)
+MAINNET_LATEST_EPOCH = int(
+    os.environ.get("SHADOW_MOVY_EPOCH")
+    or os.environ.get("SHADOW_MAINNET_EPOCH")
+    or "1302"
+)
+MAINNET_LATEST_EPOCH_MS = int(
+    os.environ.get("SHADOW_MOVY_EPOCH_MS")
+    or os.environ.get("SHADOW_MAINNET_EPOCH_MS")
+    or "1793923544619"
+)
+
 
 def get_harvested_onchain_args() -> str:
-    """Build harvested onchain, history, objects and checkpoint args without -f."""
+    """Build harvested onchain, history, objects and latest Mainnet checkpoint args without -f."""
     onchains_str = ",".join(VERIFIED_ONCHAINS)
     histories_str = onchains_str
     objects_collected = []
@@ -146,9 +181,9 @@ def get_harvested_onchain_args() -> str:
     objs_str = ",".join(objects_collected)
     args = [
         "--graphql-deployment",
-        "--checkpoint 342286025",
-        "--epoch 1303",
-        "--epoch-ms 1793971010672",
+        f"--checkpoint {MAINNET_LATEST_CHECKPOINT}",
+        f"--epoch {MAINNET_LATEST_EPOCH}",
+        f"--epoch-ms {MAINNET_LATEST_EPOCH_MS}",
         f"--onchains {onchains_str}",
         f"--histories {histories_str}",
     ]
@@ -158,111 +193,92 @@ def get_harvested_onchain_args() -> str:
 
 
 HARVESTED_ONCHAIN_ARGS = get_harvested_onchain_args()
-PARALLAX_RPC = "http://127.0.0.1:9002"
-PARALLAX_RPC_EPOCH_1302 = "http://127.0.0.1:9005"
+PARALLAX_RPC_HISTORICAL = "http://127.0.0.1:9002"
+PARALLAX_RPC = os.environ.get("SHADOW_MOVY_RPC", "http://127.0.0.1:9005")
+PARALLAX_RPC_EPOCH_1302 = PARALLAX_RPC
 MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
 MAX_RAM_USAGE_PCT = 75.0
 MAX_SHM_USAGE_PCT = 70.0
 MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
+WORKER_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_MAX_RSS_GB", "14.0"))
+WORKER_RSS_CONSECUTIVE_LIMIT = int(os.environ.get("SHADOW_WORKER_RSS_CONSECUTIVE_LIMIT", "2"))
+WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.0"))
 
-# Target definitions and run commands using canonical Movy v0.0.4 CLI flags (NO -f / --force-removal)
+# Per-worker sustained RSS & eval stagnation tracking state (resettable in tests)
+_WORKER_RSS_STRIKES: dict[str, int] = {}
+_WORKER_EVAL_PROGRESS: dict[str, dict] = {}
+
+# Target definitions using 100% real current Mainnet on-chain bytecode, objects & Pyth
+# via PARALLAX gRPC (:9005 CP 341905794 / Epoch 1302) — NO local *_defensive_audit mock overlays and NO -f!
 TARGET_COMMANDS = {
     "cetus_clmm": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
-        f"--install-dir {MOVY_BUILD_ROOT}/cetus_clmm "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400"
     ),
     "navi_prime": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
-        f"--install-dir {MOVY_BUILD_ROOT}/navi_prime "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/coverage.lcov "
-        f"--flash-wrapper navi "
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper navi --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
     ),
     "x_oracle": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle "
-        f"--install-dir {MOVY_BUILD_ROOT}/x_oracle "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
     ),
     "deepbook": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook "
-        f"--install-dir {MOVY_BUILD_ROOT}/deepbook "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/deepbook/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
     ),
     "triplet1_cetus_navi_deepbook": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
-        f"-l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
-        f"-l /mnt/disks/shadow-data/move_targets/deepbook "
-        f"--install-dir {MOVY_BUILD_ROOT}/triplet1 "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/scallop "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/coverage.lcov "
-        f"--flash-wrapper scallop "
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
-        f"-l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -l /mnt/disks/shadow-data/move_targets/x_oracle "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/triplet2 "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/suilend "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/suilend/output_latest/coverage.lcov "
-        f"--flash-wrapper scallop "
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper suilend --pyth-vaa-prefix 504e415501000000 "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
     ),
     "sui_x_oracle_rules": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle "
-        f"-r {PARALLAX_RPC_EPOCH_1302} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/sui_x_oracle_rules "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--pyth-vaa-prefix 504e415501000000 "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
-        f"/usr/local/bin/movy sui fuzz --flash-wrapper cetus -r {PARALLAX_RPC_EPOCH_1302} --graphql-deployment "
-        "--checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 "
-        "--onchains 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
-        "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
-        "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c,"
-        "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91,"
-        "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07 "
-        "--histories 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
-        "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
-        "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c "
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
+        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
     ),
     "w9_clmm_hydrated": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
-        f"--install-dir {MOVY_BUILD_ROOT}/w9_clmm_hydrated "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest --time-limit 86400"
     ),
     "w10_orderbook_hydrated": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook "
-        f"--install-dir {MOVY_BUILD_ROOT}/w10_orderbook_hydrated "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
         "-o /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest --time-limit 86400"
@@ -359,9 +375,93 @@ def _native_movy_processes(lines):
     return processes
 
 
+def reset_worker_watchdog_state() -> None:
+    """Clear per-worker RSS strike counters and eval stagnation progress (used in tests/restart)."""
+    _WORKER_RSS_STRIKES.clear()
+    _WORKER_EVAL_PROGRESS.clear()
+
+
+def _read_proc_rss_gb(pid: int, proc_root: str = "/proc") -> float | None:
+    """Read resident set size (VmRSS) in GiB from `/proc/<pid>/status`; returns None if unavailable."""
+    status_path = os.path.join(proc_root, str(pid), "status")
+    if not os.path.isfile(status_path):
+        return None
+    try:
+        with open(status_path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1].isdigit():
+                        rss_kb = float(parts[1])
+                        return round(rss_kb / (1024.0 * 1024.0), 3)
+    except OSError:
+        return None
+    return None
+
+
+def _read_worker_eval_snapshot(output_dir: str) -> tuple[int, int, float] | None:
+    """Read `(executions_total, cycle, mtime)` from `<output_dir>/eval.json` if present and valid."""
+    if not output_dir:
+        return None
+    eval_path = os.path.join(output_dir, "eval.json")
+    if not os.path.isfile(eval_path):
+        return None
+    try:
+        mtime = os.path.getmtime(eval_path)
+        with open(eval_path, "r", encoding="utf-8") as ef:
+            data = json.load(ef)
+        if not isinstance(data, dict):
+            return None
+        return (
+            int(data.get("executions_total", 0)),
+            int(data.get("cycle", 0)),
+            float(mtime),
+        )
+    except Exception:
+        return None
+
+
+def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
+    """Gracefully terminate ONLY the offending runaway/stagnant worker (SIGTERM then SIGKILL fallback)."""
+    if pid <= 1 or pid == os.getpid():
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return True
+    except PermissionError as exc:
+        log(f"WARNING: Could not SIGTERM worker '{target}' (PID {pid}): {exc}")
+        return False
+    except OSError as exc:
+        log(f"WARNING: Error terminating worker '{target}' (PID {pid}): {exc}")
+        return False
+
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            log(f"Gracefully terminated worker '{target}' (PID {pid}) via SIGTERM ({reason})")
+            return True
+        except OSError:
+            return True
+        time.sleep(0.1)
+
+    sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
+    try:
+        os.kill(pid, sigkill)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        pass
+    log(f"Force-reaped worker '{target}' (PID {pid}) after SIGTERM grace window ({reason})")
+    return True
+
+
 def check_and_monitor_processes() -> dict:
-    """Check status of 8 Movy instances and SMT racer, relaunching only if missing."""
-    log("Checking health of all 8 Movy instances and Dual-Solver SMT racer...")
+    """Check status of all configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
+    eval.json stagnation watchdog, and safe respawn without -f."""
+    log("Checking health of all Movy instances and Dual-Solver SMT racer...")
     proc_info = {}
     try:
         ps_out = subprocess.check_output(
@@ -410,12 +510,75 @@ def check_and_monitor_processes() -> dict:
     # Check each Movy instance within safe vCPU / RAM / /dev/shm budget (NEVER -f)
     movy_processes = _native_movy_processes(lines)
     active_count = len(movy_processes)
+    now_ts = time.time()
     for target, cmd_str in TARGET_COMMANDS.items():
         cmd_argv = shlex.split(cmd_str)
         output_dir = _movy_output_dir(cmd_argv)
         found = False
+        recycled_reason = None
         for process in movy_processes.values():
             if output_dir is not None and process["output_dir"] == output_dir:
+                pid = int(process["pid"])
+                rss_gb = _read_proc_rss_gb(pid)
+                if rss_gb is not None and rss_gb > WORKER_MAX_RSS_GB:
+                    strikes = _WORKER_RSS_STRIKES.get(target, 0) + 1
+                    _WORKER_RSS_STRIKES[target] = strikes
+                    if strikes >= WORKER_RSS_CONSECUTIVE_LIMIT:
+                        log(
+                            f"[RSS_GUARD_RECYCLE] Worker '{target}' (PID {pid}) exceeded "
+                            f"{WORKER_MAX_RSS_GB:.1f} GB RSS ({rss_gb:.2f} GB) for {strikes} "
+                            f"consecutive checks; recycling ONLY this worker cleanly."
+                        )
+                        _gracefully_recycle_worker(pid, target, f"rss={rss_gb:.2f}GB>{WORKER_MAX_RSS_GB:.1f}GB")
+                        _WORKER_RSS_STRIKES[target] = 0
+                        _WORKER_EVAL_PROGRESS.pop(target, None)
+                        active_count = max(0, active_count - 1)
+                        recycled_reason = "RECYCLED_RSS_GUARD"
+                        found = False
+                        break
+                    else:
+                        log(
+                            f"[RSS_GUARD_WARN] Worker '{target}' (PID {pid}) RSS={rss_gb:.2f} GB > "
+                            f"{WORKER_MAX_RSS_GB:.1f} GB (strike {strikes}/{WORKER_RSS_CONSECUTIVE_LIMIT})"
+                        )
+                else:
+                    _WORKER_RSS_STRIKES[target] = 0
+
+                # Eval.json stagnation watchdog
+                eval_snap = _read_worker_eval_snapshot(output_dir)
+                if eval_snap is not None:
+                    execs_total, cyc, eval_mtime = eval_snap
+                    prev = _WORKER_EVAL_PROGRESS.get(target)
+                    if (
+                        prev is None
+                        or prev.get("pid") != pid
+                        or execs_total > prev.get("executions_total", -1)
+                        or cyc > prev.get("cycle", -1)
+                    ):
+                        _WORKER_EVAL_PROGRESS[target] = {
+                            "pid": pid,
+                            "executions_total": execs_total,
+                            "cycle": cyc,
+                            "last_progress_ts": min(now_ts, max(eval_mtime, prev.get("last_progress_ts", eval_mtime) if prev and prev.get("pid") == pid else eval_mtime)),
+                        }
+                    else:
+                        stagnant_for = now_ts - max(prev["last_progress_ts"], eval_mtime)
+                        if stagnant_for > WORKER_STAGNANT_SECS:
+                            log(
+                                f"[STAGNANT_WORKER] Worker '{target}' (PID {pid}) eval.json stagnant "
+                                f"for {stagnant_for:.0f}s (> {WORKER_STAGNANT_SECS:.0f}s, "
+                                f"execs={execs_total}, cycle={cyc}); recycling cleanly."
+                            )
+                            _gracefully_recycle_worker(
+                                pid, target, f"stagnant_eval={stagnant_for:.0f}s"
+                            )
+                            _WORKER_RSS_STRIKES[target] = 0
+                            _WORKER_EVAL_PROGRESS.pop(target, None)
+                            active_count = max(0, active_count - 1)
+                            recycled_reason = "RECYCLED_STAGNANT_WORKER"
+                            found = False
+                            break
+
                 proc_info[target] = {key: value for key, value in process.items() if key != "output_dir"}
                 found = True
                 break
@@ -428,6 +591,8 @@ def check_and_monitor_processes() -> dict:
                     "shm_used_pct": budget["shm_used_pct"],
                     "active_movy_workers": active_count,
                 }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
                 log(
                     f"Skipping start for '{target}' to honor resource budget "
                     f"(RAM={budget['ram_used_pct']}%, SHM={budget['shm_used_pct']}%, active={active_count})"
@@ -451,9 +616,9 @@ def check_and_monitor_processes() -> dict:
                 "cpu": 0.0,
                 "mem": 0.0,
                 "etime": "00:00",
-                "status": "RESTARTED",
+                "status": recycled_reason or "RESTARTED",
             }
-            log(f"Started Movy instance for '{target}' with PID {proc.pid}")
+            log(f"Started Movy instance for '{target}' with PID {proc.pid} ({proc_info[target]['status']})")
 
     return proc_info
 
@@ -886,14 +1051,52 @@ def _ensure_kuzu_anchor_seeds(engine) -> dict:
     return seeded
 
 
+def _sqlite_has_graph_tables(db_path: str) -> bool:
+    """Verify SQLite file is readable and contains at least `contract` or `function` tables."""
+    if not db_path or not os.path.exists(db_path):
+        return False
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
+        try:
+            tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            return bool(tables.intersection({"contract", "function"}))
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
+def select_freshest_graph_sqlite_path() -> str | None:
+    """Prefer fresh `data/movy_analysis.sqlite3` whenever it is newer than stale
+    `shadow_unified_graph.sqlite3`, falling back cleanly if only one exists."""
+    candidates: list[tuple[float, str]] = []
+    for path in (MOVY_ANALYSIS_SQLITE, SHADOW_UNIFIED_SQLITE):
+        if path and os.path.exists(path) and _sqlite_has_graph_tables(path):
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0.0
+            candidates.append((mtime, path))
+    if not candidates:
+        return SHADOW_UNIFIED_SQLITE if os.path.exists(SHADOW_UNIFIED_SQLITE) else None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1]
+
+
 def sync_movy_graphs_to_neo4j_and_kuzu():
-    """Sync internal call graphs, structs, and functions from shadow_unified_graph.sqlite3 into Neo4j & Kùzu."""
-    log("Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...")
-    if not os.path.exists(SHADOW_UNIFIED_SQLITE):
-        log(f"Graph database {SHADOW_UNIFIED_SQLITE} not found yet!")
+    """Sync internal call graphs, structs, and functions from the freshest Movy SQLite DB into Neo4j & Kùzu."""
+    source_sqlite = select_freshest_graph_sqlite_path()
+    if not source_sqlite or not os.path.exists(source_sqlite):
+        log(f"Graph database {MOVY_ANALYSIS_SQLITE} / {SHADOW_UNIFIED_SQLITE} not found yet!")
         return {"status": "SKIPPED"}
 
-    conn = sqlite3.connect(SHADOW_UNIFIED_SQLITE)
+    log(f"Synchronizing Movy internal graphs from {source_sqlite}...")
+    conn = sqlite3.connect(source_sqlite)
     cursor = conn.cursor()
 
     try:
@@ -1060,6 +1263,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu():
         log(f"Kùzu sync note: {e}")
 
     return {
+        "source_sqlite_path": source_sqlite,
         "contracts": len(contracts),
         "functions": len(functions),
         "calls": len(calls),
@@ -1154,8 +1358,215 @@ def build_movy_smt_seed_payload(
     }
 
 
+def _sanitize_function_score_key(raw_key: str) -> str:
+    """Remove trailing `/score` suffixes (e.g. `/850`, `/1000`) and upgrade legacy `0xdee9::` to DeepBook v3."""
+    clean = re.sub(r"/\d+$", "", str(raw_key or "").strip())
+    if clean.lower().startswith("0xdee9::"):
+        clean = f"{DEEPBOOK_V3_PACKAGE_ID}::{clean[len('0xdee9::'):]}"
+    return clean
+
+
+TARGET_CONTROL_PROFILES: dict[str, dict] = {
+    "deepbook": {
+        "worker_role": "deepbook_core_clob",
+        "search_focus": "orderbook_matching_balance_manager_governance",
+        "package_digest": DEEPBOOK_V3_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "place_limit_order",
+        "function_scores": {
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::place_limit_order": 960,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::place_market_order": 940,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::cancel_order": 920,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::swap_exact_base_for_quote": 910,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::balance_manager::deposit": 900,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::balance_manager::withdraw": 900,
+            "pool::place_limit_order": 960,
+            "pool::place_market_order": 940,
+            "balance_manager::deposit": 900,
+            "balance_manager::withdraw": 900,
+        },
+        "disabled_mutators": [],
+    },
+    "w10_orderbook_hydrated": {
+        "worker_role": "w10_orderbook_flashloan_liquidation_solver",
+        "search_focus": "orderbook_flashloan_liquidation_solver_witness",
+        "package_digest": DEEPBOOK_V3_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "borrow_flashloan_base",
+        "function_scores": {
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::borrow_flashloan_base": 995,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::return_flashloan_base": 990,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::borrow_flashloan_quote": 980,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::return_flashloan_quote": 975,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::withdraw_settled_amounts": 950,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::claim_rebates": 935,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::vault::borrow_flashloan_base": 945,
+            "pool::borrow_flashloan_base": 995,
+            "pool::return_flashloan_base": 990,
+            "pool::borrow_flashloan_quote": 980,
+            "pool::withdraw_settled_amounts": 950,
+            "liquidate": 930,
+        },
+        "disabled_mutators": [],
+    },
+    "cetus_clmm": {
+        "worker_role": "cetus_clmm_core_liquidity",
+        "search_focus": "clmm_liquidity_position_accounting_flash_swap",
+        "package_digest": CETUS_CLMM_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "flash_swap",
+        "function_scores": {
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::flash_swap": 960,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::repay_flash_swap": 955,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::add_liquidity": 930,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::remove_liquidity": 925,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::open_position": 900,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::collect_fee": 890,
+            "pool::flash_swap": 960,
+            "pool::repay_flash_swap": 955,
+            "pool::add_liquidity": 930,
+            "pool::remove_liquidity": 925,
+        },
+        "disabled_mutators": [],
+    },
+    "w9_clmm_hydrated": {
+        "worker_role": "w9_clmm_tick_swap_fee_hydrated",
+        "search_focus": "clmm_tick_math_swap_fee_rounding",
+        "package_digest": CETUS_CLMM_PACKAGE_ID,
+        "target_module": "clmm_math",
+        "target_function": "compute_swap_step",
+        "function_scores": {
+            f"{CETUS_CLMM_PACKAGE_ID}::clmm_math::compute_swap_step": 990,
+            f"{CETUS_CLMM_PACKAGE_ID}::tick_math::get_sqrt_price_at_tick": 980,
+            f"{CETUS_CLMM_PACKAGE_ID}::tick_math::get_tick_at_sqrt_price": 975,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::calculate_swap_result": 965,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::collect_protocol_fee": 950,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::update_fee_rate": 940,
+            "clmm_math::compute_swap_step": 990,
+            "tick_math::get_sqrt_price_at_tick": 980,
+            "pool::calculate_swap_result": 965,
+            "pool::collect_protocol_fee": 950,
+        },
+        "disabled_mutators": [],
+    },
+}
+
+
+def generate_target_movy_controls(
+    ipc_dir: str | None = None,
+    movy_runs_dir: str | None = None,
+    solver_witnesses_path: str | None = None,
+) -> dict:
+    """Generate clean target-scoped `movy_control_<target>.json` files with:
+    - Real DeepBook v3 package ID `0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809` (no `0xdee9`),
+    - Clean `function_scores` keys without `/850` or `/1000` suffixes,
+    - Explicit `worker_role` + `search_focus` differentiating `w10_orderbook_hydrated` vs `deepbook`
+      and `w9_clmm_hydrated` vs `cetus_clmm`,
+    - Aligned checkpoint `MAINNET_LATEST_CHECKPOINT` (default 341905794) + target-matched solver magic numbers."""
+    eff_ipc = ipc_dir or SHM_IPC
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_wit = solver_witnesses_path or SHM_WITNESSES
+    os.makedirs(eff_ipc, exist_ok=True)
+
+    witness_magic_by_target: dict[str, list[str]] = {}
+    if eff_wit and os.path.isfile(eff_wit):
+        try:
+            with open(eff_wit, "r", encoding="utf-8") as wf:
+                wlist = json.load(wf)
+            if isinstance(wlist, list):
+                for item in wlist:
+                    if not isinstance(item, dict):
+                        continue
+                    tgt = str(item.get("target") or "").strip()
+                    if not tgt:
+                        continue
+                    bucket = witness_magic_by_target.setdefault(tgt, [])
+                    for u in item.get("witness_u64") or []:
+                        s = str(u)
+                        if s not in bucket:
+                            bucket.append(s)
+                    for h in item.get("witness_hex") or []:
+                        nh = normalize_smt_hex_to_0x_u256(h)
+                        if nh not in bucket:
+                            bucket.append(nh)
+        except Exception:
+            pass
+
+    written: dict[str, str] = {}
+    now_ms = int(time.time() * 1000)
+    for target, profile in TARGET_CONTROL_PROFILES.items():
+        ctrl_path = os.path.join(eff_ipc, f"movy_control_{target}.json")
+        existing = {}
+        if os.path.isfile(ctrl_path):
+            try:
+                with open(ctrl_path, "r", encoding="utf-8") as cf:
+                    loaded = json.load(cf)
+                if isinstance(loaded, dict):
+                    existing = loaded
+            except Exception:
+                existing = {}
+
+        merged_scores: dict[str, int] = {}
+        for k, v in (existing.get("function_scores") or {}).items():
+            clean_k = _sanitize_function_score_key(k)
+            if not clean_k:
+                continue
+            try:
+                iv = int(round(float(v)))
+            except Exception:
+                continue
+            merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), iv)
+        for k, v in profile["function_scores"].items():
+            clean_k = _sanitize_function_score_key(k)
+            merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), int(v))
+
+        magic_numbers: list[str] = []
+        for m in list(existing.get("magic_numbers") or []) + witness_magic_by_target.get(target, []):
+            ms = str(m).strip()
+            if ms and ms not in magic_numbers:
+                magic_numbers.append(ms)
+        magic_numbers = magic_numbers[:32]
+
+        payload = {
+            **existing,
+            "schema_version": "shadow-movy-ipc-v2",
+            "target_name": target,
+            "worker_role": profile["worker_role"],
+            "search_focus": profile["search_focus"],
+            "package_digest": profile["package_digest"],
+            "target_module": profile["target_module"],
+            "target_function": profile["target_function"],
+            "checkpoint": MAINNET_LATEST_CHECKPOINT,
+            "epoch": MAINNET_LATEST_EPOCH,
+            "rpc_endpoint": PARALLAX_RPC,
+            "function_scores": merged_scores,
+            "privilege_functions": sorted(profile["function_scores"].keys()),
+            "disabled_mutators": list(existing.get("disabled_mutators") or profile["disabled_mutators"]),
+            "magic_numbers": magic_numbers,
+            "updated_at_ms": now_ms,
+        }
+        tmp_path = f"{ctrl_path}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as outf:
+            json.dump(payload, outf, indent=2, sort_keys=True)
+        os.replace(tmp_path, ctrl_path)
+        written[target] = ctrl_path
+
+        out_dir = os.path.join(eff_runs, target, "output_latest")
+        if os.path.isdir(out_dir):
+            local_ctrl = os.path.join(out_dir, "movy_control.json")
+            local_tmp = f"{local_ctrl}.tmp.{os.getpid()}"
+            try:
+                with open(local_tmp, "w", encoding="utf-8") as lf:
+                    json.dump(payload, lf, indent=2, sort_keys=True)
+                os.replace(local_tmp, local_ctrl)
+            except Exception:
+                pass
+    return written
+
+
 def inject_smt_witnesses_into_ipc_and_queues():
-    """Read cvc5/Z3 SAT witnesses and inject seed JSONs into /dev/shm/shadow_ipc and Movy queues."""
+    """Read cvc5/Z3 SAT witnesses and inject balanced per-target witnesses into /dev/shm/shadow_ipc,
+    target solver_witnesses/ dirs, and Movy queues."""
     log("Injecting Dual-Solver SAT witness models into IPC and Movy queues...")
     os.makedirs(SHM_IPC, exist_ok=True)
 
@@ -1175,12 +1586,36 @@ def inject_smt_witnesses_into_ipc_and_queues():
     for r in sat_races:
         if "witness_hex" in r and isinstance(r["witness_hex"], list):
             r["witness_hex"] = [normalize_smt_hex_to_0x_u256(h) for h in r["witness_hex"]]
+        if not isinstance(r.get("checkpoint"), int) or r.get("checkpoint", 0) <= 0:
+            r["checkpoint"] = MAINNET_LATEST_CHECKPOINT
     log(f"Found {len(sat_races)} SAT races in solver metrics out of {data.get('total_races', 0)} total races.")
+
+    # Enforce per-target round-robin cap (max 2 per target, up to 24 total) on SHM_WITNESSES
+    by_target: dict[str, list[dict]] = {}
+    for race in reversed(sat_races):
+        tgt = str(race.get("target") or "multi_target").strip() or "multi_target"
+        bucket = by_target.setdefault(tgt, [])
+        if len(bucket) < 2:
+            bucket.append(race)
+    balanced_shm: list[dict] = []
+    t_keys = sorted(by_target.keys())
+    slot = 0
+    while len(balanced_shm) < 24:
+        progressed = False
+        for tk in t_keys:
+            if len(balanced_shm) >= 24:
+                break
+            if slot < len(by_target[tk]):
+                balanced_shm.append(by_target[tk][slot])
+                progressed = True
+        if not progressed:
+            break
+        slot += 1
 
     try:
         tmp_shm = SHM_WITNESSES + ".tmp"
         with open(tmp_shm, "w", encoding="utf-8") as wf:
-            json.dump(sat_races[-50:], wf, indent=2)
+            json.dump(balanced_shm, wf, indent=2)
         os.replace(tmp_shm, SHM_WITNESSES)
     except Exception as e:
         log(f"Error writing to SHM_WITNESSES: {e}")
@@ -1188,7 +1623,7 @@ def inject_smt_witnesses_into_ipc_and_queues():
     injected_count = 0
     all_targets = list(TARGET_COMMANDS.keys())
 
-    for idx, race in enumerate(sat_races[-30:]):
+    for idx, race in enumerate(balanced_shm):
         pred = race.get("predicate", "P1")
         witness_hex = [normalize_smt_hex_to_0x_u256(h) for h in race.get("witness_hex", [])]
         witness_u64 = [int(w) & 0xFFFFFFFFFFFFFFFF for w in race.get("witness_u64", []) if isinstance(w, (int, float, str)) and str(w).isdigit()]
@@ -1203,7 +1638,8 @@ def inject_smt_witnesses_into_ipc_and_queues():
             display=f"Dual-Solver cvc5/Z3 SAT Witness for {pred} (winner: {race.get('winner')})",
         )
 
-        target = all_targets[idx % len(all_targets)]
+        race_target = str(race.get("target") or "").strip()
+        target = race_target if race_target in TARGET_COMMANDS else all_targets[idx % len(all_targets)]
         t_dir = os.path.join(MOVY_RUNS, target, "output_latest/queue")
         if os.path.exists(t_dir):
             seed_fname = f"smt_sat_witness_{pred}_{idx}.json"
@@ -1229,6 +1665,7 @@ def inject_smt_witnesses_into_ipc_and_queues():
         sat_wit_record = {
             **seed_payload,
             "target": target,
+            "checkpoint": MAINNET_LATEST_CHECKPOINT,
             "seed_path": race.get("seed_path", ""),
             "predicate": pred,
             "winner": race.get("winner"),
@@ -1245,7 +1682,21 @@ def inject_smt_witnesses_into_ipc_and_queues():
         except Exception:
             pass
 
-    log(f"Successfully injected {injected_count} SAT witness seeds into Movy queues and {SHM_IPC}.")
+        # Write target-bound solver_witnesses/sat_witness_<idx>.json for executor.rs live ingestion
+        target_out_dir = os.path.join(MOVY_RUNS, target, "output_latest")
+        if os.path.isdir(target_out_dir):
+            wit_dir = os.path.join(target_out_dir, "solver_witnesses")
+            try:
+                os.makedirs(wit_dir, exist_ok=True)
+                wit_path = os.path.join(wit_dir, f"sat_witness_{idx}.json")
+                wit_tmp = os.path.join(wit_dir, f".sat_witness_{idx}.json.tmp")
+                with open(wit_tmp, "w", encoding="utf-8") as wf:
+                    json.dump(sat_wit_record, wf, indent=2)
+                os.replace(wit_tmp, wit_path)
+            except Exception:
+                pass
+
+    log(f"Successfully injected {injected_count} balanced SAT witness seeds into Movy queues, solver_witnesses/, and {SHM_IPC}.")
     return injected_count
 
 
@@ -2017,6 +2468,7 @@ def run_single_pass():
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
+    generate_target_movy_controls()
     scan_status = run_parallel_orthogonal_scans()
     poc_status = consolidate_all_crashes_and_pocs()
     exec_metrics = collect_movy_execution_metrics()

@@ -141,7 +141,10 @@ impl SuiTestArgs {
             resolve_object_mapping(&self.object_mapping, &prepared.name_mapping, &prepared.env)?;
         let type_args = resolve_test_ty(&self.test_ty, &prepared.name_mapping, &meta)?;
 
-        meta.target_functions = meta.select_test_functions();
+        let selected_test_fns = meta.select_test_functions();
+        if !selected_test_fns.is_empty() {
+            meta.target_functions = selected_test_fns;
+        }
         let report = sui_test::test(
             prepared.env,
             meta,

@@ -21,6 +21,93 @@ pub enum TargetIsolationVerdict {
     RejectedBenignLint { reason: String },
 }
 
+/// Normalizes a Sui hex address/package ID to a canonical 64-character lowercase `0x`-prefixed hex string.
+/// Returns `None` for empty strings, non-hex strings (e.g. `0xaftermath_mainnet`), or inputs exceeding 64 hex chars.
+pub fn normalize_sui_address(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let hex_body = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))?;
+    if hex_body.is_empty() || hex_body.len() > 64 || !hex_body.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(format!("0x{:0>64}", hex_body.to_ascii_lowercase()))
+}
+
+/// Verifies that a dynamically resolved target package path actually corresponds to `mission_protocol`
+/// instead of silently falling back to `cetus_clmm` when a protocol directory (e.g. `haedal`, `kriya`, `nemo`)
+/// does not exist under `move_targets/`.
+pub fn verify_resolved_target_package_match(
+    mission_protocol: &str,
+    resolved_target_name: &str,
+    resolved_package_path: &Path,
+    explicit_cli_override_allowed: bool,
+) -> Result<(), String> {
+    if explicit_cli_override_allowed {
+        if resolved_package_path.exists() {
+            return Ok(());
+        }
+        return Err(format!(
+            "TargetUnavailable: explicitly overridden package '{}' does not exist",
+            resolved_package_path.display()
+        ));
+    }
+
+    let proto_lc = mission_protocol.trim().to_ascii_lowercase();
+    let target_lc = resolved_target_name.trim().to_ascii_lowercase();
+    let path_lc = resolved_package_path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+
+    let is_cetus_mission = proto_lc.contains("cetus") || proto_lc.contains("triplet1");
+    let resolved_to_cetus = path_lc.contains("cetus_clmm")
+        || path_lc.ends_with("/cetus")
+        || path_lc.contains("/cetus/")
+        || path_lc.contains("cetus-clmm")
+        || target_lc == "cetus_clmm";
+
+    if !is_cetus_mission && resolved_to_cetus {
+        return Err(format!(
+            "TargetUnavailable: mission protocol '{}' silently fell back to '{}' (target_name='{}'); refusing cetus_clmm substitution",
+            mission_protocol,
+            resolved_package_path.display(),
+            resolved_target_name
+        ));
+    }
+
+    if !resolved_package_path.exists() {
+        return Err(format!(
+            "TargetUnavailable: target package path '{}' for mission protocol '{}' does not exist",
+            resolved_package_path.display(),
+            mission_protocol
+        ));
+    }
+
+    // Also verify the resolved path matches at least one canonical token of mission_protocol
+    let mut expected_tokens: Vec<String> = proto_lc
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|tok| tok.len() >= 3 && *tok != "prime" && *tok != "protocol" && *tok != "sui" && *tok != "clmm")
+        .map(|s| s.to_string())
+        .collect();
+    if proto_lc.contains("pyth") || proto_lc.contains("supra") || proto_lc.contains("switchboard") || proto_lc.contains("oracle") {
+        expected_tokens.push("oracle".to_string());
+    }
+    if proto_lc.contains("navi") || proto_lc.contains("scallop") || proto_lc.contains("suilend") {
+        expected_tokens.push("lending".to_string());
+    }
+    if !expected_tokens.is_empty() && !expected_tokens.iter().any(|tok| path_lc.contains(tok)) {
+        return Err(format!(
+            "TargetUnavailable: resolved package '{}' does not match mission protocol '{}' (expected one of {:?})",
+            resolved_package_path.display(),
+            mission_protocol,
+            expected_tokens
+        ));
+    }
+
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct ValidationGate {
     pub live_packages: HashSet<String>,
@@ -97,8 +184,15 @@ impl ValidationGate {
             return TargetIsolationVerdict::ConfirmedExternalFramework;
         }
 
-        if !package_digest.is_empty() && (self.live_packages.contains(package_digest) || self.live_packages.iter().any(|p| package_digest.starts_with(p) || p.starts_with(package_digest))) {
-            return TargetIsolationVerdict::ConfirmedMainnet;
+        if let Some(norm_digest) = normalize_sui_address(package_digest) {
+            let exact_match = self
+                .live_packages
+                .iter()
+                .filter_map(|p| normalize_sui_address(p))
+                .any(|norm_p| norm_p == norm_digest);
+            if exact_match {
+                return TargetIsolationVerdict::ConfirmedMainnet;
+            }
         }
 
         TargetIsolationVerdict::RejectedUnverifiedTarget {

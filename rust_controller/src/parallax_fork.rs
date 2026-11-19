@@ -208,11 +208,38 @@ pub const DEFAULT_MAINNET_GAS_FEE_MIST: u64 = 5_000_000;
 
 pub type ParallaxCheckpointDriver = ParallaxForkRunner;
 
+/// Explicit encoding classification for candidate PTB payloads so raw Movy JSON seeds
+/// are never sent as binary BCS `TransactionData` to Tonic gRPC `SimulateTransaction`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CandidatePtbEncoding {
+    EmptyOrNoop,
+    ValidBcsTransaction,
+    MovyJsonSeed,
+}
+
+impl CandidatePtbEncoding {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CandidatePtbEncoding::EmptyOrNoop => "empty_or_noop",
+            CandidatePtbEncoding::ValidBcsTransaction => "valid_bcs_transaction",
+            CandidatePtbEncoding::MovyJsonSeed => "movy_json_seed_delegated_not_raw_bcs",
+        }
+    }
+}
+
 pub struct ParallaxForkRunner {
     config: ParallaxForkConfig,
 }
 
 impl ParallaxReplayReport {
+    fn status_kv(&self, key: &str) -> Option<&str> {
+        let prefix = format!("{}=", key);
+        self.status
+            .split(';')
+            .find_map(|part| part.trim().strip_prefix(&prefix))
+            .filter(|v| !v.is_empty())
+    }
+
     /// Returns whether this replay executed a concrete non-empty candidate PTB (`has_concrete_candidate_ptb`).
     pub fn has_concrete_candidate_ptb(&self) -> bool {
         if self.status.contains("has_concrete_candidate_ptb=false") {
@@ -220,6 +247,21 @@ impl ParallaxReplayReport {
         }
         self.status.contains("has_concrete_candidate_ptb=true")
             || self.status.contains("replayed_candidate_ptb")
+    }
+
+    /// Returns the explicit BCS encoding classification recorded for the candidate PTB.
+    pub fn bcs_encoding_status(&self) -> Option<&str> {
+        self.status_kv("bcs_encoding_status")
+    }
+
+    /// Returns the exact gRPC status recorded during live fork interaction (never silently swallowed).
+    pub fn grpc_status(&self) -> Option<&str> {
+        self.status_kv("grpc_status")
+    }
+
+    /// Returns the exact gRPC error/diagnostic message recorded during live fork interaction.
+    pub fn grpc_message(&self) -> Option<&str> {
+        self.status_kv("grpc_message")
     }
 
     /// Returns the net-of-gas extracted USD value recorded by the PARALLAX fork simulation.
@@ -231,6 +273,144 @@ impl ParallaxReplayReport {
 impl ParallaxForkRunner {
     pub fn new(config: ParallaxForkConfig) -> Self {
         Self { config }
+    }
+
+    /// Standard RFC-4648 base64 decoder (zero external crate dependency) for BCS transaction payloads.
+    pub fn decode_base64_bcs(input: &str) -> Option<Vec<u8>> {
+        let cleaned: Vec<u8> = input
+            .bytes()
+            .filter(|b| !b.is_ascii_whitespace())
+            .collect();
+        if cleaned.is_empty() || cleaned.len() % 4 != 0 {
+            return None;
+        }
+        fn val(b: u8) -> Option<u8> {
+            match b {
+                b'A'..=b'Z' => Some(b - b'A'),
+                b'a'..=b'z' => Some(b - b'a' + 26),
+                b'0'..=b'9' => Some(b - b'0' + 52),
+                b'+' | b'-' => Some(62),
+                b'/' | b'_' => Some(63),
+                _ => None,
+            }
+        }
+        let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
+        for chunk in cleaned.chunks_exact(4) {
+            let a = val(chunk[0])?;
+            let b = val(chunk[1])?;
+            out.push((a << 2) | (b >> 4));
+            if chunk[2] != b'=' {
+                let c = val(chunk[2])?;
+                out.push((b << 4) | (c >> 2));
+                if chunk[3] != b'=' {
+                    let d = val(chunk[3])?;
+                    out.push((c << 6) | d);
+                }
+            } else if chunk[3] != b'=' {
+                return None;
+            }
+        }
+        if out.is_empty() {
+            None
+        } else {
+            Some(out)
+        }
+    }
+
+    /// Hex decoder for explicit `tx_bcs_hex` / `raw_tx_bcs` payloads.
+    pub fn decode_hex_bytes(input: &str) -> Option<Vec<u8>> {
+        let trimmed = input
+            .trim()
+            .strip_prefix("0x")
+            .or_else(|| input.trim().strip_prefix("0X"))
+            .unwrap_or(input.trim());
+        if trimmed.is_empty() || trimmed.len() % 2 != 0 {
+            return None;
+        }
+        let mut out = Vec::with_capacity(trimmed.len() / 2);
+        let bytes = trimmed.as_bytes();
+        for pair in bytes.chunks_exact(2) {
+            let hi = (pair[0] as char).to_digit(16)?;
+            let lo = (pair[1] as char).to_digit(16)?;
+            out.push(((hi << 4) | lo) as u8);
+        }
+        Some(out)
+    }
+
+    fn extract_explicit_bcs_from_json(val: &serde_json::Value) -> Option<Vec<u8>> {
+        for key in ["tx_bcs_base64", "bcs_tx_base64", "transaction_bcs_base64"] {
+            if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
+                if let Some(bytes) = Self::decode_base64_bcs(s) {
+                    if !bytes.is_empty()
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                    {
+                        return Some(bytes);
+                    }
+                }
+            }
+        }
+        for key in ["tx_bcs_hex", "bcs_tx_hex", "transaction_bcs_hex"] {
+            if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
+                if let Some(bytes) = Self::decode_hex_bytes(s) {
+                    if !bytes.is_empty()
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                    {
+                        return Some(bytes);
+                    }
+                }
+            }
+        }
+        for key in ["bcs_tx_bytes", "raw_tx_bcs", "transaction_bcs"] {
+            if let Some(arr) = val.get(key).and_then(|v| v.as_array()) {
+                let bytes: Option<Vec<u8>> = arr
+                    .iter()
+                    .map(|n| n.as_u64().and_then(|u| u8::try_from(u).ok()))
+                    .collect();
+                if let Some(b) = bytes {
+                    if !b.is_empty()
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&b)
+                    {
+                        return Some(b);
+                    }
+                }
+            } else if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
+                if let Some(bytes) = Self::decode_hex_bytes(s).or_else(|| Self::decode_base64_bcs(s)) {
+                    if !bytes.is_empty()
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                    {
+                        return Some(bytes);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Parses exact `(grpc_status, grpc_message)` from `VmExecutionBridge` I/O errors so gRPC failures
+    /// are always preserved verbatim in logs and `ParallaxReplayReport`.
+    pub fn parse_grpc_error_details(err: &std::io::Error) -> (String, String) {
+        let raw = err.to_string().replace(['\r', '\n', ';'], " ");
+        let status = if let Some(idx) = raw.find("grpc_status=") {
+            let rest = &raw[idx + "grpc_status=".len()..];
+            rest.split_whitespace()
+                .next()
+                .unwrap_or("Unknown")
+                .trim_matches(|c: char| c == ',' || c == ':')
+                .to_string()
+        } else {
+            format!("{:?}", err.kind())
+        };
+        let message = if let Some(idx) = raw.find("grpc_message=") {
+            let msg = raw[idx + "grpc_message=".len()..].trim();
+            if msg.is_empty() {
+                raw.trim().to_string()
+            } else {
+                msg.to_string()
+            }
+        } else {
+            raw.trim().to_string()
+        };
+        (status, message.chars().take(240).collect())
     }
 
     /// Enforces a realistic Mainnet gas budget ceiling (`<= 50_000_000_000` MIST = 50 SUI).
@@ -300,21 +480,51 @@ impl ParallaxForkRunner {
         false
     }
 
+    /// Classifies candidate PTB bytes strictly into `EmptyOrNoop`, `ValidBcsTransaction`, or
+    /// `MovyJsonSeed` so raw JSON crash text is NEVER sent as binary BCS to Tonic gRPC.
+    pub fn classify_candidate_ptb(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, CandidatePtbEncoding) {
+        if Self::is_noop_or_empty_candidate_ptb(candidate_ptb_bcs) {
+            return (Vec::new(), CandidatePtbEncoding::EmptyOrNoop);
+        }
+        let bytes = candidate_ptb_bcs.unwrap_or_default();
+        if crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(bytes) {
+            if let Ok(val) = serde_json::from_slice::<serde_json::Value>(bytes) {
+                if let Some(explicit_bcs) = Self::extract_explicit_bcs_from_json(&val) {
+                    return (explicit_bcs, CandidatePtbEncoding::ValidBcsTransaction);
+                }
+            }
+            return (bytes.to_vec(), CandidatePtbEncoding::MovyJsonSeed);
+        }
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            let trimmed = text.trim();
+            if trimmed.starts_with("MoveSequence") || trimmed.starts_with("MoveCall(") {
+                return (bytes.to_vec(), CandidatePtbEncoding::MovyJsonSeed);
+            }
+        }
+        (bytes.to_vec(), CandidatePtbEncoding::ValidBcsTransaction)
+    }
+
     /// Builds candidate PTB bytes and explicitly records `has_concrete_candidate_ptb: bool` (`G10`, `F10`).
     /// Never fabricates a no-op empty PTB (`commands: []`) as a concrete candidate.
+    /// Note: callers invoking Tonic gRPC MUST check `classify_candidate_ptb` so raw Movy JSON seeds
+    /// are delegated to `movy sui replay-seed` + `LedgerService/GetObject` rather than sent as BCS.
     pub fn build_candidate_ptb_bcs(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, bool) {
-        let has_concrete_candidate_ptb = !Self::is_noop_or_empty_candidate_ptb(candidate_ptb_bcs);
-        if has_concrete_candidate_ptb {
-            (candidate_ptb_bcs.unwrap_or_default().to_vec(), true)
-        } else {
-            (Vec::new(), false)
+        let (bytes, kind) = Self::classify_candidate_ptb(candidate_ptb_bcs);
+        match kind {
+            CandidatePtbEncoding::EmptyOrNoop => (Vec::new(), false),
+            CandidatePtbEncoding::ValidBcsTransaction | CandidatePtbEncoding::MovyJsonSeed => (bytes, true),
         }
     }
 
-    /// Extracts concrete `MoveSequence` PTB payload bytes from a Movy crash JSON (`crashes/*.json`)
+    /// Extracts concrete candidate payload bytes from a Movy crash JSON (`crashes/*.json`)
     /// or `TreeTraceSnapshot` (`/dev/shm/shadow_ipc/tree_traces/*.tree.json`) when non-empty commands exist (`G10`).
+    /// Prefers embedded binary BCS fields (`tx_bcs_base64` / `tx_bcs_hex` / `bcs_tx_bytes`) when present;
+    /// otherwise returns the Movy JSON seed which `classify_candidate_ptb` routes away from raw BCS gRPC.
     pub fn extract_movy_crash_ptb_bcs(seed_or_trace_json: &str) -> Option<Vec<u8>> {
         let val: serde_json::Value = serde_json::from_str(seed_or_trace_json).ok()?;
+        if let Some(bcs_bytes) = Self::extract_explicit_bcs_from_json(&val) {
+            return Some(bcs_bytes);
+        }
         if let Some(cmds) = val
             .pointer("/sequence/commands")
             .or_else(|| val.get("commands"))
@@ -502,6 +712,7 @@ impl ParallaxForkRunner {
             "/result/data/content/fields/timestamp_ms",
             "/asMoveObject/contents/json/timestamp_ms",
             "/content/fields/timestamp_ms",
+            "/json/timestamp_ms",
             "/fields/timestamp_ms",
         ]
         .iter()
@@ -512,10 +723,45 @@ impl ParallaxForkRunner {
         let fields = obj_json
             .pointer("/result/data/content/fields")
             .or_else(|| obj_json.pointer("/asMoveObject/contents/json"))
-            .or_else(|| obj_json.pointer("/content/fields"));
+            .or_else(|| obj_json.pointer("/content/fields"))
+            .or_else(|| obj_json.pointer("/json"));
         let Some(f) = fields else {
             return (0.0, 0.0, None);
         };
+        // Support nested Sui Mainnet Pyth PriceInfoObject JSON structure:
+        // price_info.price_feed.price.{price.{magnitude,negative}, conf, expo.{magnitude,negative}, timestamp}
+        if let Some(pyth_price) = f.pointer("/price_info/price_feed/price") {
+            let mag = pyth_price
+                .pointer("/price/magnitude")
+                .and_then(Self::parse_f64_json)
+                .unwrap_or(0.0);
+            let expo_mag = pyth_price
+                .pointer("/expo/magnitude")
+                .and_then(Self::parse_u64_json)
+                .unwrap_or(0) as i32;
+            let expo_neg = pyth_price
+                .pointer("/expo/negative")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let scale = 10_f64.powi(if expo_neg { -expo_mag } else { expo_mag });
+            let price = if mag.is_finite() && mag > 0.0 { mag * scale } else { 0.0 };
+            let conf_raw = pyth_price
+                .get("conf")
+                .and_then(Self::parse_f64_json)
+                .unwrap_or(0.0);
+            let conf = if conf_raw.is_finite() && conf_raw >= 0.0 {
+                conf_raw * scale
+            } else {
+                0.0
+            };
+            let pub_ms = pyth_price
+                .get("timestamp")
+                .and_then(Self::parse_u64_json)
+                .map(|t| if t < 10_000_000_000 { t.saturating_mul(1000) } else { t });
+            if price > 0.0 || pub_ms.is_some() {
+                return (price, conf, pub_ms);
+            }
+        }
         let price = f
             .get("price_usd")
             .or_else(|| f.get("price"))
@@ -708,11 +954,16 @@ impl ParallaxForkRunner {
             Vec::new()
         };
 
-        // Execute explicit candidate PTB seed via Tonic gRPC SimulateTransaction / dev_inspect_ptb when non-empty/non-NoOp;
-        // otherwise verify gRPC SimulateTransaction readiness while querying real fork shared objects + Clock 0x6.
-        let (built_ptb_bytes, mut has_concrete_candidate_ptb) =
-            Self::build_candidate_ptb_bcs(candidate_ptb_bytes);
+        // Classify candidate PTB strictly: only binary BCS `TransactionData` is sent to
+        // `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`. Raw Movy JSON crash seeds
+        // are NEVER passed as BCS bytes; they record explicit `bcs_encoding_status` and verify live
+        // fork readiness/state via `LedgerService/GetServiceInfo` + `LedgerService/GetObject`.
+        let (built_ptb_bytes, mut ptb_encoding) =
+            Self::classify_candidate_ptb(candidate_ptb_bytes);
+        let mut has_concrete_candidate_ptb = ptb_encoding != CandidatePtbEncoding::EmptyOrNoop;
         let mut status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
+        let mut grpc_status_recorded: Option<String> = None;
+        let mut grpc_message_recorded: Option<String> = None;
         let mut gross_extraction_usd = 0.0_f64;
         let mut gas_computation_cost_mist = 0_u64;
         let mut gas_storage_cost_mist = 0_u64;
@@ -722,7 +973,7 @@ impl ParallaxForkRunner {
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("0x0000000000000000000000000000000000000000000000000000000000000000");
 
-        if has_concrete_candidate_ptb {
+        if ptb_encoding == CandidatePtbEncoding::ValidBcsTransaction {
             let ptb_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
                 transaction_bytes: built_ptb_bytes,
                 sender: default_sender.to_string(),
@@ -736,6 +987,10 @@ impl ParallaxForkRunner {
             .await
             {
                 Ok(sim_resp) => {
+                    grpc_status_recorded = Some("OK".to_string());
+                    if let Some(ref em) = sim_resp.error_message {
+                        grpc_message_recorded = Some(em.replace(['\r', '\n', ';'], " "));
+                    }
                     gas_computation_cost_mist = sim_resp.gas_computation_cost;
                     gas_storage_cost_mist = sim_resp.gas_storage_cost;
                     gas_storage_rebate_mist = sim_resp.gas_storage_rebate;
@@ -749,16 +1004,55 @@ impl ParallaxForkRunner {
                         status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
                     }
                 }
-                Err(_) => {
+                Err(e) => {
+                    let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
+                    eprintln!(
+                        "[PARALLAX][gRPC] SimulateTransaction error on {}: grpc_status={} grpc_message={}",
+                        self.config.grpc_endpoint, g_status, g_msg
+                    );
+                    grpc_status_recorded = Some(g_status);
+                    grpc_message_recorded = Some(g_msg);
                     status_label = "replayed_candidate_ptb_grpc_error".to_string();
                 }
             }
+        } else if ptb_encoding == CandidatePtbEncoding::MovyJsonSeed {
+            // Do NOT pass raw Movy JSON crash text to Tonic SimulateTransaction as BCS bytes.
+            // Verify live fork via LedgerService/GetServiceInfo and live GetObject state probes below.
+            match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
+                &self.config.grpc_endpoint,
+            )
+            .await
+            {
+                Ok(info) => {
+                    grpc_status_recorded = Some("OK".to_string());
+                    grpc_message_recorded = Some(format!(
+                        "delegated_movy_json_seed_service_info_cp={}_chain={}",
+                        info.checkpoint_height, info.chain
+                    ));
+                    status_label = "replayed_movy_json_seed_delegated_state_verified_no_extraction".to_string();
+                }
+                Err(e) => {
+                    let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
+                    eprintln!(
+                        "[PARALLAX][gRPC] GetServiceInfo error during Movy JSON seed delegation on {}: grpc_status={} grpc_message={}",
+                        self.config.grpc_endpoint, g_status, g_msg
+                    );
+                    grpc_status_recorded = Some(g_status);
+                    grpc_message_recorded = Some(g_msg);
+                    status_label = "replayed_movy_json_seed_delegated_grpc_error".to_string();
+                }
+            }
         } else if let Some(ptb_b64) = self.config.candidate_ptb_b64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let (_, b64_is_concrete) = Self::build_candidate_ptb_bcs(Some(ptb_b64.as_bytes()));
-            if b64_is_concrete {
+            let decoded_opt = Self::decode_base64_bcs(ptb_b64);
+            let (_, b64_encoding) = Self::classify_candidate_ptb(
+                decoded_opt.as_deref().or(Some(ptb_b64.as_bytes())),
+            );
+            if b64_encoding == CandidatePtbEncoding::ValidBcsTransaction {
                 has_concrete_candidate_ptb = true;
+                ptb_encoding = CandidatePtbEncoding::ValidBcsTransaction;
                 match self.dev_inspect_ptb(default_sender, ptb_b64).await {
                     Ok(inspect_json) => {
+                        grpc_status_recorded = Some("OK".to_string());
                         gas_computation_cost_mist = inspect_json
                             .get("gas_computation_cost")
                             .and_then(Self::parse_u64_json)
@@ -790,30 +1084,47 @@ impl ParallaxForkRunner {
                             status_label = format!("replayed_candidate_ptb_status_{}", exec_status);
                         }
                     }
-                    Err(_) => {
+                    Err(e) => {
+                        let io_err = std::io::Error::new(std::io::ErrorKind::Other, e);
+                        let (g_status, g_msg) = Self::parse_grpc_error_details(&io_err);
+                        eprintln!(
+                            "[PARALLAX][gRPC] dev_inspect_ptb error on {}: grpc_status={} grpc_message={}",
+                            self.config.grpc_endpoint, g_status, g_msg
+                        );
+                        grpc_status_recorded = Some(g_status);
+                        grpc_message_recorded = Some(g_msg);
                         status_label = "replayed_candidate_ptb_grpc_error".to_string();
                     }
                 }
+            } else if b64_encoding == CandidatePtbEncoding::MovyJsonSeed {
+                has_concrete_candidate_ptb = true;
+                ptb_encoding = CandidatePtbEncoding::MovyJsonSeed;
+                status_label = "replayed_movy_json_seed_delegated_state_verified_no_extraction".to_string();
             }
         }
 
         if !has_concrete_candidate_ptb && !self.config.grpc_endpoint.trim().is_empty() {
-            let sim_probe_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
-                transaction_bytes: Vec::new(),
-                sender: default_sender.to_string(),
-                gas_price: 1_000,
-                gas_budget: Self::enforce_mainnet_gas_budget_ceiling(50_000_000),
-            };
-            if let Ok(sim_resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+            match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
                 &self.config.grpc_endpoint,
-                &sim_probe_req,
             )
             .await
             {
-                if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") && !sim_resp.events.is_empty() {
-                    status_label = "replayed_in_parallel_forks_via_tonic_grpc".to_string();
-                } else if !sim_resp.execution_status.is_empty() {
-                    status_label = format!("replayed_on_fork_status_{}", sim_resp.execution_status);
+                Ok(info) => {
+                    grpc_status_recorded = Some("OK".to_string());
+                    grpc_message_recorded = Some(format!(
+                        "service_info_cp={}_epoch={}",
+                        info.checkpoint_height, info.epoch
+                    ));
+                    status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
+                }
+                Err(e) => {
+                    let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
+                    eprintln!(
+                        "[PARALLAX][gRPC] GetServiceInfo probe failed on {}: grpc_status={} grpc_message={}",
+                        self.config.grpc_endpoint, g_status, g_msg
+                    );
+                    grpc_status_recorded = Some(g_status);
+                    grpc_message_recorded = Some(g_msg);
                 }
             }
         }
@@ -962,9 +1273,17 @@ impl ParallaxForkRunner {
             status_label = "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction".to_string();
         }
         status_label = format!(
-            "{};has_concrete_candidate_ptb={}",
-            status_label, has_concrete_candidate_ptb
+            "{};has_concrete_candidate_ptb={};bcs_encoding_status={}",
+            status_label,
+            has_concrete_candidate_ptb,
+            ptb_encoding.as_str()
         );
+        if let Some(ref gs) = grpc_status_recorded {
+            status_label.push_str(&format!(";grpc_status={}", gs));
+        }
+        if let Some(ref gm) = grpc_message_recorded {
+            status_label.push_str(&format!(";grpc_message={}", gm));
+        }
 
         let total_checkpoints = self.config.checkpoint_end.saturating_sub(self.config.checkpoint_start).max(1);
         let reproduced_on_fork = has_concrete_candidate_ptb && total_extraction_usd > 0.0;
@@ -987,13 +1306,42 @@ impl ParallaxForkRunner {
         })
     }
 
-    /// Queries object state from Read-Only `/dev/shm/shadow/checkpoint_full/shared_objects`,
-    /// `/mnt/disks/shadow-data/checkpoint_full/shared_objects`, or repo SSD first (zero-copy),
-    /// supporting both `0x<id>.json` and `obj_*.json` files containing `"address"`,
-    /// then falls back to the local JSON-RPC Shim (`:9000`) or Mainnet (`https://fullnode.mainnet.sui.io:443`).
+    /// Queries live `sui.rpc.v2.LedgerService/GetObject` on the configured fork endpoint (`:9005`/`:9002`)
+    /// FIRST, and only falls back to Read-Only local `checkpoint_full/shared_objects/` snapshot files.
+    /// Dead legacy JSON-RPC `http://127.0.0.1:9000` is permanently removed.
     pub async fn fetch_fork_object(&self, object_id: &str) -> Result<serde_json::Value, String> {
         let clean_id = object_id.trim().trim_start_matches("0x").to_ascii_lowercase();
         let target_0x = format!("0x{}", clean_id);
+
+        let mut grpc_endpoints: Vec<String> = Vec::new();
+        let cfg_ep = self.config.grpc_endpoint.trim();
+        if !cfg_ep.is_empty() {
+            grpc_endpoints.push(cfg_ep.to_string());
+        }
+        let allow_default_local_ports = cfg_ep.is_empty()
+            || cfg_ep == "http://127.0.0.1:9005"
+            || cfg_ep == "http://127.0.0.1:9002";
+        if allow_default_local_ports {
+            for fallback_ep in ["http://127.0.0.1:9005", "http://127.0.0.1:9002"] {
+                if !grpc_endpoints.iter().any(|e| e == fallback_ep) {
+                    grpc_endpoints.push(fallback_ep.to_string());
+                }
+            }
+        }
+
+        let mut last_grpc_err = String::new();
+        for (idx, ep) in grpc_endpoints.iter().enumerate() {
+            if idx > 0 && !Self::probe_endpoint_reachability(ep, 80) {
+                continue;
+            }
+            match crate::vm_execution_bridge::VmExecutionBridge::get_object_grpc(ep, &target_0x, None).await {
+                Ok(json) => return Ok(json),
+                Err(e) => {
+                    last_grpc_err = format!("{}: {}", ep, e);
+                }
+            }
+        }
+
         for base_dir in [
             "/dev/shm/shadow/checkpoint_full",
             "/mnt/disks/shadow-data/checkpoint_full",
@@ -1040,59 +1388,50 @@ impl ParallaxForkRunner {
             }
         }
 
-        let rpc_endpoints = [
-            "http://127.0.0.1:9000",
-            SUI_GRPC_MAINNET_ENDPOINT,
-        ];
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(1500))
-            .build()
-            .map_err(|e| e.to_string())?;
-
-        let body = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "sui_getObject",
-            "params": [
-                object_id,
-                { "showContent": true, "showBcs": true, "showType": true }
-            ]
-        });
-
-        for endpoint in rpc_endpoints {
-            if let Ok(res) = client.post(endpoint).json(&body).send().await {
-                if let Ok(json) = res.json::<serde_json::Value>().await {
-                    if json.get("result").is_some() {
-                        return Ok(json);
-                    }
-                }
+        Err(format!(
+            "Failed to fetch object {} via live sui.rpc.v2.LedgerService/GetObject ({}) or local checkpoint_full",
+            target_0x,
+            if last_grpc_err.is_empty() {
+                "endpoints unreachable"
+            } else {
+                &last_grpc_err
             }
-        }
-        Err(format!("Failed to fetch object {} from checkpoint_full or JSON-RPC shim :9000", object_id))
+        ))
     }
 
-    /// Fetches the real Clock 0x6 timestamp_ms from `checkpoint_full` or the JSON-RPC shim (`:9000`).
+    /// Fetches the real Clock 0x6 timestamp_ms via live `sui.rpc.v2.LedgerService/GetObject` or `checkpoint_full`.
     pub async fn fetch_live_clock_timestamp_ms(&self) -> Option<u64> {
         let res = self.fetch_fork_object("0x0000000000000000000000000000000000000000000000000000000000000006").await.ok()?;
         Self::extract_clock_timestamp_ms_from_json(&res)
     }
 
     /// Executes PTB simulation via pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
+    /// Decodes base64 BCS transaction bytes and refuses raw JSON seeds.
     pub async fn dev_inspect_ptb(
         &self,
         sender_address: &str,
         tx_bytes_b64: &str,
     ) -> Result<serde_json::Value, String> {
-        let tx_bytes = tx_bytes_b64.as_bytes().to_vec();
-        if tx_bytes.is_empty() {
-            return Err("Empty PTB transaction bytes for Tonic gRPC SimulateTransaction".to_string());
+        let decoded = Self::decode_base64_bcs(tx_bytes_b64).unwrap_or_else(|| tx_bytes_b64.as_bytes().to_vec());
+        let (tx_bytes, encoding) = Self::classify_candidate_ptb(Some(&decoded));
+        if encoding != CandidatePtbEncoding::ValidBcsTransaction || tx_bytes.is_empty() {
+            return Err(format!(
+                "Refused non-BCS payload ({}) for Tonic gRPC SimulateTransaction",
+                encoding.as_str()
+            ));
         }
-        let endpoints = [
-            self.config.grpc_endpoint.as_str(),
-            "http://127.0.0.1:9005",
-            "http://127.0.0.1:9002",
-            SUI_GRPC_MAINNET_ENDPOINT,
-        ];
+        let mut endpoints: Vec<&str> = Vec::new();
+        let cfg_ep = self.config.grpc_endpoint.trim();
+        if !cfg_ep.is_empty() {
+            endpoints.push(cfg_ep);
+        }
+        if cfg_ep.is_empty() || cfg_ep == "http://127.0.0.1:9005" || cfg_ep == "http://127.0.0.1:9002" {
+            for ep in ["http://127.0.0.1:9005", "http://127.0.0.1:9002"] {
+                if !endpoints.contains(&ep) {
+                    endpoints.push(ep);
+                }
+            }
+        }
         let req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
             transaction_bytes: tx_bytes,
             sender: sender_address.to_string(),
@@ -1101,13 +1440,11 @@ impl ParallaxForkRunner {
         };
         let mut last_err = String::new();
         for endpoint in endpoints {
-            if endpoint.trim().is_empty() {
-                continue;
-            }
             match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(endpoint, &req).await {
                 Ok(resp) => {
                     return Ok(serde_json::json!({
                         "grpc_path": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
+                        "grpc_status": "OK",
                         "endpoint": endpoint,
                         "execution_status": resp.execution_status,
                         "gas_computation_cost": resp.gas_computation_cost,
@@ -1188,7 +1525,7 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let endpoint = format!("http://{}", addr);
         let _accept_guard = std::thread::spawn(move || {
-            for _ in 0..8 {
+            for _ in 0..32 {
                 if let Ok((stream, _)) = listener.accept() {
                     drop(stream);
                 }
@@ -1289,7 +1626,7 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let endpoint = format!("http://{}", addr);
         let _accept_guard = std::thread::spawn(move || {
-            for _ in 0..16 {
+            for _ in 0..64 {
                 if let Ok((stream, _)) = listener.accept() {
                     drop(stream);
                 }

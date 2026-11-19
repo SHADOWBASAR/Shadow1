@@ -15,7 +15,153 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use crate::framework_adapters::KnowledgeStoreClass;
+
+/// Canonical 6-tuple `MissionKey` for Sophia III negative-cache binding and upgrade invalidation (`V13`).
+/// Changing ANY of the 6 components produces a distinct cache key and forces re-evaluation while
+/// preserving historical episodic knowledge.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SophiaMissionKey {
+    pub package_digest: String,
+    pub checkpoint_or_state_hash: String,
+    pub property_id: String,
+    pub object_type_binding_hash: String,
+    pub seed_corpus_digest: String,
+    pub tool_policy_version: String,
+}
+
+impl SophiaMissionKey {
+    pub fn compute_hash(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let canonical = format!(
+            "v13_6tuple|pkg={}|cp={}|prop={}|obj={}|seed={}|policy={}",
+            self.package_digest.trim(),
+            self.checkpoint_or_state_hash.trim(),
+            self.property_id.trim(),
+            self.object_type_binding_hash.trim(),
+            self.seed_corpus_digest.trim(),
+            self.tool_policy_version.trim(),
+        );
+        let mut hasher = Sha256::new();
+        hasher.update(canonical.as_bytes());
+        format!("{:x}", hasher.finalize())
+    }
+
+    pub fn from_seed(
+        seed: &crate::search_space_4d::ConcreteExecutionSeed4D,
+        property_id_override: Option<&str>,
+        tool_policy_version: &str,
+    ) -> Self {
+        use sha2::{Digest, Sha256};
+        let prop_id = property_id_override
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                format!(
+                    "PROP_DYN_{}_{}_{}",
+                    seed.target_protocol.to_uppercase(),
+                    seed.target_module.to_uppercase().replace("::", "_"),
+                    seed.defect_triple_id
+                )
+            });
+        let obj_binding = {
+            let mut h = Sha256::new();
+            h.update(
+                format!(
+                    "{}::{}::{}::DT_{:04}::{}",
+                    seed.target_protocol.trim(),
+                    seed.target_module.trim(),
+                    seed.target_function.trim(),
+                    seed.defect_triple_id,
+                    seed.integration_context.trim()
+                )
+                .as_bytes(),
+            );
+            format!("{:x}", h.finalize())
+        };
+        let seed_digest = {
+            let mut h = Sha256::new();
+            h.update(seed.ptb_commands.join("|").as_bytes());
+            format!("{:x}", h.finalize())
+        };
+        Self {
+            package_digest: seed.package_digest.trim().to_string(),
+            checkpoint_or_state_hash: format!("cp_{}", seed.checkpoint),
+            property_id: prop_id,
+            object_type_binding_hash: obj_binding,
+            seed_corpus_digest: seed_digest,
+            tool_policy_version: tool_policy_version.trim().to_string(),
+        }
+    }
+}
+
+/// Executes a child command with a strict wall-clock timeout and non-blocking stdout/stderr pipe readers,
+/// killing the child immediately on expiry so a locked Kùzu/SQLite handle can never hang the daemon.
+pub fn run_command_with_timeout(
+    mut cmd: std::process::Command,
+    timeout: Duration,
+) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn subprocess: {}", e))?;
+
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = stdout_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = stderr_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_thread.join();
+                    let _ = err_thread.join();
+                    return Err(format!(
+                        "SUBPROCESS_TIMEOUT: command exceeded bounded timeout of {}ms and was terminated",
+                        timeout.as_millis()
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = out_thread.join();
+                let _ = err_thread.join();
+                return Err(format!("Failed waiting on subprocess: {}", e));
+            }
+        }
+    };
+
+    let stdout = out_thread.join().unwrap_or_default();
+    let stderr = err_thread.join().unwrap_or_default();
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DataPlaneMode {
@@ -441,16 +587,53 @@ impl StorageRouter {
         Ok(body)
     }
 
-    /// Executes a real Cypher query against the embedded KùzuDB (`data/memory/kuzu_db`).
+    /// Resolves the active Kùzu L2 database path in strict priority order:
+    /// `SHADOW_KUZU_L2_DB_PATH` -> `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db`
+    /// -> `data/memory/kuzu_l2_db` (`base_data_dir/memory/kuzu_l2_db`) -> fallback `kuzu_db_path` (`data/memory/kuzu_db`).
+    pub fn resolve_kuzu_l2_db_path(&self) -> PathBuf {
+        if let Some(env_l2) = env_nonempty_path("SHADOW_KUZU_L2_DB_PATH") {
+            if env_l2.exists() || self.config.isolated_mode {
+                return env_l2;
+            }
+        }
+        if !self.config.isolated_mode {
+            let vm_l2 = PathBuf::from("/mnt/disks/shadow-data/movy_engine/kuzu_l2_db");
+            if vm_l2.exists() {
+                return vm_l2;
+            }
+        }
+        let base_l2 = self.config.base_data_dir.join("memory").join("kuzu_l2_db");
+        if base_l2.exists() {
+            return base_l2;
+        }
+        if !self.config.isolated_mode {
+            let rel_l2 = PathBuf::from("data/memory/kuzu_l2_db");
+            if rel_l2.exists() {
+                return rel_l2;
+            }
+        }
+        self.config.kuzu_db_path.clone()
+    }
+
+    fn kuzu_query_timeout() -> Duration {
+        let secs = std::env::var("SHADOW_KUZU_QUERY_TIMEOUT_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(15)
+            .clamp(1, 60);
+        Duration::from_secs(secs)
+    }
+
+    /// Executes a real Cypher query against the embedded KùzuDB (`data/memory/kuzu_db`) with bounded timeout.
     pub fn query_kuzu_cypher(&self, cypher: &str) -> Result<serde_json::Value, String> {
         let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
-        let out = std::process::Command::new(&py_bin)
-            .arg(&script_path)
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.arg(&script_path)
             .arg("--db-path")
             .arg(&self.config.kuzu_db_path)
             .arg("--query")
-            .arg(cypher)
-            .output()
+            .arg(cypher);
+        let out = run_command_with_timeout(cmd, Self::kuzu_query_timeout())
             .map_err(|e| format!("Failed to invoke KùzuDB bridge ({}): {}", py_bin, e))?;
 
         if !out.status.success() {
@@ -765,6 +948,210 @@ except Exception as e:
         .await
     }
 
+    /// Returns true ONLY for actual candidate/witness outcomes that should materialize a Neo4j
+    /// `FindingCandidateNode`. Never returns true for `CLEAN_EXECUTION`, `ToolUnavailable`,
+    /// `Timeout`, `Failed`, `STRUCTURAL_HINT_ONLY`, or `WITNESS_REJECTED_FP`.
+    pub fn is_candidate_or_witness_verdict(verdict: &str) -> bool {
+        let v = verdict.trim().to_ascii_uppercase();
+        matches!(
+            v.as_str(),
+            "WITNESS_CANDIDATE"
+                | "WITNESS_CONFIRMED"
+                | "PASSED_STRICT_GATES"
+                | "CONFIRMED_GROUND_TRUTH"
+                | "TECHNICAL_WITNESS_SUB_THRESHOLD"
+                | "VIOLATION_CANDIDATE"
+                | "CONFIRMED"
+        )
+    }
+
+    /// Filters evidence references to real PTB/trace/replay artifact paths or content hashes,
+    /// stripping synthetic mission/job identifiers (`MISSION-...`, `JOB-EXEC-...`, `DAEMON-FP-...`).
+    pub fn filter_real_evidence_refs(raw_refs: &[String]) -> Vec<String> {
+        let mut out = Vec::new();
+        for raw in raw_refs {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let upper = trimmed.to_ascii_uppercase();
+            if upper.starts_with("MISSION-")
+                || upper.starts_with("JOB-EXEC-")
+                || upper.starts_with("DAEMON-FP-")
+                || upper.starts_with("AUDIT-FP-")
+                || upper == "NONE"
+                || upper == "N/A"
+            {
+                continue;
+            }
+            let is_path_or_uri = trimmed.contains('/')
+                || trimmed.contains('\\')
+                || trimmed.starts_with("gs://")
+                || trimmed.ends_with(".json")
+                || trimmed.ends_with(".bcs")
+                || trimmed.ends_with(".tree")
+                || trimmed.ends_with(".log")
+                || trimmed.ends_with(".txt")
+                || trimmed.ends_with(".move");
+            let is_prefixed_ref = trimmed.starts_with("sha256:")
+                || trimmed.starts_with("ptb:")
+                || trimmed.starts_with("replay:")
+                || trimmed.starts_with("trace:")
+                || trimmed.starts_with("smt:")
+                || trimmed.starts_with("REF-")
+                || trimmed.starts_with("EVID-")
+                || trimmed.starts_with("checkpoint_");
+            let is_hex_digest = trimmed.len() == 64 && trimmed.chars().all(|c| c.is_ascii_hexdigit());
+            if (is_path_or_uri || is_prefixed_ref || is_hex_digest)
+                && !out.iter().any(|x| x == trimmed)
+            {
+                out.push(trimmed.to_string());
+            }
+        }
+        out
+    }
+
+    /// Builds the Neo4j Cypher statement and parameter payload for a daemon iteration.
+    /// ONLY creates `FindingCandidateNode` and `-[:PRODUCES_CANDIDATE]->` on actual candidate/witness
+    /// outcomes (NEVER on `CLEAN_EXECUTION`), and NEVER puts synthetic `MISSION-...` strings into `evidence_refs`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_daemon_neo4j_cypher_and_params(
+        mission_key: &str,
+        invariant_id: &str,
+        protocol: &str,
+        module_name: &str,
+        function_name: &str,
+        defect_triple_id: usize,
+        arm_name: &str,
+        reward: f64,
+        ucb1_score: f64,
+        verdict: &str,
+        package_digest: &str,
+        evidence_refs: &[String],
+    ) -> (String, serde_json::Value) {
+        let triplet_id = format!("DT_{:04}", defect_triple_id);
+        let target_key = format!("{}::{}::{}", protocol, module_name, function_name);
+        let digest_clean = package_digest.trim();
+        let finding_id = format!("{}::{}", target_key, triplet_id);
+        let mod_state_id = format!("{}::{}::state", protocol, module_name);
+        let proto_state_id = format!("{}::protocol_state", protocol);
+        let create_candidate = Self::is_candidate_or_witness_verdict(verdict);
+        let is_negative_cache = verdict.contains("REJECTED")
+            || verdict.eq_ignore_ascii_case("dead_end_refuted")
+            || verdict.eq_ignore_ascii_case("CONTRADICTED");
+        let assertion_status = if verdict.contains("CONFIRMED")
+            || verdict.contains("PASSED")
+            || verdict.contains("CANDIDATE")
+            || verdict.eq_ignore_ascii_case("TECHNICAL_WITNESS_SUB_THRESHOLD")
+        {
+            "VIOLATION_CANDIDATE"
+        } else if is_negative_cache {
+            "CONTRADICTED"
+        } else {
+            "TESTED"
+        };
+        let real_evidence_refs = if create_candidate {
+            Self::filter_real_evidence_refs(evidence_refs)
+        } else {
+            Vec::new()
+        };
+        let exec_status_cypher = if verdict.eq_ignore_ascii_case("Timeout") {
+            "TIMEOUT"
+        } else if verdict.eq_ignore_ascii_case("ToolUnavailable") {
+            "UNSUPPORTED"
+        } else if verdict.eq_ignore_ascii_case("Failed") {
+            "FAILED"
+        } else {
+            "COMPLETED"
+        };
+
+        let mut cypher = String::from(
+            "MERGE (m:MissionTripletNode {triplet_id: $triplet_id}) \
+             SET m.visit_count = coalesce(m.visit_count, 0) + 1, \
+                 m.last_arm = $arm_name, \
+                 m.last_reward = $reward, \
+                 m.last_verdict = $verdict, \
+                 m.ucb1_score = $ucb1_score, \
+                 m.updated_at = timestamp() \
+             MERGE (fn:ExecutionTargetNode {target_key: $target_key}) \
+             SET fn.id = $target_key, \
+                 fn.target_id = $target_key, \
+                 fn.protocol = $protocol, \
+                 fn.module = $module, \
+                 fn.function = $function, \
+                 fn.package_digest = $package_digest, \
+                 fn.negative_cache = $is_negative_cache, \
+                 fn.visit_count = coalesce(fn.visit_count, 0) + 1, \
+                 fn.last_arm = $arm_name, \
+                 fn.last_verdict = $verdict, \
+                 fn.last_reward = $reward, \
+                 fn.ucb1 = $ucb1_score, \
+                 fn.ucb1_score = $ucb1_score, \
+                 fn.updated_at = timestamp() \
+             MERGE (m)-[:EVALUATED_BY {arm: $arm_name}]->(fn) \
+             MERGE (exec:FrameworkExecutionNode {exec_id: $mission_key}) \
+             SET exec.execution_status = $exec_status, \
+                 exec.arm = $arm_name, \
+                 exec.target_key = $target_key, \
+                 exec.updated_at = timestamp() \
+             MERGE (producer:FunctionNode {node_id: $target_key}) \
+             SET producer.id = $target_key, \
+                 producer.protocol = $protocol, \
+                 producer.module = $module, \
+                 producer.function = $function, \
+                 producer.package_digest = $package_digest, \
+                 producer.updated_at = timestamp() \
+             MERGE (shared:StateObjectNode {node_id: $mod_state_id}) \
+             SET shared.protocol = $protocol, \
+                 shared.module = $module \
+             MERGE (proto_shared:StateObjectNode {node_id: $proto_state_id}) \
+             SET proto_shared.protocol = $protocol \
+             MERGE (producer)-[:WRITES]->(shared) \
+             MERGE (producer)-[:ACQUIRES_MUT]->(shared) \
+             MERGE (producer)-[:READS]->(proto_shared) \
+             MERGE (producer)-[:WRITES]->(proto_shared)",
+        );
+
+        if create_candidate {
+            cypher.push_str(
+                " MERGE (find:FindingCandidateNode {finding_id: $finding_id}) \
+                  SET find.property_id = $invariant_id, \
+                      find.target_protocol = $protocol, \
+                      find.package_digest = $package_digest, \
+                      find.assertion_status = $assertion_status, \
+                      find.is_compiler_lint_or_balance_join = false, \
+                      find.evidence_refs = CASE WHEN size($evidence_refs) > 0 THEN $evidence_refs ELSE coalesce(find.evidence_refs, []) END, \
+                      find.confidence_score = $ucb1_score, \
+                      find.updated_at = timestamp() \
+                  MERGE (exec)-[:PRODUCES_CANDIDATE]->(find) \
+                  MERGE (find)-[:VERIFIES_DEFECT_IN]->(producer)",
+            );
+        }
+
+        let params = serde_json::json!({
+            "triplet_id": triplet_id,
+            "target_key": target_key,
+            "protocol": protocol,
+            "module": module_name,
+            "function": function_name,
+            "arm_name": arm_name,
+            "reward": reward,
+            "verdict": verdict,
+            "ucb1_score": ucb1_score,
+            "mission_key": mission_key,
+            "finding_id": finding_id,
+            "invariant_id": invariant_id,
+            "package_digest": digest_clean,
+            "is_negative_cache": is_negative_cache,
+            "exec_status": exec_status_cypher,
+            "assertion_status": assertion_status,
+            "evidence_refs": real_evidence_refs,
+            "mod_state_id": mod_state_id,
+            "proto_state_id": proto_state_id
+        });
+        (cypher, params)
+    }
+
     /// Digest-aware daemon episode writeback: preserves existing `negative_cache = 1`
     /// across subsequent `CLEAN_EXECUTION` runs when `package_digest` is unchanged,
     /// resetting negative-cache status only when a new `package_digest` is observed.
@@ -784,15 +1171,67 @@ except Exception as e:
         verdict: &str,
         package_digest: &str,
     ) -> Result<(u64, u64, bool), String> {
+        let object_binding = format!(
+            "{}::{}::{}::DT_{:04}",
+            protocol.trim(),
+            module_name.trim(),
+            function_name.trim(),
+            defect_triple_id
+        );
+        let mk = SophiaMissionKey {
+            package_digest: package_digest.trim().to_string(),
+            checkpoint_or_state_hash: String::new(),
+            property_id: invariant_id.trim().to_string(),
+            object_type_binding_hash: object_binding,
+            seed_corpus_digest: String::new(),
+            tool_policy_version: "v0.0.4-sovereign".to_string(),
+        };
+        self.record_daemon_iteration_with_mission_key(
+            mission_key,
+            invariant_id,
+            protocol,
+            module_name,
+            function_name,
+            defect_triple_id,
+            arm_name,
+            solver_family,
+            reward,
+            ucb1_score,
+            verdict,
+            &mk,
+            &[],
+        )
+        .await
+    }
+
+    /// Full 6-tuple `SophiaMissionKey` daemon episode writeback:
+    /// - Binds `sophia_episodes.topology_hash` to the full 6-tuple `MissionKey` hash
+    /// - Populates `sophia_episode_provenance` (`package_digest`, `package_version`, `object_id`, `source_ref`, `tool_version`, `assertion_status`)
+    /// - Invalidates stale negative-cache entries on package upgrade (`superseded_by_upgrade` + provenance `STALE`)
+    /// - Writes `cognee_telemetry_events` idempotently by `job_id`/`exec_id` (`INSERT OR IGNORE`, never duplicating `apply_cognee_feedback`)
+    /// - Surfaces SQLite errors explicitly (no silent `except Exception: pass`)
+    /// - Only writes Neo4j `FindingCandidateNode` on actual candidate/witness outcomes with real `evidence_refs`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn record_daemon_iteration_with_mission_key(
+        &self,
+        job_or_mission_id: &str,
+        invariant_id: &str,
+        protocol: &str,
+        module_name: &str,
+        function_name: &str,
+        defect_triple_id: usize,
+        arm_name: &str,
+        solver_family: &str,
+        reward: f64,
+        ucb1_score: f64,
+        verdict: &str,
+        mission_key_tuple: &SophiaMissionKey,
+        evidence_refs: &[String],
+    ) -> Result<(u64, u64, bool), String> {
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
         let triplet_id = format!("DT_{:04}", defect_triple_id);
         let target_key = format!("{}::{}::{}", protocol, module_name, function_name);
-        let topology_hash_hex = {
-            use sha2::Digest;
-            let mut hasher = sha2::Sha256::new();
-            hasher.update(format!("{}:{}", target_key, triplet_id).as_bytes());
-            format!("{:x}", hasher.finalize())
-        };
+        let topology_hash_hex = mission_key_tuple.compute_hash();
 
         let db_paths: Vec<String> = self
             .resolve_sophia_db_paths(true)
@@ -800,10 +1239,21 @@ except Exception as e:
             .map(|p| p.display().to_string())
             .collect();
 
-        let digest_clean = package_digest.trim();
+        let digest_clean = mission_key_tuple.package_digest.trim();
+        let is_fp_verdict = (verdict.contains("REJECTED")
+            || verdict.eq_ignore_ascii_case("dead_end_refuted")
+            || verdict.eq_ignore_ascii_case("CONTRADICTED"))
+            && !verdict.eq_ignore_ascii_case("TECHNICAL_WITNESS_SUB_THRESHOLD");
+        let prov_assertion_status = if is_fp_verdict {
+            "CONTRADICTED"
+        } else if Self::is_candidate_or_witness_verdict(verdict) {
+            "CONFIRMED"
+        } else {
+            "TESTED"
+        };
         let payload = serde_json::json!({
             "db_paths": db_paths,
-            "mission_key": mission_key,
+            "mission_key": job_or_mission_id,
             "topology_hash": topology_hash_hex,
             "invariant_id": invariant_id,
             "target_descriptor": format!("{} [{}]", target_key, triplet_id),
@@ -812,12 +1262,23 @@ except Exception as e:
             "arm_name": arm_name,
             "solver_family": solver_family,
             "package_digest": digest_clean,
+            "checkpoint_or_state_hash": mission_key_tuple.checkpoint_or_state_hash,
+            "object_type_binding_hash": mission_key_tuple.object_type_binding_hash,
+            "seed_corpus_digest": mission_key_tuple.seed_corpus_digest,
+            "tool_policy_version": mission_key_tuple.tool_policy_version,
+            "assertion_status": prov_assertion_status,
             "notes": if digest_clean.is_empty() {
-                format!("daemon_arm={} ucb1={:.4} triple={}", arm_name, ucb1_score, triplet_id)
+                format!(
+                    "daemon_arm={} ucb1={:.4} triple={} cp={} policy={}",
+                    arm_name, ucb1_score, triplet_id, mission_key_tuple.checkpoint_or_state_hash, mission_key_tuple.tool_policy_version
+                )
             } else {
-                format!("daemon_arm={} ucb1={:.4} triple={} pkg_digest={}", arm_name, ucb1_score, triplet_id, digest_clean)
+                format!(
+                    "daemon_arm={} ucb1={:.4} triple={} pkg_digest={} cp={} policy={}",
+                    arm_name, ucb1_score, triplet_id, digest_clean, mission_key_tuple.checkpoint_or_state_hash, mission_key_tuple.tool_policy_version
+                )
             },
-            "is_false_positive": verdict.contains("REJECTED") || verdict.eq_ignore_ascii_case("dead_end_refuted"),
+            "is_false_positive": is_fp_verdict,
         });
 
         let py_script = r#"
@@ -827,6 +1288,7 @@ ts_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 ep_count = 0
 ev_count = 0
 seen_real = set()
+errors = []
 cur_digest = str(p.get("package_digest") or "").strip()
 
 def extract_digest(notes_str):
@@ -857,6 +1319,17 @@ for dbp in p["db_paths"]:
             cot_trajectory TEXT,
             negative_cache INTEGER
         )""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS sophia_episode_provenance (
+            episode_id TEXT PRIMARY KEY,
+            package_digest TEXT NOT NULL DEFAULT '',
+            package_version TEXT NOT NULL DEFAULT '',
+            object_id TEXT NOT NULL DEFAULT '',
+            source_ref TEXT NOT NULL DEFAULT '',
+            tool_version TEXT NOT NULL DEFAULT '',
+            assertion_status TEXT NOT NULL DEFAULT 'CONFIRMED',
+            superseded_by TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        )""")
         cur.execute("""CREATE TABLE IF NOT EXISTS cognee_telemetry_events (
             event_id TEXT PRIMARY KEY,
             exec_id TEXT,
@@ -871,7 +1344,7 @@ for dbp in p["db_paths"]:
             created_at TEXT
         )""")
         ep_cols = {r[1] for r in cur.execute("PRAGMA table_info(sophia_episodes)").fetchall()}
-        ep_id = f"EP-DAEMON-{int(time.time() * 1000)}-{hashlib.sha1(p['mission_key'].encode()).hexdigest()[:8]}"
+        ep_id = f"EP-DAEMON-{hashlib.sha256((p['topology_hash'] + ':' + p['invariant_id']).encode()).hexdigest()[:16].upper()}"
         new_neg = 1 if p["is_false_positive"] else 0
         new_verdict = p["verdict"]
         new_notes = p["notes"]
@@ -885,8 +1358,10 @@ for dbp in p["db_paths"]:
                 f"SELECT episode_id, verdict, {neg_expr}, {hit_expr}, {notes_expr} FROM sophia_episodes WHERE topology_hash = ? AND invariant_id = ? LIMIT 1",
                 (p["topology_hash"], p["invariant_id"]),
             ).fetchone()
+        active_ep_id = ep_id
         if existing is not None:
             prev_ep_id, prev_verdict, prev_neg, prev_hits, prev_notes = existing
+            active_ep_id = prev_ep_id
             prev_neg_i = int(prev_neg or 0)
             prev_digest = extract_digest(prev_notes)
             digest_changed = bool(cur_digest and prev_digest and cur_digest != prev_digest)
@@ -916,10 +1391,7 @@ for dbp in p["db_paths"]:
                     f"UPDATE sophia_episodes SET {assign_s} WHERE episode_id = ?",
                     list(upd_filtered.values()) + [prev_ep_id],
                 )
-            if digest_changed:
-                cur_row_id = prev_ep_id
-            else:
-                cur_row_id = None
+            cur_row_id = prev_ep_id if digest_changed else None
         else:
             ep_row = {
                 "episode_id": ep_id,
@@ -939,20 +1411,55 @@ for dbp in p["db_paths"]:
             if ins_ep:
                 cols_s = ", ".join(ins_ep.keys())
                 qs = ", ".join(["?"] * len(ins_ep))
-                cur.execute(f"INSERT INTO sophia_episodes ({cols_s}) VALUES ({qs})", list(ins_ep.values()))
+                cur.execute(f"INSERT OR REPLACE INTO sophia_episodes ({cols_s}) VALUES ({qs})", list(ins_ep.values()))
             cur_row_id = ep_id if cur_digest else None
 
+        # Populate sophia_episode_provenance for the active episode
+        prov_status = "CONTRADICTED" if new_neg == 1 else str(p.get("assertion_status") or "TESTED")
+        source_ref_val = f"seed={p.get('seed_corpus_digest') or ''}|target={p['target_descriptor']}"
+        cur.execute(
+            """INSERT INTO sophia_episode_provenance (
+                   episode_id, package_digest, package_version, object_id,
+                   source_ref, tool_version, assertion_status, superseded_by, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)
+               ON CONFLICT(episode_id) DO UPDATE SET
+                   package_digest = CASE WHEN excluded.package_digest != '' THEN excluded.package_digest ELSE sophia_episode_provenance.package_digest END,
+                   package_version = CASE WHEN excluded.package_version != '' THEN excluded.package_version ELSE sophia_episode_provenance.package_version END,
+                   object_id = CASE WHEN excluded.object_id != '' THEN excluded.object_id ELSE sophia_episode_provenance.object_id END,
+                   source_ref = CASE WHEN excluded.source_ref != '' THEN excluded.source_ref ELSE sophia_episode_provenance.source_ref END,
+                   tool_version = CASE WHEN excluded.tool_version != '' THEN excluded.tool_version ELSE sophia_episode_provenance.tool_version END,
+                   assertion_status = excluded.assertion_status,
+                   superseded_by = '',
+                   updated_at = excluded.updated_at""",
+            (
+                active_ep_id,
+                cur_digest,
+                str(p.get("checkpoint_or_state_hash") or ""),
+                str(p.get("object_type_binding_hash") or ""),
+                source_ref_val,
+                str(p.get("tool_policy_version") or ""),
+                prov_status,
+                ts_iso,
+            ),
+        )
+
+        # Upgrade invalidation: supersede stale negative-cached rows for the same target/topology
+        # whose package_digest differs from cur_digest, while preserving general knowledge rows!
         if cur_digest and "topology_hash" in ep_cols:
-            notes_expr = "coalesce(notes, '')" if "notes" in ep_cols else "''"
-            neg_expr = "coalesce(negative_cache, 0)" if "negative_cache" in ep_cols else "0"
+            notes_expr = "coalesce(e.notes, '')" if "notes" in ep_cols else "''"
+            neg_expr = "coalesce(e.negative_cache, 0)" if "negative_cache" in ep_cols else "0"
+            desc_expr = "coalesce(e.target_descriptor, '')" if "target_descriptor" in ep_cols else "''"
             cur.execute(
-                f"SELECT episode_id, verdict, {neg_expr}, {notes_expr} FROM sophia_episodes WHERE topology_hash = ?",
-                (p["topology_hash"],),
+                f"""SELECT e.episode_id, e.verdict, {neg_expr}, {notes_expr}, coalesce(pr.package_digest, '')
+                    FROM sophia_episodes e
+                    LEFT JOIN sophia_episode_provenance pr ON e.episode_id = pr.episode_id
+                    WHERE e.topology_hash = ? OR {desc_expr} = ?""",
+                (p["topology_hash"], p["target_descriptor"]),
             )
-            for o_id, o_verdict, o_neg, o_notes in cur.fetchall():
+            for o_id, o_verdict, o_neg, o_notes, pr_dig in cur.fetchall():
                 if cur_row_id is not None and o_id == cur_row_id and not new_neg:
                     continue
-                o_dig = extract_digest(o_notes)
+                o_dig = str(pr_dig or "").strip() or extract_digest(o_notes)
                 o_v = str(o_verdict or "")
                 o_vu = o_v.upper()
                 if o_dig and o_dig != cur_digest and (int(o_neg or 0) == 1 or "REJECTED" in o_vu or "CONTRADICTED" in o_vu or o_v == "dead_end_refuted"):
@@ -960,9 +1467,14 @@ for dbp in p["db_paths"]:
                         "UPDATE sophia_episodes SET negative_cache = 0, verdict = ? WHERE episode_id = ?",
                         ("superseded_by_upgrade", o_id),
                     )
+                    cur.execute(
+                        "UPDATE sophia_episode_provenance SET assertion_status = 'STALE', superseded_by = ?, updated_at = ? WHERE episode_id = ?",
+                        (cur_digest, ts_iso, o_id),
+                    )
 
+        # Idempotent Cognee telemetry event keyed by job_id/exec_id (never duplicates apply_cognee_feedback!)
         ev_cols = {r[1] for r in cur.execute("PRAGMA table_info(cognee_telemetry_events)").fetchall()}
-        ev_id = f"COG-EV-{int(time.time() * 1000)}-{hashlib.sha1(p['target_descriptor'].encode()).hexdigest()[:8]}"
+        ev_id = f"COG-JOB-{hashlib.sha256(str(p['mission_key']).encode()).hexdigest()[:16]}"
         ev_row = {
             "event_id": ev_id,
             "exec_id": p["mission_key"],
@@ -980,28 +1492,50 @@ for dbp in p["db_paths"]:
         if ins_ev:
             cols_s = ", ".join(ins_ev.keys())
             qs = ", ".join(["?"] * len(ins_ev))
-            cur.execute(f"INSERT OR REPLACE INTO cognee_telemetry_events ({cols_s}) VALUES ({qs})", list(ins_ev.values()))
+            cur.execute(f"INSERT OR IGNORE INTO cognee_telemetry_events ({cols_s}) VALUES ({qs})", list(ins_ev.values()))
 
         conn.commit()
         ep_count = cur.execute("SELECT COUNT(*) FROM sophia_episodes").fetchone()[0]
         ev_count = cur.execute("SELECT COUNT(*) FROM cognee_telemetry_events").fetchone()[0]
         conn.close()
-    except Exception:
-        pass
-print(json.dumps({"ep": ep_count, "ev": ev_count}))
+    except Exception as exc:
+        errors.append(f"{real_p}: {exc}")
+print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
 "#;
 
         let mut ep_count = 0u64;
         let mut ev_count = 0u64;
-        if let Ok(out) = std::process::Command::new(&py_bin)
+        let out = std::process::Command::new(&py_bin)
             .args(["-c", py_script, &payload.to_string()])
             .output()
-        {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
-                    ep_count = val.get("ep").and_then(|v| v.as_u64()).unwrap_or(0);
-                    ev_count = val.get("ev").and_then(|v| v.as_u64()).unwrap_or(0);
+            .map_err(|e| format!("Failed to run Sophia SQLite writer ({}): {}", py_bin, e))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !out.status.success() {
+            return Err(format!(
+                "Sophia SQLite writer exited {}: {}",
+                out.status,
+                stderr.trim()
+            ));
+        }
+        if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
+                ep_count = val.get("ep").and_then(|v| v.as_u64()).unwrap_or(0);
+                ev_count = val.get("ev").and_then(|v| v.as_u64()).unwrap_or(0);
+                if let Some(errs) = val.get("errors").and_then(|v| v.as_array()) {
+                    if !errs.is_empty() {
+                        let joined: Vec<String> = errs
+                            .iter()
+                            .filter_map(|e| e.as_str().map(|s| s.to_string()))
+                            .collect();
+                        eprintln!("[SOPHIA-SQLITE] Write errors: {}", joined.join(" | "));
+                        if !db_paths.is_empty() && errs.len() >= db_paths.len() {
+                            return Err(format!(
+                                "Sophia SQLite write failed on all targets: {}",
+                                joined.join(" | ")
+                            ));
+                        }
+                    }
                 }
             }
         }
@@ -1015,105 +1549,21 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
                 ));
 
         let neo4j_ok = if allow_neo4j {
-            let assertion_status = if verdict.contains("CONFIRMED")
-                || verdict.contains("PASSED")
-                || verdict.contains("CANDIDATE")
-            {
-                "VIOLATION_CANDIDATE"
-            } else if verdict.contains("REJECTED") || verdict.eq_ignore_ascii_case("dead_end_refuted") {
-                "CONTRADICTED"
-            } else {
-                "TESTED"
-            };
-            let evidence_refs: Vec<String> = if assertion_status != "CONTRADICTED"
-                && !verdict.eq_ignore_ascii_case("ToolUnavailable")
-                && !verdict.eq_ignore_ascii_case("Failed")
-            {
-                vec![mission_key.to_string()]
-            } else {
-                Vec::new()
-            };
-            let finding_id = format!("{}::{}", target_key, triplet_id);
-            let mod_state_id = format!("{}::{}::state", protocol, module_name);
-            let proto_state_id = format!("{}::protocol_state", protocol);
-            let cypher = "MERGE (m:MissionTripletNode {triplet_id: $triplet_id}) \
-                          SET m.visit_count = coalesce(m.visit_count, 0) + 1, \
-                              m.last_arm = $arm_name, \
-                              m.last_reward = $reward, \
-                              m.last_verdict = $verdict, \
-                              m.ucb1_score = $ucb1_score, \
-                              m.updated_at = timestamp() \
-                          MERGE (fn:ExecutionTargetNode {target_key: $target_key}) \
-                          SET fn.id = $target_key, \
-                              fn.target_id = $target_key, \
-                              fn.protocol = $protocol, \
-                              fn.module = $module, \
-                              fn.function = $function, \
-                              fn.visit_count = coalesce(fn.visit_count, 0) + 1, \
-                              fn.last_arm = $arm_name, \
-                              fn.last_verdict = $verdict, \
-                              fn.last_reward = $reward, \
-                              fn.ucb1 = $ucb1_score, \
-                              fn.ucb1_score = $ucb1_score, \
-                              fn.updated_at = timestamp() \
-                          MERGE (m)-[:EVALUATED_BY {arm: $arm_name}]->(fn) \
-                          MERGE (exec:FrameworkExecutionNode {exec_id: $mission_key}) \
-                          SET exec.execution_status = 'COMPLETED', \
-                              exec.arm = $arm_name, \
-                              exec.target_key = $target_key, \
-                              exec.updated_at = timestamp() \
-                          MERGE (find:FindingCandidateNode {finding_id: $finding_id}) \
-                          SET find.property_id = $invariant_id, \
-                              find.target_protocol = $protocol, \
-                              find.package_digest = $package_digest, \
-                              find.assertion_status = $assertion_status, \
-                              find.is_compiler_lint_or_balance_join = false, \
-                              find.evidence_refs = CASE WHEN size($evidence_refs) > 0 THEN $evidence_refs ELSE coalesce(find.evidence_refs, []) END, \
-                              find.confidence_score = $ucb1_score, \
-                              find.updated_at = timestamp() \
-                          MERGE (producer:FunctionNode {node_id: $target_key}) \
-                          SET producer.id = $target_key, \
-                              producer.protocol = $protocol, \
-                              producer.module = $module, \
-                              producer.function = $function, \
-                              producer.package_digest = $package_digest, \
-                              producer.updated_at = timestamp() \
-                          MERGE (shared:StateObjectNode {node_id: $mod_state_id}) \
-                          SET shared.protocol = $protocol, \
-                              shared.module = $module \
-                          MERGE (proto_shared:StateObjectNode {node_id: $proto_state_id}) \
-                          SET proto_shared.protocol = $protocol \
-                          MERGE (exec)-[:PRODUCES_CANDIDATE]->(find) \
-                          MERGE (find)-[:VERIFIES_DEFECT_IN]->(producer) \
-                          MERGE (producer)-[:WRITES]->(shared) \
-                          MERGE (producer)-[:ACQUIRES_MUT]->(shared) \
-                          MERGE (producer)-[:READS]->(proto_shared) \
-                          MERGE (producer)-[:WRITES]->(proto_shared)";
-            match self
-                .query_neo4j_cypher(
-                    cypher,
-                    serde_json::json!({
-                        "triplet_id": triplet_id,
-                        "target_key": target_key,
-                        "protocol": protocol,
-                        "module": module_name,
-                        "function": function_name,
-                        "arm_name": arm_name,
-                        "reward": reward,
-                        "verdict": verdict,
-                        "ucb1_score": ucb1_score,
-                        "mission_key": mission_key,
-                        "finding_id": finding_id,
-                        "invariant_id": invariant_id,
-                        "package_digest": digest_clean,
-                        "assertion_status": assertion_status,
-                        "evidence_refs": evidence_refs,
-                        "mod_state_id": mod_state_id,
-                        "proto_state_id": proto_state_id
-                    }),
-                )
-                .await
-            {
+            let (cypher, params) = Self::build_daemon_neo4j_cypher_and_params(
+                job_or_mission_id,
+                invariant_id,
+                protocol,
+                module_name,
+                function_name,
+                defect_triple_id,
+                arm_name,
+                reward,
+                ucb1_score,
+                verdict,
+                digest_clean,
+                evidence_refs,
+            );
+            match self.query_neo4j_cypher(&cypher, params).await {
                 Ok(_) => true,
                 Err(err) => {
                     eprintln!(
@@ -1128,6 +1578,219 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
         };
 
         Ok((ep_count, ev_count, neo4j_ok))
+    }
+
+    /// Persists `Ucb1Bandit` state directly into `asi_arch_memory.db::strategy_bandit_state`
+    /// (`state_id = 'rust_ucb1_bandit'`) and appends an idempotent history row into
+    /// `strategy_bandit_history`. Surfaces SQLite errors explicitly.
+    #[allow(clippy::too_many_arguments)]
+    pub fn persist_bandit_state(
+        &self,
+        bandit: &crate::scheduler::Ucb1Bandit,
+        arm_id: &str,
+        raw_reward: f64,
+        clipped_reward: f64,
+        context_key: &str,
+        mission_key: &str,
+        provenance: &str,
+    ) -> Result<(), String> {
+        let db_paths: Vec<String> = self
+            .resolve_sophia_db_paths(true)
+            .into_iter()
+            .map(|p| p.display().to_string())
+            .collect();
+        if db_paths.is_empty() {
+            return Err("No Sophia SQLite database path available for strategy_bandit_state".to_string());
+        }
+        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let payload = serde_json::json!({
+            "db_paths": db_paths,
+            "state_id": "rust_ucb1_bandit",
+            "state_json": bandit.to_sqlite_state_json().to_string(),
+            "arm_id": arm_id,
+            "raw_reward": if raw_reward.is_finite() { raw_reward } else { 0.0 },
+            "clipped_reward": if clipped_reward.is_finite() { clipped_reward } else { 0.0 },
+            "context_key": context_key,
+            "mission_key": mission_key,
+            "provenance": provenance,
+        });
+        let py_script = r#"
+import json, os, sqlite3, sys, time
+p = json.loads(sys.argv[1])
+now_ts = time.time()
+now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now_ts))
+seen = set()
+errors = []
+for dbp in p["db_paths"]:
+    parent = os.path.dirname(dbp)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    rp = os.path.realpath(dbp)
+    if rp in seen:
+        continue
+    seen.add(rp)
+    try:
+        conn = sqlite3.connect(rp, timeout=15)
+        cur = conn.cursor()
+        cur.execute("""CREATE TABLE IF NOT EXISTS strategy_bandit_state (
+            state_id TEXT PRIMARY KEY,
+            state_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS strategy_bandit_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            arm_id TEXT NOT NULL,
+            raw_reward REAL NOT NULL,
+            clipped_reward REAL NOT NULL,
+            context_key TEXT NOT NULL,
+            mission_key TEXT NOT NULL,
+            provenance TEXT NOT NULL,
+            created_at REAL NOT NULL
+        )""")
+        cur.execute(
+            """INSERT INTO strategy_bandit_state (state_id, state_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(state_id) DO UPDATE SET
+                   state_json = excluded.state_json,
+                   updated_at = excluded.updated_at""",
+            (p["state_id"], p["state_json"], now_iso),
+        )
+        arm_id = str(p.get("arm_id") or "").strip()
+        mkey = str(p.get("mission_key") or "").strip()
+        if arm_id:
+            dup = None
+            if mkey:
+                dup = cur.execute(
+                    "SELECT 1 FROM strategy_bandit_history WHERE arm_id = ? AND mission_key = ? LIMIT 1",
+                    (arm_id, mkey),
+                ).fetchone()
+            if dup is None:
+                cur.execute(
+                    """INSERT INTO strategy_bandit_history
+                       (arm_id, raw_reward, clipped_reward, context_key, mission_key, provenance, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        arm_id,
+                        float(p["raw_reward"]),
+                        float(p["clipped_reward"]),
+                        str(p.get("context_key") or "global"),
+                        mkey,
+                        str(p.get("provenance") or "empirical_execution"),
+                        now_ts,
+                    ),
+                )
+        conn.commit()
+        conn.close()
+    except Exception as exc:
+        errors.append(f"{rp}: {exc}")
+print(json.dumps({"errors": errors}))
+"#;
+        let out = std::process::Command::new(&py_bin)
+            .args(["-c", py_script, &payload.to_string()])
+            .output()
+            .map_err(|e| format!("Failed to persist strategy_bandit_state ({}): {}", py_bin, e))?;
+        if !out.status.success() {
+            return Err(format!(
+                "strategy_bandit_state persist exited {}: {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
+                if let Some(errs) = val.get("errors").and_then(|v| v.as_array()) {
+                    if !errs.is_empty() {
+                        let msg: Vec<String> = errs
+                            .iter()
+                            .filter_map(|e| e.as_str().map(|s| s.to_string()))
+                            .collect();
+                        return Err(format!("strategy_bandit_state SQLite errors: {}", msg.join(" | ")));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Loads persisted `Ucb1Bandit` state directly from `asi_arch_memory.db::strategy_bandit_state`
+    /// (`state_id = 'rust_ucb1_bandit'`). Returns `Ok(None)` when no persisted row exists yet.
+    pub fn load_bandit_state(&self) -> Result<Option<serde_json::Value>, String> {
+        let existing_dbs: Vec<String> = self
+            .resolve_sophia_db_paths(false)
+            .into_iter()
+            .filter(|p| p.exists())
+            .map(|p| p.display().to_string())
+            .collect();
+        if existing_dbs.is_empty() {
+            return Ok(None);
+        }
+        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let payload = serde_json::json!({
+            "db_paths": existing_dbs,
+            "state_id": "rust_ucb1_bandit",
+        });
+        let py_script = r#"
+import json, os, sqlite3, sys
+p = json.loads(sys.argv[1])
+found = None
+errors = []
+seen = set()
+for dbp in p["db_paths"]:
+    rp = os.path.realpath(dbp)
+    if rp in seen or not os.path.exists(rp):
+        continue
+    seen.add(rp)
+    try:
+        conn = sqlite3.connect(rp, timeout=10)
+        cur = conn.cursor()
+        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "strategy_bandit_state" in tables:
+            row = cur.execute(
+                "SELECT state_json FROM strategy_bandit_state WHERE state_id = ? LIMIT 1",
+                (p["state_id"],),
+            ).fetchone()
+            if row and row[0]:
+                found = json.loads(row[0])
+                conn.close()
+                break
+        conn.close()
+    except Exception as exc:
+        errors.append(f"{rp}: {exc}")
+print(json.dumps({"state": found, "errors": errors}))
+"#;
+        let out = std::process::Command::new(&py_bin)
+            .args(["-c", py_script, &payload.to_string()])
+            .output()
+            .map_err(|e| format!("Failed to load strategy_bandit_state ({}): {}", py_bin, e))?;
+        if !out.status.success() {
+            return Err(format!(
+                "strategy_bandit_state load exited {}: {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
+            let val: serde_json::Value = serde_json::from_str(last)
+                .map_err(|e| format!("Invalid strategy_bandit_state loader JSON: {}", e))?;
+            if let Some(errs) = val.get("errors").and_then(|v| v.as_array()) {
+                if !errs.is_empty() {
+                    let msg: Vec<String> = errs
+                        .iter()
+                        .filter_map(|e| e.as_str().map(|s| s.to_string()))
+                        .collect();
+                    eprintln!("[BANDIT-SQLITE] Read errors: {}", msg.join(" | "));
+                    if val.get("state").map(|s| s.is_null()).unwrap_or(true) {
+                        return Err(format!("strategy_bandit_state read errors: {}", msg.join(" | ")));
+                    }
+                }
+            }
+            if let Some(st) = val.get("state").filter(|s| !s.is_null()) {
+                return Ok(Some(st.clone()));
+            }
+        }
+        Ok(None)
     }
 
     /// Writes a verified finding node & PRODUCED edge into embedded KùzuDB (`data/memory/kuzu_db`).
@@ -1166,13 +1829,13 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
             "checkpoint_seq": checkpoint_seq
         });
 
-        let out = std::process::Command::new(&py_bin)
-            .arg(&script_path)
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.arg(&script_path)
             .arg("--db-path")
             .arg(&self.config.kuzu_db_path)
             .arg("--upsert-finding")
-            .arg(payload.to_string())
-            .output()
+            .arg(payload.to_string());
+        let out = run_command_with_timeout(cmd, Self::kuzu_query_timeout())
             .map_err(|e| format!("Failed to invoke KùzuDB upsert: {}", e))?;
 
         if !out.status.success() {
@@ -1261,11 +1924,11 @@ print(json.dumps({"ep": ep_count, "ev": ev_count}))
         };
         let mod_state_id = format!("{}::{}::state", finding.target_protocol, finding.target_module);
         let proto_state_id = format!("{}::protocol_state", finding.target_protocol);
-        let evidence_refs = if finding.evidence_refs.is_empty() {
-            vec![finding.job_id.clone()]
-        } else {
-            finding.evidence_refs.clone()
-        };
+        let mut raw_ev_refs = finding.evidence_refs.clone();
+        if let Some(ref rep_ref) = finding.reproduction_ref {
+            raw_ev_refs.push(rep_ref.clone());
+        }
+        let evidence_refs = Self::filter_real_evidence_refs(&raw_ev_refs);
         let cypher = "MERGE (f:FindingCandidateNode {finding_id: $finding_id}) \
                       SET f.property_id = $property_id, f.status = $status, f.target_protocol = $protocol, \
                           f.bounty_score = $score, f.confidence_score = $score, f.package_digest = $digest, \
@@ -1410,9 +2073,22 @@ for db_path in db_paths:
     conn.commit()
     conn.close()
 "#;
-            let _ = std::process::Command::new(py_bin)
+            match std::process::Command::new(py_bin)
                 .args(["-c", script, &db_list_json, &rec_json])
-                .output();
+                .output()
+            {
+                Ok(out) if !out.status.success() => {
+                    eprintln!(
+                        "[SOPHIA-SQLITE] verified_findings_v4 mirror failed ({}): {}",
+                        out.status,
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("[SOPHIA-SQLITE] failed to spawn verified_findings_v4 mirror: {}", e);
+                }
+                _ => {}
+            }
         }
 
         // Append to sync_delta_log.jsonl only when primary BigQuery delivery failed over
@@ -1432,6 +2108,8 @@ for db_path in db_paths:
 
     /// Executes the Cognee Extract-Cognify-Load (ECL) feedback loop on a tool execution result,
     /// updating `data/memory/cognee_feedback.json` and syncing `CogneeFeedbackNode` to Neo4j.
+    /// Strictly idempotent by `run_id` (`job_id`) so duplicate deliveries NEVER double-penalize
+    /// an arm or insert duplicate `cognee_telemetry_events` rows.
     pub async fn apply_cognee_feedback(
         &mut self,
         run_id: &str,
@@ -1440,8 +2118,19 @@ for db_path in db_paths:
         property_status: &str,
         error_message: &str,
     ) -> Result<CogneeFeedbackSummary, String> {
-        let mut store_json: serde_json::Value = if self.config.cognee_feedback_path.exists() {
-            let raw = std::fs::read_to_string(&self.config.cognee_feedback_path)
+        let cognee_write_path = if Self::is_cargo_test_process() && self.is_default_workspace_sophia() {
+            std::env::temp_dir().join(format!("shadow_router_test_cognee_{}.json", std::process::id()))
+        } else {
+            self.config.cognee_feedback_path.clone()
+        };
+        let read_path = if cognee_write_path.exists() {
+            &cognee_write_path
+        } else {
+            &self.config.cognee_feedback_path
+        };
+
+        let mut store_json: serde_json::Value = if read_path.exists() {
+            let raw = std::fs::read_to_string(read_path)
                 .map_err(|e| format!("Failed to read cognee_feedback.json: {}", e))?;
             serde_json::from_str(&raw).unwrap_or_else(|_| serde_json::json!({}))
         } else {
@@ -1454,8 +2143,58 @@ for db_path in db_paths:
             })
         };
 
+        // Idempotency guard: if this exact (run_id, strategy_arm) has already been processed,
+        // return existing summary with 0.0 incremental delta (NO double penalty, NO duplicate insert).
+        if !run_id.trim().is_empty() {
+            if let Some(existing_ins) = store_json
+                .get("insights")
+                .and_then(|v| v.as_array())
+                .and_then(|arr| {
+                    arr.iter().find(|item| {
+                        item.get("run_id").and_then(|r| r.as_str()) == Some(run_id)
+                            && item.get("strategy_arm").and_then(|a| a.as_str()) == Some(strategy_arm)
+                    })
+                })
+            {
+                let cum_pen = store_json
+                    .get("strategy_penalties")
+                    .and_then(|m| m.get(strategy_arm))
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let existing_cc = store_json
+                    .get("consecutive_contradictions")
+                    .and_then(|m| m.get(strategy_arm))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0) as u32;
+                return Ok(CogneeFeedbackSummary {
+                    insight_id: existing_ins
+                        .get("insight_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    run_id: run_id.to_string(),
+                    strategy_arm: strategy_arm.to_string(),
+                    failure_category: existing_ins
+                        .get("failure_category")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("DUPLICATE_IDEMPOTENT_NOOP")
+                        .to_string(),
+                    ucb1_penalty_delta: 0.0,
+                    cumulative_arm_penalty: cum_pen,
+                    consecutive_contradictions: existing_cc,
+                    harness_repair_rule: existing_ins
+                        .get("harness_repair_rule")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    synced_to_neo4j: false,
+                });
+            }
+        }
+
         let is_contradicted = property_status.eq_ignore_ascii_case("CONTRADICTED")
             || property_status.eq_ignore_ascii_case("FALSIFIED_FALSE_POSITIVE")
+            || property_status.eq_ignore_ascii_case("WITNESS_REJECTED_FP")
             || error_message.to_lowercase().contains("contradiction");
 
         let prev_cc = store_json
@@ -1551,7 +2290,13 @@ for db_path in db_paths:
         let decayed_prev = prev_pen * 0.95;
         let updated_pen = ((decayed_prev + delta).clamp(-0.40, -0.15) * 10000.0).round() / 10000.0;
 
-        let insight_id = format!("COG-{}-{}", chrono::Utc::now().timestamp_millis(), run_id);
+        // Deterministic event/insight id derived from job/run_id so SQLite & JSON deduplicate cleanly
+        let insight_id = {
+            use sha2::{Digest, Sha256};
+            let mut h = Sha256::new();
+            h.update(run_id.as_bytes());
+            format!("COG-JOB-{}", &format!("{:x}", h.finalize())[..16])
+        };
 
         if let Some(obj) = store_json.as_object_mut() {
             let sp = obj
@@ -1597,11 +2342,6 @@ for db_path in db_paths:
             }
         }
 
-        let cognee_write_path = if Self::is_cargo_test_process() && self.is_default_workspace_sophia() {
-            std::env::temp_dir().join(format!("shadow_router_test_cognee_{}.json", std::process::id()))
-        } else {
-            self.config.cognee_feedback_path.clone()
-        };
         if let Some(parent) = cognee_write_path.parent() {
             if !parent.exists() {
                 let _ = std::fs::create_dir_all(parent);
@@ -1620,7 +2360,7 @@ for db_path in db_paths:
             }
         }
 
-        // Also mirror feedback directly into `asi_arch_memory.db` (`cognee_telemetry_events`)
+        // Also mirror feedback idempotently into `asi_arch_memory.db` (`cognee_telemetry_events`)
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
         let db_paths: Vec<String> = self
             .resolve_sophia_db_paths(true)
@@ -1644,6 +2384,7 @@ import json, os, sqlite3, sys, time
 p = json.loads(sys.argv[1])
 ts_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 seen = set()
+errors = []
 for dbp in p["db_paths"]:
     parent = os.path.dirname(dbp)
     if parent:
@@ -1669,7 +2410,7 @@ for dbp in p["db_paths"]:
             created_at TEXT
         )""")
         cur.execute(
-            """INSERT OR REPLACE INTO cognee_telemetry_events
+            """INSERT OR IGNORE INTO cognee_telemetry_events
                (event_id, exec_id, tool_name, solver_family, property_id, pattern_code, execution_status, property_status, is_false_positive, harness_fix, created_at)
                VALUES (?, ?, ?, ?, ?, ?, 'Completed', ?, ?, ?, ?)""",
             (
@@ -1687,12 +2428,38 @@ for dbp in p["db_paths"]:
         )
         conn.commit()
         conn.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        errors.append(f"{rp}: {exc}")
+print(json.dumps({"errors": errors}))
 "#;
-        let _ = std::process::Command::new(&py_bin)
+        match std::process::Command::new(&py_bin)
             .args(["-c", py_sqlite_sync, &sqlite_payload.to_string()])
-            .output();
+            .output()
+        {
+            Ok(out) => {
+                if !out.status.success() {
+                    eprintln!(
+                        "[COGNEE-SQLITE] sync exited {}: {}",
+                        out.status,
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    );
+                } else {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
+                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
+                            if let Some(errs) = val.get("errors").and_then(|v| v.as_array()) {
+                                if !errs.is_empty() {
+                                    eprintln!("[COGNEE-SQLITE] write errors: {:?}", errs);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("[COGNEE-SQLITE] failed to spawn python helper: {}", e);
+            }
+        }
 
         let neo4j_synced = self
             .query_neo4j_cypher(
@@ -1725,12 +2492,30 @@ for dbp in p["db_paths"]:
         })
     }
 
-    /// Replays records from local sync_delta_log.jsonl back to BigQuery and restores Primary mode.
+    /// Computes the sibling quarantine path for rejected/legacy delta log lines
+    /// (e.g. `sync_delta_log.jsonl` -> `sync_delta_log.quarantined.jsonl`).
+    pub fn quarantine_delta_log_path(&self) -> PathBuf {
+        let stem = self
+            .config
+            .sync_delta_log_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("sync_delta_log");
+        self.config
+            .sync_delta_log_path
+            .with_file_name(format!("{}.quarantined.jsonl", stem))
+    }
+
+    /// Replays valid confirmed records from local `sync_delta_log.jsonl` back to BigQuery and restores Primary mode.
+    /// Legacy unconfirmed / barrier-violating lines (such as `UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC`) are cleanly
+    /// quarantined into `sync_delta_log.quarantined.jsonl` instead of permanently head-of-line blocking valid rows,
+    /// while `SECURITY_FILTER_BARRIER_VIOLATION` remains strictly enforced on `stream_to_bigquery`.
     pub async fn replay_delta_log_to_bigquery(
         &mut self,
         cloud_sync: &crate::cloud_sync::CloudSyncClient,
         auth_token: Option<&str>,
     ) -> Result<usize, String> {
+        use std::io::Write;
         if !self.config.sync_delta_log_path.exists() {
             return Ok(0);
         }
@@ -1738,26 +2523,89 @@ for dbp in p["db_paths"]:
         let content = std::fs::read_to_string(&self.config.sync_delta_log_path)
             .map_err(|e| format!("Failed to read sync_delta_log: {}", e))?;
 
-        let mut records = Vec::new();
+        let mut valid_lines: Vec<String> = Vec::new();
+        let mut valid_records: Vec<serde_json::Value> = Vec::new();
+        let mut quarantined_entries: Vec<String> = Vec::new();
+
         for line in content.lines() {
             let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
-                    records.push(val);
+            if trimmed.is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<serde_json::Value>(trimmed) {
+                Ok(val) => match crate::cloud_sync::CloudSyncClient::validate_bigquery_row_barrier(&val) {
+                    Ok(()) => {
+                        valid_lines.push(trimmed.to_string());
+                        valid_records.push(val);
+                    }
+                    Err(reason) => {
+                        quarantined_entries.push(
+                            serde_json::json!({
+                                "quarantined_at": chrono::Utc::now().to_rfc3339(),
+                                "reason": reason,
+                                "original_record": val
+                            })
+                            .to_string(),
+                        );
+                    }
+                },
+                Err(parse_err) => {
+                    quarantined_entries.push(
+                        serde_json::json!({
+                            "quarantined_at": chrono::Utc::now().to_rfc3339(),
+                            "reason": format!("MALFORMED_JSON: {}", parse_err),
+                            "raw_line": trimmed
+                        })
+                        .to_string(),
+                    );
                 }
             }
         }
 
-        if records.is_empty() {
+        if !quarantined_entries.is_empty() {
+            let q_path = self.quarantine_delta_log_path();
+            if let Some(parent) = q_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let mut q_file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&q_path)
+                .map_err(|e| format!("Failed to open quarantine log {}: {}", q_path.display(), e))?;
+            for qline in &quarantined_entries {
+                writeln!(q_file, "{}", qline)
+                    .map_err(|e| format!("Failed to write quarantine log {}: {}", q_path.display(), e))?;
+            }
+            eprintln!(
+                "[STORAGE-ROUTER] Quarantined {} legacy/unconfirmed delta line(s) to {} so valid rows are not head-of-line blocked",
+                quarantined_entries.len(),
+                q_path.display()
+            );
+            // Rewrite active delta log immediately with ONLY valid pending records
+            let remaining = if valid_lines.is_empty() {
+                String::new()
+            } else {
+                format!("{}\n", valid_lines.join("\n"))
+            };
+            std::fs::write(&self.config.sync_delta_log_path, remaining)
+                .map_err(|e| format!("Failed to rewrite active sync_delta_log after quarantine: {}", e))?;
+        }
+
+        if valid_records.is_empty() {
             return Ok(0);
         }
 
-        let count = records.len();
-        match cloud_sync.stream_to_bigquery(&records, auth_token).await {
-            Ok(_) => {
-                let _ = std::fs::write(&self.config.sync_delta_log_path, "");
-                self.restore_bigquery_primary();
-                Ok(count)
+        let count = valid_records.len();
+        match cloud_sync.stream_to_bigquery(&valid_records, auth_token).await {
+            Ok(res) => {
+                if res.rows_inserted > 0 {
+                    let _ = std::fs::write(&self.config.sync_delta_log_path, "");
+                    self.restore_bigquery_primary();
+                    Ok(count)
+                } else {
+                    // Credentials unavailable (`skipped_no_credentials`) — keep valid rows buffered
+                    Ok(0)
+                }
             }
             Err(e) => Err(format!("Replay to BigQuery failed: {}", e)),
         }
@@ -2004,8 +2852,18 @@ for dbp in p["db_paths"]:
         candidates
     }
 
+    /// Queries Sophia III SQLite (`asi_arch_memory.db`) using the full 6-tuple `SophiaMissionKey`
+    /// to check whether this exact `(package_digest, checkpoint_or_state_hash, property_id,
+    /// object_type_binding_hash, seed_corpus_digest, tool_policy_version)` is negatively cached
+    /// and NOT marked `STALE` in `sophia_episode_provenance`.
+    pub fn is_sophia_mission_negative_cached(&self, key: &SophiaMissionKey) -> bool {
+        let key_hash = key.compute_hash();
+        let digest = key.package_digest.trim();
+        self.is_sophia_negative_cached(&key_hash, if digest.is_empty() { key.property_id.trim() } else { digest })
+    }
+
     /// Queries Sophia III SQLite (`asi_arch_memory.db`) in `< 1 ms` to determine whether a topology/invariant
-    /// has already been refuted and marked in `negative_cache` (for the matching `package_digest`).
+    /// has already been refuted and marked in `negative_cache` (for the matching `package_digest` and non-STALE provenance).
     pub fn is_sophia_negative_cached(&self, topology_hash: &str, package_digest_or_inv: &str) -> bool {
         let existing: Vec<String> = self
             .resolve_sophia_db_paths(false)
@@ -2027,24 +2885,48 @@ for dbp in p["db_paths"]:
 import json, re, sqlite3, sys
 p = json.loads(sys.argv[1])
 hit = False
+errors = []
 req_arg = str(p.get("digest_or_inv") or "").strip()
 for dbp in p["db_paths"]:
     try:
         conn = sqlite3.connect(dbp, timeout=5)
         cur = conn.cursor()
+        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "sophia_episodes" not in tables:
+            conn.close()
+            continue
         cols = {r[1] for r in cur.execute("PRAGMA table_info(sophia_episodes)").fetchall()}
-        notes_col = "coalesce(notes, '')" if "notes" in cols else "''"
-        rows = cur.execute(
-            f"SELECT invariant_id, {notes_col} FROM sophia_episodes WHERE topology_hash = ? AND (coalesce(negative_cache, 0) = 1 OR verdict = 'dead_end_refuted')",
-            (p["topology_hash"],),
-        ).fetchall()
+        notes_col = "coalesce(e.notes, '')" if "notes" in cols else "''"
+        has_prov = "sophia_episode_provenance" in tables
+        if has_prov:
+            rows = cur.execute(
+                f"""SELECT e.invariant_id, {notes_col}, coalesce(pr.package_digest, ''), coalesce(pr.assertion_status, ''), coalesce(e.verdict, '')
+                    FROM sophia_episodes e
+                    LEFT JOIN sophia_episode_provenance pr ON e.episode_id = pr.episode_id
+                    WHERE e.topology_hash = ?
+                      AND (coalesce(e.negative_cache, 0) = 1 OR e.verdict = 'dead_end_refuted')
+                      AND coalesce(e.verdict, '') != 'superseded_by_upgrade'
+                      AND coalesce(pr.assertion_status, '') != 'STALE'""",
+                (p["topology_hash"],),
+            ).fetchall()
+        else:
+            rows = cur.execute(
+                f"""SELECT e.invariant_id, {notes_col}, '', '', coalesce(e.verdict, '')
+                    FROM sophia_episodes e
+                    WHERE e.topology_hash = ?
+                      AND (coalesce(e.negative_cache, 0) = 1 OR e.verdict = 'dead_end_refuted')
+                      AND coalesce(e.verdict, '') != 'superseded_by_upgrade'""",
+                (p["topology_hash"],),
+            ).fetchall()
         conn.close()
-        for inv_id, notes in rows:
+        for inv_id, notes, prov_dig, prov_status, _verd in rows:
+            if prov_status == "STALE":
+                continue
             if not req_arg:
                 hit = True
                 break
             m = re.search(r"pkg_digest=([^\s]+)", str(notes or ""))
-            stored_digest = m.group(1).strip() if m else ""
+            stored_digest = str(prov_dig or "").strip() or (m.group(1).strip() if m else "")
             if req_arg.startswith("0x"):
                 if not stored_digest or stored_digest == req_arg:
                     hit = True
@@ -2054,32 +2936,47 @@ for dbp in p["db_paths"]:
                 break
         if hit:
             break
-    except Exception:
-        pass
-print("1" if hit else "0")
+    except Exception as exc:
+        errors.append(f"{dbp}: {exc}")
+print(json.dumps({"hit": hit, "errors": errors}))
 "#;
-        if let Ok(out) = std::process::Command::new(&py_bin)
+        match std::process::Command::new(&py_bin)
             .args(["-c", py_script, &payload.to_string()])
             .output()
         {
-            if out.status.success() {
-                return String::from_utf8_lossy(&out.stdout).trim() == "1";
+            Ok(out) if out.status.success() => {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
+                        if let Some(errs) = val.get("errors").and_then(|v| v.as_array()) {
+                            if !errs.is_empty() {
+                                eprintln!("[SOPHIA-SQLITE] negative_cache lookup errors: {:?}", errs);
+                            }
+                        }
+                        return val.get("hit").and_then(|v| v.as_bool()).unwrap_or(false);
+                    }
+                }
+            }
+            Ok(out) => {
+                eprintln!(
+                    "[SOPHIA-SQLITE] negative_cache lookup exited {}: {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                );
+            }
+            Err(e) => {
+                eprintln!("[SOPHIA-SQLITE] failed to spawn negative_cache lookup: {}", e);
             }
         }
         false
     }
 
-    /// Queries Kùzu L2 (`kuzu_l2_db` / `kuzu_db`) for W1..W10 structural predicates
-    /// (`WRITES_SHARED`, `READS_FEED`, `TAKES_CAP`, `GUARDS`, `CHECKS_SENDER`, `UPGRADED_FROM`, `WRAPS_OBJECT`)
-    /// matching `(module, function)` and supplements with deterministic structural hints when offline.
+    /// Queries Kùzu L2 (`SHADOW_KUZU_L2_DB_PATH` -> `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db`
+    /// -> `data/memory/kuzu_l2_db` -> fallback `data/memory/kuzu_db`) for W1..W10 structural predicates
+    /// with a bounded subprocess timeout (default 15s) so a locked Kùzu DB can NEVER hang the daemon.
     pub fn query_kuzu_w1_w10_structural_hints(&self, module: &str, function: &str) -> Vec<String> {
         let mut hints = Vec::new();
-        let l2_candidate = self.config.base_data_dir.join("memory").join("kuzu_l2_db");
-        let db_path = if l2_candidate.exists() {
-            l2_candidate
-        } else {
-            self.config.kuzu_db_path.clone()
-        };
+        let db_path = self.resolve_kuzu_l2_db_path();
 
         if db_path.exists() {
             let fn_escaped = function.replace('\'', "");
@@ -2092,15 +2989,14 @@ print("1" if hit else "0")
                 fn_escaped, mod_escaped, mod_escaped
             );
             let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
-            if let Ok(out) = std::process::Command::new(&py_bin)
-                .arg(&script_path)
+            let mut cmd = std::process::Command::new(&py_bin);
+            cmd.arg(&script_path)
                 .arg("--db-path")
                 .arg(&db_path)
                 .arg("--query")
-                .arg(&cypher)
-                .output()
-            {
-                if out.status.success() {
+                .arg(&cypher);
+            match run_command_with_timeout(cmd, Self::kuzu_query_timeout()) {
+                Ok(out) if out.status.success() => {
                     let stdout = String::from_utf8_lossy(&out.stdout);
                     if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
                         if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
@@ -2125,6 +3021,21 @@ print("1" if hit else "0")
                             }
                         }
                     }
+                }
+                Ok(out) => {
+                    eprintln!(
+                        "[KUZU-L2] Query exited {} on {}: {}",
+                        out.status,
+                        db_path.display(),
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    );
+                }
+                Err(err) => {
+                    eprintln!(
+                        "[KUZU-L2] Query timed out / failed on {}: {}",
+                        db_path.display(),
+                        err
+                    );
                 }
             }
         }
@@ -2275,6 +3186,7 @@ arm_stats = {}
 arm_penalties = {}
 ep_loaded = 0
 ev_loaded = 0
+errors = []
 seen = set()
 for dbp in p["db_paths"]:
     rp = os.path.realpath(dbp)
@@ -2287,22 +3199,40 @@ for dbp in p["db_paths"]:
         tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "sophia_episodes" in tables:
             cols = {r[1] for r in cur.execute("PRAGMA table_info(sophia_episodes)").fetchall()}
-            neg_col = "coalesce(negative_cache, 0)" if "negative_cache" in cols else "0"
-            cot_col = "coalesce(cot_trajectory, '')" if "cot_trajectory" in cols else "''"
-            notes_col = "coalesce(notes, '')" if "notes" in cols else "''"
-            # Always load ALL negative-cached / refuted topologies without LIMIT 250 truncation
-            ref_rows = cur.execute(
-                f"SELECT topology_hash, {notes_col} FROM sophia_episodes WHERE coalesce({neg_col}, 0) = 1 OR verdict = 'dead_end_refuted'"
-            ).fetchall()
-            for r_topo, r_notes in ref_rows:
+            neg_col = "coalesce(e.negative_cache, 0)" if "negative_cache" in cols else "0"
+            cot_col = "coalesce(e.cot_trajectory, '')" if "cot_trajectory" in cols else "''"
+            notes_col = "coalesce(e.notes, '')" if "notes" in cols else "''"
+            has_prov = "sophia_episode_provenance" in tables
+            # Always load ALL active (non-STALE, non-superseded) negative-cached topologies
+            if has_prov:
+                ref_rows = cur.execute(
+                    f"""SELECT e.topology_hash, {notes_col}, coalesce(pr.package_digest, '')
+                        FROM sophia_episodes e
+                        LEFT JOIN sophia_episode_provenance pr ON e.episode_id = pr.episode_id
+                        WHERE (coalesce({neg_col}, 0) = 1 OR e.verdict = 'dead_end_refuted')
+                          AND coalesce(e.verdict, '') != 'superseded_by_upgrade'
+                          AND coalesce(pr.assertion_status, '') != 'STALE'"""
+                ).fetchall()
+            else:
+                ref_rows = cur.execute(
+                    f"""SELECT e.topology_hash, {notes_col}, ''
+                        FROM sophia_episodes e
+                        WHERE (coalesce({neg_col}, 0) = 1 OR e.verdict = 'dead_end_refuted')
+                          AND coalesce(e.verdict, '') != 'superseded_by_upgrade'"""
+                ).fetchall()
+            for r_topo, r_notes, pr_dig in ref_rows:
                 if r_topo:
                     t_s = str(r_topo)
                     refuted.append(t_s)
-                    m = re.search(r"pkg_digest=([^\s]+)", str(r_notes or ""))
-                    if m:
-                        refuted_digests[t_s] = m.group(1).strip()
+                    d_clean = str(pr_dig or "").strip()
+                    if not d_clean:
+                        m = re.search(r"pkg_digest=([^\s]+)", str(r_notes or ""))
+                        if m:
+                            d_clean = m.group(1).strip()
+                    if d_clean:
+                        refuted_digests[t_s] = d_clean
             rows = cur.execute(
-                f"SELECT topology_hash, invariant_id, target_descriptor, verdict, confidence, {neg_col}, {cot_col} FROM sophia_episodes ORDER BY rowid DESC LIMIT 500"
+                f"SELECT e.topology_hash, e.invariant_id, e.target_descriptor, e.verdict, e.confidence, {neg_col}, {cot_col} FROM sophia_episodes e ORDER BY e.rowid DESC LIMIT 500"
             ).fetchall()
             ep_loaded += len(rows)
             for topo, inv_id, desc, verdict, conf, neg, arm in rows:
@@ -2315,7 +3245,9 @@ for dbp in p["db_paths"]:
                     target_counts[d_str] = target_counts.get(d_str, 0) + 1
                     if base_target:
                         target_counts[base_target] = target_counts.get(base_target, 0) + 1
-                    if int(neg or 0) == 1 or "REJECTED" in v_str.upper() or "CONTRADICTED" in v_str.upper() or v_str == "dead_end_refuted":
+                    if v_str == "superseded_by_upgrade" or v_str == "TECHNICAL_WITNESS_SUB_THRESHOLD":
+                        pass
+                    elif int(neg or 0) == 1 or "REJECTED" in v_str.upper() or "CONTRADICTED" in v_str.upper() or v_str == "dead_end_refuted":
                         target_penalties[d_str] = max(-0.40, min(-0.15, target_penalties.get(d_str, 0.0) - 0.25))
                         if base_target:
                             target_penalties[base_target] = max(-0.40, min(-0.15, target_penalties.get(base_target, 0.0) - 0.25))
@@ -2329,7 +3261,7 @@ for dbp in p["db_paths"]:
                         target_penalties[d_str] = min(0.25, target_penalties.get(d_str, 0.0) + 0.20)
                 if a_str:
                     pulls, rew = arm_stats.get(a_str, [0, 0.0])
-                    arm_stats[a_str] = [pulls + 1, rew + max(0.05, min(1.0, c_val))]
+                    arm_stats[a_str] = [pulls + 1, rew + max(0.0, min(1.0, c_val))]
         if "cognee_telemetry_events" in tables:
             rows = cur.execute(
                 "SELECT tool_name, solver_family, pattern_code, property_status, is_false_positive FROM cognee_telemetry_events ORDER BY rowid DESC LIMIT 250"
@@ -2339,7 +3271,9 @@ for dbp in p["db_paths"]:
                 t_str = str(tool_n or solv_f or "").strip()
                 p_str = str(pat_c or "").strip()
                 ps_str = str(prop_s or "").strip().upper()
-                fp_flag = int(is_fp or 0) == 1 or "CONTRADICTED" in ps_str or "REJECTED" in ps_str or "HARNESS_TYPE_BLOCK" in ps_str
+                fp_flag = ps_str != "TECHNICAL_WITNESS_SUB_THRESHOLD" and (
+                    int(is_fp or 0) == 1 or "CONTRADICTED" in ps_str or "REJECTED" in ps_str or "HARNESS_TYPE_BLOCK" in ps_str
+                )
                 if p_str:
                     base_t = p_str.split(" [")[0].strip()
                     target_counts[p_str] = target_counts.get(p_str, 0) + 1
@@ -2354,8 +3288,8 @@ for dbp in p["db_paths"]:
                 if p_str and fp_flag:
                     arm_penalties[p_str] = max(-0.40, min(-0.15, arm_penalties.get(p_str, 0.0) - 0.22))
         conn.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        errors.append(f"{rp}: {exc}")
 print(json.dumps({
     "target_counts": target_counts,
     "target_penalties": target_penalties,
@@ -2365,66 +3299,84 @@ print(json.dumps({
     "arm_penalties": arm_penalties,
     "ep_loaded": ep_loaded,
     "ev_loaded": ev_loaded,
+    "errors": errors,
 }))
 "#;
-            if let Ok(out) = std::process::Command::new(&py_bin)
+            match std::process::Command::new(&py_bin)
                 .args(["-c", py_script, &payload.to_string()])
                 .output()
             {
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
-                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
-                        state.sophia_episodes_loaded = val.get("ep_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                        state.cognee_events_loaded = val.get("ev_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                        if let Some(tc) = val.get("target_counts").and_then(|v| v.as_object()) {
-                            for (k, v) in tc {
-                                if let Some(c) = v.as_u64() {
-                                    *state.target_episode_counts.entry(k.clone()).or_insert(0) += c;
+                Ok(out) if out.status.success() => {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
+                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
+                            if let Some(errs) = val.get("errors").and_then(|v| v.as_array()) {
+                                if !errs.is_empty() {
+                                    eprintln!("[SOPHIA-SQLITE] load_persisted_feedback_state errors: {:?}", errs);
                                 }
                             }
-                        }
-                        if let Some(tp) = val.get("target_penalties").and_then(|v| v.as_object()) {
-                            for (k, v) in tp {
-                                if let Some(pen) = v.as_f64() {
-                                    state.target_penalty_offsets.insert(k.clone(), pen.clamp(-0.40, 0.25));
+                            state.sophia_episodes_loaded = val.get("ep_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                            state.cognee_events_loaded = val.get("ev_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                            if let Some(tc) = val.get("target_counts").and_then(|v| v.as_object()) {
+                                for (k, v) in tc {
+                                    if let Some(c) = v.as_u64() {
+                                        *state.target_episode_counts.entry(k.clone()).or_insert(0) += c;
+                                    }
                                 }
                             }
-                        }
-                        if let Some(ref_arr) = val.get("refuted").and_then(|v| v.as_array()) {
-                            for item in ref_arr {
-                                if let Some(s) = item.as_str() {
-                                    state.refuted_topologies.insert(s.to_string());
+                            if let Some(tp) = val.get("target_penalties").and_then(|v| v.as_object()) {
+                                for (k, v) in tp {
+                                    if let Some(pen) = v.as_f64() {
+                                        state.target_penalty_offsets.insert(k.clone(), pen.clamp(-0.40, 0.25));
+                                    }
                                 }
                             }
-                        }
-                        if let Some(rd_map) = val.get("refuted_digests").and_then(|v| v.as_object()) {
-                            for (k, v) in rd_map {
-                                if let Some(d) = v.as_str() {
-                                    state.refuted_topology_digests.insert(k.clone(), d.to_string());
+                            if let Some(ref_arr) = val.get("refuted").and_then(|v| v.as_array()) {
+                                for item in ref_arr {
+                                    if let Some(s) = item.as_str() {
+                                        state.refuted_topologies.insert(s.to_string());
+                                    }
                                 }
                             }
-                        }
-                        if let Some(as_map) = val.get("arm_stats").and_then(|v| v.as_object()) {
-                            for (k, v) in as_map {
-                                if let Some(arr) = v.as_array() {
-                                    if arr.len() >= 2 {
-                                        let pulls = arr[0].as_u64().unwrap_or(0);
-                                        let rew = arr[1].as_f64().unwrap_or(0.0);
-                                        if pulls > 0 {
-                                            state.arm_pulls_and_rewards.insert(k.clone(), (pulls, rew));
+                            if let Some(rd_map) = val.get("refuted_digests").and_then(|v| v.as_object()) {
+                                for (k, v) in rd_map {
+                                    if let Some(d) = v.as_str() {
+                                        state.refuted_topology_digests.insert(k.clone(), d.to_string());
+                                    }
+                                }
+                            }
+                            if let Some(as_map) = val.get("arm_stats").and_then(|v| v.as_object()) {
+                                for (k, v) in as_map {
+                                    if let Some(arr) = v.as_array() {
+                                        if arr.len() >= 2 {
+                                            let pulls = arr[0].as_u64().unwrap_or(0);
+                                            let rew = arr[1].as_f64().unwrap_or(0.0);
+                                            if pulls > 0 {
+                                                state.arm_pulls_and_rewards.insert(k.clone(), (pulls, rew));
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        if let Some(ap_map) = val.get("arm_penalties").and_then(|v| v.as_object()) {
-                            for (k, v) in ap_map {
-                                if let Some(pen) = v.as_f64() {
-                                    state.arm_penalty_offsets.insert(k.clone(), pen.clamp(-0.40, -0.15));
+                            if let Some(ap_map) = val.get("arm_penalties").and_then(|v| v.as_object()) {
+                                for (k, v) in ap_map {
+                                    if let Some(pen) = v.as_f64() {
+                                        state.arm_penalty_offsets.insert(k.clone(), pen.clamp(-0.40, -0.15));
+                                    }
                                 }
                             }
                         }
                     }
+                }
+                Ok(out) => {
+                    eprintln!(
+                        "[SOPHIA-SQLITE] load_persisted_feedback_state exited {}: {}",
+                        out.status,
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("[SOPHIA-SQLITE] failed to spawn feedback loader: {}", e);
                 }
             }
         }

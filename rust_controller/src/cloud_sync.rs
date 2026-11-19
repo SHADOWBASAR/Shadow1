@@ -265,6 +265,66 @@ impl CloudSyncClient {
         Ok(rows)
     }
 
+    /// Strictly validates a single row against the BigQuery Anti-FP security filter barrier.
+    /// Raw fuzzing traces, legacy bridge sync rows (e.g. `UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC`),
+    /// unconfirmed models, or findings with `p_bounty_score < 0.85` are ALWAYS rejected.
+    pub fn validate_bigquery_row_barrier(row: &serde_json::Value) -> Result<(), String> {
+        let is_confirmed = row
+            .get("status")
+            .and_then(|s| s.as_str())
+            .map(|s| {
+                s == "CONFIRMED_GROUND_TRUTH"
+                    || s == "verified_on_fork"
+                    || s == "ViolationCandidate"
+                    || s == "ProvedUnderAssumptions"
+            })
+            .unwrap_or(false);
+        let score = row
+            .get("p_bounty_score")
+            .or_else(|| row.get("bounty_score"))
+            .and_then(|s| s.as_f64())
+            .unwrap_or(0.0);
+        let is_raw_trace = row
+            .get("raw_unconfirmed")
+            .and_then(|r| r.as_bool())
+            .unwrap_or(false)
+            || row
+                .get("status")
+                .and_then(|s| s.as_str())
+                .map(|s| {
+                    let sl = s.to_lowercase();
+                    sl.contains("raw")
+                        || sl.contains("unconfirmed")
+                        || sl.contains("inconclusive")
+                        || sl.contains("bridge_sync")
+                        || sl.contains("belobog")
+                })
+                .unwrap_or(false)
+            || row
+                .get("defect_class")
+                .and_then(|d| d.as_str())
+                .map(|d| d.to_lowercase().contains("raw_fuzz"))
+                .unwrap_or(false)
+            || row
+                .get("event_type")
+                .or_else(|| row.get("sync_type"))
+                .or_else(|| row.get("job_id"))
+                .or_else(|| row.get("finding_id"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_ascii_uppercase().contains("UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC"))
+                .unwrap_or(false);
+
+        if is_raw_trace || !is_confirmed || score < 0.85 {
+            return Err(format!(
+                "SECURITY_FILTER_BARRIER_VIOLATION: Rejected unconfirmed raw trace or sub-threshold finding from streaming to BigQuery ({})! Only candidates verified by the 5-Stage / 7-Rule Anti-FP Gate with Bounty Score >= 0.85 are permitted.",
+                row.get("job_id")
+                    .or_else(|| row.get("finding_id"))
+                    .unwrap_or(&serde_json::Value::Null)
+            ));
+        }
+        Ok(())
+    }
+
     /// Stream audit finding or invariant report directly into BigQuery.
     pub async fn stream_to_bigquery(
         &self,
@@ -278,35 +338,7 @@ impl CloudSyncClient {
 
         // Strict Anti-FP Filter Barrier: Raw fuzzing traces or unconfirmed Z3 models must NEVER be streamed to BigQuery!
         for row in rows {
-            let is_confirmed = row.get("status")
-                .and_then(|s| s.as_str())
-                .map(|s| s == "CONFIRMED_GROUND_TRUTH" || s == "verified_on_fork" || s == "ViolationCandidate" || s == "ProvedUnderAssumptions")
-                .unwrap_or(false);
-            let score = row.get("p_bounty_score")
-                .or_else(|| row.get("bounty_score"))
-                .and_then(|s| s.as_f64())
-                .unwrap_or(0.0);
-            let is_raw_trace = row.get("raw_unconfirmed")
-                .and_then(|r| r.as_bool())
-                .unwrap_or(false)
-                || row.get("status")
-                    .and_then(|s| s.as_str())
-                    .map(|s| {
-                        let sl = s.to_lowercase();
-                        sl.contains("raw") || sl.contains("unconfirmed") || sl.contains("inconclusive")
-                    })
-                    .unwrap_or(false)
-                || row.get("defect_class")
-                    .and_then(|d| d.as_str())
-                    .map(|d| d.to_lowercase().contains("raw_fuzz"))
-                    .unwrap_or(false);
-
-            if is_raw_trace || !is_confirmed || score < 0.85 {
-                return Err(format!(
-                    "SECURITY_FILTER_BARRIER_VIOLATION: Rejected unconfirmed raw trace or sub-threshold finding from streaming to BigQuery ({})! Only candidates verified by the 5-Stage / 7-Rule Anti-FP Gate with Bounty Score >= 0.85 are permitted.",
-                    row.get("job_id").or_else(|| row.get("finding_id")).unwrap_or(&serde_json::Value::Null)
-                ));
-            }
+            Self::validate_bigquery_row_barrier(row)?;
         }
 
         let resolved_token = match auth_token {

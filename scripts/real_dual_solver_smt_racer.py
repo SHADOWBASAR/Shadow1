@@ -61,6 +61,28 @@ METRICS_PATH = os.path.join(MOVY_RUNS_DIR, "solver_racing_metrics.json")
 LOG_PATH = os.path.join(MOVY_RUNS_DIR, "solver_worker.log")
 SHM_WITNESS_PATH = os.path.join(SHM_DIR, "solver_witnesses.json")
 
+TARGET_CHECKPOINT = int(
+    os.environ.get("SHADOW_MOVY_CHECKPOINT")
+    or os.environ.get("SHADOW_MAINNET_CHECKPOINT")
+    or "341905794"
+)
+MAX_WITNESSES_PER_TARGET = int(os.environ.get("SHADOW_MAX_WITNESSES_PER_TARGET", "2"))
+MAX_SHM_WITNESSES_TOTAL = int(os.environ.get("SHADOW_MAX_SHM_WITNESSES", "24"))
+KNOWN_TARGETS = (
+    "w10_orderbook_hydrated",
+    "w9_clmm_hydrated",
+    "triplet1_cetus_navi_deepbook",
+    "triplet2_scallop_suilend_xoracle",
+    "turbos_bucket_aftermath",
+    "sui_x_oracle_rules",
+    "scallop_protocol",
+    "cetus_clmm",
+    "navi_prime",
+    "deepbook",
+    "suilend",
+    "x_oracle",
+)
+
 
 def log(msg: str):
     ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -324,32 +346,100 @@ def _atomic_write_json(target_path: str, payload) -> None:
     os.replace(tmp_path, target_path)
 
 
+def _bounded_newest_files_in_dir(directory: str, limit: int = 48, suffix: str | None = None) -> list[tuple[float, str]]:
+    """Bounded scandir helper that collects up to `limit` newest regular files without sorting 40k+ paths."""
+    if not os.path.isdir(directory):
+        return []
+    sampled: list[tuple[float, str]] = []
+    scan_cap = max(limit * 8, 512)
+    try:
+        with os.scandir(directory) as it:
+            scanned = 0
+            for ent in it:
+                if ent.name.startswith(".") or ent.name.endswith(".metadata"):
+                    continue
+                if suffix and not ent.name.endswith(suffix):
+                    continue
+                if not ent.is_file():
+                    continue
+                try:
+                    mtime = ent.stat().st_mtime
+                except OSError:
+                    mtime = 0.0
+                sampled.append((mtime, ent.path))
+                scanned += 1
+                if scanned >= scan_cap:
+                    break
+    except OSError:
+        return []
+    sampled.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return sampled[:limit]
+
+
+def interleave_seeds_round_robin(seeds: list[str], target_fn=None) -> list[str]:
+    """Strict round-robin interleaving across all active targets so high-volume queues
+    (e.g. suilend with 43k files) never drown out DeepBook, W10, Cetus, W9, Scallop, NAVI, etc."""
+    fn = target_fn or _derive_target_hint
+    grouped: dict[str, list[str]] = {}
+    for seed_path in seeds:
+        tgt = fn(seed_path)
+        grouped.setdefault(tgt, []).append(seed_path)
+    targets = sorted(grouped.keys())
+    interleaved: list[str] = []
+    idx = 0
+    while True:
+        added_any = False
+        for tgt in targets:
+            bucket = grouped[tgt]
+            if idx < len(bucket):
+                interleaved.append(bucket[idx])
+                added_any = True
+        if not added_any:
+            break
+        idx += 1
+    return interleaved
+
+
 def discover_seed_files() -> list:
-    patterns = [
-        os.path.join(MOVY_RUNS_DIR, "*_live", "crashes", "*"),
-        os.path.join(MOVY_RUNS_DIR, "*", "output_latest", "crashes", "*"),
-        os.path.join(MOVY_RUNS_DIR, "*", "output_latest", "queue", "*"),
+    """Discover seeds across all active targets using per-target bounded sampling + strict round-robin."""
+    per_target_files: list[str] = []
+    target_dirs: list[str] = []
+    if os.path.isdir(MOVY_RUNS_DIR):
+        try:
+            for ent in sorted(os.scandir(MOVY_RUNS_DIR), key=lambda e: e.name):
+                if not ent.is_dir():
+                    continue
+                if ent.name in ("smt_queue", "smt_queue_stale_archive", "smt_queue_stale_archive_full", "static_analysis", "prover_benchmark"):
+                    continue
+                target_dirs.append(ent.path)
+        except OSError:
+            pass
+
+    for tdir in target_dirs:
+        # Crashes first, then newest queue seeds, bounded per target
+        crashes_live = _bounded_newest_files_in_dir(os.path.join(tdir, "crashes"), limit=24)
+        crashes_latest = _bounded_newest_files_in_dir(os.path.join(tdir, "output_latest", "crashes"), limit=24)
+        queue_latest = _bounded_newest_files_in_dir(os.path.join(tdir, "output_latest", "queue"), limit=32)
+        combined = crashes_live + crashes_latest + queue_latest
+        combined.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        for _, p in combined[:48]:
+            per_target_files.append(p)
+
+    # Also include SHM IPC .smt2 and solver_invariants/*.json
+    for pat in (
         os.path.join(SHM_DIR, "*.smt2"),
         os.path.join(SHM_DIR, "solver_invariants", "*.json"),
-    ]
-    # SHADOW_V11_8_PARALLEL_4: also include up to 240 .smt2 problems from smt_queue per scan without sorting 96k paths
-    import itertools
-    smt_queue_samples = []
-    try:
-        if os.path.isdir(SMT_DIR):
-            with os.scandir(SMT_DIR) as it:
-                for ent in itertools.islice((e for e in it if e.name.endswith(".smt2")), 240):
-                    smt_queue_samples.append(ent.path)
-    except Exception:
-        pass
-    found = []
-    for pat in patterns:
-        for p in glob.glob(pat):
+    ):
+        for p in sorted(glob.glob(pat)):
             if os.path.isfile(p):
-                found.append(p)
-    found.sort(key=lambda x: os.path.getmtime(x) if os.path.exists(x) else 0, reverse=True)
-    found.extend(smt_queue_samples)
-    return found
+                per_target_files.append(p)
+
+    # Bounded smt_queue sample
+    smt_queue_samples = [p for _, p in _bounded_newest_files_in_dir(SMT_DIR, limit=64, suffix=".smt2")]
+
+    balanced_primary = interleave_seeds_round_robin(per_target_files)
+    balanced_smt = interleave_seeds_round_robin(smt_queue_samples)
+    return balanced_primary + balanced_smt
 
 
 def scan_movy_logs_for_anomalies() -> list:
@@ -472,14 +562,50 @@ def build_idempotent_smt_path(smt_dir: str, target_hint: str, pred: str, smt_bod
     return os.path.join(smt_dir, f"{target_hint}_{pred}_{smt_hash}.smt2")
 
 
+def _pick_round_robin_candidates(
+    candidates: list[tuple[str, float]],
+    limit: int,
+    max_per_target: int | None = None,
+) -> list[tuple[str, float]]:
+    if not candidates or limit <= 0:
+        return []
+    buckets: dict[str, list[tuple[str, float]]] = {}
+    for item in candidates:
+        tgt = _derive_target_hint(item[0])
+        buckets.setdefault(tgt, []).append(item)
+    targets = sorted(buckets.keys())
+    per_target_cap = max_per_target if max_per_target is not None else limit
+    chosen: list[tuple[str, float]] = []
+    counts: dict[str, int] = {t: 0 for t in targets}
+    idx = 0
+    while len(chosen) < limit:
+        added_any = False
+        for tgt in targets:
+            if len(chosen) >= limit:
+                break
+            if counts[tgt] >= per_target_cap:
+                continue
+            bucket = buckets[tgt]
+            if idx < len(bucket):
+                chosen.append(bucket[idx])
+                counts[tgt] += 1
+                added_any = True
+        if not added_any:
+            break
+        idx += 1
+    return chosen
+
+
 def select_racer_batch(
     seeds: list,
     seen_mtimes: dict,
     now_ts: float,
     max_batch: int = 16,
     cooldown_secs: float = REQUEUE_COOLDOWN_SECS,
+    max_per_target: int | None = None,
 ) -> list:
-    """Selects genuinely new/modified seeds first; only re-races existing seeds after cooldown."""
+    """Selects genuinely new/modified seeds first in strict per-target round-robin balance;
+    only re-races existing seeds after cooldown."""
     fresh = []
     stale_due = []
     for s in seeds:
@@ -497,8 +623,53 @@ def select_racer_batch(
             elif (now_ts - last_raced) >= cooldown_secs:
                 stale_due.append((s, mtime))
     if fresh:
-        return fresh[:max_batch]
-    return stale_due[:min(4, max_batch)]
+        return _pick_round_robin_candidates(fresh, max_batch, max_per_target=max_per_target)
+    return _pick_round_robin_candidates(stale_due, min(max(4, len(KNOWN_TARGETS)), max_batch), max_per_target=max_per_target or 1)
+
+
+def build_balanced_shm_witnesses(
+    entries: list[dict],
+    max_per_target: int = MAX_WITNESSES_PER_TARGET,
+    max_total: int = MAX_SHM_WITNESSES_TOTAL,
+    default_checkpoint: int = TARGET_CHECKPOINT,
+) -> list[dict]:
+    """Builds a strictly per-target balanced witness list for `/dev/shm/shadow_ipc/solver_witnesses.json`,
+    stamping explicit `target` and `checkpoint` on every entry so no single protocol dominates."""
+    by_target: dict[str, list[dict]] = {}
+    for raw in reversed(entries or []):
+        if not isinstance(raw, dict):
+            continue
+        witness_hex = raw.get("witness_hex") or []
+        if not witness_hex:
+            continue
+        item = dict(raw)
+        tgt = str(item.get("target") or "").strip()
+        if not tgt or tgt in ("smt_queue", "shm_ipc", "unknown"):
+            tgt = _derive_target_hint(str(item.get("seed_path") or item.get("smt2_file") or ""))
+        item["target"] = tgt
+        cp = item.get("checkpoint")
+        if not isinstance(cp, int) or cp <= 0:
+            item["checkpoint"] = int(default_checkpoint)
+        bucket = by_target.setdefault(tgt, [])
+        if len(bucket) < max_per_target:
+            bucket.append(item)
+
+    targets = sorted(by_target.keys())
+    balanced: list[dict] = []
+    idx = 0
+    while len(balanced) < max_total:
+        added_any = False
+        for tgt in targets:
+            if len(balanced) >= max_total:
+                break
+            bucket = by_target[tgt]
+            if idx < len(bucket):
+                balanced.append(bucket[idx])
+                added_any = True
+        if not added_any:
+            break
+        idx += 1
+    return balanced
 
 
 def _probe_solver_version(bin_path: str) -> str:
@@ -513,17 +684,30 @@ def _probe_solver_version(bin_path: str) -> str:
 
 
 def _derive_target_hint(seed_path: str) -> str:
+    norm_name = os.path.basename(seed_path).lower()
     try:
         rel = Path(seed_path).resolve().relative_to(Path(MOVY_RUNS_DIR).resolve())
-        if rel.parts:
+        if rel.parts and rel.parts[0] not in ("smt_queue", "shm_ipc"):
             return rel.parts[0]
     except Exception:
         pass
+    for known in KNOWN_TARGETS:
+        if norm_name.startswith(f"{known}_") or f"/{known}/" in seed_path.replace("\\", "/").lower():
+            return known
+    m = re.match(r"^([a-z0-9_]+?)_(?:P[1-8]_|MOVY_|DIRECT_)", os.path.basename(seed_path), re.IGNORECASE)
+    if m and m.group(1) not in ("smt", "sat", "witness"):
+        return m.group(1).lower()
     parts = Path(seed_path).parts
-    return parts[-3] if len(parts) >= 3 else "multi_target"
+    if len(parts) >= 3 and parts[-3] not in ("smt_queue", "shm_ipc", "output_latest"):
+        return parts[-3]
+    return "multi_target"
 
 
-def prune_smt_queue_if_needed(smt_dir: str, max_files: int = MAX_GENERATED_SMT_FILES) -> int:
+def prune_smt_queue_if_needed(
+    smt_dir: str,
+    max_files: int = MAX_GENERATED_SMT_FILES,
+    protected_paths: set[str] | None = None,
+) -> int:
     """Bounded FIFO pruning of generated .smt2 files so smt_queue stays within `max_files`."""
     try:
         entries = [e for e in os.scandir(smt_dir) if e.is_file() and e.name.endswith(".smt2")]
@@ -531,10 +715,12 @@ def prune_smt_queue_if_needed(smt_dir: str, max_files: int = MAX_GENERATED_SMT_F
         return 0
     if len(entries) <= max_files:
         return 0
-    entries.sort(key=lambda e: e.stat().st_mtime)
-    remove_cnt = len(entries) - max_files
+    protected = {os.path.abspath(p) for p in (protected_paths or set())}
+    removable = [e for e in entries if os.path.abspath(e.path) not in protected]
+    removable.sort(key=lambda e: e.stat().st_mtime)
+    remove_cnt = min(len(removable), len(entries) - max_files)
     removed = 0
-    for ent in entries[:remove_cnt]:
+    for ent in removable[:remove_cnt]:
         try:
             os.remove(ent.path)
             removed += 1
@@ -589,8 +775,14 @@ def main():
             time.sleep(10.0)
             continue
 
-        # Count & bound current smt_queue files cleanly without overflowing disk
-        prune_smt_queue_if_needed(SMT_DIR, MAX_GENERATED_SMT_FILES)
+        # Count & bound current smt_queue files cleanly without overflowing disk or starving fresh seeds
+        non_smt_count = sum(1 for sp, _ in new_batch if not sp.endswith(".smt2"))
+        protected_smt = {sp for sp, _ in new_batch if sp.endswith(".smt2")}
+        prune_smt_queue_if_needed(
+            SMT_DIR,
+            max(0, MAX_GENERATED_SMT_FILES - non_smt_count),
+            protected_paths=protected_smt,
+        )
         try:
             existing_smt_count = sum(1 for _ in os.scandir(SMT_DIR))
         except OSError:
@@ -653,6 +845,8 @@ def main():
                 "timestamp": int(time.time()),
                 "seed_path": seed_path,
                 "target": target_hint,
+                "target_protocol": target_hint,
+                "checkpoint": TARGET_CHECKPOINT,
                 "predicate": pred,
                 "smt2_file": smt_path,
                 "winner": winner,
@@ -666,13 +860,14 @@ def main():
                 },
                 "witness_hex": witness_hex,
                 "witness_u64": witness_u64,
+                "magic_numbers": [str(u) for u in witness_u64] + witness_hex,
             }
             metrics["recent_races"].append(entry)
-            if len(metrics["recent_races"]) > 50:
-                metrics["recent_races"] = metrics["recent_races"][-50:]
+            if len(metrics["recent_races"]) > 120:
+                metrics["recent_races"] = metrics["recent_races"][-120:]
 
             log(
-                f"Race #{metrics['total_races']} [{target_hint}:{pred}] -> "
+                f"Race #{metrics['total_races']} [{target_hint}@{TARGET_CHECKPOINT}:{pred}] -> "
                 f"cvc5={r_cvc5['status']} ({r_cvc5['elapsed_ms']}ms) vs "
                 f"z3={r_z3['status']} ({r_z3['elapsed_ms']}ms) | winner={winner} | "
                 f"witness_u64={witness_u64[:2]}"
@@ -680,10 +875,18 @@ def main():
 
             if witness_hex:
                 try:
-                    _atomic_write_json(SHM_WITNESS_PATH, metrics["recent_races"][-10:])
-                    wit_dir = os.path.join(MOVY_RUNS_DIR, target_hint, "output_latest", "solver_witnesses")
-                    os.makedirs(wit_dir, exist_ok=True)
-                    _atomic_write_json(os.path.join(wit_dir, f"witness_{metrics['total_races'] % 128}.json"), entry)
+                    balanced_shm = build_balanced_shm_witnesses(
+                        metrics["recent_races"],
+                        max_per_target=MAX_WITNESSES_PER_TARGET,
+                        max_total=MAX_SHM_WITNESSES_TOTAL,
+                        default_checkpoint=TARGET_CHECKPOINT,
+                    )
+                    _atomic_write_json(SHM_WITNESS_PATH, balanced_shm)
+                    if target_hint not in ("smt_queue", "shm_ipc", "multi_target", "unknown"):
+                        wit_dir = os.path.join(MOVY_RUNS_DIR, target_hint, "output_latest", "solver_witnesses")
+                        os.makedirs(wit_dir, exist_ok=True)
+                        wid = metrics["total_races"] % 128
+                        _atomic_write_json(os.path.join(wit_dir, f"sat_witness_{wid}.json"), entry)
                 except Exception as exc:
                     log(f"Warning writing witness output: {exc}")
 

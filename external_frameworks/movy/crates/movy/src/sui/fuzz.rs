@@ -232,7 +232,26 @@ impl SuiFuzzArgs {
             (meta, dump)
         };
         let abis_added = hydrate_canonical_abis(&mut meta);
-        if abis_added > 0 {
+        let is_test_only_helper =
+            |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
+        let before_targets = meta.target_functions.len();
+        meta.target_functions
+            .retain(|f| !is_test_only_helper(&f.1));
+        meta.testing_target_functions
+            .retain(|f| !is_test_only_helper(&f.1));
+        meta.function_scores
+            .retain(|f, _| !is_test_only_helper(&f.1));
+        meta.specific_function_scores
+            .retain(|f, _| !is_test_only_helper(&f.1));
+        let scrubbed_test_helpers = before_targets.saturating_sub(meta.target_functions.len());
+        if scrubbed_test_helpers > 0 {
+            tracing::info!(
+                "Scrubbed {} test-only (*_for_testing) functions from FuzzMetadata target list (remaining={})",
+                scrubbed_test_helpers,
+                meta.target_functions.len()
+            );
+        }
+        if abis_added > 0 || scrubbed_test_helpers > 0 {
             tracing::info!(
                 "Hydrated {} canonical DeFi/Oracle package ABIs into FuzzMetadata (testing_abis={}, abis={})",
                 abis_added,

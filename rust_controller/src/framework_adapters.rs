@@ -1111,7 +1111,7 @@ impl DeepBookFlashLoanPtbBuilder {
     }
 }
 
-/// Gate C Full-Fork PTB Verification Gate.
+/// Gate C Full-Fork PTB Verification Gate (separates E2 technical fork verification from E3 >$100 bounty eligibility).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FullForkPtbVerificationRecord {
     pub candidate_id: String,
@@ -1123,6 +1123,10 @@ pub struct FullForkPtbVerificationRecord {
     pub kuzu_cfg_edge_updated: bool,
     pub cognee_feedback_delta: f64,
     pub verified_at_checkpoint: u64,
+    #[serde(default)]
+    pub technical_verified: bool,
+    #[serde(default)]
+    pub economic_bounty_eligible: bool,
 }
 
 pub struct FullForkPtbVerifier;
@@ -1148,6 +1152,31 @@ impl FullForkPtbVerifier {
         "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction"
     }
 
+    /// Pure E2 vs E3 classification for full-fork PTB replay outcomes.
+    /// Returns `(technical_verified, economic_bounty_eligible, status, cognee_delta)`.
+    /// Sub-$100 technically confirmed bugs (e.g. DoS/freeze/auth-bypass) are NEVER penalized as False Positives!
+    pub fn classify_fork_replay_outcome(
+        live_fork_confirmed: bool,
+        is_synthetic: bool,
+        ptb_commands_count: usize,
+        observed_delta_usd: f64,
+    ) -> (bool, bool, &'static str, f64) {
+        let technical_verified = !is_synthetic && live_fork_confirmed && ptb_commands_count >= 2;
+        let economic_bounty_eligible =
+            technical_verified && observed_delta_usd.is_finite() && observed_delta_usd > 100.0;
+        let (status, cognee_delta) = if economic_bounty_eligible {
+            ("CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC", 0.985)
+        } else if technical_verified {
+            // Technically valid E2 witness below $100 economic bounty threshold (no FP penalty!)
+            ("TECHNICAL_WITNESS_SUB_THRESHOLD", 0.0)
+        } else if !is_synthetic && ptb_commands_count >= 2 {
+            ("REJECTED_UNVERIFIED_FORK_REPLAY", -0.150)
+        } else {
+            ("REJECTED_INSUFFICIENT_DELTA", -0.150)
+        };
+        (technical_verified, economic_bounty_eligible, status, cognee_delta)
+    }
+
     pub async fn verify_candidate_in_full_fork(
         candidate_id: &str,
         property_id: &str,
@@ -1171,11 +1200,12 @@ impl FullForkPtbVerifier {
         };
         let endpoint = endpoint_owned.as_str();
 
+        // Allow $0.0 non-monetary technical bugs (DoS/freeze/auth-bypass) to run fork replay; only negative/NaN is invalid
         let is_synthetic = candidate_id.trim().is_empty()
             || candidate_id.to_ascii_lowercase().contains("synthetic")
             || ptb_commands_count < 2
             || !observed_delta_usd.is_finite()
-            || observed_delta_usd <= 0.0;
+            || observed_delta_usd < 0.0;
 
         let mut live_fork_confirmed = false;
         if !is_synthetic {
@@ -1209,19 +1239,13 @@ impl FullForkPtbVerifier {
             }
         }
 
-        let is_verified = live_fork_confirmed && observed_delta_usd > 100.0 && ptb_commands_count >= 2;
-        let status = if is_verified {
-            "CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC"
-        } else if observed_delta_usd > 100.0 && ptb_commands_count >= 2 {
-            "REJECTED_UNVERIFIED_FORK_REPLAY"
-        } else {
-            "REJECTED_INSUFFICIENT_DELTA"
-        };
-        let cognee_delta = if is_verified {
-            0.985
-        } else {
-            -0.150
-        };
+        let (technical_verified, economic_bounty_eligible, status, cognee_delta) =
+            Self::classify_fork_replay_outcome(
+                live_fork_confirmed,
+                is_synthetic,
+                ptb_commands_count,
+                observed_delta_usd,
+            );
 
         FullForkPtbVerificationRecord {
             candidate_id: candidate_id.to_string(),
@@ -1230,9 +1254,11 @@ impl FullForkPtbVerifier {
             execution_status: status.to_string(),
             net_balance_delta_usd: observed_delta_usd,
             ptb_commands_executed: ptb_commands_count,
-            kuzu_cfg_edge_updated: is_verified,
+            kuzu_cfg_edge_updated: technical_verified,
             cognee_feedback_delta: cognee_delta,
             verified_at_checkpoint: 341905794,
+            technical_verified,
+            economic_bounty_eligible,
         }
     }
 }

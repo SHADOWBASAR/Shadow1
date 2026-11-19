@@ -115,6 +115,137 @@ impl<T, OT, RT, I, S> SuiFuzzExecutor<T, OT, RT, I, S> {
     }
 }
 
+pub const DEEPBOOK_V3_PACKAGE_HEX: &str =
+    "2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809";
+const DEEPBOOK_LEGACY_ALIAS_HEX: &str = "dee9";
+const DEEPBOOK_ALT_ALIAS_HEX: &str =
+    "2c8d603bc511f6d8c904db042b70993e895c707e9be61f6a893b12692eb9d5ec";
+
+const MUTATOR_BIT_SEQUENCE: u64 = 1 << 0;
+const MUTATOR_BIT_ARG: u64 = 1 << 1;
+const MUTATOR_BIT_HAVOC: u64 = 1 << 2;
+const MUTATOR_BIT_MAGIC: u64 = 1 << 3;
+const MUTATOR_BIT_FLASH: u64 = 1 << 4;
+
+static DISABLED_MUTATORS_MASK: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+static DISABLED_MUTATORS_NAMES: std::sync::OnceLock<std::sync::RwLock<BTreeSet<String>>> =
+    std::sync::OnceLock::new();
+static COGNITION_CONTROL_APPLIED_TOTAL: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+static COGNITION_SCORES_MATCHED_TOTAL: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+static COGNITION_SCORES_UNMATCHED_TOTAL: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+fn mutator_name_to_bit(name: &str) -> u64 {
+    let lower = name.trim().to_ascii_lowercase();
+    if lower.contains("sequence") {
+        MUTATOR_BIT_SEQUENCE
+    } else if lower.contains("arg") {
+        MUTATOR_BIT_ARG | MUTATOR_BIT_MAGIC
+    } else if lower.contains("havoc") || lower == "move_fuzz_mutator" {
+        MUTATOR_BIT_HAVOC
+    } else if lower.contains("magic") {
+        MUTATOR_BIT_MAGIC
+    } else if lower.contains("flash") {
+        MUTATOR_BIT_FLASH
+    } else {
+        0
+    }
+}
+
+pub fn active_disabled_mutators_mask() -> u64 {
+    DISABLED_MUTATORS_MASK.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn active_disabled_mutators() -> BTreeSet<String> {
+    DISABLED_MUTATORS_NAMES
+        .get_or_init(|| std::sync::RwLock::new(BTreeSet::new()))
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+pub fn is_mutator_disabled(mutator_name: &str) -> bool {
+    let bit = mutator_name_to_bit(mutator_name);
+    if bit != 0 && (active_disabled_mutators_mask() & bit) != 0 {
+        return true;
+    }
+    let lower = mutator_name.trim().to_ascii_lowercase();
+    DISABLED_MUTATORS_NAMES
+        .get_or_init(|| std::sync::RwLock::new(BTreeSet::new()))
+        .read()
+        .map(|g| g.contains(&lower))
+        .unwrap_or(false)
+}
+
+pub fn cognition_control_telemetry() -> (u64, u64, u64) {
+    (
+        COGNITION_CONTROL_APPLIED_TOTAL.load(std::sync::atomic::Ordering::Relaxed),
+        COGNITION_SCORES_MATCHED_TOTAL.load(std::sync::atomic::Ordering::Relaxed),
+        COGNITION_SCORES_UNMATCHED_TOTAL.load(std::sync::atomic::Ordering::Relaxed),
+    )
+}
+
+fn norm_pkg_hex(s: &str) -> String {
+    s.trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X")
+        .trim_start_matches('0')
+        .to_ascii_lowercase()
+}
+
+fn is_deepbook_pkg_hex(norm_hex: &str) -> bool {
+    matches!(
+        norm_hex,
+        DEEPBOOK_LEGACY_ALIAS_HEX | DEEPBOOK_V3_PACKAGE_HEX | DEEPBOOK_ALT_ALIAS_HEX
+    )
+}
+
+/// Strips trailing `/score` suffixes (e.g. `"0xdee9::pool::borrow_flashloan_base/850"` ->
+/// `("0xdee9::pool::borrow_flashloan_base", Some(850))`) so Rung 3 -> Rung 4 score keys bind cleanly.
+pub fn normalize_score_selector_key(raw_key: &str) -> (String, Option<u64>) {
+    let trimmed = raw_key.trim().to_ascii_lowercase();
+    if let Some((sel, tail)) = trimmed.rsplit_once('/') {
+        let tail_trimmed = tail.trim();
+        if let Ok(embedded) = tail_trimmed.parse::<u64>() {
+            return (sel.trim().to_string(), Some(embedded));
+        }
+    }
+    (trimmed, None)
+}
+
+/// Matches normalized function selectors (`0xpkg::mod::fn`, `0xdee9::mod::fn`, `mod::fn`, or `fn`)
+/// against loaded `meta.target_functions`, handling canonical 64-hex padding and DeepBook `0xdee9::` aliases
+/// without allowing unrelated package digests to bleed across targets.
+pub fn function_selector_matches_ident(selector_clean: &str, ident: &FunctionIdent) -> bool {
+    if selector_clean.is_empty() {
+        return false;
+    }
+    let ident_pkg_norm = norm_pkg_hex(&ident.0.module_address.to_canonical_string(true));
+    let ident_mod = ident.0.module_name.to_ascii_lowercase();
+    let ident_fn = ident.1.to_ascii_lowercase();
+
+    let parts: Vec<&str> = selector_clean.split("::").collect();
+    match parts.as_slice() {
+        [sel_pkg, sel_mod, sel_fn] => {
+            if *sel_mod != ident_mod || *sel_fn != ident_fn {
+                return false;
+            }
+            let sel_pkg_norm = norm_pkg_hex(sel_pkg);
+            sel_pkg_norm == ident_pkg_norm
+                || (is_deepbook_pkg_hex(&sel_pkg_norm) && is_deepbook_pkg_hex(&ident_pkg_norm))
+        }
+        [sel_mod, sel_fn] => *sel_mod == ident_mod && *sel_fn == ident_fn,
+        [sel_fn] => *sel_fn == ident_fn,
+        _ => {
+            let full = ident.to_string().to_ascii_lowercase();
+            selector_clean == full || full.ends_with(&format!("::{}", selector_clean))
+        }
+    }
+}
+
 pub fn apply_cognition_control_json(
     meta: &mut crate::meta::FuzzMetadata,
     content: &str,
@@ -137,6 +268,9 @@ pub fn apply_cognition_control_json(
 
     let cycle = val.get("cycle").and_then(|v| v.as_u64()).unwrap_or(0);
     let mut updated = 0usize;
+    let mut provided_scores = 0usize;
+    let mut matched_score_keys = 0usize;
+    let mut unmatched_score_keys = 0usize;
     let mut magic_registered = 0usize;
 
     let elite_bonus = val
@@ -149,33 +283,31 @@ pub fn apply_cognition_control_json(
     for score_map_key in ["function_scores", "priority_functions"] {
         if let Some(scores_obj) = val.get(score_map_key).and_then(|v| v.as_object()) {
             for (raw_key, raw_score) in scores_obj {
+                let (selector_clean, embedded_score) = normalize_score_selector_key(raw_key);
                 let Some(base_score) = raw_score
                     .as_u64()
                     .or_else(|| raw_score.as_f64().map(|f| f.round().max(0.0) as u64))
+                    .or(embedded_score)
                 else {
                     continue;
                 };
+                provided_scores += 1;
                 let score = if elite_bonus > 0.0 {
                     ((base_score as f64) * elite_multiplier).round() as u64
                 } else {
                     base_score
                 };
-                let key_lower = raw_key.trim().to_lowercase();
                 let matching_idents: Vec<FunctionIdent> = meta
                     .target_functions
                     .iter()
-                    .filter(|ident| {
-                        let full = ident.to_string().to_lowercase();
-                        let mod_fn =
-                            format!("{}::{}", ident.0.module_name, ident.1).to_lowercase();
-                        let fn_only = ident.1.to_lowercase();
-                        key_lower == full
-                            || key_lower == mod_fn
-                            || key_lower == fn_only
-                            || full.ends_with(&format!("::{}", key_lower))
-                    })
+                    .filter(|ident| function_selector_matches_ident(&selector_clean, ident))
                     .cloned()
                     .collect();
+                if matching_idents.is_empty() {
+                    unmatched_score_keys += 1;
+                } else {
+                    matched_score_keys += 1;
+                }
                 for ident in matching_idents {
                     meta.function_scores.insert(ident.clone(), score.max(1));
                     meta.specific_function_scores.insert(ident, score.max(1));
@@ -213,40 +345,30 @@ pub fn apply_cognition_control_json(
         if let Some(arr) = val.get(list_key).and_then(|v| v.as_array()) {
             for item in arr {
                 if let Some(s) = item.as_str() {
-                    let trimmed = s.trim().to_lowercase();
-                    if let Some((sel, sc_str)) = trimmed.split_once('/') {
-                        let parsed = sc_str.trim().parse::<u64>().unwrap_or(derived_score);
+                    let (sel, embedded) = normalize_score_selector_key(s);
+                    if sel.is_empty() {
+                        continue;
+                    }
+                    if let Some(parsed) = embedded {
                         let boosted = if elite_bonus > 0.0 {
                             ((parsed as f64) * elite_multiplier).round() as u64
                         } else {
                             parsed
                         };
-                        privilege_hints.push((sel.trim().to_string(), boosted.max(derived_score)));
-                    } else if !trimmed.is_empty() {
-                        privilege_hints.push((trimmed, derived_score));
+                        privilege_hints.push((sel, boosted.max(derived_score)));
+                    } else {
+                        privilege_hints.push((sel, derived_score));
                     }
                 }
             }
         }
     }
 
-    let _disabled_mutators_count = val
-        .get("disabled_mutators")
-        .and_then(|v| v.as_array())
-        .map(|a| a.len())
-        .unwrap_or(0);
-
     for (hint, hint_score) in &privilege_hints {
         let matching_idents: Vec<FunctionIdent> = meta
             .target_functions
             .iter()
-            .filter(|ident| {
-                let mod_fn = format!("{}::{}", ident.0.module_name, ident.1).to_lowercase();
-                let fn_only = ident.1.to_lowercase();
-                hint == &mod_fn
-                    || hint == &fn_only
-                    || hint.ends_with(&format!("::{}", mod_fn))
-            })
+            .filter(|ident| function_selector_matches_ident(hint, ident))
             .cloned()
             .collect();
         for ident in matching_idents {
@@ -266,20 +388,16 @@ pub fn apply_cognition_control_json(
         }
     }
 
-    let norm_hex = |s: &str| -> String {
-        let stripped = s.trim().trim_start_matches("0x").trim_start_matches("0X").trim_start_matches('0');
-        stripped.to_ascii_lowercase()
-    };
     let req_pkg = val
         .get("package_digest")
         .and_then(|v| v.as_str())
-        .map(norm_hex)
+        .map(norm_pkg_hex)
         .unwrap_or_default();
     let pkg_matches = !req_pkg.is_empty()
-        && meta
-            .target_packages
-            .iter()
-            .any(|p| norm_hex(&p.to_canonical_string(true)) == req_pkg);
+        && meta.target_packages.iter().any(|p| {
+            let loaded = norm_pkg_hex(&p.to_canonical_string(true));
+            loaded == req_pkg || (is_deepbook_pkg_hex(&req_pkg) && is_deepbook_pkg_hex(&loaded))
+        });
     let req_mod = val
         .get("target_module")
         .and_then(|v| v.as_str())
@@ -303,7 +421,40 @@ pub fn apply_cognition_control_json(
         || !req_mod.is_empty()
         || !req_pkg.is_empty();
 
-    if updated > 0 || pkg_matches || mod_matches || meta.target_functions.is_empty() || !has_scoping {
+    let scope_applies =
+        updated > 0 || pkg_matches || mod_matches || meta.target_functions.is_empty() || !has_scoping;
+
+    // Wire `disabled_mutators` only when this control JSON applies to the current worker's scope.
+    let mut disabled_names: Vec<String> = Vec::new();
+    if scope_applies && let Some(arr) = val.get("disabled_mutators").and_then(|v| v.as_array()) {
+        let mut new_set = BTreeSet::new();
+        let mut new_mask = 0u64;
+        for item in arr {
+            if let Some(raw_name) = item.as_str() {
+                let norm = raw_name.trim().to_ascii_lowercase();
+                if !norm.is_empty() {
+                    new_mask |= mutator_name_to_bit(&norm);
+                    new_set.insert(norm.clone());
+                    disabled_names.push(norm);
+                }
+            }
+        }
+        let prev_mask = DISABLED_MUTATORS_MASK.swap(new_mask, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(mut guard) = DISABLED_MUTATORS_NAMES
+            .get_or_init(|| std::sync::RwLock::new(BTreeSet::new()))
+            .write()
+        {
+            *guard = new_set;
+        }
+        if !disabled_names.is_empty() || prev_mask != new_mask {
+            info!(
+                "cognition_control disabled_mutators applied (cycle={}): active={:?}, mask=0x{:x}",
+                cycle, disabled_names, new_mask
+            );
+        }
+    }
+
+    if scope_applies {
         let mut parsed_witnesses = crate::input::parse_targeted_solver_witnesses_str(content);
         for (idx, mut wit) in parsed_witnesses.drain(..).enumerate() {
             if !strict_checkpoint {
@@ -330,10 +481,37 @@ pub fn apply_cognition_control_json(
         }
     }
 
-    if updated > 0 || magic_registered > 0 {
+    COGNITION_CONTROL_APPLIED_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    COGNITION_SCORES_MATCHED_TOTAL.fetch_add(
+        matched_score_keys as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    COGNITION_SCORES_UNMATCHED_TOTAL.fetch_add(
+        unmatched_score_keys as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+
+    if updated > 0 || magic_registered > 0 || !disabled_names.is_empty() {
+        info!(
+            "cognition_control applied (Rung 3->4): cycle={}, target_functions={}, provided_scores={}, matched_score_keys={}, unmatched_score_keys={}, function_scores_updated={}, magic_numbers_registered={}, disabled_mutators={:?}, meta_checkpoint={}",
+            cycle,
+            meta.target_functions.len(),
+            provided_scores,
+            matched_score_keys,
+            unmatched_score_keys,
+            updated,
+            magic_registered,
+            disabled_names,
+            meta.checkpoint
+        );
+    } else if provided_scores > 0 {
         trace!(
-            "cognition_control applied: cycle={}, function_scores_updated={}, magic_numbers_registered={}, meta_checkpoint={}",
-            cycle, updated, magic_registered, meta.checkpoint
+            "cognition_control unmatched (cycle={}): provided_scores={}, unmatched_score_keys={}, target_functions={}, meta_checkpoint={}",
+            cycle,
+            provided_scores,
+            unmatched_score_keys,
+            meta.target_functions.len(),
+            meta.checkpoint
         );
     }
 
@@ -403,24 +581,17 @@ fn maybe_reload_cognition_control<S: HasFuzzMetadata>(state: &mut S, executions:
             let scoped = ipc_dir.join(format!("movy_control_{}.json", tname));
             if scoped.is_file() {
                 paths.push(scoped);
-            } else {
+            } else if paths.is_empty() {
                 let global = ipc_dir.join("movy_control.json");
                 if global.is_file() {
                     paths.push(global);
                 }
             }
-        } else if let Ok(entries) = std::fs::read_dir(ipc_dir) {
-            let mut ipc_paths: Vec<std::path::PathBuf> = entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name()
-                        .and_then(|s| s.to_str())
-                        .is_some_and(|n| n.starts_with("movy_control") && n.ends_with(".json"))
-                })
-                .collect();
-            ipc_paths.sort();
-            paths.extend(ipc_paths);
+        } else if paths.is_empty() {
+            let global = ipc_dir.join("movy_control.json");
+            if global.is_file() {
+                paths.push(global);
+            }
         }
     }
 
@@ -796,5 +967,92 @@ mod tests {
             0,
             "unrelated target control JSON must not register witnesses or scores on this worker"
         );
+    }
+
+    #[test]
+    fn apply_cognition_control_strips_score_suffix_normalizes_deepbook_alias_and_wires_disabled_mutators() {
+        use crate::meta::{FuzzMetadata, TargetFilters};
+        use crate::utils::SuperRand;
+        use movy_replay::meta::Metadata;
+        use movy_types::abi::{
+            MoveAbiSignatureToken, MoveFunctionAbi, MoveFunctionVisibility, MoveModuleAbi,
+            MoveModuleId, MovePackageAbi,
+        };
+
+        let db_pkg = MoveAddress::from_str(
+            "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        )
+        .unwrap();
+        let flash_fn = MoveFunctionAbi {
+            name: "borrow_flashloan_base".to_string(),
+            visibility: MoveFunctionVisibility::Public,
+            is_entry: false,
+            type_parameters: vec![],
+            parameters: vec![MoveAbiSignatureToken::U64],
+            return_paramters: vec![],
+        };
+        let module_abi = MoveModuleAbi {
+            module_id: MoveModuleId {
+                module_address: db_pkg,
+                module_name: "pool".to_string(),
+            },
+            structs: vec![],
+            functions: vec![flash_fn],
+        };
+        let pkg_abi = MovePackageAbi {
+            package_id: db_pkg,
+            modules: vec![module_abi],
+        };
+        let mut base = Metadata::default();
+        base.abis.insert(db_pkg, pkg_abi.clone());
+        base.testing_abis.insert(db_pkg, pkg_abi);
+        base.module_address_to_package.insert(db_pkg, db_pkg);
+
+        let mut meta = FuzzMetadata::from_metadata(
+            base,
+            SuperRand::new(7),
+            vec![],
+            vec![db_pkg],
+            db_pkg,
+            db_pkg,
+            db_pkg,
+            BTreeMap::new(),
+            341_905_794,
+            1302,
+            1_793_923_544_619,
+            TargetFilters::default(),
+        );
+
+        let before = cognition_control_telemetry();
+        let ctrl = r#"{
+            "cycle": 50,
+            "checkpoint": 341905794,
+            "function_scores": {
+                "0xdee9::pool::borrow_flashloan_base/850": 925
+            },
+            "disabled_mutators": ["arg_mutator", "havoc"]
+        }"#;
+        let updated = apply_cognition_control_json(&mut meta, ctrl);
+        assert!(updated >= 1, "0xdee9::.../850 must normalize and match DeepBook v3 pool::borrow_flashloan_base");
+
+        let ident = FunctionIdent::new(&db_pkg, "pool", "borrow_flashloan_base");
+        assert_eq!(meta.specific_function_scores.get(&ident).copied(), Some(925));
+        assert!(is_mutator_disabled("arg_mutator"));
+        assert!(is_mutator_disabled("havoc"));
+        assert!(!is_mutator_disabled("sequence_mutator"));
+
+        let after = cognition_control_telemetry();
+        assert!(after.0 > before.0);
+        assert!(after.1 > before.1);
+
+        // Clearing disabled_mutators re-enables mutators cleanly
+        let clear_ctrl = r#"{
+            "cycle": 51,
+            "package_digest": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            "disabled_mutators": []
+        }"#;
+        let _ = apply_cognition_control_json(&mut meta, clear_ctrl);
+        assert!(!is_mutator_disabled("arg_mutator"));
+        assert!(active_disabled_mutators().is_empty());
     }
 }

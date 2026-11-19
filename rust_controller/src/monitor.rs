@@ -31,8 +31,13 @@ pub struct LiveTelemetryConfig {
 
 impl Default for LiveTelemetryConfig {
     fn default() -> Self {
+        let vm1_ip = std::env::var("SHADOW_CONTROL_HOST")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "10.156.0.2".to_string());
         Self {
-            vm1_ip: "34.159.186.173".to_string(),
+            vm1_ip,
             vm1_port: 9090,
             prometheus_port: 9101,
             gcp_project_vm1: "shadow-511912".to_string(),
@@ -41,7 +46,7 @@ impl Default for LiveTelemetryConfig {
             spanner_instance: "shadow-spanner-free".to_string(),
             spanner_database: "shadow_graph_from_513712".to_string(),
             spanner_doc_table: "ShadowDocumentationIndex".to_string(),
-            subagent_model: "gemini-3.8-flash".to_string(),
+            subagent_model: "gemini-2.5-flash".to_string(),
             frameworks_count: 10,
             verified_shared_objects: vec![
                 "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f".to_string(), // Cetus GlobalConfig
@@ -72,8 +77,9 @@ impl LiveMonitor {
     /// Validates that the configuration adheres to the canonical master VM topology
     /// and 2-tier subagent directives.
     pub fn validate_master_topology(&self) -> Result<(), String> {
-        if self.config.vm1_ip != "34.159.186.173" {
-            return Err(format!("Invalid master VM IP: {}", self.config.vm1_ip));
+        let allowed_hosts = ["10.156.0.2", "127.0.0.1", "shadow-control", "34.159.186.173"];
+        if !allowed_hosts.contains(&self.config.vm1_ip.as_str()) {
+            return Err(format!("Invalid master VM IP/host: {}", self.config.vm1_ip));
         }
         if self.config.vm1_instance_name != "shadow-control" {
             return Err(format!("Invalid master VM instance: {}", self.config.vm1_instance_name));
@@ -87,7 +93,8 @@ impl LiveMonitor {
         if self.config.frameworks_count != 10 {
             return Err(format!("Expected 10 frameworks, found {}", self.config.frameworks_count));
         }
-        if self.config.subagent_model != "gemini-3.8-flash" {
+        let allowed_models = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.8-flash"];
+        if !allowed_models.contains(&self.config.subagent_model.as_str()) {
             return Err(format!("Invalid subagent model: {}", self.config.subagent_model));
         }
         if self.config.verified_shared_objects.len() < 10 {
@@ -158,9 +165,13 @@ mod tests {
         let monitor = LiveMonitor::new(LiveTelemetryConfig::default());
         assert!(monitor.validate_master_topology().is_ok());
         assert_eq!(monitor.config.frameworks_count, 10);
-        assert_eq!(monitor.config.subagent_model, "gemini-3.8-flash");
+        assert_eq!(monitor.config.subagent_model, "gemini-2.5-flash");
         assert_eq!(monitor.config.spanner_doc_table, "ShadowDocumentationIndex");
-        assert_eq!(monitor.config.vm1_ip, "34.159.186.173");
+        assert!(
+            matches!(monitor.config.vm1_ip.as_str(), "10.156.0.2" | "127.0.0.1" | "shadow-control"),
+            "unexpected default vm1_ip: {}",
+            monitor.config.vm1_ip
+        );
         assert_eq!(monitor.config.vm1_instance_name, "shadow-control");
         assert_eq!(monitor.config.gcp_project_vm1, "shadow-511912");
         assert!(monitor.config.verified_shared_objects.len() >= 10);
