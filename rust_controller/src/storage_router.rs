@@ -2981,13 +2981,27 @@ print(json.dumps({"hit": hit, "errors": errors}))
         if db_path.exists() {
             let fn_escaped = function.replace('\'', "");
             let mod_escaped = module.replace('\'', "");
-            let cypher = format!(
-                "MATCH (f:FunctionNode)-[r]->(t) \
-                 WHERE f.function_name CONTAINS '{}' OR f.module_name CONTAINS '{}' OR f.id CONTAINS '{}' \
-                 RETURN DISTINCT label(r) AS rel, coalesce(f.function_name, '') AS fn_name, \
-                        coalesce(f.module_name, '') AS mod_name LIMIT 12",
-                fn_escaped, mod_escaped, mod_escaped
-            );
+            let is_l2_schema = db_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("kuzu_l2_db"));
+            let cypher = if is_l2_schema {
+                format!(
+                    "MATCH (f:Function)-[r]->(t) \
+                     WHERE f.name CONTAINS '{}' OR f.module CONTAINS '{}' OR f.id CONTAINS '{}' \
+                     RETURN DISTINCT label(r) AS rel, coalesce(f.name, '') AS fn_name, \
+                            coalesce(f.module, '') AS mod_name LIMIT 12",
+                    fn_escaped, mod_escaped, mod_escaped
+                )
+            } else {
+                format!(
+                    "MATCH (f:FunctionNode)-[r]->(t) \
+                     WHERE f.function_name CONTAINS '{}' OR f.module_name CONTAINS '{}' OR f.id CONTAINS '{}' \
+                     RETURN DISTINCT label(r) AS rel, coalesce(f.function_name, '') AS fn_name, \
+                            coalesce(f.module_name, '') AS mod_name LIMIT 12",
+                    fn_escaped, mod_escaped, mod_escaped
+                )
+            };
             let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
             let mut cmd = std::process::Command::new(&py_bin);
             cmd.arg(&script_path)

@@ -237,8 +237,6 @@ impl SuiFuzzArgs {
         let before_targets = meta.target_functions.len();
         meta.target_functions
             .retain(|f| !is_test_only_helper(&f.1));
-        meta.testing_target_functions
-            .retain(|f| !is_test_only_helper(&f.1));
         meta.function_scores
             .retain(|f, _| !is_test_only_helper(&f.1));
         meta.specific_function_scores

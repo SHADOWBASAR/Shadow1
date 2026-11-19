@@ -671,6 +671,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         eprintln!("[BanditPersistence] Warning loading strategy_bandit_state: {}", e);
                     }
                 }
+                let cvlm_available = [
+                    "/usr/local/bin/cvlm",
+                    "/usr/local/bin/certoraSuiProver",
+                    "/usr/local/bin/certoraRun",
+                    "/mnt/disks/shadow-data/bin/cvlm",
+                    "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto/target/release/cvlm",
+                ]
+                .iter()
+                .any(|p| std::path::Path::new(p).is_file());
+                if !cvlm_available {
+                    bandit.mark_arm_unavailable(shadow_rust_controller::scheduler::ToolArm::CertoraCvlm);
+                }
             }
             let initial_persisted_fb = storage_router.load_persisted_feedback_state();
             let hydrated_fb = if !dry_run && !hydrated_from_bandit_state {
