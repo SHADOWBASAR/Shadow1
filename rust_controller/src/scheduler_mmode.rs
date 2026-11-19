@@ -233,17 +233,40 @@ impl MapElitesArchive {
         true
     }
 
-    /// Inserts a candidate trace into the 4D mission index maintaining the 5D non-dominated Pareto frontier.
+    /// Inserts a candidate trace into BOTH the behavioral MAP-Elites grid (`descriptor`)
+    /// and the 4D mission index maintaining the 5D non-dominated Pareto frontier.
     pub fn insert_4d_mission(
         &mut self,
         dims: MissionDimensions,
-        _descriptor: BehaviorDescriptor,
+        descriptor: BehaviorDescriptor,
         trace: ParetoTrace,
     ) -> bool {
         self.total_evaluations += 1;
+        let cell = (
+            descriptor.state_channel as usize,
+            descriptor.object_depth as usize,
+            descriptor.temporal_window as usize,
+        );
+        let grid_improved = match self.grid.get(&cell) {
+            Some(existing) => {
+                if trace.scalar_score > existing.scalar_score
+                    || trace.fitness.dominates_5d(&existing.fitness)
+                {
+                    self.grid.insert(cell, trace.clone());
+                    true
+                } else {
+                    false
+                }
+            }
+            None => {
+                self.grid.insert(cell, trace.clone());
+                true
+            }
+        };
+
         let frontier = self.missions_4d.entry(dims).or_default();
         if frontier.iter().any(|existing| existing.fitness.dominates_5d(&trace.fitness)) {
-            return false;
+            return grid_improved;
         }
         frontier.retain(|existing| !trace.fitness.dominates_5d(&existing.fitness));
         frontier.push(trace);
@@ -254,9 +277,79 @@ impl MapElitesArchive {
     pub fn pareto_frontier_for_mission(&self, dims: &MissionDimensions) -> &[ParetoTrace] {
         self.missions_4d.get(dims).map(|v| v.as_slice()).unwrap_or(&[])
     }
+
+    /// Serializes top-K elites and summary counters for SQLite persistence.
+    pub fn to_top_k_json(&self, k: usize) -> serde_json::Value {
+        let mut grid_entries: Vec<((usize, usize, usize), &ParetoTrace)> =
+            self.grid.iter().map(|(&cell, tr)| (cell, tr)).collect();
+        grid_entries.sort_by(|a, b| {
+            b.1.scalar_score
+                .partial_cmp(&a.1.scalar_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let top_grid: Vec<serde_json::Value> = grid_entries
+            .into_iter()
+            .take(k.max(1))
+            .map(|(cell, tr)| {
+                serde_json::json!({
+                    "cell": [cell.0, cell.1, cell.2],
+                    "trace": tr,
+                })
+            })
+            .collect();
+
+        let mut front_10d = self.pareto_front_10d.clone();
+        front_10d.sort_by(|a, b| {
+            b.hypervolume_score
+                .partial_cmp(&a.hypervolume_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        front_10d.truncate(k.max(1));
+
+        serde_json::json!({
+            "schema_version": 1,
+            "total_evaluations": self.total_evaluations,
+            "top_grid_elites": top_grid,
+            "pareto_front_10d": front_10d,
+        })
+    }
+
+    /// Restores a `MapElitesArchive` from a serialized top-K JSON snapshot.
+    pub fn from_json(val: &serde_json::Value) -> Option<Self> {
+        let obj = val.as_object()?;
+        let mut archive = Self::default();
+        archive.total_evaluations = obj
+            .get("total_evaluations")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        if let Some(arr) = obj.get("top_grid_elites").and_then(|v| v.as_array()) {
+            for item in arr {
+                let cell_arr = item.get("cell").and_then(|v| v.as_array());
+                let trace_val = item.get("trace");
+                if let (Some(ca), Some(tv)) = (cell_arr, trace_val) {
+                    if ca.len() == 3 {
+                        if let (Some(c0), Some(c1), Some(c2), Ok(tr)) = (
+                            ca[0].as_u64(),
+                            ca[1].as_u64(),
+                            ca[2].as_u64(),
+                            serde_json::from_value::<ParetoTrace>(tv.clone()),
+                        ) {
+                            archive.grid.insert((c0 as usize, c1 as usize, c2 as usize), tr);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(front_val) = obj.get("pareto_front_10d") {
+            if let Ok(front) = serde_json::from_value::<Vec<ParetoTrace10D>>(front_val.clone()) {
+                archive.pareto_front_10d = front;
+            }
+        }
+        Some(archive)
+    }
 }
 
-/// Dirichlet-Prior Markov Policy over 9 states (7 transient S0..S6, 2 absorbing S7 Verified, S8 RefutedQuarantined).
+/// Dirichlet-Prior Markov Policy over 9 states (7 transient S0..S6, 2 absorbing: 7=S7NegativeCache, 8=S8AcceptedBounty).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirichletMarkovPolicy {
     pub counts: [[u64; 9]; 9],
@@ -277,6 +370,25 @@ impl DirichletMarkovPolicy {
         }
     }
 
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "schema_version": 1,
+            "alpha": self.alpha,
+            "counts": self.counts,
+        })
+    }
+
+    pub fn from_json(val: &serde_json::Value) -> Option<Self> {
+        let obj = val.as_object()?;
+        let alpha = obj
+            .get("alpha")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(1.0);
+        let counts: [[u64; 9]; 9] = serde_json::from_value(obj.get("counts")?.clone()).ok()?;
+        Some(Self { counts, alpha })
+    }
+
     pub fn record_transition(&mut self, from_state: usize, to_state: usize) {
         if from_state < 9 && to_state < 9 {
             self.counts[from_state][to_state] += 1;
@@ -295,9 +407,9 @@ impl DirichletMarkovPolicy {
                 p[i][j] = (self.counts[i][j] as f64 + self.alpha) / row_sum;
             }
         }
-        // Absorbing state 7 (Verified)
+        // Absorbing state 7 (S7NegativeCache)
         p[7][7] = 1.0;
-        // Absorbing state 8 (RefutedQuarantined)
+        // Absorbing state 8 (S8AcceptedBounty)
         p[8][8] = 1.0;
         p
     }

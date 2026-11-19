@@ -214,6 +214,10 @@ pub struct Ucb1Bandit {
     pub cognee_penalty_offset: HashMap<ToolArm, f64>,
     #[serde(default)]
     pub unavailable_arms: HashSet<ToolArm>,
+    #[serde(default)]
+    pub adapter_health: crate::bandit_policy::AdapterHealthRegistry,
+    #[serde(default)]
+    pub target_coverage_high_water: HashMap<String, u64>,
     selection_tracking: SelectionTracking,
 }
 
@@ -236,6 +240,10 @@ impl<'de> Deserialize<'de> for Ucb1Bandit {
             cognee_penalty_offset: HashMap<ToolArm, f64>,
             #[serde(default)]
             unavailable_arms: HashSet<ToolArm>,
+            #[serde(default)]
+            adapter_health: crate::bandit_policy::AdapterHealthRegistry,
+            #[serde(default)]
+            target_coverage_high_water: HashMap<String, u64>,
             #[serde(default)]
             selection_tracking: Option<SelectionTrackingState>,
         }
@@ -279,6 +287,8 @@ impl<'de> Deserialize<'de> for Ucb1Bandit {
             discount_factor: snapshot.discount_factor,
             cognee_penalty_offset: snapshot.cognee_penalty_offset,
             unavailable_arms: snapshot.unavailable_arms,
+            adapter_health: snapshot.adapter_health,
+            target_coverage_high_water: snapshot.target_coverage_high_water,
             selection_tracking: SelectionTracking(Mutex::new(tracking)),
         })
     }
@@ -305,6 +315,8 @@ impl Ucb1Bandit {
             discount_factor: default_discount(),
             cognee_penalty_offset: HashMap::new(),
             unavailable_arms: HashSet::new(),
+            adapter_health: crate::bandit_policy::AdapterHealthRegistry::default(),
+            target_coverage_high_water: HashMap::new(),
             selection_tracking: SelectionTracking::default(),
         }
     }
@@ -642,7 +654,7 @@ impl Ucb1Bandit {
             .map(|a| a.name().to_string())
             .collect();
         serde_json::json!({
-            "schema_version": 2,
+            "schema_version": 3,
             "total_steps": self.total_steps,
             "exploration_c": self.exploration_c,
             "exploration_reserve_ratio": self.exploration_reserve_ratio,
@@ -650,11 +662,14 @@ impl Ucb1Bandit {
             "discount_factor": self.discount_factor,
             "arms": arms_obj,
             "cognee_penalty_offset": pen_obj,
-            "unavailable_arms": unavail_vec
+            "unavailable_arms": unavail_vec,
+            "adapter_health": self.adapter_health.to_json(),
+            "target_coverage_high_water": self.target_coverage_high_water
         })
     }
 
-    /// Restores `Ucb1Bandit` directly from a persisted `strategy_bandit_state` JSON payload.
+    /// Restores `Ucb1Bandit` directly from a persisted `strategy_bandit_state` JSON payload
+    /// (backward-compatible across `schema_version: 2` and `schema_version: 3`).
     /// Returns `true` when non-empty persisted bandit state was restored.
     pub fn load_from_sqlite_state_json(&mut self, val: &serde_json::Value) -> bool {
         let Some(obj) = val.as_object() else {
@@ -742,7 +757,29 @@ impl Ucb1Bandit {
                 }
             }
         }
-        if !restored_any {
+        if let Some(health_val) = obj.get("adapter_health") {
+            let loaded_health = crate::bandit_policy::AdapterHealthRegistry::from_json(health_val);
+            if !loaded_health.entries.is_empty() {
+                self.adapter_health = loaded_health;
+                restored_any = true;
+            }
+        }
+        if let Some(hw_map) = obj
+            .get("target_coverage_high_water")
+            .and_then(|v| v.as_object())
+        {
+            for (k, v) in hw_map {
+                if let Some(edges) = v.as_u64() {
+                    self.target_coverage_high_water.insert(k.clone(), edges);
+                    restored_any = true;
+                }
+            }
+        }
+        let has_persisted_steps = obj
+            .get("total_steps")
+            .and_then(|v| v.as_u64())
+            .is_some_and(|ts| ts > 0);
+        if !restored_any && !has_persisted_steps {
             return false;
         }
         if let Some(ts) = obj.get("total_steps").and_then(|v| v.as_u64()) {
@@ -896,8 +933,7 @@ impl Ucb1Bandit {
 
     /// Hydrates UCB1 Bandit arm pull counts, empirical means, and Cognee penalty offsets (`[-0.40, -0.15]`)
     /// from persisted `asi_arch_memory.db` (`sophia_episodes` + `cognee_telemetry_events`) and `cognee_feedback.json` (`F6`).
-    /// Ensures all 9 canonical arms have a warm-started baseline when persisted telemetry exists so contextual
-    /// scores and Cognee penalties take effect immediately on step 1 without cold-start blind round-robin.
+    /// Zero fake cold-start seeding: genuinely unpulled arms remain at `pulls == 0` so UCB1 explores honestly.
     pub fn hydrate_from_persisted_feedback(
         &mut self,
         state: &crate::storage_router::PersistedFeedbackState,
@@ -913,23 +949,6 @@ impl Ucb1Bandit {
         }
 
         let was_cold_start = self.total_steps == 0;
-        if was_cold_start {
-            for arm in ToolArm::all_arms() {
-                let entry = self.arms.entry(*arm).or_default();
-                if entry.pulls == 0 {
-                    entry.pulls = 1;
-                    entry.discounted_pulls = 1.0;
-                    entry.total_reward = 0.50;
-                    entry.discounted_reward = 0.50;
-                    entry.empirical_mean = 0.50;
-                    self.total_steps += 1;
-                }
-            }
-            if self.exploration_reserve_ratio > 0.0 {
-                self.reserve_pulls =
-                    ((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(2);
-            }
-        }
 
         for (arm_key, &(pulls, total_reward)) in &state.arm_pulls_and_rewards {
             if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
@@ -976,13 +995,15 @@ impl Ucb1Bandit {
         hydrated
     }
 
-    /// Context-aware UCB1 selection returning `(selected_arm, is_exploration, exact_ucb1_contextual_score)` (`F6`).
-    pub fn select_arm_contextual_scored(
+    /// Context-aware UCB1 selection returning `(selected_arm, is_exploration, exact_ucb1_contextual_score)` (`F6`),
+    /// honoring an adaptive phase/context eligibility mask (`eligible_arms`).
+    pub fn select_arm_contextual_scored_with_mask(
         &self,
         defect_predicate: &str,
         has_shared_objects: bool,
         has_oracle_feed: bool,
         cpg_path_is_pool_drain: bool,
+        eligible_arms: &HashSet<ToolArm>,
     ) -> (ToolArm, bool, f64) {
         let mut tracking = self.lock_for_selection();
         let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
@@ -1046,24 +1067,47 @@ impl Ucb1Bandit {
             prior
         };
 
-        let active_arms = self.available_arms();
-        let mut least_pending_unpulled = None;
+        let base_available = self.available_arms();
+        let active_arms: Vec<ToolArm> = if eligible_arms.is_empty() {
+            base_available
+        } else {
+            let filtered: Vec<ToolArm> = base_available
+                .iter()
+                .copied()
+                .filter(|a| eligible_arms.contains(a))
+                .collect();
+            if filtered.is_empty() {
+                base_available
+            } else {
+                filtered
+            }
+        };
+
+        // Pick unpulled arm with minimum pending selections, breaking ties by highest contextual prior + Cognee offset.
+        let mut best_unpulled: Option<(ToolArm, u64, f64)> = None;
         for &arm in &active_arms {
             if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
                 let pending = pending_by_arm.get(&arm).copied().unwrap_or(0);
-                if least_pending_unpulled.map_or(true, |(_, least)| pending < least) {
-                    least_pending_unpulled = Some((arm, pending));
+                let pen = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
+                let init_score = 1.0 + compute_prior(arm) + pen;
+                let better = match best_unpulled {
+                    None => true,
+                    Some((_, least_p, best_s)) => {
+                        pending < least_p || (pending == least_p && init_score > best_s)
+                    }
+                };
+                if better {
+                    best_unpulled = Some((arm, pending, init_score));
                 }
             }
         }
-        if let Some((arm, _)) = least_pending_unpulled {
-            let pen = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
+        if let Some((arm, _, init_score)) = best_unpulled {
             tracking.pending.push(PendingSelection {
                 arm,
                 is_exploration: true,
                 selection_id: None,
             });
-            return (arm, true, 1.0 + compute_prior(arm) + pen);
+            return (arm, true, init_score);
         }
 
         let discounted_total: f64 = active_arms
@@ -1129,6 +1173,58 @@ impl Ucb1Bandit {
             selection_id: None,
         });
         (best_arm, false, highest_score)
+    }
+
+    /// Computes the actual discounted UCB1 exploration bonus `c * sqrt(ln(N_total) / N_arm)`
+    /// for telemetry reporting (never a hardcoded `0.15`/`0.05` constant).
+    pub fn compute_exploration_bonus(&self, arm: ToolArm) -> f64 {
+        let active_arms = self.available_arms();
+        let discounted_total: f64 = active_arms
+            .iter()
+            .filter_map(|a| self.arms.get(a))
+            .map(|s| {
+                if s.discounted_pulls > 0.0 {
+                    s.discounted_pulls
+                } else {
+                    s.pulls as f64
+                }
+            })
+            .sum::<f64>()
+            .max(1.0);
+        let arm_pulls = self
+            .arms
+            .get(&arm)
+            .map(|s| {
+                if s.discounted_pulls > 0.0 {
+                    s.discounted_pulls
+                } else {
+                    s.pulls as f64
+                }
+            })
+            .unwrap_or(0.0);
+        if arm_pulls <= 0.0 {
+            return self.exploration_c;
+        }
+        let bonus = self.exploration_c * (discounted_total.ln().max(0.0) / arm_pulls).sqrt();
+        if bonus.is_finite() { bonus } else { 0.0 }
+    }
+
+    /// Context-aware UCB1 selection returning `(selected_arm, is_exploration, exact_ucb1_contextual_score)` (`F6`).
+    pub fn select_arm_contextual_scored(
+        &self,
+        defect_predicate: &str,
+        has_shared_objects: bool,
+        has_oracle_feed: bool,
+        cpg_path_is_pool_drain: bool,
+    ) -> (ToolArm, bool, f64) {
+        let all_available: HashSet<ToolArm> = self.available_arms().into_iter().collect();
+        self.select_arm_contextual_scored_with_mask(
+            defect_predicate,
+            has_shared_objects,
+            has_oracle_feed,
+            cpg_path_is_pool_drain,
+            &all_available,
+        )
     }
 
     /// Context-aware UCB1 selection combining discounted empirical reward, exploration bonus,

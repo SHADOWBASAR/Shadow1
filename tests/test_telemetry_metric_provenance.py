@@ -210,3 +210,44 @@ def test_committed_duplicate_seed_refreshes_only_sqlite_gauges_not_kuzu(engine):
         assert engine.GLOBAL_STATE["sqlite_graph_nodes"] == 1
         assert engine.GLOBAL_STATE["sqlite_graph_edges"] == 1
         assert engine.GLOBAL_STATE["kuzu_nodes"] == 999
+
+
+def test_ops_agent_config_excludes_worker_logs_and_knowdit_has_no_static_db_poisoning(tmp_path, monkeypatch):
+    repo_root = Path(__file__).resolve().parents[1]
+    ops_cfg = (repo_root / "config" / "cloud-ops-agent-config.yaml").read_text(encoding="utf-8")
+    # Ensure movy_runs/*.log is removed from include_paths while structured eval.jsonl stays active
+    active_lines = [ln.strip() for ln in ops_cfg.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    assert "- /mnt/disks/shadow-data/movy_runs/*.log" not in active_lines
+    assert "- /mnt/disks/shadow-data/movy_runs/*/output_latest/eval.jsonl" in active_lines
+    assert "- /mnt/disks/shadow-data/shadow-rust-controller.log" in active_lines
+    assert "- /mnt/disks/shadow-data/movy_orchestrator_systemd.log" in active_lines
+
+    # Verify knowdit_rex_ityfuzz_graph_engine reports UNSUPPORTED_MOVE_V6_V7_BYTECODE & writes 0 DB rows
+    kpath = repo_root / "scripts" / "knowdit_rex_ityfuzz_graph_engine.py"
+    spec = importlib.util.spec_from_file_location("knowdit_under_test", kpath)
+    kmod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(kmod)
+
+    sophia_db = tmp_path / "asi_arch_memory.db"
+    with sqlite3.connect(str(sophia_db)) as conn:
+        conn.execute("CREATE TABLE sophia_episodes (episode_id TEXT PRIMARY KEY)")
+        conn.execute("CREATE TABLE cognee_fp_penalties (strategy_arm TEXT PRIMARY KEY)")
+        conn.commit()
+    monkeypatch.setattr(kmod, "SOPHIA_DB", str(sophia_db))
+
+    pkg = tmp_path / "demo_pkg"
+    (pkg / "sources").mkdir(parents=True)
+    (pkg / "sources" / "m.move").write_text("module demo::m { public fun f() {} }", encoding="utf-8")
+    out_json = tmp_path / "knowdit_out.json"
+    rc = kmod.main(["--package", str(pkg), "--output-json", str(out_json)])
+    assert rc == 0
+    payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert payload["ityfuzz_status"] == "UNSUPPORTED_MOVE_V6_V7_BYTECODE"
+    assert payload["ityfuzz_snapshots_active"] == 0
+    assert payload["ityfuzz_snapshot_file"] is None
+    assert payload["sophia_synced"] is False
+    with sqlite3.connect(str(sophia_db)) as conn:
+        assert conn.execute("SELECT count(*) FROM sophia_episodes").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM cognee_fp_penalties").fetchone()[0] == 0
+

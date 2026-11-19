@@ -72,11 +72,20 @@ impl DualGraphState {
         dst: impl Into<String>,
         relation: impl Into<String>,
     ) {
+        let id_s = id.into();
+        let src_s = src.into();
+        let dst_s = dst.into();
+        let rel_s = relation.into();
+        if self.protocol_edges.iter().any(|e| {
+            e.source_id == src_s && e.target_id == dst_s && e.relation == rel_s
+        }) {
+            return;
+        }
         self.protocol_edges.push(DualGraphEdge {
-            id: id.into(),
-            source_id: src.into(),
-            target_id: dst.into(),
-            relation: relation.into(),
+            id: id_s,
+            source_id: src_s,
+            target_id: dst_s,
+            relation: rel_s,
             assertion_status: AssertionStatus::Extracted,
             created_at: 0,
         });
@@ -150,6 +159,52 @@ ORDER BY priority_hint DESC LIMIT 25
             .cloned()
             .collect();
 
+        for ep in &missing_version_guards {
+            let mut props = HashMap::new();
+            props.insert("package_id".to_string(), old_pkg.to_string());
+            props.insert("missing_version_check".to_string(), "true".to_string());
+            self.add_protocol_node(DualGraphNode {
+                id: format!("{}::{}", old_pkg, ep),
+                label: "LegacyEntrypoint".to_string(),
+                graph_plane: "PROTOCOL_GRAPH".to_string(),
+                assertion_status: AssertionStatus::Extracted,
+                source_ref: old_pkg.to_string(),
+                observed_at: 0,
+                package_digest: old_digest.to_string(),
+                evidence_refs: Vec::new(),
+                properties: props,
+            });
+            self.add_protocol_edge(
+                format!("legacy_ep_{}_{}", old_pkg, ep),
+                old_pkg,
+                format!("{}::{}", old_pkg, ep),
+                "LEGACY_UNVERSIONED_ENTRYPOINT",
+            );
+        }
+
+        for shared_obj in shared_objects_without_version_check {
+            let mut props = HashMap::new();
+            props.insert("package_id".to_string(), old_pkg.to_string());
+            props.insert("schema_desync".to_string(), "true".to_string());
+            self.add_protocol_node(DualGraphNode {
+                id: shared_obj.clone(),
+                label: "StateObjectNode".to_string(),
+                graph_plane: "PROTOCOL_GRAPH".to_string(),
+                assertion_status: AssertionStatus::Extracted,
+                source_ref: old_pkg.to_string(),
+                observed_at: 0,
+                package_digest: old_digest.to_string(),
+                evidence_refs: Vec::new(),
+                properties: props,
+            });
+            self.add_protocol_edge(
+                format!("desync_obj_{}_{}", old_pkg, shared_obj),
+                old_pkg,
+                shared_obj.clone(),
+                "ACCESSES_DESYNCED_SHARED_OBJECT",
+            );
+        }
+
         self.execution_edges.push(DualGraphEdge {
             id: format!("upgrade_diff_{}_to_{}", old_pkg, new_pkg),
             source_id: old_pkg.to_string(),
@@ -179,23 +234,100 @@ ORDER BY priority_hint DESC LIMIT 25
         }
     }
 
-    /// Queries candidate upgrade-bypass targets along UPGRADES_TO execution edges (Triplet D2 x D5 x C3).
+    /// Queries real candidate upgrade-bypass targets along UPGRADES_TO execution edges (Triplet D2 x D5 x C3)
+    /// from `self.protocol_nodes` / `self.protocol_edges`. Returns an empty `Vec` if no real legacy
+    /// unversioned entrypoint and desynced shared object exist in the graph (zero placeholder strings).
     pub fn query_d2_d5_c3_upgrade_bypass(&self) -> Vec<D2D5C3UpgradeBypassCandidate> {
         let mut candidates = Vec::new();
         for edge in &self.execution_edges {
-            if edge.relation.contains("UPGRADE") || edge.relation == "UPGRADES_TO" {
-                candidates.push(D2D5C3UpgradeBypassCandidate {
-                    old_package: edge.source_id.clone(),
-                    new_package: edge.target_id.clone(),
-                    legacy_entrypoint: "legacy_entry_unversioned".to_string(),
-                    desynced_shared_object: "SharedObject_DynamicField_SchemaV1".to_string(),
-                    missing_version_check: true,
-                    priority_boost: 2.850,
-                });
+            if !(edge.relation.contains("UPGRADE") || edge.relation == "UPGRADES_TO") {
+                continue;
+            }
+            let legacy_eps: Vec<String> = self
+                .protocol_edges
+                .iter()
+                .filter(|pe| {
+                    pe.source_id == edge.source_id
+                        && pe.relation == "LEGACY_UNVERSIONED_ENTRYPOINT"
+                })
+                .map(|pe| pe.target_id.clone())
+                .chain(self.protocol_nodes.values().filter_map(|n| {
+                    let same_pkg = n
+                        .properties
+                        .get("package_id")
+                        .is_some_and(|p| p == &edge.source_id)
+                        || n.source_ref == edge.source_id;
+                    let unversioned = n
+                        .properties
+                        .get("missing_version_check")
+                        .is_some_and(|v| v == "true");
+                    if same_pkg && unversioned && n.label == "LegacyEntrypoint" {
+                        Some(n.id.clone())
+                    } else {
+                        None
+                    }
+                }))
+                .collect();
+
+            let desynced_objs: Vec<String> = self
+                .protocol_edges
+                .iter()
+                .filter(|pe| {
+                    pe.source_id == edge.source_id
+                        && pe.relation == "ACCESSES_DESYNCED_SHARED_OBJECT"
+                })
+                .map(|pe| pe.target_id.clone())
+                .chain(self.protocol_nodes.values().filter_map(|n| {
+                    let same_pkg = n
+                        .properties
+                        .get("package_id")
+                        .is_some_and(|p| p == &edge.source_id)
+                        || n.source_ref == edge.source_id;
+                    let desynced = n
+                        .properties
+                        .get("schema_desync")
+                        .is_some_and(|v| v == "true");
+                    if same_pkg && desynced && n.label == "StateObjectNode" {
+                        Some(n.id.clone())
+                    } else {
+                        None
+                    }
+                }))
+                .collect();
+
+            let mut seen_pairs = std::collections::HashSet::new();
+            for ep in &legacy_eps {
+                for obj in &desynced_objs {
+                    if !seen_pairs.insert((ep.clone(), obj.clone())) {
+                        continue;
+                    }
+                    let boost = 1.0
+                        + 0.25 * (legacy_eps.len().min(4) as f64)
+                        + 0.25 * (desynced_objs.len().min(4) as f64);
+                    candidates.push(D2D5C3UpgradeBypassCandidate {
+                        old_package: edge.source_id.clone(),
+                        new_package: edge.target_id.clone(),
+                        legacy_entrypoint: ep.clone(),
+                        desynced_shared_object: obj.clone(),
+                        missing_version_check: true,
+                        priority_boost: (boost * 1000.0).round() / 1000.0,
+                    });
+                }
             }
         }
         candidates
     }
+}
+
+/// Typed 3-tuple causal chain candidate returned by the read-only Neo4j self-sorting
+/// feedback query (`producer_id -> propagator_id -> monetizer_id`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AutoComboCandidate {
+    pub producer_id: String,
+    pub propagator_id: String,
+    pub monetizer_id: String,
+    pub seed_evidence: Vec<String>,
+    pub priority_hint: f64,
 }
 
 /// Detailed report produced by Cross-Package Upgrade Diffing (`v_old` -> `v_new`).

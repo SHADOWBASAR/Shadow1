@@ -163,8 +163,10 @@ def test_k3_all_10_movy_subcommands_6_flash_venues_and_static_graph_contracts() 
     assert "MAX_SNAPSHOT_ENV_BYTES: u64 = 500 * 1024 * 1024" in bounded_replay_fn
 
     ensure_seed_fn = _extract_rust_fn_block(bridge_src, "pub fn ensure_movy_fuzz_input_json_seed(")
-    assert '"sequence":' in ensure_seed_fn
-    assert ".movy_input.json" in ensure_seed_fn
+    assert "try_build_movy_fuzz_input_json_seed" in ensure_seed_fn
+    try_seed_fn = _extract_rust_fn_block(bridge_src, "pub fn try_build_movy_fuzz_input_json_seed(")
+    assert '"sequence":' in try_seed_fn
+    assert ".movy_input.json" in try_seed_fn
 
     # `harvest_and_archive_movy_tree_traces` present in bridge and wired in main.rs
     harvest_fn = _extract_rust_fn_block(bridge_src, "pub fn harvest_and_archive_movy_tree_traces(")

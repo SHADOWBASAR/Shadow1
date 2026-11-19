@@ -520,3 +520,325 @@ def test_graph_sync_prefers_fresher_movy_analysis_sqlite(supervisor, monkeypatch
     assert supervisor.select_freshest_graph_sqlite_path() == str(fresh_db)
 
 
+def test_stage_persistent_shm_cache_atomically_stages_master_env_and_abis(supervisor, monkeypatch, tmp_path: Path):
+    import builtins
+    monkeypatch.setattr(supervisor.os.path, "exists", lambda p: Path(p).exists())
+    monkeypatch.setattr(supervisor.os, "makedirs", lambda p, exist_ok=False: Path(p).mkdir(parents=True, exist_ok=exist_ok))
+    monkeypatch.setattr(supervisor, "open", builtins.open, raising=False)
+
+    shm_shadow = tmp_path / "shm_shadow"
+    small_env = tmp_path / "too_small_env.bin"
+    small_env.write_bytes(b"tiny")
+    verified_env = tmp_path / "verified_master_env.bin"
+    verified_env.write_bytes(b"M" * 4096)
+    abi_src = tmp_path / "canonical_defi_oracle_abis.json"
+    abi_src.write_text('{"testing_abis": {}}', encoding="utf-8")
+
+    res = supervisor.stage_persistent_shm_cache(
+        shm_shadow=str(shm_shadow),
+        persistent_abis=str(abi_src),
+        master_env_candidates=[str(small_env), str(verified_env)],
+        min_master_bytes=1024,
+    )
+    assert res["abis_staged"] is True
+    assert res["master_env_staged"] is True
+    assert res["master_env_source"] == str(verified_env)
+    assert res["master_env_bytes"] == 4096
+    assert (shm_shadow / "master_env.bin").read_bytes() == b"M" * 4096
+    assert (shm_shadow / "canonical_defi_oracle_abis.json").is_file()
+    assert not list(shm_shadow.glob("*.tmp.*"))
+
+
+def test_scoped_histories_rust_log_env_log_rotation_and_coldstart_watchdog(supervisor, monkeypatch, tmp_path: Path):
+    import builtins
+    # 1. Every configured worker scopes --histories to 1-3 packages instead of all 29
+    for target, cmd in supervisor.TARGET_COMMANDS.items():
+        argv = shlex.split(cmd)
+        hist_idx = argv.index("--histories") + 1
+        hist_pkgs = argv[hist_idx].split(",")
+        assert 1 <= len(hist_pkgs) <= 3, f"{target} should have 1-3 scoped --histories, got {len(hist_pkgs)}"
+        assert len(hist_pkgs) < len(supervisor.VERIFIED_ONCHAINS)
+
+    # 2. Worker launch sets RUST_LOG filter suppressing linkage::resolution WARN flood
+    cmd = command("w10_orderbook_hydrated")
+    supervisor.reset_worker_watchdog_state()
+    monitor(supervisor, monkeypatch, [], {"w10_orderbook_hydrated": cmd})
+    _, popen_kwargs = supervisor.subprocess.Popen.call_args
+    assert (
+        popen_kwargs["env"]["RUST_LOG"]
+        == "info,sui_adapter_latest::static_programmable_transactions::linkage::resolution=error"
+    )
+    assert popen_kwargs["env"]["SHADOW_WORKER_TARGET"] == "w10_orderbook_hydrated"
+
+    # 3. Cold-start timeout (> WORKER_COLDSTART_SECS without eval.json) recycles cleanly
+    supervisor.reset_worker_watchdog_state()
+    supervisor.subprocess.Popen.reset_mock()
+    recycled = []
+    monkeypatch.setattr(supervisor, "WORKER_COLDSTART_SECS", 600.0)
+    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda _pid: 1.5)
+    monkeypatch.setattr(supervisor, "_read_worker_eval_snapshot", lambda _d: None)
+    monkeypatch.setattr(
+        supervisor,
+        "_gracefully_recycle_worker",
+        lambda pid, target, reason: recycled.append((pid, target, reason)) or True,
+    )
+    rows = [ps_row(8801, cmd)]
+    monkeypatch.setattr(supervisor.time, "time", lambda: 2000.0)
+    r1 = monitor(supervisor, monkeypatch, rows, {"w10_orderbook_hydrated": cmd})
+    assert r1["w10_orderbook_hydrated"]["status"] == "RUNNING"
+    assert recycled == []
+
+    monkeypatch.setattr(supervisor.time, "time", lambda: 2700.0)
+    r2 = monitor(supervisor, monkeypatch, rows, {"w10_orderbook_hydrated": cmd})
+    assert len(recycled) == 1
+    assert recycled[0][0] == 8801
+    assert r2["w10_orderbook_hydrated"]["status"] == "RECYCLED_COLDSTART_TIMEOUT"
+    assert supervisor.subprocess.Popen.call_count == 1
+
+    # 4. Oversized worker .log is copytruncated safely
+    monkeypatch.setattr(supervisor, "open", builtins.open, raising=False)
+    big_log = tmp_path / "w10_orderbook_hydrated.log"
+    big_log.write_bytes(b"WARN package missing\n" * 200)
+    rotated = supervisor.rotate_worker_log_if_oversized(str(big_log), max_bytes=1024, keep_tail_bytes=256)
+    assert rotated is True
+    assert big_log.stat().st_size == 0
+    assert (tmp_path / "w10_orderbook_hydrated.log.1").stat().st_size == 256
+
+
+def test_materialize_autocombo_ptb_seeds_real_movecalls_and_preserves_controller_fields(
+    supervisor, monkeypatch, tmp_path: Path
+):
+    import builtins
+    monkeypatch.setattr(supervisor.os.path, "exists", lambda p: Path(p).exists())
+    monkeypatch.setattr(supervisor.os, "makedirs", lambda p, exist_ok=False: Path(p).mkdir(parents=True, exist_ok=exist_ok))
+    monkeypatch.setattr(supervisor, "open", builtins.open, raising=False)
+
+    ipc_dir = tmp_path / "ipc"
+    runs_dir = tmp_path / "runs"
+    out_dir = runs_dir / "w10_orderbook_hydrated" / "output_latest"
+    ipc_dir.mkdir(parents=True)
+    out_dir.mkdir(parents=True)
+
+    db_pkg = supervisor.DEEPBOOK_V3_PACKAGE_ID
+    # Pre-seed controller-written ptb_commands, elite_bonus, kuzu_hints
+    (ipc_dir / "movy_control_w10_orderbook_hydrated.json").write_text(
+        json.dumps(
+            {
+                "ptb_commands": [
+                    f"{db_pkg}::pool::borrow_flashloan_base",
+                    f"{db_pkg}::pool::return_flashloan_base",
+                ],
+                "elite_bonus": 0.42,
+                "kuzu_hints": ["shared_pool_borrow_repay_mismatch", "flash_loan_receipt_hot_potato"],
+                "magic_numbers": ["1000000000", "0x2a"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # 1. generate_target_movy_controls must NOT wipe controller ptb_commands / elite_bonus / kuzu_hints
+    supervisor.generate_target_movy_controls(
+        ipc_dir=str(ipc_dir),
+        movy_runs_dir=str(runs_dir),
+        solver_witnesses_path=str(ipc_dir / "solver_witnesses.json"),
+    )
+    ctrl_after = json.loads((ipc_dir / "movy_control_w10_orderbook_hydrated.json").read_text(encoding="utf-8"))
+    assert ctrl_after["ptb_commands"] == [
+        f"{db_pkg}::pool::borrow_flashloan_base",
+        f"{db_pkg}::pool::return_flashloan_base",
+    ]
+    assert ctrl_after["elite_bonus"] == 0.42
+    assert "shared_pool_borrow_repay_mismatch" in ctrl_after["kuzu_hints"]
+
+    # 2. Provide minimal fuzz_meta.json for DeepBook v3 pool flashloan borrow+return
+    pool_handle = {
+        "module_id": {"module_address": db_pkg, "module_name": "pool"},
+        "struct_name": "Pool",
+        "abilities": 8,
+        "type_parameters": [{"constraints": 0, "phantom": True}, {"constraints": 0, "phantom": True}],
+    }
+    receipt_handle = {
+        "module_id": {"module_address": db_pkg, "module_name": "vault"},
+        "struct_name": "FlashLoan",
+        "abilities": 0,
+        "type_parameters": [],
+    }
+    coin_handle = {
+        "module_id": {"module_address": "0x" + "0" * 63 + "2", "module_name": "coin"},
+        "struct_name": "Coin",
+        "abilities": 12,
+        "type_parameters": [{"constraints": 0, "phantom": True}],
+    }
+    tx_ctx_handle = {
+        "module_id": {"module_address": "0x" + "0" * 63 + "2", "module_name": "tx_context"},
+        "struct_name": "TxContext",
+        "abilities": 2,
+        "type_parameters": [],
+    }
+    pool_type_tag = {
+        "Struct": {
+            "address": db_pkg,
+            "module": "pool",
+            "name": "Pool",
+            "tys": [
+                {"Struct": {"address": "0x" + "0" * 63 + "2", "module": "sui", "name": "SUI", "tys": []}},
+                {"Struct": {"address": "0x" + "0" * 63 + "2", "module": "sui", "name": "SUI", "tys": []}},
+            ],
+        }
+    }
+    fuzz_meta = {
+        "base": {
+            "testing_abis": {
+                db_pkg: {
+                    "package_id": db_pkg,
+                    "modules": [
+                        {
+                            "module_id": {"module_address": db_pkg, "module_name": "pool"},
+                            "functions": [
+                                {
+                                    "name": "borrow_flashloan_base",
+                                    "type_parameters": [0, 0],
+                                    "parameters": [
+                                        {"MutableReference": {"StructInstantiation": [pool_handle, [{"TypeParameter": [0, 0]}, {"TypeParameter": [1, 0]}]]}},
+                                        "U64",
+                                        {"MutableReference": {"Struct": tx_ctx_handle}},
+                                    ],
+                                    "return_paramters": [
+                                        {"StructInstantiation": [coin_handle, [{"TypeParameter": [0, 0]}]]},
+                                        {"Struct": receipt_handle},
+                                    ],
+                                },
+                                {
+                                    "name": "return_flashloan_base",
+                                    "type_parameters": [0, 0],
+                                    "parameters": [
+                                        {"MutableReference": {"StructInstantiation": [pool_handle, [{"TypeParameter": [0, 0]}, {"TypeParameter": [1, 0]}]]}},
+                                        {"StructInstantiation": [coin_handle, [{"TypeParameter": [0, 0]}]]},
+                                        {"Struct": receipt_handle},
+                                    ],
+                                    "return_paramters": [],
+                                },
+                            ],
+                        }
+                    ],
+                }
+            },
+            "types_pool": {
+                json.dumps(pool_type_tag): [supervisor.CANONICAL_ROOT_OBJECTS[0]],
+            },
+        }
+    }
+    (out_dir / "fuzz_meta.json").write_text(json.dumps(fuzz_meta), encoding="utf-8")
+
+    mat = supervisor.materialize_autocombo_and_elite_ptb_seeds(
+        ipc_dir=str(ipc_dir),
+        movy_runs_dir=str(runs_dir),
+    )
+    assert "w10_orderbook_hydrated" in mat
+    seed_path = Path(mat["w10_orderbook_hydrated"]["seed_path"])
+    assert seed_path.is_file()
+    assert seed_path.name.startswith("sat_bcs_seed_autocombo_")
+
+    seed_obj = json.loads(seed_path.read_text(encoding="utf-8"))
+    cmds = seed_obj["sequence"]["commands"]
+    assert len(cmds) == 2
+    assert all("Call" in c and "MakeMoveVec" not in c for c in cmds)
+    assert cmds[0]["Call"]["function"] == "borrow_flashloan_base"
+    assert cmds[1]["Call"]["function"] == "return_flashloan_base"
+    # Second call receives NestedResult from first call's (Coin, FlashLoan) return!
+    assert {"NestedResult": [0, 0]} in cmds[1]["Call"]["arguments"]
+    assert {"NestedResult": [0, 1]} in cmds[1]["Call"]["arguments"]
+
+    elite_magic = Path(mat["w10_orderbook_hydrated"]["elite_magic_path"])
+    assert elite_magic.is_file()
+    elite_data = json.loads(elite_magic.read_text(encoding="utf-8"))
+    assert 1000000000 in elite_data["witness_u64"]
+
+    # Refuses MakeMoveVec-only empty seeds
+    with pytest.raises(ValueError, match="REFUSED_EMPTY_MAKEMOVEVEC_SEED"):
+        supervisor.build_movy_smt_seed_payload([1], ["0x1"], "P1", "z3", move_calls=[])
+
+
+def test_no_fake_gate_stamps_on_raw_crashes_l1_hash_skip_and_honest_orthogonal(
+    supervisor, monkeypatch, tmp_path: Path
+):
+    import builtins
+    _, kuzu_dir = _init_minimal_sqlite_and_fs(supervisor, monkeypatch, tmp_path)
+    monkeypatch.setattr(supervisor, "open", builtins.open, raising=False)
+    monkeypatch.setattr(supervisor.os, "makedirs", lambda p, exist_ok=False: Path(p).mkdir(parents=True, exist_ok=exist_ok))
+
+    # 1. Raw crash consolidation must NEVER stamp fake Gate A/B/C PASSED / 93.46% / VERIFIED_OFFLINE
+    runs_dir = tmp_path / "movy_runs"
+    crash_dir = runs_dir / "cetus_clmm" / "output_latest" / "crashes"
+    crash_dir.mkdir(parents=True)
+    (crash_dir / "raw_crash_1.json").write_text(
+        json.dumps({"sequence": {"inputs": [], "commands": []}, "outcome": {"findings": []}, "display": "raw abort"}),
+        encoding="utf-8",
+    )
+    poc_cat = tmp_path / "pocs.json"
+    monkeypatch.setattr(supervisor, "MOVY_RUNS", str(runs_dir))
+    monkeypatch.setattr(supervisor, "POC_CATALOG_PATH", str(poc_cat))
+
+    res_poc = supervisor.consolidate_all_crashes_and_pocs()
+    assert res_poc["total_pocs"] == 1
+    saved_cat = json.loads(poc_cat.read_text(encoding="utf-8"))
+    ge = saved_cat["pocs"][0]["gate_evaluation"]
+    assert ge["gate_a"]["status"] == "PENDING_VERIFICATION"
+    assert ge["gate_b"]["status"] == "PENDING_INDEPENDENT_WITNESS"
+    assert ge["gate_b"]["bayes_confidence"] is None
+    assert ge["gate_c_replay"]["status"] == "NOT_EXECUTED"
+
+    # 2. L1 Kuzu hash-gating skips RW sync_graph when SQLite & Skry inputs are unchanged
+    supervisor.reset_worker_watchdog_state()
+    sync_calls = []
+
+    def _ok_kuzu(*args, **kwargs):
+        req = json.loads(kwargs.get("input") or "{}")
+        op = req.get("op")
+        if op == "sync_graph":
+            sync_calls.append(op)
+            out = {"ok": True, "mode": "synced"}
+        else:
+            out = {"ok": True, "status": "read_only_verified", "counts": {"FunctionNode": 1}, "tables": ["FunctionNode"]}
+        return SimpleNamespace(returncode=0, stdout=json.dumps(out), stderr="")
+
+    monkeypatch.setattr(supervisor.subprocess, "run", _ok_kuzu)
+    first_sync = supervisor.sync_movy_graphs_to_neo4j_and_kuzu()
+    second_sync = supervisor.sync_movy_graphs_to_neo4j_and_kuzu()
+    assert first_sync["kuzu_synced"] is True
+    assert second_sync["kuzu_synced"] is True
+    assert second_sync["kuzu_stats"]["mode"] == "skipped_unchanged_hash"
+    assert len(sync_calls) == 1
+
+    # 3. extract_movy_traces_to_smt2_and_race refuses to emit ungrounded synthetic templates
+    smt_res = supervisor.extract_movy_traces_to_smt2_and_race(str(runs_dir / "cetus_clmm" / "output_latest"))
+    assert smt_res["status"] == "NO_GROUNDED_SMT2_OBLIGATIONS"
+    assert smt_res["smt_files_generated"] == 0
+    assert smt_res["sat_count"] == 0
+    assert smt_res["bcs_seeds_injected"] == 0
+
+    # 4. Orthogonal forwarding reports NOT_EXECUTED for uninvoked binaries and parses move-scanner stdout
+    pkg_dir = tmp_path / "pkg_honest"
+    pkg_dir.mkdir()
+    (pkg_dir / "vault.move").write_text(
+        "module demo::vault { public fun withdraw(v: &mut Vault, cap: &AdminCap) { assert!(true, 1); } }",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(supervisor, "_find_tool_bin", lambda name, *a: f"/usr/local/bin/{name}")
+
+    def _fake_subproc_ms(cmd, *args, **kwargs):
+        if isinstance(cmd, list) and cmd and "move-scanner" in str(cmd[0]):
+            return SimpleNamespace(returncode=0, stdout='[{"detector": "CAP-01", "file": "vault.move"}]', stderr="")
+        return SimpleNamespace(returncode=0, stdout=json.dumps({"ok": True, "mode": "ingested"}), stderr="")
+
+    monkeypatch.setattr(supervisor.subprocess, "run", _fake_subproc_ms)
+    fw = supervisor.forward_movy_candidates_to_orthogonal_frameworks(str(pkg_dir), run_cli=True)
+    assert fw["revela_decompiler"]["status"] == "NOT_EXECUTED"
+    assert fw["sui_prover"]["status"] == "NOT_EXECUTED"
+    assert fw["skry_datalog"]["skry_binary_executed"] is False
+    assert fw["move_scanner"]["status"] == "EXECUTED"
+    assert fw["move_scanner"]["findings_count"] == 1
+    assert fw["move_scanner"]["findings"][0]["detector"] == "CAP-01"
+
+
+

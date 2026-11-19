@@ -487,100 +487,25 @@ def step_neo4j_sync(analysis: dict[str, Any]) -> bool:
 
 
 def step_ityfuzz_snapshots(analysis: dict[str, Any]) -> tuple[int, str | None]:
-    """Generate target-derived state slices and write atomically if writable."""
-    snapshots = []
-    targets = analysis["defi_shared_objects"] or [
-        {
-            "id": f"{analysis['protocol'].lower()}_{m['name']}".lower(),
-            "protocol": analysis["protocol"],
-            "struct": m["id"],
-            "fields": [],
-            "defects": ["CAP-01"],
-        }
-        for m in analysis["modules"][:16]
-    ]
-    for idx, obj in enumerate(targets):
-        snapshots.append(
-            {
-                "snapshot_id": f"ityfuzz_slice_4096_{idx:04d}",
-                "checkpoint": 339738000,
-                "target_object": obj["id"],
-                "protocol": obj["protocol"],
-                "struct": obj["struct"],
-                "tracked_fields": obj["fields"],
-                "taint_sources": ["ctx_sender", "tx_context_epoch", "clock_timestamp_ms"],
-                "taint_sinks": ["coin_split", "flash_loan_repay", "assert_version"],
-                "state_dimension": 4096,
-                "reduced_triplets": [f"TRIPLET_{obj['protocol']}_{d}" for d in obj.get("defects", [])],
-            }
-        )
-
-    candidates: list[Path] = []
-    if Path("/dev/shm").is_dir() or os.getenv("SHADOW_SHM_SNAPSHOTS"):
-        candidates.append(Path(SHM_SNAPSHOTS) / "active_4096_slices.json")
-    uid_or_pid = getattr(os, "getuid", os.getpid)()
-    candidates.append(Path(tempfile.gettempdir()) / f"ityfuzz_snapshots_{uid_or_pid}" / "active_4096_slices.json")
-
-    for candidate in candidates:
-        try:
-            _atomic_write_json(candidate, snapshots)
-            logger.info("Knowdit/ItyFuzz generated %d active slices in %s", len(snapshots), candidate)
-            return len(snapshots), str(candidate)
-        except OSError as exc:
-            logger.warning("Snapshot write fallback (%s): %s", candidate, exc)
-    return len(snapshots), None
+    """ItyFuzz does not support Sui Move v6/v7 bytecode; report honest status without fabricating slices."""
+    logger.info(
+        "ItyFuzz snapshot generation skipped (ityfuzz_status=UNSUPPORTED_MOVE_V6_V7_BYTECODE, protocol=%s)",
+        analysis.get("protocol", "unknown"),
+    )
+    return 0, None
 
 
 def step_rex_cycle(analysis: dict[str, Any]) -> bool:
-    """Record negative-cache entry in Sophia III SQLite if database is writable."""
-    if not os.path.exists(SOPHIA_DB):
-        return False
-    clamped_penalty = max(-0.40, min(-0.15, -0.35))
-    conn = None
-    try:
-        conn = sqlite3.connect(SOPHIA_DB, timeout=15)
-        cur = conn.cursor()
-        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        cur.execute(
-            """
-            INSERT OR REPLACE INTO sophia_episodes
-            (episode_id, topology_hash, invariant_id, target_descriptor, verdict, confidence, tokens_saved_estimate, hit_count, created_at, notes, cot_trajectory, negative_cache)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                f"EP-REX-{int(time.time())}",
-                f"knowdit_{analysis['protocol'].lower()}",
-                "RULE-08-BALANCE-JOIN",
-                f"{analysis['protocol']}::{analysis['summary']['modules_count']}mods",
-                "rejected_lint_fp",
-                1.0,
-                1500,
-                1,
-                now_iso,
-                "ReX Phase 4: Rule 8 balance::join FP pruned",
-                "S0->S1->S2->S3->S4->S5->S6->S7->S8",
-                1,
-            ),
-        )
-        cur.execute(
-            """
-            INSERT OR REPLACE INTO cognee_fp_penalties
-            (strategy_arm, cumulative_penalty, consecutive_contradictions, updated_at)
-            VALUES (?, ?, ?, ?)
-            """,
-            ("balance_join_unused_return", clamped_penalty, 1, time.time()),
-        )
-        conn.commit()
-        return True
-    except Exception as exc:
-        logger.warning("Sophia DB update skipped: %s", exc)
-        return False
-    finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
+    """Synthetic ReX Sophia/Cognee DB poisoning removed.
+
+    Sophia negative-cache and Cognee penalty updates are recorded strictly from verified
+    evaluation outcomes keyed by the full 6-tuple MissionKey, never static RULE-08 templates.
+    """
+    logger.info(
+        "ReX static Sophia/Cognee DB write disabled (read-only package graph analysis for protocol=%s)",
+        analysis.get("protocol", "unknown"),
+    )
+    return False
 
 
 def update_live_state(analysis: dict[str, Any], snapshot_count: int) -> None:
@@ -590,7 +515,8 @@ def update_live_state(analysis: dict[str, Any], snapshot_count: int) -> None:
         state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.is_file() else {}
         state["knowdit_rex_ityfuzz_status"] = "ONLINE_AND_SYNCED"
         state["knowdit_last_protocol"] = analysis["protocol"]
-        state["ityfuzz_snapshots_active"] = snapshot_count
+        state["ityfuzz_status"] = "UNSUPPORTED_MOVE_V6_V7_BYTECODE"
+        state["ityfuzz_snapshots_active"] = int(snapshot_count)
         state["knowdit_defi_objects"] = len(analysis["defi_shared_objects"])
         state["last_sync_timestamp"] = int(time.time())
         _atomic_write_json(state_file, state)
@@ -640,6 +566,7 @@ def main(argv: list[str] | None = None) -> int:
 
     analysis = analyze_package(pkg_dir, explicit_protocol=args.protocol)
     snapshot_count, snapshot_path = step_ityfuzz_snapshots(analysis)
+    analysis["ityfuzz_status"] = "UNSUPPORTED_MOVE_V6_V7_BYTECODE"
     analysis["ityfuzz_snapshots_active"] = snapshot_count
     analysis["ityfuzz_snapshot_file"] = snapshot_path
 

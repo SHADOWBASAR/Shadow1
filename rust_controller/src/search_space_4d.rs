@@ -511,54 +511,39 @@ fn extract_explicit_coverage_ratio(raw_output: &str) -> Option<f64> {
 fn derive_real_coverage_and_paths(
     raw_output: &str,
     status: &ExecutionStatus,
-    has_witness: bool,
-    branches_inverted: u64,
+    _has_witness: bool,
+    _branches_inverted: u64,
     explicit_paths: Option<u64>,
     explicit_assertions: Option<usize>,
 ) -> (f64, u64, usize) {
-    let non_empty_lines = raw_output.lines().filter(|l| !l.trim().is_empty()).count() as u64;
+    // Strictly require real measured path / coverage metrics — zero stdout-line-count proxy!
     let parsed_paths = explicit_paths
-        .or_else(|| extract_labeled_metric_u64(raw_output, &["paths_explored", "paths", "executions", "corpus"]))
-        .unwrap_or(non_empty_lines);
-    let parsed_assertions = explicit_assertions
         .or_else(|| {
-            extract_labeled_metric_u64(raw_output, &["oracle_assertions_checked", "assertions", "vc_count"])
-                .map(|v| v as usize)
+            extract_labeled_metric_u64(
+                raw_output,
+                &["paths_explored", "paths", "executions", "corpus"],
+            )
         })
         .unwrap_or(0);
+    let parsed_assertions = explicit_assertions
+        .or_else(|| {
+            extract_labeled_metric_u64(
+                raw_output,
+                &["oracle_assertions_checked", "assertions", "vc_count"],
+            )
+            .map(|v| v as usize)
+        })
+        .unwrap_or(0);
+
+    if matches!(status, ExecutionStatus::Unsupported | ExecutionStatus::Unknown) {
+        return (0.0, parsed_paths, parsed_assertions);
+    }
 
     if let Some(explicit_cov) = extract_explicit_coverage_ratio(raw_output) {
         return (explicit_cov, parsed_paths, parsed_assertions);
     }
 
-    let coverage = match status {
-        ExecutionStatus::Unsupported | ExecutionStatus::Unknown => 0.0,
-        ExecutionStatus::Timeout => {
-            if parsed_paths == 0 {
-                0.0
-            } else {
-                (parsed_paths as f64 / 500.0).clamp(0.01, 0.45)
-            }
-        }
-        ExecutionStatus::Failed => {
-            if parsed_paths == 0 && !has_witness {
-                0.0
-            } else {
-                ((parsed_paths.min(100) as f64 / 100.0) * 0.25
-                    + if has_witness { 0.25 } else { 0.0 })
-                    .clamp(0.0, 0.60)
-            }
-        }
-        ExecutionStatus::Completed => {
-            let output_signal = if non_empty_lines > 0 { 0.15 } else { 0.0 };
-            let path_signal = (parsed_paths.min(200) as f64 / 200.0) * 0.35;
-            let branch_signal = (branches_inverted.min(20) as f64 / 20.0) * 0.20;
-            let witness_signal = if has_witness { 0.25 } else { 0.0 };
-            (output_signal + path_signal + branch_signal + witness_signal).clamp(0.0, 0.99)
-        }
-    };
-
-    (coverage, parsed_paths, parsed_assertions)
+    (0.0, parsed_paths, parsed_assertions)
 }
 
 impl ArmedSeedDispatcher {
@@ -1260,77 +1245,60 @@ impl ArmedSeedDispatcher {
 }
 
 /// Strict filter ensuring only production DeFi / Oracle / Bridge Move targets
-/// enter `load_dynamic_5memory_ring_missions` (eliminating `*_tests`, `test_*`,
-/// and non-DeFi toy/framework packages such as `fat_loop`, `mole_oracle`, etc.).
+/// enter `load_dynamic_5memory_ring_missions` (delegated to `mission_filter`).
 pub fn is_production_defi_target(pkg_hint: &str, mod_name: &str, fn_name: &str) -> bool {
-    let pkg_l = pkg_hint.trim().to_ascii_lowercase();
-    let mod_l = mod_name.trim().to_ascii_lowercase();
-    let fn_l = fn_name.trim().to_ascii_lowercase();
-    if mod_l.is_empty() || fn_l.is_empty() {
-        return false;
-    }
-    if mod_l.ends_with("_tests")
-        || mod_l.ends_with("_test")
-        || mod_l == "tests"
-        || mod_l == "test"
-        || mod_l == "test_constants"
-        || mod_l.starts_with("test_")
-        || mod_l.contains("_mock")
-        || fn_l.starts_with("test_")
-        || fn_l.ends_with("_test")
-        || fn_l.ends_with("_for_testing")
-        || pkg_l.contains("_mock")
-        || pkg_l.contains("defensive_audit")
-    {
-        return false;
-    }
-    const NON_DEFI_TEST_PKGS: &[&str] = &[
-        "fat_loop",
-        "hello",
-        "hello_dep",
-        "mole_oracle",
-        "precision_loss",
-        "overflow",
-        "overflow_oracle",
-        "transfer_vector",
-        "variant",
-        "vector_ref",
-        "belobog",
-        "prover",
-        "test_coin",
-        "std",
-        "0x1",
-        "0x2",
-        "0x3",
-        "0x42",
-    ];
-    !NON_DEFI_TEST_PKGS.iter().any(|bad| {
-        pkg_l == *bad
-            || pkg_l.ends_with(&format!("::{}", bad))
-            || mod_l == *bad
-    })
+    crate::mission_filter::is_verified_production_defi_target(pkg_hint, mod_name, fn_name)
 }
 
 fn match_protocol_tuple<'a>(
     pkg_hint: &str,
     mod_name: &str,
     target_protocols: &'a [(String, String, u64)],
-    fallback_idx: usize,
-) -> &'a (String, String, u64) {
+) -> Option<&'a (String, String, u64)> {
     let hay = format!("{}::{}", pkg_hint, mod_name).to_ascii_lowercase();
+    let norm_pkg_addr = crate::validation_gate::normalize_sui_address(pkg_hint);
+
     for proto in target_protocols {
         let p_norm = proto.0.to_ascii_lowercase();
         let needle = p_norm
             .trim_end_matches("_v3")
             .trim_end_matches("_prime")
             .trim_end_matches("_protocol");
-        if (!needle.is_empty() && hay.contains(needle))
+        let addr_match = norm_pkg_addr.is_some()
+            && crate::validation_gate::normalize_sui_address(&proto.1) == norm_pkg_addr;
+        if addr_match
+            || (!needle.is_empty() && hay.contains(needle))
             || (!proto.1.is_empty() && hay.contains(&proto.1.to_ascii_lowercase()))
         {
-            return proto;
+            return Some(proto);
         }
     }
-    &target_protocols[fallback_idx % target_protocols.len()]
+
+    // Explicit verified aliases from corpus packages (`cetusclmm`/`xcetus`/`clmm` -> Cetus,
+    // `external_frameworks::protocol*` / `x_oracle` / `supra` / `switchboard` -> Scallop,
+    // `afsui` -> Aftermath). Unmapped non-DeFi rows strictly return `None` and are dropped!
+    let alias_target = if hay.contains("clmm") || hay.contains("xcetus") {
+        Some("cetus")
+    } else if hay.contains("afsui") {
+        Some("aftermath")
+    } else if hay.contains("external_frameworks::protocol")
+        || hay.contains("x_oracle")
+        || hay.contains("xoracle")
+        || hay.contains("supra")
+        || hay.contains("switchboard")
+    {
+        Some("scallop")
+    } else {
+        None
+    };
+
+    if let Some(alias) = alias_target {
+        return target_protocols
+            .iter()
+            .find(|proto| proto.0.to_ascii_lowercase().contains(alias));
+    }
+
+    None
 }
 
 fn is_likely_view_or_getter_fn(fn_l: &str, is_entry: bool, takes_mut_state: bool) -> bool {
@@ -1410,10 +1378,15 @@ fn collect_production_corpus_entries<R: std::io::Read>(
         } else {
             primary_raw
         };
-        let (pkg_hint, mod_name) = module_map
-            .get(mod_id)
-            .cloned()
-            .unwrap_or_else(|| ("cetus_clmm".to_string(), mod_id.to_string()));
+        let (pkg_hint, mod_name) = match module_map.get(mod_id) {
+            Some(pair) => pair.clone(),
+            None => {
+                if !crate::mission_filter::is_verified_defi_module_id_hint(mod_id) {
+                    continue;
+                }
+                (mod_id.to_string(), mod_id.to_string())
+            }
+        };
         if !is_production_defi_target(&pkg_hint, &mod_name, fn_name) {
             continue;
         }
@@ -1496,8 +1469,18 @@ pub fn load_dynamic_5memory_ring_missions(
 ) -> Vec<ConcreteExecutionSeed4D> {
     let mut missions = Vec::new();
 
+    // Resolve data root cleanly whether invoked from workspace root or `rust_controller/` tests
+    // (checking `data/corpus` avoids being fooled by a partial `rust_controller/data` dir).
+    let resolved_root = if base_dir.join("data/corpus").exists() {
+        base_dir.to_path_buf()
+    } else if base_dir == Path::new(".") && Path::new("../data/corpus").exists() {
+        PathBuf::from("..")
+    } else {
+        base_dir.to_path_buf()
+    };
+
     // 1. Read combinatorics from bigquery backup if present
-    let combo_file = base_dir.join("data/cloud_results_backup/bigquery/shadow_asi_arch__combinatorics_4060_full_space.json");
+    let combo_file = resolved_root.join("data/cloud_results_backup/bigquery/shadow_asi_arch__combinatorics_4060_full_space.json");
     let mut pareto_triples = Vec::new();
     if combo_file.exists() {
         if let Ok(content) = std::fs::read_to_string(&combo_file) {
@@ -1541,18 +1524,9 @@ pub fn load_dynamic_5memory_ring_missions(
         }
     }
 
-    // Resolve data root cleanly whether invoked from workspace root or `rust_controller/` tests
-    let resolved_root = if base_dir.join("data").exists() {
-        base_dir.to_path_buf()
-    } else if base_dir == Path::new(".") && Path::new("../data").exists() {
-        PathBuf::from("..")
-    } else {
-        base_dir.to_path_buf()
-    };
-
-    // 2. Load real on-chain package registry (`data/knowledge/sui_mainnet_live_registry.json`) + domain catalog
+    // 2. Load real on-chain package registry (`data/knowledge/sui_mainnet_live_registry.json`)
+    //    NEVER fabricate synthetic `0x{proto}_mainnet` placeholder digests!
     let registry_path = resolved_root.join("data/knowledge/sui_mainnet_live_registry.json");
-    let domain_catalog_path = resolved_root.join("data/knowledge/advanced_domain_catalog.json");
     let mut target_protocols: Vec<(String, String, u64)> = Vec::new();
 
     if registry_path.exists() {
@@ -1564,9 +1538,8 @@ pub fn load_dynamic_5memory_ring_missions(
                         let pkg_id = pkg.get("package_id").and_then(|v| v.as_str()).unwrap_or("");
                         if proto.is_empty()
                             || pkg_id.is_empty()
-                            || pkg_id == "0x1"
-                            || pkg_id == "0x2"
-                            || pkg_id == "0x3"
+                            || crate::mission_filter::is_rejected_system_or_test_address(pkg_id)
+                            || crate::validation_gate::normalize_sui_address(pkg_id).is_none()
                         {
                             continue;
                         }
@@ -1580,35 +1553,26 @@ pub fn load_dynamic_5memory_ring_missions(
         }
     }
 
-    if domain_catalog_path.exists() {
-        if let Ok(content) = std::fs::read_to_string(&domain_catalog_path) {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
-                if let Some(protos) = val.get("supported_protocols").and_then(|p| p.as_array()) {
-                    for p in protos {
-                        if let Some(proto_name) = p.as_str() {
-                            if !target_protocols.iter().any(|(name, _, _)| name == proto_name) {
-                                let digest = format!("0x{}_mainnet", proto_name.to_lowercase());
-                                let cp = if target_protocols.len().is_multiple_of(2) { 339738000 } else { 341905794 };
-                                target_protocols.push((proto_name.to_string(), digest, cp));
-                            }
-                        }
-                    }
-                }
-            }
+    // Supplement with canonical verified Mainnet hex package digests (zero synthetic 0x*_mainnet strings).
+    let canonical_mainnet_protocols = [
+        ("Cetus", "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb", 341905794u64),
+        ("NAVI_Prime", "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca", 339738000u64),
+        ("DeepBook_v3", "0xdee9", 341905794u64),
+        ("Suilend", "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf", 339738000u64),
+        ("Scallop", "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf", 339738000u64),
+        ("Aftermath", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c", 341905794u64),
+        ("Turbos", "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", 339738000u64),
+        ("Bucket_Protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2", 341905794u64),
+        ("Pyth", "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302", 341905794u64),
+        ("Wormhole", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a", 341905794u64),
+    ];
+    for (proto, pkg_id, cp) in canonical_mainnet_protocols {
+        if !target_protocols
+            .iter()
+            .any(|(name, _, _)| name.eq_ignore_ascii_case(proto))
+        {
+            target_protocols.push((proto.to_string(), pkg_id.to_string(), cp));
         }
-    }
-
-    if target_protocols.is_empty() {
-        target_protocols = vec![
-            ("Cetus".to_string(), "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(), 341905794u64),
-            ("NAVI_Prime".to_string(), "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca".to_string(), 339738000u64),
-            ("DeepBook_v3".to_string(), "0xdee9".to_string(), 341905794u64),
-            ("Suilend".to_string(), "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf".to_string(), 339738000u64),
-            ("Scallop".to_string(), "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf".to_string(), 339738000u64),
-            ("Aftermath".to_string(), "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c".to_string(), 341905794u64),
-            ("Turbos".to_string(), "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1".to_string(), 339738000u64),
-            ("Bucket_Protocol".to_string(), "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2".to_string(), 341905794u64),
-        ];
     }
 
     // 3. Load real Move module & 373,740-point Function-Defect corpus (sanitizing any legacy Belobog tool labels)
@@ -1631,6 +1595,7 @@ pub fn load_dynamic_5memory_ring_missions(
     }
 
     let limit = if max_missions == 0 { TOTAL_PARETO_DEFECT_TRIPLES } else { max_missions };
+    let scan_limit = limit.saturating_mul(4).max(TOTAL_PARETO_DEFECT_TRIPLES);
     let eval_gz_path = resolved_root.join("data/corpus/function_defect_eval_space_373740.jsonl.gz");
     let funcs_bulk_path = resolved_root.join("data/corpus/canonical_function_nodes_bulk.jsonl");
 
@@ -1650,32 +1615,32 @@ pub fn load_dynamic_5memory_ring_missions(
     }
 
     // Record: (eval_space_id, protocol_hint, module_name, function_name)
-    let mut real_corpus_entries: Vec<(usize, String, String, String)> = Vec::with_capacity(limit);
+    let mut real_corpus_entries: Vec<(usize, String, String, String)> = Vec::new();
 
     if eval_gz_path.exists() {
         if let Ok(f) = std::fs::File::open(&eval_gz_path) {
             real_corpus_entries =
-                collect_production_corpus_entries(GzDecoder::new(f), &module_map, &fn_meta_map, limit);
+                collect_production_corpus_entries(GzDecoder::new(f), &module_map, &fn_meta_map, scan_limit);
         }
     } else if funcs_bulk_path.exists() {
         if let Ok(f) = std::fs::File::open(&funcs_bulk_path) {
-            real_corpus_entries = collect_production_corpus_entries(f, &module_map, &fn_meta_map, limit);
+            real_corpus_entries = collect_production_corpus_entries(f, &module_map, &fn_meta_map, scan_limit);
         }
     }
 
-    // 4. Bind ConcreteExecutionSeed4D missions to real Move targets/functions/digests (falling back only if corpus absent)
-    for i in 0..limit {
-        let triple_idx = i % pareto_triples.len();
-
-        let (eval_space_id, pkg_hint, mod_name, fn_name) = if !real_corpus_entries.is_empty() {
-            let entry = &real_corpus_entries[i % real_corpus_entries.len()];
-            (entry.0, entry.1.as_str(), entry.2.clone(), entry.3.clone())
-        } else {
-            let eval_id = (i * 469 + 17) % TOTAL_FUNCTION_DEFECT_EVAL_SPACE;
-            let eval_pt = FunctionDefectPoint::generate_canonical_point(eval_id);
-            (eval_id, "", eval_pt.module_name, eval_pt.function_name)
+    // 4. Bind ConcreteExecutionSeed4D missions strictly to real verified DeFi Move targets
+    //    (ZERO synthetic `eval_fn_{f}_{p}` fallback points and ZERO blind protocol modulo assignment!).
+    for (eval_space_id, pkg_hint, mod_name, fn_name) in real_corpus_entries {
+        if missions.len() >= limit {
+            break;
+        }
+        let Some(proto_tuple) = match_protocol_tuple(&pkg_hint, &mod_name, &target_protocols) else {
+            continue;
         };
-        let proto_tuple = match_protocol_tuple(pkg_hint, &mod_name, &target_protocols, i);
+        if !is_production_defi_target(&proto_tuple.0, &mod_name, &fn_name) {
+            continue;
+        }
+        let triple_idx = missions.len() % pareto_triples.len();
 
         let mut mission = ConcreteExecutionSeed4D::new_canonical(
             &proto_tuple.0,
@@ -1770,7 +1735,8 @@ mod tests {
             );
         }
 
-        // Valid qualified target + resolved defect triple emits [CONCRETE_TARGET_SMT2]
+        // Without concrete target .move source, synthesize_dynamic_property_spec MUST stay [MODEL_SPEC_TEMPLATE]
+        // (ungrounded free-var templates must NEVER be stamped [CONCRETE_TARGET_SMT2]!).
         let seed = ConcreteExecutionSeed4D::new_canonical(
             "Cetus",
             "pool",
@@ -1781,8 +1747,8 @@ mod tests {
             0,
         );
         let (_spec, compiled) = crate::generated_invariants::synthesize_dynamic_property_spec(&seed, None);
-        assert!(compiled.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
-        assert!(!crate::generated_invariants::is_ungrounded_free_var_smt(
+        assert!(compiled.smtlib2_qf_bv256_theorem.contains("[MODEL_SPEC_TEMPLATE]"));
+        assert!(crate::generated_invariants::is_ungrounded_free_var_smt(
             &compiled.smtlib2_qf_bv256_theorem
         ));
     }
@@ -1866,7 +1832,7 @@ mod tests {
             None,
         );
         assert_eq!(cov_unsup, 0.0);
-        assert_eq!(paths_unsup, 1);
+        assert_eq!(paths_unsup, 0);
     }
 
     #[test]

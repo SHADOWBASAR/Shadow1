@@ -30,8 +30,9 @@ class TestCanonicalPropertySpec(unittest.TestCase):
         compiled = spec.compile_all()
         self.assertEqual(compiled["property_id"], "PROP-DOM-CETUS-002")
         artifacts = compiled["artifacts"]
-        self.assertEqual(artifacts["belobog_oracle"]["compiler_status"], "SUPPORTED")
-        self.assertIn("shadow_oracles", artifacts["belobog_oracle"]["harness_code"])
+        self.assertNotIn("belobog_oracle", artifacts)
+        self.assertEqual(artifacts["movy_oracle"]["compiler_status"], "SUPPORTED")
+        self.assertIn("shadow_movy_oracles", artifacts["movy_oracle"]["harness_code"])
         self.assertEqual(artifacts["sui_prover_spec"]["compiler_status"], "SUPPORTED")
         self.assertIn("spec_", artifacts["sui_prover_spec"]["msl_code"])
         self.assertIn("#[ext(spec(prove", artifacts["sui_prover_spec"]["msl_code"])

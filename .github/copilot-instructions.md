@@ -36,7 +36,7 @@ Do not claim blanket authorization, legal protection, or a general Microsoft pol
 
 ## Evidence and output
 
-- Use `.github/schemas/audit-run.schema.json`, `.github/schemas/candidate-finding.schema.json`, and `.github/schemas/validation-result.schema.json` for their respective artifacts. Schema validity is data integrity only; it does not prove authorization or a finding.
+- Use `.github/schemas/audit-run.schema.json`, `.github/schemas/candidate-finding.schema.json`, and `.github/schemas/validation-result.schema.json` strictly for **external offline disclosure packets** (closed schemas; never inject unsupported fields such as `needs_sandbox_validation`). Active internal V13 runtime contracts, execution events, and verification gates on GCP `shadow-control` are governed separately by `config/system-contracts.json`. Schema validity is data integrity only; it does not prove authorization or a finding.
 - Cite source paths and lines, pinned commit, exact local command, test output, evidence hashes, assumptions, and reviewer status.
 - Do not promote a pattern match or model output to a confirmed issue without source-level reachability analysis and a local regression test.
 - Describe root cause, violated invariant, bounded impact, safe synthetic validation, and remediation. Separate confirmed behavior from hypotheses and include meaningful counter-evidence.

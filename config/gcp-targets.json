@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-11-13",
+  "verified_on": "2026-11-19",
   "project_id": "shadow-511912",
   "project_number": "303598591671",
   "region": "europe-west3",
@@ -24,7 +24,10 @@
     "access_verified": true,
     "ssh_transport": "IAP",
     "billing_enabled": true,
-    "status": "restored VM present; partial guest recovery, full framework pipeline pending"
+    "verified_revision": "d34bcd9",
+    "core_loop_accepted": true,
+    "full_loop_accepted": false,
+    "status": "V13 live cutover verified on revision d34bcd9 (2026-11-19): 8/8 systemd services active (NRestarts=0), 12/12 canonical Movy workers alive, core_loop_accepted=true, full_loop_accepted=false"
   },
   "billing": {
     "linked_account": "01DFDE-35B7F2-8045E3",

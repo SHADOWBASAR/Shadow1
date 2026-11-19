@@ -4,10 +4,10 @@ Implements the core technical specifications from the 4 master architecture docu
 (`07graphaufbau.pdf`, `08graphstrukturen funktioenn.pdf`, `09 domänenwissen alle quellen.pdf`, `10 rust crates und fehlende struktur agenten.pdf`):
 
 1. `PropertySpec`: Canonical intermediate representation unifying:
-   - Belobog Concolic Fuzz Oracles
+   - Movy v0.0.4 Sovereign Core Move Oracles (Zero-Belobog)
    - Sui Move Prover (Asymptotic) formal MSL specs
    - Concrete Move regression tests (#[test])
-   - PARALLAX sui-fork state replay (SimulateTransaction)
+   - PARALLAX sui-fork state replay (TransactionExecutionService/SimulateTransaction)
 2. `DualGraph`: Strict separation of `Protocol Graph` (static structural truth) vs `Execution Graph` (dynamic audit evidence).
    Every node and edge carries provenance and `AssertionStatus` (EXTRACTED, INFERRED, HYPOTHESIZED, TESTED, CONFIRMED, CONTRADICTED, STALE).
 3. `AccumulationEngine`: Multi-window tracking of 6 hidden attack patterns (Micro-Drain, State Priming, Split Execution,
@@ -62,6 +62,7 @@ class ExecutionStatus(str, enum.Enum):
     TIMEOUT = "TIMEOUT"
     FAILED = "FAILED"
     UNSUPPORTED = "UNSUPPORTED"
+    UNKNOWN = "UNKNOWN"
 
 
 class PropertyStatus(str, enum.Enum):
@@ -71,6 +72,7 @@ class PropertyStatus(str, enum.Enum):
     PROVED_UNDER_ASSUMPTIONS = "PROVED_UNDER_ASSUMPTIONS"
     DISPROVED = "DISPROVED"
     INCONCLUSIVE = "INCONCLUSIVE"
+    INFORMATIONAL_LINT = "INFORMATIONAL_LINT"
 
 
 class HiddenAttackPattern(str, enum.Enum):
@@ -115,55 +117,126 @@ class PropertySpec:
     assumptions: List[str] = field(default_factory=list)
     backend_support: Dict[str, CompilerStatus] = field(default_factory=dict)
 
-    def compile_belobog_oracle(self) -> Dict[str, Any]:
-        """Compile into an executable Move test oracle for Belobog concolic execution."""
-        harness_code = f"""// AUTO-GENERATED BELOBOG CONCOLIC ORACLE: {self.property_id}
+    def _resolve_target_binding(self) -> Dict[str, Any]:
+        """Resolve concrete Move package/module/function target from state_bindings, source_refs, and target_versions."""
+        prop_slug = "".join(c if (c.isalnum() or c == "_") else "_" for c in self.property_id.lower()).strip("_") or "prop"
+        pkg_ident = ""
+        mod_ident = ""
+        fn_ident = ""
+
+        # 1. Inspect source_refs for explicit `pkg::mod::fn` triples
+        for ref in self.source_refs:
+            parts = [p.strip() for p in str(ref).split("::") if p.strip()]
+            if len(parts) >= 3:
+                pkg_ident, mod_ident, fn_ident = parts[0], parts[1], parts[2]
+                break
+
+        # 2. Derive package/module from first StateBinding.object_type (`pkg::mod::Struct`)
+        bound_objects: List[Dict[str, Any]] = []
+        for bname, binding in self.state_bindings.items():
+            bound_objects.append({
+                "binding": bname,
+                "object_id": binding.object_id,
+                "object_type": binding.object_type,
+                "is_shared": binding.is_shared,
+                "field_keys": list(binding.field_keys),
+            })
+            parts = [p.strip() for p in binding.object_type.split("::") if p.strip()]
+            if not pkg_ident and len(parts) >= 1:
+                pkg_ident = parts[0]
+            if not mod_ident and len(parts) >= 2:
+                mod_ident = parts[1]
+
+        if not pkg_ident and self.target_versions:
+            raw_v = str(self.target_versions[0]).replace(":", "_").replace("-", "_")
+            pkg_ident = raw_v if raw_v.startswith("0x") else f"pkg_{raw_v}"
+        pkg_ident = pkg_ident or f"pkg_{prop_slug}"
+        mod_ident = mod_ident or f"mod_{prop_slug}"
+        fn_ident = fn_ident or f"verify_{prop_slug}"
+        return {
+            "prop_slug": prop_slug,
+            "package": pkg_ident,
+            "module": mod_ident,
+            "function": fn_ident,
+            "qualified_target": f"{pkg_ident}::{mod_ident}::{fn_ident}",
+            "bound_objects": bound_objects,
+        }
+
+    def compile_movy_oracle(self) -> Dict[str, Any]:
+        """Compile into a grounded Move test oracle for Movy v0.0.4 Sovereign Core (Zero-Belobog)."""
+        binding = self._resolve_target_binding()
+        prop_slug = binding["prop_slug"]
+        obj_comments = (
+            ", ".join(f"{o['binding']}={o['object_type']}@{o['object_id']}" for o in binding["bound_objects"])
+            or "no_explicit_state_bindings"
+        )
+        pre_lines = "\n        ".join(
+            f"assert!({pre}, E_PRECONDITION_{idx});"
+            for idx, pre in enumerate(self.preconditions, start=1)
+        ) or "// No explicit preconditions declared"
+        harness_code = f"""// AUTO-GENERATED MOVY V0.0.4 SOVEREIGN ORACLE: {self.property_id}
+// TARGET: {binding['qualified_target']}
 // INTENT: {self.intent}
+// BOUND OBJECTS: {obj_comments}
 #[test_only]
-module shadow_oracles::{self.property_id.lower()}_oracle {{
+module shadow_movy_oracles::{prop_slug}_oracle {{
     use sui::test_scenario;
 
-    public fun verify_invariant(pre_val: u64, post_val: u64): bool {{
-        // Preconditions: {', '.join(self.preconditions)}
-        // Observation: {self.observation}
-        post_val >= pre_val
+    const E_PRECONDITION_1: u64 = 1001;
+    const E_INVARIANT_VIOLATION: u64 = 2001;
+
+    public fun check_movy_invariant(pre_val: u64, post_val: u64): bool {{
+        {pre_lines}
+        // Bound observation on {binding['qualified_target']}:
+        ({self.observation})
     }}
 }}
 """
         return {
             "property_id": self.property_id,
-            "target_artifact": "BELOBOG_MOVE_ORACLE",
+            "target_artifact": "MOVY_MOVE_ORACLE",
+            "target": binding["qualified_target"],
             "compiler_status": CompilerStatus.SUPPORTED.value,
             "harness_code": harness_code,
         }
 
     def compile_sui_prover_spec(self) -> Dict[str, Any]:
-        """Compile into formal Move Specification for the Asymptotic Sui Move Prover (Move 2024 specs/ package syntax)."""
-        prop_fn = self.property_id.lower().replace("-", "_")
+        """Compile into target-bound formal Move Specification for the Asymptotic Sui Move Prover."""
+        binding = self._resolve_target_binding()
+        prop_fn = binding["prop_slug"]
+        req_lines = "\n    ".join(
+            f"prover::requires({pre});" for pre in self.preconditions
+        ) or "prover::requires(pre_val > 0);"
         spec_code = f"""// AUTO-GENERATED ASYMPTOTIC SUI PROVER SPEC: {self.property_id}
+// Target: {binding['qualified_target']}
 // Intent: {self.intent}
-#[ext(spec(prove, target = target_pkg::target_mod::target_fun))]
+// Target Versions: {', '.join(self.target_versions)}
+#[ext(spec(prove, target = {binding['qualified_target']}))]
 public fun spec_{prop_fn}(pre_val: u64, post_val: u64) {{
-    prover::requires(pre_val > 0);
-    prover::ensures(post_val >= pre_val);
-    prover::asserts({self.observation});
+    {req_lines}
+    prover::ensures({self.observation});
 }}
 """
         return {
             "property_id": self.property_id,
             "target_artifact": "SUI_MOVE_PROVER_SPEC",
+            "target": binding["qualified_target"],
             "compiler_status": CompilerStatus.SUPPORTED.value,
             "msl_code": spec_code,
         }
 
     def compile_certora_cvlm_rule(self) -> Dict[str, Any]:
-        """Compile into Certora Sui Prover (CVLM) Move rule."""
-        prop_fn = self.property_id.lower().replace("-", "_")
+        """Compile into target-bound Certora Sui Prover (CVLM) Move rule."""
+        binding = self._resolve_target_binding()
+        prop_fn = binding["prop_slug"]
+        req_comments = ", ".join(self.preconditions) or "none"
         cvlm_code = f"""// AUTO-GENERATED CERTORA SUI PROVER (CVLM) RULE: {self.property_id}
+// Target: {binding['qualified_target']}
+// Preconditions: {req_comments}
 module shadow_cvlm::spec_{prop_fn} {{
     use cvlm::asserts::cvlm_assert;
     public fun rule_{prop_fn}() {{
-        // Observation: {self.observation}
+        // Target Observation ({binding['qualified_target']}): {self.observation}
         cvlm_assert!({self.observation});
     }}
 }}
@@ -171,47 +244,63 @@ module shadow_cvlm::spec_{prop_fn} {{
         return {
             "property_id": self.property_id,
             "target_artifact": "CERTORA_CVLM_RULE",
+            "target": binding["qualified_target"],
             "compiler_status": CompilerStatus.SUPPORTED.value,
             "cvlm_code": cvlm_code,
         }
 
     def compile_move_regression_test(self) -> Dict[str, Any]:
-        """Compile into a concrete Move regression test (#[test])."""
+        """Compile into a concrete target-bound Move regression test (#[test]) with real invariant assertion."""
+        binding = self._resolve_target_binding()
+        prop_fn = binding["prop_slug"]
+        obj_refs = ", ".join(o["object_id"] for o in binding["bound_objects"]) or "none"
+        pre_checks = "\n    ".join(
+            f"// precondition: {pre}" for pre in self.preconditions
+        ) or "// precondition: default state"
         test_code = f"""// AUTO-GENERATED REGRESSION TEST: {self.property_id}
+// Target: {binding['qualified_target']} | Objects: {obj_refs}
 #[test]
-fun test_{self.property_id.lower()}_regression() {{
-    // Verifies: {self.observation}
-    assert!(true, 0);
+fun test_{prop_fn}_regression() {{
+    {pre_checks}
+    assert!({self.observation}, 2001);
 }}
 """
         return {
             "property_id": self.property_id,
             "target_artifact": "MOVE_REGRESSION_TEST",
+            "target": binding["qualified_target"],
             "compiler_status": CompilerStatus.SUPPORTED.value,
             "test_code": test_code,
         }
 
     def compile_parallax_replay(self) -> Dict[str, Any]:
-        """Compile into a PARALLAX sui-fork PTB replay payload (SimulateTransaction)."""
+        """Compile into a PARALLAX sui-fork PTB replay payload (TransactionExecutionService/SimulateTransaction)."""
+        binding = self._resolve_target_binding()
         return {
             "property_id": self.property_id,
             "target_artifact": "PARALLAX_PTB_REPLAY",
+            "target": binding["qualified_target"],
             "compiler_status": CompilerStatus.SUPPORTED.value,
             "ptb_simulation_payload": {
+                "grpc_service": "sui.rpc.v2.TransactionExecutionService",
+                "grpc_method": "SimulateTransaction",
+                "target": binding["qualified_target"],
                 "scope": self.transition_scope.value,
                 "target_versions": self.target_versions,
                 "objects": [b.object_id for b in self.state_bindings.values()],
+                "object_bindings": binding["bound_objects"],
+                "preconditions": list(self.preconditions),
                 "observation_assert": self.observation,
             },
         }
 
     def compile_all(self) -> Dict[str, Any]:
-        """Compiles into all 4 canonical verification artifacts."""
+        """Compiles into all canonical Zero-Belobog verification artifacts."""
         return {
             "property_id": self.property_id,
             "intent": self.intent,
             "artifacts": {
-                "belobog_oracle": self.compile_belobog_oracle(),
+                "movy_oracle": self.compile_movy_oracle(),
                 "sui_prover_spec": self.compile_sui_prover_spec(),
                 "certora_cvlm_rule": self.compile_certora_cvlm_rule(),
                 "regression_test": self.compile_move_regression_test(),

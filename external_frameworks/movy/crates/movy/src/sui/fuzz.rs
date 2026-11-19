@@ -27,7 +27,80 @@ struct CanonicalAbiOverlay {
     module_address_to_package: BTreeMap<MoveAddress, MoveAddress>,
 }
 
-fn hydrate_canonical_abis(meta: &mut movy_fuzz::meta::FuzzMetadata) -> usize {
+fn store_has_package_bytecode<T>(store: &CachedStore<T>, pkg_id: &MoveAddress) -> bool {
+    let oid = sui_types::base_types::ObjectID::from(*pkg_id);
+    store
+        .inner
+        .borrow()
+        .object_id_cached(&oid)
+        .is_some_and(|obj| obj.data.try_as_package().is_some())
+}
+
+fn hydrate_canonical_abis<T>(
+    meta: &mut movy_fuzz::meta::FuzzMetadata,
+    store: &CachedStore<T>,
+) -> (usize, usize) {
+    // First prune any previously persisted ABIs/targets whose package bytecode is absent in `store`
+    // so cached fuzz_meta.json snapshots cannot emit runtime `package missing` log floods.
+    let mut pruned = 0usize;
+    let mut missing_existing_pkgs: Vec<MoveAddress> = Vec::new();
+    for pkg_id in meta.base.testing_abis.keys() {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, pkg_id) {
+            missing_existing_pkgs.push(*pkg_id);
+        }
+    }
+    for pkg_id in &missing_existing_pkgs {
+        if meta.base.testing_abis.remove(pkg_id).is_some() {
+            pruned += 1;
+        }
+        meta.base.abis.remove(pkg_id);
+    }
+    if !missing_existing_pkgs.is_empty() {
+        meta.base
+            .module_address_to_package
+            .retain(|_, pkg_id| pkg_id.is_sui_std() || store_has_package_bytecode(store, pkg_id));
+        let before_tf = meta.target_functions.len();
+        let mod_to_pkg = meta.base.module_address_to_package.clone();
+        meta.target_functions.retain(|f| {
+            let resolved = mod_to_pkg
+                .get(&f.0.module_address)
+                .copied()
+                .unwrap_or(f.0.module_address);
+            resolved.is_sui_std()
+                || store_has_package_bytecode(store, &resolved)
+                || store_has_package_bytecode(store, &f.0.module_address)
+        });
+        let removed_tf = before_tf.saturating_sub(meta.target_functions.len());
+        meta.function_scores.retain(|f, _| {
+            let resolved = mod_to_pkg
+                .get(&f.0.module_address)
+                .copied()
+                .unwrap_or(f.0.module_address);
+            resolved.is_sui_std()
+                || store_has_package_bytecode(store, &resolved)
+                || store_has_package_bytecode(store, &f.0.module_address)
+        });
+        meta.specific_function_scores.retain(|f, _| {
+            let resolved = mod_to_pkg
+                .get(&f.0.module_address)
+                .copied()
+                .unwrap_or(f.0.module_address);
+            resolved.is_sui_std()
+                || store_has_package_bytecode(store, &resolved)
+                || store_has_package_bytecode(store, &f.0.module_address)
+        });
+        tracing::info!(
+            "Pruned {} stale ABI packages and {} target functions missing bytecode in CachedStore (sample={:?})",
+            missing_existing_pkgs.len(),
+            removed_tf,
+            missing_existing_pkgs
+                .iter()
+                .take(8)
+                .map(|p| p.to_canonical_string(true))
+                .collect::<Vec<_>>()
+        );
+    }
+
     let overlay_env = std::env::var("SHADOW_CANONICAL_ABIS_PATH").ok();
     let overlay_candidates = [
         overlay_env.as_deref(),
@@ -40,17 +113,22 @@ fn hydrate_canonical_abis(meta: &mut movy_fuzz::meta::FuzzMetadata) -> usize {
         .map(std::path::Path::new)
         .find(|p| p.is_file())
     else {
-        return 0;
+        return (0, pruned);
     };
     let Ok(fp) = std::fs::File::open(overlay_path) else {
-        return 0;
+        return (0, pruned);
     };
     let reader = std::io::BufReader::with_capacity(2 * 1024 * 1024, fp);
     let Ok(overlay) = serde_json::from_reader::<_, CanonicalAbiOverlay>(reader) else {
-        return 0;
+        return (0, pruned);
     };
     let mut added = 0usize;
+    let mut skipped_missing: Vec<String> = Vec::new();
     for (pkg_id, pkg_abi) in overlay.testing_abis {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, &pkg_id) {
+            skipped_missing.push(pkg_id.to_canonical_string(true));
+            continue;
+        }
         if !meta.base.testing_abis.contains_key(&pkg_id) {
             meta.base.testing_abis.insert(pkg_id, pkg_abi.clone());
             added += 1;
@@ -88,15 +166,28 @@ fn hydrate_canonical_abis(meta: &mut movy_fuzz::meta::FuzzMetadata) -> usize {
         }
     }
     for (pkg_id, pkg_abi) in overlay.abis {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, &pkg_id) {
+            continue;
+        }
         meta.base.abis.entry(pkg_id).or_insert(pkg_abi);
     }
     for (mod_addr, pkg_id) in overlay.module_address_to_package {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, &pkg_id) {
+            continue;
+        }
         meta.base
             .module_address_to_package
             .entry(mod_addr)
             .or_insert(pkg_id);
     }
-    added
+    if !skipped_missing.is_empty() {
+        tracing::info!(
+            "Skipped {} canonical overlay ABIs missing bytecode PackageObject in CachedStore (sample={:?})",
+            skipped_missing.len(),
+            skipped_missing.iter().take(8).collect::<Vec<_>>()
+        );
+    }
+    (added, pruned)
 }
 
 use crate::sui::{
@@ -231,41 +322,6 @@ impl SuiFuzzArgs {
             let dump = inner.inner.take();
             (meta, dump)
         };
-        let abis_added = hydrate_canonical_abis(&mut meta);
-        let is_test_only_helper =
-            |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
-        let before_targets = meta.target_functions.len();
-        meta.target_functions
-            .retain(|f| !is_test_only_helper(&f.1));
-        meta.function_scores
-            .retain(|f, _| !is_test_only_helper(&f.1));
-        meta.specific_function_scores
-            .retain(|f, _| !is_test_only_helper(&f.1));
-        let scrubbed_test_helpers = before_targets.saturating_sub(meta.target_functions.len());
-        if scrubbed_test_helpers > 0 {
-            tracing::info!(
-                "Scrubbed {} test-only (*_for_testing) functions from FuzzMetadata target list (remaining={})",
-                scrubbed_test_helpers,
-                meta.target_functions.len()
-            );
-        }
-        if abis_added > 0 || scrubbed_test_helpers > 0 {
-            tracing::info!(
-                "Hydrated {} canonical DeFi/Oracle package ABIs into FuzzMetadata (testing_abis={}, abis={})",
-                abis_added,
-                meta.base.testing_abis.len(),
-                meta.base.abis.len()
-            );
-            if let Some(out_dir) = &self.output
-                && let Ok(meta_bytes) = serde_json::to_vec(&meta)
-            {
-                let tmp_p = out_dir.join("fuzz_meta.json.tmp");
-                let dst_p = out_dir.join("fuzz_meta.json");
-                if std::fs::write(&tmp_p, &meta_bytes).is_ok() {
-                    let _ = std::fs::rename(&tmp_p, &dst_p);
-                }
-            }
-        }
         let lcov = self
             .lcov
             .as_ref()
@@ -352,6 +408,42 @@ impl SuiFuzzArgs {
             );
         }
         store.restore_snapshot(dump);
+        let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store);
+        let is_test_only_helper =
+            |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
+        let before_targets = meta.target_functions.len();
+        meta.target_functions
+            .retain(|f| !is_test_only_helper(&f.1));
+        meta.function_scores
+            .retain(|f, _| !is_test_only_helper(&f.1));
+        meta.specific_function_scores
+            .retain(|f, _| !is_test_only_helper(&f.1));
+        let scrubbed_test_helpers = before_targets.saturating_sub(meta.target_functions.len());
+        if scrubbed_test_helpers > 0 {
+            tracing::info!(
+                "Scrubbed {} test-only (*_for_testing) functions from FuzzMetadata target list (remaining={})",
+                scrubbed_test_helpers,
+                meta.target_functions.len()
+            );
+        }
+        if abis_added > 0 || abis_pruned > 0 || scrubbed_test_helpers > 0 {
+            tracing::info!(
+                "Canonical ABI sync complete: hydrated={}, pruned_missing_bytecode={}, testing_abis={}, abis={}",
+                abis_added,
+                abis_pruned,
+                meta.base.testing_abis.len(),
+                meta.base.abis.len()
+            );
+            if let Some(out_dir) = &self.output
+                && let Ok(meta_bytes) = serde_json::to_vec(&meta)
+            {
+                let tmp_p = out_dir.join("fuzz_meta.json.tmp");
+                let dst_p = out_dir.join("fuzz_meta.json");
+                if std::fs::write(&tmp_p, &meta_bytes).is_ok() {
+                    let _ = std::fs::rename(&tmp_p, &dst_p);
+                }
+            }
+        }
         if initial_env_len > 0 && initial_env_len < 10_485_760 {
             if let Some(out_dir) = &self.output {
                 if let Ok(merged_bytes) = bcs::to_bytes(&store.dump_snapshot()) {

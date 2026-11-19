@@ -4,7 +4,7 @@
 Synchronizes the complete canonical Dual-Graph & Domain Knowledge across:
 1. KùzuDB (`data/memory/kuzu_db`)
 2. Neo4j (`bolt://127.0.0.1:7687` or configured endpoint)
-3. Cognee ECL Store (`data/memory/cognee_feedback.json` + SQLite `cognee_fp_penalties` & `cognee_telemetry_events`)
+3. Cognee ECL Store (`data/memory/cognee_feedback.json` + SQLite `cognee_arm_penalties` & `cognee_telemetry_events`)
 4. Graphnosis (`data/memory/graphnosis.gai`)
 5. Sophia III (`data/memory/asi_arch_memory.db`)
 6. PUMA (`data/memory/move_rules.metta`)
@@ -560,7 +560,7 @@ def build_174_dual_graph_nodes_and_99_edges(
             fn_nid = f"DG_FN_{p['entry_protocol'].upper()}_{p['function_name'].upper()}_{pcode}"
 
         props = json.dumps({
-            "assertion_status": "CONFIRMED",
+            "assertion_status": "EXTRACTED",
             "package_digest": f"0x{hashlib.sha256(p['entry_protocol'].encode()).hexdigest()[:16]}",
             "formal_invariant": p["formal_invariant"],
             "move_defect_class": p["move_defect_class"],
@@ -599,10 +599,11 @@ def build_174_dual_graph_nodes_and_99_edges(
             "target_id": fn_nid,
             "edge_type": "IMPLEMENTS_PROPERTY",
             "channel": p["triplet_channel"],
-            "properties_json": json.dumps({"assertion_status": "CONFIRMED"}),
+            "properties_json": json.dumps({"assertion_status": "EXTRACTED"}),
         })
 
-    # 2. 12 ToolExecution nodes + 12 Finding nodes + 12 TESTS edges + 12 PRODUCED edges
+    # 2. 12 Calibration Execution Seed nodes + 12 Calibration Reference nodes + 12 TESTS + 12 PRODUCED edges
+    # Strictly labeled as CALIBRATION_SEED (never hardcoded CONFIRMED production findings; AGENTS.md §4.1).
     for g3 in calibrations_16[:12]:
         ex_nid = f"DG_EXEC_{g3['calibration_id']}"
         find_nid = f"DG_FIND_{g3['calibration_id']}"
@@ -620,8 +621,13 @@ def build_174_dual_graph_nodes_and_99_edges(
             "protocol_name": g3["protocol_name"],
             "package_version": g3["vuln_package_digest"],
             "channel": "Betrag",
-            "title": f"Execution {g3['verification_backends']} on {g3['pattern_code']}",
-            "properties_json": json.dumps({"execution_status": "COMPLETED", "property_status": "DISPROVED", "patched_fp": 0}),
+            "title": f"Calibration Harness Seed {g3['verification_backends']} on {g3['pattern_code']}",
+            "properties_json": json.dumps({
+                "execution_status": "CALIBRATION_SEED",
+                "property_status": "CALIBRATION_REFERENCE",
+                "is_calibration_harness": True,
+                "patched_fp": 0,
+            }),
             "content_sha256": ex_hash,
         })
         dg_nodes.append({
@@ -632,8 +638,12 @@ def build_174_dual_graph_nodes_and_99_edges(
             "protocol_name": g3["protocol_name"],
             "package_version": g3["vuln_package_digest"],
             "channel": "Betrag",
-            "title": f"Confirmed Finding: {g3['title']}",
-            "properties_json": json.dumps({"assertion_status": "CONFIRMED", "loss_usd": g3["historical_loss_usd"]}),
+            "title": f"Calibration Reference: {g3['title']}",
+            "properties_json": json.dumps({
+                "assertion_status": "CALIBRATION_SEED",
+                "is_calibration_harness": True,
+                "historical_loss_usd": g3["historical_loss_usd"],
+            }),
             "content_sha256": find_hash,
         })
         dg_edges.append({
@@ -642,7 +652,7 @@ def build_174_dual_graph_nodes_and_99_edges(
             "target_id": prop_nid,
             "edge_type": "TESTS",
             "channel": "Betrag",
-            "properties_json": json.dumps({"solver_independent": True}),
+            "properties_json": json.dumps({"is_calibration_harness": True}),
         })
         dg_edges.append({
             "edge_id": f"DGE_PRODUCES_{g3['calibration_id']}",
@@ -650,7 +660,7 @@ def build_174_dual_graph_nodes_and_99_edges(
             "target_id": find_nid,
             "edge_type": "PRODUCED",
             "channel": "Betrag",
-            "properties_json": json.dumps({"reproduced_on_fork": True}),
+            "properties_json": json.dumps({"reproduced_on_fork": False, "is_calibration_harness": True}),
         })
 
     expected_nodes = len(patterns_75) * 2 + 24
@@ -694,33 +704,11 @@ def sync_all_stores(
     }
 
     # =========================================================================
-    # 1. Cognee ECL Feedback Engine (JSON + Insights — preserved incrementally)
+    # 1. Cognee ECL Feedback Engine (JSON + Insights — preserved strictly from real runs,
+    #    zero synthetic RUN-FP / RUN-CALIB injections per AGENTS.md §3 & §4.1)
     # =========================================================================
     cognee_path = str(memory_dir / "cognee_feedback.json")
     cognee = CogneeEclFeedbackEngine(storage_path=cognee_path)
-    sample_runs = [
-        {"run_id": "RUN-FP-001", "tool_name": "sui_prover", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: emergency admin pause flag is set", "arm": "admin_pause_invariant_arm"},
-        {"run_id": "RUN-FP-002", "tool_name": "movy", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: oracle timestamp staleness lag within confidence", "arm": "oracle_lag_liquidation_dust_flash"},
-        {"run_id": "RUN-FP-003", "tool_name": "movy", "execution_status": "CRASH", "property_status": "UNKNOWN", "error_message": "missing function init_market_for_testing in module", "arm": "cetus_clmm_tick_arm"},
-        {"run_id": "RUN-FP-004", "tool_name": "z3_cvc5", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: paused pool state", "arm": "admin_pause_invariant_arm"},
-        {"run_id": "RUN-FP-005", "tool_name": "z3_cvc5", "execution_status": "SUCCESS", "property_status": "CONTRADICTED", "error_message": "Counterexample: emergency pause state", "arm": "admin_pause_invariant_arm"},
-    ]
-    for sr in sample_runs:
-        cognee.process_result(sr, strategy_arm=sr["arm"])
-    for cal in calibrations_16:
-        cognee.process_result(
-            {
-                "run_id": f"RUN-{cal['calibration_id']}",
-                "target_package": cal["protocol_name"],
-                "target_module": cal["template_id"],
-                "target_function": cal["pattern_code"],
-                "tool_name": cal["verification_backends"],
-                "execution_status": "SUCCESS",
-                "property_status": "VERIFIED",
-                "error_message": f"Calibrated on {cal['vuln_package_digest']} vs {cal['patched_package_digest']}",
-            },
-            strategy_arm=f"arm_{cal['template_id'].lower()}",
-        )
     report["cognee_ecl"] = {
         "storage_path": cognee_path,
         "insights_count": len(cognee.insights),
@@ -845,6 +833,7 @@ def sync_all_stores(
 
         report["kuzu_db"] = {
             "db_path": kuzu_path,
+            "kuzu_connected": True,
             "counts": kuzu_counts,
             "benchmark": kuzu_engine.benchmark_latency(),
             "multihop_w1_w10": kuzu_engine.run_w1_to_w10_multihop_queries(iterations=2),
@@ -852,7 +841,8 @@ def sync_all_stores(
     else:
         report["kuzu_db"] = {
             "db_path": kuzu_path,
-            "counts": dict(report["canonical_counts"]),
+            "kuzu_connected": False,
+            "counts": None,
             "benchmark": kuzu_engine.benchmark_latency(),
         }
 
@@ -891,9 +881,9 @@ def sync_all_stores(
             assertion_id=aid,
             subject_node_id=f"DG_PROP_{cal['pattern_code']}",
             invariant_rule=cal["title"],
-            status=AssertionStatus.CONFIRMED,
-            provenance=cal["verification_backends"],
-            confidence=1.0,
+            status=AssertionStatus.HYPOTHESIZED,
+            provenance=f"CALIBRATION_SEED:{cal['verification_backends']}",
+            confidence=0.5,
         )
     gai.save_engram()
     report["graphnosis_gai"] = {
@@ -929,23 +919,23 @@ def sync_all_stores(
     cur.executescript("""
         CREATE TABLE IF NOT EXISTS graph_nodes (
             node_id TEXT PRIMARY KEY,
-            graph_plane TEXT,
-            map_layer TEXT,
-            node_label TEXT,
-            protocol_name TEXT,
-            package_version TEXT,
-            channel TEXT,
-            title TEXT,
-            properties_json TEXT,
-            content_sha256 TEXT
+            node_label TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            properties_json TEXT NOT NULL DEFAULT '{}',
+            content_sha256 TEXT NOT NULL DEFAULT '',
+            graph_plane TEXT DEFAULT '',
+            map_layer TEXT DEFAULT '',
+            protocol_name TEXT DEFAULT '',
+            package_version TEXT DEFAULT '',
+            channel TEXT DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS graph_edges (
             edge_id TEXT PRIMARY KEY,
-            source_id TEXT,
-            target_id TEXT,
-            edge_type TEXT,
-            channel TEXT,
-            properties_json TEXT
+            source_id TEXT NOT NULL DEFAULT '',
+            target_id TEXT NOT NULL DEFAULT '',
+            edge_type TEXT NOT NULL DEFAULT '',
+            properties_json TEXT NOT NULL DEFAULT '{}',
+            channel TEXT DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS domain_patterns (
             pattern_id TEXT PRIMARY KEY,
@@ -997,7 +987,7 @@ def sync_all_stores(
             bounty_quality_score REAL,
             ucb1_bandit_score REAL
         );
-        CREATE TABLE IF NOT EXISTS cognee_fp_penalties (
+        CREATE TABLE IF NOT EXISTS cognee_arm_penalties (
             strategy_arm TEXT PRIMARY KEY,
             cumulative_penalty REAL,
             consecutive_contradictions INTEGER,
@@ -1005,12 +995,35 @@ def sync_all_stores(
         );
     """)
 
+    # Idempotent ALTER TABLE migration for SQLite DBs initialized by memory_graph.py's 5-column DDL
+    gn_cols = {row[1] for row in cur.execute("PRAGMA table_info(graph_nodes)").fetchall()}
+    for col_name in ("graph_plane", "map_layer", "protocol_name", "package_version", "channel"):
+        if col_name not in gn_cols:
+            cur.execute(f"ALTER TABLE graph_nodes ADD COLUMN {col_name} TEXT DEFAULT ''")
+    ge_cols = {row[1] for row in cur.execute("PRAGMA table_info(graph_edges)").fetchall()}
+    if "channel" not in ge_cols:
+        cur.execute("ALTER TABLE graph_edges ADD COLUMN channel TEXT DEFAULT ''")
+
     cur.executemany(
-        "INSERT OR REPLACE INTO graph_nodes VALUES (:node_id, :graph_plane, :map_layer, :node_label, :protocol_name, :package_version, :channel, :title, :properties_json, :content_sha256)",
+        """
+        INSERT OR REPLACE INTO graph_nodes (
+            node_id, graph_plane, map_layer, node_label, protocol_name,
+            package_version, channel, title, properties_json, content_sha256
+        ) VALUES (
+            :node_id, :graph_plane, :map_layer, :node_label, :protocol_name,
+            :package_version, :channel, :title, :properties_json, :content_sha256
+        )
+        """,
         dg_nodes_174,
     )
     cur.executemany(
-        "INSERT OR REPLACE INTO graph_edges VALUES (:edge_id, :source_id, :target_id, :edge_type, :channel, :properties_json)",
+        """
+        INSERT OR REPLACE INTO graph_edges (
+            edge_id, source_id, target_id, edge_type, channel, properties_json
+        ) VALUES (
+            :edge_id, :source_id, :target_id, :edge_type, :channel, :properties_json
+        )
+        """,
         dg_edges_99,
     )
     cur.executemany(
@@ -1032,13 +1045,13 @@ def sync_all_stores(
     for arm, pen in cognee.strategy_penalties.items():
         cc = cognee.consecutive_contradiction_counts.get(arm, 0)
         cur.execute(
-            "INSERT OR REPLACE INTO cognee_fp_penalties VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO cognee_arm_penalties (strategy_arm, cumulative_penalty, consecutive_contradictions, updated_at) VALUES (?, ?, ?, ?)",
             (arm, pen, cc, time.time()),
         )
     conn.commit()
 
     sqlite_counts = {}
-    for tbl in ["graph_nodes", "graph_edges", "domain_patterns", "propertyspec_templates", "calibration_pairs", "multi_defect_combinations", "sophia_episodes", "cognee_fp_penalties"]:
+    for tbl in ["graph_nodes", "graph_edges", "domain_patterns", "propertyspec_templates", "calibration_pairs", "multi_defect_combinations", "sophia_episodes", "cognee_arm_penalties"]:
         try:
             cur.execute(f"SELECT count(*) FROM {tbl}")
             sqlite_counts[tbl] = cur.fetchone()[0]
@@ -1073,11 +1086,9 @@ def sync_all_stores(
     }
 
     # =========================================================================
-    # 6. Neo4j Synchronization (Bolt :7687 with Ubuntu LAN Fallback)
+    # 6. Neo4j Synchronization (Bolt :7687 — strictly configured URI / 127.0.0.1 default)
     # =========================================================================
-    neo4j_candidates = [neo4j_uri]
-    if neo4j_uri in ("bolt://127.0.0.1:7687", "bolt://localhost:7687"):
-        neo4j_candidates.append("bolt://192.168.178.41:7687")
+    neo4j_candidates = [neo4j_uri or "bolt://127.0.0.1:7687"]
 
     invariants_verif = load_rescued_verifikationswissen_invariants()
     proto_rows = [

@@ -271,9 +271,8 @@ fn resolve_canonical_neo4j_http() -> String {
     if crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint("http://127.0.0.1:7474", 150) {
         return "http://127.0.0.1:7474".to_string();
     }
-    if crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint("http://192.168.178.41:7474", 150) {
-        return "http://192.168.178.41:7474".to_string();
-    }
+    // Fail closed to local loopback when NEO4J_HTTP_URL / NEO4J_URI is unset;
+    // legacy home-LAN endpoints (e.g. 192.168.178.41) are never probed by default.
     "http://127.0.0.1:7474".to_string()
 }
 
@@ -808,52 +807,71 @@ except Exception as e:
         Ok((type_edge_count, static_findings_count))
     }
 
-    /// Ingests Movy / SQLite tables directly into Kùzu CPG structure.
+    /// Scans a Movy SQLite file with a bounded subprocess timeout and SHA-256 content digest,
+    /// returning an honest `"delegated_to_l2_engine"` status rather than pretending a read-only
+    /// table count wrote into Kùzu (`no fake SUCCESS`).
     pub fn ingest_movy_sqlite_to_kuzu(&self, sqlite_path: &Path) -> Result<serde_json::Value, String> {
         if !sqlite_path.exists() {
             return Err(format!("SQLite file not found: {}", sqlite_path.display()));
         }
+        let file_sha256 = {
+            use sha2::{Digest, Sha256};
+            let bytes = std::fs::read(sqlite_path)
+                .map_err(|e| format!("Failed reading SQLite file '{}': {}", sqlite_path.display(), e))?;
+            let mut h = Sha256::new();
+            h.update(&bytes);
+            format!("{:x}", h.finalize())
+        };
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
-        let py_code = format!(
-            r#"
+        let py_code = r#"
 import sqlite3, json, sys
-sys.path.insert(0, ".")
+sqlite_path = sys.argv[1]
+sha_digest = sys.argv[2]
 try:
-    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
-    engine = KuzuCpgEngine(db_path=r"{}", reset_existing=False, read_only=True)
-
-    conn = sqlite3.connect(r"{}")
+    conn = sqlite3.connect(sqlite_path, timeout=5)
     cursor = conn.cursor()
     cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
     tables = [row[0] for row in cursor.fetchall()]
 
-    ingested = {{}}
+    counts = {}
     for t in tables:
         try:
-            cursor.execute(f"SELECT COUNT(*) FROM {{t}};")
-            cnt = cursor.fetchone()[0]
-            ingested[t] = cnt
+            safe_t = t.replace('"', '""')
+            cursor.execute(f'SELECT COUNT(*) FROM "{safe_t}";')
+            counts[t] = cursor.fetchone()[0]
         except Exception as e:
-            ingested[t] = str(e)
+            counts[t] = str(e)
     conn.close()
-    print(json.dumps({{"status": "SUCCESS", "sqlite_path": r"{}", "tables_scanned": tables, "counts": ingested}}))
+    print(json.dumps({
+        "status": "delegated_to_l2_engine",
+        "kuzu_write_performed": False,
+        "sqlite_path": sqlite_path,
+        "sqlite_sha256": sha_digest,
+        "tables_scanned": tables,
+        "counts": counts,
+    }))
 except Exception as e:
-    print(json.dumps({{"status": "error", "message": str(e)}}))
-"#,
-            self.config.kuzu_db_path.display(),
-            sqlite_path.display(),
-            sqlite_path.display()
-        );
+    print(json.dumps({"status": "error", "message": str(e)}))
+"#;
 
-        let out = std::process::Command::new(&py_bin)
-            .arg("-c")
-            .arg(&py_code)
-            .output()
-            .map_err(|e| format!("Failed to invoke python for SQLite-to-Kùzu ingestion: {}", e))?;
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.args([
+            "-c",
+            py_code,
+            &sqlite_path.display().to_string(),
+            &file_sha256,
+        ]);
+        let out = run_command_with_timeout(cmd, Self::kuzu_query_timeout())
+            .map_err(|e| format!("Failed/timed out scanning SQLite for Kùzu handoff: {}", e))?;
 
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
-        serde_json::from_str(last_line).map_err(|e| format!("Failed to parse ingestion JSON: {}", e))
+        let last_line = stdout
+            .lines()
+            .rev()
+            .find(|l| l.trim().starts_with('{'))
+            .unwrap_or(stdout.trim());
+        serde_json::from_str(last_line)
+            .map_err(|e| format!("Failed to parse SQLite scan JSON: {}", e))
     }
 
     /// Records an episodic memory entry into Sophia III SQLite (`asi_arch_memory.db`) via Python or direct CLI bridge.
@@ -1100,16 +1118,7 @@ except Exception as e:
                  producer.module = $module, \
                  producer.function = $function, \
                  producer.package_digest = $package_digest, \
-                 producer.updated_at = timestamp() \
-             MERGE (shared:StateObjectNode {node_id: $mod_state_id}) \
-             SET shared.protocol = $protocol, \
-                 shared.module = $module \
-             MERGE (proto_shared:StateObjectNode {node_id: $proto_state_id}) \
-             SET proto_shared.protocol = $protocol \
-             MERGE (producer)-[:WRITES]->(shared) \
-             MERGE (producer)-[:ACQUIRES_MUT]->(shared) \
-             MERGE (producer)-[:READS]->(proto_shared) \
-             MERGE (producer)-[:WRITES]->(proto_shared)",
+                 producer.updated_at = timestamp()",
         );
 
         if create_candidate {
@@ -1240,11 +1249,13 @@ except Exception as e:
             .collect();
 
         let digest_clean = mission_key_tuple.package_digest.trim();
+        let is_refuted_dead_end = verdict.eq_ignore_ascii_case("dead_end_refuted");
         let is_fp_verdict = (verdict.contains("REJECTED")
-            || verdict.eq_ignore_ascii_case("dead_end_refuted")
             || verdict.eq_ignore_ascii_case("CONTRADICTED"))
-            && !verdict.eq_ignore_ascii_case("TECHNICAL_WITNESS_SUB_THRESHOLD");
-        let prov_assertion_status = if is_fp_verdict {
+            && !verdict.eq_ignore_ascii_case("TECHNICAL_WITNESS_SUB_THRESHOLD")
+            && !is_refuted_dead_end;
+        let is_negative_cache_verdict = is_fp_verdict || is_refuted_dead_end;
+        let prov_assertion_status = if is_negative_cache_verdict {
             "CONTRADICTED"
         } else if Self::is_candidate_or_witness_verdict(verdict) {
             "CONFIRMED"
@@ -1278,6 +1289,7 @@ except Exception as e:
                     arm_name, ucb1_score, triplet_id, digest_clean, mission_key_tuple.checkpoint_or_state_hash, mission_key_tuple.tool_policy_version
                 )
             },
+            "is_negative_cache": is_negative_cache_verdict,
             "is_false_positive": is_fp_verdict,
         });
 
@@ -1345,7 +1357,7 @@ for dbp in p["db_paths"]:
         )""")
         ep_cols = {r[1] for r in cur.execute("PRAGMA table_info(sophia_episodes)").fetchall()}
         ep_id = f"EP-DAEMON-{hashlib.sha256((p['topology_hash'] + ':' + p['invariant_id']).encode()).hexdigest()[:16].upper()}"
-        new_neg = 1 if p["is_false_positive"] else 0
+        new_neg = 1 if (p.get("is_negative_cache") or p["is_false_positive"]) else 0
         new_verdict = p["verdict"]
         new_notes = p["notes"]
         hit_count = 1
@@ -1685,10 +1697,10 @@ for dbp in p["db_paths"]:
         errors.append(f"{rp}: {exc}")
 print(json.dumps({"errors": errors}))
 "#;
-        let out = std::process::Command::new(&py_bin)
-            .args(["-c", py_script, &payload.to_string()])
-            .output()
-            .map_err(|e| format!("Failed to persist strategy_bandit_state ({}): {}", py_bin, e))?;
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.args(["-c", py_script, &payload.to_string()]);
+        let out = run_command_with_timeout(cmd, std::time::Duration::from_secs(15))
+            .map_err(|e| format!("Failed/timed out persisting strategy_bandit_state ({}): {}", py_bin, e))?;
         if !out.status.success() {
             return Err(format!(
                 "strategy_bandit_state persist exited {}: {}",
@@ -1759,10 +1771,10 @@ for dbp in p["db_paths"]:
         errors.append(f"{rp}: {exc}")
 print(json.dumps({"state": found, "errors": errors}))
 "#;
-        let out = std::process::Command::new(&py_bin)
-            .args(["-c", py_script, &payload.to_string()])
-            .output()
-            .map_err(|e| format!("Failed to load strategy_bandit_state ({}): {}", py_bin, e))?;
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.args(["-c", py_script, &payload.to_string()]);
+        let out = run_command_with_timeout(cmd, std::time::Duration::from_secs(15))
+            .map_err(|e| format!("Failed/timed out loading strategy_bandit_state ({}): {}", py_bin, e))?;
         if !out.status.success() {
             return Err(format!(
                 "strategy_bandit_state load exited {}: {}",
@@ -1947,16 +1959,8 @@ print(json.dumps({"state": found, "errors": errors}))
                       SET producer.id = $producer_node_id, producer.protocol = $protocol, \
                           producer.module = $target_module, producer.package_digest = $digest, \
                           producer.updated_at = timestamp() \
-                      MERGE (shared:StateObjectNode {node_id: $mod_state_id}) \
-                      SET shared.protocol = $protocol, shared.module = $target_module \
-                      MERGE (proto_shared:StateObjectNode {node_id: $proto_state_id}) \
-                      SET proto_shared.protocol = $protocol \
                       MERGE (exec)-[:PRODUCES_CANDIDATE]->(f) \
-                      MERGE (f)-[:VERIFIES_DEFECT_IN]->(producer) \
-                      MERGE (producer)-[:WRITES]->(shared) \
-                      MERGE (producer)-[:ACQUIRES_MUT]->(shared) \
-                      MERGE (producer)-[:READS]->(proto_shared) \
-                      MERGE (producer)-[:WRITES]->(proto_shared)";
+                      MERGE (f)-[:VERIFIES_DEFECT_IN]->(producer)";
         let params = serde_json::json!({
             "finding_id": finding.job_id,
             "property_id": finding.property_id,
@@ -2209,86 +2213,105 @@ for db_path in db_paths:
             prev_cc.saturating_sub(1)
         };
 
-        let err_lower = error_message.to_lowercase();
-        let (category, explanation, harness_rule, base_penalty) =
-            if err_lower.contains("pause") || err_lower.contains("emergency") {
-                (
-                    "ADMIN_PAUSE_CAP_FP",
-                    "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
-                    "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
-                    -0.10_f64,
-                )
-            } else if err_lower.contains("oracle") || err_lower.contains("staleness") || err_lower.contains("timestamp") {
-                (
-                    "ORACLE_CONFIDENCE_LAG_FP",
-                    "Oracle price deviation allowed by legitimate confidence interval / staleness threshold.",
-                    "tighten_staleness_guard: requires clock.timestamp_ms - oracle.publish_time <= max_allowed_lag;",
-                    -0.12_f64,
-                )
-            } else if err_lower.contains("missing function") || err_lower.contains("init_market") {
-                (
-                    "MISSING_HARNESS_HELPER",
-                    "Fuzzer harness requires test initialization helper function.",
-                    "inject_helper_function: fun init_market_for_testing(ctx: &mut TxContext);",
-                    -0.05_f64,
-                )
-            } else if err_lower.contains("rejected_rule2") || err_lower.contains("fork_replay") {
-                (
-                    "FORK_REPLAY_UNREPRODUCED",
-                    "Candidate was not reproduced with anomalous extraction on PARALLAX Sui fork.",
-                    "require_fork_state_replay_with_positive_net_extraction",
-                    -0.08_f64,
-                )
-            } else if err_lower.contains("rejected_rule1") || err_lower.contains("solver_echo") {
-                (
-                    "SINGLE_TOOL_OR_ECHO_FP",
-                    "Candidate lacked independent cross-family dual-tool corroboration.",
-                    "require_cross_family_corroboration",
-                    -0.09_f64,
-                )
-            } else if err_lower.contains("rejected_rule3") || err_lower.contains("economic_unviable") || err_lower.contains("rounding_noise") {
-                (
-                    "ECONOMIC_UNVIABLE_OR_ROUNDING",
-                    "Measured net extraction did not exceed gas cost and rounding noise floor.",
-                    "require_positive_net_extraction_above_gas",
-                    -0.08_f64,
-                )
-            } else if err_lower.contains("rejected_rule4") || err_lower.contains("capability_authorization") {
-                (
-                    "CAPABILITY_AUTH_SANITY_FP",
-                    "Candidate depended on synthetic capability or unauthorized admin assumptions.",
-                    "forbid_synthetic_admin_capability",
-                    -0.10_f64,
-                )
-            } else if err_lower.contains("rejected_rule6") || err_lower.contains("rejected_rule7") || err_lower.contains("bounty_gate") {
-                (
-                    "MISSING_INVARIANT_OR_EVIDENCE",
-                    "Candidate failed formal invariant strictness, witness, or 0.85 bounty threshold.",
-                    "bind_target_invariant_and_immutable_evidence",
-                    -0.08_f64,
-                )
-            } else {
-                (
-                    "OVERCONSTRAINED_SPEC",
-                    "Solver refuted property under edge boundary conditions.",
-                    "relax_postcondition_or_verify_revert_semantics",
-                    -0.08_f64,
-                )
-            };
+        let (category, explanation, harness_rule, delta, updated_pen) = if !is_contradicted {
+            // Non-contradicted / confirmed outcomes NEVER incur a negative Cognee penalty!
+            // Existing prior penalty decays smoothly toward 0.0 under gamma = 0.95.
+            let prev_pen = store_json
+                .get("strategy_penalties")
+                .and_then(|m| m.get(strategy_arm))
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let decayed_prev = ((prev_pen * 0.95).clamp(-0.40, 0.0) * 10000.0).round() / 10000.0;
+            (
+                "CONFIRMED_OR_NON_CONTRADICTED",
+                "Execution outcome was not contradicted; no negative Cognee penalty applied.",
+                "preserve_current_preconditions",
+                0.0_f64,
+                decayed_prev,
+            )
+        } else {
+            let err_lower = error_message.to_lowercase();
+            let (category, explanation, harness_rule, base_penalty) =
+                if err_lower.contains("pause") || err_lower.contains("emergency") {
+                    (
+                        "ADMIN_PAUSE_CAP_FP",
+                        "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
+                        "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
+                        -0.10_f64,
+                    )
+                } else if err_lower.contains("oracle") || err_lower.contains("staleness") || err_lower.contains("timestamp") {
+                    (
+                        "ORACLE_CONFIDENCE_LAG_FP",
+                        "Oracle price deviation allowed by legitimate confidence interval / staleness threshold.",
+                        "tighten_staleness_guard: requires clock.timestamp_ms - oracle.publish_time <= max_allowed_lag;",
+                        -0.12_f64,
+                    )
+                } else if err_lower.contains("missing function") || err_lower.contains("init_market") {
+                    (
+                        "MISSING_HARNESS_HELPER",
+                        "Fuzzer harness requires test initialization helper function.",
+                        "inject_helper_function: fun init_market_for_testing(ctx: &mut TxContext);",
+                        -0.05_f64,
+                    )
+                } else if err_lower.contains("rejected_rule2") || err_lower.contains("fork_replay") {
+                    (
+                        "FORK_REPLAY_UNREPRODUCED",
+                        "Candidate was not reproduced with anomalous extraction on PARALLAX Sui fork.",
+                        "require_fork_state_replay_with_positive_net_extraction",
+                        -0.08_f64,
+                    )
+                } else if err_lower.contains("rejected_rule1") || err_lower.contains("solver_echo") {
+                    (
+                        "SINGLE_TOOL_OR_ECHO_FP",
+                        "Candidate lacked independent cross-family dual-tool corroboration.",
+                        "require_cross_family_corroboration",
+                        -0.09_f64,
+                    )
+                } else if err_lower.contains("rejected_rule3") || err_lower.contains("economic_unviable") || err_lower.contains("rounding_noise") {
+                    (
+                        "ECONOMIC_UNVIABLE_OR_ROUNDING",
+                        "Measured net extraction did not exceed gas cost and rounding noise floor.",
+                        "require_positive_net_extraction_above_gas",
+                        -0.08_f64,
+                    )
+                } else if err_lower.contains("rejected_rule4") || err_lower.contains("capability_authorization") {
+                    (
+                        "CAPABILITY_AUTH_SANITY_FP",
+                        "Candidate depended on synthetic capability or unauthorized admin assumptions.",
+                        "forbid_synthetic_admin_capability",
+                        -0.10_f64,
+                    )
+                } else if err_lower.contains("rejected_rule6") || err_lower.contains("rejected_rule7") || err_lower.contains("bounty_gate") {
+                    (
+                        "MISSING_INVARIANT_OR_EVIDENCE",
+                        "Candidate failed formal invariant strictness, witness, or 0.85 bounty threshold.",
+                        "bind_target_invariant_and_immutable_evidence",
+                        -0.08_f64,
+                    )
+                } else {
+                    (
+                        "OVERCONSTRAINED_SPEC",
+                        "Solver refuted property under edge boundary conditions.",
+                        "relax_postcondition_or_verify_revert_semantics",
+                        -0.08_f64,
+                    )
+                };
 
-        let multiplier = if curr_cc >= 3 { 2.5 } else { 1.0 };
-        let raw_delta = base_penalty * multiplier;
-        // Strictly clamp single delta within canonical [-0.40, -0.15] range
-        let delta = ((raw_delta.clamp(-0.40, -0.15)) * 10000.0).round() / 10000.0;
+            let multiplier = if curr_cc >= 3 { 2.5 } else { 1.0 };
+            let raw_delta = base_penalty * multiplier;
+            // Strictly clamp single contradiction delta within canonical [-0.40, -0.15] range
+            let delta = ((raw_delta.clamp(-0.40, -0.15)) * 10000.0).round() / 10000.0;
 
-        let prev_pen = store_json
-            .get("strategy_penalties")
-            .and_then(|m| m.get(strategy_arm))
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        // Apply temporal decay (gamma = 0.95) to prevent permanent UCB1 arm starvation
-        let decayed_prev = prev_pen * 0.95;
-        let updated_pen = ((decayed_prev + delta).clamp(-0.40, -0.15) * 10000.0).round() / 10000.0;
+            let prev_pen = store_json
+                .get("strategy_penalties")
+                .and_then(|m| m.get(strategy_arm))
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            // Apply temporal decay (gamma = 0.95) to prevent permanent UCB1 arm starvation
+            let decayed_prev = prev_pen * 0.95;
+            let updated_pen = ((decayed_prev + delta).clamp(-0.40, -0.15) * 10000.0).round() / 10000.0;
+            (category, explanation, harness_rule, delta, updated_pen)
+        };
 
         // Deterministic event/insight id derived from job/run_id so SQLite & JSON deduplicate cleanly
         let insight_id = {
@@ -2817,14 +2840,17 @@ print(json.dumps({"errors": errors}))
     }
 
     /// Executes `DualGraphState::generate_self_sorting_cypher_feedback_query()` against Neo4j L3
-    /// and returns prioritized candidate identifiers (`producer_id`, `propagator_id`, `monetizer_id`).
-    pub async fn fetch_self_sorting_cypher_candidates(&self) -> Vec<String> {
-        let mut candidates = Vec::new();
+    /// and returns structured 3-tuple `AutoComboCandidate`s (`producer_id`, `propagator_id`,
+    /// `monetizer_id`, `seed_evidence`, `priority_hint`) without flattening the causal chain!
+    pub async fn fetch_self_sorting_auto_combo_candidates(
+        &self,
+    ) -> Vec<crate::dual_graph::AutoComboCandidate> {
+        let mut out = Vec::new();
         if matches!(
             self.config.active_mode,
             DataPlaneMode::KuzuEmbedded | DataPlaneMode::LocalKuzuOffline
         ) {
-            return candidates;
+            return out;
         }
         let cypher = crate::dual_graph::DualGraphState::generate_self_sorting_cypher_feedback_query();
         if let Ok(body) = self.query_neo4j_cypher(cypher, serde_json::json!({})).await {
@@ -2835,17 +2861,70 @@ print(json.dumps({"errors": errors}))
                 .and_then(|res| res.get("data"))
                 .and_then(|d| d.as_array())
             {
-                for item in rows {
+                for (idx, item) in rows.iter().enumerate() {
                     if let Some(row) = item.get("row").and_then(|r| r.as_array()) {
-                        for col_idx in 0..row.len().min(3) {
-                            if let Some(node_id) = row[col_idx].as_str() {
-                                let trimmed = node_id.trim();
-                                if !trimmed.is_empty() && !candidates.iter().any(|x| x == trimmed) {
-                                    candidates.push(trimmed.to_string());
-                                }
-                            }
+                        let producer_id = row
+                            .first()
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .unwrap_or("")
+                            .to_string();
+                        let propagator_id = row
+                            .get(1)
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .unwrap_or("")
+                            .to_string();
+                        let monetizer_id = row
+                            .get(2)
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .unwrap_or("")
+                            .to_string();
+                        if producer_id.is_empty() && propagator_id.is_empty() && monetizer_id.is_empty() {
+                            continue;
                         }
+                        let seed_evidence: Vec<String> = match row.get(3) {
+                            Some(serde_json::Value::Array(arr)) => arr
+                                .iter()
+                                .filter_map(|v| v.as_str().map(str::trim))
+                                .filter(|s| !s.is_empty())
+                                .map(str::to_string)
+                                .collect(),
+                            Some(serde_json::Value::String(s)) if !s.trim().is_empty() => {
+                                vec![s.trim().to_string()]
+                            }
+                            _ => Vec::new(),
+                        };
+                        let priority_hint = row
+                            .get(4)
+                            .and_then(|v| v.as_f64())
+                            .filter(|v| v.is_finite() && *v > 0.0)
+                            .unwrap_or_else(|| (1.0 - (idx as f64 * 0.05)).clamp(0.1, 1.0));
+                        out.push(crate::dual_graph::AutoComboCandidate {
+                            producer_id,
+                            propagator_id,
+                            monetizer_id,
+                            seed_evidence,
+                            priority_hint,
+                        });
                     }
+                }
+            }
+        }
+        out
+    }
+
+    /// Executes `DualGraphState::generate_self_sorting_cypher_feedback_query()` against Neo4j L3
+    /// and returns prioritized candidate identifiers (`producer_id`, `propagator_id`, `monetizer_id`).
+    pub async fn fetch_self_sorting_cypher_candidates(&self) -> Vec<String> {
+        let combos = self.fetch_self_sorting_auto_combo_candidates().await;
+        let mut candidates = Vec::new();
+        for c in combos {
+            for node_id in [c.producer_id, c.propagator_id, c.monetizer_id] {
+                let trimmed = node_id.trim();
+                if !trimmed.is_empty() && !candidates.iter().any(|x| x == trimmed) {
+                    candidates.push(trimmed.to_string());
                 }
             }
         }
@@ -2971,88 +3050,101 @@ print(json.dumps({"hit": hit, "errors": errors}))
         false
     }
 
+    /// Executes a single bounded live Cypher subprocess query against Kùzu L2 (no heuristic
+    /// fallback) so `kuzu_cache::KuzuHintCache` can distinguish fresh live L2 reads from
+    /// lock-contention / timeout errors (`LockedDegraded` with 30s backoff).
+    pub fn query_kuzu_w1_w10_live_subprocess_only(
+        &self,
+        module: &str,
+        function: &str,
+    ) -> Result<Vec<String>, String> {
+        let db_path = self.resolve_kuzu_l2_db_path();
+        if !db_path.exists() {
+            return Err(format!("kuzu_db_not_found:{}", db_path.display()));
+        }
+        let fn_escaped = function.replace('\'', "");
+        let mod_escaped = module.replace('\'', "");
+        let is_l2_schema = db_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.eq_ignore_ascii_case("kuzu_l2_db"));
+        let cypher = if is_l2_schema {
+            format!(
+                "MATCH (f:Function)-[r]->(t) \
+                 WHERE f.name CONTAINS '{}' OR f.module CONTAINS '{}' OR f.id CONTAINS '{}' \
+                 RETURN DISTINCT label(r) AS rel, coalesce(f.name, '') AS fn_name, \
+                        coalesce(f.module, '') AS mod_name LIMIT 12",
+                fn_escaped, mod_escaped, mod_escaped
+            )
+        } else {
+            format!(
+                "MATCH (f:FunctionNode)-[r]->(t) \
+                 WHERE f.function_name CONTAINS '{}' OR f.module_name CONTAINS '{}' OR f.id CONTAINS '{}' \
+                 RETURN DISTINCT label(r) AS rel, coalesce(f.function_name, '') AS fn_name, \
+                        coalesce(f.module_name, '') AS mod_name LIMIT 12",
+                fn_escaped, mod_escaped, mod_escaped
+            )
+        };
+        let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.arg(&script_path)
+            .arg("--db-path")
+            .arg(&db_path)
+            .arg("--query")
+            .arg(&cypher);
+        let out = run_command_with_timeout(cmd, Self::kuzu_query_timeout())?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(format!(
+                "kuzu_subprocess_exit_{}:{}",
+                out.status,
+                stderr.chars().take(180).collect::<String>()
+            ));
+        }
+        let mut hints = Vec::new();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
+                if let Some(err_msg) = val.get("error").and_then(|e| e.as_str()) {
+                    if !err_msg.trim().is_empty() {
+                        return Err(format!("kuzu_query_error:{}", err_msg.trim()));
+                    }
+                }
+                if let Some(rows) = val.get("rows").and_then(|r| r.as_array()) {
+                    for r in rows {
+                        if let Some(rel) = r.as_str().or_else(|| r.get(0).and_then(|x| x.as_str())) {
+                            if !rel.trim().is_empty() {
+                                hints.push(format!("kuzu_rel:{}", rel.trim()));
+                            }
+                        }
+                        let fn_name = r.get(1).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
+                        let mod_name = r.get(2).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
+                        if !fn_name.is_empty() {
+                            let qualified = if fn_name.contains("::") || mod_name.is_empty() {
+                                fn_name.to_string()
+                            } else {
+                                format!("{}::{}", mod_name, fn_name)
+                            };
+                            hints.push(format!("fn_hint:{}", qualified));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(hints)
+    }
+
     /// Queries Kùzu L2 (`SHADOW_KUZU_L2_DB_PATH` -> `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db`
     /// -> `data/memory/kuzu_l2_db` -> fallback `data/memory/kuzu_db`) for W1..W10 structural predicates
     /// with a bounded subprocess timeout (default 15s) so a locked Kùzu DB can NEVER hang the daemon.
     pub fn query_kuzu_w1_w10_structural_hints(&self, module: &str, function: &str) -> Vec<String> {
-        let mut hints = Vec::new();
-        let db_path = self.resolve_kuzu_l2_db_path();
-
-        if db_path.exists() {
-            let fn_escaped = function.replace('\'', "");
-            let mod_escaped = module.replace('\'', "");
-            let is_l2_schema = db_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.eq_ignore_ascii_case("kuzu_l2_db"));
-            let cypher = if is_l2_schema {
-                format!(
-                    "MATCH (f:Function)-[r]->(t) \
-                     WHERE f.name CONTAINS '{}' OR f.module CONTAINS '{}' OR f.id CONTAINS '{}' \
-                     RETURN DISTINCT label(r) AS rel, coalesce(f.name, '') AS fn_name, \
-                            coalesce(f.module, '') AS mod_name LIMIT 12",
-                    fn_escaped, mod_escaped, mod_escaped
-                )
-            } else {
-                format!(
-                    "MATCH (f:FunctionNode)-[r]->(t) \
-                     WHERE f.function_name CONTAINS '{}' OR f.module_name CONTAINS '{}' OR f.id CONTAINS '{}' \
-                     RETURN DISTINCT label(r) AS rel, coalesce(f.function_name, '') AS fn_name, \
-                            coalesce(f.module_name, '') AS mod_name LIMIT 12",
-                    fn_escaped, mod_escaped, mod_escaped
-                )
-            };
-            let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
-            let mut cmd = std::process::Command::new(&py_bin);
-            cmd.arg(&script_path)
-                .arg("--db-path")
-                .arg(&db_path)
-                .arg("--query")
-                .arg(&cypher);
-            match run_command_with_timeout(cmd, Self::kuzu_query_timeout()) {
-                Ok(out) if out.status.success() => {
-                    let stdout = String::from_utf8_lossy(&out.stdout);
-                    if let Some(last) = stdout.lines().rev().find(|l| l.trim().starts_with('{')) {
-                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
-                            if let Some(rows) = val.get("rows").and_then(|r| r.as_array()) {
-                                for r in rows {
-                                    if let Some(rel) = r.as_str().or_else(|| r.get(0).and_then(|x| x.as_str())) {
-                                        if !rel.trim().is_empty() {
-                                            hints.push(format!("kuzu_rel:{}", rel.trim()));
-                                        }
-                                    }
-                                    let fn_name = r.get(1).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
-                                    let mod_name = r.get(2).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
-                                    if !fn_name.is_empty() {
-                                        let qualified = if fn_name.contains("::") || mod_name.is_empty() {
-                                            fn_name.to_string()
-                                        } else {
-                                            format!("{}::{}", mod_name, fn_name)
-                                        };
-                                        hints.push(format!("fn_hint:{}", qualified));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Ok(out) => {
-                    eprintln!(
-                        "[KUZU-L2] Query exited {} on {}: {}",
-                        out.status,
-                        db_path.display(),
-                        String::from_utf8_lossy(&out.stderr).trim()
-                    );
-                }
-                Err(err) => {
-                    eprintln!(
-                        "[KUZU-L2] Query timed out / failed on {}: {}",
-                        db_path.display(),
-                        err
-                    );
-                }
+        let mut hints = match self.query_kuzu_w1_w10_live_subprocess_only(module, function) {
+            Ok(h) => h,
+            Err(err) => {
+                eprintln!("[KUZU-L2] Live query degraded: {}", err);
+                Vec::new()
             }
-        }
+        };
 
         let m_low = module.to_lowercase();
         let f_low = function.to_lowercase();

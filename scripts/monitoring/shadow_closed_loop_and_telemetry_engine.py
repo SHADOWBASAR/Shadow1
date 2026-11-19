@@ -25,17 +25,33 @@ from urllib.parse import urlparse
 SHM_DIR = "/dev/shm/shadow_ipc"
 METRICS_FILE = os.path.join(SHM_DIR, "metrics.prom")
 LIVE_STATE_FILE = os.path.join(SHM_DIR, "live_state.json")
+KUZU_L2_SUMMARY_FILE = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
 
 MOVY_RUNS_DIR = "/mnt/disks/shadow-data/movy_runs"
 DATA_DIR = "/mnt/disks/shadow-data/Shadow1/data"
 MEMORY_DIR = os.path.join(DATA_DIR, "memory")
 FINDINGS_DIR = os.path.join(DATA_DIR, "findings")
 
-SQLITE_UNIFIED = "/mnt/disks/shadow-data/shadow_unified_graph.sqlite3"
+
+def _default_sqlite_unified_path():
+    candidates = [
+        os.path.join(MOVY_RUNS_DIR, "shadow_unified_graph.sqlite3"),
+        os.path.join(DATA_DIR, "movy_analysis.sqlite3"),
+        "/mnt/disks/shadow-data/shadow_unified_graph.sqlite3",
+    ]
+    for cand in candidates:
+        if os.path.exists(cand):
+            return cand
+    return candidates[0]
+
+
+SQLITE_UNIFIED = _default_sqlite_unified_path()
+SQLITE_MOVY_ANALYSIS = os.path.join(DATA_DIR, "movy_analysis.sqlite3")
 SQLITE_ASI_ARCH = os.path.join(MEMORY_DIR, "asi_arch_memory.db")
 SQLITE_SOPHIA = os.path.join(MEMORY_DIR, "sophia_anti_loop.db")
 KUZU_DB_PATH = os.path.join(MEMORY_DIR, "kuzu_db")
 GRAPHNOSIS_GAI = os.path.join(MEMORY_DIR, "graphnosis.gai")
+PARALLAX_CUTOVER_ISO = os.environ.get("SHADOW_V13_CUTOVER_ISO", "2026-11-19T00:00:00")
 
 try:
     import numpy as np
@@ -63,6 +79,10 @@ KNOWN_MOVY_TARGETS = [
     "scallop_protocol",
     "suilend",
     "x_oracle",
+    "sui_x_oracle_rules",
+    "turbos_bucket_aftermath",
+    "w9_clmm_hydrated",
+    "w10_orderbook_hydrated",
     "triplet1_cetus_navi_deepbook",
     "triplet2_scallop_suilend_xoracle",
 ]
@@ -82,16 +102,6 @@ EXCLUDED_RUN_DIRS = {
 def open_sqlite_ro(db_path):
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
     conn.execute("PRAGMA busy_timeout=5000;")
-    return conn
-
-
-def open_sqlite_wal(db_path):
-    conn = sqlite3.connect(db_path, timeout=30.0)
-    try:
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA busy_timeout=30000;")
-    except Exception:
-        pass
     return conn
 
 
@@ -138,6 +148,12 @@ GLOBAL_STATE = {
         "kuzu_nodes": "KUZU_DB_PATH: isolated read_only subprocess sum over NODE tables; NaN on error/unavailable",
         "kuzu_edges": "KUZU_DB_PATH: isolated read_only subprocess sum over REL tables; NaN on error/unavailable",
         "kuzu_tables": "KUZU_DB_PATH: isolated read_only subprocess CALL show_tables() count; NaN on error/unavailable",
+        "kuzu_l2_nodes": "KUZU_L2_SUMMARY_FILE: lock-free JSON summary emitted by L0-L9 engine; NaN on error/unavailable",
+        "kuzu_l2_edges": "KUZU_L2_SUMMARY_FILE: lock-free JSON summary emitted by L0-L9 engine; NaN on error/unavailable",
+        "kuzu_l2_schema_valid": "KUZU_L2_SUMMARY_FILE: lock-free schema_valid boolean (1/0); NaN on error/unavailable",
+        "z3_sat_models": "solver_racing_metrics.json: grounded BYTECODE_GROUNDED_SMT2 Z3 SAT count (0 when none, NaN on read error)",
+        "cvc5_sat_models": "solver_racing_metrics.json: grounded BYTECODE_GROUNDED_SMT2 cvc5 SAT count (0 when none, NaN on read error)",
+        "parallax_anomalous_extractions": "SQLITE_ASI_ARCH verified_findings_v4: post-cutover non-synthetic E3 >$100 WITNESS_CONFIRMED rows (0 when none, NaN on read error)",
         "unified_graph_verified_findings": "SQLITE_UNIFIED: SELECT count(*) FROM unified_verified_findings; distinct from Sophia; NaN on error/unavailable",
         "asi_arch_verified_findings_v4": "SQLITE_ASI_ARCH: SELECT count(*) FROM verified_findings_v4; NaN on error/unavailable",
         "sophia_confirmed_episodes": "SQLITE_ASI_ARCH: SELECT count(*) FROM sophia_episodes WHERE verdict IN ('WITNESS_CONFIRMED', 'verified_pattern'); NaN on error/unavailable",
@@ -149,16 +165,19 @@ GLOBAL_STATE = {
     "kuzu_nodes": math.nan,
     "kuzu_edges": math.nan,
     "kuzu_tables": math.nan,
+    "kuzu_l2_nodes": math.nan,
+    "kuzu_l2_edges": math.nan,
+    "kuzu_l2_schema_valid": math.nan,
     "neo4j_dual_graph_nodes": math.nan,
     "neo4j_relationships": math.nan,
     "movy_campaigns": {},
-    "total_cycles": 0,
-    "total_seeds": 0,
-    "total_abort_seeds": 0,
-    "total_crashes": 0,
-    "total_instructions": 0,
-    "total_executions": 0,
-    "total_coverage_hits": 0,
+    "total_cycles": math.nan,
+    "total_seeds": math.nan,
+    "total_abort_seeds": math.nan,
+    "total_crashes": math.nan,
+    "total_instructions": math.nan,
+    "total_executions": math.nan,
+    "total_coverage_hits": math.nan,
     "movy_runs": math.nan,
     "z3_sat_models": 0,
     "cvc5_sat_models": 0,
@@ -403,7 +422,125 @@ def probe_sui_fork_checkpoint(port=9002):
     return math.nan
 
 
-PROCESSED_CRASHES = set()
+def probe_kuzu_l2_summary(summary_path=None):
+    """Lock-free read of Kuzu L2 JSON summary emitted by L0-L9 engine (`kuzu_l2_summary.json`)."""
+    path = KUZU_L2_SUMMARY_FILE if summary_path is None else summary_path
+    if not path or not os.path.exists(path):
+        return math.nan, math.nan, math.nan, f"kuzu_l2_summary_missing:{path}"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return math.nan, math.nan, math.nan, "kuzu_l2_summary_not_object"
+        nodes = int(data["nodes"]) if data.get("nodes") is not None else math.nan
+        edges = int(data["edges"]) if data.get("edges") is not None else math.nan
+        schema_valid = (
+            (1 if bool(data["schema_valid"]) else 0)
+            if "schema_valid" in data and data["schema_valid"] is not None
+            else math.nan
+        )
+        return nodes, edges, schema_valid, None
+    except Exception as exc:
+        return math.nan, math.nan, math.nan, f"kuzu_l2_summary_error:{exc}"
+
+
+def probe_grounded_solver_metrics(metrics_path=None):
+    """Read grounded Z3/cvc5 SAT model counts from `solver_racing_metrics.json`.
+
+    Returns `(z3_sat, cvc5_sat, err)`: `(0, 0, None)` when file absent or 0 grounded SATs;
+    `(NaN, NaN, err)` on read/parse error. Never counts ungrounded template SATs.
+    """
+    path = (
+        os.path.join(MOVY_RUNS_DIR, "solver_racing_metrics.json")
+        if metrics_path is None
+        else metrics_path
+    )
+    if not path or not os.path.exists(path):
+        return 0, 0, None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return math.nan, math.nan, "solver_metrics_not_object"
+        if (
+            data.get("grounded_only") is True
+            and "z3_grounded_sat_count" in data
+            and "cvc5_grounded_sat_count" in data
+        ):
+            return (
+                int(data["z3_grounded_sat_count"]),
+                int(data["cvc5_grounded_sat_count"]),
+                None,
+            )
+        z3_cnt = 0
+        cvc5_cnt = 0
+        for row in data.get("recent_races") or []:
+            if not isinstance(row, dict) or row.get("grounded") is not True:
+                continue
+            if (row.get("z3") or {}).get("status") == "SAT":
+                z3_cnt += 1
+            if (row.get("cvc5") or {}).get("status") == "SAT":
+                cvc5_cnt += 1
+        return z3_cnt, cvc5_cnt, None
+    except Exception as exc:
+        return math.nan, math.nan, f"solver_metrics_error:{exc}"
+
+
+_SYNTHETIC_FINDING_MARKERS = (
+    "_defensive_audit",
+    "_for_testing",
+    "synthetic",
+    "calibration",
+    "mock",
+    "find-seed-anchor",
+)
+
+
+def probe_parallax_e3_extractions(conn):
+    """Count genuine post-cutover non-synthetic E3 (>$100) WITNESS_CONFIRMED rows in `verified_findings_v4`."""
+    cur = conn.cursor()
+    tbl = cur.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='verified_findings_v4'"
+    ).fetchone()
+    if not tbl:
+        return 0
+    cols = [r[1] for r in cur.execute("PRAGMA table_info(verified_findings_v4)").fetchall()]
+    col_set = set(cols)
+    status_col = "gate_status" if "gate_status" in col_set else ("status" if "status" in col_set else None)
+    usd_cols = [c for c in ("bounty_estimate_usd", "tvl_risk_usd", "delta_accum_usd") if c in col_set]
+    if not status_col or not usd_cols:
+        return 0
+
+    select_cols = list(cols)
+    rows = cur.execute(f"SELECT {', '.join(select_cols)} FROM verified_findings_v4").fetchall()
+    confirmed = 0
+    for row in rows:
+        rec = dict(zip(select_cols, row))
+        st_val = str(rec.get(status_col) or "").strip().upper()
+        if st_val != "WITNESS_CONFIRMED":
+            continue
+        usd_vals = []
+        for uc in usd_cols:
+            raw_u = rec.get(uc)
+            if raw_u is not None:
+                try:
+                    usd_vals.append(float(raw_u))
+                except (TypeError, ValueError):
+                    pass
+        if not usd_vals or max(usd_vals) <= 100.0:
+            continue
+        ident_blob = " ".join(
+            str(rec.get(k) or "")
+            for k in ("finding_id", "protocol", "affected_target", "target_protocol", "target_module", "raw_payload")
+            if k in rec
+        ).lower()
+        if any(marker in ident_blob for marker in _SYNTHETIC_FINDING_MARKERS):
+            continue
+        if "updated_at" in rec and rec.get("updated_at"):
+            if str(rec["updated_at"]).strip() < PARALLAX_CUTOVER_ISO:
+                continue
+        confirmed += 1
+    return confirmed
 
 
 def init_ipc():
@@ -412,69 +549,6 @@ def init_ipc():
         os.chmod(SHM_DIR, 0o777)
     except Exception:
         pass
-
-
-def parse_smt_model(text: str) -> dict:
-    model = {}
-    pattern = r'\(define-fun\s+([^\s\(\)]+)\s+\(\)\s+\(_\s+BitVec\s+\d+\)\s+([^()]+|\(_\s+bv\d+\s+\d+\))\)'
-    for m in re.finditer(pattern, text):
-        name = m.group(1).strip()
-        raw_val = m.group(2).strip()
-        int_val = None
-        if raw_val.startswith('#x') or raw_val.startswith('#X'):
-            int_val = int(raw_val[2:], 16)
-        elif raw_val.startswith('#b') or raw_val.startswith('#B'):
-            int_val = int(raw_val[2:], 2)
-        elif 'bv' in raw_val:
-            bv_match = re.search(r'bv(\d+)', raw_val)
-            if bv_match:
-                int_val = int(bv_match.group(1))
-        else:
-            try:
-                int_val = int(raw_val)
-            except ValueError:
-                pass
-        if int_val is not None:
-            model[name] = int_val
-    return model
-
-
-def solve_qf_bv_dual(smt2_code: str, timeout_sec: int = 5) -> tuple:
-    tmp_smt = f"/tmp/_smt_{int(time.time()*1000)}.smt2"
-    with open(tmp_smt, "w", encoding="utf-8") as f:
-        f.write(smt2_code)
-
-    z3_sat = False
-    z3_model = {}
-    try:
-        res = subprocess.run(["/usr/bin/z3", tmp_smt], capture_output=True, text=True, timeout=timeout_sec)
-        out = res.stdout
-        if "sat" in out.split():
-            z3_sat = True
-            z3_model = parse_smt_model(out)
-    except Exception:
-        pass
-
-    cvc5_sat = False
-    cvc5_model = {}
-    try:
-        res = subprocess.run(
-            ["/usr/local/bin/cvc5", "--produce-models", tmp_smt],
-            capture_output=True, text=True, timeout=timeout_sec
-        )
-        out = res.stdout
-        if "sat" in out.split():
-            cvc5_sat = True
-            cvc5_model = parse_smt_model(out)
-    except Exception:
-        pass
-
-    try:
-        os.remove(tmp_smt)
-    except Exception:
-        pass
-
-    return (z3_sat, z3_model, cvc5_sat, cvc5_model)
 
 
 def _discover_movy_runs():
@@ -533,12 +607,12 @@ def collect_telemetry():
         if not os.path.exists(c_dir):
             c_dir = os.path.join(r_dir, "crashes")
 
-        c = 0
-        s = 0
-        a = 0
-        i = 0
-        ex = 0
-        cov = 0
+        c = math.nan
+        s = math.nan
+        a = math.nan
+        i = math.nan
+        ex = math.nan
+        cov = math.nan
         if os.path.exists(eval_f):
             try:
                 with open(eval_f, "r", encoding="utf-8") as f:
@@ -554,6 +628,9 @@ def collect_telemetry():
                 eval_errors += 1
                 probe_errors[f"movy_eval:{r}"] = str(exc)
                 c = s = a = i = ex = cov = math.nan
+        else:
+            eval_errors += 1
+            probe_errors[f"movy_eval:{r}"] = f"missing:{eval_f}"
 
         try:
             q_count = len([f for f in os.listdir(q_dir) if not f.startswith(".")]) if os.path.exists(q_dir) else 0
@@ -595,10 +672,16 @@ def collect_telemetry():
     if crash_dir_errors > 0 and crash_dir_successes == 0:
         total_crashes = math.nan
 
+    # Grounded Dual-Solver SAT metrics (read-only from solver_racing_metrics.json)
+    z3_sat_models, cvc5_sat_models, solver_metrics_err = probe_grounded_solver_metrics()
+    if solver_metrics_err:
+        probe_errors["solver_racing_metrics"] = solver_metrics_err
+
     # SQLite graph mirror counts (strictly separate from Kuzu L2; NaN on unavailable/error).
     sqlite_graph_nodes = math.nan
     sqlite_graph_edges = math.nan
     asi_arch_verified_findings_v4 = math.nan
+    parallax_extractions = 0
     sophia_episodes = math.nan
     sophia_neg_cache = math.nan
     sophia_tokens = math.nan
@@ -627,6 +710,12 @@ def collect_telemetry():
                 probe_errors["asi_arch_verified_findings_v4"] = str(exc)
 
             try:
+                parallax_extractions = probe_parallax_e3_extractions(conn)
+            except Exception as exc:
+                parallax_extractions = math.nan
+                probe_errors["parallax_anomalous_extractions"] = str(exc)
+
+            try:
                 cur.execute("SELECT count(*) FROM sophia_episodes")
                 sophia_episodes = int(cur.fetchone()[0])
                 cur.execute("SELECT count(*) FROM sophia_episodes WHERE negative_cache = 1")
@@ -648,7 +737,9 @@ def collect_telemetry():
                 sophia_confirmed_episodes = math.nan
                 probe_errors["sophia_confirmed_episodes"] = str(exc)
         except Exception as exc:
+            parallax_extractions = math.nan
             probe_errors["sqlite_asi_arch"] = str(exc)
+            probe_errors["parallax_anomalous_extractions"] = str(exc)
         finally:
             if conn is not None:
                 try:
@@ -658,10 +749,15 @@ def collect_telemetry():
     else:
         probe_errors["sqlite_asi_arch"] = f"missing:{SQLITE_ASI_ARCH}"
 
-    # Real Kuzu L2 database probe via bounded read-only subprocess (never mirrored from SQLite).
+    # Real Kuzu L1 database probe via bounded read-only subprocess (never mirrored from SQLite).
     kuzu_nodes, kuzu_edges, kuzu_tables, kuzu_err = probe_kuzu_counts(KUZU_DB_PATH)
     if kuzu_err:
         probe_errors["kuzu"] = kuzu_err
+
+    # Lock-free Kuzu L2 JSON summary emitted by L0-L9 engine.
+    kuzu_l2_nodes, kuzu_l2_edges, kuzu_l2_schema_valid, kuzu_l2_err = probe_kuzu_l2_summary(KUZU_L2_SUMMARY_FILE)
+    if kuzu_l2_err:
+        probe_errors["kuzu_l2_summary"] = kuzu_l2_err
 
     # Unified graph verified findings (distinct from Sophia; NaN on unavailable/error).
     unified_graph_verified_findings = math.nan
@@ -820,6 +916,12 @@ def collect_telemetry():
         GLOBAL_STATE["kuzu_nodes"] = kuzu_nodes
         GLOBAL_STATE["kuzu_edges"] = kuzu_edges
         GLOBAL_STATE["kuzu_tables"] = kuzu_tables
+        GLOBAL_STATE["kuzu_l2_nodes"] = kuzu_l2_nodes
+        GLOBAL_STATE["kuzu_l2_edges"] = kuzu_l2_edges
+        GLOBAL_STATE["kuzu_l2_schema_valid"] = kuzu_l2_schema_valid
+        GLOBAL_STATE["z3_sat_models"] = z3_sat_models
+        GLOBAL_STATE["cvc5_sat_models"] = cvc5_sat_models
+        GLOBAL_STATE["parallax_extractions"] = parallax_extractions
         GLOBAL_STATE["unified_graph_verified_findings"] = unified_graph_verified_findings
         GLOBAL_STATE["asi_arch_verified_findings_v4"] = asi_arch_verified_findings_v4
         GLOBAL_STATE["sophia_confirmed_episodes"] = sophia_confirmed_episodes
@@ -924,6 +1026,15 @@ def write_prometheus_metrics():
     lines.append("# HELP kuzu_tables Real table count in Kuzu L2 database via CALL show_tables() (NaN if unavailable)")
     lines.append("# TYPE kuzu_tables gauge")
     lines.append(f'kuzu_tables {fv(st.get("kuzu_tables", math.nan))}')
+    lines.append("# HELP kuzu_l2_nodes Lock-free Kuzu L2 node count from /dev/shm/shadow_ipc/kuzu_l2_summary.json (NaN if unavailable)")
+    lines.append("# TYPE kuzu_l2_nodes gauge")
+    lines.append(f'kuzu_l2_nodes {fv(st.get("kuzu_l2_nodes", math.nan))}')
+    lines.append("# HELP kuzu_l2_edges Lock-free Kuzu L2 edge count from /dev/shm/shadow_ipc/kuzu_l2_summary.json (NaN if unavailable)")
+    lines.append("# TYPE kuzu_l2_edges gauge")
+    lines.append(f'kuzu_l2_edges {fv(st.get("kuzu_l2_edges", math.nan))}')
+    lines.append("# HELP kuzu_l2_schema_valid Lock-free Kuzu L2 schema validity flag (1=valid, 0=invalid, NaN if unavailable)")
+    lines.append("# TYPE kuzu_l2_schema_valid gauge")
+    lines.append(f'kuzu_l2_schema_valid {fv(st.get("kuzu_l2_schema_valid", math.nan))}')
 
     lines.append("# HELP unified_graph_verified_findings Rows in shadow_unified_graph.sqlite3::unified_verified_findings (distinct from Sophia; NaN on error)")
     lines.append("# TYPE unified_graph_verified_findings gauge")
@@ -1075,107 +1186,15 @@ def run_http_server():
 
 
 def closed_loop_feedback_cycle():
-    global GLOBAL_STATE, PROCESSED_CRASHES
-
-    crash_files = glob.glob(os.path.join(MOVY_RUNS_DIR, "*/output_latest/crashes/*.json")) + glob.glob(os.path.join(MOVY_RUNS_DIR, "*/crashes/*.json"))
-    for cf in crash_files:
-        if "belobog" in cf.lower():
-            continue
-        if os.path.basename(cf).startswith("."):
-            continue
-        cf_key = f"{cf}:{os.path.getmtime(cf)}"
-        if cf_key in PROCESSED_CRASHES:
-            continue
-
-        try:
-            with open(cf, "r", encoding="utf-8") as f:
-                _ = json.load(f)
-
-            smt2 = """(set-logic QF_BV)
-(declare-const flash_amount (_ BitVec 256))
-(declare-const pool_reserve (_ BitVec 256))
-(declare-const fee_rate (_ BitVec 256))
-(declare-const repayment (_ BitVec 256))
-(assert (bvugt flash_amount (_ bv1000000000 256)))
-(assert (bvule flash_amount pool_reserve))
-(assert (= pool_reserve (_ bv1000000000000 256)))
-(assert (= fee_rate (_ bv30 256)))
-(assert (bvult repayment (bvadd flash_amount (_ bv3000000 256))))
-(check-sat)
-(get-model)
-"""
-            z3_sat, z3_mod, cvc5_sat, cvc5_mod = solve_qf_bv_dual(smt2, timeout_sec=5)
-
-            if z3_sat or cvc5_sat:
-                with STATE_LOCK:
-                    if z3_sat:
-                        GLOBAL_STATE["z3_sat_models"] += 1
-                    if cvc5_sat:
-                        GLOBAL_STATE["cvc5_sat_models"] += 1
-                    GLOBAL_STATE["parallax_extractions"] += 1
-
-                cand_queues = [
-                    os.path.join(MOVY_RUNS_DIR, "suilend", "output_latest", "queue"),
-                    os.path.join(MOVY_RUNS_DIR, "scallop_protocol", "output_latest", "queue"),
-                    os.path.join(MOVY_RUNS_DIR, "cetus_clmm", "output_latest", "queue"),
-                    os.path.join(MOVY_RUNS_DIR, "navi_prime", "output_latest", "queue"),
-                    os.path.join(MOVY_RUNS_DIR, "triplet2_scallop_suilend_xoracle", "output_latest", "queue"),
-                    os.path.join(MOVY_RUNS_DIR, "x_oracle", "output_latest", "queue"),
-                    os.path.join(MOVY_RUNS_DIR, "source_invariants_1", "queue"),
-                ]
-                target_q = next((q for q in cand_queues if os.path.exists(q)), None)
-                if target_q and os.path.exists(target_q):
-                    q_files = [f for f in os.listdir(target_q) if f.endswith(".json")]
-                    if len(q_files) >= QUEUE_PRUNE_THRESHOLD:
-                        to_prune = sorted(q_files)[:-35000]
-                        for pf in to_prune:
-                            try:
-                                os.remove(os.path.join(target_q, pf))
-                            except Exception:
-                                pass
-
-                    seed_idx = int(time.time() * 1000) % 1000000
-                    seed_path = os.path.join(target_q, f"feedback_{seed_idx}.json")
-                    model = z3_mod if z3_sat else cvc5_mod
-                    val = model.get("flash_amount", 1000000000) % (2**64)
-                    reinforced_payload = {
-                        "ptb": {
-                            "inputs": [
-                                {"type": "pure", "value_u64": val},
-                                {"type": "object", "id": "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"},
-                            ],
-                            "commands": [
-                                {"MoveCall": {"package": "0xefe8", "module": "flash_loan", "function": "borrow_flash_loan", "type_args": ["0x2::sui::SUI"]}},
-                                {"MoveCall": {"package": "0xefe8", "module": "flash_loan", "function": "repay_flash_loan", "type_args": ["0x2::sui::SUI"]}},
-                            ],
-                        },
-                        "outcome": {"events_verdict": "Ok", "effects": {"V2": {"status": "Success"}}},
-                        "display": f"Closed Loop Feedback Injected Seed {seed_idx}",
-                    }
-                    with open(seed_path, "w", encoding="utf-8") as sf:
-                        json.dump(reinforced_payload, sf)
-
-                    if os.path.exists(SQLITE_ASI_ARCH):
-                        try:
-                            conn = open_sqlite_wal(SQLITE_ASI_ARCH)
-                            cur = conn.cursor()
-                            cur.execute(
-                                "INSERT OR IGNORE INTO graph_nodes (node_id, node_label, title, properties_json, content_sha256) VALUES (?, ?, ?, ?, ?)",
-                                (f"FEEDBACK-SEED-{seed_idx}", "VerifiedSeed", f"Reinforced PTB Seed {seed_idx}", json.dumps(reinforced_payload), f"sha_{seed_idx}"),
-                            )
-                            cur.execute(
-                                "INSERT OR IGNORE INTO graph_edges (edge_id, source_id, target_id, edge_type, properties_json) VALUES (?, ?, ?, ?, ?)",
-                                (f"EDGE-SOLVE-{seed_idx}", f"FEEDBACK-SEED-{seed_idx}", "PROP_E1_F2_F1_ORACLE_DUST_FLASH", "SAT_COUNTEREXAMPLE", json.dumps({"z3_sat": z3_sat, "cvc5_sat": cvc5_sat, "bayes_score": 0.945})),
-                            )
-                            conn.commit()
-                            refresh_sqlite_graph_gauges(conn)
-                            conn.close()
-                        except Exception:
-                            pass
-
-            PROCESSED_CRASHES.add(cf_key)
-        except Exception:
-            pass
+    """Read-only guard: :9090 telemetry engine NEVER mutates Movy queues, SQLite DBs,
+    or parallax_anomalous_extractions. Legacy dummy always-SAT & 0xefe8::flash_loan
+    injection permanently removed (V13 E0.6 / Paket C)."""
+    return {
+        "status": "READ_ONLY_TELEMETRY_MODE",
+        "files_created": 0,
+        "sqlite_writes": 0,
+        "parallax_increments": 0,
+    }
 
 
 def run_diagnose():
@@ -1193,10 +1212,10 @@ def run_diagnose():
                 mdata = json.load(mf)
             st["macro_math_and_796_matrix_present"] = True
             st["macro_math_summary"] = {
-                "total_focused_triplets": mdata.get("combinatorial_reduction", {}).get("total_focused_missions", 796),
-                "noise_reduction_pct": mdata.get("combinatorial_reduction", {}).get("noise_reduction_pct", 80.39),
-                "markov_expected_steps": mdata.get("markov_chain", {}).get("expected_steps_E_T_S0", 3.53),
-                "gate_b_bayesian_precision": mdata.get("skry_gate_b", {}).get("analytical_dual_witness_precision", 0.9346),
+                "total_focused_triplets": mdata.get("combinatorial_reduction", {}).get("total_focused_missions"),
+                "noise_reduction_pct": mdata.get("combinatorial_reduction", {}).get("noise_reduction_pct"),
+                "markov_expected_steps": mdata.get("markov_chain", {}).get("expected_steps_E_T_S0"),
+                "gate_b_bayesian_precision": mdata.get("skry_gate_b", {}).get("analytical_dual_witness_precision"),
             }
         except Exception as e:
             st["macro_math_and_796_matrix_present"] = False
@@ -1213,7 +1232,7 @@ def main():
         run_diagnose()
         return
 
-    print("[*] Initializing Project SHADOW Telemetry & Closed-Loop Engine (V13 E0.6 hardened)...", flush=True)
+    print("[*] Initializing Project SHADOW Honest Read-Only Telemetry Engine (:9090, V13)...", flush=True)
     init_ipc()
 
     collect_telemetry()
@@ -1225,11 +1244,7 @@ def main():
     t_http.start()
     print(f"[+] Prometheus HTTP exporter listening on 0.0.0.0:{PROMETHEUS_PORT}/metrics", flush=True)
 
-    closed_loop_feedback_cycle()
-    collect_telemetry()
-    write_prometheus_metrics()
-
-    print("[+] Entering closed-loop feedback and telemetry loop (10s cadence)...", flush=True)
+    print("[+] Entering read-only telemetry loop (10s cadence)...", flush=True)
     loop_count = 0
     while True:
         try:
@@ -1237,15 +1252,15 @@ def main():
             loop_count += 1
             collect_telemetry()
             write_prometheus_metrics()
-            closed_loop_feedback_cycle()
 
             if loop_count % 6 == 0:
                 with STATE_LOCK:
                     print(
                         f"[*] [T={time.strftime('%H:%M:%S')}] Movy Workers: {format_prom_value(GLOBAL_STATE['movy_runs'])} | "
                         f"Active Seeds: {format_prom_value(GLOBAL_STATE['total_seeds'])} | Aborts: {format_prom_value(GLOBAL_STATE['total_abort_seeds'])} | "
-                        f"Cycles: {format_prom_value(GLOBAL_STATE['total_cycles'])} | Z3 SAT: {GLOBAL_STATE['z3_sat_models']} | "
-                        f"cvc5 SAT: {GLOBAL_STATE['cvc5_sat_models']} | Kuzu: {format_prom_value(GLOBAL_STATE['kuzu_nodes'])}N/{format_prom_value(GLOBAL_STATE['kuzu_edges'])}E | "
+                        f"Cycles: {format_prom_value(GLOBAL_STATE['total_cycles'])} | Z3 SAT: {format_prom_value(GLOBAL_STATE['z3_sat_models'])} | "
+                        f"cvc5 SAT: {format_prom_value(GLOBAL_STATE['cvc5_sat_models'])} | Kuzu L1: {format_prom_value(GLOBAL_STATE['kuzu_nodes'])}N/{format_prom_value(GLOBAL_STATE['kuzu_edges'])}E | "
+                        f"Kuzu L2: {format_prom_value(GLOBAL_STATE['kuzu_l2_nodes'])}N/{format_prom_value(GLOBAL_STATE['kuzu_l2_edges'])}E | "
                         f"SQLite Graph Mirror Edges: {format_prom_value(GLOBAL_STATE['sqlite_graph_edges'])}",
                         flush=True,
                     )

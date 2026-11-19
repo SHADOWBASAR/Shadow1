@@ -349,3 +349,120 @@ def test_probe_exceptions_emit_nan_and_strict_json_null(engine, tmp_path, monkey
     assert "kuzu" in saved["probe_errors"]
     assert "graphnosis" in saved["probe_errors"]
     assert "movy_eval:cetus_clmm" in saved["probe_errors"]
+
+
+def test_9090_read_only_honest_parallax_zero_0xefe8_zero_sqlite_writes_and_12_targets(
+    engine, tmp_path, monkeypatch
+):
+    # All 12 active workers must be registered in KNOWN_MOVY_TARGETS
+    assert len(engine.KNOWN_MOVY_TARGETS) == 12
+    for req_target in (
+        "sui_x_oracle_rules",
+        "turbos_bucket_aftermath",
+        "w9_clmm_hydrated",
+        "w10_orderbook_hydrated",
+    ):
+        assert req_target in engine.KNOWN_MOVY_TARGETS
+
+    # Create raw crashes and target queue dirs; :9090 must remain strictly read-only
+    crash_dir = Path(engine.MOVY_RUNS_DIR) / "cetus_clmm" / "output_latest" / "crashes"
+    queue_dir = Path(engine.MOVY_RUNS_DIR) / "suilend" / "output_latest" / "queue"
+    crash_dir.mkdir(parents=True)
+    queue_dir.mkdir(parents=True)
+    (crash_dir / "raw_0.json").write_text('{"display": "raw crash"}', encoding="utf-8")
+
+    with sqlite3.connect(engine.SQLITE_ASI_ARCH) as conn:
+        conn.execute("CREATE TABLE graph_nodes (node_id TEXT PRIMARY KEY)")
+        conn.execute("CREATE TABLE graph_edges (edge_id TEXT PRIMARY KEY)")
+        conn.execute(
+            """CREATE TABLE verified_findings_v4 (
+                finding_id TEXT PRIMARY KEY,
+                protocol TEXT,
+                affected_target TEXT,
+                bounty_estimate_usd REAL,
+                gate_status TEXT,
+                updated_at TEXT
+            )"""
+        )
+        conn.executemany(
+            "INSERT INTO verified_findings_v4 VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                ("F-SYNTH-1", "cetus", "cetus_defensive_audit::pool", 5000.0, "WITNESS_CONFIRMED", "2026-11-19T12:00:00Z"),
+                ("F-PRE-1", "cetus", "cetus::pool", 5000.0, "WITNESS_CONFIRMED", "2026-10-01T12:00:00Z"),
+                ("F-LOW-1", "cetus", "cetus::pool", 50.0, "WITNESS_CONFIRMED", "2026-11-19T12:00:00Z"),
+                ("F-PEND-1", "deepbook", "deepbook::pool", 9000.0, "PENDING_VERIFICATION", "2026-11-19T12:00:00Z"),
+                ("F-REAL-E3", "deepbook", "deepbook::pool", 250.0, "WITNESS_CONFIRMED", "2026-11-19T12:00:00Z"),
+            ],
+        )
+        conn.commit()
+
+    monkeypatch.setattr(engine, "probe_active_movy_workers", lambda: (12, None))
+    monkeypatch.setattr(engine, "probe_kuzu_counts", lambda _p=None: (10, 20, 2, None))
+    monkeypatch.setattr(engine, "_discover_movy_runs", lambda: ["cetus_clmm", "w10_orderbook_hydrated"])
+
+    # Calling closed_loop_feedback_cycle must be a strict read-only no-op
+    res = engine.closed_loop_feedback_cycle()
+    assert res["status"] == "READ_ONLY_TELEMETRY_MODE"
+    assert res["files_created"] == 0
+    assert res["sqlite_writes"] == 0
+    assert list(queue_dir.glob("*.json")) == []
+
+    engine.collect_telemetry()
+    rendered = engine.write_prometheus_metrics()
+    samples = _parse_prom_samples(rendered)
+
+    # Zero 0xefe8::flash_loan queue files created & zero SQLite graph_nodes/graph_edges inserts
+    assert list(queue_dir.glob("*")) == []
+    with sqlite3.connect(engine.SQLITE_ASI_ARCH) as conn:
+        assert conn.execute("SELECT count(*) FROM graph_nodes").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM graph_edges").fetchone()[0] == 0
+
+    # Raw crashes do NOT increment parallax_anomalous_extractions; only the 1 real post-cutover E3 >$100 row counts!
+    assert samples["parallax_anomalous_extractions"] == "1"
+    # Missing eval.json for w10_orderbook_hydrated & cetus_clmm emits NaN, never 0!
+    assert samples['movy_campaign_cycles{run="w10_orderbook_hydrated"}'] == "NaN"
+    assert samples['movy_campaign_cycles{run="cetus_clmm"}'] == "NaN"
+    assert samples["movy_campaign_cycles_total"] == "NaN"
+
+
+def test_9090_l2_summary_and_grounded_solver_metrics(engine, tmp_path, monkeypatch):
+    l2_sum = tmp_path / "kuzu_l2_summary.json"
+    l2_sum.write_text(json.dumps({"nodes": 4321, "edges": 9876, "schema_valid": True}), encoding="utf-8")
+    monkeypatch.setattr(engine, "KUZU_L2_SUMMARY_FILE", str(l2_sum))
+    monkeypatch.setattr(engine, "probe_active_movy_workers", lambda: (12, None))
+    monkeypatch.setattr(engine, "probe_kuzu_counts", lambda _p=None: (100, 200, 5, None))
+
+    # 1. Legacy ungrounded solver_racing_metrics.json -> 0 grounded SATs
+    runs_dir = Path(engine.MOVY_RUNS_DIR)
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    solver_metrics = runs_dir / "solver_racing_metrics.json"
+    solver_metrics.write_text(
+        json.dumps({"sat_count": 9999, "recent_races": [{"z3": {"status": "SAT"}, "cvc5": {"status": "SAT"}}]}),
+        encoding="utf-8",
+    )
+    engine.collect_telemetry()
+    samples = _parse_prom_samples(engine.write_prometheus_metrics())
+    assert samples["kuzu_l2_nodes"] == "4321"
+    assert samples["kuzu_l2_edges"] == "9876"
+    assert samples["kuzu_l2_schema_valid"] == "1"
+    assert samples["kuzu_nodes"] == "100"
+    assert samples["z3_sat_models"] == "0"
+    assert samples["cvc5_sat_models"] == "0"
+
+    # 2. Grounded solver_racing_metrics.json -> exact grounded counts
+    solver_metrics.write_text(
+        json.dumps({"grounded_only": True, "z3_grounded_sat_count": 2, "cvc5_grounded_sat_count": 3, "recent_races": []}),
+        encoding="utf-8",
+    )
+    engine.collect_telemetry()
+    samples2 = _parse_prom_samples(engine.write_prometheus_metrics())
+    assert samples2["z3_sat_models"] == "2"
+    assert samples2["cvc5_sat_models"] == "3"
+
+    # 3. Corrupt solver_racing_metrics.json -> NaN
+    solver_metrics.write_text("{corrupt", encoding="utf-8")
+    engine.collect_telemetry()
+    samples3 = _parse_prom_samples(engine.write_prometheus_metrics())
+    assert samples3["z3_sat_models"] == "NaN"
+    assert samples3["cvc5_sat_models"] == "NaN"
+

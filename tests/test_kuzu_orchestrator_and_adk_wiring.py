@@ -121,18 +121,23 @@ def test_kuzu_tuple_and_dict_skry_edges_and_w1_to_w10_seeds(tmp_path: Path) -> N
         assert seed_stats["missions"] == 1
 
         mixed_skry = [
-            ("fn_tuple_feed", "READS_FEED", "0x2::clock::Clock"),
-            ("fn_tuple_write", "WRITES_SHARED", "SharedObjectState"),
-            ("fn_tuple_cap", "TAKES_CAP", "AdminCap"),
-            ("fn_tuple_sender", "CHECKS_SENDER", "TxSender"),
-            ("fn_tuple_guard", "GUARDS", "ConditionAssert"),
+            ("FN-fn_tuple_feed", "READS_FEED", "0x2::clock::Clock"),
+            ("FN-fn_tuple_write", "WRITES_SHARED", "SharedObjectState"),
+            ("FN-fn_tuple_cap", "TAKES_CAP", "AdminCap"),
+            ("FN-fn_tuple_sender", "CHECKS_SENDER", "TxSender"),
+            ("FN-fn_tuple_guard", "GUARDS", "ConditionAssert"),
             ("PROTO-TUPLE-V2", "UPGRADED_FROM", "PROTO-TUPLE-V1"),
+            ("PROTO-NAVI", "UPGRADED_FROM", "PROTO-TUPLE-V2"),
             ("EXEC-TUPLE-1", "PINNED_TO", "PROTO-TUPLE-V2"),
+            ("EXEC-TUPLE-2", "PINNED_TO", "PROTO-NAVI"),
             ("OBJ-TUPLE-OUTER", "WRAPS_OBJECT", "OBJ-TUPLE-INNER"),
-            {"src": "fn_dict_src", "rel": "WRITES_SHARED", "dst": "OBJ-DICT-DST"},
-            {"from": "fn_dict_from", "rel": "READS_FEED", "to": "OBJ-DICT-FEED"},
+            {"src": "FN-fn_dict_src", "rel": "WRITES_SHARED", "dst": "OBJ-DICT-DST"},
+            {"from": "FN-fn_dict_from", "rel": "READS_FEED", "to": "OBJ-DICT-FEED"},
         ]
-        ing = eng.ingest_movy_repo_graph(skry_edges=mixed_skry)
+        real_calls = [
+            ("FN-entry_router", "FN-fn_tuple_write", "router_shared_mutation"),
+        ]
+        ing = eng.ingest_movy_repo_graph(calls=real_calls, skry_edges=mixed_skry)
         assert ing["skry_reads_feed"] >= 2
         assert ing["skry_writes_shared"] >= 2
         assert ing["skry_takes_cap"] >= 1

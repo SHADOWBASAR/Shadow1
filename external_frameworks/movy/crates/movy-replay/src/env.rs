@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
     fmt::Write as _,
     path::Path,
     str::FromStr,
@@ -405,35 +405,95 @@ impl<
         package_id: MoveAddress,
         rpc: &GraphQlDatabase,
     ) -> Result<BTreeSet<ObjectID>, MovyError> {
+        const MAX_LINKAGE_DEPTH: usize = 6;
         let mut out = BTreeSet::new();
-        if let Some(object) = rpc.get_object(package_id.into()).await? {
-            tracing::info!(
-                "Fetching package {}:{} from chain",
-                package_id,
-                object.version()
-            );
-            let pkg = object
-                .data
-                .try_as_package()
-                .ok_or_else(|| eyre!("Expected package data for {}", object.id()))?;
+        let mut visited: HashSet<AccountAddress> = HashSet::new();
+        let mut queue: VecDeque<(MoveAddress, usize)> = VecDeque::new();
+        visited.insert(AccountAddress::from(package_id));
+        queue.push_back((package_id, 0));
 
-            for (id, upgrade_info) in pkg.linkage_table() {
-                if self.db.get_object(&upgrade_info.upgraded_id).is_none() {
-                    tracing::info!(
-                        "Fetching ugprade cap {}:{} from chain",
-                        upgrade_info.upgraded_id,
-                        upgrade_info.upgraded_version
-                    );
-                    self.deploy_object_id(upgrade_info.upgraded_id.into(), rpc)
-                        .await?;
-                } else {
-                    tracing::debug!("Upgrade info {:?} already exists", upgrade_info);
+        while let Some((curr_pkg_id, depth)) = queue.pop_front() {
+            let curr_oid = ObjectID::from(curr_pkg_id);
+            let (object, needs_commit) = if let Some(existing) = self.db.get_object(&curr_oid) {
+                (existing, false)
+            } else if let Some(fetched) = rpc.get_object(curr_oid).await? {
+                tracing::info!(
+                    "Fetching package {}:{} (depth={}) from chain",
+                    curr_pkg_id,
+                    fetched.version(),
+                    depth
+                );
+                (fetched, true)
+            } else if depth == 0 {
+                return Err(eyre!("package {} not found", curr_pkg_id).into());
+            } else {
+                tracing::warn!(
+                    "Transitive linkage package {} (depth={}) not found on chain",
+                    curr_pkg_id,
+                    depth
+                );
+                continue;
+            };
+
+            let pkg = match object.data.try_as_package() {
+                Some(pkg) => pkg,
+                None if depth == 0 => {
+                    return Err(eyre!("Expected package data for {}", object.id()).into());
                 }
-                out.insert(*id);
+                None => {
+                    tracing::warn!(
+                        "Expected package data for transitive linkage object {} (depth={}); skipping",
+                        object.id(),
+                        depth
+                    );
+                    continue;
+                }
+            };
+
+            for (orig_id, upgrade_info) in pkg.linkage_table() {
+                if depth == 0 {
+                    out.insert(*orig_id);
+                    out.insert(upgrade_info.upgraded_id);
+                }
+                for dep_obj_id in [*orig_id, upgrade_info.upgraded_id] {
+                    let dep_addr = AccountAddress::from(dep_obj_id);
+                    if dep_addr == AccountAddress::ZERO {
+                        continue;
+                    }
+                    let dep_move_addr = MoveAddress::from(dep_obj_id);
+                    if self.db.get_object(&dep_obj_id).is_none() {
+                        tracing::info!(
+                            "Fetching linkage package {} (orig={}, upgraded={}:{}, depth={}) from chain",
+                            dep_obj_id,
+                            orig_id,
+                            upgrade_info.upgraded_id,
+                            upgrade_info.upgraded_version,
+                            depth + 1
+                        );
+                        if let Err(e) = self.deploy_object_id(dep_move_addr, rpc).await {
+                            tracing::warn!(
+                                "Failed to fetch linkage package {} (depth={}): {}",
+                                dep_obj_id,
+                                depth + 1,
+                                e
+                            );
+                        }
+                    } else {
+                        tracing::debug!(
+                            "Linkage package {} ({:?}) already exists",
+                            dep_obj_id,
+                            upgrade_info
+                        );
+                    }
+                    if depth < MAX_LINKAGE_DEPTH && visited.insert(dep_addr) {
+                        queue.push_back((dep_move_addr, depth + 1));
+                    }
+                }
             }
-            self.db.commit_single_object(object)?;
-        } else {
-            return Err(eyre!("package {} not found", package_id).into());
+
+            if needs_commit {
+                self.db.commit_single_object(object)?;
+            }
         }
         Ok(out)
     }
@@ -723,16 +783,33 @@ impl<
         ckpt: u64,
         rpc: &GraphQlClient,
     ) -> Result<(), MovyError> {
+        let max_pages = std::env::var("SHADOW_MOVY_HISTORY_MAX_PAGES")
+            .ok()
+            .or_else(|| std::env::var("SHADOW_MOVY_GRAPHQL_MAX_PAGES").ok())
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(25);
         if let Some(package) = self.db.get_package_info(package_id)? {
+            let mut queried_modules = BTreeSet::new();
             for module in &package.modules {
-                for s in &module.structs {
-                    let tag = s.module_id.to_canonical_string(true);
-                    let objects = rpc
-                        .filter_objects(ckpt, Some(OwnerKind::Shared), None, Some(tag))
-                        .await?;
-                    for object in objects.into_iter() {
-                        self.db.commit_single_object(object)?;
-                    }
+                if module.structs.is_empty() {
+                    continue;
+                }
+                let tag = module.module_id.to_canonical_string(true);
+                if !queried_modules.insert(tag.clone()) {
+                    continue;
+                }
+                let objects = rpc
+                    .filter_objects_with_max_pages(
+                        ckpt,
+                        Some(OwnerKind::Shared),
+                        None,
+                        Some(tag),
+                        max_pages,
+                    )
+                    .await?;
+                for object in objects.into_iter() {
+                    self.db.commit_single_object(object)?;
                 }
             }
         }

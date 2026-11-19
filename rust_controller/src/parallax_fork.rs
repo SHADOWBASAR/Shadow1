@@ -213,13 +213,16 @@ pub const DEFAULT_MAINNET_GAS_FEE_MIST: u64 = 5_000_000;
 
 pub type ParallaxCheckpointDriver = ParallaxForkRunner;
 
-/// Explicit encoding classification for candidate PTB payloads so raw Movy JSON seeds
-/// are never sent as binary BCS `TransactionData` to Tonic gRPC `SimulateTransaction`.
+/// Explicit encoding classification for candidate PTB payloads so raw Movy JSON seeds,
+/// ASCII trace dumps, or malformed raw scalars are NEVER sent as binary BCS `TransactionData`
+/// to Tonic gRPC `SimulateTransaction` (`:9002` / `:9005`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CandidatePtbEncoding {
     EmptyOrNoop,
     ValidBcsTransaction,
     MovyJsonSeed,
+    MovyTraceText,
+    RawScalarOrMalformedBcs,
 }
 
 impl CandidatePtbEncoding {
@@ -228,6 +231,8 @@ impl CandidatePtbEncoding {
             CandidatePtbEncoding::EmptyOrNoop => "empty_or_noop",
             CandidatePtbEncoding::ValidBcsTransaction => "valid_bcs_transaction",
             CandidatePtbEncoding::MovyJsonSeed => "movy_json_seed_delegated_not_raw_bcs",
+            CandidatePtbEncoding::MovyTraceText => "movy_trace_text_delegated_not_raw_bcs",
+            CandidatePtbEncoding::RawScalarOrMalformedBcs => "raw_scalar_or_malformed_bcs_rejected",
         }
     }
 }
@@ -485,8 +490,34 @@ impl ParallaxForkRunner {
         false
     }
 
-    /// Classifies candidate PTB bytes strictly into `EmptyOrNoop`, `ValidBcsTransaction`, or
-    /// `MovyJsonSeed` so raw JSON crash text is NEVER sent as binary BCS to Tonic gRPC.
+    /// Returns `true` when `bytes` consists exclusively of printable ASCII / UTF-8 text (e.g.,
+    /// Movy human-readable `Inputs:`/`Commands:` trace dumps or `"candidate_ptb_..."` labels)
+    /// rather than binary BCS bytes.
+    pub fn is_printable_ascii_text(bytes: &[u8]) -> bool {
+        if bytes.is_empty() {
+            return false;
+        }
+        std::str::from_utf8(bytes).is_ok()
+            && bytes
+                .iter()
+                .all(|&b| matches!(b, b'\n' | b'\r' | b'\t' | 0x20..=0x7E))
+    }
+
+    /// Strict structural check for BCS-serialized Sui `TransactionData::V1`
+    /// (`ProgrammableTransaction`): variant `0x00` (`TransactionData::V1`), kind `0x00`
+    /// (`TransactionKind::ProgrammableTransaction`), length `>= 50` bytes (sender 32B + gas ref
+    /// + gas price + gas budget + inputs/commands ULEB128), and non-ASCII binary content.
+    pub fn is_structural_transaction_data_v1(bytes: &[u8]) -> bool {
+        bytes.len() >= 50
+            && bytes[0] == 0x00
+            && bytes[1] == 0x00
+            && !Self::is_printable_ascii_text(bytes)
+    }
+
+    /// Classifies candidate PTB bytes strictly into `EmptyOrNoop`, `ValidBcsTransaction`,
+    /// `MovyJsonSeed`, `MovyTraceText`, or `RawScalarOrMalformedBcs` so raw JSON crash text,
+    /// human-readable Movy traces (`Inputs:`/`Commands:`), `"candidate_ptb_*"` labels, and
+    /// 16B/32B raw SMT scalar witnesses are NEVER sent as binary BCS to Tonic gRPC `:9002`/`:9005`.
     pub fn classify_candidate_ptb(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, CandidatePtbEncoding) {
         if Self::is_noop_or_empty_candidate_ptb(candidate_ptb_bcs) {
             return (Vec::new(), CandidatePtbEncoding::EmptyOrNoop);
@@ -495,29 +526,54 @@ impl ParallaxForkRunner {
         if crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(bytes) {
             if let Ok(val) = serde_json::from_slice::<serde_json::Value>(bytes) {
                 if let Some(explicit_bcs) = Self::extract_explicit_bcs_from_json(&val) {
-                    return (explicit_bcs, CandidatePtbEncoding::ValidBcsTransaction);
+                    if !explicit_bcs.is_empty() && !Self::is_printable_ascii_text(&explicit_bcs) {
+                        return (explicit_bcs, CandidatePtbEncoding::ValidBcsTransaction);
+                    }
                 }
             }
             return (bytes.to_vec(), CandidatePtbEncoding::MovyJsonSeed);
         }
-        if let Ok(text) = std::str::from_utf8(bytes) {
-            let trimmed = text.trim();
-            if trimmed.starts_with("MoveSequence") || trimmed.starts_with("MoveCall(") {
-                return (bytes.to_vec(), CandidatePtbEncoding::MovyJsonSeed);
-            }
+        if Self::is_printable_ascii_text(bytes) {
+            return (bytes.to_vec(), CandidatePtbEncoding::MovyTraceText);
+        }
+        // Reject raw SMT scalar dumps (e.g. 32-byte u256 or 16-byte u128), tiny fragments (< 4 bytes),
+        // or full-size (>= 50 byte) binary blobs that lack the TransactionData::V1 [0x00, 0x00] header.
+        if bytes.len() < 4
+            || bytes.len() == 16
+            || bytes.len() == 32
+            || (bytes.len() >= 50 && !(bytes[0] == 0x00 && bytes[1] == 0x00))
+        {
+            return (bytes.to_vec(), CandidatePtbEncoding::RawScalarOrMalformedBcs);
         }
         (bytes.to_vec(), CandidatePtbEncoding::ValidBcsTransaction)
     }
 
+    /// Strict production variant of `classify_candidate_ptb` that additionally enforces
+    /// `is_structural_transaction_data_v1` (`>= 50` bytes starting with `[0x00, 0x00]`).
+    pub fn classify_candidate_ptb_strict(
+        candidate_ptb_bcs: Option<&[u8]>,
+    ) -> (Vec<u8>, CandidatePtbEncoding) {
+        let (bytes, kind) = Self::classify_candidate_ptb(candidate_ptb_bcs);
+        if kind == CandidatePtbEncoding::ValidBcsTransaction
+            && !Self::is_structural_transaction_data_v1(&bytes)
+        {
+            return (bytes, CandidatePtbEncoding::RawScalarOrMalformedBcs);
+        }
+        (bytes, kind)
+    }
+
     /// Builds candidate PTB bytes and explicitly records `has_concrete_candidate_ptb: bool` (`G10`, `F10`).
-    /// Never fabricates a no-op empty PTB (`commands: []`) as a concrete candidate.
+    /// Never fabricates a no-op empty PTB (`commands: []`) or accepts raw SMT scalars as a concrete PTB.
     /// Note: callers invoking Tonic gRPC MUST check `classify_candidate_ptb` so raw Movy JSON seeds
-    /// are delegated to `movy sui replay-seed` + `LedgerService/GetObject` rather than sent as BCS.
+    /// and Movy trace text are delegated away from binary BCS `SimulateTransaction`.
     pub fn build_candidate_ptb_bcs(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, bool) {
         let (bytes, kind) = Self::classify_candidate_ptb(candidate_ptb_bcs);
         match kind {
-            CandidatePtbEncoding::EmptyOrNoop => (Vec::new(), false),
-            CandidatePtbEncoding::ValidBcsTransaction | CandidatePtbEncoding::MovyJsonSeed => (bytes, true),
+            CandidatePtbEncoding::EmptyOrNoop
+            | CandidatePtbEncoding::RawScalarOrMalformedBcs => (Vec::new(), false),
+            CandidatePtbEncoding::ValidBcsTransaction
+            | CandidatePtbEncoding::MovyJsonSeed
+            | CandidatePtbEncoding::MovyTraceText => (bytes, true),
         }
     }
 
@@ -602,11 +658,8 @@ impl ParallaxForkRunner {
                 epoch: evt.epoch,
                 checkpoint_digest: evt.checkpoint_digest,
                 timestamp_ms: evt.timestamp_ms,
-                network_total_transactions: 1_250_000_000 + evt.sequence_number * 25,
-                transaction_digests: vec![
-                    format!("tx_digest_{}_01", evt.sequence_number),
-                    format!("tx_digest_{}_02", evt.sequence_number),
-                ],
+                network_total_transactions: evt.transaction_count as u64,
+                transaction_digests: Vec::new(),
                 end_of_epoch_data: None,
             })
             .collect();
@@ -960,12 +1013,17 @@ impl ParallaxForkRunner {
         };
 
         // Classify candidate PTB strictly: only binary BCS `TransactionData` is sent to
-        // `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`. Raw Movy JSON crash seeds
-        // are NEVER passed as BCS bytes; they record explicit `bcs_encoding_status` and verify live
-        // fork readiness/state via `LedgerService/GetServiceInfo` + `LedgerService/GetObject`.
+        // `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`. Raw Movy JSON crash seeds,
+        // ASCII Movy traces (`Inputs:`/`Commands:`/`candidate_ptb_*`), and raw 16B/32B SMT scalars
+        // are NEVER passed as BCS bytes to Tonic gRPC `:9002`/`:9005`.
         let (built_ptb_bytes, mut ptb_encoding) =
             Self::classify_candidate_ptb(candidate_ptb_bytes);
-        let mut has_concrete_candidate_ptb = ptb_encoding != CandidatePtbEncoding::EmptyOrNoop;
+        let mut has_concrete_candidate_ptb = matches!(
+            ptb_encoding,
+            CandidatePtbEncoding::ValidBcsTransaction
+                | CandidatePtbEncoding::MovyJsonSeed
+                | CandidatePtbEncoding::MovyTraceText
+        );
         let mut status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
         let mut grpc_status_recorded: Option<String> = None;
         let mut grpc_message_recorded: Option<String> = None;
@@ -1020,9 +1078,17 @@ impl ParallaxForkRunner {
                     status_label = "replayed_candidate_ptb_grpc_error".to_string();
                 }
             }
-        } else if ptb_encoding == CandidatePtbEncoding::MovyJsonSeed {
-            // Do NOT pass raw Movy JSON crash text to Tonic SimulateTransaction as BCS bytes.
+        } else if matches!(
+            ptb_encoding,
+            CandidatePtbEncoding::MovyJsonSeed | CandidatePtbEncoding::MovyTraceText
+        ) {
+            // Do NOT pass raw Movy JSON crash text or ASCII trace text to Tonic SimulateTransaction as BCS bytes.
             // Verify live fork via LedgerService/GetServiceInfo and live GetObject state probes below.
+            let kind_tag = if ptb_encoding == CandidatePtbEncoding::MovyJsonSeed {
+                "movy_json_seed"
+            } else {
+                "movy_trace_text"
+            };
             match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
                 &self.config.grpc_endpoint,
             )
@@ -1031,22 +1097,29 @@ impl ParallaxForkRunner {
                 Ok(info) => {
                     grpc_status_recorded = Some("OK".to_string());
                     grpc_message_recorded = Some(format!(
-                        "delegated_movy_json_seed_service_info_cp={}_chain={}",
-                        info.checkpoint_height, info.chain
+                        "delegated_{}_service_info_cp={}_chain={}",
+                        kind_tag, info.checkpoint_height, info.chain
                     ));
-                    status_label = "replayed_movy_json_seed_delegated_state_verified_no_extraction".to_string();
+                    status_label = format!(
+                        "replayed_{}_delegated_state_verified_no_extraction",
+                        kind_tag
+                    );
                 }
                 Err(e) => {
                     let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
                     eprintln!(
-                        "[PARALLAX][gRPC] GetServiceInfo error during Movy JSON seed delegation on {}: grpc_status={} grpc_message={}",
-                        self.config.grpc_endpoint, g_status, g_msg
+                        "[PARALLAX][gRPC] GetServiceInfo error during {} delegation on {}: grpc_status={} grpc_message={}",
+                        kind_tag, self.config.grpc_endpoint, g_status, g_msg
                     );
                     grpc_status_recorded = Some(g_status);
                     grpc_message_recorded = Some(g_msg);
-                    status_label = "replayed_movy_json_seed_delegated_grpc_error".to_string();
+                    status_label = format!("replayed_{}_delegated_grpc_error", kind_tag);
                 }
             }
+        } else if ptb_encoding == CandidatePtbEncoding::RawScalarOrMalformedBcs {
+            // Raw SMT scalar or malformed binary bytes: fail closed without sending to Tonic SimulateTransaction.
+            has_concrete_candidate_ptb = false;
+            status_label = "rejected_raw_scalar_or_malformed_bcs_not_sent_to_grpc".to_string();
         } else if let Some(ptb_b64) = self.config.candidate_ptb_b64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             let decoded_opt = Self::decode_base64_bcs(ptb_b64);
             let (_, b64_encoding) = Self::classify_candidate_ptb(
@@ -1101,10 +1174,21 @@ impl ParallaxForkRunner {
                         status_label = "replayed_candidate_ptb_grpc_error".to_string();
                     }
                 }
-            } else if b64_encoding == CandidatePtbEncoding::MovyJsonSeed {
+            } else if matches!(
+                b64_encoding,
+                CandidatePtbEncoding::MovyJsonSeed | CandidatePtbEncoding::MovyTraceText
+            ) {
                 has_concrete_candidate_ptb = true;
-                ptb_encoding = CandidatePtbEncoding::MovyJsonSeed;
-                status_label = "replayed_movy_json_seed_delegated_state_verified_no_extraction".to_string();
+                ptb_encoding = b64_encoding;
+                status_label = if b64_encoding == CandidatePtbEncoding::MovyJsonSeed {
+                    "replayed_movy_json_seed_delegated_state_verified_no_extraction".to_string()
+                } else {
+                    "replayed_movy_trace_text_delegated_state_verified_no_extraction".to_string()
+                };
+            } else if b64_encoding == CandidatePtbEncoding::RawScalarOrMalformedBcs {
+                has_concrete_candidate_ptb = false;
+                ptb_encoding = CandidatePtbEncoding::RawScalarOrMalformedBcs;
+                status_label = "rejected_raw_scalar_or_malformed_bcs_not_sent_to_grpc".to_string();
             }
         }
 
@@ -1290,13 +1374,19 @@ impl ParallaxForkRunner {
             status_label.push_str(&format!(";grpc_message={}", gm));
         }
 
-        let total_checkpoints = self.config.checkpoint_end.saturating_sub(self.config.checkpoint_start).max(1);
+        let actual_checkpoints_replayed = if !grpc_checkpoints.is_empty() {
+            grpc_checkpoints.len() as u64
+        } else if accessible_objects_count > 0 || grpc_status_recorded.as_deref() == Some("OK") {
+            1
+        } else {
+            0
+        };
         let reproduced_on_fork = has_concrete_candidate_ptb && total_extraction_usd > 0.0;
 
         Ok(ParallaxReplayReport {
             mission_id: mission_id.to_string(),
             fork_snapshot_sha256: fork_hash,
-            checkpoints_replayed: total_checkpoints.max(grpc_checkpoints.len() as u64),
+            checkpoints_replayed: actual_checkpoints_replayed,
             protocols_evaluated: active_protocols,
             oracles_evaluated: self.config.oracles.clone(),
             simulated_oracle_lag_ms: self.config.simulated_oracle_lag_ms,
@@ -1549,11 +1639,13 @@ mod tests {
             ..Default::default()
         };
         let runner = ParallaxForkRunner::new(cfg);
+        let mut structural_bcs = vec![0x00u8, 0x00u8, 0x01u8, 0x02u8, 0xde, 0xad, 0xbe, 0xef];
+        structural_bcs.resize(64, 0x2a);
         let report = runner
             .replay_checkpoints_with_candidate_ptb(
                 "LIVE-HONEST-ZERO-CHECK",
                 Some(&["Cetus_CLMM"]),
-                Some(b"candidate_ptb_seed"),
+                Some(&structural_bcs),
                 None,
             )
             .await
@@ -1564,6 +1656,10 @@ mod tests {
         assert!(!report.reproduced_on_fork);
         assert!(report.has_concrete_candidate_ptb());
         assert!(report.status.contains("has_concrete_candidate_ptb=true"));
+        assert_eq!(
+            ParallaxForkRunner::classify_candidate_ptb(Some(b"candidate_ptb_seed")).1,
+            CandidatePtbEncoding::MovyTraceText
+        );
         assert_eq!(report.observations.len(), 1);
         let allowed_cetus_ids: Vec<&str> = ParallaxForkRunner::resolve_protocol_shared_objects("Cetus_CLMM")
             .into_iter()

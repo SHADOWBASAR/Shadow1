@@ -70,10 +70,10 @@ Dieses Dokument ist der **kanonische Master-Architektur- und Exekutionsplan** vo
 - [10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md](file:///C:/Users/User/Desktop/Shadow1/docs/10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md): Architektur des geschlossenen Kognitions-Loops (`gs://shadow-knowledge-base-513712` $\to$ BigQuery AI $\to$ Spanner $\to$ Kùzu $\to$ Cognee $\to$ Sophia III $\to$ Neo4j $\to$ PropertySpec $\to$ Movy $\to$ Prometheus).
 - [70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md](file:///C:/Users/User/Desktop/Shadow1/docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md): 31-seitiges forensisches VM-Audit (`L0`–`L9`), 10-Framework-Matrix, Live-Crash-Triage und Mainnet-Shared-Object-Matrix.
 - [23_LIVE_MULTI_AGENT_EXECUTION_AND_VERIFICATION_LEDGER.md](file:///C:/Users/User/Desktop/Shadow1/docs/23_LIVE_MULTI_AGENT_EXECUTION_AND_VERIFICATION_LEDGER.md): Live Multi-Agent Ausführungs- und Verifikations-Ledger.
-- [docs/graph docs und chainszugänge immer prüfen/COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md](file:///C:/Users/User/Desktop/Shadow1/docs/graph%20docs%20und%20chainszug%C3%A4nge%20immer%20pr%C3%BCfen/COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md): Tiefenprüfplan für Parallax, gRPC-Hostnamen, Ports `:9002`/`:9005` und Pyth Hermes.
-- [docs/graph docs und chainszugänge immer prüfen/FINAL_10_FRAMEWORK_CLOUD_GRAPH_AND_VM_VERIFICATION_REPORT.md](file:///C:/Users/User/Desktop/Shadow1/docs/graph%20docs%20und%20chainszug%C3%A4nge%20immer%20pr%C3%BCfen/FINAL_10_FRAMEWORK_CLOUD_GRAPH_AND_VM_VERIFICATION_REPORT.md): Live-Status aller 10 Frameworks, Cloud-Graphen und Ports auf Master-VM `34.107.93.237`.
-- [docs/graph docs und chainszugänge immer prüfen/report_graphs_spanner_pipelines.md](file:///C:/Users/User/Desktop/Shadow1/docs/graph%20docs%20und%20chainszug%C3%A4nge%20immer%20pr%C3%BCfen/report_graphs_spanner_pipelines.md): Cloud Spanner Graph DDL (`MovyAuditGraph`) und BigQuery TVFs.
-- [docs/graph docs und chainszugänge immer prüfen/move_verification_architecture_infographic.html](file:///C:/Users/User/Desktop/Shadow1/docs/graph%20docs%20und%20chainszug%C3%A4nge%20immer%20pr%C3%BCfen/move_verification_architecture_infographic.html): Interaktive Architektur-Infografik der Move-Verifikations-Pipeline.
+- `docs/graph docs und chainszugänge immer prüfen/COMPLETE_CRATES_PARALLAX_PYTH_AND_PIPELINE_DEBUG_PLAN.md` *(historisch/archiviert, nicht lokal im Repo vorhanden)*: Tiefenprüfplan für Parallax, gRPC-Hostnamen, Ports `:9002`/`:9005` und Pyth Hermes.
+- `docs/graph docs und chainszugänge immer prüfen/FINAL_10_FRAMEWORK_CLOUD_GRAPH_AND_VM_VERIFICATION_REPORT.md` *(historisch/archiviert, nicht lokal im Repo vorhanden)*: Live-Status aller 10 Frameworks, Cloud-Graphen und Ports auf Master-VM `34.107.93.237`.
+- `docs/graph docs und chainszugänge immer prüfen/report_graphs_spanner_pipelines.md` *(historisch/archiviert, nicht lokal im Repo vorhanden; vgl. `docs/71_REPORT_GRAPHS_SPANNER_PIPELINES.md`)*: Cloud Spanner Graph DDL (`MovyAuditGraph`) und BigQuery TVFs.
+- `docs/graph docs und chainszugänge immer prüfen/move_verification_architecture_infographic.html` *(historisch/archiviert, nicht lokal im Repo vorhanden)*: Interaktive Architektur-Infografik der Move-Verifikations-Pipeline.
 - [31_ALL_56_VERIFIED_FINDINGS_COMPREHENSIVE_CATALOG.md](file:///C:/Users/User/Desktop/Shadow1/docs/31_ALL_56_VERIFIED_FINDINGS_COMPREHENSIVE_CATALOG.md): Kanonischer Gesamtkatalog aller 56 Zero-Days ($1.850.386.550,50 USD TVL).
 
 ---
@@ -225,7 +225,7 @@ Dieses Dokument ist der **kanonische Master-Architektur- und Exekutionsplan** vo
 ## Inhaltsverzeichnis
 0. [Aktueller Fortschritt, Fehler und Arbeitsplan (10.11.2026)](#28-fortschritt-fehler-und-arbeitsplan-2026-11-10)
 1. [Executive Summary & Die „Zwei Welten“-Architektur](#1-executive-summary--die-zwei-welten-architektur)
-2. [Hardware- & Cloud-Topologie (Zero-Desktop-Crash-Garantie)](#2-hardware--cloud-topologie-zero-desktop-crash-garantie)
+2. [Hardware- & Cloud-Topologie (Zero-Desktop-Crash-Garantie)](#2-hardware---cloud-topologie-zero-desktop-crash-garantie)
 3. [Erschöpfende Dokumenten-Synthese (`doc_01` bis `doc_10`)](#3-erschöpfende-dokumenten-synthese-doc_01-bis-doc_10)
    - [3.1 doc_01 & doc_02: Werkzeuge, Abliteration, Move-Domänenschicht & 4 Gedächtnisschichten](#31-doc_01--doc_02-werkzeuge-abliteration-move-domänenschicht--4-gedächtnisschichten)
    - [3.2 doc_03 & doc_04: Mathematische Kartografie, 4 Maps, MMODE-Solver & Multi-Objective Scheduler](#32-doc_03--doc_04-mathematische-kartografie-4-maps-mmode-solver--multi-objective-scheduler)
@@ -239,7 +239,7 @@ Dieses Dokument ist der **kanonische Master-Architektur- und Exekutionsplan** vo
 5. [Deklarative Multi-Cloud Terraform-Infrastruktur & Zero-Database-Kosten](#5-deklarative-multi-cloud-terraform-infrastruktur--zero-database-kosten)
 6. [BigQuery Non-Linear 4-Map Property Graph, PySpark Analyzer & AI/ML Verifikation](#6-bigquery-non-linear-4-map-property-graph-pyspark-analyzer--aiml-verifikation)
 7. [Meta-Evolution, Selbstverbesserung & Algorithmen-Synthese (`ASI-Arch` / `AlphaEvolve`)](#7-meta-evolution-selbstverbesserung--algorithmen-synthese-asi-arch--alphaevolve)
-8. [Vollständiges Master-Implementierungs- & Operations-Logbuch](#8-vollständiges-master-implementierungs--operations-logbuch)
+8. [Vollständiges Master-Implementierungs- & Operations-Logbuch](#8-vollständiges-master-implementierungs---operations-logbuch)
 9. [Live Web-Scale Knowledge Harvesting, Discovery Engine & Live GQL Ingestion](#9-live-web-scale-knowledge-harvesting-discovery-engine--live-gql-ingestion-shadow-511912)
 10. [Multimodale 10-PDF-Synthese, Live Sui Mainnet Harvester & Context Cache](#10-multimodale-10-pdf-synthese-live-sui-mainnet-harvester--persistenter-vertex-ai-context-cache)
 11. [Real-World Web Research: Framework Internals & Cost/Location Matrix](#11-real-world-web-research-framework-internals-audited-post-mortem-provenance-costlocation-matrix--gap-resolution-checklist-2026-10-22)
@@ -781,7 +781,7 @@ Damit verschiebt das System Ressourcen automatisch auf erfolgreiche Tripel und P
 
 ## 5. Deklarative Multi-Cloud Terraform-Infrastruktur & Zero-Database-Kosten
 
-Die vollständige Cloud-Infrastruktur ist deklarativ in [`terraform/`](./terraform/) definiert und erstreckt sich über zwei Provider:
+Die vollständige Cloud-Infrastruktur ist deklarativ in [`terraform/`](../terraform/) definiert und erstreckt sich über zwei Provider:
 
 ### 5.1 Azure Compute & Heavy Worker Layer (`rg-shadow-sec-prod`)
 - **VM 1 (`10.0.1.4`, `shadow-vm1-belobog-prover`)**: `Standard_D8s_v5` (8 vCPU, 32 GB RAM). Hostet `Belobog`, `Move Prover`, `Move Auditor`, `Certora` und `Z3/cvc5`.
@@ -826,7 +826,7 @@ In Google Cloud Project `shadow-511912` (`europe-west3`) ist die globale Wissens
   6. `edge_paper_vs_code_divergence`: Abweichungen zwischen Dokumentation und Move-Code.
 
 ### 6.2 Dataproc Serverless PySpark Graph Analyzer
-- **PySpark Skript**: [`cloud_platform/spark_nonlinear_graph_analyzer.py`](./cloud_platform/spark_nonlinear_graph_analyzer.py).
+- **PySpark Skript**: [`cloud_platform/spark_nonlinear_graph_analyzer.py`](../cloud_platform/spark_nonlinear_graph_analyzer.py).
 - **Kausalschleifen-Zentralität (Causal Loop Centrality)**:
   $$C_{\text{loop}}(v) = \sum_{c \in \text{Cycles}(v)} \prod_{e \in c} (w_e \cdot \alpha_e)$$
 - **Multi-Horizon Akkumulations-Drift**:
@@ -900,7 +900,7 @@ $$\Delta S_{\text{new}} > 0 \quad \land \quad \Delta R_{\text{repro}} \ge 0 \qua
    - BigQuery Enterprise Reservation `asi-graph-res` provisioniert.
    - 5 Node-Tabellen und 6 Edge-Tabellen für den Non-Linear 4-Map Property Graph erstellt.
    - Remote Embedding Model `text-embedding-005` und Vertex AI Verbindung aktiviert.
-   - Dataproc Serverless PySpark Job [`cloud_platform/spark_nonlinear_graph_analyzer.py`](./cloud_platform/spark_nonlinear_graph_analyzer.py) erfolgreich ausgeführt.
+   - Dataproc Serverless PySpark Job [`cloud_platform/spark_nonlinear_graph_analyzer.py`](../cloud_platform/spark_nonlinear_graph_analyzer.py) erfolgreich ausgeführt.
    - GCS Bucket `gs://shadow-511912-asi-arch-artifacts` befüllt.
 8. **Erschöpfende 100%-Synthese von `doc_01` bis `doc_10` & Legacy-Docs**:
    - Vollständige Extraktion aller mathematischen Formeln, 30 Fehlerklassen, 4D-Tripel-Matrix, 6 Kausalkanten, 10 Akkumulationsmetriken, 5 Zeitfenster und 7 Framework-Orakellöcher.
@@ -942,7 +942,7 @@ Im Rahmen der Live-Aktivierung auf Projekt `shadow-511912` (`europe-west3`) wurd
   - `Vertex AI / BigQuery ML`: Direkte Inferenz über `AI.GENERATE(..., connection_id => 'shadow-511912.europe-west3.vertex_ai_conn')` und `ML.GENERATE_TEXT_EMBEDDING` mit `text-embedding-005` in `europe-west3` produktiv live geschaltet.
 
 ### 9.2 Der 26-Muster Sui Move & DeFi Domänen-Katalog
-Alle 26 Muster wurden in [`data/knowledge/advanced_domain_catalog.json`](./data/knowledge/advanced_domain_catalog.json) strukturiert und dokumentiert:
+Alle 26 Muster wurden in [`data/knowledge/advanced_domain_catalog.json`](../data/knowledge/advanced_domain_catalog.json) strukturiert und dokumentiert:
 1. `DOM-CETUS-SHLW-001`: **Cetus CLMM $223M checked_shlw Bitmask Inversion Overflow** (fehlerhafter Bitmasken-Vergleich in `integer-mate` führt zu stillem `u256`-Überlauf und Liquiditäts-Fälschung mit 1 Token Einzahlung).
 2. `DOM-MOVE-VERIF-CFG-002`: **Move Bytecode Verifier Control Flow Graph Bypass** (tote Schleifen-Kanten umgehen Dominanz-Checks in `move-binary-format` und hebeln `locals_safety`, `reference_safety` und den Sui `id_leak_verifier` aus).
 3. `DOM-HOTPOTATO-SUBST-003`: **Hot-Potato Flash-Loan Receipt Substitution** (fehlende `pool_id`-Prüfung in `repay_flash_loan` erlaubt Tilgung hochvolumiger Kredite mit Belegen unbesicherter Test-Pools).
@@ -1005,8 +1005,8 @@ Alle 26 Muster wurden in [`data/knowledge/advanced_domain_catalog.json`](./data/
   - `DOC-10-INVARIANT-ORACLE-COMPILER`: *"Specification DOC-10-INVARIANT-ORACLE-COMPILER operationalizes formal verification by programmatically translating cyclic causal attack paths into machine-checkable Move Prover invariants tested in PARALLAX cloud forks."*
 
 ### 10.2 Live Sui Mainnet Harvester (Offizielles Mainnet GraphQL: `https://graphql.mainnet.sui.io/graphql`)
-- **Skript**: [`cloud_platform/sui_mainnet_live_harvester.py`](./cloud_platform/sui_mainnet_live_harvester.py)
-- **Registrierungs-Datei**: [`data/knowledge/sui_mainnet_live_registry.json`](./data/knowledge/sui_mainnet_live_registry.json)
+- **Skript**: [`cloud_platform/sui_mainnet_live_harvester.py`](../cloud_platform/sui_mainnet_live_harvester.py)
+- **Registrierungs-Datei**: [`data/knowledge/sui_mainnet_live_registry.json`](../data/knowledge/sui_mainnet_live_registry.json)
 - **Verifizierte Live Shared Objects (Mainnet)**:
   1. `Sui Clock (0x6)`: Version `1001718219`, Type: `0x2::clock::Clock`
   2. `Sui System State (0x5)`: Version `1058482701`, Type: `0x3::sui_system::SuiSystemState`
@@ -1030,7 +1030,7 @@ Alle 26 Muster wurden in [`data/knowledge/advanced_domain_catalog.json`](./data/
 
 ### 10.3 Persistenter Vertex AI Context Cache (`cachedContents`)
 - **Ressourcen-ID**: `cachedContents/shadow-asi-active-memory-7a989679f13e738d`
-- **Registrierungs-Datei**: [`cloud_platform/vertex_context_cache_registry.json`](./cloud_platform/vertex_context_cache_registry.json)
+- **Registrierungs-Datei**: [`cloud_platform/vertex_context_cache_registry.json`](../cloud_platform/vertex_context_cache_registry.json)
 - **Synchronisation**:
   - Gespeichert in BigQuery `shadow-511912.shadow_asi_arch.swarm_system_registry`
   - Verankert in `UNIVERSAL_SWARM_REGISTRY.json` unter `active_context_cache`

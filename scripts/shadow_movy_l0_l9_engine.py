@@ -18,6 +18,7 @@ import re
 import json
 import time
 import glob
+import hashlib
 import shutil
 import sqlite3
 import argparse
@@ -41,6 +42,7 @@ TARGETS_DIR = os.environ.get("SHADOW_MOVE_TARGETS_DIR", "/mnt/disks/shadow-data/
 SHM_DIR = os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc")
 MOVY_STATUS_JSON = os.path.join(SHM_DIR, "movy_l0_l9_status.json")
 KUZU_SUMMARY_JSON = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
+KUZU_W1_W10_INDEX_JSON = os.path.join(SHM_DIR, "kuzu_l2_w1_w10_index.json")
 
 LOCAL_RPC = os.environ.get("SHADOW_PARALLAX_RPC", "http://127.0.0.1:9005")
 SUI_FORK_RPC = os.environ.get("SHADOW_SUI_FORK_RPC", LOCAL_RPC)
@@ -134,6 +136,7 @@ class StructDef:
     is_cap: bool = False
     virtual_offset_shares: int = 0
     allows_direct_balance_join: bool = True
+    breaker_cap: int = 0
 
 
 @dataclass
@@ -149,7 +152,7 @@ class FuncDef:
     raw_body: str
     line_no: int
     rounding_dir: str = "trunc"
-    scale_factor: int = 1000000
+    scale_factor: int = 0
     mints_shares: bool = False
     has_share_offset_guard: bool = False
     writes_shared: List[str] = field(default_factory=list)
@@ -159,6 +162,7 @@ class FuncDef:
     checks_sender: bool = False
     uses_gas_sponsor: bool = False
     validates_tx_effects: bool = False
+    checks_sender_eq_sponsor: bool = False
     pinned_types: List[Dict[str, Any]] = field(default_factory=list)
     dynamic_fields: List[Dict[str, Any]] = field(default_factory=list)
     wraps_object: List[Dict[str, Any]] = field(default_factory=list)
@@ -191,6 +195,12 @@ class MoveAstParser:
         # Detect module name
         mod_match = re.search(r"module\s+([a-zA-Z0-9_:]+)::([a-zA-Z0-9_]+)", content)
         module_name = mod_match.group(2) if mod_match else os.path.basename(file_path).replace(".move", "")
+
+        # Parse module-level constants for real breaker_cap / tau_keeper (never fabricate constants)
+        breaker_cap_match = re.search(r"const\s+[A-Z0-9_]*BREAKER_CAP[A-Z0-9_]*\s*:\s*u\d+\s*=\s*([0-9_]+)", content)
+        parsed_breaker_cap = int(breaker_cap_match.group(1).replace("_", "")) if breaker_cap_match else 0
+        tau_keeper_match = re.search(r"const\s+[A-Z0-9_]*(?:TAU_KEEPER|MAX_ORACLE_AGE|STALENESS_LIMIT)[A-Z0-9_]*\s*:\s*u\d+\s*=\s*([0-9_]+)", content)
+        parsed_module_tau_keeper = int(tau_keeper_match.group(1).replace("_", "")) if tau_keeper_match else 0
 
         # 1. Parse Structs
         struct_iter = re.finditer(
@@ -226,6 +236,7 @@ class MoveAstParser:
                 is_cap=is_cap,
                 virtual_offset_shares=1000 if has_virtual_offset else 0,
                 allows_direct_balance_join=allows_direct_join,
+                breaker_cap=parsed_breaker_cap,
             )
 
         # 2. Parse Functions with balanced braces (supports Move-2024 tuples & &/&mut refs)
@@ -303,6 +314,9 @@ class MoveAstParser:
             fdef.checks_sender = bool(re.search(r"tx_context::sender\s*\(", body) and re.search(r"==|!=|assert!", body))
             fdef.uses_gas_sponsor = "tx_context::sponsor" in body or "gas_price" in body
             fdef.validates_tx_effects = "validate" in body or "effects" in body
+            fdef.checks_sender_eq_sponsor = bool(
+                re.search(r"sender\s*\([^)]*\)\s*==\s*[^;]*sponsor|sponsor\s*\([^)]*\)\s*==\s*[^;]*sender", body)
+            )
 
             # Rounding direction
             if "round_up" in body or "div_up" in body or "ceil" in body:
@@ -312,15 +326,17 @@ class MoveAstParser:
             else:
                 fdef.rounding_dir = "trunc"
 
-            # Scale factor
+            # Scale factor (parsed from Move source; 0 when absent)
             if "WAD" in body or "1000000000000000000" in body or "10^18" in body:
                 fdef.scale_factor = 10**18
             elif "RAY" in body or "1000000000000000000000000000" in body or "10^27" in body:
                 fdef.scale_factor = 10**27
             elif "Q64" in body or "18446744073709551616" in body or "1 << 64" in body:
                 fdef.scale_factor = 2**64
-            else:
+            elif "1000000" in body or "1_000_000" in body:
                 fdef.scale_factor = 10**6
+            else:
+                fdef.scale_factor = 0
 
             # Minting shares
             fdef.mints_shares = bool(re.search(r"(mint|deposit|supply|add_liquidity)", fname, re.IGNORECASE) and re.search(r"(share|shares|lp)", body, re.IGNORECASE))
@@ -352,15 +368,22 @@ class MoveAstParser:
             if re.search(r"assert_version|version\s*==\s*CURRENT_VERSION|assert!\s*\([^)]*version", body):
                 fdef.guards_version.append("assert_version")
 
-            # Reads oracle feeds
+            # Reads oracle feeds (parse actual staleness_window_ms / tau_keeper from Move source; 0 when absent)
             if any(feed in body for feed in ["pyth", "switchboard", "supra", "x_oracle", "price_feed", "get_price"]):
                 has_max_age = bool(re.search(r"get_price_no_older_than|max_age|staleness", body))
                 has_conf = bool(re.search(r"confidence|conf_threshold|max_confidence", body))
+                parsed_staleness = 0
+                stale_m = re.search(r"get_price_no_older_than\s*\([^,]+,\s*([0-9_]+)\s*\)", body)
+                if not stale_m:
+                    stale_m = re.search(r"(?:max_age|staleness_window_ms|max_staleness(?:_ms)?)\s*(?:<=|<|==|=)\s*([0-9_]+)", body)
+                if stale_m:
+                    parsed_staleness = int(stale_m.group(1).replace("_", ""))
                 fdef.reads_feed.append({
                     "feed_id": f"{module_name}_feed",
                     "max_age_guard": has_max_age,
                     "conf_guard": has_conf,
-                    "staleness_window_ms": 30000 if not has_max_age else 5000,
+                    "staleness_window_ms": parsed_staleness,
+                    "tau_keeper": parsed_module_tau_keeper,
                 })
 
             # Dynamic fields
@@ -380,10 +403,21 @@ class MoveAstParser:
                     "uses_type_name_get": True,
                 })
 
-            # Object wrapping
+            # Object wrapping (parse actual wrapper_type / inner_type from Move params/return; "" when absent)
             if "transfer::wrap" in body or "unwrap" in body or "destroy_empty" in body:
                 verifies_id = bool(re.search(r"assert!\s*\([^)]*(id|package)", body))
+                verifies_pkg = bool(re.search(r"assert!\s*\([^)]*package", body))
+                parsed_wrapper = ""
+                for _pn, pt in params:
+                    norm_pt = normalize_cap_type(pt)
+                    if norm_pt and norm_pt not in ("TxContext", "Clock", "u8", "u16", "u32", "u64", "u128", "u256", "bool", "address"):
+                        parsed_wrapper = norm_pt
+                        break
+                parsed_inner = (ret_type or "").strip() if ret_type else ""
                 fdef.wraps_object.append({
+                    "wrapper_type": parsed_wrapper,
+                    "inner_type": parsed_inner,
+                    "verifies_inner_package_id": verifies_pkg,
                     "verifies_inner_object_id": verifies_id,
                 })
 
@@ -776,9 +810,10 @@ class KuzuL2Graph:
                     self._log_populate_error(f"edge_upgraded_from:{pkg.name}->{old_pkg_name}", exc)
 
         for pkg in packages:
-            # Aggregate per-SharedObject offset/direct-join attributes across structs and functions
+            # Aggregate per-SharedObject offset/direct-join/breaker_cap attributes across structs and functions
             shared_offset_by_name: Dict[str, int] = {}
             shared_direct_join_by_name: Dict[str, bool] = {}
+            shared_breaker_cap_by_name: Dict[str, int] = {}
             for sname, sdef in pkg.structs.items():
                 if sdef.is_shared:
                     shared_offset_by_name[sname] = max(
@@ -786,6 +821,7 @@ class KuzuL2Graph:
                         int(sdef.virtual_offset_shares),
                     )
                     shared_direct_join_by_name[sname] = bool(sdef.allows_direct_balance_join)
+                    shared_breaker_cap_by_name[sname] = int(getattr(sdef, "breaker_cap", 0) or 0)
             for funcs in pkg.modules.values():
                 for fn in funcs:
                     if fn.has_share_offset_guard:
@@ -811,7 +847,7 @@ class KuzuL2Graph:
                                 "obj_type": sid,
                                 "virtual_offset_shares": int(shared_offset_by_name.get(sname, sdef.virtual_offset_shares)),
                                 "allows_direct_balance_join": bool(shared_direct_join_by_name.get(sname, sdef.allows_direct_balance_join)),
-                                "breaker_cap": 996000,
+                                "breaker_cap": int(shared_breaker_cap_by_name.get(sname, 0)),
                             },
                         )
                     except Exception as exc:
@@ -875,7 +911,7 @@ class KuzuL2Graph:
                                     "obj_type": ws_id,
                                     "virtual_offset_shares": int(shared_offset_by_name.get(ws_clean, 0)),
                                     "allows_direct_balance_join": bool(shared_direct_join_by_name.get(ws_clean, True)),
-                                    "breaker_cap": 996000,
+                                    "breaker_cap": int(shared_breaker_cap_by_name.get(ws_clean, 0)),
                                 },
                             )
                             has_df_prefix = fn.dynamic_fields[0]["has_domain_prefix"] if fn.dynamic_fields else True
@@ -919,10 +955,12 @@ class KuzuL2Graph:
                             except Exception as exc:
                                 self._log_populate_error(f"edge_guards:{fn_id}->{ws_id}", exc)
 
-                    # Edge: reads_feed (uses alias `ora`, never reserved Cypher keyword `or`)
+                    # Edge: reads_feed (uses alias `ora`, never reserved Cypher keyword `or`; 0 when absent in source)
                     for rf in fn.reads_feed:
                         feed_id = str(rf["feed_id"])
                         oracle_id = f"oracle_{pkg.name}_{feed_id}"
+                        parsed_staleness = int(rf.get("staleness_window_ms") or 0)
+                        parsed_tau_keeper = int(rf.get("tau_keeper") or 0)
                         try:
                             self._exec_write(
                                 "MERGE (ora:Oracle {id: $id}) "
@@ -931,8 +969,8 @@ class KuzuL2Graph:
                                 {
                                     "id": oracle_id,
                                     "name": feed_id,
-                                    "staleness_window_ms": int(rf["staleness_window_ms"]),
-                                    "tau_keeper": 10000,
+                                    "staleness_window_ms": parsed_staleness,
+                                    "tau_keeper": parsed_tau_keeper,
                                 },
                             )
                             self._exec_write(
@@ -946,7 +984,7 @@ class KuzuL2Graph:
                                     "feed_id": feed_id,
                                     "max_age_guard": bool(rf["max_age_guard"]),
                                     "conf_guard": bool(rf["conf_guard"]),
-                                    "staleness_window_ms": int(rf["staleness_window_ms"]),
+                                    "staleness_window_ms": parsed_staleness,
                                 },
                             )
                         except Exception as exc:
@@ -996,7 +1034,7 @@ class KuzuL2Graph:
                                     "has_check": True,
                                     "uses_gas_sponsor": bool(fn.uses_gas_sponsor),
                                     "validates_tx_effects": bool(fn.validates_tx_effects),
-                                    "checks_sender_eq_sponsor": False,
+                                    "checks_sender_eq_sponsor": bool(getattr(fn, "checks_sender_eq_sponsor", False)),
                                 },
                             )
                         except Exception as exc:
@@ -1027,7 +1065,7 @@ class KuzuL2Graph:
                         except Exception as exc:
                             self._log_populate_error(f"edge_pinned_to:{fn_id}->{tt_id}", exc)
 
-                    # Edge: wraps_object
+                    # Edge: wraps_object (parsed wrapper_type/inner_type or "" when absent from Move source)
                     for wo in fn.wraps_object:
                         obj_id = f"obj_{pkg.name}_{fn.module}"
                         try:
@@ -1044,10 +1082,10 @@ class KuzuL2Graph:
                                 {
                                     "fn_id": fn_id,
                                     "obj_id": obj_id,
-                                    "wrapper_type": "Receipt",
-                                    "inner_type": "Token",
-                                    "verifies_inner_package_id": False,
-                                    "verifies_inner_object_id": bool(wo["verifies_inner_object_id"]),
+                                    "wrapper_type": str(wo.get("wrapper_type") or ""),
+                                    "inner_type": str(wo.get("inner_type") or ""),
+                                    "verifies_inner_package_id": bool(wo.get("verifies_inner_package_id", False)),
+                                    "verifies_inner_object_id": bool(wo.get("verifies_inner_object_id", False)),
                                 },
                             )
                         except Exception as exc:
@@ -1082,7 +1120,7 @@ class KuzuL2Graph:
             ),
             "W4_LAG_WINDOW_BREAKER": (
                 "MATCH (f:Function)-[e:reads_feed]->(ora:Oracle) "
-                "WHERE e.staleness_window_ms > ora.tau_keeper "
+                "WHERE e.max_age_guard = false OR (ora.tau_keeper > 0 AND e.staleness_window_ms > ora.tau_keeper) "
                 "RETURN f.id, ora.name, e.staleness_window_ms;"
             ),
             "W5_SHARE_INFLATION": (
@@ -1322,7 +1360,7 @@ class MoveArithmeticPreFilter:
 
 
 class GateDCircuitBreakerMonitor:
-    """Gate D: Live Scope-, Policy- and Circuit-Breaker Monitor."""
+    """Gate D: Live Scope-, Policy- and Circuit-Breaker Monitor (zero simulated defaults)."""
 
     def __init__(self):
         self.thresholds = {
@@ -1332,35 +1370,61 @@ class GateDCircuitBreakerMonitor:
             "single_tx_outflow_bps": 200,  # 2% single tx pool outflow
         }
 
-    def evaluate_state(self) -> Dict[str, Any]:
-        # Simulated live checkpoint checks
-        current_metrics = {
-            "measured_tvl_drop_bps": 120,
-            "measured_price_dev_bps": 45,
-            "measured_cap_transfers": 0,
-            "measured_single_tx_outflow_bps": 80,
-            "scallop_pool_breaker_usd_cap": 996000,
-            "pyth_hard_staleness_gate": "ACTIVE",
-            "switchboard_soft_gate": "MONITORED",
-        }
+    def evaluate_state(self, live_metrics: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Evaluate Gate D circuit-breaker thresholds strictly on real measured telemetry.
 
-        is_tripped = (
-            current_metrics["measured_tvl_drop_bps"] >= self.thresholds["tvl_drop_bps"]
-            or current_metrics["measured_price_dev_bps"] >= self.thresholds["price_dev_bps"]
-            or current_metrics["measured_cap_transfers"] > self.thresholds["cap_transfers_epoch"]
-            or current_metrics["measured_single_tx_outflow_bps"] >= self.thresholds["single_tx_outflow_bps"]
+        Per AGENTS.md §4.6: when no live probe telemetry is available, report
+        `UNKNOWN_NO_LIVE_PROBE` with `telemetry_available=False` rather than fabricated numbers.
+        """
+        if not isinstance(live_metrics, dict) or not live_metrics:
+            return {
+                "status": "UNKNOWN_NO_LIVE_PROBE",
+                "thresholds": dict(self.thresholds),
+                "metrics": {},
+                "is_tripped": False,
+                "telemetry_available": False,
+            }
+
+        def _num(key: str) -> Optional[float]:
+            val = live_metrics.get(key)
+            if isinstance(val, bool) or val is None:
+                return None
+            if isinstance(val, (int, float)):
+                return float(val)
+            return None
+
+        tvl_drop = _num("measured_tvl_drop_bps")
+        price_dev = _num("measured_price_dev_bps")
+        cap_transfers = _num("measured_cap_transfers")
+        outflow = _num("measured_single_tx_outflow_bps")
+
+        if all(m is None for m in (tvl_drop, price_dev, cap_transfers, outflow)):
+            return {
+                "status": "UNKNOWN_NO_LIVE_PROBE",
+                "thresholds": dict(self.thresholds),
+                "metrics": dict(live_metrics),
+                "is_tripped": False,
+                "telemetry_available": False,
+            }
+
+        is_tripped = bool(
+            (tvl_drop is not None and tvl_drop >= self.thresholds["tvl_drop_bps"])
+            or (price_dev is not None and price_dev >= self.thresholds["price_dev_bps"])
+            or (cap_transfers is not None and cap_transfers > self.thresholds["cap_transfers_epoch"])
+            or (outflow is not None and outflow >= self.thresholds["single_tx_outflow_bps"])
         )
 
         return {
-            "status": "NORMAL" if not is_tripped else "CIRCUIT_BREAKER_ACTIVE",
-            "thresholds": self.thresholds,
-            "metrics": current_metrics,
+            "status": "CIRCUIT_BREAKER_ACTIVE" if is_tripped else "NORMAL",
+            "thresholds": dict(self.thresholds),
+            "metrics": dict(live_metrics),
             "is_tripped": is_tripped,
+            "telemetry_available": True,
         }
 
 
 class DualWitnessBayesFilter:
-    """Gate B: 2-Witness Bayes Filter (Precision >= 93.5%)."""
+    """Gate B: 2-Witness Bayes Filter (honestly flags same-source AST/Kùzu echo)."""
 
     @staticmethod
     def calculate_precision(prior: float = 0.15, sens1: float = 0.90, spec1: float = 0.90, sens2: float = 0.90, spec2: float = 0.90) -> float:
@@ -1377,17 +1441,28 @@ class DualWitnessBayesFilter:
         return numerator / denominator if denominator > 0 else 0.0
 
     @classmethod
-    def filter_candidates(cls, w_hits: Dict[str, Any], m_findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def filter_candidates(
+        cls,
+        w_hits: Dict[str, Any],
+        m_findings: List[Dict[str, Any]],
+        independent_witness: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """Cross-reference Kùzu W1-W10 hits with P1-P8 arithmetic heuristics.
+
+        When `independent_witness=False` (default, because both W1-W10 and P1-P8 derive from
+        the same MoveAstParser regex AST), candidates are explicitly marked
+        `same_source_echo=True`, `independent_witnesses=False`, `bayes_precision=None`,
+        and `meets_gate_b=False`.
+        """
         verified = []
-        precision = cls.calculate_precision()
+        precision = round(cls.calculate_precision(), 4) if independent_witness else None
 
         # Group arithmetic findings by function target
-        m_by_target = {}
+        m_by_target: Dict[str, List[Dict[str, Any]]] = {}
         for mf in m_findings:
             tgt = mf["target"]
             m_by_target.setdefault(tgt, []).append(mf)
 
-        # Cross-reference with graph hits (Witness 1 = Graph Query, Witness 2 = Arithmetic Invariant)
         for w_id, w_data in w_hits.items():
             if w_id == "query_errors" or not isinstance(w_data, dict):
                 continue
@@ -1400,25 +1475,44 @@ class DualWitnessBayesFilter:
                             "target": fn_id,
                             "witness_1_graph_path": w_id,
                             "witness_2_arithmetic_model": mf["rule"],
+                            "same_source_echo": not independent_witness,
+                            "independent_witnesses": bool(independent_witness),
                             "bayes_precision": precision,
-                            "meets_gate_b": precision >= 0.935,
+                            "meets_gate_b": bool(independent_witness and precision is not None and precision >= 0.935),
                             "details": mf,
                         })
 
         return verified
 
 
+_W_QUERY_TO_RELATION: Dict[str, str] = {
+    "W1_UNCHECKED_SHARED_OBJECT": "writes_shared",
+    "W2_VERSION_SKEW": "upgraded_from",
+    "W3_ROUNDING_FARM": "writes_shared",
+    "W4_LAG_WINDOW_BREAKER": "reads_feed",
+    "W5_SHARE_INFLATION": "writes_shared",
+    "W6_CAPABILITY_LEAK": "takes_cap",
+    "W7_SPONSORED_TX_ASSUMPTION": "checks_sender",
+    "W8_TYPE_CONFUSION": "pinned_to",
+    "W9_DYNAMIC_FIELD_COLLISION": "writes_shared",
+    "W10_OBJECT_WRAPPING_UNVERIFIED": "wraps_object",
+}
+
+
 class MovyOfflineEngine:
-    """Master Orchestrator for Movy Offline Engine (L0-L9)."""
+    """Master Orchestrator for Movy Offline Engine (L0-L9) with hash-gated staging swap & lock-free JSON IPC."""
 
     def __init__(
         self,
         workdir: Optional[str] = None,
         kuzu_db_path: Optional[str] = None,
         shm_dir: Optional[str] = None,
+        ipc_dir: Optional[str] = None,
         search_paths: Optional[List[str]] = None,
         include_defensive_audit: bool = False,
         run_movy_campaigns: bool = True,
+        harvest_artifact_paths: Optional[List[str]] = None,
+        max_campaign_targets: int = 8,
     ):
         self.workdir = workdir or ENGINE_WORKDIR
         self.kuzu_db_path = kuzu_db_path or (
@@ -1427,12 +1521,16 @@ class MovyOfflineEngine:
         self.findings_dir = os.path.join(self.workdir, "findings")
         self.static_reports_dir = os.path.join(self.workdir, "static_analysis_reports")
         self.runs_dir = os.path.join(self.workdir, "runs")
-        self.shm_dir = shm_dir or SHM_DIR
+        self.state_json_path = os.path.join(self.workdir, "kuzu_l2_state.json")
+        self.shm_dir = ipc_dir or shm_dir or SHM_DIR
         self.movy_status_json = os.path.join(self.shm_dir, "movy_l0_l9_status.json")
         self.kuzu_summary_json = os.path.join(self.shm_dir, "kuzu_l2_summary.json")
+        self.kuzu_w1_w10_index_json = os.path.join(self.shm_dir, "kuzu_l2_w1_w10_index.json")
         self.search_paths = list(search_paths) if search_paths is not None else list(PACKAGE_SEARCH_PATHS)
         self.include_defensive_audit = bool(include_defensive_audit)
         self.run_movy_campaigns = bool(run_movy_campaigns)
+        self.harvest_artifact_paths = list(harvest_artifact_paths) if harvest_artifact_paths is not None else []
+        self.max_campaign_targets = max(1, int(max_campaign_targets))
 
         self.packages: List[MovePackageInfo] = []
         self.kuzu_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
@@ -1445,6 +1543,16 @@ class MovyOfflineEngine:
         os.makedirs(self.static_reports_dir, exist_ok=True)
         os.makedirs(self.runs_dir, exist_ok=True)
         os.makedirs(self.shm_dir, exist_ok=True)
+
+    @staticmethod
+    def _atomic_write_json(target_path: str, payload: Dict[str, Any]) -> None:
+        parent = os.path.dirname(os.path.abspath(target_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        tmp_path = f"{target_path}.{os.getpid()}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        os.replace(tmp_path, target_path)
 
     @staticmethod
     def _is_defensive_audit_path(pkg_path: str) -> bool:
@@ -1470,6 +1578,295 @@ class MovyOfflineEngine:
                         dirs.clear()  # don't recurse into subpackages of package
         return sorted(list(found_roots))
 
+    def discover_harvest_artifacts(self) -> List[str]:
+        """Discover present native Movy bytecode graph & static-analysis artifacts."""
+        found: Set[str] = set()
+        for explicit in self.harvest_artifact_paths:
+            if explicit and os.path.isfile(explicit):
+                found.add(os.path.abspath(explicit))
+
+        workdir_parent = os.path.dirname(os.path.abspath(self.workdir))
+        candidate_files = [
+            os.path.join(self.workdir, "data", "movy_analysis.sqlite3"),
+            os.path.join(workdir_parent, "data", "movy_analysis.sqlite3"),
+            os.path.join(workdir_parent, "Shadow1", "data", "movy_analysis.sqlite3"),
+            os.path.join(self.workdir, "static_analysis.json"),
+        ]
+        for cf in candidate_files:
+            if os.path.isfile(cf):
+                found.add(os.path.abspath(cf))
+
+        glob_patterns = [
+            os.path.join(self.workdir, "movy_runs", "*", "output_latest", "movy_internal_graph.json"),
+            os.path.join(workdir_parent, "movy_runs", "*", "output_latest", "movy_internal_graph.json"),
+            os.path.join(self.workdir, "movy_runs", "*", "output_latest", "static_analysis.json"),
+            os.path.join(workdir_parent, "movy_runs", "*", "output_latest", "static_analysis.json"),
+            os.path.join(self.static_reports_dir, "*", "static_analysis.json"),
+        ]
+        for pat in glob_patterns:
+            for matched in glob.glob(pat):
+                if os.path.isfile(matched):
+                    found.add(os.path.abspath(matched))
+
+        return sorted(found)
+
+    def compute_corpus_sha256(
+        self,
+        pkg_paths: List[str],
+        artifact_paths: Optional[List[str]] = None,
+    ) -> Tuple[str, Dict[str, List[str]], List[str]]:
+        """Compute deterministic SHA-256 over sorted (path, size, mtime_ns) of all .move files + harvested artifacts."""
+        move_files_by_pkg: Dict[str, List[str]] = {}
+        all_entries: List[Tuple[str, int, int]] = []
+
+        for pp in sorted(pkg_paths):
+            src_dir = os.path.join(pp, "sources")
+            if not os.path.exists(src_dir):
+                src_dir = pp
+            mfiles = sorted(
+                os.path.abspath(mf)
+                for mf in glob.glob(os.path.join(src_dir, "**/*.move"), recursive=True)
+                if os.path.isfile(mf)
+            )
+            move_files_by_pkg[pp] = mfiles
+            for mf in mfiles:
+                try:
+                    st = os.stat(mf)
+                    all_entries.append((mf, int(st.st_size), int(st.st_mtime_ns)))
+                except OSError:
+                    continue
+
+        artifacts = sorted(
+            os.path.abspath(ap)
+            for ap in (artifact_paths if artifact_paths is not None else self.discover_harvest_artifacts())
+            if os.path.isfile(ap)
+        )
+        for ap in artifacts:
+            try:
+                st = os.stat(ap)
+                all_entries.append((ap, int(st.st_size), int(st.st_mtime_ns)))
+            except OSError:
+                continue
+
+        all_entries.sort(key=lambda item: item[0])
+        hasher = hashlib.sha256()
+        for path_str, size_b, mtime_ns in all_entries:
+            hasher.update(f"{path_str}|{size_b}|{mtime_ns}\n".encode("utf-8"))
+        return hasher.hexdigest(), move_files_by_pkg, artifacts
+
+    def harvest_movy_bytecode_graphs(
+        self,
+        artifact_paths: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Harvest native Movy bytecode outputs (movy_analysis.sqlite3, movy_internal_graph.json, static_analysis.json).
+
+        Returns a structured enrichment map `{packages_by_name, static_detectors, stats}` so Kùzu L2
+        can enrich Package/Function/SharedObject/CapObject nodes before running MoveAstParser heuristics.
+        """
+        artifacts = artifact_paths if artifact_paths is not None else self.discover_harvest_artifacts()
+        packages_by_name: Dict[str, MovePackageInfo] = {}
+        static_detectors: List[Dict[str, Any]] = []
+        stats = {
+            "artifacts_scanned": 0,
+            "sqlite_functions": 0,
+            "sqlite_structs": 0,
+            "internal_graph_functions": 0,
+            "internal_graph_structs": 0,
+            "static_analysis_findings": 0,
+        }
+
+        def _ensure_pkg(name: str, root: str) -> MovePackageInfo:
+            clean = (name or "harvested_pkg").strip()
+            if clean not in packages_by_name:
+                packages_by_name[clean] = MovePackageInfo(name=clean, root_path=root)
+            return packages_by_name[clean]
+
+        for ap in artifacts:
+            if not os.path.isfile(ap):
+                continue
+            stats["artifacts_scanned"] += 1
+            base = os.path.basename(ap).lower()
+
+            if base.endswith(".sqlite3") or base.endswith(".db"):
+                conn = None
+                try:
+                    conn = sqlite3.connect(ap)
+                    cur = conn.cursor()
+                    tables = {
+                        str(r[0]).lower()
+                        for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                    }
+                    contract_map: Dict[str, str] = {}
+                    if "contract" in tables:
+                        for row in cur.execute("SELECT id, name, relative_file_path FROM contract").fetchall():
+                            cid, cname, cpath = str(row[0]), str(row[1] or "mod"), str(row[2] or "")
+                            contract_map[cid] = cname
+                            pkg_name = cpath.split("/")[0] if "/" in cpath else cname
+                            _ensure_pkg(pkg_name, os.path.dirname(ap))
+                    if "move_struct" in tables:
+                        for row in cur.execute("SELECT contract_id, name, fields FROM move_struct").fetchall():
+                            cid, sname, sfields = str(row[0]), str(row[1] or ""), str(row[2] or "")
+                            if not sname:
+                                continue
+                            pkg_name = contract_map.get(cid, "movy_sqlite")
+                            pinfo = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                            is_shared = any(kw in sname for kw in ("Pool", "Vault", "Market", "Storage"))
+                            is_cap = any(kw in sname for kw in ("Cap", "Admin", "Emergency"))
+                            pinfo.structs.setdefault(
+                                sname,
+                                StructDef(
+                                    name=sname,
+                                    abilities=["key"] if is_shared else [],
+                                    fields={"raw": sfields} if sfields else {},
+                                    is_shared=is_shared,
+                                    is_cap=is_cap,
+                                ),
+                            )
+                            stats["sqlite_structs"] += 1
+                    if "function" in tables:
+                        for row in cur.execute("SELECT name, args, relative_file_path FROM function").fetchall():
+                            raw_fn, raw_args, fpath = str(row[0] or ""), str(row[1] or ""), str(row[2] or "")
+                            if not raw_fn:
+                                continue
+                            parts = [p for p in raw_fn.split("::") if p]
+                            fn_name = parts[-1]
+                            mod_name = parts[-2] if len(parts) >= 2 else "module"
+                            pkg_name = parts[0] if len(parts) >= 3 else (fpath.split("/")[0] if "/" in fpath else mod_name)
+                            pinfo = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                            fid = f"{pkg_name}::{mod_name}::{fn_name}"
+                            existing = {f.id for f in pinfo.modules.get(mod_name, [])}
+                            if fid not in existing:
+                                fdef = FuncDef(
+                                    id=fid,
+                                    pkg=pkg_name,
+                                    module=mod_name,
+                                    name=fn_name,
+                                    visibility="public",
+                                    is_entry_or_public=True,
+                                    params=[("args", raw_args)] if raw_args else [],
+                                    return_type=None,
+                                    raw_body="",
+                                    line_no=0,
+                                )
+                                pinfo.modules.setdefault(mod_name, []).append(fdef)
+                                stats["sqlite_functions"] += 1
+                except Exception as exc:
+                    print(f"[Movy Harvest Warning] sqlite {ap}: {exc}", file=sys.stderr)
+                finally:
+                    if conn is not None:
+                        try:
+                            conn.close()
+                        except Exception:
+                            pass
+
+            elif base == "movy_internal_graph.json":
+                try:
+                    with open(ap, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    if not isinstance(data, dict):
+                        continue
+                    default_pkg = str(
+                        data.get("package")
+                        or data.get("package_name")
+                        or os.path.basename(os.path.dirname(os.path.dirname(ap)))
+                        or "movy_bytecode"
+                    )
+                    pinfo = _ensure_pkg(default_pkg, os.path.dirname(ap))
+                    for st in data.get("shared_objects", []) or []:
+                        sname = str(st.get("name") or st.get("struct_name") or st) if isinstance(st, dict) else str(st)
+                        if sname:
+                            pinfo.structs.setdefault(
+                                sname,
+                                StructDef(name=sname, abilities=["key"], fields={}, is_shared=True, is_cap=False),
+                            )
+                            stats["internal_graph_structs"] += 1
+                    for cap in data.get("cap_objects", []) or data.get("capabilities", []) or []:
+                        cname = str(cap.get("name") or cap.get("cap_type") or cap) if isinstance(cap, dict) else str(cap)
+                        if cname:
+                            pinfo.structs.setdefault(
+                                cname,
+                                StructDef(name=cname, abilities=["key", "store"], fields={}, is_shared=False, is_cap=True),
+                            )
+                            stats["internal_graph_structs"] += 1
+                    for fn_item in data.get("functions", []) or []:
+                        if isinstance(fn_item, dict):
+                            pkg_name = str(fn_item.get("pkg") or fn_item.get("package") or default_pkg)
+                            mod_name = str(fn_item.get("module") or "module")
+                            fn_name = str(fn_item.get("name") or fn_item.get("function") or "")
+                            vis = str(fn_item.get("visibility") or "public")
+                            writes = [str(w) for w in (fn_item.get("writes_shared") or []) if w]
+                        elif isinstance(fn_item, str):
+                            parts = [p for p in fn_item.split("::") if p]
+                            if not parts:
+                                continue
+                            fn_name = parts[-1]
+                            mod_name = parts[-2] if len(parts) >= 2 else "module"
+                            pkg_name = parts[0] if len(parts) >= 3 else default_pkg
+                            vis = "public"
+                            writes = []
+                        else:
+                            continue
+                        if not fn_name:
+                            continue
+                        tp = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                        fid = f"{pkg_name}::{mod_name}::{fn_name}"
+                        if fid not in {f.id for f in tp.modules.get(mod_name, [])}:
+                            tp.modules.setdefault(mod_name, []).append(
+                                FuncDef(
+                                    id=fid,
+                                    pkg=pkg_name,
+                                    module=mod_name,
+                                    name=fn_name,
+                                    visibility=vis,
+                                    is_entry_or_public=("public" in vis or "entry" in vis),
+                                    params=[],
+                                    return_type=None,
+                                    raw_body="",
+                                    line_no=0,
+                                    writes_shared=writes,
+                                )
+                            )
+                            stats["internal_graph_functions"] += 1
+                except Exception as exc:
+                    print(f"[Movy Harvest Warning] internal_graph {ap}: {exc}", file=sys.stderr)
+
+            elif base == "static_analysis.json":
+                try:
+                    with open(ap, "r", encoding="utf-8") as f:
+                        sa = json.load(f)
+                    if isinstance(sa, dict):
+                        detectors = sa.get("detectors") or sa.get("findings") or sa.get("results") or []
+                        if isinstance(detectors, dict):
+                            for det_name, det_items in detectors.items():
+                                if isinstance(det_items, list):
+                                    for item in det_items:
+                                        static_detectors.append(
+                                            {"detector": str(det_name), "artifact": ap, "detail": item}
+                                        )
+                        elif isinstance(detectors, list):
+                            for item in detectors:
+                                static_detectors.append(
+                                    {
+                                        "detector": str(item.get("detector") or item.get("rule") or "movy_static")
+                                        if isinstance(item, dict)
+                                        else "movy_static",
+                                        "artifact": ap,
+                                        "detail": item,
+                                    }
+                                )
+                    elif isinstance(sa, list):
+                        for item in sa:
+                            static_detectors.append({"detector": "movy_static", "artifact": ap, "detail": item})
+                    stats["static_analysis_findings"] = len(static_detectors)
+                except Exception as exc:
+                    print(f"[Movy Harvest Warning] static_analysis {ap}: {exc}", file=sys.stderr)
+
+        return {
+            "packages_by_name": packages_by_name,
+            "static_detectors": static_detectors,
+            "stats": stats,
+        }
+
     def run_movy_static_analysis(self, pkg_path: str) -> Optional[Dict[str, Any]]:
         """Runs movy sui static-analysis against local RPC if package compiles."""
         pkg_name = os.path.basename(pkg_path)
@@ -1484,10 +1881,10 @@ class MovyOfflineEngine:
             "--checkpoint", str(PINNED_CHECKPOINT),
         ]
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+            subprocess.run(cmd, capture_output=True, text=True, timeout=25)
             rep_file = os.path.join(out_dir, "static_analysis.json")
             if os.path.exists(rep_file):
-                with open(rep_file, "r") as f:
+                with open(rep_file, "r", encoding="utf-8") as f:
                     return json.load(f)
         except Exception:
             pass
@@ -1506,7 +1903,6 @@ class MovyOfflineEngine:
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
             if res.returncode == 0:
                 output = res.stdout + res.stderr
-                # Parse objects and test functions
                 objects = re.findall(r"(0x[0-9a-fA-F]{64})\s+([^\n\r]+)", output)
                 tests = re.findall(r"(0x[0-9a-fA-F]+::[A-Za-z0-9_:]+\([^)]*\))", output)
                 return {
@@ -1520,67 +1916,431 @@ class MovyOfflineEngine:
             pass
         return None
 
-    def execute_full_cycle(self) -> Dict[str, Any]:
-        self.cycle += 1
-        t0 = time.time()
-        print(f"\n[Movy Engine] === Starting Cycle {self.cycle} ===")
+    def _load_state(self) -> Dict[str, Any]:
+        if not os.path.isfile(self.state_json_path):
+            return {}
+        try:
+            with open(self.state_json_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
 
-        # L0: Discover Packages
-        pkg_paths = self.discover_packages()
-        print(f"[L0] Discovered {len(pkg_paths)} Move packages across VM disk.")
+    def _save_state(self, state: Dict[str, Any]) -> None:
+        self._atomic_write_json(self.state_json_path, state)
 
-        # L1: Parse ASTs
-        self.packages.clear()
-        total_modules = 0
-        total_functions = 0
-        total_structs = 0
+    @staticmethod
+    def _cleanup_db_artifacts(path: str) -> None:
+        for suffix in ("", ".wal", ".shadow", ".lock"):
+            cand = f"{path}{suffix}"
+            if os.path.isdir(cand):
+                shutil.rmtree(cand, ignore_errors=True)
+            elif os.path.exists(cand):
+                try:
+                    os.unlink(cand)
+                except OSError:
+                    pass
 
-        for pp in pkg_paths:
-            pname = os.path.basename(pp)
-            pinfo = MovePackageInfo(name=pname, root_path=pp)
-            src_dir = os.path.join(pp, "sources")
-            if not os.path.exists(src_dir):
-                src_dir = pp
+    def _populate_via_staging_swap(
+        self,
+        packages: List[MovePackageInfo],
+    ) -> Tuple[int, int, Dict[str, int], bool, List[str], List[str], Dict[str, Any]]:
+        """Populate Kùzu L2 into `<kuzu_db_path>.staging`, validate/query, cleanly close (0 .wal), then os.replace."""
+        staging_path = f"{self.kuzu_db_path}.staging"
+        self._cleanup_db_artifacts(staging_path)
 
-            move_files = glob.glob(os.path.join(src_dir, "**/*.move"), recursive=True)
-            for mf in move_files:
-                structs, funcs = MoveAstParser.parse_file(mf, pname)
-                pinfo.structs.update(structs)
-                for fn in funcs:
-                    pinfo.modules.setdefault(fn.module, []).append(fn)
-                    total_functions += 1
-                total_structs += len(structs)
-                total_modules += 1
-
-            self.packages.append(pinfo)
-
-        print(f"[L1] AST Normalized: {total_modules} modules, {total_structs} structs, {total_functions} functions.")
-
-        # L2: Populate Kùzu Graph & Query W1-W10, then immediately release lock for external readers
-        print("[L2] Ingesting nodes and edges into Kùzu L2 Graph DB...")
         k_nodes, k_edges = 0, 0
         k_edge_breakdown: Dict[str, int] = {}
         k_schema_valid = False
         k_schema_errors: List[str] = []
         k_populate_errors: List[str] = []
         w_queries_results: Dict[str, Any] = {}
+
+        staging_graph = KuzuL2Graph(db_path=staging_path)
         try:
-            if self.kuzu_graph.ensure_open(read_only=False):
-                if not getattr(self.kuzu_graph, "read_only", False):
-                    self.kuzu_graph.populate(self.packages)
-                k_nodes, k_edges = self.kuzu_graph.get_counts()
-                k_edge_breakdown = self.kuzu_graph.get_edge_breakdown()
-                k_schema_valid = self.kuzu_graph.schema_valid
-                k_schema_errors = list(self.kuzu_graph.schema_errors)
-                k_populate_errors = list(self.kuzu_graph.last_populate_errors)
-                print(
-                    f"[L2] Kùzu DB State: {k_nodes} nodes, {k_edges} edges "
-                    f"(read_only={getattr(self.kuzu_graph, 'read_only', False)}, schema_valid={k_schema_valid})."
-                )
-                print("[L2] Executing 10 Cypher Queries (W1-W10)...")
-                w_queries_results = self.kuzu_graph.run_queries_w1_w10()
+            if staging_graph.ensure_open(read_only=False):
+                if not getattr(staging_graph, "read_only", False):
+                    staging_graph.populate(packages)
+                staging_graph.validate_schema()
+                k_nodes, k_edges = staging_graph.get_counts()
+                k_edge_breakdown = staging_graph.get_edge_breakdown()
+                k_schema_valid = staging_graph.schema_valid
+                k_schema_errors = list(staging_graph.schema_errors)
+                k_populate_errors = list(staging_graph.last_populate_errors)
+                w_queries_results = staging_graph.run_queries_w1_w10()
         finally:
+            staging_graph.close()
+
+        # Remove any stale staging/target .wal cleanly ONLY while closed, then atomically swap
+        if k_schema_valid and os.path.exists(staging_path):
+            for wal_cand in (
+                f"{staging_path}.wal",
+                f"{staging_path}.shadow",
+                f"{self.kuzu_db_path}.wal",
+                f"{self.kuzu_db_path}.shadow",
+            ):
+                if os.path.isfile(wal_cand):
+                    try:
+                        os.unlink(wal_cand)
+                    except OSError:
+                        pass
+            if os.path.isdir(staging_path):
+                # Directory-backed fallback (older Kùzu layouts)
+                backup_path = f"{self.kuzu_db_path}.prev_swap"
+                self._cleanup_db_artifacts(backup_path)
+                if os.path.exists(self.kuzu_db_path):
+                    os.replace(self.kuzu_db_path, backup_path)
+                os.replace(staging_path, self.kuzu_db_path)
+                self._cleanup_db_artifacts(backup_path)
+            else:
+                os.replace(staging_path, self.kuzu_db_path)
+
+        return (
+            k_nodes,
+            k_edges,
+            k_edge_breakdown,
+            k_schema_valid,
+            k_schema_errors,
+            k_populate_errors,
+            w_queries_results,
+        )
+
+    def _read_only_snapshot_from_live_db(
+        self,
+    ) -> Tuple[int, int, Dict[str, int], bool, List[str], Dict[str, Any]]:
+        """Read counts, edge breakdown, and W1-W10 strictly in read_only=True mode (0 RW locks)."""
+        ro_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
+        try:
+            if ro_graph.ensure_open(read_only=True):
+                ro_graph.validate_schema()
+                k_nodes, k_edges = ro_graph.get_counts()
+                k_edge_breakdown = ro_graph.get_edge_breakdown()
+                k_schema_valid = ro_graph.schema_valid
+                k_schema_errors = list(ro_graph.schema_errors)
+                w_queries_results = ro_graph.run_queries_w1_w10()
+                return k_nodes, k_edges, k_edge_breakdown, k_schema_valid, k_schema_errors, w_queries_results
+        finally:
+            ro_graph.close()
+        return 0, 0, {et: 0 for et in EXPECTED_L2_REL_SCHEMAS}, False, ["RO open failed"], {"query_errors": {"_database": "RO open failed"}}
+
+    def _collect_structural_function_relations(self) -> List[Tuple[str, str, str, str]]:
+        """Collects distinct `(fn_id, module, fn_name, rel_label)` edges strictly in read_only=True mode
+        so the lock-free SHM index serves ALL real Kùzu L2 structural relations (`kuzu_rel:*`)
+        in addition to W1-W10 anomaly hits (zero RW locks, zero name heuristics)."""
+        if not os.path.exists(self.kuzu_db_path):
+            return []
+        ro_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
+        rows: List[Tuple[str, str, str, str]] = []
+        try:
+            if ro_graph.ensure_open(read_only=True) and ro_graph.conn is not None:
+                res = ro_graph.conn.execute(
+                    "MATCH (f:Function)-[r]->(t) "
+                    "RETURN DISTINCT f.id, coalesce(f.module, ''), coalesce(f.name, ''), label(r);"
+                )
+                while res.has_next():
+                    rec = res.get_next()
+                    if len(rec) >= 4:
+                        rows.append((str(rec[0] or ""), str(rec[1] or ""), str(rec[2] or ""), str(rec[3] or "")))
+        except Exception as exc:
+            print(f"[Kùzu L2 SHM Index] structural relation export warning: {exc}", file=sys.stderr)
+        finally:
+            ro_graph.close()
+        return rows
+
+    def _build_w1_w10_index_payload(
+        self,
+        w_queries_results: Dict[str, Any],
+        corpus_sha256: str,
+    ) -> Dict[str, Any]:
+        """Build lock-free W1-W10 JSON index consumed by Rust `kuzu_cache.rs` and Python readers."""
+        now_ts = time.time()
+        try:
+            db_mtime = float(os.path.getmtime(self.kuzu_db_path)) if os.path.exists(self.kuzu_db_path) else now_ts
+        except OSError:
+            db_mtime = now_ts
+
+        by_target: Dict[str, Dict[str, Any]] = {}
+        by_module: Dict[str, Dict[str, Any]] = {}
+        entries_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        total_hits = 0
+
+        def _ensure_bucket(container: Dict[str, Dict[str, Any]], key: str) -> Dict[str, Any]:
+            if key not in container:
+                container[key] = {"hints": [], "relations": [], "findings": []}
+            return container[key]
+
+        for w_id, w_data in w_queries_results.items():
+            if w_id == "query_errors" or not isinstance(w_data, dict):
+                continue
+            rel = _W_QUERY_TO_RELATION.get(w_id, "")
+            for row in w_data.get("hits", []):
+                if not row:
+                    continue
+                fn_id = str(row[0])
+                total_hits += 1
+                parts = [p for p in fn_id.split("::") if p]
+                fn_name = parts[-1] if parts else fn_id
+                mod_name = parts[-2] if len(parts) >= 2 else ""
+                mod_fn_key = f"{mod_name}::{fn_name}" if mod_name else fn_name
+                fn_lower = fn_name.lower()
+
+                extra = ":".join(str(c) for c in row[1:] if c is not None and str(c).strip())
+                hint_str = f"{w_id}:{extra}" if extra else w_id
+                finding_rec = {
+                    "query_id": w_id,
+                    "target": fn_id,
+                    "module": mod_name,
+                    "function": fn_name,
+                    "relation": rel,
+                    "columns": [str(c) for c in row],
+                }
+
+                for key in {mod_fn_key, fn_lower}:
+                    if not key:
+                        continue
+                    bucket = _ensure_bucket(by_target, key)
+                    if hint_str not in bucket["hints"]:
+                        bucket["hints"].append(hint_str)
+                    if rel and rel not in bucket["relations"]:
+                        bucket["relations"].append(rel)
+                    bucket["findings"].append(finding_rec)
+
+                if mod_name:
+                    mb = _ensure_bucket(by_module, mod_name.lower())
+                    if hint_str not in mb["hints"]:
+                        mb["hints"].append(hint_str)
+                    if rel and rel not in mb["relations"]:
+                        mb["relations"].append(rel)
+                    mb["findings"].append(finding_rec)
+
+                ek = (mod_name, fn_name)
+                if ek not in entries_map:
+                    entries_map[ek] = {
+                        "module": mod_name,
+                        "function": fn_name,
+                        "target": fn_id,
+                        "hints": [],
+                        "relations": [],
+                        "findings": [],
+                    }
+                if hint_str not in entries_map[ek]["hints"]:
+                    entries_map[ek]["hints"].append(hint_str)
+                if rel and rel not in entries_map[ek]["relations"]:
+                    entries_map[ek]["relations"].append(rel)
+                entries_map[ek]["findings"].append(finding_rec)
+
+        # Enrich SHM index with all real Kùzu L2 structural edges (writes_shared, reads_feed,
+        # calls, takes_cap, checks_sender, guards, wraps_object, etc.) so `kuzu_cache.rs`
+        # receives real graph topology for every indexed function without spawning subprocesses.
+        structural_edges_indexed = 0
+        for fn_id, raw_mod, raw_fn, rel_label in self._collect_structural_function_relations():
+            rel_clean = rel_label.strip()
+            if not rel_clean:
+                continue
+            parts = [p for p in fn_id.split("::") if p]
+            fn_name = raw_fn.strip() or (parts[-1] if parts else fn_id)
+            mod_name = raw_mod.strip() or (parts[-2] if len(parts) >= 2 else "")
+            if not fn_name and not mod_name:
+                continue
+            structural_edges_indexed += 1
+            mod_fn_key = f"{mod_name}::{fn_name}" if (mod_name and fn_name) else fn_name
+            fn_lower = fn_name.lower()
+            for key in {mod_fn_key, fn_lower}:
+                if not key:
+                    continue
+                bucket = _ensure_bucket(by_target, key)
+                if rel_clean not in bucket["relations"]:
+                    bucket["relations"].append(rel_clean)
+            if mod_name:
+                mb = _ensure_bucket(by_module, mod_name.lower())
+                if rel_clean not in mb["relations"]:
+                    mb["relations"].append(rel_clean)
+            ek = (mod_name, fn_name)
+            if ek not in entries_map:
+                entries_map[ek] = {
+                    "module": mod_name,
+                    "function": fn_name,
+                    "target": fn_id,
+                    "hints": [],
+                    "relations": [],
+                    "findings": [],
+                }
+            if rel_clean not in entries_map[ek]["relations"]:
+                entries_map[ek]["relations"].append(rel_clean)
+
+        return {
+            "schema_version": 2,
+            "generated_at": now_ts,
+            "db_mtime": db_mtime,
+            "corpus_sha256": corpus_sha256,
+            "stats": {
+                "total_hits": total_hits,
+                "structural_edges_indexed": structural_edges_indexed,
+                "targets_indexed": len(entries_map),
+                "modules_indexed": len(by_module),
+            },
+            "by_target": by_target,
+            "by_module": by_module,
+            "entries": list(entries_map.values()),
+        }
+
+    def execute_full_cycle(
+        self,
+        live_circuit_breaker_metrics: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        self.cycle += 1
+        t0 = time.time()
+        print(f"\n[Movy Engine] === Starting Cycle {self.cycle} ===")
+
+        # L0: Discover Packages + Harvestable Movy Artifacts & compute corpus_sha256
+        pkg_paths = self.discover_packages()
+        corpus_sha256, move_files_by_pkg, artifact_paths = self.compute_corpus_sha256(pkg_paths)
+        print(f"[L0] Discovered {len(pkg_paths)} Move packages, {len(artifact_paths)} Movy artifacts (sha256={corpus_sha256[:12]}).")
+
+        prev_state = self._load_state()
+        can_skip_ingest = (
+            bool(prev_state)
+            and prev_state.get("corpus_sha256") == corpus_sha256
+            and bool(prev_state.get("schema_valid", False))
+            and os.path.exists(self.kuzu_db_path)
+        )
+
+        # Gate D: Circuit Breaker Monitor (honest probe state)
+        breaker_status = self.breaker.evaluate_state(live_circuit_breaker_metrics)
+
+        if can_skip_ingest:
+            # FAST LOCK-FREE IDLE PATH: 0 MoveAstParser runs, 0 RW locks, 0 Movy subprocesses
+            summary_exists = os.path.isfile(self.kuzu_summary_json)
+            index_exists = False
+            if os.path.isfile(self.kuzu_w1_w10_index_json):
+                try:
+                    with open(self.kuzu_w1_w10_index_json, "r", encoding="utf-8") as _ixf:
+                        _ix_hdr = json.load(_ixf)
+                    index_exists = int(_ix_hdr.get("schema_version", 1)) >= 2
+                except Exception:
+                    index_exists = False
+            k_schema_valid = True
+            k_schema_errors: List[str] = []
+            w_queries_results: Dict[str, Any] = {}
+            if not summary_exists or not index_exists:
+                (
+                    k_nodes,
+                    k_edges,
+                    k_edge_breakdown,
+                    k_schema_valid,
+                    k_schema_errors,
+                    w_queries_results,
+                ) = self._read_only_snapshot_from_live_db()
+                w_breakdown = {
+                    k: v["hit_count"]
+                    for k, v in w_queries_results.items()
+                    if k != "query_errors" and isinstance(v, dict) and "hit_count" in v
+                }
+                query_errors = dict(w_queries_results.get("query_errors", {}))
+            else:
+                counts_state = prev_state.get("counts", {})
+                k_nodes = int(counts_state.get("nodes", 0))
+                k_edges = int(counts_state.get("edges", 0))
+                k_edge_breakdown = dict(prev_state.get("edge_breakdown", {}))
+                w_breakdown = dict(prev_state.get("w1_w10_counts", {}))
+                query_errors = {}
+
+            total_w_hits = sum(int(v) for v in w_breakdown.values())
+            elapsed = time.time() - t0
+            report_data = {
+                "cycle": self.cycle,
+                "timestamp": time.time(),
+                "elapsed_sec": round(elapsed, 4),
+                "ingest_skipped_unchanged": True,
+                "corpus_sha256": corpus_sha256,
+                "packages_scanned": len(pkg_paths),
+                "kuzu_nodes": k_nodes,
+                "kuzu_edges": k_edges,
+                "kuzu_edge_breakdown": k_edge_breakdown,
+                "kuzu_schema_valid": k_schema_valid,
+                "kuzu_schema_errors": k_schema_errors,
+                "kuzu_populate_errors_count": 0,
+                "kuzu_populate_errors": [],
+                "w_queries": w_queries_results,
+                "w1_w10_counts": w_breakdown,
+                "query_errors": query_errors,
+                "arithmetic_findings_p1_p8_count": int(prev_state.get("arithmetic_findings_p1_p8_count", 0)),
+                "arithmetic_findings": [],
+                "gate_b_verified_candidates": [],
+                "gate_d_circuit_breaker": breaker_status,
+                "movy_campaigns": {},
+                "harvest_stats": prev_state.get("harvest_stats", {}),
+            }
+            self.export_ipc_telemetry(
+                report_data,
+                k_nodes,
+                k_edges,
+                total_w_hits,
+                int(prev_state.get("arithmetic_findings_p1_p8_count", 0)),
+                int(prev_state.get("gate_b_verified_count", 0)),
+                publish_index=(not index_exists or bool(w_queries_results)),
+                publish_summary=(not summary_exists or bool(w_queries_results)),
+            )
             self.kuzu_graph.close()
+            print(f"[Movy Engine] Cycle {self.cycle} idle skip (unchanged sha256) in {round(elapsed, 4)}s.")
+            return report_data
+
+        # DELTA/BUILD PATH: Harvest native Movy bytecode graphs first (Zero-Redundancy G01/G02)
+        harvested = self.harvest_movy_bytecode_graphs(artifact_paths)
+        harvested_pkgs: Dict[str, MovePackageInfo] = harvested["packages_by_name"]
+
+        # L1: Parse ASTs on discovered Move files for source-body heuristics (rounding_dir, scale_factor, assert_version, P1-P8)
+        self.packages.clear()
+        total_modules = 0
+        total_functions = 0
+        total_structs = 0
+        merged_pkg_names: Set[str] = set()
+
+        for pp in pkg_paths:
+            pname = os.path.basename(pp)
+            merged_pkg_names.add(pname)
+            pinfo = MovePackageInfo(name=pname, root_path=pp)
+            if pname in harvested_pkgs:
+                pinfo.structs.update(harvested_pkgs[pname].structs)
+                for h_mod, h_fns in harvested_pkgs[pname].modules.items():
+                    pinfo.modules.setdefault(h_mod, []).extend(h_fns)
+
+            for mf in move_files_by_pkg.get(pp, []):
+                structs, funcs = MoveAstParser.parse_file(mf, pname)
+                pinfo.structs.update(structs)
+                for fn in funcs:
+                    mod_list = pinfo.modules.setdefault(fn.module, [])
+                    # Replace bytecode-only stub of same function id with rich AST-parsed FuncDef
+                    mod_list[:] = [existing for existing in mod_list if existing.id != fn.id]
+                    mod_list.append(fn)
+                    total_functions += 1
+                total_structs += len(structs)
+                total_modules += 1
+
+            self.packages.append(pinfo)
+
+        # Include any additional bytecode-harvested packages not already in pkg_paths
+        for h_name, h_pkg in sorted(harvested_pkgs.items()):
+            if h_name not in merged_pkg_names:
+                self.packages.append(h_pkg)
+
+        print(
+            f"[L1] Normalized: {total_modules} modules, {total_structs} structs, {total_functions} functions "
+            f"(harvested_artifacts={harvested['stats']['artifacts_scanned']})."
+        )
+
+        # L2: Populate into staging Kùzu L2 DB, validate + query W1-W10, cleanly close, then atomically swap
+        print("[L2] Populating Kùzu L2 via atomic staging-swap (0 idle RW locks)...")
+        (
+            k_nodes,
+            k_edges,
+            k_edge_breakdown,
+            k_schema_valid,
+            k_schema_errors,
+            k_populate_errors,
+            w_queries_results,
+        ) = self._populate_via_staging_swap(self.packages)
+        self.kuzu_graph.close()
 
         query_errors = dict(w_queries_results.get("query_errors", {}))
         w_query_items = {
@@ -1588,50 +2348,65 @@ class MovyOfflineEngine:
             for k, v in w_queries_results.items()
             if k != "query_errors" and isinstance(v, dict) and "hit_count" in v
         }
-        total_w_hits = sum(r["hit_count"] for r in w_query_items.values())
+        w_breakdown = {k: int(v["hit_count"]) for k, v in w_query_items.items()}
+        total_w_hits = sum(w_breakdown.values())
         print(
-            f"[L2] W1-W10 Finished: {total_w_hits} graph hit candidates found "
-            f"(query_errors={len(query_errors)})."
+            f"[L2] Staging-Swap Complete: {k_nodes} nodes, {k_edges} edges, "
+            f"{total_w_hits} W1-W10 hits (schema_valid={k_schema_valid}, query_errors={len(query_errors)})."
         )
 
         # L3 & L8: Move Arithmetic Pre-Filter (M1-M8 / P1-P8)
-        print("[L3] Running Mathematical Pre-Filter Models (P1-P8)...")
         all_arithmetic_findings = []
         for pkg in self.packages:
             findings = MoveArithmeticPreFilter.audit_package(pkg)
             all_arithmetic_findings.extend(findings)
-        print(f"[L3] Arithmetic Filter: {len(all_arithmetic_findings)} P1-P8 invariant anomalies detected.")
 
-        # Gate D: Circuit Breaker Monitor
-        breaker_status = self.breaker.evaluate_state()
-        print(f"[Gate D] Circuit Breaker Monitor: {breaker_status['status']}.")
+        # Gate B: Cross-reference filter (explicitly flagged same_source_echo=True, independent_witnesses=False)
+        gate_b_candidates = DualWitnessBayesFilter.filter_candidates(
+            w_queries_results,
+            all_arithmetic_findings,
+            independent_witness=False,
+        )
 
-        # Gate B: 2-Witness Bayes Filter
-        print("[Gate B] Applying Dual-Witness Bayes Calibration (Prior=0.15, Sens=0.90, Spec=0.90)...")
-        gate_b_verified = DualWitnessBayesFilter.filter_candidates(w_queries_results, all_arithmetic_findings)
-        print(f"[Gate B] Candidates Meeting 93.5% Precision Threshold: {len(gate_b_verified)}")
-
-        # L4-L7: Deterministic Movy Campaigns on Select Targets
-        movy_campaigns = {}
+        # L4-L7: Dynamic Movy Campaigns over discovered production packages (capped, skipped on unchanged hash)
+        movy_campaigns: Dict[str, Any] = {}
         if self.run_movy_campaigns:
-            for pkg in self.packages:
-                if pkg.name in ["cetus_clmm", "deepbook", "x_oracle"]:
-                    # Try test only-init
-                    init_res = self.run_movy_test_only_init(pkg.root_path)
-                    # Try static analysis
-                    sa_res = self.run_movy_static_analysis(pkg.root_path)
-                    movy_campaigns[pkg.name] = {
-                        "only_init": init_res,
-                        "static_analysis": sa_res,
-                    }
+            campaign_pkgs = [
+                pkg for pkg in self.packages
+                if os.path.isdir(pkg.root_path) and os.path.isfile(os.path.join(pkg.root_path, "Move.toml"))
+            ][: self.max_campaign_targets]
+            for pkg in campaign_pkgs:
+                init_res = self.run_movy_test_only_init(pkg.root_path)
+                sa_res = self.run_movy_static_analysis(pkg.root_path)
+                movy_campaigns[pkg.name] = {
+                    "only_init": init_res,
+                    "static_analysis": sa_res,
+                }
 
         elapsed = time.time() - t0
+        now_ts = time.time()
+
+        # Persist hash/delta state atomically
+        self._save_state({
+            "corpus_sha256": corpus_sha256,
+            "updated_at": now_ts,
+            "schema_valid": k_schema_valid,
+            "packages_count": len(self.packages),
+            "counts": {"nodes": k_nodes, "edges": k_edges},
+            "edge_breakdown": k_edge_breakdown,
+            "w1_w10_counts": w_breakdown,
+            "arithmetic_findings_p1_p8_count": len(all_arithmetic_findings),
+            "gate_b_verified_count": len(gate_b_candidates),
+            "harvest_stats": harvested["stats"],
+        })
 
         # Save Structured Findings
         report_data = {
             "cycle": self.cycle,
-            "timestamp": time.time(),
+            "timestamp": now_ts,
             "elapsed_sec": round(elapsed, 3),
+            "ingest_skipped_unchanged": False,
+            "corpus_sha256": corpus_sha256,
             "packages_scanned": len(self.packages),
             "kuzu_nodes": k_nodes,
             "kuzu_edges": k_edges,
@@ -1641,41 +2416,80 @@ class MovyOfflineEngine:
             "kuzu_populate_errors_count": len(k_populate_errors),
             "kuzu_populate_errors": k_populate_errors[:50],
             "w_queries": w_queries_results,
+            "w1_w10_counts": w_breakdown,
             "query_errors": query_errors,
             "arithmetic_findings_p1_p8_count": len(all_arithmetic_findings),
             "arithmetic_findings": all_arithmetic_findings[:100],
-            "gate_b_verified_candidates": gate_b_verified,
+            "gate_b_verified_candidates": gate_b_candidates,
             "gate_d_circuit_breaker": breaker_status,
             "movy_campaigns": movy_campaigns,
+            "harvest_stats": harvested["stats"],
+            "harvested_static_detectors_count": len(harvested["static_detectors"]),
         }
 
-        # Write Findings JSON
         findings_file = os.path.join(self.findings_dir, f"cycle_{self.cycle}_findings.json")
-        with open(findings_file, "w") as f:
-            json.dump(report_data, f, indent=2)
+        self._atomic_write_json(findings_file, report_data)
 
-        # Write IPC Files
-        self.export_ipc_telemetry(report_data, k_nodes, k_edges, total_w_hits, len(all_arithmetic_findings), len(gate_b_verified))
+        # Atomically publish IPC status + lock-free kuzu_l2_summary.json + kuzu_l2_w1_w10_index.json
+        self.export_ipc_telemetry(
+            report_data,
+            k_nodes,
+            k_edges,
+            total_w_hits,
+            len(all_arithmetic_findings),
+            len(gate_b_candidates),
+            publish_index=True,
+            publish_summary=True,
+        )
 
         print(f"[Movy Engine] Cycle {self.cycle} completed in {round(elapsed, 2)}s.")
         return report_data
 
-    def export_ipc_telemetry(self, rep: Dict[str, Any], k_nodes: int, k_edges: int, w_hits: int, m_findings: int, gate_b_count: int):
-        """Atomically exports state to /dev/shm/shadow_ipc for Prometheus bridge."""
+    def export_ipc_telemetry(
+        self,
+        rep: Dict[str, Any],
+        k_nodes: int,
+        k_edges: int,
+        w_hits: int,
+        m_findings: int,
+        gate_b_count: int,
+        publish_index: bool = True,
+        publish_summary: bool = True,
+    ):
+        """Atomically exports state + lock-free Kùzu L2 summary & W1-W10 index to IPC dir."""
+        now_ts = time.time()
+        corpus_sha256 = str(rep.get("corpus_sha256") or "")
         w_queries = rep.get("w_queries", {})
         query_errors = dict(w_queries.get("query_errors", rep.get("query_errors", {})))
         w_breakdown = {
-            k: v["hit_count"]
+            k: int(v["hit_count"])
             for k, v in w_queries.items()
             if k != "query_errors" and isinstance(v, dict) and "hit_count" in v
-        }
+        } or dict(rep.get("w1_w10_counts", {}))
+
+        # Compute measured Gate B precision ONLY from truly independent 2-witness candidates (never hardcoded 0.9346)
+        gate_b_candidates = rep.get("gate_b_verified_candidates") or []
+        independent_precisions = [
+            float(c["bayes_precision"])
+            for c in gate_b_candidates
+            if isinstance(c, dict)
+            and c.get("independent_witnesses") is True
+            and isinstance(c.get("bayes_precision"), (int, float))
+        ]
+        measured_gate_b_precision: Optional[float] = (
+            round(sum(independent_precisions) / len(independent_precisions), 4)
+            if independent_precisions
+            else None
+        )
 
         summary = {
             "engine": "SHADOW_MOVY_OFFLINE_L0_L9_ENGINE",
             "cycle": self.cycle,
-            "uptime_ts": time.time(),
+            "uptime_ts": now_ts,
             "status": "ONLINE" if rep.get("kuzu_schema_valid", True) and not query_errors else "DEGRADED",
-            "packages_count": len(self.packages),
+            "ingest_skipped_unchanged": bool(rep.get("ingest_skipped_unchanged", False)),
+            "corpus_sha256": corpus_sha256,
+            "packages_count": int(rep.get("packages_scanned", len(self.packages))),
             "total_kuzu_nodes": k_nodes,
             "total_kuzu_edges": k_edges,
             "kuzu_schema_valid": bool(rep.get("kuzu_schema_valid", True)),
@@ -1684,8 +2498,10 @@ class MovyOfflineEngine:
             "w1_w10_hits_total": w_hits,
             "p1_p8_arithmetic_findings_total": m_findings,
             "gate_b_verified_count": gate_b_count,
-            "gate_b_bayes_precision": 0.9346,
+            "gate_b_independent_witness_count": len(independent_precisions),
+            "gate_b_bayes_precision": measured_gate_b_precision,
             "gate_d_status": rep["gate_d_circuit_breaker"]["status"],
+            "gate_d_telemetry_available": bool(rep["gate_d_circuit_breaker"].get("telemetry_available", False)),
             "circuit_breaker_tripped": rep["gate_d_circuit_breaker"]["is_tripped"],
             "movy_campaign_runs": len(rep.get("movy_campaigns", {})),
             "local_rpc": LOCAL_RPC,
@@ -1693,32 +2509,40 @@ class MovyOfflineEngine:
         }
 
         # 1. movy_l0_l9_status.json
-        tmp_status = f"{self.movy_status_json}.tmp"
-        with open(tmp_status, "w") as f:
-            json.dump(summary, f, indent=2)
-        os.replace(tmp_status, self.movy_status_json)
+        self._atomic_write_json(self.movy_status_json, summary)
 
-        # 2. kuzu_l2_summary.json
-        kuzu_sum = {
-            "kuzu_db_path": self.kuzu_db_path,
-            "schema_valid": bool(rep.get("kuzu_schema_valid", True)),
-            "schema_errors": list(rep.get("kuzu_schema_errors", [])),
-            "populate_errors_count": int(rep.get("kuzu_populate_errors_count", 0)),
-            "nodes": k_nodes,
-            "edges": k_edges,
-            "edge_counts": dict(rep.get("kuzu_edge_breakdown", {})),
-            "edge_types": [
-                "writes_shared", "reads_feed", "guards", "upgraded_from",
-                "pinned_to", "takes_cap", "checks_sender", "wraps_object"
-            ],
-            "w1_w10_breakdown": w_breakdown,
-            "query_errors": query_errors,
-            "last_update": time.time(),
-        }
-        tmp_kuzu = f"{self.kuzu_summary_json}.tmp"
-        with open(tmp_kuzu, "w") as f:
-            json.dump(kuzu_sum, f, indent=2)
-        os.replace(tmp_kuzu, self.kuzu_summary_json)
+        # 2. kuzu_l2_summary.json (lock-free consumer contract for :9090 & Rust)
+        if publish_summary:
+            edge_breakdown = dict(rep.get("kuzu_edge_breakdown", {}))
+            kuzu_sum = {
+                "kuzu_db_path": self.kuzu_db_path,
+                "schema_valid": bool(rep.get("kuzu_schema_valid", True)),
+                "schema_errors": list(rep.get("kuzu_schema_errors", [])),
+                "populate_errors_count": int(rep.get("kuzu_populate_errors_count", 0)),
+                "counts": {"nodes": k_nodes, "edges": k_edges},
+                "nodes": k_nodes,
+                "edges": k_edges,
+                "total_nodes": k_nodes,
+                "total_edges": k_edges,
+                "edge_breakdown": edge_breakdown,
+                "edge_counts": edge_breakdown,
+                "edge_types": [
+                    "writes_shared", "reads_feed", "guards", "upgraded_from",
+                    "pinned_to", "takes_cap", "checks_sender", "wraps_object"
+                ],
+                "w1_w10_counts": w_breakdown,
+                "w1_w10_breakdown": w_breakdown,
+                "query_errors": query_errors,
+                "corpus_sha256": corpus_sha256,
+                "updated_at": now_ts,
+                "last_update": now_ts,
+            }
+            self._atomic_write_json(self.kuzu_summary_json, kuzu_sum)
+
+        # 3. kuzu_l2_w1_w10_index.json (lock-free consumer contract for rust_controller/src/kuzu_cache.rs)
+        if publish_index:
+            index_payload = self._build_w1_w10_index_payload(w_queries, corpus_sha256)
+            self._atomic_write_json(self.kuzu_w1_w10_index_json, index_payload)
 
 
 def main():

@@ -4,35 +4,10 @@
 
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Einziger aktueller Arbeitszeiger:** `docs/coordination.json#/current_execution`. Der [Audit-Handoff](docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline), der [V14-Prüfplan §31.16](implementation_plan.md#v14-plan-review-and-recovery-integration-20261119), der [Cross-source-Gap-Report](docs/reports/full-system-architecture-gap-and-recovery-map-2026-11-19.json), [Hub](docs/00-NAVIGATION-HUB.md#task-routing), [Master §48](docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing), [Plan §31.9](implementation_plan.md#integration-contract) und [VM-Prüfmatrix V01–V12](docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance) sind Referenzen, keine weiteren Dispatch-Zeiger. Ältere Phasentabellen, Claims, PIDs und Testzahlen sind historische Befunde; abgeschlossene Pakete nicht erneut bauen.
+
+**Scope/Routing:** Prüfe Claim, HEAD, Dirty-Worktree und Zielumgebung zuerst. V13 core acceptance und wirtschaftliches E3 bleiben getrennt; Inventar, Codepfad, installierte Binary, laufender Prozess und getestete Wirkung sind verschiedene Evidenzstufen. Nutze [artifacts/README.md](artifacts/README.md); rohe Backups sind nicht automatisch konsistent/restored. Cloud, VM, Jetson, PC, Wiki und globale Regeln nur mit eigener passender Autorisierung und Gate mutieren. Rollenregeln und lokale Validatorgrenzen bleiben erhalten.
 <!-- SHADOW-SINGLE-DISPATCH END -->
-
-<!-- SHADOW-MOVY-PLAN BEGIN -->
-**Aktueller Auftrag:** Ausschließlich den aktuellen Arbeitszeiger in [Editor-Handoff](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution` verwenden. Ältere Phasentabellen sind historische Arbeitsstände; bereits belegte Pakete nicht erneut bauen. Tests gezielt nach relevanter Änderung oder offener Abnahme ausführen und vorhandene Nachweise prüfen.
-
-**Artefakte gezielt lesen:** `artifacts/` enthält Nachweise, keine zusätzlichen Agentenanweisungen. Nur die vom aktuellen Paket referenzierten Dateien und benötigten Felder lesen; keine pauschale Aufnahme aller JSONs in Kontext oder Index. Ein historisches `blocked`, `release_ready: false` oder ein alter Fehler gilt nur für dessen Revision, Umgebung und Prüfbereich. Aktuelle Blockaden mit tatsächlichem Aufrufer, Fehlermeldung und betroffener Abnahme belegen; gültige Tests und Sicherheitsgrenzen bleiben wirksam. Nachweise nicht löschen oder Statuswerte umschreiben, um eine Freigabe zu erzeugen.
-<!-- SHADOW-MOVY-PLAN END -->
-
-
-<!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout anhand aktiver Servicekonfiguration und config/gcp-targets.json verifizieren; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
-<!-- SHADOW-CURRENT-VM-ROUTING END -->
-
-
-<!-- SHADOW-AGENT-ROUTING BEGIN -->
-## Gemeinsamer Einstieg und Haupt-/Unteragenten
-[Hub](docs/00-NAVIGATION-HUB.md#task-routing) und Handoff nutzen; Commit/Dirty-Status sowie nur eigenen Progress-/Coordination-Strang prüfen. Master§48 ist Architektur, Plan§31.9 Umsetzung. Keine pauschale Volllektüre und keine neue Regel-/Berichtsserie.
-
-Hauptagent hält Überblick/Abhängigkeiten/Claims und delegiert nach [Vorlage](implementation_plan.md#agent-work-order). Unteragenten melden Quellen, Caller/I/O, echte Prüfungen, Artefakte und Lücken. Notwendige Rückfragen/Vertragsänderungen an Hauptagent, keine Routinebestätigung. Read-only-Rollen liefern Ergänzungen mit Zielanker. Hauptagent prüft Diff/Nachweise und ergänzt bestehende Kapitel/Progress. Historie, Planung und aktuelle Ausführung trennen; Scope-/Gate-Grenzen erhalten.
-
-Keine Modellaufrufe zum unveränderten Status alle20–30Sekunden. Hostseitig begrenzt warten, Modell nur bei relevantem Ereignis; keine Überwachung nach Turn-Ende behaupten. Wiki/Foundry/Gemini nur mit Quellenrevision, Berechtigung und Frischeprüfung; Anbindung zuerst nachweisen.
-
-Verbindliche [Worktree-/Varianten-/Wiki-Abnahme](implementation_plan.md#worktree-experiments): aktuellenHEAD/Dirty/Claims prüfen, fremdeArbeit erhalten, keinepauschalenAltworktree-Merges. Hauptagent vergibt Test-/Fehlerlog-Aufträge, prüft echteArtefakte und erweitertbestehendeKapitel/Progress; mehrereVarianten nur mitVergleichsbudget undklarerAbnahme.
-
-BeiLoop-/Frameworkarbeit [CognitiveVertrag06](implementation_plan.md#cognitive-phase-contracts) und [AbnahmeC06A–F](implementation_plan.md#cognitive-acceptance-06) nutzen. Wissens-/Graphabruf mussPlan/Eingabebeeinflussen, echterRunPersistenz/Folgeauswahl; Katalog-/SeedReview,Targetversion undProvenienzbewahren.
-
-**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
-<!-- SHADOW-AGENT-ROUTING END -->
 
 
 Verbindliche gemeinsame Arbeitsregel für alle Agenten und Worktrees im Repository `Shadow1`. Aktuelle Messwerte, Laufstände und Abnahmen stehen ausschließlich in [docs/progress.json](file:///C:/Users/User/Desktop/Shadow1/docs/progress.json), [aktueller Auftrag](docs/coordination.json) und datierten Berichten unter `docs/reports/` — niemals fest in Regeln.

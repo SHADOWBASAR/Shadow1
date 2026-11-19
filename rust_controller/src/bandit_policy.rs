@@ -1,0 +1,661 @@
+//! §12.6 Differentiated Bandit Reward Policy, `AdapterHealthRegistry`, and
+//! Adaptive Context/Phase Eligibility Gating.
+//!
+//! Enforces strict separation between:
+//! - Class 1 (`TechnicalErrorOrTimeout`): `0.0` reward, `should_record_pull = false`
+//!   (caller MUST invoke `bandit.cancel_pending_selections(arm)`), updates `AdapterHealthRegistry`.
+//! - Class 2 (`NewRelevantCoverage`): strictly positive net-new unique edge delta against
+//!   persisted `target_coverage_high_water` -> bounded `[0.10, 0.25]`, `counts_as_witness = false`.
+//! - Class 3 (`RefutedByProofOrTrace`): grounded non-vacuous proof (`TARGET_BOUND_COMPANION_SPEC`
+//!   or `BYTECODE_GROUNDED_SMT2`) on first evaluation of the 6-tuple `SophiaMissionKey` -> `0.30`
+//!   and triggers Sophia Negative Cache; repeat -> `StagnantRepeat` (`0.0`).
+//! - Class 4 (`ConfirmedWitness`): grounded `E2` technical witness (`<= $100`, never FP) -> `0.75`,
+//!   or `E3` verified bounty (`> $100` + independent disjoint-family second witness + fork replay) -> `1.00`.
+//! - Class 5 (`StagnantRepeat`): `Completed` with `0` net-new coverage & `0` witness -> `0.00` +
+//!   `AntiLoopCircuitBreaker`.
+//! - Class 6 (`RetroactiveFpRejection`): `0.00` + idempotent Cognee offset clamped to `[-0.40, -0.15]`.
+
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use crate::scheduler::{ToolArm, Ucb1Bandit};
+
+/// Validated execution & coverage metrics parsed from Movy `eval.json` / `eval.jsonl`.
+///
+/// Strictly separates cumulative execution counters (`executions_total`, `instructions_sum`,
+/// `abort_seeds`) from validated unique code-edge coverage (`code_fb_edges_hit`,
+/// `code_fb_edges_total`, `validated_unique_edges`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct ParsedEvalMetrics {
+    pub executions_total: u64,
+    pub instructions_sum: u64,
+    pub abort_seeds: u64,
+    pub coverage_hits: u64,
+    pub code_fb_edges_hit: Option<u64>,
+    pub code_fb_edges_total: Option<u64>,
+    pub code_fb_valid: bool,
+    pub validated_unique_edges: u64,
+    pub coverage_ratio: f64,
+    pub timestamp: u64,
+}
+
+/// Parses and validates the latest Movy evaluation record from `eval.json` or `eval.jsonl`.
+///
+/// Validation guarantees:
+/// - Reads `code_fb_edges_hit` and `code_fb_edges_total` explicitly when serialized by Movy.
+/// - Rejects corrupted `code_fb` metrics (`code_fb_edges_hit > code_fb_edges_total` or
+///   `code_fb_edges_hit > 0 && code_fb_edges_total == 0`).
+/// - NEVER derives `validated_unique_edges` from cumulative `executions_total`, `total_execs`,
+///   `seeds_counts`, `instructions_sum`, or `abort_seeds`.
+pub fn parse_movy_eval_metrics_str(raw: &str, is_jsonl: bool) -> Option<ParsedEvalMetrics> {
+    let val: serde_json::Value = if is_jsonl {
+        // Scan backward so a truncated trailing line (e.g. SIGKILL mid-write) cleanly falls back
+        // to the last complete valid JSON object line.
+        raw.lines().rev().find_map(|l| {
+            let trimmed = l.trim();
+            if !trimmed.starts_with('{') {
+                return None;
+            }
+            let parsed: serde_json::Value = serde_json::from_str(trimmed).ok()?;
+            if parsed.is_object() {
+                Some(parsed)
+            } else {
+                None
+            }
+        })?
+    } else {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let parsed: serde_json::Value = serde_json::from_str(trimmed).ok()?;
+        if !parsed.is_object() {
+            return None;
+        }
+        parsed
+    };
+
+    let executions_total = val
+        .get("executions_total")
+        .or_else(|| val.get("total_execs"))
+        .or_else(|| val.get("seeds_counts"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let instructions_sum = val
+        .get("instructions_sum")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let abort_seeds = val
+        .get("abort_seeds")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let timestamp = val
+        .get("timestamp")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+
+    let raw_cov_hits = val
+        .get("coverage_hits")
+        .or_else(|| val.get("covered_lines"))
+        .and_then(|v| v.as_u64());
+    let has_code_fb_hit_key = val.get("code_fb_edges_hit").is_some();
+    let has_code_fb_total_key = val.get("code_fb_edges_total").is_some();
+    let code_fb_edges_hit = val.get("code_fb_edges_hit").and_then(|v| v.as_u64());
+    let code_fb_edges_total = val.get("code_fb_edges_total").and_then(|v| v.as_u64());
+
+    let (code_fb_valid, validated_unique_edges, coverage_ratio) =
+        if (has_code_fb_hit_key && code_fb_edges_hit.is_none())
+            || (has_code_fb_total_key && code_fb_edges_total.is_none())
+        {
+            // Explicit negative/non-u64 corrupted code_fb field -> reject without falling back.
+            (false, 0, 0.0)
+        } else {
+            match (code_fb_edges_hit, code_fb_edges_total) {
+                (Some(hit), Some(total)) => {
+                    if total > 0 && hit <= total {
+                        let ratio = (hit as f64 / total as f64).clamp(0.0, 1.0);
+                        (true, hit, ratio)
+                    } else if hit == 0 && total == 0 {
+                        // Valid empty map (e.g. cold startup before first instrumented hit); allow genuine line coverage only.
+                        let fallback = raw_cov_hits.unwrap_or(0);
+                        let ratio = if fallback > 0 {
+                            (fallback as f64 / 1000.0).min(1.0)
+                        } else {
+                            0.0
+                        };
+                        (false, fallback, ratio)
+                    } else {
+                        // Impossible/corrupted code_fb telemetry (hit > total or hit > 0 with total == 0) -> reject.
+                        (false, 0, 0.0)
+                    }
+                }
+                (Some(_hit), None) => {
+                    // Unbounded code_fb_edges_hit without code_fb_edges_total cannot be validated -> reject.
+                    (false, 0, 0.0)
+                }
+                (None, _) => {
+                    // Legacy eval records without code_fb fields: accept explicit coverage_hits/covered_lines only (never executions_total).
+                    let fallback = raw_cov_hits.unwrap_or(0);
+                    let ratio = if fallback > 0 {
+                        (fallback as f64 / 1000.0).min(1.0)
+                    } else {
+                        0.0
+                    };
+                    (false, fallback, ratio)
+                }
+            }
+        };
+
+    Some(ParsedEvalMetrics {
+        executions_total,
+        instructions_sum,
+        abort_seeds,
+        coverage_hits: raw_cov_hits.unwrap_or(0),
+        code_fb_edges_hit,
+        code_fb_edges_total,
+        code_fb_valid,
+        validated_unique_edges,
+        coverage_ratio,
+        timestamp,
+    })
+}
+
+/// Reads and parses a Movy `eval.json` or `eval.jsonl` artifact from disk.
+pub fn parse_movy_eval_metrics_file(path: &Path) -> Option<ParsedEvalMetrics> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    let is_jsonl = path.extension().and_then(|e| e.to_str()) == Some("jsonl");
+    parse_movy_eval_metrics_str(&raw, is_jsonl)
+}
+
+/// Builds the canonical per-`(target_id, code_fingerprint)` key for `target_coverage_high_water`.
+/// Package upgrades (new `code_fingerprint`) cleanly start a new coverage baseline without
+/// erasing prior target history or misattributing old edges.
+pub fn build_target_coverage_key(target_id: &str, code_fingerprint: &str) -> String {
+    let tid = target_id.trim();
+    if tid.is_empty() {
+        return String::new();
+    }
+    let fp = code_fingerprint.trim();
+    if fp.is_empty() {
+        format!("{}@@unpinned", tid)
+    } else {
+        format!("{}@@{}", tid, fp)
+    }
+}
+
+/// Returns `true` when provenance or target key indicates a calibration harness, synthetic test,
+/// or ungrounded mock/template run that MUST remain strictly at `0.0` bandit reward.
+pub fn is_calibration_or_synthetic(spec_provenance: &str, target_key: &str) -> bool {
+    let prov = spec_provenance.to_ascii_uppercase();
+    let tgt = target_key.to_ascii_lowercase();
+    prov.contains("CALIBRATION")
+        || prov.contains("SYNTHETIC")
+        || prov.contains("MOCK")
+        || prov.contains("UNGROUNDED")
+        || prov.contains("MODEL_SPEC_TEMPLATE")
+        || tgt.contains("defensive_audit")
+        || tgt.contains("_for_testing")
+        || tgt.contains("calibration_harness")
+        || tgt.contains("synthetic_mock")
+}
+
+/// Health & cooldown state for a single verification tool adapter arm.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AdapterHealthEntry {
+    pub consecutive_failures: u32,
+    pub total_failures: u64,
+    pub cooldown_until_step: u64,
+    pub permanently_unavailable: bool,
+    pub degraded_reason: Option<String>,
+}
+
+/// Registry tracking transient failure cooldowns (`min(8, 2^consecutive_failures)` steps)
+/// and permanent unavailability (`exit_code == 127` until an explicit probe succeeds).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AdapterHealthRegistry {
+    #[serde(default)]
+    pub entries: HashMap<ToolArm, AdapterHealthEntry>,
+}
+
+impl AdapterHealthRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Records a technical error, timeout, or missing binary (`exit_code == 127`).
+    pub fn record_failure(
+        &mut self,
+        arm: ToolArm,
+        step: u64,
+        exit_code: i32,
+        reason: impl Into<String>,
+    ) {
+        let entry = self.entries.entry(arm).or_default();
+        entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
+        entry.total_failures = entry.total_failures.saturating_add(1);
+        entry.degraded_reason = Some(reason.into());
+        if exit_code == 127 {
+            entry.permanently_unavailable = true;
+            entry.cooldown_until_step = u64::MAX;
+        } else {
+            let exp = entry.consecutive_failures.min(3);
+            let cooldown_steps = (1u64 << exp).min(8);
+            entry.cooldown_until_step = step.saturating_add(cooldown_steps);
+        }
+    }
+
+    /// Clears consecutive failure streak, cooldown, and permanent unavailability after a successful run/probe.
+    pub fn record_success(&mut self, arm: ToolArm) {
+        let entry = self.entries.entry(arm).or_default();
+        entry.consecutive_failures = 0;
+        entry.cooldown_until_step = 0;
+        entry.permanently_unavailable = false;
+        entry.degraded_reason = None;
+    }
+
+    /// Returns true if the arm is healthy and outside any active cooldown window at `step`.
+    pub fn is_eligible(&self, arm: ToolArm, step: u64) -> bool {
+        match self.entries.get(&arm) {
+            None => true,
+            Some(entry) => {
+                if entry.permanently_unavailable {
+                    false
+                } else {
+                    step >= entry.cooldown_until_step
+                }
+            }
+        }
+    }
+
+    pub fn entry(&self, arm: ToolArm) -> Option<&AdapterHealthEntry> {
+        self.entries.get(&arm)
+    }
+
+    /// Serializes adapter health keyed by canonical arm name for `strategy_bandit_state` JSON (`schema_version: 3`).
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut map = serde_json::Map::new();
+        for (&arm, entry) in &self.entries {
+            map.insert(
+                arm.name().to_string(),
+                serde_json::json!({
+                    "consecutive_failures": entry.consecutive_failures,
+                    "total_failures": entry.total_failures,
+                    "cooldown_until_step": entry.cooldown_until_step,
+                    "permanently_unavailable": entry.permanently_unavailable,
+                    "degraded_reason": entry.degraded_reason,
+                }),
+            );
+        }
+        serde_json::Value::Object(map)
+    }
+
+    /// Restores adapter health from `strategy_bandit_state` JSON (`schema_version >= 3`).
+    pub fn from_json(val: &serde_json::Value) -> Self {
+        let mut reg = Self::default();
+        let Some(obj) = val.as_object() else {
+            return reg;
+        };
+        for (arm_name, raw) in obj {
+            let Some(arm) = Ucb1Bandit::map_cognee_arm_to_tool_arm(arm_name) else {
+                continue;
+            };
+            let Some(eobj) = raw.as_object() else {
+                continue;
+            };
+            reg.entries.insert(
+                arm,
+                AdapterHealthEntry {
+                    consecutive_failures: eobj
+                        .get("consecutive_failures")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as u32,
+                    total_failures: eobj
+                        .get("total_failures")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0),
+                    cooldown_until_step: eobj
+                        .get("cooldown_until_step")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0),
+                    permanently_unavailable: eobj
+                        .get("permanently_unavailable")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    degraded_reason: eobj
+                        .get("degraded_reason")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                },
+            );
+        }
+        reg
+    }
+}
+
+/// The 6 canonical §12.6 Bandit Outcome Classes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BanditOutcomeClass {
+    TechnicalErrorOrTimeout,
+    NewRelevantCoverage,
+    RefutedByProofOrTrace,
+    ConfirmedWitness,
+    StagnantRepeat,
+    RetroactiveFpRejection,
+}
+
+impl BanditOutcomeClass {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::TechnicalErrorOrTimeout => "TechnicalErrorOrTimeout",
+            Self::NewRelevantCoverage => "NewRelevantCoverage",
+            Self::RefutedByProofOrTrace => "RefutedByProofOrTrace",
+            Self::ConfirmedWitness => "ConfirmedWitness",
+            Self::StagnantRepeat => "StagnantRepeat",
+            Self::RetroactiveFpRejection => "RetroactiveFpRejection",
+        }
+    }
+}
+
+/// Structured input for §12.6 Bandit outcome classification.
+#[derive(Debug, Clone)]
+pub struct BanditOutcomeInput<'a> {
+    pub arm: ToolArm,
+    pub execution_status: &'a str,
+    pub exit_code: i32,
+    pub formal_verdict: &'a str,
+    pub spec_provenance: &'a str,
+    pub witness_present: bool,
+    pub is_e3_bounty: bool,
+    pub is_e2_technical_witness: bool,
+    pub non_vacuous_proof_verified: bool,
+    pub is_first_refutation_for_mission_key: bool,
+    pub current_unique_edges: u64,
+    pub target_key: &'a str,
+    pub retroactive_fp_rejected: bool,
+    pub fp_count: usize,
+    pub step: u64,
+    pub error_reason: &'a str,
+}
+
+/// Actionable decision produced by `evaluate_bandit_outcome`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BanditOutcomeDecision {
+    pub outcome_class: BanditOutcomeClass,
+    pub reward: f64,
+    pub should_record_pull: bool,
+    pub counts_as_witness: bool,
+    pub net_new_unique_edges_delta: u64,
+    pub trigger_sophia_negative_cache: bool,
+    pub trigger_anti_loop_stagnation: bool,
+    pub cognee_penalty_delta: f64,
+    pub health_degraded: bool,
+}
+
+fn is_grounded_refutation_provenance(prov: &str) -> bool {
+    prov.eq_ignore_ascii_case("TARGET_BOUND_COMPANION_SPEC")
+        || prov.eq_ignore_ascii_case("BYTECODE_GROUNDED_SMT2")
+}
+
+fn is_grounded_prover_counterexample_provenance(prov: &str) -> bool {
+    prov.eq_ignore_ascii_case("TARGET_BOUND_COMPANION_SPEC")
+        || prov.eq_ignore_ascii_case("BYTECODE_GROUNDED_SMT2")
+        || prov.eq_ignore_ascii_case("MODEL_SPEC_BOUND_TO_TARGET_DIGEST")
+        || prov.eq_ignore_ascii_case("FORMAL_PROVER_SPEC")
+        || prov.eq_ignore_ascii_case("CERTORA_CVLM_SPEC")
+}
+
+/// Classifies an execution step into one of the 6 §12.6 `BanditOutcomeClass`es,
+/// updating `target_coverage_high_water` and `AdapterHealthRegistry` consistently.
+pub fn evaluate_bandit_outcome(
+    input: &BanditOutcomeInput<'_>,
+    high_water: &mut HashMap<String, u64>,
+    health: &mut AdapterHealthRegistry,
+) -> BanditOutcomeDecision {
+    // Class 6: Retroactive False-Positive Rejection -> 0.0 reward + idempotent Cognee offset [-0.40, -0.15]
+    if input.retroactive_fp_rejected {
+        let penalty = -(0.15 * input.fp_count.max(1) as f64).clamp(0.15, 0.40);
+        return BanditOutcomeDecision {
+            outcome_class: BanditOutcomeClass::RetroactiveFpRejection,
+            reward: 0.0,
+            should_record_pull: true,
+            counts_as_witness: false,
+            net_new_unique_edges_delta: 0,
+            trigger_sophia_negative_cache: true,
+            trigger_anti_loop_stagnation: false,
+            cognee_penalty_delta: penalty,
+            health_degraded: false,
+        };
+    }
+
+    let formal_prover_ce_exit = input.exit_code == 1
+        && input.formal_verdict.eq_ignore_ascii_case("CounterexampleFound")
+        && is_grounded_prover_counterexample_provenance(input.spec_provenance);
+
+    let is_technical_error = !input.execution_status.eq_ignore_ascii_case("Completed")
+        || input.exit_code == 124
+        || input.exit_code == 127
+        || input.formal_verdict.eq_ignore_ascii_case("ToolError")
+        || input.execution_status.eq_ignore_ascii_case("TargetUnavailable")
+        || input.spec_provenance.eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
+        || (input.exit_code != 0 && !formal_prover_ce_exit);
+
+    // Class 1: TechnicalErrorOrTimeout -> 0.0 reward, DO NOT record pull (caller cancels pending selection!)
+    if is_technical_error {
+        let reason = if !input.error_reason.trim().is_empty() {
+            input.error_reason.trim().to_string()
+        } else {
+            format!(
+                "status={} exit={} verdict={} provenance={}",
+                input.execution_status, input.exit_code, input.formal_verdict, input.spec_provenance
+            )
+        };
+        health.record_failure(input.arm, input.step, input.exit_code, reason);
+        return BanditOutcomeDecision {
+            outcome_class: BanditOutcomeClass::TechnicalErrorOrTimeout,
+            reward: 0.0,
+            should_record_pull: false,
+            counts_as_witness: false,
+            net_new_unique_edges_delta: 0,
+            trigger_sophia_negative_cache: false,
+            trigger_anti_loop_stagnation: false,
+            cognee_penalty_delta: 0.0,
+            health_degraded: true,
+        };
+    }
+
+    // Tool completed cleanly without technical error
+    health.record_success(input.arm);
+
+    let is_not_applicable = input.formal_verdict.eq_ignore_ascii_case("NotApplicable");
+
+    // Calibration, synthetic, or ungrounded runs NEVER earn positive bandit reward (0.0 barrier)
+    // and must not pollute production high-water marks or arm means.
+    if is_calibration_or_synthetic(input.spec_provenance, input.target_key) {
+        return BanditOutcomeDecision {
+            outcome_class: BanditOutcomeClass::StagnantRepeat,
+            reward: 0.0,
+            should_record_pull: false,
+            counts_as_witness: false,
+            net_new_unique_edges_delta: 0,
+            trigger_sophia_negative_cache: false,
+            trigger_anti_loop_stagnation: false,
+            cognee_penalty_delta: 0.0,
+            health_degraded: false,
+        };
+    }
+
+    // Class 4: ConfirmedWitness (E3 bounty -> 1.00; grounded E2 technical witness <= $100 -> 0.75)
+    if (input.is_e3_bounty || input.is_e2_technical_witness || input.witness_present)
+        && !is_not_applicable
+    {
+        let reward = if input.is_e3_bounty { 1.00 } else { 0.75 };
+        return BanditOutcomeDecision {
+            outcome_class: BanditOutcomeClass::ConfirmedWitness,
+            reward,
+            should_record_pull: true,
+            counts_as_witness: true,
+            net_new_unique_edges_delta: 0,
+            trigger_sophia_negative_cache: false,
+            trigger_anti_loop_stagnation: false,
+            cognee_penalty_delta: 0.0,
+            health_degraded: false,
+        };
+    }
+
+    // Class 3: RefutedByProofOrTrace -> 0.30 ONCE per 6-tuple SophiaMissionKey (triggers Sophia negative cache)
+    if input.exit_code == 0
+        && input.formal_verdict.eq_ignore_ascii_case("Verified")
+        && is_grounded_refutation_provenance(input.spec_provenance)
+        && input.non_vacuous_proof_verified
+    {
+        if input.is_first_refutation_for_mission_key {
+            return BanditOutcomeDecision {
+                outcome_class: BanditOutcomeClass::RefutedByProofOrTrace,
+                reward: 0.30,
+                should_record_pull: true,
+                counts_as_witness: false,
+                net_new_unique_edges_delta: 0,
+                trigger_sophia_negative_cache: true,
+                trigger_anti_loop_stagnation: false,
+                cognee_penalty_delta: 0.0,
+                health_degraded: false,
+            };
+        }
+        return BanditOutcomeDecision {
+            outcome_class: BanditOutcomeClass::StagnantRepeat,
+            reward: 0.0,
+            should_record_pull: true,
+            counts_as_witness: false,
+            net_new_unique_edges_delta: 0,
+            trigger_sophia_negative_cache: false,
+            trigger_anti_loop_stagnation: true,
+            cognee_penalty_delta: 0.0,
+            health_degraded: false,
+        };
+    }
+
+    // Class 2: NewRelevantCoverage -> [0.10, 0.25] ONLY when strictly positive net-new unique edge delta
+    if input.exit_code == 0 && !is_not_applicable && !input.target_key.trim().is_empty() {
+        let prev_high = high_water.get(input.target_key).copied().unwrap_or(0);
+        let delta = input.current_unique_edges.saturating_sub(prev_high);
+        if delta > 0 {
+            high_water.insert(input.target_key.to_string(), input.current_unique_edges);
+            let reward = (0.10 + 0.15 * (delta as f64 / 64.0).min(1.0)).clamp(0.10, 0.25);
+            return BanditOutcomeDecision {
+                outcome_class: BanditOutcomeClass::NewRelevantCoverage,
+                reward,
+                should_record_pull: true,
+                counts_as_witness: false,
+                net_new_unique_edges_delta: delta,
+                trigger_sophia_negative_cache: false,
+                trigger_anti_loop_stagnation: false,
+                cognee_penalty_delta: 0.0,
+                health_degraded: false,
+            };
+        }
+    }
+
+    // Class 5: StagnantRepeat -> 0.00 + AntiLoopCircuitBreaker
+    BanditOutcomeDecision {
+        outcome_class: BanditOutcomeClass::StagnantRepeat,
+        reward: 0.0,
+        should_record_pull: true,
+        counts_as_witness: false,
+        net_new_unique_edges_delta: 0,
+        trigger_sophia_negative_cache: false,
+        trigger_anti_loop_stagnation: true,
+        cognee_penalty_delta: 0.0,
+        health_degraded: false,
+    }
+}
+
+/// Applies a §12.6 `BanditOutcomeDecision` to `Ucb1Bandit` consistently:
+/// - Class 1 (`!should_record_pull`): cancels pending selections without incrementing pulls;
+///   if permanently unavailable (`exit == 127`), masks the arm.
+/// - Classes 2..=6 (`should_record_pull`): records `reward` (and Cognee FP penalty for Class 6).
+pub fn apply_bandit_outcome_decision(
+    bandit: &mut Ucb1Bandit,
+    arm: ToolArm,
+    decision: &BanditOutcomeDecision,
+    fp_count: usize,
+) {
+    if !decision.should_record_pull {
+        let _ = bandit.cancel_pending_selections(arm);
+        if bandit
+            .adapter_health
+            .entry(arm)
+            .is_some_and(|e| e.permanently_unavailable)
+        {
+            bandit.mark_arm_unavailable(arm);
+        }
+        return;
+    }
+
+    if decision.outcome_class == BanditOutcomeClass::RetroactiveFpRejection && fp_count > 0 {
+        bandit.apply_cognee_fp_penalty(arm, fp_count);
+    }
+    bandit.update_reward(arm, decision.reward);
+}
+
+/// Adaptive phase & context arm eligibility mask (NO rigid serial chain per `AGENTS.md §4.3`).
+///
+/// Gates arms strictly by actual data/prerequisite availability and `AdapterHealthRegistry`:
+/// - `Z3Cvc5Smt` requires `has_grounded_smt` (`BYTECODE_GROUNDED_SMT2`).
+/// - `SuiMoveProver` and `CertoraCvlm` require `has_target_move_toml && has_companion_spec`.
+/// - `ParallaxForkReplay` requires `has_live_fork`.
+/// - Every arm must pass `health.is_eligible(arm, step)`.
+pub fn build_arm_eligibility_mask(
+    has_grounded_smt: bool,
+    has_target_move_toml: bool,
+    has_companion_spec: bool,
+    has_live_fork: bool,
+    health: &AdapterHealthRegistry,
+    step: u64,
+) -> HashSet<ToolArm> {
+    let mut eligible = HashSet::new();
+
+    for &arm in ToolArm::all_arms() {
+        if !health.is_eligible(arm, step) {
+            continue;
+        }
+        let context_ok = match arm {
+            ToolArm::Z3Cvc5Smt => has_grounded_smt,
+            ToolArm::SuiMoveProver | ToolArm::CertoraCvlm => {
+                has_target_move_toml && has_companion_spec
+            }
+            ToolArm::ParallaxForkReplay => has_live_fork,
+            ToolArm::MovyFuzzer | ToolArm::MovyConcolic => true,
+            ToolArm::RevelaDecompile
+            | ToolArm::MoveScanner
+            | ToolArm::SkryDatalog
+            | ToolArm::Knowdit => true,
+            ToolArm::SkryTreeSitter | ToolArm::SuiEdssSensor => true,
+        };
+        if context_ok {
+            eligible.insert(arm);
+        }
+    }
+
+    // Never return an empty mask if at least one non-permanently-unavailable arm exists:
+    // fall back to MovyFuzzer / MoveScanner so verification can still gather coverage/signals.
+    if eligible.is_empty() {
+        for fallback in [
+            ToolArm::MovyFuzzer,
+            ToolArm::MovyConcolic,
+            ToolArm::MoveScanner,
+            ToolArm::SkryDatalog,
+            ToolArm::Knowdit,
+        ] {
+            if health
+                .entry(fallback)
+                .map(|e| !e.permanently_unavailable)
+                .unwrap_or(true)
+            {
+                eligible.insert(fallback);
+            }
+        }
+    }
+
+    eligible
+}

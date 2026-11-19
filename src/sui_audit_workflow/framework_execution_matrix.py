@@ -463,7 +463,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         framework_id="parallax_sui_fork",
         tool_name="sui-fork-grpc",
         binary_path="grpc://127.0.0.1:9002",
-        default_cli_flags=["sui.rpc.v2.ReplayService", "ReplayCheckpoint", "--grpc-port", "9002"],
+        default_cli_flags=["sui.rpc.v2.TransactionExecutionService", "SimulateTransaction", "--grpc-port", "9002"],
         required_inputs=["CheckpointSeq", "SharedObjectId", "CandidatePTBSequence", "ConcolicFuzzBreachTrace"],
         output_schema_type="SimulatedNetExtractionReport",
         oracle_hole="Requires realistic market state and net extraction evaluation criteria (E_anom).",
@@ -563,7 +563,7 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
             "framework": "parallax_sui_fork",
             "command": (
                 f"grpcurl -plaintext -d '{{\"package_id\":\"{profile.package_id}\",\"shared_object\":\"{primary_shared}\"}}' "
-                f"127.0.0.1:9002 sui.rpc.v2.ReplayService/ReplayTransaction"
+                f"127.0.0.1:9002 sui.rpc.v2.TransactionExecutionService/SimulateTransaction"
             ),
             "inputs": {
                 "package_id": profile.package_id,
@@ -609,16 +609,139 @@ def execute_nonlinear_verification_plan(
         )
 
         if fw == "z3_cvc5_smt":
-            proofs = runner.verify_all_invariants()
-            stage_res: dict[str, Any] = {
-                "stage": stage["stage"],
-                "framework": fw,
-                "status": "ExecutedInProcessZ3",
-                "binary_available": bool(shutil.which("z3") or proofs),
-                "proofs_executed": len(proofs),
-                "counterexamples_found": sum(1 for p in proofs if p.counterexample_found),
-                "consumed_upstream_stages": sorted(upstream_outputs.keys()),
-            }
+            cmd_parts = str(stage["command"]).split()
+            spec_path = Path(cmd_parts[-1]) if len(cmd_parts) >= 2 else None
+            z3_info = inventory.get("z3") if isinstance(inventory.get("z3"), dict) else {}
+            z3_exe = z3_info.get("binary_path") or shutil.which("z3")
+            if not z3_exe:
+                repo_root = Path(__file__).resolve().parents[2]
+                for cand in (
+                    repo_root / ".venv" / "bin" / "z3.exe",
+                    repo_root / ".venv" / "bin" / "z3",
+                    repo_root / ".venv" / "Scripts" / "z3.exe",
+                ):
+                    if cand.is_file():
+                        z3_exe = str(cand)
+                        break
+
+            if execute_live_commands:
+                if not z3_exe:
+                    stage_res = {
+                        "stage": stage["stage"],
+                        "framework": fw,
+                        "status": "ToolUnavailable",
+                        "binary_available": False,
+                        "smt2_cli_bypassed": False,
+                        "proofs_executed": 0,
+                        "counterexamples_found": 0,
+                        "consumed_upstream_stages": sorted(upstream_outputs.keys()),
+                        "output_preview": "",
+                    }
+                elif spec_path is None or not spec_path.is_file():
+                    stage_res = {
+                        "stage": stage["stage"],
+                        "framework": fw,
+                        "status": "SpecMissing",
+                        "binary_available": True,
+                        "smt2_cli_bypassed": False,
+                        "spec_path": str(spec_path) if spec_path else None,
+                        "proofs_executed": 0,
+                        "counterexamples_found": 0,
+                        "consumed_upstream_stages": sorted(upstream_outputs.keys()),
+                        "output_preview": f"SMT-LIB2 spec not found: {spec_path}",
+                    }
+                else:
+                    try:
+                        proc = subprocess.run(
+                            [str(z3_exe), "-smt2", str(spec_path)],
+                            capture_output=True,
+                            text=True,
+                            timeout=timeout_seconds,
+                        )
+                        out_text = (proc.stdout or proc.stderr or "").strip()
+                        sat_found = any(line.strip().lower() == "sat" for line in out_text.splitlines())
+                        stage_res = {
+                            "stage": stage["stage"],
+                            "framework": fw,
+                            "status": "ExecutedNativeSmt2Cli" if proc.returncode == 0 else f"Exited({proc.returncode})",
+                            "binary_available": True,
+                            "smt2_cli_bypassed": False,
+                            "spec_path": str(spec_path),
+                            "proofs_executed": 1 if proc.returncode == 0 else 0,
+                            "counterexamples_found": 1 if (proc.returncode == 0 and sat_found) else 0,
+                            "consumed_upstream_stages": sorted(upstream_outputs.keys()),
+                            "output_preview": out_text[:200],
+                        }
+                    except subprocess.TimeoutExpired:
+                        stage_res = {
+                            "stage": stage["stage"],
+                            "framework": fw,
+                            "status": "Timeout",
+                            "binary_available": True,
+                            "smt2_cli_bypassed": False,
+                            "spec_path": str(spec_path),
+                            "proofs_executed": 0,
+                            "counterexamples_found": 0,
+                            "consumed_upstream_stages": sorted(upstream_outputs.keys()),
+                            "output_preview": "timeout",
+                        }
+            elif z3_exe:
+                probe_smt2 = (
+                    f"; Protocol-scoped SMT-LIB2 CLI check for {protocol_key} ({plan['profile']['package_id']})\n"
+                    "(set-logic QF_BV)\n"
+                    "(declare-const n (_ BitVec 256))\n"
+                    "(define-fun safe_ov () Bool (not (= (bvlshr n (_ bv192 256)) (_ bv0 256))))\n"
+                    "(define-fun true_ov () Bool (not (= ((_ extract 255 192) n) (_ bv0 64))))\n"
+                    "(assert (not (= safe_ov true_ov)))\n"
+                    "(check-sat)\n"
+                )
+                try:
+                    proc = subprocess.run(
+                        [str(z3_exe), "-smt2", "-in"],
+                        input=probe_smt2,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout_seconds,
+                    )
+                    out_text = (proc.stdout or proc.stderr or "").strip()
+                    sat_found = any(line.strip().lower() == "sat" for line in out_text.splitlines())
+                    stage_res = {
+                        "stage": stage["stage"],
+                        "framework": fw,
+                        "status": "ExecutedSmt2CliProbe" if proc.returncode == 0 else f"Exited({proc.returncode})",
+                        "binary_available": True,
+                        "smt2_cli_bypassed": False,
+                        "provenance": "CALIBRATION_TOY_MODEL_ONLY",
+                        "is_mainnet_finding": False,
+                        "proofs_executed": 1 if proc.returncode == 0 else 0,
+                        "counterexamples_found": 1 if (proc.returncode == 0 and sat_found) else 0,
+                        "consumed_upstream_stages": sorted(upstream_outputs.keys()),
+                        "output_preview": out_text[:200],
+                    }
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    stage_res = {
+                        "stage": stage["stage"],
+                        "framework": fw,
+                        "status": f"Smt2CliError({exc.__class__.__name__})",
+                        "binary_available": True,
+                        "smt2_cli_bypassed": False,
+                        "proofs_executed": 0,
+                        "counterexamples_found": 0,
+                        "consumed_upstream_stages": sorted(upstream_outputs.keys()),
+                        "output_preview": str(exc)[:200],
+                    }
+            else:
+                stage_res = {
+                    "stage": stage["stage"],
+                    "framework": fw,
+                    "status": "ToolUnavailable",
+                    "binary_available": False,
+                    "smt2_cli_bypassed": False,
+                    "proofs_executed": 0,
+                    "counterexamples_found": 0,
+                    "consumed_upstream_stages": sorted(upstream_outputs.keys()),
+                    "output_preview": "z3 CLI binary unavailable",
+                }
             upstream_outputs[fw] = stage_res
             stage_results.append(stage_res)
             continue

@@ -103,10 +103,10 @@ impl LiveMonitor {
         Ok(())
     }
 
-    /// Queries the live telemetry JSON from `127.0.0.1:9090/telemetry` with automatic
+    /// Queries the live telemetry JSON from `127.0.0.1:9090/state` with automatic
     /// fallback to `gcloud compute ssh ... python3 /opt/shadow/telemetry_agent.py --once`.
     pub async fn fetch_vm1_telemetry(&self) -> Result<serde_json::Value, String> {
-        let url = format!("http://{}:{}/telemetry", self.config.vm1_ip, self.config.vm1_port);
+        let url = format!("http://{}:{}/state", self.config.vm1_ip, self.config.vm1_port);
         if let Ok(client) = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(4))
             .build()

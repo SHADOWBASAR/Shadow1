@@ -8,12 +8,18 @@
 //! - Cloud sync: BigQuery (`shadow-511912.shadow_asi_arch`) & GCS (`gs://shadow-511912-asi-arch-artifacts`).
 
 pub mod accumulation_engine;
+pub mod bandit_policy;
 pub mod cloud_sync;
 pub mod cluster_coordinator;
+pub mod cross_protocol_correlator;
 pub mod dual_graph;
 pub mod framework_adapters;
+pub mod invariant_synthesizer;
+pub mod kuzu_cache;
+pub mod mission_filter;
 pub mod monitor;
 pub mod multi_protocol_aggregator;
+pub mod offline_poc_bundle;
 pub mod parallax_fork;
 pub mod property_spec;
 pub mod prover_smt;

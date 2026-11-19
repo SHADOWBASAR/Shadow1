@@ -2,9 +2,13 @@
 """
 real_dual_solver_smt_racer.py
 Genuine 256-bit QF_BV Dual-Solver Racer (cvc5 1.4.2 vs. Z3 4.11.2)
-Consumes real fuzzer seeds from Movy queues + /dev/shm/shadow_ipc (Zero-Belobog Doctrine),
-generates 256-bit QF_BV SMT-LIB2 queries parameterized by seed inputs across P1-P8,
-races resolved cvc5 against Z3 binaries, and writes SAT witness models back to IPC & Movy witness dirs.
+V13 Grounded-Only Mode:
+- Refuses all ungrounded always-SAT P1-P8 / MOVY_*_ORACLE_* free-variable templates.
+- Races ONLY real `.smt2` files explicitly tagged `;; [BYTECODE_GROUNDED_SMT2]` from
+  `/dev/shm/shadow_ipc/grounded_smt_queue/` (or grounded IPC/SMT queue files emitted by
+  `shadow-rust-controller` / `sui-prover`).
+- Tags every output witness row in `solver_racing_metrics.json` & `solver_witnesses.json`
+  with `"grounded": True`. When the grounded queue is empty, emits 0 new witnesses.
 """
 
 import concurrent.futures
@@ -57,6 +61,11 @@ Z3_BIN = _resolve_solver_bin(
     ("/mnt/disks/shadow-data/bin/z3", "/usr/local/bin/z3", "/usr/bin/z3"),
 )
 SMT_DIR = os.path.join(MOVY_RUNS_DIR, "smt_queue")
+GROUNDED_SMT_MARKER = "[BYTECODE_GROUNDED_SMT2]"
+GROUNDED_SMT_QUEUE_DIR = os.environ.get(
+    "SHADOW_GROUNDED_SMT_QUEUE",
+    os.path.join(SHM_DIR, "grounded_smt_queue"),
+)
 METRICS_PATH = os.path.join(MOVY_RUNS_DIR, "solver_racing_metrics.json")
 LOG_PATH = os.path.join(MOVY_RUNS_DIR, "solver_worker.log")
 SHM_WITNESS_PATH = os.path.join(SHM_DIR, "solver_witnesses.json")
@@ -95,18 +104,18 @@ def log(msg: str):
         pass
 
 
-def extract_u64_params_from_seed(seed_path: str):
-    """Extract real 64-bit / 128-bit numeric constants from a Movy or Belobog queue seed."""
+def extract_u64_params_from_seed(seed_path: str) -> list[int]:
+    """Extract genuine numeric constants from a seed file; NEVER fabricate fallback params."""
     try:
         with open(seed_path, "rb") as f:
             raw = f.read(8192)
     except Exception:
-        return [1000000, 18446744073709551615, 3600, 100]
+        return []
 
     try:
         txt = raw.decode("utf-8", errors="ignore")
         nums = [int(x) for x in re.findall(r"\b\d{2,38}\b", txt)]
-        if len(nums) >= 4:
+        if nums:
             return nums[:8]
     except Exception:
         pass
@@ -116,158 +125,61 @@ def extract_u64_params_from_seed(seed_path: str):
         w = struct.unpack("<Q", raw[i : i + 8])[0]
         if w > 0:
             words.append(w)
-    while len(words) < 4:
-        words.append(int(hashlib.blake2b(raw + bytes([len(words)]), digest_size=8).hexdigest(), 16))
     return words[:8]
 
 
+def is_grounded_smt2_text(smt_text: str) -> tuple[bool, str]:
+    """Verify an SMT-LIB2 theorem carries explicit bytecode grounding (`;; [BYTECODE_GROUNDED_SMT2]`)."""
+    if not smt_text or not smt_text.strip():
+        return False, "empty_smt2"
+    lower = smt_text.lower()
+    if GROUNDED_SMT_MARKER.lower() not in lower:
+        return False, "MODEL_TEMPLATE_UNGROUNDED: missing ;; [BYTECODE_GROUNDED_SMT2] header"
+    if "(check-sat)" not in lower:
+        return False, "missing_check_sat"
+    return True, "BYTECODE_GROUNDED_SMT2"
+
+
+def is_grounded_smt2_file(smt_path: str) -> tuple[bool, str]:
+    """Validate that `smt_path` is an existing `.smt2` file tagged `;; [BYTECODE_GROUNDED_SMT2]`."""
+    if not smt_path or not smt_path.endswith(".smt2") or not os.path.isfile(smt_path):
+        return False, "not_an_smt2_file"
+    try:
+        with open(smt_path, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read(524288)
+    except OSError as exc:
+        return False, f"read_error:{exc}"
+    return is_grounded_smt2_text(content)
+
+
+def parse_grounded_smt_metadata(smt_path: str) -> tuple[str, str]:
+    """Extract `(target_hint, predicate)` from `;; [BYTECODE_GROUNDED_SMT2]` header comments if present."""
+    target_hint = _derive_target_hint(smt_path)
+    predicate = Path(smt_path).stem
+    try:
+        with open(smt_path, "r", encoding="utf-8", errors="ignore") as f:
+            head = f.read(4096)
+        m_arch = re.search(r"archetype=([A-Za-z0-9_:\-\.]+)", head)
+        if m_arch:
+            predicate = m_arch.group(1)
+        m_tgt = re.search(r"target=([A-Za-z0-9_:\-\.]+)", head)
+        if m_tgt:
+            raw_tgt = m_tgt.group(1).lower()
+            for known in KNOWN_TARGETS:
+                if known in raw_tgt or raw_tgt in known:
+                    target_hint = known
+                    break
+    except OSError:
+        pass
+    return target_hint, predicate
+
+
 def build_p1_to_p8_smt2(seed_id: str, target_hint: str, params: list, variant: int) -> tuple:
-    """
-    Construct a genuine 256-bit QF_BV SMT-LIB2 problem parameterized by real fuzzer seed values.
-    Uses exact division-free multiplication inequalities in QF_BV 256-bit to avoid bit-blasting division blowup.
-    """
-    p0 = (params[0] & 0xFFFFFFFF) | 0x100
-    p1 = (params[1] & 0xFFFFFFFF) | 0x200
-    p2 = (params[2] & 0xFFFFFFFF) | 0x300
-    p3 = (params[3] & 0xFFFFFFFF) | 0x400
-
-    p0_hex = f"#x{p0:064x}"
-    p1_hex = f"#x{p1:064x}"
-    p2_hex = f"#x{p2:064x}"
-    p3_hex = f"#x{p3:064x}"
-
-    kind = variant % 8
-    if kind == 0:
-        pred = "P1_CETUS_CHECKED_SHLW_MSB_MASK"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const n (_ BitVec 256))
-(define-fun wrong_mask () (_ BitVec 256)
-  (bvshl #x000000000000000000000000000000000000000000000000ffffffffffffffff
-         #x00000000000000000000000000000000000000000000000000000000000000c0))
-(define-fun correct_mask () (_ BitVec 256)
-  #xffffffffffffffff000000000000000000000000000000000000000000000000)
-; Lower 64 bits seeded from fuzzer queue input; bit >= 192 set to trigger silent << 64 overflow
-(assert (= (bvand n #x00000000000000000000000000000000000000000000000000000000ffffffff) {p0_hex}))
-(assert (not (= (bvand n correct_mask) #x0000000000000000000000000000000000000000000000000000000000000000)))
-(assert (bvult (bvshl n #x0000000000000000000000000000000000000000000000000000000000000040) n))
-(check-sat)
-(get-value (n))
-"""
-    elif kind == 1:
-        pred = "P2_SCALLOP_BORROW_INDEX_FLOOR_DRIFT"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const borrow_amount (_ BitVec 256))
-(declare-const rate_per_sec (_ BitVec 256))
-(define-fun wad () (_ BitVec 256) #x0000000000000000000000000000000000000000000000000de0b6b3a7640000)
-(assert (bvuge borrow_amount {p0_hex}))
-(assert (bvult borrow_amount #x0000000000000000000000000000000000000000000000000000000100000000))
-(assert (= rate_per_sec #x00000000000000000000000000000000000000000000000000000000000003e8))
-; Product > 0 but strictly < WAD (10^18), so floor(borrow_amount * rate_per_sec / WAD) == 0
-(assert (bvugt (bvmul borrow_amount rate_per_sec) #x0000000000000000000000000000000000000000000000000000000000000000))
-(assert (bvult (bvmul borrow_amount rate_per_sec) wad))
-(check-sat)
-(get-value (borrow_amount rate_per_sec))
-"""
-    elif kind == 2:
-        pred = "P3_SUILEND_SHARE_INFLATION_DONATION"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const initial_shares (_ BitVec 256))
-(declare-const donation_reserve (_ BitVec 256))
-(declare-const victim_deposit (_ BitVec 256))
-(assert (= initial_shares #x0000000000000000000000000000000000000000000000000000000000000001))
-(assert (bvuge donation_reserve {p1_hex}))
-(assert (bvult donation_reserve #x0000000000000000000000000000000000000000000000000de0b6b3a7640000))
-(assert (bvugt victim_deposit #x00000000000000000000000000000000000000000000000000000000000f4240))
-; Victim deposit < (1 + donation_reserve) => floor(victim_deposit * 1 / total_assets) == 0 shares minted!
-(assert (bvult victim_deposit (bvadd initial_shares donation_reserve)))
-(check-sat)
-(get-value (donation_reserve victim_deposit))
-"""
-    elif kind == 3:
-        pred = "P4_DEEPBOOK_LOT_TICK_ROUNDING_ARB"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const rem_a (_ BitVec 256))
-(declare-const rem_b (_ BitVec 256))
-(define-fun float_scaling () (_ BitVec 256) #x000000000000000000000000000000000000000000000000000000003b9aca00)
-; Metamorphic split condition: two sub-lot remainders rem_a, rem_b < FLOAT_SCALING whose sum >= FLOAT_SCALING
-(assert (bvugt rem_a (bvand {p2_hex} #x000000000000000000000000000000000000000000000000000000001fffffff)))
-(assert (bvult rem_a float_scaling))
-(assert (bvugt rem_b #x0000000000000000000000000000000000000000000000000000000020000000))
-(assert (bvult rem_b float_scaling))
-(assert (bvuge (bvadd rem_a rem_b) float_scaling))
-(check-sat)
-(get-value (rem_a rem_b))
-"""
-    elif kind == 4:
-        pred = "P5_NAVI_RAY_MUL_DIV_INTERMEDIATE_OVERFLOW"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const amount_ray (_ BitVec 256))
-(declare-const index_ray (_ BitVec 256))
-(define-fun ray () (_ BitVec 256) #x0000000000000000000000000000000000000000033b2e3c9fd0803ce8000000)
-(define-fun u128_max () (_ BitVec 256) #x00000000000000000000000000000000ffffffffffffffffffffffffffffffff)
-(assert (= index_ray #x000000000000000000000000000000000000000006765c793fa10079d0000000)) ; 2 * RAY
-(assert (bvugt amount_ray (bvadd #x0000000000000000000000000000000080000000000000000000000000000000 {p3_hex})))
-(assert (bvult amount_ray u128_max))
-; Intermediate product amount_ray * (2 * RAY) > u128_max while true result (2 * amount_ray) <= u128_max
-(assert (bvugt (bvmul amount_ray index_ray) u128_max))
-(check-sat)
-(get-value (amount_ray index_ray))
-"""
-    elif kind == 5:
-        pred = "P6_XORACLE_LAG_WINDOW_TIMESTAMP_PIN"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const t_feed (_ BitVec 256))
-(declare-const t_clock (_ BitVec 256))
-(declare-const delta_max (_ BitVec 256))
-(assert (= t_feed {p0_hex}))
-(assert (= delta_max #x000000000000000000000000000000000000000000000000000000000000ea60))
-(assert (bvuge t_clock t_feed))
-(assert (= (bvsub t_clock t_feed) (bvsub delta_max #x0000000000000000000000000000000000000000000000000000000000000001)))
-(check-sat)
-(get-value (t_feed t_clock))
-"""
-    elif kind == 6:
-        pred = "P7_LIQUIDATION_BAD_DEBT_DUST_BYPASS"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const collateral (_ BitVec 256))
-(declare-const debt (_ BitVec 256))
-(assert (= debt (bvadd #x00000000000000000000000000000000000000000000000000000000000f4240 {p1_hex})))
-(assert (bvugt collateral debt))
-; Collateral is strictly between 100% and 105% of debt, so 5% liquidation bonus seizes 100% collateral leaving bad-debt dust
-(assert (bvult (bvmul collateral #x0000000000000000000000000000000000000000000000000000000000002710)
-               (bvmul debt #x0000000000000000000000000000000000000000000000000000000000002904)))
-(check-sat)
-(get-value (collateral debt))
-"""
-    else:
-        pred = "P8_MULTI_POOL_FLASH_SWAP_CONSERVATION_VIOLATION"
-        smt = f"""; Seed: {seed_id} ({target_hint}) - {pred}
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const flash_in (_ BitVec 256))
-(declare-const fee_bps (_ BitVec 256))
-(assert (= fee_bps #x0000000000000000000000000000000000000000000000000000000000000019)) ; 25 bps
-(assert (bvugt flash_in (bvand {p2_hex} #x00000000000000000000000000000000000000000000000000000000000000ff)))
-; flash_in * 25 < 10000 => fee rounds down to 0 in integer division
-(assert (bvult (bvmul flash_in fee_bps) #x0000000000000000000000000000000000000000000000000000000000002710))
-(check-sat)
-(get-value (flash_in))
-"""
-    return pred, smt
+    """Quarantined/disabled: ungrounded P1-P8 free-variable templates are forbidden in V13."""
+    raise ValueError(
+        "MODEL_TEMPLATE_UNGROUNDED: ungrounded P1-P8 SMT templates are permanently disabled; "
+        "queue bytecode-grounded ;; [BYTECODE_GROUNDED_SMT2] theorems instead."
+    )
 
 
 def run_solver(cmd: list, solver_name: str) -> dict:
@@ -400,46 +312,55 @@ def interleave_seeds_round_robin(seeds: list[str], target_fn=None) -> list[str]:
     return interleaved
 
 
+def discover_grounded_smt_files(
+    grounded_queue_dir: str | None = None,
+    shm_dir: str | None = None,
+    smt_dir: str | None = None,
+) -> tuple[list[str], int]:
+    """Discover ONLY bytecode-grounded `.smt2` files (`;; [BYTECODE_GROUNDED_SMT2]`).
+
+    Returns `(grounded_paths_round_robin, rejected_ungrounded_count)`.
+    """
+    q_dir = GROUNDED_SMT_QUEUE_DIR if grounded_queue_dir is None else grounded_queue_dir
+    s_dir = SHM_DIR if shm_dir is None else shm_dir
+    legacy_smt_dir = SMT_DIR if smt_dir is None else smt_dir
+
+    raw_candidates: list[str] = []
+    seen_real: set[str] = set()
+
+    def _collect(paths: list[str]) -> None:
+        for p in paths:
+            if not os.path.isfile(p):
+                continue
+            rp = os.path.realpath(p)
+            if rp in seen_real:
+                continue
+            seen_real.add(rp)
+            raw_candidates.append(p)
+
+    # 1. Primary grounded queue populated by shadow-rust-controller / sui-prover
+    _collect([p for _, p in _bounded_newest_files_in_dir(q_dir, limit=128, suffix=".smt2")])
+    # 2. Grounded .smt2 dropped directly in SHM_DIR
+    _collect(sorted(glob.glob(os.path.join(s_dir, "*.smt2"))))
+    # 3. Grounded .smt2 in legacy smt_queue (only accepted if tagged ;; [BYTECODE_GROUNDED_SMT2])
+    _collect([p for _, p in _bounded_newest_files_in_dir(legacy_smt_dir, limit=64, suffix=".smt2")])
+
+    grounded: list[str] = []
+    rejected = 0
+    for cand in raw_candidates:
+        ok, _reason = is_grounded_smt2_file(cand)
+        if ok:
+            grounded.append(cand)
+        else:
+            rejected += 1
+
+    return interleave_seeds_round_robin(grounded), rejected
+
+
 def discover_seed_files() -> list:
-    """Discover seeds across all active targets using per-target bounded sampling + strict round-robin."""
-    per_target_files: list[str] = []
-    target_dirs: list[str] = []
-    if os.path.isdir(MOVY_RUNS_DIR):
-        try:
-            for ent in sorted(os.scandir(MOVY_RUNS_DIR), key=lambda e: e.name):
-                if not ent.is_dir():
-                    continue
-                if ent.name in ("smt_queue", "smt_queue_stale_archive", "smt_queue_stale_archive_full", "static_analysis", "prover_benchmark"):
-                    continue
-                target_dirs.append(ent.path)
-        except OSError:
-            pass
-
-    for tdir in target_dirs:
-        # Crashes first, then newest queue seeds, bounded per target
-        crashes_live = _bounded_newest_files_in_dir(os.path.join(tdir, "crashes"), limit=24)
-        crashes_latest = _bounded_newest_files_in_dir(os.path.join(tdir, "output_latest", "crashes"), limit=24)
-        queue_latest = _bounded_newest_files_in_dir(os.path.join(tdir, "output_latest", "queue"), limit=32)
-        combined = crashes_live + crashes_latest + queue_latest
-        combined.sort(key=lambda item: (item[0], item[1]), reverse=True)
-        for _, p in combined[:48]:
-            per_target_files.append(p)
-
-    # Also include SHM IPC .smt2 and solver_invariants/*.json
-    for pat in (
-        os.path.join(SHM_DIR, "*.smt2"),
-        os.path.join(SHM_DIR, "solver_invariants", "*.json"),
-    ):
-        for p in sorted(glob.glob(pat)):
-            if os.path.isfile(p):
-                per_target_files.append(p)
-
-    # Bounded smt_queue sample
-    smt_queue_samples = [p for _, p in _bounded_newest_files_in_dir(SMT_DIR, limit=64, suffix=".smt2")]
-
-    balanced_primary = interleave_seeds_round_robin(per_target_files)
-    balanced_smt = interleave_seeds_round_robin(smt_queue_samples)
-    return balanced_primary + balanced_smt
+    """Return ONLY bytecode-grounded `.smt2` theorems; never synthesize templates from raw fuzzer seeds."""
+    grounded, _rejected = discover_grounded_smt_files()
+    return grounded
 
 
 def scan_movy_logs_for_anomalies() -> list:
@@ -466,90 +387,11 @@ def scan_movy_logs_for_anomalies() -> list:
 
 
 def build_dynamic_movy_crash_smt2(seed_id: str, target_hint: str, crash_path: str, params: list, variant: int) -> tuple:
-    """
-    Constructs dynamic 256-Bit QF_BV SMT2 formulas tailored to real Movy crashes & oracle logs:
-    1. PrecisionLossOracle: Non-associativity in multiplication/division or rounding remainder accumulation
-    2. OverflowOracle: High-word non-zero bit-shift truncation without abort
-    3. InfiniteLoopOracle: Unbounded state recursion or non-terminating loop condition
-    4. TypedBugOracle: Inverting precondition forcing contract abort (19260817)
-    5. Markov-Invariant: Target-specific invariant verification
-    """
-    p0 = (params[0] & 0xFFFFFFFF) | 0x100
-    p1 = (params[1] & 0xFFFFFFFF) | 0x200
-    p2 = (params[2] & 0xFFFFFFFF) | 0x300
-    p3 = (params[3] & 0xFFFFFFFF) | 0x400
-
-    p0_hex = f"#x{p0:064x}"
-    p1_hex = f"#x{p1:064x}"
-    p2_hex = f"#x{p2:064x}"
-    p3_hex = f"#x{p3:064x}"
-
-    is_crash = "crashes" in crash_path or "crash" in seed_id.lower() or crash_path.endswith(".json")
-
-    if is_crash:
-        v_mod = variant % 4
-        if v_mod == 0:
-            pred = f"MOVY_PRECISION_LOSS_ORACLE_{target_hint.upper()}"
-            smt = f"""; Live Movy Crash: {seed_id} on {target_hint} - Precision Loss / Rounding Discrepancy
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const a (_ BitVec 256))
-(declare-const b (_ BitVec 256))
-(declare-const d (_ BitVec 256))
-(assert (bvuge a {p0_hex}))
-(assert (bvuge b {p1_hex}))
-(assert (bvugt d #x0000000000000000000000000000000000000000000000000000000000000001))
-(assert (bvult d #x000000000000000000000000000000000000000000000000000000000000ffff))
-; Non-associative rounding loss: (a * b) / d != (a / d) * b
-(assert (not (= (bvudiv (bvmul a b) d) (bvmul (bvudiv a d) b))))
-(check-sat)
-(get-value (a b d))
-"""
-        elif v_mod == 1:
-            pred = f"MOVY_OVERFLOW_ORACLE_{target_hint.upper()}"
-            smt = f"""; Live Movy Crash: {seed_id} on {target_hint} - Q64.64 Shift Overflow
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const x (_ BitVec 256))
-(declare-const shift (_ BitVec 256))
-(assert (bvuge x {p2_hex}))
-(assert (bvuge shift #x0000000000000000000000000000000000000000000000000000000000000040))
-(assert (bvult shift #x0000000000000000000000000000000000000000000000000000000000000100))
-; Silent shift wrapping:
-(assert (bvult (bvshl x shift) x))
-(check-sat)
-(get-value (x shift))
-"""
-        elif v_mod == 2:
-            pred = f"MOVY_TYPED_BUG_19260817_{target_hint.upper()}"
-            smt = f"""; Live Movy Crash: {seed_id} on {target_hint} - Typed Bug 19260817 Inversion
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const reserve_in (_ BitVec 256))
-(declare-const reserve_out (_ BitVec 256))
-(assert (bvugt reserve_in {p0_hex}))
-(assert (bvult reserve_out {p1_hex}))
-; Inversion condition: balance post < required min
-(assert (bvult reserve_out reserve_in))
-(check-sat)
-(get-value (reserve_in reserve_out))
-"""
-        else:
-            pred = f"MOVY_INFINITE_LOOP_ORACLE_{target_hint.upper()}"
-            smt = f"""; Live Movy Crash: {seed_id} on {target_hint} - Infinite Loop Gas Starvation
-(set-logic QF_BV)
-(set-option :produce-models true)
-(declare-const counter (_ BitVec 256))
-(declare-const step_delta (_ BitVec 256))
-(assert (bvugt counter {p3_hex}))
-(assert (= step_delta #x0000000000000000000000000000000000000000000000000000000000000000))
-(assert (bvuge counter (bvadd counter step_delta)))
-(check-sat)
-(get-value (counter step_delta))
-"""
-        return pred, smt
-
-    return build_p1_to_p8_smt2(seed_id, target_hint, params, variant)
+    """Quarantined/disabled: ungrounded MOVY_*_ORACLE_* free-variable templates are forbidden in V13."""
+    raise ValueError(
+        "MODEL_TEMPLATE_UNGROUNDED: ungrounded MOVY_*_ORACLE_* SMT templates are permanently disabled; "
+        "supply a ;; [BYTECODE_GROUNDED_SMT2] theorem in /dev/shm/shadow_ipc/grounded_smt_queue/."
+    )
 
 
 MAX_GENERATED_SMT_FILES = 512
@@ -632,6 +474,7 @@ def build_balanced_shm_witnesses(
     max_per_target: int = MAX_WITNESSES_PER_TARGET,
     max_total: int = MAX_SHM_WITNESSES_TOTAL,
     default_checkpoint: int = TARGET_CHECKPOINT,
+    require_grounded: bool = False,
 ) -> list[dict]:
     """Builds a strictly per-target balanced witness list for `/dev/shm/shadow_ipc/solver_witnesses.json`,
     stamping explicit `target` and `checkpoint` on every entry so no single protocol dominates."""
@@ -639,12 +482,16 @@ def build_balanced_shm_witnesses(
     for raw in reversed(entries or []):
         if not isinstance(raw, dict):
             continue
+        if raw.get("grounded") is False:
+            continue
+        if require_grounded and raw.get("grounded") is not True:
+            continue
         witness_hex = raw.get("witness_hex") or []
         if not witness_hex:
             continue
         item = dict(raw)
         tgt = str(item.get("target") or "").strip()
-        if not tgt or tgt in ("smt_queue", "shm_ipc", "unknown"):
+        if not tgt or tgt in ("smt_queue", "shm_ipc", "grounded_smt_queue", "unknown"):
             tgt = _derive_target_hint(str(item.get("seed_path") or item.get("smt2_file") or ""))
         item["target"] = tgt
         cp = item.get("checkpoint")
@@ -729,170 +576,226 @@ def prune_smt_queue_if_needed(
     return removed
 
 
-def main():
-    os.makedirs(SMT_DIR, exist_ok=True)
-    os.makedirs(os.path.dirname(SHM_WITNESS_PATH), exist_ok=True)
-
-    cvc5_ver = _probe_solver_version(CVC5_BIN)
-    z3_ver = _probe_solver_version(Z3_BIN)
-    log(f"Started Real Dual-Solver SMT Racer: [{cvc5_ver}] vs [{z3_ver}]")
-    if cvc5_ver.startswith("ToolUnavailable") and z3_ver.startswith("ToolUnavailable"):
-        log("WARNING: Neither cvc5 nor z3 binary available on host; exiting cleanly (ToolUnavailable).")
-        return 127
-
-    seen_mtimes = {}
-    metrics = {
+def _empty_grounded_metrics(cvc5_ver: str, z3_ver: str) -> dict:
+    return {
+        "grounded_only": True,
         "cvc5_version": cvc5_ver,
         "z3_version": z3_ver,
         "total_races": 0,
         "sat_count": 0,
         "unsat_count": 0,
+        "z3_grounded_sat_count": 0,
+        "cvc5_grounded_sat_count": 0,
+        "ungrounded_rejected_count": 0,
         "cvc5_wins": 0,
         "z3_wins": 0,
         "avg_cvc5_ms": 0.0,
         "avg_z3_ms": 0.0,
         "recent_races": [],
     }
+
+
+def run_grounded_race_cycle(
+    metrics: dict,
+    seen_mtimes: dict,
+    *,
+    grounded_queue_dir: str | None = None,
+    shm_dir: str | None = None,
+    smt_dir: str | None = None,
+    metrics_path: str | None = None,
+    shm_witness_path: str | None = None,
+    movy_runs_dir: str | None = None,
+    now_ts: float | None = None,
+) -> dict:
+    """Execute one strictly grounded race cycle over `;; [BYTECODE_GROUNDED_SMT2]` files.
+
+    - Refuses any ungrounded `.smt2` template.
+    - When queue is empty, writes 0 fake witnesses cleanly and persists honest grounded metrics.
+    """
+    eff_metrics_path = METRICS_PATH if metrics_path is None else metrics_path
+    eff_shm_witness = SHM_WITNESS_PATH if shm_witness_path is None else shm_witness_path
+    eff_runs_dir = MOVY_RUNS_DIR if movy_runs_dir is None else movy_runs_dir
+    ts_now = time.time() if now_ts is None else now_ts
+
+    grounded_files, rejected_cnt = discover_grounded_smt_files(
+        grounded_queue_dir=grounded_queue_dir,
+        shm_dir=shm_dir,
+        smt_dir=smt_dir,
+    )
+    metrics["grounded_only"] = True
+    metrics["ungrounded_rejected_count"] = int(rejected_cnt)
+
+    new_batch = select_racer_batch(grounded_files, seen_mtimes, ts_now)
+    prepared: list[tuple[str, str, str, str]] = []
+    for smt_path, smt_mtime in new_batch:
+        ok, _reason = is_grounded_smt2_file(smt_path)
+        if not ok:
+            metrics["ungrounded_rejected_count"] = int(metrics.get("ungrounded_rejected_count", 0)) + 1
+            continue
+        seen_mtimes[smt_path] = (smt_mtime, ts_now)
+        target_hint, pred = parse_grounded_smt_metadata(smt_path)
+        prepared.append((smt_path, target_hint, pred, smt_path))
+
+    if not prepared:
+        # Keep only strictly grounded witnesses (empty list when no grounded witnesses exist).
+        balanced_shm = build_balanced_shm_witnesses(
+            metrics.get("recent_races", []),
+            max_per_target=MAX_WITNESSES_PER_TARGET,
+            max_total=MAX_SHM_WITNESSES_TOTAL,
+            default_checkpoint=TARGET_CHECKPOINT,
+            require_grounded=True,
+        )
+        _atomic_write_json(eff_shm_witness, balanced_shm)
+        _atomic_write_json(eff_metrics_path, metrics)
+        return {
+            "raced": 0,
+            "sat_added": 0,
+            "witnesses_written": len(balanced_shm),
+            "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),
+        }
+
+    total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
+    total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as batch_pool:
+        race_results = list(batch_pool.map(lambda item: (item, race_smt2(item[3])), prepared))
+
+    sat_added = 0
+    for (seed_path, target_hint, pred, smt_path), (r_cvc5, r_z3) in race_results:
+        metrics["total_races"] = int(metrics.get("total_races", 0)) + 1
+        total_cvc5_ms += r_cvc5["elapsed_ms"]
+        total_z3_ms += r_z3["elapsed_ms"]
+        metrics["avg_cvc5_ms"] = round(total_cvc5_ms / metrics["total_races"], 3)
+        metrics["avg_z3_ms"] = round(total_z3_ms / metrics["total_races"], 3)
+
+        if r_z3["status"] == "SAT":
+            metrics["z3_grounded_sat_count"] = int(metrics.get("z3_grounded_sat_count", 0)) + 1
+        if r_cvc5["status"] == "SAT":
+            metrics["cvc5_grounded_sat_count"] = int(metrics.get("cvc5_grounded_sat_count", 0)) + 1
+
+        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT":
+            metrics["sat_count"] = int(metrics.get("sat_count", 0)) + 1
+            sat_added += 1
+        elif r_cvc5["status"] == "UNSAT" or r_z3["status"] == "UNSAT":
+            metrics["unsat_count"] = int(metrics.get("unsat_count", 0)) + 1
+
+        if r_cvc5["elapsed_ms"] <= r_z3["elapsed_ms"]:
+            metrics["cvc5_wins"] = int(metrics.get("cvc5_wins", 0)) + 1
+            winner = "cvc5-1.4.2"
+        else:
+            metrics["z3_wins"] = int(metrics.get("z3_wins", 0)) + 1
+            winner = "z3-4.11.2"
+
+        witness_hex = r_cvc5["witness_hex"] or r_z3["witness_hex"]
+        witness_u64 = [int(h[-16:], 16) for h in witness_hex]
+
+        entry = {
+            "timestamp": int(time.time()),
+            "grounded": True,
+            "provenance": "BYTECODE_GROUNDED_SMT2",
+            "seed_path": seed_path,
+            "target": target_hint,
+            "target_protocol": target_hint,
+            "checkpoint": TARGET_CHECKPOINT,
+            "predicate": pred,
+            "smt2_file": smt_path,
+            "winner": winner,
+            "cvc5": {
+                "status": r_cvc5["status"],
+                "elapsed_ms": r_cvc5["elapsed_ms"],
+            },
+            "z3": {
+                "status": r_z3["status"],
+                "elapsed_ms": r_z3["elapsed_ms"],
+            },
+            "witness_hex": witness_hex,
+            "witness_u64": witness_u64,
+            "magic_numbers": [str(u) for u in witness_u64] + witness_hex,
+        }
+        metrics["recent_races"].append(entry)
+        if len(metrics["recent_races"]) > 120:
+            metrics["recent_races"] = metrics["recent_races"][-120:]
+
+        log(
+            f"Grounded Race #{metrics['total_races']} [{target_hint}@{TARGET_CHECKPOINT}:{pred}] -> "
+            f"cvc5={r_cvc5['status']} ({r_cvc5['elapsed_ms']}ms) vs "
+            f"z3={r_z3['status']} ({r_z3['elapsed_ms']}ms) | winner={winner} | "
+            f"witness_u64={witness_u64[:2]}"
+        )
+
+        if witness_hex and (r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT"):
+            try:
+                if target_hint not in ("smt_queue", "shm_ipc", "grounded_smt_queue", "multi_target", "unknown"):
+                    wit_dir = os.path.join(eff_runs_dir, target_hint, "output_latest", "solver_witnesses")
+                    os.makedirs(wit_dir, exist_ok=True)
+                    wid = metrics["total_races"] % 128
+                    _atomic_write_json(os.path.join(wit_dir, f"sat_witness_{wid}.json"), entry)
+            except Exception as exc:
+                log(f"Warning writing witness output: {exc}")
+
+    balanced_shm = build_balanced_shm_witnesses(
+        metrics["recent_races"],
+        max_per_target=MAX_WITNESSES_PER_TARGET,
+        max_total=MAX_SHM_WITNESSES_TOTAL,
+        default_checkpoint=TARGET_CHECKPOINT,
+        require_grounded=True,
+    )
+    _atomic_write_json(eff_shm_witness, balanced_shm)
+    _atomic_write_json(eff_metrics_path, metrics)
+    return {
+        "raced": len(prepared),
+        "sat_added": sat_added,
+        "witnesses_written": len(balanced_shm),
+        "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),
+    }
+
+
+def main():
+    os.makedirs(SMT_DIR, exist_ok=True)
+    os.makedirs(GROUNDED_SMT_QUEUE_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(SHM_WITNESS_PATH), exist_ok=True)
+
+    cvc5_ver = _probe_solver_version(CVC5_BIN)
+    z3_ver = _probe_solver_version(Z3_BIN)
+    log(f"Started Grounded Dual-Solver SMT Racer: [{cvc5_ver}] vs [{z3_ver}] (queue={GROUNDED_SMT_QUEUE_DIR})")
+    if cvc5_ver.startswith("ToolUnavailable") and z3_ver.startswith("ToolUnavailable"):
+        log("WARNING: Neither cvc5 nor z3 binary available on host; exiting cleanly (ToolUnavailable).")
+        return 127
+
+    seen_mtimes = {}
+    metrics = _empty_grounded_metrics(cvc5_ver, z3_ver)
+    # Only carry forward prior metrics if they were recorded in grounded_only mode!
     if os.path.exists(METRICS_PATH):
         try:
             with open(METRICS_PATH, "r", encoding="utf-8") as mf:
                 prev_m = json.load(mf)
-            if isinstance(prev_m, dict) and prev_m.get("total_races", 0) > 0:
-                metrics.update({k: prev_m.get(k, metrics[k]) for k in ["total_races", "sat_count", "unsat_count", "cvc5_wins", "z3_wins", "avg_cvc5_ms", "avg_z3_ms", "recent_races"]})
+            if isinstance(prev_m, dict) and prev_m.get("grounded_only") is True:
+                grounded_recent = [
+                    r for r in (prev_m.get("recent_races") or [])
+                    if isinstance(r, dict) and r.get("grounded") is True
+                ]
+                for key in (
+                    "total_races",
+                    "sat_count",
+                    "unsat_count",
+                    "z3_grounded_sat_count",
+                    "cvc5_grounded_sat_count",
+                    "cvc5_wins",
+                    "z3_wins",
+                    "avg_cvc5_ms",
+                    "avg_z3_ms",
+                ):
+                    if key in prev_m:
+                        metrics[key] = prev_m[key]
+                metrics["recent_races"] = grounded_recent[-120:]
                 metrics["cvc5_version"] = cvc5_ver
                 metrics["z3_version"] = z3_ver
         except Exception:
             pass
-    total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
-    total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
-    variant_counter = 0
 
     while True:
-        seeds = discover_seed_files()
-        now_ts = time.time()
-        new_batch = select_racer_batch(seeds, seen_mtimes, now_ts)
-        if not new_batch:
-            time.sleep(10.0)
-            continue
-
-        # Count & bound current smt_queue files cleanly without overflowing disk or starving fresh seeds
-        non_smt_count = sum(1 for sp, _ in new_batch if not sp.endswith(".smt2"))
-        protected_smt = {sp for sp, _ in new_batch if sp.endswith(".smt2")}
-        prune_smt_queue_if_needed(
-            SMT_DIR,
-            max(0, MAX_GENERATED_SMT_FILES - non_smt_count),
-            protected_paths=protected_smt,
-        )
-        try:
-            existing_smt_count = sum(1 for _ in os.scandir(SMT_DIR))
-        except OSError:
-            existing_smt_count = 0
-
-        prepared = []
-        for seed_path, seed_mtime in new_batch:
-            seen_mtimes[seed_path] = (seed_mtime, now_ts)
-            seed_id = os.path.basename(seed_path)
-            target_hint = _derive_target_hint(seed_path)
-
-            if seed_path.endswith(".smt2"):
-                smt_path = seed_path
-                pred = "DIRECT_SMT_QUEUE"
-            else:
-                params = extract_u64_params_from_seed(seed_path)
-                variant_slot = variant_counter % 8
-                variant_counter = (variant_counter + 1) % 8
-                pred, smt_body = build_dynamic_movy_crash_smt2(seed_id, target_hint, seed_path, params, variant_slot)
-                smt_path = build_idempotent_smt_path(SMT_DIR, target_hint, pred, smt_body)
-                if not os.path.exists(smt_path):
-                    if existing_smt_count >= MAX_GENERATED_SMT_FILES:
-                        continue
-                    with open(smt_path, "w", encoding="utf-8") as f:
-                        f.write(smt_body)
-                    existing_smt_count += 1
-            prepared.append((seed_path, target_hint, pred, smt_path))
-
-        if not prepared:
-            time.sleep(10.0)
-            continue
-
-        # Race 4 queries in parallel (up to 8 concurrent cvc5/z3 solver subprocesses)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as batch_pool:
-            race_results = list(batch_pool.map(lambda item: (item, race_smt2(item[3])), prepared))
-
-        for (seed_path, target_hint, pred, smt_path), (r_cvc5, r_z3) in race_results:
-            metrics["total_races"] += 1
-            total_cvc5_ms += r_cvc5["elapsed_ms"]
-            total_z3_ms += r_z3["elapsed_ms"]
-            metrics["avg_cvc5_ms"] = round(total_cvc5_ms / metrics["total_races"], 3)
-            metrics["avg_z3_ms"] = round(total_z3_ms / metrics["total_races"], 3)
-
-            if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT":
-                metrics["sat_count"] += 1
-            elif r_cvc5["status"] == "UNSAT" or r_z3["status"] == "UNSAT":
-                metrics["unsat_count"] += 1
-
-            if r_cvc5["elapsed_ms"] <= r_z3["elapsed_ms"]:
-                metrics["cvc5_wins"] += 1
-                winner = "cvc5-1.4.2"
-            else:
-                metrics["z3_wins"] += 1
-                winner = "z3-4.11.2"
-
-            witness_hex = r_cvc5["witness_hex"] or r_z3["witness_hex"]
-            witness_u64 = [int(h[-16:], 16) for h in witness_hex]
-
-            entry = {
-                "timestamp": int(time.time()),
-                "seed_path": seed_path,
-                "target": target_hint,
-                "target_protocol": target_hint,
-                "checkpoint": TARGET_CHECKPOINT,
-                "predicate": pred,
-                "smt2_file": smt_path,
-                "winner": winner,
-                "cvc5": {
-                    "status": r_cvc5["status"],
-                    "elapsed_ms": r_cvc5["elapsed_ms"],
-                },
-                "z3": {
-                    "status": r_z3["status"],
-                    "elapsed_ms": r_z3["elapsed_ms"],
-                },
-                "witness_hex": witness_hex,
-                "witness_u64": witness_u64,
-                "magic_numbers": [str(u) for u in witness_u64] + witness_hex,
-            }
-            metrics["recent_races"].append(entry)
-            if len(metrics["recent_races"]) > 120:
-                metrics["recent_races"] = metrics["recent_races"][-120:]
-
-            log(
-                f"Race #{metrics['total_races']} [{target_hint}@{TARGET_CHECKPOINT}:{pred}] -> "
-                f"cvc5={r_cvc5['status']} ({r_cvc5['elapsed_ms']}ms) vs "
-                f"z3={r_z3['status']} ({r_z3['elapsed_ms']}ms) | winner={winner} | "
-                f"witness_u64={witness_u64[:2]}"
-            )
-
-            if witness_hex:
-                try:
-                    balanced_shm = build_balanced_shm_witnesses(
-                        metrics["recent_races"],
-                        max_per_target=MAX_WITNESSES_PER_TARGET,
-                        max_total=MAX_SHM_WITNESSES_TOTAL,
-                        default_checkpoint=TARGET_CHECKPOINT,
-                    )
-                    _atomic_write_json(SHM_WITNESS_PATH, balanced_shm)
-                    if target_hint not in ("smt_queue", "shm_ipc", "multi_target", "unknown"):
-                        wit_dir = os.path.join(MOVY_RUNS_DIR, target_hint, "output_latest", "solver_witnesses")
-                        os.makedirs(wit_dir, exist_ok=True)
-                        wid = metrics["total_races"] % 128
-                        _atomic_write_json(os.path.join(wit_dir, f"sat_witness_{wid}.json"), entry)
-                except Exception as exc:
-                    log(f"Warning writing witness output: {exc}")
-
-            _atomic_write_json(METRICS_PATH, metrics)
-
-        time.sleep(5.0)
+        res = run_grounded_race_cycle(metrics, seen_mtimes)
+        time.sleep(10.0 if res["raced"] == 0 else 5.0)
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ import os
 import sqlite3
 import time
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -584,7 +585,15 @@ class ContextualBanditScheduler:
     Initial values under `use_priors=True` (`pulls=1.0`, `reward_sum=0.83..0.92`) are explicitly
     tagged as prior seeds (`prior_pulls` / `prior_reward_sum`, `is_prior_only=True`), never as
     empirical verification findings (`empirical_pulls`, `empirical_reward_sum`).
+
+    Authoritative SQLite store uses `state_id="python_strategy_bandit"` with ISO-8601 UTC
+    `updated_at` (cleanly separated from Rust `"rust_ucb1_bandit"`). Default JSON mirror path
+    is `data/memory/python_strategy_bandit.json` (never polluting `cognee_feedback.json`).
     """
+
+    STATE_ID: str = "python_strategy_bandit"
+    DEFAULT_JSON_MIRROR_FILENAME: str = "python_strategy_bandit.json"
+    DEFAULT_FEEDBACK_JSON_PATH: Path = Path("data/memory/python_strategy_bandit.json")
 
     def __init__(
         self,
@@ -597,6 +606,13 @@ class ContextualBanditScheduler:
         self.exploration_c = float(exploration_c)
         self.use_priors = bool(use_priors)
         self.db_path = str(db_path) if db_path is not None else None
+        self.default_json_path: Path = (
+            Path(self.db_path).parent / self.DEFAULT_JSON_MIRROR_FILENAME
+            if self.db_path and self.db_path != ":memory:"
+            else self.DEFAULT_FEEDBACK_JSON_PATH
+        )
+        # Honor explicit caller-supplied feedback_json_path; otherwise keep JSON mirror on
+        # python_strategy_bandit.json (only materialized when persistence is configured).
         self.feedback_json_path = Path(feedback_json_path) if feedback_json_path is not None else None
         self._sqlite_conn = sqlite_conn
 
@@ -775,10 +791,11 @@ class ContextualBanditScheduler:
             self.history = [dict(h) for h in hist if isinstance(h, dict)]
 
     def save_state(self) -> dict[str, Any]:
-        """Persist scheduler state atomically to SQLite and/or feedback JSON if configured."""
+        """Persist scheduler state atomically to SQLite and/or JSON mirror if configured."""
         snapshot = self.to_dict()
         sqlite_saved = False
         json_saved = False
+        now_iso = datetime.now(timezone.utc).isoformat()
 
         with self._db_connection() as conn:
             if conn is not None:
@@ -792,45 +809,54 @@ class ContextualBanditScheduler:
                             state_json = excluded.state_json,
                             updated_at = excluded.updated_at
                         """,
-                        ("default", json.dumps(snapshot, sort_keys=True), str(time.time())),
+                        (self.STATE_ID, json.dumps(snapshot, sort_keys=True), now_iso),
                     )
                 sqlite_saved = True
 
-        if self.feedback_json_path is not None:
-            self.feedback_json_path.parent.mkdir(parents=True, exist_ok=True)
+        target_json_path: Path | None = self.feedback_json_path
+        if target_json_path is None and self.db_path and self.db_path != ":memory:":
+            target_json_path = self.default_json_path
+
+        if target_json_path is not None:
+            target_json_path.parent.mkdir(parents=True, exist_ok=True)
             store_data: dict[str, Any] = {}
-            if self.feedback_json_path.exists():
+            if target_json_path.exists():
                 try:
-                    loaded = json.loads(self.feedback_json_path.read_text(encoding="utf-8"))
+                    loaded = json.loads(target_json_path.read_text(encoding="utf-8"))
                     if isinstance(loaded, dict):
                         store_data = loaded
                 except Exception:
                     store_data = {}
             store_data.setdefault("format", "Cognee-ECL-v1")
-            store_data["timestamp"] = time.time()
+            store_data["timestamp"] = now_iso
             store_data["strategy_bandit"] = snapshot
-            tmp_path = self.feedback_json_path.with_name(
-                f"{self.feedback_json_path.name}.tmp.{os.getpid()}"
+            tmp_path = target_json_path.with_name(
+                f"{target_json_path.name}.tmp.{os.getpid()}"
             )
             with open(tmp_path, "w", encoding="utf-8") as fh:
                 json.dump(store_data, fh, indent=2)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp_path, self.feedback_json_path)
+            os.replace(tmp_path, target_json_path)
             json_saved = True
 
         return {"sqlite_saved": sqlite_saved, "json_saved": json_saved}
 
     def load_state(self) -> bool:
-        """Reload persisted scheduler state from SQLite or feedback JSON."""
+        """Reload persisted scheduler state from SQLite (`python_strategy_bandit`, legacy fallback `default`) or JSON mirror."""
         loaded_from_sqlite = False
         with self._db_connection() as conn:
             if conn is not None:
                 try:
                     row = conn.execute(
                         "SELECT state_json FROM strategy_bandit_state WHERE state_id = ?",
-                        ("default",),
+                        (self.STATE_ID,),
                     ).fetchone()
+                    if row is None:
+                        row = conn.execute(
+                            "SELECT state_json FROM strategy_bandit_state WHERE state_id = ?",
+                            ("default",),
+                        ).fetchone()
                     if row is not None:
                         raw_json = row["state_json"] if isinstance(row, sqlite3.Row) else row[0]
                         self.apply_state_dict(json.loads(raw_json))
@@ -840,9 +866,12 @@ class ContextualBanditScheduler:
         if loaded_from_sqlite:
             return True
 
-        if self.feedback_json_path is not None and self.feedback_json_path.exists():
+        read_json_path = self.feedback_json_path or (
+            self.default_json_path if self.db_path and self.db_path != ":memory:" else None
+        )
+        if read_json_path is not None and read_json_path.exists():
             try:
-                store_data = json.loads(self.feedback_json_path.read_text(encoding="utf-8"))
+                store_data = json.loads(read_json_path.read_text(encoding="utf-8"))
                 if isinstance(store_data, dict) and isinstance(store_data.get("strategy_bandit"), dict):
                     self.apply_state_dict(store_data["strategy_bandit"])
                     return True
@@ -1679,21 +1708,41 @@ class TripletMatrixPrioritizer:
         """Normalize raw execution output and attribute `[0, 1]` reward strictly to the chosen arm."""
         matched_findings = int(raw_outcome.get("matched_findings_count", 0) or 0)
         z3_sat = bool(raw_outcome.get("z3_counterexample_found", False))
+        z3_witness = raw_outcome.get("z3_witness")
         reproduced_fork = bool(raw_outcome.get("reproduced_on_fork", False))
         anomalous_usd = float(raw_outcome.get("anomalous_extraction_usd", 0.0) or 0.0)
         false_positive = bool(raw_outcome.get("false_positive", False))
         execution_error = bool(raw_outcome.get("execution_error", False))
+        vacuous = bool(raw_outcome.get("vacuous_requires_check", False))
+        ungrounded = bool(raw_outcome.get("ungrounded_template", False))
+        exec_status = str(raw_outcome.get("execution_status", "") or "").strip()
+        non_actionable_status = exec_status in {
+            "NotApplicable",
+            "ToolUnavailable",
+            "Timeout",
+            "MODEL_TEMPLATE_UNGROUNDED",
+        }
         explicit_reward = raw_outcome.get("explicit_reward")
+
+        # Grounded non-vacuous witness check (AGENTS.md §4.4): bare `z3_sat` alone without
+        # fork replay or a concrete grounded witness + matched AST/Move candidate earns 0.0.
+        has_grounded_non_vacuous_witness = (
+            z3_sat
+            and not vacuous
+            and not ungrounded
+            and not non_actionable_status
+            and (reproduced_fork or (bool(z3_witness) and matched_findings > 0))
+        )
 
         if explicit_reward is not None:
             raw_reward = float(explicit_reward)
-        elif execution_error or false_positive:
+        elif execution_error or false_positive or vacuous or ungrounded or non_actionable_status:
             raw_reward = 0.0
         else:
             raw_reward = 0.0
             if reproduced_fork or anomalous_usd > 0.0:
                 raw_reward += 0.50
-            if z3_sat:
+            if has_grounded_non_vacuous_witness:
                 raw_reward += 0.35
             if matched_findings > 0:
                 raw_reward += min(0.25, 0.15 + 0.05 * (matched_findings - 1))

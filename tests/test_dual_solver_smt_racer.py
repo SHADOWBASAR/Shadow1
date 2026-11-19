@@ -129,6 +129,111 @@ class TestDualSolverSmtRacer(unittest.TestCase):
         self.assertEqual(tgt_counts["w10_orderbook_hydrated"], 1)
         self.assertEqual(tgt_counts["cetus_clmm"], 1)
 
+    def test_refuses_ungrounded_templates_and_fallback_params(self) -> None:
+        racer = _load_racer_module()
+        with self.assertRaises(ValueError) as ctx1:
+            racer.build_p1_to_p8_smt2("seed_0", "cetus_clmm", [1, 2, 3, 4], 0)
+        self.assertIn("MODEL_TEMPLATE_UNGROUNDED", str(ctx1.exception))
+
+        with self.assertRaises(ValueError) as ctx2:
+            racer.build_dynamic_movy_crash_smt2("crash_0", "cetus_clmm", "/tmp/crashes/0.json", [1, 2, 3, 4], 0)
+        self.assertIn("MODEL_TEMPLATE_UNGROUNDED", str(ctx2.exception))
+
+        # Missing seed file must return [] (never synthetic fallback params [1000000, u64::MAX, ...])
+        self.assertEqual(racer.extract_u64_params_from_seed("/nonexistent_seed_v13.json"), [])
+
+        ok_bad, _ = racer.is_grounded_smt2_text("(set-logic QF_BV)\n(check-sat)\n")
+        self.assertFalse(ok_bad)
+        ok_good, _ = racer.is_grounded_smt2_text(";; [BYTECODE_GROUNDED_SMT2] target=cetus_clmm\n(check-sat)\n")
+        self.assertTrue(ok_good)
+
+    def test_grounded_race_cycle_empty_and_bytecode_grounded_queue_only(self) -> None:
+        import json
+        racer = _load_racer_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            q_dir = tdir / "grounded_smt_queue"
+            shm_dir = tdir / "shm_ipc"
+            legacy_smt = tdir / "smt_queue"
+            runs_dir = tdir / "movy_runs"
+            for d in (q_dir, shm_dir, legacy_smt, runs_dir / "cetus_clmm" / "output_latest"):
+                d.mkdir(parents=True, exist_ok=True)
+            metrics_path = runs_dir / "solver_racing_metrics.json"
+            shm_wit_path = shm_dir / "solver_witnesses.json"
+
+            # 1. Ungrounded template in queue -> refused, 0 raced, 0 witnesses written
+            (q_dir / "cetus_clmm_ungrounded.smt2").write_text(
+                "(set-logic QF_BV)\n(declare-const x (_ BitVec 64))\n(check-sat)\n",
+                encoding="utf-8",
+            )
+            metrics = racer._empty_grounded_metrics("cvc5-test", "z3-test")
+            seen: dict = {}
+            res_empty = racer.run_grounded_race_cycle(
+                metrics,
+                seen,
+                grounded_queue_dir=str(q_dir),
+                shm_dir=str(shm_dir),
+                smt_dir=str(legacy_smt),
+                metrics_path=str(metrics_path),
+                shm_witness_path=str(shm_wit_path),
+                movy_runs_dir=str(runs_dir),
+                now_ts=1000.0,
+            )
+            self.assertEqual(res_empty["raced"], 0)
+            self.assertEqual(res_empty["ungrounded_rejected"], 1)
+            self.assertEqual(res_empty["witnesses_written"], 0)
+            self.assertEqual(json.loads(shm_wit_path.read_text(encoding="utf-8")), [])
+
+            # 2. Add a genuine ;; [BYTECODE_GROUNDED_SMT2] theorem -> only that item is raced & tagged grounded=True
+            (q_dir / "cetus_clmm_grounded_shlw.smt2").write_text(
+                ";; [BYTECODE_GROUNDED_SMT2] target=cetus_clmm archetype=A1_Q64_64_SHLW_OVERFLOW\n"
+                "(set-logic QF_BV)\n(declare-const x (_ BitVec 256))\n(check-sat)\n",
+                encoding="utf-8",
+            )
+            orig_race = racer.race_smt2
+            raced_paths: list[str] = []
+
+            def _fake_race(p: str):
+                raced_paths.append(p)
+                hex_val = "#x" + "0" * 60 + "1337"
+                return (
+                    {"solver": "cvc5-1.4.2", "status": "SAT", "elapsed_ms": 4.2, "returncode": 0, "witness_hex": [hex_val], "raw_output": "sat"},
+                    {"solver": "z3-4.11.2", "status": "SAT", "elapsed_ms": 6.1, "returncode": 0, "witness_hex": [hex_val], "raw_output": "sat"},
+                )
+
+            try:
+                racer.race_smt2 = _fake_race
+                res_run = racer.run_grounded_race_cycle(
+                    metrics,
+                    seen,
+                    grounded_queue_dir=str(q_dir),
+                    shm_dir=str(shm_dir),
+                    smt_dir=str(legacy_smt),
+                    metrics_path=str(metrics_path),
+                    shm_witness_path=str(shm_wit_path),
+                    movy_runs_dir=str(runs_dir),
+                    now_ts=1005.0,
+                )
+            finally:
+                racer.race_smt2 = orig_race
+
+            self.assertEqual(res_run["raced"], 1)
+            self.assertEqual(res_run["sat_added"], 1)
+            self.assertEqual(res_run["ungrounded_rejected"], 1)
+            self.assertEqual(len(raced_paths), 1)
+            self.assertTrue(raced_paths[0].endswith("cetus_clmm_grounded_shlw.smt2"))
+
+            saved_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+            self.assertTrue(saved_metrics["grounded_only"])
+            self.assertEqual(saved_metrics["z3_grounded_sat_count"], 1)
+            self.assertEqual(saved_metrics["cvc5_grounded_sat_count"], 1)
+            self.assertTrue(all(r["grounded"] is True for r in saved_metrics["recent_races"]))
+
+            saved_wit = json.loads(shm_wit_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(saved_wit), 1)
+            self.assertIs(saved_wit[0]["grounded"], True)
+            self.assertEqual(saved_wit[0]["target"], "cetus_clmm")
+
 
 if __name__ == "__main__":
     unittest.main()

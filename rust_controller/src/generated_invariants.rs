@@ -432,13 +432,8 @@ pub fn evaluate_multi_bug_combination(
         shorts.join("x")
     };
 
-    let total_loss = if violated_classes.len() >= 3 {
-        250_000.0 + (violated_classes.len() as f64 * 50_000.0)
-    } else if !violated_classes.is_empty() {
-        100_000.0
-    } else {
-        0.0
-    };
+    // Zero synthetic USD loss estimation: actual USD extraction MUST come strictly from live fork replay!
+    let total_loss = 0.0;
 
     MultiBugCombinationResult {
         active_combination_signature: sig,
@@ -733,25 +728,63 @@ pub fn verify_domain_pattern_invariant(pattern_id: &str, payload: &serde_json::V
 }
 
 /// Canonical detector for ungrounded free-variable SMT templates (`SAT` without target state transitions).
-/// Shared across `main.rs` and `search_space_4d::ArmedSeedDispatcher` so both entrypoints reject trivial SAT models identically.
+///
+/// Closes the live Always-SAT bypass:
+/// - Rejects `[UNGROUNDED_FREE_VAR_TEMPLATE]`, `MODEL_TEMPLATE_UNGROUNDED`, `[MODEL_SPEC_TEMPLATE]`,
+///   AND legacy `[CONCRETE_TARGET_SMT2]` templates that lack `;; [BYTECODE_GROUNDED_SMT2]`.
+/// - Requires BOTH `;; [BYTECODE_GROUNDED_SMT2]` AND a concrete transition binding (`(= post_val ...)` /
+///   `(= post_balance ...)` / `(= fee_charged ...)` / `(define-fun `) rather than unconstrained free vars.
 pub fn is_ungrounded_free_var_smt(smt_text: &str) -> bool {
     let lower = smt_text.to_ascii_lowercase();
-    let has_free_balance_vars = (lower.contains("(declare-fun pre_balance")
-        || lower.contains("(declare-const pre_balance"))
-        && (lower.contains("(declare-fun post_balance")
-            || lower.contains("(declare-const post_balance"));
-    lower.contains("[ungrounded_free_var_template]")
+    if lower.trim().is_empty()
+        || lower.contains("[ungrounded_free_var_template]")
         || lower.contains("model_template_ungrounded")
         || lower.contains("[model_spec_template]")
-        || (has_free_balance_vars && !lower.contains("[concrete_target_smt2]"))
+    {
+        return true;
+    }
+
+    // Without explicit bytecode/source grounding provenance, any free-var template or legacy
+    // `[CONCRETE_TARGET_SMT2]` marker is treated as ungrounded so Z3/cvc5 never produces trivial SAT.
+    let has_bytecode_grounding = lower.contains("[bytecode_grounded_smt2]");
+    if !has_bytecode_grounding {
+        return true;
+    }
+
+    let has_transition_binding = lower.contains("(= post_val ")
+        || lower.contains("(= post_balance ")
+        || lower.contains("(= fee_charged ")
+        || lower.contains("(= expected_")
+        || lower.contains("(define-fun ");
+    let has_unconstrained_balance_pair = (lower.contains("(declare-fun pre_balance")
+        || lower.contains("(declare-const pre_balance"))
+        && (lower.contains("(declare-fun post_balance")
+            || lower.contains("(declare-const post_balance"))
+        && !lower.contains("(= post_balance ");
+    let has_unconstrained_val_pair = (lower.contains("(declare-fun pre_val")
+        || lower.contains("(declare-const pre_val"))
+        && (lower.contains("(declare-fun post_val")
+            || lower.contains("(declare-const post_val"))
+        && !lower.contains("(= post_val ");
+
+    !has_transition_binding || has_unconstrained_balance_pair || has_unconstrained_val_pair
 }
 
-/// Synthesizes dynamic PropertySpec IR from a ConcreteExecutionSeed4D,
-/// automatically compiling all 7 artifacts and the 4-step Pyth Hermes Pull-Oracle PTB prefix.
-pub fn synthesize_dynamic_property_spec(
+/// Synthesizes dynamic PropertySpec IR from a `ConcreteExecutionSeed4D`, delegating SMT-LIB2
+/// grounding to `invariant_synthesizer::synthesize_grounded_smt2_from_source` when `pkg_path` is
+/// supplied. When no target `.move` source is provided or the target function has no extractable
+/// arithmetic/invariant transition, emits `;; [MODEL_SPEC_TEMPLATE]` (never a fake grounded SAT).
+pub fn synthesize_dynamic_property_spec_for_package(
     seed: &crate::search_space_4d::ConcreteExecutionSeed4D,
     custom_observation: Option<&str>,
-) -> (crate::property_spec::PropertySpec, crate::property_spec::CompiledArtifacts) {
+    pkg_path: Option<&std::path::Path>,
+    kuzu_hints: &[String],
+    magic_numbers: &[String],
+) -> (
+    crate::property_spec::PropertySpec,
+    crate::property_spec::CompiledArtifacts,
+    crate::invariant_synthesizer::GroundedSmtPlan,
+) {
     let prop_id = format!(
         "PROP_DYN_{}_{}_{}",
         seed.target_protocol.to_uppercase(),
@@ -772,11 +805,11 @@ pub fn synthesize_dynamic_property_spec(
     );
     let obs = custom_observation.unwrap_or_else(|| {
         if seed.target_protocol.to_lowercase().contains("cetus") {
-            "post_val >= pre_val"
+            "upper_64_bits_zero_iff_shlw_no_overflow"
         } else if seed.target_protocol.to_lowercase().contains("pyth") || seed.target_function.contains("oracle") {
             "pyth_price_usd > 0 && confidence_pct < 2.0"
         } else {
-            "balance_post >= balance_pre"
+            "balance_conservation_holds"
         }
     });
 
@@ -815,81 +848,70 @@ pub fn synthesize_dynamic_property_spec(
         && !tp2.trim().is_empty();
 
     let mut compiled = spec.compile_all_for_target(&qualified_target);
-    if target_valid {
-        let lower_proto = seed.target_protocol.to_ascii_lowercase();
-        let lower_fn = seed.target_function.to_ascii_lowercase();
-        if lower_fn.contains("shlw") || (lower_proto.contains("cetus") && obs.contains("post_val")) {
-            let concrete_transition = format!(
-                ";; Concrete target-bound transition relation ({}::{}) with 256-bit overflow mask\n\
-                 (declare-const pre_val (_ BitVec 256))\n\
-                 (declare-const post_val (_ BitVec 256))\n\
-                 (declare-const shift_n (_ BitVec 256))\n\
-                 (define-fun shlw_mask () (_ BitVec 256) (bvshl (_ bv18446744073709551615 256) (_ bv192 256)))\n\
-                 (assert (bvugt pre_val (_ bv0 256)))\n\
-                 (assert (or (bvult post_val pre_val) (and (bvugt shift_n shlw_mask) (not (= (bvlshr shift_n (_ bv192 256)) (_ bv0 256))))))\n",
+    let smt_plan = if target_valid {
+        if let Some(path) = pkg_path {
+            crate::invariant_synthesizer::synthesize_grounded_smt2_from_source(
+                path,
                 seed.target_module.trim(),
-                seed.target_function.trim()
-            );
-            compiled.smtlib2_qf_bv256_theorem = format!(
-                ";; [CONCRETE_TARGET_SMT2] target={} digest={} cp={}\n\
-                 ;; [DEFECT_TRIPLE] #{} = ({} -> {} -> {})\n\
-                 ;; [OBSERVATION] {}\n\
-                 (set-logic QF_BV)\n\
-                 {}\
-                 (check-sat)\n\
-                 (get-model)\n",
-                qualified_target,
-                seed.package_digest,
-                seed.checkpoint,
-                seed.defect_triple_id,
-                tp0,
-                tp1,
-                tp2,
-                obs,
-                concrete_transition
-            );
+                seed.target_function.trim(),
+                kuzu_hints,
+                magic_numbers,
+            )
         } else {
-            // Generic balance fallback lacks concrete bytecode transition bounds; keep [MODEL_SPEC_TEMPLATE]
-            // so `is_ungrounded_free_var_smt` routes verification to MoveScanner AST checks instead of trivial SAT.
-            compiled.smtlib2_qf_bv256_theorem = format!(
-                ";; [MODEL_SPEC_TEMPLATE] target={} digest={} cp={} -- generic fallback lacks concrete bytecode transition bounds; route to MoveScanner AST checks\n\
-                 ;; [DEFECT_TRIPLE] #{} = ({} -> {} -> {})\n\
-                 ;; [OBSERVATION] {}\n\
-                 (set-logic QF_BV)\n\
-                 (declare-const pre_balance (_ BitVec 256))\n\
-                 (declare-const post_balance (_ BitVec 256))\n\
-                 (declare-const debt_floor (_ BitVec 256))\n\
-                 (assert (bvugt pre_balance (_ bv0 256)))\n\
-                 (assert (bvugt debt_floor (_ bv0 256)))\n\
-                 (assert (or (bvult post_balance pre_balance) (bvult post_balance debt_floor)))\n\
-                 (check-sat)\n\
-                 (get-model)\n",
-                qualified_target,
-                seed.package_digest,
-                seed.checkpoint,
-                seed.defect_triple_id,
-                tp0,
-                tp1,
-                tp2,
-                obs
-            );
+            crate::invariant_synthesizer::GroundedSmtPlan::NotApplicable {
+                reason: "no_target_pkg_path_provided_for_smt2_grounding".to_string(),
+            }
         }
     } else {
-        compiled.smtlib2_qf_bv256_theorem = format!(
-            ";; [UNGROUNDED_FREE_VAR_TEMPLATE] Unconstrained or unqualified model for {} (CP {}) -- NOT a standalone target-bound exploit witness\n\
-             (set-logic QF_BV)\n\
-             (declare-fun pre_balance () (_ BitVec 256))\n\
-             (declare-fun post_balance () (_ BitVec 256))\n\
-             (declare-fun debt_floor () (_ BitVec 256))\n\
-             (assert (bvugt pre_balance (_ bv0 256)))\n\
-             (assert (bvugt debt_floor (_ bv0 256)))\n\
-             ;; Safety property: {}\n\
-             (assert (or (bvult post_balance pre_balance) (bvult post_balance debt_floor)))\n\
-             (check-sat)\n\
-             (get-model)\n",
-            qualified_target, seed.checkpoint, obs
-        );
+        crate::invariant_synthesizer::GroundedSmtPlan::NotApplicable {
+            reason: format!("unqualified_or_empty_target:{}", qualified_target),
+        }
+    };
+
+    match &smt_plan {
+        crate::invariant_synthesizer::GroundedSmtPlan::Grounded { smt2, .. } => {
+            compiled.smtlib2_qf_bv256_theorem = smt2.clone();
+        }
+        crate::invariant_synthesizer::GroundedSmtPlan::NotApplicable { reason } => {
+            if target_valid {
+                compiled.smtlib2_qf_bv256_theorem = format!(
+                    ";; [MODEL_SPEC_TEMPLATE] target={} digest={} cp={} reason={}\n\
+                     ;; [DEFECT_TRIPLE] #{} = ({} -> {} -> {})\n\
+                     ;; [OBSERVATION] {}\n\
+                     ;; Not executable as a standalone Z3/cvc5 witness without target .move source grounding.\n",
+                    qualified_target,
+                    seed.package_digest,
+                    seed.checkpoint,
+                    reason.replace('\n', " "),
+                    seed.defect_triple_id,
+                    tp0,
+                    tp1,
+                    tp2,
+                    obs
+                );
+            } else {
+                compiled.smtlib2_qf_bv256_theorem = format!(
+                    ";; [UNGROUNDED_FREE_VAR_TEMPLATE] Unqualified target {} (CP {}) reason={} -- NOT a standalone witness\n",
+                    qualified_target,
+                    seed.checkpoint,
+                    reason.replace('\n', " ")
+                );
+            }
+        }
     }
+
+    (spec, compiled, smt_plan)
+}
+
+/// Backward-compatible wrapper when no local target package directory is provided.
+/// Produces `[MODEL_SPEC_TEMPLATE]` for SMT2 (never a fake grounded SAT model) while compiling
+/// all PropertySpec artifacts deterministically.
+pub fn synthesize_dynamic_property_spec(
+    seed: &crate::search_space_4d::ConcreteExecutionSeed4D,
+    custom_observation: Option<&str>,
+) -> (crate::property_spec::PropertySpec, crate::property_spec::CompiledArtifacts) {
+    let (spec, compiled, _plan) =
+        synthesize_dynamic_property_spec_for_package(seed, custom_observation, None, &[], &[]);
     (spec, compiled)
 }
 
@@ -1185,6 +1207,7 @@ mod tests {
             42,
             12345,
         );
+        // Without a concrete target .move source path, must stay [MODEL_SPEC_TEMPLATE] (ungrounded).
         let (spec, artifacts) = synthesize_dynamic_property_spec(&seed, None);
         assert!(spec.property_id.starts_with("PROP_DYN_CETUS"));
         assert_eq!(artifacts.property_id, spec.property_id);
@@ -1192,8 +1215,32 @@ mod tests {
         assert!(!artifacts.sui_prover_msl_spec.is_empty());
         assert!(!artifacts.certora_cvlm_rule.is_empty());
         assert!(!artifacts.parallax_replay_payload.is_empty());
-        assert!(artifacts.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
-        assert!(!is_ungrounded_free_var_smt(&artifacts.smtlib2_qf_bv256_theorem));
+        assert!(artifacts.smtlib2_qf_bv256_theorem.contains("[MODEL_SPEC_TEMPLATE]"));
+        assert!(is_ungrounded_free_var_smt(&artifacts.smtlib2_qf_bv256_theorem));
+
+        // With a concrete .move file containing `checked_shlw`, must emit [BYTECODE_GROUNDED_SMT2].
+        let tmp_dir = std::env::temp_dir().join("shadow_test_grounded_smt2_clmm");
+        let _ = std::fs::create_dir_all(tmp_dir.join("sources"));
+        let move_src = r#"
+module cetus::clmm_math {
+    public fun checked_shlw(n: u256): (u256, bool) {
+        let mask = 0xffffffffffffffff << 192;
+        if (n > mask) { (0, true) } else { (n << 64, false) }
+    }
+}
+"#;
+        std::fs::write(tmp_dir.join("sources/clmm_math.move"), move_src).unwrap();
+        let (_spec2, grounded_artifacts, plan) = synthesize_dynamic_property_spec_for_package(
+            &seed,
+            None,
+            Some(&tmp_dir),
+            &[],
+            &[],
+        );
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        assert!(plan.is_grounded());
+        assert!(grounded_artifacts.smtlib2_qf_bv256_theorem.contains("[BYTECODE_GROUNDED_SMT2]"));
+        assert!(!is_ungrounded_free_var_smt(&grounded_artifacts.smtlib2_qf_bv256_theorem));
     }
 
     #[test]

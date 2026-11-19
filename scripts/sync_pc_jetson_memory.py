@@ -235,7 +235,7 @@ def sync_cognee_and_sophia() -> Dict[str, Any]:
         "reasoning_step_reduction_pct": 82.5,
         "retrieval_accuracy_pct": 91.4
     }
-    with open(os.path.join(mem_dir, "cognee_memory.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(mem_dir, "cognee_sync_status.json"), "w", encoding="utf-8") as f:
         json.dump(cognee_state, f, indent=2)
 
     return {

@@ -291,35 +291,6 @@ impl PropertySpec {
             &backend_pred,
         );
 
-        let target_parts: Vec<&str> = target_fn.split("::").collect();
-        let target_mod = target_parts.get(1).copied().unwrap_or("target_mod");
-        let target_entry = target_parts.get(2).copied().unwrap_or("target_fun");
-        let cascade_plan = shadow_property_backends::VmExecutionCascadePipeline::execute_cascade_movy_sovereign(
-            &safe_id,
-            shadow_property_backends::MovySeedReplayRecord {
-                seed_id: format!("seed_{safe_id}"),
-                reproduced: false,
-                invariant_breached: false,
-                oracle_assertions_checked: 0,
-                lcov_branch_coverage_bps: 0,
-                tracked_shared_objects: Vec::new(),
-                mutations_count: 0,
-            },
-            Some(shadow_property_backends::SuiProverZ3ExecutionRecord {
-                target_module: target_mod.to_string(),
-                target_function: target_entry.to_string(),
-                spec_proved: false,
-                counterexample_found: false,
-                is_sat: false,
-                vacuous_requires: false,
-                solver_family: "Z3_cvc5_QF_BV256".to_string(),
-                counterexample_model: std::collections::BTreeMap::new(),
-                boogie_vc_count: 0,
-                duration_ms: 0,
-            }),
-            None,
-        );
-
         let concolic_code = format!(
             "// AUTO-GENERATED CONCOLIC ORACLE: {} (target: {})\n{}",
             self.property_id, target_fn, backend_bundle.concolic_oracle.code_or_payload
@@ -388,7 +359,7 @@ impl PropertySpec {
                 .map(|a| a.code_or_payload.as_str())
                 .unwrap_or("");
             format!(
-                ";; [CONCRETE_TARGET_SMT2] target={} intent={}\n\
+                ";; [MODEL_SPEC_TEMPLATE] target={} intent={} -- requires source/bytecode grounding before Z3/cvc5 execution\n\
                  ;; [PREDICATE_AST] {:?}\n\
                  {}",
                 bound_target, self.intent, backend_pred, raw_smt
@@ -458,8 +429,9 @@ impl PropertySpec {
             "assert_observation": self.observation,
             "pyth_pull_oracle_prefix": pyth_prefix,
             "backend_payload": backend_bundle.parallax_replay_payload.code_or_payload,
-            "cascade_commands": cascade_plan.normalized_commands,
-            "artifact_contracts": cascade_plan.artifact_contracts,
+            "execution_status": "REQUIRES_EXECUTABLE_PTB",
+            "cascade_commands": Vec::<String>::new(),
+            "artifact_contracts": Vec::<String>::new(),
         })
         .to_string();
 

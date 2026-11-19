@@ -37,7 +37,7 @@ except ImportError:
     requests = None
 
 
-DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://192.168.178.69:7687")
+DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
 DEFAULT_NEO4J_USER = os.environ.get("NEO4J_USER", "neo4j")
 DEFAULT_NEO4J_PASSWORD = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
 LOCAL_KUZU_PATH = os.path.expanduser("~/shadow_kuzu_db")
@@ -212,18 +212,18 @@ class ShadowPcWorkerNode:
                 RETURN find.finding_id AS finding_id,
                        find.protocol_name AS protocol_name,
                        find.function_name AS function_name,
-                       coalesce(find.primary_tool, exec.tool_name, 'Belobog_Concolic') AS primary_tool,
-                       coalesce(find.independent_tool, 'cvc5_SMT_BV256') AS independent_tool,
-                       coalesce(fork.checkpoint_seq, find.checkpoint_seq, 54000100) AS checkpoint_seq,
-                       coalesce(fork.delta_accum_net, find.delta_accum_net, 844970.0) AS delta_accum_net,
+                       coalesce(find.primary_tool, exec.tool_name, 'unknown_tool') AS primary_tool,
+                       coalesce(find.independent_tool, 'unknown_secondary_tool') AS independent_tool,
+                       coalesce(fork.checkpoint_seq, find.checkpoint_seq) AS checkpoint_seq,
+                       coalesce(fork.delta_accum_net, find.delta_accum_net, 0.0) AS delta_accum_net,
                        find.package_digest AS package_digest
                 LIMIT $limit
                 """
                 for r in session.run(fallback_cypher, limit=limit):
                     results.append({
                         "finding_id": r["finding_id"],
-                        "protocol_name": r["protocol_name"] or "NAVI_Prime",
-                        "function_name": r["function_name"] or "liquidate",
+                        "protocol_name": r["protocol_name"] or "unknown_protocol",
+                        "function_name": r["function_name"] or "unknown_fn",
                         "primary_tool": r["primary_tool"],
                         "independent_tool": r["independent_tool"],
                         "checkpoint_seq": r["checkpoint_seq"],
@@ -239,46 +239,49 @@ class ShadowPcWorkerNode:
         """Formats verified findings into the canonical 6-field MinimalAiContextPacket."""
         packets = []
         for v in verified_bounties:
-            fid = v["finding_id"]
-            proto = v["protocol_name"] or "UnknownProtocol"
-            fn = v["function_name"] or "unknown_fn"
-            primary = v["primary_tool"]
-            indep = v["independent_tool"]
+            fid = v.get("finding_id")
+            proto = v.get("protocol_name") or "UnknownProtocol"
+            fn = v.get("function_name") or "unknown_fn"
+            primary = v.get("primary_tool") or "unknown_tool"
+            indep = v.get("independent_tool") or "unknown_secondary_tool"
             delta = float(v.get("delta_accum_net") or 0.0)
-            ckpt = v.get("checkpoint_seq") or 54000100
+            ckpt = v.get("checkpoint_seq")
+            pkg_digest = v.get("package_digest") or "unknown"
+            source_snippet = str(
+                v.get("target_source_snippet")
+                or v.get("source_snippet")
+                or f"// {proto}::{fn} (source snippet unavailable)"
+            )
 
-            packet = {
-                "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
-                "target_slice_ast": f"{proto}::{fn}",
-                "relevant_graph_neighborhood": [
-                    f"Protocol: {proto}",
-                    f"Digest: {v.get('package_digest', 'sha256_canonical')}",
-                    "Verified Multi-Tool Corroboration",
-                ],
-                "candidate_property_spec": {
+            candidate_spec: Optional[Dict[str, Any]] = None
+            if fid:
+                candidate_spec = {
                     "property_id": f"PROP_{fid}",
-                    "p_bounty_score": 0.965,
                     "primary_tool": primary,
                     "secondary_tool": indep,
-                    "verdict": "ViolationCandidate",
+                    "verdict": str(v.get("verdict") or "ViolationCandidate"),
+                    "delta_accum_net_usd": delta,
+                    "checkpoint_seq": ckpt,
                     "evidence_refs": [f"EVID-{primary}-01", f"EVID-{indep}-02"],
-                },
+                }
+
+            repro_ref = f"checkpoint_{ckpt}" if ckpt is not None else "unknown"
+            packet = {
+                "target_function_signature": f"{proto}::{fn}",
+                "target_source_snippet": source_snippet,
+                "relevant_graph_neighborhood": [
+                    f"Protocol: {proto}",
+                    f"Digest: {pkg_digest}",
+                    f"PrimaryTool: {primary}",
+                    f"SecondaryTool: {indep}",
+                ],
+                "candidate_property_spec": candidate_spec,
                 "sophia_trajectory_and_negative_cache": [
-                    f"reproduction_ref: Some(\"checkpoint_{ckpt}\")",
+                    f"reproduction_ref: {repro_ref}",
                     "patched_gt_false_positives: 0",
                     "vacuous_requires_check: false",
                 ],
                 "strict_output_schema": "candidate-finding.schema.json",
-                "finding_id": fid,
-                "witness": {
-                    "delta_accum_net_usd": delta,
-                    "checkpoint_seq": ckpt,
-                    "solver_independence_confirmed": True,
-                },
-                "telemetry": {
-                    "verified_by_node": "Ubuntu PC (192.168.178.41)",
-                    "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate",
-                },
             }
             packets.append(packet)
         return packets

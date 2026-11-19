@@ -1177,13 +1177,17 @@ impl FullForkPtbVerifier {
         (technical_verified, economic_bounty_eligible, status, cognee_delta)
     }
 
-    pub async fn verify_candidate_in_full_fork(
+    /// Verifies a candidate PTB against the live PARALLAX gRPC fork ONLY when concrete, structurally
+    /// valid BCS `TransactionData` bytes (`is_structural_transaction_data_v1`) are provided.
+    /// Never synthesizes fake ASCII `candidate_ptb_<id>` bytes for gRPC `SimulateTransaction`.
+    pub async fn verify_candidate_in_full_fork_with_bcs(
         candidate_id: &str,
         property_id: &str,
         signature: &str,
         ptb_commands_count: usize,
         observed_delta_usd: f64,
         fork_url: &str,
+        candidate_ptb_bcs: Option<&[u8]>,
     ) -> FullForkPtbVerificationRecord {
         let defect_class = Self::resolve_bigquery_defect_class(property_id, signature);
         let endpoint_kind = if fork_url.is_empty() || fork_url.contains(":9005") {
@@ -1209,32 +1213,35 @@ impl FullForkPtbVerifier {
 
         let mut live_fork_confirmed = false;
         if !is_synthetic {
-            let sim_client = SuiSimulationClient::new(endpoint_kind);
-            let tx_bytes = format!("candidate_ptb_{}", candidate_id).into_bytes();
-            let _envelope = sim_client.build_replay_payload(
-                &tx_bytes,
-                "0x0000000000000000000000000000000000000000000000000000000000000000",
-                50_000_000,
-            );
-            let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
-                transaction_bytes: tx_bytes,
-                sender: "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
-                gas_price: 1_000,
-                gas_budget: 50_000_000,
-            };
-            // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
-            // (never raw HTTP/2 socket ping alone and never JSON-RPC `sui_dryRunTransactionBlock`).
-            if let Ok(resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                endpoint,
-                &grpc_req,
-            )
-            .await
-            {
-                let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
-                let has_concrete_effects =
-                    !resp.events.is_empty() || !resp.return_values.is_empty() || resp.gas_computation_cost > 0;
-                if status_ok && resp.error_message.is_none() && has_concrete_effects {
-                    live_fork_confirmed = true;
+            // Fail closed unless concrete structurally-valid BCS TransactionData bytes are supplied.
+            if let Some(raw_bytes) = candidate_ptb_bcs {
+                if crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(raw_bytes) {
+                    let sim_client = SuiSimulationClient::new(endpoint_kind);
+                    let _envelope = sim_client.build_replay_payload(
+                        raw_bytes,
+                        "0x0000000000000000000000000000000000000000000000000000000000000000",
+                        50_000_000,
+                    );
+                    let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
+                        transaction_bytes: raw_bytes.to_vec(),
+                        sender: "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+                        gas_price: 1_000,
+                        gas_budget: 50_000_000,
+                    };
+                    // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
+                    if let Ok(resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                        endpoint,
+                        &grpc_req,
+                    )
+                    .await
+                    {
+                        let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
+                        let has_concrete_effects =
+                            !resp.events.is_empty() || !resp.return_values.is_empty() || resp.gas_computation_cost > 0;
+                        if status_ok && resp.error_message.is_none() && has_concrete_effects {
+                            live_fork_confirmed = true;
+                        }
+                    }
                 }
             }
         }
@@ -1260,6 +1267,27 @@ impl FullForkPtbVerifier {
             technical_verified,
             economic_bounty_eligible,
         }
+    }
+
+    pub async fn verify_candidate_in_full_fork(
+        candidate_id: &str,
+        property_id: &str,
+        signature: &str,
+        ptb_commands_count: usize,
+        observed_delta_usd: f64,
+        fork_url: &str,
+    ) -> FullForkPtbVerificationRecord {
+        // Without concrete BCS bytes, fail closed rather than fabricating ASCII `candidate_ptb_*` bytes.
+        Self::verify_candidate_in_full_fork_with_bcs(
+            candidate_id,
+            property_id,
+            signature,
+            ptb_commands_count,
+            observed_delta_usd,
+            fork_url,
+            None,
+        )
+        .await
     }
 }
 

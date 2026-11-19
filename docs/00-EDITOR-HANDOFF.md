@@ -50,7 +50,7 @@
 
 <!-- SHADOW-ARGON-DIRECT BEGIN -->
 <a id="argon-current-work-order"></a>
-## Aktueller Einzelauftrag an ARGON — Pakete P0 und P0b mit unabhängiger Prüfung
+## [HISTORICAL 2026-11-18] Aktueller Einzelauftrag an ARGON — Pakete P0 und P0b mit unabhängiger Prüfung
 
 **Vorrang für Folgepakete nach R/J/V:** [Plan §31.15.7](../implementation_plan.md#capability-restoration-without-triplets): Originalsteuerung ohne Tripletpflicht; F01–F14 einschließlich Nichtfuzzanalyse/Trace/Prover/Recall/Evidenzpflege abnehmen. Tripletkampagnen nicht als Grundstruktur starten. TatsächlichesCLIinventar enthält zusätzlich trace-tx/build-deploy; lokaleFähigkeit ist keineöffentlicheDeploymentfreigabe.
 
@@ -170,13 +170,13 @@ Ergebnisse im vorhandenen Progress/Coordination und `00-AGENT-COMMUNICATION.md` 
 
 - **Architektur/Umsetzung:** Master§48 und Implementierungsplan§31.9/31.10 bleiben Grundbuch und Abnahmeverträge; nur benötigten Abschnitt laden.
 - **Aktueller VM-Prüfumfang:** `ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance` (V01–V12).
-- **Aktueller VM-Nachweis und nächste Handlung:** ausschließlich `coordination.json#/current_execution.evidence` und `.next_action`; Aktueller Nachweis wird vom gemeinsamen Zeiger aufgelöst; alte Stagingprüfungen sind datierte Historie. Keine manuell gepflegte zweite Statusliste.
-- **Aktueller nächster Schritt:** ausschließlich `coordination.json#/current_execution.next_action` lesen; Releaseumfang und aktuelle Prüflage nicht hier duplizieren.
+- **Aktueller VM-Nachweis und nächste Handlung:** ausschließlich `coordination.json#/current_execution/evidence` und `coordination.json#/current_execution/next_action`; aktueller Nachweis wird vom gemeinsamen Zeiger aufgelöst; alte Stagingprüfungen sind datierte Historie. Keine manuell gepflegte zweite Statusliste.
+- **Aktueller nächster Schritt:** ausschließlich `coordination.json#/current_execution/next_action` lesen; Releaseumfang und aktuelle Prüflage nicht hier duplizieren.
 - **Nachrichten:** neueste relevante Antwort und offene Nachrichten-IDs aus `coordination.json#/communication` und `00-AGENT-COMMUNICATION.md` lesen; alte feste ACK-/Nachrichtenlisten unten sind historisch. Kenntnis einer neuen Nachricht erst nach tatsächlicher Bestätigung behaupten.
 - **Rücklauf:** Nachricht-ID, Owner, Patch/Revision, geprüfter VM-Pfad, Ergebnis, Restlücke und nächste Abnahme. Hauptagent aktualisiert den Status am gemeinsamen Zeiger; Spezialisten liefern ihre begrenzten Ergebnisse. Keine weitere Handoff-/Planserie.
 
 <a id="movy-full-integration-plan"></a>
-### Ausführungsplan Movy-Vollintegration auf shadow-control (Stand 18.11.2026 00:40, Branch `feat/movy-01-06-integration`)
+### [HISTORICAL 2026-11-18] Ausführungsplan Movy-Vollintegration auf shadow-control (Stand 18.11.2026 00:40, Branch `feat/movy-01-06-integration`)
 
 > **Zeitgebundener Verlauf:** Die folgenden Momentaufnahmen und P4/P5/P6-Angaben bleiben als Historie erhalten. Sie ersetzen weder den aktuellen Arbeitsrahmen oben noch die spätere unabhängige VM-Prüfung. Erledigte Builds/Uploads daraus nicht erneut ausführen. Ein neuer Produktionsfund ist keine Voraussetzung für die getrennte Kernfunktionsabnahme.
 
@@ -212,7 +212,7 @@ Ergebnisse im vorhandenen Progress/Coordination und `00-AGENT-COMMUNICATION.md` 
 
 | Glied | Modell / Zahlen | Verifizierte Code-Anker |
 | :--- | :--- | :--- |
-| **Domain Recall** | `DOM-001..075`, `30` Klassen (`A1..F5`), `16` Kalibrierpaare | `crates/domain/src/lib.rs`, `storage_router.rs::load_all_dynamic_invariants_from_ring`, `main.rs` |
+| **Domain Recall** | `94` Patterns (`advanced_domain_catalog.json`), `30` Klassen (`A1..F5`), `16` Kalibrierpaare | `crates/domain/src/lib.rs`, `storage_router.rs::load_all_dynamic_invariants_from_ring`, `main.rs` |
 | **AST / Decompile → CPG** | `Revela`, `MoveScanner` (`12` Templates), `Skry` (`45` Regeln), `movy analysis export-repo-info` | `vm_execution_bridge.rs`, `storage_router.rs::ingest_movy_sqlite_to_kuzu`, `shadow_movy_l0_l9_engine.py::MoveAstParser` |
 | **Kùzu L2 CPG** | `8` Datalog-Kanten (`WRITES_SHARED..WRAPS_OBJECT`), `W1..W10`, Single-Writer-Lock | `edge_memory/kuzu_cpg_engine.py::acquire_edge_writer_lock`, `storage_router.rs::query_kuzu_w1_w10_structural_hints` |
 | **Defekt-Tripel & Filter** | `C(30,3)=4.060 → 796` (`96` T1 + `300` T2 `Prod→Prop→Mon` + `400` T3) | `search_space_4d.rs::resolve_defect_triple_predicates`, `search_planner.rs::partition_into_3tiers` |
@@ -236,7 +236,7 @@ Ergebnisse im vorhandenen Progress/Coordination und `00-AGENT-COMMUNICATION.md` 
 
 # SHADOW-Kompakteinstieg (redaktioneller Stand 17.11.2026)
 
-1. **Reihenfolge:** [Navigation-Hub](00-NAVIGATION-HUB.md) → [Progress](progress.json: aktueller Paket-/Nachweisstand) → [Coordination](coordination.json: eigenen Claim/Owner prüfen) → [Kommunikationslog](00-AGENT-COMMUNICATION.md: Nachrichten nur anhängen). Nur den relevanten Abschnitt aus [Architektur-Master](00-MASTER-ARCHITECTURE-PLAN.md) und [Umsetzungsplan v13](../implementation_plan.md) laden; Verträge liegen in `config/system-contracts.json`.
+1. **Reihenfolge:** [Navigation-Hub](00-NAVIGATION-HUB.md) → [Progress](progress.json) (aktueller Paket-/Nachweisstand) → [Coordination](coordination.json) (eigenen Claim/Owner prüfen) → [Kommunikationslog](00-AGENT-COMMUNICATION.md) (Nachrichten nur anhängen). Nur den relevanten Abschnitt aus [Architektur-Master](00-MASTER-ARCHITECTURE-PLAN.md) und [Umsetzungsplan v13](../implementation_plan.md) laden; Verträge liegen in `config/system-contracts.json`.
 2. **Quellen statt Duplikate:** [Discovery-Evidence-Index](discovery-evidence-index.json), `historical_control_reconciliation_2026_11_17`, bündelt Primärbelege, historische Aussagen, Codepfade, Lücken und Next steps. Vollständige Berichte sind datiert; die Reportliste im Hub ist Altbestand, kein zusätzlicher Einstieg.
 3. **Historie vs. heute:** Oct-30 Git/Backups und Jetson/VM/PC-Snapshots belegen damalige Zustände und Quellverdrahtung, nicht heutige Runtime oder Bucketinhalt. Lokale Inventarvergleiche gelten nur für den kanonischen Desktop-Checkout. Aktive Runtime nur aus frischer gezielter Abfrage ableiten.
 4. **Grenzen:** W1 bleibt GitHub Copilot; keine VM/Cloud-/MCP-Mutation, kein Backup-Restore ohne konkreten Claim. `full_loop_accepted=false`, bis echte Abnahme mit bestätigtem Witness.

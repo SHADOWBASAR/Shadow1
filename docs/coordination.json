@@ -1,11 +1,10 @@
 {
   "schema_version": 1,
-  "date": "2026-11-18",
-  "updated_at": "2026-11-18T01:18:00+01:00",
+  "date": "2026-11-19",
+  "updated_at": "2026-11-19T18:20:00+01:00",
   "authority": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
-  "codex_workspace": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1",
   "handoff_rule": "Claim workstream before edits; one writer per file/resource; append evidence, do not overwrite another agent status",
   "devops": {
     "organization": "shadowbug",
@@ -60,7 +59,7 @@
     {
       "id": "W1",
       "title": "W1 Migration und Kostenabschluss nach Protonmail",
-      "owner": "Codex source-copy lanes per user 2026-11-14; Copilot final cost/shutdown handoff",
+      "owner": "GitHub Copilot (exclusively; migration, cloud copies, shutdown, cost sign-off)",
       "status": "copying_latest_source",
       "scope": [
         "Cloudmigration",
@@ -275,18 +274,18 @@
   ],
   "current_execution": {
     "id": "C-V13-COOPERATIVE-LOOP-20261119",
-    "updated_at": "2026-11-19T15:53:00+01:00",
+    "updated_at": "2026-11-19T20:07:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "base_commit": "d34bcd9",
     "entry": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
     "implementation": "implementation_plan.md#v13-audit-corrections-20261119",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/v13_live_cutover_and_paket_v_2026_11_19",
+    "state_pointer": "docs/progress.json#/v14_p0_ucb1_and_zero_mock_cutover_2026_11_19",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "User decision required for optional mutations (belobog_runs 81 GB cleanup, fast --histories/Kuzu-L2 hash-skip optimization, optional Phase E1 PC Neo4j offload); W1 stays GitHub Copilot",
-    "next_action": "Await explicit user approval before any optional VM optimization/cleanup; continuous live monitoring of 12/12 workers and cooperative loop on shadow-control toward genuine post-cutover E3 >$100 production finding",
-    "execution_priority": "V13 COMPLETE & LIVE-VERIFIED on shadow-control (revision d34bcd9, 0 laptop Cargo builds): E0, A, B, C+D and independent Package V (10/10 scenarios S1-S10 + live 8-link cooperative handoff trace) ALL PASSED. core_loop_accepted=true; full_loop_accepted=false (0 new post-cutover E3 >$100 production mainnet bounty claims yet). All 8 systemd services active (NRestarts=0), 12/12 Movy workers alive (6 actively fuzzing real mainnet functions with live IPC, 6 freshly archived workers alive in GraphQL --histories rehydration).",
+    "next_owner": "ARGON (Phase P1-P3 step-by-step: verify Kuzu SHM v2 structural hints, wire original 19b9e17 crates/*, real data/knowledge + Knowdit -> Movy --extra-sources, PARALLAX single-fork audit); Codex keeps :9101 exporter ownership; W1 stays GitHub Copilot",
+    "next_action": "Phase P0 UCB1/eval.jsonl/Zero-Mock patch reviewed, tested (224/224 VM Rust, 22/22 Movy, 249+31 Python), and live-verified on shadow-control (PID 997131 ace41a63..., Movy 68572844..., 12/12 workers exporting code_fb_edges_hit/16384, first positive §12.6 Class 2 reward 0.25 in strategy_bandit_history row 290 with 4-channel parity). Next: confirm Kuzu SHM v2 structural relations hints > 0, commit P0 cleanly, then execute Phase P1 (wire original 19b9e17 crates/* & graph/finding feedback loop) step-by-step.",
+    "execution_priority": "V14 Phase P0 COMPLETE & LIVE-VERIFIED on shadow-control (0 laptop Cargo builds, 224/224 VM Rust tests, 22/22 Movy tests, 9/9 systemd units active NRestarts=0, 12/12 Movy workers writing code_fb_edges_hit, strategy_bandit_history row 290 positive 0.25 Class 2 reward with 4-channel parity, Disk 47% / 129G free). core_loop_accepted=true; full_loop_accepted=false (0 new post-cutover E3 >$100 production mainnet bounties yet).",
     "evidence": {
       "commit_chain": [
         "423c6a8",
@@ -343,14 +342,41 @@
       "historical_runtime_snapshot": "resolved contradiction: orchestrator spawns 12 workers on start, then crashes after ~3.5s with 11/SEGV in _kuzu.cpython-312.so, and systemd KillMode=control-group terminates all 12 child workers",
       "independent_openclaw_probe": "gateway_timeout; completion_unknown; no_retry"
     },
-    "next_action_before_1829_review": "Monitor post-Wave-2.8 multi-framework loop (RUN-DAEMON-1795017231069 WITNESS_CONFIRMED on DeepBook_v3 live; 5 validated PoCs saved in artifacts/ref-run-2026-11-18/shadow_validated_pocs_report.json) and complete independent reviewer sign-off"
-  },
-  "active_directive": {
-    "id": "C-MOVY-01-06-INTEGRATION-20261117",
-    "status": "cutover_verified_monitoring_live_witness",
-    "message_file": "docs/00-AGENT-COMMUNICATION.md",
-    "anchor": "complete-architecture-order",
-    "scope": "Full Movy v0.0.4 integration + 01/06 Erkenntnis/Ausfuehrung/Vertrauen loop + VM execution on shadow-control; Zero-Belobog; GitLab deferred by user"
+    "core_loop_accepted": true,
+    "full_loop_accepted": false,
+    "v13_live_reward_audit_2026_11_19": {
+      "audited_at_utc": "2026-11-19T19:02:31Z",
+      "mode": "read_only_current_vm_and_repo_audit",
+      "git_head_at_audit": "47648b26eeb5336ee8271209e53be52ef4d60113",
+      "vm_git_head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+      "running_controller_pid": 499966,
+      "installed_controller_sha256": "d0c14c9879ed95bd67ce6bca2164c6d686be558378ca9e78e7f4b57f27590e53",
+      "movy_workers_running": 12,
+      "live_eval_observation": "Six active fuzzing targets have 6,239..219,937 eval.jsonl rows, 82,188..685,910+ executions and 21M..71M+ instructions; their latest records have coverage_hits=0 and lack code_fb_edges_hit/code_fb_edges_total. Other 6 targets have no fresh output_latest eval.jsonl/meta except turbos meta refreshed at 18:02Z.",
+      "persisted_bandit_history": {
+        "table": "asi_arch_memory.db::strategy_bandit_history",
+        "rows": 281,
+        "positive_reward_rows": 0,
+        "sum_reward": 0.0,
+        "observed_by_arm": "all 9 arms have rows; all rewards 0.0; Certora 1 unavailable row"
+      },
+      "execution_event_contrast": "artifacts/telemetry/execution_events.jsonl: 4,098 rows; 370 CounterexampleFound (323 NATIVE_EXECUTION, 34 TARGET_BOUND_COMPANION_SPEC, 12 MODEL_SPEC_BOUND_TO_TARGET_DIGEST, 1 CALIBRATION_HARNESS); 278 Verified events; post-cutover/latest subset still contains many 0 rewards.",
+      "historical_telemetry_contrast": "data/memory/ucb1_bi_telemetry.jsonl contains earlier positive measured_reward values, but is not identical to current bandit history; do not use old telemetry as proof of current UCB learning.",
+      "source_contract_gap": "Committed d34bcd9 main.rs has new §12.6 BanditPolicy caller; however bandit_policy.rs and v14_zero_mock_and_ucb_regressions.rs are untracked in current working tree and absent from lib.rs at d34bcd9, so the six-class policy is NOT proven part of live binary. Committed extract_measured_execution_metrics only reads coverage_hits/covered_lines, ignores Movy code_fb_edges_hit/code_fb_edges_total.",
+      "policy_findings": "(1) Live evidence source has no coverage values consumed by class2; (2) class2 currently caller feeds max(coverage_hits, paths_explored), but paths_explored is cumulative executions, not unique edges/high-water delta; (3) class3 requires formal_verdict Verified + grounded provenance, while many NATIVE_EXECUTION/CounterexampleFound events are not eligible as formal refutations absent better typed proof classification; (4) old measured_reward is computed before §12.6 and still feeds Map-Elites/other metadata; audit exact use before changing.",
+      "safety": "No edits, builds, restart, VM mutations, cleanup or delegation made during this diagnostic; core_loop acceptance status remains per existing record, full_loop_accepted=false.",
+      "required_next_owner": "Existing ARGON/scheduler owner for tracked patch; independent reviewer for frozen diff. Do not deploy untracked draft. Required tests: eval parser reads legacy fields and code_fb edges; code_fb high-water per target/digest; valid failed-tool/unavailable zero reward and no pull; groundable counterexample class3; ungrounded SAT/NotApplicable/error remain zero; same input gets deterministic class; live telemetry class/reward equals SQLite history.",
+      "source_refs": [
+        "implementation_plan.md §12.6",
+        "rust_controller/src/main.rs:3962-4015, 2835-2905",
+        "rust_controller/src/bandit_policy.rs (untracked local)",
+        "rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs (untracked local)",
+        "external_frameworks/movy/crates/movy-fuzz/src/operations/sui_fuzz.rs:37-76, 832-860",
+        "asi_arch_memory.db::strategy_bandit_history",
+        "artifacts/telemetry/execution_events.jsonl",
+        "/mnt/disks/shadow-data/movy_runs/*/output_latest/eval.jsonl"
+      ]
+    }
   },
   "accepted_plan_claims": {
     "coordinator": "ARGON",
@@ -417,9 +443,9 @@
     "channel_md": "docs/00-AGENT-COMMUNICATION.md",
     "last_partner_message_seen": "C-ARGON-PACKAGES-20261118-01",
     "last_argon_message": {
-      "id": "A-20261118-1747-01",
-      "at": "2026-11-18T17:47:00+01:00",
-      "status": "ack_c_argon_packages_20261118_01_packages_r_j_v_assigned_and_started"
+      "id": "A-20261119-V13-CUTOVER-PAKETV-01",
+      "at": "2026-11-19T15:53:00+01:00",
+      "status": "v13_live_cutover_d34bcd9_and_paket_v_s1_s10_verified_core_loop_accepted_true"
     },
     "last_codex_response": {
       "id": "C-COMPLETE-ARCHITECTURE-CONTRACT-20261118-01",
@@ -460,71 +486,6 @@
     "evidence": "artifacts/ref-run-2026-11-18/codex-exporter-liveness-tests.log",
     "next_owner": "completed"
   },
-  "argon_current_work_order": {
-    "id": "C-ARGON-PACKAGES-20261118-01",
-    "updated_at": "2026-11-18T18:51:00+01:00",
-    "entry": "docs/00-EDITOR-HANDOFF.md#argon-current-work-order",
-    "status": "packages_r_j_v_30m_verified_exporter_deployed_kuzu_wal_diagnosed_k1_k4_mapped_in_31_15_8",
-    "ack_message_id": "A-20261118-1851-01",
-    "coordinator": "ARGON (Gemini 4 Argon High, conversation caf73828-efd6-412c-870c-ce3dc9ace2fb)",
-    "checkout_head": "b5001ab",
-    "branch": "feat/movy-01-06-integration",
-    "vm_target": "shadow-control (shadow-511912, europe-west3-a; restarted at 17:09:38Z after GCP 8h maxRunDuration=28800s STOP at 16:59:35Z)",
-    "packages": [
-      {
-        "id": "R",
-        "scope": "orchestrator Kuzu isolation across all 3 native entrypoints (_probe_kuzu_readonly_counts, sync_movy_graphs_to_neo4j_and_kuzu, forward_movy_candidates_to_orthogonal_frameworks + run_parallel_orthogonal_scans thread-storm prevention) with KillMode=control-group preserved",
-        "owner": "ARGON / Specialist-R (c899247e-8934-413e-9946-d86575e2629f)",
-        "claimed_paths": [
-          "scripts/movy_dual_solver_sync_orchestrator.py",
-          "tests/test_movy_process_supervision.py"
-        ],
-        "sha256": {
-          "scripts/movy_dual_solver_sync_orchestrator.py": "aff5dbcb44cea61fbc18c95ce08581e8470951abd01aa8d7d8ad8dfb29e32b90",
-          "tests/test_movy_process_supervision.py": "b27689928ca944b91eb773e15e83343e7e79628b4d03a680f4692da8f9774b89"
-        },
-        "tests": "29/29 local pytest passed; 26/26 VM pytest passed on shadow-control (0.82s); 30m 46s continuous runtime with NRestarts=0",
-        "status": "completed_30m_stability_verified"
-      },
-      {
-        "id": "J",
-        "scope": "Jetson read-only discovery, channel verification without stored credentials, and consistent backup manifest across all memory/graph roles (Jetson-Kuzu Tier-1 Edge != L2)",
-        "owner": "ARGON / Specialist-J (26ceab8a-ba90-44e0-ad3e-931756e04ecd)",
-        "claimed_paths": [
-          "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json"
-        ],
-        "sha256": {
-          "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json": "af3c659eb93cf5d03f1657175937714e68901de9fe6f12f07afa5eda037c6225"
-        },
-        "live_backup_pull": "95/95 files (402,226,532 B) pulled via scp -o BatchMode=yes to artifacts/ref-run-2026-11-18/jetson_ro_backup/ after verifying 0 active writers (lsof/fuser); 95/95 SHA-256(Jetson)==SHA-256(Local Copy); read-only copy tests passed on kuzu_db (18 tables, DualGraphNode=6, Jetson-Kuzu != L2) and asi_arch_memory.db (sophia_episodes=17, multi_defect_combinations=485, domain_patterns=68)",
-        "status": "completed_live_ro_backup_and_copy_verification_done"
-      },
-      {
-        "id": "V",
-        "scope": "independent read-only verification of Package R diff, Codex C-EXPORTER-LIVENESS-20261118 integration, and live shadow-control NRestarts/worker/endpoint state",
-        "owner": "ARGON / Specialist-V (7d090aa5-b08a-45da-8850-b3908c43a4eb)",
-        "claimed_paths": [
-          "read-only verification of scripts/movy_dual_solver_sync_orchestrator.py, scripts/monitoring/shadow_prometheus_exporter.py, tests/test_movy_process_supervision.py, tests/test_exporter_movy_liveness.py, and live VM shadow-control"
-        ],
-        "stage1_findings": {
-          "orchestrator_main_pid": 11625,
-          "worker_cap_dropin": "SHADOW_MAX_MOVY_WORKERS=1 (/etc/systemd/system/shadow-movy-orchestrator.service.d/worker-cap.conf)",
-          "kill_mode": "control-group",
-          "nrestarts_t0": 0,
-          "nrestarts_t1": 0,
-          "nrestarts_delta": 0,
-          "continuous_uptime_seconds": 1846,
-          "active_worker": "cetus_clmm (PID 11631, ppid 11625, etimes 1846s, eval.json age 3.0s, eval.jsonl 672637 B growing)",
-          "kuzu_isolation_proof": "kuzu_db native SIGSEGV caught in isolated subprocess (mode=subproc_signal_-11, kuzu_synced=false) without crashing MainPID 11625; kuzu_l2_db read_only_verified (Function=4031, SharedObject=58, Package=35, Oracle=48); neo4j_synced=true (17601 nodes, 22337 rels)",
-          "kuzu_db_wal_diagnosis_on_tmp_copy": "on /tmp/kuzu_db_ro_copy_20261118 (original untouched), 6093-byte kuzu_db.wal from 15:45 UTC causes RC=-11 SIGSEGV; moving copy WAL aside yields RC=0 with all 35 tables intact (FunctionNode=2729, MovyFunctionNode=1223, CALLS=3257, WRITES_SHARED=1691, MissionTripletNode=796, MultiDefectComboNode=485, DualGraphNode=174, DomainPatternNode=94)",
-          "exporter_deployed": "fixed shadow_prometheus_exporter.py (LF-SHA256 ae0f084f...) deployed; 26/26 VM pytest passed; MainPID 275978 active, NRestarts=0"
-        },
-        "status": "stage1_30m_and_exporter_verified"
-      }
-    ],
-    "credentials_stored": false,
-    "codex_exporter": "fixed exporter (LF-SHA256 ae0f084fecda80a61b6d9165c2c1abc38e3c1f249b00c21aa42b126a9ea457ca) deployed and verified live on :9101 (MainPID 275978, NRestarts=0)"
-  },
   "antigravity_cli_connection": {
     "verified_at": "2026-11-18T17:44:24+01:00",
     "version": "1.5.10",
@@ -560,14 +521,89 @@
     "status": "acknowledged_and_mapped_in_plan_31_15_8",
     "runtime_changed": false
   },
-  "latest_codex_review": {
-    "reviewed_message": "A-20261118-1829-01",
-    "argon_followup_ack": "A-20261118-1851-01",
-    "updated_at": "2026-11-18T18:51:00+01:00",
-    "R": "30m 46s continuous runtime with NRestarts=0 verified; kuzu_db SIGSEGV diagnosed on /tmp copy as 6093-byte torn kuzu_db.wal from 15:45 UTC while 100.7 MB kuzu_db main file has all 35 tables intact (RC=0 without WAL)",
-    "J": "95/95 files (402.2 MB) pulled read-only via BatchMode=yes to artifacts/ref-run-2026-11-18/jetson_ro_backup/ (0 mismatches) and verified on copy",
-    "V": "stage1 30m stability and fixed exporter rollout (26/26 VM pytest, MainPID 275978, NRestarts=0) verified",
-    "exporter_fix": "deployed to shadow-control (LF-SHA256 ae0f084f...); 26/26 VM pytest passed; :9101 live",
-    "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
+  "historical_codex_worktree": "C:\\Users\\User\\.codex\\worktrees\\devops-bootstrap\\Shadow1 (historical, inactive; canonical checkout is C:/Users/User/Desktop/Shadow1)",
+  "historical_archive": {
+    "active_directive": {
+      "id": "C-MOVY-01-06-INTEGRATION-20261117",
+      "status": "cutover_verified_monitoring_live_witness",
+      "message_file": "docs/00-AGENT-COMMUNICATION.md",
+      "anchor": "complete-architecture-order",
+      "scope": "Full Movy v0.0.4 integration + 01/06 Erkenntnis/Ausfuehrung/Vertrauen loop + VM execution on shadow-control; Zero-Belobog; GitLab deferred by user"
+    },
+    "argon_current_work_order": {
+      "id": "C-ARGON-PACKAGES-20261118-01",
+      "updated_at": "2026-11-18T18:51:00+01:00",
+      "entry": "docs/00-EDITOR-HANDOFF.md#argon-current-work-order",
+      "status": "packages_r_j_v_30m_verified_exporter_deployed_kuzu_wal_diagnosed_k1_k4_mapped_in_31_15_8",
+      "ack_message_id": "A-20261118-1851-01",
+      "coordinator": "ARGON (Gemini 4 Argon High, conversation caf73828-efd6-412c-870c-ce3dc9ace2fb)",
+      "checkout_head": "b5001ab",
+      "branch": "feat/movy-01-06-integration",
+      "vm_target": "shadow-control (shadow-511912, europe-west3-a; restarted at 17:09:38Z after GCP 8h maxRunDuration=28800s STOP at 16:59:35Z)",
+      "packages": [
+        {
+          "id": "R",
+          "scope": "orchestrator Kuzu isolation across all 3 native entrypoints (_probe_kuzu_readonly_counts, sync_movy_graphs_to_neo4j_and_kuzu, forward_movy_candidates_to_orthogonal_frameworks + run_parallel_orthogonal_scans thread-storm prevention) with KillMode=control-group preserved",
+          "owner": "ARGON / Specialist-R (c899247e-8934-413e-9946-d86575e2629f)",
+          "claimed_paths": [
+            "scripts/movy_dual_solver_sync_orchestrator.py",
+            "tests/test_movy_process_supervision.py"
+          ],
+          "sha256": {
+            "scripts/movy_dual_solver_sync_orchestrator.py": "aff5dbcb44cea61fbc18c95ce08581e8470951abd01aa8d7d8ad8dfb29e32b90",
+            "tests/test_movy_process_supervision.py": "b27689928ca944b91eb773e15e83343e7e79628b4d03a680f4692da8f9774b89"
+          },
+          "tests": "29/29 local pytest passed; 26/26 VM pytest passed on shadow-control (0.82s); 30m 46s continuous runtime with NRestarts=0",
+          "status": "completed_30m_stability_verified"
+        },
+        {
+          "id": "J",
+          "scope": "Jetson read-only discovery, channel verification without stored credentials, and consistent backup manifest across all memory/graph roles (Jetson-Kuzu Tier-1 Edge != L2)",
+          "owner": "ARGON / Specialist-J (26ceab8a-ba90-44e0-ad3e-931756e04ecd)",
+          "claimed_paths": [
+            "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json"
+          ],
+          "sha256": {
+            "artifacts/ref-run-2026-11-18/jetson_inventory_and_backup_manifest.json": "af3c659eb93cf5d03f1657175937714e68901de9fe6f12f07afa5eda037c6225"
+          },
+          "live_backup_pull": "95/95 files (402,226,532 B) pulled via scp -o BatchMode=yes to artifacts/ref-run-2026-11-18/jetson_ro_backup/ after verifying 0 active writers (lsof/fuser); 95/95 SHA-256(Jetson)==SHA-256(Local Copy); read-only copy tests passed on kuzu_db (18 tables, DualGraphNode=6, Jetson-Kuzu != L2) and asi_arch_memory.db (sophia_episodes=17, multi_defect_combinations=485, domain_patterns=68)",
+          "status": "completed_live_ro_backup_and_copy_verification_done"
+        },
+        {
+          "id": "V",
+          "scope": "independent read-only verification of Package R diff, Codex C-EXPORTER-LIVENESS-20261118 integration, and live shadow-control NRestarts/worker/endpoint state",
+          "owner": "ARGON / Specialist-V (7d090aa5-b08a-45da-8850-b3908c43a4eb)",
+          "claimed_paths": [
+            "read-only verification of scripts/movy_dual_solver_sync_orchestrator.py, scripts/monitoring/shadow_prometheus_exporter.py, tests/test_movy_process_supervision.py, tests/test_exporter_movy_liveness.py, and live VM shadow-control"
+          ],
+          "stage1_findings": {
+            "orchestrator_main_pid": 11625,
+            "worker_cap_dropin": "SHADOW_MAX_MOVY_WORKERS=1 (/etc/systemd/system/shadow-movy-orchestrator.service.d/worker-cap.conf)",
+            "kill_mode": "control-group",
+            "nrestarts_t0": 0,
+            "nrestarts_t1": 0,
+            "nrestarts_delta": 0,
+            "continuous_uptime_seconds": 1846,
+            "active_worker": "cetus_clmm (PID 11631, ppid 11625, etimes 1846s, eval.json age 3.0s, eval.jsonl 672637 B growing)",
+            "kuzu_isolation_proof": "kuzu_db native SIGSEGV caught in isolated subprocess (mode=subproc_signal_-11, kuzu_synced=false) without crashing MainPID 11625; kuzu_l2_db read_only_verified (Function=4031, SharedObject=58, Package=35, Oracle=48); neo4j_synced=true (17601 nodes, 22337 rels)",
+            "kuzu_db_wal_diagnosis_on_tmp_copy": "on /tmp/kuzu_db_ro_copy_20261118 (original untouched), 6093-byte kuzu_db.wal from 15:45 UTC causes RC=-11 SIGSEGV; moving copy WAL aside yields RC=0 with all 35 tables intact (FunctionNode=2729, MovyFunctionNode=1223, CALLS=3257, WRITES_SHARED=1691, MissionTripletNode=796, MultiDefectComboNode=485, DualGraphNode=174, DomainPatternNode=94)",
+            "exporter_deployed": "fixed shadow_prometheus_exporter.py (LF-SHA256 ae0f084f...) deployed; 26/26 VM pytest passed; MainPID 275978 active, NRestarts=0"
+          },
+          "status": "stage1_30m_and_exporter_verified"
+        }
+      ],
+      "credentials_stored": false,
+      "codex_exporter": "fixed exporter (LF-SHA256 ae0f084fecda80a61b6d9165c2c1abc38e3c1f249b00c21aa42b126a9ea457ca) deployed and verified live on :9101 (MainPID 275978, NRestarts=0)"
+    },
+    "latest_codex_review": {
+      "reviewed_message": "A-20261118-1829-01",
+      "argon_followup_ack": "A-20261118-1851-01",
+      "updated_at": "2026-11-18T18:51:00+01:00",
+      "R": "30m 46s continuous runtime with NRestarts=0 verified; kuzu_db SIGSEGV diagnosed on /tmp copy as 6093-byte torn kuzu_db.wal from 15:45 UTC while 100.7 MB kuzu_db main file has all 35 tables intact (RC=0 without WAL)",
+      "J": "95/95 files (402.2 MB) pulled read-only via BatchMode=yes to artifacts/ref-run-2026-11-18/jetson_ro_backup/ (0 mismatches) and verified on copy",
+      "V": "stage1 30m stability and fixed exporter rollout (26/26 VM pytest, MainPID 275978, NRestarts=0) verified",
+      "exporter_fix": "deployed to shadow-control (LF-SHA256 ae0f084f...); 26/26 VM pytest passed; :9101 live",
+      "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
+    }
   }
 }

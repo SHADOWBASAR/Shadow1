@@ -663,7 +663,7 @@ class AuditArtifactSchemaTests(unittest.TestCase):
 
     def test_cloud_bridge_code_assist_vertex_cache_and_azure_router(self):
         bridge = ThreeLayerMemoryAndSearchBridge(
-            gcp_project_primary="shadow-9cd16",
+            gcp_project_primary="shadow-511912",
             gcp_project_secondary="shadow-511912",
         )
         bp = bridge.get_architecture_blueprint()
@@ -672,7 +672,7 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertIn("code_assist", bp)
         self.assertEqual(bp["code_assist"]["api_endpoint"], "cloudaicompanion.googleapis.com")
         self.assertEqual(bp["code_assist"]["service_name"], "cloud_code_assist")
-        self.assertIn("shadow-9cd16", bp["code_assist"]["enabled_projects"])
+        self.assertIn("shadow-511912", bp["code_assist"]["enabled_projects"])
 
         # Check Vertex AI Context Caching config & descriptor
         self.assertIn("context_caching", bp)
@@ -682,7 +682,7 @@ class AuditArtifactSchemaTests(unittest.TestCase):
             snapshot_sha256="1234567890abcdef" * 4,
             token_count=48000,
         )
-        self.assertIn("projects/shadow-9cd16/locations/us-central1/cachedContents", cache_desc["resource_name"])
+        self.assertIn("projects/shadow-511912/locations/us-central1/cachedContents", cache_desc["resource_name"])
         self.assertEqual(cache_desc["status"], "active_cached")
         self.assertTrue(cache_desc["zero_relearning"])
         self.assertEqual(cache_desc["cached_tokens"], 48000)
@@ -763,7 +763,7 @@ class AuditArtifactSchemaTests(unittest.TestCase):
 
         swarm = ADKRustCodingSwarm(
             primary_project="shadow-511912",
-            secondary_project="shadow-9cd16",
+            secondary_project="shadow-511912",
         )
         with TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)

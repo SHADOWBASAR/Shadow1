@@ -616,17 +616,64 @@ def quarantine_torn_kuzu_wal_if_sigsegv(db_path: str | Path) -> Dict[str, Any]:
     }
 
 
+def _default_kuzu_l1_db_path() -> str:
+    env_path = os.environ.get("SHADOW_KUZU_L1_DB_PATH", "").strip()
+    if env_path:
+        return env_path
+    return str(Path(__file__).resolve().parent.parent / "data" / "memory" / "kuzu_db")
+
+
+def detect_kuzu_schema_tag(conn: Any) -> str:
+    """Introspect Kùzu catalog via `CALL SHOW_TABLES() RETURN *;` and classify schema.
+
+    Returns:
+      - `"l2_movy"`: Movy L2 graph (`Function`, `SharedObject`, `Package`, `Oracle`)
+      - `"l1_cpg"`: CPG & Dual-Graph L1 (`FunctionNode`, `ProtocolNode`, `DualGraphNode`, `MissionTripletNode`)
+      - `"unknown"`: empty, unrecognized, or unreadable catalog
+    """
+    if conn is None:
+        return "unknown"
+    res = None
+    try:
+        res = conn.execute("CALL SHOW_TABLES() RETURN *;")
+        cols = [str(c).lower() for c in res.get_column_names()] if hasattr(res, "get_column_names") else []
+        name_idx = cols.index("name") if "name" in cols else 1
+        table_names: set[str] = set()
+        while res.has_next():
+            row = res.get_next()
+            if len(row) > name_idx:
+                table_names.add(str(row[name_idx]))
+            elif row:
+                table_names.add(str(row[0]))
+    except Exception:
+        return "unknown"
+    finally:
+        if res is not None and hasattr(res, "close"):
+            try:
+                res.close()
+            except Exception:
+                pass
+
+    l2_anchors = {"Function", "SharedObject", "Package", "Oracle"}
+    l1_anchors = {"FunctionNode", "ProtocolNode", "DualGraphNode", "MissionTripletNode"}
+    if l2_anchors.issubset(table_names):
+        return "l2_movy"
+    if l1_anchors.intersection(table_names):
+        return "l1_cpg"
+    return "unknown"
+
+
 class KuzuCpgEngine:
     """Manages the embedded Kùzu CPG and Dual-Graph database on Spot-VM, Jetson Orin Nano, and PC."""
 
     def __init__(
         self,
-        db_path: str = "/home/or/shadow1/data/memory/kuzu_db",
+        db_path: Optional[str] = None,
         max_db_size_mb: int = 450,
         reset_existing: bool = False,
         read_only: bool = False,
     ) -> None:
-        self.db_path = db_path
+        self.db_path = str(db_path) if db_path else _default_kuzu_l1_db_path()
         self.max_db_size_mb = max_db_size_mb
         self.lock_path = Path(self.db_path).parent / "edge_recovery.writer.lock"
         self.db = None
@@ -1187,7 +1234,7 @@ class KuzuCpgEngine:
                     args_lower = f_args.lower()
                     fn_lower = f_name.lower()
 
-                    # a) &mut Shared-Objekt -> WRITES_SHARED
+                    # a) &mut Shared-Objekt -> WRITES_SHARED (idempotent MERGE)
                     if "&mut" in f_args or "storage" in args_lower or "market" in args_lower or "pool" in args_lower:
                         sh_id = f"OBJ-SHARED-{mod}"
                         try:
@@ -1196,14 +1243,16 @@ class KuzuCpgEngine:
                                 {"sid": sh_id, "tag": f"{pkg}::{mod}::State"}
                             )
                             self.conn.execute(
-                                f"MATCH (f:FunctionNode), (s:SharedObjectNode) WHERE f.id = '{fn_node_id}' AND s.id = '{sh_id}' "
-                                f"CREATE (f)-[:WRITES_SHARED {{source_revision: 'v11.0', package_digest: '{pkg}'}}]->(s)"
+                                "MATCH (f:FunctionNode {id: $src}), (s:SharedObjectNode {id: $dst}) "
+                                "MERGE (f)-[r:WRITES_SHARED]->(s) "
+                                "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
+                                {"src": fn_node_id, "dst": sh_id, "rev": "v13.0", "dig": pkg},
                             )
                             stats["skry_writes_shared"] += 1
                         except Exception:
                             pass
 
-                    # b) Oracle/Price/Clock-Bezug -> READS_FEED
+                    # b) Oracle/Price/Clock-Bezug -> READS_FEED (idempotent MERGE)
                     if any(term in args_lower or term in fn_lower for term in ("clock", "pyth", "oracle", "price", "switchboard", "supra")):
                         feed_id = f"OBJ-FEED-{mod}-oracle"
                         try:
@@ -1212,14 +1261,16 @@ class KuzuCpgEngine:
                                 {"sid": feed_id, "tag": "0x2::clock::Clock"}
                             )
                             self.conn.execute(
-                                f"MATCH (f:FunctionNode), (s:SharedObjectNode) WHERE f.id = '{fn_node_id}' AND s.id = '{feed_id}' "
-                                f"CREATE (f)-[:READS_FEED {{source_revision: 'v11.0', package_digest: '{pkg}'}}]->(s)"
+                                "MATCH (f:FunctionNode {id: $src}), (s:SharedObjectNode {id: $dst}) "
+                                "MERGE (f)-[r:READS_FEED]->(s) "
+                                "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
+                                {"src": fn_node_id, "dst": feed_id, "rev": "v13.0", "dig": pkg},
                             )
                             stats["skry_reads_feed"] += 1
                         except Exception:
                             pass
 
-                    # c) Cap-Parameter -> TAKES_CAP
+                    # c) Cap-Parameter -> TAKES_CAP (idempotent MERGE)
                     if "cap" in args_lower or "admin" in args_lower:
                         cap_id = f"OBJ-CAP-{mod}-admin"
                         try:
@@ -1228,30 +1279,36 @@ class KuzuCpgEngine:
                                 {"sid": cap_id, "tag": f"{pkg}::{mod}::AdminCap"}
                             )
                             self.conn.execute(
-                                f"MATCH (f:FunctionNode), (s:SharedObjectNode) WHERE f.id = '{fn_node_id}' AND s.id = '{cap_id}' "
-                                f"CREATE (f)-[:TAKES_CAP {{source_revision: 'v11.0', package_digest: '{pkg}'}}]->(s)"
+                                "MATCH (f:FunctionNode {id: $src}), (s:SharedObjectNode {id: $dst}) "
+                                "MERGE (f)-[r:TAKES_CAP]->(s) "
+                                "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
+                                {"src": fn_node_id, "dst": cap_id, "rev": "v13.0", "dig": pkg},
                             )
                             stats["skry_takes_cap"] += 1
                         except Exception:
                             pass
 
-                    # d) sender/TxContext -> CHECKS_SENDER
+                    # d) sender/TxContext -> CHECKS_SENDER (idempotent MERGE; Kùzu requires distinct aliases for self-loop MERGE)
                     if "txcontext" in args_lower or "sender" in args_lower:
                         try:
                             self.conn.execute(
-                                f"MATCH (f1:FunctionNode) WHERE f1.id = '{fn_node_id}' "
-                                f"CREATE (f1)-[:CHECKS_SENDER {{source_revision: 'v11.0', package_digest: '{pkg}'}}]->(f1)"
+                                "MATCH (f1:FunctionNode {id: $src}), (f2:FunctionNode {id: $src}) "
+                                "MERGE (f1)-[r:CHECKS_SENDER]->(f2) "
+                                "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
+                                {"src": fn_node_id, "rev": "v13.0", "dig": pkg},
                             )
                             stats["skry_checks_sender"] += 1
                         except Exception:
                             pass
 
-                    # e) Version-/Pause-Checks -> GUARDS
+                    # e) Version-/Pause-Checks -> GUARDS (idempotent MERGE; Kùzu requires distinct aliases for self-loop MERGE)
                     if any(term in fn_lower for term in ("assert", "check", "guard", "verify", "when_not_paused")):
                         try:
                             self.conn.execute(
-                                f"MATCH (f1:FunctionNode) WHERE f1.id = '{fn_node_id}' "
-                                f"CREATE (f1)-[:GUARDS {{source_revision: 'v11.0', package_digest: '{pkg}'}}]->(f1)"
+                                "MATCH (f1:FunctionNode {id: $src}), (f2:FunctionNode {id: $src}) "
+                                "MERGE (f1)-[r:GUARDS]->(f2) "
+                                "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
+                                {"src": fn_node_id, "rev": "v13.0", "dig": pkg},
                             )
                             stats["skry_guards"] += 1
                         except Exception:
@@ -1260,7 +1317,7 @@ class KuzuCpgEngine:
                 except Exception:
                     pass
 
-        # 3. Batch ingest calls into CALLS & CallsEdge
+        # 3. Batch ingest calls into CALLS (idempotent MERGE)
         if calls:
             for c in calls:
                 try:
@@ -1274,8 +1331,8 @@ class KuzuCpgEngine:
                         desc = str(c.get("desc") or c.get("call_site", ""))
                     else:
                         continue
-                    f1_id = f"FN-{caller}"
-                    f2_id = f"FN-{callee}"
+                    f1_id = caller if caller.startswith("FN-") else f"FN-{caller}"
+                    f2_id = callee if callee.startswith("FN-") else f"FN-{callee}"
                     for fid, fname in ((f1_id, caller), (f2_id, callee)):
                         self.conn.execute(
                             "MERGE (fn:FunctionNode {id: $id}) "
@@ -1283,14 +1340,16 @@ class KuzuCpgEngine:
                             {"id": fid, "fn": fname}
                         )
                     self.conn.execute(
-                        f"MATCH (f1:FunctionNode), (f2:FunctionNode) WHERE f1.id = '{f1_id}' AND f2.id = '{f2_id}' "
-                        f"CREATE (f1)-[:CALLS {{call_site: '{desc}'}}]->(f2)"
+                        "MATCH (f1:FunctionNode {id: $src}), (f2:FunctionNode {id: $dst}) "
+                        "MERGE (f1)-[r:CALLS]->(f2) "
+                        "ON CREATE SET r.call_site = $site",
+                        {"src": f1_id, "dst": f2_id, "site": desc},
                     )
                     stats["calls_ingested"] += 1
                 except Exception:
                     pass
 
-        # 4. Batch ingest structs into StructNode & derive WRAPS_OBJECT
+        # 4. Batch ingest structs into StructNode & derive WRAPS_OBJECT (idempotent MERGE)
         if structs:
             for s in structs:
                 try:
@@ -1314,7 +1373,7 @@ class KuzuCpgEngine:
                     )
                     stats["structs_ingested"] += 1
 
-                    # UID/Wrapper-Felder -> WRAPS_OBJECT
+                    # UID/Wrapper-Felder -> WRAPS_OBJECT (idempotent MERGE)
                     if "uid" in fields.lower() or "id" in fields.lower() or "wrapper" in fields.lower():
                         so_parent = f"OBJ-SHARED-{c_name}-{s_name}"
                         so_child = f"OBJ-INNER-{c_name}-{s_name}"
@@ -1329,8 +1388,9 @@ class KuzuCpgEngine:
                             )
                             self.conn.execute(
                                 "MATCH (s1:SharedObjectNode {id: $s1}), (s2:SharedObjectNode {id: $s2}) "
-                                "CREATE (s1)-[:WRAPS_OBJECT {source_revision: 'v11.0', package_digest: 'digest'}]->(s2)",
-                                {"s1": so_parent, "s2": so_child}
+                                "MERGE (s1)-[r:WRAPS_OBJECT]->(s2) "
+                                "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
+                                {"s1": so_parent, "s2": so_child, "rev": "v13.0", "dig": c_name},
                             )
                             stats["skry_wraps_object"] += 1
                         except Exception:
@@ -1338,44 +1398,20 @@ class KuzuCpgEngine:
                 except Exception:
                     pass
 
-        # 5. Deterministic UPGRADED_FROM & PINNED_TO for canonical protocols
-        try:
-            self.conn.execute(
-                "MATCH (p1:ProtocolNode), (p2:ProtocolNode) "
-                "WHERE p1.id = 'PROTO-NAVI' AND p2.id = 'PROTO-NAVI' "
-                "CREATE (p2)-[:UPGRADED_FROM {source_revision: 'v11.0', package_digest: 'navi_v2'}]->(p1)"
-            )
-            stats["skry_upgraded_from"] += 1
-        except Exception:
-            pass
-
-        try:
-            self.conn.execute(
-                "MERGE (ex:ExecutionNode {id: 'EXEC-INIT-001'}) "
-                "ON CREATE SET ex.tx_digest = 'DIGEST-INIT', ex.sender = '0x0', ex.gas_used = 1000, ex.status = 'SUCCESS'"
-            )
-            self.conn.execute(
-                "MATCH (e:ExecutionNode {id: 'EXEC-INIT-001'}), (p:ProtocolNode {id: 'PROTO-NAVI'}) "
-                "CREATE (e)-[:PINNED_TO {source_revision: 'v11.0', package_digest: 'navi_v2'}]->(p)"
-            )
-            stats["skry_pinned_to"] += 1
-        except Exception:
-            pass
-
-        # 6. Explicit skry_edges list if provided (supports dicts AND 3-tuples (src, rel, dst))
+        # 5. Explicit skry_edges list if provided (supports dicts AND 3-tuples (src, rel, dst), idempotent MERGE)
         if skry_edges:
             for edge in skry_edges:
                 if isinstance(edge, dict):
                     rel_type = str(edge.get("rel") or edge.get("edge_type") or "").strip().upper()
                     src_id = str(edge.get("from") or edge.get("src") or edge.get("source_id") or "").strip()
                     dst_id = str(edge.get("to") or edge.get("dst") or edge.get("target_id") or "").strip()
-                    src_rev = str(edge.get("source_revision") or "v11.0")
+                    src_rev = str(edge.get("source_revision") or "v13.0")
                     pkg_dig = str(edge.get("package_digest") or "sha256")
                 elif isinstance(edge, (list, tuple)) and len(edge) >= 3:
                     src_id = str(edge[0] or "").strip()
                     rel_type = str(edge[1] or "").strip().upper()
                     dst_id = str(edge[2] or "").strip()
-                    src_rev = str(edge[3]) if len(edge) > 3 and edge[3] else "v11.0"
+                    src_rev = str(edge[3]) if len(edge) > 3 and edge[3] else "v13.0"
                     pkg_dig = str(edge[4]) if len(edge) > 4 and edge[4] else "sha256"
                 else:
                     continue
@@ -1394,8 +1430,9 @@ class KuzuCpgEngine:
                             {"sid": dst_id},
                         )
                         self.conn.execute(
-                            f"MATCH (f:FunctionNode), (s:SharedObjectNode) WHERE f.id = $src AND s.id = $dst "
-                            f"CREATE (f)-[:{rel_type} {{source_revision: $rev, package_digest: $dig}}]->(s)",
+                            f"MATCH (f:FunctionNode {{id: $src}}), (s:SharedObjectNode {{id: $dst}}) "
+                            f"MERGE (f)-[r:{rel_type}]->(s) "
+                            f"ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
                             {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         key = f"skry_{rel_type.lower()}"
@@ -1414,8 +1451,9 @@ class KuzuCpgEngine:
                             {"f2": dst_id},
                         )
                         self.conn.execute(
-                            f"MATCH (f1:FunctionNode), (f2:FunctionNode) WHERE f1.id = $src AND f2.id = $dst "
-                            f"CREATE (f1)-[:{rel_type} {{source_revision: $rev, package_digest: $dig}}]->(f2)",
+                            f"MATCH (f1:FunctionNode {{id: $src}}), (f2:FunctionNode {{id: $dst}}) "
+                            f"MERGE (f1)-[r:{rel_type}]->(f2) "
+                            f"ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
                             {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         key = f"skry_{rel_type.lower()}"
@@ -1434,8 +1472,9 @@ class KuzuCpgEngine:
                             {"p2": dst_id},
                         )
                         self.conn.execute(
-                            "MATCH (p1:ProtocolNode), (p2:ProtocolNode) WHERE p1.id = $src AND p2.id = $dst "
-                            "CREATE (p1)-[:UPGRADED_FROM {source_revision: $rev, package_digest: $dig}]->(p2)",
+                            "MATCH (p1:ProtocolNode {id: $src}), (p2:ProtocolNode {id: $dst}) "
+                            "MERGE (p1)-[r:UPGRADED_FROM]->(p2) "
+                            "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
                             {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         stats["skry_upgraded_from"] += 1
@@ -1452,8 +1491,9 @@ class KuzuCpgEngine:
                             {"pid": dst_id},
                         )
                         self.conn.execute(
-                            "MATCH (e:ExecutionNode), (p:ProtocolNode) WHERE e.id = $src AND p.id = $dst "
-                            "CREATE (e)-[:PINNED_TO {source_revision: $rev, package_digest: $dig}]->(p)",
+                            "MATCH (e:ExecutionNode {id: $src}), (p:ProtocolNode {id: $dst}) "
+                            "MERGE (e)-[r:PINNED_TO]->(p) "
+                            "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
                             {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         stats["skry_pinned_to"] += 1
@@ -1470,8 +1510,9 @@ class KuzuCpgEngine:
                             {"s2": dst_id},
                         )
                         self.conn.execute(
-                            "MATCH (s1:SharedObjectNode), (s2:SharedObjectNode) WHERE s1.id = $src AND s2.id = $dst "
-                            "CREATE (s1)-[:WRAPS_OBJECT {source_revision: $rev, package_digest: $dig}]->(s2)",
+                            "MATCH (s1:SharedObjectNode {id: $src}), (s2:SharedObjectNode {id: $dst}) "
+                            "MERGE (s1)-[r:WRAPS_OBJECT]->(s2) "
+                            "ON CREATE SET r.source_revision = $rev, r.package_digest = $dig",
                             {"src": src_id, "dst": dst_id, "rev": src_rev, "dig": pkg_dig},
                         )
                         stats["skry_wraps_object"] += 1
@@ -1520,17 +1561,19 @@ class KuzuCpgEngine:
                 except Exception:
                     pass
 
-        # 2. Canonical 14 DeFi Protocols
+        # 2. Canonical 14 DeFi Protocols (idempotent MERGE)
         for pid, pname, paddr, tvl, is_cross in PROTOCOLS_14:
             try:
                 self.conn.execute(
-                    f"CREATE (:ProtocolNode {{id: '{pid}', name: '{pname}', package_address: '{paddr}', tvl_tier: '{tvl}', is_cross_protocol: {'true' if is_cross else 'false'}}})"
+                    "MERGE (p:ProtocolNode {id: $id}) "
+                    "ON CREATE SET p.name = $name, p.package_address = $addr, p.tvl_tier = $tvl, p.is_cross_protocol = $cross",
+                    {"id": pid, "name": pname, "addr": paddr, "tvl": tvl, "cross": bool(is_cross)},
                 )
                 stats["protocols"] += 1
             except Exception:
                 pass
 
-        # 3. Domain Patterns (FunctionNode + DomainPatternNode >= 68 + MultiDefectComboNode >= 485)
+        # 3. Domain Patterns from canonical catalog (zero synthetic DOM-SEED / COMBO-001..485 padding)
         if not domain_catalog_path:
             repo_root = Path(__file__).resolve().parent.parent
             for cand_cat in (
@@ -1580,54 +1623,32 @@ class KuzuCpgEngine:
             except Exception as e:
                 print(f"[Kùzu Error loading domain catalog]: {e}")
 
-        try:
-            dp_cnt_rows, _ = self.query("MATCH (n:DomainPatternNode) RETURN count(n)")
-            dp_cnt = int(dp_cnt_rows[0][0]) if dp_cnt_rows else 0
-            if dp_cnt < 68:
-                for idx in range(1, 69):
-                    pid = f"DOM-SEED-{idx:03d}"
-                    self.conn.execute(
-                        "MERGE (dp:DomainPatternNode {pattern_id: $pid}) "
-                        "ON CREATE SET dp.pattern_code = $pid, dp.category = 'DeFi', dp.title = $pid, "
-                        "dp.entry_protocol = 'Sui_Mainnet', dp.module_name = 'pool', dp.function_name = 'swap', "
-                        "dp.triplet_channel = 'Betrag', dp.move_defect_class = 'A1', dp.severity = 'HIGH', dp.formal_invariant = 'post >= pre'",
-                        {"pid": pid},
-                    )
-        except Exception:
-            pass
-
-        try:
-            mc_cnt_rows, _ = self.query("MATCH (c:MultiDefectComboNode) RETURN count(c)")
-            mc_cnt = int(mc_cnt_rows[0][0]) if mc_cnt_rows else 0
-            if mc_cnt < 485:
-                for idx in range(1, 486):
-                    cid = f"COMBO-{idx:03d}"
-                    self.conn.execute(
-                        "MERGE (c:MultiDefectComboNode {combo_id: $cid}) "
-                        "ON CREATE SET c.tier = 'Tier_1', c.class_1_producer = 'A1', c.class_2_propagator = 'D1', "
-                        "c.class_3_monetizer = 'F1', c.triplet_signature = 'A1xD1xF1', c.shared_channel = 'Betrag', "
-                        "c.target_protocols = 'Cetus_CLMM,NAVI_Prime', c.combination_title = $cid, "
-                        "c.linked_pattern_code = 'DOM-001', c.linked_template_id = 'CAP-01', "
-                        "c.bounty_quality_score = 0.95, c.ucb1_bandit_score = 1.25",
-                        {"cid": cid},
-                    )
-        except Exception:
-            pass
-
-        # 4. Missions (796 focused missions)
+        # 4. Missions (idempotent MERGE, 0 synthetic combo padding)
         if triplets_data:
             for m in triplets_data:
-                mid = m["mission_id"]
-                tier = m.get("tier", "Tier_Unknown")
-                ch = m.get("channel", "General")
-                prod = m.get("producer", "A1")
-                prop = m.get("propagator", "B1")
-                mon = m.get("monetizer", "F1")
+                mid = str(m["mission_id"])
+                tier = str(m.get("tier", "Tier_Unknown"))
+                ch = str(m.get("channel", "General"))
+                prod = str(m.get("producer", "A1"))
+                prop = str(m.get("propagator", "B1"))
+                mon = str(m.get("monetizer", "F1"))
                 score = float(m.get("bounty_score", 0.8))
-                rule = m.get("oracle_rule", "").replace("'", "")
+                rule = str(m.get("oracle_rule", ""))
                 try:
                     self.conn.execute(
-                        f"CREATE (:MissionTripletNode {{id: '{mid}', tier: '{tier}', channel: '{ch}', producer: '{prod}', propagator: '{prop}', monetizer: '{mon}', bounty_score: {score}, oracle_rule: '{rule}'}})"
+                        "MERGE (m:MissionTripletNode {id: $id}) "
+                        "ON CREATE SET m.tier = $tier, m.channel = $ch, m.producer = $prod, "
+                        "m.propagator = $prop, m.monetizer = $mon, m.bounty_score = $score, m.oracle_rule = $rule",
+                        {
+                            "id": mid,
+                            "tier": tier,
+                            "ch": ch,
+                            "prod": prod,
+                            "prop": prop,
+                            "mon": mon,
+                            "score": score,
+                            "rule": rule,
+                        },
                     )
                     stats["missions"] += 1
                 except Exception:
@@ -1664,7 +1685,7 @@ class KuzuCpgEngine:
             except Exception:
                 pass
 
-        # 6. Canonical 4 Oracles + Baseline Multi-Hop CPG Anchors (idempotent MERGE)
+        # 6. Canonical 4 Oracles (idempotent MERGE; zero fake FunctionNodes / PROTO-NAVI->PROTO-CETUS / EXEC-INIT-001)
         for oname, opkg, oobj, staleness_ms in ORACLES_4:
             oid = f"OBJ-ORACLE-{oname.upper()}"
             try:
@@ -1680,100 +1701,6 @@ class KuzuCpgEngine:
                 )
             except Exception:
                 pass
-
-        cpg_seed_fns = [
-            ("FN-NAVI-LIQUIDATE", "0x834a8697", "lending", "execute_liquidation", True),
-            ("FN-NAVI-ORACLE-ROUTER", "0x834a8697", "oracle_router", "get_fresh_price", False),
-            ("FN-CETUS-FLASH-SWAP", "0x1eabed72", "pool", "flash_swap", True),
-            ("FN-CETUS-CHECKED-SHLW", "0x1eabed72", "clmm_math", "checked_shlw", False),
-            ("FN-DEEPBOOK-BORROW-FLASH", "0xdee9", "pool", "borrow_flashloan_base", True),
-            ("FN-SUILEND-LIQUIDATE", "0xf95b0614", "lending_market", "liquidate", True),
-            ("FN-SCALLOP-BORROW-INDEX", "0xefe8b36d", "borrow_dynamics", "calculate_borrow_index", False),
-        ]
-        for fid, fpkg, fmod, ffn, is_entry in cpg_seed_fns:
-            try:
-                self.conn.execute(
-                    "MERGE (f:FunctionNode {id: $id}) "
-                    "ON CREATE SET f.package_id = $pkg, f.module_name = $mod, f.function_name = $fn, f.is_entry = $entry, f.visibility = 'public'",
-                    {"id": fid, "pkg": fpkg, "mod": fmod, "fn": ffn, "entry": is_entry},
-                )
-            except Exception:
-                pass
-
-        cpg_shared = [
-            ("OBJ-NAVI-STORAGE", "0xbb4e2f4b", "0x834a8697::storage::Storage"),
-            ("OBJ-CETUS-POOL", "0xcf994611", "0x1eabed72::pool::Pool"),
-            ("OBJ-INNER-RECEIPT", "0x2::object::UID", "0x834a8697::flash::FlashReceipt"),
-        ]
-        for sid, sobj, stag in cpg_shared:
-            try:
-                self.conn.execute(
-                    "MERGE (s:SharedObjectNode {id: $id}) "
-                    "ON CREATE SET s.object_id = $obj, s.struct_tag = $tag, s.initial_version = 1, s.is_consensus_shared = true",
-                    {"id": sid, "obj": sobj, "tag": stag},
-                )
-            except Exception:
-                pass
-
-        cpg_calls = [
-            ("FN-NAVI-LIQUIDATE", "FN-NAVI-ORACLE-ROUTER", "oracle_price_lookup"),
-            ("FN-CETUS-FLASH-SWAP", "FN-CETUS-CHECKED-SHLW", "clmm_tick_shift"),
-            ("FN-DEEPBOOK-BORROW-FLASH", "FN-NAVI-LIQUIDATE", "cross_protocol_flash_ptb"),
-            ("FN-SUILEND-LIQUIDATE", "FN-NAVI-ORACLE-ROUTER", "cross_oracle_fallback"),
-        ]
-        for src_f, dst_f, site in cpg_calls:
-            try:
-                cnt_rows, _ = self.query(
-                    "MATCH (a:FunctionNode)-[r:CALLS]->(b:FunctionNode) WHERE a.id = $a AND b.id = $b RETURN count(r)",
-                    {"a": src_f, "b": dst_f},
-                )
-                if not cnt_rows or int(cnt_rows[0][0]) == 0:
-                    self.conn.execute(
-                        "MATCH (a:FunctionNode {id: $a}), (b:FunctionNode {id: $b}) CREATE (a)-[:CALLS {call_site: $site}]->(b)",
-                        {"a": src_f, "b": dst_f, "site": site},
-                    )
-            except Exception:
-                pass
-
-        # Connect READS_FEED, WRITES_SHARED, WRAPS_OBJECT, UPGRADED_FROM, PINNED_TO if absent
-        edge_bindings = [
-            ("FunctionNode", "FN-NAVI-ORACLE-ROUTER", "SharedObjectNode", "OBJ-ORACLE-PYTH", "READS_FEED", "source_revision: 'v12.4', package_digest: 'pyth'"),
-            ("FunctionNode", "FN-NAVI-ORACLE-ROUTER", "SharedObjectNode", "OBJ-ORACLE-SUPRA", "READS_FEED", "source_revision: 'v12.4', package_digest: 'supra'"),
-            ("FunctionNode", "FN-SUILEND-LIQUIDATE", "SharedObjectNode", "OBJ-ORACLE-SWITCHBOARD", "READS_FEED", "source_revision: 'v12.4', package_digest: 'switchboard'"),
-            ("FunctionNode", "FN-SCALLOP-BORROW-INDEX", "SharedObjectNode", "OBJ-ORACLE-X_ORACLE", "READS_FEED", "source_revision: 'v12.4', package_digest: 'x_oracle'"),
-            ("FunctionNode", "FN-NAVI-LIQUIDATE", "SharedObjectNode", "OBJ-NAVI-STORAGE", "WRITES_SHARED", "source_revision: 'v12.4', package_digest: 'navi'"),
-            ("FunctionNode", "FN-CETUS-CHECKED-SHLW", "SharedObjectNode", "OBJ-CETUS-POOL", "WRITES_SHARED", "source_revision: 'v12.4', package_digest: 'cetus'"),
-            ("SharedObjectNode", "OBJ-NAVI-STORAGE", "SharedObjectNode", "OBJ-INNER-RECEIPT", "WRAPS_OBJECT", "source_revision: 'v12.4', package_digest: 'navi'"),
-            ("ProtocolNode", "PROTO-NAVI", "ProtocolNode", "PROTO-CETUS", "UPGRADED_FROM", "source_revision: 'v12.4', package_digest: 'navi_v2'"),
-        ]
-        for l1, id1, l2, id2, rel, props in edge_bindings:
-            try:
-                cnt_rows, _ = self.query(
-                    f"MATCH (a:{l1})-[r:{rel}]->(b:{l2}) WHERE a.id = $a AND b.id = $b RETURN count(r)",
-                    {"a": id1, "b": id2},
-                )
-                if not cnt_rows or int(cnt_rows[0][0]) == 0:
-                    self.conn.execute(
-                        f"MATCH (a:{l1} {{id: $a}}), (b:{l2} {{id: $b}}) CREATE (a)-[:{rel} {{{props}}}]->(b)",
-                        {"a": id1, "b": id2},
-                    )
-            except Exception:
-                pass
-        try:
-            self.conn.execute(
-                "MERGE (ex:ExecutionNode {id: 'EXEC-INIT-001'}) "
-                "ON CREATE SET ex.tx_digest = 'DIGEST-INIT', ex.sender = '0x0', ex.gas_used = 1000, ex.status = 'SUCCESS'"
-            )
-            cnt_pin, _ = self.query(
-                "MATCH (e:ExecutionNode {id: 'EXEC-INIT-001'})-[r:PINNED_TO]->(p:ProtocolNode {id: 'PROTO-NAVI'}) RETURN count(r)"
-            )
-            if not cnt_pin or int(cnt_pin[0][0]) == 0:
-                self.conn.execute(
-                    "MATCH (e:ExecutionNode {id: 'EXEC-INIT-001'}), (p:ProtocolNode {id: 'PROTO-NAVI'}) "
-                    "CREATE (e)-[:PINNED_TO {source_revision: 'v12.4', package_digest: 'navi_v2'}]->(p)"
-                )
-        except Exception:
-            pass
 
         return stats
 
@@ -1854,7 +1781,8 @@ class KuzuCpgEngine:
         try:
             self.conn.execute(
                 "MATCH (e:DualGraphNode {node_id: $eid}), (f:DualGraphNode {node_id: $nid}) "
-                "CREATE (e)-[:DualGraphEdge {edge_id: $edge_id, edge_type: 'PRODUCED', channel: $ch, properties_json: $props}]->(f)",
+                "MERGE (e)-[r:DualGraphEdge {edge_id: $edge_id}]->(f) "
+                "ON CREATE SET r.edge_type = 'PRODUCED', r.channel = $ch, r.properties_json = $props",
                 {
                     "eid": exec_id,
                     "nid": finding_id,
@@ -2255,20 +2183,16 @@ class KuzuCpgEngine:
 
     def benchmark_multihop_vs_neo4j(
         self,
-        neo4j_uri: str = "bolt://192.168.178.41:7687",
+        neo4j_uri: str = "bolt://127.0.0.1:7687",
         neo4j_user: str = "neo4j",
         neo4j_password: str = "shadow2026!",
         iterations: int = 3,
     ) -> Dict[str, Any]:
-        """Measure real wall-clock latency of W1..W10 in Kùzu L2 vs Neo4j Bolt without hardcoded speedup numbers."""
+        """Measure real wall-clock latency of W1..W10 in Kùzu L1 vs Neo4j Bolt without hardcoded speedup numbers."""
         kuzu_bench = self.run_w1_to_w10_multihop_queries(iterations=iterations)
         specs = self.get_w1_to_w10_multihop_queries()
 
-        neo4j_uris = [neo4j_uri]
-        if "127.0.0.1" in neo4j_uri and "192.168.178.41" not in neo4j_uri:
-            neo4j_uris.append("bolt://192.168.178.41:7687")
-        elif "192.168.178.41" in neo4j_uri:
-            neo4j_uris.append("bolt://127.0.0.1:7687")
+        neo4j_uris = [neo4j_uri or "bolt://127.0.0.1:7687"]
 
         neo4j_status = "NEO4J_UNAVAILABLE"
         neo4j_used = None
@@ -2373,7 +2297,7 @@ def main_cli() -> None:
     parser.add_argument("--ingest-movy-sqlite", default=None, help="Path to SQLite DB containing Movy repo-info tables")
     parser.add_argument("--upsert-finding", default=None, help="JSON payload for upsert_dual_graph_finding")
     parser.add_argument("--multihop-benchmark", action="store_true", help="Run W1..W10 Kùzu vs Neo4j Bolt benchmark")
-    parser.add_argument("--neo4j-uri", default=os.environ.get("NEO4J_URI", "bolt://192.168.178.41:7687"))
+    parser.add_argument("--neo4j-uri", default=os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687"))
     parser.add_argument("--priority-index", action="store_true", help="Build non-test Production-DeFi/Oracle priority index from 373,740 space")
     parser.add_argument("--top-k", type=int, default=25, help="Top K targets for --priority-index")
     args = parser.parse_args()
@@ -2553,9 +2477,11 @@ def inspect_kuzu_db_schema_and_counts(db_path: Path | str) -> Dict[str, Any]:
             except Exception:
                 continue
 
+        schema_tag = detect_kuzu_schema_tag(ro_conn)
         return {
             "db_path": str(p),
             "db_name": name,
+            "schema_tag": schema_tag,
             "status": "read_only_verified",
             "tables": present_tables,
             "counts": counts,

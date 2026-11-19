@@ -1,0 +1,414 @@
+//! Production DeFi Mission Filter & Adaptive 5-Memory-Ring Mission Selector.
+//!
+//! Eliminates Sui standard library (`0x1..0x8`), compiler test fixtures (`0x42`,
+//! `0xdeadbeef`, `::specs`, `ReturnRefsIntoVec`), calibration/mock harnesses
+//! (`*_defensive_audit`, `*_mock`, `*_for_testing`), and boilerplate modules
+//! (`acl`, `constants`, `errors`, `version`, `events`, `display`, `bit_vector`)
+//! from entering production verification missions.
+
+use sha2::Digest;
+use std::collections::HashMap;
+
+use crate::search_space_4d::ConcreteExecutionSeed4D;
+use crate::storage_router::{PersistedFeedbackState, SophiaMissionKey};
+use crate::validation_gate::normalize_sui_address;
+
+/// Known non-DeFi / stdlib / compiler-test / calibration package identifiers.
+const REJECTED_PACKAGE_TOKENS: &[&str] = &[
+    "std",
+    "move_stdlib",
+    "sui_framework",
+    "sui_system",
+    "specs",
+    "prover",
+    "belobog",
+    "test_coin",
+    "fat_loop",
+    "hello",
+    "hello_dep",
+    "mole_oracle",
+    "mole_vault",
+    "oracle_sets",
+    "precision_loss",
+    "overflow",
+    "overflow_oracle",
+    "transfer_vector",
+    "variant",
+    "vector_ref",
+    "shadow_canary_pkg",
+    "movy_isolated_markets",
+];
+
+/// Module substrings that unconditionally indicate test, mock, stdlib, or calibration harnesses.
+const REJECTED_MODULE_SUBSTRINGS: &[&str] = &[
+    "defensive_audit",
+    "mock",
+    "fixture",
+    "test_helper",
+    "test_util",
+    "for_testing",
+    "returnrefs",
+    "bit_vector",
+    "display",
+    "display_registry",
+    "sui_system",
+    "isolated_markets",
+    "shadow_canary",
+];
+
+/// Exact boilerplate / non-DeFi module names excluded from production missions.
+const REJECTED_EXACT_MODULES: &[&str] = &[
+    "acl",
+    "constants",
+    "errors",
+    "version",
+    "events",
+    "tests",
+    "test",
+    "test_constants",
+    "specs",
+    "std",
+    "sui",
+    "prover",
+    "belobog",
+    "fat_loop",
+    "hello",
+    "hello_dep",
+    "mole_oracle",
+    "precision_loss",
+    "overflow",
+    "overflow_oracle",
+    "transfer_vector",
+    "variant",
+    "vector_ref",
+    "test_coin",
+];
+
+/// Canonical Sui DeFi / Oracle / Bridge protocol tokens accepted as verified production targets.
+const VERIFIED_DEFI_PROTOCOL_TOKENS: &[&str] = &[
+    "cetus",
+    "deepbook",
+    "navi",
+    "scallop",
+    "suilend",
+    "bucket",
+    "aftermath",
+    "turbos",
+    "kriya",
+    "typus",
+    "volo",
+    "haedal",
+    "bluefin",
+    "nemo",
+    "pyth",
+    "supra",
+    "switchboard",
+    "x_oracle",
+    "xoracle",
+    "wormhole",
+];
+
+/// Returns true if a normalized 64-hex Sui address belongs to Sui system/stdlib (`0x0..=0x8`)
+/// or known test/compiler placeholder addresses (`0x42`, `0xdeadbeef`).
+pub fn is_rejected_system_or_test_address(raw: &str) -> bool {
+    let Some(norm) = normalize_sui_address(raw) else {
+        return false;
+    };
+    let hex_body = norm.trim_start_matches("0x");
+    // 0x0000...0000 through 0x0000...0008 (Move stdlib, Sui framework, Sui system, Clock, Random, DenyList, etc.)
+    if let Ok(val) = u128::from_str_radix(hex_body, 16) {
+        if val <= 0x8 || val == 0x42 || val == 0xdeadbeef {
+            return true;
+        }
+    }
+    false
+}
+
+/// Returns true when `pkg_hint` refers to a Sui stdlib, system, compiler-test,
+/// calibration, or mock package that must NEVER enter production verification.
+pub fn is_sui_stdlib_or_compiler_test_package(pkg_hint: &str) -> bool {
+    let trimmed = pkg_hint.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if is_rejected_system_or_test_address(trimmed) {
+        return true;
+    }
+    let pkg_l = trimmed.to_ascii_lowercase();
+    if pkg_l.contains("defensive_audit")
+        || pkg_l.contains("_mock")
+        || pkg_l.contains("fixture")
+        || pkg_l.contains("test_helper")
+        || pkg_l.contains("test_util")
+        || pkg_l.contains("for_testing")
+        || pkg_l.contains("shadow_canary")
+        || pkg_l.contains("isolated_markets")
+        || pkg_l == "specs"
+        || pkg_l.ends_with("::specs")
+        || pkg_l.ends_with("::0x6")
+        || pkg_l.ends_with("::0x7")
+    {
+        return true;
+    }
+
+    for seg in pkg_l.split("::") {
+        let s = seg.trim();
+        if s.is_empty() {
+            continue;
+        }
+        if is_rejected_system_or_test_address(s) {
+            return true;
+        }
+        if REJECTED_PACKAGE_TOKENS.contains(&s) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Strict production DeFi target filter.
+///
+/// Rejects:
+/// - All Sui stdlib/system/compiler-test packages (`0x1..0x8`, 64-hex padded forms,
+///   `0x42`, `0xdeadbeef`, `::0x6`, `::0x7`, `::specs`).
+/// - Module names containing `defensive_audit`, `mock`, `fixture`, `test_helper`,
+///   `test_util`, `for_testing`, `returnrefs`, `bit_vector`, `display`,
+///   `display_registry`, `sui_system`, or exact boilerplate modules (`acl`,
+///   `constants`, `errors`, `version`, `events`).
+/// - Function names starting with `test_` or ending with `_for_testing` / `_test`.
+pub fn is_verified_production_defi_target(pkg_hint: &str, mod_name: &str, fn_name: &str) -> bool {
+    let mod_trimmed = mod_name.trim();
+    let fn_trimmed = fn_name.trim();
+    if mod_trimmed.is_empty() || fn_trimmed.is_empty() {
+        return false;
+    }
+
+    if is_sui_stdlib_or_compiler_test_package(pkg_hint) {
+        return false;
+    }
+    if is_rejected_system_or_test_address(mod_trimmed) {
+        return false;
+    }
+
+    let mod_l = mod_trimmed.to_ascii_lowercase();
+    let fn_l = fn_trimmed.to_ascii_lowercase();
+
+    // Check module name segments (handles qualified forms like `0x2::display` or `pkg::acl`).
+    for seg in mod_l.split("::") {
+        let s = seg.trim();
+        if s.is_empty() {
+            continue;
+        }
+        if is_rejected_system_or_test_address(s) || REJECTED_EXACT_MODULES.contains(&s) {
+            return false;
+        }
+        if s.ends_with("_tests") || s.ends_with("_test") || s.starts_with("test_") {
+            return false;
+        }
+    }
+
+    if REJECTED_MODULE_SUBSTRINGS
+        .iter()
+        .any(|bad| mod_l.contains(bad))
+    {
+        return false;
+    }
+
+    if fn_l.starts_with("test_")
+        || fn_l.ends_with("_for_testing")
+        || fn_l.ends_with("_test")
+        || fn_l.ends_with("_tests")
+        || fn_l.contains("for_testing")
+        || fn_l.contains("movy_post_")
+    {
+        return false;
+    }
+
+    true
+}
+
+/// Checks whether a raw `module_id` absent from `canonical_module_nodes_bulk.jsonl`
+/// explicitly names a verified production DeFi protocol rather than an internal/audit harness.
+pub fn is_verified_defi_module_id_hint(mod_id: &str) -> bool {
+    let trimmed = mod_id.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if is_sui_stdlib_or_compiler_test_package(trimmed) {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if REJECTED_MODULE_SUBSTRINGS
+        .iter()
+        .any(|bad| lower.contains(bad))
+    {
+        return false;
+    }
+    if lower.starts_with("mod_") && !VERIFIED_DEFI_PROTOCOL_TOKENS.iter().any(|tok| lower.contains(tok)) {
+        return false;
+    }
+    VERIFIED_DEFI_PROTOCOL_TOKENS
+        .iter()
+        .any(|tok| lower.contains(tok))
+}
+
+/// Selected mission record returned by `select_next_adaptive_mission_idx`.
+#[derive(Debug, Clone)]
+pub struct AdaptiveMissionSelection {
+    pub mission_idx: usize,
+    pub mission_score: f64,
+    pub total_visits: u64,
+    pub fb_offset: f64,
+    pub sophia_skipped: usize,
+}
+
+/// Full-pool adaptive 5-memory-ring mission selector (moved out of `main.rs`).
+///
+/// Honors:
+/// - Full 6-tuple `SophiaMissionKey` + legacy topology negative cache (invalidated on `package_digest` upgrade).
+/// - Soft visit cap (`MAX_VISITS_SOFT_CAP = 3`) with rotation across tiers.
+/// - Neo4j self-sorting Cypher priority boost & MAP-Elites steering.
+/// - Consecutive repeat penalty so the daemon never gets stuck on index 0.
+#[allow(clippy::too_many_arguments)]
+pub fn select_next_adaptive_mission_idx(
+    dynamic_missions: &[ConcreteExecutionSeed4D],
+    ordered_pools: &[(&str, &[usize])],
+    iter_count: u64,
+    last_mission_idx: Option<usize>,
+    dry_run: bool,
+    persisted_fb: &PersistedFeedbackState,
+    node_visit_counts: &HashMap<usize, u64>,
+    cypher_priority_candidates: &[String],
+    tool_policy_version: &str,
+) -> AdaptiveMissionSelection {
+    const MAX_VISITS_SOFT_CAP: u64 = 3;
+    let total_len = dynamic_missions.len().max(1);
+    let fallback_rot_idx = ((iter_count.saturating_sub(1)) as usize) % total_len;
+    let mut sophia_skipped = 0usize;
+
+    let mut best_under_cap: Option<AdaptiveMissionSelection> = None;
+    let mut best_over_cap: Option<AdaptiveMissionSelection> = None;
+
+    for (_pool_label, pool_indices) in ordered_pools {
+        if pool_indices.is_empty() {
+            continue;
+        }
+        let pool_len = pool_indices.len();
+        let rot_start = ((iter_count.saturating_sub(1)) as usize) % pool_len;
+        for step in 0..pool_len {
+            let pos = (rot_start + step) % pool_len;
+            let cand_idx = pool_indices[pos];
+            let Some(cand_seed) = dynamic_missions.get(cand_idx) else {
+                continue;
+            };
+            let target_key = format!(
+                "{}::{}::{}",
+                cand_seed.target_protocol, cand_seed.target_module, cand_seed.target_function
+            );
+            let desc_key = format!("{} [DT_{:04}]", target_key, cand_seed.defect_triple_id);
+            let mission_key_6tuple =
+                SophiaMissionKey::from_seed(cand_seed, None, tool_policy_version);
+            let mk_hex = mission_key_6tuple.compute_hash();
+            let legacy_topo_key = format!("{}:DT_{:04}", target_key, cand_seed.defect_triple_id);
+            let mut th = sha2::Sha256::new();
+            th.update(legacy_topo_key.as_bytes());
+            let legacy_topo_hex = format!("{:x}", th.finalize());
+
+            let matched_refuted_hash = if persisted_fb.refuted_topologies.contains(&mk_hex) {
+                Some(mk_hex.as_str())
+            } else if persisted_fb.refuted_topologies.contains(&legacy_topo_hex) {
+                Some(legacy_topo_hex.as_str())
+            } else {
+                None
+            };
+            if !dry_run {
+                if let Some(ref_hash) = matched_refuted_hash {
+                    let same_digest = persisted_fb
+                        .refuted_topology_digests
+                        .get(ref_hash)
+                        .map(|stored| stored.is_empty() || stored == &cand_seed.package_digest)
+                        .unwrap_or(true);
+                    if same_digest {
+                        sophia_skipped += 1;
+                        continue;
+                    }
+                }
+            }
+
+            let local_visits = *node_visit_counts.get(&cand_idx).unwrap_or(&0);
+            let persisted_visits = persisted_fb
+                .target_episode_counts
+                .get(&desc_key)
+                .or_else(|| persisted_fb.target_episode_counts.get(&target_key))
+                .copied()
+                .unwrap_or(0);
+            let total_visits = local_visits.saturating_add(persisted_visits);
+            let fb_offset = persisted_fb
+                .target_penalty_offsets
+                .get(&desc_key)
+                .or_else(|| persisted_fb.target_penalty_offsets.get(&target_key))
+                .or_else(|| {
+                    persisted_fb
+                        .target_penalty_offsets
+                        .get(&cand_seed.target_protocol)
+                })
+                .copied()
+                .unwrap_or(0.0);
+            let cypher_boost = if cypher_priority_candidates.iter().any(|c| {
+                c.contains(&cand_seed.target_function) || c.contains(&cand_seed.target_module)
+            }) {
+                0.25
+            } else {
+                0.0
+            };
+            let repeat_penalty = if last_mission_idx == Some(cand_idx) && pool_len > 1 {
+                0.95
+            } else {
+                0.0
+            };
+            let base_prior = 1.00 - (step as f64 / (pool_len.max(1) as f64 * 4.0));
+            let visit_decay = (total_visits as f64 * 0.22).min(0.88);
+            let cand_score = (base_prior + cypher_boost + fb_offset - visit_decay - repeat_penalty)
+                .clamp(0.02, 2.0);
+            let cand = AdaptiveMissionSelection {
+                mission_idx: cand_idx,
+                mission_score: cand_score,
+                total_visits,
+                fb_offset,
+                sophia_skipped,
+            };
+
+            if total_visits < MAX_VISITS_SOFT_CAP {
+                if best_under_cap
+                    .as_ref()
+                    .is_none_or(|b| cand.mission_score > b.mission_score)
+                {
+                    best_under_cap = Some(cand);
+                }
+            } else if best_over_cap
+                .as_ref()
+                .is_none_or(|b| cand.mission_score > b.mission_score)
+            {
+                best_over_cap = Some(cand);
+            }
+        }
+        // Found a non-refuted candidate under soft visit cap in this tier -> use it immediately.
+        if let Some(mut best) = best_under_cap.take() {
+            best.sophia_skipped = sophia_skipped;
+            return best;
+        }
+    }
+
+    if let Some(mut best) = best_over_cap {
+        best.sophia_skipped = sophia_skipped;
+        return best;
+    }
+
+    AdaptiveMissionSelection {
+        mission_idx: fallback_rot_idx,
+        mission_score: 0.50,
+        total_visits: *node_visit_counts.get(&fallback_rot_idx).unwrap_or(&0),
+        fb_offset: 0.0,
+        sophia_skipped,
+    }
+}

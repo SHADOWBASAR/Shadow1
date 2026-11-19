@@ -1,11 +1,14 @@
 {
   "schema_version": 1,
+  "verified_on": "2026-11-19",
   "reference_master_sections": [
     26,
     27,
-    34
+    34,
+    48
   ],
-  "source_revision": "b828cb0553332cc6b2d48db07e1e0b32fe991d8f plus source fingerprints; not a clean unified commit",
+  "source_revision": "d34bcd9",
+  "historical_baseline_revision": "b828cb0553332cc6b2d48db07e1e0b32fe991d8f",
   "execution_event": {
     "required": [
       "schema_version",

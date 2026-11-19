@@ -27,6 +27,35 @@ except (ImportError, ValueError):
         from kuzu_cpg_engine import acquire_edge_writer_lock
 
 
+@dataclass(frozen=True)
+class SophiaMissionKey:
+    """Canonical 6-tuple MissionKey matching Rust `storage_router.rs::SophiaMissionKey` (V13).
+
+    Changing ANY of the 6 components produces a distinct cache key and forces re-evaluation
+    while preserving historical episodic knowledge.
+    """
+
+    package_digest: str
+    checkpoint_or_state_hash: str
+    property_id: str
+    object_type_binding_hash: str
+    seed_corpus_digest: str
+    tool_policy_version: str
+
+    def canonical_string(self) -> str:
+        return (
+            f"v13_6tuple|pkg={self.package_digest.strip()}"
+            f"|cp={self.checkpoint_or_state_hash.strip()}"
+            f"|prop={self.property_id.strip()}"
+            f"|obj={self.object_type_binding_hash.strip()}"
+            f"|seed={self.seed_corpus_digest.strip()}"
+            f"|policy={self.tool_policy_version.strip()}"
+        )
+
+    def compute_hash(self) -> str:
+        return hashlib.sha256(self.canonical_string().encode("utf-8")).hexdigest()
+
+
 @dataclass
 class SophiaEpisode:
     episode_id: str
@@ -43,14 +72,37 @@ class SophiaEpisode:
     negative_cache: int = 0
 
 
-class SophiaEpisodicMemory:
-    """SQLite-backed episodic memory for Jetson Orin Nano."""
+def _default_sophia_db_path() -> str:
+    env_path = os.environ.get("SHADOW_SOPHIA_DB_PATH", "").strip()
+    if env_path:
+        return env_path
+    return str(Path(__file__).resolve().parents[1] / "data" / "memory" / "asi_arch_memory.db")
 
-    def __init__(self, db_path: str = "/home/or/shadow1/data/memory/asi_arch_memory.db") -> None:
-        self.db_path = db_path
+
+class SophiaEpisodicMemory:
+    """SQLite-backed episodic memory for Project SHADOW."""
+
+    def __init__(self, db_path: Optional[str] = None) -> None:
+        self.db_path = str(db_path) if db_path else _default_sophia_db_path()
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self.lock_path = Path(self.db_path).parent / "sophia_sqlite.writer.lock"
         self.init_db()
         self.conn = self._get_connection()
+
+    def close(self) -> None:
+        conn = getattr(self, "conn", None)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            self.conn = None
+
+    def __enter__(self) -> "SophiaEpisodicMemory":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
 
     def _get_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
@@ -78,7 +130,7 @@ class SophiaEpisodicMemory:
                     target_descriptor TEXT NOT NULL,
                     verdict TEXT NOT NULL,
                     confidence REAL NOT NULL,
-                    tokens_saved_estimate INTEGER NOT NULL DEFAULT 1500,
+                    tokens_saved_estimate INTEGER NOT NULL DEFAULT 0,
                     hit_count INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     notes TEXT NOT NULL,
@@ -106,6 +158,11 @@ class SophiaEpisodicMemory:
         hasher.update(b"::")
         hasher.update(package_digest.encode("utf-8"))
         return hasher.hexdigest()
+
+    @staticmethod
+    def compute_mission_key_hash(mission_key: SophiaMissionKey) -> str:
+        """Compute canonical SHA-256 hash of a V13 6-tuple SophiaMissionKey."""
+        return mission_key.compute_hash()
 
     def lookup(
         self,
@@ -151,6 +208,13 @@ class SophiaEpisodicMemory:
         latency_ms = (time.perf_counter() - t0) * 1000.0
         return None, latency_ms
 
+    def lookup_by_mission_key(
+        self,
+        mission_key: SophiaMissionKey,
+    ) -> Tuple[Optional[SophiaEpisode], float]:
+        """Look up episode keyed by the full 6-tuple V13 SophiaMissionKey."""
+        return self.lookup(mission_key.compute_hash(), mission_key.property_id)
+
     def record_episode(
         self,
         topology_hash: str,
@@ -160,14 +224,14 @@ class SophiaEpisodicMemory:
         confidence: float,
         notes: str,
         cot_trajectory: Optional[str] = None,
-        tokens_saved_estimate: int = 1500,
+        tokens_saved_estimate: int = 0,
     ) -> SophiaEpisode:
-        """Record or update an episode."""
+        """Record or update an episode under dedicated SQLite writer lock (decoupled from Kùzu L1)."""
         is_neg = 1 if verdict in ("dead_end_refuted", "contradicted") else 0
         ep_id = f"EP-{hashlib.sha256(f'{topology_hash}:{invariant_id}'.encode()).hexdigest()[:16].upper()}"
         created_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
-        lock_path = Path(self.db_path).parent / "edge_recovery.writer.lock"
+        lock_path = Path(self.db_path).parent / "sophia_sqlite.writer.lock"
         with acquire_edge_writer_lock(lock_path):
             with self._get_connection() as conn:
                 conn.execute(
@@ -208,12 +272,38 @@ class SophiaEpisodicMemory:
             negative_cache=is_neg,
         )
 
+    def record_episode_for_mission_key(
+        self,
+        mission_key: SophiaMissionKey,
+        target_descriptor: str,
+        verdict: str,
+        confidence: float,
+        notes: str,
+        cot_trajectory: Optional[str] = None,
+        tokens_saved_estimate: int = 0,
+    ) -> SophiaEpisode:
+        """Record an episode bound to the full 6-tuple V13 SophiaMissionKey."""
+        return self.record_episode(
+            topology_hash=mission_key.compute_hash(),
+            invariant_id=mission_key.property_id,
+            target_descriptor=target_descriptor,
+            verdict=verdict,
+            confidence=confidence,
+            notes=notes,
+            cot_trajectory=cot_trajectory,
+            tokens_saved_estimate=tokens_saved_estimate,
+        )
+
     def should_skip_mission(self, topology_hash: str, invariant_id: str) -> Tuple[bool, Optional[SophiaEpisode], float]:
         """Check if mission is cached as dead_end_refuted or contradicted."""
         ep, ms = self.lookup(topology_hash, invariant_id)
         if ep and (ep.verdict == "dead_end_refuted" or ep.negative_cache == 1):
             return True, ep, ms
         return False, ep, ms
+
+    def should_skip_mission_key(self, mission_key: SophiaMissionKey) -> Tuple[bool, Optional[SophiaEpisode], float]:
+        """Check negative-cache skip using the full 6-tuple V13 SophiaMissionKey."""
+        return self.should_skip_mission(mission_key.compute_hash(), mission_key.property_id)
 
     def get_statistics(self) -> Dict[str, Any]:
         """Return memory statistics."""

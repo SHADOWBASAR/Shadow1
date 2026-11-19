@@ -466,14 +466,79 @@ impl CloudSyncClient {
                         Ok(res)
                     }
                     Err(fallback_err) => {
-                        eprintln!("[CLOUD-SYNC] Fallback BigQuery failed: {}; queuing to local NEO4J_FAILOVER delta log", fallback_err);
-                        let table_fqn = format!("{}.{}.{}", self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table);
+                        eprintln!(
+                            "[CLOUD-SYNC] Fallback BigQuery failed: {}; persisting rows to local failover delta JSONL",
+                            fallback_err
+                        );
+                        let failover_path = std::env::var("SHADOW_BQ_FAILOVER_LOG_PATH")
+                            .ok()
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .map(std::path::PathBuf::from)
+                            .unwrap_or_else(|| {
+                                if std::path::Path::new("data/memory").is_dir() {
+                                    std::path::PathBuf::from("data/memory/sync_delta_log.jsonl")
+                                } else {
+                                    std::env::temp_dir().join("shadow_bq_failover_delta.jsonl")
+                                }
+                            });
+                        if let Some(parent) = failover_path.parent() {
+                            std::fs::create_dir_all(parent).map_err(|e| {
+                                format!(
+                                    "BigQuery primary ({}) & fallback ({}) failed, and failover dir creation failed: {}",
+                                    primary_err, fallback_err, e
+                                )
+                            })?;
+                        }
+                        use std::io::Write;
+                        let mut file = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(&failover_path)
+                            .map_err(|e| {
+                                format!(
+                                    "BigQuery primary ({}) & fallback ({}) failed, and failover log open ({}) failed: {}",
+                                    primary_err,
+                                    fallback_err,
+                                    failover_path.display(),
+                                    e
+                                )
+                            })?;
+                        for row in rows {
+                            let line = serde_json::to_string(row)
+                                .map_err(|e| format!("Failed to serialize failover row: {}", e))?;
+                            writeln!(file, "{}", line).map_err(|e| {
+                                format!(
+                                    "Failed writing failover delta log ({}): {}",
+                                    failover_path.display(),
+                                    e
+                                )
+                            })?;
+                        }
+                        file.flush().map_err(|e| {
+                            format!(
+                                "Failed flushing failover delta log ({}): {}",
+                                failover_path.display(),
+                                e
+                            )
+                        })?;
+
+                        let table_fqn = format!(
+                            "{}.{}.{}",
+                            self.config.gcp_project,
+                            self.config.bigquery_dataset,
+                            self.config.bigquery_table
+                        );
                         Ok(BigQueryStreamResult {
                             destination_table: table_fqn,
-                            rows_inserted: rows.len(),
+                            rows_inserted: 0,
                             row_ids: vec![format!("failover-delta-{}", Utc::now().timestamp_millis())],
                             dry_run: false,
-                            status: "queued_to_neo4j_failover_delta".to_string(),
+                            status: format!(
+                                "persisted_to_local_failover_delta:{} (buffered={})",
+                                failover_path.display(),
+                                rows.len()
+                            ),
                             timestamp: Utc::now().to_rfc3339(),
                         })
                     }

@@ -491,6 +491,117 @@ def test_full_engine_cycle_ipc_telemetry_and_target_filtering(tmp_path: Path) ->
     assert status_summary["status"] == "ONLINE"
     assert status_summary["kuzu_query_errors_count"] == 0
     assert status_summary["gate_b_verified_count"] == len(report["gate_b_verified_candidates"])
+    assert status_summary["gate_b_bayes_precision"] is None
+    assert status_summary["gate_d_status"] == "UNKNOWN_NO_LIVE_PROBE"
+    assert status_summary["gate_d_telemetry_available"] is False
+
+    # Verify lock-free W1-W10 JSON index published cleanly (Rust kuzu_cache.rs contract)
+    w_index_path = shm_dir / "kuzu_l2_w1_w10_index.json"
+    assert w_index_path.is_file()
+    w_index = json.loads(w_index_path.read_text(encoding="utf-8"))
+    assert w_index["corpus_sha256"] == report["corpus_sha256"]
+    assert isinstance(w_index["db_mtime"], float)
+    assert "vulnerable_core::swap_wad" in w_index["by_target"]
+    assert "swap_wad" in w_index["by_target"]
+    assert len(w_index["by_target"]["vulnerable_core::swap_wad"]["hints"]) >= 1
+    assert len(w_index["by_target"]["swap_wad"]["findings"]) >= 1
+
+    # Verify staging DB & WAL artifacts cleaned up (0 idle locks / 0 .wal leftovers)
+    assert not (workdir / "kuzu_l2_db.staging").exists()
+    assert not (workdir / "kuzu_l2_db.wal").exists()
+    assert (workdir / "kuzu_l2_state.json").is_file()
+
+
+def test_hash_delta_gated_idle_skip_ro_index_recovery_and_zero_mocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Paket B: Unchanged corpus skips MoveAstParser & RW populate; missing SHM index recovers RO; zero mocks."""
+    from scripts.shadow_movy_l0_l9_engine import GateDCircuitBreakerMonitor
+
+    targets_root = tmp_path / "move_targets"
+    _build_package_from_source(targets_root, "prod_vuln_v1", VULNERABLE_MOVE_V1, version=1)
+    _build_package_from_source(
+        targets_root,
+        "prod_vuln_v2",
+        "module defi::prod_v2 { public fun noop() {} }",
+        version=2,
+    )
+
+    # Create mockable native Movy bytecode graph artifacts for zero-redundancy harvesting
+    harvest_dir = tmp_path / "movy_runs" / "cetus" / "output_latest"
+    harvest_dir.mkdir(parents=True, exist_ok=True)
+    internal_graph_json = harvest_dir / "movy_internal_graph.json"
+    internal_graph_json.write_text(
+        json.dumps({
+            "package": "harvested_bytecode_pkg",
+            "shared_objects": [{"name": "HarvestedPool"}],
+            "cap_objects": [{"name": "HarvestedAdminCap"}],
+            "functions": [{"module": "router", "name": "swap_harvested", "visibility": "public"}],
+        }),
+        encoding="utf-8",
+    )
+    sa_json = harvest_dir / "static_analysis.json"
+    sa_json.write_text(
+        json.dumps({"detectors": {"precision_loss": [{"fn": "swap_harvested"}]}}),
+        encoding="utf-8",
+    )
+
+    workdir = tmp_path / "movy_engine"
+    shm_dir = tmp_path / "shadow_ipc"
+
+    engine = MovyOfflineEngine(
+        workdir=str(workdir),
+        ipc_dir=str(shm_dir),
+        search_paths=[str(targets_root)],
+        include_defensive_audit=False,
+        run_movy_campaigns=False,
+        harvest_artifact_paths=[str(internal_graph_json), str(sa_json)],
+    )
+
+    # Cycle 1: builds via atomic staging-swap + harvests bytecode graph
+    rep1 = engine.execute_full_cycle()
+    assert rep1["ingest_skipped_unchanged"] is False
+    assert rep1["harvest_stats"]["artifacts_scanned"] == 2
+    assert rep1["harvest_stats"]["internal_graph_functions"] == 1
+    assert rep1["harvested_static_detectors_count"] == 1
+
+    # Verify Gate B same-source echo honesty & zero hardcoded L2 defaults
+    for cand in rep1["gate_b_verified_candidates"]:
+        assert cand["same_source_echo"] is True
+        assert cand["independent_witnesses"] is False
+        assert cand["bayes_precision"] is None
+        assert cand["meets_gate_b"] is False
+
+    # Verify Gate D honest no-probe behavior vs live probe behavior
+    cb = GateDCircuitBreakerMonitor()
+    no_probe = cb.evaluate_state()
+    assert no_probe["status"] == "UNKNOWN_NO_LIVE_PROBE"
+    assert no_probe["telemetry_available"] is False
+    assert no_probe["is_tripped"] is False
+    assert no_probe["metrics"] == {}
+
+    live_tripped = cb.evaluate_state({"measured_tvl_drop_bps": 650})
+    assert live_tripped["status"] == "CIRCUIT_BREAKER_ACTIVE"
+    assert live_tripped["telemetry_available"] is True
+    assert live_tripped["is_tripped"] is True
+
+    # Verify zero synthetic L2 defaults (breaker_cap == 0, tau_keeper == 0, staleness == 0 when absent)
+    with KuzuL2Graph(db_path=str(workdir / "kuzu_l2_db")) as ro_g:
+        assert ro_g.ensure_open(read_only=True) is True
+        _c, rows_so = ro_g._fetch_all("MATCH (o:SharedObject) RETURN o.breaker_cap;")
+        assert all(int(r[0]) == 0 for r in rows_so)
+        _c, rows_ora = ro_g._fetch_all("MATCH (o:Oracle) RETURN o.tau_keeper, o.staleness_window_ms;")
+        assert all(int(r[0]) == 0 and int(r[1]) == 0 for r in rows_ora)
+
+    # Cycle 2 (unchanged corpus): MUST skip MoveAstParser AND RW populate()
+    monkeypatch.setattr(MoveAstParser, "parse_file", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("MoveAstParser should be skipped on unchanged hash")))
+    monkeypatch.setattr(KuzuL2Graph, "populate", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("RW populate() should be skipped on unchanged hash")))
+
+    # Delete SHM index to prove RO recovery without RW lock
+    (shm_dir / "kuzu_l2_w1_w10_index.json").unlink()
+    rep2 = engine.execute_full_cycle()
+    assert rep2["ingest_skipped_unchanged"] is True
+    assert rep2["corpus_sha256"] == rep1["corpus_sha256"]
+    assert (shm_dir / "kuzu_l2_w1_w10_index.json").is_file()
+    assert (shm_dir / "kuzu_l2_summary.json").is_file()
 
 
 def test_env_configurable_rpc_checkpoint_and_clean_search_paths() -> None:

@@ -85,7 +85,11 @@ CANONICAL_ORACLES_4: Dict[str, Dict[str, Any]] = {
 
 @dataclass
 class ProofResult:
-    """Canonical ProofResult matching BigQuery `shadow_asi_arch.canonical_prover_results`."""
+    """Canonical ProofResult matching BigQuery `shadow_asi_arch.canonical_prover_results`.
+
+    Offline toy/synthetic Z3 proof models carry `provenance="CALIBRATION_TOY_MODEL_ONLY"`
+    and `is_mainnet_finding=False` per AGENTS.md §4.1.
+    """
     result_id: str
     protocol_name: str
     package_id: str
@@ -102,9 +106,16 @@ class ProofResult:
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
     counterexample_trace: str = "None"
+    provenance: str = "CALIBRATION_TOY_MODEL_ONLY"
+    is_mainnet_finding: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+    def to_dict(self, include_provenance: bool = False) -> Dict[str, Any]:
+        """Serialize to dict; defaults to exact 14-column BigQuery `canonical_prover_results` schema."""
+        d = asdict(self)
+        if not include_provenance:
+            d.pop("provenance", None)
+            d.pop("is_mainnet_finding", None)
+        return d
 
 
 @dataclass
@@ -775,11 +786,13 @@ class RealFrameworkRunner:
                 asdict(m)
                 for m in navi_modules
             ],
-            "canonical_proof_results": [p.to_dict() for p in proof_results],
+            "canonical_proof_results": [p.to_dict(include_provenance=True) for p in proof_results],
             "summary": {
                 "total_proofs": len(proof_results),
                 "properties_holding": sum(1 for p in proof_results if p.property_holds),
                 "counterexamples_found": sum(1 for p in proof_results if p.counterexample_found),
+                "proof_provenance": "CALIBRATION_TOY_MODEL_ONLY",
+                "is_mainnet_finding": False,
                 "average_spec_coverage": round(
                     sum(p.spec_coverage for p in proof_results) / max(1, len(proof_results)), 4
                 ),

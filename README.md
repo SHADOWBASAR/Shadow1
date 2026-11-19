@@ -23,6 +23,10 @@ SHADOW verbindet Domänenwissen/Recall, Invariantenplanung, native Framework-Aus
 4. [Progress](docs/progress.json), [Claims](docs/coordination.json), [Kommunikation](docs/00-AGENT-COMMUNICATION.md#agent-protocol).
 
 Neue Chats laden [Handoff](docs/00-EDITOR-HANDOFF.md) und passende Quellabschnitte. Unteragenten verwenden die [Vorlage](implementation_plan.md#agent-work-order); Hauptagent prüft und integriert Ergebnisse. Ältere Leistungszahlen/Topologien/Diagramme unten sind Architektur-/Historieninhalt, kein heutiger Betriebsnachweis. Aktuelle Läufe benötigen datierte Evidenz/Progress. Wiki und Wissensindizes sind versionierte Projektionen, keine zweite Planung.
+
+**V14-Recovery und stufenweise Prüfplanung:** [Plan §31.16](implementation_plan.md#v14-plan-review-and-recovery-integration-20261119). **Artefakte und Beweisgrenzen:** [artifacts/README.md](artifacts/README.md). Der Desktop enthält zusätzliche Archive, Gemini-Forschung, PDF-Extraktionen und Chatnotizen; diese werden zunächst als historische Quelleninventare behandelt und weder automatisch zusammengeführt noch hochgeladen.
+
+**Gesamtsystem-/Archivabgleich:** [Cross-source architecture & recovery gap map](docs/reports/full-system-architecture-gap-and-recovery-map-2026-11-19.json) ergänzt V13/V14 um Git-Historie, Desktop-Archive, Speicher-/Cloud-Projektionen, Agenten-Governance und optionale neuronale Memory-Experimente – mit zeitlichen und evidenzbezogenen Grenzen.
 **Entwicklungsstände:** Ursprüngliche Multi-Tier-Steuerung zuerst; SMT/Prover als Werkzeugrolle, historische4D-Bezeichnung und späterer KuzuL2-Layer getrennt zuordnen. Keine spätere Komponente als pauschale Voraussetzung des früheren Betriebs behandeln. Details: Implementierungsplan§31.9.3a.
 
 Die Backup-README nennt [01: Framework-/Rust-Spezifikation](docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md), [02: Agenten-Memory/RAG](docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md) und [03: Domänenwissen/Kombinatorik](docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) als technische Grundlagen. Gezielt passende Abschnitte verwenden; historische Befehle/Targets und Toolzählungen vor heutiger Nutzung prüfen. Vier Karten Program/State/Economic/Causal sind gesondert zu rekonstruieren.
@@ -53,10 +57,10 @@ Migration und Kostenabschluss: GitHub Copilot. Koordination/Index/CI: Codex. Akt
 
 
 **Offizielles Hauptverzeichnis & System-Index**
-**Projektzuordnung:** `config/gcp-targets.json` | **Aktueller Status:** `docs/progress.json`
-**Doktrin:** Zero-Belobog & Sovereign Movy v0.0.4 Core + 8 Orthogonale Verifikationsframeworks
+**Projektzuordnung:** `config/gcp-targets.json` | **Aktueller Arbeitszeiger:** `docs/coordination.json#/current_execution` | **Status:** `docs/progress.json`
+**Architekturstatus:** historische Blueprints und aktuelle Betriebsnachweise strikt trennen; gültige Basis und offene V14-Prüfphasen siehe [Plan §31.16](implementation_plan.md#v14-plan-review-and-recovery-integration-20261119). Aktuell installierte VM-Binaries sind nicht automatisch die laufenden Prozesse; siehe datierten Progress.
 **Kognitionszyklus:** Adaptive Verantwortlichkeiten Erkenntnis/Ausführung/Vertrauen mit Graph- und Gedächtnisvermittlung ([Plan §31.10](implementation_plan.md#cognitive-phase-contracts)).
-**Letzte Aktualisierung:** 2026-11-13
+**Letzter Strukturabgleich:** 2026-11-19 (ohne Runtime-Abnahme)
 
 ---
 

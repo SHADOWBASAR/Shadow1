@@ -343,6 +343,7 @@ class GuardRejectionReason(str, enum.Enum):
     PATCHED_REGRESSION_FP = "PATCHED_REGRESSION_FP"
     UNREACHABLE_CHAIN_STATE = "UNREACHABLE_CHAIN_STATE"
     NEGATIVE_NET_PROFIT = "NEGATIVE_NET_PROFIT"
+    TECHNICAL_WITNESS_SUB_THRESHOLD = "TECHNICAL_WITNESS_SUB_THRESHOLD"
     DUPLICATE_FINDING = "DUPLICATE_FINDING"
 
 
@@ -367,8 +368,8 @@ class FindingInputCandidate:
     has_admin_cap_guard: bool = False
     has_treasury_cap_guard: bool = False
     patched_ground_truth_fp_count: int = 0
-    fork_reproducibility: float = 0.98
-    delta_accum_net: float = 844970.0
+    fork_reproducibility: float = 0.0
+    delta_accum_net: float = 0.0
     concrete_witness: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -381,6 +382,9 @@ class GuardVerdict:
     bounty_gate_score: float
     verdict_detail: str
     defensive_invariant_recommendation: Optional[str] = None
+    economic_tier: str = "UNCLASSIFIED"
+    e2_technical_verified: bool = False
+    e3_bounty_eligible: bool = False
 
 
 class AntiFalsePositiveAndDuplicateGate:
@@ -448,15 +452,20 @@ class AntiFalsePositiveAndDuplicateGate:
                 verdict_detail=f"REJECTED: Duplicate finding with identical canonical hash {dedup_hash[:16]} already registered in corpus.",
             )
 
-        # 2. Multi-Solver-Konsens (Rule 4: solver_1 != solver_2)
-        if cand.primary_solver_family.strip().lower() == cand.secondary_solver_family.strip().lower():
+        # 2. Multi-Solver-Konsens (Rule 4: solver_1 != solver_2 and both non-empty)
+        p_fam = cand.primary_solver_family.strip().lower()
+        s_fam = cand.secondary_solver_family.strip().lower()
+        if not p_fam or not s_fam or p_fam == s_fam:
             return GuardVerdict(
                 finding_id=cand.finding_id,
                 passed_all_guards=False,
                 rejection_reason=GuardRejectionReason.SAME_SOLVER_ECHO,
                 dedup_hash=dedup_hash,
-                bounty_gate_score=0.20,
-                verdict_detail="REJECTED: Same-solver echo violation. Primary and secondary verification backends share identical solver family.",
+                bounty_gate_score=0.0,
+                verdict_detail="REJECTED: Same-solver echo or missing independent solver family.",
+                economic_tier="REJECTED_PRE_E2",
+                e2_technical_verified=False,
+                e3_bounty_eligible=False,
             )
 
         # 3. Non-Vacuity-Guard (Rule 3)
@@ -466,8 +475,11 @@ class AntiFalsePositiveAndDuplicateGate:
                 passed_all_guards=False,
                 rejection_reason=GuardRejectionReason.VACUOUS_SPECIFICATION,
                 dedup_hash=dedup_hash,
-                bounty_gate_score=0.10,
+                bounty_gate_score=0.0,
                 verdict_detail="REJECTED: Vacuous specification detected. Preconditions in 'requires' are unsatisfiable or empty.",
+                economic_tier="REJECTED_PRE_E2",
+                e2_technical_verified=False,
+                e3_bounty_eligible=False,
             )
         if cand.requires_spec_smt and not self.check_not_vacuous(cand.requires_spec_smt):
             return GuardVerdict(
@@ -475,8 +487,11 @@ class AntiFalsePositiveAndDuplicateGate:
                 passed_all_guards=False,
                 rejection_reason=GuardRejectionReason.VACUOUS_SPECIFICATION,
                 dedup_hash=dedup_hash,
-                bounty_gate_score=0.10,
+                bounty_gate_score=0.0,
                 verdict_detail="REJECTED: SMT Non-Vacuity check failed: requires precondition is mathematically UNSAT.",
+                economic_tier="REJECTED_PRE_E2",
+                e2_technical_verified=False,
+                e3_bounty_eligible=False,
             )
 
         # 4. Access-Control / Admin-Cap-Guard (Rule 1 / Intent)
@@ -486,8 +501,11 @@ class AntiFalsePositiveAndDuplicateGate:
                 passed_all_guards=False,
                 rejection_reason=GuardRejectionReason.ADMIN_PRIVILEGED_PATH,
                 dedup_hash=dedup_hash,
-                bounty_gate_score=0.15,
+                bounty_gate_score=0.0,
                 verdict_detail="REJECTED: Protected by AdminCap/TreasuryCap witness. Privileged path is intended governance operation.",
+                economic_tier="REJECTED_PRE_E2",
+                e2_technical_verified=False,
+                e3_bounty_eligible=False,
             )
 
         # 5. Patch- / Regression-Guard (Rule 5: 0 FP on patched code)
@@ -497,8 +515,11 @@ class AntiFalsePositiveAndDuplicateGate:
                 passed_all_guards=False,
                 rejection_reason=GuardRejectionReason.PATCHED_REGRESSION_FP,
                 dedup_hash=dedup_hash,
-                bounty_gate_score=0.25,
+                bounty_gate_score=0.0,
                 verdict_detail=f"REJECTED: False positive on patched reference version ({cand.patched_ground_truth_fp_count} violations on clean patch).",
+                economic_tier="REJECTED_PRE_E2",
+                e2_technical_verified=False,
+                e3_bounty_eligible=False,
             )
 
         # 6. State-Reachability-Guard (Rule 1 & Stage 4)
@@ -508,32 +529,70 @@ class AntiFalsePositiveAndDuplicateGate:
                 passed_all_guards=False,
                 rejection_reason=GuardRejectionReason.UNREACHABLE_CHAIN_STATE,
                 dedup_hash=dedup_hash,
-                bounty_gate_score=0.30,
-                verdict_detail="REJECTED: State reachability or compiler support failure (abort_rate >= 50% or fork_repro < 0.95).",
+                bounty_gate_score=round(max(0.0, min(1.0, cand.fork_reproducibility)) * 0.20, 4),
+                verdict_detail=(
+                    f"REJECTED: State reachability or compiler support failure "
+                    f"(compiler_supported={cand.compiler_supported}, abort_rate={cand.entry_abort_rate:.2f}, "
+                    f"fork_repro={cand.fork_reproducibility:.2f} < 0.95)."
+                ),
+                economic_tier="REJECTED_PRE_E2",
+                e2_technical_verified=False,
+                e3_bounty_eligible=False,
             )
 
-        # 7. Economic Net Extraction Guard (delta_accum_net > 0)
-        if cand.delta_accum_net <= 0:
+        # Compute 7-Factor Score strictly from real candidate inputs (zero hardcoded constants)
+        s_repro = max(0.0, min(1.0, cand.fork_reproducibility)) * 0.20
+        s_solver = 1.0 * 0.20  # Distinct non-empty primary & secondary solver families verified above
+        s_profit = (
+            min(1.0, math.log10(max(1.0, cand.delta_accum_net)) / 6.0) * 0.20
+            if cand.delta_accum_net > 0.0
+            else 0.0
+        )
+        s_patch = (1.0 if cand.patched_ground_truth_fp_count == 0 else 0.0) * 0.15
+        s_cov = max(0.0, min(1.0, 1.0 - cand.entry_abort_rate)) * 0.10
+        s_provenance = (1.0 if bool(cand.concrete_witness) else 0.5) * 0.10
+        s_spec = (1.0 if cand.requires_spec_smt else 0.5) * 0.05
+        total_score = round(s_repro + s_solver + s_profit + s_patch + s_cov + s_provenance + s_spec, 4)
+
+        # 7. Separate Technical Verification (E2) from Economic Bounty Prioritization (E3: > $100)
+        # Per AGENTS.md §4.5: valid <= $100 technical findings are NEVER suppressed as False Positives.
+        if cand.delta_accum_net < 0.0:
             return GuardVerdict(
                 finding_id=cand.finding_id,
                 passed_all_guards=False,
                 rejection_reason=GuardRejectionReason.NEGATIVE_NET_PROFIT,
                 dedup_hash=dedup_hash,
-                bounty_gate_score=0.35,
-                verdict_detail=f"REJECTED: Net economic extraction delta_accum_net <= 0 ({cand.delta_accum_net} <= 0). Gas exceeds profit.",
+                bounty_gate_score=total_score,
+                verdict_detail=(
+                    f"E2 technical guards passed, but net economic extraction is negative "
+                    f"(delta_accum_net={cand.delta_accum_net} < 0; gas exceeds profit)."
+                ),
+                economic_tier="NEGATIVE_NET_PROFIT",
+                e2_technical_verified=True,
+                e3_bounty_eligible=False,
             )
 
-        # ALL GUARDS PASSED! Compute 7-Factor Bounty Score
-        s_repro = cand.fork_reproducibility * 0.20
-        s_solver = 0.98 * 0.20 # Disjoint solvers passed
-        s_profit = 1.00 * 0.20 # Positive profit
-        s_patch = 1.00 * 0.15  # 0 FP on patch
-        s_cov = 0.90 * 0.10    # Deep branch coverage
-        s_provenance = 1.00 * 0.10 # Normalized digest match
-        s_spec = 1.00 * 0.05   # Non-vacuous spec
-        total_score = s_repro + s_solver + s_profit + s_patch + s_cov + s_provenance + s_spec
+        if cand.delta_accum_net <= 100.0:
+            return GuardVerdict(
+                finding_id=cand.finding_id,
+                passed_all_guards=False,
+                rejection_reason=GuardRejectionReason.TECHNICAL_WITNESS_SUB_THRESHOLD,
+                dedup_hash=dedup_hash,
+                bounty_gate_score=total_score,
+                verdict_detail=(
+                    f"E2_TECHNICAL_WITNESS_SUB_THRESHOLD: Technical verification passed, "
+                    f"not a False Positive; below E3 >$100 bounty threshold (delta_accum_net={cand.delta_accum_net})."
+                ),
+                defensive_invariant_recommendation=(
+                    f"Defensive Recommendation (E2): Enforce strict invariant on "
+                    f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}."
+                ),
+                economic_tier="E2_TECHNICAL_WITNESS_SUB_THRESHOLD",
+                e2_technical_verified=True,
+                e3_bounty_eligible=False,
+            )
 
-        # Register hash in seen set
+        # ALL E2 + E3 GUARDS PASSED! Register hash in seen set
         self.seen_dedup_hashes.add(dedup_hash)
 
         return GuardVerdict(
@@ -541,10 +600,13 @@ class AntiFalsePositiveAndDuplicateGate:
             passed_all_guards=True,
             rejection_reason=GuardRejectionReason.NONE,
             dedup_hash=dedup_hash,
-            bounty_gate_score=round(total_score, 4),
-            verdict_detail=f"PASSED: Fully verified ground-truth defect. 7-Factor Bounty Score: {round(total_score, 4)} >= 0.85.",
+            bounty_gate_score=total_score,
+            verdict_detail=f"PASSED (E3): Verified ground-truth defect with delta_accum_net={cand.delta_accum_net} > $100. Score: {total_score}.",
             defensive_invariant_recommendation=(
                 f"Defensive Recommendation: Enforce strict invariant on {cand.target_protocol}::{cand.target_module}::{cand.target_function} "
                 f"with atomic assertion before commit and post-execution net reserve check."
             ),
+            economic_tier="E3_BOUNTY_ELIGIBLE",
+            e2_technical_verified=True,
+            e3_bounty_eligible=True,
         )

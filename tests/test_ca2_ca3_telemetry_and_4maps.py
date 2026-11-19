@@ -569,6 +569,7 @@ def test_ca3_python_4maps_divergence_from_sql_and_tvf_consumer_contracts() -> No
 
 
 def test_ca4_adk_swarm_app_canonical_verify_endpoint(tmp_path: Path) -> None:
+    pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from cloud_platform.adk_swarm_app.main import app
 
@@ -586,3 +587,177 @@ def test_ca4_adk_swarm_app_canonical_verify_endpoint(tmp_path: Path) -> None:
     assert body["solver_engine"] == "sui_prover_z3_smt"
     assert body["graph_context_applied"] is True
     assert Path(body["persisted_path"]).exists() or body["persisted"] is True
+
+
+def test_paket_b_4maps_kuzu_l1_projection_and_workflow_zero_mock_contracts(tmp_path: Path) -> None:
+    """Paket B regression: 4-Maps L1 hash-gated projection, reproduced_on_fork=False, AntiFpGate, PropertySpec, Matrix, Z3/ADK provenance."""
+    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+    from sui_audit_workflow.adk_canonical_pipeline import (
+        AdkCanonicalAuditPipeline,
+        AgentParameters,
+        ExecutorAgent,
+        OpsParameters,
+        OptimizerAgent,
+    )
+    from sui_audit_workflow.anti_fp_gate import AntiFpGate
+    from sui_audit_workflow.cartography_and_4maps import (
+        AccumulationSequenceMetrics,
+        project_4maps_to_kuzu_l1,
+    )
+    from sui_audit_workflow.framework_execution_matrix import (
+        FRAMEWORK_EXECUTION_MATRIX,
+        build_nonlinear_verification_plan,
+        execute_nonlinear_verification_plan,
+    )
+    from sui_audit_workflow.property_spec import (
+        ExecutionStatus,
+        PropertySpec,
+        PropertyStatus,
+        StateBinding,
+        TransitionScope,
+    )
+    from sui_audit_workflow.real_framework_runner import RealFrameworkRunner
+    from sui_audit_workflow.z3_formal_prover import Z3FormalProver
+
+    # 1. cartography_and_4maps: default reproduced_on_fork=False & hash-gated Kùzu L1 projection (0 DDL collision)
+    metrics = AccumulationSequenceMetrics(
+        sequence_family="test_seq",
+        temporal_window="intra_ptb",
+        runs=2,
+        state_versions=("v1",),
+        cumulative_value_delta=10.0,
+        cumulative_reserve_delta=-10.0,
+        cumulative_share_drift=0.01,
+        cumulative_debt_drift=0.0,
+        oracle_age_and_deviation=0.0,
+        rounding_remainder_sum=1,
+        unique_state_transitions=2,
+        version_mix=("v1",),
+        cross_protocol_path_count=1,
+        reproducibility_score=0.9,
+    )
+    assert metrics.to_argon_evidence_packet("DRIFT")["reproduced_on_fork"] is False
+
+    snap = FourMapSnapshot(
+        program_map={"package_versions": ["v1"]},
+        state_map={"shared_and_owned_objects": []},
+        economic_map={
+            "navi_and_defi_entities": [
+                {"node_id": "navi::pool::Reserve", "label": "Reserve", "has_version_field": True, "fields": ["id", "version"]}
+            ],
+            "oracle_consumers": [{"function_id": "navi::oracle::read_price", "checks_staleness": False}],
+            "rounding_drift_paths": [{"function_id": "navi::math::div_mul", "defect": "div_before_mul"}],
+        },
+        causal_map={
+            "causal_edges": [
+                {"source": "fn_a", "edge_type": ct, "target": f"tgt_{i}", "channel": "Betrag"}
+                for i, ct in enumerate(CAUSAL_EDGE_TYPES)
+            ]
+        },
+        snapshot_sha256="sha256_paket_b_4maps_test",
+    )
+    with KuzuCpgEngine(db_path=str(tmp_path / "l1_4maps_db"), max_db_size_mb=64) as eng:
+        p1 = project_4maps_to_kuzu_l1(snap, eng, protocol_name="NAVI_Prime")
+        assert p1["status"] == "PROJECTED"
+        assert p1["edges_projected"] == 6
+        assert set(p1["causal_edge_types_projected"]) == set(CAUSAL_EDGE_TYPES)
+        # Second call with identical snapshot_sha256 skips writes cleanly
+        p2 = project_4maps_to_kuzu_l1(snap, eng, protocol_name="NAVI_Prime")
+        assert p2["status"] == "SKIPPED_UNCHANGED"
+        assert p2["edges_projected"] == 0
+
+    # 2. AntiFpGate: single-tool bypass closed + E2 vs E3 separation + real score computation
+    afp = AntiFpGate()
+    single_tool = afp.evaluate_candidate({
+        "finding_id": "F-SINGLE",
+        "primary_solver_family": "Z3",
+        "secondary_solver_family": "",
+        "has_prover_counterexample": True,
+        "concrete_witness": {"n": 1},
+        "delta_accum_net": 5000.0,
+        "fork_reproducibility": 1.0,
+    })
+    assert single_tool.passed is False
+    assert single_tool.gate_stage_failed == "Gate_B"
+
+    e2_sub = afp.evaluate_candidate({
+        "finding_id": "F-E2-SUB",
+        "primary_solver_family": "Z3",
+        "secondary_solver_family": "Movy",
+        "target_function": "swap",
+        "root_cause_ast_sink": "checked_shlw",
+        "delta_accum_net": 50.0,
+        "fork_reproducibility": 1.0,
+        "concrete_witness": {"n": 1},
+    })
+    assert e2_sub.passed is False  # Below E3 >$100
+    assert e2_sub.is_true_positive is True  # Valid E2 technical witness, NOT False Positive
+    assert e2_sub.details["economic_tier"] == "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
+
+    e3_high = afp.evaluate_candidate({
+        "finding_id": "F-E3-HIGH",
+        "primary_solver_family": "Z3",
+        "secondary_solver_family": "Movy",
+        "target_function": "swap_e3",
+        "root_cause_ast_sink": "checked_shlw_e3",
+        "delta_accum_net": 50000.0,
+        "fork_reproducibility": 1.0,
+        "concrete_witness": {"n": 1},
+    })
+    assert e3_high.passed is True
+    assert e3_high.details["economic_tier"] == "E3_BOUNTY_ELIGIBLE"
+    assert e3_high.bounty_score > e2_sub.bounty_score
+
+    # 3. PropertySpec: Zero-Belobog compile_movy_oracle, UNKNOWN/INFORMATIONAL_LINT, target-bound artifacts
+    assert ExecutionStatus.UNKNOWN.value == "UNKNOWN"
+    assert PropertyStatus.INFORMATIONAL_LINT.value == "INFORMATIONAL_LINT"
+    pspec = PropertySpec(
+        property_id="PROP-CETUS-SHLW",
+        intent="Prevent shift overflow",
+        target_versions=["0x1eabed72"],
+        state_bindings={"pool": StateBinding("0xcf99", "cetus_clmm::clmm_math::Pool", True, 0.0, ["liquidity"])},
+        preconditions=["shift == 64"],
+        transition_scope=TransitionScope.SINGLE_CALL,
+        observation="(val >> 192) == 0",
+        source_refs=["cetus_clmm::clmm_math::checked_shlw"],
+    )
+    assert not hasattr(pspec, "compile_belobog_oracle")
+    compiled = pspec.compile_all()
+    assert "movy_oracle" in compiled["artifacts"]
+    assert "belobog_oracle" not in compiled["artifacts"]
+    assert "target_pkg::target_mod::target_fun" not in compiled["artifacts"]["sui_prover_spec"]["msl_code"]
+    assert "cetus_clmm::clmm_math::checked_shlw" in compiled["artifacts"]["sui_prover_spec"]["msl_code"]
+    assert "assert!(true, 0)" not in compiled["artifacts"]["regression_test"]["test_code"]
+    assert "(val >> 192) == 0" in compiled["artifacts"]["regression_test"]["test_code"]
+    assert compiled["artifacts"]["parallax_replay"]["ptb_simulation_payload"]["grpc_service"] == "sui.rpc.v2.TransactionExecutionService"
+
+    # 4. framework_execution_matrix: TransactionExecutionService/SimulateTransaction & real .smt2 CLI
+    assert "sui.rpc.v2.TransactionExecutionService" in FRAMEWORK_EXECUTION_MATRIX["parallax_sui_fork"].default_cli_flags
+    plan = build_nonlinear_verification_plan("NAVI_Prime")
+    assert "sui.rpc.v2.TransactionExecutionService/SimulateTransaction" in plan["nonlinear_stages"][3]["command"]
+    assert "ReplayService" not in plan["nonlinear_stages"][3]["command"]
+    exec_plan = execute_nonlinear_verification_plan("NAVI_Prime", execute_live_commands=False)
+    z3_stage = next(s for s in exec_plan["stage_results"] if s["framework"] == "z3_cvc5_smt")
+    assert z3_stage["smt2_cli_bypassed"] is False
+
+    # 5. Z3FormalProver & RealFrameworkRunner provenance tagging
+    z3_all = Z3FormalProver().run_all_formal_proofs()
+    assert z3_all["provenance"] == "CALIBRATION_TOY_MODEL_ONLY"
+    assert z3_all["is_mainnet_finding"] is False
+    assert all(p["provenance"] == "CALIBRATION_TOY_MODEL_ONLY" and p["is_mainnet_finding"] is False for p in z3_all["proofs"])
+
+    runner_proofs = RealFrameworkRunner().verify_all_invariants()
+    assert all(p.provenance == "CALIBRATION_TOY_MODEL_ONLY" and p.is_mainnet_finding is False for p in runner_proofs)
+
+    # 6. ADK pipeline: potential_anomaly_detected=False when execute_live_commands=False & real OptimizerAgent metrics
+    ex = ExecutorAgent(AgentParameters("ExecutorAgent", ["movy_sui_fuzz"]))
+    off_res = ex.run_movy_concolic({"protocol": "NAVI_Prime", "module_name": "lending"}, max_eval_scan=10, execute_live_commands=False)
+    assert off_res["potential_anomaly_detected"] is False
+
+    opt = OptimizerAgent(AgentParameters("OptimizerAgent", ["pareto"]), OpsParameters())
+    opt_zero = opt.optimize_run({"latency_ms": 100, "cost_usd": 0.0, "proofs_executed": 0, "counterexamples_found": 0})
+    assert opt_zero["pareto_fitness"] is None
+    assert opt_zero["optimization_action"] == "NO_VERIFICATION_RUNS_MEASURED"
+    opt_real = opt.optimize_run({"latency_ms": 100, "cost_usd": 0.0, "proofs_executed": 4, "counterexamples_found": 1, "live_executed": True})
+    assert opt_real["measured_tpr"] == 0.25
+    assert opt_real["optimization_action"] == "WITHIN_BUDGET_AND_LATENCY"

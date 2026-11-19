@@ -21,11 +21,11 @@ use crate::sched::MoveFuzzInputScore;
 use crate::state::{ExtraNonSerdeFuzzState, HasExtraState, HasFuzzEnv, SuperState};
 use crate::utils::{AppendOutcomeFeedback, SelectiveCorpus};
 use libafl::{
-    Evaluator, Fuzzer, HasMetadata, StdFuzzer,
+    Evaluator, Fuzzer, HasMetadata, HasNamedMetadata, StdFuzzer,
     corpus::{Corpus, InMemoryCorpus, InMemoryOnDiskCorpus},
     events::{ProgressReporter, SimpleEventManager},
     feedback_and_fast,
-    feedbacks::{CrashFeedback, ExitKindFeedback, MaxMapPow2Feedback},
+    feedbacks::{CrashFeedback, ExitKindFeedback, MapFeedbackMetadata, MaxMapPow2Feedback},
     monitors::SimpleMonitor,
     schedulers::WeightedScheduler,
     stages::{CalibrationStage, StdMutationalStage},
@@ -37,12 +37,29 @@ use serde::{Deserialize, Serialize};
 pub struct EvaluationMetrics {
     pub instructions_sum: u64,
     pub coverage_hits: u64,
+    #[serde(default)]
+    pub code_fb_edges_hit: u64,
+    #[serde(default)]
+    pub code_fb_edges_total: u64,
     pub executions_total: u64,
     pub seeds_counts: u64,
     pub abort_seeds: u64,
     pub crashes_count: u64,
     pub cycle: u64,
     pub timestamp: u64,
+}
+
+pub fn read_code_fb_coverage<S: HasNamedMetadata>(state: &S) -> (u64, u64) {
+    if let Some(map_meta) = state
+        .named_metadata_map()
+        .get::<MapFeedbackMetadata<u8>>("code-fb")
+    {
+        let map_len = map_meta.history_map.len() as u64;
+        let non_zero = map_meta.history_map.iter().filter(|&&b| b != 0).count() as u64;
+        let edges_hit = non_zero.max(map_meta.num_covered_map_indexes as u64);
+        return (edges_hit, map_len);
+    }
+    (0, 0)
 }
 
 impl EvaluationMetrics {
@@ -820,10 +837,13 @@ where
             }
         }
 
-        let current_hits = hits.len() as u64;
+        let line_cov_hits = hits.len() as u64;
+        let (code_fb_edges_hit, code_fb_edges_total) = read_code_fb_coverage(&state);
 
         eval_metrics.instructions_sum = executor.instructions_executed();
-        eval_metrics.coverage_hits = current_hits;
+        eval_metrics.code_fb_edges_hit = code_fb_edges_hit;
+        eval_metrics.code_fb_edges_total = code_fb_edges_total;
+        eval_metrics.coverage_hits = line_cov_hits.max(code_fb_edges_hit);
         eval_metrics.executions_total = *state.executions();
         eval_metrics.seeds_counts = state.corpus().count() as u64;
         eval_metrics.abort_seeds = executor.abort_executions();
@@ -1063,6 +1083,8 @@ mod f6_metrics_tests {
         let a = EvaluationMetrics {
             instructions_sum: 77_496,
             coverage_hits: 1_234,
+            code_fb_edges_hit: 1_234,
+            code_fb_edges_total: 16_384,
             executions_total: 79_530,
             seeds_counts: 5_081,
             abort_seeds: 2_486,
@@ -1073,6 +1095,8 @@ mod f6_metrics_tests {
         let b = EvaluationMetrics {
             instructions_sum: 120_001,
             coverage_hits: 1_240, // coverage barely changes...
+            code_fb_edges_hit: 1_240,
+            code_fb_edges_total: 16_384,
             executions_total: 120_004, // ...while executions keep climbing
             seeds_counts: 5_090,
             abort_seeds: 2_500,
@@ -1105,6 +1129,8 @@ mod f6_metrics_tests {
         let m = EvaluationMetrics {
             instructions_sum: 42,
             coverage_hits: 7,
+            code_fb_edges_hit: 7,
+            code_fb_edges_total: 16_384,
             executions_total: 9,
             seeds_counts: 3,
             abort_seeds: 2,
@@ -1114,13 +1140,16 @@ mod f6_metrics_tests {
         };
         let v: serde_json::Value = serde_json::to_value(&m).unwrap();
         for key in [
-            "instructions_sum", "coverage_hits", "executions_total",
-            "seeds_counts", "abort_seeds", "crashes_count", "cycle", "timestamp",
+            "instructions_sum", "coverage_hits", "code_fb_edges_hit", "code_fb_edges_total",
+            "executions_total", "seeds_counts", "abort_seeds", "crashes_count", "cycle",
+            "timestamp",
         ] {
             assert!(v.get(key).is_some(), "missing metric field {key}");
         }
         // Distinct field values must not collapse to one shared key/value.
         assert_eq!(v["instructions_sum"], 42);
+        assert_eq!(v["code_fb_edges_hit"], 7);
+        assert_eq!(v["code_fb_edges_total"], 16_384);
         assert_eq!(v["executions_total"], 9);
         assert_eq!(v["abort_seeds"], 2);
     }
@@ -1139,6 +1168,8 @@ mod f6_metrics_tests {
         let m = EvaluationMetrics {
             instructions_sum: 14_232,
             coverage_hits: 19,
+            code_fb_edges_hit: 19,
+            code_fb_edges_total: 16_384,
             executions_total: 68,
             seeds_counts: 3,
             abort_seeds: 53,
@@ -1154,6 +1185,8 @@ mod f6_metrics_tests {
         let loaded: EvaluationMetrics =
             serde_json::from_str(&std::fs::read_to_string(&json_path).unwrap()).unwrap();
         assert_eq!(loaded.instructions_sum, 14_232);
+        assert_eq!(loaded.code_fb_edges_hit, 19);
+        assert_eq!(loaded.code_fb_edges_total, 16_384);
         assert_eq!(loaded.executions_total, 68);
         assert_eq!(loaded.abort_seeds, 53);
         assert_eq!(loaded.cycle, 20);

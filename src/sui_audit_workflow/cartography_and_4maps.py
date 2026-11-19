@@ -131,7 +131,7 @@ class AccumulationSequenceMetrics:
             or self.rounding_remainder_sum > 0
         ) and self.reproducibility_score >= 0.7
 
-    def to_argon_evidence_packet(self, trigger: str, reproduced_on_fork: bool = True) -> dict[str, Any]:
+    def to_argon_evidence_packet(self, trigger: str, reproduced_on_fork: bool = False) -> dict[str, Any]:
         """Produce the compressed Argon evidence packet specified in doc_07 Page 3."""
         return {
             "sequence_family": self.sequence_family,
@@ -147,7 +147,7 @@ class AccumulationSequenceMetrics:
             "cumulative_debt_drift": self.cumulative_debt_drift,
             "rounding_remainder_sum": self.rounding_remainder_sum,
             "trigger": trigger,
-            "reproduced_on_fork": reproduced_on_fork,
+            "reproduced_on_fork": bool(reproduced_on_fork),
             "relevant_changes": list(self.relevant_changes),
         }
 
@@ -347,3 +347,231 @@ class MathematicalCartographer:
             causal_map=causal_map,
             snapshot_sha256=snap_hash,
         )
+
+
+def project_4maps_to_kuzu_l1(
+    snapshot: FourMapSnapshot,
+    kuzu_engine: Any,
+    protocol_name: str = "Sui_DeFi",
+) -> dict[str, Any]:
+    """Hash-gated projection of Map 3 (`economic_map`) and Map 4 (`CAUSAL_EDGE_TYPES`) into Kùzu L1.
+
+    Uses strictly existing `DualGraphNode` and `DualGraphEdge` tables (0 DDL collision).
+    When `snapshot.snapshot_sha256` matches the persisted sentinel node `DG_4MAPS_SNAPSHOT_STATE`,
+    returns immediately with `status="SKIPPED_UNCHANGED"` and 0 writes.
+    """
+    conn = getattr(kuzu_engine, "conn", None)
+    if conn is None:
+        return {
+            "status": "KUZU_NOT_CONNECTED",
+            "snapshot_sha256": snapshot.snapshot_sha256,
+            "nodes_projected": 0,
+            "edges_projected": 0,
+        }
+
+    sentinel_id = "DG_4MAPS_SNAPSHOT_STATE"
+    try:
+        rows, _ = kuzu_engine.query(
+            "MATCH (n:DualGraphNode {node_id: $nid}) RETURN n.content_sha256",
+            {"nid": sentinel_id},
+        )
+        if rows and str(rows[0][0]) == snapshot.snapshot_sha256:
+            return {
+                "status": "SKIPPED_UNCHANGED",
+                "snapshot_sha256": snapshot.snapshot_sha256,
+                "nodes_projected": 0,
+                "edges_projected": 0,
+            }
+    except Exception:
+        pass
+
+    lock_cm = None
+    lock_path = getattr(kuzu_engine, "lock_path", None)
+    if lock_path is not None:
+        try:
+            from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+            lock_cm = acquire_edge_writer_lock(lock_path)
+            lock_cm.__enter__()
+        except Exception:
+            lock_cm = None
+
+    nodes_projected = 0
+    edges_projected = 0
+    causal_types_seen: set[str] = set()
+    allowed_causal = set(CAUSAL_EDGE_TYPES)
+
+    def _merge_node(
+        node_id: str,
+        map_layer: str,
+        node_label: str,
+        channel: str,
+        title: str,
+        props: dict[str, Any],
+    ) -> None:
+        nonlocal nodes_projected
+        props_str = json.dumps(props, sort_keys=True)
+        sha = hashlib.sha256(f"{node_id}|{props_str}".encode("utf-8")).hexdigest()
+        conn.execute(
+            "MERGE (d:DualGraphNode {node_id: $nid}) "
+            "SET d.graph_plane = 'PROTOCOL_GRAPH', d.map_layer = $layer, d.node_label = $lbl, "
+            "d.protocol_name = $proto, d.package_version = $ver, d.channel = $ch, "
+            "d.title = $title, d.properties_json = $props, d.content_sha256 = $sha",
+            {
+                "nid": node_id,
+                "layer": map_layer,
+                "lbl": node_label,
+                "proto": protocol_name,
+                "ver": ",".join(snapshot.program_map.get("package_versions", []) or ["v1"]),
+                "ch": channel,
+                "title": title[:160],
+                "props": props_str,
+                "sha": sha,
+            },
+        )
+        nodes_projected += 1
+
+    try:
+        # 1. Project Map 3 Economic Map entities, oracle consumers, and rounding paths
+        econ = snapshot.economic_map or {}
+        for entity in econ.get("navi_and_defi_entities", []) or []:
+            raw_id = str(entity.get("node_id") or "")
+            if not raw_id:
+                continue
+            nid = f"DG_MAP3_ECON_{raw_id}"
+            _merge_node(
+                node_id=nid,
+                map_layer="Map3_EconomicMap",
+                node_label=str(entity.get("label") or "EconomicEntity"),
+                channel="Betrag",
+                title=raw_id,
+                props={
+                    "source": "cartography_and_4maps",
+                    "has_version_field": bool(entity.get("has_version_field", False)),
+                    "fields": list(entity.get("fields", [])),
+                    "snapshot_sha256": snapshot.snapshot_sha256,
+                },
+            )
+
+        for oc in econ.get("oracle_consumers", []) or []:
+            fn_id = str(oc.get("function_id") or "")
+            if not fn_id:
+                continue
+            nid = f"DG_MAP3_ORACLE_CONSUMER_{fn_id}"
+            _merge_node(
+                node_id=nid,
+                map_layer="Map3_EconomicMap",
+                node_label="OracleConsumer",
+                channel="Zeit",
+                title=fn_id,
+                props={
+                    "source": "cartography_and_4maps",
+                    "checks_staleness": bool(oc.get("checks_staleness", False)),
+                    "snapshot_sha256": snapshot.snapshot_sha256,
+                },
+            )
+
+        for rp in econ.get("rounding_drift_paths", []) or []:
+            fn_id = str(rp.get("function_id") or "")
+            if not fn_id:
+                continue
+            nid = f"DG_MAP3_ROUNDING_{fn_id}"
+            _merge_node(
+                node_id=nid,
+                map_layer="Map3_EconomicMap",
+                node_label="RoundingPath",
+                channel="Betrag",
+                title=fn_id,
+                props={
+                    "source": "cartography_and_4maps",
+                    "defect": str(rp.get("defect") or "rounding_drift"),
+                    "snapshot_sha256": snapshot.snapshot_sha256,
+                },
+            )
+
+        # 2. Project Map 4 Causal Edges across all 6 canonical CAUSAL_EDGE_TYPES
+        causal = snapshot.causal_map or {}
+        for edge in causal.get("causal_edges", []) or []:
+            src = str(edge.get("source") or "").strip()
+            dst = str(edge.get("target") or "").strip()
+            etype = str(edge.get("edge_type") or "").strip()
+            ch = str(edge.get("channel") or "Betrag").strip()
+            if not src or not dst or etype not in allowed_causal:
+                continue
+            src_nid = f"DG_MAP4_{src}"
+            dst_nid = f"DG_MAP4_{dst}"
+            _merge_node(
+                node_id=src_nid,
+                map_layer="Map4_CausalMap",
+                node_label="CausalEndpoint",
+                channel=ch,
+                title=src,
+                props={"source": "cartography_and_4maps", "snapshot_sha256": snapshot.snapshot_sha256},
+            )
+            _merge_node(
+                node_id=dst_nid,
+                map_layer="Map4_CausalMap",
+                node_label="CausalEndpoint",
+                channel=ch,
+                title=dst,
+                props={"source": "cartography_and_4maps", "snapshot_sha256": snapshot.snapshot_sha256},
+            )
+            edge_id = f"DGE_4MAP_{hashlib.sha256(f'{src_nid}|{etype}|{dst_nid}'.encode('utf-8')).hexdigest()[:16]}"
+            eprops = json.dumps(
+                {
+                    "source": "cartography_and_4maps",
+                    "causal_edge_type": etype,
+                    "snapshot_sha256": snapshot.snapshot_sha256,
+                },
+                sort_keys=True,
+            )
+            conn.execute(
+                "MATCH (a:DualGraphNode {node_id: $src}), (b:DualGraphNode {node_id: $dst}) "
+                "MERGE (a)-[r:DualGraphEdge {edge_id: $eid}]->(b) "
+                "ON CREATE SET r.edge_type = $etype, r.channel = $ch, r.properties_json = $props",
+                {
+                    "src": src_nid,
+                    "dst": dst_nid,
+                    "eid": edge_id,
+                    "etype": etype,
+                    "ch": ch,
+                    "props": eprops,
+                },
+            )
+            edges_projected += 1
+            causal_types_seen.add(etype)
+
+        # 3. Persist hash-gate sentinel node
+        conn.execute(
+            "MERGE (s:DualGraphNode {node_id: $nid}) "
+            "SET s.graph_plane = 'PROTOCOL_GRAPH', s.map_layer = 'Map4_SnapshotSentinel', "
+            "s.node_label = 'FourMapSnapshot', s.protocol_name = $proto, s.package_version = 'v13', "
+            "s.channel = 'Meta', s.title = '4-Maps Kuzu L1 Projection State', "
+            "s.properties_json = $props, s.content_sha256 = $sha",
+            {
+                "nid": sentinel_id,
+                "proto": protocol_name,
+                "props": json.dumps(
+                    {
+                        "nodes_projected": nodes_projected,
+                        "edges_projected": edges_projected,
+                        "causal_edge_types": sorted(causal_types_seen),
+                    },
+                    sort_keys=True,
+                ),
+                "sha": snapshot.snapshot_sha256,
+            },
+        )
+    finally:
+        if lock_cm is not None:
+            try:
+                lock_cm.__exit__(None, None, None)
+            except Exception:
+                pass
+
+    return {
+        "status": "PROJECTED",
+        "snapshot_sha256": snapshot.snapshot_sha256,
+        "nodes_projected": nodes_projected,
+        "edges_projected": edges_projected,
+        "causal_edge_types_projected": sorted(causal_types_seen),
+    }
