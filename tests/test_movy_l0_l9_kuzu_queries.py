@@ -15,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from edge_memory.kuzu_cpg_engine import precision_loss_oracle_utility_fp
 from scripts.shadow_movy_l0_l9_engine import (
     DualWitnessBayesFilter,
     EXPECTED_L2_REL_SCHEMAS,
@@ -41,6 +42,29 @@ ALL_W_KEYS = (
     "W9_DYNAMIC_FIELD_COLLISION",
     "W10_OBJECT_WRAPPING_UNVERIFIED",
 )
+
+
+@pytest.mark.parametrize(
+    ("signal", "digest", "expected", "reason"),
+    [
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.2}, "abc", True, "unlocated_low_confidence_utility_hint"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.9}, "abc", False, "useful_or_grounded_hint_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1, "function_id": "fn-1"}, "abc", False, "useful_or_grounded_hint_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "old", "confidence": 0.1}, "new", False, "source_digest_mismatch_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "confidence": 0.1}, "abc", False, "source_digest_mismatch_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": float("nan")}, "abc", False, "confidence_out_of_range_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1, "native_replay": True}, "abc", False, "confirmed_or_replayed_signal_preserved"),
+        ({"source_kind": "static_scanner", "confidence": 0.1}, "abc", False, "not_precision_loss_oracle"),
+    ],
+)
+def test_precision_loss_oracle_utility_fp_is_provenance_bound_and_non_destructive(signal, digest, expected, reason):
+    assert precision_loss_oracle_utility_fp(signal, source_digest=digest) == (expected, reason)
+
+
+def test_precision_loss_oracle_utility_fp_keeps_unknown_digest_for_review():
+    assert precision_loss_oracle_utility_fp(
+        {"source_kind": "PrecisionLossOracle", "confidence": 0.1}
+    ) == (False, "source_digest_unavailable_preserved")
 
 
 VULNERABLE_MOVE_V1 = """

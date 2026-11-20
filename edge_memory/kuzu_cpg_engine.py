@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 import json
+import math
 import os
 import shutil
 import sqlite3
@@ -308,6 +309,46 @@ def is_test_or_mock_symbol(
     return False
 
 
+def precision_loss_oracle_utility_fp(
+    signal: Optional[Dict[str, Any]],
+    *,
+    source_digest: Optional[str] = None,
+) -> Tuple[bool, str]:
+    """Identify low-utility numeric-oracle hints without rejecting findings.
+
+    This only classifies whether a PrecisionLossOracle hint is useful enough to
+    rank. It is not a vulnerability verdict or evidence gate. Missing or
+    mismatched provenance is intentionally retained for review, never filtered.
+    """
+    if not isinstance(signal, dict):
+        return False, "missing_or_non_object_signal"
+    source_kind = str(signal.get("source_kind") or signal.get("source") or "").strip().lower()
+    detector = str(signal.get("detector") or signal.get("oracle") or "").strip().lower()
+    if source_kind not in {"precisionlossoracle", "precision_loss_oracle", "precision-loss-oracle"} and detector not in {
+        "precisionlossoracle", "precision_loss_oracle", "precision-loss-oracle"
+    }:
+        return False, "not_precision_loss_oracle"
+    if signal.get("confirmed") or signal.get("native_replay") or signal.get("verified_finding"):
+        return False, "confirmed_or_replayed_signal_preserved"
+    if not source_digest:
+        return False, "source_digest_unavailable_preserved"
+    observed_digest = str(signal.get("source_digest") or signal.get("package_digest") or "").strip().lower()
+    expected_digest = str(source_digest).strip().lower()
+    if not observed_digest or observed_digest != expected_digest:
+        return False, "source_digest_mismatch_preserved"
+    confidence = signal.get("confidence")
+    try:
+        score = float(confidence)
+    except (TypeError, ValueError, OverflowError):
+        return False, "confidence_missing_or_invalid_preserved"
+    if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+        return False, "confidence_out_of_range_preserved"
+    has_numeric_site = any(signal.get(key) is not None for key in ("function_id", "function_name", "location", "pc"))
+    if not has_numeric_site and score < 0.75:
+        return True, "unlocated_low_confidence_utility_hint"
+    return False, "useful_or_grounded_hint_preserved"
+
+
 def build_production_defi_priority_index(
     eval_space_path: Optional[Path | str] = None,
     function_nodes_path: Optional[Path | str] = None,
@@ -445,7 +486,12 @@ def build_production_defi_priority_index(
                     oracle_linked_count += 1
 
                 sev = str(row.get("severity") or "MEDIUM").upper()
-                pw = float(row.get("priority_weight") or 0.0)
+                try:
+                    pw = float(row.get("priority_weight") or 0.0)
+                except (TypeError, ValueError, OverflowError):
+                    pw = 0.0
+                if not math.isfinite(pw):
+                    pw = 0.0
                 priority_score = round(pw + sev_weights.get(sev, 0.25) + static_boost, 4)
 
                 dedup_key = fn_id or f"{mod_name}::{fn_name}"
