@@ -87,7 +87,7 @@ def test_precision_loss_oracle_utility_fp_requires_detector_and_source_agreement
     ) == (True, "unlocated_low_confidence_utility_hint")
 
 
-def test_precision_loss_oracle_utility_hint_demotes_only_matching_index_row(tmp_path: Path):
+def test_priority_index_fixture_demotes_matching_digest_hint_and_preserves_candidate(tmp_path: Path):
     eval_path = tmp_path / "eval.jsonl.gz"
     function_path = tmp_path / "functions.jsonl"
     module_path = tmp_path / "modules.jsonl"

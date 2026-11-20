@@ -515,10 +515,13 @@ def build_production_defi_priority_index(
                     pw = 0.0
                 priority_score = round(pw + sev_weights.get(sev, 0.25) + static_boost, 4)
 
+                # Optional upstream hint is honored only when the row carries its
+                # own digest binding; ordinary corpus records have no such field.
                 utility_hint = row.get("precision_loss_oracle_hint")
+                source_binding = row.get("code_fingerprint") if "code_fingerprint" in row else row.get("package_digest")
                 utility_filtered, utility_reason = precision_loss_oracle_utility_fp(
                     utility_hint if isinstance(utility_hint, dict) else None,
-                    source_digest=str(row.get("code_fingerprint") or row.get("package_digest") or "") or None,
+                    source_digest=source_binding if isinstance(source_binding, str) else None,
                 )
                 if utility_filtered:
                     # Keep the candidate and provenance visible; only apply a
