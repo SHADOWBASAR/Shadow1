@@ -1155,6 +1155,16 @@ class KuzuL2Graph:
             ),
         }
 
+        if self.schema_valid:
+            # W2's CPG query requires package-to-function membership; preserve the
+            # concrete relationship instead of fabricating a name-based fallback.
+            queries["W2_VERSION_SKEW"] = (
+                "MATCH (p_new:Package)-[:upgraded_from]->(p_old:Package), "
+                "(p_old)-[:CONTAINS]->(f:Function)-[:writes_shared]->(o:SharedObject) "
+                "WHERE NOT (f)-[:guards]->(o) "
+                "RETURN f.id, p_new.name, p_old.name, o.name;"
+            )
+
         if not self.schema_valid:
             drift_msg = (
                 f"SchemaDriftError: Kùzu L2 schema mismatch ({len(self.schema_errors)} issues): "
@@ -1199,6 +1209,37 @@ class KuzuL2Graph:
                 "hits": hits[:50],  # cap representation
                 "error": err_msg,
             }
+
+        # W11 is a source-visibility hint produced by the same L2 indexer.
+        # It is deliberately structural only; it never becomes a witness.
+        w11_hits: List[List[str]] = []
+        w11_error: Optional[str] = None
+        w11_res = None
+        try:
+            w11_res = self.conn.execute(
+                "MATCH (f:Function) "
+                "WHERE f.is_entry_or_public = true "
+                "RETURN f.id, f.name, f.pkg, f.module LIMIT 500;"
+            )
+            while w11_res.has_next():
+                w11_hits.append([str(col) for col in w11_res.get_next()])
+        except Exception as exc:
+            w11_error = f"{exc.__class__.__name__}: {exc}"
+            query_errors["W11_PUBLIC_PACKAGE_ENTRY"] = w11_error
+            print(f"[Kuzu L2 Query Error] W11_PUBLIC_PACKAGE_ENTRY: {w11_error}", file=sys.stderr)
+        finally:
+            if w11_res is not None and hasattr(w11_res, "close"):
+                try:
+                    w11_res.close()
+                except Exception:
+                    pass
+        results["W11_PUBLIC_PACKAGE_ENTRY"] = {
+            "cypher": "MATCH entry_or_public functions (structural hint only)",
+            "hit_count": len(w11_hits),
+            "hits": w11_hits[:50],
+            "error": w11_error,
+            "evidence_class": "static_structural_hint",
+        }
 
         results["query_errors"] = query_errors
         self.last_query_errors = dict(query_errors)
@@ -2073,6 +2114,13 @@ class MovyOfflineEngine:
             if w_id == "query_errors" or not isinstance(w_data, dict):
                 continue
             rel = _W_QUERY_TO_RELATION.get(w_id, "")
+            if w_data.get("error"):
+                # Preserve a failed query as an explicit unavailable diagnostic;
+                # never manufacture a hint from a zero-row/error response.
+                for container in (by_target, by_module):
+                    for bucket in container.values():
+                        bucket.setdefault("query_errors", {})[w_id] = str(w_data["error"])
+                continue
             for row in w_data.get("hits", []):
                 if not row:
                     continue

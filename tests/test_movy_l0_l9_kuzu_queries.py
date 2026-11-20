@@ -331,6 +331,11 @@ def test_populate_cap_pk_dedup_oracles_and_w1_w10_vulnerable_hits(tmp_path: Path
             assert wk in w_res
             assert w_res[wk]["error"] is None
             assert w_res[wk]["hit_count"] > 0, f"Expected vulnerable hit for {wk}, got {w_res[wk]}"
+        w11 = w_res["W11_PUBLIC_PACKAGE_ENTRY"]
+        assert w11["error"] is None
+        assert w11["evidence_class"] == "static_structural_hint"
+        assert w11["hit_count"] > 0
+        assert len(w11["hits"]) <= 50
 
         # Verify Gate B dual-witness filter produces > 0 candidates on vulnerable fixture
         arith_findings = MoveArithmeticPreFilter.audit_package(pkg_v1)
@@ -372,6 +377,9 @@ def test_w1_w10_and_gate_b_clean_on_safe_patched_fixture(tmp_path: Path) -> None
             assert w_res[wk]["error"] is None
             assert w_res[wk]["hit_count"] == 0, f"Expected 0 hits for safe fixture on {wk}, got {w_res[wk]}"
             assert w_res[wk]["hits"] == []
+        # W11 is a syntax/visibility index, not a vulnerability signal.
+        assert w_res["W11_PUBLIC_PACKAGE_ENTRY"]["error"] is None
+        assert w_res["W11_PUBLIC_PACKAGE_ENTRY"]["evidence_class"] == "static_structural_hint"
 
         arith_findings = MoveArithmeticPreFilter.audit_package(pkg_safe_v1)
         gate_b = DualWitnessBayesFilter.filter_candidates(w_res, arith_findings)
