@@ -453,6 +453,7 @@ def build_production_defi_priority_index(
 
     total_scanned = 0
     filtered_test_or_mock = 0
+    precision_loss_utility_hints = 0
     production_candidates = 0
     oracle_linked_count = 0
     best_by_function: Dict[str, Dict[str, Any]] = {}
@@ -514,6 +515,17 @@ def build_production_defi_priority_index(
                     pw = 0.0
                 priority_score = round(pw + sev_weights.get(sev, 0.25) + static_boost, 4)
 
+                utility_hint = row.get("precision_loss_oracle_hint")
+                utility_filtered, utility_reason = precision_loss_oracle_utility_fp(
+                    utility_hint if isinstance(utility_hint, dict) else None,
+                    source_digest=str(row.get("code_fingerprint") or row.get("package_digest") or "") or None,
+                )
+                if utility_filtered:
+                    # Keep the candidate and provenance visible; only apply a
+                    # bounded ranking demotion. Never change witness/finding state.
+                    priority_score = round(priority_score - 0.25, 4)
+                    precision_loss_utility_hints += 1
+
                 dedup_key = fn_id or f"{mod_name}::{fn_name}"
                 prev = best_by_function.get(dedup_key)
                 if prev is None or priority_score > prev["priority_score"]:
@@ -527,6 +539,8 @@ def build_production_defi_priority_index(
                         "severity": sev,
                         "priority_weight": pw,
                         "priority_score": priority_score,
+                        "precision_loss_oracle_utility_demoted": utility_filtered,
+                        "precision_loss_oracle_utility_reason": utility_reason if isinstance(utility_hint, dict) else None,
                         "is_oracle_linked": is_oracle_linked,
                         "is_entry": is_entry,
                         "takes_mut_state": takes_mut,
@@ -545,6 +559,7 @@ def build_production_defi_priority_index(
         "eval_space_path": str(eval_path),
         "total_eval_rows_scanned": total_scanned,
         "filtered_test_or_mock_eval_rows": filtered_test_or_mock,
+        "precision_loss_oracle_utility_hints_demoted": precision_loss_utility_hints,
         "production_eval_rows": production_candidates,
         "oracle_linked_eval_rows": oracle_linked_count,
         "unique_production_functions": len(best_by_function),

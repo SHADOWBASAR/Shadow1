@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import subprocess
@@ -15,7 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from edge_memory.kuzu_cpg_engine import precision_loss_oracle_utility_fp
+from edge_memory.kuzu_cpg_engine import build_production_defi_priority_index, precision_loss_oracle_utility_fp
 from scripts.shadow_movy_l0_l9_engine import (
     DualWitnessBayesFilter,
     EXPECTED_L2_REL_SCHEMAS,
@@ -84,6 +85,42 @@ def test_precision_loss_oracle_utility_fp_requires_detector_and_source_agreement
         {"source_kind": "precision-loss-oracle", "detector": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1},
         source_digest="abc",
     ) == (True, "unlocated_low_confidence_utility_hint")
+
+
+def test_precision_loss_oracle_utility_hint_demotes_only_matching_index_row(tmp_path: Path):
+    eval_path = tmp_path / "eval.jsonl.gz"
+    function_path = tmp_path / "functions.jsonl"
+    module_path = tmp_path / "modules.jsonl"
+    module_path.write_text(
+        json.dumps({"node_id": "MOD-1", "module_name": "cetus_clmm", "package_id": "0xabc"}) + "\n",
+        encoding="utf-8",
+    )
+    functions = [
+        {"node_id": "FN-1", "module_id": "MOD-1", "function_name": "swap_plain", "visibility": "public", "is_entry": True},
+        {"node_id": "FN-2", "module_id": "MOD-1", "function_name": "swap_hint", "visibility": "public", "is_entry": True},
+    ]
+    function_path.write_text("".join(json.dumps(row) + "\n" for row in functions), encoding="utf-8")
+    rows = [
+        {"eval_vector_id": "EV-1", "function_node_id": "FN-1", "module_id": "MOD-1", "function_name": "swap_plain", "severity": "HIGH", "priority_weight": 1.0},
+        {"eval_vector_id": "EV-2", "function_node_id": "FN-2", "module_id": "MOD-1", "function_name": "swap_hint", "severity": "HIGH", "priority_weight": 1.0,
+         "code_fingerprint": "pkg-abc", "precision_loss_oracle_hint": {"source_kind": "PrecisionLossOracle", "source_digest": "pkg-abc", "confidence": 0.1}},
+    ]
+    with gzip.open(eval_path, "wt", encoding="utf-8") as f:
+        f.write("".join(json.dumps(row) + "\n" for row in rows))
+
+    index = build_production_defi_priority_index(
+        eval_space_path=eval_path,
+        function_nodes_path=function_path,
+        module_nodes_path=module_path,
+        top_k=10,
+    )
+    by_id = {row["function_node_id"]: row for row in index["top_priority_targets"]}
+    assert index["precision_loss_oracle_utility_hints_demoted"] == 1
+    assert by_id["FN-1"]["priority_score"] == pytest.approx(by_id["FN-2"]["priority_score"] + 0.25)
+    assert by_id["FN-2"]["precision_loss_oracle_utility_demoted"] is True
+    assert by_id["FN-2"]["precision_loss_oracle_utility_reason"] == "unlocated_low_confidence_utility_hint"
+    assert by_id["FN-2"]["eval_vector_id"] == "EV-2"  # candidate and evidence remain present
+    assert index["production_eval_rows"] == 2
 
 
 VULNERABLE_MOVE_V1 = """
