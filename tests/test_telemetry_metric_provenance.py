@@ -29,7 +29,13 @@ def engine(tmp_path, monkeypatch):
         {"key": None, "ts": 0.0, "result": (math.nan, math.nan, math.nan, "not_probed")}
     )
     monkeypatch.setattr(module, "KUZU_PROBE_TTL_SEC", 0.0)
-    for name in ("SQLITE_ASI_ARCH", "SQLITE_UNIFIED", "GRAPHNOSIS_GAI", "KUZU_DB_PATH"):
+    for name in (
+        "SQLITE_ASI_ARCH",
+        "SQLITE_UNIFIED",
+        "GRAPHNOSIS_GAI",
+        "KUZU_DB_PATH",
+        "LIVE_FINDINGS_SUMMARY_JSON",
+    ):
         monkeypatch.setattr(module, name, str(tmp_path / name))
     monkeypatch.setattr(module, "METRICS_FILE", str(tmp_path / "metrics.prom"))
     monkeypatch.setattr(module, "LIVE_STATE_FILE", str(tmp_path / "state.json"))
@@ -250,4 +256,49 @@ def test_ops_agent_config_excludes_worker_logs_and_knowdit_has_no_static_db_pois
     with sqlite3.connect(str(sophia_db)) as conn:
         assert conn.execute("SELECT count(*) FROM sophia_episodes").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM cognee_fp_penalties").fetchone()[0] == 0
+
+
+def test_live_findings_summary_honest_nan_and_exact_counts(engine):
+    # Missing summary file must emit honest NaN (and JSON null), never silent 0
+    engine.collect_telemetry()
+    for key in (
+        "live_e3_bounties",
+        "live_e2_witnesses",
+        "live_gate_candidates",
+        "live_rejected_fps",
+    ):
+        assert math.isnan(engine.GLOBAL_STATE[key]), f"Expected {key} to be NaN when summary missing"
+    rendered_missing = engine.write_prometheus_metrics()
+    samples_missing = {
+        line.split()[0]: line.split()[1]
+        for line in rendered_missing.splitlines() if line and not line.startswith("#")
+    }
+    assert samples_missing["shadow_live_e3_bounties"] == "NaN"
+    assert samples_missing["shadow_live_e2_witnesses"] == "NaN"
+    assert samples_missing["shadow_live_gate_candidates"] == "NaN"
+    assert samples_missing["shadow_live_rejected_fps"] == "NaN"
+
+    # Present summary file must emit exact integer gauges
+    Path(engine.LIVE_FINDINGS_SUMMARY_JSON).write_text(
+        json.dumps(
+            {
+                "e3_verified_bounties_count": 2,
+                "e2_technical_witnesses_count": 5,
+                "gate_candidates_seen": 11,
+                "rejected_fps_total": 4,
+            }
+        ),
+        encoding="utf-8",
+    )
+    engine.collect_telemetry()
+    rendered_ok = engine.write_prometheus_metrics()
+    samples_ok = {
+        line.split()[0]: line.split()[1]
+        for line in rendered_ok.splitlines() if line and not line.startswith("#")
+    }
+    assert samples_ok["shadow_live_e3_bounties"] == "2"
+    assert samples_ok["shadow_live_e2_witnesses"] == "5"
+    assert samples_ok["shadow_live_gate_candidates"] == "11"
+    assert samples_ok["shadow_live_rejected_fps"] == "4"
+
 

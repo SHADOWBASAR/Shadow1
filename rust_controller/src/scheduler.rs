@@ -46,6 +46,23 @@ impl ToolArm {
         ]
     }
 
+    /// Returns all 10 live verification arms including `ToolArm::ParallaxForkReplay`
+    /// so the contextual UCB1 bandit can schedule direct fork replay when a live Sui fork is healthy.
+    pub fn all_arms_with_parallax() -> &'static [ToolArm] {
+        &[
+            ToolArm::MovyFuzzer,
+            ToolArm::MovyConcolic,
+            ToolArm::SuiMoveProver,
+            ToolArm::CertoraCvlm,
+            ToolArm::Z3Cvc5Smt,
+            ToolArm::RevelaDecompile,
+            ToolArm::MoveScanner,
+            ToolArm::SkryDatalog,
+            ToolArm::Knowdit,
+            ToolArm::ParallaxForkReplay,
+        ]
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             ToolArm::MovyFuzzer => "Movy_Fuzzer",
@@ -195,6 +212,300 @@ impl Serialize for SelectionTracking {
     }
 }
 
+/// Level-1 Strategy-Family Discounted UCB1 Bandit wrapping original `19b9e17` crate
+/// `shadow_scheduler::DiscountedUcbArmState` (`gamma = 0.95`, 15% exploration reserve)
+/// plus the canonical `docs/64` L9 precision `< 0.60` class deactivation guard.
+///
+/// Includes `single_property_direct` as a first-class non-triplet strategy family so single-
+/// protocol and two-protocol missions are never coerced into artificial triplets (`AGENTS.md §4.3`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StrategyFamilyBandit {
+    pub arms: Vec<shadow_scheduler::DiscountedUcbArmState>,
+    #[serde(default)]
+    pub total_steps: u64,
+    #[serde(default = "default_strategy_exploration_c")]
+    pub exploration_c: f64,
+    #[serde(default = "default_strategy_gamma")]
+    pub discount_gamma: f64,
+    #[serde(default)]
+    pub confirmed_hits: HashMap<String, u64>,
+    #[serde(default)]
+    pub fp_rejections: HashMap<String, u64>,
+}
+
+fn default_strategy_exploration_c() -> f64 {
+    std::f64::consts::SQRT_2
+}
+
+fn default_strategy_gamma() -> f64 {
+    shadow_scheduler::DEFAULT_DISCOUNT_GAMMA
+}
+
+pub const CANONICAL_STRATEGY_FAMILIES: &[(&str, &[&str])] = &[
+    (
+        "single_property_direct",
+        &["swap", "borrow", "withdraw", "repay", "deposit", "claim", "liquidat"],
+    ),
+    (
+        "oracle_lag_liquidation_dust_flash",
+        &["oracle", "pyth", "supra", "price", "liquidat", "flash", "stale"],
+    ),
+    (
+        "package_upgrade_legacy_object_diff",
+        &["upgrade", "version", "legacy", "migrate", "cap", "admin"],
+    ),
+    (
+        "micro_drain_rounding_accumulation",
+        &["shlw", "mul_div", "fee", "round", "swap", "share", "deposit", "withdraw"],
+    ),
+    (
+        "hot_potato_cross_pool_substitution",
+        &["flash", "receipt", "repay_flash", "borrow_flash", "pool", "partner"],
+    ),
+    (
+        "wrapper_decimal_collateral_desync",
+        &["decimal", "collateral", "borrow", "bridge", "wormhole", "vault"],
+    ),
+];
+
+impl Default for StrategyFamilyBandit {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl StrategyFamilyBandit {
+    pub fn new() -> Self {
+        let arms = CANONICAL_STRATEGY_FAMILIES
+            .iter()
+            .map(|(id, _)| shadow_scheduler::DiscountedUcbArmState::new(*id))
+            .collect();
+        Self {
+            arms,
+            total_steps: 0,
+            exploration_c: default_strategy_exploration_c(),
+            discount_gamma: shadow_scheduler::DEFAULT_DISCOUNT_GAMMA,
+            confirmed_hits: HashMap::new(),
+            fp_rejections: HashMap::new(),
+        }
+    }
+
+    pub fn keywords_for_strategy(strategy_id: &str) -> &'static [&'static str] {
+        CANONICAL_STRATEGY_FAMILIES
+            .iter()
+            .find(|(id, _)| *id == strategy_id)
+            .map(|(_, kws)| *kws)
+            .unwrap_or(&[])
+    }
+
+    /// Maps domain catalog `ucb1_bandit_arm` strings onto canonical Level-1 strategy family IDs.
+    pub fn resolve_domain_recommended_strategy(raw: &str) -> Option<&'static str> {
+        let lc = raw.trim().to_ascii_lowercase();
+        if lc.is_empty() {
+            return None;
+        }
+        if let Some((id, _)) = CANONICAL_STRATEGY_FAMILIES.iter().find(|(id, _)| *id == lc) {
+            return Some(*id);
+        }
+        if lc.contains("oracle") || lc.contains("pyth") || lc.contains("supra") || lc.contains("dust") || lc.contains("liquidat") {
+            Some("oracle_lag_liquidation_dust_flash")
+        } else if lc.contains("upgrade") || lc.contains("version") || lc.contains("governance") || lc.contains("privilege") || lc.contains("cap") {
+            Some("package_upgrade_legacy_object_diff")
+        } else if lc.contains("round") || lc.contains("drain") || lc.contains("shlw") || lc.contains("arith") || lc.contains("math") || lc.contains("fee") {
+            Some("micro_drain_rounding_accumulation")
+        } else if lc.contains("flash") || lc.contains("potato") || lc.contains("receipt") || lc.contains("pool") {
+            Some("hot_potato_cross_pool_substitution")
+        } else if lc.contains("decimal") || lc.contains("bridge") || lc.contains("wrapper") || lc.contains("collateral") || lc.contains("vault") {
+            Some("wrapper_decimal_collateral_desync")
+        } else {
+            Some("single_property_direct")
+        }
+    }
+
+    /// Canonical `docs/64` L9 deactivation rule: once a strategy class accumulates >= 5 gated
+    /// verdicts and its precision drops below `0.60`, deactivate it unless all classes are deactivated.
+    pub fn is_strategy_deactivated(&self, strategy_id: &str) -> bool {
+        let tp = self.confirmed_hits.get(strategy_id).copied().unwrap_or(0);
+        let fp = self.fp_rejections.get(strategy_id).copied().unwrap_or(0);
+        let total = tp + fp;
+        total >= 5 && (tp as f64 / total as f64) < 0.60
+    }
+
+    pub fn select_strategy(&self) -> (&'static str, f64, &'static [&'static str]) {
+        let active_indices: Vec<usize> = (0..self.arms.len())
+            .filter(|&i| !self.is_strategy_deactivated(&self.arms[i].arm_name))
+            .collect();
+        let pool: Vec<usize> = if active_indices.is_empty() {
+            (0..self.arms.len()).collect()
+        } else {
+            active_indices
+        };
+
+        // 1. Explore any unpulled active strategy family first (finite deterministic score for JSON/logs)
+        for &idx in &pool {
+            if self.arms[idx].raw_pulls == 0 {
+                let id = CANONICAL_STRATEGY_FAMILIES
+                    .get(idx)
+                    .map(|(s, _)| *s)
+                    .unwrap_or("single_property_direct");
+                return (id, 1.0 + self.exploration_c, Self::keywords_for_strategy(id));
+            }
+        }
+
+        let total_discounted: f64 = pool
+            .iter()
+            .map(|&idx| self.arms[idx].discounted_pulls)
+            .sum::<f64>()
+            .max(1.0);
+
+        // 2. Enforce 15% mandatory exploration reserve (`MANDATORY_EXPLORATION_RESERVE = 0.15`, ~1/7 steps)
+        let reserve_period = (1.0 / shadow_scheduler::MANDATORY_EXPLORATION_RESERVE).round().max(2.0) as u64;
+        if (self.total_steps + 1) % reserve_period == 0 {
+            if let Some(&least_idx) = pool.iter().min_by_key(|&&idx| self.arms[idx].raw_pulls) {
+                let id = CANONICAL_STRATEGY_FAMILIES
+                    .get(least_idx)
+                    .map(|(s, _)| *s)
+                    .unwrap_or("single_property_direct");
+                let raw_sc = self.arms[least_idx].score(total_discounted, self.exploration_c);
+                let finite_sc = if raw_sc.is_finite() { raw_sc } else { 1.0 + self.exploration_c };
+                return (id, finite_sc, Self::keywords_for_strategy(id));
+            }
+        }
+
+        // 3. Discounted UCB1 selection via `shadow_scheduler::DiscountedUcbArmState::score`
+        let mut best_idx = pool[0];
+        let mut best_sc = f64::NEG_INFINITY;
+        for &idx in &pool {
+            let sc = self.arms[idx].score(total_discounted, self.exploration_c);
+            let finite_sc = if sc.is_finite() { sc } else { 1.0 + self.exploration_c };
+            if finite_sc > best_sc {
+                best_sc = finite_sc;
+                best_idx = idx;
+            }
+        }
+        let id = CANONICAL_STRATEGY_FAMILIES
+            .get(best_idx)
+            .map(|(s, _)| *s)
+            .unwrap_or("single_property_direct");
+        (id, best_sc, Self::keywords_for_strategy(id))
+    }
+
+    /// Updates all 6 discounted arms using `shadow_scheduler::DiscountedUcbArmState::record_step`
+    /// (`gamma = 0.95`) strictly when `record_pull == true` (excluding Class-1 timeouts/errors).
+    pub fn record_outcome(
+        &mut self,
+        strategy_id: &str,
+        reward: f64,
+        record_pull: bool,
+        confirmed_finding: bool,
+        fp_rejected: bool,
+    ) {
+        if confirmed_finding {
+            *self.confirmed_hits.entry(strategy_id.to_string()).or_insert(0) += 1;
+        }
+        if fp_rejected {
+            *self.fp_rejections.entry(strategy_id.to_string()).or_insert(0) += 1;
+        }
+        if !record_pull || !reward.is_finite() {
+            return;
+        }
+        if !self.arms.iter().any(|a| a.arm_name == strategy_id) {
+            return;
+        }
+        let gamma = if self.discount_gamma.is_finite() && self.discount_gamma > 0.0 && self.discount_gamma <= 1.0 {
+            self.discount_gamma
+        } else {
+            shadow_scheduler::DEFAULT_DISCOUNT_GAMMA
+        };
+        for arm in &mut self.arms {
+            let selected = arm.arm_name == strategy_id;
+            arm.record_step(selected, reward, gamma);
+        }
+        self.total_steps += 1;
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut fam_map = serde_json::Map::new();
+        for arm in &self.arms {
+            let tp = self.confirmed_hits.get(&arm.arm_name).copied().unwrap_or(0);
+            let fp = self.fp_rejections.get(&arm.arm_name).copied().unwrap_or(0);
+            let mean = if arm.discounted_pulls > 1e-6 {
+                arm.discounted_reward / arm.discounted_pulls
+            } else {
+                0.0
+            };
+            fam_map.insert(
+                arm.arm_name.clone(),
+                serde_json::json!({
+                    "raw_pulls": arm.raw_pulls,
+                    "discounted_pulls": arm.discounted_pulls,
+                    "discounted_reward": arm.discounted_reward,
+                    "discounted_mean": mean,
+                    "confirmed_hits": tp,
+                    "fp_rejections": fp,
+                    "deactivated_l9": self.is_strategy_deactivated(&arm.arm_name)
+                }),
+            );
+        }
+        serde_json::json!({
+            "total_steps": self.total_steps,
+            "discount_gamma": self.discount_gamma,
+            "exploration_c": self.exploration_c,
+            "families": fam_map
+        })
+    }
+
+    pub fn from_json(val: &serde_json::Value) -> Option<Self> {
+        let obj = val.as_object()?;
+        let mut sfb = Self::new();
+        if let Some(ts) = obj.get("total_steps").and_then(|v| v.as_u64()) {
+            sfb.total_steps = ts;
+        }
+        if let Some(g) = obj
+            .get("discount_gamma")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
+        {
+            sfb.discount_gamma = g;
+        }
+        if let Some(c) = obj
+            .get("exploration_c")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v >= 0.0)
+        {
+            sfb.exploration_c = c;
+        }
+        if let Some(fams) = obj.get("families").and_then(|v| v.as_object()) {
+            for arm in &mut sfb.arms {
+                if let Some(fobj) = fams.get(&arm.arm_name).and_then(|v| v.as_object()) {
+                    arm.raw_pulls = fobj.get("raw_pulls").and_then(|v| v.as_u64()).unwrap_or(0);
+                    arm.discounted_pulls = fobj
+                        .get("discounted_pulls")
+                        .and_then(|v| v.as_f64())
+                        .filter(|v| v.is_finite() && *v >= 0.0)
+                        .unwrap_or(arm.raw_pulls as f64);
+                    arm.discounted_reward = fobj
+                        .get("discounted_reward")
+                        .and_then(|v| v.as_f64())
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(0.0);
+                    if let Some(tp) = fobj.get("confirmed_hits").and_then(|v| v.as_u64()) {
+                        if tp > 0 {
+                            sfb.confirmed_hits.insert(arm.arm_name.clone(), tp);
+                        }
+                    }
+                    if let Some(fp) = fobj.get("fp_rejections").and_then(|v| v.as_u64()) {
+                        if fp > 0 {
+                            sfb.fp_rejections.insert(arm.arm_name.clone(), fp);
+                        }
+                    }
+                }
+            }
+        }
+        Some(sfb)
+    }
+}
+
 /// UCB1 Multi-Armed Bandit Scheduler for framework budget allocation.
 ///
 /// Selection rule:
@@ -218,6 +529,8 @@ pub struct Ucb1Bandit {
     pub adapter_health: crate::bandit_policy::AdapterHealthRegistry,
     #[serde(default)]
     pub target_coverage_high_water: HashMap<String, u64>,
+    #[serde(default)]
+    pub strategy_family_bandit: StrategyFamilyBandit,
     selection_tracking: SelectionTracking,
 }
 
@@ -244,6 +557,8 @@ impl<'de> Deserialize<'de> for Ucb1Bandit {
             adapter_health: crate::bandit_policy::AdapterHealthRegistry,
             #[serde(default)]
             target_coverage_high_water: HashMap<String, u64>,
+            #[serde(default)]
+            strategy_family_bandit: StrategyFamilyBandit,
             #[serde(default)]
             selection_tracking: Option<SelectionTrackingState>,
         }
@@ -289,6 +604,7 @@ impl<'de> Deserialize<'de> for Ucb1Bandit {
             unavailable_arms: snapshot.unavailable_arms,
             adapter_health: snapshot.adapter_health,
             target_coverage_high_water: snapshot.target_coverage_high_water,
+            strategy_family_bandit: snapshot.strategy_family_bandit,
             selection_tracking: SelectionTracking(Mutex::new(tracking)),
         })
     }
@@ -317,6 +633,7 @@ impl Ucb1Bandit {
             unavailable_arms: HashSet::new(),
             adapter_health: crate::bandit_policy::AdapterHealthRegistry::default(),
             target_coverage_high_water: HashMap::new(),
+            strategy_family_bandit: StrategyFamilyBandit::new(),
             selection_tracking: SelectionTracking::default(),
         }
     }
@@ -624,7 +941,7 @@ impl Ucb1Bandit {
     /// persistence into `asi_arch_memory.db::strategy_bandit_state`.
     pub fn to_sqlite_state_json(&self) -> serde_json::Value {
         let mut arms_obj = serde_json::Map::new();
-        for &arm in ToolArm::all_arms() {
+        for &arm in ToolArm::all_arms_with_parallax() {
             let stats = self.arms.get(&arm).cloned().unwrap_or_default();
             let penalty = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
             let unavailable = self.unavailable_arms.contains(&arm);
@@ -664,7 +981,8 @@ impl Ucb1Bandit {
             "cognee_penalty_offset": pen_obj,
             "unavailable_arms": unavail_vec,
             "adapter_health": self.adapter_health.to_json(),
-            "target_coverage_high_water": self.target_coverage_high_water
+            "target_coverage_high_water": self.target_coverage_high_water,
+            "strategy_family_bandit": self.strategy_family_bandit.to_json()
         })
     }
 
@@ -773,6 +1091,14 @@ impl Ucb1Bandit {
                     self.target_coverage_high_water.insert(k.clone(), edges);
                     restored_any = true;
                 }
+            }
+        }
+        if let Some(sfb_val) = obj.get("strategy_family_bandit") {
+            if let Some(sfb) = StrategyFamilyBandit::from_json(sfb_val) {
+                if sfb.total_steps > 0 {
+                    restored_any = true;
+                }
+                self.strategy_family_bandit = sfb;
             }
         }
         let has_persisted_steps = obj
@@ -1071,11 +1397,17 @@ impl Ucb1Bandit {
         let active_arms: Vec<ToolArm> = if eligible_arms.is_empty() {
             base_available
         } else {
-            let filtered: Vec<ToolArm> = base_available
+            let mut filtered: Vec<ToolArm> = base_available
                 .iter()
                 .copied()
                 .filter(|a| eligible_arms.contains(a))
                 .collect();
+            if eligible_arms.contains(&ToolArm::ParallaxForkReplay)
+                && !self.unavailable_arms.contains(&ToolArm::ParallaxForkReplay)
+                && !filtered.contains(&ToolArm::ParallaxForkReplay)
+            {
+                filtered.push(ToolArm::ParallaxForkReplay);
+            }
             if filtered.is_empty() {
                 base_available
             } else {
@@ -1178,7 +1510,11 @@ impl Ucb1Bandit {
     /// Computes the actual discounted UCB1 exploration bonus `c * sqrt(ln(N_total) / N_arm)`
     /// for telemetry reporting (never a hardcoded `0.15`/`0.05` constant).
     pub fn compute_exploration_bonus(&self, arm: ToolArm) -> f64 {
-        let active_arms = self.available_arms();
+        let active_arms: Vec<ToolArm> = ToolArm::all_arms_with_parallax()
+            .iter()
+            .copied()
+            .filter(|a| !self.unavailable_arms.contains(a))
+            .collect();
         let discounted_total: f64 = active_arms
             .iter()
             .filter_map(|a| self.arms.get(a))

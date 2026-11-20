@@ -389,22 +389,62 @@ impl DirichletMarkovPolicy {
         Some(Self { counts, alpha })
     }
 
+    /// Canonical legal transition prior weights from `docs/12` 9×9 absorbing Markov matrix `T`
+    /// (zero probability on illegal jumps such as `S0 -> S8` or backward transitions).
+    pub fn canonical_prior_weight(from_state: usize, to_state: usize) -> f64 {
+        match (from_state, to_state) {
+            (0, 1) => 1.00,
+            (1, 2) => 0.65,
+            (1, 7) => 0.35,
+            (2, 3) => 0.88,
+            (2, 7) => 0.12,
+            (3, 4) => 0.20,
+            (3, 7) => 0.80,
+            (4, 5) => 0.91,
+            (4, 7) => 0.09,
+            (5, 6) => 0.85,
+            (5, 7) => 0.15,
+            (6, 8) => 0.84,
+            (6, 7) => 0.16,
+            (7, 7) => 1.00,
+            (8, 8) => 1.00,
+            _ => 0.0,
+        }
+    }
+
+    pub fn is_legal_transition(from_state: usize, to_state: usize) -> bool {
+        Self::canonical_prior_weight(from_state, to_state) > 0.0
+    }
+
     pub fn record_transition(&mut self, from_state: usize, to_state: usize) {
-        if from_state < 9 && to_state < 9 {
+        if from_state < 9 && to_state < 9 && Self::is_legal_transition(from_state, to_state) {
             self.counts[from_state][to_state] += 1;
         }
     }
 
     pub fn transition_matrix(&self) -> [[f64; 9]; 9] {
         let mut p = [[0.0f64; 9]; 9];
-        // Transient states 0..6
+        let alpha_eff = if self.alpha.is_finite() && self.alpha > 0.0 {
+            self.alpha
+        } else {
+            1.0
+        };
+        // Transient states 0..6: Dirichlet posterior strictly restricted to legal Q/R transitions
         for i in 0..7 {
             let mut row_sum = 0.0;
             for j in 0..9 {
-                row_sum += self.counts[i][j] as f64 + self.alpha;
+                let prior = Self::canonical_prior_weight(i, j);
+                if prior > 0.0 {
+                    row_sum += self.counts[i][j] as f64 + alpha_eff * prior;
+                }
             }
-            for j in 0..9 {
-                p[i][j] = (self.counts[i][j] as f64 + self.alpha) / row_sum;
+            if row_sum > 0.0 {
+                for j in 0..9 {
+                    let prior = Self::canonical_prior_weight(i, j);
+                    if prior > 0.0 {
+                        p[i][j] = (self.counts[i][j] as f64 + alpha_eff * prior) / row_sum;
+                    }
+                }
             }
         }
         // Absorbing state 7 (S7NegativeCache)

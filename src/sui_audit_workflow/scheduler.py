@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 class ToolArm(str, enum.Enum):
-    BELOBOG_CONCOLIC = "Belobog_Concolic"
+    MOVY_CONCOLIC = "Movy_Concolic"
     MOVY_FUZZER = "Movy_Fuzzer"
     SUI_MOVE_PROVER = "Sui_Move_Prover"
     Z3_CVC5_SMT = "Z3_cvc5_SMT"
@@ -145,7 +145,7 @@ def resolve_knowledge_store(tool: ToolArm) -> KnowledgeStoreClass:
     """Direct mapping from tool arm to designated knowledge store."""
     if tool in (ToolArm.REVELA_DECOMPILER, ToolArm.SKRY_TREESITTER_CPG):
         return KnowledgeStoreClass.CODEWISSEN
-    if tool in (ToolArm.BELOBOG_CONCOLIC, ToolArm.MOVY_FUZZER, ToolArm.PARALLAX_FORK_REPLAY):
+    if tool in (ToolArm.MOVY_CONCOLIC, ToolArm.MOVY_FUZZER, ToolArm.PARALLAX_FORK_REPLAY):
         return KnowledgeStoreClass.LAUFZEITWISSEN
     if tool in (ToolArm.SUI_MOVE_PROVER, ToolArm.Z3_CVC5_SMT, ToolArm.CERTORA_CVLM):
         return KnowledgeStoreClass.VERIFIKATIONSWISSEN

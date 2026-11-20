@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-20T00:08:00+01:00",
+  "updated_at": "2026-11-20T02:02:00+01:00",
   "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration (revision d34bcd9, A-20261119-V13-CUTOVER-PAKETV-01). V13 Packages E0, A, B, C+D and independent Package V (10/10 scenarios S1-S10 + live 8-link cooperative handoff trace) are ALL LIVE-VERIFIED on shadow-control (0 laptop Cargo builds; 8/8 systemd services active NRestarts=0; 12/12 canonical Movy workers alive — 6 actively fuzzing real mainnet functions with live Rung 3->4 IPC, 6 freshly archived workers alive in GraphQL --histories pagination). core_loop_accepted=true; full_loop_accepted remains false (0 new post-cutover E3 >$100 production mainnet bounty claims yet).",
   "current_phase": "V13_LIVE_CUTOVER_AND_PAKET_V_CORE_LOOP_ACCEPTED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
@@ -1016,5 +1016,53 @@
       "Skry/tree-sitter-move + Revela + Knowdit -> Kuzu AST+CFG+CPG roundtrip -> P3",
       "core_loop_accepted=true, full_loop_accepted=false (0 new post-cutover E3 > production mainnet findings)"
     ]
+  },
+  "v14_p2_rev_3groups_smt_2level_ucb_markov_bayes_rule7_cutover_2026_11_20": {
+    "completed_at_utc": "2026-11-20T01:01:00Z",
+    "message_id": "A-20261120-P2REV-LIVE-01",
+    "base_commit": "6c7b75d",
+    "pre_mutation_backup_and_restore": {
+      "backup_dir": "/mnt/disks/shadow-data/backups/pre_v14_p2rev_20261120/",
+      "contents": "shadow-rust-controller.bak (9ddbae7a...), asi_arch_memory.db.bak (SQLite online .backup), pre_p2rev_13files.tar.gz",
+      "isolated_restore_test": "PASSED (/tmp/p2rev_restore_test_*: binary SHA-256 verified, SQLite PRAGMA integrity_check=ok, tarball extract verified)"
+    },
+    "independent_ro_review": {
+      "reviewer": "research subagent f5fb8876 (RO Diff & Evidence Reviewer)",
+      "blockers_caught_and_resolved_before_vm_upload": [
+        "Added ToolArm::all_arms_with_parallax() (10 arms incl. ParallaxForkReplay) while keeping all_arms() at 9 arms",
+        "Reordered invariant_synthesizer.rs SMT2 branches so P2/P5/P6/P8/M3 run before generic M2_MUL_DIV_ROUNDING_FEE_ASYMMETRY (fixes M2 shadowing of liquidation/2-hop/vault share-inflation)",
+        "Fixed test_v14_p2_rev_* signatures, StorageRouterConfig::sophia_db_path, DOM014/P8/M3/Kuzu W1..W4 test fixtures"
+      ],
+      "final_verdict": "PASS"
+    },
+    "implemented_capabilities_and_fixes": [
+      "DomainKnowledgeIndex: filtered 12 corrupt stubs DOM-INV-DOMAIN-83..94 (82 valid / 12 stubs), fixed +2.5 protocol-only blind match (+1.5 < 2.5), wired Group 1 (1188), Group 2 (20 CAP-01..INV-20), Group 3 (16 CALIB-01..16), 796 3-tier missions, 167 advisories, 5 knowledge_stores manifests, Kuzu W-hint->template mapping, full field propagation to SynthesizedVerificationPlan & active_spec.preconditions",
+      "Fixed 4 broken SMT2 formulas + added M8_RAY_INDEX_DRIFT (10^27 RAY), DOM014 non-tautological branch split, M2 min_lot>=1000, P8 2-hop conservation, M3 docs/64 §4.1 first-depositor share-inflation, plus P2/P4/P5/P6",
+      "Fixed DirichletMarkovPolicy illegal transition probability (0.0 for S0->S8 & backward jumps, canonical E[T_S0]=3.529, P(S8|S0)=7.433%), Bayes Gate B prior 0.45->0.15 (0.9346 dual / 0.3551 single), Rule 7 full 66-char cp_<cp>@<digest> parity, and removed fabricated Kuzu W1..W4 function-name guesses in storage_router.rs",
+      "Wired Level-1 StrategyFamilyBandit (shadow_scheduler::DiscountedUcbArmState gamma=0.95, 6 families incl. single_property_direct, docs/64 L9 <0.60 deactivation) alongside Level-2 Ucb1Bandit (discount_factor=0.98) + ParallaxForkReplay eligibility in build_arm_eligibility_mask + SQLite schema_version=3 persistence",
+      "Fixed mission_filter boilerplate penalty (-0.35 on init/empty/poke) & fresh eval.json.crashes_count in collect_live_movy_hotspots, semantic MAP-Elites behavior_desc, 5-window W1..W5 logging without checkpoint inflation, atomic artifacts/telemetry/live_findings_summary.json + :9090 shadow_live_{e3_bounties,e2_witnesses,gate_candidates,rejected_fps} (honest NaN when missing), Zero-Belobog BELOBOG_CONCOLIC->MOVY_CONCOLIC in scheduler.py"
+    ],
+    "vm_tests_and_live_verification": {
+      "laptop_cargo_builds": 0,
+      "target_debug_dirs_created": 0,
+      "vm_rust_release_tests": "226 passed, 0 failed across 19 suites (incl. 10/10 v14_zero_mock_and_ucb_regressions)",
+      "vm_pytest": "11 passed, 0 failed (test_scheduler.py 5/5 + test_telemetry_metric_provenance.py 6/6)",
+      "shadow_rust_controller_sha256": "2aed4e0edc0d72b43fab5cdd49a271e6ac044eed60304e3353c953de60bc479b",
+      "shadow_rust_controller_pid_verified": "PID 2860259 (/proc/2860259/exe == /usr/local/bin/shadow-rust-controller)",
+      "services_active": "9/9 systemd units active (NRestarts=0), 12/12 Movy workers untouched, RECENT_OOM=NONE",
+      "live_signals_verified": {
+        "domain_knowledge_startup": "82 valid patterns (12 stubs filtered), Group1=1188, Group2=20, Group3=16, Missions796=796, CleanAdvisories=167, 5 stores, Graphnosis=174n/99e/16a",
+        "movy_hotspots_fresh": "sui_x_oracle_rules(596/16384, crashes=0), triplet2(513), navi_prime(508), triplet1(396), suilend(394) — stale historical 6153/3768 crash counts eliminated",
+        "level1_strategy_ucb_live": "selected single_property_direct & oracle_lag_liquidation_dust_flash, persisted in SQLite strategy_bandit_state (schema_version=3, total_steps=774, strategy_family_bandit.total_steps=2)",
+        "parallax_arm_scheduled_live": "PARALLAX_Fork_Replay eligible & selected on :9005 cp=341905794 (all 10 arms persisted in SQLite)",
+        "live_findings_summary_and_9090": "artifacts/telemetry/live_findings_summary.json written atomically; :9090 exports shadow_live_e3_bounties=0, shadow_live_e2_witnesses=0, shadow_live_gate_candidates=0, shadow_live_rejected_fps=0; 0 false REJECTED_RULE7_DIGEST_MISMATCH"
+      }
+    },
+    "four_subagent_100pct_forensic_audit_and_next_phase": {
+      "coverage": "100% of Downloads/00-MASTER-ARCHITECTURE-PLAN.md (lines 1-2485) vs Repo, all 8 graph layers & 5 individual VM Kuzu DBs, all 8 corpus files, all 5 knowledge_stores, 35 Rust crates, 10 frameworks",
+      "next_phase": "Phase P2.5 (Security/Code-Injection storage_router.rs:888, plaintext password & fake data in Jetson sync scripts, fail-open anti_fp_gate.rs:119-160, SkryDatalog/Knowdit witness inflation, Kuzu W1_ underscore->CAP-01 prefix bug, DualGraph main.rs:856 clobber & persistence, :9090 Kuzu L1 HELP text) -> Phase P3 (Kuzu L2/Neo4j L3/Corpus/Store/Cognee hygiene)"
+    },
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }

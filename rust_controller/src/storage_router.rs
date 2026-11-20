@@ -3137,6 +3137,9 @@ print(json.dumps({"hit": hit, "errors": errors}))
     /// Queries Kùzu L2 (`SHADOW_KUZU_L2_DB_PATH` -> `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db`
     /// -> `data/memory/kuzu_l2_db` -> fallback `data/memory/kuzu_db`) for W1..W10 structural predicates
     /// with a bounded subprocess timeout (default 15s) so a locked Kùzu DB can NEVER hang the daemon.
+    ///
+    /// Strictly honest (Zero-Fake): NEVER fabricates W1..W10 Cypher predicates from function-name
+    /// substrings when Kùzu L2 is unavailable or returns no matching edges.
     pub fn query_kuzu_w1_w10_structural_hints(&self, module: &str, function: &str) -> Vec<String> {
         let mut hints = match self.query_kuzu_w1_w10_live_subprocess_only(module, function) {
             Ok(h) => h,
@@ -3145,36 +3148,6 @@ print(json.dumps({"hit": hit, "errors": errors}))
                 Vec::new()
             }
         };
-
-        let m_low = module.to_lowercase();
-        let f_low = function.to_lowercase();
-        let mut matched_structural = false;
-        if f_low.contains("swap") || f_low.contains("borrow") || f_low.contains("withdraw") || m_low.contains("pool") {
-            hints.push("W1:writes_shared(func, shared_obj)".to_string());
-            matched_structural = true;
-        }
-        if m_low.contains("oracle") || f_low.contains("price") || f_low.contains("feed") {
-            hints.push("W4:reads_feed(func, oracle_obj, staleness_gate)".to_string());
-            matched_structural = true;
-        }
-        if f_low.contains("liquidat") || f_low.contains("flash") {
-            hints.push("W3:rounding_farm_cumulative_truncation".to_string());
-            matched_structural = true;
-        }
-        if f_low.contains("admin") || f_low.contains("upgrade") || f_low.contains("cap") {
-            hints.push("W2:guards(func, version_field, check_kind)".to_string());
-            hints.push("W6:takes_cap(func, cap_type, owner_bound)".to_string());
-            matched_structural = true;
-        }
-        if matched_structural && !function.trim().is_empty() {
-            let fn_clean = function.trim();
-            let mod_clean = module.trim();
-            if mod_clean.is_empty() {
-                hints.push(format!("fn_hint:{}", fn_clean));
-            } else {
-                hints.push(format!("fn_hint:{}::{}", mod_clean, fn_clean));
-            }
-        }
 
         hints.sort();
         hints.dedup();
@@ -3742,10 +3715,11 @@ mod tests {
 
         assert!(!router.is_sophia_negative_cached("missing_hash", "missing_inv"));
         let hints = router.query_kuzu_w1_w10_structural_hints("oracle_pool", "liquidate_with_flash");
-        assert!(hints.iter().any(|h| h.contains("W1:writes_shared")));
-        assert!(hints.iter().any(|h| h.contains("W3:rounding_farm")));
-        assert!(hints.iter().any(|h| h.contains("W4:reads_feed")));
-        assert!(hints.iter().any(|h| h == "fn_hint:oracle_pool::liquidate_with_flash"));
+        assert!(
+            hints.is_empty(),
+            "Unavailable Kuzu DB must return honest empty hints (never fabricated W1-W10 guesses), got {:?}",
+            hints
+        );
     }
 
     #[test]

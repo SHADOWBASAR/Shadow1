@@ -615,7 +615,7 @@ pub fn build_arm_eligibility_mask(
 ) -> HashSet<ToolArm> {
     let mut eligible = HashSet::new();
 
-    for &arm in ToolArm::all_arms() {
+    for &arm in ToolArm::all_arms_with_parallax() {
         if !health.is_eligible(arm, step) {
             continue;
         }

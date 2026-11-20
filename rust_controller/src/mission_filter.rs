@@ -372,17 +372,9 @@ pub fn collect_live_movy_hotspots(movy_runs_dir: &Path) -> Vec<LiveMovyHotspot> 
         if let Ok(raw) = std::fs::read_to_string(&eval_json_path) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
                 if let Some(c) = v.get("crashes_count").and_then(|x| x.as_u64()) {
-                    crashes_count = crashes_count.max(c);
+                    crashes_count = c;
                 }
             }
-        }
-        let crashes_dir = latest.join("crashes");
-        if let Ok(c_entries) = std::fs::read_dir(&crashes_dir) {
-            let file_cnt = c_entries
-                .flatten()
-                .filter(|e| e.path().is_file())
-                .count() as u64;
-            crashes_count = crashes_count.max(file_cnt);
         }
 
         if best_hit == 0 && crashes_count == 0 {
@@ -570,6 +562,21 @@ pub fn select_next_adaptive_mission_idx(
                     cypher_boost = cypher_boost.max(0.20);
                 }
             }
+            let is_trivial_helper = matches!(
+                seed_fn_lc.as_str(),
+                "init"
+                    | "empty"
+                    | "poke"
+                    | "destroy_empty"
+                    | "new"
+                    | "default"
+                    | "is_empty"
+                    | "length"
+                    | "len"
+                    | "size"
+                    | "version"
+            );
+            let helper_penalty = if is_trivial_helper { 0.35 } else { 0.0 };
             let repeat_penalty = if last_mission_idx == Some(cand_idx) && pool_len > 1 {
                 0.95
             } else {
@@ -577,7 +584,7 @@ pub fn select_next_adaptive_mission_idx(
             };
             let base_prior = 1.00 - (step as f64 / (pool_len.max(1) as f64 * 4.0));
             let visit_decay = (total_visits as f64 * 0.22).min(0.88);
-            let cand_score = (base_prior + cypher_boost + fb_offset - visit_decay - repeat_penalty)
+            let cand_score = (base_prior + cypher_boost + fb_offset - visit_decay - repeat_penalty - helper_penalty)
                 .clamp(0.02, 2.0);
             let cand = AdaptiveMissionSelection {
                 mission_idx: cand_idx,

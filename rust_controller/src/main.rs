@@ -766,10 +766,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             {
                 let ki = &invariant_synthesizer.knowledge_index;
                 println!(
-                    "[DomainKnowledge] Loaded {} catalog patterns (shadow_domain), {} defect_classes, {} protocols, {} seeds, {} domain_sources, {} couplings, Graphnosis={}n/{}e/{}a",
-                    ki.catalog_patterns.len(),
+                    "[DomainKnowledge] Loaded {} valid catalog patterns ({} stubs filtered), {} defect_classes, {} protocols, Group1={} findings, Group2={} templates, Group3={} calib_pairs, Missions796={}, CleanAdvisories={}, Stores={:?}, {} seeds, {} domain_sources, {} couplings, Graphnosis={}n/{}e/{}a",
+                    ki.valid_catalog_patterns_count(),
+                    ki.placeholder_stub_patterns_count(),
                     ki.defect_classes.len(),
                     ki.canonical_protocols.len(),
+                    ki.group1_findings.len(),
+                    ki.group2_templates.len(),
+                    ki.group3_calibration_pairs.len(),
+                    ki.triplet_missions_796.len(),
+                    ki.clean_move_advisories_count,
+                    ki.loaded_knowledge_stores,
                     ki.seed_records.len(),
                     ki.domain_sources.len(),
                     ki.couplings.len(),
@@ -778,6 +785,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ki.graphnosis_assertions_count
                 );
             }
+            let mut live_e3_bounties_total: u64 = 0;
+            let mut live_e2_witnesses_total: u64 = 0;
+            let mut live_gate_candidates_total: u64 = 0;
+            let mut live_rejected_by_rule: std::collections::BTreeMap<String, u64> =
+                std::collections::BTreeMap::new();
+            let mut live_recent_candidates: Vec<serde_json::Value> = Vec::new();
+            let mut live_movy_hotspots_summary: Vec<serde_json::Value> = Vec::new();
             let mut refuted_mission_keys: std::collections::HashSet<String> =
                 std::collections::HashSet::new();
             let mut seen_intake_targets: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -876,6 +890,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                         })
                         .collect();
+                    live_movy_hotspots_summary = live_hotspots
+                        .iter()
+                        .take(12)
+                        .map(|h| {
+                            serde_json::json!({
+                                "worker_target": h.worker_target,
+                                "code_fb_edges_hit": h.code_fb_edges_hit,
+                                "code_fb_edges_total": h.code_fb_edges_total,
+                                "crashes_count": h.crashes_count,
+                                "priority_score": h.priority_score
+                            })
+                        })
+                        .collect();
                     println!(
                         "[MovyHotspots] active={} top={:?} expanded_priorities={}",
                         live_hotspots.len(),
@@ -883,7 +910,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         hotspot_priority_candidates.len()
                     );
                 }
+                let (selected_strategy_id, selected_strategy_score, strategy_keywords) =
+                    bandit.strategy_family_bandit.select_strategy();
+                println!(
+                    "[Level1StrategyUCB] selected={} score={:.4} total_steps={} keywords={:?}",
+                    selected_strategy_id,
+                    selected_strategy_score,
+                    bandit.strategy_family_bandit.total_steps,
+                    strategy_keywords
+                );
                 let mut combined_priority_candidates = cypher_priority_candidates.clone();
+                for kw in strategy_keywords {
+                    if !combined_priority_candidates
+                        .iter()
+                        .any(|x| x.eq_ignore_ascii_case(kw))
+                    {
+                        combined_priority_candidates.push((*kw).to_string());
+                    }
+                }
                 for src in [
                     &elite_priority_candidates,
                     &hotspot_priority_candidates,
@@ -1042,15 +1086,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &kuzu_hints,
                     &active_seed_magics,
                 );
-                let custom_obs_owned = matched_ring_spec
-                    .map(|spec| {
-                        if kuzu_hints.is_empty() {
-                            spec.observation.clone()
-                        } else {
-                            format!("{} && {}", spec.observation, kuzu_hints.join("; "))
-                        }
-                    })
-                    .or_else(|| Some(markov_plan.observation.clone()));
+                let custom_obs_owned = {
+                    let mut parts: Vec<String> = Vec::new();
+                    if let Some(spec) = matched_ring_spec {
+                        parts.push(spec.observation.clone());
+                    } else if !markov_plan.observation.trim().is_empty() {
+                        parts.push(markov_plan.observation.clone());
+                    }
+                    if !markov_plan.matched_template_intents.is_empty() {
+                        parts.push(markov_plan.matched_template_intents.join(" ; "));
+                    }
+                    if !kuzu_hints.is_empty() {
+                        parts.push(kuzu_hints.join("; "));
+                    }
+                    if parts.is_empty() {
+                        None
+                    } else {
+                        Some(parts.join(" && "))
+                    }
+                };
                 let (mut active_spec, compiled_artifacts, grounded_smt_plan) =
                     shadow_rust_controller::generated_invariants::synthesize_dynamic_property_spec_for_package(
                         active_seed,
@@ -1069,6 +1123,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 for pid in &markov_plan.matched_domain_pattern_ids {
                     active_spec.preconditions.push(format!("domain_pattern:{}", pid));
+                }
+                for tid in &markov_plan.matched_template_ids {
+                    active_spec.preconditions.push(format!("group2_template:{}", tid));
+                }
+                for cid in &markov_plan.matched_calibration_ids {
+                    active_spec.preconditions.push(format!("group3_calibration:{}", cid));
+                }
+                for m796 in &markov_plan.matched_796_combo_ids {
+                    active_spec.preconditions.push(format!("mission_796:{}", m796));
+                }
+                for kt in &markov_plan.kuzu_mapped_templates {
+                    active_spec.preconditions.push(format!("kuzu_w_template:{}", kt));
                 }
                 for cid in &markov_plan.matched_coupling_ids {
                     active_spec.preconditions.push(format!("coupling:{}", cid));
@@ -1104,9 +1170,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 println!(
-                    "[DomainKnowledge] target={} patterns={:?} seeds={:?} couplings={:?} partners={:?} graphnosis={:?} kuzu_dg_edges={} movy_oracle={}",
+                    "[DomainKnowledge] target={} patterns={:?} g1_hits={} g2_templates={:?} g3_calib={:?} m796={:?} kuzu_w_tmpls={:?} rec_arm={:?} sources={:?} seeds={:?} couplings={:?} partners={:?} graphnosis={:?} kuzu_dg_edges={} movy_oracle={}",
                     markov_plan.target_qualified,
                     markov_plan.matched_domain_pattern_ids,
+                    markov_plan.matched_group1_count,
+                    markov_plan.matched_template_ids,
+                    markov_plan.matched_calibration_ids,
+                    markov_plan.matched_796_combo_ids,
+                    markov_plan.kuzu_mapped_templates,
+                    markov_plan.recommended_bandit_arm,
+                    markov_plan.matched_source_names,
                     markov_plan.matched_seed_ids,
                     markov_plan.matched_coupling_ids,
                     markov_plan.matched_coupling_partners,
@@ -2620,19 +2693,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     candidate.secondary_solver_family = sec_family;
                     candidate.package_digest = active_seed.package_digest.clone();
                     candidate.tool_version = "v0.0.4-sovereign".to_string();
-                    candidate.target_version = if !active_seed.target_version.trim().is_empty() {
-                        active_seed.target_version.clone()
-                    } else {
-                        format!("cp_{}@{}", resolved_ctx.checkpoint, active_seed.package_digest)
+                    // Normalize truncated legacy `cp_<n>@0x1234567890` target_version prefixes to full
+                    // 66-char `package_digest` so Rule 7 never falsely rejects valid Mainnet candidates,
+                    // while genuinely mismatched digests still fail closed in `validate_anti_fp_rules`.
+                    candidate.target_version = {
+                        let raw_tv = active_seed.target_version.trim();
+                        let pd = active_seed.package_digest.trim();
+                        if raw_tv.is_empty() {
+                            format!("cp_{}@{}", resolved_ctx.checkpoint, pd)
+                        } else if let Some((prefix, emb)) = raw_tv.split_once('@') {
+                            let emb_t = emb.trim();
+                            if !pd.is_empty()
+                                && emb_t.len() < pd.len()
+                                && pd.to_ascii_lowercase().starts_with(&emb_t.to_ascii_lowercase())
+                            {
+                                format!("{}@{}", prefix, pd)
+                            } else {
+                                raw_tv.to_string()
+                            }
+                        } else {
+                            raw_tv.to_string()
+                        }
                     };
                     candidate.coverage_scope = format!("{}::{} (checkpoint={})", pkg_path.display(), active_seed.target_function, resolved_ctx.checkpoint);
+                    // Canonical Gate B Bayesian 2-Witness posterior using calibrated prior P(V) = 0.15
+                    // (`docs/12 §5.1`, `docs/65 §2.2`, `math_recovery.rs:291`):
+                    // - Dual disjoint confirmation: P = 0.934615 >= 0.9346 (passes Gate B)
+                    // - Single unconfirmed witness: P = 0.3551 < 0.85 (fails closed)
                     candidate.p_bounty_score = if sec_confirmed {
                         shadow_rust_controller::result_schema::compute_two_witness_posterior(
-                            0.45, 0.90, 0.10, 0.88, 0.12,
+                            0.15, 0.90, 0.10, 0.90, 0.10,
                         )
                     } else {
                         shadow_rust_controller::result_schema::compute_two_witness_posterior(
-                            0.30, 0.78, 0.25, 0.50, 0.50,
+                            0.15, 0.78, 0.25, 0.50, 0.50,
                         )
                     };
                     candidate.delta_accum_usd = dynamic_usd;
@@ -2927,6 +3021,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &bandit_decision,
                     rejected_fps.len(),
                 );
+                bandit.strategy_family_bandit.record_outcome(
+                    selected_strategy_id,
+                    bandit_decision.reward,
+                    bandit_decision.should_record_pull,
+                    !verified_findings.is_empty() || !technical_verified_sub_threshold.is_empty(),
+                    !rejected_fps.is_empty(),
+                );
                 if bandit_decision.outcome_class
                     == shadow_rust_controller::bandit_policy::BanditOutcomeClass::RefutedByProofOrTrace
                 {
@@ -2979,10 +3080,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     active_seed.package_digest.clone(),
                     active_seed.checkpoint.to_string(),
                 );
+                let kuzu_channel_idx: u8 = kuzu_hints
+                    .iter()
+                    .find_map(|h| {
+                        let trimmed = h.trim();
+                        if let Some(rest) = trimmed.strip_prefix('W').or_else(|| trimmed.strip_prefix('w')) {
+                            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            digits.parse::<u8>().ok().and_then(|n| {
+                                if (1..=10).contains(&n) {
+                                    Some(n - 1)
+                                } else {
+                                    None
+                                }
+                            })
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or((active_seed.defect_triple_id % 10) as u8);
+                let temporal_window_idx: u8 = if kuzu_hints
+                    .iter()
+                    .any(|h| h.starts_with("W2:") || h.to_ascii_lowercase().contains("upgrade"))
+                    || s_mod.contains("upgrade")
+                    || s_fn.contains("upgrade")
+                    || s_fn.contains("migrate")
+                {
+                    4
+                } else if s_fn.contains("epoch")
+                    || s_fn.contains("accrue")
+                    || s_fn.contains("interest")
+                    || s_fn.contains("ray")
+                {
+                    3
+                } else if parallax_slice_report
+                    .as_ref()
+                    .is_some_and(|p| p.checkpoints_replayed >= 10)
+                {
+                    2
+                } else if parallax_slice_report
+                    .as_ref()
+                    .is_some_and(|p| p.checkpoints_replayed >= 2)
+                {
+                    1
+                } else {
+                    0
+                };
                 let behavior_desc = shadow_rust_controller::scheduler_mmode::BehaviorDescriptor {
-                    state_channel: (coverage_estimate * 10.0) as u8,
+                    state_channel: kuzu_channel_idx,
                     object_depth: active_seed.ptb_commands.len() as u8,
-                    temporal_window: (duration_ms / 100).min(255) as u8,
+                    temporal_window: temporal_window_idx,
                 };
                 let pareto_trace = shadow_rust_controller::scheduler_mmode::ParetoTrace {
                     trace_id: format!("TRACE-{}-{}", iter_count, Utc::now().timestamp_millis()),
@@ -3273,6 +3419,110 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let neo_entry = neo4j_map.entry(module_id.clone()).or_insert((0, 0.0));
                 neo_entry.0 += 1;
                 neo_entry.1 = telem_row.ucb_score;
+
+                live_e3_bounties_total += verified_findings.len() as u64;
+                live_e2_witnesses_total += technical_verified_sub_threshold.len() as u64;
+                if !verified_findings.is_empty()
+                    || !technical_verified_sub_threshold.is_empty()
+                    || !rejected_fps.is_empty()
+                {
+                    live_gate_candidates_total += 1;
+                }
+                for vf in &verified_findings {
+                    live_recent_candidates.push(serde_json::json!({
+                        "tier": "E3_BOUNTY",
+                        "job_id": vf.job_id,
+                        "property_id": vf.property_id,
+                        "protocol": vf.target_protocol,
+                        "module": vf.target_module,
+                        "primary_tool": vf.evaluated_tool,
+                        "secondary_tool": vf.secondary_tool,
+                        "dual_tool_confirmation": vf.dual_tool_confirmation,
+                        "p_bounty_score": vf.p_bounty_score,
+                        "timestamp_utc": telem_row.timestamp_utc
+                    }));
+                }
+                for tvf in &technical_verified_sub_threshold {
+                    live_recent_candidates.push(serde_json::json!({
+                        "tier": "E2_TECHNICAL_WITNESS",
+                        "job_id": tvf.job_id,
+                        "property_id": tvf.property_id,
+                        "protocol": tvf.target_protocol,
+                        "module": tvf.target_module,
+                        "primary_tool": tvf.evaluated_tool,
+                        "secondary_tool": tvf.secondary_tool,
+                        "dual_tool_confirmation": tvf.dual_tool_confirmation,
+                        "p_bounty_score": tvf.p_bounty_score,
+                        "timestamp_utc": telem_row.timestamp_utc
+                    }));
+                }
+                for (rej_id, reason) in &rejected_fps {
+                    let rule_key = reason
+                        .split(':')
+                        .next()
+                        .unwrap_or("REJECTED")
+                        .trim()
+                        .to_string();
+                    *live_rejected_by_rule.entry(rule_key.clone()).or_insert(0) += 1;
+                    live_recent_candidates.push(serde_json::json!({
+                        "tier": "REJECTED_FP",
+                        "job_id": rej_id,
+                        "rule": rule_key,
+                        "reason": reason,
+                        "protocol": active_seed.target_protocol,
+                        "module": active_seed.target_module,
+                        "function": active_seed.target_function,
+                        "arm": selected_arm.name(),
+                        "timestamp_utc": telem_row.timestamp_utc
+                    }));
+                }
+                if live_recent_candidates.len() > 20 {
+                    let drop_n = live_recent_candidates.len() - 20;
+                    live_recent_candidates.drain(0..drop_n);
+                }
+                if !dry_run {
+                    let summary_dir = if storage_isolated || storage_args.telemetry_dir.is_some() {
+                        effective_telemetry_dir.clone()
+                    } else {
+                        std::path::PathBuf::from("artifacts/telemetry")
+                    };
+                    if std::fs::create_dir_all(&summary_dir).is_ok() {
+                        let ki = &invariant_synthesizer.knowledge_index;
+                        let rejected_fps_total: u64 = live_rejected_by_rule.values().sum();
+                        let summary_payload = serde_json::json!({
+                            "updated_at_utc": telem_row.timestamp_utc,
+                            "total_iterations": iter_count,
+                            "e3_verified_bounties_count": live_e3_bounties_total,
+                            "e2_technical_witnesses_count": live_e2_witnesses_total,
+                            "gate_candidates_seen": live_gate_candidates_total,
+                            "rejected_fps_total": rejected_fps_total,
+                            "rejected_by_rule": live_rejected_by_rule,
+                            "recent_candidates": live_recent_candidates,
+                            "level1_strategy_bandit": bandit.strategy_family_bandit.to_json(),
+                            "active_movy_hotspots": live_movy_hotspots_summary,
+                            "domain_knowledge_loaded": {
+                                "valid_patterns": ki.valid_catalog_patterns_count(),
+                                "stubs_filtered": ki.placeholder_stub_patterns_count(),
+                                "group1_findings": ki.group1_findings.len(),
+                                "group2_templates": ki.group2_templates.len(),
+                                "group3_calib_pairs": ki.group3_calibration_pairs.len(),
+                                "missions_796": ki.triplet_missions_796.len(),
+                                "clean_advisories": ki.clean_move_advisories_count,
+                                "stores": ki.loaded_knowledge_stores
+                            }
+                        });
+                        if let Ok(summary_text) = serde_json::to_string_pretty(&summary_payload) {
+                            let target_path = summary_dir.join("live_findings_summary.json");
+                            let tmp_path = summary_dir.join(format!(
+                                ".live_findings_summary.{}.tmp",
+                                std::process::id()
+                            ));
+                            if std::fs::write(&tmp_path, summary_text).is_ok() {
+                                let _ = std::fs::rename(&tmp_path, &target_path);
+                            }
+                        }
+                    }
+                }
 
                 // 8b. Closed-Loop Episodic & Anti-Repeat Graph Writeback (Sophia III + Cognee + Bandit SQLite + Neo4j L3)
                 if !dry_run {
@@ -4034,12 +4284,13 @@ pub fn compute_dynamic_extraction_usd(
 
     let intra_ptb_net_mist = cluster.intra_ptb_store.net_accumulated_extraction_exact_mist();
     let w1_u256 = five_win.net_u256_for_window(TemporalZoomLevel::IntraPtb);
-    let _w2_u256 = five_win.net_u256_for_window(TemporalZoomLevel::ShortTermCheckpoints);
-    let _w3_u256 = five_win.net_u256_for_window(TemporalZoomLevel::DriftWindow10To1000Checkpoints);
-    let _w4_u256 = five_win.net_u256_for_window(TemporalZoomLevel::MediumTermEpochs);
-    let _w5_u256 = five_win.net_u256_for_window(TemporalZoomLevel::CrossVersionUpgrade);
+    let w2_u256 = five_win.net_u256_for_window(TemporalZoomLevel::ShortTermCheckpoints);
+    let w3_u256 = five_win.net_u256_for_window(TemporalZoomLevel::DriftWindow10To1000Checkpoints);
+    let w4_u256 = five_win.net_u256_for_window(TemporalZoomLevel::MediumTermEpochs);
+    let w5_u256 = five_win.net_u256_for_window(TemporalZoomLevel::CrossVersionUpgrade);
 
-    // Exact Q64.64 conversion of net intra-PTB extraction in SUI for M1/M3/M4 consistency
+    // Exact Q64.64 conversion of measured net intra-PTB extraction in SUI (never artificially
+    // multiplied by W2 checkpoint count); all 5 temporal windows W1..W5 are evaluated and logged.
     let net_sui_q64 = if intra_ptb_net_mist > 0 {
         let sui_val = (intra_ptb_net_mist as f64) / 1_000_000_000.0;
         let q64 = SignedU256::from_f64_q64_64(sui_val);
@@ -4054,11 +4305,21 @@ pub fn compute_dynamic_extraction_usd(
         0.0
     };
 
-    if !w1_u256.is_zero() || cluster.metrics_10d.unique_state_transitions > 0 {
+    if !w1_u256.is_zero()
+        || !w2_u256.is_zero()
+        || !w3_u256.is_zero()
+        || !w4_u256.is_zero()
+        || !w5_u256.is_zero()
+        || cluster.metrics_10d.unique_state_transitions > 0
+    {
         println!(
-            "[Accumulation10D] stores={} W1_u256_i128={} M1={} M2={} M3_q64={:.6} M4_q64={:.6} M5={:.1} M6={} M7={} M8={} M9={} M10={:.2}",
+            "[Accumulation10D] stores={} W1={} W2={} W3={} W4={} W5={} M1={} M2={} M3_q64={:.6} M4_q64={:.6} M5={:.1} M6={} M7={} M8={} M9={} M10={:.2}",
             cluster.active_store_count(),
             w1_u256.to_i128_saturating(),
+            w2_u256.to_i128_saturating(),
+            w3_u256.to_i128_saturating(),
+            w4_u256.to_i128_saturating(),
+            w5_u256.to_i128_saturating(),
             cluster.metrics_10d.cumulative_value_delta,
             cluster.metrics_10d.cumulative_reserve_delta,
             cluster.metrics_10d.cumulative_share_drift,

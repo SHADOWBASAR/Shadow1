@@ -243,8 +243,7 @@ impl ConcreteExecutionSeed4D {
         let target_module = target_module.into();
         let target_function = target_function.into();
         let package_digest = package_digest.into();
-        let digest_short: String = package_digest.chars().take(12).collect();
-        let target_version = format!("cp_{}@{}", checkpoint, digest_short);
+        let target_version = format!("cp_{}@{}", checkpoint, package_digest);
         let integration_context = format!(
             "{}::{}::{}@cp_{}",
             target_protocol, target_module, target_function, checkpoint

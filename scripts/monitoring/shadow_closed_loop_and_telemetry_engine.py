@@ -65,6 +65,9 @@ except ImportError:
 
 VERIFIED_CRASHES_JSON = os.path.join(FINDINGS_DIR, "movy_verified_crashes.json")
 LATEST_BOUNTIES_JSON = os.path.join(MEMORY_DIR, "latest_verified_bounties.json")
+LIVE_FINDINGS_SUMMARY_JSON = os.path.join(
+    os.path.dirname(DATA_DIR), "artifacts", "telemetry", "live_findings_summary.json"
+)
 
 SUI_FORK_URL = "http://127.0.0.1:9002"
 SUI_FORK_SECONDARY_URL = "127.0.0.1:9005"
@@ -159,6 +162,10 @@ GLOBAL_STATE = {
         "sophia_confirmed_episodes": "SQLITE_ASI_ARCH: SELECT count(*) FROM sophia_episodes WHERE verdict IN ('WITNESS_CONFIRMED', 'verified_pattern'); NaN on error/unavailable",
         "neo4j_dual_graph_nodes": "Neo4j: MATCH (n:DualGraphNode) RETURN count(n); label subset, not all nodes; NaN on error/unavailable",
         "neo4j_relationships": "Neo4j: MATCH ()-[r]->() RETURN count(r); all relationships, not only verified or DualGraph; NaN on error/unavailable",
+        "live_e3_bounties": "LIVE_FINDINGS_SUMMARY_JSON: Rust controller e3_verified_bounties_count; NaN on missing/error",
+        "live_e2_witnesses": "LIVE_FINDINGS_SUMMARY_JSON: Rust controller e2_technical_witnesses_count; NaN on missing/error",
+        "live_gate_candidates": "LIVE_FINDINGS_SUMMARY_JSON: Rust controller gate_candidates_seen; NaN on missing/error",
+        "live_rejected_fps": "LIVE_FINDINGS_SUMMARY_JSON: Rust controller rejected_fps_total; NaN on missing/error",
     },
     "sqlite_graph_nodes": math.nan,
     "sqlite_graph_edges": math.nan,
@@ -198,6 +205,10 @@ GLOBAL_STATE = {
     "neo4j_edges": math.nan,
     "neo4j_dual_graph_synced": math.nan,
     "parallax_extractions": 0,
+    "live_e3_bounties": math.nan,
+    "live_e2_witnesses": math.nan,
+    "live_gate_candidates": math.nan,
+    "live_rejected_fps": math.nan,
     "sui_fork_checkpoint": math.nan,
     "neo4j_7687_listening": None,
     "sui_fork_9002_listening": None,
@@ -444,6 +455,29 @@ def probe_kuzu_l2_summary(summary_path=None):
         return math.nan, math.nan, math.nan, f"kuzu_l2_summary_error:{exc}"
 
 
+def probe_live_findings_summary(summary_path=None):
+    """Read-only probe of controller's atomic `live_findings_summary.json`.
+
+    Returns `(e3_bounties, e2_witnesses, gate_candidates, rejected_fps, err)`.
+    Never fabricates 0 when absent or unreadable; returns honest `NaN`.
+    """
+    path = LIVE_FINDINGS_SUMMARY_JSON if summary_path is None else summary_path
+    if not path or not os.path.exists(path):
+        return math.nan, math.nan, math.nan, math.nan, f"live_findings_summary_missing:{path}"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return math.nan, math.nan, math.nan, math.nan, "live_findings_summary_not_object"
+        e3 = int(data["e3_verified_bounties_count"]) if data.get("e3_verified_bounties_count") is not None else math.nan
+        e2 = int(data["e2_technical_witnesses_count"]) if data.get("e2_technical_witnesses_count") is not None else math.nan
+        cands = int(data["gate_candidates_seen"]) if data.get("gate_candidates_seen") is not None else math.nan
+        rejs = int(data["rejected_fps_total"]) if data.get("rejected_fps_total") is not None else math.nan
+        return e3, e2, cands, rejs, None
+    except Exception as exc:
+        return math.nan, math.nan, math.nan, math.nan, f"live_findings_summary_error:{exc}"
+
+
 def probe_grounded_solver_metrics(metrics_path=None):
     """Read grounded Z3/cvc5 SAT model counts from `solver_racing_metrics.json`.
 
@@ -676,6 +710,17 @@ def collect_telemetry():
     z3_sat_models, cvc5_sat_models, solver_metrics_err = probe_grounded_solver_metrics()
     if solver_metrics_err:
         probe_errors["solver_racing_metrics"] = solver_metrics_err
+
+    # Live Rust controller findings & gate-rejection telemetry (honest NaN when absent/corrupt)
+    (
+        live_e3_bounties,
+        live_e2_witnesses,
+        live_gate_candidates,
+        live_rejected_fps,
+        live_findings_err,
+    ) = probe_live_findings_summary()
+    if live_findings_err:
+        probe_errors["live_findings_summary"] = live_findings_err
 
     # SQLite graph mirror counts (strictly separate from Kuzu L2; NaN on unavailable/error).
     sqlite_graph_nodes = math.nan
@@ -922,6 +967,10 @@ def collect_telemetry():
         GLOBAL_STATE["z3_sat_models"] = z3_sat_models
         GLOBAL_STATE["cvc5_sat_models"] = cvc5_sat_models
         GLOBAL_STATE["parallax_extractions"] = parallax_extractions
+        GLOBAL_STATE["live_e3_bounties"] = live_e3_bounties
+        GLOBAL_STATE["live_e2_witnesses"] = live_e2_witnesses
+        GLOBAL_STATE["live_gate_candidates"] = live_gate_candidates
+        GLOBAL_STATE["live_rejected_fps"] = live_rejected_fps
         GLOBAL_STATE["unified_graph_verified_findings"] = unified_graph_verified_findings
         GLOBAL_STATE["asi_arch_verified_findings_v4"] = asi_arch_verified_findings_v4
         GLOBAL_STATE["sophia_confirmed_episodes"] = sophia_confirmed_episodes
@@ -1110,6 +1159,22 @@ def write_prometheus_metrics():
     lines.append("# HELP parallax_anomalous_extractions Total verified exploits over 100 USD")
     lines.append("# TYPE parallax_anomalous_extractions counter")
     lines.append(f'parallax_anomalous_extractions {fv(st["parallax_extractions"])}')
+
+    lines.append("# HELP shadow_live_e3_bounties Live E3 (>$100) verified bounties reported by shadow-rust-controller (NaN if summary missing/unreadable)")
+    lines.append("# TYPE shadow_live_e3_bounties gauge")
+    lines.append(f'shadow_live_e3_bounties {fv(st.get("live_e3_bounties", math.nan))}')
+
+    lines.append("# HELP shadow_live_e2_witnesses Live E2 sub-threshold technical witnesses reported by shadow-rust-controller (NaN if summary missing/unreadable)")
+    lines.append("# TYPE shadow_live_e2_witnesses gauge")
+    lines.append(f'shadow_live_e2_witnesses {fv(st.get("live_e2_witnesses", math.nan))}')
+
+    lines.append("# HELP shadow_live_gate_candidates Live candidate findings evaluated by Anti-FP/ValidationGate (NaN if summary missing/unreadable)")
+    lines.append("# TYPE shadow_live_gate_candidates gauge")
+    lines.append(f'shadow_live_gate_candidates {fv(st.get("live_gate_candidates", math.nan))}')
+
+    lines.append("# HELP shadow_live_rejected_fps Live candidate rejections blocked by Anti-FP/ValidationGate (NaN if summary missing/unreadable)")
+    lines.append("# TYPE shadow_live_rejected_fps gauge")
+    lines.append(f'shadow_live_rejected_fps {fv(st.get("live_rejected_fps", math.nan))}')
 
     lines.append("# HELP sui_fork_checkpoint Current replayed checkpoint sequence (NaN if fork down or probe fails)")
     lines.append("# TYPE sui_fork_checkpoint gauge")

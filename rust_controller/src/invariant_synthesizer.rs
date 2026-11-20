@@ -621,7 +621,7 @@ pub fn synthesize_grounded_smt2_from_source(
         };
     }
 
-    // 2. Concrete Oracle staleness / confidence guard grounded in extracted timestamp/conf constants
+    // 2. Concrete Oracle staleness / confidence / M1 breaker-cap guard grounded in source
     let has_oracle_ops = (body_lc.contains("timestamp") || body_lc.contains("publish_time") || body_lc.contains("staleness"))
         && (body.contains('-') || body.contains('>') || body.contains('<'));
     if has_oracle_ops {
@@ -631,12 +631,60 @@ pub fn synthesize_grounded_smt2_from_source(
             .find(|&c| (5..=86_400_000).contains(&c))
             .unwrap_or(60);
         let has_conf_div = body_lc.contains("conf") && body.contains('/');
+        let has_stale_assert = (body_lc.contains("assert!") || body_lc.contains("abort"))
+            && (body_lc.contains("max_age")
+                || body_lc.contains("staleness")
+                || body_lc.contains("publish_time")
+                || body_lc.contains("timestamp"));
         let denom = consts
             .iter()
             .copied()
             .find(|&c| c == 10_000 || c == 1_000_000 || c == 100_000_000)
             .unwrap_or(10_000);
-        let extracted = vec![format!("max_stale={}", max_stale), format!("denom={}", denom)];
+        let extracted = vec![
+            format!("max_stale={}", max_stale),
+            format!("denom={}", denom),
+            format!("has_stale_assert={}", has_stale_assert),
+        ];
+        // Honest transition modeling (NEVER tautologically UNSAT when source lacks assert!):
+        // - If source checks confidence via floor division: check if floor((conf*denom)/price) <= 200
+        //   while exact (conf*denom) > 200*price (precision truncation bypass).
+        // - Else if source asserts staleness <= max_stale: enforce guard + verify M1 breaker-cap lag
+        //   feasibility (clock_ts - publish_ts == max_stale & N <= breaker_cap & N*(sigma - fee) > 0).
+        // - Else (missing staleness assert): check directly whether clock_ts - publish_ts > max_stale.
+        let body_constraints = if has_conf_div {
+            format!(
+                "(assert (bvule post_val (_ bv{max_stale} 64)))\n\
+                 (declare-const price (_ BitVec 64))\n\
+                 (declare-const conf (_ BitVec 64))\n\
+                 (assert (bvugt price (_ bv0 64)))\n\
+                 (assert (bvule (bvudiv (bvmul conf (_ bv{denom} 64)) price) (_ bv200 64)))\n\
+                 (assert (bvugt (bvmul conf (_ bv{denom} 64)) (bvmul (_ bv200 64) price)))\n"
+            )
+        } else if has_stale_assert {
+            format!(
+                "(assert (bvule post_val (_ bv{max_stale} 64)))\n\
+                 ;; M1 Lag-Window under Breaker-Cap: verify boundary lag (post_val == max_stale)\n\
+                 ;; yields positive arbitrage profit N*(sigma_bps - fee_bps) > 0 within breaker_cap\n\
+                 (declare-const notional (_ BitVec 128))\n\
+                 (declare-const breaker_cap (_ BitVec 128))\n\
+                 (declare-const sigma_bps (_ BitVec 128))\n\
+                 (declare-const fee_bps (_ BitVec 128))\n\
+                 (assert (= breaker_cap (_ bv1000000000000 128)))\n\
+                 (assert (= fee_bps (_ bv30 128)))\n\
+                 (assert (bvugt notional (_ bv0 128)))\n\
+                 (assert (bvule notional breaker_cap))\n\
+                 (assert (= post_val (_ bv{max_stale} 64)))\n\
+                 (assert (bvugt sigma_bps fee_bps))\n\
+                 (assert (bvule sigma_bps (_ bv500 128)))\n\
+                 (assert (bvugt (bvmul notional (bvsub sigma_bps fee_bps)) (_ bv0 128)))\n"
+            )
+        } else {
+            format!(
+                ";; Missing explicit staleness assert! in source body -> test unbounded lag violation\n\
+                 (assert (bvugt post_val (_ bv{max_stale} 64)))\n"
+            )
+        };
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=DOM014_PYTH_ORACLE_STALENESS_CONFIDENCE\n\
              ;; source_sha256: {source_sha256}\n\
@@ -649,22 +697,10 @@ pub fn synthesize_grounded_smt2_from_source(
              (declare-const post_val (_ BitVec 64))\n\
              (assert (bvuge clock_ts publish_ts))\n\
              (assert (= post_val (bvsub clock_ts publish_ts)))\n\
-             (assert (bvule post_val (_ bv{max_stale} 64)))\n\
-             {}\
+             {body_constraints}\
              (check-sat)\n\
              (get-model)\n",
             src_path.display(),
-            if has_conf_div {
-                format!(
-                    "(declare-const price (_ BitVec 64))\n\
-                     (declare-const conf (_ BitVec 64))\n\
-                     (assert (bvugt price (_ bv0 64)))\n\
-                     (assert (bvule (bvudiv (bvmul conf (_ bv{denom} 64)) price) (_ bv200 64)))\n\
-                     (assert (bvugt (bvmul conf (_ bv{denom} 64)) (bvmul (_ bv200 64) price)))\n"
-                )
-            } else {
-                format!("(assert (bvugt (bvsub clock_ts publish_ts) (_ bv{max_stale} 64)))\n")
-            }
         );
         return GroundedSmtPlan::Grounded {
             smt2,
@@ -676,9 +712,314 @@ pub fn synthesize_grounded_smt2_from_source(
         };
     }
 
-    // 3. Concrete Mul-Div / Fee / Share-Ratio arithmetic transition grounded in extracted constants
+    // 2a. M8 Compound Ray-Math (10^27) Index Accrual Truncation Drift (NAVI / Lending ray_math)
+    let has_ray_math_ops = (body_lc.contains("ray_mul")
+        || body_lc.contains("ray_div")
+        || body_lc.contains("1000000000000000000000000000")
+        || (body_lc.contains("ray") && (body_lc.contains("index") || body_lc.contains("accrue"))))
+        && (body.contains('*') || body.contains('/') || body_lc.contains("mul") || body_lc.contains("div"));
+    if has_ray_math_ops {
+        let rounds_half_up = body_lc.contains("half_ray") || body.contains("/ 2");
+        let extracted = vec![
+            "ray_scale=1e27".to_string(),
+            format!("rounds_half_up={}", rounds_half_up),
+        ];
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=M8_RAY_INDEX_DRIFT\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const idx_prev (_ BitVec 256))\n\
+             (declare-const rate_per_sec (_ BitVec 256))\n\
+             (declare-const dt_sec (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             ;; RAY = 10^27 = 0x33b2e3c9fd0803ce8000000\n\
+             (assert (bvuge idx_prev #x0000000000000000000000000000000000000000033b2e3c9fd0803ce8000000))\n\
+             (assert (bvule idx_prev #x00000000000000000000000000000000000000006765c793fa10079d00000000))\n\
+             (assert (bvugt rate_per_sec (_ bv0 256)))\n\
+             (assert (bvule rate_per_sec (_ bv1000000000000000000000 256)))\n\
+             (assert (bvugt dt_sec (_ bv0 256)))\n\
+             (assert (bvule dt_sec (_ bv86400 256)))\n\
+             ;; Integer truncation in (idx_prev * rate_per_sec * dt_sec) / (RAY * 31536000)\n\
+             (assert (= post_val (bvudiv (bvmul (bvmul idx_prev rate_per_sec) dt_sec) (bvmul #x0000000000000000000000000000000000000000033b2e3c9fd0803ce8000000 (_ bv31536000 256)))))\n\
+             ;; Violation: non-zero interest accrual truncates to 0 index increment\n\
+             (assert (= post_val (_ bv0 256)))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "M8_RAY_INDEX_DRIFT".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 2b. P2 Reserve Invariant Deadlock: cash >= redeem && (cash - redeem < revenue)
+    let has_reserve_deadlock_ops = (body_lc.contains("cash") || body_lc.contains("reserve"))
+        && (body_lc.contains("revenue") || body_lc.contains("fee_reserve") || body_lc.contains("protocol_fee"))
+        && (body_lc.contains("redeem") || body_lc.contains("withdraw"))
+        && body.contains('-');
+    if has_reserve_deadlock_ops {
+        let rev_floor = consts.first().copied().unwrap_or(1);
+        let extracted = vec![format!("rev_floor={}", rev_floor)];
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P2_RESERVE_INVARIANT_DEADLOCK\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const cash (_ BitVec 256))\n\
+             (declare-const redeem (_ BitVec 256))\n\
+             (declare-const revenue (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (assert (bvuge revenue (_ bv{rev_floor} 256)))\n\
+             (assert (bvuge cash redeem))\n\
+             (assert (= post_val (bvsub cash redeem)))\n\
+             ;; P2 Deadlock: withdrawal leaves cash < accrued revenue\n\
+             (assert (bvult post_val revenue))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "P2_RESERVE_INVARIANT_DEADLOCK".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 2c. P5 Hot-Potato Receipt Substitution (flash borrow/repay receipt without pool_id equality check)
+    let has_hot_potato_ops = (fn_lc.contains("flash") || body_lc.contains("receipt") || body_lc.contains("hot_potato"))
+        && (body_lc.contains("repay") || body_lc.contains("borrow") || body_lc.contains("pool"));
+    if has_hot_potato_ops && !body_lc.contains("mul_div") {
+        let checks_pool_id = body_lc.contains("pool_id") && (body.contains("==") || body_lc.contains("assert!"));
+        let fee_min = consts.first().copied().unwrap_or(1);
+        let extracted = vec![
+            format!("checks_pool_id={}", checks_pool_id),
+            format!("fee_min={}", fee_min),
+        ];
+        let pool_guard = if checks_pool_id {
+            "(assert (= borrow_pool_id repay_pool_id))\n"
+        } else {
+            ";; Missing explicit pool_id equality check in source body\n"
+        };
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P5_HOT_POTATO_RECEIPT_SUBSTITUTION\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const borrow_pool_id (_ BitVec 256))\n\
+             (declare-const repay_pool_id (_ BitVec 256))\n\
+             (declare-const borrowed (_ BitVec 256))\n\
+             (declare-const repaid (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (assert (bvugt borrowed (_ bv0 256)))\n\
+             (assert (bvuge repaid (bvadd borrowed (_ bv{fee_min} 256))))\n\
+             (assert (= post_val (bvsub repaid borrowed)))\n\
+             {pool_guard}\
+             (assert (not (= borrow_pool_id repay_pool_id)))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "P5_HOT_POTATO_RECEIPT_SUBSTITUTION".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 2d. P6 Toxic Dust Liquidation & Bonus Skew
+    let has_dust_liq_ops = (fn_lc.contains("liquidat") || body_lc.contains("liquidat"))
+        && (body_lc.contains("collateral") || body_lc.contains("debt"))
+        && (body.contains('*') || body.contains('/') || body.contains('-'));
+    if has_dust_liq_ops {
+        let bonus_bps = consts
+            .iter()
+            .copied()
+            .find(|&c| (50..=2_000).contains(&c))
+            .unwrap_or(500);
+        let dust_floor = consts
+            .iter()
+            .copied()
+            .find(|&c| (1..=1_000_000).contains(&c))
+            .unwrap_or(100_000);
+        let extracted = vec![
+            format!("bonus_bps={}", bonus_bps),
+            format!("dust_floor={}", dust_floor),
+        ];
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P6_TOXIC_DUST_LIQUIDATION_SKEW\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const debt (_ BitVec 256))\n\
+             (declare-const collateral (_ BitVec 256))\n\
+             (declare-const seized (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (assert (bvugt debt (_ bv0 256)))\n\
+             (assert (bvult collateral (_ bv{dust_floor} 256)))\n\
+             (assert (= seized (bvudiv (bvmul debt (_ bv{} 256)) (_ bv10000 256))))\n\
+             (assert (= post_val (bvsub collateral (ite (bvule seized collateral) seized collateral))))\n\
+             ;; P6 Dust bad debt: seized collateral caps at collateral leaving unbacked debt\n\
+             (assert (bvugt seized collateral))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display(),
+            10_000u64.saturating_add(bonus_bps)
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "P6_TOXIC_DUST_LIQUIDATION_SKEW".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 2e. P8 Multi-Pool Flash Swap Conservation & 2-Hop Fee-Rounding Violation
+    let has_multipool_flash_ops = (fn_lc.contains("swap") || body_lc.contains("swap"))
+        && (body_lc.contains("fee") || body_lc.contains("amount_out"))
+        && (body_lc.contains("pool") || body_lc.contains("balance"))
+        && (body.contains('+') && body.contains('-'));
+    if has_multipool_flash_ops && !body_lc.contains("mul_div") {
+        let fee_bps = consts
+            .iter()
+            .copied()
+            .find(|&c| (1..=1_000).contains(&c))
+            .unwrap_or(30);
+        let rounds_up = body_lc.contains("ceil") || body_lc.contains("round_up") || body_lc.contains("- 1");
+        let extracted = vec![
+            format!("fee_bps={}", fee_bps),
+            format!("rounds_up={}", rounds_up),
+        ];
+        let fee1_expr = if rounds_up {
+            format!("(bvudiv (bvadd (bvmul bal_in (_ bv{fee_bps} 256)) (_ bv9999 256)) (_ bv10000 256))")
+        } else {
+            format!("(bvudiv (bvmul bal_in (_ bv{fee_bps} 256)) (_ bv10000 256))")
+        };
+        let fee2_expr = if rounds_up {
+            format!("(bvudiv (bvadd (bvmul hop1_out (_ bv{fee_bps} 256)) (_ bv9999 256)) (_ bv10000 256))")
+        } else {
+            format!("(bvudiv (bvmul hop1_out (_ bv{fee_bps} 256)) (_ bv10000 256))")
+        };
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P8_MULTIPOOL_FLASH_CONSERVATION\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const bal_in (_ BitVec 256))\n\
+             (declare-const fee1 (_ BitVec 256))\n\
+             (declare-const hop1_out (_ BitVec 256))\n\
+             (declare-const fee2 (_ BitVec 256))\n\
+             (declare-const bal_out (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (assert (bvuge bal_in (_ bv1000 256)))\n\
+             (assert (bvule bal_in (_ bv1000000000000000000 256)))\n\
+             (assert (= fee1 {fee1_expr}))\n\
+             (assert (= hop1_out (bvsub bal_in fee1)))\n\
+             (assert (= fee2 {fee2_expr}))\n\
+             (assert (= bal_out (bvsub hop1_out fee2)))\n\
+             (assert (= post_val (bvadd fee1 fee2)))\n\
+             ;; P8 Conservation / Zero-Fee Round-Trip Breach: 2-hop swap on >= 1000 collects 0 total fee OR leaks value\n\
+             (assert (or (bvugt bal_out bal_in) (= post_val (_ bv0 256))))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "P8_MULTIPOOL_FLASH_CONSERVATION".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 2f. M3 First-Depositor Share-Inflation (specific vault/share minting before generic M2 mul/div)
     let has_mul_div = (body.contains('*') || body_lc.contains("mul_div") || body_lc.contains("mul"))
         && (body.contains('/') || body_lc.contains("div"));
+    let is_share_vault_mint = (body_lc.contains("share")
+        || fn_lc.contains("share")
+        || body_lc.contains("vault")
+        || fn_lc.contains("deposit")
+        || fn_lc.contains("mint_lp"))
+        && (has_mul_div || body.contains('+') || body.contains('-'));
+    if is_share_vault_mint {
+        let has_virtual_offset = body_lc.contains("virtual")
+            || body_lc.contains("offset")
+            || body_lc.contains("dead_shares");
+        let delta_s: u64 = if has_virtual_offset { 1_000 } else { 0 };
+        let delta_a: u64 = if has_virtual_offset { 1 } else { 0 };
+        let min_deposit = consts
+            .iter()
+            .copied()
+            .find(|&c| (100..=1_000_000).contains(&c))
+            .unwrap_or(1_000);
+        let extracted = vec![
+            format!("min_deposit={}", min_deposit),
+            format!("virtual_delta_s={}", delta_s),
+            format!("virtual_delta_a={}", delta_a),
+        ];
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=M3_SHARE_INFLATION_FIRST_DEPOSITOR\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const deposit_a (_ BitVec 256))\n\
+             (declare-const total_shares_s (_ BitVec 256))\n\
+             (declare-const total_assets_a (_ BitVec 256))\n\
+             (declare-const direct_donation_d (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (assert (bvuge deposit_a (_ bv{min_deposit} 256)))\n\
+             (assert (bvule deposit_a (_ bv1000000000000 256)))\n\
+             (assert (bvuge total_shares_s (_ bv1 256)))\n\
+             (assert (bvule total_shares_s (_ bv1000000000 256)))\n\
+             (assert (bvuge total_assets_a (_ bv1 256)))\n\
+             (assert (bvule total_assets_a (_ bv1000000000000 256)))\n\
+             (assert (bvule direct_donation_d (_ bv1000000000000000000 256)))\n\
+             ;; Canonical M3 equation: s = floor(a * (S + delta_S) / (A + D + delta_A))\n\
+             (assert (= post_val (bvudiv (bvmul deposit_a (bvadd total_shares_s (_ bv{delta_s} 256))) (bvadd (bvadd total_assets_a direct_donation_d) (_ bv{delta_a} 256)))))\n\
+             ;; M3 First-Depositor Share-Inflation Breach: non-dust deposit mints 0 shares\n\
+             (assert (= post_val (_ bv0 256)))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "M3_SHARE_INFLATION_FIRST_DEPOSITOR".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 3. Generic Mul-Div / Fee Rounding Asymmetry fallback grounded in extracted constants (runs after specific P2/P5/P6/P8/M3)
     if has_mul_div {
         let denom = consts
             .iter()
@@ -691,10 +1032,26 @@ pub fn synthesize_grounded_smt2_from_source(
             .find(|&c| c > 0 && c < denom)
             .unwrap_or(30);
         let rounds_up = body.contains("+ ") && (body_lc.contains("- 1") || body_lc.contains("div_round_up") || body_lc.contains("ceil"));
+        // Avoid trivial `amount_in = 1` false positives: enforce extracted non-dust `min_lot`
+        // (default 1000 when no explicit non-zero minimum lot constant appears in source).
+        let has_min_guard = body_lc.contains("min_size")
+            || body_lc.contains("min_amount")
+            || body_lc.contains("min_lot")
+            || body_lc.contains("dust");
+        let min_lot = if has_min_guard {
+            consts
+                .iter()
+                .copied()
+                .find(|&c| c >= 100 && c != denom && c != fee_or_rate)
+                .unwrap_or(1_000)
+        } else {
+            1_000
+        };
         let extracted = vec![
             format!("denom={}", denom),
             format!("rate={}", fee_or_rate),
             format!("rounds_up={}", rounds_up),
+            format!("min_lot={}", min_lot),
         ];
         let fee_expr = if rounds_up {
             format!(
@@ -716,11 +1073,11 @@ pub fn synthesize_grounded_smt2_from_source(
              (declare-const amount_in (_ BitVec 256))\n\
              (declare-const fee_charged (_ BitVec 256))\n\
              (declare-const post_val (_ BitVec 256))\n\
-             (assert (bvugt amount_in (_ bv0 256)))\n\
+             (assert (bvuge amount_in (_ bv{min_lot} 256)))\n\
              (assert (bvule amount_in (_ bv1000000000000000000 256)))\n\
              (assert (= fee_charged {fee_expr}))\n\
              (assert (= post_val (bvsub amount_in fee_charged)))\n\
-             ;; Check whether non-zero input truncates fee to 0 (rounding-to-zero drain)\n\
+             ;; Non-dust M2 violation: fee truncates to 0 even for amount_in >= min_lot ({min_lot})\n\
              (assert (= fee_charged (_ bv0 256)))\n\
              (check-sat)\n\
              (get-model)\n",
@@ -736,7 +1093,7 @@ pub fn synthesize_grounded_smt2_from_source(
         };
     }
 
-    // 4. Concrete reserve / balance / share conservation arithmetic (+ / -) in function body
+    // 4. General M3 Share/Reserve Conservation arithmetic (+ / -) fallback grounded in docs/64 §4.1
     let has_conservation_arith = (body.contains('+') || body.contains('-'))
         && (body_lc.contains("balance")
             || body_lc.contains("reserve")
@@ -745,8 +1102,21 @@ pub fn synthesize_grounded_smt2_from_source(
             || body_lc.contains("liquidity")
             || body_lc.contains("amount"));
     if has_conservation_arith {
-        let min_bound = consts.first().copied().unwrap_or(1);
-        let extracted = vec![format!("min_bound={}", min_bound)];
+        let has_virtual_offset = body_lc.contains("virtual")
+            || body_lc.contains("offset")
+            || body_lc.contains("dead_shares");
+        let delta_s: u64 = if has_virtual_offset { 1_000 } else { 0 };
+        let delta_a: u64 = if has_virtual_offset { 1 } else { 0 };
+        let min_deposit = consts
+            .iter()
+            .copied()
+            .find(|&c| (100..=1_000_000).contains(&c))
+            .unwrap_or(1_000);
+        let extracted = vec![
+            format!("min_deposit={}", min_deposit),
+            format!("virtual_delta_s={}", delta_s),
+            format!("virtual_delta_a={}", delta_a),
+        ];
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=M3_SHARE_INFLATION_FIRST_DEPOSITOR\n\
              ;; source_sha256: {source_sha256}\n\
@@ -754,15 +1124,22 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
              (set-logic QF_BV)\n\
-             (declare-const pre_val (_ BitVec 128))\n\
-             (declare-const delta_in (_ BitVec 128))\n\
-             (declare-const delta_out (_ BitVec 128))\n\
-             (declare-const post_val (_ BitVec 128))\n\
-             (assert (bvuge pre_val (_ bv{min_bound} 128)))\n\
-             (assert (bvule delta_out (bvadd pre_val delta_in)))\n\
-             (assert (= post_val (bvsub (bvadd pre_val delta_in) delta_out)))\n\
-             ;; Conservation check: overflow wrap-around on (pre_val + delta_in)\n\
-             (assert (bvult (bvadd pre_val delta_in) pre_val))\n\
+             (declare-const deposit_a (_ BitVec 256))\n\
+             (declare-const total_shares_s (_ BitVec 256))\n\
+             (declare-const total_assets_a (_ BitVec 256))\n\
+             (declare-const direct_donation_d (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (assert (bvuge deposit_a (_ bv{min_deposit} 256)))\n\
+             (assert (bvule deposit_a (_ bv1000000000000 256)))\n\
+             (assert (bvuge total_shares_s (_ bv1 256)))\n\
+             (assert (bvule total_shares_s (_ bv1000000000 256)))\n\
+             (assert (bvuge total_assets_a (_ bv1 256)))\n\
+             (assert (bvule total_assets_a (_ bv1000000000000 256)))\n\
+             (assert (bvule direct_donation_d (_ bv1000000000000000000 256)))\n\
+             ;; Canonical M3 equation: s = floor(a * (S + delta_S) / (A + D + delta_A))\n\
+             (assert (= post_val (bvudiv (bvmul deposit_a (bvadd total_shares_s (_ bv{delta_s} 256))) (bvadd (bvadd total_assets_a direct_donation_d) (_ bv{delta_a} 256)))))\n\
+             ;; M3 First-Depositor Share-Inflation Breach: non-dust deposit mints 0 shares\n\
+             (assert (= post_val (_ bv0 256)))\n\
              (check-sat)\n\
              (get-model)\n",
             src_path.display()
@@ -772,6 +1149,50 @@ pub fn synthesize_grounded_smt2_from_source(
             source_sha256,
             extracted_consts: extracted,
             archetype_id: "M3_SHARE_INFLATION_FIRST_DEPOSITOR".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 5. P4 Version Skew & Missing Version Check on shared object mutation
+    let has_version_skew_ops = (body_lc.contains("version") || body_lc.contains("upgrade") || kuzu_hints.iter().any(|h| h.contains("W2")))
+        && (body_lc.contains("&mut") || body_lc.contains("pool") || body_lc.contains("market") || body_lc.contains("vault"));
+    if has_version_skew_ops {
+        let has_version_assert = body_lc.contains("assert_version") || body_lc.contains("check_version");
+        let pkg_ver = consts.first().copied().unwrap_or(2).max(2);
+        let extracted = vec![
+            format!("has_version_assert={}", has_version_assert),
+            format!("pkg_ver={}", pkg_ver),
+        ];
+        let ver_guard = if has_version_assert {
+            "(assert (= obj_ver pkg_ver))\n"
+        } else {
+            ";; Missing assert_version / check_version guard in source body\n"
+        };
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P4_VERSION_SKEW_MISSING_GUARD\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const obj_ver (_ BitVec 64))\n\
+             (declare-const pkg_ver (_ BitVec 64))\n\
+             (declare-const post_val (_ BitVec 64))\n\
+             (assert (= pkg_ver (_ bv{pkg_ver} 64)))\n\
+             (assert (bvugt obj_ver (_ bv0 64)))\n\
+             (assert (= post_val (ite (bvuge pkg_ver obj_ver) (bvsub pkg_ver obj_ver) (bvsub obj_ver pkg_ver))))\n\
+             {ver_guard}\
+             (assert (not (= obj_ver pkg_ver)))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "P4_VERSION_SKEW_MISSING_GUARD".to_string(),
             bound_target,
             source_path: src_path.display().to_string(),
         };
@@ -799,6 +1220,85 @@ pub struct DomainPatternMetadata {
     pub causal_chain_mapping: String,
     pub ucb1_bandit_arm: String,
     pub oracle_feed: String,
+    #[serde(default)]
+    pub formal_invariant_spec: String,
+    #[serde(default)]
+    pub detection_heuristic: String,
+    #[serde(default)]
+    pub actual_code_truth: String,
+    #[serde(default)]
+    pub move_defect_class: String,
+    #[serde(default)]
+    pub touch_channel: String,
+    #[serde(default)]
+    pub is_placeholder_stub: bool,
+}
+
+/// Group 1 Move vulnerability record loaded read-only from
+/// `data/cloud_results_backup/bigquery/domain_group1_move_findings.json` (`1,188` records).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Group1MoveFindingRecord {
+    pub finding_id: String,
+    pub pattern_code: String,
+    pub protocol_name: String,
+    pub module_name: String,
+    pub function_name: String,
+    pub move_defect_class: String,
+    pub touch_channel: String,
+    pub severity: String,
+    pub formal_invariant: String,
+    pub source_archive: String,
+}
+
+/// Group 2 executable `PropertySpec` template loaded read-only from
+/// `data/cloud_results_backup/bigquery/property_spec_templates.json` (`20` templates `CAP-01..INV-20`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PropertySpecTemplateRecord {
+    pub template_id: String,
+    pub property_id: String,
+    pub template_name: String,
+    pub move_defect_class: String,
+    pub touch_channel: String,
+    pub transition_scope: String,
+    pub canonical_target_fn: String,
+    pub intent: String,
+    pub artifact1_belobog_oracle: String,
+    pub artifact2_sui_prover_ext_spec: String,
+    pub artifact3_move_regression_test: String,
+    pub artifact4_parallax_replay_rpc: String,
+    pub compiler_status: String,
+}
+
+/// Group 3 vulnerable-vs-patched ground-truth calibration pair loaded read-only from
+/// `data/cloud_results_backup/bigquery/domain_group3_calibration_pairs.json` (`16` pairs `CALIB-01..16`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CalibrationPairRecord {
+    pub calibration_id: String,
+    pub pattern_code: String,
+    pub template_id: String,
+    pub protocol_name: String,
+    pub vuln_package_digest: String,
+    pub patched_package_digest: String,
+    pub vuln_reproduced_positive: bool,
+    pub patched_false_positive_count: u64,
+    pub verification_backends: String,
+}
+
+/// Real 3-tier focused mission record (`96 Tier 1 + 300 Tier 2 + 400 Tier 3 = 796`)
+/// loaded read-only from `shadow_asi_arch__combinatorics_multi_defect_matrix.json` / `triplet_4d_missions.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TripletMission796Record {
+    pub combo_id: String,
+    pub tier: String,
+    pub shared_channel: String,
+    pub producer_class: String,
+    pub propagator_class: String,
+    pub monetizer_class: String,
+    pub target_protocols: String,
+    pub linked_pattern_code: String,
+    pub linked_template_id: String,
+    pub recommended_frameworks: String,
+    pub bounty_quality_score: f64,
 }
 
 /// Local read-only record loaded from `data/knowledge/seed/*.json` (preserves pending/cloud flags).
@@ -855,6 +1355,18 @@ pub struct DomainMatchSummary {
     pub matched_coupling_ids: Vec<String>,
     pub matched_coupling_partners: Vec<String>,
     pub matched_graphnosis_props: Vec<String>,
+    #[serde(default)]
+    pub matched_template_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_template_intents: Vec<String>,
+    #[serde(default)]
+    pub matched_calibration_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_796_combo_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_group1_count: usize,
+    #[serde(default)]
+    pub kuzu_mapped_templates: Vec<String>,
     pub best_formal_invariant: Option<String>,
     pub best_archetype_override: Option<String>,
     pub recommended_bandit_arm: Option<String>,
@@ -862,8 +1374,10 @@ pub struct DomainMatchSummary {
 }
 
 /// Canonical read-only domain knowledge index loaded from `shadow_domain` (`crates/domain`),
-/// `data/knowledge/{advanced_domain_catalog.json, seed/*.json, domain_sources/*.json,
-/// codex_model_router_8_couplings_specs.json}` and `data/memory/graphnosis.gai`.
+/// 3-Group datasets (`1,188` Group 1 findings, `20` Group 2 PropertySpec templates, `16` Group 3
+/// calibration pairs), `796` 3-Tier missions, `167` clean Move/Sui advisories, all 5 local
+/// `data/knowledge_stores/*`, `data/knowledge/{advanced_domain_catalog.json, seed/*.json,
+/// domain_sources/*.json, codex_model_router_8_couplings_specs.json}`, and `data/memory/graphnosis.gai`.
 #[derive(Debug, Clone, Default)]
 pub struct DomainKnowledgeIndex {
     pub catalog_patterns: Vec<DomainPatternMetadata>,
@@ -876,6 +1390,12 @@ pub struct DomainKnowledgeIndex {
     pub graphnosis_nodes_count: usize,
     pub graphnosis_edges_count: usize,
     pub graphnosis_assertions_count: usize,
+    pub group1_findings: Vec<Group1MoveFindingRecord>,
+    pub group2_templates: Vec<PropertySpecTemplateRecord>,
+    pub group3_calibration_pairs: Vec<CalibrationPairRecord>,
+    pub triplet_missions_796: Vec<TripletMission796Record>,
+    pub clean_move_advisories_count: usize,
+    pub loaded_knowledge_stores: Vec<String>,
 }
 
 fn normalize_protocol_key(raw: &str) -> String {
@@ -1030,6 +1550,12 @@ impl DomainKnowledgeIndex {
             graphnosis_nodes_count: 0,
             graphnosis_edges_count: 0,
             graphnosis_assertions_count: 0,
+            group1_findings: Vec::new(),
+            group2_templates: Vec::new(),
+            group3_calibration_pairs: Vec::new(),
+            triplet_missions_796: Vec::new(),
+            clean_move_advisories_count: 0,
+            loaded_knowledge_stores: Vec::new(),
         };
 
         let knowledge_dir = root.join("data").join("knowledge");
@@ -1099,6 +1625,41 @@ impl DomainKnowledgeIndex {
                         .trim()
                         .to_string();
 
+                    let formal_invariant_spec = meta
+                        .and_then(|m| m.get("formal_invariant_spec").or_else(|| m.get("formal_invariant")))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let detection_heuristic = meta
+                        .and_then(|m| m.get("detection_heuristic"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let actual_code_truth = meta
+                        .and_then(|m| m.get("actual_code_truth"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let move_defect_class = meta
+                        .and_then(|m| m.get("move_defect_class").or_else(|| m.get("defect_class")))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(&entry.category)
+                        .trim()
+                        .to_string();
+                    let touch_channel = meta
+                        .and_then(|m| m.get("touch_channel").or_else(|| m.get("channel")))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let is_placeholder_stub = entry.pattern_id.starts_with("DOM-INV-DOMAIN-")
+                        || module_name.eq_ignore_ascii_case("formal_invariants")
+                        || entry.formal_invariant.trim() == "assert!(invariant_holds, 0);"
+                        || entry.category.eq_ignore_ascii_case("ARIT");
+
                     idx.catalog_patterns.push(DomainPatternMetadata {
                         entry,
                         protocols,
@@ -1108,6 +1669,12 @@ impl DomainKnowledgeIndex {
                         causal_chain_mapping,
                         ucb1_bandit_arm,
                         oracle_feed,
+                        formal_invariant_spec,
+                        detection_heuristic,
+                        actual_code_truth,
+                        move_defect_class,
+                        touch_channel,
+                        is_placeholder_stub,
                     });
                 }
             }
@@ -1366,7 +1933,211 @@ impl DomainKnowledgeIndex {
             }
         }
 
+        let bq_backup_dir = root.join("data").join("cloud_results_backup").join("bigquery");
+
+        // 6. Load Group 1 Move findings (`domain_group1_move_findings.json` — 1,188 records)
+        let g1_path = bq_backup_dir.join("domain_group1_move_findings.json");
+        if g1_path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(&g1_path) {
+                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                    for item in arr {
+                        let finding_id = item.get("finding_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                        if finding_id.is_empty() {
+                            continue;
+                        }
+                        idx.group1_findings.push(Group1MoveFindingRecord {
+                            finding_id,
+                            pattern_code: item.get("pattern_code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            protocol_name: item.get("protocol_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            module_name: item.get("module_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            function_name: item.get("function_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            move_defect_class: item.get("move_defect_class").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            touch_channel: item.get("touch_channel").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            severity: item.get("severity").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            formal_invariant: item.get("formal_invariant").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            source_archive: item.get("source_archive").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                        });
+                    }
+                }
+            }
+        }
+
+        // 7. Load Group 2 executable PropertySpec templates (`property_spec_templates.json` — 20 templates CAP-01..INV-20)
+        let g2_path = bq_backup_dir.join("property_spec_templates.json");
+        if g2_path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(&g2_path) {
+                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                    for item in arr {
+                        let template_id = item.get("template_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                        if template_id.is_empty() {
+                            continue;
+                        }
+                        idx.group2_templates.push(PropertySpecTemplateRecord {
+                            template_id,
+                            property_id: item.get("property_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            template_name: item.get("template_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            move_defect_class: item.get("move_defect_class").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            touch_channel: item.get("touch_channel").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            transition_scope: item.get("transition_scope").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            canonical_target_fn: item.get("canonical_target_fn").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            intent: item.get("intent").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            artifact1_belobog_oracle: item.get("artifact1_belobog_oracle").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            artifact2_sui_prover_ext_spec: item.get("artifact2_sui_prover_ext_spec").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            artifact3_move_regression_test: item.get("artifact3_move_regression_test").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            artifact4_parallax_replay_rpc: item.get("artifact4_parallax_replay_rpc").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            compiler_status: item.get("compiler_status").and_then(|v| v.as_str()).unwrap_or("SUPPORTED").trim().to_string(),
+                        });
+                    }
+                }
+            }
+        }
+
+        // 8. Load Group 3 vulnerable-vs-patched calibration pairs (`domain_group3_calibration_pairs.json` — 16 pairs)
+        let g3_path = bq_backup_dir.join("domain_group3_calibration_pairs.json");
+        if g3_path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(&g3_path) {
+                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                    for item in arr {
+                        let calibration_id = item.get("calibration_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                        if calibration_id.is_empty() {
+                            continue;
+                        }
+                        idx.group3_calibration_pairs.push(CalibrationPairRecord {
+                            calibration_id,
+                            pattern_code: item.get("pattern_code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            template_id: item.get("template_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            protocol_name: item.get("protocol_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            vuln_package_digest: item.get("vuln_package_digest").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            patched_package_digest: item.get("patched_package_digest").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            vuln_reproduced_positive: item.get("vuln_reproduced_positive").and_then(|v| v.as_bool()).unwrap_or(false),
+                            patched_false_positive_count: item.get("patched_false_positive_count").and_then(|v| v.as_u64()).unwrap_or(0),
+                            verification_backends: item.get("verification_backends").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                        });
+                    }
+                }
+            }
+        }
+
+        // 9. Load canonical 796 3-tier missions (`combinatorics_multi_defect_matrix.json` / `triplet_4d_missions.json`)
+        let t796_path = bq_backup_dir.join("shadow_asi_arch__combinatorics_multi_defect_matrix.json");
+        let t796_fallback = bq_backup_dir.join("triplet_4d_missions.json");
+        let active_796_path = if t796_path.is_file() { &t796_path } else { &t796_fallback };
+        if active_796_path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(active_796_path) {
+                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                    for item in arr {
+                        let combo_id = item
+                            .get("combo_id")
+                            .or_else(|| item.get("mission_id"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        if combo_id.is_empty() {
+                            continue;
+                        }
+                        idx.triplet_missions_796.push(TripletMission796Record {
+                            combo_id,
+                            tier: item.get("tier").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            shared_channel: item.get("shared_channel").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            producer_class: item.get("class_1_producer").or_else(|| item.get("producer_class")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            propagator_class: item.get("class_2_propagator").or_else(|| item.get("propagator_class")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            monetizer_class: item.get("class_3_monetizer").or_else(|| item.get("monetizer_class")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            target_protocols: item.get("target_protocols").or_else(|| item.get("target_protocol")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            linked_pattern_code: item.get("linked_pattern_code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            linked_template_id: item.get("linked_template_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            recommended_frameworks: item.get("recommended_frameworks").or_else(|| item.get("assigned_framework")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            bounty_quality_score: item.get("bounty_quality_score").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                        });
+                    }
+                }
+            }
+        }
+
+        // 10. Load clean Move/Sui advisory count & verify all 5 local `data/knowledge_stores/*`
+        let clean_vuln_path = bq_backup_dir.join("shadow_asi_arch__view_vuln_lake_sui_move_clean.json");
+        if clean_vuln_path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(&clean_vuln_path) {
+                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                    idx.clean_move_advisories_count = arr.len();
+                }
+            }
+        }
+        let ks_root = root.join("data").join("knowledge_stores");
+        for store_name in [
+            "dokuwissen",
+            "codewissen",
+            "laufzeitwissen",
+            "verifikationswissen",
+            "graphwissen",
+        ] {
+            let sdir = ks_root.join(store_name);
+            if sdir.is_dir() && sdir.join("STORE_MANIFEST.json").is_file() {
+                idx.loaded_knowledge_stores.push(store_name.to_string());
+            }
+        }
+
         idx
+    }
+
+    pub fn valid_catalog_patterns_count(&self) -> usize {
+        self.catalog_patterns
+            .iter()
+            .filter(|p| !p.is_placeholder_stub)
+            .count()
+    }
+
+    pub fn placeholder_stub_patterns_count(&self) -> usize {
+        self.catalog_patterns
+            .iter()
+            .filter(|p| p.is_placeholder_stub)
+            .count()
+    }
+
+    /// Maps canonical Kùzu L2 `W1..W10` Cypher predicates (`docs/64:144-165`) to Group-2
+    /// `PropertySpecTemplateRecord` IDs (`CAP-01..INV-20`), keeping Kùzu W1..W10 strictly
+    /// decoupled from Movy worker names.
+    pub fn map_kuzu_w_hints_to_template_ids(kuzu_hints: &[String]) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = Vec::new();
+        let mut add = |tid: &'static str| {
+            if !out.contains(&tid) {
+                out.push(tid);
+            }
+        };
+        for h in kuzu_hints {
+            let hu = h.to_ascii_uppercase();
+            if hu.starts_with("W1:") || hu.contains("WRITES_SHARED") && hu.contains("W1") {
+                add("CAP-01");
+            }
+            if hu.starts_with("W2:") || hu.contains("UPGRADED_FROM") || hu.contains("VERSION_SKEW") {
+                add("UPG-09");
+            }
+            if hu.starts_with("W3:") || hu.contains("ROUNDING_FARM") {
+                add("ARITH-04");
+            }
+            if hu.starts_with("W4:") || hu.contains("READS_FEED") {
+                add("ORAC-05");
+            }
+            if hu.starts_with("W5:") || hu.contains("SHARE_INFLATION") || hu.contains("MINTS_SHARES") {
+                add("ECON-11");
+            }
+            if hu.starts_with("W6:") || hu.contains("TAKES_CAP") {
+                add("CAP-01");
+            }
+            if hu.starts_with("W7:") || hu.contains("SPONSOR") {
+                add("TIME-12");
+            }
+            if hu.starts_with("W8:") || hu.contains("TYPE_NAME") || hu.contains("PINNED_TO") {
+                add("TYPE-06");
+            }
+            if hu.starts_with("W9:") || hu.contains("DYNAMIC_FIELD") {
+                add("OBJ-07");
+            }
+            if hu.starts_with("W10:") || hu.contains("WRAPS_OBJECT") {
+                add("HP-02");
+            }
+        }
+        out
     }
 
     pub fn load_default() -> Self {
@@ -1458,28 +2229,66 @@ impl DomainKnowledgeIndex {
         let hints_lc = kuzu_hints.join(" ").to_ascii_lowercase();
         let haystack = format!("{} {} {} {}", protocol, mod_lc, fn_lc, hints_lc).to_ascii_lowercase();
 
-        // 1. Score all 94 catalog patterns
+        fn ident_matches_boundary(a: &str, b: &str) -> bool {
+            if a.is_empty() || b.is_empty() {
+                return false;
+            }
+            if a == b {
+                return true;
+            }
+            // Prevent short-verb substring false positives like "take" matching "instant_unstake"
+            // or "new" matching "new_pool_key". Require >= 5 chars AND underscore-delimited match.
+            let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+            if short.len() < 5 {
+                return false;
+            }
+            long.split('_').any(|seg| seg == short)
+                || long.starts_with(&format!("{}_", short))
+                || long.ends_with(&format!("_{}", short))
+                || long.contains(&format!("_{}_", short))
+        }
+
+        // 1. Score all valid catalog patterns (skipping placeholder stubs DOM-INV-DOMAIN-83..94).
+        //    Protocol equality alone scores +1.5 (< 2.5 threshold) so unrelated functions in the
+        //    same protocol NEVER blind-match every pattern without module/function/Kùzu/domain overlap!
+        let kuzu_template_ids = Self::map_kuzu_w_hints_to_template_ids(kuzu_hints);
         let mut scored_patterns: Vec<(f64, &DomainPatternMetadata)> = Vec::new();
         for pat in &self.catalog_patterns {
+            if pat.is_placeholder_stub {
+                continue;
+            }
             let mut sc = 0.0f64;
             let pat_mod = pat.module_name.to_ascii_lowercase();
             let pat_fn = pat.function_name.to_ascii_lowercase();
-            if !fn_lc.is_empty() && !pat_fn.is_empty() && (pat_fn == fn_lc || fn_lc.contains(&pat_fn) || pat_fn.contains(&fn_lc)) {
+            let fn_hit = ident_matches_boundary(&fn_lc, &pat_fn);
+            let mod_hit = ident_matches_boundary(&mod_lc, &pat_mod);
+            if fn_hit {
                 sc += 6.0;
             }
-            if !mod_lc.is_empty() && !pat_mod.is_empty() && (pat_mod == mod_lc || mod_lc.contains(&pat_mod)) {
+            if mod_hit {
                 sc += 3.5;
             }
             if !proto_norm.is_empty()
                 && (normalize_protocol_key(&pat.entry_protocol) == proto_norm
                     || pat.protocols.iter().any(|p| normalize_protocol_key(p) == proto_norm))
             {
-                sc += 2.5;
+                sc += 1.5;
             }
             let title_lc = pat.entry.title.to_ascii_lowercase();
             let cat_lc = pat.entry.category.to_ascii_lowercase();
-            for kw in ["shlw", "flash", "oracle", "pyth", "supra", "liquidat", "borrow", "swap", "share", "vault", "upgrade", "clock", "fee", "round", "tick", "cap", "withdraw", "debt", "collateral"] {
-                if haystack.contains(kw) && (title_lc.contains(kw) || cat_lc.contains(kw) || pat.entry.formal_invariant.to_ascii_lowercase().contains(kw)) {
+            let inv_lc = if !pat.formal_invariant_spec.is_empty() {
+                pat.formal_invariant_spec.to_ascii_lowercase()
+            } else {
+                pat.entry.formal_invariant.to_ascii_lowercase()
+            };
+            let heur_lc = pat.detection_heuristic.to_ascii_lowercase();
+            for kw in ["shlw", "flash", "oracle", "pyth", "supra", "liquidat", "borrow", "swap", "share", "vault", "upgrade", "clock", "fee", "round", "tick", "cap", "withdraw", "debt", "collateral", "receipt", "ray"] {
+                if haystack.contains(kw)
+                    && (title_lc.contains(kw)
+                        || cat_lc.contains(kw)
+                        || inv_lc.contains(kw)
+                        || heur_lc.contains(kw))
+                {
                     sc += 0.8;
                 }
             }
@@ -1493,8 +2302,13 @@ impl DomainKnowledgeIndex {
                 .then_with(|| a.1.entry.pattern_id.cmp(&b.1.entry.pattern_id))
         });
         if let Some((top_sc, top_pat)) = scored_patterns.first() {
-            if !top_pat.entry.formal_invariant.trim().is_empty() {
-                summary.best_formal_invariant = Some(top_pat.entry.formal_invariant.clone());
+            let best_inv = if !top_pat.formal_invariant_spec.trim().is_empty() {
+                top_pat.formal_invariant_spec.clone()
+            } else {
+                top_pat.entry.formal_invariant.clone()
+            };
+            if !best_inv.trim().is_empty() {
+                summary.best_formal_invariant = Some(best_inv);
             }
             summary.best_archetype_override = Some(top_pat.entry.pattern_id.clone());
             if !top_pat.ucb1_bandit_arm.is_empty() {
@@ -1601,6 +2415,98 @@ impl DomainKnowledgeIndex {
             if hit {
                 summary.matched_source_names.push(src.file_name.clone());
                 if summary.matched_source_names.len() >= 3 {
+                    break;
+                }
+            }
+        }
+
+        // 6. Match Group 2 PropertySpec templates (`CAP-01..INV-20`) driven by Kùzu W1..W10 hints,
+        //    canonical target function boundary, or matched defect class
+        summary.kuzu_mapped_templates = kuzu_template_ids.iter().map(|s| s.to_string()).collect();
+        for tmpl in &self.group2_templates {
+            let kuzu_hit = kuzu_template_ids
+                .iter()
+                .any(|tid| tid.eq_ignore_ascii_case(&tmpl.template_id));
+            let target_leaf = tmpl
+                .canonical_target_fn
+                .rsplit("::")
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let fn_hit = ident_matches_boundary(&fn_lc, &target_leaf);
+            let intent_lc = tmpl.intent.to_ascii_lowercase();
+            let kw_hit = ["shlw", "flash", "oracle", "staleness", "round", "upgrade", "version", "receipt", "cap", "share", "dust", "epoch"]
+                .iter()
+                .any(|kw| haystack.contains(kw) && intent_lc.contains(kw));
+            if kuzu_hit || fn_hit || kw_hit {
+                if !summary.matched_template_ids.contains(&tmpl.template_id) {
+                    summary.matched_template_ids.push(tmpl.template_id.clone());
+                }
+                if !tmpl.intent.is_empty() && summary.matched_template_intents.len() < 4 {
+                    summary.matched_template_intents.push(format!("{}: {}", tmpl.template_id, tmpl.intent));
+                }
+                if summary.best_formal_invariant.is_none() && !tmpl.intent.is_empty() {
+                    summary.best_formal_invariant = Some(tmpl.intent.clone());
+                }
+                if summary.matched_template_ids.len() >= 4 {
+                    break;
+                }
+            }
+        }
+
+        // 7. Count corroborating Group 1 Move findings (1,188 records) matching protocol + module/fn/class
+        summary.matched_group1_count = self
+            .group1_findings
+            .iter()
+            .filter(|f| {
+                let p_ok = !proto_norm.is_empty() && normalize_protocol_key(&f.protocol_name) == proto_norm;
+                let fn_ok = ident_matches_boundary(&fn_lc, &f.function_name.to_ascii_lowercase());
+                let mod_ok = ident_matches_boundary(&mod_lc, &f.module_name.to_ascii_lowercase());
+                let pat_ok = summary
+                    .matched_pattern_ids
+                    .iter()
+                    .any(|pid| pid.eq_ignore_ascii_case(&f.pattern_code));
+                pat_ok || (p_ok && (fn_ok || mod_ok))
+            })
+            .count();
+
+        // 8. Link matching Group 3 ground-truth calibration pairs (`CALIB-01..16`)
+        for cal in &self.group3_calibration_pairs {
+            let pat_ok = summary
+                .matched_pattern_ids
+                .iter()
+                .any(|pid| pid.eq_ignore_ascii_case(&cal.pattern_code));
+            let tmpl_ok = summary
+                .matched_template_ids
+                .iter()
+                .any(|tid| tid.eq_ignore_ascii_case(&cal.template_id));
+            let proto_ok = !proto_norm.is_empty()
+                && normalize_protocol_key(&cal.protocol_name) == proto_norm;
+            if pat_ok || (proto_ok && tmpl_ok) {
+                summary.matched_calibration_ids.push(cal.calibration_id.clone());
+                if summary.matched_calibration_ids.len() >= 3 {
+                    break;
+                }
+            }
+        }
+
+        // 9. Link matching canonical 796 3-tier missions (`combinatorics_multi_defect_matrix`)
+        for m796 in &self.triplet_missions_796 {
+            let pat_ok = !m796.linked_pattern_code.is_empty()
+                && summary
+                    .matched_pattern_ids
+                    .iter()
+                    .any(|pid| pid.eq_ignore_ascii_case(&m796.linked_pattern_code));
+            let tmpl_ok = !m796.linked_template_id.is_empty()
+                && summary
+                    .matched_template_ids
+                    .iter()
+                    .any(|tid| tid.eq_ignore_ascii_case(&m796.linked_template_id));
+            let proto_ok = !proto_norm.is_empty()
+                && m796.target_protocols.to_ascii_lowercase().contains(&proto_norm);
+            if pat_ok || (proto_ok && tmpl_ok) {
+                summary.matched_796_combo_ids.push(m796.combo_id.clone());
+                if summary.matched_796_combo_ids.len() >= 4 {
                     break;
                 }
             }
@@ -1717,11 +2623,27 @@ pub struct SynthesizedVerificationPlan {
     #[serde(default)]
     pub matched_seed_ids: Vec<String>,
     #[serde(default)]
+    pub matched_source_names: Vec<String>,
+    #[serde(default)]
     pub matched_coupling_ids: Vec<String>,
     #[serde(default)]
     pub matched_coupling_partners: Vec<String>,
     #[serde(default)]
     pub matched_graphnosis_props: Vec<String>,
+    #[serde(default)]
+    pub matched_template_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_template_intents: Vec<String>,
+    #[serde(default)]
+    pub matched_calibration_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_796_combo_ids: Vec<String>,
+    #[serde(default)]
+    pub matched_group1_count: usize,
+    #[serde(default)]
+    pub kuzu_mapped_templates: Vec<String>,
+    #[serde(default)]
+    pub recommended_bandit_arm: Option<String>,
     #[serde(default)]
     pub custom_movy_oracle_move: Option<String>,
 }
@@ -1890,9 +2812,17 @@ impl MarkovInvariantSynthesizer {
             markov_p_accept,
             matched_domain_pattern_ids: domain_match.matched_pattern_ids,
             matched_seed_ids: domain_match.matched_seed_ids,
+            matched_source_names: domain_match.matched_source_names,
             matched_coupling_ids: domain_match.matched_coupling_ids,
             matched_coupling_partners: domain_match.matched_coupling_partners,
             matched_graphnosis_props: domain_match.matched_graphnosis_props,
+            matched_template_ids: domain_match.matched_template_ids,
+            matched_template_intents: domain_match.matched_template_intents,
+            matched_calibration_ids: domain_match.matched_calibration_ids,
+            matched_796_combo_ids: domain_match.matched_796_combo_ids,
+            matched_group1_count: domain_match.matched_group1_count,
+            kuzu_mapped_templates: domain_match.kuzu_mapped_templates,
+            recommended_bandit_arm: domain_match.recommended_bandit_arm,
             custom_movy_oracle_move,
         }
     }

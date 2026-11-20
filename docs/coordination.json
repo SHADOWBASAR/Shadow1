@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-11-19",
-  "updated_at": "2026-11-20T00:08:00+01:00",
+  "updated_at": "2026-11-20T02:02:00+01:00",
   "authority": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -274,18 +274,18 @@
   ],
   "current_execution": {
     "id": "C-V13-COOPERATIVE-LOOP-20261119",
-    "updated_at": "2026-11-20T00:08:00+01:00",
+    "updated_at": "2026-11-20T02:02:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "base_commit": "d34bcd9",
     "entry": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
     "implementation": "implementation_plan.md#v13-audit-corrections-20261119",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/v14_p1_domain_knowledge_dual_graph_and_oom_cutover_2026_11_20",
+    "state_pointer": "docs/progress.json#/v14_p2_rev_3groups_smt_2level_ucb_markov_bayes_rule7_cutover_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "ARGON (Phase P2 step-by-step after vault/backup archaeology on Triple/Multi-Tier/4096/W1-W10/L0-L9: tighten P1 matching/hotspots, wire 2-level UCB + crates/scheduler + Sophia 3, then P3 Skry/Revela/Knowdit -> Kuzu AST/CFG/CPG + safe Movy --extra-sources preflight); Codex keeps :9101 exporter ownership; W1 stays GitHub Copilot",
-    "next_action": "Phase P1 (94+12+8+8+Graphnosis DomainKnowledgeIndex, 4 original 19b9e17 crates, DualGraph feedback, live Movy hotspot steering) + kernel OOM guard (RLIMIT_AS=22GiB on 12/12 Movy workers, 20GiB hard recycle, 5s fast sweep) reviewed (f5fb8876 PASS), VM-tested (23/23 pytest, 9/9 V14 Rust, full cargo test --release exit 0, 0 laptop builds), and live-verified on shadow-control (PID 1655848 sha256 9ddbae7a..., 9/9 services active NRestarts=0, 0 new OOMs, 3 positive SQLite Class-2 rewards). Open gap confirmed with Codex: MovyExecutionOptions.extra_sources does not yet pass emitted shadow_oracle_*.move (deferred to P3 with safe Move-compile preflight). Next: commit P1 cleanly and review vault/backup archaeology before Phase P2.",
-    "execution_priority": "V14 Phase P1 + Kernel OOM Protection COMPLETE & LIVE-VERIFIED on shadow-control (PID 1655848 9ddbae7a..., 12/12 Movy workers capped at RLIMIT_AS=22GiB, 0 new OOMs, 94+12+8+8+Graphnosis loaded live, Kuzu SHM v2 1643 structural edges live, 3 positive SQLite Class-2 rewards). core_loop_accepted=true; full_loop_accepted=false.",
+    "next_owner": "ARGON (Phase P2.5 P0-security/witness-inflation/W1_-mapping/DualGraph-clobber hotfix -> Phase P3 Kuzu L2/Neo4j L3/Corpus/Store/Cognee unification -> P4-P6 per extended master audit); Codex keeps :9101 exporter ownership (flagged shadow_prometheus_exporter.py:793-794 SQLite->Kuzu alias); W1 stays GitHub Copilot",
+    "next_action": "Phase P2-Rev (3-Group/796/5-Store DomainKnowledgeIndex with 12 stubs filtered, 4 fixed SMT2 formulas + M8 RAY + P2/P4/P5/P6, legal-only DirichletMarkovPolicy, Bayes prior 0.15, Rule 7 66-char digest parity, Level-1 StrategyFamilyBandit gamma=0.95 + Level-2 0.98 + ParallaxForkReplay arm, fresh Movy hotspots + boilerplate penalty, atomic live_findings_summary.json + :9090 shadow_live_* gauges, Zero-Belobog scheduler.py) reviewed (f5fb8876 PASS), VM-tested (226/226 Rust release tests across 19 suites, 11/11 VM pytest, 0 laptop builds), and live-verified on shadow-control (PID 2860259 sha256 2aed4e0e..., 9/9 services active NRestarts=0, 12/12 Movy workers untouched, 0 OOMs). 4-subagent 100% forensic audit of Downloads/00-MASTER-ARCHITECTURE-PLAN.md (2485 lines), all 8 graph layers & 5 VM Kuzu DBs, all 8 corpus files, 5 knowledge_stores, 35 crates & 10 frameworks completed; awaiting user approval to launch Phase P2.5 -> P3.",
+    "execution_priority": "V14 Phase P2-Rev COMPLETE & LIVE-VERIFIED on shadow-control (PID 2860259 2aed4e0e..., 226/226 VM Rust tests, 9/9 services active NRestarts=0, 12/12 Movy workers untouched, Level-1 StrategyFamilyUCB + PARALLAX_Fork_Replay + live_findings_summary.json + :9090 shadow_live_* live). Next: Phase P2.5 P0 security/witness/W1_-mapping/DualGraph hotfix upon user approval. core_loop_accepted=true; full_loop_accepted=false.",
     "evidence": {
       "commit_chain": [
         "423c6a8",
