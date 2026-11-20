@@ -335,6 +335,44 @@ pub fn extract_move_function_body(source_code: &str, target_function: &str) -> O
     None
 }
 
+/// Extracts the modifier/visibility header preceding `fun <fn_name>` (e.g. `public(package) entry`)
+/// up to the nearest preceding `;`, `{`, or `}` boundary.
+fn extract_move_function_header(source_code: &str, fn_name: &str) -> String {
+    let fn_needle = fn_name.trim();
+    if fn_needle.is_empty() {
+        return String::new();
+    }
+    let bytes = source_code.as_bytes();
+    let mut search_from = 0usize;
+    while let Some(rel) = source_code[search_from..].find("fun ") {
+        let fun_pos = search_from + rel;
+        if fun_pos > 0 {
+            let prev = bytes[fun_pos - 1];
+            if prev.is_ascii_alphanumeric() || prev == b'_' {
+                search_from = fun_pos + 4;
+                continue;
+            }
+        }
+        let after_fun = &source_code[fun_pos + 4..];
+        let trimmed_after = after_fun.trim_start();
+        let name_len = trimmed_after
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+            .count();
+        if &trimmed_after[..name_len] != fn_needle {
+            search_from = fun_pos + 4;
+            continue;
+        }
+        let prefix = &source_code[..fun_pos];
+        let start = prefix
+            .rfind(|c| c == ';' || c == '{' || c == '}')
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        return prefix[start..].trim().to_string();
+    }
+    String::new()
+}
+
 fn collect_move_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     if depth > 6 || !dir.is_dir() {
         return;
@@ -1019,7 +1057,116 @@ pub fn synthesize_grounded_smt2_from_source(
         };
     }
 
-    // 3. Generic Mul-Div / Fee Rounding Asymmetry fallback grounded in extracted constants (runs after specific P2/P5/P6/P8/M3)
+    // 2g. P9 Move 2024 `public(package) entry` / `public(friend) entry` Visibility Trap
+    //     (2026 Sui DeFi class: developers expect package-only visibility, but `entry` exposes
+    //      the function directly to arbitrary external PTB callers without a capability guard.)
+    let fn_header = extract_move_function_header(&full_src, target_function);
+    let fn_header_lc = fn_header.to_ascii_lowercase();
+    let sig_prefix = body.split('{').next().unwrap_or("");
+    let sig_lc = sig_prefix.to_ascii_lowercase();
+    let has_pkg_entry_trap = (fn_header_lc.contains("public(package)")
+        || fn_header_lc.contains("public(friend)"))
+        && fn_header_lc.contains("entry")
+        && sig_lc.contains("&mut");
+    if has_pkg_entry_trap {
+        let has_cap_guard = sig_lc.contains("cap")
+            || sig_lc.contains("admin")
+            || sig_lc.contains("owner")
+            || body_lc.contains("tx_context::sender")
+            || body_lc.contains("ctx.sender()");
+        let extracted = vec![
+            "visibility=public(package)_entry".to_string(),
+            format!("has_cap_guard={}", has_cap_guard),
+        ];
+        let cap_constraint = if has_cap_guard {
+            "(assert (= caller_authorized (_ bv1 8)))\n"
+        } else {
+            ";; No explicit capability object or sender check in public(package) entry mutator\n\
+             (assert (= caller_authorized (_ bv0 8)))\n"
+        };
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P9_PUBLIC_PACKAGE_ENTRY_VISIBILITY\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const caller_pkg_id (_ BitVec 256))\n\
+             (declare-const target_pkg_id (_ BitVec 256))\n\
+             (declare-const entry_exposed (_ BitVec 8))\n\
+             (declare-const caller_authorized (_ BitVec 8))\n\
+             (declare-const post_val (_ BitVec 8))\n\
+             (assert (= entry_exposed (_ bv1 8)))\n\
+             (assert (not (= caller_pkg_id target_pkg_id)))\n\
+             {cap_constraint}\
+             (assert (= post_val (ite (and (= entry_exposed (_ bv1 8)) (= caller_authorized (_ bv0 8))) (_ bv1 8) (_ bv0 8))))\n\
+             ;; Violation: external PTB caller reaches &mut state via public(package) entry without cap check\n\
+             (assert (= post_val (_ bv1 8)))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "P9_PUBLIC_PACKAGE_ENTRY_VISIBILITY".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 2h. P10 Pyth Pull-Oracle Arbitrary `PriceInfoObject` Feed-ID Spoofing or Generic `<T>` Pool Mismatch
+    //     (2025-2026 Sui DeFi class: Nemo Protocol generic T pool mismatch & Pyth feed-ID spoofing.)
+    let has_pyth_info = body_lc.contains("price_info_object") || body_lc.contains("priceinfoobject");
+    let checks_feed_id = body_lc.contains("price_identifier")
+        || body_lc.contains("get_price_identifier")
+        || body_lc.contains("feed_id");
+    let has_generic_pool_mut = sig_prefix.contains('<')
+        && sig_prefix.contains('>')
+        && sig_lc.contains("&mut")
+        && (sig_lc.contains("pool") || sig_lc.contains("vault") || sig_lc.contains("market") || sig_lc.contains("reserve"))
+        && (fn_lc.contains("borrow") || fn_lc.contains("withdraw") || fn_lc.contains("collateral") || fn_lc.contains("repay") || fn_lc.contains("redeem"));
+    let checks_type_name = body_lc.contains("type_name::get")
+        || body_lc.contains("type_name::with_defining_ids")
+        || body_lc.contains("into_string")
+        || body_lc.contains("assert_coin_type");
+    if (has_pyth_info && !checks_feed_id) || (has_generic_pool_mut && !checks_type_name && !has_mul_div) {
+        let mode = if has_pyth_info { "pyth_feed_id_unchecked" } else { "generic_type_pool_unchecked" };
+        let extracted = vec![
+            format!("binding_mode={}", mode),
+            format!("checks_feed_id={}", checks_feed_id),
+            format!("checks_type_name={}", checks_type_name),
+        ];
+        let smt2 = format!(
+            ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P10_FEED_OR_GENERIC_TYPE_BINDING\n\
+             ;; source_sha256: {source_sha256}\n\
+             ;; source_path: {}\n\
+             ;; kuzu_hints: {hint_note}\n\
+             ;; magic_numbers: {magic_note}\n\
+             (set-logic QF_BV)\n\
+             (declare-const supplied_id (_ BitVec 256))\n\
+             (declare-const expected_id (_ BitVec 256))\n\
+             (declare-const post_val (_ BitVec 256))\n\
+             (assert (bvugt expected_id (_ bv0 256)))\n\
+             (assert (= post_val (bvxor supplied_id expected_id)))\n\
+             ;; Violation: caller-supplied PriceInfoObject feed_id or generic <T> asset diverges from pool binding\n\
+             (assert (not (= post_val (_ bv0 256))))\n\
+             (check-sat)\n\
+             (get-model)\n",
+            src_path.display()
+        );
+        return GroundedSmtPlan::Grounded {
+            smt2,
+            source_sha256,
+            extracted_consts: extracted,
+            archetype_id: "P10_FEED_OR_GENERIC_TYPE_BINDING".to_string(),
+            bound_target,
+            source_path: src_path.display().to_string(),
+        };
+    }
+
+    // 3. Generic Mul-Div / Fee Rounding Asymmetry fallback grounded in extracted constants (runs after specific P2/P5/P6/P8/M3/P9/P10)
     if has_mul_div {
         let denom = consts
             .iter()
@@ -2094,8 +2241,9 @@ impl DomainKnowledgeIndex {
             .count()
     }
 
-    /// Maps canonical Kùzu L2 `W1..W10` Cypher predicates (`docs/64:144-165`) to Group-2
-    /// `PropertySpecTemplateRecord` IDs (`CAP-01..INV-20`), keeping Kùzu W1..W10 strictly
+    /// Maps canonical Kùzu L2 `W1..W10` Cypher predicates (`docs/64:144-165` + `shadow_movy_l0_l9_engine.py`
+    /// `W1_UNCHECKED_SHARED_OBJECT`..`W10_OBJECT_WRAPPING_UNVERIFIED` + `W11_PUBLIC_PACKAGE_ENTRY`) to
+    /// Group-2 `PropertySpecTemplateRecord` IDs (`CAP-01..INV-20`), keeping Kùzu W1..W10 strictly
     /// decoupled from Movy worker names.
     pub fn map_kuzu_w_hints_to_template_ids(kuzu_hints: &[String]) -> Vec<&'static str> {
         let mut out: Vec<&'static str> = Vec::new();
@@ -2105,35 +2253,51 @@ impl DomainKnowledgeIndex {
             }
         };
         for h in kuzu_hints {
-            let hu = h.to_ascii_uppercase();
-            if hu.starts_with("W1:") || hu.contains("WRITES_SHARED") && hu.contains("W1") {
+            let hu = h.trim().to_ascii_uppercase();
+            if hu.starts_with("W1:")
+                || hu.starts_with("W1_")
+                || hu.starts_with("W11:")
+                || hu.starts_with("W11_")
+                || hu.contains("UNCHECKED_SHARED")
+                || hu.contains("PUBLIC_PACKAGE_ENTRY")
+                || (hu.contains("WRITES_SHARED") && (hu.contains("W1:") || hu.contains("W1_")))
+            {
                 add("CAP-01");
             }
-            if hu.starts_with("W2:") || hu.contains("UPGRADED_FROM") || hu.contains("VERSION_SKEW") {
+            if hu.starts_with("W2:") || hu.starts_with("W2_") || hu.contains("UPGRADED_FROM") || hu.contains("VERSION_SKEW") {
                 add("UPG-09");
             }
-            if hu.starts_with("W3:") || hu.contains("ROUNDING_FARM") {
+            if hu.starts_with("W3:") || hu.starts_with("W3_") || hu.contains("ROUNDING_FARM") {
                 add("ARITH-04");
             }
-            if hu.starts_with("W4:") || hu.contains("READS_FEED") {
+            if hu.starts_with("W4:") || hu.starts_with("W4_") || hu.contains("LAG_WINDOW") || hu.contains("READS_FEED") {
                 add("ORAC-05");
             }
-            if hu.starts_with("W5:") || hu.contains("SHARE_INFLATION") || hu.contains("MINTS_SHARES") {
+            if hu.starts_with("W5:") || hu.starts_with("W5_") || hu.contains("SHARE_INFLATION") || hu.contains("MINTS_SHARES") {
                 add("ECON-11");
             }
-            if hu.starts_with("W6:") || hu.contains("TAKES_CAP") {
+            if hu.starts_with("W6:") || hu.starts_with("W6_") || hu.contains("CAPABILITY_LEAK") || hu.contains("TAKES_CAP") {
                 add("CAP-01");
             }
-            if hu.starts_with("W7:") || hu.contains("SPONSOR") {
+            if hu.starts_with("W7:") || hu.starts_with("W7_") || hu.contains("SPONSOR") {
                 add("TIME-12");
             }
-            if hu.starts_with("W8:") || hu.contains("TYPE_NAME") || hu.contains("PINNED_TO") {
+            if hu.starts_with("W8:")
+                || hu.starts_with("W8_")
+                || hu.contains("TYPE_CONFUSION")
+                || hu.contains("TYPE_NAME")
+                || hu.contains("PINNED_TO")
+            {
                 add("TYPE-06");
             }
-            if hu.starts_with("W9:") || hu.contains("DYNAMIC_FIELD") {
+            if hu.starts_with("W9:") || hu.starts_with("W9_") || hu.contains("DYNAMIC_FIELD") {
                 add("OBJ-07");
             }
-            if hu.starts_with("W10:") || hu.contains("WRAPS_OBJECT") {
+            if hu.starts_with("W10:")
+                || hu.starts_with("W10_")
+                || hu.contains("OBJECT_WRAPPING")
+                || hu.contains("WRAPS_OBJECT")
+            {
                 add("HP-02");
             }
         }

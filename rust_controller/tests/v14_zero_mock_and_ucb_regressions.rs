@@ -2021,3 +2021,135 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn test_v14_phase_p25_security_witness_honesty_w_hints_dual_graph_and_2026_detectors() {
+    use shadow_rust_controller::dual_graph::{AssertionStatus, AutoComboCandidate, DualGraphState};
+    use shadow_rust_controller::invariant_synthesizer::{
+        synthesize_grounded_smt2_from_source, DomainKnowledgeIndex,
+    };
+    use shadow_validators::anti_fp_gate::{AntiFp5StageGateReport, AntiFpEvaluationInput};
+
+    let tmp = unique_tmp_dir("p25_all");
+
+    // 1. Kuzu L2 live W1_..W10_ underscore tags (and W11_PUBLIC_PACKAGE_ENTRY) must map to Group-2 templates
+    let live_w_tids = DomainKnowledgeIndex::map_kuzu_w_hints_to_template_ids(&[
+        "W1_UNCHECKED_SHARED_OBJECT:pool::deposit:Pool".to_string(),
+        "W2_VERSION_SKEW:pkg_v2:pkg_v1".to_string(),
+        "W3_ROUNDING_FARM:math::mul_div".to_string(),
+        "W4_LAG_WINDOW_BREAKER:oracle::update_price:PythFeed".to_string(),
+        "W5_SHARE_INFLATION:vault::mint".to_string(),
+        "W6_CAPABILITY_LEAK:admin::set_fee:AdminCap".to_string(),
+        "W7_SPONSORED_TX_ASSUMPTION:router::execute".to_string(),
+        "W8_TYPE_CONFUSION:pool::borrow_generic".to_string(),
+        "W9_DYNAMIC_FIELD_COLLISION:registry::add_df".to_string(),
+        "W10_OBJECT_WRAPPING_UNVERIFIED:wrapper::wrap".to_string(),
+        "W11_PUBLIC_PACKAGE_ENTRY:perps::settle_internal".to_string(),
+    ]);
+    for expected in [
+        "CAP-01", "UPG-09", "ARITH-04", "ORAC-05", "ECON-11", "TIME-12", "TYPE-06", "OBJ-07",
+        "HP-02",
+    ] {
+        assert!(
+            live_w_tids.contains(&expected),
+            "Missing template {} from live W1_..W11_ mapping: {:?}",
+            expected,
+            live_w_tids
+        );
+    }
+
+    // 2. AntiFpEvaluationInput must fail CLOSED when omitted in JSON or Default::default()
+    let empty_json_input: AntiFpEvaluationInput = serde_json::from_str("{}").unwrap();
+    assert!(!empty_json_input.reproduced_on_fork);
+    assert!(!empty_json_input.capability_authorization_valid);
+    assert!(!empty_json_input.formal_invariant_violated);
+    let empty_report = AntiFp5StageGateReport::evaluate(&empty_json_input);
+    assert!(!empty_report.is_released_for_bounty);
+    let default_report = AntiFp5StageGateReport::evaluate(&AntiFpEvaluationInput::default());
+    assert!(!default_report.is_released_for_bounty);
+
+    // 3. DualGraph: no fabricated `::pool::liquidate`, merge never clobbers, atomic save+load persists
+    let mut dg = DualGraphState::new();
+    let derived = dg.record_finding_or_coverage_feedback(
+        "Cetus",
+        "pool",
+        "flash_swap",
+        "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        "Movy_Concolic",
+        AssertionStatus::Tested,
+        &["ev_1".to_string()],
+        &["NAVI_Prime".to_string()],
+        0.75,
+        1_795_140_000,
+    );
+    assert_eq!(derived.len(), 1);
+    assert!(
+        !derived[0].monetizer_id.contains("::pool::liquidate"),
+        "DualGraph must never fabricate nonexistent ::pool::liquidate function: {:?}",
+        derived[0]
+    );
+    assert_eq!(derived[0].monetizer_id, "NAVI_Prime");
+
+    let mut combined = derived.clone();
+    DualGraphState::merge_auto_combo_candidates(
+        &mut combined,
+        vec![AutoComboCandidate {
+            producer_id: "Scallop::lending::borrow".to_string(),
+            propagator_id: "Pyth".to_string(),
+            monetizer_id: "DeepBook".to_string(),
+            seed_evidence: vec!["neo4j_cypher_1".to_string()],
+            priority_hint: 0.85,
+        }],
+        64,
+    );
+    assert_eq!(combined.len(), 2, "Neo4j refresh must merge, never clobber DualGraph combos");
+    assert_eq!(combined[0].producer_id, "Scallop::lending::borrow");
+
+    let dg_path = tmp.join("dual_graph_state.json");
+    dg.save_atomic(&dg_path).expect("DualGraph atomic save must succeed");
+    let reloaded = DualGraphState::load_from_file(&dg_path);
+    assert_eq!(reloaded.execution_nodes.len(), dg.execution_nodes.len());
+    assert_eq!(reloaded.execution_edges.len(), dg.execution_edges.len());
+
+    // 4. Online 2025-2026 Sui Move Detectors: P9 `public(package) entry` & P10 Pyth/generic <T> binding
+    let pkg = tmp.join("move_2026_pkg");
+    std::fs::create_dir_all(pkg.join("sources")).unwrap();
+    std::fs::write(
+        pkg.join("sources/perps.move"),
+        "module demo::perps {\n    public(package) entry fun settle_position(pool: &mut Pool, amt: u64) {\n        pool.settled = pool.settled + amt;\n    }\n    public fun update_pyth_feed(pool: &mut Pool, price_info_object: &PriceInfoObject) {\n        pool.last_price = pyth::get_price_unsafe(price_info_object);\n    }\n    public fun borrow_generic<T>(pool: &mut LendingPool, amt: u64) {\n        pool.debt = pool.debt + amt;\n    }\n}\n",
+    )
+    .unwrap();
+    let p9 = synthesize_grounded_smt2_from_source(&pkg, "perps", "settle_position", &[], &[]);
+    let p9_smt = p9.smt2_str().expect("P9 public(package) entry trap must ground");
+    assert!(
+        p9_smt.contains("P9_PUBLIC_PACKAGE_ENTRY_VISIBILITY")
+            && p9_smt.contains("caller_authorized (_ bv0 8)"),
+        "Expected P9 unguarded public(package) entry SMT2: {}",
+        p9_smt
+    );
+
+    let p10_pyth = synthesize_grounded_smt2_from_source(&pkg, "perps", "update_pyth_feed", &[], &[]);
+    let p10_pyth_smt = p10_pyth.smt2_str().expect("P10 Pyth unchecked feed_id must ground");
+    assert!(p10_pyth_smt.contains("P10_FEED_OR_GENERIC_TYPE_BINDING"));
+
+    let p10_gen = synthesize_grounded_smt2_from_source(&pkg, "perps", "borrow_generic", &[], &[]);
+    let p10_gen_smt = p10_gen.smt2_str().expect("P10 generic <T> pool mismatch must ground");
+    assert!(p10_gen_smt.contains("P10_FEED_OR_GENERIC_TYPE_BINDING"));
+
+    // 5. Source guardrail: no Python format! interpolation in record_sophia_episode_cli & no raw witness inflation in Skry/Knowdit
+    let sr_src = std::fs::read_to_string("src/storage_router.rs").expect("read storage_router.rs");
+    let sr_idx = sr_src.find("pub fn record_sophia_episode_cli").unwrap();
+    let sr_slice = &sr_src[sr_idx..(sr_idx + 2200).min(sr_src.len())];
+    assert!(
+        sr_slice.contains("json.loads(sys.argv[1])") && !sr_slice.contains("topology_hash=r\"{}\""),
+        "record_sophia_episode_cli must pass JSON via argv without Python format! code interpolation"
+    );
+
+    let main_src = std::fs::read_to_string("src/main.rs").expect("read main.rs");
+    assert!(
+        main_src.contains("[SkryStructuralHint]") && main_src.contains("[KnowditStructuralHint]"),
+        "SkryDatalog and Knowdit static hits must downgrade to structural hints instead of claiming CounterexampleFound"
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

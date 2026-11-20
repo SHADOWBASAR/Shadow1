@@ -652,7 +652,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let mut map_elites_archive = shadow_rust_controller::scheduler_mmode::MapElitesArchive::default();
             let mut markov_policy = shadow_rust_controller::scheduler_mmode::DirichletMarkovPolicy::default();
-            let mut dual_graph = shadow_rust_controller::dual_graph::DualGraphState::new();
+            let dual_graph_state_path = if storage_isolated {
+                effective_telemetry_dir.join("dual_graph_state.json")
+            } else {
+                std::path::PathBuf::from("data/memory/dual_graph_state.json")
+            };
+            let mut dual_graph = if !dry_run {
+                let loaded = shadow_rust_controller::dual_graph::DualGraphState::load_from_file(&dual_graph_state_path);
+                if !loaded.execution_nodes.is_empty() || !loaded.protocol_edges.is_empty() {
+                    println!(
+                        "[DualGraphPersistence] Restored DualGraphState from {} (proto_nodes={}, proto_edges={}, exec_nodes={}, exec_edges={})",
+                        dual_graph_state_path.display(),
+                        loaded.protocol_nodes.len(),
+                        loaded.protocol_edges.len(),
+                        loaded.execution_nodes.len(),
+                        loaded.execution_edges.len()
+                    );
+                }
+                loaded
+            } else {
+                shadow_rust_controller::dual_graph::DualGraphState::new()
+            };
             let mut node_visit_counts: std::collections::HashMap<usize, u64> = std::collections::HashMap::new();
             let mut neo4j_map: std::collections::HashMap<String, (u64, f64)> = std::collections::HashMap::new();
 
@@ -853,7 +873,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ),
                 };
                 if !dry_run && !storage_isolated && (iter_count == 1 || iter_count % 5 == 0) {
-                    auto_combo_candidates = storage_router.fetch_self_sorting_auto_combo_candidates().await;
+                    let neo4j_combos = storage_router.fetch_self_sorting_auto_combo_candidates().await;
+                    shadow_rust_controller::dual_graph::DualGraphState::merge_auto_combo_candidates(
+                        &mut auto_combo_candidates,
+                        neo4j_combos,
+                        64,
+                    );
                     cross_protocol_window.set_auto_combos(auto_combo_candidates.clone());
                     cypher_priority_candidates.clear();
                     for combo in &auto_combo_candidates {
@@ -1533,7 +1558,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 let start_exec = std::time::Instant::now();
                 let mut witness_present = false;
-                let mut movescanner_structural_hint = false;
+                let mut static_structural_hint = false;
+                let mut static_hint_source: &'static str = "StaticAnalyzer";
                 let mut real_evidence_refs: Vec<String> = Vec::new();
                 let mut counterexample: Option<String> = None;
                 let mut coverage_estimate = 0.0f64;
@@ -2117,7 +2143,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     // Heuristic regex hits from MoveScanner_Templates are structural hints ONLY:
                                     // NEVER claim witness_present=true or high bandit reward without corroboration!
                                     if exit_code == 0 && movescanner_has_pattern_finding(&raw_output) {
-                                        movescanner_structural_hint = true;
+                                        static_structural_hint = true;
+                                        static_hint_source = "MoveScanner";
                                         raw_output.push_str(
                                             "\n[MoveScannerStructuralHint] heuristic_regex_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
                                         );
@@ -2149,15 +2176,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     execution_status = st_label.to_string();
                                     exec_status_enum = st_enum;
                                     raw_output = format!("CPG:\n{}\n{}\nAST:\n{}", cpg.stdout, cpg.stderr, ast.stdout);
+                                    // SkryDatalog / TreeSitter static taint matches are structural hints ONLY:
+                                    // never promote directly to CounterexampleFound without dynamic/formal corroboration.
                                     if exit_code == 0
                                         && (raw_output.contains("TAINT_FLOW")
                                             || raw_output.contains("DEFECT_PATTERN")
                                             || raw_output.contains("CRITICAL")
                                             || raw_output.contains("[HIGH]"))
                                     {
-                                        witness_present = true;
-                                        formal_verdict = FormalVerdict::CounterexampleFound;
-                                        counterexample = Some("Skry Datalog relational fact identified cross-module taint flow".to_string());
+                                        static_structural_hint = true;
+                                        static_hint_source = "SkryDatalog";
+                                        formal_verdict = FormalVerdict::Inconclusive;
+                                        raw_output.push_str(
+                                            "\n[SkryStructuralHint] static_cpg_taint_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
+                                        );
                                     }
                                 }
                                 (Ok(cpg), Err(_)) => {
@@ -2238,10 +2270,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         "KNOWDIT:\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}, internal_type_edges={}, static_findings={}",
                                         tool_text, chain_len, cg_rc, tg_rc, tg_edges, sa_findings
                                     );
+                                    // Knowdit static/regex path hits are structural hints ONLY:
+                                    // never promote directly to CounterexampleFound without dynamic/formal corroboration.
                                     if exit_code == 0 && knowdit_output_has_finding(&tool_text) {
-                                        witness_present = true;
-                                        formal_verdict = FormalVerdict::CounterexampleFound;
-                                        counterexample = Some("Knowdit semantic / Movy suffix-chaining engine discovered multi-step path".to_string());
+                                        static_structural_hint = true;
+                                        static_hint_source = "Knowdit";
+                                        formal_verdict = FormalVerdict::Inconclusive;
+                                        raw_output.push_str(
+                                            "\n[KnowditStructuralHint] static_graph_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
+                                        );
                                     }
                                 }
                                 Err(e) => {
@@ -2417,10 +2454,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 hasher.update(raw_output.as_bytes());
                 let raw_output_sha256 = format!("{:x}", hasher.finalize());
 
-                // Corroboration check for MoveScanner regex structural hints:
-                // Only promote a MoveScanner regex hint to witness_present=true when an independent
+                // Corroboration check for static analyzer structural hints (MoveScanner / SkryDatalog / Knowdit):
+                // Only promote a static/regex hint to witness_present=true when an independent
                 // dynamic/formal co-verifier confirms a causal witness on the exact target!
-                if !dry_run && movescanner_structural_hint && !witness_present && exec_status_enum == ExecutionStatus::Completed {
+                if !dry_run && static_structural_hint && !witness_present && exec_status_enum == ExecutionStatus::Completed {
                     if let Some(ref co) = precomputed_co_verifier {
                         if co.2
                             && verify_causal_witness_match(
@@ -2434,7 +2471,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             witness_present = true;
                             formal_verdict = FormalVerdict::CounterexampleFound;
                             counterexample = Some(format!(
-                                "MoveScanner structural hint corroborated by independent verifier {}",
+                                "{} structural hint corroborated by independent verifier {}",
+                                static_hint_source,
                                 co.0
                             ));
                         }
@@ -2547,7 +2585,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut rejected_fps: Vec<(String, String)> = Vec::new();
                 let mut witness_status = if witness_present {
                     "WITNESS_CANDIDATE".to_string()
-                } else if movescanner_structural_hint {
+                } else if static_structural_hint {
                     "STRUCTURAL_HINT_ONLY".to_string()
                 } else if execution_status != "Completed" {
                     execution_status.clone()
@@ -3100,7 +3138,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .unwrap_or((active_seed.defect_triple_id % 10) as u8);
                 let temporal_window_idx: u8 = if kuzu_hints
                     .iter()
-                    .any(|h| h.starts_with("W2:") || h.to_ascii_lowercase().contains("upgrade"))
+                    .any(|h| h.starts_with("W2:") || h.starts_with("W2_") || h.to_ascii_lowercase().contains("upgrade"))
                     || s_mod.contains("upgrade")
                     || s_fn.contains("upgrade")
                     || s_fn.contains("migrate")
@@ -3246,20 +3284,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Utc::now().timestamp().max(0) as u64,
                     );
                     let derived_cnt = derived_combos.len();
-                    for dc in derived_combos {
-                        let dup = auto_combo_candidates.iter().any(|existing| {
-                            existing.producer_id == dc.producer_id
-                                && existing.propagator_id == dc.propagator_id
-                                && existing.monetizer_id == dc.monetizer_id
-                        });
-                        if !dup {
-                            if auto_combo_candidates.len() >= 64 {
-                                auto_combo_candidates.remove(0);
-                            }
-                            auto_combo_candidates.push(dc);
+                    shadow_rust_controller::dual_graph::DualGraphState::merge_auto_combo_candidates(
+                        &mut auto_combo_candidates,
+                        derived_combos,
+                        64,
+                    );
+                    cross_protocol_window.set_auto_combos(auto_combo_candidates.clone());
+                    if !dry_run {
+                        if let Err(e) = dual_graph.save_atomic(&dual_graph_state_path) {
+                            eprintln!(
+                                "[DualGraphPersistence] Warning saving {}: {}",
+                                dual_graph_state_path.display(),
+                                e
+                            );
                         }
                     }
-                    cross_protocol_window.set_auto_combos(auto_combo_candidates.clone());
                     for partner in &feedback_partners {
                         let pt = partner.trim();
                         if !pt.is_empty()

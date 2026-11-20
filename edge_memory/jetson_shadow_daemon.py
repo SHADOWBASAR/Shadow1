@@ -217,12 +217,17 @@ class JetsonShadowDaemon:
             return {"error": "Could not read /proc/meminfo"}
 
     def run_full_benchmark(self) -> Dict[str, Any]:
-        """Execute performance benchmark across all 4 cognitive memory layers."""
+        """Execute performance benchmark across all 4 cognitive memory layers in an isolated temp directory.
+
+        Guarantees zero mutations to live `asi_arch_memory.db` or `graphnosis.gai`.
+        """
+        import tempfile
+
         print("\n=======================================================")
         print(">>> PROJECT SHADOW: JETSON ORIN NANO BENCHMARK SUITE <<<")
         print("=======================================================\n")
 
-        # 1. Kùzu Benchmark (< 5 ms)
+        # 1. Kùzu Benchmark (< 5 ms, read-only Cypher queries)
         print("[1/4] Benchmarking Kùzu Embedded CPG Cypher Latency...")
         kuzu_res = self.kuzu.benchmark_latency()
         print(f"      Status: {'PASSED (< 5 ms)' if kuzu_res.get('overall_passed') else 'COMPLETED'}")
@@ -230,43 +235,59 @@ class JetsonShadowDaemon:
             if isinstance(v, dict):
                 print(f"      - {k}: {v.get('elapsed_ms')} ms (rows: {v.get('row_count')})")
 
-        # 2. Sophia III Benchmark (< 0.2 ms)
-        print("\n[2/4] Benchmarking Sophia III Episodic Memory Latency...")
-        test_hash = SophiaEpisodicMemory.compute_topology_hash("test_ast_top", "KNOW-SUI-ORACLE-INTEGRITY-001", "v18")
-        self.sophia.record_episode(
-            topology_hash=test_hash,
-            invariant_id="KNOW-SUI-ORACLE-INTEGRITY-001",
-            target_descriptor="navi_prime::lending::repay_flash",
-            verdict="dead_end_refuted",
-            confidence=0.99,
-            notes="Benchmarking episode negative cache",
-            tokens_saved_estimate=1500,
-        )
-        _, sophia_ms = self.sophia.lookup(test_hash, "KNOW-SUI-ORACLE-INTEGRITY-001")
-        sophia_stats = self.sophia.get_statistics()
-        print(f"      Lookup Latency: {round(sophia_ms, 4)} ms ({'PASSED (< 0.2 ms)' if sophia_ms < 0.25 else 'COMPLETED'})")
-        print(f"      Total Episodes: {sophia_stats['total_episodes']}, Negative-Cache: {sophia_stats['negative_cache_count']}")
+        with tempfile.TemporaryDirectory(prefix="shadow_jetson_bench_") as bench_tmp:
+            bench_dir = Path(bench_tmp)
+            sophia_cls = SophiaEpisodicMemory or type(self.sophia)
+            graphnosis_cls = GraphnosisEngine or type(self.graphnosis)
 
-        # 3. Graphnosis Benchmark
-        print("\n[3/4] Benchmarking Graphnosis Dual-Graph Engram (.gai)...")
-        t0 = time.perf_counter()
-        self.graphnosis.add_node("PKG:v17", "Package", "NAVI Prime v17", package_version="v17")
-        self.graphnosis.add_node("PKG:v18", "Package", "NAVI Prime v18", package_version="v18")
-        self.graphnosis.create_assertion("ASST-BENCH-001", "PKG:v17", "spec repay { ensures balance >= 0; }")
-        stale_cascaded = self.graphnosis.trigger_upgrade_cascade("PKG:v17", "PKG:v18")
-        self.graphnosis.save_engram()
-        graphnosis_ms = (time.perf_counter() - t0) * 1000.0
-        g_summary = self.graphnosis.get_summary()
-        print(f"      Engram Ops & Save Latency: {round(graphnosis_ms, 3)} ms")
-        print(f"      Total Nodes: {g_summary['total_nodes']}, Assertions: {g_summary['total_assertions']}, Stale Cascaded: {stale_cascaded}")
+            # 2. Sophia III Benchmark (< 0.2 ms) on isolated temporary SQLite DB
+            print("\n[2/4] Benchmarking Sophia III Episodic Memory Latency (isolated tmp DB)...")
+            bench_sophia = sophia_cls(db_path=str(bench_dir / "bench_sophia.db"))
+            try:
+                test_hash = sophia_cls.compute_topology_hash(
+                    "test_ast_top", "KNOW-SUI-ORACLE-INTEGRITY-001", "v18"
+                )
+                bench_sophia.record_episode(
+                    topology_hash=test_hash,
+                    invariant_id="KNOW-SUI-ORACLE-INTEGRITY-001",
+                    target_descriptor="navi_prime::lending::repay_flash",
+                    verdict="dead_end_refuted",
+                    confidence=0.99,
+                    notes="Isolated benchmark episode negative cache",
+                    tokens_saved_estimate=1500,
+                )
+                _, sophia_ms = bench_sophia.lookup(test_hash, "KNOW-SUI-ORACLE-INTEGRITY-001")
+                sophia_stats = bench_sophia.get_statistics()
+            finally:
+                bench_sophia.close()
+            print(f"      Lookup Latency: {round(sophia_ms, 4)} ms ({'PASSED (< 0.2 ms)' if sophia_ms < 0.25 else 'COMPLETED'})")
+            print(f"      Isolated Episodes: {sophia_stats['total_episodes']}, Negative-Cache: {sophia_stats['negative_cache_count']}")
 
-        # 4. PUMA Symbolic Engine Benchmark
+            # 3. Graphnosis Benchmark on isolated temporary .gai engram
+            print("\n[3/4] Benchmarking Graphnosis Dual-Graph Engram (.gai, isolated tmp)...")
+            bench_graphnosis = graphnosis_cls(file_path=str(bench_dir / "bench_graphnosis.gai"))
+            t0 = time.perf_counter()
+            bench_graphnosis.add_node("PKG:v17", "Package", "NAVI Prime v17", package_version="v17")
+            bench_graphnosis.add_node("PKG:v18", "Package", "NAVI Prime v18", package_version="v18")
+            bench_graphnosis.create_assertion("ASST-BENCH-001", "PKG:v17", "spec repay { ensures balance >= 0; }")
+            stale_cascaded = bench_graphnosis.trigger_upgrade_cascade("PKG:v17", "PKG:v18")
+            bench_graphnosis.save_engram()
+            graphnosis_ms = (time.perf_counter() - t0) * 1000.0
+            g_summary = bench_graphnosis.get_summary()
+            print(f"      Engram Ops & Save Latency: {round(graphnosis_ms, 3)} ms")
+            print(f"      Isolated Nodes: {g_summary['total_nodes']}, Assertions: {g_summary['total_assertions']}, Stale Cascaded: {stale_cascaded}")
+
+        # 4. PUMA Symbolic Engine Benchmark (pure in-memory)
         print("\n[4/4] Benchmarking PUMA Symbolic Move Linearity & Context Hygiene...")
         t0 = time.perf_counter()
-        hp_struct = StructDef(name="FlashReceipt", abilities=set())
+        if StructDef is None or PtbCommand is None:
+            from puma_symbolic_engine import StructDef as _StructDef, PtbCommand as _PtbCommand
+        else:
+            _StructDef, _PtbCommand = StructDef, PtbCommand
+        hp_struct = _StructDef(name="FlashReceipt", abilities=set())
         cmds = [
-            PtbCommand(0, "MoveCall", "navi", "borrow_flash", ["1000"], ["FlashReceipt"]),
-            PtbCommand(1, "MoveCall", "navi", "repay_flash", ["FlashReceipt", "1005"], []),
+            _PtbCommand(0, "MoveCall", "navi", "borrow_flash", ["1000"], ["FlashReceipt"]),
+            _PtbCommand(1, "MoveCall", "navi", "repay_flash", ["FlashReceipt", "1005"], []),
         ]
         res_puma = self.puma.check_hot_potato_linearity(hp_struct, cmds)
         puma_ms = (time.perf_counter() - t0) * 1000.0
@@ -279,6 +300,7 @@ class JetsonShadowDaemon:
         print("=======================================================\n")
 
         return {
+            "isolated": True,
             "kuzu": kuzu_res,
             "sophia_ms": round(sophia_ms, 4),
             "sophia_stats": sophia_stats,

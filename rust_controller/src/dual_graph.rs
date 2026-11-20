@@ -251,7 +251,7 @@ impl DualGraphState {
                     .iter()
                     .find(|p| *p != partner)
                     .cloned()
-                    .unwrap_or_else(|| format!("{}::pool::liquidate", partner));
+                    .unwrap_or_else(|| partner.clone());
                 derived_combos.push(AutoComboCandidate {
                     producer_id: target_id.clone(),
                     propagator_id: partner.clone(),
@@ -266,6 +266,78 @@ impl DualGraphState {
             }
         }
         derived_combos
+    }
+
+    /// Loads persisted `DualGraphState` from disk (returns empty state if absent or unreadable).
+    pub fn load_from_file(path: &std::path::Path) -> Self {
+        if !path.is_file() {
+            return Self::new();
+        }
+        match std::fs::read_to_string(path)
+            .ok()
+            .and_then(|txt| serde_json::from_str::<Self>(&txt).ok())
+        {
+            Some(state) => state,
+            None => Self::new(),
+        }
+    }
+
+    /// Atomically persists `DualGraphState` via temp file + rename so concurrent readers
+    /// never observe truncated JSON across daemon restarts.
+    pub fn save_atomic(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("create_dir_all({}): {}", parent.display(), e))?;
+        }
+        let body = serde_json::to_string_pretty(self)
+            .map_err(|e| format!("serialize DualGraphState: {}", e))?;
+        let tmp = path.with_extension(format!("json.tmp.{}", std::process::id()));
+        std::fs::write(&tmp, body)
+            .map_err(|e| format!("write({}): {}", tmp.display(), e))?;
+        std::fs::rename(&tmp, path).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("rename({} -> {}): {}", tmp.display(), path.display(), e)
+        })
+    }
+
+    /// Merges incoming `AutoComboCandidate` entries (e.g. from Neo4j self-sorting Cypher) into
+    /// `existing` without clobbering in-memory `DualGraphState`-derived combos.
+    /// Deduplicates by `(producer_id, propagator_id, monetizer_id)`, keeps the highest
+    /// `priority_hint`, merges unique `seed_evidence`, and bounds the list to `max_len`.
+    pub fn merge_auto_combo_candidates(
+        existing: &mut Vec<AutoComboCandidate>,
+        incoming: Vec<AutoComboCandidate>,
+        max_len: usize,
+    ) {
+        for cand in incoming {
+            if cand.producer_id.trim().is_empty() || cand.propagator_id.trim().is_empty() {
+                continue;
+            }
+            if let Some(slot) = existing.iter_mut().find(|e| {
+                e.producer_id == cand.producer_id
+                    && e.propagator_id == cand.propagator_id
+                    && e.monetizer_id == cand.monetizer_id
+            }) {
+                if cand.priority_hint > slot.priority_hint {
+                    slot.priority_hint = cand.priority_hint;
+                }
+                for ev in cand.seed_evidence {
+                    if !ev.trim().is_empty() && !slot.seed_evidence.contains(&ev) {
+                        slot.seed_evidence.push(ev);
+                    }
+                }
+            } else {
+                existing.push(cand);
+            }
+        }
+        existing.sort_by(|a, b| {
+            b.priority_hint
+                .partial_cmp(&a.priority_hint)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        if existing.len() > max_len {
+            existing.truncate(max_len);
+        }
     }
 
     /// Incremental upgrade delta: Sets all dependent edges from the old package to STALE.

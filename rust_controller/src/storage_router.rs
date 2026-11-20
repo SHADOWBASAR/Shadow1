@@ -875,6 +875,7 @@ except Exception as e:
     }
 
     /// Records an episodic memory entry into Sophia III SQLite (`asi_arch_memory.db`) via Python or direct CLI bridge.
+    /// Passes all parameters as structured JSON via CLI argv (zero string-interpolation code injection).
     pub fn record_sophia_episode_cli(
         &self,
         topology_hash: &str,
@@ -885,22 +886,34 @@ except Exception as e:
         notes: &str,
     ) -> Result<serde_json::Value, String> {
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
-        let py_code = format!(
-            r#"
+        let payload = serde_json::json!({
+            "db_path": self.config.sophia_db_path.to_string_lossy(),
+            "topology_hash": topology_hash,
+            "invariant_id": invariant_id,
+            "target_descriptor": target_descriptor,
+            "verdict": verdict,
+            "confidence": confidence,
+            "notes": notes,
+        });
+        let payload_str = serde_json::to_string(&payload)
+            .map_err(|e| format!("Failed to serialize Sophia episode payload: {}", e))?;
+
+        const PY_SOPHIA_RECORD_SCRIPT: &str = r#"
 import json, sys
 sys.path.insert(0, ".")
 try:
+    p = json.loads(sys.argv[1])
     from edge_memory.sophia_episodic_memory import SophiaEpisodicMemory
-    mem = SophiaEpisodicMemory(db_path=r"{}")
+    mem = SophiaEpisodicMemory(db_path=p["db_path"])
     ep = mem.record_episode(
-        topology_hash=r"{}",
-        invariant_id=r"{}",
-        target_descriptor=r"{}",
-        verdict=r"{}",
-        confidence={},
-        notes=r"{}",
+        topology_hash=str(p["topology_hash"]),
+        invariant_id=str(p["invariant_id"]),
+        target_descriptor=str(p["target_descriptor"]),
+        verdict=str(p["verdict"]),
+        confidence=float(p["confidence"]),
+        notes=str(p["notes"]),
     )
-    print(json.dumps({{
+    print(json.dumps({
         "status": "RECORDED",
         "episode_id": ep.episode_id,
         "topology_hash": ep.topology_hash,
@@ -908,22 +921,15 @@ try:
         "verdict": ep.verdict,
         "confidence": ep.confidence,
         "created_at": ep.created_at,
-    }}))
+    }))
 except Exception as e:
-    print(json.dumps({{"status": "error", "message": str(e)}}))
-"#,
-            self.config.sophia_db_path.display(),
-            topology_hash,
-            invariant_id,
-            target_descriptor,
-            verdict,
-            confidence,
-            notes
-        );
+    print(json.dumps({"status": "error", "message": str(e)}))
+"#;
 
         let out = std::process::Command::new(&py_bin)
             .arg("-c")
-            .arg(&py_code)
+            .arg(PY_SOPHIA_RECORD_SCRIPT)
+            .arg(&payload_str)
             .output()
             .map_err(|e| format!("Failed to invoke python for Sophia episode record: {}", e))?;
 

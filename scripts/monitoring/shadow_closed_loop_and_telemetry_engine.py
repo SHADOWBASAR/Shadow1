@@ -148,9 +148,9 @@ GLOBAL_STATE = {
         "movy_runs": "Active live movy worker processes from /proc or ps; NaN on probe error",
         "sqlite_graph_nodes": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_nodes; not Kuzu L2; NaN on error/unavailable",
         "sqlite_graph_edges": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_edges; not Kuzu L2; NaN on error/unavailable",
-        "kuzu_nodes": "KUZU_DB_PATH: isolated read_only subprocess sum over NODE tables; NaN on error/unavailable",
-        "kuzu_edges": "KUZU_DB_PATH: isolated read_only subprocess sum over REL tables; NaN on error/unavailable",
-        "kuzu_tables": "KUZU_DB_PATH: isolated read_only subprocess CALL show_tables() count; NaN on error/unavailable",
+        "kuzu_nodes": "KUZU_DB_PATH (Kuzu L1 kuzu_db): isolated read_only subprocess sum over NODE tables; distinct from Kuzu L2; NaN on error/unavailable",
+        "kuzu_edges": "KUZU_DB_PATH (Kuzu L1 kuzu_db): isolated read_only subprocess sum over REL tables; distinct from Kuzu L2; NaN on error/unavailable",
+        "kuzu_tables": "KUZU_DB_PATH (Kuzu L1 kuzu_db): isolated read_only subprocess CALL show_tables() count; distinct from Kuzu L2; NaN on error/unavailable",
         "kuzu_l2_nodes": "KUZU_L2_SUMMARY_FILE: lock-free JSON summary emitted by L0-L9 engine; NaN on error/unavailable",
         "kuzu_l2_edges": "KUZU_L2_SUMMARY_FILE: lock-free JSON summary emitted by L0-L9 engine; NaN on error/unavailable",
         "kuzu_l2_schema_valid": "KUZU_L2_SUMMARY_FILE: lock-free schema_valid boolean (1/0); NaN on error/unavailable",
@@ -1066,13 +1066,13 @@ def write_prometheus_metrics():
     lines.append("# TYPE sqlite_graph_edges gauge")
     lines.append(f'sqlite_graph_edges {fv(st["sqlite_graph_edges"])}')
 
-    lines.append("# HELP kuzu_nodes Real total nodes across NODE tables in Kuzu L2 database (isolated read-only subprocess; NaN if unavailable)")
+    lines.append("# HELP kuzu_nodes Real total nodes across NODE tables in Kuzu L1 (kuzu_db) database (isolated read-only subprocess; distinct from Kuzu L2; NaN if unavailable)")
     lines.append("# TYPE kuzu_nodes gauge")
     lines.append(f'kuzu_nodes {fv(st["kuzu_nodes"])}')
-    lines.append("# HELP kuzu_edges Real total relationships across REL tables in Kuzu L2 database (isolated read-only subprocess; NaN if unavailable)")
+    lines.append("# HELP kuzu_edges Real total relationships across REL tables in Kuzu L1 (kuzu_db) database (isolated read-only subprocess; distinct from Kuzu L2; NaN if unavailable)")
     lines.append("# TYPE kuzu_edges gauge")
     lines.append(f'kuzu_edges {fv(st["kuzu_edges"])}')
-    lines.append("# HELP kuzu_tables Real table count in Kuzu L2 database via CALL show_tables() (NaN if unavailable)")
+    lines.append("# HELP kuzu_tables Real table count in Kuzu L1 (kuzu_db) database via CALL show_tables() (distinct from Kuzu L2; NaN if unavailable)")
     lines.append("# TYPE kuzu_tables gauge")
     lines.append(f'kuzu_tables {fv(st.get("kuzu_tables", math.nan))}')
     lines.append("# HELP kuzu_l2_nodes Lock-free Kuzu L2 node count from /dev/shm/shadow_ipc/kuzu_l2_summary.json (NaN if unavailable)")

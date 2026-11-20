@@ -9,6 +9,7 @@ Provides sub-millisecond (< 0.2 ms) episodic recall:
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -114,7 +115,7 @@ class SophiaEpisodicMemory:
 
     def init_db(self) -> None:
         """Create tables and performance indices."""
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             cur = conn.execute("PRAGMA table_info(sophia_episodes);")
             cols = {row[1] for row in cur.fetchall()}
             if cols and ("negative_cache" not in cols or "topology_hash" not in cols):
@@ -233,7 +234,7 @@ class SophiaEpisodicMemory:
 
         lock_path = Path(self.db_path).parent / "sophia_sqlite.writer.lock"
         with acquire_edge_writer_lock(lock_path):
-            with self._get_connection() as conn:
+            with closing(self._get_connection()) as conn, conn:
                 conn.execute(
                     """
                     INSERT INTO sophia_episodes (
@@ -307,7 +308,7 @@ class SophiaEpisodicMemory:
 
     def get_statistics(self) -> Dict[str, Any]:
         """Return memory statistics."""
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT COUNT(*) FROM sophia_episodes;")
             total_episodes = cursor.fetchone()[0]

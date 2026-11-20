@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-11-19",
-  "updated_at": "2026-11-20T02:02:00+01:00",
+  "updated_at": "2026-11-20T03:15:00+01:00",
   "authority": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -274,18 +274,18 @@
   ],
   "current_execution": {
     "id": "C-V13-COOPERATIVE-LOOP-20261119",
-    "updated_at": "2026-11-20T02:02:00+01:00",
+    "updated_at": "2026-11-20T03:15:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "base_commit": "d34bcd9",
     "entry": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
     "implementation": "implementation_plan.md#v13-audit-corrections-20261119",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/v14_p2_rev_3groups_smt_2level_ucb_markov_bayes_rule7_cutover_2026_11_20",
+    "state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "ARGON (Phase P2.5 P0-security/witness-inflation/W1_-mapping/DualGraph-clobber hotfix -> Phase P3 Kuzu L2/Neo4j L3/Corpus/Store/Cognee unification -> P4-P6 per extended master audit); Codex keeps :9101 exporter ownership (flagged shadow_prometheus_exporter.py:793-794 SQLite->Kuzu alias); W1 stays GitHub Copilot",
-    "next_action": "Phase P2-Rev (3-Group/796/5-Store DomainKnowledgeIndex with 12 stubs filtered, 4 fixed SMT2 formulas + M8 RAY + P2/P4/P5/P6, legal-only DirichletMarkovPolicy, Bayes prior 0.15, Rule 7 66-char digest parity, Level-1 StrategyFamilyBandit gamma=0.95 + Level-2 0.98 + ParallaxForkReplay arm, fresh Movy hotspots + boilerplate penalty, atomic live_findings_summary.json + :9090 shadow_live_* gauges, Zero-Belobog scheduler.py) reviewed (f5fb8876 PASS), VM-tested (226/226 Rust release tests across 19 suites, 11/11 VM pytest, 0 laptop builds), and live-verified on shadow-control (PID 2860259 sha256 2aed4e0e..., 9/9 services active NRestarts=0, 12/12 Movy workers untouched, 0 OOMs). 4-subagent 100% forensic audit of Downloads/00-MASTER-ARCHITECTURE-PLAN.md (2485 lines), all 8 graph layers & 5 VM Kuzu DBs, all 8 corpus files, 5 knowledge_stores, 35 crates & 10 frameworks completed; awaiting user approval to launch Phase P2.5 -> P3.",
-    "execution_priority": "V14 Phase P2-Rev COMPLETE & LIVE-VERIFIED on shadow-control (PID 2860259 2aed4e0e..., 226/226 VM Rust tests, 9/9 services active NRestarts=0, 12/12 Movy workers untouched, Level-1 StrategyFamilyUCB + PARALLAX_Fork_Replay + live_findings_summary.json + :9090 shadow_live_* live). Next: Phase P2.5 P0 security/witness/W1_-mapping/DualGraph hotfix upon user approval. core_loop_accepted=true; full_loop_accepted=false.",
+    "next_owner": "ARGON (Phase P3 Movy PrecisionLossOracle utility-FP filter + Kuzu L2 hits[:50]/W2/W11 + data/knowledge_stores JSONL node ingestion + Neo4j L3 auto-combo schema + Cognee hygiene -> P4-P6); Codex keeps :9101 exporter ownership; W1 stays GitHub Copilot",
+    "next_action": "Phase P2.5 (Python injection fix in storage_router.rs, fail-closed AntiFpEvaluationInput/AntiFpGateCheck, Skry/Knowdit witness-inflation fix, live Kuzu W1_..W11_->template unlock, DualGraph merge+atomic persistence without fabricated ::pool::liquidate, 2025-2026 Sui Move SMT2 detectors P9/P10, :9090 Kuzu L1 HELP separation, Jetson credential/Zero-Mock/benchmark-isolation & Sophia SQLite FD-leak fix) reviewed (f5fb8876 PASS), VM-tested (shadow-validators 11/11, rust_controller 227/227, VM pytest 14/14, local pytest 14/14, 0 laptop Cargo builds), and live-verified on shadow-control (PID 3630782 sha256 6039991f..., 9/9 services active NRestarts=0, 12/12 Movy workers untouched, RECENT_OOM=NONE, live kuzu_w_tmpls unlocked on Cetus/Wormhole/Scallop). Next: Phase P3 (Movy utility-FP filter, Kuzu L2 full SHM + W2/W11, knowledge_stores JSONL node ingestion, Neo4j L3 schema unification, Cognee hygiene).",
+    "execution_priority": "V14 Phase P2.5 COMPLETE & LIVE-VERIFIED on shadow-control (PID 3630782 6039991f..., 238/238 VM Rust tests + 14/14 VM pytest, 9/9 services active NRestarts=0, 12/12 Movy workers untouched, live W1_..W10_->CAP-01/TYPE-06/ORAC-05 unlocked). Starting Phase P3 next. core_loop_accepted=true; full_loop_accepted=false.",
     "evidence": {
       "commit_chain": [
         "423c6a8",

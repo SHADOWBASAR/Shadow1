@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-20T02:02:00+01:00",
+  "updated_at": "2026-11-20T03:15:00+01:00",
   "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration (revision d34bcd9, A-20261119-V13-CUTOVER-PAKETV-01). V13 Packages E0, A, B, C+D and independent Package V (10/10 scenarios S1-S10 + live 8-link cooperative handoff trace) are ALL LIVE-VERIFIED on shadow-control (0 laptop Cargo builds; 8/8 systemd services active NRestarts=0; 12/12 canonical Movy workers alive — 6 actively fuzzing real mainnet functions with live Rung 3->4 IPC, 6 freshly archived workers alive in GraphQL --histories pagination). core_loop_accepted=true; full_loop_accepted remains false (0 new post-cutover E3 >$100 production mainnet bounty claims yet).",
   "current_phase": "V13_LIVE_CUTOVER_AND_PAKET_V_CORE_LOOP_ACCEPTED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
@@ -1061,6 +1061,51 @@
     "four_subagent_100pct_forensic_audit_and_next_phase": {
       "coverage": "100% of Downloads/00-MASTER-ARCHITECTURE-PLAN.md (lines 1-2485) vs Repo, all 8 graph layers & 5 individual VM Kuzu DBs, all 8 corpus files, all 5 knowledge_stores, 35 Rust crates, 10 frameworks",
       "next_phase": "Phase P2.5 (Security/Code-Injection storage_router.rs:888, plaintext password & fake data in Jetson sync scripts, fail-open anti_fp_gate.rs:119-160, SkryDatalog/Knowdit witness inflation, Kuzu W1_ underscore->CAP-01 prefix bug, DualGraph main.rs:856 clobber & persistence, :9090 Kuzu L1 HELP text) -> Phase P3 (Kuzu L2/Neo4j L3/Corpus/Store/Cognee hygiene)"
+    },
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
+  },
+  "v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20": {
+    "completed_at_utc": "2026-11-20T02:14:00Z",
+    "message_id": "A-20261120-P25-LIVE-01",
+    "base_commit": "87f83e7",
+    "pre_mutation_backup_and_restore": {
+      "backup_dir": "/mnt/disks/shadow-data/backups/pre_v14_p25_20261120/",
+      "contents": "shadow-rust-controller.pre_p25 (2aed4e0e...), asi_arch_memory.db.pre_p25 (SQLite online .backup), 5 Python pre-images",
+      "isolated_restore_test": "PASSED (/tmp/restore_test_p25_20261120: binary SHA-256 matched, SQLite PRAGMA integrity_check=ok)"
+    },
+    "independent_ro_review": {
+      "reviewer": "research subagent f5fb8876 (RO Diff & Evidence Reviewer)",
+      "blockers_caught_and_resolved_before_vm_upload": [
+        "Added extract_move_function_header() in invariant_synthesizer.rs so P9_PUBLIC_PACKAGE_ENTRY_VISIBILITY inspects pre-fun visibility modifiers (`public(package) entry` / `public(friend) entry`) instead of post-name body",
+        "Guarded DualGraphState::save_atomic() parent path against empty OsStr, made legacy AntiFpGateCheck fail-closed, matched W2_ in temporal_window_idx, and wrapped SophiaEpisodicMemory SQLite connections in contextlib.closing() to eliminate FD/lock leaks"
+      ],
+      "final_verdict": "PASS"
+    },
+    "implemented_capabilities_and_fixes": [
+      "storage_router.rs::record_sophia_episode_cli: eliminated Python format! code-injection vector by passing JSON via sys.argv[1] into a static script",
+      "crates/validators: AntiFpEvaluationInput & AntiFpGateCheck now fail-closed (false) on Default and omitted JSON fields",
+      "main.rs: SkryDatalog & Knowdit static/regex hits downgraded to static_structural_hint / STRUCTURAL_HINT_ONLY (matching MoveScanner; zero uncorroborated CounterexampleFound witness inflation)",
+      "invariant_synthesizer.rs: map_kuzu_w_hints_to_template_ids now matches live W1_..W10_ underscore tags + W11_PUBLIC_PACKAGE_ENTRY (unlocking live CAP-01/TYPE-06/ORAC-05/HP-02 mappings); added 2025-2026 Sui Move grounded SMT2 detectors P9_PUBLIC_PACKAGE_ENTRY_VISIBILITY and P10_FEED_OR_GENERIC_TYPE_BINDING",
+      "dual_graph.rs & main.rs: removed fabricated ::pool::liquidate monetizer placeholder, added atomic DualGraphState load/save (honoring dry_run & storage_isolated) and non-clobbering merge_auto_combo_candidates on Neo4j refresh",
+      ":9090 telemetry: honestly labeled kuzu_nodes/kuzu_edges/kuzu_tables as Kuzu L1 (kuzu_db) distinct from Kuzu L2; locked test_telemetry_metric_provenance.py",
+      "Jetson & edge scripts: removed hardcoded passwords & AutoAddPolicy in sync_to_jetson.py (RejectPolicy + lazy paramiko import), removed fake TRAJ-MOVY-NAVI-001 / 82.5% / 91.4% / blind CONFIRMED_GROUND_TRUTH in sync_pc_jetson_memory.py, isolated jetson_shadow_daemon.py::run_full_benchmark() into TemporaryDirectory, fixed SQLite connection closing in sophia_episodic_memory.py"
+    ],
+    "vm_tests_and_live_verification": {
+      "laptop_cargo_builds": 0,
+      "vm_validators_release_tests": "11 passed, 0 failed (cargo test -p shadow-validators --release -j 4)",
+      "vm_rust_controller_release_tests": "227 passed, 0 failed across 19 suites (incl. 11/11 v14_zero_mock_and_ucb_regressions)",
+      "vm_pytest": "14 passed, 0 failed in 1.24s (test_telemetry_metric_provenance.py + test_p25_security_and_jetson_isolation.py + test_scheduler.py)",
+      "local_pytest": "14 passed, 0 failed in 10.69s",
+      "shadow_rust_controller_sha256": "6039991fcab6ef82367d6c0fc269c2907b1c30dbc7a2600f46a9838be546de07",
+      "shadow_rust_controller_pid_verified": "PID 3630782 (/proc/3630782/exe == /usr/local/bin/shadow-rust-controller == staged binary)",
+      "services_active": "9/9 services active (8 systemd units NRestarts=0 + Docker shadow-neo4j Up 16 hours), 12/12 Movy workers untouched (13 procs), RECENT_OOM=NONE",
+      "live_vm_hardware_and_frameworks_verified": {
+        "hardware": "12 vCPUs, 94 GiB RAM (57 GiB available), 242 GB NVMe (129 GB free), 32 GiB /dev/shm (3% used)",
+        "installed_binaries": "movy, z3 4.11.2, cvc5 1.4.2, sui-prover 1.5.3, boogie, movescanner/move-scanner, revela 1.0.1-alpha, skry, knowdit, sui, cvlm-honest-wrapper 1.0.0 (certoraSuiProver=MISSING, CERTORAKEY=UNSET -> masked unavailable)",
+        "listening_ports": ":9002 (sui-fork-339738000), :9005 (sui-fork-341905794), :7687 (shadow-neo4j), :9090 (shadow-telemetry-engine), :9101 (shadow-prometheus-exporter)",
+        "live_p25_signals": "Live kuzu_w_tmpls unlocked on Wormhole (TYPE-06, CAP-01), Scallop (TYPE-06), Cetus::repay_flash_loan (ARITH-04, ECON-11, TYPE-06, CAP-01, kuzu_dg_edges=16); Knowdit cleanly produced 0 fake witnesses; :9090 exports Kuzu L1 kuzu_nodes=7189 separately from Kuzu L2 kuzu_l2_nodes=4837 and shadow_live_*=0"
+      }
     },
     "core_loop_accepted": true,
     "full_loop_accepted": false

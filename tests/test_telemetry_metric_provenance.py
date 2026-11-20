@@ -137,7 +137,7 @@ def test_renderer_exports_decoupled_sqlite_kuzu_neo4j_and_no_sophia_verified_ali
     assert "# TYPE sqlite_graph_nodes gauge" in rendered
     assert "# TYPE kuzu_nodes gauge" in rendered
     assert "SQLite mirror; not Kuzu L2" in rendered
-    assert "Real total nodes across NODE tables in Kuzu L2 database" in rendered
+    assert "Real total nodes across NODE tables in Kuzu L1 (kuzu_db) database" in rendered
     assert "DualGraphNode label subset, not all Neo4j nodes" in rendered
     assert "all directed relationships, not only verified or DualGraph" in rendered
 
