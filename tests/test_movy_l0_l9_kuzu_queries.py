@@ -51,9 +51,21 @@ ALL_W_KEYS = (
         ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.9}, "abc", False, "useful_or_grounded_hint_preserved"),
         ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1, "function_id": "fn-1"}, "abc", False, "useful_or_grounded_hint_preserved"),
         ({"source_kind": "PrecisionLossOracle", "source_digest": "old", "confidence": 0.1}, "new", False, "source_digest_mismatch_preserved"),
-        ({"source_kind": "PrecisionLossOracle", "confidence": 0.1}, "abc", False, "source_digest_mismatch_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "confidence": 0.1}, "abc", False, "source_digest_invalid_type_preserved"),
         ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": float("nan")}, "abc", False, "confidence_out_of_range_preserved"),
         ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1, "native_replay": True}, "abc", False, "confirmed_or_replayed_signal_preserved"),
+        ({"source_kind": "unrelated", "detector": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1}, "abc", False, "not_precision_loss_oracle"),
+        ({"source_kind": "PrecisionLossOracle", "detector": "other", "source_digest": "abc", "confidence": 0.1}, "abc", False, "detector_source_mismatch_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": 12, "confidence": 0.1}, "abc", False, "source_digest_invalid_type_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": "0.1"}, "abc", False, "confidence_missing_or_invalid_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": True}, "abc", False, "confidence_missing_or_invalid_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.75}, "abc", False, "useful_or_grounded_hint_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1, "function_id": "   "}, "abc", True, "unlocated_low_confidence_utility_hint"),
+        ({"source_kind": "", "source": "PrecisionLossOracle", "confidence": 0.1, "source_digest": "abc"}, "abc", False, "not_precision_loss_oracle"),
+        ({"source_kind": "PrecisionLossOracle", "source": "", "confidence": 0.1, "source_digest": "abc"}, "abc", False, "source_alias_mismatch_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "detector": "", "oracle": "PrecisionLossOracle", "confidence": 0.1, "source_digest": "abc"}, "abc", False, "detector_source_mismatch_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "detector": "PrecisionLossOracle", "oracle": "", "confidence": 0.1, "source_digest": "abc"}, "abc", False, "detector_alias_mismatch_preserved"),
+        ({"source_kind": "PrecisionLossOracle", "source_digest": "", "package_digest": "abc", "confidence": 0.1}, "abc", False, "source_digest_mismatch_preserved"),
         ({"source_kind": "static_scanner", "confidence": 0.1}, "abc", False, "not_precision_loss_oracle"),
     ],
 )
@@ -65,6 +77,13 @@ def test_precision_loss_oracle_utility_fp_keeps_unknown_digest_for_review():
     assert precision_loss_oracle_utility_fp(
         {"source_kind": "PrecisionLossOracle", "confidence": 0.1}
     ) == (False, "source_digest_unavailable_preserved")
+
+
+def test_precision_loss_oracle_utility_fp_requires_detector_and_source_agreement():
+    assert precision_loss_oracle_utility_fp(
+        {"source_kind": "precision-loss-oracle", "detector": "PrecisionLossOracle", "source_digest": "abc", "confidence": 0.1},
+        source_digest="abc",
+    ) == (True, "unlocated_low_confidence_utility_hint")
 
 
 VULNERABLE_MOVE_V1 = """

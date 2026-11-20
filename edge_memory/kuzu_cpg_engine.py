@@ -322,28 +322,48 @@ def precision_loss_oracle_utility_fp(
     """
     if not isinstance(signal, dict):
         return False, "missing_or_non_object_signal"
-    source_kind = str(signal.get("source_kind") or signal.get("source") or "").strip().lower()
-    detector = str(signal.get("detector") or signal.get("oracle") or "").strip().lower()
-    if source_kind not in {"precisionlossoracle", "precision_loss_oracle", "precision-loss-oracle"} and detector not in {
-        "precisionlossoracle", "precision_loss_oracle", "precision-loss-oracle"
-    }:
+    source_kind = signal.get("source_kind") if "source_kind" in signal else signal.get("source")
+    detector = signal.get("detector") if "detector" in signal else signal.get("oracle")
+    accepted_aliases = {"precisionlossoracle", "precision_loss_oracle", "precision-loss-oracle"}
+    if not isinstance(source_kind, str) or source_kind.strip().casefold() not in accepted_aliases:
+        # A detector tag alone is insufficient provenance to classify another source.
         return False, "not_precision_loss_oracle"
+    if "source_kind" in signal and "source" in signal:
+        source_alias = signal.get("source")
+        if not isinstance(source_alias, str) or source_alias.strip().casefold() not in accepted_aliases:
+            return False, "source_alias_mismatch_preserved"
+    if detector is not None and (not isinstance(detector, str) or detector.strip().casefold() not in accepted_aliases):
+        return False, "detector_source_mismatch_preserved"
+    if "detector" in signal and "oracle" in signal:
+        oracle_alias = signal.get("oracle")
+        if not isinstance(oracle_alias, str) or oracle_alias.strip().casefold() not in accepted_aliases:
+            return False, "detector_alias_mismatch_preserved"
     if signal.get("confirmed") or signal.get("native_replay") or signal.get("verified_finding"):
         return False, "confirmed_or_replayed_signal_preserved"
     if not source_digest:
         return False, "source_digest_unavailable_preserved"
-    observed_digest = str(signal.get("source_digest") or signal.get("package_digest") or "").strip().lower()
-    expected_digest = str(source_digest).strip().lower()
-    if not observed_digest or observed_digest != expected_digest:
+    observed_digest = signal.get("source_digest") if "source_digest" in signal else signal.get("package_digest")
+    if not isinstance(source_digest, str) or not isinstance(observed_digest, str):
+        return False, "source_digest_invalid_type_preserved"
+    observed_digest = observed_digest.strip().lower()
+    expected_digest = source_digest.strip().lower()
+    if not observed_digest or not expected_digest or observed_digest != expected_digest:
         return False, "source_digest_mismatch_preserved"
     confidence = signal.get("confidence")
     try:
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+            raise TypeError("confidence must be a numeric JSON value")
         score = float(confidence)
     except (TypeError, ValueError, OverflowError):
         return False, "confidence_missing_or_invalid_preserved"
     if not math.isfinite(score) or not 0.0 <= score <= 1.0:
         return False, "confidence_out_of_range_preserved"
-    has_numeric_site = any(signal.get(key) is not None for key in ("function_id", "function_name", "location", "pc"))
+    has_numeric_site = any(
+        isinstance(signal.get(key), (str, int))
+        and not isinstance(signal.get(key), bool)
+        and bool(str(signal.get(key)).strip())
+        for key in ("function_id", "function_name", "location", "pc")
+    )
     if not has_numeric_site and score < 0.75:
         return True, "unlocated_low_confidence_utility_hint"
     return False, "useful_or_grounded_hint_preserved"
