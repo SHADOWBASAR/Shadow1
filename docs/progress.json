@@ -1,27 +1,98 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-20T03:15:00+01:00",
-  "canonical_progress": "Current task authority: docs/coordination.json#/current_execution on branch feat/movy-01-06-integration (revision d34bcd9, A-20261119-V13-CUTOVER-PAKETV-01). V13 Packages E0, A, B, C+D and independent Package V (10/10 scenarios S1-S10 + live 8-link cooperative handoff trace) are ALL LIVE-VERIFIED on shadow-control (0 laptop Cargo builds; 8/8 systemd services active NRestarts=0; 12/12 canonical Movy workers alive — 6 actively fuzzing real mainnet functions with live Rung 3->4 IPC, 6 freshly archived workers alive in GraphQL --histories pagination). core_loop_accepted=true; full_loop_accepted remains false (0 new post-cutover E3 >$100 production mainnet bounty claims yet).",
-  "current_phase": "V13_LIVE_CUTOVER_AND_PAKET_V_CORE_LOOP_ACCEPTED",
+  "restoration_2026_11_21_1932": {"contract": "implementation_plan.md#restoration-evidence-contract", "status": "local_readback_verified_current_e2e_unbound", "worktree": "Desktop registered; coordinator workspace not a repository", "e2e_reference": null, "vm_execution": false, "runs": {"F-K1": "45f3c153-d4b2-46bb-8413-a54e699a488a", "C-A1": "b279849b-0a0b-45c2-853a-6cbe7107582c", "A-F1": "5294245e-d6c2-4c63-9c5e-3de1f9a455ce", "B-D1": "86fbe6dd-eacd-4461-a8c2-cbaaf657eff2", "A-O1": "d6c2374a-9a0f-435b-b197-d8dd223a918f", "I-R1": "299686af-d7d3-4288-9676-80e76416a34a"}, "owner_message": "47ba4d65-ac14-4723-b3a0-1fc54990f082", "historical_only": ["artifacts/b1-causal-integration-2026-11-17/vm-b1-e2e-and-tests.log", "A-20261119-V13-CUTOVER-PAKETV-01"], "local_review": {"passed": 11, "skipped": 1, "nodes": 13642, "edges": 12436}, "runtime_binding": "UNKNOWN: later SSH unit probe timed out", "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"},
+  "updated_at": "2026-11-21T22:50:00+01:00",
+  "worktrees": {
+    "integration_checkout": {
+      "path": "C:/Users/User/Desktop/Shadow1",
+      "branch": "feat/movy-01-06-integration",
+      "head": "bd411f84570cc6a633fd7201fe996f6085e95c29",
+      "note": "Active feature/integration worktree; preserve existing dirty files owned by other tasks."
+    },
+    "main_checkout": {
+      "path": "C:/Users/User/Desktop/Shadow1-main",
+      "branch": "main",
+      "head": "0ab16ba",
+      "note": "Clean main reference worktree."
+    },
+    "vm_runtime_checkout": {
+      "host": "shadow-control (shadow-511912, europe-west3-a)",
+      "path": "/mnt/disks/shadow-data/Shadow1",
+      "branch": "main",
+      "head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+      "dirty": true,
+      "last_verified_controller_binary_sha256": "6039991fcab6ef82367d6c0fc269c2907b1c30dbc7a2600f46a9838be546de07",
+      "note": "VM checkout is not yet synced to Desktop bd411f8."
+    }
+  },
+  "canonical_progress": "Current task authority: docs/coordination.json#/current_execution (owner=shadow-coordinator) under EXECUTION-FIRST-20261121, owner_override_2026_11_21 (implementation_plan.md#restoration-evidence-contract), and Master Section 49 (docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121). Desktop integration checkout is at HEAD bd411f8 (feat/movy-01-06-integration), main worktree at 0ab16ba (main), while VM shadow-control runs the 2026-11-20 P2.5 binary (6039991f...) from dirty checkout a1a0df4. Historical V13 (d34bcd9) and V14 P2.5 (d560b58) core-loop reference scenarios S1-S10 remain verified (core_loop_accepted=true for historical baseline only), while the 2026-11-21 owner-reported E2E case is local_readback_verified_current_e2e_unbound (vm_execution=false) and full_loop_accepted remains false (0 verified E3 >$100 mainnet bounty findings). All 26 identified system gaps (F-01..F-26) and the 36-crate rationalization are sequenced into 1-layer packages PKG-01..PKG-12.",
+  "current_phase": "EXECUTION_FIRST_20261121_RESTORATION_AND_MASTER49_PKG_01_TO_12",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
+  "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
     "core_runtime": {
-      "status": "core_loop_accepted_v13",
-      "verified_at": "2026-11-19T14:53:00Z",
-      "verified_commit": "d34bcd9",
+      "status": "core_loop_accepted_historical_v13_v14_p25_baseline_current_20261121_e2e_unbound",
+      "verified_at": "2026-11-20T03:15:00+01:00",
+      "verified_commit": "d560b58 (on V13 base d34bcd9)",
+      "desktop_head_at_reconciliation": "bd411f8",
       "core_loop_accepted": true,
+      "core_loop_accepted_scope": "historical_v13_d34bcd9_and_v14_p25_d560b58_baseline_S1_S10_only_current_20261121_e2e_unbound_vm_execution_false",
       "full_loop_accepted": false,
       "required": "controlled reference through rust_controller/MCP, native Movy/Prover/SMT, live PARALLAX gRPC fork replay, persisted feedback/readback/reload and version invalidation on shadow-control",
+      "restoration_20261121_caveat": "Historical V13/V14-P2.5 baseline scenarios S1-S10 passed, but 2026-11-21 owner E2E case is unbound (vm_execution=false) and gaps F-01..F-26 (grounded SMT queue, --extra-sources, utility FP filter, Kuzu L1/L2 upgrade edges, Neo4j auto-combos) are tracked in PKG-01..PKG-12.",
       "full_loop_pending": "genuine post-cutover E3 >$100 production mainnet bounty finding (strictly separated from core_loop_accepted per AGENTS.md section 4.5)"
     },
     "framework_extensions": {
       "status": "incomplete",
       "blocked_capabilities": {
-        "certora": "certoraSuiProver unavailable in last verified runtime",
-        "ityfuzz": "reported UNKNOWN_VERSION; runtime compatibility not accepted"
+        "certora": "certoraSuiProver and CERTORAKEY unavailable on shadow-control (RC=127, masked at boot)",
+        "ityfuzz": "reported UNKNOWN_VERSION (RC=101) on Move v6/v7 bytecode",
+        "tree_sitter_move_vm": "tree-sitter-move CLI binary missing on shadow-control (currently using Python regex MoveAstParser)"
       }
     },
     "evidence_rule": "Only revision-bound executed evidence changes acceptance; documentation, wrappers and skipped tests do not."
+  },
+  "master_synthesis_and_execution_first_2026_11_21": {
+    "updated_at": "2026-11-21T22:50:00+01:00",
+    "execution_spec": "EXECUTION-FIRST-20261121",
+    "owner": "shadow-coordinator",
+    "master_section": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
+    "dispatch_pointer": "docs/coordination.json#/current_execution",
+    "handoff_pointer": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
+    "restoration_contract": "implementation_plan.md#restoration-evidence-contract",
+    "desktop_head": "bd411f8",
+    "main_worktree_head": "0ab16ba",
+    "vm_checkout_head": "a1a0df4 (dirty, binary 6039991f...)",
+    "synthesized_baseline": {
+      "gaps_registered": "F-01..F-26",
+      "crate_rationalization": "37 Cargo.toml / 36 crates (14 keep, 2 rewire, 10 back to Python, 10 archive) + rust_crate_freeze",
+      "sequenced_packages": "PKG-01..PKG-12 (1 layer, 1 writer, 1 acceptance test per package)",
+      "layer_split": "Python = cognition/graph/memory/UCB1; Rust/Movy v0.0.4 = execution"
+    },
+    "control_docs_alignment_pkg10_partial": {
+      "status": "applied_pending_verifier_remaining_root_links_and_target_cleanup_open",
+      "updated_files": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md",
+        "docs/00-PROGRESS.md",
+        "docs/progress.json",
+        "docs/coordination.json",
+        "implementation_plan.md"
+      ],
+      "preserved_uncommitted_claims": [
+        "docs/progress.json#/restoration_2026_11_21_1932",
+        "docs/coordination.json#/current_execution/active_implementation_queue_20261121",
+        "implementation_plan.md#restoration-evidence-contract",
+        "implementation_plan.md §31.16.10-31.16.11"
+      ]
+    },
+    "acceptance_flags": {
+      "core_loop_accepted": true,
+      "core_loop_accepted_scope": "historical_v13_d34bcd9_and_v14_p25_d560b58_baseline_S1_S10_only_current_20261121_e2e_unbound_vm_execution_false",
+      "full_loop_accepted": false,
+      "e3_verified_mainnet_bounties": 0
+    },
+    "next_package": "PKG-01"
   },
   "v13_live_cutover_and_paket_v_2026_11_19": {
     "message_id": "A-20261119-V13-CUTOVER-PAKETV-01",

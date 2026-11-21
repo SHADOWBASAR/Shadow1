@@ -4,35 +4,38 @@ description: Canonical workflow for Project SHADOW's Zero-Belobog Sui Move verif
 ---
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](../../../docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Baseline & Auftrag (`EXECUTION-FIRST-20261121`):**
+- **Baseline:** [Master §49](../../../docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) (keine erneuten Gesamt-Audits; nur den nötigen §-Teil lesen; verifizierte Fakten nicht neu prüfen).
+- **Einziger Auftragszeiger:** `docs/coordination.json#/current_execution` ([Aktueller Dispatch](../../../docs/00-EDITOR-HANDOFF.md#current-dispatch), [Hub `#task-routing`](../../../docs/00-NAVIGATION-HUB.md#task-routing)).
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
-
 <!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout anhand aktiver Servicekonfiguration und `config/gcp-targets.json` verifizieren; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](../../../docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner auf der VM. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter: reine Lese-/Diagnoseschritte schreiben keine Status-/Progress-Dateien um; Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke an den Hauptagenten zurückmelden, der den kanonischen Progress nach verifiziertem Paketabschluss fortschreibt.
+**Worktrees, Arbeitsschleife & Grenzen:**
+- **Worktrees & VM:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`) + `C:/Users/User/Desktop/Shadow1-main` (`main`); VM `shadow-control` (`config/gcp-targets.json`).
+- **Arbeitsschleife:** `PKG-xx` aus `docs/coordination.json#/current_execution` claimen (1 Writer pro Datei/Service/DB) → Code lesen → implementieren → lokale Tests → VM-Build/-Test (ein Build-Owner) → Canary-Deploy (Binary/Skript-Backup + Neustart NUR des betroffenen `shadow-*`-Service + Readback/Wirkung) → Progress-Nachweis → nächstes Paket (Diagnose nur bei Fehler).
+- **Vorab-Freigabe & Sperren:** Repo-Code, VM-Builds/-Tests, Backup+Rollback-Deploy und Neustart betroffener `shadow-*`-Services sind für `PKG-01..PKG-12` vorab freigegeben. Verboten: DB-/Korpus-/Evidenz-Resets, Mainnet-Writes, Credential-/ACL-Änderungen, neue Rust-Crates/Module ohne realen Aufrufer + Test ([Crate-Sperre §49.7.1](../../../docs/00-MASTER-ARCHITECTURE-PLAN.md#ms-20261121-crate-rationalization)). Reine Lese-/Diagnoseschritte ändern niemals Status-/Progress-Dateien.
+- **Schichten:** Python = Kognition/Graph/Gedächtnis/UCB-Auswahl (`src/sui_audit_workflow/`, `edge_memory/`, `scripts/`); Rust/Movy v0.0.4 = Ausführung. Framework-Ergebnisse müssen über Writer → Leser → Wirkung die nächste Entscheidung beeinflussen.
 <!-- SHADOW-CURRENT-VM-ROUTING END -->
-
 
 # Project SHADOW Verification & Execution Workflow
 
 1. **Authoritative Targets & Contracts:**
-   - Cloud target, VM, and buckets: [`config/gcp-targets.json`](file:///C:/Users/User/Desktop/Shadow1/config/gcp-targets.json) (`shadow-511912`, `europe-west3`, VM `shadow-control`).
-   - 35 Rust packages and I/O contracts: [`config/system-contracts.json`](file:///C:/Users/User/Desktop/Shadow1/config/system-contracts.json).
-   - Multi-agent coordination & current state: [`AGENTS.md`](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md), [`docs/progress.json`](file:///C:/Users/User/Desktop/Shadow1/docs/progress.json), [`docs/00-AGENT-COMMUNICATION.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-AGENT-COMMUNICATION.md).
+   - Cloud target, VM, and buckets: [`config/gcp-targets.json`](../../../config/gcp-targets.json) (`shadow-511912`, `europe-west3`, VM `shadow-control`).
+   - Crates, controller inventory & I/O contracts: [Master §49.7](../../../docs/00-MASTER-ARCHITECTURE-PLAN.md#ms-20261121-crate-rationalization) and [`config/system-contracts.json`](../../../config/system-contracts.json).
+   - Rules & current state: [`AGENTS.md`](../../../AGENTS.md), [`docs/progress.json`](../../../docs/progress.json), [`docs/00-AGENT-COMMUNICATION.md`](../../../docs/00-AGENT-COMMUNICATION.md).
 2. **Zero-Belobog Execution Mesh:**
    - Active fuzzing, trace, static analysis, and replay use **Movy v0.0.4** (`movy sui fuzz`, `movy sui test`, `movy sui fuzz-one --trace`, `movy sui replay-seed --trace`, `movy analysis ...`) — never run `movy` with `-f` on active output directories.
-   - Orthogonal verifiers: `sui-prover` + Boogie, `cvc5` + `Z3` (`QF_BV`), `Revela`, `MoveScanner`, `Skry`, `Knowdit`, `Certora cvlm` (only when `certoraSuiProver` is installed), and `PARALLAX` (`:9002`, `:9005` for Stage-3 fork replay).
-3. **Closed Loop & Gates (`Gate A -> Gate B -> Gate D -> Gate C`):**
-   - Erkenntnis, Ausführung und Vertrauen arbeiten adaptiv gemäß [Plan §31.10.2](../../../implementation_plan.md#cognitive-phase-contracts): deterministischer Graph-/Code-/Recallabruf zuerst, vorhandene PropertySpec verwenden, nur fehlende Semantik gezielt ergänzen und benötigte Backends auswählen. Keine verpflichtende Vierphasenfolge oder zusätzlichen Modellläufe.
+   - Orthogonal verifiers: `sui-prover` + Boogie, `cvc5` + `Z3` (`QF_BV256`), `Revela`, `MoveScanner`, `Skry`, `Knowdit`, `Certora cvlm` (only when `certoraSuiProver` is installed; otherwise keep masked `unavailable=True`), and `PARALLAX` (`:9002`, `:9005` for fork replay).
+3. **Closed Loop, Gates & E1/E2/E3 (`Gate A -> Gate B -> Gate D -> Gate C`):**
+   - Erkenntnis, Ausführung und Vertrauen arbeiten adaptiv (deterministischer Graph-/Code-/Recallabruf zuerst, vorhandene PropertySpec nutzen, nur fehlende Semantik ergänzen; keine starre Phasenfolge).
    - `Gate A` separates `CALIBRATION_HARNESS` / mocks from `PRODUCTION_MAINNET_DEFI`.
-   - **Strict E2 vs. E3 separation (`AGENTS.md §4.5`):** Technical verification (`E2`) requires causal dual-tool confirmation from independent families (`Gate B >= 93.46%`), non-tripped circuit breaker (`Gate D`), and deterministic reproduction without static markdown-20 (`Rule 9`) or 1-byte lockfile shortcuts — valid technical defects with `<= $100` impact remain `E2` technical reproductions and must NEVER be suppressed as False Positives. Economic bounty prioritization (`Gate C / E3 > $100` real fork extraction) is evaluated separately from `E2` and from core-loop acceptance (`core_loop_accepted`).
-   - These gates govern finding acceptance. Diagnosis, recall, calibration and negative tests can record classified evidence without successful finding acceptance; such records must not be presented as confirmed findings.
+   - **Strict E1 / E2 / E3 separation ([Master §49.12](../../../docs/00-MASTER-ARCHITECTURE-PLAN.md#ms-20261121-evidence-rules)):** `E1` = static/catalog/ungrounded hit; `E2` = causal dual-tool proof from independent families (`Gate B >= 0.9346`), non-tripped circuit breaker (`Gate D`), and deterministic reproduction (`<= $100` impact stays `E2`, never suppressed as FP); `E3` = unpatched mainnet checkpoint PARALLAX replay (`> $100`) + patched-negative control + `@verifier` review, reported defensively via the verified owner.
 4. **Caller- and Platform-Specific Python & MCP Interpreter:**
-   - Local Windows checkout: use `.venv\Scripts\python.exe` for its Python/MCP tasks (`kuzu`, `z3`, `pandas`, `neo4j`, `mcp`, `pytest`); verify the caller's configured interpreter and installed dependencies.
-   - Linux VM/service: inspect the actual service `ExecStart`, wrapper/shebang, environment and resolved Python executable. Use that caller's configured interpreter/venv and verify its dependencies; do not transfer the Windows `Scripts` path or assume an interactive shell's Python is the service interpreter. Record the executable and caller with any diagnosis.
-   - Heavy Rust builds and live worker verification run on `shadow-control` via IAP SSH (`--tunnel-through-iap`).
+   - Local Windows checkout: use `.venv\Scripts\python.exe` for Python/MCP tasks (`kuzu`, `z3`, `pandas`, `neo4j`, `mcp`, `pytest`); verify the caller's configured interpreter.
+   - Linux VM/service: inspect the actual service `ExecStart`, wrapper/shebang, environment, and resolved Python executable; never assume Windows paths or an interactive shell's Python.
+   - Heavy Rust builds and live worker verification run on `shadow-control` via IAP SSH (`--tunnel-through-iap`, single build owner).
 
 <!-- SHADOW-COMMON-WORKFLOW BEGIN -->
 ## Gemeinsamer Rücklauf
-[Hub](../../../docs/00-NAVIGATION-HUB.md#task-routing) und [Vorlage](../../../implementation_plan.md#agent-work-order) gezielt nutzen. Quellen, echte Prüfungen, Artefakte und Lücken an Hauptagent zurückmelden; bestehende Status-/Kapitelstruktur verwenden. Rollen-/Ausführungsgrenzen erhalten, notwendige Unklarheiten vor abhängiger Arbeit melden.
+8-Glieder-Nachweis (`Quelle → Caller → Eingabe → Verarbeitung → Ausgabe → Writer → Leser → nächste Entscheidung`) mit Worktree/HEAD, Dateipfaden, ausgeführtem Test + Exitcode und Restlücke an den Coordinator/Lead zurückmelden.
 <!-- SHADOW-COMMON-WORKFLOW END -->

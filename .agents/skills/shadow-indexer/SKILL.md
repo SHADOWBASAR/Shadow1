@@ -4,18 +4,20 @@ description: Map Shadow1 code using targeted file inventory and symbol searches 
 ---
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](../../../docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Baseline & Auftrag (`EXECUTION-FIRST-20261121`):**
+- **Baseline:** [Master §49](../../../docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) (verifiziert 21.11.2026; keine erneuten Gesamt-Audits — nur gezielt nach Lücken für das aktuelle `PKG-xx` suchen).
+- **Einziger Auftragszeiger:** `docs/coordination.json#/current_execution` ([Aktueller Dispatch](../../../docs/00-EDITOR-HANDOFF.md#current-dispatch), [Hub `#task-routing`](../../../docs/00-NAVIGATION-HUB.md#task-routing)).
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
-
 <!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout anhand aktiver Servicekonfiguration und `config/gcp-targets.json` verifizieren; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](../../../docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner auf der VM. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter: reine Lese-/Indexierschritte schreiben keine Status-/Progress-Dateien um; Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke an den Hauptagenten zurückmelden.
+**Worktrees & Read-Only-Grenze:**
+- **Worktrees:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`) und `C:/Users/User/Desktop/Shadow1-main` (`main`).
+- **Strikte Indexer-Grenze:** Read-Only — niemals Repo-Code, Configs oder Status-/Progress-Dateien (`docs/progress.json`, `docs/coordination.json`, `docs/00-PROGRESS.md`) schreiben; keine DB-/VM-Mutationen.
 <!-- SHADOW-CURRENT-VM-ROUTING END -->
 
-
-Map code using `git ls-files`, `git grep`, and `scripts/indexing/build_system_index.py`. Never walk or bulk-load `.venv/`, `target*/`, `data/`, `artifacts/`, `external_frameworks/`, `tools/`, or `knowdit-repo-model-0.6.0/`. Read only targeted line ranges of relevant source files (`<= 150` lines), exclude credentials/secrets, and return concise path, symbol, and test mappings.
+Map code using `git ls-files`, `git grep`, and `scripts/indexing/build_system_index.py`. Never walk or bulk-load `.venv/`, `target*/`, `data/`, `artifacts/`, `external_frameworks/`, `tools/`, or `knowdit-repo-model-0.6.0/`. Read only targeted line ranges of relevant source files (`<= 150` lines), exclude credentials/secrets, and return concise path, symbol, caller-to-reader, and test mappings.
 
 <!-- SHADOW-COMMON-WORKFLOW BEGIN -->
 ## Gemeinsamer Rücklauf
-[Hub](../../../docs/00-NAVIGATION-HUB.md#task-routing) und [Vorlage](../../../implementation_plan.md#agent-work-order) gezielt nutzen. Quellen, echte Prüfungen, Artefakte und Lücken an Hauptagent zurückmelden; bestehende Status-/Kapitelstruktur verwenden. Rollen-/Ausführungsgrenzen erhalten, notwendige Unklarheiten vor abhängiger Arbeit melden.
+Kompakte Pfad-/Symbol-/Caller-Zuordnung (mit Worktree/HEAD und Zeilenbereichen) für das angefragte `PKG-xx` an den Coordinator/Auftraggeber zurückmelden.
 <!-- SHADOW-COMMON-WORKFLOW END -->

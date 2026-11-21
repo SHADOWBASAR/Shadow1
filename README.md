@@ -1,66 +1,20 @@
 # Project SHADOW: Sui Move Autonomous Formal Verification & Bug Bounty Engine
 
-**Vollständiger Arbeitsvertrag:** [Architektur und Capability-Abnahmen](implementation_plan.md#complete-architecture-contract); maschinenlesbar `config/system-contracts.json#/architecture_acceptance_contract`. Vor Paketstart Caller, konkrete Umgebung, gewählte Capability-IDs und erwarteten Nachweis benennen; Hauptagent prüft den Rücklauf.
+## Für Agenten: Einstieg
 
-
-<!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
-<!-- SHADOW-SINGLE-DISPATCH END -->
-
-
-<!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout anhand aktiver Servicekonfiguration und config/gcp-targets.json verifizieren; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
-<!-- SHADOW-CURRENT-VM-ROUTING END -->
-
-
-<!-- SHADOW-README-ROUTING BEGIN -->
-## Architektur, Wiederherstellung und gemeinsamer Einstieg
-SHADOW verbindet Domänenwissen/Recall, Invariantenplanung, native Framework-Ausführung und persistentes Feedback zur nächsten Auswahl. Rust-Controller, Root-Crates, Python/MCP und externe Frameworks gehören zusammen. Jetson, PC und Worker hatten unterschiedliche Rollen; historische Berichte beschreiben mehrere Konstellationen. Wiederherstellung und heutige Movy-Integration werden je Verbindung geprüft.
-
-1. [Hub: Aufgabe finden](docs/00-NAVIGATION-HUB.md#task-routing).
-2. [Master§48: Architektur/Quellen](docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing).
-3. [Plan§31.9: Auftrag, Schnittstellen, Tests und Plattformen](implementation_plan.md#integration-contract).
-4. [Progress](docs/progress.json), [Claims](docs/coordination.json), [Kommunikation](docs/00-AGENT-COMMUNICATION.md#agent-protocol).
-
-Neue Chats laden [Handoff](docs/00-EDITOR-HANDOFF.md) und passende Quellabschnitte. Unteragenten verwenden die [Vorlage](implementation_plan.md#agent-work-order); Hauptagent prüft und integriert Ergebnisse. Ältere Leistungszahlen/Topologien/Diagramme unten sind Architektur-/Historieninhalt, kein heutiger Betriebsnachweis. Aktuelle Läufe benötigen datierte Evidenz/Progress. Wiki und Wissensindizes sind versionierte Projektionen, keine zweite Planung.
-
-**V14-Recovery und stufenweise Prüfplanung:** [Plan §31.16](implementation_plan.md#v14-plan-review-and-recovery-integration-20261119). **Artefakte und Beweisgrenzen:** [artifacts/README.md](artifacts/README.md). Der Desktop enthält zusätzliche Archive, Gemini-Forschung, PDF-Extraktionen und Chatnotizen; diese werden zunächst als historische Quelleninventare behandelt und weder automatisch zusammengeführt noch hochgeladen.
-
-**Gesamtsystem-/Archivabgleich:** [Cross-source architecture & recovery gap map](docs/reports/full-system-architecture-gap-and-recovery-map-2026-11-19.json) ergänzt V13/V14 um Git-Historie, Desktop-Archive, Speicher-/Cloud-Projektionen, Agenten-Governance und optionale neuronale Memory-Experimente – mit zeitlichen und evidenzbezogenen Grenzen.
-**Entwicklungsstände:** Ursprüngliche Multi-Tier-Steuerung zuerst; SMT/Prover als Werkzeugrolle, historische4D-Bezeichnung und späterer KuzuL2-Layer getrennt zuordnen. Keine spätere Komponente als pauschale Voraussetzung des früheren Betriebs behandeln. Details: Implementierungsplan§31.9.3a.
-
-Die Backup-README nennt [01: Framework-/Rust-Spezifikation](docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md), [02: Agenten-Memory/RAG](docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md) und [03: Domänenwissen/Kombinatorik](docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) als technische Grundlagen. Gezielt passende Abschnitte verwenden; historische Befehle/Targets und Toolzählungen vor heutiger Nutzung prüfen. Vier Karten Program/State/Economic/Causal sind gesondert zu rekonstruieren.
-
-Historische Wiederherstellung: [Dokument21](docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md#recovery-source-scope) erfasst100GB Daten-SSD,30GB VM1-Boot und35GB VM2-Boot sowie getrennte Spiegel. [DR-Prüfplan](implementation_plan.md#disaster-recovery-tests) statt Rückschluss aus der späteren großenVM verwenden.
-
-**Wissensarchitektur:** Fünf fachliche Stores (Doku/Code/Laufzeit/Verifikation/Graph) werden über Storage-Router und mehrere Backends verbunden; sie sind keine L1/L2-Zählung. Failover, Mirroring und persistentes Cognee/Sophia-Feedback sind eigenständige Abnahmen: Master§48.2b / Plan§31.9.3d.
-
-**Aktueller Prüfvorrang:** [Cloudarchiv/SteuerungsverbindungenCA1–CA4](implementation_plan.md#cloud-archive-priority): Missionrouting, fünfWissensspeicher, Graphschema und ehrlicheTelemetrie.97Archivdateien lokal vorhanden; vor neuen Plattformen tatsächliche Verbindungen prüfen. Das ist ein datierter Befund, keine aktuelle Betriebsfreigabe.
-
-**AdaptiveMissionen:** Vorhandene30Klassen, Multi-Tier-Priorisierung, Versions-/Integrationskontext und fünfStrategie-UCB-Arme sind systemweiteVerträge; vorhandenePythonsteuerung weiterverfolgen. [PrüfungTB1–TB5](implementation_plan.md#triplet-bandit-contract), keine neue alternativeSuche voraussetzen.
-
-[Quellen->CyberLake->fünfStores->Steuerung](implementation_plan.md#feed-lake-contract) und [saubereWorktrees/vergleichbareTestvarianten/Wiki](implementation_plan.md#worktree-experiments) sind verbindlichePrüfwege. VorhandeneDokumente ergänzen; realeRuns/Fehlerlogs mitCommit undArtefakt zurückmelden. NochgeplantePlattformanbindungen nichtalsaktiv ausweisen.
-
-[Dok06Gesamtintegration](implementation_plan.md#cognitive-loop-06) und [Domänenwissen/JSONSeeds](implementation_plan.md#knowledge-seed-acceptance) verbinden die quellgemäßen Verantwortlichkeiten und Rückwege. VorhandeneKatalogeundImplementierungennutzen,Artefakt-/Gate-/Modellversionentrennen, realenRücklaufabnehmen.
-
-**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
-<!-- SHADOW-README-ROUTING END -->
-
-
-Aktueller gemeinsamer Stand für VS Code, Copilot, Antigravity und Codex: [Editor-Übergabe](docs/00-EDITOR-HANDOFF.md).
+- **Baseline:** [Master §49 (`#master-synthesis-20261121`)](docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) (verifiziert 21.11.2026). Keine erneuten Gesamt-Audits — nur den §-Teil lesen, den das aktuelle Paket benötigt; bereits verifizierte Fakten nicht neu prüfen.
+- **Einziger Auftragszeiger:** `docs/coordination.json#/current_execution` (dazu [Hub `#task-routing`](docs/00-NAVIGATION-HUB.md#task-routing), [Editor-Handoff `#current-dispatch`](docs/00-EDITOR-HANDOFF.md#current-dispatch) und [AGENTS.md](AGENTS.md)).
+- **Worktrees & VM:** Desktop `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`) und `C:/Users/User/Desktop/Shadow1-main` (`main`); VM `shadow-control` gemäß [config/gcp-targets.json](config/gcp-targets.json).
+- **Arbeitsschleife (EXECUTION-FIRST-20261121):** Nächstes Paket `PKG-xx` aus `docs/coordination.json#/current_execution` claimen (Single-Writer) → Code lesen (Wiederverwendung vor Neubau) → implementieren → lokale Tests → auf `shadow-control` (ein Build-Owner) bauen/testen → Canary-Deploy mit Backup + Neustart NUR des betroffenen `shadow-*`-Service + Readback/Wirkung → knapper Nachweis in `docs/progress.json` → nächstes Paket. Diagnose nur bei Test-/Deploy-Fehler, begrenzt auf die betroffene Komponente.
+- **Schichten & Sperren:** Python = Kognition/Graph/Gedächtnis/UCB-Auswahl (`src/sui_audit_workflow/`, `edge_memory/`, `scripts/`); Rust/Movy v0.0.4 = Ausführung (`external_frameworks/movy`, schlanker `rust_controller/`). Framework-Ergebnisse müssen über Writer → Leser → Wirkung die nächste Entscheidung beeinflussen. **Vorab-Freigabe `PKG-01..PKG-12`:** Repo-Code, VM-Builds/-Tests, Backup+Rollback-Deploy und Neustart betroffener `shadow-*`-Services. **Verboten:** DB-/Korpus-/Evidenz-Resets oder -Löschungen, Mainnet-/öffentliche Transaktionen, Credential-/Gateway-/ACL-Änderungen, neue Rust-Crates/Module ohne realen Aufrufer + Test ([Rust-Crate-Sperre §49.7.1](docs/00-MASTER-ARCHITECTURE-PLAN.md#ms-20261121-crate-rationalization)).
+- **Evidenz & Referenzen:** `E1` (Hinweis), `E2` (2-Zeugen-Techniknachweis) und `E3` (ungepatchter Mainnet-Fork-Replay `> $100`) strikt trennen; defensive verantwortungsvolle Meldung; [Wiederherstellungsvertrag A–J](implementation_plan.md#restoration-evidence-contract), [UCB-/Framework-Prüfverfahren](implementation_plan.md#antigravity-bugmeldung-ucb-korrektheit--koordinierte-framework-auswahl), [artifacts/README.md](artifacts/README.md).
 
 ## Aktueller Arbeitsstand und gemeinsame Ausführung
 
-Der Architekturtext beschreibt Ziele und historische Stände. Aktuell geprüfte Ergebnisse stehen in [docs/progress.json](docs/progress.json) und [docs/00-PROGRESS.md](docs/00-PROGRESS.md). Gemeinsame Aufgaben: [docs/coordination.json](docs/coordination.json), Ablauf: [docs/00-EXECUTION-AND-COORDINATION.md](docs/00-EXECUTION-AND-COORDINATION.md). Projekt-/Konten-/Bucket-Zuordnungen werden aus [config/gcp-targets.json](config/gcp-targets.json) gelesen.
+Architektur-Baseline ist [Master §49](docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121). Aktuell geprüfte Ergebnisse und Abnahmen stehen in [docs/progress.json](docs/progress.json) und [docs/00-PROGRESS.md](docs/00-PROGRESS.md); gemeinsame Pakete/Claims in [docs/coordination.json](docs/coordination.json) (Ablauf: [docs/00-EXECUTION-AND-COORDINATION.md](docs/00-EXECUTION-AND-COORDINATION.md), Cloud-/VM-Ziele: [config/gcp-targets.json](config/gcp-targets.json), Verträge: [config/system-contracts.json](config/system-contracts.json)). Migration/Kostenabschluss (W1): GitHub Copilot. Aktiver Ausführungskern ist Movy v0.0.4 (`Zero-Belobog`); noch nicht belegte Laufzeitfunktionen gelten nicht als fertig.
 
-Migration und Kostenabschluss: GitHub Copilot. Koordination/Index/CI: Codex. Aktiver Ausführungskern ist Movy; PARALLAX-Spezialfork, cvc5/Z3, Graphen und sämtliche Rust-Workspaces sind im Schnittstellenregister enthalten. Noch nicht belegte Laufzeitfunktionen gelten nicht als fertig.
-
-
-**Offizielles Hauptverzeichnis & System-Index**
-**Projektzuordnung:** `config/gcp-targets.json` | **Aktueller Arbeitszeiger:** `docs/coordination.json#/current_execution` | **Status:** `docs/progress.json`
-**Architekturstatus:** historische Blueprints und aktuelle Betriebsnachweise strikt trennen; gültige Basis und offene V14-Prüfphasen siehe [Plan §31.16](implementation_plan.md#v14-plan-review-and-recovery-integration-20261119). Aktuell installierte VM-Binaries sind nicht automatisch die laufenden Prozesse; siehe datierten Progress.
-**Kognitionszyklus:** Adaptive Verantwortlichkeiten Erkenntnis/Ausführung/Vertrauen mit Graph- und Gedächtnisvermittlung ([Plan §31.10](implementation_plan.md#cognitive-phase-contracts)).
-**Letzter Strukturabgleich:** 2026-11-19 (ohne Runtime-Abnahme)
+- **Kognitions-/Ausführungsmodell:** Adaptive Python-Kognition mit Graph-/Gedächtnisvermittlung und schlanker Rust/Movy-Ausführung ([Master §49.3](docs/00-MASTER-ARCHITECTURE-PLAN.md#ms-20261121-target-architecture)).
+- **Letzter Strukturabgleich:** 2026-11-21 (Master §49 & `EXECUTION-FIRST-20261121`)
 
 ---
 
@@ -89,7 +43,7 @@ Project SHADOW operiert über eine integrierte Multi-Tier-Infrastruktur:
 5. **Zero-Copy Memory Mapping:** Snapshots (`env.bin`, 2.0 GB `checkpoint_full`) werden via `memmap2` im RAM gehalten, deren tatsächliche Eignung und Lock-Verhalten je Backend geprüft werden müssen.
 
 ### 1.5 Zusammenhängende Dokumente
-- [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md): Der primäre Einstiegspunkt für Entwickler und Agenten mit Systemkarten und Quellcode-Links.
+- [docs/00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-NAVIGATION-HUB.md): Der primäre Einstiegspunkt für Entwickler und Agenten mit Systemkarten und Quellcode-Links.
 - [AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md): Leitdirektiven, Rollendefinitionen und Verhaltensregeln für den Multi-Agenten-Verbund.
 - [GEMINI.md](file:///C:/Users/User/Desktop/Shadow1/GEMINI.md): Spezifische Anweisungen und Kontextanker für Gemini CLI und Antigravity IDE.
 - [CLAUDE.md](file:///C:/Users/User/Desktop/Shadow1/CLAUDE.md): Arbeitsrichtlinien für Claude und ausführende Subagenten.
@@ -291,4 +245,4 @@ movy sui replay-seed --trace --seed-file /mnt/disks/shadow-data/movy_runs/cetus/
 - **Aktueller Status & Berichte:** Maßgebliche laufende Werte und Teststände liegen in [`docs/progress.json`](file:///C:/Users/User/Desktop/Shadow1/docs/progress.json), [`docs/00-EDITOR-HANDOFF.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md) und den datierten Berichten unter `docs/reports/`.
 - **Workspace-Skills:** Selektive Skills unter `.agents/skills/` (`shadow-core-verification`, `shadow-framework-engineer`, `shadow-evidence-reviewer`, `shadow-indexer`) sowie `.agents/skills.json`.
 
-*Für alle operativen Workflows und Verweise konsultiere [00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/00-NAVIGATION-HUB.md).*
+*Für alle operativen Workflows und Verweise konsultiere [docs/00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-NAVIGATION-HUB.md).*

@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
-  "date": "2026-11-19",
-  "updated_at": "2026-11-20T03:15:00+01:00",
-  "authority": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
+  "date": "2026-11-21",
+  "updated_at": "2026-11-21T22:50:00+01:00",
+  "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
+  "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
+  "worktrees": {
+    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD bd411f8)",
+    "main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16ba)",
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (branch main, HEAD a1a0df4 dirty)"
+  },
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
   "handoff_rule": "Claim workstream before edits; one writer per file/resource; append evidence, do not overwrite another agent status",
@@ -273,19 +279,196 @@
     }
   ],
   "current_execution": {
-    "id": "C-V13-COOPERATIVE-LOOP-20261119",
-    "updated_at": "2026-11-20T03:15:00+01:00",
+    "owner_override_2026_11_21": {
+      "contract": "implementation_plan.md#restoration-evidence-contract",
+      "master_synthesis": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
+      "execution_spec": "EXECUTION-FIRST-20261121",
+      "active_scope": "Evidence baseline, Master Section 49 synthesis (F-01..F-26, 36-crate rationalization, PKG-01..PKG-12) and bounded defensive integration; historical P3 priorities do not dispatch uncoordinated work",
+      "preserve_existing_claims": true,
+      "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
+    },
+    "id": "C-RESTORATION-AND-MASTER-SYNTHESIS-20261121",
+    "updated_at": "2026-11-21T22:50:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "base_commit": "d34bcd9",
-    "entry": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
-    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
-    "implementation": "implementation_plan.md#v13-audit-corrections-20261119",
+    "desktop_head": "bd411f8",
+    "main_worktree_head": "0ab16ba",
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (branch main, HEAD a1a0df4 dirty)",
+    "historical_v13_cutover_commit": "d34bcd9",
+    "historical_v14_p25_commit": "d560b58",
+    "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
+    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
+    "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
+    "state_pointer": "docs/progress.json#/restoration_2026_11_21_1932",
+    "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
+    "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
-    "next_owner": "ARGON (Phase P3 Movy PrecisionLossOracle utility-FP filter + Kuzu L2 hits[:50]/W2/W11 + data/knowledge_stores JSONL node ingestion + Neo4j L3 auto-combo schema + Cognee hygiene -> P4-P6); Codex keeps :9101 exporter ownership; W1 stays GitHub Copilot",
-    "next_action": "Phase P2.5 (Python injection fix in storage_router.rs, fail-closed AntiFpEvaluationInput/AntiFpGateCheck, Skry/Knowdit witness-inflation fix, live Kuzu W1_..W11_->template unlock, DualGraph merge+atomic persistence without fabricated ::pool::liquidate, 2025-2026 Sui Move SMT2 detectors P9/P10, :9090 Kuzu L1 HELP separation, Jetson credential/Zero-Mock/benchmark-isolation & Sophia SQLite FD-leak fix) reviewed (f5fb8876 PASS), VM-tested (shadow-validators 11/11, rust_controller 227/227, VM pytest 14/14, local pytest 14/14, 0 laptop Cargo builds), and live-verified on shadow-control (PID 3630782 sha256 6039991f..., 9/9 services active NRestarts=0, 12/12 Movy workers untouched, RECENT_OOM=NONE, live kuzu_w_tmpls unlocked on Cetus/Wormhole/Scallop). Next: Phase P3 (Movy utility-FP filter, Kuzu L2 full SHM + W2/W11, knowledge_stores JSONL node ingestion, Neo4j L3 schema unification, Cognee hygiene).",
-    "execution_priority": "V14 Phase P2.5 COMPLETE & LIVE-VERIFIED on shadow-control (PID 3630782 6039991f..., 238/238 VM Rust tests + 14/14 VM pytest, 9/9 services active NRestarts=0, 12/12 Movy workers untouched, live W1_..W10_->CAP-01/TYPE-06/ORAC-05 unlocked). Starting Phase P3 next. core_loop_accepted=true; full_loop_accepted=false.",
+    "owner": "shadow-coordinator",
+    "execution_mode": "EXECUTION-FIRST-20261121",
+    "next_action": "Execute sequenced 1-layer, 1-writer, 1-test packages PKG-01 through PKG-12 under EXECUTION-FIRST-20261121, implementation_plan.md#restoration-evidence-contract, and docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121 after preserving all existing dirty claims in active_implementation_queue_20261121.",
+    "execution_priority": "1) Preserve existing dirty slices in active_implementation_queue_20261121 and review independently; 2) Proceed sequentially through pkg_queue: PKG-01 (Grounded SMT -> Movy IPC queue), PKG-02 (Movy sched.rs mcs damping fix), PKG-03 (--extra-sources & movy_control kuzu_hints/ptb_commands), PKG-04 (Gate-B 0.9346 threshold & UCB1/Cognee harmonization), PKG-05..PKG-12. core_loop_accepted=true (historical V13/V14-P2.5 baseline S1-S10 only; 2026-11-21 owner E2E unbound, vm_execution=false), full_loop_accepted=false (0 E3 >$100 mainnet findings).",
+    "pre_approval_and_prohibitions_20261121": {
+      "spec": "EXECUTION-FIRST-20261121",
+      "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
+      "pre_approved": [
+        "Code changes in repo on disjoint claimed paths",
+        "VM-native builds and tests on shadow-control (single build-owner)",
+        "Deploy of scripts/binaries on shadow-control with backup and rollback",
+        "Restart of affected shadow-*-services only, followed by readback/effect verification"
+      ],
+      "prohibited": [
+        "Deleting or resetting DBs, corpora, or evidence",
+        "Mainnet or public transactions",
+        "Credential, gateway, or ACL modifications",
+        "New Rust crates or rust_controller modules without real caller, isolated test, and shadow-coordinator approval"
+      ],
+      "layer_split": "Python = cognition, graph, memory, UCB1 selection; Rust/Movy v0.0.4 = fast execution; every framework output must influence the next decision (Writer->Reader->Effect)",
+      "evidence_tiers": "E1/E2/E3 strictly separated; no fabricated findings or counts; responsible defensive disclosure only"
+    },
+    "pkg_queue": [
+      {
+        "id": "PKG-01",
+        "layer": "Grounded SMT -> Movy IPC Bridge",
+        "owner": "shadow-framework-engineer",
+        "claim_paths": ["rust_controller/src/main.rs", "scripts/real_dual_solver_smt_racer.py"],
+        "status": "pending_next",
+        "fixes": ["F-01"],
+        "task": "Write source-grounded .smt2 files (;; [BYTECODE_GROUNDED_SMT2]) to /dev/shm/shadow_ipc/grounded_smt_queue/ and replace VM standalone racer with versioned scripts/real_dual_solver_smt_racer.py outputting solver_witnesses.json with grounded_only=true.",
+        "acceptance_test": "python -m pytest tests/test_dual_solver_smt_racer.py + verify solver_witnesses.json for Cetus checked_shlw contains x = 2^192 with grounded_only == True"
+      },
+      {
+        "id": "PKG-02",
+        "layer": "Movy LibAFL Scheduler (sched.rs)",
+        "owner": "shadow-framework-engineer",
+        "claim_paths": ["external_frameworks/movy/crates/movy-fuzz/src/sched.rs"],
+        "status": "pending",
+        "fixes": ["F-09"],
+        "task": "Reverse branch order in MoveFuzzInputScore::compute (lines 83-89) to descending mcs >= 8 (/= 4.0), >= 4 (/= 3.0), >= 2 (/= 2.0).",
+        "acceptance_test": "cargo test --manifest-path external_frameworks/movy/Cargo.toml -p movy-fuzz verifies damping factors 1/2, 1/3, 1/4 for m=2, 4, 8"
+      },
+      {
+        "id": "PKG-03",
+        "layer": "Movy --extra-sources & movy_control Consumer",
+        "owner": "shadow-framework-engineer",
+        "claim_paths": ["rust_controller/src/vm_execution_bridge.rs", "external_frameworks/movy/crates/movy-fuzz/src/executor.rs"],
+        "status": "pending",
+        "fixes": ["F-02", "F-03"],
+        "task": "Pass --extra-sources /dev/shm/shadow_ipc/oracles/shadow_oracle_<t>.move to movy sui fuzz and evaluate kuzu_hints, ptb_commands, auto_combos in apply_cognition_control_json.",
+        "acceptance_test": "cargo test --manifest-path rust_controller/Cargo.toml + movy-fuzz unit test for apply_cognition_control_json with kuzu_hints and ptb_commands"
+      },
+      {
+        "id": "PKG-04",
+        "layer": "Gate-B Bayes Threshold & UCB1/Cognee Harmonization",
+        "owner": "shadow-knowledge-engineer",
+        "claim_paths": ["scripts/shadow_movy_l0_l9_engine.py", "rust_controller/src/scheduler.rs", "src/sui_audit_workflow/scheduler.py", "src/sui_audit_workflow/memory_graph.py"],
+        "status": "pending",
+        "fixes": ["F-10", "F-11", "F-12", "F-13"],
+        "task": "Fix Gate-B check in shadow_movy_l0_l9_engine.py:1598 from >= 0.935 to >= 0.9346; unify gamma=0.95; fix penalize_arm so pulls/total_steps do not increment; normalize Cognee penalties to [-0.40, -0.15].",
+        "acceptance_test": "python C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/verify_math_models.py + cargo test --manifest-path rust_controller/Cargo.toml scheduler"
+      },
+      {
+        "id": "PKG-05",
+        "layer": "Kuzu L1/L2 Single-Writer, Triplet Dedup & MONETIZER_IDS",
+        "owner": "shadow-knowledge-engineer",
+        "claim_paths": ["edge_memory/sync_unified_multi_graph.py", "src/sui_audit_workflow/triplet_matrix_and_control.py", "rust_controller/src/storage_router.rs"],
+        "status": "pending",
+        "fixes": ["F-04", "F-07", "F-14"],
+        "task": "Align MONETIZER_IDS to F5 (DIAGRAM_MONETIZER_IDS_7); deduplicate kuzu_db idempotently to 796 MissionTripletNodes and 101 DomainPatternNodes; eliminate 30s Kuzu subprocess timeout via acquire_edge_writer_lock.",
+        "acceptance_test": "Read-only Kuzu check on data/memory/kuzu_db reports MissionTripletNode == 796 and DomainPatternNode == 101 without timeout"
+      },
+      {
+        "id": "PKG-06",
+        "layer": "Old/New Contract Upgrade Search (upgraded_from & W2_VERSION_SKEW)",
+        "owner": "shadow-knowledge-engineer",
+        "claim_paths": ["scripts/shadow_movy_l0_l9_engine.py"],
+        "status": "pending",
+        "fixes": ["F-05"],
+        "task": "Populate MovePackageInfo.upgraded_from from Move.lock / on-chain upgrade history so Kuzu L2 writes upgraded_from edges, fires W2_VERSION_SKEW, and triggers Graphnosis upgrade cascade.",
+        "acceptance_test": "shadow_movy_l0_l9_engine.py --once produces upgraded_from > 0 and W2_VERSION_SKEW > 0 on a V1/V2 upgrade fixture"
+      },
+      {
+        "id": "PKG-07",
+        "layer": "Cross-Protocol PARALLAX Fork-Replay (:9002 & :9005)",
+        "owner": "shadow-framework-engineer",
+        "claim_paths": ["rust_controller/src/main.rs", "rust_controller/src/parallax_fork.rs"],
+        "status": "pending",
+        "fixes": ["F-06"],
+        "task": "Pass matched_coupling_partners / self_sorting_auto_combo_cypher partners into ToolArm::ParallaxForkReplay and simulate multi-protocol BCS transactions against :9002 (old) and :9005 (new).",
+        "acceptance_test": "cargo test --manifest-path rust_controller/Cargo.toml parallax_fork confirms exec_cross_ptb == true for coupled protocol seeds"
+      },
+      {
+        "id": "PKG-08",
+        "layer": "Sophia Provenance Backfill & Cognitive Python/PUMA Coupling",
+        "owner": "shadow-knowledge-engineer",
+        "claim_paths": ["edge_memory/sophia_episodic_memory.py", "edge_memory/puma_symbolic_engine.py"],
+        "status": "pending",
+        "fixes": ["F-08", "F-15"],
+        "task": "Write sophia_episode_provenance on every episode write, backfill 5418 historical episodes, and wire PUMASymbolicEngine (move_rules.metta) as deterministic pre-check in invariant workflow.",
+        "acceptance_test": "sqlite3 data/memory/asi_arch_memory.db \"SELECT COUNT(*) FROM sophia_episode_provenance;\" >= 5418 + pytest for puma_symbolic_engine.py"
+      },
+      {
+        "id": "PKG-09",
+        "layer": "Rust Crate Slimming (_bound_crates, rust-fuzz, monitor.rs)",
+        "owner": "shadow-framework-engineer",
+        "claim_paths": ["rust_controller/src/lib.rs", "rust_controller/Cargo.toml", "rust_controller/src/vm_execution_bridge.rs", "rust_controller/src/framework_adapters.rs"],
+        "status": "pending",
+        "fixes": ["F-16", "F-17", "F-18"],
+        "task": "Remove 8 zero-call linker stubs in _bound_crates, dead adapters/rust-fuzz wrappers, and unwired monitor.rs; bind adapters/sui-compiler digest check.",
+        "acceptance_test": "cargo check --manifest-path rust_controller/Cargo.toml && cargo test --manifest-path rust_controller/Cargo.toml"
+      },
+      {
+        "id": "PKG-10",
+        "layer": "Control Docs Harmonization & Dead-Link/Artifact Cleanup",
+        "owner": "shadow-coordinator",
+        "claim_paths": ["docs/00-NAVIGATION-HUB.md", "docs/00-EDITOR-HANDOFF.md", "docs/00-PROGRESS.md", "docs/progress.json", "docs/coordination.json", "implementation_plan.md", "docs/03_*", "docs/04_*", "docs/06_*", "docs/11_*", "cloud_platform/sync_to_gcs.py"],
+        "status": "partial_control_docs_applied_pending_verifier_and_link_cleanup",
+        "fixes": ["F-19", "F-24"],
+        "task": "Control-doc patches applied by ctrldocs (6 files); remaining scope is verifier check plus repairing dead root links in docs/03, 04, 06, 11, cloud_platform/sync_to_gcs.py and cleaning docs/reports/_f6_standalone/target/.",
+        "acceptance_test": "python -m json.tool docs/progress.json && python -m json.tool docs/coordination.json && 0 dead links in docs/00-NAVIGATION-HUB.md"
+      },
+      {
+        "id": "PKG-11",
+        "layer": "Effect Telemetry (:9090/:9101), BQ Sync & VM Guardrails",
+        "owner": "shadow-gcp-operator",
+        "claim_paths": ["scripts/monitoring/shadow_prometheus_exporter.py", "config/cloud-ops-agent-config.yaml"],
+        "status": "pending",
+        "fixes": ["F-20", "F-21", "F-22", "F-23"],
+        "task": "Export per-arm UCB1 series (ucb1_bi_telemetry.jsonl -> :9101 & BQ), gate rejection reasons, Movy MemoryMax cap, journald receiver, and typing_extensions upgrade for sui-shadow-audit-mcp.",
+        "acceptance_test": "curl -s http://127.0.0.1:9101/metrics includes per-arm UCB1 series; sui-shadow-audit-mcp --help starts without ImportError"
+      },
+      {
+        "id": "PKG-12",
+        "layer": "Controlled VM Canary & Three-Checkout Consolidation",
+        "owner": "shadow-coordinator",
+        "claim_paths": ["shadow-control:/mnt/disks/shadow-data/Shadow1", "C:/Users/User/Desktop/Shadow1", "C:/Users/User/Desktop/Shadow1-main"],
+        "status": "pending",
+        "fixes": ["F-26"],
+        "task": "After backup + isolated restore test, deploy accepted PKG-01..PKG-11 changes with single build-owner (cargo build --release -j 4) on shadow-control and verify via shadow_runtime_snapshot.py.",
+        "acceptance_test": "python scripts/monitoring/shadow_runtime_snapshot.py --json confirms 8/8 healthy services, grounded_sat_count > 0, upgraded_from > 0, consistent binary SHA-256"
+      }
+    ],
+    "historical_p25_dispatch_20261120": {
+      "historical_status": "historical_superseded_by_owner_override_2026_11_21_and_master49",
+      "id": "C-V13-COOPERATIVE-LOOP-20261119",
+      "updated_at": "2026-11-20T03:15:00+01:00",
+      "base_commit": "d34bcd9",
+      "entry": "docs/00-EDITOR-HANDOFF.md#audit-20261119-verified-baseline",
+      "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
+      "implementation": "implementation_plan.md#v13-audit-corrections-20261119",
+      "state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
+      "next_owner": "ARGON (Phase P3 Movy PrecisionLossOracle utility-FP filter + Kuzu L2 hits[:50]/W2/W11 + data/knowledge_stores JSONL node ingestion + Neo4j L3 auto-combo schema + Cognee hygiene -> P4-P6); Codex keeps :9101 exporter ownership; W1 stays GitHub Copilot",
+      "next_action": "Phase P2.5 (Python injection fix in storage_router.rs, fail-closed AntiFpEvaluationInput/AntiFpGateCheck, Skry/Knowdit witness-inflation fix, live Kuzu W1_..W11_->template unlock, DualGraph merge+atomic persistence without fabricated ::pool::liquidate, 2025-2026 Sui Move SMT2 detectors P9/P10, :9090 Kuzu L1 HELP separation, Jetson credential/Zero-Mock/benchmark-isolation & Sophia SQLite FD-leak fix) reviewed (f5fb8876 PASS), VM-tested (shadow-validators 11/11, rust_controller 227/227, VM pytest 14/14, local pytest 14/14, 0 laptop Cargo builds), and live-verified on shadow-control (PID 3630782 sha256 6039991f..., 9/9 services active NRestarts=0, 12/12 Movy workers untouched, RECENT_OOM=NONE, live kuzu_w_tmpls unlocked on Cetus/Wormhole/Scallop). Next: Phase P3 (Movy utility-FP filter, Kuzu L2 full SHM + W2/W11, knowledge_stores JSONL node ingestion, Neo4j L3 schema unification, Cognee hygiene).",
+      "execution_priority": "V14 Phase P2.5 COMPLETE & LIVE-VERIFIED on shadow-control (PID 3630782 6039991f..., 238/238 VM Rust tests + 14/14 VM pytest, 9/9 services active NRestarts=0, 12/12 Movy workers untouched, live W1_..W10_->CAP-01/TYPE-06/ORAC-05 unlocked). Phase P3 implementation active: first local package is static Codewissen JSONL projection; staged only, no DB writes. core_loop_accepted=true; full_loop_accepted=false."
+    },
+    "active_implementation_queue_20261121": [
+      {"id": "OWNER-RESTORE-KNOWLEDGE-SCRATCH-ROUNDTRIP", "owner": "shadow-coordinator", "paths": ["scripts/indexing/codewissen_static_map.py", "tests/test_codewissen_static_map.py"], "host": "canonical Desktop checkout", "status": "scratch_sqlite_roundtrip_9_passed_1_platform_skip_review_followups_added", "scope": "Local scratch adapter and revision-isolated ingestion/readback/idempotency only; independent consumer selection integration not added because adapter caller-asserted provenance and previous direct consumer is in dualgraph work outside this scope. P3 queue priority superseded; production DB untouched."},
+      {"id": "P3-SMT-EVIDENCE-BOUNDARY", "owner": "shadow-framework-engineer", "paths": ["rust_controller/src/main.rs", "rust_controller/src/search_space_4d.rs", "rust_controller/tests/p3_target_binding_regressions.rs"], "host": "canonical Desktop checkout", "status": "dirty_local_patch_needs_independent_decision", "scope": "fail-closed SMT corroboration and isolated direct IPC writer fixture; no VM deploy"},
+      {"id": "OWNER-RESTORE-SKRY-FRESH-FACTS", "owner": "shadow-framework-engineer", "paths": ["rust_controller/src/vm_execution_bridge.rs"], "host": "canonical Desktop checkout only", "status": "local_rust_tests_84_of_84_and_two_independent_reviews_passed_not_deployed_native_skry_unverified", "scope": "prevent stale shared facts and mixed runtime errors from masking Skry exit 1; isolated per-run output path emitted in result. Retention unbounded; no VM execution until isolated target exists."},
+      {"id": "OWNER-RESTORE-VM-ROLE-AND-END-TO-END", "owner": "shadow-coordinator", "paths": ["no VM paths authorized yet"], "host": "VM shadow-control is live shared control/data node; no isolation boundary found", "status": "blocked_waiting_for_separate_isolated_execution_target_after_all_local_slices_passed", "scope": "VM writes/tests deferred because verified active services use dirty project checkout and /tmp shares root resources; no isolated disposable execution target is available/identified. Resume E2E only when separate test VM/target is provisioned or target topology changes and isolation is proven."},
+      {"id": "OWNER-RESTORE-ADAPTIVE-UCB-AND-KUZU-FIXTURES", "owner": "shadow-coordinator", "paths": ["rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs", "scripts/shadow_movy_l0_l9_engine.py", "tests/test_movy_l0_l9_kuzu_queries.py"], "host": "local fixtures only", "status": "bounded_page_full_index_36_py_84_lib_14_v14_passed_independent_review_pending_live_unverified", "scope": "UCB timeout/unavailable fail-closed and positive eval-to-reward-SQLite parity fixtures pass. Kuzu query rows streamed into 50-row sorted report pages with full hit_count/truncated; complete read-only re-query builds 4MiB/4000-target bounded index or withdraws stale index and marks summary/status degraded. Gate B continues truncated pages only for exact arithmetic target set against open graph and fails closed otherwise. Rust SHM cache content-digest keyed; truncated index falls through and fallback explicitly StructuralFallbackIncomplete. Full local suites passed; no live VM/DB execution."},
+
+      {"id": "P3-KNOWLEDGE-STORE-INGESTION", "owner": "ARGON", "historical_status": "historical_p3_superseded_by_pkg_queue_preserve_claims", "paths": ["data/knowledge_stores/**", "edge_memory/cognee_ecl_pipeline.py"], "host": "local first; production stores prohibited absent explicit writer gates", "status": "next_after_projection", "scope": "wire normalized node staging to authorized single-writer persistence and readback"}
+    ],
     "evidence": {
       "commit_chain": [
         "423c6a8",
@@ -343,7 +526,9 @@
       "independent_openclaw_probe": "gateway_timeout; completion_unknown; no_retry"
     },
     "core_loop_accepted": true,
+    "core_loop_accepted_scope": "historical_v13_d34bcd9_and_v14_p25_d560b58_baseline_S1_S10_only_current_20261121_e2e_unbound_vm_execution_false",
     "full_loop_accepted": false,
+    "full_loop_accepted_reason": "0 verified E3 >$100 production mainnet bounty findings (Master §49.12)",
     "v13_live_reward_audit_2026_11_19": {
       "audited_at_utc": "2026-11-19T19:02:31Z",
       "mode": "read_only_current_vm_and_repo_audit",
@@ -380,6 +565,8 @@
     "p0_commit": "bf36a67"
   },
   "accepted_plan_claims": {
+    "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
+    "historical_coordinator_note": "ARGON was V13 phase coordinator; active coordinator is shadow-coordinator in current_execution.owner",
     "coordinator": "ARGON",
     "max_parallel_code_writers": 2,
     "packages": [

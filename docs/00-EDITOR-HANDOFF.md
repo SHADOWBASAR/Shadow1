@@ -164,16 +164,41 @@ Ergebnisse im vorhandenen Progress/Coordination und `00-AGENT-COMMUNICATION.md` 
 
 <!-- SHADOW-CURRENT-ENTRY BEGIN -->
 <a id="current-dispatch"></a>
-## Aktueller Auftrag — gemeinsamer Einstieg für alle Agenten
 
-**Einziger aktueller Arbeitszeiger:** `docs/coordination.json#/current_execution`. Vor der nächsten Paketentscheidung diesen Schlüssel sowie dessen `state_pointer` und `acceptance_pointer` lesen. Nicht ältere Sofortaufträge aus Plan, VM-Handoff oder Reports unabhängig voneinander neu ausführen.
+**Owner-Auftrag vom 21.11.2026 (`EXECUTION-FIRST-20261121`, Vertrag A–J & Master-Synthese §49):** Verbindliche Arbeitsgrundlage sind [Master §49 (`#master-synthesis-20261121`)](00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) und der [Wiederherstellungsvertrag A–J](../implementation_plan.md#restoration-evidence-contract). Keine erneuten Gesamt-Audits; bereits verifizierte Fakten nicht neu prüfen; jeweils nur den für das aktuelle Paket benötigten Master-Abschnitt laden. Der frühere P3-Zeiger vom 20.11. bleibt historischer Nachweis und ist **kein** Startsignal. Vorhandene Datei-Claims und fremde Dirty-Änderungen (`docs/coordination.json#/current_execution/active_implementation_queue_20261121`) strikt wahren.
 
-- **Architektur/Umsetzung:** Master§48 und Implementierungsplan§31.9/31.10 bleiben Grundbuch und Abnahmeverträge; nur benötigten Abschnitt laden.
-- **Aktueller VM-Prüfumfang:** `ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance` (V01–V12).
-- **Aktueller VM-Nachweis und nächste Handlung:** ausschließlich `coordination.json#/current_execution/evidence` und `coordination.json#/current_execution/next_action`; aktueller Nachweis wird vom gemeinsamen Zeiger aufgelöst; alte Stagingprüfungen sind datierte Historie. Keine manuell gepflegte zweite Statusliste.
-- **Aktueller nächster Schritt:** ausschließlich `coordination.json#/current_execution/next_action` lesen; Releaseumfang und aktuelle Prüflage nicht hier duplizieren.
-- **Nachrichten:** neueste relevante Antwort und offene Nachrichten-IDs aus `coordination.json#/communication` und `00-AGENT-COMMUNICATION.md` lesen; alte feste ACK-/Nachrichtenlisten unten sind historisch. Kenntnis einer neuen Nachricht erst nach tatsächlicher Bestätigung behaupten.
-- **Rücklauf:** Nachricht-ID, Owner, Patch/Revision, geprüfter VM-Pfad, Ergebnis, Restlücke und nächste Abnahme. Hauptagent aktualisiert den Status am gemeinsamen Zeiger; Spezialisten liefern ihre begrenzten Ergebnisse. Keine weitere Handoff-/Planserie.
+## Aktueller Auftrag — `EXECUTION-FIRST-20261121` & PKG-Queue (`PKG-01`..`PKG-12`)
+
+- **Einziger aktueller Arbeitszeiger & Owner:** `docs/coordination.json#/current_execution` (einziger Coordinator/Owner: **`shadow-coordinator`**; zugehöriger Stand: `docs/progress.json#/master_synthesis_and_execution_first_2026_11_21`, `docs/progress.json#/restoration_2026_11_21_1932` und `docs/progress.json#/acceptance`). Nicht ältere Sofortaufträge aus Plan, VM-Handoff oder Reports unabhängig voneinander neu ausführen.
+- **Beide Desktop-Worktrees & VM-Checkout beachten:**
+  1. Integrations-Worktree: `C:/Users/User/Desktop/Shadow1` (Branch `feat/movy-01-06-integration`, `HEAD bd411f8` + dirty Working Tree).
+  2. Main-Worktree: `C:/Users/User/Desktop/Shadow1-main` (Branch `main`, `HEAD 0ab16ba`).
+  3. Cloud-VM `shadow-control` (`/mnt/disks/shadow-data/Shadow1`): steht aktuell auf `main` (`a1a0df4` dirty, Binary `6039991f...` vom 20.11.) — **keine** ungeprüfte Source-to-Running-Gleichheit mit `bd411f8` behaupten!
+- **Zielarchitektur & Rust-Crate-Sperre:** [Master §49 (`#master-synthesis-20261121`)](00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) und [Master §48](00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing) sind die einzige Architekturautorität (**Python** = Kognition/Graph/Gedächtnis/UCB-Auswahl; **Rust/Movy v0.0.4** = schnelle Ausführung; Ergebnisse jedes Frameworks müssen die nächste Entscheidung beeinflussen, nicht in Reports enden). **Strikte Rust-Crate-Sperre:** keine neuen Rust-Crates oder `rust_controller`-Module ohne realen Aufrufer, isolierten Test und `shadow-coordinator`-Freigabe.
+- **Arbeitsschleife (`EXECUTION-FIRST-20261121`):** nächstes Paket `PKG-xx` aus `docs/coordination.json#/current_execution/pkg_queue` nehmen $\to$ disjunkte Dateien claimen (1 Writer pro Datei/Service/DB) $\to$ Code lesen (Wiederverwendung vor Neubau) $\to$ implementieren $\to$ lokale Tests $\to$ auf `shadow-control` (ein Build-Owner) bauen/testen $\to$ Canary-Deploy mit Backup+Rollback + Neustart **nur** des betroffenen `shadow-*`-Service + Readback/Wirkungsprüfung $\to$ knappen 8-Glieder-Nachweis in Progress $\to$ nächstes Paket. Diagnose nur bei Test-/Deploy-Fehlschlag, begrenzt auf die betroffene Komponente.
+- **Vorab-Freigabe & Verbote des Inhabers (`PKG-01..PKG-12`):**
+  - *Vorab freigegeben:* Codeänderungen im Repo (disjunkte Claims), VM-native Builds/Tests auf `shadow-control`, Deploy von Skripten/Binaries mit Backup+Rollback, Neustart betroffener `shadow-*`-Services.
+  - *Weiterhin verboten:* Löschen/Reset von DBs, Korpora oder Evidenz; Mainnet-/öffentliche Transaktionen; Credential-/Gateway-/ACL-Änderungen; neue Rust-Crates/Module ohne realen Aufrufer + Test.
+- **Evidenz & Status:** `core_loop_accepted = true` gilt **nur** für die historische V13/V14-P2.5-Baseline (`S1–S10`, während der Owner-E2E-Fall vom 21.11. `local_readback_verified_current_e2e_unbound`, `vm_execution = false` ist); `full_loop_accepted = false` (`0` verifizierte `E3 > $100` Mainnet-Bounties). `E1`/`E2`/`E3` strikt trennen; reine Lese-/Diagnoseschritte ändern niemals Statusdateien.
+- **Aktueller VM-Prüfumfang & Nachrichten:** `ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance` (V01–V12); relevante Antworten und offene IDs in `docs/coordination.json#/communication` und `docs/00-AGENT-COMMUNICATION.md`.
+- **Rücklauf (8-Glieder-Vertrag):** Nachricht-ID, Owner, Worktree/Branch/HEAD, geänderte Dateien, tatsächlicher Aufrufer/I/O, ausgeführter Test/Exitcode + semantisches Ergebnis, geprüfter VM-Pfad (falls autorisiert), Restlücke und nächste Abnahme.
+
+### Aktive Sequenzierte Paket-Queue (`PKG-01`..`PKG-12` — Details: [`coordination.json#/current_execution/pkg_queue`](coordination.json) & [Master §49.11](00-MASTER-ARCHITECTURE-PLAN.md#ms-20261121-sequenced-packages))
+
+| Paket | Schicht / Fehler-IDs | Single-Writer-Claim-Pfade | Abnahmetest |
+| :--- | :--- | :--- | :--- |
+| **`PKG-01`** | Grounded SMT $\to$ Movy IPC (`F-01`) | `rust_controller/src/main.rs:1788-1906`, `scripts/real_dual_solver_smt_racer.py` | `python -m pytest tests/test_dual_solver_smt_racer.py` + `grounded_only==True`, `grounded_sat_count>=1` |
+| **`PKG-02`** | Movy Scheduler `sched.rs` (`F-09`) | `external_frameworks/movy/crates/movy-fuzz/src/sched.rs:83-89` | `cargo test --manifest-path external_frameworks/movy/Cargo.toml -p movy-fuzz` ($m=2,4,8$) |
+| **`PKG-03`** | `--extra-sources` & `movy_control` (`F-02`, `F-03`) | `rust_controller/src/vm_execution_bridge.rs:2700-2735`, `external_frameworks/movy/crates/movy-fuzz/src/executor.rs:290-482` | `cargo test --manifest-path rust_controller/Cargo.toml` + `movy-fuzz` `apply_cognition_control_json` |
+| **`PKG-04`** | Gate-B `0.9346` & UCB1/Cognee (`F-10`..`F-13`) | `scripts/shadow_movy_l0_l9_engine.py:1517,1598`, `rust_controller/src/scheduler.rs:538`, `src/sui_audit_workflow/{scheduler.py,memory_graph.py}` | `verify_math_models.py` + `cargo test --manifest-path rust_controller/Cargo.toml scheduler` |
+| **`PKG-05`** | Kùzu L1/L2 Lock, Triplets, `MONETIZER_IDS` (`F-04`, `F-07`, `F-14`) | `edge_memory/sync_unified_multi_graph.py`, `src/sui_audit_workflow/triplet_matrix_and_control.py:142`, `rust_controller/src/storage_router.rs:813-855` | Read-Only-Kùzu-Check: `MissionTripletNode=796`, `DomainPatternNode=101`, 0 Timeouts |
+| **`PKG-06`** | Alt-/Neuverträge `upgraded_from` / `W2` (`F-05`) | `scripts/shadow_movy_l0_l9_engine.py:794-815,1795` | `shadow_movy_l0_l9_engine.py --once` auf V1/V2-Fixture (`upgraded_from>0`, `W2_VERSION_SKEW>0`) |
+| **`PKG-07`** | Cross-Protocol PARALLAX `:9002/:9005` (`F-06`) | `rust_controller/src/main.rs:1967-1985`, `rust_controller/src/parallax_fork.rs:873-1070` | `cargo test --manifest-path rust_controller/Cargo.toml parallax_fork` (`exec_cross_ptb==true`) |
+| **`PKG-08`** | Sophia Provenance & PUMA-Kopplung (`F-08`, `F-15`) | `edge_memory/sophia_episodic_memory.py`, `edge_memory/puma_symbolic_engine.py` | `SELECT COUNT(*) FROM sophia_episode_provenance` `>=5418` + `pytest` PUMA |
+| **`PKG-09`** | Rust-Crate-Entschlackung (`F-16`..`F-18`) | `rust_controller/src/{lib.rs,vm_execution_bridge.rs,framework_adapters.rs}`, `rust_controller/Cargo.toml` | `cargo check` & `cargo test --manifest-path rust_controller/Cargo.toml` |
+| **`PKG-10`** | 7 Steuerdokus & Link-/Streu-Bereinigung (`F-19`, `F-24`) | `docs/{00-NAVIGATION-HUB,00-EDITOR-HANDOFF,00-PROGRESS}.md`, `docs/{progress,coordination}.json`, `implementation_plan.md` *(Steuerdokus)*; `docs/{03,04,06,11}`, `cloud_platform/sync_to_gcs.py` *(offen)* | `python -m json.tool` auf `progress.json` & `coordination.json`, 0 tote Links |
+| **`PKG-11`** | Wirkungs-Telemetrie `:9090/:9101`, BQ, Guardrails (`F-20`..`F-23`) | `scripts/monitoring/shadow_prometheus_exporter.py`, `config/cloud-ops-agent-config.yaml` | `curl -s http://127.0.0.1:9101/metrics` Per-Arm-UCB1 + `sui-shadow-audit-mcp --help` |
+| **`PKG-12`** | Kontrollierter VM-Canary & Checkout-Sync (`F-26`) | `shadow-control` (`/mnt/disks/shadow-data/Shadow1`) & Desktop-Worktrees (`Shadow1`/`Shadow1-main`) | `python scripts/monitoring/shadow_runtime_snapshot.py --json` (8/8 Services, `grounded_sat_count>0`) |
 
 <a id="movy-full-integration-plan"></a>
 ### [HISTORICAL 2026-11-18] Ausführungsplan Movy-Vollintegration auf shadow-control (Stand 18.11.2026 00:40, Branch `feat/movy-01-06-integration`)
