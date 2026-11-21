@@ -246,6 +246,239 @@ pub fn function_selector_matches_ident(selector_clean: &str, ident: &FunctionIde
     }
 }
 
+fn clean_control_selector_token(raw: &str) -> String {
+    let mut s = raw.trim().to_ascii_lowercase();
+    if s.starts_with("movecall(") && s.ends_with(')') && s.len() > 10 {
+        s = s[9..s.len() - 1].trim().to_string();
+    }
+    if let Some((head, _)) = s.split_once('(') {
+        s = head.trim().to_string();
+    }
+    if let Some((head, _)) = s.split_once('<') {
+        s = head.trim().to_string();
+    }
+    let (clean, _) = normalize_score_selector_key(&s);
+    clean
+}
+
+fn selector_has_explicit_pkg_prefix(selector: &str) -> bool {
+    let clean = clean_control_selector_token(selector);
+    let parts: Vec<&str> = clean.split("::").collect();
+    matches!(parts.as_slice(), [pkg, _, _] | [pkg, _] if pkg.starts_with("0x"))
+}
+
+fn selector_matches_ident_or_module(selector: &str, ident: &FunctionIdent) -> bool {
+    let clean = clean_control_selector_token(selector);
+    if clean.is_empty() {
+        return false;
+    }
+    if function_selector_matches_ident(&clean, ident) {
+        return true;
+    }
+    let ident_pkg_norm = norm_pkg_hex(&ident.0.module_address.to_canonical_string(true));
+    let ident_mod = ident.0.module_name.to_ascii_lowercase();
+    let parts: Vec<&str> = clean.split("::").collect();
+    match parts.as_slice() {
+        // Handle `protocol::module::function` strings emitted by PTB/cognition planners.
+        [proto_or_pkg, sel_mod, sel_fn]
+            if !proto_or_pkg.starts_with("0x")
+                && !proto_or_pkg.chars().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            function_selector_matches_ident(&format!("{sel_mod}::{sel_fn}"), ident)
+        }
+        // Handle `0xpkg::module` module-level selectors.
+        [sel_pkg, sel_mod] if sel_pkg.starts_with("0x") => {
+            if *sel_mod != ident_mod {
+                return false;
+            }
+            let sel_pkg_norm = norm_pkg_hex(sel_pkg);
+            sel_pkg_norm == ident_pkg_norm
+                || (is_deepbook_pkg_hex(&sel_pkg_norm) && is_deepbook_pkg_hex(&ident_pkg_norm))
+        }
+        // Handle bare module names.
+        [single] if !single.starts_with("0x") => *single == ident_mod,
+        _ => false,
+    }
+}
+
+fn push_object_selector_candidates(
+    obj: &serde_json::Map<String, serde_json::Value>,
+    boost: u64,
+    out: &mut Vec<(String, u64)>,
+) {
+    let mod_opt = obj
+        .get("module")
+        .or_else(|| obj.get("module_name"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let fn_opt = obj
+        .get("function")
+        .or_else(|| obj.get("fn"))
+        .or_else(|| obj.get("function_name"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let pkg_opt = obj
+        .get("package")
+        .or_else(|| obj.get("package_digest"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if let (Some(p), Some(m), Some(f)) = (pkg_opt, mod_opt, fn_opt) {
+        out.push((format!("{p}::{m}::{f}"), boost));
+    } else if let (Some(m), Some(f)) = (mod_opt, fn_opt) {
+        out.push((format!("{m}::{f}"), boost));
+    } else if let (Some(p), Some(m)) = (pkg_opt, mod_opt) {
+        out.push((format!("{p}::{m}"), boost));
+    }
+
+    for key in [
+        "selector",
+        "target",
+        "command",
+        "module_function",
+        "producer_id",
+        "propagator_id",
+        "monetizer_id",
+        "dst",
+        "source",
+        "function",
+        "fn",
+        "module",
+    ] {
+        if let Some(s) = obj.get(key).and_then(|v| v.as_str()) {
+            for seg in s.split("->").flat_map(|part| part.split(',')) {
+                let clean = seg.trim();
+                if !clean.is_empty() {
+                    out.push((clean.to_string(), boost));
+                }
+            }
+        }
+    }
+
+    for arr_key in ["commands", "ptb_commands", "functions", "steps"] {
+        if let Some(items) = obj.get(arr_key).and_then(|v| v.as_array()) {
+            for item in items {
+                if let Some(s) = item.as_str() {
+                    let clean = s.trim();
+                    if !clean.is_empty() {
+                        out.push((clean.to_string(), boost));
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn collect_kuzu_hint_selectors(arr: &[serde_json::Value]) -> Vec<(String, u64)> {
+    const KUZU_HINT_BOOST: u64 = 250;
+    let mut out = Vec::new();
+    for item in arr {
+        if let Some(raw) = item.as_str() {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let lower = trimmed.to_ascii_lowercase();
+            if lower.starts_with("magic:")
+                || lower.starts_with("guard_literal:")
+                || lower.starts_with("treesitter_guard:")
+                || lower.starts_with("disable_mutator:")
+            {
+                continue;
+            }
+            let mut candidate = trimmed;
+            for prefix in [
+                "fn_hint:",
+                "knowdit_fn:",
+                "movescanner_fn:",
+                "revela_fn:",
+                "mod_hint:",
+                "module:",
+                "function:",
+                "target:",
+                "kuzu_rel:",
+            ] {
+                if let Some(rest) = candidate
+                    .get(..prefix.len())
+                    .filter(|h| h.eq_ignore_ascii_case(prefix))
+                    .and_then(|_| candidate.get(prefix.len()..))
+                {
+                    candidate = rest.trim();
+                    break;
+                }
+            }
+            if let Some((_, rhs)) = candidate.split_once("->") {
+                candidate = rhs.trim();
+            } else if candidate.starts_with('W')
+                && candidate
+                    .split_once(':')
+                    .is_some_and(|(lhs, _)| lhs.chars().nth(1).is_some_and(|c| c.is_ascii_digit()))
+                && let Some((_, rhs)) = candidate.split_once(':')
+            {
+                candidate = rhs.trim();
+            } else if lower.starts_with("kuzu_rel:")
+                && let Some((_, rhs)) = candidate.split_once(':')
+            {
+                candidate = rhs.trim();
+            }
+            if !candidate.is_empty() {
+                out.push((candidate.to_string(), KUZU_HINT_BOOST));
+            }
+        } else if let Some(obj) = item.as_object() {
+            push_object_selector_candidates(obj, KUZU_HINT_BOOST, &mut out);
+        }
+    }
+    out
+}
+
+fn collect_ptb_command_selectors(arr: &[serde_json::Value]) -> Vec<(String, u64)> {
+    const PTB_COMMAND_BOOST: u64 = 500;
+    let mut out = Vec::new();
+    for item in arr {
+        if let Some(raw) = item.as_str() {
+            let clean = raw.trim();
+            if !clean.is_empty() {
+                out.push((clean.to_string(), PTB_COMMAND_BOOST));
+            }
+        } else if let Some(obj) = item.as_object() {
+            push_object_selector_candidates(obj, PTB_COMMAND_BOOST, &mut out);
+        }
+    }
+    out
+}
+
+fn collect_auto_combo_selectors(arr: &[serde_json::Value]) -> Vec<(String, u64)> {
+    const AUTO_COMBO_BASE_BOOST: u64 = 750;
+    let mut out = Vec::new();
+    for item in arr {
+        if let Some(raw) = item.as_str() {
+            for seg in raw
+                .split("->")
+                .flat_map(|p| p.split(','))
+                .flat_map(|p| p.split('+'))
+            {
+                let clean = seg.trim();
+                if !clean.is_empty() {
+                    out.push((clean.to_string(), AUTO_COMBO_BASE_BOOST));
+                }
+            }
+        } else if let Some(obj) = item.as_object() {
+            let priority_extra = obj
+                .get("priority_hint")
+                .or_else(|| obj.get("weight"))
+                .and_then(|v| v.as_f64())
+                .filter(|f| f.is_finite() && *f > 0.0)
+                .map(|f| (f.clamp(0.0, 5.0) * 100.0).round() as u64)
+                .unwrap_or(0);
+            push_object_selector_candidates(obj, AUTO_COMBO_BASE_BOOST + priority_extra, &mut out);
+        }
+    }
+    out
+}
+
 pub fn apply_cognition_control_json(
     meta: &mut crate::meta::FuzzMetadata,
     content: &str,
@@ -408,6 +641,76 @@ pub fn apply_cognition_control_json(
             .target_functions
             .iter()
             .any(|f| f.0.module_name.to_ascii_lowercase() == req_mod);
+
+    let pkg_scope_allows = |sel: &str| -> bool {
+        req_pkg.is_empty()
+            || meta.target_packages.is_empty()
+            || pkg_matches
+            || selector_has_explicit_pkg_prefix(sel)
+    };
+
+    let mut total_signal_boosts: BTreeMap<FunctionIdent, u64> = BTreeMap::new();
+    let signal_groups: [(&str, fn(&[serde_json::Value]) -> Vec<(String, u64)>); 3] = [
+        ("kuzu_hints", collect_kuzu_hint_selectors),
+        ("ptb_commands", collect_ptb_command_selectors),
+        ("auto_combos", collect_auto_combo_selectors),
+    ];
+    for (field_key, collector) in signal_groups {
+        if let Some(arr) = val.get(field_key).and_then(|v| v.as_array()) {
+            let mut group_boosts: BTreeMap<FunctionIdent, u64> = BTreeMap::new();
+            for (sel, boost) in collector(arr) {
+                if !pkg_scope_allows(&sel) {
+                    continue;
+                }
+                let mut matched_any = false;
+                for ident in &meta.target_functions {
+                    if selector_matches_ident_or_module(&sel, ident) {
+                        matched_any = true;
+                        group_boosts
+                            .entry(ident.clone())
+                            .and_modify(|b| *b = (*b).max(boost))
+                            .or_insert(boost);
+                    }
+                }
+                if matched_any {
+                    matched_score_keys += 1;
+                }
+            }
+            for (ident, boost) in group_boosts {
+                total_signal_boosts
+                    .entry(ident)
+                    .and_modify(|b| *b = b.saturating_add(boost))
+                    .or_insert(boost);
+            }
+        }
+    }
+
+    for (ident, raw_boost) in total_signal_boosts {
+        if raw_boost == 0 {
+            continue;
+        }
+        let scaled_boost = if elite_bonus > 0.0 {
+            ((raw_boost as f64) * elite_multiplier).round() as u64
+        } else {
+            raw_boost
+        };
+        let prev_score = meta
+            .specific_function_scores
+            .get(&ident)
+            .copied()
+            .or_else(|| meta.function_scores.get(&ident).copied())
+            .unwrap_or(crate::r#const::INIT_FUNCTION_SCORE);
+        let ceiling = crate::r#const::PRIVILEGE_FUNCTION_SCORE.max(prev_score);
+        let boosted_score = prev_score
+            .saturating_add(scaled_boost)
+            .max(derived_score.saturating_add(scaled_boost))
+            .min(ceiling)
+            .max(1);
+        meta.function_scores.insert(ident.clone(), boosted_score);
+        meta.specific_function_scores.insert(ident, boosted_score);
+        updated += 1;
+    }
+
     let has_scoping = val
         .get("function_scores")
         .and_then(|v| v.as_object())
@@ -1054,5 +1357,140 @@ mod tests {
         let _ = apply_cognition_control_json(&mut meta, clear_ctrl);
         assert!(!is_mutator_disabled("arg_mutator"));
         assert!(active_disabled_mutators().is_empty());
+    }
+
+    #[test]
+    fn apply_cognition_control_boosts_kuzu_hints_ptb_commands_and_auto_combos() {
+        use crate::r#const::INIT_FUNCTION_SCORE;
+        use crate::meta::{FuzzMetadata, TargetFilters};
+        use crate::utils::SuperRand;
+        use movy_replay::meta::Metadata;
+        use movy_types::abi::{
+            MoveAbiSignatureToken, MoveFunctionAbi, MoveFunctionVisibility, MoveModuleAbi,
+            MoveModuleId, MovePackageAbi,
+        };
+
+        let pkg = MoveAddress::from_str(
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        )
+        .unwrap();
+        let make_fn = |name: &str| MoveFunctionAbi {
+            name: name.to_string(),
+            visibility: MoveFunctionVisibility::Public,
+            is_entry: true,
+            type_parameters: vec![],
+            parameters: vec![MoveAbiSignatureToken::U64],
+            return_paramters: vec![],
+        };
+        let pool_mod = MoveModuleAbi {
+            module_id: MoveModuleId {
+                module_address: pkg,
+                module_name: "pool".to_string(),
+            },
+            structs: vec![],
+            functions: vec![make_fn("kuzu_target"), make_fn("ptb_target")],
+        };
+        let vault_mod = MoveModuleAbi {
+            module_id: MoveModuleId {
+                module_address: pkg,
+                module_name: "vault".to_string(),
+            },
+            structs: vec![],
+            functions: vec![make_fn("combo_target")],
+        };
+        let hint_mod = MoveModuleAbi {
+            module_id: MoveModuleId {
+                module_address: pkg,
+                module_name: "boost_mod".to_string(),
+            },
+            structs: vec![],
+            functions: vec![make_fn("mod_fn")],
+        };
+        let other_mod = MoveModuleAbi {
+            module_id: MoveModuleId {
+                module_address: pkg,
+                module_name: "other_mod".to_string(),
+            },
+            structs: vec![],
+            functions: vec![make_fn("untouched_fn")],
+        };
+        let pkg_abi = MovePackageAbi {
+            package_id: pkg,
+            modules: vec![pool_mod, vault_mod, hint_mod, other_mod],
+        };
+        let mut base = Metadata::default();
+        base.abis.insert(pkg, pkg_abi.clone());
+        base.testing_abis.insert(pkg, pkg_abi);
+        base.module_address_to_package.insert(pkg, pkg);
+
+        let mut meta = FuzzMetadata::from_metadata(
+            base,
+            SuperRand::new(99),
+            vec![],
+            vec![pkg],
+            pkg,
+            pkg,
+            pkg,
+            BTreeMap::new(),
+            341_905_794,
+            1302,
+            1_793_923_544_619,
+            TargetFilters::default(),
+        );
+
+        let kuzu_ident = FunctionIdent::new(&pkg, "pool", "kuzu_target");
+        let ptb_ident = FunctionIdent::new(&pkg, "pool", "ptb_target");
+        let combo_ident = FunctionIdent::new(&pkg, "vault", "combo_target");
+        let mod_ident = FunctionIdent::new(&pkg, "boost_mod", "mod_fn");
+        let untouched_ident = FunctionIdent::new(&pkg, "other_mod", "untouched_fn");
+
+        assert_eq!(meta.function_scores.get(&kuzu_ident).copied(), Some(INIT_FUNCTION_SCORE));
+        assert_eq!(meta.function_scores.get(&ptb_ident).copied(), Some(INIT_FUNCTION_SCORE));
+        assert_eq!(meta.function_scores.get(&combo_ident).copied(), Some(INIT_FUNCTION_SCORE));
+        assert_eq!(meta.function_scores.get(&mod_ident).copied(), Some(INIT_FUNCTION_SCORE));
+        assert_eq!(meta.function_scores.get(&untouched_ident).copied(), Some(INIT_FUNCTION_SCORE));
+
+        let ctrl = r#"{
+            "cycle": 12,
+            "checkpoint": 341905794,
+            "package_digest": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            "kuzu_hints": [
+                "fn_hint:pool::kuzu_target",
+                "kuzu_rel:CALLS->boost_mod",
+                "magic:123456"
+            ],
+            "ptb_commands": [
+                "cetus::pool::ptb_target(arg0)"
+            ],
+            "auto_combos": [
+                {
+                    "producer_id": "pool::kuzu_target",
+                    "propagator_id": "vault::combo_target",
+                    "monetizer_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::vault::combo_target",
+                    "priority_hint": 1.5
+                }
+            ]
+        }"#;
+        let updated = apply_cognition_control_json(&mut meta, ctrl);
+        assert!(updated >= 4, "all 4 boosted functions must update");
+
+        let kuzu_score = meta.function_scores[&kuzu_ident];
+        let ptb_score = meta.function_scores[&ptb_ident];
+        let combo_score = meta.function_scores[&combo_ident];
+        let mod_score = meta.function_scores[&mod_ident];
+        let untouched_score = meta.function_scores[&untouched_ident];
+
+        assert!(kuzu_score > INIT_FUNCTION_SCORE);
+        assert!(ptb_score > INIT_FUNCTION_SCORE);
+        assert!(combo_score > INIT_FUNCTION_SCORE);
+        assert!(mod_score > INIT_FUNCTION_SCORE);
+        assert_eq!(untouched_score, INIT_FUNCTION_SCORE);
+        // kuzu_target receives both kuzu_hints (+250) and auto_combos (+900)
+        assert!(kuzu_score > ptb_score);
+        // specific_function_scores mirrors boosted values so object_data resets preserve them
+        assert_eq!(meta.specific_function_scores.get(&kuzu_ident).copied(), Some(kuzu_score));
+        assert_eq!(meta.specific_function_scores.get(&ptb_ident).copied(), Some(ptb_score));
+        assert_eq!(meta.specific_function_scores.get(&combo_ident).copied(), Some(combo_score));
+        assert_eq!(meta.specific_function_scores.get(&mod_ident).copied(), Some(mod_score));
     }
 }

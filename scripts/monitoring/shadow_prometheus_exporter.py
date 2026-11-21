@@ -44,6 +44,16 @@ SOPHIA_DB = os.path.join(VM_SHADOW_DIR, "data", "memory", "asi_arch_memory.db")
 KUZU_DIR = os.path.join(VM_SHADOW_DIR, "data", "memory", "kuzu_db")
 GRAPHNOSIS_GAI = os.path.join(VM_SHADOW_DIR, "data", "memory", "graphnosis.gai")
 EXECUTION_EVENTS_JSONL = os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "execution_events.jsonl")
+UCB1_TELEMETRY_JSONL_PATHS = [
+    os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "ucb1_bi_telemetry.jsonl"),
+    os.path.join(VM_SHADOW_DIR, "data", "memory", "ucb1_bi_telemetry.jsonl"),
+    "/var/log/shadow/ucb1_bi_telemetry.jsonl",
+]
+LIVE_FINDINGS_SUMMARY_PATHS = [
+    os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "live_findings_summary.json"),
+    os.path.join(IPC_DIR, "live_findings_summary.json"),
+]
+MOVY_L0_L9_STATUS_JSON = os.path.join(IPC_DIR, "movy_l0_l9_status.json")
 MOVY_ORACLES_SUI_DIR = (
     "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui"
     if os.path.isdir("/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui")
@@ -352,6 +362,8 @@ def get_movy_stats():
         has_eval_exec_total = False
         instructions_sum = 0
         coverage_hits = 0
+        code_fb_edges_hit = 0
+        has_code_fb_edges = False
         abort_seeds = 0
         obj_count = 0
         queue_count = 0
@@ -388,6 +400,9 @@ def get_movy_stats():
                     has_eval_exec_total = True
                 instructions_sum = int(edata.get("instructions_sum", 0) or 0)
                 coverage_hits = int(edata.get("coverage_hits", 0) or 0)
+                if "code_fb_edges_hit" in edata and edata["code_fb_edges_hit"] is not None:
+                    code_fb_edges_hit = int(edata["code_fb_edges_hit"])
+                    has_code_fb_edges = True
                 abort_seeds = int(edata.get("abort_seeds", 0) or 0)
                 eval_crashes = int(edata.get("crashes_count", 0) or 0)
                 if eval_crashes > obj_count:
@@ -395,7 +410,49 @@ def get_movy_stats():
             except Exception:
                 pass
 
-        # Only if eval.json does not yet carry executions_total, check live worker log in movy_runs/{target}.log
+        # Fallback/supplement from eval.jsonl (last valid JSONL row) for code_fb_edges_hit and missing eval.json fields
+        eval_jl = os.path.join(MOVY_DIR, target, "output_latest", "eval.jsonl")
+        if not os.path.exists(eval_jl):
+            eval_jl = os.path.join(MOVY_DIR, target, "eval.jsonl")
+        if (not has_code_fb_edges or not has_eval_exec_total) and os.path.exists(eval_jl):
+            try:
+                mtime = os.path.getmtime(eval_jl)
+                if (now - mtime) < 300.0:
+                    eval_fresh = True
+                with open(eval_jl, "rb") as jf:
+                    jf.seek(max(0, os.path.getsize(eval_jl) - 65536))
+                    jl_lines = jf.read().decode("utf-8", errors="ignore").splitlines()
+                for line in reversed(jl_lines):
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        jdata = json.loads(line)
+                    except Exception:
+                        continue
+                    if not isinstance(jdata, dict):
+                        continue
+                    if not has_code_fb_edges and jdata.get("code_fb_edges_hit") is not None:
+                        code_fb_edges_hit = int(jdata["code_fb_edges_hit"])
+                        has_code_fb_edges = True
+                    if not has_eval_exec_total:
+                        if jdata.get("executions_total") is not None:
+                            exec_count = int(jdata["executions_total"])
+                            has_eval_exec_total = True
+                        if instructions_sum == 0:
+                            instructions_sum = int(jdata.get("instructions_sum", 0) or 0)
+                        if coverage_hits == 0:
+                            coverage_hits = int(jdata.get("coverage_hits", 0) or 0)
+                        if abort_seeds == 0:
+                            abort_seeds = int(jdata.get("abort_seeds", 0) or 0)
+                        eval_crashes = int(jdata.get("crashes_count", 0) or 0)
+                        if eval_crashes > obj_count:
+                            obj_count = eval_crashes
+                    break
+            except Exception:
+                pass
+
+        # Only if eval.json/eval.jsonl does not yet carry executions_total, check live worker log in movy_runs/{target}.log
         live_log = os.path.join(MOVY_DIR, f"{target}.log")
         if not has_eval_exec_total and os.path.exists(live_log) and os.path.getsize(live_log) > 0:
             try:
@@ -418,6 +475,7 @@ def get_movy_stats():
             "executions": exec_count,
             "instructions_sum": instructions_sum,
             "coverage_hits": coverage_hits,
+            "code_fb_edges_hit": code_fb_edges_hit,
             "abort_seeds": abort_seeds,
             "objectives": obj_count,
             "queue": queue_count,
@@ -425,6 +483,221 @@ def get_movy_stats():
             "eval_fresh": eval_fresh,
         }
     return stats
+
+
+def _prom_escape_label(val):
+    return str(val).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _safe_finite_float(val, default=0.0):
+    try:
+        num = float(val)
+        return num if math.isfinite(num) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def get_ucb1_arm_metrics(jsonl_paths=None, db_path=None):
+    """Collect per-arm UCB1 pulls, reward EMA, and penalties from JSONL with SQLite fallback."""
+    arms = {}
+    arm_ts = {}
+    candidates = UCB1_TELEMETRY_JSONL_PATHS if jsonl_paths is None else jsonl_paths
+    for jpath in candidates:
+        if not jpath or not os.path.exists(jpath):
+            continue
+        try:
+            with open(jpath, "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except Exception:
+                        continue
+                    if not isinstance(row, dict):
+                        continue
+                    arm = str(row.get("arm_name") or row.get("arm") or "").strip()
+                    if not arm:
+                        continue
+                    ts = str(row.get("timestamp_utc") or "")
+                    prev_ts = arm_ts.get(arm, "")
+                    if arm in arms and ts and prev_ts and ts < prev_ts:
+                        continue
+                    pulls_raw = row.get("discounted_pulls")
+                    if pulls_raw is None:
+                        pulls_raw = row.get("pulls")
+                    ema_raw = row.get("empirical_mean")
+                    if ema_raw is None:
+                        ema_raw = row.get("reward_ema")
+                    if ema_raw is None:
+                        ema_raw = row.get("measured_reward")
+                    pen_raw = row.get("cognee_penalty")
+                    if pen_raw is None:
+                        pen_raw = row.get("penalty")
+                    arms[arm] = {
+                        "pulls": _safe_finite_float(pulls_raw, 0.0),
+                        "reward_ema": _safe_finite_float(ema_raw, 0.0),
+                        "penalty": None if pen_raw is None else _safe_finite_float(pen_raw, 0.0),
+                    }
+                    if ts:
+                        arm_ts[arm] = ts
+        except Exception:
+            continue
+
+    sqlite_path = SOPHIA_DB if db_path is None else db_path
+    if sqlite_path and os.path.exists(sqlite_path):
+        conn = None
+        try:
+            conn = open_sqlite_ro(sqlite_path)
+            cur = conn.cursor()
+            tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "strategy_bandit_state" in tables:
+                rows = cur.execute("SELECT state_id, state_json FROM strategy_bandit_state").fetchall()
+                # Prefer rust_ucb1_bandit over default if both are present.
+                rows.sort(key=lambda r: 1 if r[0] == "rust_ucb1_bandit" else 0)
+                for _state_id, state_json in rows:
+                    try:
+                        sdata = json.loads(state_json)
+                    except Exception:
+                        continue
+                    if not isinstance(sdata, dict):
+                        continue
+                    provenance = sdata.get("arm_provenance") if isinstance(sdata.get("arm_provenance"), dict) else {}
+                    state_arms = sdata.get("arms") if isinstance(sdata.get("arms"), dict) else {}
+                    for arm, info in state_arms.items():
+                        if not isinstance(info, dict):
+                            continue
+                        arm_name = str(arm).strip()
+                        if not arm_name or arm_name in arms:
+                            continue
+                        disc_pulls = _safe_finite_float(info.get("discounted_pulls"), 0.0)
+                        raw_pulls = _safe_finite_float(info.get("pulls"), 0.0)
+                        pulls = disc_pulls if disc_pulls > 0.0 else raw_pulls
+                        if info.get("empirical_mean") is not None:
+                            reward_ema = _safe_finite_float(info.get("empirical_mean"), 0.0)
+                        elif isinstance(provenance.get(arm_name), dict) and provenance[arm_name].get("empirical_mean_reward") is not None:
+                            reward_ema = _safe_finite_float(provenance[arm_name].get("empirical_mean_reward"), 0.0)
+                        elif disc_pulls > 0.0 and info.get("discounted_reward") is not None:
+                            reward_ema = _safe_finite_float(info.get("discounted_reward"), 0.0) / disc_pulls
+                        elif raw_pulls > 0.0 and info.get("reward_sum") is not None:
+                            reward_ema = _safe_finite_float(info.get("reward_sum"), 0.0) / raw_pulls
+                        else:
+                            reward_ema = 0.0
+                        pen_val = info.get("cognee_penalty_offset")
+                        arms[arm_name] = {
+                            "pulls": pulls,
+                            "reward_ema": _safe_finite_float(reward_ema, 0.0),
+                            "penalty": None if pen_val is None else _safe_finite_float(pen_val, 0.0),
+                        }
+            if "cognee_fp_penalties" in tables:
+                for strategy_arm, cum_pen, ucb1_pen in cur.execute(
+                    "SELECT strategy_arm, cumulative_penalty, ucb1_penalty FROM cognee_fp_penalties"
+                ).fetchall():
+                    arm_name = str(strategy_arm or "").strip()
+                    if not arm_name:
+                        continue
+                    pen = _safe_finite_float(cum_pen, 0.0) if cum_pen is not None else _safe_finite_float(ucb1_pen, 0.0)
+                    if pen == 0.0 and ucb1_pen is not None:
+                        pen = _safe_finite_float(ucb1_pen, 0.0)
+                    if arm_name in arms:
+                        if arms[arm_name].get("penalty") is None or arms[arm_name]["penalty"] == 0.0:
+                            arms[arm_name]["penalty"] = pen
+                    else:
+                        arms[arm_name] = {"pulls": 0.0, "reward_ema": 0.0, "penalty": pen}
+        except Exception:
+            pass
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    for metrics in arms.values():
+        if metrics.get("penalty") is None:
+            metrics["penalty"] = 0.0
+    return arms
+
+
+def _infer_gate_from_reason(reason: str) -> str:
+    upper = str(reason or "").upper()
+    if "GATE_A" in upper or "QUARANTINE" in upper or "PREFIX_SPOOF" in upper or "ADMIN" in upper:
+        return "gate_a"
+    if "GATE_B" in upper or "POSTERIOR" in upper or "SAME_SOLVER_ECHO" in upper or "BAYES" in upper:
+        return "gate_b"
+    if "GATE_C" in upper or "NET_EXTRACTION" in upper or "SUB_THRESHOLD" in upper or "UNREACHABLE" in upper:
+        return "gate_c"
+    if "GATE_D" in upper or "CIRCUIT_BREAKER" in upper or "DUPLICATE" in upper:
+        return "gate_d"
+    if "RULE_8" in upper or "BALANCE_JOIN" in upper or "BALANCE::JOIN" in upper:
+        return "rule_8"
+    if "RULE_9" in upper or "MARKDOWN" in upper:
+        return "rule_9"
+    return "anti_fp"
+
+
+def get_gate_rejection_metrics(summary_paths=None, status_paths=None):
+    """Read gate rejection counts by (gate, reason) from controller/orchestrator status files."""
+    counts = {}
+    s_paths = LIVE_FINDINGS_SUMMARY_PATHS if summary_paths is None else summary_paths
+    for path in s_paths:
+        if not path or not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                continue
+            by_rule = data.get("rejected_by_rule")
+            if isinstance(by_rule, dict):
+                for raw_reason, cnt in by_rule.items():
+                    reason = str(raw_reason).split(":", 1)[0].strip() or "UNKNOWN"
+                    gate = _infer_gate_from_reason(reason)
+                    counts[(gate, reason)] = counts.get((gate, reason), 0) + int(cnt or 0)
+            gate_rejs = data.get("gate_rejections")
+            if isinstance(gate_rejs, dict):
+                for gate_k, inner in gate_rejs.items():
+                    if isinstance(inner, dict):
+                        for raw_reason, cnt in inner.items():
+                            reason = str(raw_reason).split(":", 1)[0].strip() or "UNKNOWN"
+                            counts[(str(gate_k).strip().lower(), reason)] = counts.get((str(gate_k).strip().lower(), reason), 0) + int(cnt or 0)
+                    else:
+                        reason = str(gate_k).split(":", 1)[0].strip() or "UNKNOWN"
+                        counts[(_infer_gate_from_reason(reason), reason)] = counts.get((_infer_gate_from_reason(reason), reason), 0) + int(inner or 0)
+            if not counts and data.get("rejected_fps_total"):
+                total_rej = int(data.get("rejected_fps_total") or 0)
+                if total_rej > 0:
+                    counts[("anti_fp", "rejected_fps_total")] = total_rej
+            break
+        except Exception:
+            continue
+
+    st_paths = [MOVY_L0_L9_STATUS_JSON] if status_paths is None else status_paths
+    for path in st_paths:
+        if not path or not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                sdata = json.load(f)
+            if not isinstance(sdata, dict):
+                continue
+            gate_rejs = sdata.get("gate_rejections")
+            if isinstance(gate_rejs, dict):
+                for gate_k, inner in gate_rejs.items():
+                    if isinstance(inner, dict):
+                        for raw_reason, cnt in inner.items():
+                            reason = str(raw_reason).split(":", 1)[0].strip() or "UNKNOWN"
+                            key = (str(gate_k).strip().lower(), reason)
+                            if key not in counts:
+                                counts[key] = int(cnt or 0)
+            if sdata.get("circuit_breaker_tripped") is True or str(sdata.get("gate_d_status", "")).lower() == "tripped":
+                has_gate_d = any(g == "gate_d" for g, _ in counts)
+                if not has_gate_d:
+                    counts[("gate_d", "circuit_breaker_tripped")] = 1
+        except Exception:
+            continue
+    return counts
 
 
 def fmt_val(v):
@@ -509,6 +782,8 @@ def get_metrics_text():
     output.append("# TYPE shadow_movy_instructions_sum counter")
     output.append("# HELP shadow_movy_coverage_hits Cumulative coverage edge hits per target")
     output.append("# TYPE shadow_movy_coverage_hits counter")
+    output.append("# HELP shadow_movy_code_fb_edges_hit Code feedback edges hit per target from eval.json/eval.jsonl")
+    output.append("# TYPE shadow_movy_code_fb_edges_hit gauge")
     output.append("# HELP shadow_movy_abort_seeds_total Total aborted seed executions per target")
     output.append("# TYPE shadow_movy_abort_seeds_total counter")
     output.append("# HELP shadow_movy_crashes_total Total Movy crashes/objectives found per target")
@@ -539,6 +814,7 @@ def get_metrics_text():
         output.append(f'shadow_movy_executions_total{{target="{target}"}} {st["executions"]}')
         output.append(f'shadow_movy_instructions_sum{{target="{target}"}} {st["instructions_sum"]}')
         output.append(f'shadow_movy_coverage_hits{{target="{target}"}} {st["coverage_hits"]}')
+        output.append(f'shadow_movy_code_fb_edges_hit{{target="{target}"}} {st.get("code_fb_edges_hit", 0)}')
         output.append(f'shadow_movy_abort_seeds_total{{target="{target}"}} {st["abort_seeds"]}')
         output.append(f'shadow_movy_crashes_total{{target="{target}"}} {st["objectives"]}')
         output.append(f'shadow_movy_queue_seeds{{target="{target}"}} {st["queue"]}')
@@ -945,6 +1221,30 @@ def get_metrics_text():
     except Exception:
         shm_free = 0
     output.append(f"shadow_shm_free_bytes {shm_free}")
+
+    # 12. Per-Arm UCB1 Bandit Telemetry & Gate Rejections (F-23)
+    output.append("# HELP shadow_ucb1_arm_pulls Discounted pulls per UCB1 arm from telemetry/SQLite")
+    output.append("# TYPE shadow_ucb1_arm_pulls gauge")
+    output.append("# HELP shadow_ucb1_arm_reward_ema Empirical mean reward (EMA) per UCB1 arm")
+    output.append("# TYPE shadow_ucb1_arm_reward_ema gauge")
+    output.append("# HELP shadow_ucb1_arm_penalty Cognee/UCB1 penalty offset per arm")
+    output.append("# TYPE shadow_ucb1_arm_penalty gauge")
+    ucb1_arms = get_ucb1_arm_metrics()
+    for arm in sorted(ucb1_arms):
+        m = ucb1_arms[arm]
+        arm_lbl = _prom_escape_label(arm)
+        output.append(f'shadow_ucb1_arm_pulls{{arm="{arm_lbl}"}} {fmt_val(m["pulls"])}')
+        output.append(f'shadow_ucb1_arm_reward_ema{{arm="{arm_lbl}"}} {fmt_val(m["reward_ema"])}')
+        output.append(f'shadow_ucb1_arm_penalty{{arm="{arm_lbl}"}} {fmt_val(m["penalty"])}')
+
+    output.append("# HELP shadow_gate_rejections_total Gate and Anti-FP rejections by gate and reason")
+    output.append("# TYPE shadow_gate_rejections_total counter")
+    gate_rejections = get_gate_rejection_metrics()
+    for (gate, reason), count in sorted(gate_rejections.items()):
+        g_lbl = _prom_escape_label(gate)
+        r_lbl = _prom_escape_label(reason)
+        output.append(f'shadow_gate_rejections_total{{gate="{g_lbl}",reason="{r_lbl}"}} {int(count)}')
+
     output.append("")
 
     for prom_name in ("recovery-campaigns.prom", "ops_watchdog.prom"):

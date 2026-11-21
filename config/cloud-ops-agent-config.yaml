@@ -31,7 +31,13 @@ logging:
         - /mnt/disks/shadow-data/Shadow1/artifacts/telemetry/*.jsonl
         - /mnt/disks/shadow-data/movy_runs/*/output_latest/eval.jsonl
       record_log_file_path: true
+    shadow_journald:
+      type: systemd_journald
   processors:
+    filter_shadow_journald:
+      type: exclude_logs
+      match_any:
+        - 'NOT jsonPayload._SYSTEMD_UNIT =~ "^shadow-.*\\.service$"'
     parse_shadow_json:
       type: parse_json
     stage_severity_scan:
@@ -95,23 +101,28 @@ logging:
           - ucb1_and_execution_jsonl
         processors:
           - parse_shadow_json
+      shadow_journald_pipeline:
+        receivers:
+          - shadow_journald
+        processors:
+          - filter_shadow_journald
 
 metrics:
   receivers:
     hostmetrics:
       type: hostmetrics
-      collection_interval: 30s
+      collection_interval: 60s
     prometheus_metrics:
       type: prometheus
       config:
         scrape_configs:
           - job_name: shadow_prometheus_exporter
-            scrape_interval: 15s
+            scrape_interval: 60s
             static_configs:
               - targets:
                   - 127.0.0.1:9101
           - job_name: shadow_telemetry_engine
-            scrape_interval: 15s
+            scrape_interval: 60s
             static_configs:
               - targets:
                   - 127.0.0.1:9090

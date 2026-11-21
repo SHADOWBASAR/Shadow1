@@ -17,7 +17,6 @@ pub mod framework_adapters;
 pub mod invariant_synthesizer;
 pub mod kuzu_cache;
 pub mod mission_filter;
-pub mod monitor;
 pub mod multi_protocol_aggregator;
 pub mod offline_poc_bundle;
 pub mod parallax_fork;
@@ -37,40 +36,32 @@ pub mod vm_execution_bridge;
 #[path = "generated_invariants.rs"]
 pub mod generated_invariants;
 
-/// Explicit bindings ensuring all 28 local path crates are linked and verifiable.
-/// The 5 `shadow_adapter_*` crates are actively wired in `vm_execution_bridge` and `framework_adapters`.
+/// Explicit bindings for active local workspace and Movy adapter crates (20 total after PKG-09
+/// removal of the 8 zero-call linker stubs).
 #[doc(hidden)]
 #[allow(unused_imports)]
 pub mod _bound_crates {
     pub use movy_adapter_dof as _;
     pub use movy_adapter_flash as _;
-    pub use movy_adapter_graph as _;
     pub use movy_adapter_oracles as _;
     pub use movy_adapter_orchestrator as _;
     pub use movy_adapter_sequence as _;
     pub use movy_adapter_smt as _;
     pub use shadow_campaign_controller as _;
-    pub use shadow_capability_registry as _;
     pub use shadow_context_builder as _;
     pub use shadow_domain as _;
-    pub use shadow_evidence_store as _;
-    pub use shadow_graph_model as _;
-    pub use shadow_graph_projection as _;
-    pub use shadow_graph_store as _;
     pub use shadow_model_router as _;
-    pub use shadow_observability as _;
     pub use shadow_property_backends as _;
     pub use shadow_property_model as _;
     pub use shadow_replay as _;
     pub use shadow_scheduler as _;
-    pub use shadow_search_planner as _;
     pub use shadow_validators as _;
 }
 
-/// Returns the total count of locally bound workspace and adapter crates (28).
+/// Returns the total count of locally bound workspace and adapter crates (20).
 #[inline]
 pub fn bound_local_crates_count() -> usize {
-    28
+    20
 }
 
 #[cfg(test)]
@@ -79,6 +70,6 @@ mod tests {
 
     #[test]
     fn test_bound_local_crates_count() {
-        assert_eq!(bound_local_crates_count(), 28);
+        assert_eq!(bound_local_crates_count(), 20);
     }
 }

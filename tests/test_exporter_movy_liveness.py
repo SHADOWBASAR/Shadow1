@@ -1,7 +1,9 @@
 """Real procfs-shaped files exercise exporter liveness without starting workers."""
 import importlib.util
+import json
 import math
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -113,6 +115,208 @@ class MovyLivenessTests(unittest.TestCase):
         self.process(50, ["movy", "sui", "fuzz", "--output=/runs/a/output_latest/"])
         snap = exporter.get_movy_process_snapshot(self.root)
         self.assertEqual(exporter.get_movy_target_liveness(snap, "/runs", ["a"]), {"a": 1})
+
+
+class ExporterTelemetryMetricsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def _create_bandit_db(self, db_path: Path):
+        conn = sqlite3.connect(str(db_path))
+        conn.execute(
+            "CREATE TABLE strategy_bandit_state (state_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "CREATE TABLE cognee_fp_penalties (strategy_arm TEXT PRIMARY KEY, cumulative_penalty REAL, consecutive_contradictions INTEGER, updated_at REAL, ucb1_penalty REAL)"
+        )
+        rust_state = {
+            "schema_version": 3,
+            "arms": {
+                "Z3_DualSolver": {
+                    "pulls": 12,
+                    "discounted_pulls": 9.5,
+                    "empirical_mean": 0.75,
+                    "cognee_penalty_offset": 0.0,
+                },
+                "Certora_cvlm": {
+                    "pulls": 2,
+                    "discounted_pulls": 1.8,
+                    "empirical_mean": 0.10,
+                    "cognee_penalty_offset": -0.22,
+                },
+            },
+        }
+        conn.execute(
+            "INSERT INTO strategy_bandit_state (state_id, state_json, updated_at) VALUES (?, ?, ?)",
+            ("rust_ucb1_bandit", json.dumps(rust_state), "2026-11-21T00:00:00Z"),
+        )
+        conn.execute(
+            "INSERT INTO cognee_fp_penalties (strategy_arm, cumulative_penalty, consecutive_contradictions, updated_at, ucb1_penalty) VALUES (?, ?, ?, ?, ?)",
+            ("MoveScanner_Templates", -0.16, 1, 1794885283.0, -0.16),
+        )
+        conn.commit()
+        conn.close()
+
+    def test_ucb1_metrics_from_jsonl_and_sqlite_fallback(self):
+        jsonl_path = self.root / "ucb1_bi_telemetry.jsonl"
+        jsonl_path.write_text(
+            "\n".join([
+                json.dumps({
+                    "arm_name": "Knowdit_Semantics",
+                    "discounted_pulls": 10.0,
+                    "empirical_mean": 0.50,
+                    "cognee_penalty": -0.10,
+                    "timestamp_utc": "2026-11-21T01:00:00+00:00",
+                }),
+                "{corrupt-json-line",
+                json.dumps({
+                    "arm_name": "Knowdit_Semantics",
+                    "discounted_pulls": 25.5,
+                    "empirical_mean": 0.625,
+                    "cognee_penalty": -0.1425,
+                    "timestamp_utc": "2026-11-21T02:00:00+00:00",
+                }),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        db_path = self.root / "asi_arch_memory.db"
+        self._create_bandit_db(db_path)
+
+        with patch.object(exporter, "UCB1_TELEMETRY_JSONL_PATHS", [str(jsonl_path)]), \
+             patch.object(exporter, "SOPHIA_DB", str(db_path)):
+            metrics = exporter.get_ucb1_arm_metrics()
+            self.assertAlmostEqual(metrics["Knowdit_Semantics"]["pulls"], 25.5)
+            self.assertAlmostEqual(metrics["Knowdit_Semantics"]["reward_ema"], 0.625)
+            self.assertAlmostEqual(metrics["Knowdit_Semantics"]["penalty"], -0.1425)
+            self.assertAlmostEqual(metrics["Z3_DualSolver"]["pulls"], 9.5)
+            self.assertAlmostEqual(metrics["Z3_DualSolver"]["reward_ema"], 0.75)
+            self.assertAlmostEqual(metrics["Certora_cvlm"]["penalty"], -0.22)
+            self.assertAlmostEqual(metrics["MoveScanner_Templates"]["penalty"], -0.16)
+
+        # Missing files must fall back cleanly without crashing
+        with patch.object(exporter, "UCB1_TELEMETRY_JSONL_PATHS", [str(self.root / "missing.jsonl")]), \
+             patch.object(exporter, "SOPHIA_DB", str(self.root / "missing.db")):
+            self.assertEqual(exporter.get_ucb1_arm_metrics(), {})
+
+    def test_movy_code_fb_edges_hit_from_eval_json_and_eval_jsonl(self):
+        runs_dir = self.root / "movy_runs"
+        cetus_out = runs_dir / "cetus_clmm" / "output_latest"
+        deepbook_out = runs_dir / "deepbook" / "output_latest"
+        cetus_out.mkdir(parents=True)
+        deepbook_out.mkdir(parents=True)
+
+        (cetus_out / "eval.json").write_text(
+            json.dumps({
+                "executions_total": 1200,
+                "instructions_sum": 90000,
+                "coverage_hits": 400,
+                "code_fb_edges_hit": 380,
+                "abort_seeds": 15,
+                "crashes_count": 1,
+            }),
+            encoding="utf-8",
+        )
+        (deepbook_out / "eval.jsonl").write_text(
+            "\n".join([
+                json.dumps({"executions_total": 500, "code_fb_edges_hit": 210}),
+                json.dumps({"executions_total": 900, "coverage_hits": 520, "code_fb_edges_hit": 512}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+
+        with patch.object(exporter, "MOVY_DIR", str(runs_dir)):
+            stats = exporter.get_movy_stats()
+            self.assertEqual(stats["cetus_clmm"]["code_fb_edges_hit"], 380)
+            self.assertEqual(stats["deepbook"]["code_fb_edges_hit"], 512)
+            self.assertEqual(stats["deepbook"]["executions"], 900)
+
+    def test_gate_rejections_from_summary_and_orchestrator_status(self):
+        summary_path = self.root / "live_findings_summary.json"
+        status_path = self.root / "movy_l0_l9_status.json"
+        summary_path.write_text(
+            json.dumps({
+                "rejected_fps_total": 7,
+                "rejected_by_rule": {
+                    "REJECTED_GATE_A_QUARANTINE": 2,
+                    "REJECTED_GATE_B_POSTERIOR_LOW": 4,
+                    "TECHNICAL_WITNESS_SUB_THRESHOLD (GATE_C_NET_EXTRACTION_LOW)": 1,
+                },
+            }),
+            encoding="utf-8",
+        )
+        status_path.write_text(
+            json.dumps({
+                "gate_d_status": "Tripped",
+                "circuit_breaker_tripped": True,
+            }),
+            encoding="utf-8",
+        )
+
+        with patch.object(exporter, "LIVE_FINDINGS_SUMMARY_PATHS", [str(summary_path)]), \
+             patch.object(exporter, "MOVY_L0_L9_STATUS_JSON", str(status_path)):
+            rejs = exporter.get_gate_rejection_metrics()
+            self.assertEqual(rejs[("gate_a", "REJECTED_GATE_A_QUARANTINE")], 2)
+            self.assertEqual(rejs[("gate_b", "REJECTED_GATE_B_POSTERIOR_LOW")], 4)
+            self.assertEqual(rejs[("gate_c", "TECHNICAL_WITNESS_SUB_THRESHOLD (GATE_C_NET_EXTRACTION_LOW)")], 1)
+            self.assertEqual(rejs[("gate_d", "circuit_breaker_tripped")], 1)
+
+        with patch.object(exporter, "LIVE_FINDINGS_SUMMARY_PATHS", [str(self.root / "missing.json")]), \
+             patch.object(exporter, "MOVY_L0_L9_STATUS_JSON", str(self.root / "missing_status.json")):
+            self.assertEqual(exporter.get_gate_rejection_metrics(), {})
+
+    def test_full_metrics_text_exports_new_ucb1_code_fb_and_gate_series(self):
+        from contextlib import ExitStack
+
+        runs_dir = self.root / "movy_runs"
+        cetus_out = runs_dir / "cetus_clmm" / "output_latest"
+        cetus_out.mkdir(parents=True)
+        (cetus_out / "eval.json").write_text(
+            json.dumps({"executions_total": 42, "code_fb_edges_hit": 123}),
+            encoding="utf-8",
+        )
+        jsonl_path = self.root / "ucb1_bi_telemetry.jsonl"
+        jsonl_path.write_text(
+            json.dumps({
+                "arm_name": "Movy_Fuzz",
+                "discounted_pulls": 14.0,
+                "empirical_mean": 0.81,
+                "cognee_penalty": -0.05,
+            }) + "\n",
+            encoding="utf-8",
+        )
+        summary_path = self.root / "live_findings_summary.json"
+        summary_path.write_text(
+            json.dumps({"rejected_by_rule": {"REJECTED_GATE_B_POSTERIOR_LOW": 3}}),
+            encoding="utf-8",
+        )
+
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(exporter, "MOVY_DIR", str(runs_dir)))
+            stack.enter_context(patch.object(exporter, "UCB1_TELEMETRY_JSONL_PATHS", [str(jsonl_path)]))
+            stack.enter_context(patch.object(exporter, "LIVE_FINDINGS_SUMMARY_PATHS", [str(summary_path)]))
+            stack.enter_context(patch.object(exporter, "MOVY_L0_L9_STATUS_JSON", str(self.root / "none.json")))
+            stack.enter_context(patch.object(exporter, "SOPHIA_DB", str(self.root / "none.db")))
+            stack.enter_context(patch.object(exporter, "SHADOW_UNIFIED_SQLITE", str(self.root / "none2.db")))
+            stack.enter_context(patch.object(exporter, "get_movy_process_snapshot", return_value={}))
+            stack.enter_context(patch.object(exporter, "get_ram_used_bytes", return_value=0))
+            stack.enter_context(patch.object(exporter, "check_socket", return_value=0))
+            stack.enter_context(patch.object(exporter, "get_dir_size_cached", return_value=0))
+            stack.enter_context(patch.object(exporter, "probe_cli_ok", return_value=0))
+            stack.enter_context(patch.object(exporter, "probe_cvlm_available", return_value=0))
+            stack.enter_context(patch.object(exporter, "probe_neo4j_metrics", return_value=(None, None, None)))
+            stack.enter_context(patch.object(exporter, "_resolve_bin", return_value=None))
+            stack.enter_context(patch.object(exporter, "cached_call", side_effect=lambda k, t, fn, d: d))
+            stack.enter_context(patch.object(exporter.urllib.request, "urlopen", side_effect=OSError("isolated")))
+            stack.enter_context(patch.object(exporter.subprocess, "check_output", return_value=""))
+            text = exporter.get_metrics_text()
+
+        self.assertIn('shadow_movy_code_fb_edges_hit{target="cetus_clmm"} 123\n', text)
+        self.assertIn('shadow_ucb1_arm_pulls{arm="Movy_Fuzz"} 14.0\n', text)
+        self.assertIn('shadow_ucb1_arm_reward_ema{arm="Movy_Fuzz"} 0.81\n', text)
+        self.assertIn('shadow_ucb1_arm_penalty{arm="Movy_Fuzz"} -0.05\n', text)
+        self.assertIn('shadow_gate_rejections_total{gate="gate_b",reason="REJECTED_GATE_B_POSTERIOR_LOW"} 3\n', text)
 
 
 if __name__ == "__main__":

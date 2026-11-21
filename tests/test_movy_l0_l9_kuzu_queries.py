@@ -935,3 +935,185 @@ def test_env_configurable_rpc_checkpoint_and_clean_search_paths() -> None:
         "fork": "http://127.0.0.1:9999",
         "cp": 350000123,
     }
+
+
+def test_pkg04_gate_b_bayes_threshold_09346_and_orthogonal_witness(tmp_path: Path) -> None:
+    """PKG-04 (F-10): Gate B threshold >= 0.9346 matches round(0.934615..., 4) == 0.9346 when orthogonal witness exists."""
+    pkg_v1 = _build_package_from_source(tmp_path, "gate_b_pkg_v1", VULNERABLE_MOVE_V1, version=1)
+    db_path = tmp_path / "kuzu_gate_b"
+    with KuzuL2Graph(db_path=str(db_path)) as g:
+        assert g.ensure_open(read_only=False) is True
+        g.populate([pkg_v1])
+        w_res = g.run_queries_w1_w10()
+
+    arith_findings = MoveArithmeticPreFilter.audit_package(pkg_v1)
+    assert len(arith_findings) > 0
+    assert round(DualWitnessBayesFilter.calculate_precision(), 4) == 0.9346
+
+    # 1. Default same-source AST echo: independent_witnesses=False, meets_gate_b=False
+    echo_cands = DualWitnessBayesFilter.filter_candidates(w_res, arith_findings, independent_witness=False)
+    assert len(echo_cands) > 0
+    assert all(
+        c["same_source_echo"] is True
+        and c["independent_witnesses"] is False
+        and c["bayes_precision"] is None
+        and c["meets_gate_b"] is False
+        for c in echo_cands
+    )
+
+    # 2. Explicit independent_witness=True: precision == 0.9346 >= 0.9346 -> meets_gate_b=True
+    indep_cands = DualWitnessBayesFilter.filter_candidates(w_res, arith_findings, independent_witness=True)
+    assert len(indep_cands) > 0
+    assert all(
+        c["same_source_echo"] is False
+        and c["independent_witnesses"] is True
+        and c["bayes_precision"] == 0.9346
+        and c["meets_gate_b"] is True
+        for c in indep_cands
+    )
+
+    # 3. Per-candidate orthogonal verifier witness (e.g. SMT / Movy / Prover / Skry / Revela) on a specific candidate
+    tagged_findings = [dict(mf) for mf in arith_findings]
+    upgraded_target = tagged_findings[0]["target"]
+    tagged_findings[0]["orthogonal_witness"] = "Z3_CVC5_SMT"
+    mixed_cands = DualWitnessBayesFilter.filter_candidates(w_res, tagged_findings, independent_witness=False)
+    matched_orth = [c for c in mixed_cands if c["target"] == upgraded_target and c["details"].get("orthogonal_witness") == "Z3_CVC5_SMT"]
+    unmatched_echo = [c for c in mixed_cands if not c["details"].get("orthogonal_witness")]
+    assert len(matched_orth) > 0
+    assert all(
+        c["independent_witnesses"] is True
+        and c["same_source_echo"] is False
+        and c["bayes_precision"] == 0.9346
+        and c["meets_gate_b"] is True
+        for c in matched_orth
+    )
+    assert all(c["independent_witnesses"] is False and c["meets_gate_b"] is False for c in unmatched_echo)
+
+
+def test_pkg04_scheduler_gamma_095_penalize_arm_no_pull_increment_and_cognee_negative_penalty() -> None:
+    """PKG-04 (F-11, F-12, F-13): gamma=0.95 unified, penalize_arm adjusts penalty_offset without pulls+=1, Cognee in [-0.40, -0.15]."""
+    from src.sui_audit_workflow.memory_graph import CogneeFeedbackEngine, SophiaEpisodicMemory
+    from src.sui_audit_workflow.scheduler import ToolArm, Ucb1Bandit
+    from src.sui_audit_workflow.triplet_matrix_and_control import ContextualBanditScheduler
+
+    bandit = Ucb1Bandit()
+    ctx_bandit = ContextualBanditScheduler()
+    assert bandit.gamma == pytest.approx(0.95)
+    assert ctx_bandit.gamma == pytest.approx(0.95)
+
+    for arm in ToolArm:
+        bandit.update_reward(arm, 0.5)
+    steps_before = bandit.total_steps
+    pulls_before = bandit.arms[ToolArm.Z3_CVC5_SMT].pulls
+    score_before = bandit.get_arm_ucb_score(ToolArm.Z3_CVC5_SMT)
+
+    offset_1 = bandit.penalize_arm(ToolArm.Z3_CVC5_SMT, 0.15)
+    assert offset_1 == pytest.approx(-0.15)
+    assert bandit.total_steps == steps_before
+    assert bandit.arms[ToolArm.Z3_CVC5_SMT].pulls == pulls_before
+    assert bandit.get_arm_ucb_score(ToolArm.Z3_CVC5_SMT) == pytest.approx(score_before - 0.15)
+
+    # Clamping to [-0.40, 0.0] without pull increment
+    offset_2 = bandit.penalize_arm(ToolArm.Z3_CVC5_SMT, 0.95)
+    assert offset_2 == pytest.approx(-0.40)
+    assert bandit.total_steps == steps_before
+    assert bandit.arms[ToolArm.Z3_CVC5_SMT].pulls == pulls_before
+
+    # Cognee FP penalty normalized to negative [-0.40, -0.15] convention
+    mem = SophiaEpisodicMemory(db_path=":memory:")
+    cognee = CogneeFeedbackEngine(mem)
+    r1 = cognee.load_ucb1_penalty_and_rules("PAT-NEG-01", is_false_positive=True, exec_id="EX-1")
+    r2 = cognee.load_ucb1_penalty_and_rules("PAT-NEG-01", is_false_positive=True, exec_id="EX-2")
+    r3 = cognee.load_ucb1_penalty_and_rules("PAT-NEG-01", is_false_positive=True, exec_id="EX-3")
+    assert r1.status == "WATCHLIST" and r1.ucb1_penalty == pytest.approx(-0.15)
+    assert r2.status == "WATCHLIST" and r2.ucb1_penalty == pytest.approx(-0.30)
+    assert r3.status == "DEMOTED_IN_BANDIT" and r3.ucb1_penalty == pytest.approx(-0.40)
+    assert -0.40 <= r1.ucb1_penalty <= -0.15
+    assert -0.40 <= r2.ucb1_penalty <= -0.15
+    assert -0.40 <= r3.ucb1_penalty <= -0.15
+
+
+def test_pkg05_monetizer_ids_contains_f5_synchronized_with_diagram() -> None:
+    """PKG-05 Part A (F-14): MONETIZER_IDS contains 'F5' instead of 'E1', matching DIAGRAM_MONETIZER_IDS_7."""
+    from src.sui_audit_workflow.triplet_matrix_and_control import DIAGRAM_MONETIZER_IDS_7, MONETIZER_IDS, PRODUCER_IDS
+
+    assert "F5" in MONETIZER_IDS
+    assert "E1" not in MONETIZER_IDS
+    assert MONETIZER_IDS == DIAGRAM_MONETIZER_IDS_7
+    assert set(PRODUCER_IDS).isdisjoint(set(MONETIZER_IDS))
+
+
+def test_pkg06_move_lock_and_module_stem_overlap_populate_upgraded_from_w2_and_graphnosis_cascade(tmp_path: Path) -> None:
+    """PKG-06 (F-05): Move.lock/Move.toml & module-stem overlap populate upgraded_from, fire W2_VERSION_SKEW, and trigger Graphnosis cascade."""
+    from edge_memory.graphnosis_engine import AssertionStatus, GraphnosisEngine
+    from scripts.shadow_movy_l0_l9_engine import resolve_package_upgrades
+
+    # 1. Pair connected via Move.lock original-published-id / latest-published-id (without *_v1 / *_v2 naming)
+    pkg_old = _build_package_from_source(tmp_path, "cetus_pool_origin", VULNERABLE_MOVE_V1, version=1)
+    (Path(pkg_old.root_path) / "Move.toml").write_text(
+        '[package]\nname = "cetus_pool_origin"\npublished-at = "0x1111aaaa"\n',
+        encoding="utf-8",
+    )
+    pkg_new = _build_package_from_source(
+        tmp_path,
+        "cetus_pool_upgraded",
+        "module defi::vulnerable_core { public fun noop_after_upgrade() {} }",
+        version=1,
+        upgraded_from=None,
+    )
+    (Path(pkg_new.root_path) / "Move.lock").write_text(
+        '[move]\nversion = 3\n\n[env.mainnet]\noriginal-published-id = "0x1111aaaa"\n'
+        'latest-published-id = "0x2222bbbb"\npublished-version = "2"\n',
+        encoding="utf-8",
+    )
+
+    # 2. Pair connected purely via module-stem overlap + version skew (without Move.lock IDs or *_v1/*_v2 suffix)
+    pkg_stem_old = _build_package_from_source(tmp_path, "navi_lending_base", VULNERABLE_MOVE_V1, version=1)
+    pkg_stem_new = _build_package_from_source(
+        tmp_path,
+        "navi_lending_next",
+        "module defi::vulnerable_core { public fun next_entry() {} }",
+        version=2,
+        upgraded_from=None,
+    )
+
+    resolved = resolve_package_upgrades([pkg_old, pkg_new, pkg_stem_old, pkg_stem_new])
+    assert pkg_new.upgraded_from == "cetus_pool_origin"
+    assert pkg_new.version == 2
+    assert pkg_stem_new.upgraded_from == "navi_lending_base"
+    assert ("cetus_pool_upgraded", "cetus_pool_origin") in resolved
+    assert ("navi_lending_next", "navi_lending_base") in resolved
+
+    # Prepare GraphnosisEngine with an active CONFIRMED assertion on cetus_pool_origin
+    gai_engine = GraphnosisEngine(file_path=str(tmp_path / "graphnosis.gai"))
+    gai_engine.add_node("cetus_pool_origin", kind="Package", label="cetus_pool_origin")
+    gai_engine.create_assertion(
+        assertion_id="ASSERT-V1-POOL",
+        subject_node_id="cetus_pool_origin",
+        invariant_rule="reserve_a * reserve_b >= k",
+        initial_status=AssertionStatus.CONFIRMED,
+    )
+
+    db_path = tmp_path / "kuzu_l2_pkg06"
+    with KuzuL2Graph(db_path=str(db_path), graphnosis_engine=gai_engine) as g:
+        assert g.ensure_open(read_only=False) is True
+        g.populate([pkg_old, pkg_new, pkg_stem_old, pkg_stem_new])
+        assert g.last_populate_errors == []
+        breakdown = g.get_edge_breakdown()
+        assert breakdown["upgraded_from"] == 2
+
+        w_res = g.run_queries_w1_w10()
+        assert w_res["query_errors"] == {}
+        assert w_res["W2_VERSION_SKEW"]["error"] is None
+        assert w_res["W2_VERSION_SKEW"]["hit_count"] > 0
+        w2_new_pkgs = {row[1] for row in w_res["W2_VERSION_SKEW"]["hits"]}
+        assert "cetus_pool_upgraded" in w2_new_pkgs
+        assert "navi_lending_next" in w2_new_pkgs
+
+        # Verify GraphnosisEngine.trigger_upgrade_cascade fired and invalidated V1 assertion to STALE
+        assert any(
+            c["old_package"] == "cetus_pool_origin" and c["new_package"] == "cetus_pool_upgraded" and c["stale_count"] == 1
+            for c in g.last_upgrade_cascades
+        )
+        assert gai_engine.assertions["ASSERT-V1-POOL"].status == AssertionStatus.STALE
+

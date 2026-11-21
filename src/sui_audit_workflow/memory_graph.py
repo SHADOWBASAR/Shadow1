@@ -1611,13 +1611,13 @@ class CogneeFeedbackEngine:
             else:
                 current_fp = 1 if is_false_positive else 0
 
-            # 3x False Positive automatically demotes in UCB1 scheduler
+            # 3x False Positive automatically demotes in UCB1 scheduler (canonical negative [-0.40, -0.15] convention)
             if current_fp >= 3:
                 status = "DEMOTED_IN_BANDIT"
-                penalty = min(0.95, 0.30 * current_fp)
+                penalty = round(max(-0.40, min(-0.15, -0.15 * current_fp)), 4)
             elif current_fp > 0:
                 status = "WATCHLIST"
-                penalty = 0.15 * current_fp
+                penalty = round(max(-0.40, min(-0.15, -0.15 * current_fp)), 4)
             else:
                 status = "ACTIVE"
                 penalty = 0.0

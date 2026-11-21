@@ -1218,6 +1218,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 let has_grounded_smt = grounded_smt_plan.is_grounded()
                     && !is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem);
+                if !dry_run && has_grounded_smt {
+                    let _ = stage_grounded_smt2_to_ipc_queue(
+                        &effective_ipc_dir,
+                        &resolved_ctx.target_name,
+                        &compiled_artifacts.property_id,
+                        &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                        storage_isolated,
+                    );
+                }
                 let mut missing_semantic_refs = Vec::new();
                 if matched_ring_spec.is_none() {
                     missing_semantic_refs.push(format!("ring_spec:{}::{}", active_seed.target_protocol, active_seed.target_module));
@@ -1794,6 +1803,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 raw_output = "Z3_cvc5_SMT skipped witness confirmation: SMT formula is an ungrounded free-variable template without concrete target transition constraints".to_string();
                             } else {
                                 spec_provenance = "BYTECODE_GROUNDED_SMT2".to_string();
+                                let queued_smt2 = stage_grounded_smt2_to_ipc_queue(
+                                    &effective_ipc_dir,
+                                    &resolved_ctx.target_name,
+                                    &compiled_artifacts.property_id,
+                                    &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                    storage_isolated,
+                                );
+                                if let Some(first_smt) = queued_smt2.first() {
+                                    real_evidence_refs.push(first_smt.display().to_string());
+                                }
                                 let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
                                 match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
                                     Ok(res) => {
@@ -1974,7 +1993,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             fork_cfg.checkpoint_end = resolved_ctx.checkpoint.saturating_add(10);
                             fork_cfg.use_grpc_streaming = false;
                             let fork_runner = ParallaxForkRunner::new(fork_cfg);
-                            let protos = [active_seed.target_protocol.as_str()];
+                            let coupled_protos = collect_coupled_replay_protocols(
+                                &active_seed.target_protocol,
+                                &markov_plan.matched_coupling_partners,
+                                &auto_combo_candidates,
+                            );
+                            let protos: Vec<&str> = coupled_protos.iter().map(String::as_str).collect();
                             match fork_runner
                                 .replay_checkpoints_with_candidate_ptb(
                                     &mission_key,
@@ -1985,6 +2009,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .await
                             {
                                 Ok(res) => {
+                                    parallax_slice_report = Some(res.clone());
                                     raw_output = format!(
                                         "{:?}\n[TreeTracesHarvested]: {}",
                                         res, harvested_trace_cnt
@@ -2305,7 +2330,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         pcfg.checkpoint_end = resolved_ctx.checkpoint.saturating_add(10);
                         pcfg.use_grpc_streaming = false;
                         let runner = shadow_rust_controller::parallax_fork::ParallaxForkRunner::new(pcfg);
-                        let proto_refs = [active_seed.target_protocol.as_str()];
+                        let coupled_protos = collect_coupled_replay_protocols(
+                            &active_seed.target_protocol,
+                            &markov_plan.matched_coupling_partners,
+                            &auto_combo_candidates,
+                        );
+                        let proto_refs: Vec<&str> = coupled_protos.iter().map(String::as_str).collect();
                         runner
                             .replay_checkpoints_with_candidate_ptb(
                                 &mission_key,
@@ -2337,6 +2367,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         ),
                                     }
                                 } else {
+                                    let _ = stage_grounded_smt2_to_ipc_queue(
+                                        &effective_ipc_dir,
+                                        &resolved_ctx.target_name,
+                                        &compiled_artifacts.property_id,
+                                        &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                        storage_isolated,
+                                    );
                                     let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
                                     match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
                                         Ok(r) => {
@@ -4888,6 +4925,13 @@ fn collect_sat_magic_numbers(
                     break;
                 }
             }
+        } else if let Some(witnesses) = val.get("witnesses").and_then(|v| v.as_array()) {
+            for item in witnesses.iter().rev() {
+                push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                if out.len() >= 24 {
+                    break;
+                }
+            }
         } else if let Some(recent) = val.get("recent_races").and_then(|v| v.as_array()) {
             for item in recent.iter().rev() {
                 push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
@@ -5147,6 +5191,95 @@ fn sanitize_seed_tag(raw: &str) -> String {
     } else {
         cleaned
     }
+}
+
+/// Stages bytecode-grounded `.smt2` theorems (`;; [BYTECODE_GROUNDED_SMT2]`) into
+/// `effective_ipc_dir/grounded_smt_queue/` and `/dev/shm/shadow_ipc/grounded_smt_queue/`
+/// (`std::fs::create_dir_all` ahead of write) so `real_dual_solver_smt_racer.py` discovers and solves them (`PKG-01 / F-01`).
+fn stage_grounded_smt2_to_ipc_queue(
+    effective_ipc_dir: &std::path::Path,
+    target_name: &str,
+    property_id: &str,
+    smt2_theorem: &str,
+    storage_isolated: bool,
+) -> Vec<std::path::PathBuf> {
+    if is_ungrounded_free_var_smt(smt2_theorem) || !smt2_theorem.contains("[BYTECODE_GROUNDED_SMT2]") {
+        return Vec::new();
+    }
+    let mut queue_dirs = vec![effective_ipc_dir.join("grounded_smt_queue")];
+    if !storage_isolated && std::path::Path::new("/dev/shm").is_dir() {
+        let shm_queue = std::path::PathBuf::from("/dev/shm/shadow_ipc/grounded_smt_queue");
+        if !queue_dirs.iter().any(|d| d == &shm_queue) {
+            queue_dirs.push(shm_queue);
+        }
+    }
+    if let Ok(env_q) = std::env::var("SHADOW_GROUNDED_SMT_QUEUE") {
+        let trimmed = env_q.trim();
+        if !trimmed.is_empty() {
+            let env_path = std::path::PathBuf::from(trimmed);
+            if !queue_dirs.iter().any(|d| d == &env_path) {
+                queue_dirs.push(env_path);
+            }
+        }
+    }
+    let target_tag = sanitize_seed_tag(target_name);
+    let prop_tag = sanitize_seed_tag(property_id);
+    let file_name = format!("{}_{}.smt2", target_tag, prop_tag);
+    let mut written = Vec::new();
+    for q_dir in queue_dirs {
+        if std::fs::create_dir_all(&q_dir).is_ok() {
+            let dst = q_dir.join(&file_name);
+            if atomic_write_json_file(&dst, smt2_theorem).is_ok() {
+                written.push(dst);
+            }
+        }
+    }
+    written
+}
+
+/// Builds the ordered, deduplicated list of coupled protocols for `ToolArm::ParallaxForkReplay`
+/// from `target_protocol`, `matched_coupling_partners`, and `auto_combo_candidates` (`PKG-07 / F-06`).
+fn collect_coupled_replay_protocols(
+    target_protocol: &str,
+    matched_coupling_partners: &[String],
+    auto_combo_candidates: &[shadow_rust_controller::dual_graph::AutoComboCandidate],
+) -> Vec<String> {
+    let mut protos = Vec::new();
+    let push_unique = |list: &mut Vec<String>, candidate: &str| {
+        let trimmed = candidate.trim();
+        if !trimmed.is_empty() && !list.iter().any(|p| p.eq_ignore_ascii_case(trimmed)) {
+            list.push(trimmed.to_string());
+        }
+    };
+    push_unique(&mut protos, target_protocol);
+    for partner in matched_coupling_partners {
+        let clean = partner.split("::").next().unwrap_or(partner.as_str());
+        push_unique(&mut protos, clean);
+    }
+    let target_lc = target_protocol.trim().to_ascii_lowercase();
+    for combo in auto_combo_candidates {
+        let nodes = [
+            combo.producer_id.as_str(),
+            combo.propagator_id.as_str(),
+            combo.monetizer_id.as_str(),
+        ];
+        let combo_protos: Vec<&str> = nodes
+            .iter()
+            .filter_map(|n| n.split("::").next())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let matches_target = combo_protos.iter().any(|cp| {
+            let cp_lc = cp.to_ascii_lowercase();
+            cp_lc == target_lc || cp_lc.contains(&target_lc) || target_lc.contains(&cp_lc)
+        });
+        if matches_target {
+            for cp in combo_protos {
+                push_unique(&mut protos, cp);
+            }
+        }
+    }
+    protos
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -6616,5 +6749,44 @@ mod candidate_input_tests {
         assert!(!v.economic_bounty_eligible);
         assert!(v.is_technical_witness_sub_threshold());
         assert!(!v.is_false_positive_rejection());
+    }
+
+    #[test]
+    fn test_pkg01_grounded_smt2_queue_staging_and_pkg07_coupled_protocols() {
+        use super::{collect_coupled_replay_protocols, stage_grounded_smt2_to_ipc_queue};
+        use shadow_rust_controller::dual_graph::AutoComboCandidate;
+
+        let tmp = std::env::temp_dir().join(format!("shadow_pkg01_07_main_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let ungrounded = ";; [MODEL_SPEC_TEMPLATE]\n(set-logic QF_BV)\n(check-sat)\n";
+        assert!(
+            stage_grounded_smt2_to_ipc_queue(&tmp, "cetus_clmm", "PROP_014", ungrounded, true).is_empty(),
+            "ungrounded template must never be staged into grounded_smt_queue"
+        );
+
+        let grounded = ";; [BYTECODE_GROUNDED_SMT2] target=pool::checked_shlw archetype=A1_Q64_64_SHLW_OVERFLOW\n(set-logic QF_BV)\n(declare-const pre_val (_ BitVec 256))\n(assert (bvugt pre_val (_ bv1 256)))\n(check-sat)\n";
+        let staged = stage_grounded_smt2_to_ipc_queue(&tmp, "cetus_clmm", "PROP_014", grounded, true);
+        assert_eq!(staged.len(), 1);
+        assert!(staged[0].is_file());
+        assert!(staged[0].parent().unwrap().ends_with("grounded_smt_queue"));
+        assert!(std::fs::read_to_string(&staged[0]).unwrap().contains("[BYTECODE_GROUNDED_SMT2]"));
+
+        let combos = vec![AutoComboCandidate {
+            producer_id: "Cetus::pool::flash_swap".to_string(),
+            propagator_id: "NAVI::oracle::update_price".to_string(),
+            monetizer_id: "DeepBook::clob::place_market_order".to_string(),
+            seed_evidence: vec!["W4_LAG".to_string()],
+            priority_hint: 0.92,
+        }];
+        let protos = collect_coupled_replay_protocols(
+            "Cetus",
+            &["Scallop".to_string()],
+            &combos,
+        );
+        assert_eq!(protos, vec!["Cetus", "Scallop", "NAVI", "DeepBook"]);
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

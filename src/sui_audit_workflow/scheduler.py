@@ -41,18 +41,39 @@ class ArmStats:
     total_reward: float = 0.0
     empirical_mean: float = 0.0
     last_selected_step: int = 0
+    discounted_pulls: float = 0.0
+    discounted_reward: float = 0.0
+    penalty_offset: float = 0.0
 
 
 class Ucb1Bandit:
     """UCB1 Multi-Armed Bandit Scheduler for framework budget allocation.
 
-    a_t = argmax_{a in A} ( hat{mu}_a + c * sqrt(ln(t) / N_a(t)) )
+    a_t = argmax_{a in A} ( hat{mu}_a(gamma) + c * sqrt(ln(N(gamma)) / n_a(gamma)) + penalty_offset_a )
     """
 
-    def __init__(self, exploration_c: float = 1.41421356) -> None:
+    DEFAULT_GAMMA: float = 0.95
+
+    def __init__(self, exploration_c: float = 1.41421356, gamma: float = 0.95) -> None:
         self.exploration_c = exploration_c
+        self.gamma: float = float(gamma)
         self.total_steps: int = 0
+        self.total_discounted_pulls: float = 0.0
         self.arms: Dict[ToolArm, ArmStats] = {arm: ArmStats() for arm in ToolArm}
+
+    def get_arm_ucb_score(self, arm: ToolArm) -> float:
+        """Compute discounted UCB1 score including separate Cognee penalty_offset in [-0.40, 0.0]."""
+        stats = self.arms[arm]
+        if stats.pulls == 0:
+            return float("inf")
+        n_tot = max(
+            1.0,
+            self.total_discounted_pulls if self.total_discounted_pulls > 0.0 else float(self.total_steps),
+        )
+        eff_pulls = stats.discounted_pulls if stats.discounted_pulls > 1e-12 else float(stats.pulls)
+        ln_t = math.log(n_tot)
+        exploration_term = self.exploration_c * math.sqrt(ln_t / eff_pulls)
+        return stats.empirical_mean + exploration_term + stats.penalty_offset
 
     def select_arm(self) -> ToolArm:
         """Selects optimal tool arm. Unpulled arms get infinite priority."""
@@ -60,13 +81,11 @@ class Ucb1Bandit:
             if self.arms[arm].pulls == 0:
                 return arm
 
-        ln_t = math.log(self.total_steps)
         best_arm = ToolArm.MOVY_FUZZER
         highest_score = float("-inf")
 
-        for arm, stats in self.arms.items():
-            exploration_term = self.exploration_c * math.sqrt(ln_t / stats.pulls)
-            score = stats.empirical_mean + exploration_term
+        for arm in self.arms:
+            score = self.get_arm_ucb_score(arm)
             if score > highest_score:
                 highest_score = score
                 best_arm = arm
@@ -75,14 +94,28 @@ class Ucb1Bandit:
 
     def update_reward(self, arm: ToolArm, reward: float) -> None:
         self.total_steps += 1
+        for st in self.arms.values():
+            st.discounted_pulls *= self.gamma
+            st.discounted_reward *= self.gamma
         stats = self.arms[arm]
         stats.pulls += 1
         stats.total_reward += reward
-        stats.empirical_mean = stats.total_reward / stats.pulls
+        stats.discounted_pulls += 1.0
+        stats.discounted_reward += reward
+        stats.empirical_mean = (
+            stats.discounted_reward / stats.discounted_pulls
+            if stats.discounted_pulls > 1e-12
+            else (stats.total_reward / stats.pulls if stats.pulls > 0 else 0.0)
+        )
         stats.last_selected_step = self.total_steps
+        self.total_discounted_pulls = sum(st.discounted_pulls for st in self.arms.values())
 
-    def penalize_arm(self, arm: ToolArm, penalty: float = 1.0) -> None:
-        self.update_reward(arm, -abs(penalty))
+    def penalize_arm(self, arm: ToolArm, penalty: float = 0.15) -> float:
+        """Adjust separate penalty_offset clamped to [-0.40, 0.0] without incrementing pulls or total_steps."""
+        stats = self.arms[arm]
+        delta = -abs(float(penalty))
+        stats.penalty_offset = round(max(-0.40, min(0.0, stats.penalty_offset + delta)), 4)
+        return stats.penalty_offset
 
 
 class CircuitBreakerStatus(str, enum.Enum):

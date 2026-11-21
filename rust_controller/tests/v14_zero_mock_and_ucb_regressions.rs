@@ -2133,7 +2133,7 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
     assert_eq!(ToolArm::all_arms_with_parallax().len(), 10);
 
     let mut bandit = Ucb1Bandit::default();
-    assert!((bandit.discount_factor - 0.98).abs() < 1e-9, "Level-2 discount_factor must remain 0.98");
+    assert!((bandit.discount_factor - 0.95).abs() < 1e-9, "Level-2 discount_factor must be unified at 0.95 (PKG-04 / F-11)");
     let mut only_parallax = std::collections::HashSet::new();
     only_parallax.insert(ToolArm::ParallaxForkReplay);
     let (picked_arm, _, _) =

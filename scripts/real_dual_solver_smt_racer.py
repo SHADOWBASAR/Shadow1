@@ -152,10 +152,14 @@ def is_grounded_smt2_file(smt_path: str) -> tuple[bool, str]:
     return is_grounded_smt2_text(content)
 
 
-def parse_grounded_smt_metadata(smt_path: str) -> tuple[str, str]:
-    """Extract `(target_hint, predicate)` from `;; [BYTECODE_GROUNDED_SMT2]` header comments if present."""
+def parse_grounded_smt_details(smt_path: str) -> dict:
+    """Extract metadata (`target_hint`, `predicate`, `module`, `function`, `package_digest`)
+    from `;; [BYTECODE_GROUNDED_SMT2]` header comments if present."""
     target_hint = _derive_target_hint(smt_path)
     predicate = Path(smt_path).stem
+    module_name = ""
+    function_name = ""
+    package_digest = ""
     try:
         with open(smt_path, "r", encoding="utf-8", errors="ignore") as f:
             head = f.read(4096)
@@ -169,9 +173,54 @@ def parse_grounded_smt_metadata(smt_path: str) -> tuple[str, str]:
                 if known in raw_tgt or raw_tgt in known:
                     target_hint = known
                     break
+        m_mod = re.search(r"module=([A-Za-z0-9_\-]+)", head)
+        if m_mod:
+            module_name = m_mod.group(1)
+        m_fn = re.search(r"function=([A-Za-z0-9_\-]+)", head)
+        if m_fn:
+            function_name = m_fn.group(1)
+        m_pkg = re.search(r"package_digest=(0x[0-9a-fA-F]+)", head)
+        if m_pkg:
+            package_digest = m_pkg.group(1).lower()
     except OSError:
         pass
-    return target_hint, predicate
+    return {
+        "target_hint": target_hint,
+        "predicate": predicate,
+        "module": module_name,
+        "function": function_name,
+        "package_digest": package_digest,
+    }
+
+
+def parse_grounded_smt_metadata(smt_path: str) -> tuple[str, str]:
+    """Extract `(target_hint, predicate)` from `;; [BYTECODE_GROUNDED_SMT2]` header comments if present."""
+    details = parse_grounded_smt_details(smt_path)
+    return details["target_hint"], details["predicate"]
+
+
+def _extract_bv_witnesses_hex(out: str) -> list[str]:
+    """Extract 64..256-bit SMT bitvector witnesses from `#x...`, `#b...`, or `(_ bvN W)`."""
+    witnesses: list[str] = []
+    seen: set[str] = set()
+
+    def _add(hex_str: str) -> None:
+        norm = hex_str.lower()
+        if norm not in seen:
+            seen.add(norm)
+            witnesses.append(norm)
+
+    for hx in re.findall(r"#x[0-9a-fA-F]{16,64}", out):
+        _add(hx)
+    for bits in re.findall(r"#b([01]{64,256})", out):
+        width_hex = max(16, (len(bits) + 3) // 4)
+        _add(f"#x{int(bits, 2):0{width_hex}x}")
+    for val_s, width_s in re.findall(r"\(\s*_\s+bv(\d+)\s+(\d+)\s*\)", out):
+        width = int(width_s)
+        if width >= 64:
+            width_hex = max(16, (width + 3) // 4)
+            _add(f"#x{int(val_s):0{width_hex}x}")
+    return witnesses[:4]
 
 
 def build_p1_to_p8_smt2(seed_id: str, target_hint: str, params: list, variant: int) -> tuple:
@@ -208,13 +257,13 @@ def run_solver(cmd: list, solver_name: str) -> dict:
             elif ls == "unsat":
                 status = "UNSAT"
                 break
-        hex_vals = re.findall(r"#x[0-9a-fA-F]{16,64}", out)
+        hex_vals = _extract_bv_witnesses_hex(out)
         return {
             "solver": solver_name,
             "status": status,
             "elapsed_ms": elapsed_ms,
             "returncode": proc.returncode,
-            "witness_hex": hex_vals[:4],
+            "witness_hex": hex_vals,
             "raw_output": out[:400],
         }
     except subprocess.TimeoutExpired:
@@ -595,6 +644,71 @@ def _empty_grounded_metrics(cvc5_ver: str, z3_ver: str) -> dict:
     }
 
 
+def build_shm_witness_payload(balanced_shm: list[dict], metrics: dict) -> dict:
+    """Wrap balanced grounded witnesses with explicit `grounded_only` and `grounded_sat_count` metadata."""
+    grounded_sat_count = max(
+        int(metrics.get("sat_count", 0)),
+        int(metrics.get("z3_grounded_sat_count", 0)),
+        int(metrics.get("cvc5_grounded_sat_count", 0)),
+        len(balanced_shm),
+    )
+    return {
+        "grounded_only": True,
+        "grounded_sat_count": grounded_sat_count,
+        "z3_grounded_sat_count": int(metrics.get("z3_grounded_sat_count", 0)),
+        "cvc5_grounded_sat_count": int(metrics.get("cvc5_grounded_sat_count", 0)),
+        "witnesses": balanced_shm,
+    }
+
+
+def _select_prioritized_grounded_batch(
+    grounded_files: list[str],
+    seen_mtimes: dict,
+    ts_now: float,
+    grounded_queue_dir: str,
+    max_batch: int = 16,
+) -> list[tuple[str, float]]:
+    """Prioritize fresh `.smt2` files from `grounded_queue_dir` before secondary queue paths."""
+    q_real = os.path.realpath(grounded_queue_dir)
+    primary_files: list[str] = []
+    secondary_files: list[str] = []
+    for path in grounded_files:
+        real_parent = os.path.realpath(os.path.dirname(path))
+        if real_parent == q_real or real_parent.startswith(q_real + os.sep):
+            primary_files.append(path)
+        else:
+            secondary_files.append(path)
+
+    if not primary_files:
+        return select_racer_batch(secondary_files, seen_mtimes, ts_now, max_batch=max_batch)
+    if not secondary_files:
+        return select_racer_batch(primary_files, seen_mtimes, ts_now, max_batch=max_batch)
+
+    def _has_fresh(paths: list[str]) -> bool:
+        for p in paths:
+            try:
+                mt = os.path.getmtime(p) if os.path.exists(p) else 0.0
+            except OSError:
+                mt = 0.0
+            prev = seen_mtimes.get(p)
+            if prev is None or mt > prev[0] + 1e-6:
+                return True
+        return False
+
+    chosen: list[tuple[str, float]] = []
+    if _has_fresh(primary_files):
+        chosen.extend(select_racer_batch(primary_files, seen_mtimes, ts_now, max_batch=max_batch))
+    remaining = max_batch - len(chosen)
+    if remaining > 0 and _has_fresh(secondary_files):
+        chosen.extend(select_racer_batch(secondary_files, seen_mtimes, ts_now, max_batch=remaining))
+    if not chosen:
+        chosen.extend(select_racer_batch(primary_files, seen_mtimes, ts_now, max_batch=max_batch))
+        remaining = max_batch - len(chosen)
+        if remaining > 0:
+            chosen.extend(select_racer_batch(secondary_files, seen_mtimes, ts_now, max_batch=remaining))
+    return chosen
+
+
 def run_grounded_race_cycle(
     metrics: dict,
     seen_mtimes: dict,
@@ -610,31 +724,38 @@ def run_grounded_race_cycle(
     """Execute one strictly grounded race cycle over `;; [BYTECODE_GROUNDED_SMT2]` files.
 
     - Refuses any ungrounded `.smt2` template.
+    - Reads `/dev/shm/shadow_ipc/grounded_smt_queue/` with strict priority over legacy queue paths.
     - When queue is empty, writes 0 fake witnesses cleanly and persists honest grounded metrics.
     """
+    eff_q_dir = GROUNDED_SMT_QUEUE_DIR if grounded_queue_dir is None else grounded_queue_dir
     eff_metrics_path = METRICS_PATH if metrics_path is None else metrics_path
     eff_shm_witness = SHM_WITNESS_PATH if shm_witness_path is None else shm_witness_path
     eff_runs_dir = MOVY_RUNS_DIR if movy_runs_dir is None else movy_runs_dir
     ts_now = time.time() if now_ts is None else now_ts
 
     grounded_files, rejected_cnt = discover_grounded_smt_files(
-        grounded_queue_dir=grounded_queue_dir,
+        grounded_queue_dir=eff_q_dir,
         shm_dir=shm_dir,
         smt_dir=smt_dir,
     )
     metrics["grounded_only"] = True
     metrics["ungrounded_rejected_count"] = int(rejected_cnt)
 
-    new_batch = select_racer_batch(grounded_files, seen_mtimes, ts_now)
-    prepared: list[tuple[str, str, str, str]] = []
+    new_batch = _select_prioritized_grounded_batch(
+        grounded_files,
+        seen_mtimes,
+        ts_now,
+        eff_q_dir,
+    )
+    prepared: list[tuple[str, dict, str]] = []
     for smt_path, smt_mtime in new_batch:
         ok, _reason = is_grounded_smt2_file(smt_path)
         if not ok:
             metrics["ungrounded_rejected_count"] = int(metrics.get("ungrounded_rejected_count", 0)) + 1
             continue
         seen_mtimes[smt_path] = (smt_mtime, ts_now)
-        target_hint, pred = parse_grounded_smt_metadata(smt_path)
-        prepared.append((smt_path, target_hint, pred, smt_path))
+        details = parse_grounded_smt_details(smt_path)
+        prepared.append((smt_path, details, smt_path))
 
     if not prepared:
         # Keep only strictly grounded witnesses (empty list when no grounded witnesses exist).
@@ -645,7 +766,7 @@ def run_grounded_race_cycle(
             default_checkpoint=TARGET_CHECKPOINT,
             require_grounded=True,
         )
-        _atomic_write_json(eff_shm_witness, balanced_shm)
+        _atomic_write_json(eff_shm_witness, build_shm_witness_payload(balanced_shm, metrics))
         _atomic_write_json(eff_metrics_path, metrics)
         return {
             "raced": 0,
@@ -658,10 +779,12 @@ def run_grounded_race_cycle(
     total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as batch_pool:
-        race_results = list(batch_pool.map(lambda item: (item, race_smt2(item[3])), prepared))
+        race_results = list(batch_pool.map(lambda item: (item, race_smt2(item[2])), prepared))
 
     sat_added = 0
-    for (seed_path, target_hint, pred, smt_path), (r_cvc5, r_z3) in race_results:
+    for (seed_path, details, smt_path), (r_cvc5, r_z3) in race_results:
+        target_hint = details["target_hint"]
+        pred = details["predicate"]
         metrics["total_races"] = int(metrics.get("total_races", 0)) + 1
         total_cvc5_ms += r_cvc5["elapsed_ms"]
         total_z3_ms += r_z3["elapsed_ms"]
@@ -688,6 +811,8 @@ def run_grounded_race_cycle(
 
         witness_hex = r_cvc5["witness_hex"] or r_z3["witness_hex"]
         witness_u64 = [int(h[-16:], 16) for h in witness_hex]
+        witness_u256 = [str(int(h[2:], 16)) for h in witness_hex]
+        magic_numbers = list(dict.fromkeys(witness_u256 + [str(u) for u in witness_u64] + witness_hex))
 
         entry = {
             "timestamp": int(time.time()),
@@ -710,8 +835,16 @@ def run_grounded_race_cycle(
             },
             "witness_hex": witness_hex,
             "witness_u64": witness_u64,
-            "magic_numbers": [str(u) for u in witness_u64] + witness_hex,
+            "witness_u256": witness_u256,
+            "magic_numbers": magic_numbers,
         }
+        if details.get("module"):
+            entry["target_module"] = details["module"]
+        if details.get("function"):
+            entry["target_function"] = details["function"]
+        if details.get("package_digest"):
+            entry["package_digest"] = details["package_digest"]
+
         metrics["recent_races"].append(entry)
         if len(metrics["recent_races"]) > 120:
             metrics["recent_races"] = metrics["recent_races"][-120:]
@@ -720,7 +853,7 @@ def run_grounded_race_cycle(
             f"Grounded Race #{metrics['total_races']} [{target_hint}@{TARGET_CHECKPOINT}:{pred}] -> "
             f"cvc5={r_cvc5['status']} ({r_cvc5['elapsed_ms']}ms) vs "
             f"z3={r_z3['status']} ({r_z3['elapsed_ms']}ms) | winner={winner} | "
-            f"witness_u64={witness_u64[:2]}"
+            f"witness_u256={witness_u256[:2]}"
         )
 
         if witness_hex and (r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT"):
@@ -740,7 +873,7 @@ def run_grounded_race_cycle(
         default_checkpoint=TARGET_CHECKPOINT,
         require_grounded=True,
     )
-    _atomic_write_json(eff_shm_witness, balanced_shm)
+    _atomic_write_json(eff_shm_witness, build_shm_witness_payload(balanced_shm, metrics))
     _atomic_write_json(eff_metrics_path, metrics)
     return {
         "raced": len(prepared),

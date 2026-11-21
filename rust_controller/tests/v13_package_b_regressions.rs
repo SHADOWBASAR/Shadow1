@@ -305,9 +305,9 @@ fn test_v13_b1_exit_code_mapping_unavailable_arm_masking_and_target_fail_closed(
 
 #[tokio::test]
 async fn test_v13_b2_cognee_idempotency_penalty_clamp_and_sqlite_bandit_persistence() {
-    // Part A: Non-upward penalty clamp + distinct discount/decay parameters (0.98 vs 0.95)
+    // Part A: Non-upward penalty clamp + unified 0.95 discount/decay parameter (PKG-04 / F-11)
     let mut bandit = Ucb1Bandit::default();
-    assert!((bandit.discount_factor - 0.98).abs() < 1e-9);
+    assert!((bandit.discount_factor - 0.95).abs() < 1e-9);
     bandit.apply_cognee_fp_penalty(ToolArm::MovyFuzzer, 1);
     assert!((bandit.cognee_penalty_offset[&ToolArm::MovyFuzzer] - (-0.15)).abs() < 1e-9);
     bandit.apply_cognee_fp_penalty(ToolArm::MovyFuzzer, 1);

@@ -18,7 +18,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 
 @dataclass
@@ -58,14 +58,34 @@ class RuleEvaluationResult:
     severity: str  # "HIGH", "CRITICAL", "INFO"
 
 
+class CandidateValidationResult(NamedTuple):
+    """Deterministic pre-compilation validation tuple `(is_valid, matched_rules, rejection_reason)`."""
+
+    is_valid: bool
+    matched_rules: List[str]
+    rejection_reason: Optional[str]
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, str):
+            if key in ("is_valid", "matched_rules", "rejection_reason"):
+                return getattr(self, key)
+            raise KeyError(key)
+        return tuple.__getitem__(self, key)
+
+
 def _default_metta_rules_path() -> str:
     env_path = os.environ.get("SHADOW_PUMA_METTA_PATH", "").strip()
     if env_path:
         return env_path
-    local_candidate = Path(__file__).resolve().parent / "move_rules.metta"
-    if local_candidate.exists():
-        return str(local_candidate)
-    return str(Path(__file__).resolve().parents[1] / "data" / "memory" / "move_rules.metta")
+    repo_root = Path(__file__).resolve().parents[1]
+    for candidate in (
+        Path(__file__).resolve().parent / "move_rules.metta",
+        repo_root / "data" / "memory" / "move_rules.metta",
+        repo_root / "data" / "knowledge" / "move_rules.metta",
+    ):
+        if candidate.exists():
+            return str(candidate)
+    return str(repo_root / "data" / "memory" / "move_rules.metta")
 
 
 def _tokenize_metta(source: str) -> List[Tuple[str, str]]:
@@ -511,6 +531,224 @@ class PumaSymbolicEngine:
             details=f"Context packet for worker '{target_llm}' strictly satisfies hygiene constraints.",
             severity="INFO",
         )
+
+    @staticmethod
+    def _coerce_abilities(raw: Any) -> Set[str]:
+        if isinstance(raw, (set, frozenset, list, tuple)):
+            return {str(a).strip().lower() for a in raw if str(a).strip()}
+        if isinstance(raw, str):
+            return {tok.strip().lower() for tok in re.split(r"[\s,|]+", raw) if tok.strip()}
+        return set()
+
+    @classmethod
+    def _coerce_struct_defs(cls, candidate: Any) -> List[StructDef]:
+        if isinstance(candidate, StructDef):
+            return [candidate]
+        if not isinstance(candidate, dict):
+            sdef = getattr(candidate, "struct_def", None)
+            if isinstance(sdef, StructDef):
+                return [sdef]
+            return []
+
+        structs: List[StructDef] = []
+        raw_sdef = candidate.get("struct_def")
+        if isinstance(raw_sdef, StructDef):
+            structs.append(raw_sdef)
+        elif isinstance(raw_sdef, dict):
+            structs.append(
+                StructDef(
+                    name=str(raw_sdef.get("name") or candidate.get("struct_name") or "TargetStruct"),
+                    abilities=cls._coerce_abilities(raw_sdef.get("abilities", ())),
+                    fields=dict(raw_sdef.get("fields") or {}),
+                    module_name=str(raw_sdef.get("module_name") or candidate.get("module_name") or "main"),
+                )
+            )
+
+        for item in candidate.get("structs") or []:
+            if isinstance(item, StructDef):
+                structs.append(item)
+            elif isinstance(item, dict):
+                structs.append(
+                    StructDef(
+                        name=str(item.get("name") or "TargetStruct"),
+                        abilities=cls._coerce_abilities(item.get("abilities", ())),
+                        fields=dict(item.get("fields") or {}),
+                        module_name=str(item.get("module_name") or candidate.get("module_name") or "main"),
+                    )
+                )
+
+        if not structs and ("abilities" in candidate or "struct_name" in candidate):
+            structs.append(
+                StructDef(
+                    name=str(candidate.get("struct_name") or candidate.get("name") or candidate.get("invariant_id") or "TargetStruct"),
+                    abilities=cls._coerce_abilities(candidate.get("abilities", ())),
+                    fields=dict(candidate.get("fields") or {}),
+                    module_name=str(candidate.get("module_name") or "main"),
+                )
+            )
+        return structs
+
+    @staticmethod
+    def _coerce_ptb_commands(candidate: Any) -> List[PtbCommand]:
+        raw_cmds = (
+            candidate.get("ptb_commands") or candidate.get("commands")
+            if isinstance(candidate, dict)
+            else getattr(candidate, "ptb_commands", None)
+        )
+        if not raw_cmds:
+            return []
+        cmds: List[PtbCommand] = []
+        for idx, c in enumerate(raw_cmds):
+            if isinstance(c, PtbCommand):
+                cmds.append(c)
+            elif isinstance(c, dict):
+                cmds.append(
+                    PtbCommand(
+                        command_index=int(c.get("command_index", idx)),
+                        command_type=str(c.get("command_type") or "MoveCall"),
+                        target_module=str(c.get("target_module") or "main"),
+                        target_function=str(c.get("target_function") or ""),
+                        arguments=[str(a) for a in (c.get("arguments") or [])],
+                        produces_output=[str(o) for o in (c.get("produces_output") or [])],
+                    )
+                )
+        return cmds
+
+    def validate_candidate_invariants(self, candidates: Any) -> List[CandidateValidationResult]:
+        """Deterministic pre-compilation validator over candidate invariants using loaded MeTTa rules.
+
+        Evaluates Hot-Potato linearity (`is-hot-potato`, `validate-hot-potato-consumption`),
+        ability drop/store and `can-public-transfer` (`validate-transfer-safety`), and optional
+        context hygiene (`validate-context-hygiene`, `is-verified-ground-truth`) before
+        PropertySpec compilation.
+
+        Returns a list of `(is_valid, matched_rules, rejection_reason)` results (one per candidate).
+        """
+        if candidates is None:
+            return []
+        if isinstance(candidates, dict) or isinstance(candidates, StructDef):
+            candidate_list = [candidates]
+        elif isinstance(candidates, Iterable) and not isinstance(candidates, (str, bytes)):
+            candidate_list = list(candidates)
+        else:
+            candidate_list = [candidates]
+
+        if not self.parsed_metta_rules and self.metta_file_path and os.path.exists(self.metta_file_path):
+            self.load_metta_rules()
+
+        builtins = {"has-ability": lambda s, ab: str(ab) in s.abilities}
+        results: List[CandidateValidationResult] = []
+
+        for cand in candidate_list:
+            matched_rules: List[str] = []
+            rejection_reasons: List[str] = []
+
+            def _add_rule(name: str) -> None:
+                if name not in matched_rules:
+                    matched_rules.append(name)
+
+            cand_dict: Dict[str, Any] = cand if isinstance(cand, dict) else {}
+            structs = self._coerce_struct_defs(cand)
+            ptb_cmds = self._coerce_ptb_commands(cand)
+            transfer_fn = str(
+                cand_dict.get("transfer_function")
+                or cand_dict.get("transfer_method")
+                or cand_dict.get("target_function")
+                or cand_dict.get("function_name")
+                or ""
+            ).strip()
+            kind = str(cand_dict.get("kind") or cand_dict.get("role") or cand_dict.get("struct_kind") or "").strip().lower()
+
+            for sdef in structs:
+                # 1. MeTTa is-hot-potato & Hot-Potato Linearity
+                if "is-hot-potato" in self.parsed_metta_rules:
+                    is_hp = bool(self.evaluate_metta_rule("is-hot-potato", [sdef], builtins))
+                    _add_rule("is-hot-potato")
+                else:
+                    is_hp = sdef.is_hot_potato
+
+                if (kind == "hot_potato" or cand_dict.get("is_hot_potato") is True) and not is_hp:
+                    _add_rule("validate-hot-potato-consumption")
+                    rejection_reasons.append(
+                        f"Hot-Potato struct '{sdef.name}' illegally carries drop/store abilities: {sorted(sdef.abilities)}"
+                    )
+
+                if ptb_cmds:
+                    hp_res = self.check_hot_potato_linearity(sdef, ptb_cmds)
+                    _add_rule("validate-hot-potato-consumption")
+                    if not hp_res.passed:
+                        rejection_reasons.append(hp_res.details)
+                elif is_hp and (
+                    cand_dict.get("consumed") is False
+                    or cand_dict.get("hot_potato_consumed") is False
+                    or cand_dict.get("unconsumed_hot_potato") is True
+                ):
+                    _add_rule("validate-hot-potato-consumption")
+                    rejection_reasons.append(
+                        f"Hot-Potato '{sdef.name}' is marked unconsumed within PTB scope."
+                    )
+
+                # 2. MeTTa can-public-transfer & Ability Drop/Store / Transfer Safety
+                if "can-public-transfer" in self.parsed_metta_rules:
+                    can_pub = bool(self.evaluate_metta_rule("can-public-transfer", [sdef], builtins))
+                    _add_rule("can-public-transfer")
+                else:
+                    can_pub = sdef.can_public_transfer
+
+                if kind == "capability" and ("copy" in sdef.abilities or "drop" in sdef.abilities):
+                    _add_rule("validate-transfer-safety")
+                    rejection_reasons.append(
+                        f"Capability struct '{sdef.name}' must not have 'copy' or 'drop' abilities: {sorted(sdef.abilities)}"
+                    )
+
+                if cand_dict.get("require_public_transfer") is True and not can_pub:
+                    _add_rule("validate-transfer-safety")
+                    rejection_reasons.append(
+                        f"Struct '{sdef.name}' lacks key+store abilities required by can-public-transfer (has {sorted(sdef.abilities)})."
+                    )
+
+                if transfer_fn:
+                    tr_res = self.check_ability_invariance(sdef, transfer_fn)
+                    _add_rule("validate-transfer-safety")
+                    if not tr_res.passed:
+                        rejection_reasons.append(tr_res.details)
+
+            # 3. Context hygiene / verified ground truth (when present on candidate)
+            ctx_pkt = cand_dict.get("context_packet")
+            if ctx_pkt is None and ("target_slice_ast" in cand_dict or "hypotheses" in cand_dict):
+                ctx_pkt = cand_dict
+            if isinstance(ctx_pkt, dict):
+                hyg_res = self.check_context_hygiene(
+                    ctx_pkt, target_llm=str(cand_dict.get("target_llm") or "Argon")
+                )
+                _add_rule("validate-context-hygiene")
+                if not hyg_res.passed:
+                    rejection_reasons.append(hyg_res.details)
+
+            if cand_dict.get("require_verified_ground_truth") is True:
+                claim_status = str(
+                    cand_dict.get("assertion_status") or cand_dict.get("claim_status") or "HYPOTHESIZED"
+                ).upper()
+                _add_rule("is-verified-ground-truth")
+                is_truth = (
+                    bool(self.evaluate_metta_rule("is-verified-ground-truth", [claim_status]))
+                    if "is-verified-ground-truth" in self.parsed_metta_rules
+                    else claim_status in ("CONFIRMED", "EXTRACTED")
+                )
+                if not is_truth:
+                    rejection_reasons.append(
+                        f"Candidate claim status '{claim_status}' is not verified ground truth."
+                    )
+
+            results.append(
+                CandidateValidationResult(
+                    is_valid=len(rejection_reasons) == 0,
+                    matched_rules=matched_rules,
+                    rejection_reason="; ".join(rejection_reasons) if rejection_reasons else None,
+                )
+            )
+
+        return results
 
 
 if __name__ == "__main__":

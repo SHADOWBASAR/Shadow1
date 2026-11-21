@@ -2691,11 +2691,63 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes `movy sui fuzz` using resolved PARALLAX checkpoint/RPC and a stable per-target worker out_dir (NEVER `-f`).
-    pub async fn run_movy_fuzzer_with_context(
+    /// Resolves any existing dynamic Move oracle source file (`shadow_oracle_<target>.move`) for `--extra-sources`,
+    /// checking `explicit_oracle`, `SHADOW_IPC_DIR/oracles/`, `/dev/shm/shadow_ipc/oracles/`, and `data/memory/shadow_ipc/oracles/`.
+    pub fn resolve_extra_oracle_sources_for_target(
+        target_name: &str,
+        explicit_oracle: Option<&Path>,
+    ) -> Vec<PathBuf> {
+        let mut sources = Vec::new();
+        if let Some(p) = explicit_oracle {
+            if p.is_file() {
+                sources.push(p.to_path_buf());
+                return sources;
+            }
+        }
+        let cleaned_tag: String = target_name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let file_name = format!(
+            "shadow_oracle_{}.move",
+            if cleaned_tag.is_empty() { "seed" } else { &cleaned_tag }
+        );
+        let mut candidates = Vec::new();
+        if let Ok(ipc_env) = std::env::var("SHADOW_IPC_DIR") {
+            let trimmed = ipc_env.trim();
+            if !trimmed.is_empty() {
+                candidates.push(PathBuf::from(trimmed).join("oracles").join(&file_name));
+            }
+        }
+        let is_isolated = std::env::var("SHADOW_ISOLATED")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        if !is_isolated {
+            candidates.push(PathBuf::from("/dev/shm/shadow_ipc/oracles").join(&file_name));
+            candidates.push(PathBuf::from("data/memory/shadow_ipc/oracles").join(&file_name));
+        }
+        for cand in candidates {
+            if cand.is_file() {
+                sources.push(cand);
+                break;
+            }
+        }
+        sources
+    }
+
+    /// Builds the `movy sui fuzz` CLI argument list for `ctx`, automatically attaching `--extra-sources <path>`
+    /// whenever `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move` (or `explicit_oracle`) exists (`PKG-03 / F-02`).
+    pub fn build_movy_fuzzer_args_for_context(
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
-    ) -> Result<ProcessRunResult, std::io::Error> {
+        explicit_oracle: Option<&Path>,
+    ) -> Result<Vec<String>, String> {
         let shm_base = Self::effective_worker_shm_base();
         let _ = std::fs::create_dir_all(&shm_base);
         Self::prune_legacy_timestamped_worker_dirs(&shm_base, &ctx.target_name);
@@ -2708,6 +2760,8 @@ impl VmExecutionBridge {
             Some(&ctx.package_path),
         );
         let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
+        let extra_sources = Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, explicit_oracle);
+        let _pkg_bytecode_digest = Self::compute_package_bytecode_digest(&ctx.package_path).ok();
         let install_dir = shm_base.join(format!("install_{}", ctx.target_name));
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
@@ -2719,6 +2773,7 @@ impl VmExecutionBridge {
             time_limit_secs: Some(timeout_secs),
             out_dir: Some(worker_out),
             install_dir: Some(install_dir),
+            extra_sources,
             privilege_functions: priv_funcs,
             object_addresses: gate_a_objects,
             typed_bug_abort: false,
@@ -2728,7 +2783,15 @@ impl VmExecutionBridge {
             pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
             ..Default::default()
         };
-        let args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzz, &ctx.package_path, &opts)
+        Self::build_movy_cmd_args(MovySubcommand::SuiFuzz, &ctx.package_path, &opts)
+    }
+
+    /// Executes `movy sui fuzz` using resolved PARALLAX checkpoint/RPC and a stable per-target worker out_dir (NEVER `-f`).
+    pub async fn run_movy_fuzzer_with_context(
+        ctx: &ResolvedTargetContext,
+        timeout_secs: u64,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_fuzzer_args_for_context(ctx, timeout_secs, None)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
         Self::exec_movy_cmd(&args, timeout_secs.saturating_add(15), "movy sui fuzz").await
@@ -3533,8 +3596,8 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes internal `cargo fuzz run <target>` harnesses via `shadow_adapter_rust_fuzz::RustFuzzRunner`.
-    /// Returns `exit_code = 127` with `ToolUnavailable` if `cargo-fuzz` is not installed.
+    /// Legacy test compatibility shim (`tests/framework_evidence.rs`); 0 production callers in `main.rs` (`PKG-09 / F-16`).
+    #[doc(hidden)]
     pub async fn run_rust_fuzz_cli(
         target_name: &str,
         max_len: usize,
@@ -6029,6 +6092,52 @@ mod tests {
         );
         assert!(fallback_args.contains(&"--checkpoint".to_string()));
         assert!(fallback_args.contains(&"--epoch".to_string()));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_movy_fuzzer_args_include_extra_sources_when_oracle_exists() {
+        let base = std::env::temp_dir().join(format!("shadow_extra_sources_oracle_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let oracle_dir = base.join("oracles");
+        std::fs::create_dir_all(&oracle_dir).unwrap();
+        let pkg_dir = base.join("cetus_pkg");
+        std::fs::create_dir_all(&pkg_dir).unwrap();
+        std::fs::write(pkg_dir.join("Move.toml"), "[package]\nname = \"cetus_clmm\"\n").unwrap();
+
+        let ctx = ResolvedTargetContext {
+            target_name: "cetus_clmm".to_string(),
+            package_path: pkg_dir,
+            snapshot_dir: None,
+            env_bin_path: None,
+            fuzz_meta_path: None,
+            seed_path: None,
+            parallax_rpc: "http://127.0.0.1:9005".to_string(),
+            checkpoint: 341_905_794,
+        };
+
+        let oracle_file = oracle_dir.join("shadow_oracle_cetus_clmm.move");
+        std::fs::write(&oracle_file, "module shadow::oracle_cetus {}\n").unwrap();
+
+        let args_with_oracle = VmExecutionBridge::build_movy_fuzzer_args_for_context(
+            &ctx,
+            60,
+            Some(&oracle_file),
+        )
+        .expect("build_movy_fuzzer_args_for_context should succeed with explicit oracle");
+        assert!(
+            args_with_oracle
+                .windows(2)
+                .any(|w| w[0] == "--extra-sources" && w[1] == oracle_file.display().to_string()),
+            "expected --extra-sources <oracle_path> in movy sui fuzz args: {:?}",
+            args_with_oracle
+        );
+
+        let missing_oracle = oracle_dir.join("nonexistent_oracle.move");
+        let resolved_missing =
+            VmExecutionBridge::resolve_extra_oracle_sources_for_target("nonexistent_pkg_xyz", Some(&missing_oracle));
+        assert!(resolved_missing.is_empty());
 
         let _ = std::fs::remove_dir_all(&base);
     }

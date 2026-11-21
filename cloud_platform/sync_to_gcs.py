@@ -8,12 +8,12 @@ bucket = client.bucket(BUCKET_NAME)
 
 files_to_sync = [
     (r"C:\Users\User\Desktop\Shadow1\README.md", "docs/README.md"),
-    (r"C:\Users\User\Desktop\Shadow1\00-NAVIGATION-HUB.md", "docs/00-NAVIGATION-HUB.md"),
-    (r"C:\Users\User\Desktop\Shadow1\00-NAVIGATION-HUB.md", "bootstrap/00-NAVIGATION-HUB.md"),
+    (r"C:\Users\User\Desktop\Shadow1\docs\00-NAVIGATION-HUB.md", "docs/00-NAVIGATION-HUB.md"),
+    (r"C:\Users\User\Desktop\Shadow1\docs\00-NAVIGATION-HUB.md", "bootstrap/00-NAVIGATION-HUB.md"),
     (r"C:\Users\User\Desktop\Shadow1\WORKTREE_INDEX.json", "docs/WORKTREE_INDEX.json"),
     (r"C:\Users\User\Desktop\Shadow1\WORKTREE_INDEX.json", "bootstrap/WORKTREE_INDEX.json"),
-    (r"C:\Users\User\Desktop\Shadow1\00-MASTER-ARCHITECTURE-PLAN.md", "docs/00-MASTER-ARCHITECTURE-PLAN.md"),
-    (r"C:\Users\User\Desktop\Shadow1\00-MASTER-ARCHITECTURE-PLAN.md", "bootstrap/00-MASTER-ARCHITECTURE-PLAN.md"),
+    (r"C:\Users\User\Desktop\Shadow1\docs\00-MASTER-ARCHITECTURE-PLAN.md", "docs/00-MASTER-ARCHITECTURE-PLAN.md"),
+    (r"C:\Users\User\Desktop\Shadow1\docs\00-MASTER-ARCHITECTURE-PLAN.md", "bootstrap/00-MASTER-ARCHITECTURE-PLAN.md"),
     (r"C:\Users\User\Desktop\Shadow1\GEMINI.md", "docs/GEMINI.md"),
     (r"C:\Users\User\Desktop\Shadow1\AGENTS.md", "docs/AGENTS.md"),
     (r"C:\Users\User\Desktop\Shadow1\docs\01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md", "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md"),

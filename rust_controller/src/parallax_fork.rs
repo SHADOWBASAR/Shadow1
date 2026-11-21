@@ -259,6 +259,15 @@ impl ParallaxReplayReport {
             || self.status.contains("replayed_candidate_ptb")
     }
 
+    /// Returns whether this replay evaluated a multi-protocol cross-PTB (`has_concrete_candidate_ptb() && protocols_evaluated.len() >= 2`).
+    pub fn executed_cross_protocol_ptb(&self) -> bool {
+        if self.status.contains("exec_cross_ptb=false") {
+            return false;
+        }
+        self.status.contains("exec_cross_ptb=true")
+            || (self.has_concrete_candidate_ptb() && self.protocols_evaluated.len() >= 2)
+    }
+
     /// Returns the explicit BCS encoding classification recorded for the candidate PTB.
     pub fn bcs_encoding_status(&self) -> Option<&str> {
         self.status_kv("bcs_encoding_status")
@@ -877,10 +886,16 @@ impl ParallaxForkRunner {
         candidate_ptb_bytes: Option<&[u8]>,
         candidate_sender: Option<&str>,
     ) -> Result<ParallaxReplayReport, String> {
-        let active_protocols: Vec<String> = match custom_protocols {
-            Some(custom) => custom.iter().map(|s| s.to_string()).collect(),
+        let raw_protocols: Vec<String> = match custom_protocols {
+            Some(custom) => custom.iter().map(|s| s.trim().to_string()).collect(),
             None => self.config.protocols.clone(),
         };
+        let mut active_protocols: Vec<String> = Vec::new();
+        for p in raw_protocols {
+            if !p.is_empty() && !active_protocols.iter().any(|existing| existing.eq_ignore_ascii_case(&p)) {
+                active_protocols.push(p);
+            }
+        }
 
         let mut hasher = Sha256::new();
         hasher.update(mission_id.as_bytes());
@@ -1043,31 +1058,52 @@ impl ParallaxForkRunner {
                 gas_price: 1_000,
                 gas_budget: Self::enforce_mainnet_gas_budget_ceiling(50_000_000),
             };
-            match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                &self.config.grpc_endpoint,
-                &ptb_req,
-            )
-            .await
+            let mut sim_endpoints = vec![self.config.grpc_endpoint.clone()];
+            if active_protocols.len() >= 2
+                && (self.config.grpc_endpoint == "http://127.0.0.1:9005"
+                    || self.config.grpc_endpoint == "http://127.0.0.1:9002")
             {
-                Ok(sim_resp) => {
-                    grpc_status_recorded = Some("OK".to_string());
-                    if let Some(ref em) = sim_resp.error_message {
-                        grpc_message_recorded = Some(em.replace(['\r', '\n', ';'], " "));
-                    }
-                    gas_computation_cost_mist = sim_resp.gas_computation_cost;
-                    gas_storage_cost_mist = sim_resp.gas_storage_cost;
-                    gas_storage_rebate_mist = sim_resp.gas_storage_rebate;
-                    let real_extracted = Self::extract_real_extraction_usd_from_events(&sim_resp.events);
-                    if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") && real_extracted > 0.0 {
-                        gross_extraction_usd = real_extracted;
-                        status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
-                    } else if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") {
-                        status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
-                    } else if !sim_resp.execution_status.is_empty() {
-                        status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
+                for ep in ["http://127.0.0.1:9005", "http://127.0.0.1:9002"] {
+                    if !sim_endpoints.iter().any(|e| e == ep) && Self::probe_endpoint_reachability(ep, 80) {
+                        sim_endpoints.push(ep.to_string());
                     }
                 }
-                Err(e) => {
+            }
+            let mut last_sim_err: Option<std::io::Error> = None;
+            let mut sim_ok = false;
+            for sim_ep in &sim_endpoints {
+                match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                    sim_ep,
+                    &ptb_req,
+                )
+                .await
+                {
+                    Ok(sim_resp) => {
+                        sim_ok = true;
+                        grpc_status_recorded = Some("OK".to_string());
+                        if let Some(ref em) = sim_resp.error_message {
+                            grpc_message_recorded = Some(em.replace(['\r', '\n', ';'], " "));
+                        }
+                        gas_computation_cost_mist = gas_computation_cost_mist.max(sim_resp.gas_computation_cost);
+                        gas_storage_cost_mist = gas_storage_cost_mist.max(sim_resp.gas_storage_cost);
+                        gas_storage_rebate_mist = gas_storage_rebate_mist.max(sim_resp.gas_storage_rebate);
+                        let real_extracted = Self::extract_real_extraction_usd_from_events(&sim_resp.events);
+                        if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") && real_extracted > gross_extraction_usd {
+                            gross_extraction_usd = real_extracted;
+                            status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                        } else if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") && gross_extraction_usd <= 0.0 {
+                            status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                        } else if !sim_resp.execution_status.is_empty() && gross_extraction_usd <= 0.0 {
+                            status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
+                        }
+                    }
+                    Err(e) => {
+                        last_sim_err = Some(e);
+                    }
+                }
+            }
+            if !sim_ok {
+                if let Some(e) = last_sim_err {
                     let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
                     eprintln!(
                         "[PARALLAX][gRPC] SimulateTransaction error on {}: grpc_status={} grpc_message={}",
@@ -1361,10 +1397,12 @@ impl ParallaxForkRunner {
         {
             status_label = "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction".to_string();
         }
+        let exec_cross_ptb = has_concrete_candidate_ptb && active_protocols.len() >= 2;
         status_label = format!(
-            "{};has_concrete_candidate_ptb={};bcs_encoding_status={}",
+            "{};has_concrete_candidate_ptb={};exec_cross_ptb={};bcs_encoding_status={}",
             status_label,
             has_concrete_candidate_ptb,
+            exec_cross_ptb,
             ptb_encoding.as_str()
         );
         if let Some(ref gs) = grpc_status_recorded {
@@ -1759,8 +1797,61 @@ mod tests {
                 .expect("live replay without concrete PTB should return honest report");
             assert!(!report.has_concrete_candidate_ptb());
             assert!(report.status.contains("has_concrete_candidate_ptb=false"));
+            assert!(!report.executed_cross_protocol_ptb());
             assert_eq!(report.net_extracted_value_usd(), 0.0);
             assert!(!report.reproduced_on_fork);
         }
+    }
+
+    #[tokio::test]
+    async fn test_multi_protocol_coupled_replay_activates_exec_cross_ptb() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let endpoint = format!("http://{}", addr);
+        let _accept_guard = std::thread::spawn(move || {
+            for _ in 0..64 {
+                if let Ok((stream, _)) = listener.accept() {
+                    drop(stream);
+                }
+            }
+        });
+
+        let cfg = ParallaxForkConfig {
+            vm_endpoint: endpoint.clone(),
+            grpc_endpoint: endpoint,
+            use_grpc_streaming: false,
+            checkpoint_start: 341_905_794,
+            checkpoint_end: 341_905_804,
+            protocols: vec!["Cetus_CLMM".to_string()],
+            oracles: vec!["Pyth".to_string()],
+            test_fixture_mode: false,
+            ..Default::default()
+        };
+        let runner = ParallaxForkRunner::new(cfg);
+        let mut multi_proto_bcs = vec![0x00u8, 0x00u8, 0x03u8, 0x02u8, 0xca, 0xfe, 0xba, 0xbe];
+        multi_proto_bcs.resize(64, 0x3b);
+        let coupled_protos = ["Cetus_CLMM", "NAVI_Prime", "DeepBook_v3", "Cetus_CLMM"];
+        let report = runner
+            .replay_checkpoints_with_candidate_ptb(
+                "MULTI-PROTO-CROSS-PTB-CHECK",
+                Some(&coupled_protos),
+                Some(&multi_proto_bcs),
+                None,
+            )
+            .await
+            .expect("multi-protocol live replay should succeed");
+
+        assert_eq!(
+            report.protocols_evaluated,
+            vec![
+                "Cetus_CLMM".to_string(),
+                "NAVI_Prime".to_string(),
+                "DeepBook_v3".to_string()
+            ]
+        );
+        assert!(report.has_concrete_candidate_ptb());
+        assert!(report.executed_cross_protocol_ptb());
+        assert!(report.status.contains("exec_cross_ptb=true"));
+        assert_eq!(report.observations.len(), 3);
     }
 }

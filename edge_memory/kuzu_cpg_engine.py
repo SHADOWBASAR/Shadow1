@@ -32,7 +32,57 @@ from typing import Any, Dict, List, Optional, Tuple
 _LOCAL_LOCKS = set()
 _LOCAL_LOCK_REFS: Dict[str, int] = {}
 _LOCAL_LOCK_OWNERS: Dict[str, Tuple[int, bool]] = {}
+_LOCAL_LOCK_OWNER_THREADS: Dict[str, int] = {}
+_LOCAL_LOCK_RLOCKS: Dict[str, threading.RLock] = {}
 _LOCAL_LOCKS_LOCK = threading.Lock()
+
+
+def _get_path_rlock(str_path: str) -> threading.RLock:
+    with _LOCAL_LOCKS_LOCK:
+        rlock = _LOCAL_LOCK_RLOCKS.get(str_path)
+        if rlock is None:
+            rlock = threading.RLock()
+            _LOCAL_LOCK_RLOCKS[str_path] = rlock
+        return rlock
+
+
+def _is_pid_alive(pid: int) -> bool:
+    """Return True if a process ID is currently alive (best-effort across POSIX and Windows)."""
+    if pid <= 0:
+        return False
+    if os.name == "posix":
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except OSError:
+            return False
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if not handle:
+                err = kernel32.GetLastError()
+                # ERROR_ACCESS_DENIED (5) means process exists; ERROR_INVALID_PARAMETER (87) means no such PID
+                return err == 5
+            try:
+                exit_code = wintypes.DWORD()
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return int(exit_code.value) == STILL_ACTIVE
+                return True
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return True
+    return True
 
 
 @contextmanager
@@ -41,103 +91,139 @@ def acquire_edge_writer_lock(
     timeout_seconds: float = 10.0,
     retry_interval: float = 0.05,
 ):
-    """Reusable cross-process file-lock context manager using O_CREAT | O_EXCL.
+    """Reusable thread-safe + cross-process file-lock context manager using RLock + O_CREAT | O_EXCL.
 
-    Compatible with edge_recovery.writer.lock semantics and refcounted-reentrant
-    within the current process so nested RW engine/method locks never unlink early.
+    Serializes concurrent threads in the same process via per-path `threading.RLock`
+    while permitting genuine same-thread reentrancy (refcounted) and preserving
+    compatibility with `edge_recovery.writer.lock` semantics across processes.
     """
     p = Path(lock_path).resolve()
     p.parent.mkdir(parents=True, exist_ok=True)
     str_path = str(p)
+    tid = threading.get_ident()
+    timeout_val = max(0.0, float(timeout_seconds))
+    deadline = time.monotonic() + timeout_val
+    rlock = _get_path_rlock(str_path)
 
-    with _LOCAL_LOCKS_LOCK:
-        if _LOCAL_LOCK_REFS.get(str_path, 0) > 0:
-            _LOCAL_LOCK_REFS[str_path] += 1
-            _LOCAL_LOCKS.add(str_path)
-            entered_reentrant = True
-        else:
-            entered_reentrant = False
+    if not rlock.acquire(timeout=timeout_val):
+        raise TimeoutError(f"Could not acquire edge writer lock at {lock_path} within {timeout_seconds}s")
 
-    if entered_reentrant:
-        try:
-            yield p
-        finally:
-            _release_local_lock_ref(str_path, p)
-        return
+    release_rlock_directly = True
+    try:
+        with _LOCAL_LOCKS_LOCK:
+            if _LOCAL_LOCK_REFS.get(str_path, 0) > 0 and _LOCAL_LOCK_OWNER_THREADS.get(str_path) == tid:
+                _LOCAL_LOCK_REFS[str_path] += 1
+                _LOCAL_LOCKS.add(str_path)
+                entered_reentrant = True
+            else:
+                entered_reentrant = False
 
-    deadline = time.time() + timeout_seconds
-    fd = None
-    created = False
-    adopted = False
-    while time.time() < deadline:
-        try:
-            fd = os.open(str_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            os.write(fd, f"{os.getpid()}:{time.time()}".encode("utf-8"))
-            created = True
-            break
-        except FileExistsError:
+        if entered_reentrant:
+            release_rlock_directly = False
             try:
-                content = p.read_text(encoding="utf-8", errors="ignore")
-                if content.startswith(f"{os.getpid()}:") or '"node_id"' in content:
-                    adopted = True
-                    break
-                if os.name == "posix" and ":" in content:
-                    pid_part = content.split(":", 1)[0].strip()
-                    if pid_part.isdigit():
-                        holder_pid = int(pid_part)
-                        if holder_pid > 0 and holder_pid != os.getpid():
-                            try:
-                                os.kill(holder_pid, 0)
-                            except ProcessLookupError:
+                yield p
+            finally:
+                _release_local_lock_ref(str_path, p, rlock)
+            return
+
+        fd = None
+        created = False
+        adopted = False
+        while True:
+            try:
+                fd = os.open(str_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                try:
+                    os.write(fd, f"{os.getpid()}:{tid}:{time.time()}".encode("utf-8"))
+                except Exception:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                    try:
+                        p.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    raise
+                created = True
+                break
+            except FileExistsError:
+                try:
+                    content = p.read_text(encoding="utf-8", errors="ignore")
+                    if '"node_id"' in content:
+                        adopted = True
+                        break
+                    if ":" in content:
+                        pid_part = content.split(":", 1)[0].strip()
+                        if pid_part.isdigit():
+                            holder_pid = int(pid_part)
+                            if holder_pid > 0 and holder_pid != os.getpid() and not _is_pid_alive(holder_pid):
                                 try:
                                     p.unlink()
                                 except OSError:
                                     pass
                                 continue
-                            except PermissionError:
-                                pass
-            except Exception:
-                pass
-            time.sleep(retry_interval)
+                except Exception:
+                    pass
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(min(max(0.001, float(retry_interval)), remaining))
 
-    if not created and not adopted:
-        raise TimeoutError(f"Could not acquire edge writer lock at {lock_path} within {timeout_seconds}s")
+        if not created and not adopted:
+            raise TimeoutError(f"Could not acquire edge writer lock at {lock_path} within {timeout_seconds}s")
 
-    with _LOCAL_LOCKS_LOCK:
-        _LOCAL_LOCK_REFS[str_path] = _LOCAL_LOCK_REFS.get(str_path, 0) + 1
-        _LOCAL_LOCKS.add(str_path)
-        if created and fd is not None:
-            _LOCAL_LOCK_OWNERS.setdefault(str_path, (fd, True))
-        else:
-            _LOCAL_LOCK_OWNERS.setdefault(str_path, (-1, False))
-    try:
-        yield p
+        with _LOCAL_LOCKS_LOCK:
+            _LOCAL_LOCK_REFS[str_path] = 1
+            _LOCAL_LOCK_OWNER_THREADS[str_path] = tid
+            _LOCAL_LOCKS.add(str_path)
+            if created and fd is not None:
+                _LOCAL_LOCK_OWNERS[str_path] = (fd, True)
+            else:
+                _LOCAL_LOCK_OWNERS[str_path] = (-1, False)
+
+        release_rlock_directly = False
+        try:
+            yield p
+        finally:
+            _release_local_lock_ref(str_path, p, rlock)
     finally:
-        _release_local_lock_ref(str_path, p)
+        if release_rlock_directly:
+            try:
+                rlock.release()
+            except RuntimeError:
+                pass
 
 
-def _release_local_lock_ref(str_path: str, lock_path: Path) -> None:
+def _release_local_lock_ref(str_path: str, lock_path: Path, rlock: Optional[threading.RLock] = None) -> None:
     owner_fd = -1
     should_unlink = False
-    with _LOCAL_LOCKS_LOCK:
-        remaining = _LOCAL_LOCK_REFS.get(str_path, 0) - 1
-        if remaining > 0:
-            _LOCAL_LOCK_REFS[str_path] = remaining
-            return
-        _LOCAL_LOCK_REFS.pop(str_path, None)
-        _LOCAL_LOCKS.discard(str_path)
-        owner_fd, should_unlink = _LOCAL_LOCK_OWNERS.pop(str_path, (-1, False))
-    if owner_fd >= 0:
-        try:
-            os.close(owner_fd)
-        except OSError:
-            pass
-    if should_unlink:
-        try:
-            if lock_path.exists():
-                lock_path.unlink()
-        except OSError:
-            pass
+    try:
+        with _LOCAL_LOCKS_LOCK:
+            remaining = _LOCAL_LOCK_REFS.get(str_path, 0) - 1
+            if remaining > 0:
+                _LOCAL_LOCK_REFS[str_path] = remaining
+                return
+            _LOCAL_LOCK_REFS.pop(str_path, None)
+            _LOCAL_LOCK_OWNER_THREADS.pop(str_path, None)
+            _LOCAL_LOCKS.discard(str_path)
+            owner_fd, should_unlink = _LOCAL_LOCK_OWNERS.pop(str_path, (-1, False))
+        if owner_fd >= 0:
+            try:
+                os.close(owner_fd)
+            except OSError:
+                pass
+        if should_unlink:
+            try:
+                if lock_path.exists():
+                    lock_path.unlink()
+            except OSError:
+                pass
+    finally:
+        if rlock is not None:
+            try:
+                rlock.release()
+            except RuntimeError:
+                pass
 
 try:
     import kuzu

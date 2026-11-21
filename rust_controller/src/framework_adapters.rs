@@ -445,7 +445,8 @@ impl UnifiedFrameworkController {
         SuiCompilerAdapter::compute_package_digest(module_bytecodes)
     }
 
-    /// Delegates `cargo fuzz` command building to `shadow_adapter_rust_fuzz::RustFuzzRunner`.
+    /// Legacy test compatibility shim (`tests/framework_evidence.rs`); 0 production callers in `main.rs` (`PKG-09 / F-16`).
+    #[doc(hidden)]
     pub fn build_rust_fuzz_adapter_cmd(
         cargo_path: &str,
         config: &RustFuzzTargetConfig,
@@ -453,7 +454,8 @@ impl UnifiedFrameworkController {
         RustFuzzRunner::new(cargo_path).build_command(config)
     }
 
-    /// Verifies `cargo fuzz` availability via `shadow_adapter_rust_fuzz::RustFuzzRunner`.
+    /// Legacy test compatibility shim (`tests/framework_evidence.rs`); 0 production callers in `main.rs` (`PKG-09 / F-16`).
+    #[doc(hidden)]
     pub fn check_rust_fuzz_toolchain(cargo_path: &str) -> Result<(), FuzzAdapterStatus> {
         RustFuzzRunner::new(cargo_path).check_toolchain_available()
     }

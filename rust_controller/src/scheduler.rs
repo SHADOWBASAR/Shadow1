@@ -535,7 +535,7 @@ pub struct Ucb1Bandit {
 }
 
 fn default_discount() -> f64 {
-    0.98
+    0.95
 }
 
 impl<'de> Deserialize<'de> for Ucb1Bandit {
@@ -1928,5 +1928,14 @@ mod tests {
         assert_eq!(bandit.arms[&ToolArm::MovyFuzzer].pulls, runtime_pulls_before);
         assert!((bandit.arms[&ToolArm::MovyFuzzer].total_reward - runtime_reward_before).abs() < 1e-9);
         assert_eq!(bandit.reserve_pulls, reserve_before);
+    }
+
+    #[test]
+    fn test_ucb1_bandit_default_discount_is_0_95() {
+        let bandit = Ucb1Bandit::default();
+        assert!(
+            (bandit.discount_factor - 0.95).abs() < 1e-12,
+            "Ucb1Bandit default discount_factor must be 0.95 (PKG-04 / F-11)"
+        );
     }
 }

@@ -182,12 +182,20 @@ class TestDualSolverSmtRacer(unittest.TestCase):
             self.assertEqual(res_empty["raced"], 0)
             self.assertEqual(res_empty["ungrounded_rejected"], 1)
             self.assertEqual(res_empty["witnesses_written"], 0)
-            self.assertEqual(json.loads(shm_wit_path.read_text(encoding="utf-8")), [])
+            empty_wit = json.loads(shm_wit_path.read_text(encoding="utf-8"))
+            self.assertIs(empty_wit["grounded_only"], True)
+            self.assertEqual(empty_wit["grounded_sat_count"], 0)
+            self.assertEqual(empty_wit["witnesses"], [])
 
-            # 2. Add a genuine ;; [BYTECODE_GROUNDED_SMT2] theorem -> only that item is raced & tagged grounded=True
+            # 2. Add a genuine ;; [BYTECODE_GROUNDED_SMT2] Cetus checked_shlw theorem (witness x = 2^192)
+            hex_2_192 = "#x" + f"{(1 << 192):064x}"
             (q_dir / "cetus_clmm_grounded_shlw.smt2").write_text(
-                ";; [BYTECODE_GROUNDED_SMT2] target=cetus_clmm archetype=A1_Q64_64_SHLW_OVERFLOW\n"
-                "(set-logic QF_BV)\n(declare-const x (_ BitVec 256))\n(check-sat)\n",
+                ";; [BYTECODE_GROUNDED_SMT2] target=cetus_clmm module=clmm_math function=checked_shlw archetype=A1_Q64_64_SHLW_OVERFLOW\n"
+                "(set-logic QF_BV)\n"
+                "(declare-const x (_ BitVec 256))\n"
+                "(assert (= x #x0000000000000001000000000000000000000000000000000000000000000000))\n"
+                "(check-sat)\n"
+                "(get-value (x))\n",
                 encoding="utf-8",
             )
             orig_race = racer.race_smt2
@@ -195,10 +203,9 @@ class TestDualSolverSmtRacer(unittest.TestCase):
 
             def _fake_race(p: str):
                 raced_paths.append(p)
-                hex_val = "#x" + "0" * 60 + "1337"
                 return (
-                    {"solver": "cvc5-1.4.2", "status": "SAT", "elapsed_ms": 4.2, "returncode": 0, "witness_hex": [hex_val], "raw_output": "sat"},
-                    {"solver": "z3-4.11.2", "status": "SAT", "elapsed_ms": 6.1, "returncode": 0, "witness_hex": [hex_val], "raw_output": "sat"},
+                    {"solver": "cvc5-1.4.2", "status": "SAT", "elapsed_ms": 4.2, "returncode": 0, "witness_hex": [hex_2_192], "raw_output": f"sat\n((x {hex_2_192}))"},
+                    {"solver": "z3-4.11.2", "status": "SAT", "elapsed_ms": 6.1, "returncode": 0, "witness_hex": [hex_2_192], "raw_output": f"sat\n((x {hex_2_192}))"},
                 )
 
             try:
@@ -230,9 +237,74 @@ class TestDualSolverSmtRacer(unittest.TestCase):
             self.assertTrue(all(r["grounded"] is True for r in saved_metrics["recent_races"]))
 
             saved_wit = json.loads(shm_wit_path.read_text(encoding="utf-8"))
-            self.assertEqual(len(saved_wit), 1)
-            self.assertIs(saved_wit[0]["grounded"], True)
-            self.assertEqual(saved_wit[0]["target"], "cetus_clmm")
+            self.assertIs(saved_wit["grounded_only"], True)
+            self.assertEqual(saved_wit["grounded_sat_count"], 1)
+            self.assertEqual(len(saved_wit["witnesses"]), 1)
+            wit_row = saved_wit["witnesses"][0]
+            self.assertIs(wit_row["grounded"], True)
+            self.assertEqual(wit_row["target"], "cetus_clmm")
+            self.assertEqual(wit_row["target_module"], "clmm_math")
+            self.assertEqual(wit_row["target_function"], "checked_shlw")
+            self.assertEqual(wit_row["witness_hex"], [hex_2_192])
+            self.assertIn(str(1 << 192), wit_row["witness_u256"])
+
+    def test_grounded_queue_priority_and_bv_witness_extraction(self) -> None:
+        racer = _load_racer_module()
+        expected_hex = "#x" + f"{(1 << 192):064x}"
+        bin_2_192 = "#b" + f"{(1 << 192):0256b}"
+        dec_2_192 = f"(_ bv{1 << 192} 256)"
+        self.assertEqual(racer._extract_bv_witnesses_hex(f"sat\n((x {bin_2_192}))"), [expected_hex])
+        self.assertEqual(racer._extract_bv_witnesses_hex(f"sat\n((x {dec_2_192}))"), [expected_hex])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            q_dir = tdir / "grounded_smt_queue"
+            shm_dir = tdir / "shm_ipc"
+            legacy_smt = tdir / "smt_queue"
+            runs_dir = tdir / "movy_runs"
+            for d in (q_dir, shm_dir, legacy_smt, runs_dir):
+                d.mkdir(parents=True, exist_ok=True)
+            metrics_path = runs_dir / "solver_racing_metrics.json"
+            shm_wit_path = shm_dir / "solver_witnesses.json"
+
+            (legacy_smt / "deepbook_legacy.smt2").write_text(
+                ";; [BYTECODE_GROUNDED_SMT2] target=deepbook\n(set-logic QF_BV)\n(check-sat)\n",
+                encoding="utf-8",
+            )
+            (q_dir / "cetus_clmm_primary.smt2").write_text(
+                ";; [BYTECODE_GROUNDED_SMT2] target=cetus_clmm\n(set-logic QF_BV)\n(check-sat)\n",
+                encoding="utf-8",
+            )
+
+            raced_order: list[str] = []
+            orig_race = racer.race_smt2
+
+            def _fake_race(p: str):
+                raced_order.append(Path(p).name)
+                return (
+                    {"solver": "cvc5-1.4.2", "status": "SAT", "elapsed_ms": 2.0, "returncode": 0, "witness_hex": [expected_hex], "raw_output": "sat"},
+                    {"solver": "z3-4.11.2", "status": "SAT", "elapsed_ms": 3.0, "returncode": 0, "witness_hex": [expected_hex], "raw_output": "sat"},
+                )
+
+            try:
+                racer.race_smt2 = _fake_race
+                res = racer.run_grounded_race_cycle(
+                    racer._empty_grounded_metrics("cvc5-test", "z3-test"),
+                    {},
+                    grounded_queue_dir=str(q_dir),
+                    shm_dir=str(shm_dir),
+                    smt_dir=str(legacy_smt),
+                    metrics_path=str(metrics_path),
+                    shm_witness_path=str(shm_wit_path),
+                    movy_runs_dir=str(runs_dir),
+                    now_ts=2000.0,
+                )
+            finally:
+                racer.race_smt2 = orig_race
+
+            self.assertEqual(res["raced"], 2)
+            self.assertEqual(raced_order[0], "cetus_clmm_primary.smt2")
+            self.assertEqual(raced_order[1], "deepbook_legacy.smt2")
 
 
 if __name__ == "__main__":

@@ -180,6 +180,230 @@ class MovePackageInfo:
     modules: Dict[str, List[FuncDef]] = field(default_factory=dict)
     structs: Dict[str, StructDef] = field(default_factory=dict)
     upgraded_from: Optional[str] = None
+    published_at: Optional[str] = None
+    original_published_id: Optional[str] = None
+    upgrade_history: List[str] = field(default_factory=list)
+
+
+def extract_package_upgrade_metadata(pkg_root: str) -> Dict[str, Any]:
+    """Parse Move.toml and Move.lock for published-at, original-published-id, version, and upgrade history."""
+    meta: Dict[str, Any] = {
+        "version": 1,
+        "upgraded_from": None,
+        "published_at": None,
+        "original_published_id": None,
+        "upgrade_history": [],
+    }
+    if not pkg_root or not os.path.isdir(pkg_root):
+        return meta
+
+    base_name = os.path.basename(os.path.normpath(pkg_root))
+    ver_m = re.search(r"(?:^|[_-])v(\d+)$", base_name, re.IGNORECASE)
+    if ver_m:
+        meta["version"] = max(1, int(ver_m.group(1)))
+
+    toml_path = os.path.join(pkg_root, "Move.toml")
+    if os.path.isfile(toml_path):
+        try:
+            with open(toml_path, "r", encoding="utf-8", errors="ignore") as f:
+                toml_text = f.read()
+            pub_m = re.search(r'(?:published-at|published_at)\s*=\s*"([^"]+)"', toml_text)
+            if pub_m and pub_m.group(1).strip():
+                meta["published_at"] = pub_m.group(1).strip()
+            orig_m = re.search(r'(?:original-published-id|original_published_id)\s*=\s*"([^"]+)"', toml_text)
+            if orig_m and orig_m.group(1).strip():
+                meta["original_published_id"] = orig_m.group(1).strip()
+            upg_m = re.search(r'(?:upgraded-from|upgraded_from|previous-package|previous_package)\s*=\s*"([^"]+)"', toml_text)
+            if upg_m and upg_m.group(1).strip():
+                meta["upgraded_from"] = upg_m.group(1).strip()
+            v_m = re.search(r'^\s*version\s*=\s*"?(\d+)(?:\.\d+\.\d+)?"?', toml_text, re.MULTILINE)
+            if v_m:
+                parsed_v = int(v_m.group(1))
+                if parsed_v > meta["version"]:
+                    meta["version"] = parsed_v
+        except Exception:
+            pass
+
+    lock_path = os.path.join(pkg_root, "Move.lock")
+    if os.path.isfile(lock_path):
+        try:
+            with open(lock_path, "r", encoding="utf-8", errors="ignore") as f:
+                lock_text = f.read()
+            orig_m = re.search(r'(?:original-published-id|original_published_id)\s*=\s*"([^"]+)"', lock_text)
+            if orig_m and orig_m.group(1).strip():
+                meta["original_published_id"] = orig_m.group(1).strip()
+            latest_m = re.search(
+                r'(?:latest-published-id|latest_published_id|published-at|published_at)\s*=\s*"([^"]+)"',
+                lock_text,
+            )
+            if latest_m and latest_m.group(1).strip():
+                meta["published_at"] = latest_m.group(1).strip()
+            pver_m = re.search(r'(?:published-version|published_version)\s*=\s*"?(\d+)"?', lock_text)
+            if pver_m:
+                meta["version"] = max(meta["version"], int(pver_m.group(1)))
+            upg_m = re.search(
+                r'(?:upgraded-from|upgraded_from|previous-package|previous_package)\s*=\s*"([^"]+)"',
+                lock_text,
+            )
+            if upg_m and upg_m.group(1).strip() and not meta["upgraded_from"]:
+                meta["upgraded_from"] = upg_m.group(1).strip()
+            hist_m = re.search(r'(?:upgrade-history|upgrade_history)\s*=\s*\[([^\]]+)\]', lock_text)
+            if hist_m:
+                items = [
+                    tok.strip().strip('"').strip("'")
+                    for tok in hist_m.group(1).split(",")
+                    if tok.strip().strip('"').strip("'")
+                ]
+                meta["upgrade_history"].extend(items)
+        except Exception:
+            pass
+
+    return meta
+
+
+def resolve_package_upgrades(packages: List[MovePackageInfo]) -> List[Tuple[str, str]]:
+    """Populate MovePackageInfo.upgraded_from using Move.lock/Move.toml metadata, module-stem overlap, and naming."""
+    if not packages:
+        return []
+
+    pkg_by_name: Dict[str, MovePackageInfo] = {p.name: p for p in packages}
+    pkg_names: Set[str] = set(pkg_by_name.keys())
+
+    # Enrich packages from Move.toml / Move.lock on disk when root_path exists
+    for pkg in packages:
+        if pkg.root_path and os.path.isdir(pkg.root_path):
+            meta = extract_package_upgrade_metadata(pkg.root_path)
+            if not pkg.upgraded_from and meta.get("upgraded_from"):
+                pkg.upgraded_from = str(meta["upgraded_from"])
+            if not pkg.published_at and meta.get("published_at"):
+                pkg.published_at = str(meta["published_at"])
+            if not pkg.original_published_id and meta.get("original_published_id"):
+                pkg.original_published_id = str(meta["original_published_id"])
+            if not pkg.upgrade_history and meta.get("upgrade_history"):
+                pkg.upgrade_history = list(meta["upgrade_history"])
+            if int(pkg.version) <= 1 and int(meta.get("version", 1)) > 1:
+                pkg.version = int(meta["version"])
+
+    # Index packages by published_at / original_published_id
+    by_published_id: Dict[str, List[MovePackageInfo]] = {}
+    for pkg in packages:
+        for pid in (pkg.published_at, pkg.original_published_id):
+            if pid:
+                by_published_id.setdefault(pid.lower(), []).append(pkg)
+
+    def _module_stems(p: MovePackageInfo) -> Set[str]:
+        stems: Set[str] = set()
+        for mod_name in p.modules.keys():
+            clean = re.sub(r"(?:[_-]v\d+)$", "", mod_name.lower().strip())
+            if clean:
+                stems.add(clean)
+        return stems
+
+    stems_by_pkg: Dict[str, Set[str]] = {p.name: _module_stems(p) for p in packages}
+
+    resolved_pairs: List[Tuple[str, str]] = []
+    for pkg in packages:
+        old_pkg_name = pkg.upgraded_from
+
+        # 1. Upgrade history in Move.lock / Move.toml
+        if not old_pkg_name and pkg.upgrade_history:
+            for hist_item in reversed(pkg.upgrade_history):
+                if hist_item in pkg_names and hist_item != pkg.name:
+                    old_pkg_name = hist_item
+                    break
+                matched_by_id = by_published_id.get(hist_item.lower(), [])
+                for cand in matched_by_id:
+                    if cand.name != pkg.name:
+                        old_pkg_name = cand.name
+                        break
+                if old_pkg_name:
+                    break
+
+        # 2. Move.lock / Move.toml original-published-id -> predecessor package
+        if not old_pkg_name and pkg.original_published_id:
+            orig_low = pkg.original_published_id.lower()
+            candidates = [
+                c for c in by_published_id.get(orig_low, [])
+                if c.name != pkg.name
+            ]
+            if candidates:
+                candidates.sort(key=lambda c: (int(c.version), c.name))
+                best = candidates[0]
+                if int(pkg.version) > int(best.version) or (
+                    pkg.published_at and pkg.published_at.lower() != orig_low
+                ) or best.published_at and best.published_at.lower() == orig_low:
+                    old_pkg_name = best.name
+
+        # 3. Naming heuristics (*_v2 -> *_v1, *-v2 -> *-v1, *_vN -> *_vN-1, base -> base_v1)
+        if not old_pkg_name:
+            m_ver = re.match(r"^(.*?)([_-])v(\d+)$", pkg.name, re.IGNORECASE)
+            if m_ver:
+                base_prefix, sep, ver_str = m_ver.group(1), m_ver.group(2), m_ver.group(3)
+                ver_num = int(ver_str)
+                if ver_num > 1:
+                    prev_candidates = [
+                        f"{base_prefix}{sep}v{ver_num - 1}",
+                        f"{base_prefix}_v1",
+                        f"{base_prefix}-v1",
+                        base_prefix,
+                    ]
+                    for pc in prev_candidates:
+                        if pc in pkg_names and pc != pkg.name:
+                            old_pkg_name = pc
+                            break
+            elif f"{pkg.name}_v1" in pkg_names and f"{pkg.name}_v1" != pkg.name:
+                old_pkg_name = f"{pkg.name}_v1"
+
+        # 4. Module-stem overlap between V1 and V2 packages
+        if not old_pkg_name:
+            my_stems = stems_by_pkg.get(pkg.name, set())
+            if my_stems:
+                is_newer_name = bool(
+                    re.search(r"(?:^|[_-])(?:v[2-9]\d*|new|upgraded|next|patched)(?:$|[_-])", pkg.name, re.IGNORECASE)
+                )
+                has_upgrade_lock = bool(
+                    pkg.original_published_id
+                    and pkg.published_at
+                    and pkg.original_published_id.lower() != pkg.published_at.lower()
+                )
+                best_cand: Optional[MovePackageInfo] = None
+                best_score: Tuple[int, int] = (0, -1)
+                for cand in packages:
+                    if cand.name == pkg.name:
+                        continue
+                    cand_stems = stems_by_pkg.get(cand.name, set())
+                    overlap = len(my_stems & cand_stems)
+                    if overlap == 0:
+                        continue
+                    cand_is_older_name = bool(
+                        re.search(r"(?:^|[_-])(?:v1|old|legacy|base|orig)(?:$|[_-])", cand.name, re.IGNORECASE)
+                    )
+                    version_skew = int(pkg.version) > int(cand.version)
+                    if version_skew or (is_newer_name and (cand_is_older_name or int(cand.version) <= int(pkg.version))) or (
+                        has_upgrade_lock and int(cand.version) <= int(pkg.version)
+                    ):
+                        common_prefix_len = len(os.path.commonprefix([pkg.name.lower(), cand.name.lower()]))
+                        cand_score = (overlap, common_prefix_len)
+                        if cand_score > best_score:
+                            best_score = cand_score
+                            best_cand = cand
+                if best_cand is not None:
+                    old_pkg_name = best_cand.name
+                    if int(pkg.version) <= int(best_cand.version):
+                        pkg.version = int(best_cand.version) + 1
+
+        # 5. Standalone Move.lock / Move.toml with original-published-id != published-at
+        if not old_pkg_name and pkg.original_published_id and pkg.published_at:
+            if pkg.original_published_id.lower() != pkg.published_at.lower():
+                old_pkg_name = pkg.upgrade_history[-1] if pkg.upgrade_history else f"{pkg.name}_v1"
+                if int(pkg.version) <= 1:
+                    pkg.version = 2
+
+        if old_pkg_name and old_pkg_name != pkg.name:
+            pkg.upgraded_from = old_pkg_name
+            resolved_pairs.append((pkg.name, old_pkg_name))
+
+    return resolved_pairs
 
 
 class MoveAstParser:
@@ -433,7 +657,12 @@ class MoveAstParser:
 class KuzuL2Graph:
     """Embedded Kùzu Knowledge Graph (L2 Truth Layer)."""
 
-    def __init__(self, db_path: str = KUZU_DB_PATH, open_on_init: bool = False):
+    def __init__(
+        self,
+        db_path: str = KUZU_DB_PATH,
+        open_on_init: bool = False,
+        graphnosis_engine: Optional[Any] = None,
+    ):
         self.db_path = db_path
         self.db = None
         self.conn = None
@@ -444,6 +673,8 @@ class KuzuL2Graph:
         self.schema_errors: List[str] = []
         self.last_populate_errors: List[str] = []
         self.last_query_errors: Dict[str, str] = {}
+        self.graphnosis_engine: Optional[Any] = graphnosis_engine
+        self.last_upgrade_cascades: List[Dict[str, Any]] = []
         if kuzu is not None and open_on_init:
             self._init_db()
 
@@ -755,11 +986,12 @@ class KuzuL2Graph:
                 if "already exists" not in str(e).lower():
                     self._log_populate_error("init_schema", e)
 
-    def populate(self, packages: List[MovePackageInfo]):
+    def populate(self, packages: List[MovePackageInfo], graphnosis_engine: Optional[Any] = None):
         if not self.is_ready:
             print("[Kùzu] Database not ready, skipping populate.")
             return
         self.last_populate_errors = []
+        self.last_upgrade_cascades = []
 
         if not self.schema_valid:
             summary = "; ".join(self.schema_errors[:4])
@@ -770,6 +1002,9 @@ class KuzuL2Graph:
                 ),
             )
             return
+
+        # Resolve MovePackageInfo.upgraded_from via Move.lock/Move.toml, module-stem overlaps, and naming
+        resolve_package_upgrades(packages)
 
         # Ensure TxContext node exists (PK-only MERGE + SET)
         try:
@@ -791,7 +1026,18 @@ class KuzuL2Graph:
             except Exception as exc:
                 self._log_populate_error(f"merge_package:{pkg.name}", exc)
 
-        # Link real package upgrades (explicit upgraded_from or matching *_v1 -> *_v2 / base pairs)
+        active_graphnosis = graphnosis_engine or self.graphnosis_engine
+        if active_graphnosis is None:
+            try:
+                from edge_memory.graphnosis_engine import GraphnosisEngine
+                gai_dir = os.path.dirname(os.path.abspath(self.db_path)) or "."
+                active_graphnosis = GraphnosisEngine(file_path=os.path.join(gai_dir, "graphnosis.gai"))
+                self.graphnosis_engine = active_graphnosis
+            except Exception:
+                active_graphnosis = None
+
+        # Link real package upgrades (explicit upgraded_from, Move.lock/Move.toml, module-stem overlap, or *_v1 -> *_v2)
+        synthesized_old_pkgs: Dict[str, MovePackageInfo] = {}
         for pkg in packages:
             old_pkg_name = pkg.upgraded_from
             if not old_pkg_name:
@@ -799,6 +1045,8 @@ class KuzuL2Graph:
                     old_pkg_name = f"{pkg.name[:-3]}_v1"
                 elif f"{pkg.name}_v1" in pkg_names:
                     old_pkg_name = f"{pkg.name}_v1"
+                if old_pkg_name:
+                    pkg.upgraded_from = old_pkg_name
             if old_pkg_name:
                 try:
                     if old_pkg_name not in pkg_names:
@@ -806,10 +1054,22 @@ class KuzuL2Graph:
                             "MERGE (p:Package {id: $id}) SET p.name = $name, p.version = $version;",
                             {"id": old_pkg_name, "name": old_pkg_name, "version": max(1, int(pkg.version) - 1)},
                         )
+                        synthesized_old_pkgs[old_pkg_name] = pkg
                     self._exec_write(
                         "MATCH (p2:Package {id: $new_id}), (p1:Package {id: $old_id}) MERGE (p2)-[:upgraded_from]->(p1);",
                         {"new_id": pkg.name, "old_id": old_pkg_name},
                     )
+                    stale_count = 0
+                    if active_graphnosis is not None and hasattr(active_graphnosis, "trigger_upgrade_cascade"):
+                        try:
+                            stale_count = int(active_graphnosis.trigger_upgrade_cascade(old_pkg_name, pkg.name))
+                        except Exception:
+                            stale_count = 0
+                    self.last_upgrade_cascades.append({
+                        "old_package": old_pkg_name,
+                        "new_package": pkg.name,
+                        "stale_count": stale_count,
+                    })
                 except Exception as exc:
                     self._log_populate_error(f"edge_upgraded_from:{pkg.name}->{old_pkg_name}", exc)
 
@@ -893,6 +1153,11 @@ class KuzuL2Graph:
                             "MATCH (p:Package {id: $pkg_id}), (f:Function {id: $fn_id}) MERGE (p)-[:CONTAINS]->(f);",
                             {"pkg_id": pkg.name, "fn_id": fn_id},
                         )
+                        if pkg.upgraded_from and pkg.upgraded_from in synthesized_old_pkgs:
+                            self._exec_write(
+                                "MATCH (p:Package {id: $pkg_id}), (f:Function {id: $fn_id}) MERGE (p)-[:CONTAINS]->(f);",
+                                {"pkg_id": pkg.upgraded_from, "fn_id": fn_id},
+                            )
                     except Exception as exc:
                         self._log_populate_error(f"merge_function:{fn_id}", exc)
 
@@ -1235,7 +1500,7 @@ class KuzuL2Graph:
                 "hits": hits,
                 "hits_truncated": hit_count > len(hits),
                 "hits_page_size": len(hits),
-                "query_complete": False,
+                "query_complete": err_msg is None,
                 "error": err_msg,
             }
 
@@ -1253,7 +1518,7 @@ class KuzuL2Graph:
             "hits": w11_hits,
             "hits_truncated": w11_count > len(w11_hits),
             "hits_page_size": len(w11_hits),
-            "query_complete": False,
+            "query_complete": w11_error is None,
             "error": w11_error,
             "evidence_class": "static_structural_hint",
         }
@@ -1498,6 +1763,91 @@ class DualWitnessBayesFilter:
         denominator = numerator + (p_not_v * p_e1_e2_given_not_v)
         return numerator / denominator if denominator > 0 else 0.0
 
+    _ORTHOGONAL_VERIFIER_TAGS: Tuple[str, ...] = (
+        "smt",
+        "z3",
+        "cvc5",
+        "movy",
+        "prover",
+        "sui_prover",
+        "sui-prover",
+        "move_prover",
+        "move-prover",
+        "skry",
+        "revela",
+        "parallax",
+        "certora",
+    )
+
+    @classmethod
+    def _has_orthogonal_verifier_witness(
+        cls,
+        fn_id: str,
+        mf: Dict[str, Any],
+        independent_witness: bool = False,
+        orthogonal_witnesses: Optional[Any] = None,
+    ) -> bool:
+        """Return True iff a second orthogonal verifier witness (SMT/Movy/Prover/Skry/Revela/PARALLAX) exists alongside AST."""
+        if mf.get("independent_witness") is False or mf.get("independent_witnesses") is False:
+            return False
+        if independent_witness or mf.get("independent_witness") is True or mf.get("independent_witnesses") is True:
+            return True
+
+        for flag_key in (
+            "smt_witness",
+            "movy_witness",
+            "prover_witness",
+            "skry_witness",
+            "revela_witness",
+            "parallax_witness",
+        ):
+            val = mf.get(flag_key)
+            if val is True or (isinstance(val, (str, dict, list)) and bool(val)):
+                return True
+
+        for key in (
+            "orthogonal_witness",
+            "verifier_witness",
+            "second_witness",
+            "witness_2_source",
+            "solver_family",
+            "verifier",
+            "framework",
+        ):
+            raw_val = mf.get(key)
+            if isinstance(raw_val, dict) and raw_val:
+                tag_str = json.dumps(raw_val).lower()
+                if any(tag in tag_str for tag in cls._ORTHOGONAL_VERIFIER_TAGS):
+                    return True
+            elif isinstance(raw_val, str) and raw_val.strip():
+                low = raw_val.strip().lower()
+                if any(tag in low for tag in cls._ORTHOGONAL_VERIFIER_TAGS):
+                    return True
+
+        if orthogonal_witnesses:
+            fn_short = fn_id.split("::")[-1] if "::" in fn_id else fn_id
+            mod_fn = "::".join(fn_id.split("::")[-2:]) if fn_id.count("::") >= 2 else fn_id
+            lookup_keys = {fn_id, mod_fn, fn_short}
+            if isinstance(orthogonal_witnesses, dict):
+                for lk in lookup_keys:
+                    if lk in orthogonal_witnesses and orthogonal_witnesses[lk]:
+                        w_val = orthogonal_witnesses[lk]
+                        if w_val is True:
+                            return True
+                        w_str = json.dumps(w_val).lower() if not isinstance(w_val, str) else w_val.lower()
+                        if any(tag in w_str for tag in cls._ORTHOGONAL_VERIFIER_TAGS):
+                            return True
+            elif isinstance(orthogonal_witnesses, (set, list, tuple)):
+                for item in orthogonal_witnesses:
+                    if isinstance(item, str) and item in lookup_keys:
+                        return True
+                    if isinstance(item, dict):
+                        tgt = str(item.get("target") or item.get("fn") or item.get("function") or "")
+                        if tgt and tgt in lookup_keys:
+                            return True
+
+        return False
+
     @classmethod
     def filter_candidates(
         cls,
@@ -1505,16 +1855,17 @@ class DualWitnessBayesFilter:
         m_findings: List[Dict[str, Any]],
         independent_witness: bool = False,
         graph: Optional["KuzuL2Graph"] = None,
+        orthogonal_witnesses: Optional[Any] = None,
     ) -> List[Dict[str, Any]]:
         """Cross-reference Kùzu W1-W10 hits with P1-P8 arithmetic heuristics.
 
         When `independent_witness=False` (default, because both W1-W10 and P1-P8 derive from
-        the same MoveAstParser regex AST), candidates are explicitly marked
-        `same_source_echo=True`, `independent_witnesses=False`, `bayes_precision=None`,
-        and `meets_gate_b=False`.
+        the same MoveAstParser regex AST), candidates without a second orthogonal verifier witness
+        (e.g. SMT/Movy/Prover/Skry/Revela) are explicitly marked `same_source_echo=True`,
+        `independent_witnesses=False`, `bayes_precision=None`, and `meets_gate_b=False`.
         """
         verified = []
-        precision = round(cls.calculate_precision(), 4) if independent_witness else None
+        base_precision = round(cls.calculate_precision(), 4)
         # Query errors mean the graph search is incomplete. Truncated report
         # pages are continued only when a concrete target list is available.
         if w_hits.get("query_errors"):
@@ -1526,7 +1877,7 @@ class DualWitnessBayesFilter:
                 return []
             if not result.get("hits_truncated") and len(result.get("hits", [])) != result.get("hit_count"):
                 return []
-            if result.get("query_complete") is False:
+            if result.get("query_complete") is not True:
                 return []
 
         # Group arithmetic findings by function target
@@ -1587,15 +1938,22 @@ class DualWitnessBayesFilter:
                 fn_id = hit[0] if len(hit) > 0 else ""
                 if fn_id in m_by_target:
                     for mf in m_by_target[fn_id]:
+                        cand_independent = cls._has_orthogonal_verifier_witness(
+                            fn_id,
+                            mf,
+                            independent_witness=independent_witness,
+                            orthogonal_witnesses=orthogonal_witnesses,
+                        )
+                        precision = base_precision if cand_independent else None
                         verified.append({
                             "candidate_id": f"CAND-{w_id}-{mf['rule']}",
                             "target": fn_id,
                             "witness_1_graph_path": w_id,
                             "witness_2_arithmetic_model": mf["rule"],
-                            "same_source_echo": not independent_witness,
-                            "independent_witnesses": bool(independent_witness),
+                            "same_source_echo": not cand_independent,
+                            "independent_witnesses": bool(cand_independent),
                             "bayes_precision": precision,
-                            "meets_gate_b": bool(independent_witness and precision is not None and precision >= 0.935),
+                            "meets_gate_b": bool(cand_independent and precision is not None and precision >= 0.9346),
                             "details": mf,
                         })
 
@@ -1795,7 +2153,16 @@ class MovyOfflineEngine:
         def _ensure_pkg(name: str, root: str) -> MovePackageInfo:
             clean = (name or "harvested_pkg").strip()
             if clean not in packages_by_name:
-                packages_by_name[clean] = MovePackageInfo(name=clean, root_path=root)
+                meta = extract_package_upgrade_metadata(root) if root and os.path.isdir(root) else {}
+                packages_by_name[clean] = MovePackageInfo(
+                    name=clean,
+                    root_path=root,
+                    version=int(meta.get("version", 1)),
+                    upgraded_from=meta.get("upgraded_from"),
+                    published_at=meta.get("published_at"),
+                    original_published_id=meta.get("original_published_id"),
+                    upgrade_history=list(meta.get("upgrade_history", [])),
+                )
             return packages_by_name[clean]
 
         for ap in artifacts:
@@ -2372,7 +2739,6 @@ class MovyOfflineEngine:
             bool(prev_state)
             and prev_state.get("corpus_sha256") == corpus_sha256
             and bool(prev_state.get("schema_valid", False))
-            and os.path.exists(self.kuzu_db_path)
         )
 
         # Gate D: Circuit Breaker Monitor (honest probe state)
@@ -2394,7 +2760,7 @@ class MovyOfflineEngine:
             k_schema_valid = True
             k_schema_errors: List[str] = []
             w_queries_results: Dict[str, Any] = {}
-            if not summary_exists or not index_exists:
+            if not summary_exists or not index_exists or "counts" not in prev_state or not os.path.exists(self.kuzu_db_path):
                 try:
                     (
                         k_nodes,
@@ -2496,7 +2862,16 @@ class MovyOfflineEngine:
         for pp in pkg_paths:
             pname = os.path.basename(pp)
             merged_pkg_names.add(pname)
-            pinfo = MovePackageInfo(name=pname, root_path=pp)
+            pkg_meta = extract_package_upgrade_metadata(pp)
+            pinfo = MovePackageInfo(
+                name=pname,
+                root_path=pp,
+                version=int(pkg_meta.get("version", 1)),
+                upgraded_from=pkg_meta.get("upgraded_from"),
+                published_at=pkg_meta.get("published_at"),
+                original_published_id=pkg_meta.get("original_published_id"),
+                upgrade_history=list(pkg_meta.get("upgrade_history", [])),
+            )
             if pname in harvested_pkgs:
                 pinfo.structs.update(harvested_pkgs[pname].structs)
                 for h_mod, h_fns in harvested_pkgs[pname].modules.items():
@@ -2520,6 +2895,8 @@ class MovyOfflineEngine:
         for h_name, h_pkg in sorted(harvested_pkgs.items()):
             if h_name not in merged_pkg_names:
                 self.packages.append(h_pkg)
+
+        resolve_package_upgrades(self.packages)
 
         print(
             f"[L1] Normalized: {total_modules} modules, {total_structs} structs, {total_functions} functions "

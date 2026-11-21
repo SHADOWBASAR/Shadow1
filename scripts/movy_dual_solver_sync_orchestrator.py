@@ -249,6 +249,19 @@ _WORKER_EVAL_PROGRESS: dict[str, dict] = {}
 _WORKER_COLDSTART_SEEN: dict[str, dict] = {}
 _LAST_KUZU_SYNC_HASH: dict[str, str] = {}
 
+def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None = None) -> str:
+    """Return `--extra-sources <path> ` when `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move`
+    (or an explicit oracle path) exists before launching `movy sui fuzz` (`PKG-03 / F-02`)."""
+    candidates = [explicit_oracle] if explicit_oracle else []
+    ipc_dir = os.environ.get("SHADOW_IPC_DIR") or "/dev/shm/shadow_ipc"
+    candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{target}.move"))
+    candidates.append(f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{target}.move")
+    for cand in candidates:
+        if cand and os.path.exists(cand):
+            return f"--extra-sources {cand} "
+    return ""
+
+
 # Target definitions using 100% real current Mainnet on-chain bytecode, objects & Pyth
 # via PARALLAX gRPC (:9005 CP 341905794 / Epoch 1302) — NO local *_defensive_audit mock overlays and NO -f!
 TARGET_COMMANDS = {
@@ -256,72 +269,84 @@ TARGET_COMMANDS = {
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('cetus_clmm')} "
+        f"{get_target_oracle_extra_sources_arg('cetus_clmm')}"
         "-o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400"
     ),
     "navi_prime": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper navi --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('navi_prime')} "
+        f"{get_target_oracle_extra_sources_arg('navi_prime')}"
         "-o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
     ),
     "x_oracle": (
         f"/usr/local/bin/movy sui fuzz "
         f"--pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('x_oracle')} "
+        f"{get_target_oracle_extra_sources_arg('x_oracle')}"
         "-o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
     ),
     "deepbook": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('deepbook')} "
+        f"{get_target_oracle_extra_sources_arg('deepbook')}"
         "-o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
     ),
     "triplet1_cetus_navi_deepbook": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet1_cetus_navi_deepbook')} "
+        f"{get_target_oracle_extra_sources_arg('triplet1_cetus_navi_deepbook')}"
         "-o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('scallop_protocol')} "
+        f"{get_target_oracle_extra_sources_arg('scallop_protocol')}"
         "-o /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet2_scallop_suilend_xoracle')} "
+        f"{get_target_oracle_extra_sources_arg('triplet2_scallop_suilend_xoracle')}"
         "-o /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper suilend --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('suilend')} "
+        f"{get_target_oracle_extra_sources_arg('suilend')}"
         "-o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
     ),
     "sui_x_oracle_rules": (
         f"/usr/local/bin/movy sui fuzz "
         f"--pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('sui_x_oracle_rules')} "
+        f"{get_target_oracle_extra_sources_arg('sui_x_oracle_rules')}"
         "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('turbos_bucket_aftermath')} "
+        f"{get_target_oracle_extra_sources_arg('turbos_bucket_aftermath')}"
         "-o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
     ),
     "w9_clmm_hydrated": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w9_clmm_hydrated')} "
+        f"{get_target_oracle_extra_sources_arg('w9_clmm_hydrated')}"
         "-o /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest --time-limit 86400"
     ),
     "w10_orderbook_hydrated": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w10_orderbook_hydrated')} "
+        f"{get_target_oracle_extra_sources_arg('w10_orderbook_hydrated')}"
         "-o /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest --time-limit 86400"
     ),
 }
@@ -1669,23 +1694,33 @@ def generate_target_movy_controls(
     if eff_wit and os.path.isfile(eff_wit):
         try:
             with open(eff_wit, "r", encoding="utf-8") as wf:
-                wlist = json.load(wf)
-            if isinstance(wlist, list):
-                for item in wlist:
-                    if not isinstance(item, dict):
-                        continue
-                    tgt = str(item.get("target") or "").strip()
-                    if not tgt:
-                        continue
-                    bucket = witness_magic_by_target.setdefault(tgt, [])
-                    for u in item.get("witness_u64") or []:
-                        s = str(u)
-                        if s not in bucket:
-                            bucket.append(s)
-                    for h in item.get("witness_hex") or []:
-                        nh = normalize_smt_hex_to_0x_u256(h)
-                        if nh not in bucket:
-                            bucket.append(nh)
+                raw_wit = json.load(wf)
+            if isinstance(raw_wit, list):
+                wlist = raw_wit
+            elif isinstance(raw_wit, dict):
+                if isinstance(raw_wit.get("witnesses"), list):
+                    wlist = raw_wit["witnesses"]
+                elif isinstance(raw_wit.get("recent_races"), list):
+                    wlist = raw_wit["recent_races"]
+                else:
+                    wlist = [raw_wit]
+            else:
+                wlist = []
+            for item in wlist:
+                if not isinstance(item, dict):
+                    continue
+                tgt = str(item.get("target") or "").strip()
+                if not tgt:
+                    continue
+                bucket = witness_magic_by_target.setdefault(tgt, [])
+                for u in item.get("witness_u64") or []:
+                    s = str(u)
+                    if s not in bucket:
+                        bucket.append(s)
+                for h in item.get("witness_hex") or []:
+                    nh = normalize_smt_hex_to_0x_u256(h)
+                    if nh not in bucket:
+                        bucket.append(nh)
         except Exception:
             pass
 
