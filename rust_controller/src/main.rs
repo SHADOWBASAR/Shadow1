@@ -2369,7 +2369,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     }
                                                 }
                                             }
-                                            let out = format!("{:?}", r);
+                                    let out = serde_json::to_string(&r)
+                                        .unwrap_or_else(|e| format!("SMT_REPORT_SERIALIZATION_ERROR: {}", e));
                                             ("Z3_cvc5_SMT".to_string(), "cvc5_z3_qf_bv256".to_string(), !r.verification_passed, out)
                                         }
                                         Err(e) => (
@@ -2648,7 +2649,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     "Z3_cvc5_SMT".to_string(),
                                     "cvc5_z3_qf_bv256".to_string(),
                                     !r.verification_passed,
-                                    format!("{:?}", r),
+                                    serde_json::to_string(&r)
+                                        .unwrap_or_else(|e| format!("SMT_REPORT_SERIALIZATION_ERROR: {}", e)),
                                 ),
                                 Err(_) => prover_res,
                             }
@@ -4191,10 +4193,10 @@ pub fn verify_causal_witness_match(
         if !smt_refuted {
             return false;
         }
-        if lower.contains("::") {
-            return aligned;
-        }
-        return !tp.is_empty() || !tm.is_empty() || !tf.is_empty();
+        // This report only identifies the solver input formula by a caller-provided
+        // module_id; it does not bind the SMT assertions to executable Move code.
+        // A matching label plus SAT/model output is therefore not target evidence.
+        return false;
     }
 
     let has_trace_signal = has_violation_kw
@@ -5835,18 +5837,18 @@ mod candidate_input_tests {
             "├─ 0x1eab::pool::swap INVERSION_SUCCESS",
             "Movy_Concolic"
         ));
-        assert!(verify_causal_witness_match(
+        assert!(!verify_causal_witness_match(
             "cetus",
             "pool",
             "swap",
-            "ProverSmtVerificationResult { verification_passed: false, counterexample_trace: Some(\"sat\") } cetus::pool::swap",
+            r#"{"module_id":"cetus::pool::swap","verification_passed":false,"counterexample_trace":"sat\n(model (define-fun x () Int 1))","spec_name":"s","prover_backend":"z3","z3_resource_units":0,"duration_ms":1,"timestamp":"test"}"#,
             "Z3_cvc5_SMT"
         ));
         assert!(!verify_causal_witness_match(
             "cetus",
             "pool",
             "swap",
-            "ProverSmtVerificationResult { verification_passed: true, counterexample_trace: None }",
+            r#"{"module_id":"cetus::pool::swap","verification_passed":true,"counterexample_trace":null,"z3_resource_units":0,"duration_ms":1,"timestamp":"test"}"#,
             "Z3_cvc5_SMT"
         ));
     }

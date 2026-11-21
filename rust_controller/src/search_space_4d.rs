@@ -1835,7 +1835,24 @@ mod tests {
     }
 
     #[test]
-    fn test_single_property_mission_and_stage_ipc_control_without_triplet() {
+    fn test_single_property_mission_and_direct_ipc_writer_without_triplet() {
+        // Keep IPC under a unique scratch path. No process-wide env override:
+        // Rust tests run concurrently and share that state.
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        // Thread names can contain Windows-invalid separators such as `::`.
+        let isolated_root = std::env::temp_dir().join(format!(
+            "shadow_single_property_ipc_{}_{}_{}",
+            std::process::id(),
+            timestamp,
+            timestamp.rotate_left(17)
+        ));
+        std::fs::create_dir(&isolated_root)
+            .expect("unique IPC scratch directory should not already exist");
+        let isolated_ipc = isolated_root.join("ipc");
+        std::fs::create_dir(&isolated_ipc).expect("isolated IPC subdirectory should be created");
         let mission = ConcreteExecutionSeed4D::new_single_property_mission(
             "Cetus_CLMM",
             "pool",
@@ -1845,17 +1862,44 @@ mod tests {
             3,
             99,
         );
-        assert!(mission.is_single_target_mission());
-        assert_eq!(
-            ArmedSeedDispatcher::normalize_single_target_name("triplet1_cetus_clmm", "pool"),
-            "cetus_clmm"
-        );
         let hints = vec![
             "W1:writes_shared(func, shared_obj)".to_string(),
             "fn_hint:pool::repay_flash_swap".to_string(),
             "magic:18446744073709551616".to_string(),
         ];
-        let ipc_path = ArmedSeedDispatcher::stage_mission_ipc_control(&mission, "Movy_Fuzzer", &hints)
+        assert!(mission.is_single_target_mission());
+        assert_eq!(
+            ArmedSeedDispatcher::normalize_single_target_name("triplet1_cetus_clmm", "pool"),
+            "cetus_clmm"
+        );
+        let target_name = ArmedSeedDispatcher::normalize_single_target_name(
+            &mission.target_protocol,
+            &mission.target_module,
+        );
+        let router = crate::storage_router::StorageRouter::new(
+            crate::storage_router::StorageRouterConfig {
+                base_data_dir: isolated_root.join("fallback_base"),
+                ipc_dir: Some(isolated_ipc.clone()),
+                ..Default::default()
+            },
+        );
+        let priv_fns = vec![format!("{}::{}", mission.target_module, mission.target_function)];
+        let magic_numbers = vec!["18446744073709551616".to_string()];
+        let ipc_path = router
+            .write_movy_ipc_control_with_graph_weights(
+                &target_name,
+                &mission,
+                "Movy_Fuzzer",
+                1.0,
+                1.0,
+                0.0,
+                &priv_fns,
+                &magic_numbers,
+                0,
+                0.0,
+                &hints,
+                0.15,
+            )
             .expect("should stage IPC control file");
         assert!(ipc_path.exists());
         let val: serde_json::Value =
@@ -1865,11 +1909,16 @@ mod tests {
         assert_eq!(val["single_target_priority"], true);
         assert_eq!(val["ptb_commands"][0], "wormhole::parse_and_verify");
         assert_eq!(val["ptb_commands"][3], "pyth::destroy");
-        assert!(val["kuzu_hints"].as_array().unwrap().len() >= 3);
+        assert_eq!(
+            val["kuzu_hints"],
+            serde_json::to_value(&hints).unwrap()
+        );
         assert!(val["magic_numbers"]
             .as_array()
             .unwrap()
             .iter()
             .any(|m| m.as_str() == Some("18446744073709551616")));
+        drop(router);
+        std::fs::remove_dir_all(&isolated_root).expect("isolated IPC scratch tree should be removable");
     }
 }

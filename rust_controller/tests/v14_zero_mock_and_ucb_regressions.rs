@@ -944,7 +944,7 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
     let idx_path = tmp.join("kuzu_l2_w1_w10_index.json");
     std::fs::write(
         &idx_path,
-        r#"{"by_target":{"clmm_math::checked_shlw":{"hints":["kuzu_rel:CALLS","W1:writes_shared"]}}}"#,
+        r#"{"stats":{"index_complete":true,"query_pages_truncated":[]},"by_target":{"clmm_math::checked_shlw":{"hints":["kuzu_rel:CALLS","W1:writes_shared"]}}}"#,
     )
     .unwrap();
     let mut kuzu_cache = KuzuHintCache::new(idx_path.clone());
@@ -954,6 +954,39 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
     let r2 = kuzu_cache.lookup_index_only("clmm_math", "checked_shlw").unwrap();
     assert_eq!(r2.outcome, KuzuReadOutcome::CachedL2);
     assert_eq!(r2.hints, r1.hints);
+
+    // A page-truncated W query must not be cached as a complete no-hint answer.
+    let incomplete_idx = tmp.join("kuzu_l2_w1_w10_incomplete.json");
+    std::fs::write(
+        &incomplete_idx,
+        r#"{"stats":{"index_complete":true,"query_pages_truncated":["W2_VERSION_SKEW"]},"by_target":{"clmm_math::checked_shlw":{"hints":["W2_VERSION_SKEW:page-1"]}}}"#,
+    )
+    .unwrap();
+    let mut incomplete_cache = KuzuHintCache::new(incomplete_idx.clone());
+    assert!(
+        incomplete_cache.lookup_index_only("clmm_math", "checked_shlw").is_none(),
+        "truncated query index falls through to live L2 query rather than presenting a partial cache hit"
+    );
+    // Replacement of a previously incomplete generation must refresh promptly.
+    std::fs::write(
+        &incomplete_idx,
+        r#"{"stats":{"index_complete":true,"query_pages_truncated":[]} ,"by_target":{"clmm_math::checked_shlw":{"hints":["W2_VERSION_SKEW:complete"]}}}"#,
+    )
+    .unwrap();
+    let refreshed = incomplete_cache.lookup_index_only("clmm_math", "checked_shlw").unwrap();
+    assert!(refreshed.hints.iter().any(|h| h == "W2_VERSION_SKEW:complete"));
+
+    let complete_idx = tmp.join("kuzu_l2_w1_w10_complete.json");
+    std::fs::write(
+        &complete_idx,
+        r#"{"stats":{"index_complete":true,"query_pages_truncated":[]},"by_target":{"clmm_math::checked_shlw":{"hints":["W2_VERSION_SKEW:full"]}}}"#,
+    )
+    .unwrap();
+    let mut complete_cache = KuzuHintCache::new(complete_idx);
+    assert_eq!(
+        complete_cache.lookup_index_only("clmm_math", "checked_shlw").unwrap().hints,
+        vec!["W2_VERSION_SKEW:full"]
+    );
 
     // 3. OfflinePocBundle.v1 writes manifest.json + all 10 numbered part JSON files & validates E2 vs E3
     let mut res_e3 = NormalizedResult::default();
@@ -1042,6 +1075,149 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
     );
 
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn test_kuzu_same_second_atomic_replacement_refreshes_cached_generation() {
+    let tmp = unique_tmp_dir("kuzu_atomic_generation");
+    let index = tmp.join("index.json");
+    let first = r#"{"stats":{"index_complete":true,"query_pages_truncated":[]},"by_target":{"pool::swap":{"hints":["W1:old"]}}}"#;
+    let second = first.replace("W1:old", "W1:new"); // identical byte length
+    std::fs::write(&index, first).unwrap();
+    let mut cache = KuzuHintCache::new(index.clone());
+    assert_eq!(cache.lookup_index_only("pool", "swap").unwrap().hints, ["W1:old"]);
+    assert_eq!(cache.lookup_index_only("pool", "swap").unwrap().outcome, KuzuReadOutcome::CachedL2);
+    let staging = tmp.join("next.json");
+    std::fs::write(&staging, &second).unwrap();
+    // Force identical modification time and byte length; this catches both
+    // whole-second and nanosecond mtime cache keys.
+    let old_mtime = std::fs::metadata(&index).unwrap().modified().unwrap();
+    std::fs::OpenOptions::new().write(true).open(&staging).unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(old_mtime)).unwrap();
+    std::fs::remove_file(&index).unwrap();
+    std::fs::rename(&staging, &index).unwrap();
+    assert_eq!(std::fs::metadata(&index).unwrap().modified().unwrap(), old_mtime);
+    let fresh = cache.lookup_index_only("pool", "swap").unwrap();
+    assert_eq!(fresh.outcome, KuzuReadOutcome::FreshIndex);
+    assert_eq!(fresh.hints, ["W1:new"]);
+    assert_eq!(cache.lookup_index_only("pool", "swap").unwrap().outcome, KuzuReadOutcome::CachedL2);
+    std::fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn test_kuzu_truncated_index_fallback_is_not_complete_without_live_db() {
+    let tmp = unique_tmp_dir("kuzu_incomplete_fallback");
+    let index = tmp.join("index.json");
+    std::fs::write(&index, r#"{"stats":{"index_complete":true,"query_pages_truncated":["W2"]},"by_target":{"pool::swap":{"hints":["W2:partial"]}}}"#).unwrap();
+    let mut cfg = StorageRouterConfig::default();
+    cfg.base_data_dir = tmp.clone();
+    cfg.isolated_mode = true;
+    cfg.explicit_sophia_override = true;
+    cfg.active_mode = DataPlaneMode::LocalKuzuOffline;
+    cfg.kuzu_db_path = tmp.join("absent_kuzu_l2_db");
+    let router = StorageRouter::new(cfg);
+    let mut cache = KuzuHintCache::new(index);
+    assert!(cache.lookup_index_only("pool", "swap").is_none());
+    let degraded = cache.lookup_w1_w10_hints(&router, "pool", "swap");
+    assert_eq!(degraded.outcome, KuzuReadOutcome::LockedDegraded);
+    assert!(degraded.hints.is_empty());
+    assert!(degraded.source_detail.contains("kuzu_db_not_found"));
+    let backoff = cache.lookup_w1_w10_hints(&router, "pool", "swap");
+    assert_eq!(backoff.outcome, KuzuReadOutcome::LockedDegraded);
+    assert!(backoff.hints.is_empty());
+    assert!(backoff.source_detail.contains("kuzu_lock_backoff"));
+    std::fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn test_movy_code_fb_failed_tool_does_not_advance_target_digest_baseline() {
+    use shadow_rust_controller::bandit_policy::{
+        build_target_coverage_key, parse_movy_eval_metrics_file,
+    };
+
+    let temp = unique_tmp_dir("movy_failed_tool_coverage");
+    let path = temp.join("eval.jsonl");
+    std::fs::write(
+        &path,
+        concat!(
+            "{\"coverage_hits\":0,\"code_fb_edges_hit\":73,\"code_fb_edges_total\":16384,\"executions_total\":900000}\n",
+            "{\"code_fb_edges_h" // interrupted write: parser uses last complete record
+        ),
+    )
+    .unwrap();
+    let parsed = parse_movy_eval_metrics_file(&path).expect("complete Movy row");
+    assert_eq!(parsed.validated_unique_edges, 73);
+    assert_eq!(parsed.executions_total, 900_000);
+    let cetus_v1 = build_target_coverage_key("cetus_clmm", "0xdigest_a");
+    let cetus_v2 = build_target_coverage_key("cetus_clmm", "0xdigest_b");
+    let deepbook_v1 = build_target_coverage_key("deepbook", "0xdigest_a");
+    let mut bandit = Ucb1Bandit::new(std::f64::consts::SQRT_2);
+
+    for (status, exit_code) in [("Timeout", 124), ("ToolUnavailable", 127)] {
+        let decision = evaluate_bandit_outcome(
+            &BanditOutcomeInput {
+                arm: ToolArm::MovyFuzzer,
+                execution_status: status,
+                exit_code,
+                formal_verdict: "CounterexampleFound",
+                spec_provenance: "NATIVE_EXECUTION",
+                witness_present: true, // failed tool cannot create a rewardable witness
+                is_e3_bounty: true,
+                is_e2_technical_witness: false,
+                non_vacuous_proof_verified: false,
+                is_first_refutation_for_mission_key: false,
+                current_unique_edges: parsed.validated_unique_edges,
+                target_key: &cetus_v1,
+                retroactive_fp_rejected: false,
+                fp_count: 0,
+                step: 1,
+                error_reason: status,
+            },
+            &mut bandit.target_coverage_high_water,
+            &mut bandit.adapter_health,
+        );
+        assert_eq!(decision.outcome_class, BanditOutcomeClass::TechnicalErrorOrTimeout);
+        assert_eq!(decision.reward, 0.0);
+        assert!(!decision.should_record_pull);
+        assert_eq!(decision.net_new_unique_edges_delta, 0);
+        apply_bandit_outcome_decision(&mut bandit, ToolArm::MovyFuzzer, &decision, 0);
+        assert!(!bandit.target_coverage_high_water.contains_key(&cetus_v1));
+    }
+    assert_eq!(bandit.arms.get(&ToolArm::MovyFuzzer).unwrap().pulls, 0);
+
+    for (key, edges, expected_delta) in [
+        (&cetus_v1, 73, 73),
+        (&cetus_v1, 73, 0),
+        (&deepbook_v1, 73, 73),
+        (&cetus_v2, 73, 73),
+    ] {
+        let decision = evaluate_bandit_outcome(
+            &BanditOutcomeInput {
+                arm: ToolArm::MovyFuzzer,
+                execution_status: "Completed",
+                exit_code: 0,
+                formal_verdict: "Inconclusive",
+                spec_provenance: "NATIVE_EXECUTION",
+                witness_present: false,
+                is_e3_bounty: false,
+                is_e2_technical_witness: false,
+                non_vacuous_proof_verified: false,
+                is_first_refutation_for_mission_key: false,
+                current_unique_edges: edges,
+                target_key: key,
+                retroactive_fp_rejected: false,
+                fp_count: 0,
+                step: 2,
+                error_reason: "",
+            },
+            &mut bandit.target_coverage_high_water,
+            &mut bandit.adapter_health,
+        );
+        assert_eq!(decision.net_new_unique_edges_delta, expected_delta);
+        assert_eq!(decision.reward > 0.0, expected_delta > 0);
+    }
+    assert_eq!(bandit.target_coverage_high_water.len(), 3);
+    let _ = std::fs::remove_dir_all(temp);
 }
 
 #[test]

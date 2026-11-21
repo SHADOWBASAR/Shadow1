@@ -30,6 +30,95 @@ class SearchResult:
     matched_terms: List[str]
 
 
+@dataclass(frozen=True)
+class KnowledgeNodeRecord:
+    """Provenance-bound node staged from a knowledge-store JSONL source.
+
+    This is a normalized record only; it deliberately performs no Cognee,
+    graph, or database writes.
+    """
+
+    node_id: str
+    node_type: str
+    properties: Dict[str, Any]
+    source_path: str
+    source_digest: str
+    source_revision: str
+
+
+class KnowledgeJsonlAdapter:
+    """Validate and stage JSONL knowledge nodes without inventing relations."""
+
+    @staticmethod
+    def normalize_jsonl(
+        text: str,
+        *,
+        source_path: str,
+        source_digest: str,
+        source_revision: str,
+        node_type: str,
+    ) -> List[KnowledgeNodeRecord]:
+        """Normalize records from one already-identified JSONL source.
+
+        Malformed rows, missing source identity/provenance, and rows declaring
+        an unknown edge/relationship type are rejected. Exact duplicate node
+        IDs with identical normalized contents are folded idempotently;
+        conflicting duplicates are rejected.
+        """
+        if not all(isinstance(value, str) and value.strip() for value in
+                   (source_path, source_digest, source_revision)):
+            raise ValueError("source_path, source_digest and source_revision must be non-empty strings")
+        if not isinstance(node_type, str) or not node_type.strip() or node_type.strip().lower() in {
+            "unknown", "edge", "relationship"
+        }:
+            raise ValueError("node_type must be a known node label")
+        node_type = node_type.strip()
+
+        records: Dict[str, KnowledgeNodeRecord] = {}
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            if not line.strip():
+                continue
+            try:
+                raw = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"malformed JSONL record at line {line_number}") from exc
+            if not isinstance(raw, dict):
+                raise ValueError(f"JSONL record at line {line_number} must be an object")
+
+            declared_type = raw.get("node_type")
+            if declared_type is not None:
+                if not isinstance(declared_type, str) or declared_type.strip().lower() in {
+                    "unknown", "edge", "relationship"
+                }:
+                    raise ValueError(f"unknown node type at line {line_number}")
+            # `type` is also a common domain property (e.g. a Move value type).
+            # Only use it as a node label when it declares an edge-like value;
+            # arbitrary type properties are retained below.
+            elif isinstance(raw.get("type"), str) and raw["type"].strip().lower() in {
+                "unknown", "edge", "relationship"
+            }:
+                raise ValueError(f"unknown node/edge type at line {line_number}")
+            node_id = raw.get("node_id") or raw.get("id")
+            if not isinstance(node_id, str) or not node_id.strip():
+                raise ValueError(f"missing source node id at line {line_number}")
+            node_id = node_id.strip()
+
+            record = KnowledgeNodeRecord(
+                node_id=node_id,
+                node_type=node_type,
+                properties={key: value for key, value in raw.items()
+                            if key not in {"node_id", "id", "node_type"}},
+                source_path=source_path,
+                source_digest=source_digest,
+                source_revision=source_revision,
+            )
+            previous = records.get(node_id)
+            if previous is not None and previous != record:
+                raise ValueError(f"conflicting duplicate node id at line {line_number}: {node_id}")
+            records[node_id] = record
+        return list(records.values())
+
+
 class CogneeEclPipeline:
     """End-to-End 4D Cognitive ECL (Extract -> Cognify -> Load -> Search) Pipeline."""
 

@@ -96,7 +96,7 @@
         "movy_sha256": "68572844e7d59af46ab10f71ad2620cf7855fdc1637fde2c04b0f622cd3f8452"
       },
       "movy_process_name_count": 12,
-      "interpretation": "At 22:11Z active /proc hashes match installed Rust controller and Movy; clean systemd stop/start occurred and NRestarts remains zero. CPU is persistently oversubscribed: 12 Movy workers each use about 59?66% CPU, Ops Agent otelopscol samples at about 105?106%, with live Z3/cvc5 and L2 work. Systemd CPUQuota is unlimited. This is high saturation/latency risk, but memory headroom is substantial and recent kernel OOM/segfault scan returned none. The L2 full-rebuild cycle repeated every interval while the controller also launches explicit Kuzu probes; review duplicate read/build cost before tuning or disabling anything. No control action was taken.",
+      "interpretation": "The release is active, but runtime is not stable at the desired safety margin: a real Movy worker OOM-kill at 71.9 GiB anon RSS occurred after activation; it was replaced by Restart=always, and 12 workers are currently present. Memory later recovered, but CPU PSI/load and Ops Agent collector CPU remain high. Kuzu rebuild/read calls contend and produce a D-state engine sample; logs include intermittent L1 NaN. No active failure is grounds for claiming all workers crashed; no mitigation/restart/limit was made during this read-only audit.",
       "active_controller_binary_sha256": "ace41a638b393186e0c66a5e2d0ea4ae5439f6184f8a26caa1af3a757b4ba882",
       "active_movy_worker_binary_sha256": "68572844e7d59af46ab10f71ad2620cf7855fdc1637fde2c04b0f622cd3f8452",
       "resource_snapshot": {
@@ -121,6 +121,24 @@
         "solver_children_at_sample": {
           "z3": 3,
           "cvc5": 3
+        },
+        "oom_after_release": {
+          "time_utc": "2026-11-19T22:21:18Z",
+          "killed_pid": 1184917,
+          "process": "movy",
+          "parent_pid": 932747,
+          "anon_rss_gib_approx": 71.9,
+          "total_vm_gib_approx": 73.2,
+          "systemd_unit": "shadow-movy-orchestrator.service",
+          "restart_policy": "Restart=always / RestartSec=10s",
+          "oom_policy": "continue",
+          "memory_max": "infinity",
+          "cpu_quota": "infinity",
+          "memory_current_gib_at_22_32": 33,
+          "memory_available_gib_at_22_32": 60,
+          "swap_used_gib_at_22_32": 10.5,
+          "worker_count_after_kill": 12,
+          "additional_ooms_after_22_21": 0
         }
       },
       "recent_failure_check": {
@@ -132,7 +150,12 @@
           "2026-11-19T21:56:54Z",
           "2026-11-19T22:01:31Z"
         ],
-        "movy_engine_clean_restart_utc": "2026-11-19T21:56:45Z"
+        "movy_engine_clean_restart_utc": "2026-11-19T21:56:45Z",
+        "oom_killed_after_release": true,
+        "oom_kill_count_observed_after_release": 1,
+        "post_oom_orchestrator_restarts": 0,
+        "post_oom_worker_population_recovered_to": 12,
+        "solver_child_abort_at_approx_22_31": "cvc5 SIGABRT/core dump observed for one Popen solver child; 3 Z3 and 3 cvc5 children were present in an earlier process sample; coredumpctl query returned no records under current read privilege."
       },
       "l2_graph": {
         "path": "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
@@ -145,7 +168,28 @@
         "engine_cycle_1_seconds": 521.37,
         "cycle_2_at_22_07": "began another full L0/L1/L2 rebuild and completed a second staging swap at 22:12:37Z with same shape; engine PID 932725 observed in D state; a separate read-only Kuzu table probe used about 1.4 GiB RSS and 89% CPU in an earlier sample."
       },
-      "observed_at_utc": "2026-11-19T22:13:14Z"
+      "observed_at_utc": "2026-11-19T22:34:38Z",
+      "process_churn_observation": {
+        "telemetry_reported_movy_workers": "12, briefly 13, 11, then 12 between 22:15 and 22:33 UTC",
+        "actual_orchestrator_children_at_22_34": 12,
+        "oom_killed_child_was_replaced": true,
+        "caution": "Exporter worker count varies and may count startup/rehydration overlap; no stale orphan found in captured current child listing."
+      },
+      "graph_and_otel_pressure": {
+        "l2_engine_pid": 932725,
+        "service_restart_utc": "2026-11-19T22:18:02Z",
+        "cycle_rebuild_duration_observed_seconds": 521.37,
+        "engine_state_sample": "D/uninterruptible at 22:34",
+        "telemetry_l1_metric": "sometimes NaN despite later finite readings",
+        "otelopscol_pid": 932662,
+        "otelopscol_cpu_percent_samples": [
+          105,
+          106,
+          105
+        ],
+        "otelopscol_rss_mib_approx": 185,
+        "sampling_limit": "point samples only; not sustained profile"
+      }
     },
     "pre_v14_backup": {
       "path": "/mnt/disks/shadow-data/backups/pre_v14_zero_mock_20261119",
@@ -235,10 +279,11 @@
           "target_coverage_high_water": {
             "deepbook@@0xdee9": 123
           },
-          "arm_totals": "state retains historical arm pull/reward totals; these do not reconcile solely to the latest 299-row history population, so source/population identity must be resolved"
+          "arm_totals": "state retains historical arm pull/reward totals; they do not reconcile solely to the latest 299-row history population, so source/population identity must be resolved"
         },
         "event_log": "The positive job event exists with the same 0.25 reward, but contains no code_fb edge counters. It is evidence of one shared reward value for that job only, not proof the coverage input or all Writer/Reader channels are correct.",
-        "interpretation": "New installed/running policy is active. History and serialized state both advance; however current reward attribution still accepts the unproven coverage proxy, and history/state contain different historical scopes. Do not claim UCB regression fixed or accepted until per-job same-decision parity and edge-derived delta are tested."
+        "interpretation": "New controller and Movy executables are active. Bandit state/history advance and one non-witness NATIVE_EXECUTION reward 0.25 is persisted, but the reward was calculated from a coverage proxy; event logs omit edge metrics, most new outcomes are zero, and state arm totals include historical data not reconciled to the current history. Do not mark UCB regression fixed or accepted until edge-derived per-target high-water and same-decision state/history/event/readback tests pass.",
+        "latest_followup_observation_utc": "2026-11-19T22:13:37Z"
       }
     },
     "acceptance": {

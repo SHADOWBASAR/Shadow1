@@ -49,6 +49,10 @@ SUI_FORK_RPC = os.environ.get("SHADOW_SUI_FORK_RPC", LOCAL_RPC)
 PINNED_CHECKPOINT = int(os.environ.get("SHADOW_PINNED_CHECKPOINT", "341905794"))
 
 INT64_MAX = (1 << 63) - 1
+KUZU_QUERY_PAGE_ROWS = 50
+KUZU_INDEX_MAX_BYTES = 4 * 1024 * 1024
+KUZU_INDEX_MAX_TARGETS = 4000
+KUZU_INDEX_MAX_VALUE_BYTES = 4096
 Q64_ENCODED_SCALE = 1 << 62
 RAY_ENCODED_SCALE = INT64_MAX
 
@@ -1183,60 +1187,73 @@ class KuzuL2Graph:
             self.last_query_errors = dict(query_errors)
             return results
 
-        for q_id, q_cypher in queries.items():
-            hits: List[List[str]] = []
-            err_msg: Optional[str] = None
-            res = None
+        def _read_page(cypher: str) -> Tuple[int, List[List[str]], Optional[str]]:
+            # Stream and count every row; keep only a deterministic smallest page.
+            count = 0
+            page: List[Tuple[str, ...]] = []
+            result = None
+            error: Optional[str] = None
+            page_bytes = 0
             try:
-                res = self.conn.execute(q_cypher)
-                while res.has_next():
-                    row = res.get_next()
-                    hits.append([str(col) for col in row])
+                result = self.conn.execute(cypher)
+                while result.has_next():
+                    row = tuple(str(col) for col in result.get_next())
+                    if sum(len(col.encode("utf-8")) for col in row) > KUZU_INDEX_MAX_VALUE_BYTES:
+                        raise ValueError("Kuzu query row exceeds per-row byte cap")
+                    count += 1
+                    if len(page) < KUZU_QUERY_PAGE_ROWS:
+                        page.append(row)
+                        page_bytes += sum(len(col.encode("utf-8")) for col in row)
+                        if len(page) == KUZU_QUERY_PAGE_ROWS:
+                            page.sort()
+                    elif row < page[-1]:
+                        page_bytes -= sum(len(col.encode("utf-8")) for col in page[-1])
+                        page[-1] = row
+                        page_bytes += sum(len(col.encode("utf-8")) for col in row)
+                        page.sort()
+                    if page_bytes > KUZU_QUERY_PAGE_ROWS * KUZU_INDEX_MAX_VALUE_BYTES:
+                        raise ValueError("Kuzu query page exceeds byte cap")
             except Exception as exc:
-                err_msg = f"{exc.__class__.__name__}: {exc}"
-                query_errors[q_id] = err_msg
-                print(f"[Kùzu L2 Query Error] {q_id}: {err_msg}", file=sys.stderr)
+                error = f"{exc.__class__.__name__}: {exc}"
+                page.clear()  # Never expose partial rows as complete evidence.
             finally:
-                if res is not None and hasattr(res, "close"):
+                if result is not None and hasattr(result, "close"):
                     try:
-                        res.close()
+                        result.close()
                     except Exception:
                         pass
+            return count, [list(row) for row in sorted(page)], error
 
+        for q_id, q_cypher in queries.items():
+            hit_count, hits, err_msg = _read_page(q_cypher)
+            if err_msg:
+                query_errors[q_id] = err_msg
+                print(f"[Kuzu L2 Query Error] {q_id}: {err_msg}", file=sys.stderr)
             results[q_id] = {
                 "cypher": q_cypher,
-                "hit_count": len(hits),
-                "hits": hits[:50],  # cap representation
+                "hit_count": hit_count,
+                "hits": hits,
+                "hits_truncated": hit_count > len(hits),
+                "hits_page_size": len(hits),
+                "query_complete": False,
                 "error": err_msg,
             }
 
-        # W11 is a source-visibility hint produced by the same L2 indexer.
-        # It is deliberately structural only; it never becomes a witness.
-        w11_hits: List[List[str]] = []
-        w11_error: Optional[str] = None
-        w11_res = None
-        try:
-            w11_res = self.conn.execute(
-                "MATCH (f:Function) "
-                "WHERE f.is_entry_or_public = true "
-                "RETURN f.id, f.name, f.pkg, f.module LIMIT 500;"
-            )
-            while w11_res.has_next():
-                w11_hits.append([str(col) for col in w11_res.get_next()])
-        except Exception as exc:
-            w11_error = f"{exc.__class__.__name__}: {exc}"
+        # W11 is a source-visibility hint, not a witness.
+        w11_count, w11_hits, w11_error = _read_page(
+            "MATCH (f:Function) WHERE f.is_entry_or_public = true "
+            "RETURN f.id, f.name, f.pkg, f.module;"
+        )
+        if w11_error:
             query_errors["W11_PUBLIC_PACKAGE_ENTRY"] = w11_error
             print(f"[Kuzu L2 Query Error] W11_PUBLIC_PACKAGE_ENTRY: {w11_error}", file=sys.stderr)
-        finally:
-            if w11_res is not None and hasattr(w11_res, "close"):
-                try:
-                    w11_res.close()
-                except Exception:
-                    pass
         results["W11_PUBLIC_PACKAGE_ENTRY"] = {
             "cypher": "MATCH entry_or_public functions (structural hint only)",
-            "hit_count": len(w11_hits),
-            "hits": w11_hits[:50],
+            "hit_count": w11_count,
+            "hits": w11_hits,
+            "hits_truncated": w11_count > len(w11_hits),
+            "hits_page_size": len(w11_hits),
+            "query_complete": False,
             "error": w11_error,
             "evidence_class": "static_structural_hint",
         }
@@ -1487,6 +1504,7 @@ class DualWitnessBayesFilter:
         w_hits: Dict[str, Any],
         m_findings: List[Dict[str, Any]],
         independent_witness: bool = False,
+        graph: Optional["KuzuL2Graph"] = None,
     ) -> List[Dict[str, Any]]:
         """Cross-reference Kùzu W1-W10 hits with P1-P8 arithmetic heuristics.
 
@@ -1497,6 +1515,19 @@ class DualWitnessBayesFilter:
         """
         verified = []
         precision = round(cls.calculate_precision(), 4) if independent_witness else None
+        # Query errors mean the graph search is incomplete. Truncated report
+        # pages are continued only when a concrete target list is available.
+        if w_hits.get("query_errors"):
+            return []
+        required_queries = set(_W_QUERY_TO_RELATION) | {"W11_PUBLIC_PACKAGE_ENTRY"}
+        for query_id in required_queries:
+            result = w_hits.get(query_id)
+            if not isinstance(result, dict) or result.get("error"):
+                return []
+            if not result.get("hits_truncated") and len(result.get("hits", [])) != result.get("hit_count"):
+                return []
+            if result.get("query_complete") is False:
+                return []
 
         # Group arithmetic findings by function target
         m_by_target: Dict[str, List[Dict[str, Any]]] = {}
@@ -1504,6 +1535,51 @@ class DualWitnessBayesFilter:
             tgt = mf["target"]
             m_by_target.setdefault(tgt, []).append(mf)
 
+        # Query pages are incomplete. An open graph allows a complete streamed
+        # continuation filtered against the arithmetic targets; otherwise fail
+        # closed instead of treating missing page rows as negative evidence.
+        if any(isinstance(v, dict) and v.get("hits_truncated") for v in w_hits.values()):
+            if graph is None:
+                return []
+            if not graph.is_ready or graph.conn is None:
+                return []
+            completed = {}
+            for w_id, data in w_hits.items():
+                if w_id == "query_errors" or not isinstance(data, dict):
+                    continue
+                if not data.get("hits_truncated"):
+                    completed[w_id] = data
+                    continue
+                query = data.get("cypher")
+                if w_id == "W11_PUBLIC_PACKAGE_ENTRY":
+                    query = ("MATCH (f:Function) WHERE f.is_entry_or_public = true "
+                             "RETURN f.id, f.name, f.pkg, f.module;")
+                if not query:
+                    return []
+                rows = []
+                try:
+                    cursor = graph.conn.execute(query)
+                except Exception:
+                    return []
+                count = 0
+                try:
+                    while cursor.has_next():
+                        row = cursor.get_next()
+                        count += 1
+                        if row and str(row[0]) in m_by_target:
+                            rows.append([str(x) for x in row])
+                except Exception:
+                    return []
+                finally:
+                    if hasattr(cursor, "close"):
+                        try:
+                            cursor.close()
+                        except Exception:
+                            return []
+                if count != data.get("hit_count"):
+                    return []
+                completed[w_id] = {**data, "hits": rows}
+            w_hits = completed
         for w_id, w_data in w_hits.items():
             if w_id == "query_errors" or not isinstance(w_data, dict):
                 continue
@@ -2064,175 +2140,221 @@ class MovyOfflineEngine:
             ro_graph.close()
         return 0, 0, {et: 0 for et in EXPECTED_L2_REL_SCHEMAS}, False, ["RO open failed"], {"query_errors": {"_database": "RO open failed"}}
 
-    def _collect_structural_function_relations(self) -> List[Tuple[str, str, str, str]]:
-        """Collects distinct `(fn_id, module, fn_name, rel_label)` edges strictly in read_only=True mode
-        so the lock-free SHM index serves ALL real Kùzu L2 structural relations (`kuzu_rel:*`)
-        in addition to W1-W10 anomaly hits (zero RW locks, zero name heuristics)."""
-        if not os.path.exists(self.kuzu_db_path):
-            return []
-        ro_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
-        rows: List[Tuple[str, str, str, str]] = []
-        try:
-            if ro_graph.ensure_open(read_only=True) and ro_graph.conn is not None:
-                res = ro_graph.conn.execute(
-                    "MATCH (f:Function)-[r]->(t) "
-                    "RETURN DISTINCT f.id, coalesce(f.module, ''), coalesce(f.name, ''), label(r);"
-                )
-                while res.has_next():
-                    rec = res.get_next()
-                    if len(rec) >= 4:
-                        rows.append((str(rec[0] or ""), str(rec[1] or ""), str(rec[2] or ""), str(rec[3] or "")))
-        except Exception as exc:
-            print(f"[Kùzu L2 SHM Index] structural relation export warning: {exc}", file=sys.stderr)
-        finally:
-            ro_graph.close()
-        return rows
-
     def _build_w1_w10_index_payload(
         self,
         w_queries_results: Dict[str, Any],
         corpus_sha256: str,
     ) -> Dict[str, Any]:
-        """Build lock-free W1-W10 JSON index consumed by Rust `kuzu_cache.rs` and Python readers."""
+        """Bounded full target projection. Never publish a partial index as complete.
+
+        Existing Rust readers parse the entire JSON and treat missing hints as zero.
+        Therefore any overflow raises before atomic publication; it cannot be
+        represented by a partial SHM file without changing those readers.
+        """
         now_ts = time.time()
         try:
             db_mtime = float(os.path.getmtime(self.kuzu_db_path)) if os.path.exists(self.kuzu_db_path) else now_ts
         except OSError:
             db_mtime = now_ts
 
+        if w_queries_results.get("query_errors"):
+            raise ValueError("Kuzu index incomplete: query_errors; refusing partial index")
+        required_queries = set(_W_QUERY_TO_RELATION) | {"W11_PUBLIC_PACKAGE_ENTRY"}
+        if not required_queries.issubset(w_queries_results):
+            raise ValueError("Kuzu index incomplete: missing W1-W11 query")
+        for q_id, result in w_queries_results.items():
+            if q_id != "query_errors" and isinstance(result, dict) and result.get("error"):
+                raise ValueError(f"Kuzu index incomplete: {q_id} failed")
+
         by_target: Dict[str, Dict[str, Any]] = {}
         by_module: Dict[str, Dict[str, Any]] = {}
         entries_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
         total_hits = 0
+        structural_edges_indexed = 0
+        measured_bytes = 0
+        # A conservative upper bound counts serialized additions AND the three
+        # alternative lookup projections. It is not an exact JSON byte count.
+        budget = KUZU_INDEX_MAX_BYTES
 
-        def _ensure_bucket(container: Dict[str, Dict[str, Any]], key: str) -> Dict[str, Any]:
+        def charge(value: Any, copies: int = 1) -> None:
+            nonlocal measured_bytes
+            size = len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+            if size > KUZU_INDEX_MAX_VALUE_BYTES:
+                raise ValueError("Kuzu index overflow: value exceeds per-value byte cap")
+            measured_bytes += copies * (size + 32)
+            if measured_bytes > budget:
+                raise ValueError("Kuzu index overflow: byte budget exceeded")
+
+        def bucket(container: Dict[str, Dict[str, Any]], key: str) -> Dict[str, Any]:
             if key not in container:
+                charge(key, 2)
                 container[key] = {"hints": [], "relations": [], "findings": []}
             return container[key]
 
-        for w_id, w_data in w_queries_results.items():
-            if w_id == "query_errors" or not isinstance(w_data, dict):
-                continue
+        def add_unique(values: List[str], value: str) -> None:
+            if value and value not in values:
+                charge(value)
+                values.append(value)
+
+        def consume(w_id: str, row: List[Any]) -> None:
+            nonlocal total_hits
+            if not row:
+                return
+            row = [str(col) for col in row]
+            fn_id = row[0]
+            parts = [part for part in fn_id.split("::") if part]
+            fn_name = parts[-1] if parts else fn_id
+            mod_name = parts[-2] if len(parts) >= 2 else ""
+            key = (mod_name, fn_name)
             rel = _W_QUERY_TO_RELATION.get(w_id, "")
-            if w_data.get("error"):
-                # Preserve a failed query as an explicit unavailable diagnostic;
-                # never manufacture a hint from a zero-row/error response.
-                for container in (by_target, by_module):
-                    for bucket in container.values():
-                        bucket.setdefault("query_errors", {})[w_id] = str(w_data["error"])
-                continue
-            for row in w_data.get("hits", []):
-                if not row:
+            extra = ":".join(col for col in row[1:] if col.strip())
+            hint = f"{w_id}:{extra}" if extra else w_id
+            finding = {"query_id": w_id, "target": fn_id, "module": mod_name,
+                       "function": fn_name, "relation": rel, "columns": row}
+            if key not in entries_map:
+                if len(entries_map) >= KUZU_INDEX_MAX_TARGETS:
+                    raise ValueError("Kuzu index overflow: target cap exceeded")
+                charge([mod_name, fn_name, fn_id], 2)
+                entries_map[key] = {"module": mod_name, "function": fn_name,
+                                    "target": fn_id, "hints": [], "relations": [], "findings": []}
+            targets = [bucket(by_target, k) for k in {fn_name.lower(), f"{mod_name}::{fn_name}"} if k]
+            modules = [bucket(by_module, mod_name.lower())] if mod_name else []
+            for dest in [*targets, *modules, entries_map[key]]:
+                add_unique(dest["hints"], hint)
+                add_unique(dest["relations"], rel)
+                charge(finding)
+                dest["findings"].append(finding)
+            total_hits += 1
+
+        # The small report page is NOT an authoritative full-target projection.
+        # Query again read-only and consume the entire Kuzu cursor without a row list.
+        from_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
+        try:
+            if not from_graph.ensure_open(read_only=True) or not from_graph.schema_valid or from_graph.conn is None:
+                raise ValueError("Kuzu index incomplete: read-only graph unavailable or schema invalid")
+            for q_id, result in w_queries_results.items():
+                if q_id == "query_errors" or not isinstance(result, dict):
                     continue
-                fn_id = str(row[0])
-                total_hits += 1
-                parts = [p for p in fn_id.split("::") if p]
-                fn_name = parts[-1] if parts else fn_id
-                mod_name = parts[-2] if len(parts) >= 2 else ""
-                mod_fn_key = f"{mod_name}::{fn_name}" if mod_name else fn_name
-                fn_lower = fn_name.lower()
+                query = result.get("cypher")
+                if q_id == "W11_PUBLIC_PACKAGE_ENTRY":
+                    query = ("MATCH (f:Function) WHERE f.is_entry_or_public = true "
+                             "RETURN f.id, f.name, f.pkg, f.module;")
+                if not query:
+                    raise ValueError(f"Kuzu index incomplete: missing query for {q_id}")
+                cursor = from_graph.conn.execute(query)
+                seen = 0
+                try:
+                    while cursor.has_next():
+                        consume(q_id, cursor.get_next())
+                        seen += 1
+                finally:
+                    if hasattr(cursor, "close"):
+                        cursor.close()
+                if seen != result.get("hit_count"):
+                    raise ValueError(f"Kuzu index incomplete: changed query count for {q_id}")
 
-                extra = ":".join(str(c) for c in row[1:] if c is not None and str(c).strip())
-                hint_str = f"{w_id}:{extra}" if extra else w_id
-                finding_rec = {
-                    "query_id": w_id,
-                    "target": fn_id,
-                    "module": mod_name,
-                    "function": fn_name,
-                    "relation": rel,
-                    "columns": [str(c) for c in row],
-                }
-
-                for key in {mod_fn_key, fn_lower}:
-                    if not key:
+            cursor = from_graph.conn.execute(
+                "MATCH (f:Function)-[r]->(t) "
+                "RETURN DISTINCT f.id, coalesce(f.module, ''), coalesce(f.name, ''), label(r);"
+            )
+            try:
+                while cursor.has_next():
+                    fn_id, raw_mod, raw_fn, rel_label = (str(x or "") for x in cursor.get_next())
+                    rel = rel_label.strip()
+                    if not rel:
                         continue
-                    bucket = _ensure_bucket(by_target, key)
-                    if hint_str not in bucket["hints"]:
-                        bucket["hints"].append(hint_str)
-                    if rel and rel not in bucket["relations"]:
-                        bucket["relations"].append(rel)
-                    bucket["findings"].append(finding_rec)
+                    parts = [part for part in fn_id.split("::") if part]
+                    fn_name = raw_fn.strip() or (parts[-1] if parts else fn_id)
+                    mod_name = raw_mod.strip() or (parts[-2] if len(parts) >= 2 else "")
+                    key = (mod_name, fn_name)
+                    if key not in entries_map:
+                        if len(entries_map) >= KUZU_INDEX_MAX_TARGETS:
+                            raise ValueError("Kuzu index overflow: target cap exceeded")
+                        charge([mod_name, fn_name, fn_id], 2)
+                        entries_map[key] = {"module": mod_name, "function": fn_name,
+                                            "target": fn_id, "hints": [], "relations": [], "findings": []}
+                    for name in {fn_name.lower(), f"{mod_name}::{fn_name}"}:
+                        if name:
+                            add_unique(bucket(by_target, name)["relations"], rel)
+                    if mod_name:
+                        add_unique(bucket(by_module, mod_name.lower())["relations"], rel)
+                    add_unique(entries_map[key]["relations"], rel)
+                    structural_edges_indexed += 1
+            finally:
+                if hasattr(cursor, "close"):
+                    cursor.close()
+        finally:
+            from_graph.close()
 
-                if mod_name:
-                    mb = _ensure_bucket(by_module, mod_name.lower())
-                    if hint_str not in mb["hints"]:
-                        mb["hints"].append(hint_str)
-                    if rel and rel not in mb["relations"]:
-                        mb["relations"].append(rel)
-                    mb["findings"].append(finding_rec)
-
-                ek = (mod_name, fn_name)
-                if ek not in entries_map:
-                    entries_map[ek] = {
-                        "module": mod_name,
-                        "function": fn_name,
-                        "target": fn_id,
-                        "hints": [],
-                        "relations": [],
-                        "findings": [],
-                    }
-                if hint_str not in entries_map[ek]["hints"]:
-                    entries_map[ek]["hints"].append(hint_str)
-                if rel and rel not in entries_map[ek]["relations"]:
-                    entries_map[ek]["relations"].append(rel)
-                entries_map[ek]["findings"].append(finding_rec)
-
-        # Enrich SHM index with all real Kùzu L2 structural edges (writes_shared, reads_feed,
-        # calls, takes_cap, checks_sender, guards, wraps_object, etc.) so `kuzu_cache.rs`
-        # receives real graph topology for every indexed function without spawning subprocesses.
-        structural_edges_indexed = 0
-        for fn_id, raw_mod, raw_fn, rel_label in self._collect_structural_function_relations():
-            rel_clean = rel_label.strip()
-            if not rel_clean:
-                continue
-            parts = [p for p in fn_id.split("::") if p]
-            fn_name = raw_fn.strip() or (parts[-1] if parts else fn_id)
-            mod_name = raw_mod.strip() or (parts[-2] if len(parts) >= 2 else "")
-            if not fn_name and not mod_name:
-                continue
-            structural_edges_indexed += 1
-            mod_fn_key = f"{mod_name}::{fn_name}" if (mod_name and fn_name) else fn_name
-            fn_lower = fn_name.lower()
-            for key in {mod_fn_key, fn_lower}:
-                if not key:
-                    continue
-                bucket = _ensure_bucket(by_target, key)
-                if rel_clean not in bucket["relations"]:
-                    bucket["relations"].append(rel_clean)
-            if mod_name:
-                mb = _ensure_bucket(by_module, mod_name.lower())
-                if rel_clean not in mb["relations"]:
-                    mb["relations"].append(rel_clean)
-            ek = (mod_name, fn_name)
-            if ek not in entries_map:
-                entries_map[ek] = {
-                    "module": mod_name,
-                    "function": fn_name,
-                    "target": fn_id,
-                    "hints": [],
-                    "relations": [],
-                    "findings": [],
-                }
-            if rel_clean not in entries_map[ek]["relations"]:
-                entries_map[ek]["relations"].append(rel_clean)
-
-        return {
-            "schema_version": 2,
-            "generated_at": now_ts,
-            "db_mtime": db_mtime,
+        payload = {
+            "schema_version": 2, "generated_at": now_ts, "db_mtime": db_mtime,
             "corpus_sha256": corpus_sha256,
-            "stats": {
-                "total_hits": total_hits,
-                "structural_edges_indexed": structural_edges_indexed,
-                "targets_indexed": len(entries_map),
-                "modules_indexed": len(by_module),
-            },
-            "by_target": by_target,
-            "by_module": by_module,
-            "entries": list(entries_map.values()),
+            "stats": {"total_hits": total_hits, "structural_edges_indexed": structural_edges_indexed,
+                      "targets_indexed": len(entries_map), "modules_indexed": len(by_module),
+                      "index_complete": True, "max_index_bytes": budget,
+                      "max_targets": KUZU_INDEX_MAX_TARGETS,
+                      "query_pages_truncated": sorted(
+                          q_id for q_id, result in w_queries_results.items()
+                          if q_id != "query_errors" and isinstance(result, dict)
+                          and result.get("hits_truncated") is True
+                      )},
+            "by_target": by_target, "by_module": by_module, "entries": list(entries_map.values()),
         }
+        # _atomic_write_json uses indent=2 and default ASCII escaping. Measure
+        # that exact wire format; compact JSON undercounts SHM bytes.
+        if len(json.dumps(payload, indent=2).encode("utf-8")) > budget:
+            raise ValueError("Kuzu index overflow: serialized byte cap exceeded")
+        return payload
+
+    def _publish_complete_index(self, w_queries: Dict[str, Any], corpus_sha256: str) -> None:
+        """Publish only a full revision, invalidating stale files on *any* failure."""
+        try:
+            payload = self._build_w1_w10_index_payload(w_queries, corpus_sha256)
+            self._atomic_write_json(self.kuzu_w1_w10_index_json, payload)
+        except Exception as exc:
+            try:
+                os.unlink(self.kuzu_w1_w10_index_json)
+            except FileNotFoundError:
+                pass
+            raise ValueError(f"Kuzu index not published: {exc}") from exc
+
+    def _invalidate_kuzu_publication(self, reason: str) -> None:
+        """Withdraw stale index/summary when recovery fails before normal export."""
+        errors = []
+        for path in (self.kuzu_w1_w10_index_json, self.kuzu_summary_json):
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                errors.append(f"{path}: {exc}")
+        status = {
+            "engine": "SHADOW_MOVY_OFFLINE_L0_L9_ENGINE",
+            "cycle": self.cycle,
+            "uptime_ts": time.time(),
+            "status": "DEGRADED",
+            "kuzu_index_complete": False,
+            "kuzu_index_error": reason,
+            "index_invalidation_errors": errors,
+        }
+        self._atomic_write_json(self.movy_status_json, status)
 
     def execute_full_cycle(
+        self,
+        live_circuit_breaker_metrics: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        previous_cycle = self.cycle
+        try:
+            return self._execute_full_cycle_impl(live_circuit_breaker_metrics)
+        except Exception as exc:
+            if self.cycle == previous_cycle:
+                self.cycle += 1
+            failure = f"Kuzu cycle aborted before consistent publication: {exc}"
+            self._invalidate_kuzu_publication(failure)
+            return {"cycle": self.cycle, "status": "DEGRADED",
+                    "kuzu_index_complete": False, "kuzu_index_error": failure}
+
+    def _execute_full_cycle_impl(
         self,
         live_circuit_breaker_metrics: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
@@ -2264,27 +2386,54 @@ class MovyOfflineEngine:
                 try:
                     with open(self.kuzu_w1_w10_index_json, "r", encoding="utf-8") as _ixf:
                         _ix_hdr = json.load(_ixf)
-                    index_exists = int(_ix_hdr.get("schema_version", 1)) >= 2
+                    index_exists = (int(_ix_hdr.get("schema_version", 1)) >= 2
+                                    and _ix_hdr.get("stats", {}).get("index_complete") is True
+                                    and _ix_hdr.get("corpus_sha256") == corpus_sha256)
                 except Exception:
                     index_exists = False
             k_schema_valid = True
             k_schema_errors: List[str] = []
             w_queries_results: Dict[str, Any] = {}
             if not summary_exists or not index_exists:
-                (
-                    k_nodes,
-                    k_edges,
-                    k_edge_breakdown,
-                    k_schema_valid,
-                    k_schema_errors,
-                    w_queries_results,
-                ) = self._read_only_snapshot_from_live_db()
+                try:
+                    (
+                        k_nodes,
+                        k_edges,
+                        k_edge_breakdown,
+                        k_schema_valid,
+                        k_schema_errors,
+                        w_queries_results,
+                    ) = self._read_only_snapshot_from_live_db()
+                except Exception as exc:
+                    failure = f"Kuzu idle read-only snapshot failed: {exc}"
+                    self._invalidate_kuzu_publication(failure)
+                    return {
+                        "cycle": self.cycle,
+                        "corpus_sha256": corpus_sha256,
+                        "ingest_skipped_unchanged": True,
+                        "status": "DEGRADED",
+                        "kuzu_index_complete": False,
+                        "kuzu_index_error": failure,
+                    }
                 w_breakdown = {
                     k: v["hit_count"]
                     for k, v in w_queries_results.items()
                     if k != "query_errors" and isinstance(v, dict) and "hit_count" in v
                 }
                 query_errors = dict(w_queries_results.get("query_errors", {}))
+                if not k_schema_valid or query_errors:
+                    failure = "Kuzu RO recovery incomplete; index unavailable"
+                    self._invalidate_kuzu_publication(failure)
+                    return {
+                        "cycle": self.cycle,
+                        "corpus_sha256": corpus_sha256,
+                        "ingest_skipped_unchanged": True,
+                        "kuzu_schema_valid": k_schema_valid,
+                        "query_errors": query_errors,
+                        "status": "DEGRADED",
+                        "kuzu_index_complete": False,
+                        "kuzu_index_error": failure,
+                    }
             else:
                 counts_state = prev_state.get("counts", {})
                 k_nodes = int(counts_state.get("nodes", 0))
@@ -2410,11 +2559,15 @@ class MovyOfflineEngine:
             all_arithmetic_findings.extend(findings)
 
         # Gate B: Cross-reference filter (explicitly flagged same_source_echo=True, independent_witnesses=False)
-        gate_b_candidates = DualWitnessBayesFilter.filter_candidates(
-            w_queries_results,
-            all_arithmetic_findings,
-            independent_witness=False,
-        )
+        with KuzuL2Graph(db_path=self.kuzu_db_path) as gate_graph:
+            if not gate_graph.ensure_open(read_only=True):
+                raise ValueError("Gate B graph unavailable after staging swap")
+            gate_b_candidates = DualWitnessBayesFilter.filter_candidates(
+                w_queries_results,
+                all_arithmetic_findings,
+                independent_witness=False,
+                graph=gate_graph,
+            )
 
         # L4-L7: Dynamic Movy Campaigns over discovered production packages (capped, skipped on unchanged hash)
         movy_campaigns: Dict[str, Any] = {}
@@ -2435,18 +2588,25 @@ class MovyOfflineEngine:
         now_ts = time.time()
 
         # Persist hash/delta state atomically
-        self._save_state({
-            "corpus_sha256": corpus_sha256,
-            "updated_at": now_ts,
-            "schema_valid": k_schema_valid,
-            "packages_count": len(self.packages),
-            "counts": {"nodes": k_nodes, "edges": k_edges},
-            "edge_breakdown": k_edge_breakdown,
-            "w1_w10_counts": w_breakdown,
-            "arithmetic_findings_p1_p8_count": len(all_arithmetic_findings),
-            "gate_b_verified_count": len(gate_b_candidates),
-            "harvest_stats": harvested["stats"],
-        })
+        try:
+            self._save_state({
+                "corpus_sha256": corpus_sha256,
+                "updated_at": now_ts,
+                "schema_valid": k_schema_valid,
+                "packages_count": len(self.packages),
+                "counts": {"nodes": k_nodes, "edges": k_edges},
+                "edge_breakdown": k_edge_breakdown,
+                "w1_w10_counts": w_breakdown,
+                "arithmetic_findings_p1_p8_count": len(all_arithmetic_findings),
+                "gate_b_verified_count": len(gate_b_candidates),
+                "harvest_stats": harvested["stats"],
+            })
+        except Exception as exc:
+            failure = f"Kuzu cycle failed before publication: {exc}"
+            self._invalidate_kuzu_publication(failure)
+            return {"cycle": self.cycle, "corpus_sha256": corpus_sha256,
+                    "status": "DEGRADED", "kuzu_index_complete": False,
+                    "kuzu_index_error": failure}
 
         # Save Structured Findings
         report_data = {
@@ -2514,6 +2674,11 @@ class MovyOfflineEngine:
             for k, v in w_queries.items()
             if k != "query_errors" and isinstance(v, dict) and "hit_count" in v
         } or dict(rep.get("w1_w10_counts", {}))
+        query_pages_truncated = sorted(
+            q_id for q_id, result in w_queries.items()
+            if q_id != "query_errors" and isinstance(result, dict)
+            and result.get("hits_truncated") is True
+        )
 
         # Compute measured Gate B precision ONLY from truly independent 2-witness candidates (never hardcoded 0.9346)
         gate_b_candidates = rep.get("gate_b_verified_candidates") or []
@@ -2556,10 +2721,33 @@ class MovyOfflineEngine:
             "pinned_checkpoint": PINNED_CHECKPOINT,
         }
 
-        # 1. movy_l0_l9_status.json
-        self._atomic_write_json(self.movy_status_json, summary)
+        # Publish the full index first; never describe an unbuilt revision as
+        # complete in the independently consumed summary/status files.
+        index_error: Optional[str] = None
+        if publish_index:
+            try:
+                if not rep.get("kuzu_schema_valid", True) or query_errors:
+                    raise ValueError("Kuzu index incomplete: schema or query errors")
+                self._publish_complete_index(w_queries, corpus_sha256)
+            except Exception as exc:
+                index_error = str(exc)
+        elif publish_summary:
+            # A summary publication without a matching new projection must not
+            # imply that an old revision's index belongs to this report.
+            index_error = "Kuzu index not published for this summary"
 
-        # 2. kuzu_l2_summary.json (lock-free consumer contract for :9090 & Rust)
+        if index_error:
+            summary["status"] = "DEGRADED"
+            # Even failures before _publish_complete_index (schema/query) must
+            # withdraw the previous corpus' index from lock-free readers.
+            try:
+                os.unlink(self.kuzu_w1_w10_index_json)
+            except FileNotFoundError:
+                pass
+        summary["kuzu_index_complete"] = index_error is None
+        summary["kuzu_index_error"] = index_error
+
+        # kuzu_l2_summary.json (lock-free consumer contract for :9090 & Rust)
         if publish_summary:
             edge_breakdown = dict(rep.get("kuzu_edge_breakdown", {}))
             kuzu_sum = {
@@ -2579,18 +2767,34 @@ class MovyOfflineEngine:
                     "pinned_to", "takes_cap", "checks_sender", "wraps_object"
                 ],
                 "w1_w10_counts": w_breakdown,
+                "w1_w10_query_pages_truncated": query_pages_truncated,
+                "kuzu_index_complete": index_error is None,
+                "kuzu_index_error": index_error,
                 "w1_w10_breakdown": w_breakdown,
                 "query_errors": query_errors,
                 "corpus_sha256": corpus_sha256,
                 "updated_at": now_ts,
                 "last_update": now_ts,
             }
-            self._atomic_write_json(self.kuzu_summary_json, kuzu_sum)
+            try:
+                self._atomic_write_json(self.kuzu_summary_json, kuzu_sum)
+            except Exception:
+                # A previously complete summary is no longer truthful if its
+                # replacement failed. Invalidate both projection and summary.
+                for path in (self.kuzu_w1_w10_index_json, self.kuzu_summary_json):
+                    try:
+                        os.unlink(path)
+                    except FileNotFoundError:
+                        pass
+                summary["status"] = "DEGRADED"
+                summary["kuzu_index_complete"] = False
+                summary["kuzu_index_error"] = "Kuzu summary publication failed"
+                self._atomic_write_json(self.movy_status_json, summary)
+                raise
 
-        # 3. kuzu_l2_w1_w10_index.json (lock-free consumer contract for rust_controller/src/kuzu_cache.rs)
-        if publish_index:
-            index_payload = self._build_w1_w10_index_payload(w_queries, corpus_sha256)
-            self._atomic_write_json(self.kuzu_w1_w10_index_json, index_payload)
+        # Status is last: an index/summary failure cannot leave ONLINE status
+        # advertising a new cycle before its projection has been decided.
+        self._atomic_write_json(self.movy_status_json, summary)
 
 
 def main():

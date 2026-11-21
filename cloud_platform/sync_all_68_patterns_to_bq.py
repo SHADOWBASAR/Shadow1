@@ -55,7 +55,7 @@ from sui_audit_workflow.triplet_matrix_and_control import (
 
 os.environ["CLOUDSDK_METRICS_ENVIRONMENT"] = "datacloud.antigravity"
 
-PROJECTS = ["shadow-9cd16", "shadow-511912"]
+PROJECTS = ["shadow-511912"]
 DATASET_ID = "shadow_asi_arch"
 LOCATION = "europe-west3"
 
@@ -1422,9 +1422,9 @@ def sync_project_bigquery(client: bigquery.Client, project_id: str, all_patterns
 
     # --------------------------------------------------------------------------
     # STEP 9: Execute & Populate data/memory/bigquery_property_graph.sql
-    #         (`shadow-9cd16.sui_security_graph.sui_asi_arch_graph`)
+    #         (`{project_id}.sui_security_graph.sui_asi_arch_graph`)
     # --------------------------------------------------------------------------
-    print(f"[*] 9/10 Deploying & populating `shadow-9cd16.sui_security_graph.sui_asi_arch_graph`...")
+    print(f"[*] 9/10 Deploying & populating `{project_id}.sui_security_graph.sui_asi_arch_graph`...")
     client.query(f"CREATE SCHEMA IF NOT EXISTS `{project_id}.sui_security_graph` OPTIONS(location='{LOCATION}');", job_config=job_config).result()
     client.query(f"""
     CREATE OR REPLACE TABLE `{project_id}.sui_security_graph.graph_nodes` AS
@@ -1463,7 +1463,7 @@ def sync_project_bigquery(client: bigquery.Client, project_id: str, all_patterns
           LABEL RelatesTo PROPERTIES (edge_id, edge_type, properties_json)
       );
     """, job_config=job_config).result()
-    print(f"[+] `shadow-9cd16.sui_security_graph.sui_asi_arch_graph` deployed and populated!")
+    print(f"[+] `{project_id}.sui_security_graph.sui_asi_arch_graph` deployed and populated!")
 
     # --------------------------------------------------------------------------
     # STEP 10: Recompile shadow_nonlinear_4map_graph & Verify Live SQL + GQL
@@ -1577,7 +1577,7 @@ def main():
             sync_project_bigquery(client, proj, normalized_patterns)
         except Exception as e:
             print(f"[!] Warning on project {proj}: {e}")
-            if proj == "shadow-9cd16":
+            if proj == "shadow-511912":
                 raise e
 
     print("\n[SUCCESS] Full v4.0.0 BigQuery synchronization completed!")

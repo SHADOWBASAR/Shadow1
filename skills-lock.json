@@ -143,3 +143,9 @@
     }
   }
 }
+
+{
+    "name":  "shadow-coordinator",
+    "description":  "Coordinate SHADOW project work from canonical handoffs; delegate bounded evidence-based tasks, preserve worktree ownership and separate candidate findings from validated results.",
+    "location":  "skills/shadow-coordinator/SKILL.md"
+}

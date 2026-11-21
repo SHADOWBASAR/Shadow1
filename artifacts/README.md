@@ -14,4 +14,4 @@
 
 - There is no authoritative `ARTIFACT_INDEX.json` yet. Existing manifests/indexes are scoped to their own jobs and are not a complete repository inventory.
 - Desktop backup trees are independent sources and are not copied into this directory by default.
-- Use the plan's phase ledger in `implementation_plan.md#v14-plan-review-and-recovery-integration-20261119` for backup/restore, evidence and acceptance gates.
+- Use the plan's phase ledger in `implementation_plan.md#v14-plan-review-and-recovery-integration-20261119` for backup/restore, evidence and acceptance gates. For reproducing a UCB/coverage defect and tracing coordinated framework outputs, use [the Antigravity bug/debug plan](../implementation_plan.md#antigravity-bugmeldung-ucb-korrektheit--koordinierte-framework-auswahl).

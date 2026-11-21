@@ -235,7 +235,7 @@ REGISTRY = {
             "platform": "Google Cloud Platform (shadow-511912, europe-west3) + Azure AI Foundry Hybrid",
             "services": {
                 "gcp_project_id": "shadow-511912",
-                "gcp_fallback_project_id": "shadow-9cd16",
+                "gcp_fallback_project_id": "shadow-511912",
                 "gcp_region": "europe-west3",
                 "bigquery_dataset": "shadow-511912.shadow_asi_arch",
                 "gcs_bucket": "gs://shadow-511912-asi-arch-artifacts",

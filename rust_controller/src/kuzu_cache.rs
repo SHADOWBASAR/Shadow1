@@ -1,17 +1,19 @@
 //! Lock-Free Kùzu L2 W1..W10 Hint Cache.
 //!
 //! Reads atomically published `/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json` first
-//! (zero POSIX file locks, `< 1 ms`), caches lookups per `(index_mtime, module, fn)`
+//! (zero POSIX file locks), caches lookups per `(index_digest, module, fn)`
 //! with a 120-second TTL, and falls back to a SINGLE batched Cypher query with a
 //! 30-second lock-backoff circuit breaker instead of `12x` per-iteration subprocess fan-out.
+//! The live query returns structural edges only, never a complete W predicate result.
 //!
 //! Always returns an explicit `KuzuReadOutcome` (`FreshIndex`, `CachedL2`,
-//! `LiveSubprocessL2`, `LockedDegraded`) with zero silent heuristic masking.
+//! `StructuralFallbackIncomplete`, `LockedDegraded`) with zero silent heuristic masking.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use crate::storage_router::StorageRouter;
 
@@ -23,10 +25,12 @@ pub const DEFAULT_KUZU_SHM_INDEX_PATH: &str = "/dev/shm/shadow_ipc/kuzu_l2_w1_w1
 pub enum KuzuReadOutcome {
     /// Loaded from the lock-free SHM JSON index file after an mtime refresh.
     FreshIndex,
-    /// Served directly from the in-memory 120s TTL cache (`(index_mtime, module, fn)`).
+    /// Served directly from the in-memory 120s TTL cache for a complete index generation.
     CachedL2,
-    /// Served via a single bounded live Cypher subprocess query against Kùzu L2.
+    /// Historical outcome (deserialization compatibility). Never emitted for the structural query.
     LiveSubprocessL2,
+    /// Structural edges only, not a complete W1..W11 predicate set (even with no matches).
+    StructuralFallbackIncomplete,
     /// Kùzu L2 lock contention / timeout triggered the 30s backoff circuit breaker (no silent mock!).
     LockedDegraded,
 }
@@ -37,6 +41,7 @@ impl KuzuReadOutcome {
             Self::FreshIndex => "FreshIndex",
             Self::CachedL2 => "CachedL2",
             Self::LiveSubprocessL2 => "LiveSubprocessL2",
+            Self::StructuralFallbackIncomplete => "StructuralFallbackIncomplete",
             Self::LockedDegraded => "LockedDegraded",
         }
     }
@@ -56,8 +61,8 @@ pub struct KuzuHintCache {
     index_path: PathBuf,
     ttl: Duration,
     lock_backoff: Duration,
-    cache: HashMap<(u64, String, String), (Instant, Vec<String>)>,
-    parsed_index: Option<(u64, serde_json::Value)>,
+    cache: HashMap<(String, String, String), (Instant, Vec<String>)>,
+    parsed_index: Option<(String, serde_json::Value)>,
     lock_backoff_until: Option<Instant>,
 }
 
@@ -102,13 +107,6 @@ impl KuzuHintCache {
         self.cache.clear();
         self.parsed_index = None;
         self.lock_backoff_until = None;
-    }
-
-    fn file_mtime_secs(path: &Path) -> Option<u64> {
-        let meta = std::fs::metadata(path).ok()?;
-        let modified = meta.modified().ok()?;
-        let dur = modified.duration_since(UNIX_EPOCH).ok()?;
-        Some(dur.as_secs())
     }
 
     fn extract_hints_from_index(
@@ -215,50 +213,69 @@ impl KuzuHintCache {
         module: &str,
         function: &str,
     ) -> Option<KuzuHintLookupResult> {
-        if !self.index_path.is_file() {
-            return None;
+        // Read every bounded index snapshot before a TTL hit. Metadata, including
+        // nanosecond mtime and file length, can be preserved across an atomic
+        // replacement; the digest binds the parsed JSON and target lookup instead.
+        // Never reuse a previous complete generation when the new read is invalid.
+        let raw = match std::fs::read(&self.index_path) {
+            Ok(raw) => raw,
+            Err(_) => {
+                self.parsed_index = None;
+                self.cache.clear();
+                return None;
+            }
+        };
+        let digest = format!("{:x}", Sha256::digest(&raw));
+        if self.parsed_index.as_ref().map(|(key, _)| key != &digest).unwrap_or(true) {
+            self.cache.clear();
+            self.parsed_index = serde_json::from_slice(&raw).ok().map(|parsed| (digest.clone(), parsed));
         }
-        let mtime = Self::file_mtime_secs(&self.index_path).unwrap_or(1);
         let mod_lc = module.trim().to_ascii_lowercase();
         let fn_lc = function.trim().to_ascii_lowercase();
-        let cache_key = (mtime, mod_lc.clone(), fn_lc.clone());
+        let cache_key = (digest.clone(), mod_lc.clone(), fn_lc.clone());
         let now = Instant::now();
 
+        let index_val = &self.parsed_index.as_ref()?.1;
+        let stats = index_val.get("stats")?;
+        if stats.get("index_complete").and_then(|v| v.as_bool()) != Some(true) {
+            return None;
+        }
+        // A truncated query page is not a complete hint set. Use the explicit
+        // live-query fallback rather than letting the cache turn omissions into
+        // a false no-hint answer. Old schemas lack this field, so reject them.
+        if stats.get("query_pages_truncated").and_then(|v| v.as_array()).is_none() {
+            return None;
+        }
+        if !stats
+            .get("query_pages_truncated")
+            .and_then(|v| v.as_array())
+            .is_some_and(|pages| pages.is_empty())
+        {
+            return None;
+        }
         if let Some((inserted_at, cached_hints)) = self.cache.get(&cache_key) {
             if now.duration_since(*inserted_at) < self.ttl {
                 return Some(KuzuHintLookupResult {
                     hints: cached_hints.clone(),
                     outcome: KuzuReadOutcome::CachedL2,
-                    source_detail: format!("shm_index_cache:{}@{}", self.index_path.display(), mtime),
+                    source_detail: format!("shm_index_cache:{}@{}", self.index_path.display(), digest),
                 });
             }
         }
-
-        let need_reload = self
-            .parsed_index
-            .as_ref()
-            .map_or(true, |(loaded_mtime, _)| *loaded_mtime != mtime);
-        if need_reload {
-            let raw = std::fs::read_to_string(&self.index_path).ok()?;
-            let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
-            self.parsed_index = Some((mtime, parsed));
-        }
-
-        let index_val = &self.parsed_index.as_ref()?.1;
         let hints = Self::extract_hints_from_index(index_val, &mod_lc, &fn_lc);
         self.cache.insert(cache_key, (now, hints.clone()));
         Some(KuzuHintLookupResult {
             hints,
             outcome: KuzuReadOutcome::FreshIndex,
-            source_detail: format!("shm_index:{}@{}", self.index_path.display(), mtime),
+            source_detail: format!("shm_index:{}@{}", self.index_path.display(), digest),
         })
     }
 
     /// Full lock-free-first lookup:
     /// 1. Lock-free SHM JSON index (`/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json`) + 120s TTL cache.
-    /// 2. In-memory TTL cache for prior live subprocess queries.
+    /// 2. In-memory TTL cache for structural-only fallback results.
     /// 3. 30s lock-backoff circuit breaker -> explicit `LockedDegraded` (no silent heuristic mask).
-    /// 4. Single batched live Cypher subprocess query via `router.query_kuzu_w1_w10_live_subprocess_only`.
+    /// 4. Single batched live structural Cypher subprocess query (incomplete W results).
     pub fn lookup_w1_w10_hints(
         &mut self,
         router: &StorageRouter,
@@ -271,15 +288,15 @@ impl KuzuHintCache {
 
         let mod_lc = module.trim().to_ascii_lowercase();
         let fn_lc = function.trim().to_ascii_lowercase();
-        let cache_key = (0u64, mod_lc, fn_lc);
+        let cache_key = ("structural_fallback".to_string(), mod_lc, fn_lc);
         let now = Instant::now();
 
         if let Some((inserted_at, cached_hints)) = self.cache.get(&cache_key) {
             if now.duration_since(*inserted_at) < self.ttl {
                 return KuzuHintLookupResult {
                     hints: cached_hints.clone(),
-                    outcome: KuzuReadOutcome::CachedL2,
-                    source_detail: "subprocess_ttl_cache".to_string(),
+                    outcome: KuzuReadOutcome::StructuralFallbackIncomplete,
+                    source_detail: "structural_subprocess_ttl_cache;w_predicates_incomplete".to_string(),
                 };
             }
         }
@@ -303,8 +320,8 @@ impl KuzuHintCache {
                 self.cache.insert(cache_key, (now, hints.clone()));
                 KuzuHintLookupResult {
                     hints,
-                    outcome: KuzuReadOutcome::LiveSubprocessL2,
-                    source_detail: format!("live_cypher:{}", router.resolve_kuzu_l2_db_path().display()),
+                    outcome: KuzuReadOutcome::StructuralFallbackIncomplete,
+                    source_detail: format!("structural_live_cypher:{};w_predicates_incomplete", router.resolve_kuzu_l2_db_path().display()),
                 }
             }
             Err(err) => {

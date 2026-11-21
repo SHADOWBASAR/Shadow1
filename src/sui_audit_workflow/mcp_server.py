@@ -984,9 +984,6 @@ def get_live_verified_bounty_and_framework_graph(
         # Execute canonical Cypher Gate query
         verified_raw = neo_bridge.get_verified_bounties(limit=max(1, limit))
 
-        if not verified_raw and not neo_bridge.failover_active:
-            verified_raw = neo_bridge._failover_query("")
-
         if filter_protocol:
             filter_p = filter_protocol.lower()
             verified_raw = [

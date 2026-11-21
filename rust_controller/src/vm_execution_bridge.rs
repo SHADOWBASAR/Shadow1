@@ -4945,13 +4945,23 @@ impl VmExecutionBridge {
             });
         }
 
-        let (facts_dir, cap_dir) = if Path::new("/dev/shm").is_dir() {
-            (PathBuf::from("/dev/shm/skry_facts"), PathBuf::from("/dev/shm/skry_cap_graph"))
+        // The legacy shared paths may contain facts from another invocation.
+        let output_root = if Path::new("/dev/shm").is_dir() {
+            PathBuf::from("/dev/shm")
         } else {
-            (std::env::temp_dir().join("skry_facts"), std::env::temp_dir().join("skry_cap_graph"))
+            std::env::temp_dir()
         };
-        let _ = std::fs::create_dir_all(&facts_dir);
-        let _ = std::fs::create_dir_all(&cap_dir);
+        let run_dir = match Self::create_skry_run_dir(&output_root) {
+            Ok(path) => path,
+            Err(e) => return Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: format!("ToolUnavailable: skry output isolation failed: {}", e),
+                duration_ms: start.elapsed().as_millis() as u64,
+            }),
+        };
+        let facts_dir = run_dir.join("facts");
+        let cap_dir = run_dir.join("cap_graph");
 
         let args = Self::build_skry_full_facts_args(&pkg_or_file, &facts_dir, &cap_dir, edge_filter);
         let bin = if Path::new("/usr/bin/python3").exists() {
@@ -4964,22 +4974,15 @@ impl VmExecutionBridge {
         cmd.args(&args)
             .env("SKRY_NO_LLM", "1")
             .env("PYTHONPATH", "/mnt/disks/shadow-data/upstream_frameworks/skry/src")
-            .kill_on_drop(true);
+            .kill_on_drop(true)
+            .current_dir(&run_dir);
 
-        match tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output()).await {
+        let result = match tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output()).await {
             Ok(Ok(out)) => {
                 let raw_code = out.status.code().unwrap_or(-1);
                 let stdout = String::from_utf8_lossy(&out.stdout).to_string();
                 let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                let facts_non_empty = std::fs::read_dir(&facts_dir)
-                    .map(|mut it| it.next().is_some())
-                    .unwrap_or(false);
-                // `skry` exits with code 1 when rule violations are emitted alongside dumped facts.
-                let normalized_code = if raw_code == 1 && (stdout.contains("Facts dumped to:") || facts_non_empty) {
-                    0
-                } else {
-                    raw_code
-                };
+                let normalized_code = Self::classify_skry_exit(raw_code, &facts_dir, &stderr);
                 Ok(ProcessRunResult {
                     exit_code: normalized_code,
                     stdout,
@@ -4999,7 +5002,79 @@ impl VmExecutionBridge {
                 stderr: format!("Timeout parsing {} with skry", pkg_or_file.display()),
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
+        };
+        // Keep the run location in stderr metadata; outputs remain isolated for
+        // consumers while a separate bounded-retention policy is designed.
+        let result = result.map(|mut run| {
+            run.stderr.push_str(&format!("\nSKRY_RUN_DIR={}", run_dir.display()));
+            run
+        });
+        result
+    }
+
+    fn create_skry_run_dir(root: &Path) -> std::io::Result<PathBuf> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_RUN: AtomicU64 = AtomicU64::new(0);
+        for _ in 0..16 {
+            let candidate = root.join(format!(
+                "shadow_skry_{}_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos(),
+                NEXT_RUN.fetch_add(1, Ordering::Relaxed),
+            ));
+            match std::fs::create_dir(&candidate) {
+                Ok(()) => {
+                    if let Err(e) = std::fs::create_dir(candidate.join("facts"))
+                        .and_then(|_| std::fs::create_dir(candidate.join("cap_graph")))
+                    {
+                        // A just-created root is private; avoid removing any path after
+                        // an unexpected replacement with a symlink/junction.
+                        if std::fs::symlink_metadata(&candidate)
+                            .map(|m| m.file_type().is_dir())
+                            .unwrap_or(false)
+                        {
+                            let _ = std::fs::remove_dir_all(&candidate);
+                        }
+                        return Err(e);
+                    }
+                    return Ok(candidate);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
         }
+        Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not isolate Skry outputs"))
+    }
+
+    fn classify_skry_exit(raw_code: i32, facts_dir: &Path, stderr: &str) -> i32 {
+        // Exit 1 may be normalized only with explicit rule-violation output and
+        // a regular, non-empty fact file from this invocation's exclusive directory.
+        if raw_code != 1 {
+            return raw_code;
+        }
+        let lower_stderr = stderr.to_ascii_lowercase();
+        let has_runtime_error = ["traceback", "exception", "fatal", "runtime error", "failed to", "error:"]
+            .iter()
+            .any(|marker| lower_stderr.contains(marker));
+        let explicit_rule_violation = lower_stderr.contains("rule violation")
+            || lower_stderr.contains("rules violated");
+        if has_runtime_error || !explicit_rule_violation {
+            return raw_code;
+        }
+        let fresh_fact = std::fs::read_dir(facts_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|entry| {
+                entry.file_name().to_string_lossy().ends_with(".facts.md")
+                    && entry.file_type().map(|kind| kind.is_file()).unwrap_or(false)
+                    && entry.metadata().map(|m| m.len() > 0).unwrap_or(false)
+            });
+        if fresh_fact { 0 } else { raw_code }
     }
 
     /// Executes tree-sitter-move AST parser on discovered `*.move` files if given a directory.
@@ -5241,6 +5316,36 @@ impl VmExecutionBridge {
 mod tests {
     use super::*;
     use crate::framework_adapters::{MovyNativeOracleKind, MovySnapshotStoreConfig, MovyStaticDetector, MovyTracerConfig};
+
+    #[test]
+    fn skry_exit_one_requires_fresh_invocation_facts() {
+        let root = std::env::temp_dir();
+        let run = VmExecutionBridge::create_skry_run_dir(&root).unwrap();
+        let facts = run.join("facts");
+        let legacy = root.join(format!("shadow_skry_legacy_{}", run.file_name().unwrap().to_string_lossy()));
+        std::fs::create_dir(&legacy).unwrap();
+        std::fs::write(legacy.join("old.facts.md"), "stale fact").unwrap();
+
+        // An old fact and an unverified stdout claim cannot normalize an exit 1.
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, ""), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &legacy.join("missing"), ""), 1);
+        std::fs::write(facts.join("empty.facts.md"), "").unwrap();
+        std::fs::write(facts.join("unrelated.txt"), "not facts").unwrap();
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, ""), 1);
+
+        // Native Skry can exit 1 for rule violations while emitting real facts.
+        std::fs::write(facts.join("current.facts.md"), "# current run facts\n").unwrap();
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, ""), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "Traceback: failure"), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "1 rule violation detected"), 0);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "1 rule violation detected\nTraceback: crash"), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "Fatal runtime error"), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(124, &facts, ""), 124);
+        assert!(facts.join("current.facts.md").is_file());
+        assert!(legacy.join("old.facts.md").is_file());
+        std::fs::remove_dir_all(&run).unwrap();
+        std::fs::remove_dir_all(&legacy).unwrap();
+    }
 
     #[test]
     fn test_build_movy_static_analysis_args() {

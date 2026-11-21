@@ -26,6 +26,8 @@ from scripts.shadow_movy_l0_l9_engine import (
     MoveAstParser,
     MovePackageInfo,
     MovyOfflineEngine,
+    KUZU_INDEX_MAX_BYTES,
+    KUZU_INDEX_MAX_TARGETS,
     PACKAGE_SEARCH_PATHS,
     PINNED_CHECKPOINT,
     normalize_cap_type,
@@ -391,13 +393,222 @@ def test_populate_cap_pk_dedup_oracles_and_w1_w10_vulnerable_hits(tmp_path: Path
         assert w11["error"] is None
         assert w11["evidence_class"] == "static_structural_hint"
         assert w11["hit_count"] > 0
-        assert len(w11["hits"]) <= 50
+        assert len(w11["hits"]) == w11["hit_count"]
 
         # Verify Gate B dual-witness filter produces > 0 candidates on vulnerable fixture
         arith_findings = MoveArithmeticPreFilter.audit_package(pkg_v1)
         assert len(arith_findings) > 0
         gate_b = DualWitnessBayesFilter.filter_candidates(w_res, arith_findings)
         assert len(gate_b) > 0
+
+
+def test_more_than_fifty_w2_w11_rows_reach_target_index_and_gate_b(tmp_path: Path) -> None:
+    """The full target-specific L2 result, not an arbitrary first-page sample, feeds SHM/Gate B."""
+    old = _build_package_from_source(
+        tmp_path,
+        "many_old",
+        "module defi::many {\n"
+        + "\n".join(
+            f"public fun swap_{i:03d}(pool: &mut Pool) {{ pool.reserve_a = pool.reserve_a + 1; }}"
+            for i in reversed(range(61))
+        )
+        + "\n}",
+    )
+    new = _build_package_from_source(
+        tmp_path, "many_new", "module defi::new { public fun noop() {} }",
+        version=2, upgraded_from="many_old",
+    )
+    with KuzuL2Graph(db_path=str(tmp_path / "many_l2")) as graph:
+        assert graph.ensure_open(read_only=False)
+        graph.populate([old, new])
+        assert graph.last_populate_errors == []
+        first = graph.run_queries_w1_w10()
+        second = graph.run_queries_w1_w10()
+        assert first["query_errors"] == second["query_errors"] == {}
+        for key in ("W2_VERSION_SKEW", "W11_PUBLIC_PACKAGE_ENTRY"):
+            assert first[key]["error"] is None
+            assert first[key]["hit_count"] >= 61
+            assert len(first[key]["hits"]) == 50
+            assert first[key]["hits_truncated"] is True
+            assert first[key]["hits"] == second[key]["hits"] == sorted(first[key]["hits"])
+        assert first["W11_PUBLIC_PACKAGE_ENTRY"]["evidence_class"] == "static_structural_hint"
+
+        engine = MovyOfflineEngine(
+            workdir=str(tmp_path / "work"),
+            kuzu_db_path=str(tmp_path / "many_l2"),
+            shm_dir=str(tmp_path / "ipc"),
+            search_paths=[],
+            run_movy_campaigns=False,
+        )
+        target_id = f"many_old::many::swap_060"
+        assert DualWitnessBayesFilter.filter_candidates(
+            first, [{"target": target_id, "rule": "P8"}]
+        ) == []
+        candidates = DualWitnessBayesFilter.filter_candidates(
+            first, [{"target": target_id, "rule": "P8"}], graph=graph
+        )
+        assert any(c["target"] == target_id and c["witness_1_graph_path"] == "W2_VERSION_SKEW" for c in candidates)
+        assert all(c["independent_witnesses"] is False and c["meets_gate_b"] is False for c in candidates)
+        # A bounded hit page without an authoritative continuation is incomplete;
+        # Gate B must fail closed rather than infer absence from omitted hits.
+        incomplete = {key: dict(value) for key, value in first.items() if isinstance(value, dict)}
+        incomplete["W2_VERSION_SKEW"]["query_complete"] = False
+        assert DualWitnessBayesFilter.filter_candidates(
+            incomplete, [{"target": target_id, "rule": "P8"}], graph=None
+        ) == []
+    # Closing the writer before the read-only projection is required by Kuzu.
+    index = engine._build_w1_w10_index_payload(first, "fixture-digest")
+    assert index["stats"]["index_complete"] is True
+    assert len(json.dumps(index, indent=2).encode()) <= KUZU_INDEX_MAX_BYTES
+    assert any("swap_060" in str(entry) and "W2_VERSION_SKEW" in str(entry)
+               for entry in index["entries"])
+
+
+
+def test_large_query_stream_bounded_report_full_late_target_and_overflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hundreds of real Kuzu rows: pages stay small; full index or explicit overflow."""
+    count = 401
+    old = _build_package_from_source(
+        tmp_path, "stress_old", "module defi::stress {\n" + "\n".join(
+            f"public fun swap_{i:04d}(pool: &mut Pool) {{ pool.reserve_a = pool.reserve_a + 1; }}"
+            for i in reversed(range(count))
+        ) + "\n}",
+    )
+    new = _build_package_from_source(
+        tmp_path, "stress_new", "module defi::new { public fun noop() {} }",
+        version=2, upgraded_from="stress_old",
+    )
+    db_path = tmp_path / "stress_l2"
+    with KuzuL2Graph(db_path=str(db_path)) as graph:
+        assert graph.ensure_open(read_only=False)
+        graph.populate([old, new])
+        assert graph.last_populate_errors == []
+        result = graph.run_queries_w1_w10()
+        assert result["query_errors"] == {}
+        for qid in ("W1_UNCHECKED_SHARED_OBJECT", "W2_VERSION_SKEW", "W11_PUBLIC_PACKAGE_ENTRY"):
+            assert result[qid]["hit_count"] >= count
+            assert result[qid]["hits_truncated"] is True
+            assert len(result[qid]["hits"]) == result[qid]["hits_page_size"] == 50
+        assert len(json.dumps(result).encode("utf-8")) < 70_000
+        target = f"stress_old::stress::swap_{count - 1:04d}"
+        assert not any(target == row[0] for row in result["W2_VERSION_SKEW"]["hits"])
+        candidates = DualWitnessBayesFilter.filter_candidates(
+            result, [{"target": target, "rule": "P8"}], graph=graph
+        )
+        assert any(c["target"] == target and c["witness_1_graph_path"] == "W2_VERSION_SKEW"
+                   for c in candidates)
+
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "work"), kuzu_db_path=str(db_path),
+        shm_dir=str(tmp_path / "ipc"), search_paths=[], run_movy_campaigns=False,
+    )
+    index = engine._build_w1_w10_index_payload(result, "stress-digest")
+    assert index["stats"]["total_hits"] >= count
+    assert index["stats"]["targets_indexed"] >= count
+    assert len(index["entries"]) <= KUZU_INDEX_MAX_TARGETS
+    assert len(json.dumps(index, indent=2).encode("utf-8")) <= KUZU_INDEX_MAX_BYTES
+    assert any(entry["target"] == target for entry in index["entries"])
+
+    engine._publish_complete_index(result, "stress-digest")
+    index_file = Path(engine.kuzu_w1_w10_index_json)
+    assert index_file.exists()
+    import scripts.shadow_movy_l0_l9_engine as producer
+    monkeypatch.setattr(producer, "KUZU_INDEX_MAX_BYTES", 60_000)
+    with pytest.raises(ValueError, match="overflow"):
+        engine._publish_complete_index(result, "stress-digest")
+    assert not index_file.exists(), "stale complete index must be removed on overflow"
+
+
+@pytest.mark.parametrize("failure", ["overflow", "query_error", "index_write", "summary_write"])
+def test_ipc_failure_withdraws_stale_index_and_never_claims_completeness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str,
+) -> None:
+    """All files are isolated tmp IPC; a prior corpus must never masquerade as current."""
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "work"), kuzu_db_path=str(tmp_path / "unused_db"),
+        shm_dir=str(tmp_path / "ipc"), search_paths=[], run_movy_campaigns=False,
+    )
+    index_path = Path(engine.kuzu_w1_w10_index_json)
+    summary_path = Path(engine.kuzu_summary_json)
+    index_path.write_text(json.dumps({"corpus_sha256": "old", "stats": {"index_complete": True}}))
+    summary_path.write_text(json.dumps({"corpus_sha256": "old", "kuzu_index_complete": True}))
+    report = {
+        "corpus_sha256": "new", "kuzu_schema_valid": True,
+        "w_queries": {"query_errors": {}},
+        "gate_d_circuit_breaker": {"status": "UNKNOWN", "is_tripped": False},
+    }
+    if failure == "query_error":
+        report["w_queries"]["query_errors"] = {"W2": "read-only failure"}
+    elif failure == "overflow":
+        monkeypatch.setattr(engine, "_build_w1_w10_index_payload",
+                            lambda *_: (_ for _ in ()).throw(ValueError("overflow")))
+    else:
+        monkeypatch.setattr(engine, "_build_w1_w10_index_payload",
+                            lambda *_: {"corpus_sha256": "new", "stats": {"index_complete": True}})
+        original_write = engine._atomic_write_json
+        failing_path = index_path if failure == "index_write" else summary_path
+
+        def fail_selected(path, payload):
+            if Path(path) == failing_path:
+                raise OSError("injected atomic write failure")
+            original_write(path, payload)
+
+        monkeypatch.setattr(engine, "_atomic_write_json", fail_selected)
+
+    if failure == "summary_write":
+        with pytest.raises(OSError, match="injected"):
+            engine.export_ipc_telemetry(report, 0, 0, 0, 0, 0)
+        assert not summary_path.exists()
+        status = json.loads(Path(engine.movy_status_json).read_text())
+        assert status["status"] == "DEGRADED"
+        assert status["kuzu_index_complete"] is False
+    else:
+        engine.export_ipc_telemetry(report, 0, 0, 0, 0, 0)
+        published = json.loads(summary_path.read_text())
+        assert published["corpus_sha256"] == "new"
+        assert published["kuzu_index_complete"] is False
+        assert published["kuzu_index_error"]
+        status = json.loads(Path(engine.movy_status_json).read_text())
+        assert status["status"] == "DEGRADED"
+        assert status["kuzu_index_complete"] is False
+    assert not index_path.exists()
+
+
+@pytest.mark.parametrize("declared_count", [0, 1, 2])
+def test_gate_b_rejects_untruncated_but_incomplete_w_query(declared_count: int) -> None:
+    result = {"hits": [["late_target", "new", "old", "pool"]],
+              "hit_count": declared_count, "hits_truncated": False,
+              "error": None, "cypher": "MATCH (f:Function) RETURN f.id;"}
+    partial = {key: dict(result) for key in (
+        "W1_UNCHECKED_SHARED_OBJECT", "W2_VERSION_SKEW", "W3_ROUNDING_FARM",
+        "W4_LAG_WINDOW_BREAKER", "W5_SHARE_INFLATION", "W6_CAPABILITY_LEAK",
+        "W7_SPONSORED_TX_ASSUMPTION", "W8_TYPE_CONFUSION",
+        "W9_DYNAMIC_FIELD_COLLISION", "W10_OBJECT_WRAPPING_UNVERIFIED",
+        "W11_PUBLIC_PACKAGE_ENTRY",
+    )}
+    findings = [{"target": "late_target", "rule": "P8"}]
+    assert DualWitnessBayesFilter.filter_candidates(partial, findings) == []
+
+
+def test_idle_recovery_failure_invalidates_previous_complete_index_and_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "work"), kuzu_db_path=str(tmp_path / "l2"),
+        shm_dir=str(tmp_path / "ipc"), search_paths=[], run_movy_campaigns=False,
+    )
+    current_digest, _move_files, _artifacts = engine.compute_corpus_sha256([])
+    engine._save_state({"corpus_sha256": current_digest, "schema_valid": True})
+    Path(engine.kuzu_summary_json).write_text(json.dumps({"corpus_sha256": current_digest, "kuzu_index_complete": True}))
+    Path(engine.kuzu_w1_w10_index_json).write_text(json.dumps({"schema_version": 2, "corpus_sha256": current_digest, "stats": {"index_complete": True}}))
+    monkeypatch.setattr(engine, "_read_only_snapshot_from_live_db", lambda: (_ for _ in ()).throw(RuntimeError("injected RO error")))
+    result = engine.execute_full_cycle()
+    assert result["status"] == "DEGRADED"
+    assert result["kuzu_index_complete"] is False
+    assert not Path(engine.kuzu_w1_w10_index_json).exists()
+    assert not Path(engine.kuzu_summary_json).exists()
+    status = json.loads(Path(engine.movy_status_json).read_text(encoding="utf-8"))
+    assert status["status"] == "DEGRADED"
+    assert status["kuzu_index_complete"] is False
+
 
 
 def test_w1_w10_and_gate_b_clean_on_safe_patched_fixture(tmp_path: Path) -> None:
