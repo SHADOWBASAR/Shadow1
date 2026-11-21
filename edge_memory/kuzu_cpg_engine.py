@@ -225,10 +225,270 @@ def _release_local_lock_ref(str_path: str, lock_path: Path, rlock: Optional[thre
             except RuntimeError:
                 pass
 
+import re
+
+_KUZU_HELPER_PYTHON: Optional[str] = None
+_KUZU_WORKER_SCRIPT = r"""
+import json, sys, kuzu
+
+db = None
+conn = None
+for raw_line in sys.stdin:
+    line = raw_line.strip()
+    if not line:
+        continue
+    try:
+        req = json.loads(line)
+        op = req.get("op")
+        if op == "open":
+            db_path = req["db_path"]
+            bp = int(req.get("buffer_pool_size") or 0)
+            ro = bool(req.get("read_only", False))
+            if bp > 0:
+                db = kuzu.Database(db_path, buffer_pool_size=bp, read_only=ro)
+            else:
+                db = kuzu.Database(db_path, read_only=ro)
+            conn = kuzu.Connection(db)
+            sys.stdout.write(json.dumps({"ok": True}) + "\n")
+            sys.stdout.flush()
+        elif op == "execute":
+            if conn is None:
+                raise RuntimeError("Kuzu connection is closed")
+            q = req["query"]
+            params = req.get("params")
+            res = conn.execute(q, params) if params else conn.execute(q)
+            if isinstance(res, list):
+                for item in res:
+                    item.close()
+                raise ValueError("query_as requires a single statement")
+            try:
+                cols = list(res.get_column_names()) if hasattr(res, "get_column_names") else []
+                col_types = [str(v) for v in res.get_column_data_types()] if hasattr(res, "get_column_data_types") else []
+                rows = []
+                while res.has_next():
+                    rows.append(res.get_next())
+            finally:
+                res.close()
+            sys.stdout.write(json.dumps({"ok": True, "cols": cols, "col_types": col_types, "rows": rows}, default=str) + "\n")
+            sys.stdout.flush()
+        elif op == "close":
+            try:
+                if conn is not None:
+                    conn.close()
+            except Exception:
+                pass
+            try:
+                if db is not None:
+                    db.close()
+            except Exception:
+                pass
+            conn = None
+            db = None
+            sys.stdout.write(json.dumps({"ok": True}) + "\n")
+            sys.stdout.flush()
+            break
+    except BaseException as exc:
+        sys.stdout.write(json.dumps({"ok": False, "error": str(exc), "exc_type": exc.__class__.__name__}) + "\n")
+        sys.stdout.flush()
+"""
+
+
+def _discover_kuzu_helper_python() -> Optional[str]:
+    repo_root = Path(__file__).resolve().parent.parent
+    candidates = [
+        os.environ.get("SHADOW_KUZU_PYTHON", "").strip(),
+        str(repo_root / ".venv" / "Scripts" / "python.exe"),
+        str(repo_root / ".venv" / "bin" / "python3"),
+        str(repo_root.parent / "Shadow1_FULL_BACKUP_20261030_PRE_REVERT" / ".venv" / "Scripts" / "python.exe"),
+        "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
+        "/home/or/shadow1/.venv/bin/python",
+    ]
+    for cand in candidates:
+        if not cand:
+            continue
+        p = Path(cand)
+        if not p.is_file():
+            continue
+        try:
+            proc = subprocess.run(
+                [str(p), "-c", "import kuzu"],
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+            )
+            if proc.returncode == 0:
+                return str(p)
+        except Exception:
+            continue
+    return None
+
+
+class _ProxyQueryResult:
+    def __init__(self, rows: List[Any], cols: List[str], col_types: List[str]) -> None:
+        self._rows = list(rows)
+        self._cols = list(cols)
+        self._col_types = list(col_types)
+        self._idx = 0
+
+    def has_next(self) -> bool:
+        return self._idx < len(self._rows)
+
+    def get_next(self) -> List[Any]:
+        row = self._rows[self._idx]
+        self._idx += 1
+        return row
+
+    def get_column_names(self) -> List[str]:
+        return list(self._cols)
+
+    def get_column_data_types(self) -> List[str]:
+        return list(self._col_types)
+
+    def get_as_df(self) -> Any:
+        import pandas as pd
+
+        return pd.DataFrame(self._rows, columns=self._cols)
+
+    def get_as_arrow(self) -> Any:
+        import pyarrow as pa
+
+        if not self._cols:
+            return pa.table({})
+        col_data = {col: [r[i] if i < len(r) else None for r in self._rows] for i, col in enumerate(self._cols)}
+        return pa.table(col_data)
+
+    def get_as_networkx(self) -> Any:
+        import networkx as nx
+
+        g = nx.DiGraph()
+        for r_idx, row in enumerate(self._rows):
+            if len(row) >= 2:
+                g.add_edge(str(row[0]), str(row[1]), row_index=r_idx)
+            elif len(row) == 1:
+                g.add_node(str(row[0]))
+        return g
+
+    def get_as_torch_geometric(self) -> Any:
+        raise RuntimeError("torch_geometric optional dependency not installed")
+
+    def close(self) -> None:
+        pass
+
+
+class _ProxyDatabase:
+    def __init__(self, db_path: str, buffer_pool_size: int = 0, read_only: bool = False) -> None:
+        if not _KUZU_HELPER_PYTHON:
+            raise RuntimeError("No Kuzu Python interpreter available")
+        self.db_path = str(db_path)
+        self.buffer_pool_size = int(buffer_pool_size)
+        self.read_only = bool(read_only)
+        self._lock = threading.RLock()
+        self._closed = False
+        self._proc = subprocess.Popen(
+            [_KUZU_HELPER_PYTHON, "-u", "-c", _KUZU_WORKER_SCRIPT],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        resp = self._rpc(
+            {
+                "op": "open",
+                "db_path": self.db_path,
+                "buffer_pool_size": self.buffer_pool_size,
+                "read_only": self.read_only,
+            }
+        )
+        if not resp.get("ok"):
+            err = str(resp.get("error") or "Failed to open Kuzu database")
+            self.close()
+            raise RuntimeError(err)
+
+    def _rpc(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        with self._lock:
+            if self._proc is None or self._proc.stdin is None or self._proc.stdout is None:
+                return {"ok": False, "error": "Kuzu proxy process not running"}
+            try:
+                self._proc.stdin.write(json.dumps(payload) + "\n")
+                self._proc.stdin.flush()
+                line = self._proc.stdout.readline()
+                if not line:
+                    stderr_out = ""
+                    if self._proc.stderr is not None:
+                        try:
+                            stderr_out = self._proc.stderr.read()
+                        except Exception:
+                            pass
+                    return {"ok": False, "error": f"Kuzu proxy EOF: {stderr_out.strip()}"}
+                return json.loads(line)
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+
+    def close(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            proc = self._proc
+            self._proc = None
+            if proc is not None:
+                try:
+                    if proc.stdin is not None and not proc.stdin.closed:
+                        proc.stdin.write(json.dumps({"op": "close"}) + "\n")
+                        proc.stdin.flush()
+                    proc.wait(timeout=3.0)
+                except Exception:
+                    try:
+                        proc.kill()
+                        proc.wait(timeout=1.0)
+                    except Exception:
+                        pass
+                finally:
+                    for stream in (proc.stdin, proc.stdout, proc.stderr):
+                        if stream is not None:
+                            try:
+                                stream.close()
+                            except Exception:
+                                pass
+
+
+class _ProxyConnection:
+    def __init__(self, db: _ProxyDatabase) -> None:
+        self._db = db
+        self._closed = False
+
+    def execute(self, query: str, params: Optional[Dict[str, Any]] = None) -> _ProxyQueryResult:
+        if self._closed or self._db is None:
+            raise RuntimeError("Kuzu connection is closed")
+        if query.count(";") > 1 and query.strip().rstrip(";").find(";") != -1:
+            raise ValueError("query_as requires a single statement")
+        resp = self._db._rpc({"op": "execute", "query": query, "params": params})
+        if not resp.get("ok"):
+            err = str(resp.get("error") or "Kuzu execute failed")
+            if resp.get("exc_type") == "ValueError":
+                raise ValueError(err)
+            raise RuntimeError(err)
+        return _ProxyQueryResult(
+            rows=resp.get("rows") or [],
+            cols=resp.get("cols") or [],
+            col_types=resp.get("col_types") or [],
+        )
+
+    def close(self) -> None:
+        self._closed = True
+
+
+class _ProxyKuzuModule:
+    Database = _ProxyDatabase
+    Connection = _ProxyConnection
+
+
 try:
     import kuzu
 except ImportError:
-    kuzu = None  # Fallback for environments without kuzu installed
+    _KUZU_HELPER_PYTHON = _discover_kuzu_helper_python()
+    kuzu = _ProxyKuzuModule() if _KUZU_HELPER_PYTHON else None  # Fallback for environments without kuzu installed
 
 
 # 30 Canonical Move Defect Classes (docs/10_*)
@@ -712,7 +972,7 @@ def quarantine_torn_kuzu_wal_if_sigsegv(db_path: str | Path) -> Dict[str, Any]:
     env = os.environ.copy()
     env["SHADOW_KUZU_WAL_PROBED"] = "1"
     probe_cmd = [
-        sys.executable,
+        _KUZU_HELPER_PYTHON or sys.executable,
         "-c",
         "import kuzu, sys; kuzu.Database(sys.argv[1], read_only=True)",
         str(p),
@@ -1234,6 +1494,111 @@ class KuzuCpgEngine:
             except Exception as e:
                 if "already exists" not in str(e).lower():
                     print(f"[Kùzu Schema Warning] Rel: {e}")
+
+        self.init_cpg_schema()
+
+    def init_cpg_schema(self) -> None:
+        """Ensure AST, CFG, and CPG node and relationship tables exist in Kùzu (`F-07`)."""
+        if self.conn is None:
+            return
+
+        cpg_node_schemas = [
+            """CREATE NODE TABLE IF NOT EXISTS CpgNode (
+                node_id STRING,
+                protocol_name STRING,
+                module_id STRING,
+                function_name STRING,
+                node_type STRING,
+                is_entry BOOLEAN,
+                PRIMARY KEY (node_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS AstNode (
+                node_id STRING,
+                cpg_node_id STRING,
+                module_id STRING,
+                function_name STRING,
+                ast_kind STRING,
+                code_text STRING,
+                line_number INT64,
+                PRIMARY KEY (node_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS CfgBlock (
+                block_id STRING,
+                cpg_node_id STRING,
+                module_id STRING,
+                function_name STRING,
+                block_kind STRING,
+                condition_expr STRING,
+                block_index INT64,
+                PRIMARY KEY (block_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS TaintFlow (
+                flow_id STRING,
+                defect_class STRING,
+                severity STRING,
+                PRIMARY KEY (flow_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS VerifiedBounty (
+                bounty_id STRING,
+                protocol_name STRING,
+                defect_class STRING,
+                p_score DOUBLE,
+                PRIMARY KEY (bounty_id)
+            )""",
+        ]
+        for stmt in cpg_node_schemas:
+            try:
+                self.conn.execute(stmt)
+            except Exception as e:
+                if "already exists" not in str(e).lower():
+                    print(f"[Kùzu CPG Schema Warning] Node: {e}")
+
+        cpg_edge_schemas = [
+            """CREATE REL TABLE IF NOT EXISTS AST_CHILD (
+                FROM AstNode TO AstNode,
+                child_role STRING,
+                child_index INT64
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS CFG_NEXT (
+                FROM CfgBlock TO CfgBlock,
+                branch_kind STRING,
+                guard_expr STRING
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS DATA_DEP (
+                FROM AstNode TO AstNode,
+                var_name STRING,
+                dep_kind STRING
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS CALLS_CPG (
+                FROM CpgNode TO CpgNode,
+                call_site STRING,
+                call_kind STRING
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS TAINT_REACHES (
+                FROM CpgNode TO TaintFlow,
+                sink_node_id STRING,
+                taint_kind STRING
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS CPG_CALLS (
+                FROM CpgNode TO CpgNode,
+                variable_name STRING
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS CPG_ACQUIRES (
+                FROM CpgNode TO CpgNode
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS TAINT_SOURCE_OF (
+                FROM CpgNode TO TaintFlow
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS TAINT_SINKS_INTO (
+                FROM TaintFlow TO CpgNode
+            )""",
+        ]
+        for stmt in cpg_edge_schemas:
+            try:
+                self.conn.execute(stmt)
+            except Exception as e:
+                if "already exists" not in str(e).lower():
+                    print(f"[Kùzu CPG Schema Warning] Rel: {e}")
 
     def populate_seed_data(
         self,
@@ -2458,6 +2823,248 @@ class KuzuCpgEngine:
             "neo4j": {"status": neo4j_status, "queries": neo4j_results},
         }
 
+    def populate_ast_cfg_cpg_from_sources(
+        self,
+        package_dirs: Any,
+        movy_analysis_json: Any = None,
+        treetrace_json: Any = None,
+    ) -> Dict[str, Any]:
+        """Deterministically parse Move/Revela sources, Movy analysis outputs, and TreeTracer snapshots
+        into real AST/CFG/CPG nodes (`CpgNode`, `AstNode`, `CfgBlock`, `TaintFlow`) and relations
+        (`AST_CHILD`, `CFG_NEXT`, `DATA_DEP`, `CALLS_CPG`, `TAINT_REACHES`) in `kuzu_cpg.db` (`F-07`).
+        """
+        if self.conn is None:
+            return {"error": "kuzu not connected", "rel_edges_written": 0, "taint_flows": []}
+        if self.read_only:
+            raise RuntimeError("Cannot populate CPG on read_only KuzuCpgEngine")
+
+        with acquire_edge_writer_lock(self.lock_path):
+            return self._populate_ast_cfg_cpg_from_sources_unlocked(
+                package_dirs=package_dirs,
+                movy_analysis_json=movy_analysis_json,
+                treetrace_json=treetrace_json,
+            )
+
+    def _populate_ast_cfg_cpg_from_sources_unlocked(
+        self,
+        package_dirs: Any,
+        movy_analysis_json: Any = None,
+        treetrace_json: Any = None,
+    ) -> Dict[str, Any]:
+        self.init_cpg_schema()
+
+        move_files = _discover_move_files_for_cpg(package_dirs)
+        parsed = _extract_ast_cfg_cpg_bundle(
+            move_files=move_files,
+            movy_analysis_json=movy_analysis_json,
+            treetrace_json=treetrace_json,
+        )
+
+        # Upsert all CpgNode, AstNode, CfgBlock, TaintFlow nodes idempotently
+        cpg_nodes = parsed["cpg_nodes"]
+        ast_nodes = parsed["ast_nodes"]
+        cfg_blocks = parsed["cfg_blocks"]
+        taint_flows = parsed["taint_flows"]
+
+        for node in cpg_nodes.values():
+            self.conn.execute(
+                "MERGE (n:CpgNode {node_id: $nid}) "
+                "SET n.protocol_name = $proto, n.module_id = $mod, "
+                "n.function_name = $fn, n.node_type = $ntype, n.is_entry = $entry",
+                {
+                    "nid": node["node_id"],
+                    "proto": node["protocol_name"],
+                    "mod": node["module_id"],
+                    "fn": node["function_name"],
+                    "ntype": node["node_type"],
+                    "entry": bool(node["is_entry"]),
+                },
+            )
+
+        for anode in ast_nodes.values():
+            self.conn.execute(
+                "MERGE (a:AstNode {node_id: $nid}) "
+                "SET a.cpg_node_id = $cpg, a.module_id = $mod, "
+                "a.function_name = $fn, a.ast_kind = $kind, "
+                "a.code_text = $code, a.line_number = $line",
+                {
+                    "nid": anode["node_id"],
+                    "cpg": anode["cpg_node_id"],
+                    "mod": anode["module_id"],
+                    "fn": anode["function_name"],
+                    "kind": anode["ast_kind"],
+                    "code": anode["code_text"][:512],
+                    "line": int(anode["line_number"]),
+                },
+            )
+
+        for blk in cfg_blocks.values():
+            self.conn.execute(
+                "MERGE (b:CfgBlock {block_id: $bid}) "
+                "SET b.cpg_node_id = $cpg, b.module_id = $mod, "
+                "b.function_name = $fn, b.block_kind = $kind, "
+                "b.condition_expr = $cond, b.block_index = $idx",
+                {
+                    "bid": blk["block_id"],
+                    "cpg": blk["cpg_node_id"],
+                    "mod": blk["module_id"],
+                    "fn": blk["function_name"],
+                    "kind": blk["block_kind"],
+                    "cond": blk["condition_expr"][:256],
+                    "idx": int(blk["block_index"]),
+                },
+            )
+
+        for tf in taint_flows.values():
+            self.conn.execute(
+                "MERGE (t:TaintFlow {flow_id: $fid}) "
+                "SET t.defect_class = $cls, t.severity = $sev",
+                {
+                    "fid": tf["flow_id"],
+                    "cls": tf["defect_class"],
+                    "sev": tf["severity"],
+                },
+            )
+
+        # Upsert all relation edges idempotently
+        ast_child_written = 0
+        for edge in parsed["ast_child_edges"]:
+            self.conn.execute(
+                "MATCH (p:AstNode {node_id: $src}), (c:AstNode {node_id: $dst}) "
+                "MERGE (p)-[r:AST_CHILD {child_role: $role, child_index: $idx}]->(c)",
+                {
+                    "src": edge["src"],
+                    "dst": edge["dst"],
+                    "role": edge["child_role"],
+                    "idx": int(edge["child_index"]),
+                },
+            )
+            ast_child_written += 1
+
+        cfg_next_written = 0
+        for edge in parsed["cfg_next_edges"]:
+            self.conn.execute(
+                "MATCH (b1:CfgBlock {block_id: $src}), (b2:CfgBlock {block_id: $dst}) "
+                "MERGE (b1)-[r:CFG_NEXT {branch_kind: $bk}]->(b2) "
+                "SET r.guard_expr = $guard",
+                {
+                    "src": edge["src"],
+                    "dst": edge["dst"],
+                    "bk": edge["branch_kind"],
+                    "guard": edge["guard_expr"][:256],
+                },
+            )
+            cfg_next_written += 1
+
+        data_dep_written = 0
+        for edge in parsed["data_dep_edges"]:
+            self.conn.execute(
+                "MATCH (a1:AstNode {node_id: $src}), (a2:AstNode {node_id: $dst}) "
+                "MERGE (a1)-[r:DATA_DEP {var_name: $var, dep_kind: $dk}]->(a2)",
+                {
+                    "src": edge["src"],
+                    "dst": edge["dst"],
+                    "var": edge["var_name"],
+                    "dk": edge["dep_kind"],
+                },
+            )
+            data_dep_written += 1
+
+        calls_cpg_written = 0
+        for edge in parsed["calls_cpg_edges"]:
+            self.conn.execute(
+                "MATCH (c1:CpgNode {node_id: $src}), (c2:CpgNode {node_id: $dst}) "
+                "MERGE (c1)-[r:CALLS_CPG {call_site: $site, call_kind: $ck}]->(c2)",
+                {
+                    "src": edge["src"],
+                    "dst": edge["dst"],
+                    "site": edge["call_site"],
+                    "ck": edge["call_kind"],
+                },
+            )
+            self.conn.execute(
+                "MATCH (c1:CpgNode {node_id: $src}), (c2:CpgNode {node_id: $dst}) "
+                "MERGE (c1)-[r:CPG_CALLS {variable_name: $site}]->(c2)",
+                {"src": edge["src"], "dst": edge["dst"], "site": edge["call_site"]},
+            )
+            calls_cpg_written += 1
+
+        acquires_written = 0
+        for edge in parsed["acquires_edges"]:
+            self.conn.execute(
+                "MATCH (c1:CpgNode {node_id: $src}), (c2:CpgNode {node_id: $dst}) "
+                "MERGE (c1)-[:CPG_ACQUIRES]->(c2)",
+                {"src": edge["src"], "dst": edge["dst"]},
+            )
+            acquires_written += 1
+
+        taint_reaches_written = 0
+        for edge in parsed["taint_reaches_edges"]:
+            self.conn.execute(
+                "MATCH (src:CpgNode {node_id: $src}), (tf:TaintFlow {flow_id: $fid}) "
+                "MERGE (src)-[r:TAINT_REACHES {sink_node_id: $sink, taint_kind: $tk}]->(tf)",
+                {
+                    "src": edge["src"],
+                    "fid": edge["flow_id"],
+                    "sink": edge["sink_node_id"],
+                    "tk": edge["taint_kind"],
+                },
+            )
+            self.conn.execute(
+                "MATCH (src:CpgNode {node_id: $src}), (tf:TaintFlow {flow_id: $fid}) "
+                "MERGE (src)-[:TAINT_SOURCE_OF]->(tf)",
+                {"src": edge["src"], "fid": edge["flow_id"]},
+            )
+            if edge["sink_node_id"] in cpg_nodes:
+                self.conn.execute(
+                    "MATCH (tf:TaintFlow {flow_id: $fid}), (snk:CpgNode {node_id: $sink}) "
+                    "MERGE (tf)-[:TAINT_SINKS_INTO]->(snk)",
+                    {"fid": edge["flow_id"], "sink": edge["sink_node_id"]},
+                )
+            taint_reaches_written += 1
+
+        rel_edges_written = (
+            ast_child_written
+            + cfg_next_written
+            + data_dep_written
+            + calls_cpg_written
+            + taint_reaches_written
+        )
+
+        # Query authoritative persisted totals in kuzu_cpg.db
+        persisted_nodes = {}
+        for tbl in ("CpgNode", "AstNode", "CfgBlock", "TaintFlow"):
+            rows, _ = self.query(f"MATCH (n:{tbl}) RETURN count(n)")
+            persisted_nodes[tbl] = int(rows[0][0]) if rows else 0
+
+        persisted_rels = {}
+        for rel_tbl in ("AST_CHILD", "CFG_NEXT", "DATA_DEP", "CALLS_CPG", "TAINT_REACHES"):
+            rows, _ = self.query(f"MATCH ()-[r:{rel_tbl}]->() RETURN count(r)")
+            persisted_rels[rel_tbl] = int(rows[0][0]) if rows else 0
+
+        return {
+            "status": "OK",
+            "parser_backend": parsed["parser_backend"],
+            "files_parsed": len(move_files),
+            "cpg_nodes": len(cpg_nodes),
+            "ast_nodes": len(ast_nodes),
+            "cfg_blocks": len(cfg_blocks),
+            "taint_flow_count": len(taint_flows),
+            "taint_flows": list(taint_flows.values()),
+            "ast_child_edges": ast_child_written,
+            "cfg_next_edges": cfg_next_written,
+            "data_dep_edges": data_dep_written,
+            "calls_cpg_edges": calls_cpg_written,
+            "acquires_edges": acquires_written,
+            "taint_reaches_edges": taint_reaches_written,
+            "rel_edges_written": rel_edges_written,
+            "persisted_node_counts": persisted_nodes,
+            "persisted_rel_counts": persisted_rels,
+            "persisted_rel_edges_total": sum(persisted_rels.values()),
+            "movy_analysis_items": parsed["movy_analysis_items"],
+            "treetrace_items": parsed["treetrace_items"],
+        }
+
 
 def main_cli() -> None:
     parser = argparse.ArgumentParser(description="KùzuDB CPG & Dual-Graph CLI Bridge")
@@ -2561,9 +3168,1012 @@ def main_cli() -> None:
 
 KUZU_DB_SCHEMA_ANCHORS: Dict[str, Tuple[str, ...]] = {
     "kuzu_db": ("FunctionNode", "ProtocolNode", "MissionTripletNode", "DualGraphNode"),
-    "kuzu_cpg.db": ("CpgNode", "TaintFlow", "VerifiedBounty"),
+    "kuzu_cpg.db": ("CpgNode", "AstNode", "CfgBlock", "TaintFlow", "VerifiedBounty"),
     "kuzu_l2_db": ("Function", "SharedObject", "Package", "Oracle"),
 }
+
+_CPG_REL_TABLES: Tuple[str, ...] = (
+    "AST_CHILD",
+    "CFG_NEXT",
+    "DATA_DEP",
+    "CALLS_CPG",
+    "TAINT_REACHES",
+    "CPG_CALLS",
+    "CPG_ACQUIRES",
+    "TAINT_SOURCE_OF",
+    "TAINT_SINKS_INTO",
+)
+
+
+def _discover_move_files_for_cpg(package_dirs: Any) -> List[Path]:
+    """Deterministically discover `*.move` source or Revela-decompiled files from `package_dirs`."""
+    if package_dirs is None:
+        return []
+    raw_items = [package_dirs] if isinstance(package_dirs, (str, os.PathLike)) else list(package_dirs)
+    discovered: List[Path] = []
+    seen: set[Path] = set()
+    skip_dirs = {".git", "build", "dependencies", "target", "node_modules", "__pycache__"}
+    for item in raw_items:
+        if not item:
+            continue
+        p = Path(item)
+        if not p.exists():
+            continue
+        if p.is_file():
+            if p.suffix.lower() == ".move":
+                rp = p.resolve()
+                if rp not in seen:
+                    seen.add(rp)
+                    discovered.append(rp)
+            continue
+        for root, dirs, files in os.walk(p):
+            dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
+            for fname in sorted(files):
+                if fname.endswith(".move"):
+                    fpath = (Path(root) / fname).resolve()
+                    if fpath not in seen:
+                        seen.add(fpath)
+                        discovered.append(fpath)
+    discovered.sort(key=lambda x: str(x))
+    return discovered
+
+
+def _try_init_tree_sitter_move() -> Any:
+    """Return a configured `tree_sitter.Parser` for Move if `tree_sitter` + Move grammar are available."""
+    try:
+        import tree_sitter  # type: ignore
+    except ImportError:
+        return None
+
+    lang_obj = None
+    try:
+        import tree_sitter_move  # type: ignore
+
+        for fn_name in ("language", "language_move", "move"):
+            fn = getattr(tree_sitter_move, fn_name, None)
+            if callable(fn):
+                lang_obj = tree_sitter.Language(fn())
+                break
+    except Exception:
+        lang_obj = None
+
+    if lang_obj is None:
+        lib_candidates = [
+            os.environ.get("SHADOW_TREE_SITTER_MOVE_LIB", "").strip(),
+            "/opt/tree-sitter-move/move.so",
+            "/usr/local/lib/tree-sitter-move.so",
+        ]
+        for lib_path in lib_candidates:
+            if lib_path and Path(lib_path).is_file():
+                try:
+                    lang_obj = tree_sitter.Language(lib_path, "move")
+                    break
+                except Exception:
+                    continue
+
+    if lang_obj is None:
+        return None
+
+    try:
+        parser = tree_sitter.Parser()
+        if hasattr(parser, "language"):
+            parser.language = lang_obj
+        else:
+            parser.set_language(lang_obj)
+        return parser
+    except Exception:
+        return None
+
+
+def _find_matching_brace(text: str, open_idx: int) -> int:
+    """Find matching `}` for `{` at `open_idx`, skipping Move comments and string literals."""
+    n = len(text)
+    depth = 0
+    i = open_idx
+    in_str = False
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if in_str:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            nl = text.find("\n", i + 2)
+            i = n if nl == -1 else nl + 1
+            continue
+        if ch == "/" and nxt == "*":
+            end_blk = text.find("*/", i + 2)
+            i = n if end_blk == -1 else end_blk + 2
+            continue
+        if ch == '"':
+            in_str = True
+            i += 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return n - 1
+
+
+def _strip_move_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", "", text)
+    return text
+
+
+def _split_top_level_statements(body: str) -> List[Tuple[int, str]]:
+    """Split a Move function body into top-level statements/blocks with relative line offsets."""
+    stmts: List[Tuple[int, str]] = []
+    n = len(body)
+    buf: List[str] = []
+    depth_brace = 0
+    depth_paren = 0
+    in_str = False
+    stmt_start_line = 0
+    cur_line = 0
+    i = 0
+    while i < n:
+        ch = body[i]
+        nxt = body[i + 1] if i + 1 < n else ""
+        if ch == "\n":
+            cur_line += 1
+        if not buf and not ch.isspace():
+            stmt_start_line = cur_line
+        if in_str:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                buf.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            nl = body.find("\n", i + 2)
+            if nl == -1:
+                break
+            cur_line += 1
+            i = nl + 1
+            continue
+        if ch == "/" and nxt == "*":
+            end_blk = body.find("*/", i + 2)
+            if end_blk == -1:
+                break
+            cur_line += body[i : end_blk + 2].count("\n")
+            i = end_blk + 2
+            continue
+        if ch == '"':
+            in_str = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "(":
+            depth_paren += 1
+        elif ch == ")" and depth_paren > 0:
+            depth_paren -= 1
+        elif ch == "{":
+            depth_brace += 1
+        elif ch == "}" and depth_brace > 0:
+            depth_brace -= 1
+            buf.append(ch)
+            if depth_brace == 0 and depth_paren == 0:
+                rest = body[i + 1 :].lstrip()
+                if rest.startswith("else"):
+                    i += 1
+                    continue
+                s = "".join(buf).strip()
+                if s:
+                    stmts.append((stmt_start_line, s))
+                buf.clear()
+            i += 1
+            continue
+        elif ch == ";" and depth_brace == 0 and depth_paren == 0:
+            s = "".join(buf).strip()
+            if s:
+                stmts.append((stmt_start_line, s))
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append((stmt_start_line, tail))
+    return stmts
+
+
+def _classify_move_statement_kind(stmt: str) -> str:
+    s = stmt.strip()
+    if re.match(r"^if\b", s):
+        return "if_statement"
+    if re.match(r"^while\b", s):
+        return "while_loop"
+    if re.match(r"^loop\b", s):
+        return "loop_expr"
+    if re.match(r"^abort\b", s):
+        return "abort_expr"
+    if re.match(r"^assert!\s*\(", s):
+        return "assert_macro"
+    if re.match(r"^let\b", s):
+        return "let_binding"
+    if re.match(r"^return\b", s):
+        return "return_expr"
+    if re.search(r"(?<![=!<>])=(?![=])", s):
+        return "assign_expr"
+    if "(" in s:
+        return "call_expr"
+    return "expr_stmt"
+
+
+def _extract_identifiers(expr: str) -> List[str]:
+    return re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\b", expr)
+
+
+def _infer_protocol_name(path_str: str, module_id: str) -> str:
+    low = f"{path_str} {module_id}".lower()
+    for token, proto in (
+        ("cetus", "Cetus_CLMM"),
+        ("navi", "NAVI_Prime"),
+        ("suilend", "Suilend"),
+        ("scallop", "Scallop"),
+        ("deepbook", "DeepBook_v3"),
+        ("x_oracle", "x_oracle"),
+        ("pyth", "Pyth_Network"),
+        ("turbos", "Turbos_Finance"),
+        ("bucket", "Bucket_Protocol"),
+        ("aftermath", "Aftermath"),
+    ):
+        if token in low:
+            return proto
+    return module_id.split("::")[0] if "::" in module_id else "Sui_Move"
+
+
+def _load_movy_analysis_items(movy_analysis_json: Any) -> List[Dict[str, Any]]:
+    if movy_analysis_json is None:
+        return []
+    raw_items = (
+        movy_analysis_json
+        if isinstance(movy_analysis_json, (list, tuple))
+        else [movy_analysis_json]
+    )
+    loaded: List[Dict[str, Any]] = []
+    for item in raw_items:
+        if isinstance(item, dict):
+            loaded.append(item)
+            continue
+        if not isinstance(item, (str, os.PathLike)):
+            continue
+        p = Path(item)
+        if not p.exists():
+            continue
+        if p.is_dir():
+            for child in sorted(p.iterdir()):
+                if child.suffix.lower() in (".json", ".dot", ".sqlite", ".sqlite3", ".db"):
+                    loaded.extend(_load_movy_analysis_items(child))
+            continue
+        suf = p.suffix.lower()
+        if suf in (".sqlite", ".sqlite3", ".db"):
+            try:
+                sq = sqlite3.connect(str(p))
+                cur = sq.cursor()
+                contracts = []
+                functions = []
+                calls = []
+                structs = []
+                try:
+                    contracts = [
+                        {"id": str(r[0]), "name": str(r[1]), "path": str(r[2] or "")}
+                        for r in cur.execute("SELECT id, name, relative_file_path FROM contract").fetchall()
+                    ]
+                except Exception:
+                    pass
+                try:
+                    functions = [
+                        {"id": str(r[0]), "name": str(r[1]), "args": str(r[2] or ""), "path": str(r[3] or "")}
+                        for r in cur.execute("SELECT id, name, args, relative_file_path FROM function").fetchall()
+                    ]
+                except Exception:
+                    pass
+                try:
+                    calls = [
+                        {"caller": str(r[0]), "callee": str(r[1]), "call_site": str(r[2] or "movy_sqlite")}
+                        for r in cur.execute(
+                            "SELECT f1.name, f2.name, fc.description FROM function_call fc "
+                            "JOIN function f1 ON fc.lhs_id = f1.id JOIN function f2 ON fc.rhs_id = f2.id"
+                        ).fetchall()
+                    ]
+                except Exception:
+                    pass
+                try:
+                    structs = [
+                        {"id": str(r[0]), "contract_name": str(r[1]), "name": str(r[2]), "fields": str(r[3] or "")}
+                        for r in cur.execute(
+                            "SELECT s.id, c.name, s.name, s.fields FROM move_struct s JOIN contract c ON s.contract_id = c.id"
+                        ).fetchall()
+                    ]
+                except Exception:
+                    pass
+                sq.close()
+                loaded.append({"contracts": contracts, "functions": functions, "calls": calls, "structs": structs})
+            except Exception:
+                continue
+        elif suf == ".dot":
+            try:
+                dot_txt = p.read_text(encoding="utf-8", errors="ignore")
+                node_labels: Dict[str, str] = {}
+                for nid, lbl in re.findall(r'^\s*"?([A-Za-z0-9_]+)"?\s*\[[^\]]*label\s*=\s*"([^"]+)"', dot_txt, flags=re.M):
+                    node_labels[nid] = lbl
+                dot_edges = []
+                for src, dst, lbl in re.findall(
+                    r'"?([A-Za-z0-9_.:-]+)"?\s*->\s*"?([A-Za-z0-9_.:-]+)"?(?:\s*\[[^\]]*label\s*=\s*"([^"]*)"[^\]]*\])?',
+                    dot_txt,
+                ):
+                    dot_edges.append({
+                        "caller": node_labels.get(src, src),
+                        "callee": node_labels.get(dst, dst),
+                        "call_site": lbl or p.stem,
+                    })
+                if dot_edges:
+                    loaded.append({"calls": dot_edges, "dot_source": str(p)})
+            except Exception:
+                continue
+        else:
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    loaded.append(data)
+                elif isinstance(data, list):
+                    loaded.append({"findings": data})
+            except Exception:
+                continue
+    return loaded
+
+
+def _load_treetrace_items(treetrace_json: Any) -> List[Dict[str, Any]]:
+    items: List[Dict[str, Any]] = []
+    if treetrace_json is None:
+        if os.environ.get("SHADOW_ISOLATED", "").strip().lower() not in ("1", "true", "yes"):
+            shm_ipc = Path(os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc"))
+            candidates: List[Path] = []
+            if shm_ipc.is_dir():
+                candidates.extend(sorted(shm_ipc.glob("treetrace_*.json"))[:16])
+                tt_dir = shm_ipc / "tree_traces"
+                if tt_dir.is_dir():
+                    candidates.extend(sorted(tt_dir.glob("*.json"))[:16])
+            for c in candidates:
+                try:
+                    data = json.loads(c.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        items.append(data)
+                    elif isinstance(data, list):
+                        items.extend(x for x in data if isinstance(x, dict))
+                except Exception:
+                    continue
+        return items
+
+    raw = treetrace_json if isinstance(treetrace_json, (list, tuple)) else [treetrace_json]
+    for entry in raw:
+        if isinstance(entry, dict):
+            items.append(entry)
+        elif isinstance(entry, (str, os.PathLike)):
+            p = Path(entry)
+            if p.is_file():
+                try:
+                    data = json.loads(p.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        items.append(data)
+                    elif isinstance(data, list):
+                        items.extend(x for x in data if isinstance(x, dict))
+                except Exception:
+                    continue
+            elif p.is_dir():
+                for child in sorted(p.glob("*.json"))[:32]:
+                    try:
+                        data = json.loads(child.read_text(encoding="utf-8"))
+                        if isinstance(data, dict):
+                            items.append(data)
+                    except Exception:
+                        continue
+    return items
+
+
+def _extract_ast_cfg_cpg_bundle(
+    move_files: List[Path],
+    movy_analysis_json: Any = None,
+    treetrace_json: Any = None,
+) -> Dict[str, Any]:
+    ts_parser = _try_init_tree_sitter_move()
+    parser_backend = "tree_sitter_move" if ts_parser is not None else "structural_move_revela_ast_cfg"
+
+    cpg_nodes: Dict[str, Dict[str, Any]] = {}
+    ast_nodes: Dict[str, Dict[str, Any]] = {}
+    cfg_blocks: Dict[str, Dict[str, Any]] = {}
+    taint_flows: Dict[str, Dict[str, Any]] = {}
+
+    ast_child_edges: List[Dict[str, Any]] = []
+    cfg_next_edges: List[Dict[str, Any]] = []
+    data_dep_edges: List[Dict[str, Any]] = []
+    calls_cpg_edges: List[Dict[str, Any]] = []
+    acquires_edges: List[Dict[str, Any]] = []
+    taint_reaches_edges: List[Dict[str, Any]] = []
+
+    seen_ast_child: set[Tuple[str, str, str, int]] = set()
+    seen_cfg_next: set[Tuple[str, str, str]] = set()
+    seen_data_dep: set[Tuple[str, str, str, str]] = set()
+    seen_calls: set[Tuple[str, str, str, str]] = set()
+    seen_acquires: set[Tuple[str, str]] = set()
+    seen_taint: set[Tuple[str, str]] = set()
+
+    fn_index_by_short: Dict[str, str] = {}
+    fn_index_by_mod_fn: Dict[str, str] = {}
+    struct_cpg_by_name: Dict[str, str] = {}
+    struct_ast_by_name: Dict[str, str] = {}
+
+    def add_cpg(nid: str, proto: str, mod_id: str, fn_name: str, ntype: str, is_entry: bool) -> str:
+        cpg_nodes.setdefault(
+            nid,
+            {
+                "node_id": nid,
+                "protocol_name": proto,
+                "module_id": mod_id,
+                "function_name": fn_name,
+                "node_type": ntype,
+                "is_entry": bool(is_entry),
+            },
+        )
+        return nid
+
+    def add_ast(nid: str, cpg_id: str, mod_id: str, fn_name: str, kind: str, code: str, line: int) -> str:
+        ast_nodes.setdefault(
+            nid,
+            {
+                "node_id": nid,
+                "cpg_node_id": cpg_id,
+                "module_id": mod_id,
+                "function_name": fn_name,
+                "ast_kind": kind,
+                "code_text": code,
+                "line_number": int(line),
+            },
+        )
+        return nid
+
+    def add_ast_child(src: str, dst: str, role: str, idx: int) -> None:
+        key = (src, dst, role, int(idx))
+        if key not in seen_ast_child:
+            seen_ast_child.add(key)
+            ast_child_edges.append({"src": src, "dst": dst, "child_role": role, "child_index": int(idx)})
+
+    def add_cfg_block(bid: str, cpg_id: str, mod_id: str, fn_name: str, kind: str, cond: str, idx: int) -> str:
+        cfg_blocks.setdefault(
+            bid,
+            {
+                "block_id": bid,
+                "cpg_node_id": cpg_id,
+                "module_id": mod_id,
+                "function_name": fn_name,
+                "block_kind": kind,
+                "condition_expr": cond,
+                "block_index": int(idx),
+            },
+        )
+        return bid
+
+    def add_cfg_next(src: str, dst: str, branch_kind: str, guard_expr: str = "") -> None:
+        key = (src, dst, branch_kind)
+        if key not in seen_cfg_next:
+            seen_cfg_next.add(key)
+            cfg_next_edges.append({"src": src, "dst": dst, "branch_kind": branch_kind, "guard_expr": guard_expr})
+
+    def add_data_dep(src: str, dst: str, var_name: str, dep_kind: str) -> None:
+        key = (src, dst, var_name, dep_kind)
+        if key not in seen_data_dep:
+            seen_data_dep.add(key)
+            data_dep_edges.append({"src": src, "dst": dst, "var_name": var_name, "dep_kind": dep_kind})
+
+    def add_call(src: str, dst: str, site: str, call_kind: str) -> None:
+        key = (src, dst, site, call_kind)
+        if key not in seen_calls:
+            seen_calls.add(key)
+            calls_cpg_edges.append({"src": src, "dst": dst, "call_site": site, "call_kind": call_kind})
+
+    def add_acquires(src: str, dst: str) -> None:
+        key = (src, dst)
+        if key not in seen_acquires:
+            seen_acquires.add(key)
+            acquires_edges.append({"src": src, "dst": dst})
+
+    def add_taint(flow_id: str, src_cpg: str, sink_cpg: str, taint_kind: str, defect_class: str, severity: str, source_desc: str, sink_desc: str) -> None:
+        taint_flows.setdefault(
+            flow_id,
+            {
+                "flow_id": flow_id,
+                "id": flow_id,
+                "defect_class": defect_class,
+                "severity": severity,
+                "source": source_desc,
+                "sink": sink_desc,
+                "taint_kind": taint_kind,
+            },
+        )
+        key = (src_cpg, flow_id)
+        if key not in seen_taint:
+            seen_taint.add(key)
+            taint_reaches_edges.append({"src": src_cpg, "flow_id": flow_id, "sink_node_id": sink_cpg, "taint_kind": taint_kind})
+
+    pending_calls: List[Tuple[str, str, str, str]] = []
+    pending_type_uses: List[Tuple[str, str, str, str]] = []
+
+    for mv_path in move_files:
+        try:
+            raw_text = mv_path.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+
+        # Parse module header (supports both `module pkg::mod { ... }` and Move 2024 `module pkg::mod;`)
+        mod_match = re.search(r"module\s+([A-Za-z0-9_]+)::([A-Za-z0-9_]+)\s*([;{])", raw_text)
+        if mod_match:
+            pkg_addr = mod_match.group(1)
+            mod_name = mod_match.group(2)
+        else:
+            pkg_addr = mv_path.parent.parent.name or "sui_pkg"
+            mod_name = mv_path.stem
+        module_id = f"{pkg_addr}::{mod_name}"
+        proto = _infer_protocol_name(str(mv_path), module_id)
+
+        mod_cpg_id = add_cpg(f"CPG_MOD_{module_id}", proto, module_id, mod_name, "MODULE_DEF", False)
+        mod_ast_id = add_ast(f"AST_MOD_{module_id}", mod_cpg_id, module_id, mod_name, "module_definition", f"module {module_id}", 1)
+
+        # Optional tree-sitter CST enrichment when grammar is installed
+        if ts_parser is not None:
+            try:
+                tree = ts_parser.parse(raw_text.encode("utf-8"))
+                stack: List[Tuple[Any, str, int]] = [(tree.root_node, mod_ast_id, 0)]
+                visited = 0
+                while stack and visited < 120:
+                    ts_node, parent_ast, cidx = stack.pop(0)
+                    visited += 1
+                    ts_nid = f"AST_TS_{module_id}_{ts_node.start_byte}_{ts_node.end_byte}"
+                    snippet = raw_text[ts_node.start_byte : min(ts_node.end_byte, ts_node.start_byte + 120)].strip()
+                    add_ast(
+                        ts_nid,
+                        mod_cpg_id,
+                        module_id,
+                        mod_name,
+                        f"ts:{ts_node.type}",
+                        snippet or ts_node.type,
+                        ts_node.start_point[0] + 1,
+                    )
+                    add_ast_child(parent_ast, ts_nid, ts_node.type, cidx)
+                    for idx_ch, ch in enumerate(getattr(ts_node, "children", [])[:16]):
+                        if getattr(ch, "is_named", True):
+                            stack.append((ch, ts_nid, idx_ch))
+            except Exception:
+                pass
+
+        # Extract structs & abilities (including Hot Potato detection)
+        struct_pat = re.compile(
+            r"(?:public\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)(?:<[^>]*>)?(?:\s+has\s+([A-Za-z0-9_,\s]+))?\s*(?:\{|;)"
+        )
+        for s_idx, sm in enumerate(struct_pat.finditer(raw_text)):
+            s_name = sm.group(1)
+            abilities_raw = (sm.group(2) or "").strip()
+            abilities = [a.strip() for a in abilities_raw.split(",") if a.strip()]
+            is_hot_potato = len(abilities) == 0 or ("drop" not in abilities and "store" not in abilities and "key" not in abilities)
+            line_no = raw_text[: sm.start()].count("\n") + 1
+            ntype = "TYPE_HOT_POTATO" if is_hot_potato else "TYPE_STRUCT_DEF"
+            scpg_id = add_cpg(f"CPG_TYPE_{module_id}::{s_name}", proto, module_id, s_name, ntype, False)
+            sast_id = add_ast(
+                f"AST_STRUCT_{module_id}::{s_name}",
+                scpg_id,
+                module_id,
+                s_name,
+                "struct_definition",
+                f"struct {s_name} abilities=[{','.join(abilities)}]",
+                line_no,
+            )
+            add_ast_child(mod_ast_id, sast_id, "struct_member", s_idx)
+            struct_cpg_by_name[s_name] = scpg_id
+            struct_ast_by_name[s_name] = sast_id
+
+        # Extract functions + signatures + bodies
+        fn_pat = re.compile(
+            r"(?:(?P<vis>public(?:\s*\(\s*(?:package|friend)\s*\))?)\s+)?(?:(?P<entry>entry)\s+)?fun\s+"
+            r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\((?P<params>[^)]*)\)"
+            r"(?:\s*:\s*(?P<ret>[^{\n]+))?\s*\{"
+        )
+        for f_idx, fm in enumerate(fn_pat.finditer(raw_text)):
+            fn_name = fm.group("name")
+            is_entry = bool(fm.group("entry")) or (fm.group("vis") or "").strip() == "public"
+            params_raw = fm.group("params") or ""
+            line_no = raw_text[: fm.start()].count("\n") + 1
+            open_brace_idx = fm.end() - 1
+            close_brace_idx = _find_matching_brace(raw_text, open_brace_idx)
+            fn_body = raw_text[open_brace_idx + 1 : close_brace_idx]
+
+            fn_cpg_id = add_cpg(f"CPG_FN_{module_id}::{fn_name}", proto, module_id, fn_name, "FUNCTION_ENTRY", is_entry)
+            fn_ast_id = add_ast(
+                f"AST_FN_{module_id}::{fn_name}",
+                fn_cpg_id,
+                module_id,
+                fn_name,
+                "function_definition",
+                f"fun {fn_name}({params_raw.strip()})",
+                line_no,
+            )
+            add_ast_child(mod_ast_id, fn_ast_id, "function_member", f_idx)
+            fn_index_by_short.setdefault(fn_name, fn_cpg_id)
+            fn_index_by_mod_fn[f"{mod_name}::{fn_name}"] = fn_cpg_id
+            fn_index_by_mod_fn[f"{module_id}::{fn_name}"] = fn_cpg_id
+
+            # Parameters + Type/Ability bindings
+            param_ast_by_var: Dict[str, str] = {}
+            mut_params: set[str] = set()
+            for p_idx, raw_p in enumerate(p.strip() for p in params_raw.split(",") if p.strip()):
+                if ":" not in raw_p:
+                    continue
+                pname, ptype = [x.strip() for x in raw_p.split(":", 1)]
+                pname_clean = pname.lstrip("mut ").strip()
+                p_ast_id = add_ast(
+                    f"AST_PARAM_{module_id}::{fn_name}::{pname_clean}",
+                    fn_cpg_id,
+                    module_id,
+                    fn_name,
+                    "parameter",
+                    f"{pname_clean}: {ptype}",
+                    line_no,
+                )
+                add_ast_child(fn_ast_id, p_ast_id, "parameter", p_idx)
+                param_ast_by_var[pname_clean] = p_ast_id
+                if "&mut" in ptype:
+                    mut_params.add(pname_clean)
+                for type_tok in _extract_identifiers(ptype):
+                    if type_tok[0].isupper():
+                        pending_type_uses.append((fn_cpg_id, p_ast_id, type_tok, ptype))
+
+            # CFG & Statement / Dataflow / Taint extraction
+            stmts = _split_top_level_statements(fn_body)
+            block_counter = 0
+
+            def next_bid(tag: str) -> str:
+                nonlocal block_counter
+                bid = f"CFG_{module_id}::{fn_name}::B{block_counter}_{tag}"
+                block_counter += 1
+                return bid
+
+            entry_bid = add_cfg_block(next_bid("ENTRY"), fn_cpg_id, module_id, fn_name, "ENTRY", "", 0)
+            prev_bids: List[str] = [entry_bid]
+            local_ast_by_var: Dict[str, str] = dict(param_ast_by_var)
+            tainted_vars: Dict[str, Tuple[str, str]] = {}
+            for pname_clean in param_ast_by_var:
+                if pname_clean in ("ctx", "_ctx"):
+                    continue
+                tainted_vars[pname_clean] = (param_ast_by_var[pname_clean], "Param")
+
+            oracle_keywords = ("oracle", "pyth", "price", "supra", "switchboard", "clock", "timestamp_ms")
+            coin_transfer_keywords = (
+                "coin::put",
+                "coin::take",
+                "coin::split",
+                "coin::join",
+                "coin::from_balance",
+                "coin::into_balance",
+                "balance::split",
+                "balance::join",
+                "transfer::public_transfer",
+                "transfer::transfer",
+                "public_share_object",
+            )
+
+            for s_idx, (rel_line, stmt_txt) in enumerate(stmts):
+                stmt_line = line_no + rel_line
+                stmt_kind = _classify_move_statement_kind(stmt_txt)
+                stmt_ast_id = add_ast(
+                    f"AST_STMT_{module_id}::{fn_name}::L{stmt_line}_{s_idx}",
+                    fn_cpg_id,
+                    module_id,
+                    fn_name,
+                    stmt_kind,
+                    stmt_txt[:240],
+                    stmt_line,
+                )
+                add_ast_child(fn_ast_id, stmt_ast_id, "statement", s_idx)
+
+                # Control-Flow Graph basic blocks
+                if stmt_kind == "if_statement":
+                    cond_m = re.match(r"^if\s*\((.*?)\)", stmt_txt, flags=re.DOTALL)
+                    cond_expr = cond_m.group(1).strip() if cond_m else "cond"
+                    cond_bid = add_cfg_block(next_bid("IF_COND"), fn_cpg_id, module_id, fn_name, "IF_COND", cond_expr, block_counter)
+                    then_bid = add_cfg_block(next_bid("IF_THEN"), fn_cpg_id, module_id, fn_name, "IF_THEN", cond_expr, block_counter)
+                    has_else = bool(re.search(r"\}\s*else\b", stmt_txt))
+                    merge_bid = add_cfg_block(next_bid("MERGE"), fn_cpg_id, module_id, fn_name, "MERGE", "", block_counter)
+                    for pb in prev_bids:
+                        add_cfg_next(pb, cond_bid, "fallthrough")
+                    add_cfg_next(cond_bid, then_bid, "true_branch", cond_expr)
+                    add_cfg_next(then_bid, merge_bid, "fallthrough")
+                    if has_else:
+                        else_bid = add_cfg_block(next_bid("ELSE"), fn_cpg_id, module_id, fn_name, "ELSE_BRANCH", f"!({cond_expr})", block_counter)
+                        add_cfg_next(cond_bid, else_bid, "false_branch", f"!({cond_expr})")
+                        add_cfg_next(else_bid, merge_bid, "fallthrough")
+                    else:
+                        add_cfg_next(cond_bid, merge_bid, "false_branch", f"!({cond_expr})")
+                    prev_bids = [merge_bid]
+                elif stmt_kind == "while_loop":
+                    cond_m = re.match(r"^while\s*\((.*?)\)", stmt_txt, flags=re.DOTALL)
+                    cond_expr = cond_m.group(1).strip() if cond_m else "loop_cond"
+                    hdr_bid = add_cfg_block(next_bid("WHILE_HDR"), fn_cpg_id, module_id, fn_name, "WHILE_HEADER", cond_expr, block_counter)
+                    body_bid = add_cfg_block(next_bid("WHILE_BODY"), fn_cpg_id, module_id, fn_name, "WHILE_BODY", cond_expr, block_counter)
+                    exit_bid = add_cfg_block(next_bid("WHILE_EXIT"), fn_cpg_id, module_id, fn_name, "WHILE_EXIT", f"!({cond_expr})", block_counter)
+                    for pb in prev_bids:
+                        add_cfg_next(pb, hdr_bid, "fallthrough")
+                    add_cfg_next(hdr_bid, body_bid, "true_branch", cond_expr)
+                    add_cfg_next(body_bid, hdr_bid, "loop_back", cond_expr)
+                    add_cfg_next(hdr_bid, exit_bid, "false_branch", f"!({cond_expr})")
+                    prev_bids = [exit_bid]
+                elif stmt_kind == "loop_expr":
+                    hdr_bid = add_cfg_block(next_bid("LOOP_HDR"), fn_cpg_id, module_id, fn_name, "LOOP_HEADER", "true", block_counter)
+                    body_bid = add_cfg_block(next_bid("LOOP_BODY"), fn_cpg_id, module_id, fn_name, "LOOP_BODY", "true", block_counter)
+                    exit_bid = add_cfg_block(next_bid("LOOP_EXIT"), fn_cpg_id, module_id, fn_name, "LOOP_EXIT", "break", block_counter)
+                    for pb in prev_bids:
+                        add_cfg_next(pb, hdr_bid, "fallthrough")
+                    add_cfg_next(hdr_bid, body_bid, "true_branch", "true")
+                    add_cfg_next(body_bid, hdr_bid, "loop_back", "continue")
+                    add_cfg_next(body_bid, exit_bid, "break_edge", "break")
+                    prev_bids = [exit_bid]
+                elif stmt_kind == "assert_macro":
+                    chk_bid = add_cfg_block(next_bid("ASSERT"), fn_cpg_id, module_id, fn_name, "ASSERT_CHECK", stmt_txt[:120], block_counter)
+                    abt_bid = add_cfg_block(next_bid("ABORT"), fn_cpg_id, module_id, fn_name, "ABORT_EXIT", f"!({stmt_txt[:80]})", block_counter)
+                    ok_bid = add_cfg_block(next_bid("CONT"), fn_cpg_id, module_id, fn_name, "SEQ_BLOCK", "", block_counter)
+                    for pb in prev_bids:
+                        add_cfg_next(pb, chk_bid, "fallthrough")
+                    add_cfg_next(chk_bid, abt_bid, "assert_fail", "abort")
+                    add_cfg_next(chk_bid, ok_bid, "true_branch", "assert_ok")
+                    prev_bids = [ok_bid]
+                elif stmt_kind == "abort_expr":
+                    abt_bid = add_cfg_block(next_bid("ABORT"), fn_cpg_id, module_id, fn_name, "ABORT_EXIT", stmt_txt[:120], block_counter)
+                    for pb in prev_bids:
+                        add_cfg_next(pb, abt_bid, "abort_edge", "abort")
+                    prev_bids = []
+                else:
+                    seq_bid = add_cfg_block(next_bid("SEQ"), fn_cpg_id, module_id, fn_name, "SEQ_BLOCK", "", block_counter)
+                    for pb in prev_bids:
+                        add_cfg_next(pb, seq_bid, "fallthrough")
+                    prev_bids = [seq_bid]
+
+                # Dataflow & Taint propagation
+                stmt_low = stmt_txt.lower()
+                if stmt_kind == "let_binding":
+                    let_m = re.match(r"^let\s+(?:mut\s+)?\(?([A-Za-z0-9_,\s]+)\)?(?:\s*:[^=]+)?\s*=\s*(.+)$", stmt_txt, flags=re.DOTALL)
+                    if let_m:
+                        lhs_vars = [v.strip() for v in let_m.group(1).split(",") if v.strip() and v.strip() != "_"]
+                        rhs_expr = let_m.group(2)
+                        rhs_ids = _extract_identifiers(rhs_expr)
+                        is_oracle_src = any(ok in rhs_expr.lower() for ok in oracle_keywords)
+                        for lv in lhs_vars:
+                            local_ast_by_var[lv] = stmt_ast_id
+                            for rid in rhs_ids:
+                                if rid in local_ast_by_var:
+                                    dep_kind = "param_to_local" if rid in param_ast_by_var else "local_to_local"
+                                    add_data_dep(local_ast_by_var[rid], stmt_ast_id, rid, dep_kind)
+                                    if rid in tainted_vars:
+                                        tainted_vars[lv] = (stmt_ast_id, "OracleRead" if is_oracle_src else tainted_vars[rid][1])
+                            if is_oracle_src and lv not in tainted_vars:
+                                tainted_vars[lv] = (stmt_ast_id, "OracleRead")
+                else:
+                    rhs_ids = _extract_identifiers(stmt_txt)
+                    for rid in rhs_ids:
+                        if rid in local_ast_by_var and local_ast_by_var[rid] != stmt_ast_id:
+                            dep_kind = "param_to_use" if rid in param_ast_by_var else "local_to_use"
+                            add_data_dep(local_ast_by_var[rid], stmt_ast_id, rid, dep_kind)
+
+                # Sink detection: SharedObjectWrite / OracleRead / CoinTransfer / ArithmeticShiftDiv
+                sink_kind: Optional[str] = None
+                defect_cls = "B5"
+                severity = "HIGH"
+                if any(kw in stmt_low for kw in coin_transfer_keywords):
+                    sink_kind = "CoinTransfer"
+                    defect_cls = "F1"
+                    severity = "CRITICAL"
+                elif any(mp in stmt_txt for mp in mut_params) and (
+                    re.search(r"[.*]\s*[A-Za-z0-9_]+\s*=", stmt_txt)
+                    or "borrow_mut" in stmt_low
+                    or "::add" in stmt_low
+                    or "::deposit" in stmt_low
+                    or "::withdraw" in stmt_low
+                    or "::swap" in stmt_low
+                    or "::update" in stmt_low
+                    or "::set_" in stmt_low
+                ):
+                    sink_kind = "SharedObjectWrite"
+                    defect_cls = "B1"
+                    severity = "HIGH"
+                elif any(kw in stmt_low for kw in oracle_keywords):
+                    sink_kind = "OracleRead"
+                    defect_cls = "E1"
+                    severity = "CRITICAL"
+                elif "checked_shl" in stmt_low or "<<" in stmt_txt or (
+                    "/" in stmt_txt and not stmt_txt.strip().startswith("//")
+                ):
+                    sink_kind = "ArithmeticShiftDiv"
+                    defect_cls = "A1" if ("<<" in stmt_txt or "checked_shl" in stmt_low) else "A2"
+                    severity = "CRITICAL"
+
+                if sink_kind is not None:
+                    sink_cpg_id = add_cpg(
+                        f"CPG_SINK_{module_id}::{fn_name}::L{stmt_line}_{s_idx}",
+                        proto,
+                        module_id,
+                        fn_name,
+                        f"SINK_{sink_kind.upper()}",
+                        False,
+                    )
+                    used_tainted = [rid for rid in _extract_identifiers(stmt_txt) if rid in tainted_vars]
+                    for tv in used_tainted or list(param_ast_by_var.keys())[:1]:
+                        src_ast = tainted_vars.get(tv, (param_ast_by_var.get(tv, fn_ast_id), "Param"))[0]
+                        src_tag = tainted_vars.get(tv, (fn_ast_id, "Param"))[1]
+                        add_data_dep(src_ast, stmt_ast_id, tv, f"{src_tag}_to_{sink_kind}")
+                    flow_id = f"TAINT-{module_id}::{fn_name}::L{stmt_line}_{s_idx}-{sink_kind}"
+                    add_taint(
+                        flow_id=flow_id,
+                        src_cpg=fn_cpg_id,
+                        sink_cpg=sink_cpg_id,
+                        taint_kind=f"Param->Local->{sink_kind}",
+                        defect_class=defect_cls,
+                        severity=severity,
+                        source_desc=f"{module_id}::{fn_name}({','.join(used_tainted) or 'param'})",
+                        sink_desc=f"{sink_kind}@{stmt_line}",
+                    )
+
+                # Call expressions inside statement -> CALLS_CPG
+                for cm in re.finditer(r"(?:([A-Za-z_][A-Za-z0-9_]*)::)?([A-Za-z_][A-Za-z0-9_]*)\s*\(", stmt_txt):
+                    callee_mod = cm.group(1) or mod_name
+                    callee_fn = cm.group(2)
+                    if callee_fn in ("if", "while", "loop", "return", "assert", "vector"):
+                        continue
+                    pending_calls.append((fn_cpg_id, f"{callee_mod}::{callee_fn}", f"line_{stmt_line}", "ast_call"))
+
+            exit_bid = add_cfg_block(next_bid("EXIT"), fn_cpg_id, module_id, fn_name, "EXIT", "", block_counter)
+            for pb in prev_bids:
+                add_cfg_next(pb, exit_bid, "fallthrough")
+
+    # Resolve pending AST calls to known or external CpgNodes
+    for caller_cpg, callee_ref, site, call_kind in pending_calls:
+        callee_short = callee_ref.split("::")[-1]
+        dst_cpg = (
+            fn_index_by_mod_fn.get(callee_ref)
+            or fn_index_by_short.get(callee_short)
+            or add_cpg(f"CPG_EXT_{callee_ref}", _infer_protocol_name(callee_ref, callee_ref), callee_ref.rsplit("::", 1)[0] if "::" in callee_ref else "external", callee_short, "EXTERNAL_CALL_TARGET", False)
+        )
+        add_call(caller_cpg, dst_cpg, site, call_kind)
+
+    # Resolve Struct Type / Ability edges (CPG_ACQUIRES + DATA_DEP type_ability)
+    for fn_cpg_id, p_ast_id, type_tok, ptype_str in pending_type_uses:
+        scpg = struct_cpg_by_name.get(type_tok)
+        sast = struct_ast_by_name.get(type_tok)
+        if scpg:
+            add_acquires(fn_cpg_id, scpg)
+        if sast:
+            add_data_dep(sast, p_ast_id, type_tok, "type_ability")
+
+    # Ingest Movy export-repo-info / call-graph / type-graph payloads
+    movy_items = _load_movy_analysis_items(movy_analysis_json)
+    for m_item in movy_items:
+        for fn_rec in m_item.get("functions", []):
+            if isinstance(fn_rec, dict):
+                fname = str(fn_rec.get("function_id") or fn_rec.get("name") or "")
+                fpath = str(fn_rec.get("path") or "")
+            elif isinstance(fn_rec, (list, tuple)) and len(fn_rec) >= 2:
+                fname = str(fn_rec[1])
+                fpath = str(fn_rec[3]) if len(fn_rec) > 3 else ""
+            else:
+                continue
+            if not fname:
+                continue
+            mod_id = fname.rsplit("::", 1)[0] if "::" in fname else "movy_repo"
+            short = fname.split("::")[-1]
+            cpg_id = add_cpg(f"CPG_FN_{fname}", _infer_protocol_name(fpath, mod_id), mod_id, short, "MOVY_FUNCTION", True)
+            fn_index_by_mod_fn.setdefault(fname, cpg_id)
+            fn_index_by_short.setdefault(short, cpg_id)
+
+        for call_rec in m_item.get("calls", []):
+            if not isinstance(call_rec, dict):
+                continue
+            caller = str(call_rec.get("caller") or call_rec.get("from") or "")
+            callee = str(call_rec.get("callee") or call_rec.get("to") or "")
+            site = str(call_rec.get("call_site") or "movy_call_graph")
+            if caller and callee:
+                c1 = fn_index_by_mod_fn.get(caller) or fn_index_by_short.get(caller.split("::")[-1]) or add_cpg(
+                    f"CPG_FN_{caller}", _infer_protocol_name(caller, caller), caller.rsplit("::", 1)[0] if "::" in caller else "movy", caller.split("::")[-1], "MOVY_CALLER", True
+                )
+                c2 = fn_index_by_mod_fn.get(callee) or fn_index_by_short.get(callee.split("::")[-1]) or add_cpg(
+                    f"CPG_FN_{callee}", _infer_protocol_name(callee, callee), callee.rsplit("::", 1)[0] if "::" in callee else "movy", callee.split("::")[-1], "MOVY_CALLEE", False
+                )
+                add_call(c1, c2, site, "movy_call_graph")
+
+        # Handle Movy `type-graph` / `movy_internal_graph.json` (`graph.nodes` + `graph.edges`)
+        graph_obj = m_item.get("graph")
+        if isinstance(graph_obj, dict):
+            g_nodes = graph_obj.get("nodes") or []
+            g_edges = graph_obj.get("edges") or []
+            for e in g_edges:
+                if isinstance(e, (list, tuple)) and len(e) >= 2:
+                    s_idx, d_idx = e[0], e[1]
+                    elbl = str(e[2]) if len(e) > 2 else "type_edge"
+                    if isinstance(s_idx, int) and isinstance(d_idx, int) and 0 <= s_idx < len(g_nodes) and 0 <= d_idx < len(g_nodes):
+                        s_lbl = str(g_nodes[s_idx])
+                        d_lbl = str(g_nodes[d_idx])
+                        c1 = add_cpg(f"CPG_TG_{s_idx}_{abs(hash(s_lbl)) % 100000}", _infer_protocol_name(s_lbl, s_lbl), "movy_type_graph", s_lbl[:80], "MOVY_TYPE_GRAPH_NODE", False)
+                        c2 = add_cpg(f"CPG_TG_{d_idx}_{abs(hash(d_lbl)) % 100000}", _infer_protocol_name(d_lbl, d_lbl), "movy_type_graph", d_lbl[:80], "MOVY_TYPE_GRAPH_NODE", False)
+                        add_call(c1, c2, elbl, "movy_type_graph")
+
+    # Ingest TreeTracer snapshots (`/dev/shm/shadow_ipc/treetrace_*.json` or passed JSON)
+    tt_items = _load_treetrace_items(treetrace_json)
+    for tt_idx, tt in enumerate(tt_items):
+        target_name = str(tt.get("target") or tt.get("target_name") or tt.get("package") or "treetrace_target")
+        branches = tt.get("branches") or tt.get("traces") or tt.get("executed_paths") or [tt]
+        if not isinstance(branches, list):
+            branches = [tt]
+        prev_tt_blk: Optional[str] = None
+        for b_idx, br in enumerate(branches):
+            if not isinstance(br, dict):
+                continue
+            fn_sym = str(br.get("function") or br.get("symbol") or tt.get("function") or "execute")
+            pc = int(br.get("branch_pc") or br.get("pc") or b_idx)
+            taken = bool(br.get("taken", True))
+            abort_code = br.get("abort_code", tt.get("abort_code"))
+            cpg_id = fn_index_by_mod_fn.get(fn_sym) or fn_index_by_short.get(fn_sym.split("::")[-1]) or add_cpg(
+                f"CPG_TT_{target_name}::{fn_sym}", _infer_protocol_name(target_name, target_name), target_name, fn_sym.split("::")[-1], "TREETRACE_FUNCTION", True
+            )
+            bid = add_cfg_block(
+                f"CFG_TT_{target_name}::{fn_sym}::{tt_idx}_{b_idx}_pc{pc}",
+                cpg_id,
+                target_name,
+                fn_sym,
+                "TREETRACE_BRANCH",
+                f"pc={pc} taken={taken} abort={abort_code}",
+                pc,
+            )
+            if prev_tt_blk is not None:
+                add_cfg_next(prev_tt_blk, bid, "treetrace_taken" if taken else "treetrace_untaken", f"pc={pc}")
+            prev_tt_blk = bid
+            if abort_code is not None or str(tt.get("status") or "").lower() in ("moveabort", "failure") or tt.get("trigger") == "new_crash":
+                flow_id = f"TAINT-TT-{target_name}::{fn_sym}::pc{pc}"
+                add_taint(
+                    flow_id=flow_id,
+                    src_cpg=cpg_id,
+                    sink_cpg=cpg_id,
+                    taint_kind="TreeTracer->MoveAbort",
+                    defect_class="B5",
+                    severity="HIGH",
+                    source_desc=f"{target_name}::{fn_sym}@pc={pc}",
+                    sink_desc=f"abort={abort_code}",
+                )
+
+    return {
+        "parser_backend": parser_backend,
+        "cpg_nodes": cpg_nodes,
+        "ast_nodes": ast_nodes,
+        "cfg_blocks": cfg_blocks,
+        "taint_flows": taint_flows,
+        "ast_child_edges": ast_child_edges,
+        "cfg_next_edges": cfg_next_edges,
+        "data_dep_edges": data_dep_edges,
+        "calls_cpg_edges": calls_cpg_edges,
+        "acquires_edges": acquires_edges,
+        "taint_reaches_edges": taint_reaches_edges,
+        "movy_analysis_items": len(movy_items),
+        "treetrace_items": len(tt_items),
+    }
 
 
 def resolve_kuzu_db_targets(base_dir: Optional[Path | str] = None) -> Dict[str, Path]:
@@ -2647,6 +4257,19 @@ def inspect_kuzu_db_schema_and_counts(db_path: Path | str) -> Dict[str, Any]:
             except Exception:
                 continue
 
+        rel_counts: Dict[str, int] = {}
+        for rel_tbl in _CPG_REL_TABLES:
+            if present_tables and rel_tbl not in present_tables:
+                continue
+            try:
+                rres = ro_conn.execute(f"MATCH ()-[r:{rel_tbl}]->() RETURN count(r);")
+                try:
+                    rel_counts[rel_tbl] = int(rres.get_next()[0]) if rres.has_next() else 0
+                finally:
+                    rres.close()
+            except Exception:
+                continue
+
         schema_tag = detect_kuzu_schema_tag(ro_conn)
         return {
             "db_path": str(p),
@@ -2655,6 +4278,8 @@ def inspect_kuzu_db_schema_and_counts(db_path: Path | str) -> Dict[str, Any]:
             "status": "read_only_verified",
             "tables": present_tables,
             "counts": counts,
+            "rel_counts": rel_counts,
+            "total_rel_edges": sum(rel_counts.values()),
             "wal_quarantine": wal_report,
         }
     except Exception as exc:

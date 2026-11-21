@@ -6766,7 +6766,7 @@ mod candidate_input_tests {
             "ungrounded template must never be staged into grounded_smt_queue"
         );
 
-        let grounded = ";; [BYTECODE_GROUNDED_SMT2] target=pool::checked_shlw archetype=A1_Q64_64_SHLW_OVERFLOW\n(set-logic QF_BV)\n(declare-const pre_val (_ BitVec 256))\n(assert (bvugt pre_val (_ bv1 256)))\n(check-sat)\n";
+        let grounded = ";; [BYTECODE_GROUNDED_SMT2] target=pool::checked_shlw archetype=A1_Q64_64_SHLW_OVERFLOW\n(set-logic QF_BV)\n(declare-const pre_val (_ BitVec 256))\n(declare-const post_val (_ BitVec 256))\n(assert (= post_val (bvshl pre_val (_ bv64 256))))\n(assert (bvult post_val pre_val))\n(check-sat)\n";
         let staged = stage_grounded_smt2_to_ipc_queue(&tmp, "cetus_clmm", "PROP_014", grounded, true);
         assert_eq!(staged.len(), 1);
         assert!(staged[0].is_file());

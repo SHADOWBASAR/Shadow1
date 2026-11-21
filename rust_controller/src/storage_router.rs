@@ -807,9 +807,8 @@ except Exception as e:
         Ok((type_edge_count, static_findings_count))
     }
 
-    /// Scans a Movy SQLite file with a bounded subprocess timeout and SHA-256 content digest,
-    /// returning an honest `"delegated_to_l2_engine"` status rather than pretending a read-only
-    /// table count wrote into Kùzu (`no fake SUCCESS`).
+    /// Persists Movy `export-repo-info` SQLite modules, functions, call edges, structs, and oracles
+    /// into Kùzu (`kuzu_db` + `kuzu_cpg.db`) via `KuzuCpgEngine` and atomic IPC staging (`F-04`).
     pub fn ingest_movy_sqlite_to_kuzu(&self, sqlite_path: &Path) -> Result<serde_json::Value, String> {
         if !sqlite_path.exists() {
             return Err(format!("SQLite file not found: {}", sqlite_path.display()));
@@ -822,11 +821,37 @@ except Exception as e:
             h.update(&bytes);
             format!("{:x}", h.finalize())
         };
-        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
+        let kuzu_db_path = self.config.kuzu_db_path.clone();
+        let kuzu_cpg_db_path = kuzu_db_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("data/memory"))
+            .join("kuzu_cpg.db");
+        let ipc_dir = self.effective_ipc_dir();
+        let _ = std::fs::create_dir_all(&ipc_dir);
+        let repo_root_hint = script_path
+            .parent()
+            .and_then(|p| p.parent())
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
+
         let py_code = r#"
-import sqlite3, json, sys
+import json, os, sqlite3, sys
+from pathlib import Path
+
 sqlite_path = sys.argv[1]
 sha_digest = sys.argv[2]
+kuzu_db_path = sys.argv[3]
+kuzu_cpg_db_path = sys.argv[4]
+ipc_dir = sys.argv[5]
+repo_root_hint = sys.argv[6]
+
+for cand in (repo_root_hint, os.getcwd()):
+    if cand and cand not in sys.path:
+        sys.path.insert(0, cand)
+
 try:
     conn = sqlite3.connect(sqlite_path, timeout=5)
     cursor = conn.cursor()
@@ -841,17 +866,166 @@ try:
             counts[t] = cursor.fetchone()[0]
         except Exception as e:
             counts[t] = str(e)
+
+    contracts = []
+    functions = []
+    calls = []
+    structs = []
+    oracles = []
+    skry_edges = []
+
+    if "contract" in tables:
+        try:
+            for row in cursor.execute("SELECT id, name, relative_file_path FROM contract"):
+                contracts.append({"id": str(row[0]), "name": str(row[1]), "path": str(row[2] or "")})
+        except Exception:
+            pass
+
+    if "function" in tables:
+        try:
+            for row in cursor.execute("SELECT id, name, args, relative_file_path FROM function"):
+                fname = str(row[1])
+                fargs = str(row[2] or "")
+                fpath = str(row[3] or "")
+                functions.append({
+                    "function_id": fname,
+                    "name": fname,
+                    "args": fargs,
+                    "path": fpath,
+                    "vis": "public",
+                    "is_entry": True,
+                })
+                low = f"{fname} {fargs}".lower()
+                if any(tok in low for tok in ("oracle", "pyth", "supra", "switchboard", "price", "clock")):
+                    oracles.append({"function_id": fname, "args": fargs, "path": fpath})
+                    skry_edges.append({
+                        "rel": "READS_FEED",
+                        "from": f"FN-{fname}",
+                        "to": f"OBJ-ORACLE-{fname.split('::')[-1].upper()}",
+                        "source_revision": "movy_sqlite_ingest",
+                        "package_digest": sha_digest[:16],
+                    })
+                if "&mut" in fargs or any(tok in low for tok in ("pool", "reserve", "vault", "market", "storage")):
+                    mod_part = fname.split("::")[-2] if "::" in fname else "module"
+                    skry_edges.append({
+                        "rel": "WRITES_SHARED",
+                        "from": f"FN-{fname}",
+                        "to": f"OBJ-SHARED-{mod_part}",
+                        "source_revision": "movy_sqlite_ingest",
+                        "package_digest": sha_digest[:16],
+                    })
+        except Exception:
+            pass
+
+    if "function_call" in tables:
+        try:
+            q = (
+                "SELECT coalesce(f1.name, CAST(fc.lhs_id AS TEXT)), "
+                "coalesce(f2.name, CAST(fc.rhs_id AS TEXT)), "
+                "coalesce(fc.description, 'movy_repo_info') "
+                "FROM function_call fc "
+                "LEFT JOIN function f1 ON fc.lhs_id = f1.id "
+                "LEFT JOIN function f2 ON fc.rhs_id = f2.id"
+            )
+            for row in cursor.execute(q):
+                calls.append({"caller": str(row[0]), "callee": str(row[1]), "call_site": str(row[2])})
+        except Exception:
+            try:
+                for row in cursor.execute("SELECT lhs_id, rhs_id, '' FROM function_call"):
+                    calls.append({"caller": str(row[0]), "callee": str(row[1]), "call_site": "movy_repo_info"})
+            except Exception:
+                pass
+
+    if "move_struct" in tables and "contract" in tables:
+        try:
+            for row in cursor.execute(
+                "SELECT s.id, c.name, s.name, s.generic_params, s.fields "
+                "FROM move_struct s JOIN contract c ON s.contract_id = c.id"
+            ):
+                structs.append({
+                    "id": str(row[0]),
+                    "contract_name": str(row[1]),
+                    "name": str(row[2]),
+                    "fields": str(row[4] or ""),
+                })
+        except Exception:
+            pass
+
     conn.close()
-    print(json.dumps({
-        "status": "delegated_to_l2_engine",
-        "kuzu_write_performed": False,
+
+    ipc_root = Path(ipc_dir)
+    ipc_root.mkdir(parents=True, exist_ok=True)
+    staged_payload = {
         "sqlite_path": sqlite_path,
         "sqlite_sha256": sha_digest,
+        "contracts": contracts,
+        "functions": functions,
+        "calls": calls,
+        "structs": structs,
+        "oracles": oracles,
+        "skry_edges": skry_edges,
+    }
+    staging_latest = ipc_root / "movy_repo_ingest_latest.json"
+    staging_tmp = ipc_root / "movy_repo_ingest_latest.json.tmp"
+    staging_tmp.write_text(json.dumps(staged_payload, indent=2), encoding="utf-8")
+    os.replace(str(staging_tmp), str(staging_latest))
+
+    ing_l1 = {"error": "kuzu_unavailable"}
+    cpg_res = {"error": "kuzu_unavailable", "rel_edges_written": 0, "cpg_nodes": 0}
+    kuzu_write_performed = False
+    try:
+        from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+        with KuzuCpgEngine(db_path=kuzu_db_path, reset_existing=False, read_only=False) as eng_l1:
+            if eng_l1.conn is not None:
+                ing_l1 = eng_l1.ingest_movy_repo_graph(
+                    contracts=contracts,
+                    functions=functions,
+                    calls=calls,
+                    structs=structs,
+                    skry_edges=skry_edges,
+                )
+        with KuzuCpgEngine(db_path=kuzu_cpg_db_path, reset_existing=False, read_only=False) as eng_cpg:
+            if eng_cpg.conn is not None:
+                cpg_res = eng_cpg.populate_ast_cfg_cpg_from_sources(
+                    [],
+                    movy_analysis_json=staged_payload,
+                    treetrace_json=None,
+                )
+        if "error" not in ing_l1 and "error" not in cpg_res:
+            kuzu_write_performed = True
+    except Exception as kuzu_exc:
+        ing_l1 = {"error": str(kuzu_exc)}
+        kuzu_write_performed = False
+
+    nodes_ingested = (
+        int(ing_l1.get("contracts_ingested", 0) or 0)
+        + int(ing_l1.get("functions_ingested", 0) or 0)
+        + int(ing_l1.get("structs_ingested", 0) or 0)
+        + int(cpg_res.get("cpg_nodes", 0) or 0)
+    )
+    edges_ingested = (
+        int(ing_l1.get("calls_ingested", 0) or 0)
+        + int(ing_l1.get("skry_edges", 0) or 0)
+        + int(cpg_res.get("rel_edges_written", 0) or 0)
+    )
+    print(json.dumps({
+        "status": "kuzu_ingested" if kuzu_write_performed else "ipc_staged_only",
+        "kuzu_write_performed": kuzu_write_performed,
+        "sqlite_path": sqlite_path,
+        "sqlite_sha256": sha_digest,
+        "kuzu_db_path": kuzu_db_path,
+        "kuzu_cpg_db_path": kuzu_cpg_db_path,
+        "ipc_staging_path": str(staging_latest),
         "tables_scanned": tables,
         "counts": counts,
+        "nodes_ingested": nodes_ingested,
+        "edges_ingested": edges_ingested,
+        "oracles_extracted": len(oracles),
+        "l1_ingest": ing_l1,
+        "cpg_ingest": {k: v for k, v in cpg_res.items() if k != "taint_flows"},
     }))
 except Exception as e:
-    print(json.dumps({"status": "error", "message": str(e)}))
+    print(json.dumps({"status": "error", "kuzu_write_performed": False, "message": str(e)}))
 "#;
 
         let mut cmd = std::process::Command::new(&py_bin);
@@ -860,9 +1034,13 @@ except Exception as e:
             py_code,
             &sqlite_path.display().to_string(),
             &file_sha256,
+            &kuzu_db_path.display().to_string(),
+            &kuzu_cpg_db_path.display().to_string(),
+            &ipc_dir.display().to_string(),
+            &repo_root_hint.display().to_string(),
         ]);
         let out = run_command_with_timeout(cmd, Self::kuzu_query_timeout())
-            .map_err(|e| format!("Failed/timed out scanning SQLite for Kùzu handoff: {}", e))?;
+            .map_err(|e| format!("Failed/timed out ingesting SQLite into Kùzu: {}", e))?;
 
         let stdout = String::from_utf8_lossy(&out.stdout);
         let last_line = stdout
@@ -871,7 +1049,7 @@ except Exception as e:
             .find(|l| l.trim().starts_with('{'))
             .unwrap_or(stdout.trim());
         serde_json::from_str(last_line)
-            .map_err(|e| format!("Failed to parse SQLite scan JSON: {}", e))
+            .map_err(|e| format!("Failed to parse SQLite ingest JSON: {}", e))
     }
 
     /// Records an episodic memory entry into Sophia III SQLite (`asi_arch_memory.db`) via Python or direct CLI bridge.

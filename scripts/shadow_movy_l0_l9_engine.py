@@ -1977,10 +1977,13 @@ _W_QUERY_TO_RELATION: Dict[str, str] = {
 class MovyOfflineEngine:
     """Master Orchestrator for Movy Offline Engine (L0-L9) with hash-gated staging swap & lock-free JSON IPC."""
 
+    _KNOWLEDGE_MAP_CACHE: Dict[str, Dict[str, Any]] = {}
+
     def __init__(
         self,
         workdir: Optional[str] = None,
         kuzu_db_path: Optional[str] = None,
+        kuzu_cpg_db_path: Optional[str] = None,
         shm_dir: Optional[str] = None,
         ipc_dir: Optional[str] = None,
         search_paths: Optional[List[str]] = None,
@@ -1988,16 +1991,20 @@ class MovyOfflineEngine:
         run_movy_campaigns: bool = True,
         harvest_artifact_paths: Optional[List[str]] = None,
         max_campaign_targets: int = 8,
+        knowledge_stores_dir: Optional[str] = None,
     ):
         self.workdir = workdir or ENGINE_WORKDIR
         self.kuzu_db_path = kuzu_db_path or (
             os.path.join(self.workdir, "kuzu_l2_db") if workdir else KUZU_DB_PATH
         )
+        self.kuzu_cpg_db_path = kuzu_cpg_db_path or os.path.join(self.workdir, "kuzu_cpg.db")
         self.findings_dir = os.path.join(self.workdir, "findings")
         self.static_reports_dir = os.path.join(self.workdir, "static_analysis_reports")
         self.runs_dir = os.path.join(self.workdir, "runs")
         self.state_json_path = os.path.join(self.workdir, "kuzu_l2_state.json")
         self.shm_dir = ipc_dir or shm_dir or SHM_DIR
+        self.oracles_dir = os.path.join(self.shm_dir, "oracles")
+        self.grounded_smt_queue_dir = os.path.join(self.shm_dir, "grounded_smt_queue")
         self.movy_status_json = os.path.join(self.shm_dir, "movy_l0_l9_status.json")
         self.kuzu_summary_json = os.path.join(self.shm_dir, "kuzu_l2_summary.json")
         self.kuzu_w1_w10_index_json = os.path.join(self.shm_dir, "kuzu_l2_w1_w10_index.json")
@@ -2006,6 +2013,9 @@ class MovyOfflineEngine:
         self.run_movy_campaigns = bool(run_movy_campaigns)
         self.harvest_artifact_paths = list(harvest_artifact_paths) if harvest_artifact_paths is not None else []
         self.max_campaign_targets = max(1, int(max_campaign_targets))
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.repo_root = repo_root
+        self.knowledge_stores_dir = knowledge_stores_dir or os.path.join(repo_root, "data", "knowledge_stores")
 
         self.packages: List[MovePackageInfo] = []
         self.kuzu_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
@@ -2018,6 +2028,524 @@ class MovyOfflineEngine:
         os.makedirs(self.static_reports_dir, exist_ok=True)
         os.makedirs(self.runs_dir, exist_ok=True)
         os.makedirs(self.shm_dir, exist_ok=True)
+        os.makedirs(self.oracles_dir, exist_ok=True)
+        os.makedirs(self.grounded_smt_queue_dir, exist_ok=True)
+
+    @staticmethod
+    def _atomic_write_text(target_path: str, content: str) -> None:
+        parent = os.path.dirname(os.path.abspath(target_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        tmp_path = f"{target_path}.{os.getpid()}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.replace(tmp_path, target_path)
+
+    def load_five_knowledge_stores_and_domain_patterns(self) -> Dict[str, Any]:
+        """Load the 5 knowledge stores (`codewissen`, `dokuwissen`, `graphwissen`, `laufzeitwissen`, `verifikationswissen`)
+        via `scripts/indexing/codewissen_static_map.py` (`map_codewissen`) + JSONL/JSON readers and the 101 domain patterns.
+        """
+        from pathlib import Path
+
+        cache_key = os.path.abspath(self.knowledge_stores_dir)
+        cached = self._KNOWLEDGE_MAP_CACHE.get(cache_key)
+        if cached is not None:
+            return dict(cached)
+
+        stores_root = Path(self.knowledge_stores_dir)
+        repo_root = Path(self.repo_root)
+        stores_info: Dict[str, Dict[str, Any]] = {}
+        stores_loaded: List[str] = []
+
+        # 1. Store 1: codewissen via scripts/indexing/codewissen_static_map.py (`map_codewissen`)
+        codewissen_dir = stores_root / "codewissen"
+        codewissen_summary: Dict[str, Any] = {"modules_count": 0, "functions_count": 0, "edges_count": 0, "source_sha256": {}}
+        if codewissen_dir.is_dir():
+            try:
+                from scripts.indexing.codewissen_static_map import map_codewissen
+                cw_proj = map_codewissen(codewissen_dir)
+                codewissen_summary = {
+                    "modules_count": len(cw_proj.get("modules", [])),
+                    "functions_count": len(cw_proj.get("functions", [])),
+                    "edges_count": len(cw_proj.get("edges", [])),
+                    "source_sha256": dict(cw_proj.get("source_sha256", {})),
+                    "sample_modules": cw_proj.get("modules", [])[:10],
+                }
+            except Exception as exc:
+                codewissen_summary["error"] = str(exc)
+            stores_loaded.append("codewissen")
+            stores_info["codewissen"] = codewissen_summary
+
+        # 2. Store 2: dokuwissen (94 catalog patterns + 7 domain_sources = 101 domain patterns)
+        dokuwissen_dir = stores_root / "dokuwissen"
+        domain_patterns: List[Dict[str, Any]] = []
+        cat_path = dokuwissen_dir / "advanced_domain_catalog.json"
+        if not cat_path.is_file():
+            cat_path = repo_root / "data" / "knowledge" / "advanced_domain_catalog.json"
+        if cat_path.is_file():
+            try:
+                cat_data = json.loads(cat_path.read_text(encoding="utf-8"))
+                for pat in cat_data.get("patterns", []):
+                    if isinstance(pat, dict):
+                        domain_patterns.append(pat)
+            except Exception:
+                pass
+        domain_sources_dir = repo_root / "data" / "knowledge" / "domain_sources"
+        if domain_sources_dir.is_dir():
+            for ds_file in sorted(domain_sources_dir.glob("0[1-7]_*.json")):
+                try:
+                    ds_data = json.loads(ds_file.read_text(encoding="utf-8"))
+                    if isinstance(ds_data, dict):
+                        domain_patterns.append({
+                            "pattern_id": f"DOM-SRC-{ds_file.stem.upper()}",
+                            "pattern_code": f"DOM-SRC-{ds_file.stem[:18].upper()}",
+                            "title": str(ds_data.get("source_name") or ds_data.get("title") or ds_file.stem),
+                            "entry_protocol": "Multi_Protocol_Sui",
+                            "module_name": ds_file.stem,
+                            "function_name": "benchmark_ground_truth",
+                            "severity": "HIGH",
+                            "source_file": ds_file.name,
+                        })
+                except Exception:
+                    pass
+        if dokuwissen_dir.is_dir() or domain_patterns:
+            stores_loaded.append("dokuwissen")
+            stores_info["dokuwissen"] = {
+                "domain_patterns_count": len(domain_patterns),
+                "catalog_path": str(cat_path),
+            }
+
+        # 3. Store 3: graphwissen (`dual_graph_and_373k_manifest.json`)
+        graphwissen_dir = stores_root / "graphwissen"
+        graphwissen_manifest: Dict[str, Any] = {}
+        gw_man_path = graphwissen_dir / "dual_graph_and_373k_manifest.json"
+        if gw_man_path.is_file():
+            try:
+                graphwissen_manifest = json.loads(gw_man_path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        if graphwissen_dir.is_dir() or graphwissen_manifest:
+            stores_loaded.append("graphwissen")
+            stores_info["graphwissen"] = {
+                "canonical_protocols_count": len(graphwissen_manifest.get("canonical_protocols_14", [])),
+                "canonical_oracles_count": len(graphwissen_manifest.get("canonical_oracles_4", [])),
+                "manifest": graphwissen_manifest,
+            }
+
+        # 4. Store 4: laufzeitwissen (`kb3_laufzeitwissen_live.jsonl` & `parallax_open_zerodays_replay_evidence.json`)
+        laufzeit_dir = stores_root / "laufzeitwissen"
+        laufzeit_rows: List[Dict[str, Any]] = []
+        kb3_jsonl = laufzeit_dir / "kb3_laufzeitwissen_live.jsonl"
+        if kb3_jsonl.is_file():
+            try:
+                for line in kb3_jsonl.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        rec = json.loads(line)
+                        if isinstance(rec, dict):
+                            laufzeit_rows.append(rec)
+            except Exception:
+                pass
+        if laufzeit_dir.is_dir() or laufzeit_rows:
+            stores_loaded.append("laufzeitwissen")
+            stores_info["laufzeitwissen"] = {
+                "jsonl_records_count": len(laufzeit_rows),
+                "latest_epoch": laufzeit_rows[0].get("epoch") if laufzeit_rows else None,
+            }
+
+        # 5. Store 5: verifikationswissen (12 formal verification invariant specs)
+        verif_dir = stores_root / "verifikationswissen"
+        verif_invariants: List[Dict[str, Any]] = []
+        if verif_dir.is_dir():
+            for vf in sorted(verif_dir.glob("*.json")):
+                if vf.name == "STORE_MANIFEST.json":
+                    continue
+                try:
+                    vrec = json.loads(vf.read_text(encoding="utf-8"))
+                    if isinstance(vrec, dict):
+                        verif_invariants.append({
+                            "id": vrec.get("record_id") or vrec.get("id") or vf.stem,
+                            "title": vrec.get("title") or vf.stem,
+                            "domains": vrec.get("domains", []),
+                            "file": vf.name,
+                        })
+                except Exception:
+                    pass
+            stores_loaded.append("verifikationswissen")
+            stores_info["verifikationswissen"] = {
+                "formal_invariants_count": len(verif_invariants),
+            }
+
+        result = {
+            "stores_loaded": stores_loaded,
+            "stores_count": len(stores_loaded),
+            "stores": stores_info,
+            "codewissen_projection": codewissen_summary,
+            "domain_patterns": domain_patterns,
+            "domain_patterns_count": len(domain_patterns),
+            "verifikationswissen_invariants": verif_invariants,
+            "laufzeitwissen_telemetry": laufzeit_rows,
+            "graphwissen_manifest": graphwissen_manifest,
+        }
+        if len(stores_loaded) == 5 and len(domain_patterns) >= 94:
+            self._KNOWLEDGE_MAP_CACHE[cache_key] = dict(result)
+        return result
+
+    def harvest_treetrace_feedback(self) -> List[Dict[str, Any]]:
+        """Harvest runtime TreeTracer snapshots from `<shm_dir>/treetrace_*.json` and `<shm_dir>/tree_traces/*.json`."""
+        feedback: List[Dict[str, Any]] = []
+        patterns = [
+            os.path.join(self.shm_dir, "treetrace_*.json"),
+            os.path.join(self.shm_dir, "tree_traces", "*.json"),
+            os.path.join(self.shm_dir, "tree_traces", "*.tree.json"),
+        ]
+        seen_files: Set[str] = set()
+        for pat in patterns:
+            for fpath in sorted(glob.glob(pat)):
+                abs_f = os.path.abspath(fpath)
+                if abs_f in seen_files or not os.path.isfile(abs_f):
+                    continue
+                seen_files.add(abs_f)
+                try:
+                    with open(abs_f, "r", encoding="utf-8") as tf:
+                        data = json.load(tf)
+                except Exception:
+                    continue
+                if isinstance(data, dict):
+                    target = str(
+                        data.get("target")
+                        or data.get("target_name")
+                        or data.get("package")
+                        or os.path.basename(abs_f).replace("treetrace_", "").split(".")[0]
+                    )
+                    branches = data.get("branches") or data.get("traces") or data.get("executed_paths") or []
+                    if isinstance(branches, list) and branches:
+                        for br in branches:
+                            if isinstance(br, dict):
+                                feedback.append({
+                                    "kind": "treetrace",
+                                    "source_file": abs_f,
+                                    "target": str(br.get("target") or target),
+                                    "function": str(br.get("function") or br.get("symbol") or data.get("function") or "execute"),
+                                    "branch_pc": int(br.get("branch_pc") or br.get("pc") or 0),
+                                    "abort_code": br.get("abort_code", data.get("abort_code")),
+                                    "magic_number": br.get("magic_number") or br.get("operand") or data.get("magic_number"),
+                                    "taken": bool(br.get("taken", True)),
+                                })
+                    else:
+                        feedback.append({
+                            "kind": "treetrace",
+                            "source_file": abs_f,
+                            "target": target,
+                            "function": str(data.get("function") or data.get("symbol") or "execute"),
+                            "branch_pc": int(data.get("branch_pc") or data.get("pc") or 0),
+                            "abort_code": data.get("abort_code"),
+                            "magic_number": data.get("magic_number"),
+                            "taken": True,
+                        })
+        return feedback
+
+    def sync_kuzu_cpg_and_extract_taint_flows(
+        self,
+        pkg_paths: List[str],
+        treetrace_paths: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Invoke `KuzuCpgEngine.populate_ast_cfg_cpg_from_sources` if available and extract CPG taint flows."""
+        cpg_info: Dict[str, Any] = {
+            "method_available": False,
+            "populated": False,
+            "taint_flows": [],
+            "treetrace_paths": list(treetrace_paths),
+            "stats": {},
+        }
+        try:
+            from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+        except Exception as exc:
+            cpg_info["error"] = f"KuzuCpgEngine import failed: {exc}"
+            return cpg_info
+
+        has_method = hasattr(KuzuCpgEngine, "populate_ast_cfg_cpg_from_sources")
+        cpg_info["method_available"] = bool(has_method)
+        if has_method:
+            cpg_engine = None
+            try:
+                cpg_engine = KuzuCpgEngine(
+                    db_path=self.kuzu_cpg_db_path,
+                    reset_existing=False,
+                    read_only=False,
+                )
+                pop_fn = getattr(cpg_engine, "populate_ast_cfg_cpg_from_sources", None)
+                if callable(pop_fn):
+                    res = pop_fn(
+                        pkg_paths,
+                        movy_analysis_json=None,
+                        treetrace_json=treetrace_paths,
+                    )
+                    cpg_info["populated"] = True
+                    if isinstance(res, dict):
+                        cpg_info["stats"] = dict(res)
+                        if isinstance(res.get("taint_flows"), list):
+                            cpg_info["taint_flows"].extend(res["taint_flows"])
+                if not cpg_info["taint_flows"] and getattr(cpg_engine, "conn", None) is not None:
+                    try:
+                        rows, _ms = cpg_engine.query(
+                            "MATCH (t:TaintFlow) RETURN t.id, t.source, t.sink LIMIT 50;"
+                        )
+                        for r in rows:
+                            if len(r) >= 3:
+                                cpg_info["taint_flows"].append({
+                                    "id": str(r[0]),
+                                    "source": str(r[1]),
+                                    "sink": str(r[2]),
+                                })
+                    except Exception:
+                        pass
+            except Exception as exc:
+                cpg_info["error"] = str(exc)
+            finally:
+                if cpg_engine is not None:
+                    try:
+                        cpg_engine.close()
+                    except Exception:
+                        pass
+
+        # Synthesize AST-derived taint flows from self.packages when CPG table has none yet
+        if not cpg_info["taint_flows"]:
+            for pkg in self.packages:
+                for mod_name, funcs in pkg.modules.items():
+                    for fn in funcs:
+                        if fn.writes_shared:
+                            cpg_info["taint_flows"].append({
+                                "target": pkg.name,
+                                "function": fn.id,
+                                "source": f"Param({fn.params[0][0] if fn.params else 'amount'})",
+                                "sink": f"SharedObjectWrite({fn.writes_shared[0]})",
+                            })
+                        if fn.reads_feed:
+                            cpg_info["taint_flows"].append({
+                                "target": pkg.name,
+                                "function": fn.id,
+                                "source": f"OracleRead({fn.reads_feed[0].get('feed_id', 'feed')})",
+                                "sink": f"FunctionBody({fn.name})",
+                            })
+        return cpg_info
+
+    def validate_invariants_with_puma(self, synthesis_result: Dict[str, Any]) -> Dict[str, Any]:
+        """Deterministically validate candidate invariants via `PumaSymbolicEngine.validate_candidate_invariants` (`move_rules.metta`)."""
+        from edge_memory.puma_symbolic_engine import PumaSymbolicEngine
+
+        puma = PumaSymbolicEngine()
+        by_target = synthesis_result.get("by_target") or {}
+        total_checked = 0
+        total_approved = 0
+        total_rejected = 0
+        validation_records: List[Dict[str, Any]] = []
+
+        for t_name, bundle in by_target.items():
+            invs = bundle.get("invariants") or []
+            if not invs:
+                continue
+            verdicts = puma.validate_candidate_invariants(invs)
+            approved_invs: List[Dict[str, Any]] = []
+            for inv, v_res in zip(invs, verdicts):
+                total_checked += 1
+                inv["puma_validated"] = bool(v_res.is_valid)
+                inv["puma_matched_rules"] = list(v_res.matched_rules)
+                inv["puma_rejection_reason"] = v_res.rejection_reason
+                validation_records.append({
+                    "target": t_name,
+                    "invariant_id": inv.get("invariant_id"),
+                    "is_valid": bool(v_res.is_valid),
+                    "matched_rules": list(v_res.matched_rules),
+                    "rejection_reason": v_res.rejection_reason,
+                })
+                if v_res.is_valid:
+                    total_approved += 1
+                    approved_invs.append(inv)
+                else:
+                    total_rejected += 1
+            bundle["invariants"] = approved_invs
+
+        return {
+            "metta_file_path": puma.metta_file_path,
+            "loaded_metta_rules": sorted(list(puma.parsed_metta_rules.keys())),
+            "total_checked": total_checked,
+            "total_approved": total_approved,
+            "total_rejected": total_rejected,
+            "validation_records": validation_records,
+        }
+
+    def publish_autonomous_pool_artifacts(
+        self,
+        synthesis_result: Dict[str, Any],
+        puma_summary: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Write `--extra-sources` Move Oracles, `movy_control_<target>.json`, and bytecode-grounded `.smt2` files for all pools."""
+        from src.sui_audit_workflow.combinatorics_engine import synthesize_move_extra_oracle_module
+
+        os.makedirs(self.oracles_dir, exist_ok=True)
+        os.makedirs(self.grounded_smt_queue_dir, exist_ok=True)
+
+        by_target = synthesis_result.get("by_target") or {}
+        oracle_files: Dict[str, str] = {}
+        control_files: Dict[str, str] = {}
+        smt_files: List[str] = []
+        now_ms = int(time.time() * 1000)
+
+        for t_name, bundle in by_target.items():
+            # 1. `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move`
+            oracle_src = synthesize_move_extra_oracle_module(t_name, bundle)
+            oracle_path = os.path.join(self.oracles_dir, f"shadow_oracle_{t_name}.move")
+            self._atomic_write_text(oracle_path, oracle_src)
+            oracle_files[t_name] = oracle_path
+
+            # 2. Bytecode-grounded `.smt2` files (`;; [BYTECODE_GROUNDED_SMT2]`) in `/dev/shm/shadow_ipc/grounded_smt_queue/`
+            target_smt_paths: List[str] = []
+            for inv in bundle.get("invariants") or []:
+                inv_id = re.sub(r"[^a-zA-Z0-9_-]", "_", str(inv.get("invariant_id") or "INV_001"))
+                smt_text = str(inv.get("grounded_smt2") or "")
+                if not smt_text:
+                    continue
+                smt_path = os.path.join(self.grounded_smt_queue_dir, f"{t_name}__{inv_id}.smt2")
+                self._atomic_write_text(smt_path, smt_text)
+                target_smt_paths.append(smt_path)
+                smt_files.append(smt_path)
+
+            # 3. `/dev/shm/shadow_ipc/movy_control_<target>.json` with `kuzu_hints`, `ptb_commands`, `auto_combos`
+            t_mod = str(bundle.get("target_module") or t_name)
+            t_fn = str(bundle.get("target_function") or "execute")
+            pkg_digest = str(bundle.get("package_id") or t_name)
+            kuzu_hints = list(bundle.get("kuzu_hints") or [])
+            ptb_commands = list(bundle.get("ptb_commands") or [])
+            auto_combos = list(bundle.get("auto_combos") or [])
+            magic_numbers = list(bundle.get("magic_numbers") or [])
+            entry_fns = list(bundle.get("entry_functions") or [f"{t_mod}::{t_fn}"])
+
+            base_score = min(1000, 650 + len(kuzu_hints) * 25)
+            function_scores: Dict[str, int] = {
+                f"{pkg_digest}::{t_mod}::{t_fn}": base_score,
+                f"{t_mod}::{t_fn}": base_score,
+                t_fn: base_score,
+            }
+            privilege_functions: List[str] = [f"{t_mod}::{t_fn}", t_fn]
+            for idx, ef in enumerate(entry_fns):
+                if ef not in privilege_functions:
+                    privilege_functions.append(ef)
+                function_scores[ef] = max(100, base_score - idx * 15)
+
+            control_payload = {
+                "schema_version": "shadow-movy-ipc-v1",
+                "non_triplet_mode": True,
+                "triplet_constraint_removed": True,
+                "target_name": t_name,
+                "target_protocol": str(bundle.get("protocol") or t_name),
+                "target_module": t_mod,
+                "target_function": t_fn,
+                "package_digest": pkg_digest,
+                "checkpoint": PINNED_CHECKPOINT,
+                "single_target_priority": True,
+                "kuzu_hints": kuzu_hints,
+                "kuzu_hints_count": len(kuzu_hints),
+                "ptb_commands": ptb_commands,
+                "ptb_command_objects": list(bundle.get("ptb_command_objects") or []),
+                "auto_combos": auto_combos,
+                "invariants": [
+                    {
+                        "invariant_id": inv.get("invariant_id"),
+                        "category": inv.get("category"),
+                        "title": inv.get("title"),
+                        "formula": inv.get("formula"),
+                        "puma_validated": inv.get("puma_validated", True),
+                        "puma_matched_rules": inv.get("puma_matched_rules", []),
+                    }
+                    for inv in (bundle.get("invariants") or [])
+                ],
+                "function_scores": function_scores,
+                "privilege_functions": privilege_functions,
+                "priority_functions": list(privilege_functions),
+                "magic_numbers": magic_numbers,
+                "extra_oracle_source": oracle_path,
+                "grounded_smt_files": target_smt_paths,
+                "puma_metta_rules_loaded": puma_summary.get("loaded_metta_rules", []),
+                "targets": [
+                    {
+                        "target": f"{t_mod}::{t_fn}",
+                        "target_protocol": str(bundle.get("protocol") or t_name),
+                        "target_module": t_mod,
+                        "target_function": t_fn,
+                        "package_digest": pkg_digest,
+                        "checkpoint": PINNED_CHECKPOINT,
+                        "ptb_commands": ptb_commands,
+                        "kuzu_hints": kuzu_hints,
+                        "auto_combos": auto_combos,
+                        "magic_numbers": magic_numbers,
+                        "single_target_priority": True,
+                    }
+                ],
+                "updated_at_ms": now_ms,
+            }
+            ctrl_path = os.path.join(self.shm_dir, f"movy_control_{t_name}.json")
+            self._atomic_write_json(ctrl_path, control_payload)
+            control_files[t_name] = ctrl_path
+
+        return {
+            "active_targets": list(by_target.keys()),
+            "oracle_files": oracle_files,
+            "control_files": control_files,
+            "grounded_smt_files": smt_files,
+            "oracles_generated_count": len(oracle_files),
+            "controls_generated_count": len(control_files),
+            "grounded_smt_generated_count": len(smt_files),
+        }
+
+    def run_autonomous_non_triplet_cycle(
+        self,
+        pkg_paths: List[str],
+        w_queries_results: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Execute PKG-14 live cycle: 5 Knowledge Stores + 101 Domain Patterns + Kùzu CPG + TreeTracer -> Non-Triplet Synthesis -> PUMA MeTTa -> Oracles/Control/SMT2."""
+        from src.sui_audit_workflow.combinatorics_engine import (
+            CANONICAL_ACTIVE_POOL_TARGETS,
+            synthesize_adaptive_non_triplet_missions,
+        )
+
+        knowledge_map = self.load_five_knowledge_stores_and_domain_patterns()
+        treetrace_feedback = self.harvest_treetrace_feedback()
+        knowledge_map["treetrace_feedback"] = treetrace_feedback
+
+        cpg_sync = self.sync_kuzu_cpg_and_extract_taint_flows(pkg_paths, treetrace_feedback)
+        active_targets: List[Any] = list(self.packages) if self.packages else list(CANONICAL_ACTIVE_POOL_TARGETS)
+
+        synthesis = synthesize_adaptive_non_triplet_missions(
+            targets=active_targets,
+            kuzu_l2_hints=w_queries_results,
+            cpg_taint_flows=cpg_sync,
+            domain_patterns=knowledge_map.get("domain_patterns", []),
+            knowledge_map=knowledge_map,
+            include_canonical_pools=True,
+        )
+        puma_summary = self.validate_invariants_with_puma(synthesis)
+        published_artifacts = self.publish_autonomous_pool_artifacts(synthesis, puma_summary)
+
+        return {
+            "non_triplet_mode": True,
+            "triplet_constraint_removed": True,
+            "supported_k_arities": synthesis.get("supported_k_arities", [1, 2, 3, 4]),
+            "knowledge_stores_loaded": knowledge_map.get("stores_loaded", []),
+            "domain_patterns_count": knowledge_map.get("domain_patterns_count", 0),
+            "treetrace_feedback_count": len(treetrace_feedback),
+            "kuzu_cpg_sync": {
+                "method_available": cpg_sync.get("method_available", False),
+                "populated": cpg_sync.get("populated", False),
+                "taint_flows_count": len(cpg_sync.get("taint_flows", [])),
+                "stats": cpg_sync.get("stats", {}),
+            },
+            "puma_validation": puma_summary,
+            "single_target_missions_count": len(synthesis.get("single_target_missions", [])),
+            "two_pool_couplings_count": len(synthesis.get("two_pool_couplings", [])),
+            "n_pool_dynamic_couplings_count": len(synthesis.get("n_pool_dynamic_couplings", [])),
+            "auto_combos_count": len(synthesis.get("auto_combos", [])),
+            "published_artifacts": published_artifacts,
+        }
 
     @staticmethod
     def _atomic_write_json(target_path: str, payload: Dict[str, Any]) -> None:
@@ -2809,6 +3337,7 @@ class MovyOfflineEngine:
                 query_errors = {}
 
             total_w_hits = sum(int(v) for v in w_breakdown.values())
+            autonomous_non_triplet = self.run_autonomous_non_triplet_cycle(pkg_paths, w_queries_results)
             elapsed = time.time() - t0
             report_data = {
                 "cycle": self.cycle,
@@ -2833,6 +3362,7 @@ class MovyOfflineEngine:
                 "gate_d_circuit_breaker": breaker_status,
                 "movy_campaigns": {},
                 "harvest_stats": prev_state.get("harvest_stats", {}),
+                "autonomous_non_triplet": autonomous_non_triplet,
             }
             self.export_ipc_telemetry(
                 report_data,
@@ -2961,6 +3491,9 @@ class MovyOfflineEngine:
                     "static_analysis": sa_res,
                 }
 
+        # PKG-14: Autonomous Non-Triplet Invariant & Multi-Pool PTB Synthesis + PUMA MeTTa + Oracles/Control/SMT2
+        autonomous_non_triplet = self.run_autonomous_non_triplet_cycle(pkg_paths, w_queries_results)
+
         elapsed = time.time() - t0
         now_ts = time.time()
 
@@ -3010,6 +3543,7 @@ class MovyOfflineEngine:
             "movy_campaigns": movy_campaigns,
             "harvest_stats": harvested["stats"],
             "harvested_static_detectors_count": len(harvested["static_detectors"]),
+            "autonomous_non_triplet": autonomous_non_triplet,
         }
 
         findings_file = os.path.join(self.findings_dir, f"cycle_{self.cycle}_findings.json")

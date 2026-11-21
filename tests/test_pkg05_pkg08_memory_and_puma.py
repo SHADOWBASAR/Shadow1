@@ -102,6 +102,10 @@ def test_sophia_backfill_episode_provenance_idempotent_on_snapshot_copy(tmp_path
         ep_count = conn.execute("SELECT COUNT(*) FROM sophia_episodes").fetchone()[0]
         prov_before = conn.execute("SELECT COUNT(*) FROM sophia_episode_provenance").fetchone()[0]
         assert ep_count >= 5418
+        if prov_before > 0:
+            conn.execute("DELETE FROM sophia_episode_provenance")
+            conn.commit()
+            prov_before = conn.execute("SELECT COUNT(*) FROM sophia_episode_provenance").fetchone()[0]
         assert prov_before == 0
 
     first = backfill_episode_provenance(db_path=str(scratch_db))

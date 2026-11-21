@@ -2862,6 +2862,44 @@ impl VmExecutionBridge {
         Self::exec_movy_cmd(&args, 60, "movy analysis type-graph").await
     }
 
+    /// Executes either `movy analysis call-graph` or `movy analysis type-graph` via `build_movy_graph_analysis_args`.
+    pub async fn run_movy_graph_analysis(
+        subcommand: MovySubcommand,
+        modules: &str,
+        output: &Path,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_graph_analysis_args(subcommand, modules, output)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        let label = match subcommand {
+            MovySubcommand::AnalysisCallGraph => "movy analysis call-graph",
+            MovySubcommand::AnalysisTypeGraph => "movy analysis type-graph",
+            _ => "movy analysis",
+        };
+        Self::exec_movy_cmd(&args, 60, label).await
+    }
+
+    /// Executes `movy sui trace-tx --tx <DIGEST> [--sequence] --trace`.
+    pub async fn run_movy_trace_tx(
+        tx_digest: &str,
+        trace_sequence: bool,
+        timeout_secs: u64,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_trace_tx_args(tx_digest, trace_sequence)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        Self::exec_movy_cmd(&args, timeout_secs.max(1), "movy sui trace-tx").await
+    }
+
+    /// Executes offline/local `movy sui build-deploy` (`EmptyStore`, `--graphql` disabled).
+    pub async fn run_movy_build_deploy(
+        local_package: &Path,
+        options: &MovyExecutionOptions,
+        timeout_secs: u64,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_build_deploy_args(local_package, options)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        Self::exec_movy_cmd(&args, timeout_secs.max(1), "movy sui build-deploy").await
+    }
+
     /// Builds CLI arguments for `movy sui replay-seed` matching live `shadow-control` binary signature:
     /// `movy sui replay-seed -s <SEED_PATH> -e <ENV_PATH> -m <META_PATH> --trace` (optional `-l <LOCALS_DIR>`).
     pub fn build_movy_replay_seed_args(
@@ -3324,6 +3362,65 @@ impl VmExecutionBridge {
             "--output".to_string(),
             output.display().to_string(),
         ]
+    }
+
+    /// Unified validated builder for `movy analysis call-graph` and `movy analysis type-graph`.
+    pub fn build_movy_graph_analysis_args(
+        subcommand: MovySubcommand,
+        modules: &str,
+        output: &Path,
+    ) -> Result<Vec<String>, String> {
+        if !matches!(
+            subcommand,
+            MovySubcommand::AnalysisCallGraph | MovySubcommand::AnalysisTypeGraph
+        ) {
+            return Err(format!(
+                "build_movy_graph_analysis_args requires AnalysisCallGraph or AnalysisTypeGraph, got {:?}",
+                subcommand
+            ));
+        }
+        let mods = modules.trim();
+        if mods.is_empty() || mods.chars().any(char::is_control) {
+            return Err("modules glob/target must be non-empty for movy analysis".to_string());
+        }
+        if output.as_os_str().is_empty() {
+            return Err("output path must be non-empty for movy analysis".to_string());
+        }
+        let opts = MovyExecutionOptions {
+            out_dir: Some(output.to_path_buf()),
+            ..Default::default()
+        };
+        Self::build_movy_cmd_args(subcommand, Path::new(mods), &opts)
+    }
+
+    /// Builds validated CLI arguments for `movy sui trace-tx --tx <DIGEST> [--sequence] --trace`.
+    pub fn build_movy_trace_tx_args(
+        tx_digest: &str,
+        trace_sequence: bool,
+    ) -> Result<Vec<String>, String> {
+        let digest = tx_digest.trim();
+        if digest.is_empty()
+            || digest.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Err("tx_digest must be a non-empty Sui transaction digest without whitespace".to_string());
+        }
+        let opts = MovyExecutionOptions {
+            tx_digest: Some(digest.to_string()),
+            trace_sequence,
+            ..Default::default()
+        };
+        Self::build_movy_cmd_args(MovySubcommand::SuiTraceTx, Path::new(digest), &opts)
+    }
+
+    /// Builds validated CLI arguments for local/offline `movy sui build-deploy` (refuses `--graphql` and non-local RPCs).
+    pub fn build_movy_build_deploy_args(
+        local_package: &Path,
+        options: &MovyExecutionOptions,
+    ) -> Result<Vec<String>, String> {
+        if local_package.as_os_str().is_empty() {
+            return Err("local_package must be non-empty for movy sui build-deploy".to_string());
+        }
+        Self::build_movy_cmd_args(MovySubcommand::SuiBuildDeploy, local_package, options)
     }
 
     /// Builds CLI arguments for PARALLAX / `sui-fork-real` (`sui-fork 1.82.3-bf4073918ed3`):
@@ -6140,6 +6237,118 @@ mod tests {
         assert!(resolved_missing.is_empty());
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_all_10_movy_subcommands_builders_and_guardrails() {
+        // 1. analysis call-graph & type-graph via unified wrapper
+        let cg = VmExecutionBridge::build_movy_graph_analysis_args(
+            MovySubcommand::AnalysisCallGraph,
+            "data/targets/*.mv",
+            Path::new("/tmp/cg.dot"),
+        )
+        .expect("call-graph args");
+        assert_eq!(
+            cg,
+            vec!["analysis", "call-graph", "--modules", "data/targets/*.mv", "--output", "/tmp/cg.dot"]
+        );
+
+        let tg = VmExecutionBridge::build_movy_graph_analysis_args(
+            MovySubcommand::AnalysisTypeGraph,
+            "data/targets/*.mv",
+            Path::new("/tmp/tg.dot"),
+        )
+        .expect("type-graph args");
+        assert_eq!(
+            tg,
+            vec!["analysis", "type-graph", "--modules", "data/targets/*.mv", "--output", "/tmp/tg.dot"]
+        );
+        assert!(VmExecutionBridge::build_movy_graph_analysis_args(
+            MovySubcommand::SuiFuzz,
+            "data/targets/*.mv",
+            Path::new("/tmp/bad.dot"),
+        ).is_err());
+
+        // 2. sui trace-tx
+        let trace_args = VmExecutionBridge::build_movy_trace_tx_args("9xDigestSample123", true)
+            .expect("trace-tx args");
+        assert_eq!(
+            trace_args,
+            vec!["sui", "trace-tx", "--tx", "9xDigestSample123", "--sequence", "--trace"]
+        );
+        assert!(VmExecutionBridge::build_movy_trace_tx_args("   ", false).is_err());
+
+        // 3. sui build-deploy (offline EmptyStore only, rejects --graphql and remote RPC)
+        let deploy_opts = MovyExecutionOptions {
+            checkpoint: Some(339_738_000),
+            disable_dependency_checks: true,
+            ..Default::default()
+        };
+        let deploy_args = VmExecutionBridge::build_movy_build_deploy_args(
+            Path::new("packages/cetus_clmm"),
+            &deploy_opts,
+        )
+        .expect("build-deploy args");
+        assert_eq!(&deploy_args[..2], &["sui", "build-deploy"]);
+        assert!(deploy_args.windows(2).any(|w| w == ["-l", "packages/cetus_clmm"]));
+        assert!(!deploy_args.contains(&"--graphql".to_string()));
+
+        let remote_deploy = MovyExecutionOptions {
+            rpc_endpoint: Some("https://fullnode.mainnet.sui.io:443".to_string()),
+            ..Default::default()
+        };
+        assert!(VmExecutionBridge::build_movy_build_deploy_args(
+            Path::new("packages/cetus_clmm"),
+            &remote_deploy,
+        ).is_err());
+
+        let gql_deploy = MovyExecutionOptions {
+            graphql: true,
+            ..Default::default()
+        };
+        assert!(VmExecutionBridge::build_movy_build_deploy_args(
+            Path::new("packages/cetus_clmm"),
+            &gql_deploy,
+        ).is_err());
+
+        // 4. Verify all 10 MovySubcommand::ALL variants have working CLI argument builders
+        for sub in MovySubcommand::ALL {
+            let built = match sub {
+                MovySubcommand::SuiReplaySeed => VmExecutionBridge::build_movy_replay_seed_args(
+                    Path::new("/tmp/seed.json"),
+                    Some(Path::new("/tmp/env.bin")),
+                    Some(Path::new("/tmp/fuzz_meta.json")),
+                    Some(Path::new("packages/cetus_clmm")),
+                ),
+                MovySubcommand::SuiTraceTx => {
+                    VmExecutionBridge::build_movy_trace_tx_args("DigestABC", false).unwrap()
+                }
+                MovySubcommand::SuiBuildDeploy => VmExecutionBridge::build_movy_build_deploy_args(
+                    Path::new("packages/cetus_clmm"),
+                    &deploy_opts,
+                )
+                .unwrap(),
+                MovySubcommand::AnalysisCallGraph | MovySubcommand::AnalysisTypeGraph => {
+                    VmExecutionBridge::build_movy_graph_analysis_args(
+                        sub,
+                        "packages/cetus_clmm/*.mv",
+                        Path::new("/tmp/graph.dot"),
+                    )
+                    .unwrap()
+                }
+                _ => VmExecutionBridge::build_movy_cmd_args(
+                    sub,
+                    Path::new("packages/cetus_clmm"),
+                    &MovyExecutionOptions {
+                        rpc_endpoint: Some("http://127.0.0.1:9002".to_string()),
+                        out_dir: Some(PathBuf::from("/tmp/out")),
+                        ..Default::default()
+                    },
+                )
+                .unwrap(),
+            };
+            assert_eq!(&built[..2], &sub.cli_subcommand_tokens());
+        }
     }
 }
 
