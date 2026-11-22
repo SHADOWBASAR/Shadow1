@@ -29,13 +29,13 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-11-22T01:35:00+01:00",
+  "updated_at": "2026-11-22T10:36:00+01:00",
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "6be8d8afc3b575930416f475d6fba9a9b526710c",
-      "note": "Active feature/integration worktree (PKG-01..PKG-16 committed through 6be8d8a and VM-verified on shadow-control)."
+      "head": "bea6d381763913b527957f2132791c47ca315aab",
+      "note": "Active feature/integration worktree (PKG-01..PKG-16 6be8d8a; PKG-17 ab61bb5/44ba47f; defref 8f57fd2; PKG-18A/B/C 4dae50a + flash.rs test fix bea6d38; PKG-18D canary-verified on shadow-control; PKG-19 active on VM)."
     },
     "main_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1-main",
@@ -49,13 +49,13 @@
       "branch": "main",
       "head": "a1a0df417b7eedc99553ff2125047e83d785d071",
       "dirty": true,
-      "last_verified_controller_binary_sha256": "b8d9ed361af9f9048ca229e57f59050bef0169c984170f1b4535c80519aef94c",
-      "note": "Synced from Desktop commits 4739de4..6be8d8a (PKG-01..PKG-16) with pre-canary backup at /mnt/disks/shadow-data/backups/pkg12_pre_canary_20261121/.",
-      "last_verified_movy_binary_sha256": "b6e3699dea21216a2f56604e25165dca618c255e904cef6ae42329ac40403ac7"
+      "last_verified_controller_binary_sha256": "d28f774e072b017ba5e64f807f299e7293702adabde8de8d03f457432f55259f",
+      "note": "Synced through 4dae50a + bea6d38 (PKG-18A/B/C/D) + defref_20261122 + shadow_prometheus_exporter.py (ad7f4f3a...); pre-canary backup at /mnt/disks/shadow-data/backups/pkg18_pre_canary_20261122/ (32 files + SHA256SUMS.txt).",
+      "last_verified_movy_binary_sha256": "a426b4aa002a348be352933cbf176abdd35d37c5f84c694aeb791ac25f323ddb"
     }
   },
-  "canonical_progress": "PKG-01..PKG-16 (commits 4739de4 -> 549c99e -> 3b5fbd3 -> 6be8d8a on feat/movy-01-06-integration) are built, tested, and canary-verified on shadow-control (single build-owner, --release -j 4, 0 laptop cargo builds). Pre-canary backup stored at /mnt/disks/shadow-data/backups/pkg12_pre_canary_20261121/ (228 files + SHA256SUMS.txt). VM tests: 96/96 (PKG-01..11) + 22/22 (PKG-13/14/16/codewissen) VM pytests, 19/19 movy-fuzz --lib, and 175/175 rust_controller release tests (94 lib + 14 bin + 7 framework_evidence + 13 math_recovery + 26 p3_target_binding + 7 v13_package_b + 14 v14_zero_mock_and_ucb; 28/28 local crates + pub mod monitor active). Live binaries: /usr/local/bin/shadow-rust-controller == /proc/2276638/exe (b8d9ed36...) and /usr/local/bin/movy (b6e3699d...). All 5 shadow-* systemd units active (NRestarts=0), 12/12 Movy workers untouched, Sophia provenance backfilled 9782/9782, solver_witnesses.json grounded_only=true (grounded_sat_count=234, Cetus checked_shlw 2^192), :9101 exports per-arm UCB1 + code_fb_edges_hit + shadow_gate_rejections_total. Honest boundaries: live single-version move_targets report upgraded_from=0 / W2_VERSION_SKEW=0 (V1/V2 upgrade fixture passes in VM pytest); E3=0; full_loop_accepted=false.",
-  "current_phase": "EXECUTION_FIRST_20261121_PKG_01_TO_16_VM_VERIFIED",
+  "canonical_progress": "PKG-18 (commits 4dae50a + bea6d38 on feat/movy-01-06-integration, F-41..F-56) is built, tested, hardened, and canary-verified on shadow-control (single build-owner @pkg-vm, --release -j 4, rustc 1.99.1, 0 laptop cargo builds). Pre-canary backup at /mnt/disks/shadow-data/backups/pkg18_pre_canary_20261122/ (32 files + SHA256SUMS.txt) and quarantine at pkg18_quarantine_20261122/ (0 rm). VM tests: 205/205 rust_controller (28/28 crates + monitor), 28/28 movy (20/20 movy-fuzz --lib + 8/8 movy --bin), 99/99 VM pytest (9 suites), and 2/2 sui move test (defref_20261122). Live binaries: /proc/3889999/exe == /usr/local/bin/shadow-rust-controller (d28f774e...) and /proc/3890035/exe == /usr/local/bin/movy (a426b4aa...). 8/8 services active; 12/12 Movy workers active with 0/12 dummy VAA and :9005 gRPC hydration (310/311 live objects); active_L1_families=6/6; L2_locked_arms={}; solver_witnesses T1 sat=4936 (9) -> T2 sat=4975 (11), zero_dummies=0; :9090/:9101 HTTP 200 (0 NaN). Honest boundaries: kuzu_l2_w1_w10_index.json completing first post-restart cycle, otelopscol catchup 84-107% CPU, Skry live pull pending next iteration, E3=0, full_loop_accepted=false. Active package: PKG-19 (13 protocol Move packages on shadow-control).",
+  "current_phase": "EXECUTION_FIRST_20261121_PKG_18_VERIFIED_LIVE_CANARY_PKG_19_ACTIVE",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -89,7 +89,7 @@
     "dispatch_pointer": "docs/coordination.json#/current_execution",
     "handoff_pointer": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "restoration_contract": "implementation_plan.md#restoration-evidence-contract",
-    "desktop_head": "6be8d8a",
+    "desktop_head": "bea6d38",
     "main_worktree_head": "0ab16ba",
     "vm_checkout_head": "a1a0df4 (dirty, binary 6039991f...)",
     "synthesized_baseline": {
@@ -121,7 +121,7 @@
       "full_loop_accepted": false,
       "e3_verified_mainnet_bounties": 0
     },
-    "next_package": "COMPLETED_PKG_01_TO_16_MONITORING_LIVE_E2_E3"
+    "next_package": "PKG-19"
   },
   "v13_live_cutover_and_paket_v_2026_11_19": {
     "message_id": "A-20261119-V13-CUTOVER-PAKETV-01",
@@ -1286,6 +1286,70 @@
         "Live single-version move_targets have 0 V1/V2 package upgrade pairs on disk (upgraded_from=0 / W2_VERSION_SKEW=0 live, fixture verified >0)",
         "Genuine post-cutover E3 >$100 mainnet bounty finding with patched negative control remains open (full_loop_accepted=false)",
         "Main worktree Shadow1-main (main) remains untouched pending owner merge authorization"
+      ]
+    }
+  },
+  "pkg18_live_loop_and_vm_canary_2026_11_22": {
+    "updated_at": "2026-11-22T10:36:00+01:00",
+    "branch": "feat/movy-01-06-integration",
+    "pkg17_commits": [
+      "ab61bb5",
+      "44ba47f"
+    ],
+    "defref_commit": "8f57fd2",
+    "pkg18_commits": [
+      "4dae50a",
+      "bea6d38"
+    ],
+    "verified_head": "bea6d381763913b527957f2132791c47ca315aab",
+    "evidence_report": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg18_vm_canary_evidence_20261122.md",
+    "verifier_signoff": "board #252 (@verifier PASS: binary SHA-256 parity + 7/7 core services active + flash.rs selective commit bea6d38)",
+    "pre_canary_backup": {
+      "dir": "/mnt/disks/shadow-data/backups/pkg18_pre_canary_20261122/",
+      "manifest_entries": 32,
+      "pre_controller_sha256": "8c515261...",
+      "pre_movy_sha256": "b6e3699d..."
+    },
+    "vm_hardening_and_quarantine": {
+      "ops_agent_config": "/etc/google-cloud-ops-agent/config.yaml synced from config/cloud-ops-agent-config.yaml and restarted",
+      "systemd_memory_dropins": "6 units hardened (orchestrator 48G/56G, controller 10G/12G, movy-engine 8G/10G, exporter 2G/3G, telemetry 2G/3G, watchdog 1G/2G)",
+      "quarantine_dir": "/mnt/disks/shadow-data/backups/pkg18_quarantine_20261122/ (0 rm: 151 ipc_junk, 8 stale_cp342286025, 2 mock_targets; 4 Move.toml fixes)"
+    },
+    "tests": {
+      "vm_rust_controller_release_28_crates": "205 passed, 0 failed (97 lib, 15 bin, 7 framework_evidence, 13 math_recovery, 27 p3_target_binding, 6 pkg18_live_loop, 19 v11_dataflow, 7 v13_package_b, 14 v14_zero_mock_and_ucb; rustc 1.99.1 -j 4)",
+      "vm_movy_release": "28 passed, 0 failed (20/20 movy-fuzz --lib, 8/8 movy --bin movy)",
+      "vm_pytest_9_suites": "99 passed, 0 failed (44 + 55)",
+      "vm_sui_move_test_defref_20261122": "2 passed, 0 failed (accepted_sum + rejected_sum expected_failure)",
+      "laptop_cargo_builds": 0
+    },
+    "live_binaries_and_canary": {
+      "shadow_rust_controller_sha256": "d28f774e072b017ba5e64f807f299e7293702adabde8de8d03f457432f55259f",
+      "shadow_rust_controller_pid": 3889999,
+      "movy_sha256": "a426b4aa002a348be352933cbf176abdd35d37c5f84c694aeb791ac25f323ddb",
+      "movy_sample_pid": 3890035,
+      "proc_exe_matches_usr_local_bin": true,
+      "services_active": "8/8 active (controller, orchestrator, engine, telemetry, exporter, sui-fork-341905794, sui-fork-339738000, google-cloud-ops-agent)",
+      "movy_workers_alive": "12/12 active; 0/12 with dummy VAA 504e415501000000"
+    },
+    "eight_link_chain": {
+      "1_source": "4dae50a (PKG-18A/B/C 27 files) + bea6d38 (flash.rs:539) + 8f57fd2 (defref) + shadow_prometheus_exporter.py (ad7f4f3a...)",
+      "2_caller": "shadow-rust-controller PID 3889999 (d28f774e...) & movy PID 3890035 (a426b4aa...)",
+      "3_input": "41-pkg sui_mainnet_live_registry.json, :9005 gRPC (cp=341905794), 264 grounded .smt2, 0/12 dummy VAA, defref_20261122/move",
+      "4_processing": "205/205 rust_controller + 28/28 movy + 99/99 VM pytest + 2/2 sui move test; live movy::sui::prepare Hydrated 310/311 live objects from http://127.0.0.1:9005",
+      "5_output": "T1 (09:29:14Z) -> T2 (09:30:36Z, +82s) -> T3 (09:31:41Z) readbacks, 6 systemd memory drop-ins, ops-agent config updated",
+      "6_writer": "asi_arch_memory.db (active_L1=6/6, L2_locked_arms={}), solver_witnesses.json (T1 sat=4936/9 -> T2 sat=4975/11, zero_dummies=0), :9090/:9101 HTTP 200 (0 NaN)",
+      "7_reader": "PID 3889999 Step 1 single_property_direct/Z3_cvc5_SMT (eligible=10, cognee=-0.3800) -> Step 2 oracle_lag_liquidation_dust_flash/Movy_Concolic (eligible=10, cognee=-0.2850); journalctl (10m, 5 units: 54 lines, 1 error)",
+      "8_next_decision_effect": "L1 family monopoly (5/6 dead) and L2 restart lockout resolved; real :9005 gRPC object hydration active without dummy VAA; next active package PKG-19 (13 protocol Move packages)"
+    },
+    "honest_boundaries": {
+      "e3_verified_mainnet_bounties": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false,
+      "open_items": [
+        "shadow-movy-engine completing first post-restart cycle before fresh /dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json lands",
+        "otelopscol catchup CPU 84-107% directly after ops-agent restart",
+        "Skry_Datalog_CPG live pull pending next controller iteration (verified by 205/205 unit tests)",
+        "Genuine post-cutover E3 >$100 mainnet bounty finding with patched negative control remains open (full_loop_accepted=false)"
       ]
     }
   }

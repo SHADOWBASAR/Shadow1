@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "date": "2026-11-22",
-  "updated_at": "2026-11-22T01:35:00+01:00",
+  "updated_at": "2026-11-22T10:36:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 6be8d8a)",
+    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD bea6d38)",
     "main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16ba)",
-    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 4739de4..6be8d8a, binary b8d9ed36..., movy b6e3699d...)"
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced through 4dae50a + bea6d38, controller d28f774e..., movy a426b4aa...)"
   },
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -288,11 +288,11 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "C-RESTORATION-AND-MASTER-SYNTHESIS-20261121",
-    "updated_at": "2026-11-22T01:35:00+01:00",
+    "updated_at": "2026-11-22T10:36:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "6be8d8a",
+    "desktop_head": "bea6d38",
     "main_worktree_head": "0ab16ba",
-    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 4739de4..6be8d8a, binary b8d9ed36..., movy b6e3699d...)",
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced through 4dae50a + bea6d38, controller d28f774e..., movy a426b4aa...)",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
@@ -305,8 +305,8 @@
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-01..PKG-16 implemented, committed (4739de4..6be8d8a), and VM-verified on shadow-control (175/175 rust_controller + 19/19 movy-fuzz + 118/118 VM pytests, canary live). Monitor continuous E2/E3 discovery; keep full_loop_accepted=false until a genuine >$100 E3 mainnet finding with patched negative control is independently signed off.",
-    "execution_priority": "PKG-01..PKG-16 completed_and_vm_verified on shadow-control (controller b8d9ed36... PID 2276638, movy b6e3699d..., 12/12 workers active, 28/28 local crates + monitor.rs restored, grounded_only=true grounded_sat_count=234, sophia_episode_provenance=9782/9782). core_loop_accepted=true; full_loop_accepted=false (E3=0).",
+    "next_action": "PKG-18 (F-41..F-56) VERIFIED_LIVE_CANARY on shadow-control (4dae50a + bea6d38, controller d28f774e..., movy a426b4aa...). Active package: PKG-19 (@pkg-vm sole VM owner) — normalize and verify all 13 protocol Move packages offline against movy-sui-stds + :9005 bytecode/revela and collect settled T4 readback. Keep full_loop_accepted=false (E3=0).",
+    "execution_priority": "PKG-18 VERIFIED_LIVE_CANARY (205/205 rust_controller, 28/28 movy, 99/99 VM pytest, 2/2 defref Move test, 8/8 services active, 0/12 dummy VAA, active_L1=6/6, L2_locked_arms={}). Active: PKG-19 (13 protocol Move packages + settled T4 readback). core_loop_accepted=true; full_loop_accepted=false (E3=0).",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -607,6 +607,82 @@
           "F-31"
         ],
         "commit": "6be8d8a"
+      },
+      {
+        "id": "PKG-17",
+        "layer": "Live Dataflow Gaps (Non-Destructive IPC Merge, 21-Target Objects, Non-Zero SMT, Lockfree Kuzu, MovyJsonSeed PARALLAX)",
+        "owner": "shadow-coordinator",
+        "claim_paths": [
+          "rust_controller/src/*",
+          "scripts/*",
+          "tests/test_pkg17_live_dataflow_and_nonzero_smt.py"
+        ],
+        "status": "completed_and_vm_verified",
+        "fixes": [
+          "F-33",
+          "F-34",
+          "F-35",
+          "F-36",
+          "F-37",
+          "F-38",
+          "F-39",
+          "F-40"
+        ],
+        "commits": [
+          "ab61bb5",
+          "44ba47f"
+        ]
+      },
+      {
+        "id": "PKG-18",
+        "layer": "Live Audit Gaps Closure (PARALLAX BCS, 41-Pkg Registry, Movy :9005 Hydration, Bandit/Skry Recovery & VM Canary)",
+        "owner": "pkg-rust-v2 / pkg-engine-v2 / pkg-movy-v2 / pkg-vm",
+        "claim_paths": [
+          "crates/graph-store/src/lib.rs",
+          "rust_controller/src/{bandit_policy,framework_adapters,main,mission_filter,multi_protocol_aggregator,parallax_fork,scheduler,storage_router,vm_execution_bridge}.rs",
+          "external_frameworks/movy/crates/{movy/src/sui/{env,fuzz,prepare}.rs,movy-fuzz/src/{flash,solver,operations/sui_fuzz}.rs}",
+          "data/knowledge/sui_mainnet_live_registry.json",
+          "edge_memory/kuzu_cpg_engine.py",
+          "scripts/{movy_dual_solver_sync_orchestrator,real_dual_solver_smt_racer,shadow_movy_l0_l9_engine}.py",
+          "src/sui_audit_workflow/combinatorics_engine.py"
+        ],
+        "status": "VERIFIED_LIVE_CANARY",
+        "fixes": [
+          "F-41",
+          "F-42",
+          "F-43",
+          "F-44",
+          "F-45",
+          "F-46",
+          "F-47",
+          "F-48",
+          "F-49",
+          "F-50",
+          "F-51",
+          "F-52",
+          "F-53",
+          "F-54",
+          "F-55",
+          "F-56"
+        ],
+        "commits": [
+          "4dae50a",
+          "bea6d38"
+        ],
+        "acceptance_test": "205/205 rust_controller + 28/28 movy + 99/99 VM pytest + 2/2 defref sui move test + T1->T2->T3 live readback (#251, #252 PASS)"
+      },
+      {
+        "id": "PKG-19",
+        "layer": "Protocol Move Packages Offline Build Normalization (13 Target Groups on shadow-control) & Settled T4 Readback",
+        "owner": "pkg-vm",
+        "claim_paths": [
+          "shadow-control:/mnt/disks/shadow-data/move_targets/*",
+          "shadow-control:/mnt/disks/shadow-data/backups/move_targets_pre_pkg19_20261122.tar.gz"
+        ],
+        "status": "in_progress",
+        "plan": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg19_protocol_packages_plan_20261122.md",
+        "task": "Backup move_targets, quarantine 0x0 spec stubs, normalize all 13 protocol targets offline against movy-sui-stds + :9005 bytecode/revela, verify 13/13 framework matrix, and capture settled T4 live readback.",
+        "acceptance_test": "13/13 matrix report (sui move build, skry, move-scanner, knowdit, movy sui static-analysis) + settled T4 readback in pkg19_vm_protocol_matrix_20261122.md"
       }
     ],
     "historical_p25_dispatch_20261120": {
@@ -796,6 +872,25 @@
       "sophia_episode_provenance": "9782/9782",
       "solver_witnesses": "grounded_only=true, grounded_sat_count=234, witnesses_len=6 (Cetus checked_shlw 2^192)",
       "services_active": "5/5 shadow-* active (NRestarts=0), 12/12 Movy workers alive",
+      "e3_verified_mainnet_bounties": 0,
+      "full_loop_accepted": false
+    },
+    "pkg18_vm_verification_2026_11_22": {
+      "verified_at": "2026-11-22T10:34:27+01:00",
+      "verified_head": "bea6d381763913b527957f2132791c47ca315aab",
+      "pkg18_commits": [
+        "4dae50a",
+        "bea6d38"
+      ],
+      "backup_dir": "/mnt/disks/shadow-data/backups/pkg18_pre_canary_20261122/",
+      "quarantine_dir": "/mnt/disks/shadow-data/backups/pkg18_quarantine_20261122/",
+      "shadow_rust_controller_sha256": "d28f774e072b017ba5e64f807f299e7293702adabde8de8d03f457432f55259f",
+      "shadow_rust_controller_pid": 3889999,
+      "movy_sha256": "a426b4aa002a348be352933cbf176abdd35d37c5f84c694aeb791ac25f323ddb",
+      "movy_sample_pid": 3890035,
+      "vm_tests": "205/205 rust_controller (28/28 crates + monitor) + 28/28 movy + 99/99 VM pytests + 2/2 defref sui move test (0 laptop cargo builds)",
+      "live_readback_t1_t2_t3": "8/8 services active; 12/12 Movy workers (0/12 dummy VAA); :9005 gRPC Hydrated 310/311; active_L1=6/6; L2_locked_arms={}; solver_witnesses T1 sat=4936 (9) -> T2 sat=4975 (11), zero_dummies=0; :9090/:9101 HTTP 200 (0 NaN)",
+      "verifier_msg": "#252 PASS",
       "e3_verified_mainnet_bounties": 0,
       "full_loop_accepted": false
     }
