@@ -5627,7 +5627,17 @@ fn is_rejected_mock_or_benign_stdlib_seed(raw: &str) -> bool {
         "vec_set::insert",
         "fixed_point32::create_from_rational",
     ];
-    REJECTED_MARKERS.iter().any(|m| lower.contains(m))
+    if REJECTED_MARKERS.iter().any(|m| lower.contains(m)) {
+        return true;
+    }
+    (lower.contains("\"vec_map\"") && lower.contains("\"get_idx_opt\""))
+        || (lower.contains("\"vec_set\"") && lower.contains("\"insert\""))
+        || (lower.contains("\"fixed_point32\"") && lower.contains("\"create_from_rational\""))
+        || (lower.contains("infinitelooporacle")
+            && (lower.contains("\"vec_map\"")
+                || lower.contains("\"vec_set\"")
+                || lower.contains("\"fixed_point32\"")
+                || lower.contains("\"wit_table\"")))
 }
 
 fn collect_concrete_candidate_ptb_from_dirs(
