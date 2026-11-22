@@ -1,3 +1,19 @@
+## PKG-21 (`e9aabd4`, `#286`) OpenClaw-Blindreview-Schließung (#1–#3), BQ-/Corpus-Vektoren, Scheduler-Readback & VM-Canary (`shadow-control`, `2026-11-22`)
+
+**Verbindlicher aktueller Stand (`2026-11-22`, Integrations-Worktree `C:/Users/User/Desktop/Shadow1` Branch `feat/movy-01-06-integration` `HEAD e9aabd4`, Single-Build-Owner `@pkg-vm` auf `shadow-control`):**
+- **Abnahme-Flags & Evidenz-Grenzen (strikt ehrlich):** **`E2 = 0`**, **`E3 = 0`**, `core_loop_accepted = true`, **`full_loop_accepted = false`**, konsistent mit [`docs/progress.json#/pkg21_blindreview_vectors_and_vm_canary_2026_11_22`](progress.json) und [`docs/coordination.json#/current_execution`](coordination.json) (`PKG-21 = VERIFIED_LIVE_CANARY`).
+- **8-Glieder-Kausalnachweis (`e9aabd4` + `#286`, [`pkg21_vm_canary_evidence_20261122.md`](file:///C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg21_vm_canary_evidence_20261122.md)):**
+  1. **Quelle:** Commit `e9aabd4` (9 Dateien: `cloud-ops-agent-config.yaml`, `movy/src/sui/{env,static_analysis}.rs`, `rust_controller/src/{main,storage_router}.rs`, `pkg21_blindreview_and_crate_wiring_regressions.rs`, `movy_dual_solver_sync_orchestrator.py`, `shadow_movy_l0_l9_engine.py`, `test_pkg21_blindreview_and_bq_vectors.py`), Backup `pkg21_pre_canary_20261122/`, `10/10` Bundle-Sync + `verified_findings_bq_mirror.json` (`41K`), `ops-agent` Config (`cb3c291c...`).
+  2. **Aufrufer:** `/proc/415727/exe` == `/usr/local/bin/shadow-rust-controller` (`aa55be9855ecaa0f1113e205f64d8f04e4a5abd06288fab5b4277bde954f29d3`) & `/proc/415700/exe` == `/usr/local/bin/movy` (`f83536faa4178fdf4b1cc23fe4e589399d7a3c9ce935a728789e75c7fe341a32`), `8/8` Services `active`, `12/12` Worker (`0/12` Dummy-VAA).
+  3. **Eingabe:** `movy_l0_l9_status.json` `index_status="COMPLETE"` (`101` Pakete / `9.009` Nodes / `10.957` Edges / `8.632` W1–W10), `:9005` gRPC (`cp=341905794`), BQ-/Corpus-Vektorbank.
+  4. **Verarbeitung & Tests (`0` Laptop-Cargo-Builds):** **`142/142`** `rust_controller`, **`6/6`** `movy`, **`12/12`** VM-Pytest (`28.80s`).
+  5. **Ausgabe:** `movy_control_*.json` (`77`): `kuzu_read_outcome` `0→22` (`21` `[KuzuCache][FAIL_CLOSED][WORKER_IPC]`), `cpg_vector_boost_factor` `43/77`, `oracle_mutation_generation` `62/77`, `placeholder_detected` `0/77`.
+  6. **Autoritative Writer:** `/dev/shm/shadow_ipc/seeds/cross_protocol_ptb_window_pair_cp341905794.json` (`3.119` B, `25` Emissionen), `12/12` `grpc_hydration_receipt.json` (`40` `OK`), `solver_witnesses.json` `5626→5636` (`0` Dummies), `:9101`/`:9090` `HTTP 200` (`0` echte `NaN`).
+  7. **Tatsächliche Leser:** `PID 415727` (`40` `ContinuousFalsificationEngine` `S6`, `accepted_bounty=false`), `journalctl` (`3m`: `21` Zeilen / `0` Fehler), `57 GiB` RAM frei.
+  8. **Wirkung & ehrliche Restpunkte:** Blindreview-Gegenbeispiele #1–#3 geschlossen, Cross-Protocol-PTB-Emission & Vector-Boost live; offen: (1) `movy sui static-analysis` auf `deepbook`/`pyth_oracle`/`suilend` crasht nach `exec.rs:606`-Bypass in `move-model/src/model.rs:1706` (fehlende transitive Deps in `GlobalEnv`); (2) `otelopscol` `102%` CPU aus Metrics-Pipeline (`fluent-bit` nur `0.1%` CPU); (3) `movy_engine/kuzu_cpg.db` `has_CpgVectorNode=False` (Python-Fallback speist `43/77` `cpg_vector_boost_factor`; `bq_vec=0` wartet auf Cycle-1-Ende).
+
+---
+
 ## PKG-19 (13 Protokoll-Move-Packages) & PKG-20 (`846546c` Canary-Deploy & 8-Glieder-Readback auf `shadow-control`, `2026-11-22`)
 
 **Verbindlicher aktueller Stand (`2026-11-22`, Integrations-Worktree `C:/Users/User/Desktop/Shadow1` Branch `feat/movy-01-06-integration` `HEAD 846546c`, Single-Build-Owner `@pkg-vm` auf `shadow-control`):**

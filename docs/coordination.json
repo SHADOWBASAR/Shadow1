@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "date": "2026-11-22",
-  "updated_at": "2026-11-22T11:24:00+01:00",
+  "updated_at": "2026-11-22T11:56:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 846546c)",
+    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD e9aabd4)",
     "main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16ba)",
-    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 12/12 files from 846546c, controller d3edbcdc..., movy b36e0394...)"
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 10/10 files from e9aabd4 + verified_findings_bq_mirror.json, controller aa55be98..., movy f83536fa...)"
   },
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -288,11 +288,11 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "C-RESTORATION-AND-MASTER-SYNTHESIS-20261121",
-    "updated_at": "2026-11-22T11:24:00+01:00",
+    "updated_at": "2026-11-22T11:56:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "846546c",
+    "desktop_head": "e9aabd4",
     "main_worktree_head": "0ab16ba",
-    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 12/12 files from 846546c, controller d3edbcdc..., movy b36e0394...)",
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 10/10 files from e9aabd4 + verified_findings_bq_mirror.json, controller aa55be98..., movy f83536fa...)",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
@@ -305,8 +305,8 @@
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-19 (13 protocol Move packages) completed_and_vm_verified (#268) and PKG-20 (846546c) VERIFIED_LIVE_CANARY (#271) on shadow-control (controller d3edbcdc..., movy b36e0394..., 12/12 grpc_hydration_receipt.json, 77/77 ONCHAIN_CHECKPOINT_341905794). Follow-up: verify Cycle 1 CpgVectorNode/cross_protocol_ptb materialization, harden 4 local blind-review edge cases (docs/reports/pkg20-blind-verification-20261122.md), reduce otelopscol 122% CPU, and keep full_loop_accepted=false (E1=1, E2=0, E3=0).",
-    "execution_priority": "PKG-19 completed_and_vm_verified (#268: skry/move-scanner/knowdit 13/13, sui move build 9/13, movy static-analysis 6/13) and PKG-20 VERIFIED_LIVE_CANARY (846546c: 284/284 rust_controller, 24/24 movy, 24/24 VM pytest, 12/12 gRPC hydration receipts, 0/12 dummy VAA, solver_witnesses 5341->5348). core_loop_accepted=true; full_loop_accepted=false (E1=1, E2=0, E3=0).",
+    "next_action": "PKG-21 (e9aabd4 + #286) VERIFIED_LIVE_CANARY on shadow-control (blindreview #1-#3 closed, 142/142 rust_controller, 6/6 movy, 12/12 VM pytest, cross_protocol_ptb 25 emissions, cpg_vector_boost_factor 43/77, oracle_mutation_generation 62/77). Next open targets: GlobalEnv transitive deps for movy static-analysis (6/13 -> 9+/13), otelopscol metrics-pipeline CPU (102%), and Cycle-1 kuzu_cpg.db CpgVectorNode/bq_vec check. Keep full_loop_accepted=false (E2=0, E3=0).",
+    "execution_priority": "PKG-21 VERIFIED_LIVE_CANARY (e9aabd4: aa55be98.../f83536fa..., 8/8 services active, index_status=COMPLETE, kuzu_read_outcome 0->22, 12/12 grpc_hydration_receipt.json, solver_witnesses 5626->5636). Open: static-analysis GlobalEnv transitive deps, otelopscol metrics CPU, kuzu_cpg.db CpgVectorNode/bq_vec Cycle 1. core_loop_accepted=true; full_loop_accepted=false (E2=0, E3=0).",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -701,6 +701,23 @@
         "commit": "846546c",
         "evidence": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg20_vm_canary_evidence_20261122.md",
         "acceptance_test": "284/284 rust_controller + 24/24 movy + 24/24 VM pytest + 12/12 grpc_hydration_receipt.json + 77/77 movy_control_*.json ONCHAIN_CHECKPOINT_341905794 (#271)"
+      },
+      {
+        "id": "PKG-21",
+        "layer": "OpenClaw Blindreview #1-#3 Closure, BQ/Corpus 64-dim Vector Bank, Discounted Scheduler Readback, Ops-Agent Config & Movy Static-Analysis Fallback",
+        "owner": "pkg-rust-v2 / pkg-engine-v2 / pkg-movy-v2 / pkg-ops-2 / pkg-vm",
+        "claim_paths": [
+          "config/cloud-ops-agent-config.yaml",
+          "external_frameworks/movy/crates/movy/src/sui/{env,static_analysis}.rs",
+          "rust_controller/src/{main,storage_router}.rs",
+          "rust_controller/tests/pkg21_blindreview_and_crate_wiring_regressions.rs",
+          "scripts/{movy_dual_solver_sync_orchestrator,shadow_movy_l0_l9_engine}.py",
+          "tests/test_pkg21_blindreview_and_bq_vectors.py"
+        ],
+        "status": "VERIFIED_LIVE_CANARY",
+        "commit": "e9aabd4",
+        "evidence": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg21_vm_canary_evidence_20261122.md",
+        "acceptance_test": "142/142 rust_controller + 6/6 movy + 12/12 VM pytest + index_status=COMPLETE + kuzu_read_outcome 0->22 + cross_protocol_ptb 25 emissions (#286)"
       }
     ],
     "historical_p25_dispatch_20261120": {
@@ -926,6 +943,22 @@
       "live_readback": "7/7 core services active; 12/12 grpc_hydration_receipt.json (cp=341905794, LOCAL_GRPC_HYDRATED, 310/311); pyth_feed_telemetry.json + 77/77 movy_control_*.json (ONCHAIN_CHECKPOINT_341905794, 0/12 dummy VAA); kuzu_l2_w1_w10_index.json 7.0M; solver_witnesses 5341->5348 (0 dummies); journalctl 25 lines / 0 errors; 59 GiB RAM free; T4 (#273): HydrationReceipt OK, oracle_mutation_generation=1 (Oracle-Staleness), ContinuousFalsificationEngine 4 runs fail-closed at S6/S7",
       "open_items": "CpgVectorNode/cross_protocol_ptb await post-deploy Cycle 1 completion; otelopscol 122% CPU; 4 local blind-review edge cases (docs/reports/pkg20-blind-verification-20261122.md)",
       "e1": 1,
+      "e2": 0,
+      "e3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false
+    },
+    "pkg21_vm_verification_2026_11_22": {
+      "verified_at": "2026-11-22T11:55:00+01:00",
+      "verified_head": "e9aabd4360b396047ff4012f6952cbd8016c5efd",
+      "backup_dir": "/mnt/disks/shadow-data/backups/pkg21_pre_canary_20261122/",
+      "shadow_rust_controller_sha256": "aa55be9855ecaa0f1113e205f64d8f04e4a5abd06288fab5b4277bde954f29d3",
+      "shadow_rust_controller_pid": 415727,
+      "movy_sha256": "f83536faa4178fdf4b1cc23fe4e589399d7a3c9ce935a728789e75c7fe341a32",
+      "movy_sample_pid": 415700,
+      "vm_tests": "142/142 rust_controller + 6/6 movy + 12/12 VM pytest (0 laptop cargo builds)",
+      "live_readback": "8/8 services active; index_status=COMPLETE (101 pkgs/9009 nodes/10957 edges/8632 W1-W10); kuzu_read_outcome 0->22 (21 [KuzuCache][FAIL_CLOSED][WORKER_IPC]); cpg_vector_boost_factor 43/77; oracle_mutation_generation 62/77; cross_protocol_ptb 25 emissions; 12/12 grpc_hydration_receipt.json (40 OK); 40 ContinuousFalsificationEngine (S6); solver_witnesses 5626->5636 (0 dummies); journalctl 21 lines/0 errors; 57 GiB RAM free",
+      "open_items": "movy static-analysis 6/13 (GlobalEnv missing transitive deps at model.rs:1706); otelopscol 102% CPU metrics pipeline (fluent-bit 0.1%); movy_engine/kuzu_cpg.db has_CpgVectorNode=False (Python fallback feeds 43/77; bq_vec=0 awaiting Cycle 1)",
       "e2": 0,
       "e3": 0,
       "core_loop_accepted": true,
