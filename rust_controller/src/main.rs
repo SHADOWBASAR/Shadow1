@@ -941,11 +941,54 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             })
                         })
                         .collect();
+                    let live_movy_crashes =
+                        MultiProtocolAggregator::ingest_live_movy_crashes_and_oracles(
+                            "/mnt/disks/shadow-data/movy_runs",
+                            false,
+                        );
+                    let crash_gate = ValidationGate::from_registry_file(
+                        std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+                    )
+                    .unwrap_or_default();
+                    let mut verified_crash_targets = 0usize;
+                    for cr in &live_movy_crashes {
+                        let combined_sig = format!(
+                            "{}::{}::{} {}",
+                            cr.campaign, cr.module_name, cr.function_name, cr.oracle_type
+                        );
+                        if is_rejected_mock_or_benign_stdlib_seed(&combined_sig) {
+                            continue;
+                        }
+                        let verdict = crash_gate.evaluate_target(
+                            &combined_sig,
+                            "",
+                            &cr.oracle_type,
+                            &[],
+                        );
+                        if matches!(
+                            verdict,
+                            TargetIsolationVerdict::RejectedBenignLint { .. }
+                                | TargetIsolationVerdict::CalibrationOnly { .. }
+                        ) {
+                            continue;
+                        }
+                        verified_crash_targets += 1;
+                        let target_tok = format!("{}::{}", cr.module_name, cr.function_name);
+                        if !cr.function_name.eq_ignore_ascii_case("unknown")
+                            && !hotspot_priority_candidates
+                                .iter()
+                                .any(|x| x.eq_ignore_ascii_case(&target_tok))
+                        {
+                            hotspot_priority_candidates.push(target_tok);
+                        }
+                    }
                     println!(
-                        "[MovyHotspots] active={} top={:?} expanded_priorities={}",
+                        "[MovyHotspots] active={} top={:?} expanded_priorities={} live_crashes={} verified_crash_targets={}",
                         live_hotspots.len(),
                         top_summary,
-                        hotspot_priority_candidates.len()
+                        hotspot_priority_candidates.len(),
+                        live_movy_crashes.len(),
+                        verified_crash_targets
                     );
                 }
                 let (selected_strategy_id, selected_strategy_score, strategy_keywords) =
@@ -2991,6 +3034,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
                 .unwrap_or_default();
                 for vf in verified_findings {
+                    let full_fork_verdict =
+                        shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork(
+                            &vf.job_id,
+                            &vf.property_id,
+                            &vf.target_module,
+                            active_seed.ptb_commands.len().max(1),
+                            vf.delta_accum_usd,
+                            &resolved_ctx.parallax_rpc,
+                        )
+                        .await;
+                    println!(
+                        "[FullForkPtbVerifier] candidate={} status={} tech={} bounty={} delta_usd={:.2}",
+                        vf.job_id,
+                        full_fork_verdict.execution_status,
+                        full_fork_verdict.technical_verified,
+                        full_fork_verdict.economic_bounty_eligible,
+                        full_fork_verdict.net_balance_delta_usd
+                    );
                     match evaluate_finding_with_validation_gate(&vf, gate_d_tripped, &validation_gate) {
                         Ok(strict_verdict) => {
                             println!(
@@ -5549,33 +5610,89 @@ fn persist_sat_witness_and_replay_seed_to_target_pool(
     )
 }
 
+/// Filters out synthetic mock/calibration seeds and known benign Sui stdlib infinite-loop FPs (`F-40a`).
+fn is_rejected_mock_or_benign_stdlib_seed(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    const REJECTED_MARKERS: &[&str] = &[
+        "complex_reentrancy_mock",
+        "isolated_markets",
+        "0x89201948",
+        "89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
+        "shadow_canary",
+        "defensive_audit",
+        "0x2::vec_map::get_idx_opt",
+        "0x2::vec_set::insert",
+        "0x1::fixed_point32::create_from_rational",
+        "vec_map::get_idx_opt",
+        "vec_set::insert",
+        "fixed_point32::create_from_rational",
+    ];
+    REJECTED_MARKERS.iter().any(|m| lower.contains(m))
+}
+
 fn collect_concrete_candidate_ptb_from_dirs(
     ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
     worker_out: &std::path::Path,
     harvested_traces: &[serde_json::Value],
 ) -> (Option<Vec<u8>>, usize) {
-    let mut candidate_dirs = vec![worker_out.join("crashes")];
+    let mut candidate_dirs = vec![
+        worker_out.join("crashes"),
+        worker_out.join("corpus"),
+        worker_out.join("seeds"),
+    ];
     if let Some(ref snap_dir) = ctx.snapshot_dir {
         candidate_dirs.push(snap_dir.join("crashes"));
+        candidate_dirs.push(snap_dir.join("corpus"));
+        candidate_dirs.push(snap_dir.join("seeds"));
     }
-    candidate_dirs.push(worker_out.join("seeds"));
+    let isolated_env = cfg!(test)
+        || std::env::var("SHADOW_ISOLATED").ok().is_some_and(|v| {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+        });
+    if !isolated_env {
+        let vm_out_latest = std::path::PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+            .join(&ctx.target_name)
+            .join("output_latest");
+        candidate_dirs.push(vm_out_latest.join("crashes"));
+        candidate_dirs.push(vm_out_latest.join("corpus"));
+        candidate_dirs.push(vm_out_latest.join("seeds"));
+        candidate_dirs.push(std::path::PathBuf::from("data/seeds"));
+    }
 
     let mut candidate_files: Vec<std::path::PathBuf> = Vec::new();
     for dir in candidate_dirs {
+        let is_data_seeds = dir.ends_with("data/seeds") || dir.ends_with("data\\seeds");
         if let Ok(entries) = std::fs::read_dir(&dir) {
             let mut dir_files: Vec<std::path::PathBuf> = entries
                 .flatten()
                 .map(|e| e.path())
                 .filter(|p| {
                     let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                    p.is_file()
-                        && !fname.starts_with('.')
-                        && !fname.ends_with(".tmp")
-                        && !fname.ends_with(".lock")
+                    if !p.is_file()
+                        || fname.starts_with('.')
+                        || fname.ends_with(".tmp")
+                        || fname.ends_with(".lock")
+                    {
+                        return false;
+                    }
+                    if is_data_seeds {
+                        return fname.starts_with("SEED-COMB-") && fname.ends_with(".json");
+                    }
+                    true
                 })
                 .collect();
             dir_files.sort();
-            candidate_files.extend(dir_files.into_iter().rev().take(32));
+            // Prioritize sat_bcs_seed_autocombo_*.json inside corpus directories
+            let (mut autocombo_files, mut other_files): (Vec<_>, Vec<_>) =
+                dir_files.into_iter().partition(|p| {
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("sat_bcs_seed_autocombo_"))
+                });
+            autocombo_files.reverse();
+            other_files.reverse();
+            candidate_files.extend(autocombo_files.into_iter().take(16));
+            candidate_files.extend(other_files.into_iter().take(32));
         }
     }
     if let Some(ref seed_p) = ctx.seed_path {
@@ -5586,6 +5703,9 @@ fn collect_concrete_candidate_ptb_from_dirs(
 
     for path in candidate_files {
         if let Ok(raw) = std::fs::read_to_string(&path) {
+            if is_rejected_mock_or_benign_stdlib_seed(&raw) {
+                continue;
+            }
             if let Some(ptb_bytes) = ParallaxForkRunner::extract_movy_crash_ptb_bcs(&raw) {
                 if !ParallaxForkRunner::is_noop_or_empty_candidate_ptb(Some(&ptb_bytes)) {
                     return (Some(ptb_bytes), harvested_traces.len());
@@ -5596,6 +5716,9 @@ fn collect_concrete_candidate_ptb_from_dirs(
 
     for trace in harvested_traces.iter().rev() {
         if let Ok(raw) = serde_json::to_string(trace) {
+            if is_rejected_mock_or_benign_stdlib_seed(&raw) {
+                continue;
+            }
             if let Some(ptb_bytes) = ParallaxForkRunner::extract_movy_crash_ptb_bcs(&raw) {
                 if !ParallaxForkRunner::is_noop_or_empty_candidate_ptb(Some(&ptb_bytes)) {
                     return (Some(ptb_bytes), harvested_traces.len());
@@ -6890,6 +7013,61 @@ mod candidate_input_tests {
             &combos,
         );
         assert_eq!(protos, vec!["Cetus", "Scallop", "NAVI", "DeepBook"]);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_f40a_collect_concrete_candidate_ptb_scans_corpus_and_filters_mock_and_stdlib_loops() {
+        use super::{collect_concrete_candidate_ptb_from_dirs, is_rejected_mock_or_benign_stdlib_seed};
+
+        assert!(is_rejected_mock_or_benign_stdlib_seed("complex_reentrancy_mock"));
+        assert!(is_rejected_mock_or_benign_stdlib_seed("0x89201948d9ef1d6d"));
+        assert!(is_rejected_mock_or_benign_stdlib_seed("0x2::vec_map::get_idx_opt"));
+        assert!(is_rejected_mock_or_benign_stdlib_seed("0x2::vec_set::insert"));
+        assert!(is_rejected_mock_or_benign_stdlib_seed("0x1::fixed_point32::create_from_rational"));
+        assert!(!is_rejected_mock_or_benign_stdlib_seed("cetus::pool::flash_swap"));
+
+        let tmp = std::env::temp_dir().join(format!("shadow_f40a_corpus_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("crashes")).unwrap();
+        std::fs::create_dir_all(tmp.join("corpus")).unwrap();
+
+        // Mock crash and stdlib InfiniteLoopOracle crash MUST be skipped
+        std::fs::write(
+            tmp.join("crashes/crash_mock.json"),
+            r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x89201948","module":"complex_reentrancy_mock","function":"drain"}}]}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            tmp.join("crashes/crash_stdlib_loop.json"),
+            r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x2","module":"vec_map","function":"get_idx_opt"}}]},"outcome":{"findings":["InfiniteLoopOracle"]}}"#,
+        )
+        .unwrap();
+        // Real autocombo seed inside corpus/ MUST be picked up!
+        std::fs::write(
+            tmp.join("corpus/sat_bcs_seed_autocombo_cetus_navi.json"),
+            r#"{"sequence":{"inputs":[{"SharedObject":{"id":"0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"}}],"commands":[{"MoveCall":{"package":"0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb","module":"pool","function":"flash_swap"}}]}}"#,
+        )
+        .unwrap();
+
+        let ctx = ResolvedTargetContext {
+            target_name: "cetus_clmm".to_string(),
+            package_path: tmp.clone(),
+            snapshot_dir: None,
+            env_bin_path: None,
+            fuzz_meta_path: None,
+            seed_path: None,
+            parallax_rpc: "http://127.0.0.1:9005".to_string(),
+            checkpoint: 341_905_794,
+        };
+        let (ptb_opt, traces_cnt) = collect_concrete_candidate_ptb_from_dirs(&ctx, &tmp, &[]);
+        assert_eq!(traces_cnt, 0);
+        let ptb_bytes = ptb_opt.expect("valid corpus sat_bcs_seed_autocombo seed must be selected");
+        let ptb_str = String::from_utf8_lossy(&ptb_bytes);
+        assert!(ptb_str.contains("flash_swap"));
+        assert!(!ptb_str.contains("complex_reentrancy_mock"));
+        assert!(!ptb_str.contains("vec_map"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

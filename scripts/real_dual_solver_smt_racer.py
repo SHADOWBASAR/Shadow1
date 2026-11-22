@@ -199,13 +199,106 @@ def parse_grounded_smt_metadata(smt_path: str) -> tuple[str, str]:
     return details["target_hint"], details["predicate"]
 
 
+def is_nonzero_bv_hex(raw_val: str) -> bool:
+    """Return True iff `raw_val` represents a strictly positive (> 0) bitvector/integer hex literal."""
+    s = str(raw_val or "").strip().lower()
+    if not s:
+        return False
+    if s.startswith("#x") or s.startswith("0x"):
+        digits = s[2:]
+    elif s.startswith("#b"):
+        digits = s[2:]
+        try:
+            return int(digits, 2) > 0
+        except ValueError:
+            return False
+    else:
+        digits = s
+    if not digits:
+        return False
+    try:
+        return int(digits, 16) > 0
+    except ValueError:
+        return False
+
+
+def filter_nonzero_magic_numbers(values: list) -> list[str]:
+    """Filter out trivial zero dummies (`0`, `0x0`, `#x0000...0000`) from magic_numbers lists."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in values or []:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        low = s.lower()
+        try:
+            if low.startswith("#x") or low.startswith("0x"):
+                val = int(low[2:], 16)
+            elif low.startswith("#b"):
+                val = int(low[2:], 2)
+            else:
+                val = int(low, 10)
+        except ValueError:
+            continue
+        if val <= 0:
+            continue
+        if s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def inject_nonzero_smt_guards(smt_text: str) -> str:
+    """Ensure BitVec and Int SMT-LIB2 obligations carry non-zero guards (`bvugt` / `> 0`) before `(check-sat)`.
+
+    Prevents z3/cvc5 from returning trivial all-zero (`#x0000...0000`) counterexample models (`F-36b`).
+    """
+    if not smt_text or not smt_text.strip():
+        return smt_text
+    guards: list[str] = []
+    bv_decls = re.findall(
+        r"\(\s*declare-const\s+([A-Za-z0-9_\-\.]+)\s+\(\s*_\s+BitVec\s+(\d+)\s*\)\s*\)",
+        smt_text,
+    )
+    for var_name, width_s in bv_decls:
+        width = int(width_s)
+        if width <= 0 or width % 4 != 0:
+            continue
+        zero_hex = "#x" + ("0" * (width // 4))
+        if f"(bvugt {var_name}" in smt_text or f"(= {var_name} " in smt_text:
+            continue
+        guards.append(f"(assert (bvugt {var_name} {zero_hex}))")
+
+    int_decls = re.findall(
+        r"\(\s*declare-const\s+([A-Za-z0-9_\-\.]+)\s+Int\s*\)",
+        smt_text,
+    )
+    for var_name in int_decls:
+        v_low = var_name.lower()
+        if not any(tok in v_low for tok in ("amount", "price", "shift", "liq", "balance", "reserve", "val", "collateral", "debt")):
+            continue
+        if f"(> {var_name} 0)" in smt_text or f"(>= {var_name} 1)" in smt_text or f"(= {var_name} " in smt_text:
+            continue
+        guards.append(f"(assert (> {var_name} 0))")
+
+    if not guards:
+        return smt_text
+    guard_block = ";; [F-36b NONZERO_SMT_GUARDS]\n" + "\n".join(guards) + "\n"
+    idx = smt_text.lower().rfind("(check-sat)")
+    if idx != -1:
+        return smt_text[:idx] + guard_block + smt_text[idx:]
+    return smt_text.rstrip() + "\n" + guard_block
+
+
 def _extract_bv_witnesses_hex(out: str) -> list[str]:
-    """Extract 64..256-bit SMT bitvector witnesses from `#x...`, `#b...`, or `(_ bvN W)`."""
+    """Extract strictly non-zero 64..256-bit SMT bitvector witnesses from `#x...`, `#b...`, or `(_ bvN W)`."""
     witnesses: list[str] = []
     seen: set[str] = set()
 
     def _add(hex_str: str) -> None:
         norm = hex_str.lower()
+        if not is_nonzero_bv_hex(norm):
+            return
         if norm not in seen:
             seen.add(norm)
             witnesses.append(norm)
@@ -535,10 +628,17 @@ def build_balanced_shm_witnesses(
             continue
         if require_grounded and raw.get("grounded") is not True:
             continue
-        witness_hex = raw.get("witness_hex") or []
+        witness_hex = [h for h in (raw.get("witness_hex") or []) if is_nonzero_bv_hex(str(h))]
         if not witness_hex:
             continue
         item = dict(raw)
+        item["witness_hex"] = witness_hex
+        if "witness_u64" in item:
+            item["witness_u64"] = [int(u) for u in (item.get("witness_u64") or []) if int(u) > 0]
+        if "witness_u256" in item:
+            item["witness_u256"] = [str(u) for u in (item.get("witness_u256") or []) if str(u).isdigit() and int(u) > 0]
+        if "magic_numbers" in item:
+            item["magic_numbers"] = filter_nonzero_magic_numbers(item.get("magic_numbers") or [])
         tgt = str(item.get("target") or "").strip()
         if not tgt or tgt in ("smt_queue", "shm_ipc", "grounded_smt_queue", "unknown"):
             tgt = _derive_target_hint(str(item.get("seed_path") or item.get("smt2_file") or ""))
@@ -778,8 +878,31 @@ def run_grounded_race_cycle(
     total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
     total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
 
+    def _race_with_nonzero_guards(item):
+        smt_path = item[2]
+        guarded_tmp = None
+        try:
+            with open(smt_path, "r", encoding="utf-8", errors="ignore") as sf:
+                orig_text = sf.read(524288)
+            guarded_text = inject_nonzero_smt_guards(orig_text)
+            if guarded_text != orig_text:
+                import tempfile
+                fd, guarded_tmp = tempfile.mkstemp(prefix="shadow_f36b_", suffix=".smt2")
+                with os.fdopen(fd, "w", encoding="utf-8") as tf:
+                    tf.write(guarded_text)
+                return item, race_smt2(guarded_tmp)
+        except Exception:
+            pass
+        finally:
+            if guarded_tmp and os.path.isfile(guarded_tmp):
+                try:
+                    os.remove(guarded_tmp)
+                except OSError:
+                    pass
+        return item, race_smt2(smt_path)
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as batch_pool:
-        race_results = list(batch_pool.map(lambda item: (item, race_smt2(item[2])), prepared))
+        race_results = list(batch_pool.map(_race_with_nonzero_guards, prepared))
 
     sat_added = 0
     for (seed_path, details, smt_path), (r_cvc5, r_z3) in race_results:
@@ -809,10 +932,12 @@ def run_grounded_race_cycle(
             metrics["z3_wins"] = int(metrics.get("z3_wins", 0)) + 1
             winner = "z3-4.11.2"
 
-        witness_hex = r_cvc5["witness_hex"] or r_z3["witness_hex"]
-        witness_u64 = [int(h[-16:], 16) for h in witness_hex]
-        witness_u256 = [str(int(h[2:], 16)) for h in witness_hex]
-        magic_numbers = list(dict.fromkeys(witness_u256 + [str(u) for u in witness_u64] + witness_hex))
+        cvc5_nz = [h for h in (r_cvc5.get("witness_hex") or []) if is_nonzero_bv_hex(h)]
+        z3_nz = [h for h in (r_z3.get("witness_hex") or []) if is_nonzero_bv_hex(h)]
+        witness_hex = cvc5_nz or z3_nz
+        witness_u64 = [int(h[-16:], 16) for h in witness_hex if int(h[-16:], 16) > 0]
+        witness_u256 = [str(int(h[2:], 16)) for h in witness_hex if int(h[2:], 16) > 0]
+        magic_numbers = filter_nonzero_magic_numbers(witness_u256 + [str(u) for u in witness_u64] + witness_hex)
 
         entry = {
             "timestamp": int(time.time()),

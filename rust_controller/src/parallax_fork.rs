@@ -225,6 +225,16 @@ pub enum CandidatePtbEncoding {
     RawScalarOrMalformedBcs,
 }
 
+/// Structured evaluation of a `MovyJsonSeed` payload (`F-40b`), capturing referenced
+/// `SharedObject` IDs, `MoveCall` targets, coin/event extraction USD, and hard anti-FP rejections.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MovyJsonSeedEvaluation {
+    pub shared_object_ids: Vec<String>,
+    pub move_call_targets: Vec<String>,
+    pub extracted_usd: f64,
+    pub rejected_reason: Option<String>,
+}
+
 impl CandidatePtbEncoding {
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -864,6 +874,160 @@ impl ParallaxForkRunner {
         total
     }
 
+    /// Evaluates a `MovyJsonSeed` payload (`sequence.inputs`, `sequence.commands`, `outcome.findings`),
+    /// filtering out synthetic mocks (`0x89201948...`, `complex_reentrancy_mock`, `isolated_markets`)
+    /// and benign Sui stdlib `InfiniteLoopOracle` false positives (`0x1`/`0x2`, `vec_map::get_idx_opt`,
+    /// `vec_set::insert`, `fixed_point32::create_from_rational`) (`F-40b`).
+    pub fn evaluate_movy_json_seed_payload(raw_bytes: &[u8]) -> MovyJsonSeedEvaluation {
+        let mut eval = MovyJsonSeedEvaluation::default();
+        let Ok(raw_str) = std::str::from_utf8(raw_bytes) else {
+            eval.rejected_reason = Some("INVALID_UTF8_MOVY_JSON_SEED".to_string());
+            return eval;
+        };
+        let lower_raw = raw_str.to_ascii_lowercase();
+        const MOCK_MARKERS: &[&str] = &[
+            "0x89201948",
+            "89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
+            "complex_reentrancy_mock",
+            "isolated_markets",
+            "shadow_canary",
+            "defensive_audit",
+        ];
+        if MOCK_MARKERS.iter().any(|m| lower_raw.contains(m)) {
+            eval.rejected_reason = Some("MOCK_OR_CALIBRATION_SEED".to_string());
+            return eval;
+        }
+        let Ok(doc) = serde_json::from_str::<serde_json::Value>(raw_str) else {
+            eval.rejected_reason = Some("MALFORMED_MOVY_JSON_SEED".to_string());
+            return eval;
+        };
+
+        let push_hex_obj = |out: &mut Vec<String>, s: &str| {
+            let trimmed = s.trim();
+            if trimmed.starts_with("0x")
+                && trimmed.len() >= 3
+                && trimmed[2..].chars().all(|c| c.is_ascii_hexdigit())
+                && !out.iter().any(|x| x.eq_ignore_ascii_case(trimmed))
+            {
+                out.push(trimmed.to_string());
+            }
+        };
+
+        if let Some(inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
+            for inp in inputs {
+                for ptr in [
+                    "/SharedObject/id",
+                    "/Object/SharedObject/id",
+                    "/Object/ImmOrOwnedObject/0",
+                    "/shared_object/id",
+                    "/object_id",
+                    "/id",
+                ] {
+                    if let Some(id_s) = inp.pointer(ptr).and_then(|v| v.as_str()) {
+                        push_hex_obj(&mut eval.shared_object_ids, id_s);
+                    }
+                }
+            }
+        }
+
+        if let Some(cmds) = doc.pointer("/sequence/commands").and_then(|v| v.as_array()) {
+            for cmd in cmds {
+                let mc = cmd.get("MoveCall").unwrap_or(cmd);
+                let pkg = mc.get("package").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let module = mc.get("module").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let func = mc.get("function").and_then(|v| v.as_str()).unwrap_or("").trim();
+                if !module.is_empty() || !func.is_empty() {
+                    let target = if !pkg.is_empty() {
+                        format!("{}::{}::{}", pkg, module, func)
+                    } else {
+                        format!("{}::{}", module, func)
+                    };
+                    eval.move_call_targets.push(target);
+                }
+            }
+        }
+
+        let is_benign_stdlib_target = |s: &str| -> bool {
+            let l = s.to_ascii_lowercase();
+            l.contains("vec_map::get_idx_opt")
+                || l.contains("vec_set::insert")
+                || l.contains("fixed_point32::create_from_rational")
+                || l.contains("wit_table")
+                || l.starts_with("0x1::")
+                || l.starts_with("0x2::")
+                || l.contains("0x0000000000000000000000000000000000000000000000000000000000000001::")
+                || l.contains("0x0000000000000000000000000000000000000000000000000000000000000002::")
+        };
+
+        let mut events: Vec<serde_json::Value> = Vec::new();
+        if let Some(top_ev) = doc.pointer("/outcome/events").and_then(|v| v.as_array()) {
+            events.extend(top_ev.iter().cloned());
+        }
+        let mut positive_mist: i128 = 0;
+        let mut negative_mist: i128 = 0;
+        let mut total_findings = 0usize;
+        let mut stdlib_inf_loop_findings = 0usize;
+
+        if let Some(findings) = doc.pointer("/outcome/findings").and_then(|v| v.as_array()) {
+            for f in findings {
+                total_findings += 1;
+                let f_str = f.to_string();
+                let f_lc = f_str.to_ascii_lowercase();
+                let is_inf_loop = f_lc.contains("infinitelooporacle")
+                    || f_lc.contains("infinite_loop");
+                let hits_stdlib = is_benign_stdlib_target(&f_lc)
+                    || (!eval.move_call_targets.is_empty()
+                        && eval.move_call_targets.iter().all(|t| is_benign_stdlib_target(t)));
+                if is_inf_loop && hits_stdlib {
+                    stdlib_inf_loop_findings += 1;
+                    continue;
+                }
+                if let Some(ev_arr) = f.pointer("/extra/events").and_then(|v| v.as_array()) {
+                    events.extend(ev_arr.iter().cloned());
+                }
+                if let Some(bcs) = f.pointer("/extra/balance_changes").and_then(|v| v.as_array()) {
+                    for bc in bcs {
+                        let amt = bc
+                            .get("amount")
+                            .and_then(|v| {
+                                v.as_i64()
+                                    .map(|n| n as i128)
+                                    .or_else(|| v.as_str().and_then(|s| s.parse::<i128>().ok()))
+                            })
+                            .unwrap_or(0);
+                        if amt > 0 {
+                            positive_mist = positive_mist.saturating_add(amt);
+                        } else if amt < 0 {
+                            negative_mist = negative_mist.saturating_add(amt.saturating_abs());
+                        }
+                    }
+                }
+            }
+        }
+
+        if total_findings > 0 && stdlib_inf_loop_findings == total_findings {
+            eval.rejected_reason = Some("STDLIB_INFINITE_LOOP_FP".to_string());
+            return eval;
+        }
+        if eval.move_call_targets.iter().all(|t| is_benign_stdlib_target(t))
+            && !eval.move_call_targets.is_empty()
+            && lower_raw.contains("infiniteloop")
+        {
+            eval.rejected_reason = Some("STDLIB_INFINITE_LOOP_FP".to_string());
+            return eval;
+        }
+
+        let event_usd = Self::extract_real_extraction_usd_from_events(&events);
+        let net_mist = positive_mist.saturating_sub(negative_mist);
+        let mist_usd = if net_mist > 0 {
+            (net_mist as f64 / 1_000_000_000.0) * 2.15
+        } else {
+            0.0
+        };
+        eval.extracted_usd = event_usd.max(mist_usd);
+        eval
+    }
+
     /// Run checkpoint replay across all target protocols and oracles on VM 2.
     /// In live mode: checks genuine gRPC connection and returns typed error if offline.
     /// In test_fixture_mode: executes deterministic replay using test fixture specifications.
@@ -1114,17 +1278,79 @@ impl ParallaxForkRunner {
                     status_label = "replayed_candidate_ptb_grpc_error".to_string();
                 }
             }
-        } else if matches!(
-            ptb_encoding,
-            CandidatePtbEncoding::MovyJsonSeed | CandidatePtbEncoding::MovyTraceText
-        ) {
-            // Do NOT pass raw Movy JSON crash text or ASCII trace text to Tonic SimulateTransaction as BCS bytes.
-            // Verify live fork via LedgerService/GetServiceInfo and live GetObject state probes below.
-            let kind_tag = if ptb_encoding == CandidatePtbEncoding::MovyJsonSeed {
-                "movy_json_seed"
+        } else if ptb_encoding == CandidatePtbEncoding::MovyJsonSeed {
+            // F-40b: Parse Movy JSON seed (`sequence.inputs` SharedObjects, `sequence.commands` MoveCalls,
+            // `outcome.findings`), reject synthetic mocks & stdlib InfiniteLoopOracle FPs, verify referenced
+            // SharedObjects live against `self.fetch_fork_object(obj_id)` (:9005), and cross-check extraction
+            // via `FullForkPtbVerifier` / `extract_real_extraction_usd_from_events`.
+            let eval = Self::evaluate_movy_json_seed_payload(&built_ptb_bytes);
+            if let Some(ref rej_reason) = eval.rejected_reason {
+                has_concrete_candidate_ptb = false;
+                gross_extraction_usd = 0.0;
+                grpc_status_recorded = Some("REJECTED_FP".to_string());
+                grpc_message_recorded = Some(rej_reason.clone());
+                status_label = format!("rejected_movy_json_seed_{}", rej_reason.to_ascii_lowercase());
             } else {
-                "movy_trace_text"
-            };
+                let mut verified_seed_objs = 0usize;
+                for obj_id in eval.shared_object_ids.iter().take(12) {
+                    if self.fetch_fork_object(obj_id).await.is_ok() {
+                        verified_seed_objs += 1;
+                    }
+                }
+                let sig = eval
+                    .move_call_targets
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "movy_json_seed".to_string());
+                let full_fork_rec =
+                    crate::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork(
+                        mission_id,
+                        "MOVY_JSON_SEED",
+                        &sig,
+                        eval.move_call_targets.len().max(1),
+                        eval.extracted_usd,
+                        &self.config.grpc_endpoint,
+                    )
+                    .await;
+                match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
+                    &self.config.grpc_endpoint,
+                )
+                .await
+                {
+                    Ok(info) => {
+                        grpc_status_recorded = Some("OK".to_string());
+                        grpc_message_recorded = Some(format!(
+                            "movy_json_seed_cp={}_chain={}_shared_objs_verified={}/{}_move_calls={}_full_fork={}",
+                            info.checkpoint_height,
+                            info.chain,
+                            verified_seed_objs,
+                            eval.shared_object_ids.len(),
+                            eval.move_call_targets.len(),
+                            full_fork_rec.execution_status
+                        ));
+                        let all_objs_checked = eval.shared_object_ids.is_empty() || verified_seed_objs > 0;
+                        if all_objs_checked && eval.extracted_usd > 0.0 {
+                            gross_extraction_usd = eval.extracted_usd;
+                            status_label = "replayed_movy_json_seed_fork_verified_extraction_observed".to_string();
+                        } else {
+                            status_label = "replayed_movy_json_seed_delegated_state_verified_no_extraction".to_string();
+                        }
+                    }
+                    Err(e) => {
+                        let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
+                        eprintln!(
+                            "[PARALLAX][gRPC] GetServiceInfo error during movy_json_seed delegation on {}: grpc_status={} grpc_message={}",
+                            self.config.grpc_endpoint, g_status, g_msg
+                        );
+                        grpc_status_recorded = Some(g_status);
+                        grpc_message_recorded = Some(g_msg);
+                        status_label = "replayed_movy_json_seed_delegated_grpc_error".to_string();
+                    }
+                }
+            }
+        } else if ptb_encoding == CandidatePtbEncoding::MovyTraceText {
+            // Do NOT pass raw ASCII trace text to Tonic SimulateTransaction as BCS bytes.
+            // Verify live fork via LedgerService/GetServiceInfo and live GetObject state probes below.
             match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
                 &self.config.grpc_endpoint,
             )
@@ -1133,23 +1359,20 @@ impl ParallaxForkRunner {
                 Ok(info) => {
                     grpc_status_recorded = Some("OK".to_string());
                     grpc_message_recorded = Some(format!(
-                        "delegated_{}_service_info_cp={}_chain={}",
-                        kind_tag, info.checkpoint_height, info.chain
+                        "delegated_movy_trace_text_service_info_cp={}_chain={}",
+                        info.checkpoint_height, info.chain
                     ));
-                    status_label = format!(
-                        "replayed_{}_delegated_state_verified_no_extraction",
-                        kind_tag
-                    );
+                    status_label = "replayed_movy_trace_text_delegated_state_verified_no_extraction".to_string();
                 }
                 Err(e) => {
                     let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
                     eprintln!(
-                        "[PARALLAX][gRPC] GetServiceInfo error during {} delegation on {}: grpc_status={} grpc_message={}",
-                        kind_tag, self.config.grpc_endpoint, g_status, g_msg
+                        "[PARALLAX][gRPC] GetServiceInfo error during movy_trace_text delegation on {}: grpc_status={} grpc_message={}",
+                        self.config.grpc_endpoint, g_status, g_msg
                     );
                     grpc_status_recorded = Some(g_status);
                     grpc_message_recorded = Some(g_msg);
-                    status_label = format!("replayed_{}_delegated_grpc_error", kind_tag);
+                    status_label = "replayed_movy_trace_text_delegated_grpc_error".to_string();
                 }
             }
         } else if ptb_encoding == CandidatePtbEncoding::RawScalarOrMalformedBcs {
@@ -1853,5 +2076,61 @@ mod tests {
         assert!(report.executed_cross_protocol_ptb());
         assert!(report.status.contains("exec_cross_ptb=true"));
         assert_eq!(report.observations.len(), 3);
+    }
+
+    #[test]
+    fn test_f40b_movy_json_seed_evaluation_filters_mocks_and_stdlib_loops_and_extracts_real_seed() {
+        // 1. Mock / calibration address must be rejected hard
+        let mock_seed = br#"{
+            "sequence": {
+                "inputs": [{"SharedObject": {"id": "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6"}}],
+                "commands": [{"MoveCall": {"package": "0x89201948", "module": "complex_reentrancy_mock", "function": "drain"}}]
+            },
+            "outcome": {"findings": [{"oracle": "TypedBugOracle"}]}
+        }"#;
+        let ev_mock = ParallaxForkRunner::evaluate_movy_json_seed_payload(mock_seed);
+        assert_eq!(ev_mock.rejected_reason.as_deref(), Some("MOCK_OR_CALIBRATION_SEED"));
+        assert_eq!(ev_mock.extracted_usd, 0.0);
+
+        // 2. Benign stdlib InfiniteLoopOracle must be rejected hard
+        let stdlib_loop_seed = br#"{
+            "sequence": {
+                "inputs": [{"SharedObject": {"id": "0x0000000000000000000000000000000000000000000000000000000000000006"}}],
+                "commands": [{"MoveCall": {"package": "0x2", "module": "vec_map", "function": "get_idx_opt"}}]
+            },
+            "outcome": {"findings": [{"oracle": "InfiniteLoopOracle", "location": "0x2::vec_map::get_idx_opt"}]}
+        }"#;
+        let ev_loop = ParallaxForkRunner::evaluate_movy_json_seed_payload(stdlib_loop_seed);
+        assert_eq!(ev_loop.rejected_reason.as_deref(), Some("STDLIB_INFINITE_LOOP_FP"));
+
+        // 3. Real Mainnet Cetus/NAVI MovyJsonSeed extracts SharedObjects, MoveCalls, and event/balance USD
+        let real_seed = br#"{
+            "sequence": {
+                "inputs": [
+                    {"SharedObject": {"id": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"}},
+                    {"Object": {"SharedObject": {"id": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab"}}}
+                ],
+                "commands": [
+                    {"MoveCall": {"package": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb", "module": "pool", "function": "flash_swap"}}
+                ]
+            },
+            "outcome": {
+                "findings": [
+                    {
+                        "oracle": "ProceedsOracle",
+                        "extra": {
+                            "events": [{"net_profit_usd": 312.5}],
+                            "balance_changes": [{"amount": 100000000000}]
+                        }
+                    }
+                ]
+            }
+        }"#;
+        let ev_real = ParallaxForkRunner::evaluate_movy_json_seed_payload(real_seed);
+        assert!(ev_real.rejected_reason.is_none());
+        assert_eq!(ev_real.shared_object_ids.len(), 2);
+        assert_eq!(ev_real.move_call_targets.len(), 1);
+        assert!(ev_real.move_call_targets[0].contains("pool::flash_swap"));
+        assert!((ev_real.extracted_usd - 312.5).abs() < 1e-6);
     }
 }

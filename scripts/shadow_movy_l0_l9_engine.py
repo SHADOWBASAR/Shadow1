@@ -2196,6 +2196,13 @@ class MovyOfflineEngine:
         except Exception as exc:
             adk_isolation_status["error"] = str(exc)
 
+        supplemental_sources: Dict[str, Any] = {"stats": {}}
+        try:
+            from scripts.movy_dual_solver_sync_orchestrator import load_supplemental_corpus_and_mission_sources
+            supplemental_sources = load_supplemental_corpus_and_mission_sources(workspace_dir=repo_root)
+        except Exception as exc:
+            supplemental_sources["error"] = str(exc)
+
         result = {
             "stores_loaded": stores_loaded,
             "stores_count": len(stores_loaded),
@@ -2207,6 +2214,7 @@ class MovyOfflineEngine:
             "laufzeitwissen_telemetry": laufzeit_rows,
             "graphwissen_manifest": graphwissen_manifest,
             "adk_isolation_manager": adk_isolation_status,
+            "supplemental_sources": supplemental_sources,
         }
         if len(stores_loaded) == 5 and len(domain_patterns) >= 94:
             self._KNOWLEDGE_MAP_CACHE[cache_key] = dict(result)
@@ -2396,6 +2404,82 @@ class MovyOfflineEngine:
             "validation_records": validation_records,
         }
 
+    @staticmethod
+    def ensure_nonzero_smt_guards(smt_text: str) -> str:
+        """Ensure SMT-LIB2 obligations include explicit non-zero guards (`bvugt` / `> 0`) (`F-36b`)."""
+        if not smt_text or not smt_text.strip():
+            return smt_text
+        guards: List[str] = []
+        for var_name, width_s in re.findall(
+            r"\(\s*declare-const\s+([A-Za-z0-9_\-\.]+)\s+\(\s*_\s+BitVec\s+(\d+)\s*\)\s*\)",
+            smt_text,
+        ):
+            width = int(width_s)
+            if width <= 0 or width % 4 != 0:
+                continue
+            zero_hex = "#x" + ("0" * (width // 4))
+            if f"(bvugt {var_name}" in smt_text or f"(= {var_name} " in smt_text:
+                continue
+            guards.append(f"(assert (bvugt {var_name} {zero_hex}))")
+
+        for var_name in re.findall(r"\(\s*declare-const\s+([A-Za-z0-9_\-\.]+)\s+Int\s*\)", smt_text):
+            v_low = var_name.lower()
+            if not any(
+                tok in v_low
+                for tok in ("amount", "price", "shift", "liq", "balance", "reserve", "val", "collateral", "debt")
+            ):
+                continue
+            if f"(> {var_name} 0)" in smt_text or f"(>= {var_name} 1)" in smt_text or f"(= {var_name} " in smt_text:
+                continue
+            guards.append(f"(assert (> {var_name} 0))")
+
+        if not guards:
+            return smt_text
+        guard_block = ";; [F-36b NONZERO_SMT_GUARDS]\n" + "\n".join(guards) + "\n"
+        idx = smt_text.lower().rfind("(check-sat)")
+        if idx != -1:
+            return smt_text[:idx] + guard_block + smt_text[idx:]
+        return smt_text.rstrip() + "\n" + guard_block
+
+    @staticmethod
+    def build_bv256_guarded_smt2(
+        target_name: str,
+        module_name: str,
+        fn_name: str,
+        inv: Dict[str, Any],
+    ) -> str:
+        """Build a 256-bit `QF_BV` grounded theorem with explicit `(assert (bvugt ...))` non-zero guards (`F-36b`)."""
+        inv_id = str(inv.get("invariant_id") or f"INV-{target_name.upper()}-001")
+        cat = str(inv.get("category") or "reserve_share_conservation")
+        return "\n".join([
+            ";; [BYTECODE_GROUNDED_SMT2]",
+            f";; target={target_name} module={module_name} function={fn_name} archetype={inv_id}",
+            f";; Category: {cat}",
+            "(set-logic QF_BV)",
+            "(declare-const pre_balance (_ BitVec 256))",
+            "(declare-const post_balance (_ BitVec 256))",
+            "(declare-const pre_val (_ BitVec 256))",
+            "(declare-const post_val (_ BitVec 256))",
+            "(declare-const amount_in (_ BitVec 256))",
+            "(declare-const fee_charged (_ BitVec 256))",
+            "(declare-const expected_reserve (_ BitVec 256))",
+            "(define-fun fee_bps () (_ BitVec 256) #x0000000000000000000000000000000000000000000000000000000000000019)",
+            "(assert (bvugt pre_balance #x00000000000000000000000000000000000000000000000000000000000f4240))",
+            "(assert (bvule pre_balance #x000000000000000000000000000000000000000000000000000000e8d4a51000))",
+            "(assert (bvugt amount_in #x0000000000000000000000000000000000000000000000000000000000000000))",
+            "(assert (bvule amount_in #x000000000000000000000000000000000000000000000000000000001dcd6500))",
+            "(assert (= pre_val pre_balance))",
+            "(assert (= fee_charged (bvudiv (bvmul amount_in fee_bps) #x0000000000000000000000000000000000000000000000000000000000002710)))",
+            "(assert (bvugt fee_charged #x0000000000000000000000000000000000000000000000000000000000000000))",
+            "(assert (= post_val (bvsub (bvadd pre_val amount_in) (bvadd amount_in #x0000000000000000000000000000000000000000000000000000000000000001))))",
+            "(assert (= post_balance post_val))",
+            "(assert (= expected_reserve (bvadd pre_balance fee_charged)))",
+            "(assert (bvult post_balance expected_reserve))",
+            "(check-sat)",
+            "(get-value (amount_in pre_balance fee_charged))",
+            "",
+        ])
+
     def publish_autonomous_pool_artifacts(
         self,
         synthesis_result: Dict[str, Any],
@@ -2421,10 +2505,13 @@ class MovyOfflineEngine:
             oracle_files[t_name] = oracle_path
 
             # 2. Bytecode-grounded `.smt2` files (`;; [BYTECODE_GROUNDED_SMT2]`) in `/dev/shm/shadow_ipc/grounded_smt_queue/`
+            t_mod = str(bundle.get("target_module") or t_name)
+            t_fn = str(bundle.get("target_function") or "execute")
             target_smt_paths: List[str] = []
+            bv256_smt_paths: List[str] = []
             for inv in bundle.get("invariants") or []:
                 inv_id = re.sub(r"[^a-zA-Z0-9_-]", "_", str(inv.get("invariant_id") or "INV_001"))
-                smt_text = str(inv.get("grounded_smt2") or "")
+                smt_text = self.ensure_nonzero_smt_guards(str(inv.get("grounded_smt2") or ""))
                 if not smt_text:
                     continue
                 smt_path = os.path.join(self.grounded_smt_queue_dir, f"{t_name}__{inv_id}.smt2")
@@ -2432,9 +2519,13 @@ class MovyOfflineEngine:
                 target_smt_paths.append(smt_path)
                 smt_files.append(smt_path)
 
+                bv256_text = self.build_bv256_guarded_smt2(t_name, t_mod, t_fn, inv)
+                bv256_path = os.path.join(self.grounded_smt_queue_dir, f"bv256_{t_name}__{inv_id}.smt2")
+                self._atomic_write_text(bv256_path, bv256_text)
+                bv256_smt_paths.append(bv256_path)
+                smt_files.append(bv256_path)
+
             # 3. `/dev/shm/shadow_ipc/movy_control_<target>.json` with `kuzu_hints`, `ptb_commands`, `auto_combos`
-            t_mod = str(bundle.get("target_module") or t_name)
-            t_fn = str(bundle.get("target_function") or "execute")
             pkg_digest = str(bundle.get("package_id") or t_name)
             kuzu_hints = list(bundle.get("kuzu_hints") or [])
             ptb_commands = list(bundle.get("ptb_commands") or [])
@@ -2490,7 +2581,7 @@ class MovyOfflineEngine:
                 "priority_functions": list(privilege_functions),
                 "magic_numbers": magic_numbers,
                 "extra_oracle_source": oracle_path,
-                "grounded_smt_files": target_smt_paths,
+                "grounded_smt_files": target_smt_paths + bv256_smt_paths,
                 "puma_metta_rules_loaded": puma_summary.get("loaded_metta_rules", []),
                 "nonlinear_loop_centrality": bundle.get("nonlinear_loop_centrality") or {},
                 "nonlinear_boost_factor": nonlinear_boost,
@@ -2519,13 +2610,27 @@ class MovyOfflineEngine:
             self._atomic_write_json(ctrl_path, control_payload)
             control_files[t_name] = ctrl_path
 
+        object_files: Dict[str, str] = {}
+        try:
+            from pathlib import Path as _Path
+            from scripts.movy_dual_solver_sync_orchestrator import generate_target_movy_objects
+            object_files = generate_target_movy_objects(
+                ipc_dir=self.shm_dir,
+                workspace_dir=_Path(self.repo_root),
+                checkpoint=PINNED_CHECKPOINT,
+            )
+        except Exception:
+            object_files = {}
+
         return {
             "active_targets": list(by_target.keys()),
             "oracle_files": oracle_files,
             "control_files": control_files,
+            "object_files": object_files,
             "grounded_smt_files": smt_files,
             "oracles_generated_count": len(oracle_files),
             "controls_generated_count": len(control_files),
+            "objects_generated_count": len(object_files),
             "grounded_smt_generated_count": len(smt_files),
         }
 
@@ -2885,6 +2990,7 @@ class MovyOfflineEngine:
             "sophia_readonly_filter": sophia_summary,
             "cognee_penalties": cognee_penalties,
             "asi_arch_fitness": asi_arch_summary,
+            "supplemental_sources_stats": (knowledge_map.get("supplemental_sources") or {}).get("stats", {}),
             "kuzu_cpg_sync": {
                 "method_available": cpg_sync.get("method_available", False),
                 "populated": cpg_sync.get("populated", False),

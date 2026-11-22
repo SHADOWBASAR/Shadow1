@@ -770,6 +770,151 @@ pub fn is_ungrounded_free_var_smt(smt_text: &str) -> bool {
     !has_transition_binding || has_unconstrained_balance_pair || has_unconstrained_val_pair
 }
 
+/// Checks whether a grounded SMT-LIB2 theorem contains non-zero bitvector guards (`F-36a`).
+pub fn has_nonzero_bv_guard(smt2: &str) -> bool {
+    let lower = smt2.to_ascii_lowercase();
+    lower.contains("(assert (bvugt ")
+        || lower.contains("(assert (bvuge ")
+        || lower.contains("#x0000000000000000")
+        || lower.contains("#x0000000000000000000000000000000000000000000000000000000000000001")
+}
+
+/// Injects `F-36a` non-zero bitvector constraints `(assert (bvugt <var> #x0000...))` / 256-bit
+/// `#x0000...0001` lower bounds for input amount, price, shift, liquidity, reserve, and value
+/// variables in `;; [BYTECODE_GROUNDED_SMT2]` theorems so Z3/cvc5 never emit trivial all-zero witnesses.
+pub fn inject_nonzero_bv_guards_into_grounded_smt2(raw_smt2: &str) -> String {
+    if !raw_smt2.contains("[BYTECODE_GROUNDED_SMT2]") {
+        return raw_smt2.to_string();
+    }
+
+    let mut guards: Vec<String> = Vec::new();
+    let mut seen_vars: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for line in raw_smt2.lines() {
+        let trimmed = line.trim();
+        if !(trimmed.starts_with("(declare-const ") || trimmed.starts_with("(declare-fun ")) {
+            continue;
+        }
+        let tokens: Vec<&str> = trimmed
+            .trim_start_matches('(')
+            .trim_end_matches(')')
+            .split_whitespace()
+            .collect();
+        if tokens.len() < 4 {
+            continue;
+        }
+        let var_name = tokens[1].trim();
+        let var_lc = var_name.to_ascii_lowercase();
+        if var_lc.is_empty()
+            || var_lc.starts_with("post_")
+            || var_lc.starts_with("out_")
+            || var_lc.starts_with("rem_")
+            || var_lc.starts_with("zero")
+            || var_lc == "fee_charged"
+            || var_lc == "aborted"
+        {
+            continue;
+        }
+        let is_target_input_var = var_lc == "n"
+            || var_lc == "x"
+            || var_lc == "y"
+            || var_lc.contains("amount")
+            || var_lc.contains("amt")
+            || var_lc.contains("price")
+            || var_lc.contains("shift")
+            || var_lc.contains("shl")
+            || var_lc.contains("liq")
+            || var_lc.contains("val")
+            || var_lc.contains("balance")
+            || var_lc.contains("reserve")
+            || var_lc.contains("debt")
+            || var_lc.contains("collateral")
+            || var_lc.contains("deposit")
+            || var_lc.contains("supply")
+            || var_lc.contains("share")
+            || var_lc.contains("rate")
+            || var_lc.contains("scale")
+            || var_lc.contains("delta")
+            || var_lc.contains("ver");
+        if !is_target_input_var {
+            continue;
+        }
+        // Skip if variable is explicitly pinned to zero in the theorem
+        if raw_smt2.contains(&format!("(= {} (_ bv0", var_name))
+            || raw_smt2.contains(&format!("(= {} #x0000", var_name))
+        {
+            continue;
+        }
+        let bit_width = if trimmed.contains("BitVec 256") {
+            Some(256usize)
+        } else if trimmed.contains("BitVec 128") {
+            Some(128usize)
+        } else if trimmed.contains("BitVec 64") {
+            Some(64usize)
+        } else {
+            None
+        };
+        let Some(bits) = bit_width else {
+            continue;
+        };
+        if !seen_vars.insert(var_name.to_string()) {
+            continue;
+        }
+        match bits {
+            64 => {
+                let g = format!("(assert (bvugt {} #x0000000000000000))", var_name);
+                if !raw_smt2.contains(&g) {
+                    guards.push(g);
+                }
+            }
+            128 => {
+                let g = format!(
+                    "(assert (bvugt {} #x00000000000000000000000000000000))",
+                    var_name
+                );
+                if !raw_smt2.contains(&g) {
+                    guards.push(g);
+                }
+            }
+            256 => {
+                let g_gt = format!(
+                    "(assert (bvugt {} #x0000000000000000000000000000000000000000000000000000000000000000))",
+                    var_name
+                );
+                let g_ge = format!(
+                    "(assert (bvuge {} #x0000000000000000000000000000000000000000000000000000000000000001))",
+                    var_name
+                );
+                if !raw_smt2.contains(&g_gt) {
+                    guards.push(g_gt);
+                }
+                if !raw_smt2.contains(&g_ge) {
+                    guards.push(g_ge);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if guards.is_empty() {
+        return raw_smt2.to_string();
+    }
+
+    let guard_block = format!(
+        ";; [F-36a] Non-Zero BitVector Guards against trivial 000000 witnesses\n{}\n",
+        guards.join("\n")
+    );
+    if let Some(idx) = raw_smt2.find("(check-sat)") {
+        let mut out = String::with_capacity(raw_smt2.len() + guard_block.len() + 8);
+        out.push_str(&raw_smt2[..idx]);
+        out.push_str(&guard_block);
+        out.push_str(&raw_smt2[idx..]);
+        out
+    } else {
+        format!("{}\n{}", raw_smt2.trim_end(), guard_block)
+    }
+}
+
 /// Synthesizes dynamic PropertySpec IR from a `ConcreteExecutionSeed4D`, delegating SMT-LIB2
 /// grounding to `invariant_synthesizer::synthesize_grounded_smt2_from_source` when `pkg_path` is
 /// supplied. When no target `.move` source is provided or the target function has no extractable
@@ -870,7 +1015,7 @@ pub fn synthesize_dynamic_property_spec_for_package(
 
     match &smt_plan {
         crate::invariant_synthesizer::GroundedSmtPlan::Grounded { smt2, .. } => {
-            compiled.smtlib2_qf_bv256_theorem = smt2.clone();
+            compiled.smtlib2_qf_bv256_theorem = inject_nonzero_bv_guards_into_grounded_smt2(smt2);
         }
         crate::invariant_synthesizer::GroundedSmtPlan::NotApplicable { reason } => {
             if target_valid {
@@ -1258,5 +1403,35 @@ module cetus::clmm_math {
         assert!(compiled.smtlib2_qf_bv256_theorem.contains("[MODEL_SPEC_TEMPLATE]"));
         assert!(!compiled.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
         assert!(is_ungrounded_free_var_smt(&compiled.smtlib2_qf_bv256_theorem));
+    }
+
+    #[test]
+    fn test_f36a_nonzero_bv_guards_injected_into_grounded_smt2() {
+        let raw_smt2 = concat!(
+            ";; [BYTECODE_GROUNDED_SMT2] target=cetus::clmm_math::checked_shlw\n",
+            "(set-logic QF_BV)\n",
+            "(declare-const n (_ BitVec 256))\n",
+            "(declare-const amount_in (_ BitVec 64))\n",
+            "(declare-const liquidity_delta (_ BitVec 128))\n",
+            "(declare-const post_val (_ BitVec 256))\n",
+            "(assert (= post_val (bvshl n (_ bv64 256))))\n",
+            "(check-sat)\n",
+            "(get-model)\n"
+        );
+        let guarded = inject_nonzero_bv_guards_into_grounded_smt2(raw_smt2);
+        assert!(has_nonzero_bv_guard(&guarded));
+        assert!(guarded.contains("(assert (bvugt amount_in #x0000000000000000))"));
+        assert!(guarded.contains("(assert (bvugt liquidity_delta #x00000000000000000000000000000000))"));
+        assert!(guarded.contains(
+            "(assert (bvuge n #x0000000000000000000000000000000000000000000000000000000000000001))"
+        ));
+        // post_val must NOT be constrained non-zero (can validly be 0 in share-inflation / wrap proofs)
+        assert!(!guarded.contains("(assert (bvugt post_val "));
+        assert!(guarded.find("(assert (bvugt amount_in").unwrap() < guarded.find("(check-sat)").unwrap());
+        assert!(!is_ungrounded_free_var_smt(&guarded));
+
+        // Ungrounded template must stay unchanged
+        let ungrounded = ";; [MODEL_SPEC_TEMPLATE]\n(declare-const amount_in (_ BitVec 64))\n(check-sat)\n";
+        assert_eq!(inject_nonzero_bv_guards_into_grounded_smt2(ungrounded), ungrounded);
     }
 }

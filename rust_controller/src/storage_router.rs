@@ -3837,6 +3837,65 @@ print(json.dumps({
             }
         }
 
+        let target_path = ipc_dir.join(format!("movy_control_{}.json", target_name));
+        let existing_doc: Option<serde_json::Map<String, serde_json::Value>> =
+            std::fs::read_to_string(&target_path)
+                .ok()
+                .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+                .and_then(|v| v.as_object().cloned());
+
+        let effective_checkpoint = if !env_is_truthy("SHADOW_ALLOW_LEGACY_CHECKPOINT")
+            && (seed.checkpoint == 0 || seed.checkpoint == 339_738_000)
+        {
+            crate::framework_adapters::UnifiedFrameworkController::DEFAULT_MAINNET_CHECKPOINT
+        } else {
+            seed.checkpoint
+        };
+
+        let mut merged_ptb_commands: Vec<String> = seed.ptb_commands.clone();
+        let mut merged_kuzu_hints: Vec<String> = kuzu_hints.to_vec();
+        if let Some(ref prev) = existing_doc {
+            if let Some(prev_scores) = prev.get("function_scores").and_then(|v| v.as_object()) {
+                for (k, v) in prev_scores {
+                    if let Some(sc) = v.as_u64() {
+                        let entry = function_scores.entry(k.clone()).or_insert(0);
+                        *entry = (*entry).max(sc);
+                    }
+                }
+            }
+            if let Some(arr) = prev.get("ptb_commands").and_then(|v| v.as_array()) {
+                for item in arr {
+                    if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        if !merged_ptb_commands.iter().any(|x| x == s) {
+                            merged_ptb_commands.push(s.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some(arr) = prev.get("kuzu_hints").and_then(|v| v.as_array()) {
+                for item in arr {
+                    if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        if !merged_kuzu_hints.iter().any(|x| x == s) {
+                            merged_kuzu_hints.push(s.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some(arr) = prev.get("magic_numbers").and_then(|v| v.as_array()) {
+                for item in arr {
+                    let tok = item
+                        .as_str()
+                        .map(|s| s.trim().to_string())
+                        .or_else(|| item.as_u64().map(|n| n.to_string()));
+                    if let Some(s) = tok.filter(|s| !s.is_empty()) {
+                        if !effective_magic_numbers.iter().any(|x| x == &s) {
+                            effective_magic_numbers.push(s);
+                        }
+                    }
+                }
+            }
+        }
+
         let priority_functions = priv_list.clone();
         let targets = vec![serde_json::json!({
             "target": mod_fn,
@@ -3844,9 +3903,9 @@ print(json.dumps({
             "target_module": seed.target_module,
             "target_function": seed.target_function,
             "package_digest": seed.package_digest,
-            "checkpoint": seed.checkpoint,
-            "ptb_commands": seed.ptb_commands,
-            "kuzu_hints": kuzu_hints,
+            "checkpoint": effective_checkpoint,
+            "ptb_commands": merged_ptb_commands,
+            "kuzu_hints": merged_kuzu_hints,
             "magic_numbers": effective_magic_numbers,
             "single_target_priority": true,
         })];
@@ -3856,25 +3915,25 @@ print(json.dumps({
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
 
-        let payload = serde_json::json!({
+        let mut payload = serde_json::json!({
             "schema_version": "shadow-movy-ipc-v1",
             "target_name": target_name,
             "target_protocol": seed.target_protocol,
             "target_module": seed.target_module,
             "target_function": seed.target_function,
             "package_digest": seed.package_digest,
-            "checkpoint": seed.checkpoint,
+            "checkpoint": effective_checkpoint,
             "defect_triple_id": seed.defect_triple_id,
             "selected_arm": selected_arm,
             "single_target_priority": true,
-            "ptb_commands": seed.ptb_commands,
-            "kuzu_hints": kuzu_hints,
+            "ptb_commands": merged_ptb_commands,
+            "kuzu_hints": merged_kuzu_hints,
             "mission_score": (effective_mission_score * 10000.0).round() / 10000.0,
             "ucb1_score": (arm_ucb1_score * 10000.0).round() / 10000.0,
             "cognee_penalty": (cognee_penalty * 10000.0).round() / 10000.0,
             "neo4j_visits": neo4j_visits,
             "neo4j_ucb1": (neo4j_ucb1 * 10000.0).round() / 10000.0,
-            "kuzu_hints_count": kuzu_hints.len(),
+            "kuzu_hints_count": merged_kuzu_hints.len(),
             "kuzu_boost": kuzu_boost,
             "elite_bonus": (elite_bonus * 10000.0).round() / 10000.0,
             "function_scores": function_scores,
@@ -3885,10 +3944,62 @@ print(json.dumps({
             "targets": targets,
             "updated_at_ms": now_ms,
         });
+
+        if let Some(payload_obj) = payload.as_object_mut() {
+            const PRESERVED_PKG14_PKG16_KEYS: &[&str] = &[
+                "invariants",
+                "auto_combos",
+                "extra_oracle_source",
+                "grounded_smt_files",
+                "non_triplet_mode",
+                "flash_venue",
+                "pyth_vaa_prefix",
+                "asi_arch_fitness",
+                "four_maps_snapshot_sha256",
+                "nonlinear_metrics",
+            ];
+            if let Some(ref prev) = existing_doc {
+                for key in PRESERVED_PKG14_PKG16_KEYS {
+                    if let Some(val) = prev.get(*key) {
+                        if !val.is_null() {
+                            payload_obj.insert((*key).to_string(), val.clone());
+                        }
+                    }
+                }
+            }
+            let field_is_empty = |obj: &serde_json::Map<String, serde_json::Value>, k: &str| -> bool {
+                match obj.get(k) {
+                    None | Some(serde_json::Value::Null) => true,
+                    Some(serde_json::Value::String(s)) => s.trim().is_empty(),
+                    _ => false,
+                }
+            };
+            if field_is_empty(payload_obj, "flash_venue") {
+                if let Some(fv) = crate::vm_execution_bridge::VmExecutionBridge::derive_flash_wrapper_for_target(target_name) {
+                    payload_obj.insert("flash_venue".to_string(), serde_json::Value::String(fv));
+                }
+            }
+            if field_is_empty(payload_obj, "pyth_vaa_prefix") {
+                if let Some(vaa) = crate::vm_execution_bridge::VmExecutionBridge::derive_pyth_vaa_prefix_for_target(target_name) {
+                    payload_obj.insert("pyth_vaa_prefix".to_string(), serde_json::Value::String(vaa));
+                }
+            }
+            if field_is_empty(payload_obj, "extra_oracle_source") {
+                let oracle_candidates = [
+                    ipc_dir.join("oracles").join(format!("shadow_oracle_{}.move", target_name)),
+                    PathBuf::from(format!("/dev/shm/shadow_ipc/oracles/shadow_oracle_{}.move", target_name)),
+                ];
+                if let Some(found) = oracle_candidates.into_iter().find(|p| p.is_file()) {
+                    payload_obj.insert(
+                        "extra_oracle_source".to_string(),
+                        serde_json::Value::String(found.display().to_string()),
+                    );
+                }
+            }
+        }
         let raw_json = serde_json::to_string_pretty(&payload)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
-        let target_path = ipc_dir.join(format!("movy_control_{}.json", target_name));
         let target_tmp = ipc_dir.join(format!("movy_control_{}.json.tmp", target_name));
         std::fs::write(&target_tmp, &raw_json)?;
         std::fs::rename(&target_tmp, &target_path)?;
@@ -4143,6 +4254,104 @@ mod tests {
             .expect("MovyGraphParser call_graph JSON should parse cleanly");
         assert_eq!(edges, 1);
         assert_eq!(findings, 0);
+        let _ = std::fs::remove_dir_all(&tmp_base);
+    }
+
+    #[test]
+    fn test_f33_write_movy_ipc_control_non_destructive_merge_and_checkpoint_norm() {
+        let tmp_base = std::env::temp_dir().join(format!("shadow_router_f33_merge_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp_base);
+        let ipc_dir = tmp_base.join("ipc");
+        let oracles_dir = ipc_dir.join("oracles");
+        std::fs::create_dir_all(&oracles_dir).unwrap();
+        let oracle_file = oracles_dir.join("shadow_oracle_cetus_clmm.move");
+        std::fs::write(&oracle_file, "module shadow_oracle::cetus_clmm {}").unwrap();
+
+        let existing_path = ipc_dir.join("movy_control_cetus_clmm.json");
+        std::fs::write(
+            &existing_path,
+            serde_json::json!({
+                "invariants": [{"id": "INV-CETUS-SHLW-01", "expr": "post >= pre"}],
+                "auto_combos": [{"producer": "cetus::pool::swap", "monetizer": "navi::lending::liquidate"}],
+                "grounded_smt_files": ["/dev/shm/shadow_ipc/grounded_smt_queue/cetus_shlw.smt2"],
+                "non_triplet_mode": true,
+                "asi_arch_fitness": 0.9125,
+                "four_maps_snapshot_sha256": "abc123def456",
+                "nonlinear_metrics": {"loop_centrality": 1.42},
+                "ptb_commands": ["cetus::pool::flash_swap"],
+                "kuzu_hints": ["W9:clmm_tick_crossing"],
+                "magic_numbers": ["4294967296"],
+                "function_scores": {"cetus::math::checked_shlw": 999, "pool::swap": 980}
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let cfg = StorageRouterConfig {
+            base_data_dir: tmp_base.clone(),
+            ipc_dir: Some(ipc_dir.clone()),
+            isolated_mode: true,
+            ..Default::default()
+        };
+        let router = StorageRouter::new(cfg);
+        let seed = crate::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "pool",
+            "swap",
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            339_738_000,
+            7,
+            0,
+        );
+        let written = router
+            .write_movy_ipc_control_with_graph_weights(
+                "cetus_clmm",
+                &seed,
+                "Movy_Fuzzer",
+                0.75,
+                0.90,
+                -0.15,
+                &["pool::repay_flash_swap".to_string()],
+                &["18446744073709551616".to_string()],
+                1,
+                0.8,
+                &["W1:writes_shared".to_string()],
+                0.1,
+            )
+            .expect("F-33 merge write must succeed");
+        let doc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&written).unwrap()).unwrap();
+        assert_eq!(doc["checkpoint"], 341_905_794);
+        assert_eq!(doc["non_triplet_mode"], true);
+        assert_eq!(doc["invariants"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["auto_combos"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["grounded_smt_files"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["asi_arch_fitness"], 0.9125);
+        assert_eq!(doc["four_maps_snapshot_sha256"], "abc123def456");
+        assert_eq!(doc["nonlinear_metrics"]["loop_centrality"], 1.42);
+        assert_eq!(doc["function_scores"]["cetus::math::checked_shlw"], 999);
+        assert!(doc["function_scores"]["pool::swap"].as_u64().unwrap() >= 980);
+        assert!(doc["ptb_commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str() == Some("cetus::pool::flash_swap")));
+        assert!(doc["kuzu_hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str() == Some("W9:clmm_tick_crossing")));
+        assert!(doc["magic_numbers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str() == Some("4294967296")));
+        assert!(doc["flash_venue"].as_str().is_some_and(|s| !s.is_empty()));
+        assert_eq!(
+            doc["extra_oracle_source"].as_str(),
+            Some(oracle_file.to_str().unwrap())
+        );
+
         let _ = std::fs::remove_dir_all(&tmp_base);
     }
 }

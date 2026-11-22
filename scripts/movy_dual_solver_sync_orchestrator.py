@@ -19,6 +19,7 @@ import signal
 import sys
 import time
 import glob
+import gzip
 import json
 import shutil
 import hashlib
@@ -620,6 +621,35 @@ def _enforce_fast_worker_rss_sweep() -> int:
     return recycled
 
 
+def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = None) -> list[str]:
+    """Build worker argv dynamically so `--extra-sources` Move oracles and `--pyth-vaa-prefix`
+    are attached at launch time whenever generated on disk (`PKG-17B`)."""
+    cmd_argv = shlex.split(cmd_str)
+    eff_ipc = ipc_dir or SHM_IPC
+    oracle_candidates = [
+        os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"),
+        f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{target}.move",
+    ]
+    oracle_path = next((p for p in oracle_candidates if p and os.path.isfile(p)), None)
+    extra_flags: list[str] = []
+    if oracle_path and "--extra-sources" not in cmd_argv:
+        extra_flags.extend(["--extra-sources", oracle_path])
+
+    needs_pyth = any(
+        tok in target.lower()
+        for tok in ("pyth", "oracle", "navi", "scallop", "suilend", "turbos", "triplet")
+    )
+    if needs_pyth and "--pyth-vaa-prefix" not in cmd_argv:
+        extra_flags.extend(["--pyth-vaa-prefix", "504e415501000000"])
+
+    if not extra_flags:
+        return cmd_argv
+    if "-o" in cmd_argv:
+        o_idx = cmd_argv.index("-o")
+        return cmd_argv[:o_idx] + extra_flags + cmd_argv[o_idx:]
+    return cmd_argv + extra_flags
+
+
 def check_and_monitor_processes() -> dict:
     """Check status of all configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
     eval.json stagnation watchdog, and safe respawn without -f."""
@@ -800,6 +830,7 @@ def check_and_monitor_processes() -> dict:
             os.makedirs(f"/mnt/disks/shadow-data/movy_runs/{target}/output_latest", exist_ok=True)
             os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
             log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
+            cmd_argv = build_worker_launch_argv(target, cmd_str)
             log_path = f"/mnt/disks/shadow-data/movy_runs/{target}.log"
             rotate_worker_log_if_oversized(log_path)
             child_env = dict(os.environ)
@@ -1282,6 +1313,71 @@ def _compute_kuzu_sync_fingerprint(source_sqlite: str, skry_edges: list) -> str:
     return hashlib.sha256(f"{meta_part}|{skry_part}".encode("utf-8")).hexdigest()
 
 
+def read_lockfree_kuzu_summary_and_dual_graph(
+    ipc_dir: str | None = None,
+    workspace_dir: Path | None = None,
+    max_age_secs: float = 900.0,
+) -> dict:
+    """Lock-free reader for `<ipc_dir>/kuzu_l2_summary.json` and `data/memory/dual_graph_state.json`.
+
+    Avoids spawning a 30s Kùzu subprocess when `shadow-movy-engine` has already published a fresh
+    schema-valid L2 summary or holds the Kùzu writer lock (`F-38`).
+    """
+    eff_ipc = ipc_dir or SHM_IPC
+    ws = workspace_dir or WORKSPACE_DIR
+    summary_path = os.path.join(eff_ipc, "kuzu_l2_summary.json")
+    dual_graph_candidates = [
+        ws / "data" / "memory" / "dual_graph_state.json",
+        Path(BASE_DIR) / "Shadow1" / "data" / "memory" / "dual_graph_state.json",
+    ]
+    summary_data: dict = {}
+    summary_present = False
+    fresh = False
+    if os.path.isfile(summary_path):
+        try:
+            with open(summary_path, "r", encoding="utf-8") as sf:
+                loaded = json.load(sf)
+            if isinstance(loaded, dict):
+                summary_data = loaded
+                summary_present = True
+                age_secs = max(0.0, time.time() - os.path.getmtime(summary_path))
+                nodes = int(loaded.get("kuzu_nodes") or loaded.get("nodes") or 0)
+                schema_ok = bool(loaded.get("kuzu_schema_valid", loaded.get("schema_valid", False)))
+                index_ok = bool(loaded.get("kuzu_index_complete", True))
+                fresh = (age_secs <= max_age_secs) and (schema_ok or index_ok) and (nodes > 0)
+        except Exception:
+            pass
+
+    dual_graph_data: dict = {}
+    dual_graph_path_used = None
+    for dg_cand in dual_graph_candidates:
+        if dg_cand.is_file():
+            try:
+                with open(dg_cand, "r", encoding="utf-8") as df:
+                    loaded_dg = json.load(df)
+                if isinstance(loaded_dg, dict):
+                    dual_graph_data = loaded_dg
+                    dual_graph_path_used = str(dg_cand)
+                    break
+            except Exception:
+                pass
+
+    return {
+        "summary_present": summary_present,
+        "summary_path": summary_path,
+        "fresh": fresh,
+        "nodes": int(summary_data.get("kuzu_nodes") or summary_data.get("nodes") or 0),
+        "edges": int(summary_data.get("kuzu_edges") or summary_data.get("edges") or 0),
+        "w_hits": int(summary_data.get("w1_w10_total_hits") or summary_data.get("total_w_hits") or 0),
+        "schema_valid": bool(summary_data.get("kuzu_schema_valid", summary_data.get("schema_valid", False))),
+        "kuzu_l2_summary": summary_data,
+        "dual_graph_present": bool(dual_graph_data),
+        "dual_graph_path": dual_graph_path_used,
+        "dual_graph_nodes": len(dual_graph_data.get("nodes", []) or dual_graph_data.get("protocol_nodes", []) or []),
+        "dual_graph_edges": len(dual_graph_data.get("edges", []) or dual_graph_data.get("protocol_edges", []) or []),
+    }
+
+
 def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
     """Sync internal call graphs, structs, and functions from the freshest Movy SQLite DB into Neo4j & Kùzu."""
     source_sqlite = select_freshest_graph_sqlite_path()
@@ -1401,69 +1497,102 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
     except Exception as e:
         log(f"Neo4j sync status: offline or withheld ({e.__class__.__name__})")
 
-    # 2. Sync to Kùzu (isolated subprocess: schema-valid RO probe closed BEFORE RW acquisition; seed anchors & pass Skry edges)
+    # 2. Sync to Kùzu (F-38 lock-free kuzu_l2_summary.json + dual_graph_state.json fastpath first,
+    #    then isolated subprocess fallback so a concurrent shadow-movy-engine writer never triggers 30s timeouts)
     kuzu_synced = False
     kuzu_table_stats = {}
     try:
-        kuzu_candidates = [KUZU_DIR]
-        if IS_VM:
-            l2_candidate = os.path.join(BASE_DIR, "movy_engine/kuzu_l2_db")
-            if l2_candidate not in kuzu_candidates:
-                kuzu_candidates.append(l2_candidate)
-        ro_probes = {}
-        for kp in kuzu_candidates:
-            if not os.path.exists(kp):
-                continue
-            ro_probes[os.path.basename(kp)] = _probe_kuzu_readonly_counts(kp)
-
+        lockfree_info = read_lockfree_kuzu_summary_and_dual_graph()
         derived_skry_edges = _derive_skry_edges_from_sqlite_rows(functions, structs)
-        kuzu_key = os.path.abspath(str(KUZU_DIR))
-        sync_hash = _compute_kuzu_sync_fingerprint(source_sqlite, derived_skry_edges)
-        if not force_kuzu_sync and _LAST_KUZU_SYNC_HASH.get(kuzu_key) == sync_hash:
+        if not force_kuzu_sync and lockfree_info.get("fresh"):
             kuzu_synced = True
             kuzu_table_stats = {
-                "ro_probes": ro_probes,
-                "mode": "skipped_unchanged_hash",
-                "sync_hash": sync_hash,
+                "mode": "lockfree_kuzu_summary_fastpath",
+                "summary_path": lockfree_info["summary_path"],
+                "kuzu_nodes": lockfree_info["nodes"],
+                "kuzu_edges": lockfree_info["edges"],
+                "w_hits": lockfree_info["w_hits"],
+                "dual_graph_present": lockfree_info["dual_graph_present"],
+                "dual_graph_nodes": lockfree_info["dual_graph_nodes"],
+                "dual_graph_edges": lockfree_info["dual_graph_edges"],
                 "skry_edges_count": len(derived_skry_edges),
             }
-            log(f"Kùzu L1 RW sync skipped (unchanged source hash={sync_hash[:12]}): avoiding lock contention")
-        else:
-            sync_res = _run_kuzu_isolated_subprocess(
-                "sync_graph",
-                {
-                    "db_path": str(KUZU_DIR),
-                    "contracts": contracts,
-                    "functions": functions,
-                    "calls": calls,
-                    "structs": structs,
-                    "skry_edges": derived_skry_edges,
-                },
-                timeout_secs=30.0,
+            log(
+                f"Kùzu L2 lock-free fastpath hit (nodes={lockfree_info['nodes']}, "
+                f"edges={lockfree_info['edges']}, dual_graph={lockfree_info['dual_graph_present']})"
             )
-            if sync_res.get("ok") is True:
-                ingest_stats = sync_res.get("ingest_stats")
-                if not isinstance(ingest_stats, dict):
-                    ingest_stats = {
-                        k: v
-                        for k, v in sync_res.items()
-                        if k not in ("ok", "ro_probes", "seed_info")
-                    }
-                _LAST_KUZU_SYNC_HASH[kuzu_key] = sync_hash
-                kuzu_table_stats = {
-                    "ro_probes": ro_probes,
-                    "seed_info": sync_res.get("seed_info", {}),
-                    "sync_hash": sync_hash,
-                    **ingest_stats,
-                }
+        else:
+            kuzu_candidates = [KUZU_DIR]
+            if IS_VM:
+                l2_candidate = os.path.join(BASE_DIR, "movy_engine/kuzu_l2_db")
+                if l2_candidate not in kuzu_candidates:
+                    kuzu_candidates.append(l2_candidate)
+            ro_probes = {}
+            for kp in kuzu_candidates:
+                if not os.path.exists(kp):
+                    continue
+                ro_probes[os.path.basename(kp)] = _probe_kuzu_readonly_counts(kp)
+
+            kuzu_key = os.path.abspath(str(KUZU_DIR))
+            sync_hash = _compute_kuzu_sync_fingerprint(source_sqlite, derived_skry_edges)
+            if not force_kuzu_sync and _LAST_KUZU_SYNC_HASH.get(kuzu_key) == sync_hash:
                 kuzu_synced = True
-            else:
-                kuzu_synced = False
                 kuzu_table_stats = {
                     "ro_probes": ro_probes,
-                    "mode": sync_res.get("mode", "sync_failed"),
-                    "error": sync_res.get("error"),
+                    "mode": "skipped_unchanged_hash",
+                    "sync_hash": sync_hash,
+                    "skry_edges_count": len(derived_skry_edges),
                 }
+                log(f"Kùzu L1 RW sync skipped (unchanged source hash={sync_hash[:12]}): avoiding lock contention")
+            else:
+                sync_res = _run_kuzu_isolated_subprocess(
+                    "sync_graph",
+                    {
+                        "db_path": str(KUZU_DIR),
+                        "contracts": contracts,
+                        "functions": functions,
+                        "calls": calls,
+                        "structs": structs,
+                        "skry_edges": derived_skry_edges,
+                    },
+                    timeout_secs=30.0,
+                )
+                if sync_res.get("ok") is True:
+                    ingest_stats = sync_res.get("ingest_stats")
+                    if not isinstance(ingest_stats, dict):
+                        ingest_stats = {
+                            k: v
+                            for k, v in sync_res.items()
+                            if k not in ("ok", "ro_probes", "seed_info")
+                        }
+                    _LAST_KUZU_SYNC_HASH[kuzu_key] = sync_hash
+                    kuzu_table_stats = {
+                        "ro_probes": ro_probes,
+                        "seed_info": sync_res.get("seed_info", {}),
+                        "sync_hash": sync_hash,
+                        **ingest_stats,
+                    }
+                    kuzu_synced = True
+                elif (
+                    sync_res.get("mode") in ("subproc_timeout", "lock_held_by_active_daemon")
+                    and lockfree_info.get("summary_present")
+                ):
+                    kuzu_synced = True
+                    kuzu_table_stats = {
+                        "ro_probes": ro_probes,
+                        "mode": "lockfree_summary_fallback_after_lock",
+                        "kuzu_nodes": lockfree_info["nodes"],
+                        "kuzu_edges": lockfree_info["edges"],
+                        "dual_graph_present": lockfree_info["dual_graph_present"],
+                        "subproc_note": sync_res.get("error"),
+                    }
+                else:
+                    kuzu_synced = False
+                    kuzu_table_stats = {
+                        "ro_probes": ro_probes,
+                        "mode": sync_res.get("mode", "sync_failed"),
+                        "error": sync_res.get("error"),
+                    }
         log(f"Kùzu L2 Engine status: {kuzu_table_stats}")
     except Exception as e:
         kuzu_synced = False
@@ -1756,6 +1885,598 @@ TARGET_CONTROL_PROFILES: dict[str, dict] = {
 }
 
 
+ALL_21_MOVY_OBJECT_TARGETS: tuple[str, ...] = (
+    "cetus_clmm",
+    "deepbook",
+    "navi_prime",
+    "scallop_protocol",
+    "suilend",
+    "pyth_oracle",
+    "x_oracle",
+    "sui_x_oracle_rules",
+    "aftermath",
+    "bucket",
+    "turbos",
+    "turbos_bucket_aftermath",
+    "haedal",
+    "kriya",
+    "nemo",
+    "typus",
+    "wormhole_bridge",
+    "w9_clmm_hydrated",
+    "w10_orderbook_hydrated",
+    "triplet1_cetus_navi_deepbook",
+    "triplet2_scallop_suilend_xoracle",
+)
+
+CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
+    "cetus_clmm": [
+        {
+            "object_id": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+            "name": "Cetus GlobalConfig",
+            "protocol": "Cetus",
+            "package_id": CETUS_CLMM_PACKAGE_ID,
+            "type_tag": f"{CETUS_CLMM_PACKAGE_ID}::config::GlobalConfig",
+            "version": 1058482377,
+            "initial_shared_version": 1574139,
+        },
+        {
+            "object_id": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+            "name": "Cetus CLMM Pool USDC/SUI",
+            "protocol": "Cetus",
+            "package_id": CETUS_CLMM_PACKAGE_ID,
+            "type_tag": f"{CETUS_CLMM_PACKAGE_ID}::pool::Pool",
+            "version": 1058482377,
+            "initial_shared_version": 1574140,
+        },
+    ],
+    "deepbook": [
+        {
+            "object_id": "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
+            "name": "DeepBook v3 Registry",
+            "protocol": "DeepBook_v3",
+            "package_id": DEEPBOOK_V3_PACKAGE_ID,
+            "type_tag": f"{DEEPBOOK_V3_PACKAGE_ID}::registry::Registry",
+            "version": 1058482377,
+            "initial_shared_version": 444960000,
+        },
+        {
+            "object_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+            "name": "DeepBook v3 Pool SUI/USDC",
+            "protocol": "DeepBook_v3",
+            "package_id": DEEPBOOK_V3_PACKAGE_ID,
+            "type_tag": f"{DEEPBOOK_V3_PACKAGE_ID}::pool::Pool",
+            "version": 1058482377,
+            "initial_shared_version": 444960001,
+        },
+    ],
+    "navi_prime": [
+        {
+            "object_id": "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
+            "name": "NAVI Storage",
+            "protocol": "NAVI_Prime",
+            "package_id": NAVI_CORE_PACKAGE_ID,
+            "type_tag": f"{NAVI_CORE_PACKAGE_ID}::storage::Storage",
+            "version": 1058479810,
+            "initial_shared_version": 32945749,
+        },
+    ],
+    "scallop_protocol": [
+        {
+            "object_id": "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",
+            "name": "Scallop Market",
+            "protocol": "Scallop",
+            "package_id": SCALLOP_CORE_PACKAGE_ID,
+            "type_tag": f"{SCALLOP_CORE_PACKAGE_ID}::market::Market",
+            "version": 1058477106,
+            "initial_shared_version": 13538315,
+        },
+        {
+            "object_id": "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+            "name": "Scallop Version",
+            "protocol": "Scallop",
+            "package_id": SCALLOP_CORE_PACKAGE_ID,
+            "type_tag": f"{SCALLOP_CORE_PACKAGE_ID}::version::Version",
+            "version": 1058477106,
+            "initial_shared_version": 13538310,
+        },
+    ],
+    "suilend": [
+        {
+            "object_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+            "name": "Suilend LendingMarket",
+            "protocol": "Suilend",
+            "package_id": SUILEND_CORE_PACKAGE_ID,
+            "type_tag": f"{SUILEND_CORE_PACKAGE_ID}::lending_market::LendingMarket",
+            "version": 1058479810,
+            "initial_shared_version": 67419000,
+        },
+    ],
+    "pyth_oracle": [
+        {
+            "object_id": "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8",
+            "name": "Pyth State",
+            "protocol": "Pyth",
+            "package_id": PYTH_CORE_PACKAGE_ID,
+            "type_tag": f"{PYTH_CORE_PACKAGE_ID}::state::State",
+            "version": 1058482377,
+            "initial_shared_version": 10023100,
+        },
+        {
+            "object_id": VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"],
+            "name": "Pyth SUI/USD PriceInfoObject",
+            "protocol": "Pyth",
+            "package_id": PYTH_PRICE_PACKAGE_ID,
+            "type_tag": f"{PYTH_PRICE_PACKAGE_ID}::price_info::PriceInfoObject",
+            "version": 1058482377,
+            "initial_shared_version": 10023105,
+        },
+        {
+            "object_id": VERIFIED_PYTH_PRICE_INFO_OBJECTS["USDC_USD"],
+            "name": "Pyth USDC/USD PriceInfoObject",
+            "protocol": "Pyth",
+            "package_id": PYTH_PRICE_PACKAGE_ID,
+            "type_tag": f"{PYTH_PRICE_PACKAGE_ID}::price_info::PriceInfoObject",
+            "version": 1058482377,
+            "initial_shared_version": 10023106,
+        },
+    ],
+    "x_oracle": [
+        {
+            "object_id": "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f",
+            "name": "XOracle State",
+            "protocol": "x_oracle",
+            "package_id": XORACLE_RULES_PACKAGE_ID,
+            "type_tag": f"{XORACLE_RULES_PACKAGE_ID}::x_oracle::XOracle",
+            "version": 1058482377,
+            "initial_shared_version": 13538320,
+        },
+        {
+            "object_id": VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"],
+            "name": "Pyth SUI/USD PriceInfoObject",
+            "protocol": "Pyth",
+            "package_id": PYTH_PRICE_PACKAGE_ID,
+            "type_tag": f"{PYTH_PRICE_PACKAGE_ID}::price_info::PriceInfoObject",
+            "version": 1058482377,
+            "initial_shared_version": 10023105,
+        },
+    ],
+    "wormhole_bridge": [
+        {
+            "object_id": "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c",
+            "name": "Wormhole State",
+            "protocol": "Wormhole",
+            "package_id": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+            "type_tag": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a::state::State",
+            "version": 1058482377,
+            "initial_shared_version": 10023000,
+        },
+    ],
+    "aftermath": [
+        {
+            "object_id": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+            "name": "Aftermath Protocol Registry",
+            "protocol": "Aftermath",
+            "package_id": AFTERMATH_CORE_PACKAGE_ID,
+            "type_tag": f"{AFTERMATH_CORE_PACKAGE_ID}::pool::PoolRegistry",
+            "version": 1058482377,
+            "initial_shared_version": 22000001,
+        },
+    ],
+    "bucket": [
+        {
+            "object_id": "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+            "name": "Bucket Protocol Core",
+            "protocol": "Bucket",
+            "package_id": BUCKET_CORE_PACKAGE_ID,
+            "type_tag": f"{BUCKET_CORE_PACKAGE_ID}::buck::BucketProtocol",
+            "version": 1058482377,
+            "initial_shared_version": 25000001,
+        },
+    ],
+    "turbos": [
+        {
+            "object_id": "0xf1cf0e81048df168ebeb1b8030fad24b3e0b53ae827c25053fff0779c1445b6f",
+            "name": "Turbos CLMM Versioned",
+            "protocol": "Turbos",
+            "package_id": TURBOS_CLMM_PACKAGE_ID,
+            "type_tag": f"{TURBOS_CLMM_PACKAGE_ID}::pool::Versioned",
+            "version": 1058482377,
+            "initial_shared_version": 21000001,
+        },
+    ],
+    "haedal": [
+        {
+            "object_id": "0x47b224762220393057ebf4f70501b6e657c3e56684737568439a04f80849b2ca",
+            "name": "Haedal Staking Pool",
+            "protocol": "Haedal",
+            "package_id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            "type_tag": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3::staking::Staking",
+            "version": 1058482377,
+            "initial_shared_version": 31000001,
+        },
+    ],
+    "kriya": [
+        {
+            "object_id": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "name": "Kriya CLMM Package Registry",
+            "protocol": "Kriya",
+            "package_id": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "type_tag": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66::spot_dex::Pool",
+            "version": 1058482377,
+            "initial_shared_version": 32000001,
+        },
+    ],
+    "nemo": [
+        {
+            "object_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            "name": "Nemo Yield Market State",
+            "protocol": "Nemo",
+            "package_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            "type_tag": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7::market::MarketState",
+            "version": 1058482377,
+            "initial_shared_version": 33000001,
+        },
+    ],
+    "typus": [
+        {
+            "object_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+            "name": "Typus Vault Registry",
+            "protocol": "Typus",
+            "package_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+            "type_tag": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07::typus::TypusRegistry",
+            "version": 1058482377,
+            "initial_shared_version": 34000001,
+        },
+    ],
+}
+
+_SUI_CLOCK_SHARED_OBJ_RECORD: dict = {
+    "object_id": "0x0000000000000000000000000000000000000000000000000000000000000006",
+    "name": "Sui Clock",
+    "protocol": "Sui_System",
+    "package_id": "0x0000000000000000000000000000000000000000000000000000000000000002",
+    "type_tag": "0x0000000000000000000000000000000000000000000000000000000000000002::clock::Clock",
+    "version": 1001718219,
+    "initial_shared_version": 1,
+}
+
+_MAINNET_REGISTRY_CACHE: dict[str, dict] = {}
+_SUPPLEMENTAL_CORPUS_CACHE: dict[str, dict] = {}
+
+
+def normalize_mainnet_checkpoint(checkpoint: int | str | None) -> int:
+    """Normalize legacy checkpoint 339738000 (and unset/non-positive values) to pinned Mainnet 341905794."""
+    try:
+        cp = int(checkpoint) if checkpoint is not None else MAINNET_LATEST_CHECKPOINT
+    except (TypeError, ValueError):
+        cp = MAINNET_LATEST_CHECKPOINT
+    if cp <= 0 or cp == 339738000:
+        return 341905794
+    return cp
+
+
+def load_mainnet_registry_and_normalized_modules(workspace_dir: Path | None = None) -> dict:
+    """Load real Mainnet Shared Objects and Package IDs from `data/knowledge/sui_mainnet_live_registry.json`
+    and stream `data/corpus/live_sui_mainnet_normalized_modules.jsonl` (`F-34`)."""
+    ws = workspace_dir or WORKSPACE_DIR
+    cache_key = str(ws.resolve())
+    if cache_key in _MAINNET_REGISTRY_CACHE:
+        return _MAINNET_REGISTRY_CACHE[cache_key]
+
+    reg_path = ws / "data" / "knowledge" / "sui_mainnet_live_registry.json"
+    norm_jsonl = ws / "data" / "corpus" / "live_sui_mainnet_normalized_modules.jsonl"
+
+    registry_shared_objects: list[dict] = []
+    registry_packages: list[dict] = []
+    if reg_path.is_file():
+        try:
+            reg_data = json.loads(reg_path.read_text(encoding="utf-8"))
+            registry_shared_objects = list(reg_data.get("shared_objects") or [])
+            registry_packages = list(reg_data.get("packages") or [])
+        except Exception:
+            pass
+
+    normalized_modules_count = 0
+    normalized_package_ids: set[str] = set()
+    normalized_struct_types: dict[str, list[str]] = {}
+    if norm_jsonl.is_file():
+        try:
+            with open(norm_jsonl, "r", encoding="utf-8", errors="ignore") as nf:
+                for line in nf:
+                    if not line.strip():
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    normalized_modules_count += 1
+                    pkg_id = _canonical_move_address(str(rec.get("package_id") or ""))
+                    if pkg_id:
+                        normalized_package_ids.add(pkg_id)
+                    mod_name = str(rec.get("module_name") or "").strip()
+                    raw_structs = rec.get("structs_json") or "{}"
+                    try:
+                        s_dict = json.loads(raw_structs) if isinstance(raw_structs, str) else raw_structs
+                        if isinstance(s_dict, dict):
+                            for sname, smeta in s_dict.items():
+                                ab = ((smeta or {}).get("abilities") or {}).get("abilities") or []
+                                if "Key" in ab or "key" in ab:
+                                    normalized_struct_types.setdefault(pkg_id, []).append(f"{pkg_id}::{mod_name}::{sname}")
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    res = {
+        "registry_path": str(reg_path),
+        "normalized_jsonl_path": str(norm_jsonl),
+        "registry_shared_objects": registry_shared_objects,
+        "registry_packages": registry_packages,
+        "normalized_modules_count": normalized_modules_count,
+        "normalized_package_ids": sorted(normalized_package_ids),
+        "normalized_key_struct_types": normalized_struct_types,
+    }
+    _MAINNET_REGISTRY_CACHE[cache_key] = res
+    return res
+
+
+def generate_target_movy_objects(
+    ipc_dir: str | None = None,
+    workspace_dir: Path | None = None,
+    checkpoint: int | None = None,
+) -> dict[str, str]:
+    """Write real Mainnet Shared Objects + Package IDs into `<ipc_dir>/movy_objects_<target>.json`
+    for all 21 active targets (`F-34`), aligned with `vm_execution_bridge.rs::load_gate_a_validated_object_ids`
+    and `checkpoint = 341905794` (never Clock-only `0x6`)."""
+    eff_ipc = ipc_dir or SHM_IPC
+    os.makedirs(eff_ipc, exist_ok=True)
+    eff_cp = normalize_mainnet_checkpoint(checkpoint)
+    reg_info = load_mainnet_registry_and_normalized_modules(workspace_dir=workspace_dir)
+
+    reg_by_proto: dict[str, list[dict]] = {}
+    for so in reg_info.get("registry_shared_objects", []):
+        if not isinstance(so, dict):
+            continue
+        oid = str(so.get("object_id") or "").strip()
+        if not oid:
+            continue
+        proto = str(so.get("protocol") or "").lower()
+        norm_oid = _canonical_move_address(oid)
+        entry = {
+            "object_id": norm_oid,
+            "name": str(so.get("name") or proto),
+            "protocol": str(so.get("protocol") or "Sui_Mainnet"),
+            "package_id": _canonical_move_address(str(so.get("type_tag") or "").split("::")[0]) if "::" in str(so.get("type_tag") or "") else "",
+            "type_tag": str(so.get("type_tag") or "0x2::object::SharedObject"),
+            "version": int(so.get("version") or 1058482377),
+            "initial_shared_version": int(so.get("initial_shared_version") or so.get("version") or 1574139),
+            "is_consensus_shared": bool(so.get("is_consensus_shared", True)),
+            "checkpoint": eff_cp,
+            "source": "sui_mainnet_live_registry",
+        }
+        reg_by_proto.setdefault(proto, []).append(entry)
+
+    target_source_keys: dict[str, tuple[str, ...]] = {
+        "cetus_clmm": ("cetus_clmm", "cetus"),
+        "w9_clmm_hydrated": ("cetus_clmm", "cetus"),
+        "deepbook": ("deepbook", "deepbook_v3"),
+        "w10_orderbook_hydrated": ("deepbook", "deepbook_v3"),
+        "navi_prime": ("navi_prime",),
+        "scallop_protocol": ("scallop_protocol", "scallop"),
+        "suilend": ("suilend",),
+        "pyth_oracle": ("pyth_oracle", "pyth"),
+        "x_oracle": ("x_oracle", "pyth_oracle"),
+        "sui_x_oracle_rules": ("x_oracle", "pyth_oracle"),
+        "aftermath": ("aftermath",),
+        "bucket": ("bucket", "bucket_protocol"),
+        "turbos": ("turbos",),
+        "turbos_bucket_aftermath": ("turbos", "bucket", "aftermath"),
+        "haedal": ("haedal",),
+        "kriya": ("kriya",),
+        "nemo": ("nemo",),
+        "typus": ("typus",),
+        "wormhole_bridge": ("wormhole_bridge", "wormhole"),
+        "triplet1_cetus_navi_deepbook": ("cetus_clmm", "navi_prime", "deepbook"),
+        "triplet2_scallop_suilend_xoracle": ("scallop_protocol", "suilend", "x_oracle"),
+    }
+
+    written: dict[str, str] = {}
+    for target in ALL_21_MOVY_OBJECT_TARGETS:
+        entries: list[dict] = []
+        seen_ids: set[str] = set()
+
+        def _append_rec(rec: dict, source_label: str) -> None:
+            oid = _canonical_move_address(str(rec.get("object_id") or ""))
+            if not oid or oid == ("0x" + "0" * 64) or oid in seen_ids:
+                return
+            seen_ids.add(oid)
+            item = dict(rec)
+            item["object_id"] = oid
+            item["target"] = target
+            item["checkpoint"] = eff_cp
+            item["is_consensus_shared"] = bool(item.get("is_consensus_shared", True))
+            item.setdefault("source", source_label)
+            entries.append(item)
+
+        keys = target_source_keys.get(target, (target,))
+        for k in keys:
+            for rec in CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET.get(k, []):
+                _append_rec(rec, "canonical_mainnet_catalog")
+            for rec in reg_by_proto.get(k.lower(), []):
+                _append_rec(rec, "sui_mainnet_live_registry")
+
+        # Include Clock 0x6 only AFTER real protocol shared objects (never Clock-only!)
+        _append_rec(_SUI_CLOCK_SHARED_OBJ_RECORD, "sui_system_clock")
+
+        out_path = os.path.join(eff_ipc, f"movy_objects_{target}.json")
+        tmp_path = f"{out_path}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(entries, f, indent=2)
+        os.replace(tmp_path, out_path)
+        written[target] = out_path
+    return written
+
+
+def _map_protocol_name_to_target(proto_name: str) -> str:
+    low = str(proto_name or "").strip().lower()
+    if "cetus" in low:
+        return "cetus_clmm"
+    if "deepbook" in low:
+        return "deepbook"
+    if "navi" in low:
+        return "navi_prime"
+    if "scallop" in low:
+        return "scallop_protocol"
+    if "suilend" in low:
+        return "suilend"
+    if "x_oracle" in low or "xoracle" in low:
+        return "x_oracle"
+    if "pyth" in low:
+        return "pyth_oracle"
+    if "turbos" in low:
+        return "turbos_bucket_aftermath"
+    if "bucket" in low:
+        return "bucket"
+    if "aftermath" in low:
+        return "aftermath"
+    if "wormhole" in low:
+        return "wormhole_bridge"
+    return "cetus_clmm"
+
+
+def load_supplemental_corpus_and_mission_sources(
+    workspace_dir: Path | None = None,
+    max_eval_rows: int = 128,
+    min_priority_weight: float = 0.25,
+) -> dict:
+    """Load missing data/ sources (`F-39`) cleanly & memory-safely:
+    - `data/verified_multi_combination_audit_20261105.json`
+    - `data/findings/synthesized_cross_protocol_defect_missions.json`
+    - `data/seeds/SEED-COMB-*.json` (plus `data/shm_ipc/seeds/*.json`)
+    - Streaming reader over `data/corpus/function_defect_eval_space_373740.jsonl.gz`
+    """
+    ws = workspace_dir or WORKSPACE_DIR
+    cache_key = f"{ws.resolve()}:{max_eval_rows}:{min_priority_weight}"
+    if cache_key in _SUPPLEMENTAL_CORPUS_CACHE:
+        return _SUPPLEMENTAL_CORPUS_CACHE[cache_key]
+
+    hints_by_target: dict[str, list[str]] = {}
+    combos_by_target: dict[str, list[dict]] = {}
+    scores_by_target: dict[str, dict[str, int]] = {}
+    stats = {
+        "verified_multi_combination_count": 0,
+        "synthesized_cross_protocol_count": 0,
+        "seed_comb_count": 0,
+        "eval_373740_streamed_rows": 0,
+        "eval_373740_selected_rows": 0,
+    }
+
+    # 1. data/verified_multi_combination_audit_20261105.json
+    audit_path = ws / "data" / "verified_multi_combination_audit_20261105.json"
+    if audit_path.is_file():
+        try:
+            audit_data = json.loads(audit_path.read_text(encoding="utf-8"))
+            for item in audit_data.get("verified_multi_combination_defects") or []:
+                if not isinstance(item, dict):
+                    continue
+                stats["verified_multi_combination_count"] += 1
+                protos = item.get("protocols") or []
+                mods = item.get("modules") or []
+                did = str(item.get("id") or "MC")
+                oracle = str(item.get("oracle") or "AuditOracle")
+                for p in protos:
+                    tgt = _map_protocol_name_to_target(p)
+                    for mod in mods:
+                        hints_by_target.setdefault(tgt, []).append(f"{did}:{oracle}:{mod}")
+                        scores_by_target.setdefault(tgt, {})[f"{mod}::audit_target"] = 915
+        except Exception:
+            pass
+
+    # 2. data/findings/synthesized_cross_protocol_defect_missions.json
+    missions_path = ws / "data" / "findings" / "synthesized_cross_protocol_defect_missions.json"
+    if missions_path.is_file():
+        try:
+            m_data = json.loads(missions_path.read_text(encoding="utf-8"))
+            for item in m_data.get("synthesized_cross_protocol_missions") or []:
+                if not isinstance(item, dict):
+                    continue
+                stats["synthesized_cross_protocol_count"] += 1
+                mid = str(item.get("mission_id") or "SYNTH-MISSION")
+                protos = [_map_protocol_name_to_target(p) for p in (item.get("target_protocols") or [])]
+                if not protos:
+                    continue
+                combo_rec = {
+                    "combo_id": mid,
+                    "title": str(item.get("title") or mid),
+                    "protocols": protos,
+                    "defect_classes": list(item.get("defect_classes") or []),
+                    "source": "synthesized_cross_protocol_defect_missions",
+                }
+                for tgt in protos:
+                    combos_by_target.setdefault(tgt, []).append(combo_rec)
+                    hints_by_target.setdefault(tgt, []).append(f"{mid}:{','.join(item.get('defect_classes') or [])}")
+        except Exception:
+            pass
+
+    # 3. data/seeds/SEED-COMB-*.json & data/shm_ipc/seeds/*.json
+    seed_files = sorted(glob.glob(str(ws / "data" / "seeds" / "SEED-COMB-*.json")))
+    if not seed_files:
+        seed_files = sorted(glob.glob(str(ws / "data" / "shm_ipc" / "seeds" / "*.json")))[:128]
+    for sf in seed_files[:128]:
+        try:
+            sdata = json.loads(Path(sf).read_text(encoding="utf-8"))
+            if not isinstance(sdata, dict):
+                continue
+            stats["seed_comb_count"] += 1
+            raw_tgt = str(sdata.get("target") or sdata.get("protocol") or Path(sf).stem)
+            tgt = _map_protocol_name_to_target(raw_tgt)
+            sid = str(sdata.get("seed_id") or Path(sf).stem)
+            hints_by_target.setdefault(tgt, []).append(f"SEED:{sid}")
+        except Exception:
+            continue
+
+    # 4. Streaming reader for data/corpus/function_defect_eval_space_373740.jsonl.gz (low memory)
+    eval_gz = ws / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
+    top_eval_vectors: list[dict] = []
+    if eval_gz.is_file():
+        try:
+            with gzip.open(eval_gz, "rt", encoding="utf-8", errors="ignore") as gf:
+                for line in gf:
+                    if not line.strip():
+                        continue
+                    stats["eval_373740_streamed_rows"] += 1
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    prio = float(row.get("priority_weight") or 0.0)
+                    if prio >= min_priority_weight and len(top_eval_vectors) < max_eval_rows:
+                        top_eval_vectors.append({
+                            "eval_vector_id": row.get("eval_vector_id"),
+                            "function_name": row.get("function_name"),
+                            "defect_class_id": row.get("defect_class_id"),
+                            "severity": row.get("severity"),
+                            "priority_weight": prio,
+                        })
+                    # Bound scan per cycle in orchestrator so 60s loop remains sub-second
+                    if stats["eval_373740_streamed_rows"] >= 5000 and len(top_eval_vectors) >= max_eval_rows:
+                        break
+        except Exception:
+            pass
+    stats["eval_373740_selected_rows"] = len(top_eval_vectors)
+
+    res = {
+        "stats": stats,
+        "hints_by_target": hints_by_target,
+        "combos_by_target": combos_by_target,
+        "scores_by_target": scores_by_target,
+        "top_eval_vectors": top_eval_vectors,
+    }
+    _SUPPLEMENTAL_CORPUS_CACHE[cache_key] = res
+    return res
+
+
 def _merge_dict_list_by_key(existing_list: list, incoming_list: list, key_field: str) -> list:
     """Merge two lists of dicts/values while preserving order and deduplicating by `key_field`."""
     merged: list = []
@@ -1852,6 +2573,9 @@ def generate_target_movy_controls(
                 "disabled_mutators": [],
             }
 
+    supp_data = load_supplemental_corpus_and_mission_sources()
+    eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
+
     written: dict[str, str] = {}
     now_ms = int(time.time() * 1000)
     for target, profile in target_profiles_to_process.items():
@@ -1879,11 +2603,19 @@ def generate_target_movy_controls(
         for k, v in profile["function_scores"].items():
             clean_k = _sanitize_function_score_key(k)
             merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), int(v))
+        for k, v in (supp_data.get("scores_by_target", {}).get(target) or {}).items():
+            clean_k = _sanitize_function_score_key(k)
+            merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), int(v))
 
         magic_numbers: list[str] = []
         for m in list(existing.get("magic_numbers") or []) + witness_magic_by_target.get(target, []):
             ms = str(m).strip()
-            if ms and ms not in magic_numbers:
+            if not ms or ms in ("0", "0x0"):
+                continue
+            low_ms = ms.lower()
+            if (low_ms.startswith("#x") or low_ms.startswith("0x")) and all(c == "0" for c in low_ms[2:]):
+                continue
+            if ms not in magic_numbers:
                 magic_numbers.append(ms)
         magic_numbers = magic_numbers[:32]
 
@@ -1895,9 +2627,13 @@ def generate_target_movy_controls(
             )
         )
         preserved_ptb_commands = _merge_unique_str_list(existing.get("ptb_commands") or [], [])
-        preserved_kuzu_hints = _merge_unique_str_list(existing.get("kuzu_hints") or [], [])
+        existing_hints = list(existing.get("kuzu_hints") or [])
+        supp_hints = list(supp_data.get("hints_by_target", {}).get(target) or [])
+        preserved_kuzu_hints = existing_hints if existing_hints else _merge_unique_str_list([], supp_hints)
         preserved_invariants = _merge_dict_list_by_key(existing.get("invariants") or [], [], "invariant_id")
-        preserved_auto_combos = _merge_dict_list_by_key(existing.get("auto_combos") or [], [], "combo_id")
+        existing_combos = list(existing.get("auto_combos") or [])
+        supp_combos = list(supp_data.get("combos_by_target", {}).get(target) or [])
+        preserved_auto_combos = existing_combos if existing_combos else _merge_dict_list_by_key([], supp_combos, "combo_id")
         preserved_grounded_smt = _merge_unique_str_list(existing.get("grounded_smt_files") or [], [])
         preserved_ptb_cmd_objs = list(existing.get("ptb_command_objects") or [])
         preserved_taint_flows = list(existing.get("kuzu_cpg_taint_flows") or [])
@@ -1935,7 +2671,7 @@ def generate_target_movy_controls(
             "package_digest": pkg_digest,
             "target_module": t_mod,
             "target_function": t_fn,
-            "checkpoint": MAINNET_LATEST_CHECKPOINT,
+            "checkpoint": eff_checkpoint,
             "epoch": MAINNET_LATEST_EPOCH,
             "rpc_endpoint": PARALLAX_RPC,
             "function_scores": merged_scores,
@@ -1963,6 +2699,11 @@ def generate_target_movy_controls(
             payload["kuzu_cpg_taint_flows"] = preserved_taint_flows
         if preserved_treetrace:
             payload["treetrace_feedback"] = preserved_treetrace
+        if supp_hints:
+            payload["supplemental_hints"] = supp_hints[:32]
+        if supp_combos:
+            payload["supplemental_missions"] = supp_combos[:16]
+        payload["supplemental_corpus_stats"] = supp_data.get("stats", {})
         if isinstance(existing.get("targets"), list) and existing["targets"]:
             updated_targets = []
             for t_entry in existing["targets"]:
@@ -1996,6 +2737,7 @@ def generate_target_movy_controls(
                 os.replace(local_tmp, local_ctrl)
             except Exception:
                 pass
+    generate_target_movy_objects(ipc_dir=eff_ipc, checkpoint=eff_checkpoint)
     return written
 
 
@@ -2433,11 +3175,35 @@ def materialize_autocombo_and_elite_ptb_seeds(
     return summary
 
 
+def _is_nonzero_hex_or_int(raw_val) -> bool:
+    s = str(raw_val or "").strip().lower()
+    if not s:
+        return False
+    try:
+        if s.startswith("0x") or s.startswith("#x"):
+            return int(s[2:], 16) > 0
+        if s.startswith("#b"):
+            return int(s[2:], 2) > 0
+        return int(s, 10) > 0
+    except ValueError:
+        return False
+
+
+def _filter_nonzero_magic_list(raw_vals: list) -> list[str]:
+    out: list[str] = []
+    for v in raw_vals or []:
+        s = str(v or "").strip()
+        if _is_nonzero_hex_or_int(s) and s not in out:
+            out.append(s)
+    return out
+
+
 def inject_smt_witnesses_into_ipc_and_queues():
     """Read strictly grounded cvc5/Z3 SAT witnesses and inject balanced per-target witnesses into
     /dev/shm/shadow_ipc and target solver_witnesses/ dirs. NEVER emits empty MakeMoveVec-only queue seeds."""
     log("Injecting grounded Dual-Solver SAT witness models into IPC and solver_witnesses/...")
     os.makedirs(SHM_IPC, exist_ok=True)
+    eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
 
     if not os.path.exists(SOLVER_METRICS):
         log(f"Solver metrics {SOLVER_METRICS} not available yet.")
@@ -2459,9 +3225,21 @@ def inject_smt_witnesses_into_ipc_and_queues():
     ]
     for r in sat_races:
         if "witness_hex" in r and isinstance(r["witness_hex"], list):
-            r["witness_hex"] = [normalize_smt_hex_to_0x_u256(h) for h in r["witness_hex"]]
-        if not isinstance(r.get("checkpoint"), int) or r.get("checkpoint", 0) <= 0:
-            r["checkpoint"] = MAINNET_LATEST_CHECKPOINT
+            r["witness_hex"] = [
+                nh
+                for nh in (normalize_smt_hex_to_0x_u256(h) for h in r["witness_hex"])
+                if _is_nonzero_hex_or_int(nh)
+            ]
+        if "witness_u64" in r and isinstance(r["witness_u64"], list):
+            r["witness_u64"] = [
+                int(w) & 0xFFFFFFFFFFFFFFFF
+                for w in r["witness_u64"]
+                if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
+            ]
+        if "magic_numbers" in r and isinstance(r["magic_numbers"], list):
+            r["magic_numbers"] = _filter_nonzero_magic_list(r["magic_numbers"])
+        if not isinstance(r.get("checkpoint"), int) or r.get("checkpoint", 0) <= 0 or r.get("checkpoint") == 339738000:
+            r["checkpoint"] = eff_checkpoint
     log(f"Found {len(sat_races)} grounded SAT races in solver metrics out of {data.get('total_races', 0)} total races.")
 
     # Enforce per-target round-robin cap (max 2 per target, up to 24 total) on SHM_WITNESSES
@@ -2499,8 +3277,17 @@ def inject_smt_witnesses_into_ipc_and_queues():
 
     for idx, race in enumerate(balanced_shm):
         pred = race.get("predicate", "GROUNDED_SMT")
-        witness_hex = [normalize_smt_hex_to_0x_u256(h) for h in race.get("witness_hex", [])]
-        witness_u64 = [int(w) & 0xFFFFFFFFFFFFFFFF for w in race.get("witness_u64", []) if isinstance(w, (int, float, str)) and str(w).isdigit()]
+        witness_hex = [
+            nh
+            for nh in (normalize_smt_hex_to_0x_u256(h) for h in race.get("witness_hex", []))
+            if _is_nonzero_hex_or_int(nh)
+        ]
+        witness_u64 = [
+            int(w) & 0xFFFFFFFFFFFFFFFF
+            for w in race.get("witness_u64", [])
+            if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
+        ]
+        magic_numbers = _filter_nonzero_magic_list([str(u) for u in witness_u64[:8]] + witness_hex[:4])
         race_target = str(race.get("target") or "").strip()
         target = race_target if race_target in TARGET_COMMANDS else all_targets[idx % len(all_targets)]
 
@@ -2508,13 +3295,13 @@ def inject_smt_witnesses_into_ipc_and_queues():
             "grounded": True,
             "provenance": "BYTECODE_GROUNDED_SMT2",
             "target": target,
-            "checkpoint": MAINNET_LATEST_CHECKPOINT,
+            "checkpoint": eff_checkpoint,
             "seed_path": race.get("seed_path", ""),
             "predicate": pred,
             "winner": race.get("winner"),
             "witness_u64": witness_u64[:8],
             "witness_hex": witness_hex[:8],
-            "magic_numbers": [str(u) for u in witness_u64[:8]] + witness_hex[:4],
+            "magic_numbers": magic_numbers,
         }
 
         # Write target-bound solver_witnesses/sat_witness_<idx>.json for executor.rs live ingestion
@@ -2811,8 +3598,12 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
                 if race_record["winner"] == "z3"
                 else race_record["cvc5"].get("raw_output", "")
             )
-            hex_vals = [normalize_smt_hex_to_0x_u256(h) for h in re.findall(r"#x[0-9a-fA-F]{4,64}", winning_out or "")]
-            u64_vals = [int(h[2:][-16:], 16) for h in hex_vals]
+            hex_vals = [
+                nh
+                for nh in (normalize_smt_hex_to_0x_u256(h) for h in re.findall(r"#x[0-9a-fA-F]{4,64}", winning_out or ""))
+                if _is_nonzero_hex_or_int(nh)
+            ]
+            u64_vals = [int(h[2:][-16:], 16) for h in hex_vals if int(h[2:][-16:], 16) > 0]
             race_record["witness_hex"] = hex_vals[:8]
             if hex_vals:
                 wit_dir = os.path.join(movy_run_dir, "solver_witnesses")
@@ -2829,7 +3620,7 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
                                 "winner": race_record["winner"],
                                 "witness_u64": u64_vals[:8],
                                 "witness_hex": hex_vals[:8],
-                                "magic_numbers": [str(u) for u in u64_vals[:8]] + hex_vals[:4],
+                                "magic_numbers": _filter_nonzero_magic_list([str(u) for u in u64_vals[:8]] + hex_vals[:4]),
                             },
                             wf,
                             indent=2,
@@ -3400,6 +4191,7 @@ def run_single_pass():
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
+    generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
     scan_status = run_parallel_orthogonal_scans()
