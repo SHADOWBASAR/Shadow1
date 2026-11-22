@@ -201,7 +201,18 @@ def test_pkg20_pyth_feed_telemetry_all_three_states_and_no_placeholder(
     monkeypatch.delenv("PYTH_API_KEY", raising=False)
     monkeypatch.delenv("SHADOW_PYTH_HERMES_HTTP_STATUS", raising=False)
 
-    # State 1: ONCHAIN_CHECKPOINT_341905794 (no API key, no VAA, dummy placeholder in existing control rejected)
+    # State 1: No Hermes VAA and no local object => fail closed; no checkpoint-only price.
+    from scripts import pyth_price_info_reader as reader
+    import urllib.error
+
+    def deny_hermes(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 401, "denied", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", deny_hermes)
+    monkeypatch.setattr(
+        reader, "get_price_info_object_grpc",
+        lambda *_args: (_ for _ in ()).throw(OSError("offline")),
+    )
     dummy_ctrl = ipc_dir / "movy_control_suilend.json"
     dummy_ctrl.write_text(
         json.dumps({"target_name": "suilend", "pyth_vaa_prefix": "504e415501000000"}),
@@ -215,7 +226,7 @@ def test_pkg20_pyth_feed_telemetry_all_three_states_and_no_placeholder(
     suilend_ctrl = json.loads(Path(written["suilend"]).read_text(encoding="utf-8"))
     assert "pyth_vaa_prefix" not in suilend_ctrl
     tel1 = suilend_ctrl["pyth_feed_telemetry"]
-    assert tel1["status"] == "ONCHAIN_CHECKPOINT_341905794"
+    assert tel1["status"] == "AUTH_REQUIRED_401"
     assert tel1["hermes_ready_only"] is True
     assert tel1["vaa_verified"] is False
     assert tel1["price_valid"] is False
@@ -225,7 +236,7 @@ def test_pkg20_pyth_feed_telemetry_all_three_states_and_no_placeholder(
     assert tel1["epoch_ms"] > 0
     assert tel1["feed_ids"] == PYTH_CANONICAL_FEED_IDS
     shm_tel = json.loads((ipc_dir / "pyth_feed_telemetry.json").read_text(encoding="utf-8"))
-    assert shm_tel["status"] == "ONCHAIN_CHECKPOINT_341905794"
+    assert shm_tel["status"] == "AUTH_REQUIRED_401"
 
     # State 2: AUTH_REQUIRED_401
     monkeypatch.setenv("SHADOW_PYTH_HERMES_HTTP_STATUS", "401")

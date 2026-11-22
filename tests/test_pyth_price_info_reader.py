@@ -1,0 +1,164 @@
+"""Isolated Hermes and local :9005 PriceInfoObject reader regression tests."""
+
+import base64
+import io
+import json
+import sys
+import types
+import urllib.error
+from pathlib import Path
+
+import pytest
+from google.protobuf import struct_pb2
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts import movy_dual_solver_sync_orchestrator as orch
+from scripts import pyth_price_info_reader as reader
+
+
+def _varint(value):
+    encoded = bytearray()
+    while value > 127:
+        encoded.append((value & 127) | 128)
+        value >>= 7
+    encoded.append(value)
+    return bytes(encoded)
+
+
+def _wire(tag, value):
+    if isinstance(value, int):
+        return _varint(tag << 3) + _varint(value)
+    return _varint((tag << 3) | 2) + _varint(len(value)) + value
+
+
+def _onchain_response(object_id, feed_id):
+    content = {
+        "price_info": {
+            "price_feed": {
+                "price_identifier": {"bytes": base64.b64encode(bytes.fromhex(feed_id[2:])).decode()},
+                "price": {
+                    "price": {"magnitude": "325000000", "negative": False},
+                    "expo": {"magnitude": "8", "negative": True},
+                    "timestamp": "1793923544",
+                },
+            },
+            "arrival_time": "1793923545",
+        }
+    }
+    value = struct_pb2.Value()
+    value.struct_value.update(content)
+    obj = b"".join((
+        _wire(2, object_id.encode()), _wire(3, 42), _wire(4, b"object-digest"),
+        _wire(6, (orch.PYTH_PRICE_PACKAGE_ID + "::price_info::PriceInfoObject").encode()),
+        _wire(100, value.SerializeToString()),
+    ))
+    return _wire(1, obj)
+
+
+def _clean_environment(monkeypatch):
+    for name in ("SHADOW_PYTH_VAA_HEX", "SHADOW_PYTH_HERMES_HTTP_STATUS", "PYTH_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_hermes_200_signed_vaa_with_explicit_user_agent(tmp_path, monkeypatch):
+    _clean_environment(monkeypatch)
+    vaa_hex = "ab" * 96  # Synthetic response fixture; no claim of cryptographic verification.
+
+    def fake_urlopen(request, timeout):
+        assert request.full_url.startswith("https://hermes.pyth.network/v2/updates/price/latest?")
+        assert request.get_header("User-agent") == "SHADOW-Pyth-PriceReader/1.0"
+        assert request.get_header("Accept") == "application/json"
+        assert request.get_header("Authorization") is None
+        assert timeout == 5.0
+        return io.BytesIO(json.dumps({"binary": {"data": [vaa_hex]}, "parsed": [
+            {"price": {"price": "325000000", "expo": -8}}
+        ]}).encode())
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    vaa, telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert vaa == vaa_hex
+    assert telemetry["status"] == "HERMES_VERIFIED_VAA"
+    assert telemetry["observed_price_usd"] == pytest.approx(3.25)
+    assert telemetry["http_status"] == 200
+    assert telemetry["vaa_hex"] == vaa_hex
+    assert json.loads((tmp_path / "pyth_vaa_cache.json").read_text())["vaa_hex"] == vaa_hex
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_hermes_auth_failure_stays_fail_closed_without_onchain_object(tmp_path, monkeypatch, status):
+    _clean_environment(monkeypatch)
+
+    def rejected(request, timeout):
+        assert request.get_header("Authorization") is None
+        raise urllib.error.HTTPError(request.full_url, status, "denied", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", rejected)
+    monkeypatch.setattr(reader, "get_price_info_object_grpc", lambda *_args: (_ for _ in ()).throw(OSError("offline")))
+    vaa, telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert vaa is None
+    assert telemetry["status"] == "AUTH_REQUIRED_401"
+    assert telemetry["http_status"] == status
+    assert telemetry["vaa_verified"] is False
+    assert telemetry["price_valid"] is False
+    assert telemetry["observed_price_usd"] is None
+    assert not (tmp_path / "pyth_vaa_cache.json").exists()
+
+
+def test_local_grpc_getobject_decodes_price_and_orchestrator_uses_it(tmp_path, monkeypatch):
+    _clean_environment(monkeypatch)
+    object_id = orch.VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]
+    feed_id = orch.PYTH_CANONICAL_FEED_IDS["SUI_USD"]
+    response = _onchain_response(object_id, feed_id)
+    calls = []
+
+    class Channel:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def unary_unary(self, method):
+            assert method == "/sui.rpc.v2.LedgerService/GetObject"
+
+            def invoke(request, timeout):
+                calls.append((request, timeout))
+                assert object_id.encode() in request
+                return response
+
+            return invoke
+
+    def channel(endpoint):
+        assert endpoint == "127.0.0.1:9005"
+        return Channel()
+
+    monkeypatch.setitem(sys.modules, "grpc", types.SimpleNamespace(insecure_channel=channel))
+    obj = reader.get_price_info_object_grpc(object_id)
+    evidence = reader.price_telemetry_from_object(obj, object_id, feed_id, 341905794)
+    assert evidence["observed_price_usd"] == pytest.approx(3.25)
+    assert evidence["freshness_epoch_ms"] == 1793923544000
+    assert evidence["object_version"] == 42
+    assert evidence["vaa_verified"] is False
+    assert evidence["price_valid"] is True
+
+    def rejected(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "denied", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", rejected)
+    vaa, telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert vaa is None
+    assert telemetry["status"] == "ONCHAIN_PYTH_PRICE_INFO"
+    assert telemetry["http_status"] == 403
+    assert telemetry["observed_price_usd"] == pytest.approx(3.25)
+    assert telemetry["vaa_verified"] is False
+    assert len(calls) == 2
+
+    with pytest.raises(ValueError, match="feed identifier mismatch"):
+        reader.price_telemetry_from_object(obj, object_id, orch.PYTH_CANONICAL_FEED_IDS["USDC_USD"], 341905794)
+    with pytest.raises(ValueError, match="object ID/checkpoint mismatch"):
+        reader.price_telemetry_from_object(obj, object_id, feed_id, 341905793)
+    with pytest.raises(ValueError, match="only local"):
+        reader.get_price_info_object_grpc(object_id, endpoint="public.example:9005")

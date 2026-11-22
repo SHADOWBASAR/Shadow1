@@ -406,50 +406,55 @@ def resolve_real_pyth_vaa_with_telemetry(
                         vaa_hex=valid_cached,
                         observed_price_usd=_extract_observed_price(cached.get("observed_price_usd")),
                     )
-                if cached.get("http_status") in (401, 403):
-                    return None, _make_telemetry(
-                        status="AUTH_REQUIRED_401",
-                        vaa_verified=False,
-                        hermes_ready_only=True,
-                        source="pyth_vaa_cache_auth_401",
-                        http_status=int(cached.get("http_status")),
-                    )
+                # A previous 401 is not a price; do not let it suppress a live
+                # on-chain GetObject read or a fresh public Hermes attempt.
         except Exception:
             pass
 
     probe_http_env = os.environ.get("SHADOW_PYTH_HERMES_HTTP_STATUS", "").strip()
-    if probe_http_env in ("401", "403"):
-        return None, _make_telemetry(
-            status="AUTH_REQUIRED_401",
-            vaa_verified=False,
-            hermes_ready_only=True,
-            source="hermes_probe_401",
-            http_status=int(probe_http_env),
-        )
 
-    api_key = os.environ.get("PYTH_API_KEY", "").strip()
-    if not api_key:
-        return None, _make_telemetry(
-            status="ONCHAIN_CHECKPOINT_341905794",
-            vaa_verified=False,
-            hermes_ready_only=True,
-            source="onchain_checkpoint_price_info_objects",
-            http_status=None,
-        )
+    # Hermes is a public read endpoint. Its 401 is an observed upstream response,
+    # not evidence that an API key exists or should be attached. Read actual fork
+    # objects even when Hermes (or an older cache/probe) returned 401.
+    def _onchain_price() -> tuple[str | None, dict[str, Any]]:
+        try:
+            from scripts.pyth_price_info_reader import get_price_info_object_grpc, price_telemetry_from_object
+
+            symbol = "SUI_USD"
+            object_id = VERIFIED_PYTH_PRICE_INFO_OBJECTS[symbol]
+            evidence = price_telemetry_from_object(
+                get_price_info_object_grpc(object_id), object_id, feed_ids[symbol], eff_checkpoint
+            )
+            evidence.update({
+                "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
+                "http_status": http_status,
+                "placeholder_rejected": True,
+                "placeholder_detected": bool(placeholder_detected),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            return None, evidence
+        except Exception:
+            return None, _make_telemetry(
+                status="AUTH_REQUIRED_401" if http_status in (401, 403) else "PYTH_TELEMETRY_MISSING",
+                vaa_verified=False,
+                hermes_ready_only=True,
+                source="hermes_unavailable_onchain_getobject_unverified",
+                http_status=http_status,
+            )
+
+    http_status = int(probe_http_env) if probe_http_env in ("401", "403") else None
 
     try:
         import urllib.error
         import urllib.request
 
         url = (
-            f"https://pyth.dourolabs.app/hermes/v2/updates/price/{int(checkpoint_unix_sec)}"
-            f"?ids[]={PYTH_CANONICAL_FEED_IDS['SUI_USD']}"
-            f"&ids[]={PYTH_CANONICAL_FEED_IDS['USDC_USD']}"
-            "&encoding=hex"
+            "https://hermes.pyth.network/v2/updates/price/latest"
+            f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
         )
         req = urllib.request.Request(
             url,
-            headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+            headers={"Accept": "application/json", "User-Agent": "SHADOW-Pyth-PriceReader/1.0"},
         )
         with urllib.request.urlopen(req, timeout=5.0) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
@@ -458,7 +463,7 @@ def resolve_real_pyth_vaa_with_telemetry(
         first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
         fetched_obs_price = _extract_observed_price(first_price_info)
         valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
-        if valid_fetched:
+        if valid_fetched and fetched_obs_price is not None:
             os.makedirs(eff_ipc, exist_ok=True)
             tmp_cache = f"{cache_path}.tmp.{os.getpid()}"
             with open(tmp_cache, "w", encoding="utf-8") as wf:
@@ -467,7 +472,7 @@ def resolve_real_pyth_vaa_with_telemetry(
                         "checkpoint_unix_sec": int(checkpoint_unix_sec),
                         "vaa_hex": valid_fetched,
                         "observed_price_usd": fetched_obs_price,
-                        "source": "pyth.dourolabs.app/hermes",
+                        "source": "hermes.pyth.network/v2/updates/price/latest",
                         "updated_at": datetime.now(timezone.utc).isoformat(),
                     },
                     wf,
@@ -478,38 +483,26 @@ def resolve_real_pyth_vaa_with_telemetry(
                 status="HERMES_VERIFIED_VAA",
                 vaa_verified=True,
                 hermes_ready_only=False,
-                source="pyth.dourolabs.app/hermes",
+                source="hermes.pyth.network/v2/updates/price/latest",
                 http_status=200,
                 vaa_hex=valid_fetched,
                 observed_price_usd=fetched_obs_price,
             )
     except urllib.error.HTTPError as http_err:
-        if getattr(http_err, "code", None) in (401, 403):
-            return None, _make_telemetry(
-                status="AUTH_REQUIRED_401",
-                vaa_verified=False,
-                hermes_ready_only=True,
-                source="pyth.dourolabs.app/hermes",
-                http_status=int(http_err.code),
-            )
+        http_status = int(http_err.code)
     except Exception:
         pass
 
-    return None, _make_telemetry(
-        status="ONCHAIN_CHECKPOINT_341905794",
-        vaa_verified=False,
-        hermes_ready_only=True,
-        source="onchain_checkpoint_price_info_objects",
-        http_status=None,
-    )
+    return _onchain_price()
 
 
 def resolve_real_pyth_vaa_hex(
     ipc_dir: str | None = None,
     checkpoint_unix_sec: int = PINNED_CHECKPOINT_UNIX_SEC,
 ) -> str | None:
-    """Resolve a real signed Pyth VAA (`len >= 128` hex chars) from `SHADOW_PYTH_VAA_HEX`,
-    `<ipc_dir>/pyth_vaa_cache.json`, or optional authenticated `PYTH_API_KEY` Hermes fetch (`F-47` + `#235`).
+    """Resolve a signed Pyth VAA from the environment, cache, or public Hermes.
+
+    If unavailable, attempt the independent local :9005 on-chain price reader.
     Never returns the 8-byte dummy `504e415501000000`."""
     vaa_hex, _telemetry = resolve_real_pyth_vaa_with_telemetry(
         ipc_dir=ipc_dir,
