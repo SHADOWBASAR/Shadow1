@@ -29,13 +29,13 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-11-22T10:36:00+01:00",
+  "updated_at": "2026-11-22T11:24:00+01:00",
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "bea6d381763913b527957f2132791c47ca315aab",
-      "note": "Active feature/integration worktree (PKG-01..PKG-16 6be8d8a; PKG-17 ab61bb5/44ba47f; defref 8f57fd2; PKG-18A/B/C 4dae50a + flash.rs test fix bea6d38; PKG-18D canary-verified on shadow-control; PKG-19 active on VM)."
+      "head": "846546ce8435cd7009540a768d75dcd54989baae",
+      "note": "Active feature/integration worktree (PKG-01..16 6be8d8a; PKG-17 ab61bb5/44ba47f; defref 8f57fd2; PKG-18 4dae50a/bea6d38; PKG-19 VM protocol matrix #268; PKG-20 846546c + #271 VERIFIED_LIVE_CANARY)."
     },
     "main_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1-main",
@@ -49,13 +49,13 @@
       "branch": "main",
       "head": "a1a0df417b7eedc99553ff2125047e83d785d071",
       "dirty": true,
-      "last_verified_controller_binary_sha256": "d28f774e072b017ba5e64f807f299e7293702adabde8de8d03f457432f55259f",
-      "note": "Synced through 4dae50a + bea6d38 (PKG-18A/B/C/D) + defref_20261122 + shadow_prometheus_exporter.py (ad7f4f3a...); pre-canary backup at /mnt/disks/shadow-data/backups/pkg18_pre_canary_20261122/ (32 files + SHA256SUMS.txt).",
-      "last_verified_movy_binary_sha256": "a426b4aa002a348be352933cbf176abdd35d37c5f84c694aeb791ac25f323ddb"
+      "last_verified_controller_binary_sha256": "d3edbcdc22d499989f868f584d4bd45f737c5792c8d9dc35253174301d5956d0",
+      "note": "Synced 12/12 files from 846546c (PKG-20); pre-canary backups at pkg19_quarantine_move_targets/, move_targets_pre_pkg19_20261122.tar.gz (2be6209f...), and pkg20_pre_canary_20261122/.",
+      "last_verified_movy_binary_sha256": "b36e03945b510ba45c279d1f6d32202353203cb733bbf812e7004fb6682e99b1"
     }
   },
-  "canonical_progress": "PKG-18 (commits 4dae50a + bea6d38 on feat/movy-01-06-integration, F-41..F-56) is built, tested, hardened, and canary-verified on shadow-control (single build-owner @pkg-vm, --release -j 4, rustc 1.99.1, 0 laptop cargo builds). Pre-canary backup at /mnt/disks/shadow-data/backups/pkg18_pre_canary_20261122/ (32 files + SHA256SUMS.txt) and quarantine at pkg18_quarantine_20261122/ (0 rm). VM tests: 205/205 rust_controller (28/28 crates + monitor), 28/28 movy (20/20 movy-fuzz --lib + 8/8 movy --bin), 99/99 VM pytest (9 suites), and 2/2 sui move test (defref_20261122). Live binaries: /proc/3889999/exe == /usr/local/bin/shadow-rust-controller (d28f774e...) and /proc/3890035/exe == /usr/local/bin/movy (a426b4aa...). 8/8 services active; 12/12 Movy workers active with 0/12 dummy VAA and :9005 gRPC hydration (310/311 live objects); active_L1_families=6/6; L2_locked_arms={}; solver_witnesses T1 sat=4936 (9) -> T2 sat=4975 (11), zero_dummies=0; :9090/:9101 HTTP 200 (0 NaN). Honest boundaries: kuzu_l2_w1_w10_index.json completing first post-restart cycle, otelopscol catchup 84-107% CPU, Skry live pull pending next iteration, E3=0, full_loop_accepted=false. Active package: PKG-19 (13 protocol Move packages on shadow-control).",
-  "current_phase": "EXECUTION_FIRST_20261121_PKG_18_VERIFIED_LIVE_CANARY_PKG_19_ACTIVE",
+  "canonical_progress": "PKG-19 (#268) and PKG-20 (commit 846546c + #271) are verified live on shadow-control (0 DB resets, 0 laptop cargo builds). PKG-19: move_targets_pre_pkg19_20261122.tar.gz (2be6209f...) backup, active Move.toml hygiene git=0/\"0x0\"=0/broken_local=0/odd_hex=0, matrix skry 13/13, move-scanner 13/13, knowdit 13/13, sui move build 9/13, movy sui static-analysis 6/13, Movy abort rates down to 15.1-52.3% with 1 unverified E1 crash (sui_x_oracle_rules). PKG-20 (846546c): VM tests 284/284 rust_controller, 24/24 movy, 24/24 VM pytest; live /proc/96766/exe == d3edbcdc... (controller) and /proc/96780/exe == b36e0394... (movy); 12/12 workers emit grpc_hydration_receipt.json (cp=341905794, LOCAL_GRPC_HYDRATED, 310/311, 64-hex SHA-256); pyth_feed_telemetry.json + 77/77 movy_control_*.json (ONCHAIN_CHECKPOINT_341905794, 0/12 dummy VAA); kuzu_l2_w1_w10_index.json 7.0M; solver_witnesses.json 5341->5348 (0 dummies); journalctl 25 lines/0 errors; 59 GiB RAM free. Honest boundaries: CpgVectorNode/cross_protocol_ptb await post-deploy Cycle 1 completion; otelopscol 122% CPU; 4 local blind-review edge cases (pkg20-blind-verification-20261122.md) tracked for follow-up; E1=1, E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false.",
+  "current_phase": "EXECUTION_FIRST_20261121_PKG_19_COMPLETE_PKG_20_VERIFIED_LIVE_CANARY",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -89,7 +89,7 @@
     "dispatch_pointer": "docs/coordination.json#/current_execution",
     "handoff_pointer": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "restoration_contract": "implementation_plan.md#restoration-evidence-contract",
-    "desktop_head": "bea6d38",
+    "desktop_head": "846546c",
     "main_worktree_head": "0ab16ba",
     "vm_checkout_head": "a1a0df4 (dirty, binary 6039991f...)",
     "synthesized_baseline": {
@@ -121,7 +121,7 @@
       "full_loop_accepted": false,
       "e3_verified_mainnet_bounties": 0
     },
-    "next_package": "PKG-19"
+    "next_package": "PKG-20_HARDENING_BLINDREVIEW_AND_CONTINUOUS_E2_E3"
   },
   "v13_live_cutover_and_paket_v_2026_11_19": {
     "message_id": "A-20261119-V13-CUTOVER-PAKETV-01",
@@ -1349,6 +1349,67 @@
         "shadow-movy-engine completing first post-restart cycle before fresh /dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json lands",
         "otelopscol catchup CPU 84-107% directly after ops-agent restart",
         "Skry_Datalog_CPG live pull pending next controller iteration (verified by 205/205 unit tests)",
+        "Genuine post-cutover E3 >$100 mainnet bounty finding with patched negative control remains open (full_loop_accepted=false)"
+      ]
+    }
+  },
+  "pkg19_protocol_packages_and_pkg20_canary_2026_11_22": {
+    "updated_at": "2026-11-22T11:24:00+01:00",
+    "branch": "feat/movy-01-06-integration",
+    "pkg20_commit": "846546ce8435cd7009540a768d75dcd54989baae",
+    "pkg19_evidence_report": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg19_vm_protocol_matrix_20261122.md",
+    "pkg20_evidence_report": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg20_vm_canary_evidence_20261122.md",
+    "pkg19_protocol_matrix": {
+      "backup_tar": "/mnt/disks/shadow-data/backups/move_targets_pre_pkg19_20261122.tar.gz",
+      "backup_sha256": "2be6209f6732c40a658dc95457384eb6b6bdbd60de4fbf3c01cd2baaa0a8340b",
+      "quarantine_dir": "/mnt/disks/shadow-data/backups/pkg19_quarantine_move_targets/",
+      "manifest_hygiene": "git=0, zero_0x0=0, broken_local=0, odd_hex=0",
+      "framework_results_13_targets": {
+        "skry": "13/13 PASS",
+        "move_scanner": "13/13 PASS",
+        "knowdit": "13/13 PASS",
+        "sui_move_build": "9/13 PASS (4 source fails: navi_prime, supra_oracle, turbos, aftermath)",
+        "movy_sui_static_analysis": "6/13 PASS (deepbook/pyth_oracle/suilend panic rc=101)"
+      },
+      "movy_abort_rates_post_9005_no_dummy_vaa": "15.1%-52.3% across active workers (1 unverified E1 fuzz crash in sui_x_oracle_rules at 1389 edges)"
+    },
+    "pkg20_canary": {
+      "pre_canary_backup": "/mnt/disks/shadow-data/backups/pkg20_pre_canary_20261122/ (SHA256SUMS.txt, 12/12 sync OK)",
+      "vm_tests": {
+        "rust_controller": "284/284 PASS (incl. 5/5 pkg20_workboard_and_adaptive_loop_regressions)",
+        "movy": "24/24 PASS (4/4 grpc_hydration_tests + 20/20 movy-fuzz --lib)",
+        "vm_pytest": "24/24 PASS (20.48s, 5 suites)",
+        "laptop_cargo_builds": 0
+      },
+      "live_binaries": {
+        "shadow_rust_controller_pid": 96766,
+        "shadow_rust_controller_sha256": "d3edbcdc22d499989f868f584d4bd45f737c5792c8d9dc35253174301d5956d0",
+        "movy_sample_pid": 96780,
+        "movy_sha256": "b36e03945b510ba45c279d1f6d32202353203cb733bbf812e7004fb6682e99b1",
+        "services_active": "7/7 core services active",
+        "dummy_vaa_workers": "0/12"
+      },
+      "eight_link_chain": {
+        "1_source": "846546c (12 files) + PKG-19 move_targets normalization (#268)",
+        "2_caller": "/proc/96766/exe == d3edbcdc... (shadow-rust-controller) & /proc/96780/exe == b36e0394... (movy)",
+        "3_input": ":9005 gRPC (cp=341905794), 0/12 dummy VAA, 91 Move packages / 11621 functions in Cycle 1",
+        "4_processing": "284/284 rust_controller + 24/24 movy + 24/24 VM pytest",
+        "5_output": "12/12 workers emitted output_latest/grpc_hydration_receipt.json (cp=341905794, LOCAL_GRPC_HYDRATED, 310/311, 64-hex SHA-256)",
+        "6_writer": "/dev/shm/shadow_ipc/pyth_feed_telemetry.json + 77/77 movy_control_*.json (ONCHAIN_CHECKPOINT_341905794), kuzu_l2_w1_w10_index.json 7.0M, solver_witnesses.json 5341->5348 (0 dummies), :9090/:9101 HTTP 200 (0 actual NaN)",
+        "7_reader": "PID 96766 ([KuzuCache][FAIL_CLOSED] & [HydrationReceipt][DRIFT_WARNING] live), journalctl 25 lines / 0 errors, 59 GiB RAM available",
+        "8_next_decision_effect": "Kuzu cache fail-closed, Pyth placeholder rejection, cryptographic gRPC hydration receipts ([HydrationReceipt] OK in #273 T4), adaptive 0-crash mutation (oracle_mutation_generation=1), and ContinuousFalsificationEngine (S0..S8, 4 runs held at S6/S7) active; follow-up: Cycle 1 CpgVectorNode/cross_protocol_ptb materialization, otelopscol CPU, and 4 local blind-review edge cases (docs/reports/pkg20-blind-verification-20261122.md)"
+      }
+    },
+    "honest_boundaries": {
+      "e1": 1,
+      "e2": 0,
+      "e3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false,
+      "open_items": [
+        "CpgVectorNode, index_status, cpg_vector_boost_factor, and cross_protocol_ptb await post-deploy Cycle 1 (PID 96847) / multi-target window completion (T4 #273 already confirmed HydrationReceipt OK, oracle_mutation_generation=1, and ContinuousFalsificationEngine 4 runs at S6/S7)",
+        "otelopscol PID 3888983 at 122.0% CPU due to regex log severity pipelines",
+        "4 local blind-review counterexamples in docs/reports/pkg20-blind-verification-20261122.md queued for disjoint follow-up hardening",
         "Genuine post-cutover E3 >$100 mainnet bounty finding with patched negative control remains open (full_loop_accepted=false)"
       ]
     }

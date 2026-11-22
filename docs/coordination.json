@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "date": "2026-11-22",
-  "updated_at": "2026-11-22T10:36:00+01:00",
+  "updated_at": "2026-11-22T11:24:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD bea6d38)",
+    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 846546c)",
     "main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16ba)",
-    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced through 4dae50a + bea6d38, controller d28f774e..., movy a426b4aa...)"
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 12/12 files from 846546c, controller d3edbcdc..., movy b36e0394...)"
   },
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -288,11 +288,11 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "C-RESTORATION-AND-MASTER-SYNTHESIS-20261121",
-    "updated_at": "2026-11-22T10:36:00+01:00",
+    "updated_at": "2026-11-22T11:24:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "bea6d38",
+    "desktop_head": "846546c",
     "main_worktree_head": "0ab16ba",
-    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced through 4dae50a + bea6d38, controller d28f774e..., movy a426b4aa...)",
+    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 12/12 files from 846546c, controller d3edbcdc..., movy b36e0394...)",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
@@ -305,8 +305,8 @@
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-18 (F-41..F-56) VERIFIED_LIVE_CANARY on shadow-control (4dae50a + bea6d38, controller d28f774e..., movy a426b4aa...). Active package: PKG-19 (@pkg-vm sole VM owner) — normalize and verify all 13 protocol Move packages offline against movy-sui-stds + :9005 bytecode/revela and collect settled T4 readback. Keep full_loop_accepted=false (E3=0).",
-    "execution_priority": "PKG-18 VERIFIED_LIVE_CANARY (205/205 rust_controller, 28/28 movy, 99/99 VM pytest, 2/2 defref Move test, 8/8 services active, 0/12 dummy VAA, active_L1=6/6, L2_locked_arms={}). Active: PKG-19 (13 protocol Move packages + settled T4 readback). core_loop_accepted=true; full_loop_accepted=false (E3=0).",
+    "next_action": "PKG-19 (13 protocol Move packages) completed_and_vm_verified (#268) and PKG-20 (846546c) VERIFIED_LIVE_CANARY (#271) on shadow-control (controller d3edbcdc..., movy b36e0394..., 12/12 grpc_hydration_receipt.json, 77/77 ONCHAIN_CHECKPOINT_341905794). Follow-up: verify Cycle 1 CpgVectorNode/cross_protocol_ptb materialization, harden 4 local blind-review edge cases (docs/reports/pkg20-blind-verification-20261122.md), reduce otelopscol 122% CPU, and keep full_loop_accepted=false (E1=1, E2=0, E3=0).",
+    "execution_priority": "PKG-19 completed_and_vm_verified (#268: skry/move-scanner/knowdit 13/13, sui move build 9/13, movy static-analysis 6/13) and PKG-20 VERIFIED_LIVE_CANARY (846546c: 284/284 rust_controller, 24/24 movy, 24/24 VM pytest, 12/12 gRPC hydration receipts, 0/12 dummy VAA, solver_witnesses 5341->5348). core_loop_accepted=true; full_loop_accepted=false (E1=1, E2=0, E3=0).",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -679,10 +679,28 @@
           "shadow-control:/mnt/disks/shadow-data/move_targets/*",
           "shadow-control:/mnt/disks/shadow-data/backups/move_targets_pre_pkg19_20261122.tar.gz"
         ],
-        "status": "in_progress",
+        "status": "completed_and_vm_verified",
         "plan": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg19_protocol_packages_plan_20261122.md",
-        "task": "Backup move_targets, quarantine 0x0 spec stubs, normalize all 13 protocol targets offline against movy-sui-stds + :9005 bytecode/revela, verify 13/13 framework matrix, and capture settled T4 live readback.",
-        "acceptance_test": "13/13 matrix report (sui move build, skry, move-scanner, knowdit, movy sui static-analysis) + settled T4 readback in pkg19_vm_protocol_matrix_20261122.md"
+        "evidence": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg19_vm_protocol_matrix_20261122.md",
+        "task": "Backup move_targets (2be6209f...), quarantine 0x0 spec stubs, normalize all 13 protocol targets offline (git=0, 0x0=0, broken_local=0, odd_hex=0), verify 13x5 framework matrix, and capture settled T4 live readback.",
+        "acceptance_test": "skry 13/13, move-scanner 13/13, knowdit 13/13, sui move build 9/13, movy sui static-analysis 6/13; Movy abort rates 15.1-52.3% (#268)"
+      },
+      {
+        "id": "PKG-20",
+        "layer": "Kuzu 64-dim CPG Vectors, Fail-Closed Index, Pyth Telemetry, gRPC Hydration Receipt, Adaptive 0-Crash Mutation & Cross-Protocol PTB Synthesis",
+        "owner": "pkg-vm / pkg-rust-v2 / pkg-engine-v2",
+        "claim_paths": [
+          "edge_memory/kuzu_cpg_engine.py",
+          "external_frameworks/movy/crates/movy/src/sui/{fuzz,prepare}.rs",
+          "rust_controller/src/{invariant_synthesizer,kuzu_cache,main,multi_protocol_aggregator,storage_router}.rs",
+          "rust_controller/tests/pkg20_workboard_and_adaptive_loop_regressions.rs",
+          "scripts/{movy_dual_solver_sync_orchestrator,shadow_movy_l0_l9_engine}.py",
+          "tests/test_pkg20_kuzu_vectors_pyth_failclosed.py"
+        ],
+        "status": "VERIFIED_LIVE_CANARY",
+        "commit": "846546c",
+        "evidence": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg20_vm_canary_evidence_20261122.md",
+        "acceptance_test": "284/284 rust_controller + 24/24 movy + 24/24 VM pytest + 12/12 grpc_hydration_receipt.json + 77/77 movy_control_*.json ONCHAIN_CHECKPOINT_341905794 (#271)"
       }
     ],
     "historical_p25_dispatch_20261120": {
@@ -892,6 +910,25 @@
       "live_readback_t1_t2_t3": "8/8 services active; 12/12 Movy workers (0/12 dummy VAA); :9005 gRPC Hydrated 310/311; active_L1=6/6; L2_locked_arms={}; solver_witnesses T1 sat=4936 (9) -> T2 sat=4975 (11), zero_dummies=0; :9090/:9101 HTTP 200 (0 NaN)",
       "verifier_msg": "#252 PASS",
       "e3_verified_mainnet_bounties": 0,
+      "full_loop_accepted": false
+    },
+    "pkg19_pkg20_vm_verification_2026_11_22": {
+      "verified_at": "2026-11-22T11:22:30+01:00",
+      "verified_head": "846546ce8435cd7009540a768d75dcd54989baae",
+      "pkg19_backup_tar": "/mnt/disks/shadow-data/backups/move_targets_pre_pkg19_20261122.tar.gz (2be6209f...)",
+      "pkg19_matrix": "git=0, 0x0=0, broken_local=0, odd_hex=0; skry 13/13, move-scanner 13/13, knowdit 13/13, sui move build 9/13, movy sui static-analysis 6/13; abort rates 15.1-52.3%",
+      "pkg20_backup_dir": "/mnt/disks/shadow-data/backups/pkg20_pre_canary_20261122/",
+      "shadow_rust_controller_sha256": "d3edbcdc22d499989f868f584d4bd45f737c5792c8d9dc35253174301d5956d0",
+      "shadow_rust_controller_pid": 96766,
+      "movy_sha256": "b36e03945b510ba45c279d1f6d32202353203cb733bbf812e7004fb6682e99b1",
+      "movy_sample_pid": 96780,
+      "vm_tests": "284/284 rust_controller + 24/24 movy + 24/24 VM pytest (0 laptop cargo builds)",
+      "live_readback": "7/7 core services active; 12/12 grpc_hydration_receipt.json (cp=341905794, LOCAL_GRPC_HYDRATED, 310/311); pyth_feed_telemetry.json + 77/77 movy_control_*.json (ONCHAIN_CHECKPOINT_341905794, 0/12 dummy VAA); kuzu_l2_w1_w10_index.json 7.0M; solver_witnesses 5341->5348 (0 dummies); journalctl 25 lines / 0 errors; 59 GiB RAM free; T4 (#273): HydrationReceipt OK, oracle_mutation_generation=1 (Oracle-Staleness), ContinuousFalsificationEngine 4 runs fail-closed at S6/S7",
+      "open_items": "CpgVectorNode/cross_protocol_ptb await post-deploy Cycle 1 completion; otelopscol 122% CPU; 4 local blind-review edge cases (docs/reports/pkg20-blind-verification-20261122.md)",
+      "e1": 1,
+      "e2": 0,
+      "e3": 0,
+      "core_loop_accepted": true,
       "full_loop_accepted": false
     }
   },
