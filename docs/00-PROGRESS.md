@@ -1,3 +1,26 @@
+## PKG-01..PKG-16 VM-Build, Canary-Rollout & Live-Readback auf `shadow-control` (`6be8d8a`, `2026-11-22`)
+
+**Verbindlicher aktueller Stand (`2026-11-22`, Integrations-Worktree `C:/Users/User/Desktop/Shadow1` Branch `feat/movy-01-06-integration` Commit-Kette `4739de4 -> 549c99e -> 3b5fbd3 -> 6be8d8a`, Single-Build-Owner `pkg-vm` auf `shadow-control`):**
+- **Abnahme-Flags (ehrlich abgegrenzt):** `core_loop_accepted = true`, **`full_loop_accepted = false`** (`E3 = 0` unabhängig verifizierte `>$100` Mainnet-Produktionsfunde mit Patched-Negative-Control), konsistent mit [`docs/progress.json#/pkg01_16_vm_build_canary_and_readback_2026_11_22`](progress.json) und [`docs/coordination.json#/current_execution`](coordination.json) (`PKG-01..PKG-16` alle auf `completed_and_vm_verified`).
+- **Pre-Canary-Backup & VM-Fixes:**
+  - Pre-Canary-Backup `/mnt/disks/shadow-data/backups/pkg12_pre_canary_20261121/` (`228` Dateien + `SHA256SUMS.txt`, VM-HEAD vorher `a1a0df41...`, `shadow-rust-controller` vorher `6039991f...`, `movy` vorher `68572844...`, `asi_arch_memory.db` vorher `a79aa1f6...`).
+  - `F-22`: `typing_extensions 4.16.0` im VM-`.venv`; `/usr/local/bin/sui-shadow-audit-mcp --help </dev/null` Exit `0` ohne `ImportError`.
+  - `PKG-08`: Einmaliger idempotenter Backfill `backfill_episode_provenance()` auf `/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db` → `sophia_episodes = 9782`, `provenance_before = 852`, `inserted_count = 8930`, **`sophia_episode_provenance = 9782`**.
+- **Tests & Single-Owner Release-Build (`--release -j 4`, `0` Laptop-Cargo-Builds, `0` Fehler):**
+  - **Lokal:** `112 passed` (`PKG-01..PKG-11`) + `59+ passed` (`PKG-13..PKG-16`).
+  - **VM-Pytest:** **`96 passed`** (`271.61s`, 5 Suiten `PKG-01..11`) + **`22 passed`** (`28.50s`, `test_pkg13`, `test_pkg14`, `test_pkg16`, `test_codewissen_static_map`).
+  - **VM-Cargo (`movy`):** `movy-fuzz --lib` **`19 passed, 0 failed`** (`0.10s`); `/usr/local/bin/movy` SHA-256 **`b6e3699dea21216a2f56604e25165dca618c255e904cef6ae42329ac40403ac7`**.
+  - **VM-Cargo (`rust_controller`, 28/28 lokale Crates + `pub mod monitor;`):** **`175 passed, 0 failed`** (`--lib` `94/94`, `--bin` `14/14`, `framework_evidence` `7/7`, `math_recovery` `13/13`, `p3_target_binding_regressions` `26/26`, `v13_package_b_regressions` `7/7`, `v14_zero_mock_and_ucb_regressions` `14/14`); `/usr/local/bin/shadow-rust-controller` == `/proc/2276638/exe` SHA-256 **`b8d9ed361af9f9048ca229e57f59050bef0169c984170f1b4535c80519aef94c`**.
+- **8-Glieder-Live-Readback & ehrliche Restlücken:**
+  - Alle `5/5` `shadow-*`-Services `active` (`NRestarts=0`: `shadow-rust-controller` `PID 2276638`, `shadow-movy-orchestrator` `PID 1655664`, `shadow-movy-engine` `PID 2276538`, `shadow-telemetry-engine`, `shadow-prometheus-exporter` `PID 2276514`), `12/12` Movy-Fuzz-Worker unberührt (`probe_errors=0`, RAM `41.2/94.29 GiB`, `/` `123.79 GiB` frei, `/dev/shm` `31.16 GiB` frei).
+  - `solver_witnesses.json`: `grounded_only=true`, `grounded_sat_count=234`, `witnesses_len=6` (inkl. `cetus_clmm checked_shlw` `2^192 = 6277101735386680763835789423207666416102355444464034512896` real über `z3` + `cvc5`).
+  - `:9101/metrics`: Per-Arm-UCB1 (`shadow_ucb1_arm_{pulls,reward_ema,penalty}`), `shadow_movy_code_fb_edges_hit` für `12/12` Worker (`navi_prime=1338`, `sui_x_oracle_rules=1326`, `suilend=1315`, `triplet2=1300`, `turbos=1228`, `triplet1=1191`), `shadow_gate_rejections_total` registriert, `shadow_neo4j_up=1`, `sqlite_graph_nodes=130699`, `neo4j_dual_graph_nodes=809`, `shadow_certora_cvlm_status=0`.
+  - `PARALLAX_Fork_Replay` (`:9005`, `cp=341905794`): live `exec_cross_ptb=true` (`partners=["DeepBook_v3", "Wormhole", "Pyth"]`, `knowledge_corr=true`, ehrliches `reward=0.0000` bei `NotApplicable`).
+  - `kuzu_l2_summary.json`: `schema_valid=true`, `nodes=4837`, `edges=6233`, `W1..W10=1152`, `W11=3973`; live `upgraded_from=0` / `W2_VERSION_SKEW=0` auf aktuellen Einzelversions-Targets (V1/V2-Upgrade-Fixture mit `> 0` im VM-Pytest bestanden).
+  - **Restlücken:** Live-Targets auf Disk enthalten aktuell keine V1/V2-Upgrade-Paare (`upgraded_from=0` live); `E3 = 0` (`full_loop_accepted = false`); `Shadow1-main` (`main`) bleibt bis Owner-Merge-Freigabe unverändert.
+
+---
+
 ## Master-Synthese §49 (`#master-synthesis-20261121`), `EXECUTION-FIRST-20261121` & Wiederherstellungsvertrag A–J (`2026-11-21`)
 
 **Verbindlicher aktueller Stand (`2026-11-21`, Integrations-Worktree `C:/Users/User/Desktop/Shadow1` Branch `feat/movy-01-06-integration` `HEAD bd411f8` · Main-Worktree `C:/Users/User/Desktop/Shadow1-main` Branch `main` `HEAD 0ab16ba`):**

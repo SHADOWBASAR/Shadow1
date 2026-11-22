@@ -1,13 +1,40 @@
 {
   "schema_version": 2,
-  "restoration_2026_11_21_1932": {"contract": "implementation_plan.md#restoration-evidence-contract", "status": "local_readback_verified_current_e2e_unbound", "worktree": "Desktop registered; coordinator workspace not a repository", "e2e_reference": null, "vm_execution": false, "runs": {"F-K1": "45f3c153-d4b2-46bb-8413-a54e699a488a", "C-A1": "b279849b-0a0b-45c2-853a-6cbe7107582c", "A-F1": "5294245e-d6c2-4c63-9c5e-3de1f9a455ce", "B-D1": "86fbe6dd-eacd-4461-a8c2-cbaaf657eff2", "A-O1": "d6c2374a-9a0f-435b-b197-d8dd223a918f", "I-R1": "299686af-d7d3-4288-9676-80e76416a34a"}, "owner_message": "47ba4d65-ac14-4723-b3a0-1fc54990f082", "historical_only": ["artifacts/b1-causal-integration-2026-11-17/vm-b1-e2e-and-tests.log", "A-20261119-V13-CUTOVER-PAKETV-01"], "local_review": {"passed": 11, "skipped": 1, "nodes": 13642, "edges": 12436}, "runtime_binding": "UNKNOWN: later SSH unit probe timed out", "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"},
-  "updated_at": "2026-11-21T22:50:00+01:00",
+  "restoration_2026_11_21_1932": {
+    "contract": "implementation_plan.md#restoration-evidence-contract",
+    "status": "local_readback_verified_current_e2e_unbound",
+    "worktree": "Desktop registered; coordinator workspace not a repository",
+    "e2e_reference": null,
+    "vm_execution": false,
+    "runs": {
+      "F-K1": "45f3c153-d4b2-46bb-8413-a54e699a488a",
+      "C-A1": "b279849b-0a0b-45c2-853a-6cbe7107582c",
+      "A-F1": "5294245e-d6c2-4c63-9c5e-3de1f9a455ce",
+      "B-D1": "86fbe6dd-eacd-4461-a8c2-cbaaf657eff2",
+      "A-O1": "d6c2374a-9a0f-435b-b197-d8dd223a918f",
+      "I-R1": "299686af-d7d3-4288-9676-80e76416a34a"
+    },
+    "owner_message": "47ba4d65-ac14-4723-b3a0-1fc54990f082",
+    "historical_only": [
+      "artifacts/b1-causal-integration-2026-11-17/vm-b1-e2e-and-tests.log",
+      "A-20261119-V13-CUTOVER-PAKETV-01"
+    ],
+    "local_review": {
+      "passed": 11,
+      "skipped": 1,
+      "nodes": 13642,
+      "edges": 12436
+    },
+    "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
+    "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
+  },
+  "updated_at": "2026-11-22T01:35:00+01:00",
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "bd411f84570cc6a633fd7201fe996f6085e95c29",
-      "note": "Active feature/integration worktree; preserve existing dirty files owned by other tasks."
+      "head": "6be8d8afc3b575930416f475d6fba9a9b526710c",
+      "note": "Active feature/integration worktree (PKG-01..PKG-16 committed through 6be8d8a and VM-verified on shadow-control)."
     },
     "main_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1-main",
@@ -21,12 +48,13 @@
       "branch": "main",
       "head": "a1a0df417b7eedc99553ff2125047e83d785d071",
       "dirty": true,
-      "last_verified_controller_binary_sha256": "6039991fcab6ef82367d6c0fc269c2907b1c30dbc7a2600f46a9838be546de07",
-      "note": "VM checkout is not yet synced to Desktop bd411f8."
+      "last_verified_controller_binary_sha256": "b8d9ed361af9f9048ca229e57f59050bef0169c984170f1b4535c80519aef94c",
+      "note": "Synced from Desktop commits 4739de4..6be8d8a (PKG-01..PKG-16) with pre-canary backup at /mnt/disks/shadow-data/backups/pkg12_pre_canary_20261121/.",
+      "last_verified_movy_binary_sha256": "b6e3699dea21216a2f56604e25165dca618c255e904cef6ae42329ac40403ac7"
     }
   },
-  "canonical_progress": "Current task authority: docs/coordination.json#/current_execution (owner=shadow-coordinator) under EXECUTION-FIRST-20261121, owner_override_2026_11_21 (implementation_plan.md#restoration-evidence-contract), and Master Section 49 (docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121). Desktop integration checkout is at HEAD bd411f8 (feat/movy-01-06-integration), main worktree at 0ab16ba (main), while VM shadow-control runs the 2026-11-20 P2.5 binary (6039991f...) from dirty checkout a1a0df4. Historical V13 (d34bcd9) and V14 P2.5 (d560b58) core-loop reference scenarios S1-S10 remain verified (core_loop_accepted=true for historical baseline only), while the 2026-11-21 owner-reported E2E case is local_readback_verified_current_e2e_unbound (vm_execution=false) and full_loop_accepted remains false (0 verified E3 >$100 mainnet bounty findings). All 26 identified system gaps (F-01..F-26) and the 36-crate rationalization are sequenced into 1-layer packages PKG-01..PKG-12.",
-  "current_phase": "EXECUTION_FIRST_20261121_RESTORATION_AND_MASTER49_PKG_01_TO_12",
+  "canonical_progress": "PKG-01..PKG-16 (commits 4739de4 -> 549c99e -> 3b5fbd3 -> 6be8d8a on feat/movy-01-06-integration) are built, tested, and canary-verified on shadow-control (single build-owner, --release -j 4, 0 laptop cargo builds). Pre-canary backup stored at /mnt/disks/shadow-data/backups/pkg12_pre_canary_20261121/ (228 files + SHA256SUMS.txt). VM tests: 96/96 (PKG-01..11) + 22/22 (PKG-13/14/16/codewissen) VM pytests, 19/19 movy-fuzz --lib, and 175/175 rust_controller release tests (94 lib + 14 bin + 7 framework_evidence + 13 math_recovery + 26 p3_target_binding + 7 v13_package_b + 14 v14_zero_mock_and_ucb; 28/28 local crates + pub mod monitor active). Live binaries: /usr/local/bin/shadow-rust-controller == /proc/2276638/exe (b8d9ed36...) and /usr/local/bin/movy (b6e3699d...). All 5 shadow-* systemd units active (NRestarts=0), 12/12 Movy workers untouched, Sophia provenance backfilled 9782/9782, solver_witnesses.json grounded_only=true (grounded_sat_count=234, Cetus checked_shlw 2^192), :9101 exports per-arm UCB1 + code_fb_edges_hit + shadow_gate_rejections_total. Honest boundaries: live single-version move_targets report upgraded_from=0 / W2_VERSION_SKEW=0 (V1/V2 upgrade fixture passes in VM pytest); E3=0; full_loop_accepted=false.",
+  "current_phase": "EXECUTION_FIRST_20261121_PKG_01_TO_16_VM_VERIFIED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -53,14 +81,14 @@
     "evidence_rule": "Only revision-bound executed evidence changes acceptance; documentation, wrappers and skipped tests do not."
   },
   "master_synthesis_and_execution_first_2026_11_21": {
-    "updated_at": "2026-11-21T22:50:00+01:00",
+    "updated_at": "2026-11-22T01:35:00+01:00",
     "execution_spec": "EXECUTION-FIRST-20261121",
     "owner": "shadow-coordinator",
     "master_section": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "dispatch_pointer": "docs/coordination.json#/current_execution",
     "handoff_pointer": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "restoration_contract": "implementation_plan.md#restoration-evidence-contract",
-    "desktop_head": "bd411f8",
+    "desktop_head": "6be8d8a",
     "main_worktree_head": "0ab16ba",
     "vm_checkout_head": "a1a0df4 (dirty, binary 6039991f...)",
     "synthesized_baseline": {
@@ -92,7 +120,7 @@
       "full_loop_accepted": false,
       "e3_verified_mainnet_bounties": 0
     },
-    "next_package": "PKG-01"
+    "next_package": "COMPLETED_PKG_01_TO_16_MONITORING_LIVE_E2_E3"
   },
   "v13_live_cutover_and_paket_v_2026_11_19": {
     "message_id": "A-20261119-V13-CUTOVER-PAKETV-01",
@@ -1180,5 +1208,84 @@
     },
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "pkg01_16_vm_build_canary_and_readback_2026_11_22": {
+    "updated_at": "2026-11-22T01:35:00+01:00",
+    "branch": "feat/movy-01-06-integration",
+    "commit_chain": [
+      "4739de4",
+      "549c99e",
+      "3b5fbd3",
+      "6be8d8a"
+    ],
+    "verified_head": "6be8d8afc3b575930416f475d6fba9a9b526710c",
+    "pre_canary_backup": {
+      "dir": "/mnt/disks/shadow-data/backups/pkg12_pre_canary_20261121/",
+      "manifest_entries": 228,
+      "git_head_before": "a1a0df417b7eedc99553ff2125047e83d785d071",
+      "pre_controller_sha256": "6039991fcab6ef82367d6c0fc269c2907b1c30dbc7a2600f46a9838be546de07",
+      "pre_movy_sha256": "68572844e7d59af46ab10f71ad2620cf7855fdc1637fde2c04b0f622cd3f8452",
+      "pre_sophia_db_sha256": "a79aa1f6b6038c7c49eb3cb79911000350f4d6b88831a253f57b326565a0c63a"
+    },
+    "vm_fixes": {
+      "f22_mcp_typing_extensions": "typing_extensions 4.16.0 verified in .venv; /usr/local/bin/sui-shadow-audit-mcp --help </dev/null exited 0 without ImportError",
+      "pkg08_sophia_provenance_backfill": {
+        "db_path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+        "episodes_total": 9782,
+        "provenance_before": 852,
+        "inserted_count": 8930,
+        "provenance_after": 9782
+      }
+    },
+    "tests": {
+      "local_pytest_pkg01_11": "112 passed, 0 failed",
+      "local_pytest_pkg13_16": "59+ passed (test_pkg13/14/16 + kuzu/phase4 regressions), 0 failed",
+      "vm_pytest_pkg01_11_5_suites": "96 passed, 0 failed (271.61s)",
+      "vm_pytest_pkg13_16_4_suites": "22 passed, 0 failed (28.50s: test_pkg13, test_pkg14, test_pkg16, test_codewissen_static_map)",
+      "vm_movy_fuzz_lib_release": "19 passed, 0 failed (0.10s)",
+      "vm_rust_controller_release_28_crates": {
+        "lib": "94 passed, 0 failed (4.64s; 28/28 local crates + pub mod monitor + all 10 Movy subcommands + PARALLAX coupled replay)",
+        "bin_shadow_rust_controller": "14 passed, 0 failed (0.01s; incl. test_pkg01_grounded_smt2_queue_staging_and_pkg07_coupled_protocols)",
+        "framework_evidence": "7 passed, 0 failed (0.24s)",
+        "math_recovery": "13 passed, 0 failed (69.88s)",
+        "p3_target_binding_regressions": "26 passed, 0 failed (0.01s)",
+        "v13_package_b_regressions": "7 passed, 0 failed (1.63s)",
+        "v14_zero_mock_and_ucb_regressions": "14 passed, 0 failed (0.51s)",
+        "total_rust_controller": "175 passed, 0 failed"
+      },
+      "laptop_cargo_builds": 0
+    },
+    "live_binaries_and_canary": {
+      "shadow_rust_controller_sha256": "b8d9ed361af9f9048ca229e57f59050bef0169c984170f1b4535c80519aef94c",
+      "shadow_rust_controller_pid": 2276638,
+      "proc_exe_matches_usr_local_bin": true,
+      "movy_sha256": "b6e3699dea21216a2f56604e25165dca618c255e904cef6ae42329ac40403ac7",
+      "services_active_nrestarts_0": [
+        "shadow-rust-controller (PID 2276638)",
+        "shadow-movy-orchestrator (PID 1655664)",
+        "shadow-movy-engine (PID 2276538)",
+        "shadow-telemetry-engine",
+        "shadow-prometheus-exporter (PID 2276514)"
+      ],
+      "movy_fuzz_workers_alive": "12/12 untouched (probe_errors=0)",
+      "host_resources": "RAM 41.2/94.29 GiB, / 117.32 used / 123.79 GiB free, /dev/shm 0.84/31.16 GiB free"
+    },
+    "eight_link_live_readback": {
+      "grounded_smt_witnesses": "solver_witnesses.json grounded_only=true, grounded_sat_count=234, witnesses_len=6 (incl. cetus_clmm checked_shlw 2^192 = 6277101735386680763835789423207666416102355444464034512896 via live z3+cvc5)",
+      "prometheus_9101": "Per-arm shadow_ucb1_arm_{pulls,reward_ema,penalty}, 12-target shadow_movy_code_fb_edges_hit (navi_prime=1338, sui_x_oracle_rules=1326, suilend=1315, triplet2=1300, turbos=1228, triplet1=1191), shadow_gate_rejections_total registered, shadow_neo4j_up=1, sqlite_graph_nodes=130699, neo4j_dual_graph_nodes=809, shadow_certora_cvlm_status=0",
+      "kuzu_l2_summary": "schema_valid=true, nodes=4837, edges=6233, W1-W10=1152, W11=3973 (live single-version move_targets upgraded_from=0 / W2_VERSION_SKEW=0; V1/V2 upgrade fixture verified >0 in VM pytest)",
+      "parallax_coupled_replay": "PARALLAX_Fork_Replay (:9005 cp=341905794) live exec_cross_ptb=true with partners=[DeepBook_v3, Wormhole, Pyth], knowledge_corr=true, honest reward=0.0000 on NotApplicable",
+      "sophia_cognee_neo4j_loop": "sophia_episodes=9782, sophia_episode_provenance=9782, cognee_events=24558, neo4j_updated=true"
+    },
+    "honest_boundaries": {
+      "e3_verified_mainnet_bounties": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false,
+      "open_items": [
+        "Live single-version move_targets have 0 V1/V2 package upgrade pairs on disk (upgraded_from=0 / W2_VERSION_SKEW=0 live, fixture verified >0)",
+        "Genuine post-cutover E3 >$100 mainnet bounty finding with patched negative control remains open (full_loop_accepted=false)",
+        "Main worktree Shadow1-main (main) remains untouched pending owner merge authorization"
+      ]
+    }
   }
 }
