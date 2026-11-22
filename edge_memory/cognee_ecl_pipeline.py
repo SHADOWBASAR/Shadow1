@@ -10,6 +10,7 @@ Extends the edge cognitive memory architecture for Project SHADOW:
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from dataclasses import asdict, dataclass, field
@@ -147,6 +148,9 @@ class CogneeEclPipeline:
     # 3. LOAD
     def load(self, insight: CognifiedFeedbackInsight) -> Dict[str, Any]:
         """Load insight into active memory, update bandit penalty map, and persist to JSON."""
+        if self.engine.is_synthetic_or_test_arm(insight.strategy_arm):
+            return {"status": "SYNTHETIC_ARM_IGNORED", "strategy_arm": insight.strategy_arm,
+                    "ready_for_sync": False, "duplicate_ignored": False}
         return self.engine.load(insight)
 
     # Full Cycle Convenience
@@ -199,7 +203,14 @@ class CogneeEclPipeline:
 
     def get_strategy_penalty(self, strategy_arm: str) -> float:
         """Return cumulative bandit penalty for a strategy arm."""
+        if self.engine.is_synthetic_or_test_arm(strategy_arm):
+            return 0.0
         return self.engine.get_penalty_for_arm(strategy_arm)
+
+    def export_ucb_penalty_snapshot(self) -> Dict[str, float]:
+        """Read-only, finite production-arm offsets for the next UCB1 decision."""
+        return {arm: value for arm, value in self.engine.get_production_penalties().items()
+                if math.isfinite(value)}
 
     def verify_persistence(self) -> bool:
         """Verify that cognee_feedback.json is correctly persisted on disk and non-empty."""

@@ -1259,13 +1259,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     format!("{}::{}::{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function),
                     "HAS_ENTRYPOINT",
                 );
-                let kuzu_dg_edges = dual_graph.ingest_kuzu_hints_as_protocol_edges(
-                    &active_seed.target_protocol,
-                    &active_seed.target_module,
-                    &active_seed.target_function,
-                    &kuzu_hints,
-                    &active_seed.package_digest,
-                );
+                // F-A: Never feed empty hints from an `IndexUnavailableFailClosed` state as a zero-hit OK graph lookup!
+                let kuzu_dg_edges = if kuzu_outcome
+                    == shadow_rust_controller::kuzu_cache::KuzuReadOutcome::IndexUnavailableFailClosed
+                {
+                    0
+                } else {
+                    dual_graph.ingest_kuzu_hints_as_protocol_edges(
+                        &active_seed.target_protocol,
+                        &active_seed.target_module,
+                        &active_seed.target_function,
+                        &kuzu_hints,
+                        &active_seed.package_digest,
+                    )
+                };
                 if let Some(pkg_diff_ev) = trigger_engine.check_package_diff(
                     &active_seed.target_protocol,
                     &active_seed.package_digest,

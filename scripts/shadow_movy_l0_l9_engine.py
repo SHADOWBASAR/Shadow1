@@ -2365,6 +2365,8 @@ class MovyOfflineEngine:
                     reset_existing=False,
                     read_only=False,
                 )
+                if hasattr(cpg_engine, "ensure_cpg_vector_table"):
+                    cpg_info["cpg_vector_table_status"] = cpg_engine.ensure_cpg_vector_table()
                 pop_fn = getattr(cpg_engine, "populate_ast_cfg_cpg_from_sources", None)
                 if callable(pop_fn):
                     res = pop_fn(
@@ -2377,6 +2379,12 @@ class MovyOfflineEngine:
                         cpg_info["stats"] = dict(res)
                         if isinstance(res.get("taint_flows"), list):
                             cpg_info["taint_flows"].extend(res["taint_flows"])
+                if (
+                    hasattr(cpg_engine, "sync_cpg_vectors_from_graph")
+                    and int((cpg_info.get("stats") or {}).get("cpg_vectors") or 0) == 0
+                ):
+                    synced_legacy = cpg_engine.sync_cpg_vectors_from_graph()
+                    cpg_info["legacy_cpg_vectors_migrated"] = int(synced_legacy)
 
                 # Seed DomainPatternNode + BigQuery Mirror + Move Security Corpus defect signatures (`PKG-20B`, `PKG-21B`)
                 bq_corpus_sigs: List[Dict[str, Any]] = []

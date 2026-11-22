@@ -12,6 +12,30 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Canonical Discounted-UCB1 discount factor harmonized single-source with Python `scheduler.py` (`PKG-22A`).
+pub const CANONICAL_UCB_GAMMA: f64 = 0.95;
+/// Canonical UCB1 reward component weights `(+0.35, +0.25, +0.30, -0.10)` harmonized with Python `scheduler.py`.
+pub const CANONICAL_REWARD_WEIGHT_COVERAGE: f64 = 0.35;
+pub const CANONICAL_REWARD_WEIGHT_NOVELTY: f64 = 0.25;
+pub const CANONICAL_REWARD_WEIGHT_WITNESS: f64 = 0.30;
+pub const CANONICAL_REWARD_WEIGHT_COST_PENALTY: f64 = -0.10;
+/// Canonical Bayesian 2-Witness Gate-B parameters `(prior=0.15, tpr=0.90, fpr=0.10 -> 0.934615 >= 0.9346)`.
+pub const CANONICAL_BAYES_PRIOR: f64 = 0.15;
+pub const CANONICAL_BAYES_TPR: f64 = 0.90;
+pub const CANONICAL_BAYES_FPR: f64 = 0.10;
+pub const CANONICAL_GATE_B_POSTERIOR_THRESHOLD: f64 = 0.9346;
+
+/// Evaluates the canonical Bayesian 2-Witness posterior (`0.934615 >= 0.9346`) single-source with Python `scheduler.py`.
+pub fn canonical_two_witness_posterior() -> f64 {
+    crate::result_schema::compute_two_witness_posterior(
+        CANONICAL_BAYES_PRIOR,
+        CANONICAL_BAYES_TPR,
+        CANONICAL_BAYES_FPR,
+        CANONICAL_BAYES_TPR,
+        CANONICAL_BAYES_FPR,
+    )
+}
+
 /// Verification framework arms available to the UCB1 Bandit scheduler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ToolArm {
@@ -604,7 +628,7 @@ pub struct Ucb1Bandit {
 }
 
 fn default_discount() -> f64 {
-    0.95
+    CANONICAL_UCB_GAMMA
 }
 
 impl<'de> Deserialize<'de> for Ucb1Bandit {

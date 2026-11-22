@@ -764,6 +764,77 @@ class ExecutorAgent:
             "potential_anomaly_detected": potential_anomaly,
         }
 
+    def run_rust_controller_audit(
+        self,
+        target_protocol: str,
+        target_module: str,
+        execute_live_commands: bool = False,
+        isolated_data_dir: Optional[Path | str] = None,
+        timeout_seconds: int = 20,
+        dry_run: bool = True,
+    ) -> Dict[str, Any]:
+        """Execute `shadow-rust-controller audit` cleanly when live execution is requested
+        and the binary is available; otherwise fail-closed without fabricated success.
+        """
+        if not execute_live_commands or isolated_data_dir is not None:
+            return {
+                "executed": False,
+                "status": "SkippedOfflineOrIsolated",
+                "binary": None,
+                "isolated_data_dir": str(isolated_data_dir) if isolated_data_dir is not None else None,
+            }
+
+        rust_ctrl_candidates = [
+            shutil.which("shadow-rust-controller"),
+            str(PROJECT_ROOT / "rust_controller" / "target" / "release" / "shadow-rust-controller"),
+            str(PROJECT_ROOT / "rust_controller" / "target" / "release" / "shadow-rust-controller.exe"),
+        ]
+        rust_ctrl_bin = next((c for c in rust_ctrl_candidates if c and Path(c).exists()), None)
+        if not rust_ctrl_bin:
+            return {
+                "executed": False,
+                "status": "ToolUnavailable",
+                "binary": None,
+                "reason": "shadow-rust-controller binary missing on host",
+            }
+
+        mission_id = f"{target_protocol}::{target_module}"
+        cmd = [str(rust_ctrl_bin), "audit", "--mission-id", mission_id]
+        if dry_run:
+            cmd.append("--dry-run")
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+            )
+            return {
+                "executed": True,
+                "status": "ExecutedNative" if proc.returncode == 0 else f"Exited({proc.returncode})",
+                "binary": str(rust_ctrl_bin),
+                "command": cmd,
+                "returncode": proc.returncode,
+                "output_preview": (proc.stdout or proc.stderr)[:400],
+            }
+        except subprocess.TimeoutExpired:
+            return {
+                "executed": True,
+                "status": "Timeout",
+                "binary": str(rust_ctrl_bin),
+                "command": cmd,
+                "returncode": 124,
+                "output_preview": "timeout",
+            }
+        except OSError as exc:
+            return {
+                "executed": False,
+                "status": "ExecutionError",
+                "binary": str(rust_ctrl_bin),
+                "command": cmd,
+                "error": str(exc),
+            }
+
 
 class VerifierAgent:
     """Agent 4: Executes real Z3 SMT + Sui Prover verification via RealFrameworkRunner."""
@@ -783,6 +854,8 @@ class VerifierAgent:
         anomaly_data: Dict[str, Any],
         prior_verdicts: Optional[List[Dict[str, Any]]] = None,
         graph_context: Optional[List[Dict[str, Any]]] = None,
+        execute_live_commands: bool = False,
+        isolated_data_dir: Optional[Path | str] = None,
     ) -> Dict[str, Any]:
         graph_items = [g for g in (graph_context or []) if isinstance(g, dict) and g]
         prior_items = [v for v in (prior_verdicts or []) if isinstance(v, dict) and v]
@@ -892,6 +965,22 @@ class VerifierAgent:
             )
         )
 
+        live_prover_status: Dict[str, Any]
+        if execute_live_commands and isolated_data_dir is None:
+            cli_health = self.runner.check_native_cli_health(timeout_sec=3.0)
+            sp_health = cli_health.get("sui-prover") or {"status": "ToolUnavailable", "binary_path": None}
+            z3_health = cli_health.get("z3") or {"status": "ToolUnavailable", "binary_path": None}
+            live_prover_status = {
+                "executed": sp_health.get("status") == "Available" or z3_health.get("status") == "Available",
+                "sui_prover": sp_health,
+                "z3": z3_health,
+            }
+        else:
+            live_prover_status = {
+                "executed": False,
+                "status": "SkippedOfflineOrIsolated",
+            }
+
         return {
             "protocol_name": target_protocol,
             "package_id": anomaly_data.get("package_id", "0x0"),
@@ -904,6 +993,7 @@ class VerifierAgent:
             "solver_engine": "sui_prover_z3_smt",
             "provenance": "CALIBRATION_TOY_MODEL_ONLY",
             "is_mainnet_finding": False,
+            "live_prover_health": live_prover_status,
             "proofs_executed": len(proofs),
             "total_runner_proofs": len(all_proofs),
             "protocol_matched_proofs": len(matched_proofs),
@@ -1132,6 +1222,7 @@ class AdkCanonicalAuditPipeline:
         target_module: str = "lending",
         execute_live_commands: Optional[bool] = None,
         isolated_data_dir: Optional[Path | str] = None,
+        execute_rust_controller: bool = False,
     ) -> Dict[str, Any]:
         logger.info(f"=== Starting Canonical ADK Pipeline Execution for {target_protocol}::{target_module} ===")
         t_start = time.time()
@@ -1159,6 +1250,13 @@ class AdkCanonicalAuditPipeline:
             execute_live_commands=effective_live,
             isolated_data_dir=effective_iso,
         )
+        if execute_rust_controller:
+            concolic_res["rust_controller_audit"] = self.executor.run_rust_controller_audit(
+                target_protocol,
+                target_module,
+                execute_live_commands=bool(effective_live),
+                isolated_data_dir=effective_iso,
+            )
 
         # Phase 4: Deductive Invariant Verification (Verifikationswissen + Sui Prover / Z3)
         logger.info(f"--- {PipelinePhase.PHASE_4_DEDUCTIVE_VERIFY.value} ---")
@@ -1172,6 +1270,8 @@ class AdkCanonicalAuditPipeline:
             concolic_res,
             prior_verdicts=prior_verdicts,
             graph_context=graph_res,
+            execute_live_commands=bool(effective_live),
+            isolated_data_dir=effective_iso,
         )
 
         # Phase 5: Metric & Memory Consolidation (Laufzeitwissen + Persistent Store)

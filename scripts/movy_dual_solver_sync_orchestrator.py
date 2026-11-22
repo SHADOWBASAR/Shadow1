@@ -323,6 +323,20 @@ def resolve_real_pyth_vaa_with_telemetry(
     feed_ids = dict(PYTH_CANONICAL_FEED_IDS)
     placeholder_detected = False
 
+    def _extract_observed_price(val: Any) -> float | None:
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+            return float(val)
+        if isinstance(val, dict) and "price" in val and "expo" in val:
+            try:
+                p = float(val["price"])
+                e = int(val["expo"])
+                scaled = p * (10.0 ** e)
+                if scaled > 0:
+                    return round(scaled, 8)
+            except Exception:
+                return None
+        return None
+
     def _make_telemetry(
         *,
         status: str,
@@ -330,7 +344,10 @@ def resolve_real_pyth_vaa_with_telemetry(
         hermes_ready_only: bool,
         source: str,
         http_status: int | None = None,
+        vaa_hex: str | None = None,
+        observed_price_usd: float | None = None,
     ) -> dict[str, Any]:
+        verified_vaa_hex = _is_valid_real_pyth_vaa_hex(vaa_hex) if vaa_verified else None
         return {
             "status": status,
             "hermes_ready_only": bool(hermes_ready_only),
@@ -338,7 +355,10 @@ def resolve_real_pyth_vaa_with_telemetry(
             "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
             "checkpoint": eff_checkpoint,
             "epoch_ms": epoch_ms,
+            "freshness_epoch_ms": epoch_ms,
             "vaa_verified": bool(vaa_verified),
+            "vaa_hex": verified_vaa_hex,
+            "observed_price_usd": _extract_observed_price(observed_price_usd),
             "price_valid": bool(vaa_verified),
             "placeholder_rejected": True,
             "placeholder_detected": bool(placeholder_detected),
@@ -358,6 +378,8 @@ def resolve_real_pyth_vaa_with_telemetry(
             hermes_ready_only=False,
             source="SHADOW_PYTH_VAA_HEX",
             http_status=200,
+            vaa_hex=env_vaa,
+            observed_price_usd=_extract_observed_price(os.environ.get("SHADOW_PYTH_OBSERVED_PRICE_USD")),
         )
 
     cache_path = os.path.join(eff_ipc, "pyth_vaa_cache.json")
@@ -381,6 +403,8 @@ def resolve_real_pyth_vaa_with_telemetry(
                         hermes_ready_only=False,
                         source="pyth_vaa_cache.json",
                         http_status=200,
+                        vaa_hex=valid_cached,
+                        observed_price_usd=_extract_observed_price(cached.get("observed_price_usd")),
                     )
                 if cached.get("http_status") in (401, 403):
                     return None, _make_telemetry(
@@ -430,6 +454,9 @@ def resolve_real_pyth_vaa_with_telemetry(
         with urllib.request.urlopen(req, timeout=5.0) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
         hex_items = ((payload.get("binary") or {}).get("data") or []) if isinstance(payload, dict) else []
+        parsed_items = (payload.get("parsed") or []) if isinstance(payload, dict) else []
+        first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
+        fetched_obs_price = _extract_observed_price(first_price_info)
         valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
         if valid_fetched:
             os.makedirs(eff_ipc, exist_ok=True)
@@ -439,6 +466,7 @@ def resolve_real_pyth_vaa_with_telemetry(
                     {
                         "checkpoint_unix_sec": int(checkpoint_unix_sec),
                         "vaa_hex": valid_fetched,
+                        "observed_price_usd": fetched_obs_price,
                         "source": "pyth.dourolabs.app/hermes",
                         "updated_at": datetime.now(timezone.utc).isoformat(),
                     },
@@ -452,6 +480,8 @@ def resolve_real_pyth_vaa_with_telemetry(
                 hermes_ready_only=False,
                 source="pyth.dourolabs.app/hermes",
                 http_status=200,
+                vaa_hex=valid_fetched,
+                observed_price_usd=fetched_obs_price,
             )
     except urllib.error.HTTPError as http_err:
         if getattr(http_err, "code", None) in (401, 403):
@@ -1582,14 +1612,19 @@ def read_lockfree_kuzu_summary_and_dual_graph(
     ipc_dir: str | None = None,
     workspace_dir: Path | None = None,
     max_age_secs: float = 900.0,
+    require_index_file: bool = False,
 ) -> dict:
     """Lock-free reader for `<ipc_dir>/kuzu_l2_summary.json`, `<ipc_dir>/movy_l0_l9_status.json`,
-    and `data/memory/dual_graph_state.json`.
+    `<ipc_dir>/kuzu_l2_w1_w10_index.json`, and `data/memory/dual_graph_state.json`.
 
-    Strictly fail-closed (OpenClaw Blindreview #2, `PKG-21B`): if `kuzu_index_complete == False`
-    or `index_status == "WITHDRAWN_FAIL_CLOSED"` in either `kuzu_l2_summary.json` or
-    `movy_l0_l9_status.json`, forces `fresh = False`, `index_complete = False`, and
-    `index_status = "WITHDRAWN_FAIL_CLOSED"`.
+    Strictly fail-closed (`PKG-21B` + `F-A`/`F-B`):
+    - If `kuzu_index_complete == False` or `index_status == "WITHDRAWN_FAIL_CLOSED"` in summary,
+      status, or full index, forces `fresh = False`, `index_complete = False`, and
+      `index_status = "WITHDRAWN_FAIL_CLOSED"`.
+    - `F-A`: When `require_index_file=True`, or summary/status declares `full_index_file` or
+      `corpus_sha256`, or `kuzu_l2_w1_w10_index.json` exists on disk, verifies that the index
+      file exists, is non-empty, and parses as a non-empty JSON dict.
+    - `F-B`: Verifies `corpus_sha256` coherence across summary, status, and full index.
     """
     eff_ipc = ipc_dir or SHM_IPC
     ws = workspace_dir or WORKSPACE_DIR
@@ -1616,6 +1651,13 @@ def read_lockfree_kuzu_summary_and_dual_graph(
     fresh = False
     index_complete = False
     index_status = "WITHDRAWN_FAIL_CLOSED"
+    index_file_name = "kuzu_l2_w1_w10_index.json"
+    index_file_path = os.path.join(eff_ipc, index_file_name)
+    index_file_present = False
+    index_data: dict = {}
+    corpus_sha256_coherent = True
+    index_coherence_error: str | None = None
+
     if os.path.isfile(summary_path):
         try:
             with open(summary_path, "r", encoding="utf-8") as sf:
@@ -1631,6 +1673,25 @@ def read_lockfree_kuzu_summary_and_dual_graph(
                 raw_st_complete = status_data.get("kuzu_index_complete") if status_present else None
                 st_idx_status = str(status_data.get("index_status") or "").strip().upper() if status_present else ""
                 st_state = str(status_data.get("status") or "").strip().upper() if status_present else ""
+
+                decl_idx = str(
+                    loaded.get("full_index_file")
+                    or (status_data.get("full_index_file") if status_present else "")
+                    or ""
+                ).strip()
+                if decl_idx:
+                    index_file_name = os.path.basename(decl_idx) or "kuzu_l2_w1_w10_index.json"
+                    index_file_path = os.path.join(eff_ipc, index_file_name)
+
+                sum_sha = str(loaded.get("corpus_sha256") or "").strip()
+                st_sha = str(status_data.get("corpus_sha256") or "").strip() if status_present else ""
+                must_check_index = bool(
+                    require_index_file
+                    or decl_idx
+                    or sum_sha
+                    or st_sha
+                    or os.path.exists(index_file_path)
+                )
 
                 explicitly_withdrawn = (
                     (raw_sum_complete is False)
@@ -1650,6 +1711,43 @@ def read_lockfree_kuzu_summary_and_dual_graph(
                     )
                     index_status = "COMPLETE" if index_complete else "WITHDRAWN_FAIL_CLOSED"
                     fresh = (age_secs <= max_age_secs) and schema_ok and index_complete and (nodes > 0)
+
+                if must_check_index:
+                    if not os.path.isfile(index_file_path) or os.path.getsize(index_file_path) == 0:
+                        index_coherence_error = f"missing_or_empty_index:{index_file_name}"
+                        if sum_sha or st_sha:
+                            corpus_sha256_coherent = False
+                    else:
+                        try:
+                            with open(index_file_path, "r", encoding="utf-8") as ixf:
+                                loaded_ix = json.load(ixf)
+                            if not isinstance(loaded_ix, dict) or not loaded_ix:
+                                index_coherence_error = f"invalid_index_payload:{index_file_name}"
+                            else:
+                                index_data = loaded_ix
+                                index_file_present = True
+                        except Exception as ix_exc:
+                            index_coherence_error = f"corrupt_index_json:{ix_exc.__class__.__name__}"
+
+                    if index_file_present:
+                        ix_complete = index_data.get("kuzu_index_complete")
+                        ix_status = str(index_data.get("index_status") or "").strip().upper()
+                        if ix_complete is False or ix_status == "WITHDRAWN_FAIL_CLOSED":
+                            index_coherence_error = "index_marked_withdrawn_fail_closed"
+
+                        ix_sha = str(index_data.get("corpus_sha256") or "").strip()
+                        present_shas = [s for s in (sum_sha, st_sha, ix_sha) if s]
+                        if (sum_sha or st_sha) and not ix_sha:
+                            corpus_sha256_coherent = False
+                            index_coherence_error = index_coherence_error or "index_missing_corpus_sha256"
+                        elif len(set(present_shas)) > 1:
+                            corpus_sha256_coherent = False
+                            index_coherence_error = index_coherence_error or "corpus_sha256_mismatch"
+
+                    if index_coherence_error is not None or not corpus_sha256_coherent:
+                        index_complete = False
+                        index_status = "WITHDRAWN_FAIL_CLOSED"
+                        fresh = False
         except Exception:
             index_complete = False
             index_status = "WITHDRAWN_FAIL_CLOSED"
@@ -1669,14 +1767,26 @@ def read_lockfree_kuzu_summary_and_dual_graph(
             except Exception:
                 pass
 
+    resolved_corpus_sha = str(
+        summary_data.get("corpus_sha256")
+        or index_data.get("corpus_sha256")
+        or status_data.get("corpus_sha256")
+        or ""
+    ).strip()
+
     return {
         "summary_present": summary_present,
         "summary_path": summary_path,
         "status_present": status_present,
         "status_path": status_path,
+        "index_file_present": index_file_present,
+        "index_file_path": index_file_path,
         "fresh": fresh,
         "index_complete": index_complete,
         "index_status": index_status,
+        "corpus_sha256": resolved_corpus_sha,
+        "corpus_sha256_coherent": corpus_sha256_coherent,
+        "index_coherence_error": index_coherence_error,
         "nodes": int(summary_data.get("kuzu_nodes") or summary_data.get("nodes") or 0),
         "edges": int(summary_data.get("kuzu_edges") or summary_data.get("edges") or 0),
         "w_hits": int(summary_data.get("w1_w10_total_hits") or summary_data.get("total_w_hits") or 0),
@@ -1688,6 +1798,197 @@ def read_lockfree_kuzu_summary_and_dual_graph(
         "dual_graph_nodes": len(dual_graph_data.get("nodes", []) or dual_graph_data.get("protocol_nodes", []) or []),
         "dual_graph_edges": len(dual_graph_data.get("edges", []) or dual_graph_data.get("protocol_edges", []) or []),
     }
+
+
+def verify_movy_grpc_hydration_receipt(
+    receipt_path: str | Path,
+    expected_checkpoint: int | None = None,
+) -> dict:
+    """Verify a Movy `grpc_hydration_receipt.json` (`F-C`) against `prepare.rs:257-278`.
+
+    Canonical SHA-256 preimage:
+      `checkpoint={checkpoint}\\nrpc_url={rpc_url}\\n`
+      followed by lines `{object_id}|{version}|{digest}\\n` sorted lexicographically
+      by `(object_id, version, digest)`.
+    Fail-closed on missing/malformed receipt, empty `hydrated_objects`, digest mismatch,
+    or checkpoint mismatch (`receipt_relabel`).
+    """
+    rpath = Path(receipt_path)
+    out = {
+        "receipt_path": str(rpath),
+        "present": False,
+        "valid": False,
+        "digest_valid": False,
+        "checkpoint_matched": expected_checkpoint is None,
+        "checkpoint": None,
+        "rpc_url": "",
+        "hydrated_count": 0,
+        "expected_digest_sha256": "",
+        "computed_digest_sha256": "",
+        "reason": "receipt_missing",
+    }
+    if not rpath.is_file():
+        return out
+    try:
+        raw_text = rpath.read_text(encoding="utf-8")
+        if not raw_text.strip():
+            out["reason"] = "receipt_empty"
+            return out
+        data = json.loads(raw_text)
+    except Exception as exc:
+        out["reason"] = f"receipt_corrupt_json:{exc.__class__.__name__}"
+        return out
+
+    if not isinstance(data, dict):
+        out["reason"] = "receipt_not_object"
+        return out
+
+    out["present"] = True
+    raw_cp = data.get("checkpoint")
+    rpc_url = str(data.get("rpc_url") or "").strip()
+    expected_digest = str(data.get("hydration_digest_sha256") or "").strip().lower()
+    raw_objects = data.get("hydrated_objects")
+
+    out["rpc_url"] = rpc_url
+    out["expected_digest_sha256"] = expected_digest
+
+    try:
+        checkpoint = int(raw_cp)
+    except (TypeError, ValueError):
+        out["reason"] = "invalid_checkpoint"
+        return out
+    out["checkpoint"] = checkpoint
+
+    if expected_checkpoint is not None:
+        cp_ok = checkpoint == int(expected_checkpoint)
+        out["checkpoint_matched"] = cp_ok
+        if not cp_ok:
+            out["reason"] = f"checkpoint_mismatch:expected={expected_checkpoint},got={checkpoint}"
+            return out
+
+    if not rpc_url:
+        out["reason"] = "missing_rpc_url"
+        return out
+
+    if not isinstance(raw_objects, list) or len(raw_objects) == 0:
+        out["reason"] = "empty_hydrated_objects"
+        return out
+
+    normalized_entries: list[tuple[str, int, str]] = []
+    for entry in raw_objects:
+        if not isinstance(entry, dict):
+            out["reason"] = "malformed_hydrated_object_entry"
+            return out
+        obj_id = str(entry.get("object_id") or "").strip()
+        dig = str(entry.get("digest") or "").strip()
+        try:
+            ver = int(entry.get("version"))
+        except (TypeError, ValueError):
+            out["reason"] = "invalid_hydrated_object_version"
+            return out
+        if not obj_id or not dig or ver < 0:
+            out["reason"] = "incomplete_hydrated_object_entry"
+            return out
+        normalized_entries.append((obj_id, ver, dig))
+
+    normalized_entries.sort()
+    out["hydrated_count"] = len(normalized_entries)
+
+    hasher = hashlib.sha256()
+    hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode("utf-8"))
+    for obj_id, ver, dig in normalized_entries:
+        hasher.update(f"{obj_id}|{ver}|{dig}\n".encode("utf-8"))
+    computed_digest = hasher.hexdigest()
+    out["computed_digest_sha256"] = computed_digest
+
+    digest_ok = (
+        len(expected_digest) == 64
+        and all(ch in "0123456789abcdef" for ch in expected_digest)
+        and expected_digest == computed_digest
+    )
+    out["digest_valid"] = digest_ok
+    if not digest_ok:
+        out["reason"] = "hydration_digest_mismatch"
+        return out
+
+    out["valid"] = True
+    out["reason"] = "verified"
+    return out
+
+
+def collect_grpc_hydration_receipts_status(
+    movy_runs_dir: str | None = None,
+    ipc_dir: str | None = None,
+    expected_checkpoint: int | None = None,
+) -> dict:
+    """Scan Movy run output dirs and IPC dir for `grpc_hydration_receipt.json` files (`F-C`)."""
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_ipc = ipc_dir or SHM_IPC
+    candidates: dict[str, Path] = {}
+    if eff_runs and os.path.isdir(eff_runs):
+        for pat in (
+            os.path.join(eff_runs, "*", "output_latest", "grpc_hydration_receipt.json"),
+            os.path.join(eff_runs, "*", "grpc_hydration_receipt.json"),
+        ):
+            for hit in sorted(glob.glob(pat)):
+                p = Path(hit)
+                rel_parts = p.relative_to(eff_runs).parts
+                label = rel_parts[0] if rel_parts else p.parent.name
+                candidates.setdefault(label, p)
+    ipc_receipt = Path(eff_ipc) / "grpc_hydration_receipt.json" if eff_ipc else None
+    if ipc_receipt is not None and ipc_receipt.is_file():
+        candidates.setdefault("_ipc_root", ipc_receipt)
+
+    targets_status: dict[str, dict] = {}
+    valid_count = 0
+    invalid_count = 0
+    for label, rpath in sorted(candidates.items()):
+        verdict = verify_movy_grpc_hydration_receipt(rpath, expected_checkpoint=expected_checkpoint)
+        targets_status[label] = verdict
+        if verdict["valid"]:
+            valid_count += 1
+        else:
+            invalid_count += 1
+
+    receipts_found = len(targets_status)
+    return {
+        "receipts_found": receipts_found,
+        "valid_count": valid_count,
+        "invalid_count": invalid_count,
+        "all_valid": receipts_found > 0 and invalid_count == 0,
+        "targets": targets_status,
+    }
+
+
+def load_cross_protocol_ptb_seeds(
+    ipc_dir: str | None = None,
+    max_seeds: int = 128,
+) -> list[dict]:
+    """Ingest `cross_protocol_ptb_*.json` seeds emitted by `rust_controller` under `<ipc_dir>/seeds/`."""
+    eff_ipc = ipc_dir or SHM_IPC
+    seeds_dir = os.path.join(eff_ipc, "seeds")
+    if not os.path.isdir(seeds_dir):
+        return []
+    seeds: list[dict] = []
+    for spath in sorted(glob.glob(os.path.join(seeds_dir, "cross_protocol_ptb_*.json"))):
+        if len(seeds) >= max_seeds:
+            break
+        try:
+            with open(spath, "r", encoding="utf-8") as sf:
+                raw = json.load(sf)
+            items = raw if isinstance(raw, list) else [raw]
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    continue
+                entry = dict(item)
+                entry.setdefault("seed_file", os.path.basename(spath))
+                entry.setdefault("seed_index", idx)
+                seeds.append(entry)
+                if len(seeds) >= max_seeds:
+                    break
+        except Exception:
+            continue
+    return seeds
 
 
 def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
@@ -3102,6 +3403,7 @@ def generate_target_movy_controls(
             }
 
     supp_data = load_supplemental_corpus_and_mission_sources()
+    cross_ptb_seeds = load_cross_protocol_ptb_seeds(ipc_dir=eff_ipc)
     eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
     real_pyth_vaa, global_pyth_telemetry = resolve_real_pyth_vaa_with_telemetry(
         ipc_dir=eff_ipc,
@@ -3207,6 +3509,8 @@ def generate_target_movy_controls(
         valid_existing_vaa = _is_valid_real_pyth_vaa_hex(raw_existing_vaa)
         effective_vaa = real_pyth_vaa or valid_existing_vaa
         target_pyth_telemetry = dict(global_pyth_telemetry)
+        if "freshness_epoch_ms" not in target_pyth_telemetry and "epoch_ms" in target_pyth_telemetry:
+            target_pyth_telemetry["freshness_epoch_ms"] = target_pyth_telemetry["epoch_ms"]
         if raw_existing_vaa and not valid_existing_vaa:
             target_pyth_telemetry["placeholder_detected"] = True
             target_pyth_telemetry["placeholder_rejected"] = True
@@ -3216,10 +3520,18 @@ def generate_target_movy_controls(
                     "status": "HERMES_VERIFIED_VAA",
                     "hermes_ready_only": False,
                     "vaa_verified": True,
+                    "vaa_hex": effective_vaa,
+                    "observed_price_usd": (
+                        existing.get("pyth_feed_telemetry", {}).get("observed_price_usd")
+                        if isinstance(existing.get("pyth_feed_telemetry"), dict)
+                        else None
+                    ),
                     "price_valid": True,
                     "source": "existing_verified_vaa",
                 }
             )
+        elif effective_vaa and not target_pyth_telemetry.get("vaa_hex"):
+            target_pyth_telemetry["vaa_hex"] = effective_vaa
 
         pkg_digest = (
             profile["package_digest"]
@@ -3273,9 +3585,24 @@ def generate_target_movy_controls(
             "kuzu_vector_similarity_matches",
             "bq_corpus_vector_matches_count",
             "bq_corpus_defect_classes_matched",
+            "kuzu_read_outcome",
+            "kuzu_index_complete",
+            "kuzu_source_detail",
         ):
             if keep_key in existing:
                 payload[keep_key] = existing[keep_key]
+        if cross_ptb_seeds:
+            target_low = target.lower()
+            matching_ptb_seeds = [
+                s
+                for s in cross_ptb_seeds
+                if not s.get("protocol")
+                or str(s.get("protocol", "")).lower() in target_low
+                or str(s.get("target", "")).lower() == target_low
+            ]
+            if matching_ptb_seeds:
+                payload["cross_protocol_ptb_seeds"] = matching_ptb_seeds[:32]
+                payload["cross_protocol_ptb_seed_count"] = len(matching_ptb_seeds)
         if preserved_synth_smt:
             payload["synthetic_hypothesis_smt_files"] = preserved_synth_smt
         if preserved_nl_metrics is not None:
@@ -4548,16 +4875,104 @@ def forward_movy_candidates_to_orthogonal_frameworks(
                 "error": ingest_res.get("error"),
             }
 
+    skry_bin = _find_tool_bin("skry", "skry.exe")
+    skry_cli_findings: list[dict] = []
+    skry_cli_rc = None
+    skry_stdout_excerpt = ""
+    skry_stderr_excerpt = ""
+    skry_violation_count = 0
+    skry_binary_executed = False
+    if run_cli and skry_bin and (move_files or mv_files):
+        try:
+            proc_skry = subprocess.run(
+                [skry_bin, target_dir],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            skry_cli_rc = proc_skry.returncode
+            skry_stdout_excerpt = (proc_skry.stdout or "")[:2000]
+            skry_stderr_excerpt = (proc_skry.stderr or "")[:1000]
+            combined_skry = f"{proc_skry.stdout or ''}\n{proc_skry.stderr or ''}"
+            m_viol = re.search(r"Found\s+(\d+)\s+violation\(s\)", combined_skry, re.I)
+            if m_viol:
+                skry_violation_count = int(m_viol.group(1))
+            skry_cli_findings = _parse_move_scanner_cli_output(proc_skry.stdout or "", proc_skry.stderr or "")
+            # `skry` returns rc=0 (clean) or rc=1 (`Found N violation(s)`) as normal execution outcomes.
+            skry_binary_executed = True
+            skry_status = "EXECUTED" if proc_skry.returncode in (0, 1) else "CLI_ERROR"
+        except Exception as skry_exc:
+            skry_binary_executed = True
+            skry_status = "CLI_ERROR"
+            skry_stderr_excerpt = str(skry_exc)[:400]
+    else:
+        skry_status = "HEURISTIC_SOURCE_PARSE_ONLY"
+
     results["skry_datalog"] = {
-        "status": "HEURISTIC_SOURCE_PARSE_ONLY",
-        "skry_binary_executed": False,
+        "status": skry_status,
+        "executed": skry_binary_executed,
+        "skry_binary_executed": skry_binary_executed,
+        "binary_present": bool(skry_bin),
+        "binary": skry_bin,
+        "cli_returncode": skry_cli_rc,
+        "violations_found": skry_violation_count,
+        "cli_findings": skry_cli_findings[:30],
+        "cli_stdout_excerpt": skry_stdout_excerpt,
+        "cli_stderr_excerpt": skry_stderr_excerpt,
         "edges_derived": len(skry_edges),
         "derived_edges": skry_edges,
         "kuzu_ingest": kuzu_ingest_stat,
     }
+    if not skry_bin:
+        results["skry_datalog"]["reason"] = "skry binary missing on host; source-parse fallback active"
 
     revela_bin = _find_tool_bin("revela", "revela.exe")
-    if revela_bin:
+    if revela_bin and run_cli and mv_files:
+        decompiled_ok = 0
+        decompiled_failed = 0
+        decompiled_previews: list[str] = []
+        last_rc = None
+        last_err = ""
+        for mv_path in mv_files[:10]:
+            try:
+                proc_rev = subprocess.run(
+                    [revela_bin, "-b", mv_path],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                last_rc = proc_rev.returncode
+                if proc_rev.returncode == 0:
+                    decompiled_ok += 1
+                    if proc_rev.stdout and len(decompiled_previews) < 3:
+                        decompiled_previews.append(proc_rev.stdout[:300])
+                else:
+                    decompiled_failed += 1
+                    last_err = (proc_rev.stderr or proc_rev.stdout or "")[:300]
+            except Exception as rev_exc:
+                decompiled_failed += 1
+                last_err = str(rev_exc)[:300]
+        results["revela_decompiler"] = {
+            "status": "EXECUTED" if (decompiled_ok > 0 and decompiled_failed == 0) else "CLI_ERROR",
+            "executed": True,
+            "binary_present": True,
+            "binary": revela_bin,
+            "bytecode_candidates": len(mv_files),
+            "decompiled_ok": decompiled_ok,
+            "decompiled_failed": decompiled_failed,
+            "cli_returncode": last_rc,
+            "stdout_previews": decompiled_previews,
+            "stderr_excerpt": last_err,
+        }
+    elif revela_bin and run_cli and not mv_files:
+        results["revela_decompiler"] = {
+            "status": "NO_BYTECODE_INPUT",
+            "executed": False,
+            "binary_present": True,
+            "binary": revela_bin,
+            "bytecode_candidates": 0,
+        }
+    elif revela_bin:
         results["revela_decompiler"] = {
             "status": "NOT_EXECUTED",
             "executed": False,
@@ -4574,7 +4989,56 @@ def forward_movy_candidates_to_orthogonal_frameworks(
         }
 
     prover_bin = _find_tool_bin("sui-prover", "sui-prover.exe")
-    if prover_bin:
+    has_prover_pkg = bool(move_files or os.path.isfile(os.path.join(target_dir, "Move.toml")))
+    if prover_bin and run_cli and has_prover_pkg:
+        try:
+            proc_sp = subprocess.run(
+                [prover_bin, "-v", "-p", target_dir],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            combined_sp = f"{proc_sp.stdout or ''}\n{proc_sp.stderr or ''}"
+            verified_ok = (
+                proc_sp.returncode == 0
+                and "error: prover::ensures does not hold" not in combined_sp
+            )
+            sp_status = (
+                "EXECUTED"
+                if verified_ok
+                else (
+                    "COUNTEREXAMPLE_FOUND"
+                    if "error: prover::ensures does not hold" in combined_sp
+                    else "CLI_ERROR"
+                )
+            )
+            results["sui_prover"] = {
+                "status": sp_status,
+                "executed": True,
+                "binary_present": True,
+                "binary": prover_bin,
+                "cli_returncode": proc_sp.returncode,
+                "verification_passed": verified_ok,
+                "stdout_excerpt": (proc_sp.stdout or "")[:1500],
+                "stderr_excerpt": (proc_sp.stderr or "")[:800],
+            }
+        except Exception as sp_exc:
+            results["sui_prover"] = {
+                "status": "CLI_ERROR",
+                "executed": True,
+                "binary_present": True,
+                "binary": prover_bin,
+                "verification_passed": False,
+                "stderr_excerpt": str(sp_exc)[:400],
+            }
+    elif prover_bin and run_cli and not has_prover_pkg:
+        results["sui_prover"] = {
+            "status": "NO_PACKAGE_INPUT",
+            "executed": False,
+            "binary_present": True,
+            "binary": prover_bin,
+        }
+    elif prover_bin:
         results["sui_prover"] = {
             "status": "NOT_EXECUTED",
             "executed": False,
@@ -4645,6 +5109,10 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
                     "move_scanner_findings": ms.get("findings_count", 0),
                     "move_scanner_cli": ms.get("cli_status", "unknown"),
                     "skry_edges": skry_info.get("edges_derived", 0),
+                    "skry_status": skry_info.get("status", "HEURISTIC_SOURCE_PARSE_ONLY"),
+                    "skry_binary_executed": bool(skry_info.get("skry_binary_executed", False)),
+                    "revela_status": (res.get("revela_decompiler") or {}).get("status", "ToolUnavailable"),
+                    "sui_prover_status": (res.get("sui_prover") or {}).get("status", "ToolUnavailable"),
                 }
             except Exception as exc:
                 summary[tname] = {"error": str(exc)}
@@ -4692,12 +5160,21 @@ def _count_lcov_hit_lines(lcov_path: str) -> int:
     return hits
 
 
-def collect_movy_execution_metrics() -> dict:
-    """Collect execs, cycles, LCOV coverage hits, TreeTracer snapshots, and corpus counts."""
+def collect_movy_execution_metrics(
+    movy_runs_dir: str | None = None,
+    expected_checkpoint: int | None = None,
+) -> dict:
+    """Collect execs, cycles, LCOV coverage hits, TreeTracer snapshots, hydration receipts, and corpus counts."""
+    eff_runs = movy_runs_dir or MOVY_RUNS
     metrics = {}
     trace_dir = os.path.join(SHM_IPC, "tree_traces")
-    for target in TARGET_COMMANDS.keys():
-        t_dir = os.path.join(MOVY_RUNS, target, "output_latest")
+    targets_to_scan = list(TARGET_COMMANDS.keys())
+    if eff_runs and os.path.isdir(eff_runs):
+        for entry in sorted(os.listdir(eff_runs)):
+            if entry not in targets_to_scan and os.path.isdir(os.path.join(eff_runs, entry, "output_latest")):
+                targets_to_scan.append(entry)
+    for target in targets_to_scan:
+        t_dir = os.path.join(eff_runs, target, "output_latest")
         crashes_cnt = sum(
             1 for p in glob.glob(os.path.join(t_dir, "crashes", "*.json"))
             if not os.path.basename(p).startswith(".")
@@ -4723,7 +5200,7 @@ def collect_movy_execution_metrics() -> dict:
         lcov_hits = _count_lcov_hit_lines(os.path.join(t_dir, "coverage.lcov"))
         tree_trace_cnt = len(glob.glob(os.path.join(trace_dir, f"{target}_*.tree.json"))) if os.path.isdir(trace_dir) else 0
 
-        log_f = os.path.join(MOVY_RUNS, f"{target}.log")
+        log_f = os.path.join(eff_runs, f"{target}.log")
         last_stat = ""
         if os.path.exists(log_f):
             try:
@@ -4735,6 +5212,13 @@ def collect_movy_execution_metrics() -> dict:
             except Exception:
                 pass
 
+        receipt_path = os.path.join(t_dir, "grpc_hydration_receipt.json")
+        receipt_status = (
+            verify_movy_grpc_hydration_receipt(receipt_path, expected_checkpoint=expected_checkpoint)
+            if os.path.isfile(receipt_path)
+            else None
+        )
+
         metrics[target] = {
             "crashes": crashes_cnt,
             "objectives": objs_cnt,
@@ -4745,12 +5229,15 @@ def collect_movy_execution_metrics() -> dict:
             "instructions_sum": eval_data.get("instructions_sum", 0),
             "tree_trace_snapshots": tree_trace_cnt,
             "latest_log_stat": last_stat,
+            "grpc_hydration_receipt": receipt_status,
         }
     return metrics
 
 
 def export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics, scan_status=None):
     """Write comprehensive status to JSON for Coordinator and Lead Architect."""
+    hydration_status = collect_grpc_hydration_receipts_status()
+    ptb_seeds = load_cross_protocol_ptb_seeds()
     full_status = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "specialist": "Movy_Graph_Harnesses_And_DualSolver_Specialist",
@@ -4764,9 +5251,11 @@ def export_full_status(proc_status, graph_status, solver_status, poc_status, exe
         "execution_metrics": exec_metrics,
         "orthogonal_scans": scan_status or {},
         "graph_synchronization": graph_status,
+        "grpc_hydration": hydration_status,
         "dual_solver_ipc": {
             "injected_sat_seeds": solver_status,
             "shm_ipc_witnesses": os.path.exists(SHM_WITNESSES),
+            "cross_protocol_ptb_seed_count": len(ptb_seeds),
         },
         "consolidated_pocs": poc_status,
     }

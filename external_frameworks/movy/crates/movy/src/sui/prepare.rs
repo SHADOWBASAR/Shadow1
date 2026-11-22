@@ -47,6 +47,13 @@ use crate::sui::{
 
 pub(crate) type PreparedStore = Arc<CachedStore<TrivialBackStore<GraphQlDatabase, EmptyStore>>>;
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) struct HydratedObjectDigestEntry {
+    pub object_id: String,
+    pub version: u64,
+    pub digest: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct GrpcHydrationReceipt {
     pub checkpoint: u64,
@@ -54,6 +61,8 @@ pub(crate) struct GrpcHydrationReceipt {
     pub source_mode: String,
     pub hydrated_count: usize,
     pub requested_count: usize,
+    #[serde(default)]
+    pub hydrated_objects: Vec<HydratedObjectDigestEntry>,
     pub hydration_digest_sha256: String,
     pub timestamp_utc: String,
 }
@@ -248,16 +257,16 @@ pub(crate) fn collect_target_grpc_object_ids(target: &SuiTargetArgs) -> Vec<Obje
 pub(crate) fn compute_hydration_digest_sha256(
     checkpoint: u64,
     rpc_url: &str,
-    records: &[(String, u64, String)],
+    entries: &[HydratedObjectDigestEntry],
 ) -> String {
-    let mut sorted = records.to_vec();
+    let mut sorted = entries.to_vec();
     sorted.sort();
 
     let mut hasher = Sha256::new();
     let header = format!("checkpoint={checkpoint}\nrpc_url={rpc_url}\n");
     hasher.update(header.as_bytes());
-    for (object_id, version, object_digest) in &sorted {
-        let line = format!("{object_id}|{version}|{object_digest}\n");
+    for entry in &sorted {
+        let line = format!("{}|{}|{}\n", entry.object_id, entry.version, entry.digest);
         hasher.update(line.as_bytes());
     }
     let digest = hasher.finish();
@@ -293,8 +302,10 @@ pub(crate) fn build_grpc_hydration_receipt(
     rpc_url: &str,
     requested_count: usize,
     hydrated_count: usize,
-    records: &[(String, u64, String)],
+    entries: &[HydratedObjectDigestEntry],
 ) -> GrpcHydrationReceipt {
+    let mut sorted_objects = entries.to_vec();
+    sorted_objects.sort();
     let source_mode = if hydrated_count > 0 {
         "LOCAL_GRPC_HYDRATED"
     } else {
@@ -304,13 +315,16 @@ pub(crate) fn build_grpc_hydration_receipt(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let hydration_digest_sha256 =
+        compute_hydration_digest_sha256(checkpoint, rpc_url, &sorted_objects);
     GrpcHydrationReceipt {
         checkpoint,
         rpc_url: rpc_url.to_string(),
         source_mode: source_mode.to_string(),
         hydrated_count,
         requested_count,
-        hydration_digest_sha256: compute_hydration_digest_sha256(checkpoint, rpc_url, records),
+        hydrated_objects: sorted_objects,
+        hydration_digest_sha256,
         timestamp_utc: format_unix_secs_utc_iso8601(unix_secs),
     }
 }
@@ -400,11 +414,11 @@ pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
                 }
             }
         }
-        let record = (
-            obj.id().to_canonical_string(true),
-            u64::from(obj.version()),
-            obj.digest().to_string(),
-        );
+        let record = HydratedObjectDigestEntry {
+            object_id: obj.id().to_canonical_string(true),
+            version: u64::from(obj.version()),
+            digest: obj.digest().to_string(),
+        };
         if store.commit_single_object(obj).is_ok() {
             hydrated += 1;
             records.push(record);
@@ -426,11 +440,11 @@ pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
             }
         };
         for obj in dep_fetched.into_iter().flatten() {
-            let record = (
-                obj.id().to_canonical_string(true),
-                u64::from(obj.version()),
-                obj.digest().to_string(),
-            );
+            let record = HydratedObjectDigestEntry {
+                object_id: obj.id().to_canonical_string(true),
+                version: u64::from(obj.version()),
+                digest: obj.digest().to_string(),
+            };
             if store.commit_single_object(obj).is_ok() {
                 records.push(record);
             }
@@ -690,16 +704,18 @@ mod grpc_hydration_tests {
 
     #[test]
     fn hydration_digest_sha256_is_deterministic_and_order_independent() {
-        let rec_a = (
-            "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
-            42u64,
-            "DigestA".to_string(),
-        );
-        let rec_b = (
-            "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab".to_string(),
-            99u64,
-            "DigestB".to_string(),
-        );
+        let rec_a = HydratedObjectDigestEntry {
+            object_id: "0x0000000000000000000000000000000000000000000000000000000000000006"
+                .to_string(),
+            version: 42u64,
+            digest: "DigestA".to_string(),
+        };
+        let rec_b = HydratedObjectDigestEntry {
+            object_id: "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab"
+                .to_string(),
+            version: 99u64,
+            digest: "DigestB".to_string(),
+        };
 
         let d1 = compute_hydration_digest_sha256(
             123_456,
@@ -728,26 +744,58 @@ mod grpc_hydration_tests {
         );
         assert_ne!(d1, d_diff_rpc);
 
-        let rec_a_mut = (rec_a.0, 43u64, rec_a.2);
+        let rec_a_mut = HydratedObjectDigestEntry {
+            version: 43u64,
+            ..rec_a
+        };
         let d_diff_ver =
             compute_hydration_digest_sha256(123_456, "http://127.0.0.1:9000", &[rec_a_mut]);
         assert_ne!(d1, d_diff_ver);
     }
 
     #[test]
-    fn build_grpc_hydration_receipt_sets_expected_source_modes() {
-        let records = vec![(
-            "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
-            7u64,
-            "DigestClock".to_string(),
-        )];
-        let grpc_receipt =
-            build_grpc_hydration_receipt(555, "http://127.0.0.1:9000", 2, 1, &records);
+    fn build_grpc_hydration_receipt_sets_expected_source_modes_and_sorted_objects() {
+        let rec_hi = HydratedObjectDigestEntry {
+            object_id: "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab"
+                .to_string(),
+            version: 9u64,
+            digest: "DigestHi".to_string(),
+        };
+        let rec_lo = HydratedObjectDigestEntry {
+            object_id: "0x0000000000000000000000000000000000000000000000000000000000000006"
+                .to_string(),
+            version: 7u64,
+            digest: "DigestClock".to_string(),
+        };
+        let grpc_receipt = build_grpc_hydration_receipt(
+            555,
+            "http://127.0.0.1:9000",
+            2,
+            2,
+            &[rec_hi.clone(), rec_lo.clone()],
+        );
         assert_eq!(grpc_receipt.checkpoint, 555);
         assert_eq!(grpc_receipt.rpc_url, "http://127.0.0.1:9000");
         assert_eq!(grpc_receipt.source_mode, "LOCAL_GRPC_HYDRATED");
-        assert_eq!(grpc_receipt.hydrated_count, 1);
+        assert_eq!(grpc_receipt.hydrated_count, 2);
         assert_eq!(grpc_receipt.requested_count, 2);
+        assert_eq!(grpc_receipt.hydrated_objects, vec![rec_lo, rec_hi]);
+        assert_eq!(
+            grpc_receipt.hydration_digest_sha256,
+            compute_hydration_digest_sha256(
+                grpc_receipt.checkpoint,
+                &grpc_receipt.rpc_url,
+                &grpc_receipt.hydrated_objects
+            )
+        );
+        assert_ne!(
+            grpc_receipt.hydration_digest_sha256,
+            compute_hydration_digest_sha256(
+                556,
+                &grpc_receipt.rpc_url,
+                &grpc_receipt.hydrated_objects
+            )
+        );
         assert_eq!(grpc_receipt.hydration_digest_sha256.len(), 64);
         assert_eq!(grpc_receipt.timestamp_utc.len(), 20);
         assert!(grpc_receipt.timestamp_utc.ends_with('Z'));
@@ -757,6 +805,7 @@ mod grpc_hydration_tests {
         assert_eq!(fallback_receipt.source_mode, "FALLBACK_GRAPHQL");
         assert_eq!(fallback_receipt.hydrated_count, 0);
         assert_eq!(fallback_receipt.requested_count, 2);
+        assert!(fallback_receipt.hydrated_objects.is_empty());
     }
 
     #[test]
@@ -770,11 +819,12 @@ mod grpc_hydration_tests {
             std::process::id(),
             nanos
         ));
-        let records = vec![(
-            "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
-            100u64,
-            "Digest100".to_string(),
-        )];
+        let records = vec![HydratedObjectDigestEntry {
+            object_id: "0x0000000000000000000000000000000000000000000000000000000000000006"
+                .to_string(),
+            version: 100u64,
+            digest: "Digest100".to_string(),
+        }];
         let receipt = build_grpc_hydration_receipt(9001, "http://127.0.0.1:9000", 1, 1, &records);
 
         write_grpc_hydration_receipt_atomic(&test_dir, &receipt).expect("atomic receipt write");
@@ -788,11 +838,29 @@ mod grpc_hydration_tests {
         assert_eq!(parsed["source_mode"], "LOCAL_GRPC_HYDRATED");
         assert_eq!(parsed["hydrated_count"], 1);
         assert_eq!(parsed["requested_count"], 1);
+        assert_eq!(parsed["hydrated_objects"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            parsed["hydrated_objects"][0]["object_id"],
+            "0x0000000000000000000000000000000000000000000000000000000000000006"
+        );
+        assert_eq!(parsed["hydrated_objects"][0]["version"], 100);
+        assert_eq!(parsed["hydrated_objects"][0]["digest"], "Digest100");
         assert_eq!(
             parsed["hydration_digest_sha256"],
             receipt.hydration_digest_sha256
         );
         assert_eq!(parsed["timestamp_utc"], receipt.timestamp_utc);
+
+        let roundtrip: GrpcHydrationReceipt =
+            serde_json::from_str(&raw).expect("deserialize roundtrip");
+        assert_eq!(
+            compute_hydration_digest_sha256(
+                roundtrip.checkpoint,
+                &roundtrip.rpc_url,
+                &roundtrip.hydrated_objects
+            ),
+            roundtrip.hydration_digest_sha256
+        );
 
         let entries: Vec<_> = fs::read_dir(&test_dir)
             .expect("read test dir")

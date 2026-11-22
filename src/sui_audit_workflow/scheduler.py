@@ -14,6 +14,101 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+# Canonical UCB1 / Reward / Gate-B Bayes constants harmonized 1:1 with `rust_controller/src/scheduler.rs` (`PKG-22B`)
+CANONICAL_UCB_GAMMA: float = 0.95
+REWARD_WEIGHT_COVERAGE: float = 0.35
+REWARD_WEIGHT_SMT_IG: float = 0.25
+REWARD_WEIGHT_ORTHOGONAL_WITNESS: float = 0.30
+REWARD_WEIGHT_DURATION_PENALTY: float = 0.10
+CANONICAL_REWARD_WEIGHTS: Tuple[float, float, float, float] = (
+    REWARD_WEIGHT_COVERAGE,
+    REWARD_WEIGHT_SMT_IG,
+    REWARD_WEIGHT_ORTHOGONAL_WITNESS,
+    -REWARD_WEIGHT_DURATION_PENALTY,
+)
+CANONICAL_BAYES_PRIOR: float = 0.15
+CANONICAL_BAYES_SENSITIVITY: float = 0.90
+CANONICAL_BAYES_FPR: float = 0.10
+CANONICAL_GATE_B_THRESHOLD: float = 0.9346
+
+
+def compute_measured_reward(
+    coverage_delta_bps: int,
+    smt_ig_bits: float,
+    has_orthogonal_witness: bool,
+    duration_ms: int,
+    budget_ms: int,
+    fp_penalty: float = 0.0,
+) -> float:
+    """Zero-mock measured reward computation matching `rust_controller/src/scheduler.rs::compute_measured_reward`."""
+    cov = REWARD_WEIGHT_COVERAGE * min(1.0, max(0, int(coverage_delta_bps)) / 10_000.0)
+    smt_val = float(smt_ig_bits)
+    if not math.isfinite(smt_val) or smt_val < 0.0:
+        smt_val = 0.0
+    smt = REWARD_WEIGHT_SMT_IG * min(1.0, smt_val / 64.0)
+    wit = REWARD_WEIGHT_ORTHOGONAL_WITNESS if has_orthogonal_witness else 0.0
+    dur = REWARD_WEIGHT_DURATION_PENALTY * min(1.0, max(0, int(duration_ms)) / max(1, int(budget_ms)))
+    pen_val = float(fp_penalty)
+    pen = max(0.0, pen_val) if math.isfinite(pen_val) else 0.0
+    return max(0.0, min(1.0, cov + smt + wit - dur - pen))
+
+
+def compute_grounded_execution_reward(
+    execution_status: str,
+    exit_code: int,
+    formal_verdict: str,
+    spec_provenance: str,
+    witness_present: bool,
+    coverage_delta_bps: int,
+    smt_ig_bits: float,
+    duration_ms: int,
+    budget_ms: int,
+    fp_penalty: float = 0.0,
+) -> float:
+    """Grounded execution reward matching `rust_controller/src/scheduler.rs::compute_grounded_execution_reward`."""
+    formal_prover_counterexample_exit = (
+        int(exit_code) == 1
+        and formal_verdict.lower() == "counterexamplefound"
+        and spec_provenance.lower()
+        in (
+            "target_bound_companion_spec",
+            "model_spec_bound_to_target_digest",
+            "formal_prover_spec",
+            "certora_cvlm_spec",
+        )
+    )
+    if (
+        execution_status.lower() != "completed"
+        or (int(exit_code) != 0 and not formal_prover_counterexample_exit)
+        or formal_verdict.lower() in ("notapplicable", "toolerror")
+        or spec_provenance.lower() == "model_template_ungrounded"
+        or not witness_present
+    ):
+        return 0.0
+    return compute_measured_reward(
+        coverage_delta_bps=coverage_delta_bps,
+        smt_ig_bits=smt_ig_bits,
+        has_orthogonal_witness=True,
+        duration_ms=duration_ms,
+        budget_ms=budget_ms,
+        fp_penalty=fp_penalty,
+    )
+
+
+def compute_two_witness_posterior(
+    prior: float = CANONICAL_BAYES_PRIOR,
+    sens1: float = CANONICAL_BAYES_SENSITIVITY,
+    fpr1: float = CANONICAL_BAYES_FPR,
+    sens2: float = CANONICAL_BAYES_SENSITIVITY,
+    fpr2: float = CANONICAL_BAYES_FPR,
+) -> float:
+    """Two-witness Bayesian posterior `P(V | E1 and E2)` matching Rust Gate-B (`(0.15, 0.90, 0.10) -> 0.934615 >= 0.9346`)."""
+    p_v = max(0.0, min(1.0, float(prior)))
+    p_not_v = 1.0 - p_v
+    num = p_v * float(sens1) * float(sens2)
+    den = num + p_not_v * float(fpr1) * float(fpr2)
+    return num / den if den > 0.0 else 0.0
+
 
 class ToolArm(str, enum.Enum):
     MOVY_CONCOLIC = "Movy_Concolic"
@@ -52,9 +147,9 @@ class Ucb1Bandit:
     a_t = argmax_{a in A} ( hat{mu}_a(gamma) + c * sqrt(ln(N(gamma)) / n_a(gamma)) + penalty_offset_a )
     """
 
-    DEFAULT_GAMMA: float = 0.95
+    DEFAULT_GAMMA: float = CANONICAL_UCB_GAMMA
 
-    def __init__(self, exploration_c: float = 1.41421356, gamma: float = 0.95) -> None:
+    def __init__(self, exploration_c: float = 1.41421356, gamma: float = CANONICAL_UCB_GAMMA) -> None:
         self.exploration_c = exploration_c
         self.gamma: float = float(gamma)
         self.total_steps: int = 0

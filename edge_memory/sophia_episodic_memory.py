@@ -182,20 +182,38 @@ class SophiaEpisodicMemory:
         self,
         topology_hash: str,
         invariant_id: str,
+        *,
+        include_stale: bool = False,
     ) -> Tuple[Optional[SophiaEpisode], float]:
-        """Look up episode in sub-millisecond (< 0.2 ms). Returns (episode, latency_ms)."""
+        """Look up episode in sub-millisecond (< 0.2 ms), honoring STALE provenance invalidation."""
         t0 = time.perf_counter()
         cursor = self.conn.cursor()
-        cursor.execute(
-            """
-            SELECT * FROM sophia_episodes
-            WHERE topology_hash = ? AND invariant_id = ?
-            LIMIT 1;
-            """,
-            (topology_hash, invariant_id),
-        )
+        try:
+            cursor.execute(
+                """
+                SELECT e.*, COALESCE(p.assertion_status, '') AS prov_assertion_status
+                FROM sophia_episodes e
+                LEFT JOIN sophia_episode_provenance p ON e.episode_id = p.episode_id
+                WHERE e.topology_hash = ? AND e.invariant_id = ?
+                LIMIT 1;
+                """,
+                (topology_hash, invariant_id),
+            )
+        except sqlite3.OperationalError:
+            cursor.execute(
+                """
+                SELECT *, '' AS prov_assertion_status FROM sophia_episodes
+                WHERE topology_hash = ? AND invariant_id = ?
+                LIMIT 1;
+                """,
+                (topology_hash, invariant_id),
+            )
         row = cursor.fetchone()
         if row:
+            prov_status = row["prov_assertion_status"] if "prov_assertion_status" in row.keys() else ""
+            if prov_status == "STALE" and not include_stale:
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                return None, latency_ms
             # Increment hit count
             self.conn.execute(
                 "UPDATE sophia_episodes SET hit_count = hit_count + 1 WHERE episode_id = ?;",
@@ -446,8 +464,54 @@ class SophiaEpisodicMemory:
         """Check negative-cache skip using the full 6-tuple V13 SophiaMissionKey."""
         return self.should_skip_mission(mission_key.compute_hash(), mission_key.property_id)
 
+    def invalidate_upgrade(
+        self,
+        old_package_digest: str,
+        new_package_digest: str = "",
+        *,
+        object_id: Optional[str] = None,
+    ) -> List[str]:
+        """Mark provenance rows for `old_package_digest` as STALE without deleting episodic history."""
+        old_dig = str(old_package_digest or "").strip()
+        if not old_dig:
+            return []
+        new_dig = str(new_package_digest or "").strip()
+        now_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        lock_path = Path(self.db_path).parent / "sophia_sqlite.writer.lock"
+
+        with acquire_edge_writer_lock(lock_path):
+            with closing(self._get_connection()) as conn, conn:
+                if object_id:
+                    rows = conn.execute(
+                        """
+                        SELECT episode_id FROM sophia_episode_provenance
+                        WHERE package_digest = ? AND object_id = ? AND assertion_status != 'STALE';
+                        """,
+                        (old_dig, str(object_id)),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """
+                        SELECT episode_id FROM sophia_episode_provenance
+                        WHERE package_digest = ? AND assertion_status != 'STALE';
+                        """,
+                        (old_dig,),
+                    ).fetchall()
+                stale_ids = [str(r[0]) for r in rows]
+                for ep_id in stale_ids:
+                    conn.execute(
+                        """
+                        UPDATE sophia_episode_provenance
+                        SET assertion_status = 'STALE', superseded_by = ?, updated_at = ?
+                        WHERE episode_id = ?;
+                        """,
+                        (new_dig, now_utc, ep_id),
+                    )
+                conn.commit()
+        return stale_ids
+
     def get_statistics(self) -> Dict[str, Any]:
-        """Return memory statistics."""
+        """Return memory and provenance statistics."""
         with closing(self._get_connection()) as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT COUNT(*) FROM sophia_episodes;")
@@ -462,11 +526,29 @@ class SophiaEpisodicMemory:
             cursor.execute("SELECT verdict, COUNT(*) FROM sophia_episodes GROUP BY verdict;")
             breakdown = dict(cursor.fetchall())
 
+            try:
+                provenance_count = cursor.execute(
+                    "SELECT COUNT(*) FROM sophia_episode_provenance;"
+                ).fetchone()[0]
+                stale_count = cursor.execute(
+                    "SELECT COUNT(*) FROM sophia_episode_provenance WHERE assertion_status = 'STALE';"
+                ).fetchone()[0]
+                historical_unverified_count = cursor.execute(
+                    "SELECT COUNT(*) FROM sophia_episode_provenance WHERE package_digest = 'historical_unverified_digest';"
+                ).fetchone()[0]
+            except sqlite3.OperationalError:
+                provenance_count = 0
+                stale_count = 0
+                historical_unverified_count = 0
+
         return {
             "total_episodes": total_episodes,
             "negative_cache_count": negative_cache_count,
             "total_tokens_saved": total_tokens_saved,
             "verdict_breakdown": breakdown,
+            "provenance_count": provenance_count,
+            "stale_count": stale_count,
+            "historical_unverified_count": historical_unverified_count,
         }
 
 

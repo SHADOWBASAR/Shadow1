@@ -13,6 +13,7 @@ import posixpath
 import re
 import sys
 import glob
+import hashlib
 import json
 import time
 import math
@@ -54,6 +55,10 @@ LIVE_FINDINGS_SUMMARY_PATHS = [
     os.path.join(IPC_DIR, "live_findings_summary.json"),
 ]
 MOVY_L0_L9_STATUS_JSON = os.path.join(IPC_DIR, "movy_l0_l9_status.json")
+SYNC_DELTA_LOG_PATHS = [
+    os.path.join(VM_SHADOW_DIR, "data", "memory", "sync_delta_log.jsonl"),
+    os.path.join(BASE_DIR, "data", "memory", "sync_delta_log.jsonl"),
+]
 MOVY_ORACLES_SUI_DIR = (
     "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui"
     if os.path.isdir("/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-fuzz/src/oracles/sui")
@@ -700,6 +705,245 @@ def get_gate_rejection_metrics(summary_paths=None, status_paths=None):
     return counts
 
 
+def _is_valid_signed_vaa_hex(raw) -> bool:
+    """Reject 8-byte dummy `504e415501000000`, all-zero stubs, and <128-hex placeholders (F-D)."""
+    if not isinstance(raw, str):
+        return False
+    cleaned = raw.strip()
+    if cleaned.lower().startswith("0x"):
+        cleaned = cleaned[2:]
+    if len(cleaned) < 128 or len(cleaned) % 2 != 0:
+        return False
+    if not all(c in "0123456789abcdefABCDEF" for c in cleaned):
+        return False
+    if cleaned.lower() == "504e415501000000" or all(c == "0" for c in cleaned):
+        return False
+    return True
+
+
+def _is_pyth_telemetry_usable(pyth_obj) -> bool:
+    """Strict F-D Pyth usability check matching rust_controller::storage_router::PythFeedTelemetry."""
+    if not isinstance(pyth_obj, dict):
+        return False
+    status = str(pyth_obj.get("status") or "").strip()
+    feed_ids = [
+        str(x).strip()
+        for x in (pyth_obj.get("feed_ids") or [])
+        if isinstance(x, str) and str(x).strip()
+    ]
+    try:
+        freshness_ms = int(pyth_obj.get("freshness_epoch_ms") or 0)
+    except (TypeError, ValueError):
+        freshness_ms = 0
+    try:
+        checkpoint = int(pyth_obj.get("checkpoint") or 0)
+    except (TypeError, ValueError):
+        checkpoint = 0
+    hermes_ready_only = bool(pyth_obj.get("hermes_ready_only", False))
+    vaa_verified = bool(pyth_obj.get("vaa_verified", False))
+
+    if status == "HERMES_VERIFIED_VAA":
+        has_signed_vaa = _is_valid_signed_vaa_hex(pyth_obj.get("vaa_hex") or pyth_obj.get("pyth_vaa_prefix") or "")
+        obs_raw = pyth_obj.get("observed_price_usd", pyth_obj.get("price_usd"))
+        try:
+            has_obs_price = obs_raw is not None and math.isfinite(float(obs_raw)) and float(obs_raw) > 0.0
+        except (TypeError, ValueError):
+            has_obs_price = False
+        return (
+            vaa_verified
+            and (not hermes_ready_only)
+            and bool(feed_ids)
+            and freshness_ms > 0
+            and (has_signed_vaa or has_obs_price)
+        )
+    if status == "ONCHAIN_CHECKPOINT_341905794":
+        return (
+            checkpoint >= 341_905_794
+            and bool(feed_ids)
+            and freshness_ms > 0
+            and (not hermes_ready_only)
+        )
+    return False
+
+
+def compute_grpc_hydration_digest_sha256(checkpoint: int, rpc_url: str, hydrated_objects) -> str:
+    """Deterministic SHA-256 preimage matching Movy prepare.rs and Rust storage_router.rs (F-C)."""
+    entries = []
+    for item in hydrated_objects or []:
+        if not isinstance(item, dict):
+            continue
+        obj_id = str(item.get("object_id") or "")
+        try:
+            version = int(item.get("version") or 0)
+        except (TypeError, ValueError):
+            version = 0
+        digest = str(item.get("digest") or "")
+        entries.append((obj_id, version, digest))
+    entries.sort()
+
+    h = hashlib.sha256()
+    h.update(f"checkpoint={int(checkpoint)}\nrpc_url={rpc_url}\n".encode("utf-8"))
+    for obj_id, version, digest in entries:
+        h.update(f"{obj_id}|{version}|{digest}\n".encode("utf-8"))
+    return h.hexdigest()
+
+
+def _verify_grpc_hydration_receipt_file(receipt_path: str) -> str:
+    """Return 'valid', 'drift', or 'missing' for a target's grpc_hydration_receipt.json (F-C)."""
+    if not receipt_path or not os.path.exists(receipt_path):
+        return "missing"
+    try:
+        with open(receipt_path, "r", encoding="utf-8") as rf:
+            data = json.load(rf)
+        if not isinstance(data, dict):
+            return "drift"
+        checkpoint = int(data.get("checkpoint") or 0)
+        rpc_url = str(data.get("rpc_url") or "")
+        hydrated_count = int(data.get("hydrated_count") or 0)
+        hydrated_objects = data.get("hydrated_objects")
+        if not isinstance(hydrated_objects, list):
+            return "drift"
+        claimed = str(data.get("hydration_digest_sha256") or "").strip().lower()
+        if len(claimed) != 64 or not all(c in "0123456789abcdef" for c in claimed) or all(c == "0" for c in claimed):
+            return "drift"
+        if hydrated_count <= 0 or len(hydrated_objects) != hydrated_count:
+            return "drift"
+        recomputed = compute_grpc_hydration_digest_sha256(checkpoint, rpc_url, hydrated_objects)
+        return "valid" if claimed == recomputed else "drift"
+    except Exception:
+        return "drift"
+
+
+def get_consumer_pipeline_metrics(
+    ipc_dir=None,
+    movy_dir=None,
+    targets=None,
+    status_path=None,
+    delta_log_paths=None,
+):
+    """Collect fail-closed Kuzu, CPG vector, Pyth F-D, Hydration F-C, PTB seed, and delta backlog metrics."""
+    eff_ipc = IPC_DIR if ipc_dir is None else str(ipc_dir)
+    eff_movy = MOVY_DIR if movy_dir is None else str(movy_dir)
+    eff_targets = MOVY_TARGETS if targets is None else list(targets)
+    eff_status = MOVY_L0_L9_STATUS_JSON if status_path is None else str(status_path)
+    eff_delta_paths = SYNC_DELTA_LOG_PATHS if delta_log_paths is None else list(delta_log_paths)
+
+    kuzu_fail_closed = 0
+    kuzu_healthy = 0
+    cpg_boosted = 0
+    oracle_gen_max = 0
+    pyth_usable = 0
+    pyth_unusable = 0
+    hydration_valid = 0
+    hydration_drift = 0
+
+    for target in eff_targets:
+        ctrl_path = os.path.join(eff_ipc, f"movy_control_{target}.json")
+        if os.path.exists(ctrl_path):
+            try:
+                with open(ctrl_path, "r", encoding="utf-8") as cf:
+                    ctrl = json.load(cf)
+                if isinstance(ctrl, dict):
+                    outcome = str(ctrl.get("kuzu_read_outcome") or "").strip()
+                    idx_complete = ctrl.get("kuzu_index_complete")
+                    if outcome in ("IndexUnavailableFailClosed", "StructuralFallbackIncomplete", "LockedDegraded") or idx_complete is False:
+                        kuzu_fail_closed += 1
+                    elif idx_complete is True or outcome in ("FreshIndex", "CachedL2"):
+                        kuzu_healthy += 1
+
+                    try:
+                        boost = float(ctrl.get("cpg_vector_boost_factor") or 0.0)
+                    except (TypeError, ValueError):
+                        boost = 0.0
+                    if math.isfinite(boost) and boost > 1.0:
+                        cpg_boosted += 1
+
+                    try:
+                        gen = int(ctrl.get("oracle_mutation_generation") or 0)
+                    except (TypeError, ValueError):
+                        gen = 0
+                    if gen > oracle_gen_max:
+                        oracle_gen_max = gen
+
+                    pyth_tel = ctrl.get("pyth_feed_telemetry")
+                    if isinstance(pyth_tel, dict):
+                        if _is_pyth_telemetry_usable(pyth_tel):
+                            pyth_usable += 1
+                        else:
+                            pyth_unusable += 1
+                    elif "pyth_feed_status" in ctrl:
+                        pyth_unusable += 1
+            except Exception:
+                pass
+
+        receipt_path = os.path.join(eff_movy, target, "output_latest", "grpc_hydration_receipt.json")
+        verdict = _verify_grpc_hydration_receipt_file(receipt_path)
+        if verdict == "valid":
+            hydration_valid += 1
+        elif verdict == "drift":
+            hydration_drift += 1
+
+    # Fallback global pyth_feed_telemetry.json when no per-target control files reported Pyth status
+    if pyth_usable == 0 and pyth_unusable == 0:
+        global_pyth = os.path.join(eff_ipc, "pyth_feed_telemetry.json")
+        if os.path.exists(global_pyth):
+            try:
+                with open(global_pyth, "r", encoding="utf-8") as pf:
+                    pdata = json.load(pf)
+                if _is_pyth_telemetry_usable(pdata):
+                    pyth_usable = 1
+                else:
+                    pyth_unusable = 1
+            except Exception:
+                pyth_unusable = 1
+
+    l2_index_complete = 0
+    cpg_vector_table_present = 0
+    cpg_bq_vectors_persisted = 0
+    if eff_status and os.path.exists(eff_status):
+        try:
+            with open(eff_status, "r", encoding="utf-8") as sf:
+                sdata = json.load(sf)
+            if isinstance(sdata, dict):
+                if str(sdata.get("index_status") or "").upper() == "COMPLETE" or sdata.get("kuzu_index_complete") is True:
+                    l2_index_complete = 1
+                vec_tbl = sdata.get("cpg_vector_table_status")
+                if isinstance(vec_tbl, dict) and vec_tbl.get("present") is True:
+                    cpg_vector_table_present = 1
+                cpg_bq_vectors_persisted = int(sdata.get("bq_corpus_vectors_persisted") or 0)
+        except Exception:
+            pass
+
+    seeds_dir = os.path.join(eff_ipc, "seeds")
+    cross_ptb_seeds = 0
+    if os.path.isdir(seeds_dir):
+        cross_ptb_seeds = len(glob.glob(os.path.join(seeds_dir, "cross_protocol_ptb_*.json")))
+
+    delta_log_bytes = 0
+    for dpath in eff_delta_paths:
+        if dpath and os.path.exists(dpath):
+            try:
+                delta_log_bytes = max(delta_log_bytes, int(os.path.getsize(dpath)))
+            except OSError:
+                pass
+
+    return {
+        "kuzu_read_fail_closed_targets": kuzu_fail_closed,
+        "kuzu_read_healthy_targets": kuzu_healthy,
+        "cpg_vector_boosted_targets": cpg_boosted,
+        "oracle_mutation_generation_max": oracle_gen_max,
+        "pyth_usable_targets": pyth_usable,
+        "pyth_unusable_targets": pyth_unusable,
+        "grpc_hydration_valid_targets": hydration_valid,
+        "grpc_hydration_drift_targets": hydration_drift,
+        "kuzu_l2_index_complete": l2_index_complete,
+        "kuzu_cpg_vector_table_present": cpg_vector_table_present,
+        "kuzu_cpg_bq_vectors_persisted": cpg_bq_vectors_persisted,
+        "cross_protocol_ptb_seeds_total": cross_ptb_seeds,
+        "sync_delta_log_bytes": delta_log_bytes,
+    }
+
+
 def fmt_val(v):
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return "NaN"
@@ -919,6 +1163,17 @@ def get_metrics_text():
     output.append(f"shadow_revela_decompiled_files {rev_cnt}")
     output.append(f"shadow_skry_status {skry_up}")
     output.append(f"shadow_skry_datalog_rules_evaluated {skry_cnt}")
+
+    # 5b. FRAMEWORK 5b: Knowdit & MoveScanner (Real CLI probes)
+    output.append("# HELP shadow_knowdit_status Status of Knowdit Sui Move graph parser CLI probe (1=ok, 0=unavailable)")
+    output.append("# TYPE shadow_knowdit_status gauge")
+    output.append("# HELP shadow_movescanner_status Status of MoveScanner CLI probe (1=ok, 0=unavailable)")
+    output.append("# TYPE shadow_movescanner_status gauge")
+
+    knowdit_up = 1 if (probe_cli_ok(["knowdit", "--help"]) == 1 or probe_cli_ok(["knowdit-parser", "--help"]) == 1) else 0
+    movescanner_up = probe_cli_ok(["move-scanner", "--help"])
+    output.append(f"shadow_knowdit_status {knowdit_up}")
+    output.append(f"shadow_movescanner_status {movescanner_up}")
 
     # 6. FRAMEWORK 6: Cognee Memory & Anti-FP Feedback (Read-Only SQLite)
     output.append("# HELP shadow_cognee_tracked_patterns Total domain patterns tracked in Cognee memory")
@@ -1244,6 +1499,48 @@ def get_metrics_text():
         g_lbl = _prom_escape_label(gate)
         r_lbl = _prom_escape_label(reason)
         output.append(f'shadow_gate_rejections_total{{gate="{g_lbl}",reason="{r_lbl}"}} {int(count)}')
+
+    # 13. Consumer Fail-Closed, CPG Vector, Pyth F-D, Hydration F-C & Backlog Telemetry
+    cp = get_consumer_pipeline_metrics()
+    output.append("# HELP shadow_kuzu_read_fail_closed_targets Targets reporting fail-closed or degraded Kuzu read outcome")
+    output.append("# TYPE shadow_kuzu_read_fail_closed_targets gauge")
+    output.append(f'shadow_kuzu_read_fail_closed_targets {cp["kuzu_read_fail_closed_targets"]}')
+    output.append("# HELP shadow_kuzu_read_healthy_targets Targets reporting complete Kuzu index reads")
+    output.append("# TYPE shadow_kuzu_read_healthy_targets gauge")
+    output.append(f'shadow_kuzu_read_healthy_targets {cp["kuzu_read_healthy_targets"]}')
+    output.append("# HELP shadow_cpg_vector_boosted_targets Targets with active CPG vector boost factor > 1.0")
+    output.append("# TYPE shadow_cpg_vector_boosted_targets gauge")
+    output.append(f'shadow_cpg_vector_boosted_targets {cp["cpg_vector_boosted_targets"]}')
+    output.append("# HELP shadow_oracle_mutation_generation_max Highest adaptive zero-crash oracle mutation generation")
+    output.append("# TYPE shadow_oracle_mutation_generation_max gauge")
+    output.append(f'shadow_oracle_mutation_generation_max {cp["oracle_mutation_generation_max"]}')
+    output.append("# HELP shadow_pyth_usable_targets Targets with verified usable Pyth telemetry (strict F-D check)")
+    output.append("# TYPE shadow_pyth_usable_targets gauge")
+    output.append(f'shadow_pyth_usable_targets {cp["pyth_usable_targets"]}')
+    output.append("# HELP shadow_pyth_unusable_targets Targets with missing, 401, or unverified Pyth telemetry")
+    output.append("# TYPE shadow_pyth_unusable_targets gauge")
+    output.append(f'shadow_pyth_unusable_targets {cp["pyth_unusable_targets"]}')
+    output.append("# HELP shadow_grpc_hydration_valid_targets Targets with cryptographically verified grpc_hydration_receipt.json (F-C)")
+    output.append("# TYPE shadow_grpc_hydration_valid_targets gauge")
+    output.append(f'shadow_grpc_hydration_valid_targets {cp["grpc_hydration_valid_targets"]}')
+    output.append("# HELP shadow_grpc_hydration_drift_targets Targets with invalid, relabeled, or zero-object hydration receipts")
+    output.append("# TYPE shadow_grpc_hydration_drift_targets gauge")
+    output.append(f'shadow_grpc_hydration_drift_targets {cp["grpc_hydration_drift_targets"]}')
+    output.append("# HELP shadow_kuzu_l2_index_complete Whether movy_l0_l9_status.json reports COMPLETE Kuzu L2 index")
+    output.append("# TYPE shadow_kuzu_l2_index_complete gauge")
+    output.append(f'shadow_kuzu_l2_index_complete {cp["kuzu_l2_index_complete"]}')
+    output.append("# HELP shadow_kuzu_cpg_vector_table_present Whether CpgVectorNode table is reported present in kuzu_cpg.db")
+    output.append("# TYPE shadow_kuzu_cpg_vector_table_present gauge")
+    output.append(f'shadow_kuzu_cpg_vector_table_present {cp["kuzu_cpg_vector_table_present"]}')
+    output.append("# HELP shadow_kuzu_cpg_bq_vectors_persisted BigQuery/corpus defect vectors persisted into CpgVectorNode")
+    output.append("# TYPE shadow_kuzu_cpg_bq_vectors_persisted gauge")
+    output.append(f'shadow_kuzu_cpg_bq_vectors_persisted {cp["kuzu_cpg_bq_vectors_persisted"]}')
+    output.append("# HELP shadow_cross_protocol_ptb_seeds_total Synthesized cross_protocol_ptb_*.json seed files in IPC seeds dir")
+    output.append("# TYPE shadow_cross_protocol_ptb_seeds_total gauge")
+    output.append(f'shadow_cross_protocol_ptb_seeds_total {cp["cross_protocol_ptb_seeds_total"]}')
+    output.append("# HELP shadow_sync_delta_log_bytes Pending BigQuery sync_delta_log.jsonl backlog size in bytes")
+    output.append("# TYPE shadow_sync_delta_log_bytes gauge")
+    output.append(f'shadow_sync_delta_log_bytes {cp["sync_delta_log_bytes"]}')
 
     output.append("")
 

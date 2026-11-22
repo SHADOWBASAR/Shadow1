@@ -98,6 +98,17 @@ def _resolve_gcp_targets(base_dir: Path) -> Dict[str, Any]:
     return {}
 
 
+def verify_memory_layers_readonly(base_dir: Path | str) -> Dict[str, Any]:
+    """Inspect isolated memory files without constructing the writer-enabled daemon."""
+    memory_dir = Path(base_dir) / "data" / "memory"
+    from edge_memory.sync_unified_multi_graph import verify_multi_graph_parity
+
+    parity = verify_multi_graph_parity(memory_dir)
+    metta = memory_dir / "move_rules.metta"
+    return {"status": parity["status"], "multi_graph": parity,
+            "puma_rules_present": metta.is_file() and metta.stat().st_size > 0}
+
+
 class JetsonShadowDaemon:
     """Master edge daemon and memory synchronizer on Jetson Orin Nano."""
 

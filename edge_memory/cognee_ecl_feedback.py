@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sqlite3
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -262,6 +263,152 @@ class CogneeEclFeedbackEngine:
     def get_penalty_for_arm(self, strategy_arm: str) -> float:
         """Return the cumulative UCB1 penalty offset for an arm."""
         return self.strategy_penalties.get(strategy_arm, 0.0)
+
+    @staticmethod
+    def is_synthetic_or_test_arm(strategy_arm: str) -> bool:
+        """Return True for synthetic/test/mock arm keys that must never leak into live UCB1."""
+        arm_l = str(strategy_arm or "").strip().lower()
+        if not arm_l:
+            return True
+        if arm_l.startswith(("test_", "mock_", "dummy_", "fixture_")):
+            return True
+        return any(tok in arm_l for tok in ("_test", "_mock", "_dummy", "tests::", "fixture"))
+
+    def get_production_penalties(self) -> Dict[str, float]:
+        """Return bounded [-0.40, 0.0] penalties excluding synthetic/test arm keys."""
+        out: Dict[str, float] = {}
+        for arm, val in self.strategy_penalties.items():
+            if self.is_synthetic_or_test_arm(arm):
+                continue
+            try:
+                fval = float(val)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(fval):
+                continue
+            out[arm] = round(max(-0.40, min(0.0, fval)), 4) if fval < 0.0 else 0.0
+        return out
+
+    def sync_with_sqlite(
+        self,
+        db_path: str | Path,
+        *,
+        write_back_to_sqlite: bool = False,
+    ) -> Dict[str, Any]:
+        """Reconcile production penalties between `cognee_feedback.json` and SQLite `cognee_fp_penalties`.
+
+        Filters out synthetic/test keys (`test_*`, `mock_*`, `dummy_*`), enforces bounded `[-0.40, 0.0]`
+        penalties, and never resets or deletes existing rows.
+        """
+        target_db = Path(db_path)
+        imported_arms: List[str] = []
+        ignored_test_arms: List[str] = []
+        exported_arms: List[str] = []
+
+        if not target_db.exists() and not write_back_to_sqlite:
+            return {
+                "db_path": str(target_db),
+                "imported_arms": imported_arms,
+                "ignored_test_arms": ignored_test_arms,
+                "exported_arms": exported_arms,
+                "production_penalties": self.get_production_penalties(),
+            }
+
+        def _sync_body(conn: sqlite3.Connection) -> None:
+            if write_back_to_sqlite:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS cognee_fp_penalties (
+                        strategy_arm TEXT PRIMARY KEY,
+                        cumulative_penalty REAL,
+                        consecutive_contradictions INTEGER,
+                        updated_at REAL
+                    );
+                    """
+                )
+            tbl = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognee_fp_penalties';"
+            ).fetchone()
+            if tbl is not None:
+                cols = {
+                    row[1]
+                    for row in conn.execute("PRAGMA table_info(cognee_fp_penalties);").fetchall()
+                }
+                if "strategy_arm" in cols and "cumulative_penalty" in cols:
+                    cc_expr = (
+                        "COALESCE(consecutive_contradictions, 0)"
+                        if "consecutive_contradictions" in cols
+                        else "0"
+                    )
+                    rows = conn.execute(
+                        f"SELECT strategy_arm, cumulative_penalty, {cc_expr} FROM cognee_fp_penalties;"
+                    ).fetchall()
+                    for arm_raw, pen_raw, cc_raw in rows:
+                        arm = str(arm_raw or "").strip()
+                        if self.is_synthetic_or_test_arm(arm):
+                            if arm:
+                                ignored_test_arms.append(arm)
+                            continue
+                        try:
+                            fpen = float(pen_raw)
+                        except (TypeError, ValueError):
+                            continue
+                        if not math.isfinite(fpen):
+                            continue
+                        bounded = round(max(-0.40, min(0.0, fpen)), 4) if fpen < 0.0 else 0.0
+                        prev = self.strategy_penalties.get(arm, 0.0)
+                        if bounded < prev or arm not in self.strategy_penalties:
+                            self.strategy_penalties[arm] = bounded
+                            imported_arms.append(arm)
+                        cc_int = max(0, int(cc_raw or 0))
+                        if cc_int > self.consecutive_contradiction_counts.get(arm, 0):
+                            self.consecutive_contradiction_counts[arm] = cc_int
+
+            if write_back_to_sqlite:
+                now_ts = time.time()
+                for arm, pen in self.get_production_penalties().items():
+                    cc_val = int(self.consecutive_contradiction_counts.get(arm, 0))
+                    conn.execute(
+                        """
+                        INSERT INTO cognee_fp_penalties (
+                            strategy_arm, cumulative_penalty, consecutive_contradictions, updated_at
+                        ) VALUES (?, ?, ?, ?)
+                        ON CONFLICT(strategy_arm) DO UPDATE SET
+                            cumulative_penalty = excluded.cumulative_penalty,
+                            consecutive_contradictions = excluded.consecutive_contradictions,
+                            updated_at = excluded.updated_at;
+                        """,
+                        (arm, pen, cc_val, now_ts),
+                    )
+                    exported_arms.append(arm)
+                conn.commit()
+
+        if write_back_to_sqlite:
+            target_db.parent.mkdir(parents=True, exist_ok=True)
+            lock_path = target_db.parent / "sophia_sqlite.writer.lock"
+            with acquire_edge_writer_lock(lock_path):
+                conn = sqlite3.connect(str(target_db), timeout=10.0, check_same_thread=False)
+                try:
+                    _sync_body(conn)
+                finally:
+                    conn.close()
+        else:
+            conn = sqlite3.connect(f"file:{target_db}?mode=ro", uri=True)
+            try:
+                _sync_body(conn)
+            finally:
+                conn.close()
+
+        if imported_arms:
+            self.save_feedback()
+
+        return {
+            "db_path": str(target_db),
+            "imported_arms": sorted(set(imported_arms)),
+            "ignored_test_arms": sorted(set(ignored_test_arms)),
+            "exported_arms": sorted(set(exported_arms)),
+            "production_penalties": self.get_production_penalties(),
+        }
 
     def save_feedback(self) -> bool:
         """Persist feedback state atomically to disk under dedicated writer lock."""

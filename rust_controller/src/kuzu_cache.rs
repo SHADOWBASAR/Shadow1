@@ -215,8 +215,55 @@ impl KuzuHintCache {
         hints
     }
 
+    fn extract_corpus_sha256(val: &serde_json::Value) -> Option<String> {
+        val.get("corpus_sha256")
+            .or_else(|| val.pointer("/stats/corpus_sha256"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+    }
+
+    /// Returns `true` only when the index JSON contains at least one real projection table
+    /// (`by_target`, `by_module`, or `entries`), rejecting stripped/empty-shell indexes (`F-A`).
+    fn has_valid_projection_section(val: &serde_json::Value) -> bool {
+        val.get("by_target").and_then(|v| v.as_object()).is_some()
+            || val.get("by_module").and_then(|v| v.as_object()).is_some()
+            || val.get("entries").and_then(|v| v.as_array()).is_some()
+    }
+
+    /// Enforces `corpus_sha256` coherence between sibling `kuzu_l2_summary.json` and
+    /// `kuzu_l2_w1_w10_index.json` BEFORE returning any `FreshIndex` or `CachedL2` hit (`F-B`).
+    fn check_summary_corpus_coherence(&self, index_val: &serde_json::Value) -> Result<(), String> {
+        let Some(summary_path) = self.index_path.parent().map(|p| p.join("kuzu_l2_summary.json")) else {
+            return Ok(());
+        };
+        if !summary_path.is_file() {
+            return Ok(());
+        }
+        let Ok(raw_summary) = std::fs::read_to_string(&summary_path) else {
+            return Ok(());
+        };
+        let Ok(summary_val) = serde_json::from_str::<serde_json::Value>(&raw_summary) else {
+            return Ok(());
+        };
+        let summary_sha = Self::extract_corpus_sha256(&summary_val);
+        let index_sha = Self::extract_corpus_sha256(index_val);
+        if let Some(ref s_sha) = summary_sha {
+            match index_sha.as_deref() {
+                Some(i_sha) if i_sha == s_sha => Ok(()),
+                other => Err(format!(
+                    "kuzu_summary_index_corpus_sha256_mismatch:summary={} index={:?}",
+                    s_sha, other
+                )),
+            }
+        } else {
+            Ok(())
+        }
+    }
+
     /// Reads hints purely from the lock-free SHM JSON index (zero subprocesses, zero locks).
-    /// Returns `None` if the index file is absent or unreadable.
+    /// Returns `None` if the index file is absent, unreadable, stripped of projections (`F-A`),
+    /// or inconsistent with `kuzu_l2_summary.json`'s `corpus_sha256` (`F-B`).
     pub fn lookup_index_only(
         &mut self,
         module: &str,
@@ -227,8 +274,8 @@ impl KuzuHintCache {
         // replacement; the digest binds the parsed JSON and target lookup instead.
         // Never reuse a previous complete generation when the new read is invalid.
         let raw = match std::fs::read(&self.index_path) {
-            Ok(raw) => raw,
-            Err(_) => {
+            Ok(raw) if !raw.is_empty() => raw,
+            _ => {
                 self.parsed_index = None;
                 self.cache.clear();
                 return None;
@@ -244,15 +291,35 @@ impl KuzuHintCache {
         let cache_key = (digest.clone(), mod_lc.clone(), fn_lc.clone());
         let now = Instant::now();
 
-        let index_val = &self.parsed_index.as_ref()?.1;
+        let index_val = match self.parsed_index.as_ref() {
+            Some((_, v)) => v,
+            None => {
+                self.cache.clear();
+                return None;
+            }
+        };
+        if !Self::has_valid_projection_section(index_val) {
+            self.parsed_index = None;
+            self.cache.clear();
+            return None;
+        }
+        if self.check_summary_corpus_coherence(index_val).is_err() {
+            self.parsed_index = None;
+            self.cache.clear();
+            return None;
+        }
         let stats = index_val.get("stats")?;
         if stats.get("index_complete").and_then(|v| v.as_bool()) != Some(true) {
+            self.parsed_index = None;
+            self.cache.clear();
             return None;
         }
         // A truncated query page is not a complete hint set. Use the explicit
         // live-query fallback rather than letting the cache turn omissions into
         // a false no-hint answer. Old schemas lack this field, so reject them.
         if stats.get("query_pages_truncated").and_then(|v| v.as_array()).is_none() {
+            self.parsed_index = None;
+            self.cache.clear();
             return None;
         }
         if !stats
@@ -260,6 +327,8 @@ impl KuzuHintCache {
             .and_then(|v| v.as_array())
             .is_some_and(|pages| pages.is_empty())
         {
+            self.parsed_index = None;
+            self.cache.clear();
             return None;
         }
         if let Some((inserted_at, cached_hints)) = self.cache.get(&cache_key) {
@@ -280,10 +349,12 @@ impl KuzuHintCache {
         })
     }
 
-    /// Inspects `self.index_path` and its sibling `movy_l0_l9_status.json` (never conflating
-    /// `kuzu_l2_summary.json` with a complete W1..W10 index!) to produce an explicit fail-closed
-    /// diagnostic reason whenever the full index is missing, withdrawn, truncated, or incomplete (`PKG-20A`).
+    /// Inspects `self.index_path`, its sibling `movy_l0_l9_status.json`, and `kuzu_l2_summary.json`
+    /// (never conflating `kuzu_l2_summary.json` with a complete W1..W10 index!) to produce an explicit
+    /// fail-closed diagnostic reason whenever the full index is missing, empty, withdrawn, stripped of
+    /// projections (`F-A`), truncated, incomplete, or mismatched on `corpus_sha256` (`F-B`).
     pub fn detect_index_unavailable_reason(&self) -> Option<String> {
+        let mut status_claims_complete = false;
         let sibling_status_path = self
             .index_path
             .parent()
@@ -306,10 +377,19 @@ impl KuzuHintCache {
                             sp.display()
                         ));
                     }
+                    if kuzu_complete == Some(true) || idx_status.eq_ignore_ascii_case("COMPLETE") {
+                        status_claims_complete = true;
+                    }
                 }
             }
         }
         if !self.index_path.is_file() {
+            if status_claims_complete {
+                return Some(format!(
+                    "kuzu_index_status_split_brain_missing:{} (status_claims_complete_but_index_missing)",
+                    self.index_path.display()
+                ));
+            }
             return Some(format!(
                 "kuzu_full_index_missing:{} (summary_not_substituted)",
                 self.index_path.display()
@@ -318,6 +398,9 @@ impl KuzuHintCache {
         let Ok(raw) = std::fs::read(&self.index_path) else {
             return Some(format!("kuzu_full_index_unreadable:{}", self.index_path.display()));
         };
+        if raw.is_empty() {
+            return Some(format!("kuzu_full_index_empty:{}", self.index_path.display()));
+        }
         let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw) else {
             return Some(format!("kuzu_full_index_malformed_json:{}", self.index_path.display()));
         };
@@ -338,12 +421,22 @@ impl KuzuHintCache {
                 self.index_path.display()
             ));
         }
+        if !Self::has_valid_projection_section(&val) {
+            return Some(format!(
+                "kuzu_index_projection_missing:{}",
+                self.index_path.display()
+            ));
+        }
+        if let Err(mismatch) = self.check_summary_corpus_coherence(&val) {
+            return Some(mismatch);
+        }
         None
     }
 
-    /// Strict fail-closed index-only lookup (`PKG-20A`):
-    /// NEVER returns an empty "OK" (`FreshIndex`/`CachedL2`) result when `kuzu_index_complete == false`
-    /// or `kuzu_l2_w1_w10_index.json` is missing/withdrawn; explicitly emits `IndexUnavailableFailClosed`.
+    /// Strict fail-closed index-only lookup (`PKG-20A`/`PKG-22A`):
+    /// NEVER returns an empty "OK" (`FreshIndex`/`CachedL2`) result when `kuzu_index_complete == false`,
+    /// `kuzu_l2_w1_w10_index.json` is missing/empty/withdrawn/stripped of projections (`F-A`),
+    /// or `corpus_sha256` disagrees with `kuzu_l2_summary.json` (`F-B`); explicitly emits `IndexUnavailableFailClosed`.
     pub fn lookup_index_strict_fail_closed(
         &mut self,
         module: &str,
@@ -373,8 +466,8 @@ impl KuzuHintCache {
 
     /// Full lock-free-first lookup:
     /// 1. Lock-free SHM JSON index (`/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json`) + 120s TTL cache.
-    /// 2. Explicit `IndexUnavailableFailClosed` when `movy_l0_l9_status.json` marks `WITHDRAWN_FAIL_CLOSED`
-    ///    or `kuzu_index_complete == false` (never returns a silent empty OK!).
+    /// 2. Explicit `IndexUnavailableFailClosed` on withdrawn status, split-brain missing/empty/malformed
+    ///    index, stripped projections (`F-A`), or `kuzu_l2_summary.json` `corpus_sha256` mismatch (`F-B`).
     /// 3. In-memory TTL cache for structural-only fallback results (`StructuralFallbackIncomplete`).
     /// 4. 30s lock-backoff circuit breaker -> explicit `LockedDegraded` (no silent heuristic mask).
     /// 5. Single batched live structural Cypher subprocess query (incomplete W results).
@@ -387,6 +480,12 @@ impl KuzuHintCache {
         if let Some(reason) = self.detect_index_unavailable_reason() {
             if reason.starts_with("kuzu_index_withdrawn_fail_closed:")
                 || reason.starts_with("kuzu_index_complete_false:")
+                || reason.starts_with("kuzu_index_projection_missing:")
+                || reason.starts_with("kuzu_summary_index_corpus_sha256_mismatch:")
+                || reason.starts_with("kuzu_index_status_split_brain_missing:")
+                || reason.starts_with("kuzu_full_index_empty:")
+                || reason.starts_with("kuzu_full_index_malformed_json:")
+                || reason.starts_with("kuzu_index_query_pages_truncated:")
             {
                 self.parsed_index = None;
                 self.cache.clear();

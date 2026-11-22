@@ -74,7 +74,7 @@ class EdgeRecoveryLoop:
         if self.closed:
             return
         if hasattr(self, "sophia"):
-            self.sophia.conn.close()
+            self.sophia.close()
         os.close(self.lock_fd)
         self.lock_path.unlink()
         self.closed = True
@@ -112,6 +112,9 @@ class EdgeRecoveryLoop:
             "dead_end_refuted", 0.0,
             json.dumps({"evidence_uri": result["evidence_uri"], "binding": asdict(self.binding)}),
             tokens_saved_estimate=0,
+            package_digest=mission.package_digest,
+            tool_version=mission.tool_version,
+            source_ref="edge_recovery_loop",
         )
         feedback = self.cognee.process_result(result, mission.arm_key())
         # Existing Cognee owns the data format. Bound its consumed policy value;
@@ -126,7 +129,9 @@ class EdgeRecoveryLoop:
         self.graphnosis.add_node(old_digest, "Package", old_digest, package_version=old_digest)
         self.graphnosis.add_node(new_digest, "Package", new_digest, package_version=new_digest)
         stale = self.graphnosis.trigger_upgrade_cascade(old_digest, new_digest)
+        sophia_stale = self.sophia.invalidate_upgrade(old_digest, new_digest)
         if not self.graphnosis.save_engram():
             raise OSError("graph upgrade persistence failed")
         return {"old_digest": old_digest, "new_digest": new_digest, "stale_assertions": stale,
+                "sophia_stale_episodes": sophia_stale,
                 "recall_invalidation": "package_digest changes cache and arm keys; old episodes retained"}

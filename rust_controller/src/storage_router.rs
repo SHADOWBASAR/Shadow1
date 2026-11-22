@@ -4313,10 +4313,10 @@ print(json.dumps({
     }
 }
 
-/// Canonical Pyth price feed telemetry propagated across IPC & daemon UCB/planning (`PKG-20A`/`PKG-21A`).
+/// Canonical Pyth price feed telemetry propagated across IPC & daemon UCB/planning (`PKG-20A`/`PKG-21A`/`PKG-22A`).
 /// Ensures `"AUTH_REQUIRED_401"` / `"PYTH_TELEMETRY_MISSING"` / placeholder / unverified VAAs
-/// NEVER count as usable live prices.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// NEVER count as usable live prices (`F-D`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PythFeedTelemetry {
     /// One of `"AUTH_REQUIRED_401"` | `"PYTH_TELEMETRY_MISSING"` | `"ONCHAIN_CHECKPOINT_341905794"` | `"HERMES_VERIFIED_VAA"`
     pub status: String,
@@ -4330,6 +4330,10 @@ pub struct PythFeedTelemetry {
     pub vaa_verified: bool,
     #[serde(default)]
     pub hermes_ready_only: bool,
+    #[serde(default)]
+    pub vaa_hex: Option<String>,
+    #[serde(default)]
+    pub observed_price_usd: Option<f64>,
 }
 
 impl PythFeedTelemetry {
@@ -4346,28 +4350,61 @@ impl PythFeedTelemetry {
         "0x50c67b3fd221689f15f9c337489c87883b9d0c14b249b96f5e503b354b7a9962", // ETH/USD
     ];
 
-    /// Rejects the 8-byte dummy `504e415501000000` and any `< 128`-hex-char placeholder VAA.
+    /// Structural layout only; cryptographic signature verification is separate.
     pub fn is_valid_signed_vaa_hex(raw: &str) -> bool {
-        let cleaned = raw
-            .trim()
-            .strip_prefix("0x")
+        let cleaned = raw.trim().strip_prefix("0x")
             .or_else(|| raw.trim().strip_prefix("0X"))
             .unwrap_or(raw.trim());
-        cleaned.len() >= 128
-            && cleaned.len() % 2 == 0
-            && cleaned.chars().all(|c| c.is_ascii_hexdigit())
-            && !cleaned.eq_ignore_ascii_case("504e415501000000")
-            && !cleaned.chars().all(|c| c == '0')
+        if cleaned.len() % 2 != 0 { return false; }
+        let Some(bytes) = (0..cleaned.len()).step_by(2)
+            .map(|i| u8::from_str_radix(&cleaned[i..i + 2], 16).ok())
+            .collect::<Option<Vec<_>>>() else { return false; };
+        fn wormhole_v1(bytes: &[u8]) -> bool {
+            if bytes.len() < 6 || bytes[0] != 1 || bytes[5] == 0 { return false; }
+            let signatures_end = 6 + bytes[5] as usize * 66;
+            bytes.len() >= signatures_end + 51
+                && bytes[6..signatures_end].iter().any(|byte| *byte != 0)
+        }
+        if bytes.starts_with(b"PNAU") {
+            bytes.len() >= 130 && bytes[4] >= 1
+                && bytes[6..].iter().enumerate().any(|(offset, byte)| {
+                    *byte == 1 && wormhole_v1(&bytes[6 + offset..])
+                })
+        } else { wormhole_v1(&bytes) }
     }
 
-    /// Returns `true` ONLY when prices are cryptographically verified (Hermes signed VAA) or
-    /// grounded in verified on-chain checkpoint 341905794 `PriceInfoObject`s — NEVER for
-    /// `"AUTH_REQUIRED_401"` or placeholder/unverified statuses!
+    /// Returns `true` ONLY when prices are backed by actual observed evidence (`F-D`):
+    /// - `HERMES_VERIFIED_VAA`: requires `vaa_verified == true`, `!hermes_ready_only`, non-empty `feed_ids`,
+    ///   `freshness_epoch_ms > 0`, AND structurally valid signed `vaa_hex`.
+    /// - `ONCHAIN_CHECKPOINT_341905794`: requires `checkpoint >= 341_905_794`, non-empty `feed_ids`,
+    ///   `freshness_epoch_ms > 0`, an on-chain object ID, positive observed price and `!hermes_ready_only`.
+    /// NEVER returns `true` for `"AUTH_REQUIRED_401"`, `"PYTH_TELEMETRY_MISSING"`, or metadata-only claims!
     pub fn is_price_usable(&self) -> bool {
         match self.status.as_str() {
-            Self::STATUS_HERMES_VERIFIED_VAA => self.vaa_verified && !self.feed_ids.is_empty(),
+            Self::STATUS_HERMES_VERIFIED_VAA => {
+                let has_signed_vaa = self
+                    .vaa_hex
+                    .as_deref()
+                    .is_some_and(Self::is_valid_signed_vaa_hex);
+                self.vaa_verified
+                    && !self.hermes_ready_only
+                    && !self.feed_ids.is_empty()
+                    && self.freshness_epoch_ms > 0
+                    && has_signed_vaa
+            }
             Self::STATUS_ONCHAIN_CP_341905794 => {
-                self.checkpoint >= 341_905_794 && !self.feed_ids.is_empty() && !self.hermes_ready_only
+                self.checkpoint >= 341_905_794
+                    && !self.feed_ids.is_empty()
+                    && self.freshness_epoch_ms > 0
+                    && !self.hermes_ready_only
+                    && self.observed_price_usd.is_some_and(|p| p.is_finite() && p > 0.0)
+            }
+            "ONCHAIN_PYTH_PRICE_INFO" => {
+                self.checkpoint >= 341_905_794
+                    && !self.feed_ids.is_empty()
+                    && self.freshness_epoch_ms > 0
+                    && !self.hermes_ready_only
+                    && self.observed_price_usd.is_some_and(|p| p.is_finite() && p > 0.0)
             }
             _ => false,
         }
@@ -4382,11 +4419,13 @@ impl PythFeedTelemetry {
         if Self::is_valid_signed_vaa_hex(&env_vaa) {
             return Self {
                 status: Self::STATUS_HERMES_VERIFIED_VAA.to_string(),
-                feed_ids: Self::CANONICAL_ONCHAIN_FEED_IDS.iter().map(|s| s.to_string()).collect(),
-                freshness_epoch_ms: chrono::Utc::now().timestamp_millis().max(0) as u64,
+                feed_ids: Vec::new(),
+                freshness_epoch_ms: 0,
                 checkpoint,
                 vaa_verified: true,
-                hermes_ready_only: false,
+                hermes_ready_only: true,
+                vaa_hex: Some(env_vaa.trim().to_string()),
+                observed_price_usd: None,
             };
         }
 
@@ -4408,44 +4447,71 @@ impl PythFeedTelemetry {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .trim();
-            let vaa_hex = candidate
+            let vaa_hex_str = candidate
                 .get("vaa_hex")
                 .or_else(|| candidate.get("pyth_vaa_prefix"))
                 .and_then(|v| v.as_str())
+                .map(str::trim)
                 .unwrap_or("");
-            let vaa_ok = candidate
-                .get("vaa_verified")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false)
-                && (vaa_hex.is_empty() || Self::is_valid_signed_vaa_hex(vaa_hex));
+            let valid_vaa = Self::is_valid_signed_vaa_hex(vaa_hex_str);
+            let observed_price_usd = candidate
+                .get("observed_price_usd")
+                .or_else(|| candidate.get("price_usd"))
+                .and_then(|v| v.as_f64())
+                .filter(|p| p.is_finite() && *p > 0.0);
+            // F-D: NEVER inject 4 default feed_ids or a synthetic timestamp when absent in fixture!
             let feed_ids: Vec<String> = candidate
                 .get("feed_ids")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
-                        .filter(|s| !s.is_empty())
-                        .collect()
+                .map(|value| {
+                    let values: Vec<&serde_json::Value> = match value {
+                        serde_json::Value::Array(arr) => arr.iter().collect(),
+                        serde_json::Value::Object(map) => map.values().collect(),
+                        _ => Vec::new(),
+                    };
+                    let mut ids: Vec<String> = values
+                        .into_iter()
+                        .filter_map(|value| value.as_str().map(str::trim))
+                        .filter(|id| !id.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    ids.sort_unstable();
+                    ids.dedup();
+                    ids
                 })
-                .filter(|v: &Vec<String>| !v.is_empty())
-                .unwrap_or_else(|| Self::CANONICAL_ONCHAIN_FEED_IDS.iter().map(|s| s.to_string()).collect());
+                .unwrap_or_default();
             let freshness_epoch_ms = candidate
                 .get("freshness_epoch_ms")
                 .or_else(|| candidate.get("epoch_ms"))
                 .and_then(|v| v.as_u64())
-                .unwrap_or(1_793_923_544_000);
+                .unwrap_or(0);
             let hermes_ready_only = candidate
                 .get("hermes_ready_only")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
-            if st == Self::STATUS_HERMES_VERIFIED_VAA && vaa_ok {
+            let vaa_verified_flag = candidate
+                .get("vaa_verified")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if st == Self::STATUS_HERMES_VERIFIED_VAA {
+                // F-D: Reject bare `status: HERMES_VERIFIED_VAA, vaa_verified: true` lacking real
+                // signed VAA, non-empty feed_ids, and freshness_epoch_ms > 0!
+                let evidence_complete = vaa_verified_flag
+                    && !feed_ids.is_empty()
+                    && freshness_epoch_ms > 0
+                    && valid_vaa;
                 return Self {
                     status: Self::STATUS_HERMES_VERIFIED_VAA.to_string(),
                     feed_ids,
                     freshness_epoch_ms,
                     checkpoint: candidate.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(checkpoint),
-                    vaa_verified: true,
-                    hermes_ready_only: false,
+                    vaa_verified: evidence_complete,
+                    hermes_ready_only: !evidence_complete,
+                    vaa_hex: if valid_vaa {
+                        Some(vaa_hex_str.to_string())
+                    } else {
+                        None
+                    },
+                    observed_price_usd,
                 };
             }
             if st == Self::STATUS_AUTH_REQUIRED_401 {
@@ -4456,16 +4522,23 @@ impl PythFeedTelemetry {
                     checkpoint: candidate.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(checkpoint),
                     vaa_verified: false,
                     hermes_ready_only: true,
+                    vaa_hex: None,
+                    observed_price_usd: None,
                 };
             }
-            if st == Self::STATUS_ONCHAIN_CP_341905794 {
+            if st == Self::STATUS_ONCHAIN_CP_341905794 || st == "ONCHAIN_PYTH_PRICE_INFO" {
+                let object_id = candidate.get("onchain_object_id")
+                    .or_else(|| candidate.get("price_info_object_id"))
+                    .and_then(|id| id.as_str()).is_some_and(|id| !id.trim().is_empty());
                 return Self {
-                    status: Self::STATUS_ONCHAIN_CP_341905794.to_string(),
+                    status: if object_id { st } else { Self::STATUS_TELEMETRY_MISSING }.to_string(),
                     feed_ids,
                     freshness_epoch_ms,
                     checkpoint: candidate.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(checkpoint),
                     vaa_verified: false,
                     hermes_ready_only,
+                    vaa_hex: None,
+                    observed_price_usd: if object_id { observed_price_usd } else { None },
                 };
             }
         }
@@ -4474,16 +4547,18 @@ impl PythFeedTelemetry {
             if env_st.trim().eq_ignore_ascii_case(Self::STATUS_AUTH_REQUIRED_401) {
                 return Self {
                     status: Self::STATUS_AUTH_REQUIRED_401.to_string(),
-                    feed_ids: Self::CANONICAL_ONCHAIN_FEED_IDS.iter().map(|s| s.to_string()).collect(),
+                    feed_ids: Vec::new(),
                     freshness_epoch_ms: 0,
                     checkpoint,
                     vaa_verified: false,
                     hermes_ready_only: true,
+                    vaa_hex: None,
+                    observed_price_usd: None,
                 };
             }
         }
 
-        // PKG-21A Blindreview #3 (STRICT FAIL-CLOSED):
+        // PKG-21A Blindreview #3 / PKG-22A F-D (STRICT FAIL-CLOSED):
         // When neither `pyth_feed_telemetry.json`, nor `pyth_feed_telemetry` in `movy_control_*.json`,
         // nor `pyth_vaa_cache.json`, nor a valid signed `SHADOW_PYTH_VAA_HEX` is present,
         // NEVER invent `ONCHAIN_CHECKPOINT_341905794` / `is_price_usable() == true`!
@@ -4494,11 +4569,22 @@ impl PythFeedTelemetry {
             checkpoint,
             vaa_verified: false,
             hermes_ready_only: true,
+            vaa_hex: None,
+            observed_price_usd: None,
         }
     }
 }
 
-/// Cryptographic gRPC hydration receipt emitted by Movy (`PKG-20C`: `output_latest/grpc_hydration_receipt.json`).
+/// Canonical preimage entry for a hydrated on-chain object inside `GrpcHydrationReceipt` (`F-C`,
+/// 100% schema-identical to `external_frameworks/movy/crates/movy/src/sui/prepare.rs`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct HydratedObjectDigestEntry {
+    pub object_id: String,
+    pub version: u64,
+    pub digest: String,
+}
+
+/// Cryptographic gRPC hydration receipt emitted by Movy (`PKG-20C`/`PKG-22C`: `output_latest/grpc_hydration_receipt.json`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GrpcHydrationReceipt {
     pub checkpoint: u64,
@@ -4508,9 +4594,36 @@ pub struct GrpcHydrationReceipt {
     pub requested_count: usize,
     pub hydration_digest_sha256: String,
     pub timestamp_utc: String,
+    #[serde(default)]
+    pub hydrated_objects: Vec<HydratedObjectDigestEntry>,
 }
 
-/// Result of verifying `output_latest/grpc_hydration_receipt.json` against the active fork checkpoint (`PKG-20A`).
+/// Computes the exact deterministic SHA-256 preimage matching `prepare.rs:248-269`:
+/// `checkpoint={checkpoint}\nrpc_url={rpc_url}\n` + each lexicographically sorted
+/// `{object_id}|{version}|{digest}\n` line, encoded as lowercase 64-hex (`F-C`).
+pub fn compute_grpc_hydration_digest_sha256(
+    checkpoint: u64,
+    rpc_url: &str,
+    hydrated_objects: &[HydratedObjectDigestEntry],
+) -> String {
+    let mut sorted: Vec<(&str, u64, &str)> = hydrated_objects
+        .iter()
+        .map(|e| (e.object_id.as_str(), e.version, e.digest.as_str()))
+        .collect();
+    sorted.sort();
+
+    use sha2::Digest;
+    let mut hasher = sha2::Sha256::new();
+    let header = format!("checkpoint={}\nrpc_url={}\n", checkpoint, rpc_url);
+    hasher.update(header.as_bytes());
+    for (object_id, version, digest) in sorted {
+        let line = format!("{}|{}|{}\n", object_id, version, digest);
+        hasher.update(line.as_bytes());
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+/// Result of verifying `output_latest/grpc_hydration_receipt.json` against the active fork checkpoint (`PKG-20A`/`PKG-22A`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HydrationReceiptVerification {
     pub present: bool,
@@ -4522,8 +4635,9 @@ pub struct HydrationReceiptVerification {
 }
 
 /// Reads and verifies `output_latest/grpc_hydration_receipt.json` against `expected_checkpoint` (`341905794`).
-/// Always produces an explicit `drift_warning` on missing receipt, checkpoint mismatch, malformed/zero digest,
-/// or `FALLBACK_GRAPHQL` mode (never silently ignores drift!).
+/// Recomputes `compute_grpc_hydration_digest_sha256(checkpoint, rpc_url, &hydrated_objects)` and rejects
+/// any relabeled checkpoint, missing preimage (`hydrated_count > 0 && hydrated_objects.is_empty()`),
+/// count mismatch, or digest tampering (`F-C`).
 pub fn verify_grpc_hydration_receipt(
     output_latest_dir: &Path,
     expected_checkpoint: u64,
@@ -4565,23 +4679,47 @@ pub fn verify_grpc_hydration_receipt(
     };
 
     let digest_clean = receipt.hydration_digest_sha256.trim();
-    let digest_valid = digest_clean.len() == 64
+    let digest_shape_ok = digest_clean.len() == 64
         && digest_clean.chars().all(|c| c.is_ascii_hexdigit())
         && !digest_clean.chars().all(|c| c == '0');
-    let matched_checkpoint = receipt.checkpoint == expected_checkpoint;
+    let preimage_missing = receipt.hydrated_count > 0 && receipt.hydrated_objects.is_empty();
+    let preimage_count_mismatch = receipt.hydrated_objects.len() != receipt.hydrated_count;
+    let recomputed_digest = compute_grpc_hydration_digest_sha256(
+        receipt.checkpoint,
+        &receipt.rpc_url,
+        &receipt.hydrated_objects,
+    );
+    let preimage_matches =
+        !preimage_missing && !preimage_count_mismatch && digest_clean.eq_ignore_ascii_case(&recomputed_digest);
+
+    let digest_valid = digest_shape_ok && preimage_matches;
+    let matched_checkpoint = receipt.checkpoint == expected_checkpoint && digest_valid;
     let is_local_grpc = receipt.source_mode.eq_ignore_ascii_case("LOCAL_GRPC_HYDRATED");
 
     let mut warnings = Vec::new();
-    if !matched_checkpoint {
+    if receipt.checkpoint != expected_checkpoint {
         warnings.push(format!(
             "CHECKPOINT_DRIFT(receipt_cp={} != fork_cp={})",
             receipt.checkpoint, expected_checkpoint
         ));
     }
-    if !digest_valid {
+    if !digest_shape_ok {
+        warnings.push(format!("INVALID_HYDRATION_DIGEST({})", digest_clean));
+    } else if preimage_missing {
         warnings.push(format!(
-            "INVALID_HYDRATION_DIGEST({})",
-            digest_clean
+            "MISSING_HYDRATED_OBJECTS_PREIMAGE(hydrated_count={})",
+            receipt.hydrated_count
+        ));
+    } else if preimage_count_mismatch {
+        warnings.push(format!(
+            "HYDRATED_OBJECTS_COUNT_MISMATCH(preimage_len={} != hydrated_count={})",
+            receipt.hydrated_objects.len(),
+            receipt.hydrated_count
+        ));
+    } else if !preimage_matches {
+        warnings.push(format!(
+            "HYDRATION_DIGEST_PREIMAGE_MISMATCH(claimed={} != recomputed={})",
+            digest_clean, recomputed_digest
         ));
     }
     if !is_local_grpc {

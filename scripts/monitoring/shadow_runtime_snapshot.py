@@ -2,6 +2,7 @@
 
 python scripts/monitoring/shadow_runtime_snapshot.py
 python scripts/monitoring/shadow_runtime_snapshot.py --watch 30
+python scripts/monitoring/shadow_runtime_snapshot.py --logs --include-hosts --json
 """
 import argparse
 import datetime
@@ -9,8 +10,11 @@ import base64
 import json
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import time
+import urllib.error
+import urllib.request
 import zlib
 
 REMOTE = r"""
@@ -59,6 +63,64 @@ try:
  prefixes=("shadow_movy_active_processes ","shadow_movy_process_probe_up ","shadow_neo4j_up ","sqlite_graph_nodes ","neo4j_dual_graph_nodes ","shadow_certora_cvlm_status ")
  out["metrics"]=[l for l in data.splitlines() if l.startswith(prefixes)]
 except Exception as e:out["metrics_error"]=type(e).__name__
+try:
+ tdata=urllib.request.urlopen("http://127.0.0.1:9090/metrics",timeout=6).read(2*1024*1024).decode()
+ out["telemetry_metrics"]=[l for l in tdata.splitlines() if l and not l.startswith("#")][:64]
+except Exception as e:out["telemetry_metrics_error"]=type(e).__name__
+ops_procs=[]
+try:
+ pr=subprocess.run(["ps","-eo","pid,pcpu,pmem,rss,comm","--no-headers"],capture_output=True,text=True,timeout=4)
+ for line in pr.stdout.splitlines():
+  parts=line.split(None,4)
+  if len(parts)==5 and parts[4] in ("otelopscol","fluent-bit"):
+   ops_procs.append({"pid":int(parts[0]),"cpu_percent":float(parts[1]),"mem_percent":float(parts[2]),"rss_bytes":int(parts[3])*1024,"comm":parts[4]})
+except Exception:pass
+out["ops_agent_processes"]=ops_procs
+cp_info={"movy_l0_l9_status":None,"movy_control_count":0,"kuzu_read_outcomes":{},"cross_protocol_ptb_count":0,"hydration_receipts_present":0,"hydration_receipts_with_objects":0}
+for spath in ["/mnt/disks/shadow-data/Shadow1/data/memory/movy_l0_l9_status.json","/mnt/disks/shadow-data/movy_engine/movy_l0_l9_status.json"]:
+ p=Path(spath)
+ if p.exists():
+  try:
+   st=json.loads(p.read_text(encoding="utf-8"))
+   cp_info["movy_l0_l9_status"]={"path":spath,"index_status":st.get("index_status"),"kuzu_index_complete":st.get("kuzu_index_complete"),"has_cpg_vector_node":st.get("has_cpg_vector_node") if "has_cpg_vector_node" in st else (st.get("cpg_vector_table_status") or {}).get("present")}
+   break
+  except Exception:pass
+shm_dir=Path("/dev/shm/shadow_ipc")
+if shm_dir.exists():
+ for cf in sorted(shm_dir.glob("movy_control_*.json")):
+  cp_info["movy_control_count"]+=1
+  try:
+   cdata=json.loads(cf.read_text(encoding="utf-8"))
+   outcome=str(cdata.get("kuzu_read_outcome") or "missing")
+   cp_info["kuzu_read_outcomes"][outcome]=cp_info["kuzu_read_outcomes"].get(outcome,0)+1
+  except Exception:pass
+ seeds_dir=shm_dir/"seeds"
+ if seeds_dir.exists():
+  cp_info["cross_protocol_ptb_count"]=len(list(seeds_dir.glob("cross_protocol_ptb_*.json")))
+for worker in workers:
+ wdir=worker.get("output_dir")
+ if not wdir:continue
+ rpath=Path(wdir)/"grpc_hydration_receipt.json"
+ if rpath.exists():
+  cp_info["hydration_receipts_present"]+=1
+  try:
+   rdata=json.loads(rpath.read_text(encoding="utf-8"))
+   if isinstance(rdata.get("hydrated_objects"),list) and len(rdata["hydrated_objects"])>0:
+    cp_info["hydration_receipts_with_objects"]+=1
+  except Exception:pass
+out["consumer_pipeline"]=cp_info
+diag={"kuzu_buffer_pool_oom_recent":False,"ops_agent_billing_permission_denied_recent":False}
+try:
+ jr=subprocess.run(["journalctl","-u","shadow-movy-engine","--since","30 minutes ago","-n","40","--no-pager"],capture_output=True,text=True,timeout=4)
+ if "Buffer manager exception" in jr.stdout or "buffer pool is full" in jr.stdout:
+  diag["kuzu_buffer_pool_oom_recent"]=True
+except Exception:pass
+try:
+ jo=subprocess.run(["journalctl","-u","google-cloud-ops-agent-opentelemetry-collector","--since","15 minutes ago","-n","40","--no-pager"],capture_output=True,text=True,timeout=4)
+ if "PermissionDenied" in jo.stdout or "requires billing to be enabled" in jo.stdout:
+  diag["ops_agent_billing_permission_denied_recent"]=True
+except Exception:pass
+out["runtime_diagnostics"]=diag
 
 def cpu_ticks():
  vals=[int(x) for x in Path("/proc/stat").read_text().splitlines()[0].split()[1:]]
@@ -90,7 +152,7 @@ for worker in workers:
  out["worker_artifacts"].append(item)
 if INCLUDE_LOGS:
  out["recent_service_errors"]={}
- for unit in ["shadow-movy-orchestrator","shadow-rust-controller","shadow-prometheus-exporter"]:
+ for unit in ["shadow-movy-orchestrator","shadow-movy-engine","shadow-rust-controller","shadow-prometheus-exporter","google-cloud-ops-agent-opentelemetry-collector"]:
   try:
    r=subprocess.run(["journalctl","-u",unit,"-p","warning","--since","30 minutes ago","-n","5","--no-pager","-o","json"],capture_output=True,text=True,timeout=5)
    lines=[]
@@ -108,7 +170,120 @@ print(json.dumps(out))
 """
 
 
-def snapshot(include_logs=False):
+def probe_lan_host_identities(
+    neo4j_host: str = "192.168.178.41",
+    neo4j_http_port: int = 7474,
+    neo4j_bolt_port: int = 7687,
+    jetson_host: str = "192.168.178.36",
+    jetson_ssh_port: int = 22,
+    timeout: float = 2.0,
+) -> dict:
+    """Read-only host identity verification for Ubuntu PC Neo4j and Jetson (no credentials)."""
+    hosts = {
+        "neo4j_pc": {
+            "host": neo4j_host,
+            "http_port": neo4j_http_port,
+            "bolt_port": neo4j_bolt_port,
+            "bolt_open": False,
+            "neo4j_version": None,
+            "neo4j_edition": None,
+            "bolt_direct": None,
+            "error": None,
+        },
+        "jetson": {
+            "host": jetson_host,
+            "ssh_port": jetson_ssh_port,
+            "ssh_open": False,
+            "banner": None,
+            "error": None,
+        },
+    }
+    try:
+        with socket.create_connection((neo4j_host, neo4j_bolt_port), timeout=timeout):
+            hosts["neo4j_pc"]["bolt_open"] = True
+    except OSError as exc:
+        hosts["neo4j_pc"]["error"] = type(exc).__name__
+
+    try:
+        url = f"http://{neo4j_host}:{neo4j_http_port}/"
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            payload = json.loads(resp.read(65536).decode("utf-8", errors="replace"))
+        if isinstance(payload, dict):
+            hosts["neo4j_pc"]["neo4j_version"] = payload.get("neo4j_version")
+            hosts["neo4j_pc"]["neo4j_edition"] = payload.get("neo4j_edition")
+            hosts["neo4j_pc"]["bolt_direct"] = payload.get("bolt_direct")
+    except Exception as exc:
+        if not hosts["neo4j_pc"]["error"]:
+            hosts["neo4j_pc"]["error"] = type(exc).__name__
+
+    try:
+        with socket.create_connection((jetson_host, jetson_ssh_port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            hosts["jetson"]["ssh_open"] = True
+            raw = sock.recv(256)
+            hosts["jetson"]["banner"] = raw.decode("utf-8", errors="replace").strip() or None
+    except OSError as exc:
+        hosts["jetson"]["error"] = type(exc).__name__
+    return hosts
+
+
+def evaluate_snapshot_health(data: dict, otel_cpu_warn_pct: float = 25.0) -> dict:
+    """Evaluate a runtime snapshot into deterministic machine-readable platform health alerts."""
+    alerts = []
+    services = data.get("services") or {}
+    for unit, st in services.items():
+        if isinstance(st, dict) and st.get("ActiveState") and st.get("ActiveState") != "active":
+            alerts.append(f"inactive_service:{unit}")
+
+    otel_cpu = None
+    for proc in data.get("ops_agent_processes") or []:
+        if proc.get("comm") == "otelopscol":
+            otel_cpu = float(proc.get("cpu_percent") or 0.0)
+            if otel_cpu > otel_cpu_warn_pct:
+                alerts.append("otelopscol_high_cpu")
+
+    diag = data.get("runtime_diagnostics") or {}
+    recent = data.get("recent_service_errors") or {}
+    collector_msgs = " ".join(
+        str(e.get("message") or "")
+        for e in ((recent.get("google-cloud-ops-agent-opentelemetry-collector") or {}).get("entries") or [])
+    )
+    if diag.get("ops_agent_billing_permission_denied_recent") or "PermissionDenied" in collector_msgs or "requires billing to be enabled" in collector_msgs:
+        alerts.append("ops_agent_billing_permission_denied")
+
+    engine_msgs = " ".join(
+        str(e.get("message") or "")
+        for e in ((recent.get("shadow-movy-engine") or {}).get("entries") or [])
+    )
+    if diag.get("kuzu_buffer_pool_oom_recent") or "Buffer manager exception" in engine_msgs or "buffer pool is full" in engine_msgs:
+        alerts.append("kuzu_buffer_pool_oom")
+
+    cp = data.get("consumer_pipeline") or {}
+    l0_l9 = cp.get("movy_l0_l9_status") or {}
+    if l0_l9 and l0_l9.get("has_cpg_vector_node") is False:
+        alerts.append("cpg_vector_node_missing")
+
+    workers = data.get("movy_workers") or []
+    if len(workers) > 0 and int(cp.get("hydration_receipts_present") or 0) == 0:
+        alerts.append("missing_hydration_receipt")
+
+    if data.get("metrics_error"):
+        alerts.append("exporter_9101_unavailable")
+    if data.get("telemetry_metrics_error"):
+        alerts.append("telemetry_9090_unavailable")
+
+    return {
+        "healthy": len(alerts) == 0,
+        "alerts": alerts,
+        "details": {
+            "otelopscol_cpu_percent": otel_cpu,
+            "movy_workers_count": len(workers),
+            "hydration_receipts_present": int(cp.get("hydration_receipts_present") or 0),
+        },
+    }
+
+
+def snapshot(include_logs=False, include_hosts=False):
     root = Path(__file__).resolve().parents[2]
     cfg = json.loads((root / "config/gcp-targets.json").read_text(encoding="utf-8-sig"))
     runtime = cfg["runtime"]
@@ -126,11 +301,15 @@ def snapshot(include_logs=False):
         raise RuntimeError("Cloud VM state unavailable: " + control.stderr.strip()[-600:])
     vm_status = control.stdout.strip()
     if vm_status != "RUNNING":
-        return {"observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "target": {key: runtime[key] for key in required}, "vm_status": vm_status,
-                "services": {}, "movy_workers": None, "process_probe_errors": None,
-                "metrics_error": "Guest not queried; VM is " + vm_status,
-                "binary_sha256": {}}
+        out = {"observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+               "target": {key: runtime[key] for key in required}, "vm_status": vm_status,
+               "services": {}, "movy_workers": None, "process_probe_errors": None,
+               "metrics_error": "Guest not queried; VM is " + vm_status,
+               "binary_sha256": {}}
+        if include_hosts:
+            out["lan_hosts"] = probe_lan_host_identities()
+        out["health"] = evaluate_snapshot_health(out)
+        return out
     payload = base64.b64encode(zlib.compress(("INCLUDE_LOGS=" + repr(include_logs) + "\n" + REMOTE).encode())).decode()
     remote = "python3 -c 'import base64,zlib;exec(zlib.decompress(base64.b64decode(\"" + payload + "\")))'"
     args = [cli, "compute", "ssh", runtime["vm_name"],
@@ -145,6 +324,9 @@ def snapshot(include_logs=False):
     data = json.loads(result.stdout.strip())
     data["vm_status"] = vm_status
     data["target"] = {key: runtime[key] for key in required}
+    if include_hosts:
+        data["lan_hosts"] = probe_lan_host_identities()
+    data["health"] = evaluate_snapshot_health(data)
     return data
 
 
@@ -153,13 +335,14 @@ def main():
     parser.add_argument("--watch", type=int, metavar="SECONDS", default=0)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--logs", action="store_true", help="Show up to five recent warning/error journal messages per service")
+    parser.add_argument("--include-hosts", action="store_true", help="Also probe read-only LAN host identities (Ubuntu PC Neo4j, Jetson SSH banner)")
     args = parser.parse_args()
     if args.watch and args.watch < 15:
         parser.error("Use at least 15 seconds between snapshots")
     try:
         while True:
             try:
-                data = snapshot(include_logs=args.logs)
+                data = snapshot(include_logs=args.logs, include_hosts=args.include_hosts)
                 if args.json:
                     print(json.dumps(data, ensure_ascii=True), flush=True)
                 else:
@@ -171,7 +354,16 @@ def main():
                     print("Native Movy fuzz processes:", len(data["movy_workers"]) if data["movy_workers"] is not None else "unknown (guest not queried)", "probe errors:", data["process_probe_errors"])
                     for worker in data["movy_workers"] or []:
                         print("  PID", worker["pid"], worker["output_dir"])
-                    print("Metrics:", "; ".join(data.get("metrics", [])) or data.get("metrics_error", "unknown"))
+                    print("Metrics (:9101):", "; ".join(data.get("metrics", [])) or data.get("metrics_error", "unknown"))
+                    print("Telemetry (:9090) lines:", len(data.get("telemetry_metrics", [])) if "telemetry_metrics" in data else data.get("telemetry_metrics_error", "not queried"))
+                    if data.get("ops_agent_processes"):
+                        print("Ops Agent procs:", json.dumps(data["ops_agent_processes"], ensure_ascii=True))
+                    if data.get("consumer_pipeline"):
+                        print("Consumer pipeline:", json.dumps(data["consumer_pipeline"], ensure_ascii=True))
+                    if data.get("health"):
+                        print("Health alerts:", json.dumps(data["health"], ensure_ascii=True))
+                    if data.get("lan_hosts"):
+                        print("LAN hosts:", json.dumps(data["lan_hosts"], ensure_ascii=True))
                     memory = data.get("memory_bytes") or {}
                     print("CPU used %:", data.get("cpu_used_percent", "unknown"),
                           "RAM used/total GiB:", round(memory.get("used", 0)/2**30, 2) if memory else "unknown",

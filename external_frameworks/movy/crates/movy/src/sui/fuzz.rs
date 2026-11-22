@@ -606,4 +606,50 @@ mod fuzz_checkpoint_and_persist_tests {
         assert!(!should_persist_merged_snapshot(true, 1, 120_000_000));
         assert!(!should_persist_merged_snapshot(false, 1, 25_000_000));
     }
+
+    #[test]
+    fn fuzz_output_hydration_receipt_preserves_hydrated_objects_and_detects_relabel() {
+        use crate::sui::prepare::{
+            GrpcHydrationReceipt, HydratedObjectDigestEntry, build_grpc_hydration_receipt,
+            compute_hydration_digest_sha256,
+        };
+
+        let entries = vec![
+            HydratedObjectDigestEntry {
+                object_id: "0x0000000000000000000000000000000000000000000000000000000000000006"
+                    .to_string(),
+                version: 71_231,
+                digest: "DigestSix".to_string(),
+            },
+            HydratedObjectDigestEntry {
+                object_id: "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+                    .to_string(),
+                version: 1,
+                digest: "DigestDeepbook".to_string(),
+            },
+        ];
+        let receipt = build_grpc_hydration_receipt(71_231, "http://127.0.0.1:9005", 2, 2, &entries);
+        let dir = std::env::temp_dir().join(format!(
+            "movy_fuzz_receipt_roundtrip_{}",
+            std::process::id()
+        ));
+        write_grpc_hydration_receipt_atomic(&dir, &receipt).expect("write fuzz receipt");
+
+        let raw = std::fs::read_to_string(dir.join("grpc_hydration_receipt.json"))
+            .expect("read fuzz receipt");
+        let loaded: GrpcHydrationReceipt = serde_json::from_str(&raw).expect("parse fuzz receipt");
+        assert_eq!(loaded.hydrated_objects.len(), 2);
+        let recomputed_ok = compute_hydration_digest_sha256(
+            loaded.checkpoint,
+            &loaded.rpc_url,
+            &loaded.hydrated_objects,
+        );
+        assert_eq!(recomputed_ok, loaded.hydration_digest_sha256);
+
+        let recomputed_relabeled =
+            compute_hydration_digest_sha256(71_232, &loaded.rpc_url, &loaded.hydrated_objects);
+        assert_ne!(recomputed_relabeled, loaded.hydration_digest_sha256);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

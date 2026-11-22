@@ -38,6 +38,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+try:
+    from .scheduler import (
+        CANONICAL_GATE_B_THRESHOLD as _SCHED_GATE_B_THRESHOLD,
+        CANONICAL_REWARD_WEIGHTS as _SCHED_REWARD_WEIGHTS,
+        CANONICAL_UCB_GAMMA as _SCHED_UCB_GAMMA,
+        compute_two_witness_posterior as _sched_compute_two_witness_posterior,
+    )
+except ImportError:
+    _SCHED_UCB_GAMMA = 0.95
+    _SCHED_REWARD_WEIGHTS = (0.35, 0.25, 0.30, -0.10)
+    _SCHED_GATE_B_THRESHOLD = 0.9346
+    _sched_compute_two_witness_posterior = None
+
 
 CANONICAL_CHANNELS: tuple[str, ...] = (
     "Betrag",
@@ -497,7 +510,8 @@ class FrameworkCapabilityEntry:
     false_positive_rate: float
 
 
-FRAMEWORK_CAPABILITY_REGISTRY: tuple[FrameworkCapabilityEntry, ...] = (
+# Historical reference only. Never merge into FRAMEWORK_CAPABILITY_REGISTRY or dispatch.
+HISTORICAL_EXCLUDED_FRAMEWORKS: tuple[FrameworkCapabilityEntry, ...] = (
     FrameworkCapabilityEntry(
         framework_id="belobog_issta26",
         category="Type-Guided Concolic Move Fuzzer",
@@ -509,6 +523,9 @@ FRAMEWORK_CAPABILITY_REGISTRY: tuple[FrameworkCapabilityEntry, ...] = (
         reliability_score=0.92,
         false_positive_rate=0.06,
     ),
+)
+
+FRAMEWORK_CAPABILITY_REGISTRY: tuple[FrameworkCapabilityEntry, ...] = (
     FrameworkCapabilityEntry(
         framework_id="move_prover_and_sui_prover",
         category="Formal Verification (Boogie / Z3)",
@@ -593,7 +610,33 @@ class ContextualBanditScheduler:
     STATE_ID: str = "python_strategy_bandit"
     DEFAULT_JSON_MIRROR_FILENAME: str = "python_strategy_bandit.json"
     DEFAULT_FEEDBACK_JSON_PATH: Path = Path("data/memory/python_strategy_bandit.json")
-    DEFAULT_GAMMA: float = 0.95
+    DEFAULT_GAMMA: float = float(_SCHED_UCB_GAMMA)
+    CANONICAL_REWARD_WEIGHTS: tuple[float, float, float, float] = tuple(_SCHED_REWARD_WEIGHTS)
+    CANONICAL_GATE_B_THRESHOLD: float = float(_SCHED_GATE_B_THRESHOLD)
+
+    @staticmethod
+    def evaluate_two_witness_posterior(
+        prior: float = 0.15,
+        sens1: float = 0.90,
+        fpr1: float = 0.10,
+        sens2: float = 0.90,
+        fpr2: float = 0.10,
+    ) -> dict[str, Any]:
+        """Compute two-witness Bayesian posterior via `scheduler.compute_two_witness_posterior`
+        and check Gate-B confirmation (`CANONICAL_GATE_B_THRESHOLD = 0.9346`)."""
+        if _sched_compute_two_witness_posterior is not None:
+            posterior = float(_sched_compute_two_witness_posterior(prior, sens1, fpr1, sens2, fpr2))
+        else:
+            p_v = max(0.0, min(1.0, float(prior)))
+            p_not_v = 1.0 - p_v
+            num = p_v * float(sens1) * float(sens2)
+            den = num + p_not_v * float(fpr1) * float(fpr2)
+            posterior = num / den if den > 0.0 else 0.0
+        return {
+            "posterior": posterior,
+            "gate_b_threshold": float(_SCHED_GATE_B_THRESHOLD),
+            "gate_b_confirmed": posterior >= float(_SCHED_GATE_B_THRESHOLD),
+        }
 
     def __init__(
         self,
@@ -602,7 +645,7 @@ class ContextualBanditScheduler:
         db_path: Path | str | None = None,
         feedback_json_path: Path | str | None = None,
         sqlite_conn: sqlite3.Connection | None = None,
-        gamma: float = 0.95,
+        gamma: float = DEFAULT_GAMMA,
     ) -> None:
         self.exploration_c = float(exploration_c)
         self.gamma: float = float(gamma)

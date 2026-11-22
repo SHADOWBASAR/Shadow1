@@ -18,8 +18,8 @@ use movy_types::{
 use sui_types::base_types::ObjectID;
 
 use crate::sui::env::{
-    DeployResult, SuiTargetArgs, hydrate_packages_and_linkage_from_grpc,
-    package_manifest_published_at,
+    DeployResult, SuiTargetArgs, ensure_static_analysis_transitive_closure,
+    hydrate_packages_and_linkage_from_grpc_refresh, package_manifest_and_lock_published_ids,
 };
 
 #[derive(Args)]
@@ -46,12 +46,17 @@ pub struct SuiStaticAnalysisArgs {
     pub target: SuiTargetArgs,
 }
 
+fn static_analysis_system_package_ids() -> Vec<ObjectID> {
+    ["0x1", "0x2", "0x3", "0x6"]
+        .into_iter()
+        .filter_map(|sys| MoveAddress::from_str(sys).ok().map(ObjectID::from))
+        .collect()
+}
+
 pub(crate) fn collect_static_analysis_grpc_ids(target: &SuiTargetArgs) -> Vec<ObjectID> {
     let mut ids = BTreeSet::new();
-    for sys in ["0x1", "0x2", "0x3", "0x6"] {
-        if let Ok(addr) = MoveAddress::from_str(sys) {
-            ids.insert(ObjectID::from(addr));
-        }
+    for sys_id in static_analysis_system_package_ids() {
+        ids.insert(sys_id);
     }
     for addr in target
         .onchains
@@ -69,8 +74,8 @@ pub(crate) fn collect_static_analysis_grpc_ids(target: &SuiTargetArgs) -> Vec<Ob
         let local_paths =
             resolve_local_dependency_paths(locals, true).unwrap_or_else(|_| locals.to_vec());
         for path in local_paths {
-            if let Ok(Some((_, Some(published_addr)))) = package_manifest_published_at(&path) {
-                ids.insert(ObjectID::from(published_addr));
+            for pub_id in package_manifest_and_lock_published_ids(&path) {
+                ids.insert(pub_id);
             }
         }
     }
@@ -114,15 +119,6 @@ impl SuiStaticAnalysisArgs {
 
         let graphql_db = GraphQlDatabase::new_client(graphql.clone(), checkpoint);
         let env = CachedStore::new(graphql_db.clone());
-        if let Some(client) = &grpc_client {
-            let grpc_ids = collect_static_analysis_grpc_ids(&self.target);
-            let hydrated = hydrate_packages_and_linkage_from_grpc(client, &grpc_ids, &env).await;
-            tracing::info!(
-                "Static analysis pre-hydrated {} objects/packages from gRPC",
-                hydrated
-            );
-        }
-
         let gas_id = ObjectID::random_from_rng(&mut rand);
         env.mint_coin_id(
             MoveTypeTag::from_str("0x2::sui::SUI").unwrap(),
@@ -131,8 +127,31 @@ impl SuiStaticAnalysisArgs {
             very_big_gas(),
         )?;
         let testing_env = SuiTestingEnv::new(env.wrapped());
+        // Install bundled std/movy first as offline baseline, then refresh 0x1/0x2/0x3/0x6
+        // plus target/dependency closures from live gRPC so newer mainnet std modules are preserved.
         testing_env.mock_testing_std()?;
         testing_env.install_movy()?;
+        if let Some(client) = &grpc_client {
+            let grpc_ids = collect_static_analysis_grpc_ids(&self.target);
+            let sys_refresh_ids = static_analysis_system_package_ids();
+            let hydration = hydrate_packages_and_linkage_from_grpc_refresh(
+                client,
+                &grpc_ids,
+                &sys_refresh_ids,
+                testing_env.inner(),
+            )
+            .await;
+            tracing::info!(
+                "Static analysis pre-hydrated {} objects/packages from gRPC (with runtime/linkage aliases)",
+                hydration.committed
+            );
+            if !hydration.is_complete() {
+                tracing::warn!(
+                    "Static analysis preliminary gRPC closure incomplete: {hydration:?}; checking deployed target closure before analysis"
+                );
+            }
+        }
+
         let DeployResult {
             target_packages_deployed: target_packages,
             ..
@@ -151,6 +170,20 @@ impl SuiStaticAnalysisArgs {
                 None,
             )
             .await?;
+
+        let closure = ensure_static_analysis_transitive_closure(
+            &testing_env,
+            &target_packages,
+            &graphql_db,
+            grpc_client.as_ref(),
+        )
+        .await;
+        if !closure.is_complete() {
+            return Err(eyre!(
+                "Static analysis transitive package closure incomplete before run_all: {closure:?}"
+            )
+            .into());
+        }
 
         let reports = static_sui::run_all(&testing_env, &target_packages).await?;
 
@@ -267,5 +300,140 @@ mod static_analysis_fallback_tests {
             .await
             .expect("static analysis should run cleanly without deploy_contract");
         let _ = reports.len();
+    }
+
+    #[tokio::test]
+    async fn transitive_closure_aliases_upgraded_package_to_runtime_original_id() {
+        use movy_sui::database::cache::ObjectSuiStoreCommit;
+        use sui_types::{
+            base_types::SequenceNumber,
+            digests::TransactionDigest,
+            move_package::MovePackage,
+            object::{Data, Object},
+        };
+
+        let env = CachedStore::new(EmptyStore);
+        let testing_env = SuiTestingEnv::new(env.wrapped());
+        testing_env.mock_testing_std().expect("install std");
+
+        let runtime_orig_addr = MoveAddress::from_str(
+            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+        )
+        .unwrap();
+        let upgraded_storage_addr = MoveAddress::from_str(
+            "0xf47329f4344f3bf0f8e436e2f7b485466cff300f12a166563995d3888c296a94",
+        )
+        .unwrap();
+
+        let mut compiled = movy_sui_stds::movy();
+        let target_orig_oid = ObjectID::from(runtime_orig_addr);
+        for m in compiled.modules_mut().iter_mut() {
+            mock_module_address(target_orig_oid, m);
+        }
+        let (modules, raw_deps) = compiled.into_deployment();
+        let system_pkg = MovePackage::new_system(SequenceNumber::from_u64(3), &modules, raw_deps);
+        let upgraded_pkg = MovePackage::new(
+            ObjectID::from(upgraded_storage_addr),
+            SequenceNumber::from_u64(3),
+            system_pkg.serialized_module_map().clone(),
+            u64::MAX,
+            system_pkg.type_origin_table().clone(),
+            system_pkg.linkage_table().clone(),
+        )
+        .expect("build upgraded package object");
+        testing_env
+            .inner()
+            .commit_single_object(Object::new_package_from_data(
+                Data::Package(upgraded_pkg),
+                TransactionDigest::genesis_marker(),
+            ))
+            .expect("commit upgraded package");
+
+        assert!(
+            testing_env.inner().get_object(&target_orig_oid).is_none(),
+            "runtime original ID must initially be absent before closure aliasing"
+        );
+
+        let graphql_db = GraphQlDatabase::new_client(GraphQlClient::new_mystens(), 1);
+        let closure = ensure_static_analysis_transitive_closure(
+            &testing_env,
+            &[upgraded_storage_addr],
+            &graphql_db,
+            None,
+        )
+        .await;
+        assert!(closure.is_complete(), "{closure:?}");
+
+        assert!(
+            testing_env.inner().get_object(&target_orig_oid).is_some(),
+            "runtime original ID must be aliased from upgraded package"
+        );
+        let reports = static_sui::run_all(&testing_env, &vec![upgraded_storage_addr])
+            .await
+            .expect(
+                "static analysis should resolve upgraded package and runtime original ID cleanly",
+            );
+        let _ = reports.len();
+    }
+
+    #[tokio::test]
+    async fn missing_transitive_dependency_is_reported_before_run_all() {
+        use movy_sui::database::cache::ObjectSuiStoreCommit;
+        use sui_types::{
+            base_types::SequenceNumber,
+            digests::TransactionDigest,
+            move_package::{MovePackage, UpgradeInfo},
+            object::{Data, Object},
+        };
+
+        let env = CachedStore::new(EmptyStore);
+        let testing_env = SuiTestingEnv::new(env.wrapped());
+        testing_env.mock_testing_std().expect("install std");
+        let missing = ObjectID::from(
+            MoveAddress::from_str(
+                "0xe47329f4344f3bf0f8e436e2f7b485466cff300f12a166563995d3888c296a94",
+            )
+            .unwrap(),
+        );
+        let root = MoveAddress::from_str(
+            "0xd47329f4344f3bf0f8e436e2f7b485466cff300f12a166563995d3888c296a94",
+        )
+        .unwrap();
+        let mut compiled = movy_sui_stds::movy();
+        for module in compiled.modules_mut().iter_mut() {
+            mock_module_address(ObjectID::from(root), module);
+        }
+        let (modules, raw_deps) = compiled.into_deployment();
+        let pkg = MovePackage::new_system(SequenceNumber::from_u64(3), &modules, raw_deps);
+        let mut linkage = pkg.linkage_table().clone();
+        linkage.insert(
+            missing,
+            UpgradeInfo {
+                upgraded_id: missing,
+                upgraded_version: SequenceNumber::from_u64(1),
+            },
+        );
+        let root_pkg = MovePackage::new(
+            ObjectID::from(root),
+            SequenceNumber::from_u64(3),
+            pkg.serialized_module_map().clone(),
+            u64::MAX,
+            pkg.type_origin_table().clone(),
+            linkage,
+        )
+        .expect("package with missing dependency");
+        testing_env
+            .inner()
+            .commit_single_object(Object::new_package_from_data(
+                Data::Package(root_pkg),
+                TransactionDigest::genesis_marker(),
+            ))
+            .expect("commit root");
+        let graphql_db = GraphQlDatabase::new_client(GraphQlClient::new_mystens(), 1);
+        let report =
+            ensure_static_analysis_transitive_closure(&testing_env, &[root], &graphql_db, None)
+                .await;
+        assert!(!report.is_complete(), "missing dependency must fail closed");
+        assert!(report.unresolved_packages.contains(&missing), "{report:?}");
     }
 }

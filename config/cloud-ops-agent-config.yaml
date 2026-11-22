@@ -46,6 +46,7 @@ logging:
       type: exclude_logs
       match_any:
         - 'NOT jsonPayload._SYSTEMD_UNIT =~ "^shadow-.*\\.service$"'
+        - 'jsonPayload.PRIORITY =~ "^[67]$"'
     filter_high_volume_non_error_syslog:
       type: exclude_logs
       match_any:
@@ -54,8 +55,6 @@ logging:
       type: exclude_logs
       match_any:
         - 'NOT jsonPayload.message =~ "(ERROR|CRITICAL|FATAL|WARN|WARNING|FAIL_CLOSED|DRIFT_WARNING|Out of memory|Killed process|oom-kill|segfault|panic|Traceback|SECURITY_FILTER_BARRIER_VIOLATION|INVARIANT VIOLATION)"'
-    parse_shadow_json:
-      type: parse_json
   service:
     pipelines:
       default_pipeline:
@@ -71,12 +70,12 @@ logging:
       movy_logs_pipeline:
         receivers:
           - movy_logs
-        processors: []
+        processors:
+          - filter_high_volume_controller_noise
       structured_json_pipeline:
         receivers:
           - ucb1_and_execution_jsonl
-        processors:
-          - parse_shadow_json
+        processors: []
       shadow_journald_pipeline:
         receivers:
           - shadow_journald
@@ -87,24 +86,31 @@ metrics:
   receivers:
     hostmetrics:
       type: hostmetrics
-      collection_interval: 60s
+      collection_interval: 120s
     prometheus_metrics:
       type: prometheus
       config:
         scrape_configs:
           - job_name: shadow_prometheus_exporter
-            scrape_interval: 60s
+            scrape_interval: 120s
             static_configs:
               - targets:
                   - 127.0.0.1:9101
           - job_name: shadow_telemetry_engine
-            scrape_interval: 60s
+            scrape_interval: 120s
             static_configs:
               - targets:
                   - 127.0.0.1:9090
+  processors:
+    exclude_process_metrics:
+      type: exclude_metrics
+      metrics_pattern:
+        - agent.googleapis.com/processes/*
+        - agent.googleapis.com/host/swap/page_operations
+        - agent.googleapis.com/host/disk/page_operations
   service:
-    pipelines:
-      default_pipeline:
-        receivers:
-          - hostmetrics
-          - prometheus_metrics
+    # Billing for project #303598591671 is delinquent (PermissionDenied). Fail closed:
+    # do not export metrics to Cloud Monitoring until billing is reactivated.
+    # Local Prometheus exporters :9090 and :9101 remain active and unchanged;
+    # disabling this Ops Agent pipeline does not stop either local exporter.
+    pipelines: {}

@@ -908,6 +908,38 @@ def build_174_dual_graph_nodes_and_99_edges(
 build_160_dual_graph_nodes_and_92_edges = build_174_dual_graph_nodes_and_99_edges
 
 
+def verify_multi_graph_parity(memory_dir: Path | str) -> Dict[str, Any]:
+    """Read-only SQLite/Cognee snapshot; never starts a graph writer or opens live DBs by default."""
+    directory = Path(memory_dir)
+    db_path = directory / "asi_arch_memory.db"
+    feedback_path = directory / "cognee_feedback.json"
+    result: Dict[str, Any] = {"status": "UNAVAILABLE", "sqlite_counts": {},
+                              "cognee_penalties": {}, "parity": None}
+    if not db_path.is_file() or not feedback_path.is_file():
+        return result
+    try:
+        # SQLite URI mode=ro is vital: never create or initialize missing production databases.
+        from urllib.parse import quote
+        with sqlite3.connect(f"file:{quote(str(db_path.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro", uri=True) as conn:
+            for table in ("graph_nodes", "graph_edges", "cognee_arm_penalties"):
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                    result["sqlite_counts"][table] = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            sqlite_penalties = {}
+            if "cognee_arm_penalties" in result["sqlite_counts"]:
+                sqlite_penalties = dict(conn.execute(
+                    "SELECT strategy_arm, cumulative_penalty FROM cognee_arm_penalties"))
+        feedback = json.loads(feedback_path.read_text(encoding="utf-8"))
+        if not isinstance(feedback, dict) or not isinstance(feedback.get("strategy_penalties"), dict):
+            raise ValueError("invalid Cognee penalty snapshot")
+        result["cognee_penalties"] = feedback["strategy_penalties"]
+        result["parity"] = sqlite_penalties == feedback["strategy_penalties"]
+        result["status"] = "PARITY" if result["parity"] else "MISMATCH"
+    except (OSError, sqlite3.Error, ValueError, TypeError, json.JSONDecodeError) as exc:
+        result["status"] = "READ_ERROR"
+        result["error"] = str(exc)
+    return result
+
+
 def sync_all_stores(
     memory_dir: Path,
     catalog_path: Path,

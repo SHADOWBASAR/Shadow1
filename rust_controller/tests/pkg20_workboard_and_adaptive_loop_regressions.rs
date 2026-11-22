@@ -19,8 +19,8 @@ use shadow_rust_controller::multi_protocol_aggregator::MultiProtocolAggregator;
 use shadow_rust_controller::parallax_fork::ParallaxForkRunner;
 use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
 use shadow_rust_controller::storage_router::{
-    verify_grpc_hydration_receipt, GrpcHydrationReceipt, PythFeedTelemetry, StorageRouter,
-    StorageRouterConfig,
+    compute_grpc_hydration_digest_sha256, verify_grpc_hydration_receipt, GrpcHydrationReceipt,
+    HydratedObjectDigestEntry, PythFeedTelemetry, StorageRouter, StorageRouterConfig,
 };
 
 fn unique_tmp_dir(label: &str) -> std::path::PathBuf {
@@ -98,7 +98,14 @@ fn test_pkg20_kuzu_fail_closed_withdrawn_and_missing_index() {
 fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
     assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex("504e415501000000"));
     assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex(&"0".repeat(128)));
-    assert!(PythFeedTelemetry::is_valid_signed_vaa_hex(&"ab".repeat(64)));
+    // Wormhole v1: version, guardian-set index, one 66-byte guardian signature,
+    // then the 51-byte signed body (timestamp..consistency level).
+    let mut wormhole = vec![0u8; 6 + 66 + 51];
+    wormhole[0] = 1;
+    wormhole[5] = 1;
+    wormhole[6] = 7;
+    let vaa_hex: String = wormhole.iter().map(|b| format!("{b:02x}")).collect();
+    assert!(PythFeedTelemetry::is_valid_signed_vaa_hex(&vaa_hex));
 
     let auth_401 = PythFeedTelemetry {
         status: PythFeedTelemetry::STATUS_AUTH_REQUIRED_401.to_string(),
@@ -107,6 +114,8 @@ fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
         checkpoint: 341_905_794,
         vaa_verified: false,
         hermes_ready_only: true,
+        vaa_hex: None,
+        observed_price_usd: None,
     };
     assert!(
         !auth_401.is_price_usable(),
@@ -120,6 +129,8 @@ fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
         checkpoint: 341_905_794,
         vaa_verified: false,
         hermes_ready_only: false,
+        vaa_hex: None,
+        observed_price_usd: Some(1.0), // observed checkpoint-price fixture, never inferred from the VAA
     };
     assert!(onchain_ok.is_price_usable());
 
@@ -195,15 +206,23 @@ fn test_pkg20_grpc_hydration_receipt_verification_and_drift_detection() {
     assert!(!miss.present);
     assert!(miss.drift_warning.as_deref().unwrap_or("").contains("MISSING_GRPC_HYDRATION_RECEIPT"));
 
-    // 2. Clean matching receipt at cp=341905794
+    // 2. Clean matching receipt at cp=341905794 with verified hydrated_objects preimage
+    let good_objs = vec![HydratedObjectDigestEntry {
+        object_id: "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
+        version: 341_905_794,
+        digest: "ClockDigest341905794".to_string(),
+    }];
+    let good_digest =
+        compute_grpc_hydration_digest_sha256(341_905_794, "http://127.0.0.1:9005", &good_objs);
     let good = GrpcHydrationReceipt {
         checkpoint: 341_905_794,
         rpc_url: "http://127.0.0.1:9005".to_string(),
         source_mode: "LOCAL_GRPC_HYDRATED".to_string(),
-        hydrated_count: 14,
-        requested_count: 14,
-        hydration_digest_sha256: "a".repeat(64),
+        hydrated_count: good_objs.len(),
+        requested_count: good_objs.len(),
+        hydration_digest_sha256: good_digest,
         timestamp_utc: "2026-11-22T10:30:00Z".to_string(),
+        hydrated_objects: good_objs,
     };
     std::fs::write(
         tmp.join("grpc_hydration_receipt.json"),
@@ -223,6 +242,7 @@ fn test_pkg20_grpc_hydration_receipt_verification_and_drift_detection() {
         requested_count: 14,
         hydration_digest_sha256: "0".repeat(64),
         timestamp_utc: "2026-11-22T10:31:00Z".to_string(),
+        hydrated_objects: Vec::new(),
     };
     std::fs::write(
         tmp.join("grpc_hydration_receipt.json"),

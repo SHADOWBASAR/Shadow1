@@ -275,8 +275,20 @@ impl SuiTargetArgs {
             .flatten()
             .map(std::fs::canonicalize)
             .collect::<Result<BTreeSet<_>, _>>()?;
-        let resolved_locals =
-            resolve_local_dependency_paths(self.locals.as_deref().unwrap_or_default(), true)?;
+        let resolved_locals = match resolve_local_dependency_paths(
+            self.locals.as_deref().unwrap_or_default(),
+            true,
+        ) {
+            Ok(paths) => paths,
+            Err(err) if allow_static_deploy_fallback => {
+                tracing::warn!(
+                    "Static analysis: dependency resolution failed ({}); falling back to explicit local paths",
+                    err
+                );
+                self.locals.clone().unwrap_or_default()
+            }
+            Err(err) => return Err(err),
+        };
 
         for onchain in self.onchains.iter().flatten() {
             if allow_static_deploy_fallback
@@ -599,7 +611,11 @@ impl SuiTargetArgs {
         let pinned_addr = manifest_name
             .as_ref()
             .and_then(|name| pin_map.get(name).copied());
-        let candidate_addr = pinned_addr.or(published_addr);
+        let lock_addr = package_manifest_and_lock_published_ids(local)
+            .into_iter()
+            .next()
+            .map(MoveAddress::from);
+        let candidate_addr = pinned_addr.or(published_addr).or(lock_addr);
 
         if let Some(onchain_addr) = candidate_addr {
             if env
@@ -708,6 +724,178 @@ pub(crate) fn package_manifest_published_at(
     Ok(Some((name, parsed)))
 }
 
+pub(crate) fn package_manifest_and_lock_published_ids(local: &std::path::Path) -> Vec<ObjectID> {
+    let mut ids = BTreeSet::new();
+    if let Ok(Some((_, Some(published_addr)))) = package_manifest_published_at(local) {
+        let oid = ObjectID::from(published_addr);
+        if oid != ObjectID::ZERO {
+            ids.insert(oid);
+        }
+    }
+    if let Ok(lock_content) = fs::read_to_string(local.join("Move.lock")) {
+        for raw_line in lock_content.lines() {
+            let line = raw_line.trim();
+            if let Some((key, value)) = line.split_once('=') {
+                let key = key.trim();
+                if key == "original-published-id" || key == "latest-published-id" {
+                    let val = value.trim().trim_matches('"');
+                    if let Ok(addr) = MoveAddress::from_str(val) {
+                        let oid = ObjectID::from(addr);
+                        if oid != ObjectID::ZERO {
+                            ids.insert(oid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ids.into_iter().collect()
+}
+
+pub(crate) fn commit_package_alias_if_needed<T>(
+    store: &T,
+    alias_id: ObjectID,
+    source_pkg: &MovePackage,
+) -> bool
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    if alias_id == ObjectID::ZERO || alias_id == source_pkg.id() {
+        return false;
+    }
+    let existing_opt = store.get_object(&alias_id);
+    if let Some(existing_obj) = &existing_opt
+        && let Some(existing_pkg) = existing_obj.data.try_as_package()
+        && existing_pkg.serialized_module_map() == source_pkg.serialized_module_map()
+    {
+        return false;
+    }
+    let target_version = match existing_opt {
+        Some(existing_obj) => existing_obj.version().max(source_pkg.version()).next(),
+        None => source_pkg.version().max(SequenceNumber::from_u64(1)),
+    };
+    let Ok(alias_pkg) = MovePackage::new(
+        alias_id,
+        target_version,
+        source_pkg.serialized_module_map().clone(),
+        u64::MAX,
+        source_pkg.type_origin_table().clone(),
+        source_pkg.linkage_table().clone(),
+    ) else {
+        return false;
+    };
+    let alias_obj = Object::new_package_from_data(
+        Data::Package(alias_pkg),
+        TransactionDigest::genesis_marker(),
+    );
+    store.commit_single_object(alias_obj).is_ok()
+}
+
+fn commit_fetched_package_and_collect_linkage<T>(
+    store: &T,
+    obj: Object,
+    visited: &BTreeSet<ObjectID>,
+    linkage_aliases: &mut BTreeMap<ObjectID, BTreeSet<ObjectID>>,
+    next_frontier: &mut BTreeSet<ObjectID>,
+    report: &mut TransitiveClosureReport,
+) -> bool
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    let obj_id = obj.id();
+    let alias_data = obj.data.try_as_package().map(|pkg| {
+        let runtime_orig_id = pkg.original_package_id();
+        let mut linkage_pairs = Vec::with_capacity(pkg.linkage_table().len());
+        for (orig_id, upgrade_info) in pkg.linkage_table() {
+            linkage_pairs.push((*orig_id, upgrade_info.upgraded_id));
+            for dep_id in [*orig_id, upgrade_info.upgraded_id] {
+                if dep_id != ObjectID::ZERO
+                    && !visited.contains(&dep_id)
+                    && store.get_object(&dep_id).is_none()
+                {
+                    next_frontier.insert(dep_id);
+                }
+            }
+            if *orig_id != ObjectID::ZERO && *orig_id != upgrade_info.upgraded_id {
+                linkage_aliases
+                    .entry(upgrade_info.upgraded_id)
+                    .or_default()
+                    .insert(*orig_id);
+            }
+        }
+        (pkg.clone(), runtime_orig_id, linkage_pairs)
+    });
+
+    if store.commit_single_object(obj).is_err() {
+        report.failed_fetches.insert(obj_id);
+        return false;
+    }
+
+    if let Some((pkg, runtime_orig_id, linkage_pairs)) = alias_data {
+        if runtime_orig_id != ObjectID::ZERO && runtime_orig_id != obj_id {
+            if !commit_package_alias_if_needed(store, runtime_orig_id, &pkg)
+                && store.get_object(&runtime_orig_id).is_none()
+            {
+                report.alias_failures.insert(runtime_orig_id);
+            }
+        }
+        if let Some(pending_aliases) = linkage_aliases.get(&obj_id) {
+            for orig_id in pending_aliases {
+                if !commit_package_alias_if_needed(store, *orig_id, &pkg)
+                    && store.get_object(orig_id).is_none()
+                {
+                    report.alias_failures.insert(*orig_id);
+                }
+            }
+        }
+        for (dep_orig_id, upgraded_id) in linkage_pairs {
+            if dep_orig_id != ObjectID::ZERO
+                && dep_orig_id != upgraded_id
+                && let Some(up_obj) = store.get_object(&upgraded_id)
+                && let Some(up_pkg) = up_obj.data.try_as_package()
+            {
+                if !commit_package_alias_if_needed(store, dep_orig_id, up_pkg)
+                    && store.get_object(&dep_orig_id).is_none()
+                {
+                    report.alias_failures.insert(dep_orig_id);
+                }
+            }
+        }
+    }
+
+    true
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct TransitiveClosureReport {
+    pub committed: usize,
+    pub unresolved_packages: BTreeSet<ObjectID>,
+    pub failed_fetches: BTreeSet<ObjectID>,
+    pub alias_failures: BTreeSet<ObjectID>,
+    pub hop_limit_reached: bool,
+}
+
+impl TransitiveClosureReport {
+    pub fn is_complete(&self) -> bool {
+        self.unresolved_packages.is_empty()
+            && self.failed_fetches.is_empty()
+            && self.alias_failures.is_empty()
+            && !self.hop_limit_reached
+    }
+
+    fn finalize<T: ObjectStore>(&mut self, store: &T) {
+        self.failed_fetches
+            .retain(|id| store.get_object(id).is_none());
+        self.alias_failures
+            .retain(|id| store.get_object(id).is_none());
+        self.unresolved_packages.retain(|id| {
+            !store
+                .get_object(id)
+                .is_some_and(|obj| obj.data.try_as_package().is_some())
+        });
+    }
+}
+
 pub(crate) async fn hydrate_packages_and_linkage_from_grpc<T>(
     client: &SuiGrpcClient,
     root_ids: &[ObjectID],
@@ -716,20 +904,44 @@ pub(crate) async fn hydrate_packages_and_linkage_from_grpc<T>(
 where
     T: ObjectSuiStoreCommit + ObjectStore,
 {
+    hydrate_packages_and_linkage_from_grpc_refresh(client, root_ids, &[], store)
+        .await
+        .committed
+}
+
+pub(crate) async fn hydrate_packages_and_linkage_from_grpc_refresh<T>(
+    client: &SuiGrpcClient,
+    root_ids: &[ObjectID],
+    refresh_ids: &[ObjectID],
+    store: &T,
+) -> TransitiveClosureReport
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    const MAX_CLOSURE_HOPS: usize = 16;
+    let refresh_set: BTreeSet<ObjectID> = refresh_ids
+        .iter()
+        .copied()
+        .filter(|id| *id != ObjectID::ZERO)
+        .collect();
     let mut visited = BTreeSet::new();
     let mut frontier: Vec<ObjectID> = root_ids
         .iter()
         .copied()
+        .chain(refresh_set.iter().copied())
         .filter(|id| *id != ObjectID::ZERO)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let mut committed = 0usize;
+    let mut linkage_aliases: BTreeMap<ObjectID, BTreeSet<ObjectID>> = BTreeMap::new();
+    let mut report = TransitiveClosureReport::default();
 
-    for _depth in 0..4 {
+    for depth in 0..MAX_CLOSURE_HOPS {
         let to_fetch: Vec<ObjectID> = frontier
             .into_iter()
-            .filter(|id| visited.insert(*id) && store.get_object(id).is_none())
+            .filter(|id| {
+                visited.insert(*id) && (refresh_set.contains(id) || store.get_object(id).is_none())
+            })
             .collect();
         if to_fetch.is_empty() {
             break;
@@ -751,27 +963,157 @@ where
         };
 
         let mut next_frontier = BTreeSet::new();
-        for obj in fetched.into_iter().flatten() {
-            if let Some(pkg) = obj.data.try_as_package() {
-                for (orig_id, upgrade_info) in pkg.linkage_table() {
-                    for dep_id in [*orig_id, upgrade_info.upgraded_id] {
-                        if dep_id != ObjectID::ZERO
-                            && !visited.contains(&dep_id)
-                            && store.get_object(&dep_id).is_none()
-                        {
-                            next_frontier.insert(dep_id);
-                        }
-                    }
-                }
+        for (index, id) in to_fetch.into_iter().enumerate() {
+            let maybe_obj = fetched.get(index).cloned().flatten();
+            let Some(obj) = maybe_obj else {
+                report.failed_fetches.insert(id);
+                report.unresolved_packages.insert(id);
+                continue;
+            };
+            if obj.id() != id || obj.data.try_as_package().is_none() {
+                report.unresolved_packages.insert(id);
+                continue;
             }
-            if store.commit_single_object(obj).is_ok() {
-                committed += 1;
+            if commit_fetched_package_and_collect_linkage(
+                store,
+                obj,
+                &visited,
+                &mut linkage_aliases,
+                &mut next_frontier,
+                &mut report,
+            ) {
+                report.committed += 1;
+            } else {
+                report.unresolved_packages.insert(id);
             }
         }
         frontier = next_frontier.into_iter().collect();
+        if depth + 1 == MAX_CLOSURE_HOPS && !frontier.is_empty() {
+            report.hop_limit_reached = true;
+            report.unresolved_packages.extend(frontier.iter().copied());
+        }
     }
 
-    committed
+    report.finalize(store);
+    report
+}
+
+pub(crate) async fn ensure_static_analysis_transitive_closure<T>(
+    env: &SuiTestingEnv<T>,
+    target_packages: &[MoveAddress],
+    rpc: &GraphQlDatabase,
+    grpc_client: Option<&SuiGrpcClient>,
+) -> TransitiveClosureReport
+where
+    T: ObjectStoreCachedStore
+        + ObjectStoreInfo
+        + ObjectStore
+        + ObjectSuiStoreCommit
+        + BackingStore
+        + BackingPackageStore
+        + Clone
+        + 'static,
+{
+    const MAX_CLOSURE_HOPS: usize = 16;
+    let store = env.inner();
+    let mut report = TransitiveClosureReport::default();
+    let mut visited = BTreeSet::new();
+    let mut queue: BTreeSet<ObjectID> = target_packages
+        .iter()
+        .map(|addr| ObjectID::from(*addr))
+        .filter(|id| *id != ObjectID::ZERO)
+        .collect();
+    for sys in ["0x1", "0x2", "0x3", "0x6"] {
+        if let Ok(addr) = MoveAddress::from_str(sys) {
+            queue.insert(ObjectID::from(addr));
+        }
+    }
+
+    for hop in 0..MAX_CLOSURE_HOPS {
+        let batch: Vec<ObjectID> = queue.into_iter().filter(|id| visited.insert(*id)).collect();
+        if batch.is_empty() {
+            break;
+        }
+
+        let missing: Vec<ObjectID> = batch
+            .iter()
+            .copied()
+            .filter(|id| store.get_object(id).is_none())
+            .collect();
+        if !missing.is_empty() {
+            if let Some(client) = grpc_client {
+                let hydration =
+                    hydrate_packages_and_linkage_from_grpc_refresh(client, &missing, &[], store)
+                        .await;
+                report.committed += hydration.committed;
+                report.failed_fetches.extend(hydration.failed_fetches);
+                report.alias_failures.extend(hydration.alias_failures);
+                report
+                    .unresolved_packages
+                    .extend(hydration.unresolved_packages);
+                report.hop_limit_reached |= hydration.hop_limit_reached;
+            }
+            for miss_id in missing {
+                if store.get_object(&miss_id).is_none() {
+                    if env
+                        .fetch_package_at_address(miss_id.into(), rpc)
+                        .await
+                        .is_err()
+                    {
+                        report.failed_fetches.insert(miss_id);
+                    }
+                }
+            }
+        }
+
+        let mut next_queue = BTreeSet::new();
+        for pkg_id in batch {
+            let Some(obj) = store.get_object(&pkg_id) else {
+                report.unresolved_packages.insert(pkg_id);
+                continue;
+            };
+            let Some(pkg) = obj.data.try_as_package() else {
+                report.unresolved_packages.insert(pkg_id);
+                continue;
+            };
+            let runtime_orig_id = pkg.original_package_id();
+            if runtime_orig_id != ObjectID::ZERO && runtime_orig_id != pkg.id() {
+                if !commit_package_alias_if_needed(store, runtime_orig_id, pkg)
+                    && store.get_object(&runtime_orig_id).is_none()
+                {
+                    report.alias_failures.insert(runtime_orig_id);
+                }
+                if !visited.contains(&runtime_orig_id) {
+                    next_queue.insert(runtime_orig_id);
+                }
+            }
+            for (dep_orig_id, upgrade_info) in pkg.linkage_table() {
+                for dep_id in [*dep_orig_id, upgrade_info.upgraded_id] {
+                    if dep_id != ObjectID::ZERO && !visited.contains(&dep_id) {
+                        next_queue.insert(dep_id);
+                    }
+                }
+                if *dep_orig_id != ObjectID::ZERO
+                    && *dep_orig_id != upgrade_info.upgraded_id
+                    && let Some(up_obj) = store.get_object(&upgrade_info.upgraded_id)
+                    && let Some(up_pkg) = up_obj.data.try_as_package()
+                {
+                    if !commit_package_alias_if_needed(store, *dep_orig_id, up_pkg)
+                        && store.get_object(dep_orig_id).is_none()
+                    {
+                        report.alias_failures.insert(*dep_orig_id);
+                    }
+                }
+            }
+        }
+        queue = next_queue;
+        if hop + 1 == MAX_CLOSURE_HOPS && !queue.is_empty() {
+            report.hop_limit_reached = true;
+            report.unresolved_packages.extend(queue.iter().copied());
+        }
+    }
+    report.finalize(store);
+    report
 }
 
 pub(crate) fn commit_compiled_package_object_for_static_analysis<T>(

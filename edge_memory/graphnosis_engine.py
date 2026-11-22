@@ -22,6 +22,14 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+try:
+    from .kuzu_cpg_engine import acquire_edge_writer_lock
+except (ImportError, ValueError):
+    try:
+        from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+    except (ImportError, ValueError):
+        from kuzu_cpg_engine import acquire_edge_writer_lock
+
 
 class AssertionStatus(str, enum.Enum):
     EXTRACTED = "EXTRACTED"          # Extracted directly from AST / Move source
@@ -288,15 +296,128 @@ class GraphnosisEngine:
             },
         }
 
+    def reconcile_verdict(
+        self,
+        assertion_id: str,
+        target_status: AssertionStatus,
+        reason: str = "runtime_verdict",
+        counterexample: Optional[Dict[str, Any]] = None,
+        confidence: Optional[float] = None,
+    ) -> bool:
+        """Advance an assertion safely along `VALID_TRANSITIONS` to `target_status`."""
+        rec = self.assertions.get(assertion_id)
+        if not rec:
+            return False
+        if rec.status == target_status:
+            if counterexample is not None:
+                rec.counterexample = counterexample
+            if confidence is not None:
+                rec.confidence = confidence
+            rec.updated_at = time.time()
+            return True
+
+        # Shortest legal path in VALID_TRANSITIONS (BFS)
+        queue: List[Tuple[AssertionStatus, List[AssertionStatus]]] = [(rec.status, [])]
+        visited: Set[AssertionStatus] = {rec.status}
+        found_path: Optional[List[AssertionStatus]] = None
+        while queue:
+            curr, path = queue.pop(0)
+            for nxt in sorted(VALID_TRANSITIONS.get(curr, set()), key=lambda s: s.value):
+                if nxt in visited:
+                    continue
+                next_path = path + [nxt]
+                if nxt == target_status:
+                    found_path = next_path
+                    break
+                visited.add(nxt)
+                queue.append((nxt, next_path))
+            if found_path is not None:
+                break
+
+        if not found_path:
+            return False
+
+        for idx, step_status in enumerate(found_path):
+            is_last = idx == len(found_path) - 1
+            if not self.transition_status(
+                assertion_id,
+                step_status,
+                reason=reason if is_last else f"{reason} (intermediate->{step_status.value})",
+                counterexample=counterexample if is_last else None,
+                confidence=confidence if is_last else None,
+            ):
+                return False
+        return True
+
+    def export_feedback_priorities(self, *, max_items: int = 32) -> Dict[str, Any]:
+        """Export prioritized non-stale subject targets and status breakdown for downstream planners."""
+        status_weights = {
+            AssertionStatus.CONFIRMED: 1.0,
+            AssertionStatus.TESTED: 0.85,
+            AssertionStatus.INFERRED: 0.70,
+            AssertionStatus.HYPOTHESIZED: 0.55,
+            AssertionStatus.EXTRACTED: 0.45,
+        }
+        ranked: List[Tuple[float, str, str, str]] = []
+        stale_ids: List[str] = []
+        contradicted_ids: List[str] = []
+        status_breakdown: Dict[str, int] = {}
+
+        for aid, rec in self.assertions.items():
+            s_val = rec.status.value
+            status_breakdown[s_val] = status_breakdown.get(s_val, 0) + 1
+            if rec.status == AssertionStatus.STALE:
+                stale_ids.append(aid)
+                continue
+            if rec.status == AssertionStatus.CONTRADICTED:
+                contradicted_ids.append(aid)
+                continue
+            weight = status_weights.get(rec.status, 0.3) * float(rec.confidence)
+            ranked.append((weight, rec.subject_node_id, aid, s_val))
+
+        ranked.sort(key=lambda item: (-item[0], item[2]))
+        priorities: List[Dict[str, Any]] = []
+        seen_subjects: Set[str] = set()
+        for score, subject_id, aid, st in ranked:
+            if subject_id in seen_subjects:
+                continue
+            seen_subjects.add(subject_id)
+            priorities.append({
+                "assertion_id": aid,
+                "subject_node_id": subject_id,
+                "status": st,
+                "priority_score": round(score, 4),
+            })
+            if len(priorities) >= max(1, int(max_items)):
+                break
+
+        return {
+            "priorities": priorities,
+            "priority_subjects": [p["subject_node_id"] for p in priorities],
+            "stale_assertion_ids": sorted(stale_ids),
+            "contradicted_assertion_ids": sorted(contradicted_ids),
+            "status_breakdown": status_breakdown,
+        }
+
     def save_engram(self, path: Optional[str] = None) -> bool:
-        """Persist engram to .gai file."""
-        target_path = path or self.file_path
-        Path(target_path).parent.mkdir(parents=True, exist_ok=True)
+        """Persist engram atomically to .gai file under dedicated writer lock."""
+        target_path = str(path or self.file_path)
+        p = Path(target_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = p.parent / "graphnosis.writer.lock"
+        tmp_path = f"{target_path}.{os.getpid()}.tmp"
         try:
-            with open(target_path, "w", encoding="utf-8") as f:
-                json.dump(self.to_dict(), f, indent=2)
+            with acquire_edge_writer_lock(lock_path):
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    json.dump(self.to_dict(), f, indent=2)
+                os.replace(tmp_path, target_path)
             return True
         except Exception as e:
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except OSError:
+                pass
             print(f"[Graphnosis Save Error]: {e}")
             return False
 

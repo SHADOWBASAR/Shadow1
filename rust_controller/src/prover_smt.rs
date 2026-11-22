@@ -550,6 +550,82 @@ impl ProverSmtRunner {
         }
     }
 
+    /// Construct canonical `revela -b <FILE>` CLI arguments (`revela 1.0.1-alpha` requires `-b/--bytecode`).
+    pub fn build_revela_decompile_args(bytecode_file: &Path) -> Vec<String> {
+        vec!["-b".to_string(), bytecode_file.display().to_string()]
+    }
+
+    fn extract_structs_from_move_text(
+        content: &str,
+        fallback_module: Option<&str>,
+        discovered_structs: &mut Vec<String>,
+        discovered_caps: &mut Vec<String>,
+    ) {
+        let mut current_module = fallback_module.unwrap_or("").to_string();
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("module ") {
+                if let Some(m) = trimmed.split_whitespace().nth(1) {
+                    current_module = m.trim_end_matches('{').trim_end_matches(';').to_string();
+                }
+            }
+            if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
+                let idx = if trimmed.starts_with("public") { 2 } else { 1 };
+                if let Some(sname) = trimmed.split_whitespace().nth(idx) {
+                    let name = sname
+                        .split('<')
+                        .next()
+                        .unwrap_or(sname)
+                        .trim_end_matches('{')
+                        .trim_end_matches('(')
+                        .to_string();
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let full_name = if !current_module.is_empty() {
+                        format!("{}::{}", current_module, name)
+                    } else {
+                        name
+                    };
+                    if full_name.ends_with("Cap") {
+                        discovered_caps.push(full_name.clone());
+                    }
+                    discovered_structs.push(full_name);
+                }
+            }
+        }
+    }
+
+    fn collect_mv_files_bounded(root: &Path, limit: usize) -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            if out.len() >= limit {
+                break;
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                    if name == "dependencies" || name == ".git" {
+                        continue;
+                    }
+                    stack.push(p);
+                } else if p.extension().map_or(false, |ext| ext == "mv") {
+                    out.push(p);
+                    if out.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
     /// Decompile on-chain Move bytecode or extract structures from Move package artifacts.
     /// Zero-Mock: strictly parses genuine Move artifacts and never returns hardcoded fake structures.
     pub async fn decompile_package(
@@ -573,7 +649,9 @@ impl ProverSmtRunner {
         let mut discovered_caps = Vec::new();
         let mut module_count = 0;
 
-        let revela_bin = if Path::new("/usr/local/bin/revela").exists() {
+        let revela_bin = if Path::new(&self.config.revela_path).exists() {
+            self.config.revela_path.as_str()
+        } else if Path::new("/usr/local/bin/revela").exists() {
             "/usr/local/bin/revela"
         } else {
             "revela"
@@ -582,24 +660,16 @@ impl ProverSmtRunner {
         // Case A: Single .mv bytecode file
         if path.is_file() && path.extension().map_or(false, |ext| ext == "mv") {
             module_count = 1;
-            if let Ok(out) = tokio::process::Command::new(revela_bin).arg(path).output().await {
+            let args = Self::build_revela_decompile_args(path);
+            if let Ok(out) = tokio::process::Command::new(revela_bin).args(&args).output().await {
                 if out.status.success() {
                     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                    for line in stdout.lines() {
-                        let trimmed = line.trim();
-                        if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
-                            let name = trimmed
-                                .split_whitespace()
-                                .nth(if trimmed.starts_with("public") { 2 } else { 1 })
-                                .unwrap_or("Unknown")
-                                .trim_end_matches('{')
-                                .to_string();
-                            if name.ends_with("Cap") {
-                                discovered_caps.push(name.clone());
-                            }
-                            discovered_structs.push(name);
-                        }
-                    }
+                    Self::extract_structs_from_move_text(
+                        &stdout,
+                        None,
+                        &mut discovered_structs,
+                        &mut discovered_caps,
+                    );
                 }
             }
             if discovered_structs.is_empty() {
@@ -614,7 +684,7 @@ impl ProverSmtRunner {
                 }
             }
         } else if path.is_dir() {
-            // Case B: Package directory with Move sources or compiled artifacts
+            // Case B: Package directory with Move sources or compiled .mv bytecode artifacts
             let sources_dir = path.join("sources");
             let target_dir = if sources_dir.exists() { sources_dir } else { path.to_path_buf() };
 
@@ -624,30 +694,31 @@ impl ProverSmtRunner {
                     if p.extension().map_or(false, |ext| ext == "move") {
                         module_count += 1;
                         if let Ok(content) = std::fs::read_to_string(&p) {
-                            let mut current_module = String::new();
-                            for line in content.lines() {
-                                let trimmed = line.trim();
-                                if trimmed.starts_with("module ") {
-                                    if let Some(m) = trimmed.split_whitespace().nth(1) {
-                                        current_module = m.trim_end_matches('{').trim_end_matches(';').to_string();
-                                    }
-                                }
-                                if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
-                                    let idx = if trimmed.starts_with("public") { 2 } else { 1 };
-                                    if let Some(sname) = trimmed.split_whitespace().nth(idx) {
-                                        let name = sname.trim_end_matches('{').to_string();
-                                        let full_name = if !current_module.is_empty() {
-                                            format!("{}::{}", current_module, name)
-                                        } else {
-                                            name
-                                        };
-                                        if full_name.ends_with("Cap") {
-                                            discovered_caps.push(full_name.clone());
-                                        }
-                                        discovered_structs.push(full_name);
-                                    }
-                                }
-                            }
+                            Self::extract_structs_from_move_text(
+                                &content,
+                                None,
+                                &mut discovered_structs,
+                                &mut discovered_caps,
+                            );
+                        }
+                    }
+                }
+            }
+
+            if module_count == 0 || discovered_structs.is_empty() {
+                let mv_files = Self::collect_mv_files_bounded(path, 16);
+                for mv in mv_files {
+                    module_count += 1;
+                    let args = Self::build_revela_decompile_args(&mv);
+                    if let Ok(out) = tokio::process::Command::new(revela_bin).args(&args).output().await {
+                        if out.status.success() {
+                            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                            Self::extract_structs_from_move_text(
+                                &stdout,
+                                None,
+                                &mut discovered_structs,
+                                &mut discovered_caps,
+                            );
                         }
                     }
                 }
@@ -674,5 +745,45 @@ impl ProverSmtRunner {
             decompiled_source_sha256: code_hash,
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_revela_decompile_args_always_passes_bytecode_flag() {
+        let args = ProverSmtRunner::build_revela_decompile_args(Path::new("/tmp/pool.mv"));
+        assert_eq!(args, vec!["-b".to_string(), "/tmp/pool.mv".to_string()]);
+    }
+
+    #[test]
+    fn extract_structs_from_move_text_collects_module_qualified_structs_and_caps() {
+        let sample = r#"
+module cetusclmm::pool {
+    public struct AdminCap has key, store { id: UID }
+    struct Pool<phantom CoinA, phantom CoinB> has key { id: UID }
+}
+"#;
+        let mut structs = Vec::new();
+        let mut caps = Vec::new();
+        ProverSmtRunner::extract_structs_from_move_text(sample, None, &mut structs, &mut caps);
+        assert!(structs.contains(&"cetusclmm::pool::AdminCap".to_string()));
+        assert!(structs.contains(&"cetusclmm::pool::Pool".to_string()));
+        assert_eq!(caps, vec!["cetusclmm::pool::AdminCap".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn decompile_package_rejects_missing_and_empty_dirs_honestly() {
+        let runner = ProverSmtRunner::new(ProverSmtConfig::default());
+        let missing = runner.decompile_package("/nonexistent/shadow_missing_pkg_123").await;
+        assert!(missing.is_err());
+
+        let empty_dir = std::env::temp_dir().join(format!("shadow_prover_smt_empty_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&empty_dir);
+        let res = runner.decompile_package(empty_dir.to_str().unwrap()).await;
+        let _ = std::fs::remove_dir_all(&empty_dir);
+        assert!(res.is_err());
     }
 }

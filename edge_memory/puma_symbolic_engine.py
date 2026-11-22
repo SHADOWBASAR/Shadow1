@@ -218,6 +218,8 @@ class PumaSymbolicEngine:
                 return True
             if expr == "False":
                 return False
+            if re.fullmatch(r"-?\d+", expr):
+                return int(expr)
             return expr
         if not isinstance(expr, list) or not expr:
             return expr
@@ -312,6 +314,7 @@ class PumaSymbolicEngine:
         producer_cmd: Optional[PtbCommand] = None
         consumer_cmd: Optional[PtbCommand] = None
         unconsumed_producers: List[int] = []
+        orphan_consumers: List[int] = []
 
         for cmd in ptb_commands:
             # Rejection: MakeMoveVec hides linear types in a vector without explicit consumption
@@ -358,6 +361,8 @@ class PumaSymbolicEngine:
                         )
                         if matched_pos is not None:
                             unconsumed_producers.pop(matched_pos)
+                        else:
+                            orphan_consumers.append(cmd.command_index)
 
             # Check if command produces the linear type
             for out in cmd.produces_output:
@@ -367,10 +372,16 @@ class PumaSymbolicEngine:
                     producer_cmd = cmd
                     unconsumed_producers.append(cmd.command_index)
 
-        ordered_consumed = bool(produced and consumed and not unconsumed_producers and producer_idx < consumer_idx)
+        ordered_consumed = bool(
+            produced
+            and consumed
+            and not unconsumed_producers
+            and not orphan_consumers
+            and producer_idx < consumer_idx
+        )
 
         # Evaluate loaded MeTTa rule `validate-hot-potato-consumption` when present
-        if "validate-hot-potato-consumption" in self.parsed_metta_rules and produced:
+        if "validate-hot-potato-consumption" in self.parsed_metta_rules and (produced or orphan_consumers):
             hp_builtins = {
                 **builtins,
                 "same-ptb": lambda p_cmd, c_cmd, scope: (
@@ -397,14 +408,15 @@ class PumaSymbolicEngine:
                     severity="CRITICAL",
                 )
 
-        if produced and not ordered_consumed:
+        if (produced and not ordered_consumed) or orphan_consumers:
             return RuleEvaluationResult(
                 rule_name="HotPotatoLinearity",
                 passed=False,
                 verdict="VIOLATION",
                 details=(
                     f"Hot-Potato '{struct_def.name}' produced at command {producer_idx} "
-                    f"was not properly consumed after production within PTB scope (consumer_idx={consumer_idx})."
+                    f"was not properly consumed after production within PTB scope "
+                    f"(consumer_idx={consumer_idx}, orphan_consumers={orphan_consumers})."
                 ),
                 severity="CRITICAL",
             )
@@ -531,6 +543,172 @@ class PumaSymbolicEngine:
             details=f"Context packet for worker '{target_llm}' strictly satisfies hygiene constraints.",
             severity="INFO",
         )
+
+    def check_capability_safety(self, struct_def: StructDef) -> RuleEvaluationResult:
+        """Rule 4: Verify Move capability invariants (`key` required; `copy` and `drop` forbidden)."""
+        if "validate-capability-safety" in self.parsed_metta_rules:
+            builtins = {"has-ability": lambda s, ab: str(ab) in s.abilities}
+            metta_out = self.evaluate_metta_rule(
+                "validate-capability-safety",
+                [struct_def],
+                builtins,
+            )
+            if isinstance(metta_out, dict) and "verdict" in metta_out:
+                passed = metta_out["verdict"] == "VALID"
+                return RuleEvaluationResult(
+                    rule_name="CapabilitySafety",
+                    passed=passed,
+                    verdict="VALID" if passed else "VIOLATION",
+                    details=(
+                        f"[MeTTa:validate-capability-safety] {metta_out.get('details', '')} "
+                        f"(struct='{struct_def.name}', abilities={sorted(struct_def.abilities)})"
+                    ),
+                    severity="INFO" if passed else "HIGH",
+                )
+
+        violations: List[str] = []
+        if "key" not in struct_def.abilities:
+            violations.append(f"Capability struct '{struct_def.name}' requires 'key' ability")
+        if "copy" in struct_def.abilities:
+            violations.append(f"Capability struct '{struct_def.name}' must not have 'copy' ability")
+        if "drop" in struct_def.abilities:
+            violations.append(f"Capability struct '{struct_def.name}' must not have 'drop' ability")
+
+        if violations:
+            return RuleEvaluationResult(
+                rule_name="CapabilitySafety",
+                passed=False,
+                verdict="VIOLATION",
+                details="; ".join(violations),
+                severity="HIGH",
+            )
+        return RuleEvaluationResult(
+            rule_name="CapabilitySafety",
+            passed=True,
+            verdict="VALID",
+            details=f"Capability struct '{struct_def.name}' satisfies key-only capability invariants.",
+            severity="INFO",
+        )
+
+    def verify_hot_potato_bijection(
+        self,
+        issued: Iterable[str],
+        consumed: Iterable[str],
+    ) -> Dict[str, Any]:
+        """Verify 1:1 multiset bijection between issued and consumed Hot-Potato receipts."""
+        issued_list = [str(item) for item in issued]
+        consumed_list = [str(item) for item in consumed]
+
+        issued_counts: Dict[str, int] = {}
+        for item in issued_list:
+            issued_counts[item] = issued_counts.get(item, 0) + 1
+
+        consumed_counts: Dict[str, int] = {}
+        for item in consumed_list:
+            consumed_counts[item] = consumed_counts.get(item, 0) + 1
+
+        dangling_issued: List[str] = []
+        orphan_consumed: List[str] = []
+        for key in sorted(set(issued_counts.keys()) | set(consumed_counts.keys())):
+            diff = issued_counts.get(key, 0) - consumed_counts.get(key, 0)
+            if diff > 0:
+                dangling_issued.extend([key] * diff)
+            elif diff < 0:
+                orphan_consumed.extend([key] * (-diff))
+
+        metta_details = ""
+        is_bijective = len(dangling_issued) == 0 and len(orphan_consumed) == 0
+        if "validate-hot-potato-bijection" in self.parsed_metta_rules:
+            metta_out = self.evaluate_metta_rule(
+                "validate-hot-potato-bijection",
+                [len(issued_list), len(consumed_list), len(dangling_issued), len(orphan_consumed)],
+            )
+            if isinstance(metta_out, dict) and "verdict" in metta_out:
+                is_bijective = is_bijective and (metta_out["verdict"] == "VALID")
+                metta_details = f"[MeTTa:validate-hot-potato-bijection] {metta_out.get('details', '')}"
+
+        return {
+            "is_bijective": is_bijective,
+            "issued_count": len(issued_list),
+            "consumed_count": len(consumed_list),
+            "dangling_unconsumed_receipts": dangling_issued,
+            "orphan_consumptions": orphan_consumed,
+            "verdict": "VALID" if is_bijective else "VIOLATION",
+            "details": metta_details or (
+                "Hot-potato receipts satisfy 1:1 linear bijection"
+                if is_bijective
+                else f"Bijection violated (dangling={dangling_issued}, orphan={orphan_consumed})"
+            ),
+        }
+
+    def sanitize_multi_llm_context(
+        self,
+        context_packet: Dict[str, Any],
+        target_llm: str = "model-router",
+    ) -> Dict[str, Any]:
+        """Segregate proven ground truth from unverified hypotheses before LLM dispatch."""
+        pre_check = self.check_context_hygiene(context_packet, target_llm=target_llm)
+        ast_slice = str(context_packet.get("target_slice_ast") or "")
+        hypotheses = context_packet.get("hypotheses") or []
+        proven_facts = context_packet.get("proven_facts") or {}
+
+        clean_facts: Dict[str, Any] = {}
+        if isinstance(proven_facts, dict):
+            for k, v in proven_facts.items():
+                clean_facts[str(k)] = {
+                    "fact": v,
+                    "epistemic_status": "VERIFIED_AXIOM",
+                    "assertion_status": "CONFIRMED",
+                }
+
+        quarantined_hypotheses: List[Dict[str, Any]] = []
+        leaked_claims_stripped: List[str] = []
+        sanitized_ast_slice = ast_slice
+
+        for item in hypotheses:
+            if isinstance(item, dict):
+                claim_text = str(item.get("claim") or "")
+                claim_status = str(item.get("status") or item.get("assertion_status") or "HYPOTHESIZED").upper()
+            else:
+                claim_text = str(item)
+                claim_status = "HYPOTHESIZED"
+
+            is_truth = (
+                bool(self.evaluate_metta_rule("is-verified-ground-truth", [claim_status]))
+                if "is-verified-ground-truth" in self.parsed_metta_rules
+                else claim_status in ("CONFIRMED", "EXTRACTED")
+            )
+            if is_truth:
+                clean_facts[f"claim_{len(clean_facts) + 1}"] = {
+                    "fact": claim_text,
+                    "epistemic_status": "VERIFIED_AXIOM",
+                    "assertion_status": claim_status,
+                }
+            else:
+                quarantined_hypotheses.append(
+                    {
+                        "claim": claim_text,
+                        "epistemic_status": "HYPOTHESIS_UNPROVEN",
+                        "assertion_status": claim_status,
+                        "warning": "DO NOT TREAT AS CONFIRMED MOVE GROUND TRUTH",
+                    }
+                )
+                if claim_text and claim_text in sanitized_ast_slice:
+                    sanitized_ast_slice = sanitized_ast_slice.replace(
+                        claim_text, "[REDACTED_UNVERIFIED_HYPOTHESIS]"
+                    )
+                    leaked_claims_stripped.append(claim_text)
+
+        return {
+            "target_llm": target_llm,
+            "pre_sanitization_passed": pre_check.passed,
+            "sanitized_target_slice_ast": sanitized_ast_slice,
+            "proven_ground_truth": clean_facts,
+            "quarantined_hypotheses": quarantined_hypotheses,
+            "leaked_claims_stripped": leaked_claims_stripped,
+            "strict_segregation_flag": True,
+            "hygiene_verdict": "VALID",
+        }
 
     @staticmethod
     def _coerce_abilities(raw: Any) -> Set[str]:
@@ -695,11 +873,22 @@ class PumaSymbolicEngine:
                 else:
                     can_pub = sdef.can_public_transfer
 
-                if kind == "capability" and ("copy" in sdef.abilities or "drop" in sdef.abilities):
-                    _add_rule("validate-transfer-safety")
-                    rejection_reasons.append(
-                        f"Capability struct '{sdef.name}' must not have 'copy' or 'drop' abilities: {sorted(sdef.abilities)}"
-                    )
+                if kind == "capability":
+                    cap_res = self.check_capability_safety(sdef)
+                    _add_rule("validate-capability-safety")
+                    if not cap_res.passed:
+                        rejection_reasons.append(cap_res.details)
+
+                if kind == "shared_object":
+                    if "is-shared-object-valid" in self.parsed_metta_rules:
+                        shared_ok = bool(self.evaluate_metta_rule("is-shared-object-valid", [sdef], builtins))
+                        _add_rule("is-shared-object-valid")
+                    else:
+                        shared_ok = "key" in sdef.abilities
+                    if not shared_ok:
+                        rejection_reasons.append(
+                            f"SharedObject struct '{sdef.name}' requires 'key' ability (has {sorted(sdef.abilities)})."
+                        )
 
                 if cand_dict.get("require_public_transfer") is True and not can_pub:
                     _add_rule("validate-transfer-safety")
@@ -712,6 +901,15 @@ class PumaSymbolicEngine:
                     _add_rule("validate-transfer-safety")
                     if not tr_res.passed:
                         rejection_reasons.append(tr_res.details)
+
+            if "issued_receipts" in cand_dict or "consumed_receipts" in cand_dict:
+                bij_res = self.verify_hot_potato_bijection(
+                    cand_dict.get("issued_receipts") or [],
+                    cand_dict.get("consumed_receipts") or [],
+                )
+                _add_rule("validate-hot-potato-bijection")
+                if not bij_res["is_bijective"]:
+                    rejection_reasons.append(bij_res["details"])
 
             # 3. Context hygiene / verified ground truth (when present on candidate)
             ctx_pkt = cand_dict.get("context_packet")

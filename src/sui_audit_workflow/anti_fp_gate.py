@@ -33,6 +33,7 @@ from .defensive_math_and_antifp_guard import (
     GuardRejectionReason,
     GuardVerdict,
 )
+from .scheduler import CANONICAL_GATE_B_THRESHOLD, compute_two_witness_posterior
 
 logger = logging.getLogger("anti_fp_gate")
 
@@ -63,6 +64,8 @@ class AntiFpGate:
         "balance::join",
         "coin::join",
     ]
+
+    PRECISION_UTILITY_NAMES = ("string_tools", "ymd_from_unix_ms")
 
     def __init__(self, min_truth_score: float = 0.85) -> None:
         self.min_truth_score = min_truth_score
@@ -108,6 +111,20 @@ class AntiFpGate:
             rejection_reasons.append(f"Same-solver echo rejection: {primary_solver} == {secondary_solver}")
         else:
             has_2_witnesses = True
+        posterior = compute_two_witness_posterior() if has_2_witnesses else 0.0
+        if posterior < CANONICAL_GATE_B_THRESHOLD:
+            gate_stage_failed = gate_stage_failed or "Gate_B"
+            rejection_reasons.append("Bayesian two-witness posterior below Gate B threshold 0.9346")
+
+        # Stdlib formatting/calendar utilities do not establish protocol precision loss.
+        utility_target = target_fn.lower()
+        if "precisionlossoracle" in oracle_triggered.lower() and (
+            utility_target.startswith(("0x1::", "0x2::"))
+            or any(name in utility_target or name in root_cause.lower()
+                   for name in self.PRECISION_UTILITY_NAMES)
+        ):
+            gate_stage_failed = gate_stage_failed or "Gate_C"
+            rejection_reasons.append("PrecisionLossOracle stdlib/utility false positive blocked")
 
         # ----------------------------------------------------------------------
         # GATE C: State-Reachability, Economic Tier (E2 vs E3) & Anti-Heuristic Loop Block
@@ -183,7 +200,7 @@ class AntiFpGate:
         # Compute bounty_score dynamically from real candidate evidence (zero hardcoded 0.95/0.40/0.10)
         repro = max(0.0, min(1.0, float(candidate.get("fork_reproducibility", 0.0) or 0.0)))
         has_witness = bool(candidate.get("concrete_witness") or candidate.get("has_prover_counterexample"))
-        if is_loop_artifact or is_lint_fp or vacuous_requires or has_admin_cap:
+        if is_loop_artifact or is_lint_fp or vacuous_requires or has_admin_cap or not e2_technical_verified:
             bounty_score = 0.0
         else:
             score_components = (
@@ -208,6 +225,8 @@ class AntiFpGate:
             dedup_hash=dedup_hash,
             details={
                 "has_2_witnesses": has_2_witnesses,
+                "bayes_posterior": posterior,
+                "bayes_threshold": CANONICAL_GATE_B_THRESHOLD,
                 "e2_technical_verified": e2_technical_verified,
                 "e3_bounty_eligible": e3_bounty_eligible,
                 "economic_tier": economic_tier,
@@ -218,3 +237,17 @@ class AntiFpGate:
                 "is_lint_fp": is_lint_fp,
             },
         )
+
+    def evaluate_batch(self, candidates: List[Dict[str, Any]]) -> List[AntiFpEvaluationResult]:
+        """Apply the same stateful dedup gate in input order; no synthetic success."""
+        return [self.evaluate_candidate(candidate) for candidate in candidates]
+
+    @staticmethod
+    def summarize_gate_metrics(results: List[AntiFpEvaluationResult]) -> Dict[str, Any]:
+        """Separate E2 technical witnesses from E3 bounty eligibility."""
+        return {"total": len(results),
+                "e2_technical_verified": sum(r.is_true_positive for r in results),
+                "e3_bounty_eligible": sum(r.passed for r in results),
+                "rejected": sum(not r.is_true_positive for r in results),
+                "gate_failures": {gate: sum(r.gate_stage_failed == gate for r in results)
+                                  for gate in ("Gate_A", "Gate_B", "Gate_C", "Gate_D")}}

@@ -26,6 +26,7 @@ import sqlite3
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -129,6 +130,147 @@ def compute_move_cpg_feature_vector(
         vec[0] = 1.0
         return vec
     return [round(float(x / norm), 6) for x in vec]
+
+
+# ---------------------------------------------------------------------------
+# Provenance Contract & Strict Store-Role Separation (`PKG-22B`)
+# ---------------------------------------------------------------------------
+CANONICAL_STORE_ROLES: Dict[str, Dict[str, str]] = {
+    "jetson/kuzu_tier1": {
+        "host_id": "jetson",
+        "store_id": "kuzu_tier1",
+        "role": "tier1_edge_cpg_memory",
+    },
+    "vm/kuzu_cpg": {
+        "host_id": "vm",
+        "store_id": "kuzu_cpg",
+        "role": "vm_l2_cpg_and_vector_store",
+    },
+    "pc/neo4j_l3": {
+        "host_id": "pc",
+        "store_id": "neo4j_l3",
+        "role": "l3_cross_protocol_dual_graph",
+    },
+    "vm/sophia_sqlite": {
+        "host_id": "vm",
+        "store_id": "sophia_sqlite",
+        "role": "episodic_feedback_and_refutations",
+    },
+}
+
+
+def build_store_provenance_record(
+    host_id: str,
+    store_id: str,
+    revision: str,
+    checkpoint: int,
+    digest: str,
+    *,
+    role: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Build an explicit provenance record enforcing strict host/store role separation (`PKG-22B`)."""
+    h = str(host_id or "").strip()
+    s = str(store_id or "").strip()
+    store_key = f"{h}/{s}"
+    spec = CANONICAL_STORE_ROLES.get(store_key)
+    if spec is None:
+        raise ValueError(
+            f"Unknown or conflated store role {store_key!r}; expected one of {sorted(CANONICAL_STORE_ROLES)}"
+        )
+    expected_role = spec["role"]
+    eff_role = str(role or expected_role).strip()
+    if eff_role != expected_role:
+        raise ValueError(
+            f"Role conflict for {store_key}: got {eff_role!r}, canonical role is {expected_role!r}"
+        )
+    return {
+        "host_id": h,
+        "store_id": s,
+        "store_key": store_key,
+        "role": eff_role,
+        "revision": str(revision or "").strip(),
+        "checkpoint": int(checkpoint),
+        "digest": str(digest or "").strip(),
+    }
+
+
+def validate_store_provenance_readback(
+    expected: Dict[str, Any],
+    observed: Optional[Dict[str, Any]],
+    *,
+    edge_or_store_present: bool = True,
+) -> Dict[str, Any]:
+    """Validate provenance readback strictly (`MATCH` | `STALE` | `MISSING` | `MISMATCH`).
+    Missing store/edge MUST return `MISSING`, never `MATCH` or silent zero findings (`PKG-22B`)."""
+    exp_host = str(expected.get("host_id") or "").strip()
+    exp_store = str(expected.get("store_id") or "").strip()
+    exp_key = f"{exp_host}/{exp_store}"
+    if not edge_or_store_present or not isinstance(observed, dict) or not observed:
+        return {
+            "status": "MISSING",
+            "valid": False,
+            "store_key": exp_key,
+            "reason": "store_or_edge_missing",
+        }
+
+    obs_host = str(observed.get("host_id") or "").strip()
+    obs_store = str(observed.get("store_id") or "").strip()
+    obs_key = f"{obs_host}/{obs_store}"
+    if not obs_host or not obs_store:
+        return {
+            "status": "MISSING",
+            "valid": False,
+            "store_key": exp_key,
+            "reason": "provenance_identity_missing",
+        }
+
+    canonical = CANONICAL_STORE_ROLES.get(exp_key)
+    obs_role = str(observed.get("role") or (canonical["role"] if canonical and obs_key == exp_key else "")).strip()
+    exp_role = str(expected.get("role") or (canonical["role"] if canonical else "")).strip()
+    if obs_key != exp_key or (exp_role and obs_role != exp_role):
+        return {
+            "status": "MISMATCH",
+            "valid": False,
+            "store_key": exp_key,
+            "observed_store_key": obs_key,
+            "reason": "host_or_store_role_mismatch",
+        }
+
+    exp_digest = str(expected.get("digest") or "").strip()
+    obs_digest = str(observed.get("digest") or "").strip()
+    if not obs_digest:
+        return {
+            "status": "MISSING",
+            "valid": False,
+            "store_key": exp_key,
+            "reason": "digest_missing",
+        }
+    if exp_digest and obs_digest != exp_digest:
+        return {
+            "status": "MISMATCH",
+            "valid": False,
+            "store_key": exp_key,
+            "reason": "digest_mismatch",
+        }
+
+    exp_rev = str(expected.get("revision") or "").strip()
+    obs_rev = str(observed.get("revision") or "").strip()
+    exp_cp = int(expected.get("checkpoint") or 0)
+    obs_cp = int(observed.get("checkpoint") or 0)
+    if (exp_rev and obs_rev != exp_rev) or (exp_cp > 0 and obs_cp != exp_cp):
+        return {
+            "status": "STALE",
+            "valid": False,
+            "store_key": exp_key,
+            "reason": "revision_or_checkpoint_stale",
+        }
+
+    return {
+        "status": "MATCH",
+        "valid": True,
+        "store_key": exp_key,
+        "reason": "verified_readback_match",
+    }
 
 _LOCAL_LOCKS = set()
 _LOCAL_LOCK_REFS: Dict[str, int] = {}
@@ -1197,15 +1339,66 @@ def detect_kuzu_schema_tag(conn: Any) -> str:
 class KuzuCpgEngine:
     """Manages the embedded Kùzu CPG and Dual-Graph database on Spot-VM, Jetson Orin Nano, and PC."""
 
+    @staticmethod
+    def _detect_default_buffer_mb() -> int:
+        """Select 1024 MB on >=16 GiB hosts (VM) and 450 MB on small-RAM edge nodes (Jetson)."""
+        env_mb = os.environ.get("SHADOW_KUZU_CPG_BUFFER_MB", "").strip()
+        if env_mb.isdigit() and int(env_mb) >= 128:
+            return int(env_mb)
+        try:
+            if hasattr(os, "sysconf") and "SC_PHYS_PAGES" in os.sysconf_names:
+                pages = os.sysconf("SC_PHYS_PAGES")
+                psize = os.sysconf("SC_PAGE_SIZE")
+                total_gb = (pages * psize) / (1024 ** 3)
+                return 1024 if total_gb >= 16.0 else 450
+            if os.path.isfile("/proc/meminfo"):
+                with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as mf:
+                    for line in mf:
+                        if line.startswith("MemTotal:"):
+                            kb = int(line.split()[1])
+                            return 1024 if kb >= 16 * 1024 * 1024 else 450
+        except Exception:
+            pass
+        return 450
+
+    @staticmethod
+    def _assert_reset_isolated_test_path(db_path: str) -> None:
+        """Permit destructive reset only under an actual pytest temp root, never production."""
+        forbidden = RuntimeError("PRODUCTION_DB_RESET_FORBIDDEN")
+        try:
+            path = Path(db_path).resolve(strict=False)
+            temp_root = Path(tempfile.gettempdir()).resolve(strict=False)
+            relative = path.relative_to(temp_root)
+            parts = tuple(part.lower() for part in relative.parts)
+            # pytest tmp_path lives beneath pytest-of-*/pytest-N; plain /tmp is not enough.
+            if (
+                len(parts) < 3
+                or not parts[0].startswith("pytest-of-")
+                or not parts[1].startswith("pytest-")
+                or not parts[1][7:].isdigit()
+                or any(part in {"shadow-data", "data", "memory", "movy_engine"} for part in parts)
+                or not path.parent.is_dir()
+            ):
+                raise forbidden
+            # Resolve links for the actual directory too; the candidate DB may not exist yet.
+            if not path.parent.resolve(strict=True).is_relative_to(temp_root):
+                raise forbidden
+        except (OSError, ValueError) as exc:
+            raise forbidden from exc
+
     def __init__(
         self,
         db_path: Optional[str] = None,
-        max_db_size_mb: int = 450,
+        max_db_size_mb: Optional[int] = None,
         reset_existing: bool = False,
         read_only: bool = False,
     ) -> None:
         self.db_path = str(db_path) if db_path else _default_kuzu_l1_db_path()
-        self.max_db_size_mb = max_db_size_mb
+        if reset_existing:
+            # Validate before mkdir, writer lock, WAL quarantine or Kuzu open, even if Kuzu is unavailable.
+            self._assert_reset_isolated_test_path(self.db_path)
+        eff_mb = int(max_db_size_mb) if max_db_size_mb is not None else self._detect_default_buffer_mb()
+        self.max_db_size_mb = eff_mb
         self.lock_path = Path(self.db_path).parent / "edge_recovery.writer.lock"
         self.db = None
         self.conn = None
@@ -1215,8 +1408,7 @@ class KuzuCpgEngine:
         if kuzu is not None:
             p = Path(self.db_path)
             p.parent.mkdir(parents=True, exist_ok=True)
-            # 450 MB buffer pool size compliant with Jetson RAM budget (< 1.2 GB)
-            buffer_pool_size = max_db_size_mb * 1024 * 1024
+            buffer_pool_size = eff_mb * 1024 * 1024
             if read_only and not reset_existing:
                 if not p.exists():
                     raise RuntimeError(
@@ -1250,17 +1442,14 @@ class KuzuCpgEngine:
                 lock_cm.__enter__()
                 self._writer_lock_cm = lock_cm
                 try:
-                    # Safety invariant: never delete or unlink existing DB when reset_existing=False
+                    # Reset is reachable only after the strict pytest-temp interlock above.
                     if reset_existing and p.exists():
-                        try:
-                            if p.is_dir():
-                                shutil.rmtree(p)
-                            else:
-                                p.unlink()
-                                for wal in p.parent.glob(p.name + "*"):
-                                    wal.unlink(missing_ok=True)
-                        except Exception:
-                            pass
+                        if p.is_dir():
+                            shutil.rmtree(p)
+                        else:
+                            p.unlink()
+                            for wal in p.parent.glob(p.name + "*"):
+                                wal.unlink(missing_ok=True)
                     elif p.exists():
                         self.last_wal_quarantine_report = quarantine_torn_kuzu_wal_if_sigsegv(
                             self.db_path
@@ -1270,6 +1459,10 @@ class KuzuCpgEngine:
                     )
                     self.conn = kuzu.Connection(self.db)
                     self.read_only = False
+                    try:
+                        self.conn.execute("CHECKPOINT;")
+                    except Exception:
+                        pass
                     self.init_schema()
                 except BaseException:
                     self.close()
@@ -1313,8 +1506,48 @@ class KuzuCpgEngine:
         except Exception:
             pass
 
+    @staticmethod
+    def _extract_ddl_table_name(stmt: str) -> str:
+        m = re.search(r"CREATE\s+(?:NODE|REL)\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z0-9_]+)", stmt)
+        return m.group(1) if m else ""
+
+    def _execute_missing_ddl(self, schemas: Sequence[str], label: str) -> None:
+        if self.conn is None:
+            return
+        existing = self._list_tables_unlocked()
+        created_any = False
+        for stmt in schemas:
+            tbl = self._extract_ddl_table_name(stmt)
+            if tbl and tbl in existing:
+                continue
+            try:
+                self.conn.execute(stmt)
+                if tbl:
+                    existing.add(tbl)
+                created_any = True
+            except Exception as e:
+                err_l = str(e).lower()
+                if "buffer manager exception" in err_l or "buffer pool is full" in err_l:
+                    try:
+                        self.conn.execute("CHECKPOINT;")
+                        self.conn.execute(stmt)
+                        if tbl:
+                            existing.add(tbl)
+                        created_any = True
+                        continue
+                    except Exception as retry_e:
+                        e = retry_e
+                        err_l = str(e).lower()
+                if "already exists" not in err_l:
+                    print(f"[Kùzu {label} Warning]: {e}")
+        if created_any:
+            try:
+                self.conn.execute("CHECKPOINT;")
+            except Exception:
+                pass
+
     def init_schema(self) -> None:
-        """Create Node and Edge tables if they do not already exist."""
+        """Create Node and Edge tables if they do not already exist (skips existing tables cleanly)."""
         if self.conn is None:
             return
 
@@ -1514,12 +1747,7 @@ class KuzuCpgEngine:
             )""",
         ]
 
-        for stmt in node_schemas:
-            try:
-                self.conn.execute(stmt)
-            except Exception as e:
-                if "already exists" not in str(e).lower():
-                    print(f"[Kùzu Schema Warning] Node: {e}")
+        self._execute_missing_ddl(node_schemas, "Schema")
 
         # 2. Edge Tables
         edge_schemas = [
@@ -1600,12 +1828,7 @@ class KuzuCpgEngine:
             )""",
         ]
 
-        for stmt in edge_schemas:
-            try:
-                self.conn.execute(stmt)
-            except Exception as e:
-                if "already exists" not in str(e).lower():
-                    print(f"[Kùzu Schema Warning] Rel: {e}")
+        self._execute_missing_ddl(edge_schemas, "Schema Rel")
 
         self.init_cpg_schema()
 
@@ -1668,13 +1891,21 @@ class KuzuCpgEngine:
                 defect_tags STRING,
                 PRIMARY KEY (vector_id)
             )""",
+            """CREATE NODE TABLE IF NOT EXISTS StoreProvenanceNode (
+                store_key STRING,
+                host_id STRING,
+                store_id STRING,
+                role STRING,
+                revision STRING,
+                checkpoint INT64,
+                digest STRING,
+                updated_at STRING,
+                PRIMARY KEY (store_key)
+            )""",
         ]
-        for stmt in cpg_node_schemas:
-            try:
-                self.conn.execute(stmt)
-            except Exception as e:
-                if "already exists" not in str(e).lower():
-                    print(f"[Kùzu CPG Schema Warning] Node: {e}")
+        self._execute_missing_ddl(cpg_node_schemas, "CPG Schema")
+
+        self._ensure_cpg_vector_table_unlocked()
 
         cpg_edge_schemas = [
             """CREATE REL TABLE IF NOT EXISTS AST_CHILD (
@@ -1716,12 +1947,7 @@ class KuzuCpgEngine:
                 FROM TaintFlow TO CpgNode
             )""",
         ]
-        for stmt in cpg_edge_schemas:
-            try:
-                self.conn.execute(stmt)
-            except Exception as e:
-                if "already exists" not in str(e).lower():
-                    print(f"[Kùzu CPG Schema Warning] Rel: {e}")
+        self._execute_missing_ddl(cpg_edge_schemas, "CPG Schema Rel")
 
     def populate_seed_data(
         self,
@@ -2963,7 +3189,7 @@ class KuzuCpgEngine:
         """Persist `CpgVectorNode` 64-dim embeddings into Kùzu via batched UNWIND."""
         if self.conn is None or not records:
             return 0
-        self._ensure_cpg_vector_table_unlocked()
+        tbl_info = self._ensure_cpg_vector_table_unlocked()
         rows: List[Dict[str, Any]] = []
         for rec in records:
             vid = str(rec.get("vector_id") or "").strip()
@@ -2985,14 +3211,32 @@ class KuzuCpgEngine:
         if not rows:
             return 0
 
-        cypher = (
+        has_emb_col = tbl_info.get("schema_mode") != "json"
+        if has_emb_col:
+            cypher = (
+                "UNWIND $rows AS row "
+                "MERGE (v:CpgVectorNode {vector_id: row.vid}) "
+                "SET v.node_kind = row.kind, v.source_id = row.sid, v.target_name = row.tgt, "
+                "v.function_name = row.fn, v.embedding = row.emb, v.embedding_json = row.emb_json, "
+                "v.defect_tags = row.tags"
+            )
+        else:
+            cypher = (
+                "UNWIND $rows AS row "
+                "MERGE (v:CpgVectorNode {vector_id: row.vid}) "
+                "SET v.node_kind = row.kind, v.source_id = row.sid, v.target_name = row.tgt, "
+                "v.function_name = row.fn, v.embedding_json = row.emb_json, "
+                "v.defect_tags = row.tags"
+            )
+        json_fallback_cypher = (
             "UNWIND $rows AS row "
             "MERGE (v:CpgVectorNode {vector_id: row.vid}) "
             "SET v.node_kind = row.kind, v.source_id = row.sid, v.target_name = row.tgt, "
-            "v.function_name = row.fn, v.embedding = row.emb, v.embedding_json = row.emb_json, "
+            "v.function_name = row.fn, v.embedding_json = row.emb_json, "
             "v.defect_tags = row.tags"
         )
         single_cypher = cypher.replace("UNWIND $rows AS row ", "")
+        single_json_cypher = json_fallback_cypher.replace("UNWIND $rows AS row ", "")
         written = 0
         for idx in range(0, len(rows), 250):
             chunk = rows[idx : idx + 250]
@@ -3000,19 +3244,84 @@ class KuzuCpgEngine:
                 self.conn.execute(cypher, {"rows": chunk})
                 written += len(chunk)
             except Exception:
-                for item in chunk:
-                    try:
-                        self.conn.execute(single_cypher, {"row": item})
-                        written += 1
-                    except Exception:
-                        continue
+                try:
+                    self.conn.execute(json_fallback_cypher, {"rows": chunk})
+                    written += len(chunk)
+                except Exception:
+                    for item in chunk:
+                        try:
+                            self.conn.execute(single_cypher, {"row": item})
+                            written += 1
+                        except Exception:
+                            try:
+                                self.conn.execute(single_json_cypher, {"row": item})
+                                written += 1
+                            except Exception:
+                                continue
+        try:
+            self.conn.execute("CHECKPOINT;")
+        except Exception:
+            pass
         return written
 
-    def _ensure_cpg_vector_table_unlocked(self) -> None:
-        if self.conn is None or self.read_only:
-            return
+    def _list_tables_unlocked(self) -> set[str]:
+        if self.conn is None:
+            return set()
+        names: set[str] = set()
+        res = None
         try:
-            self.conn.execute(
+            res = self.conn.execute("CALL SHOW_TABLES() RETURN *;")
+            cols = [str(c).lower() for c in res.get_column_names()] if hasattr(res, "get_column_names") else []
+            name_idx = cols.index("name") if "name" in cols else 1
+            while res.has_next():
+                row = res.get_next()
+                if len(row) > name_idx:
+                    names.add(str(row[name_idx]))
+                elif row:
+                    names.add(str(row[0]))
+        except Exception:
+            pass
+        finally:
+            if res is not None and hasattr(res, "close"):
+                try:
+                    res.close()
+                except Exception:
+                    pass
+        return names
+
+    def _ensure_cpg_vector_table_unlocked(self) -> Dict[str, Any]:
+        """Idempotently create/migrate `CpgVectorNode` even on legacy pre-existing `kuzu_cpg.db` (`PKG-22B`)."""
+        if self.conn is None:
+            return {"present": False, "schema_mode": "unavailable", "migrated": False}
+        tables = self._list_tables_unlocked()
+        if "CpgVectorNode" in tables:
+            col_names: set[str] = set()
+            tinfo = None
+            try:
+                tinfo = self.conn.execute("CALL TABLE_INFO('CpgVectorNode') RETURN *;")
+                cols = [str(c).lower() for c in tinfo.get_column_names()] if hasattr(tinfo, "get_column_names") else []
+                cidx = cols.index("name") if "name" in cols else 1
+                while tinfo.has_next():
+                    r = tinfo.get_next()
+                    if len(r) > cidx:
+                        col_names.add(str(r[cidx]).lower())
+            except Exception:
+                pass
+            finally:
+                if tinfo is not None and hasattr(tinfo, "close"):
+                    try:
+                        tinfo.close()
+                    except Exception:
+                        pass
+            mode = "float64" if "embedding" in col_names else "json"
+            return {"present": True, "schema_mode": mode, "migrated": False}
+
+        if self.read_only:
+            return {"present": False, "schema_mode": "read_only_missing", "migrated": False}
+
+        ddl_candidates = (
+            (
+                "float64",
                 """CREATE NODE TABLE IF NOT EXISTS CpgVectorNode (
                     vector_id STRING,
                     node_kind STRING,
@@ -3023,10 +3332,147 @@ class KuzuCpgEngine:
                     embedding_json STRING,
                     defect_tags STRING,
                     PRIMARY KEY (vector_id)
-                )"""
+                )""",
+            ),
+            (
+                "double_list",
+                """CREATE NODE TABLE IF NOT EXISTS CpgVectorNode (
+                    vector_id STRING,
+                    node_kind STRING,
+                    source_id STRING,
+                    target_name STRING,
+                    function_name STRING,
+                    embedding DOUBLE[],
+                    embedding_json STRING,
+                    defect_tags STRING,
+                    PRIMARY KEY (vector_id)
+                )""",
+            ),
+            (
+                "json",
+                """CREATE NODE TABLE IF NOT EXISTS CpgVectorNode (
+                    vector_id STRING,
+                    node_kind STRING,
+                    source_id STRING,
+                    target_name STRING,
+                    function_name STRING,
+                    embedding_json STRING,
+                    defect_tags STRING,
+                    PRIMARY KEY (vector_id)
+                )""",
+            ),
+        )
+        last_err: Optional[str] = None
+        for schema_mode, ddl in ddl_candidates:
+            try:
+                self.conn.execute(ddl)
+                try:
+                    self.conn.execute("CHECKPOINT;")
+                except Exception:
+                    pass
+                return {"present": True, "schema_mode": schema_mode, "migrated": True}
+            except Exception as exc:
+                last_err = str(exc)
+                if "already exists" in last_err.lower():
+                    return {"present": True, "schema_mode": schema_mode, "migrated": False}
+        return {"present": False, "schema_mode": "error", "migrated": False, "error": last_err}
+
+    def ensure_cpg_vector_table(self) -> Dict[str, Any]:
+        """Public lock-safe migration hook ensuring `CpgVectorNode` exists on existing DBs (`PKG-22B`)."""
+        if self.conn is None:
+            return {"present": False, "schema_mode": "unavailable", "migrated": False}
+        if self.read_only:
+            return self._ensure_cpg_vector_table_unlocked()
+        with acquire_edge_writer_lock(self.lock_path):
+            return self._ensure_cpg_vector_table_unlocked()
+
+    def record_store_provenance(
+        self,
+        host_id: str,
+        store_id: str,
+        revision: str,
+        checkpoint: int,
+        digest: str,
+        *,
+        role: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Persist explicit provenance record into `StoreProvenanceNode` (`PKG-22B`)."""
+        rec = build_store_provenance_record(
+            host_id=host_id,
+            store_id=store_id,
+            revision=revision,
+            checkpoint=checkpoint,
+            digest=digest,
+            role=role,
+        )
+        if self.conn is None or self.read_only:
+            return rec
+        with acquire_edge_writer_lock(self.lock_path):
+            try:
+                self.conn.execute(
+                    """CREATE NODE TABLE IF NOT EXISTS StoreProvenanceNode (
+                        store_key STRING,
+                        host_id STRING,
+                        store_id STRING,
+                        role STRING,
+                        revision STRING,
+                        checkpoint INT64,
+                        digest STRING,
+                        updated_at STRING,
+                        PRIMARY KEY (store_key)
+                    )"""
+                )
+            except Exception:
+                pass
+            ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            self.conn.execute(
+                "MERGE (p:StoreProvenanceNode {store_key: $k}) "
+                "SET p.host_id = $h, p.store_id = $s, p.role = $r, p.revision = $rev, "
+                "p.checkpoint = $cp, p.digest = $dig, p.updated_at = $ts",
+                {
+                    "k": rec["store_key"],
+                    "h": rec["host_id"],
+                    "s": rec["store_id"],
+                    "r": rec["role"],
+                    "rev": rec["revision"],
+                    "cp": int(rec["checkpoint"]),
+                    "dig": rec["digest"],
+                    "ts": ts,
+                },
             )
+            try:
+                self.conn.execute("CHECKPOINT;")
+            except Exception:
+                pass
+            rec["updated_at"] = ts
+        return rec
+
+    def read_store_provenance(self, host_id: str, store_id: str) -> Optional[Dict[str, Any]]:
+        """Read persisted `StoreProvenanceNode` for readback validation (`PKG-22B`)."""
+        if self.conn is None:
+            return None
+        store_key = f"{str(host_id or '').strip()}/{str(store_id or '').strip()}"
+        try:
+            rows, _ = self.query(
+                "MATCH (p:StoreProvenanceNode {store_key: $k}) "
+                "RETURN p.host_id, p.store_id, p.role, p.revision, p.checkpoint, p.digest, p.updated_at;",
+                {"k": store_key},
+            )
+            if not rows:
+                return None
+            r = rows[0]
+            return {
+                "host_id": str(r[0] or ""),
+                "store_id": str(r[1] or ""),
+                "store_key": store_key,
+                "role": str(r[2] or ""),
+                "revision": str(r[3] or ""),
+                "checkpoint": int(r[4] or 0),
+                "digest": str(r[5] or ""),
+                "updated_at": str(r[6] or ""),
+            }
         except Exception:
-            pass
+            return None
 
     def upsert_cpg_vectors(self, records: Sequence[Dict[str, Any]]) -> int:
         """Public lock-safe batch upsert for `CpgVectorNode` 64-dim Move feature vectors (`PKG-20B`)."""
@@ -3363,6 +3809,10 @@ class KuzuCpgEngine:
                 for tf in taint_flows.values()
             ],
         )
+        try:
+            self.conn.execute("CHECKPOINT;")
+        except Exception:
+            pass
 
         # Upsert all relation edges idempotently (CALLS_CPG and TAINT_REACHES guaranteed non-starved)
         calls_cpg_written = _exec_batched(
@@ -3685,8 +4135,8 @@ def main_cli() -> None:
 
 
 KUZU_DB_SCHEMA_ANCHORS: Dict[str, Tuple[str, ...]] = {
-    "kuzu_db": ("FunctionNode", "ProtocolNode", "MissionTripletNode", "DualGraphNode"),
-    "kuzu_cpg.db": ("CpgNode", "AstNode", "CfgBlock", "TaintFlow", "VerifiedBounty"),
+    "kuzu_db": ("FunctionNode", "ProtocolNode", "MissionTripletNode", "DualGraphNode", "CpgVectorNode"),
+    "kuzu_cpg.db": ("CpgNode", "AstNode", "CfgBlock", "TaintFlow", "VerifiedBounty", "CpgVectorNode"),
     "kuzu_l2_db": ("Function", "SharedObject", "Package", "Oracle"),
 }
 
@@ -4736,7 +5186,7 @@ def inspect_kuzu_db_schema_and_counts(db_path: Path | str) -> Dict[str, Any]:
 
     anchors = KUZU_DB_SCHEMA_ANCHORS.get(
         name,
-        ("FunctionNode", "Function", "CpgNode", "ProtocolNode", "MissionTripletNode", "DualGraphNode"),
+        ("FunctionNode", "Function", "CpgNode", "ProtocolNode", "MissionTripletNode", "DualGraphNode", "CpgVectorNode"),
     )
     wal_report = quarantine_torn_kuzu_wal_if_sigsegv(str(p))
     ro_db = None
