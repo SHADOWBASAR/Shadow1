@@ -47,7 +47,7 @@ pub struct SuiStaticAnalysisArgs {
 }
 
 fn static_analysis_system_package_ids() -> Vec<ObjectID> {
-    ["0x1", "0x2", "0x3", "0x6"]
+    ["0x1", "0x2", "0x3"]
         .into_iter()
         .filter_map(|sys| MoveAddress::from_str(sys).ok().map(ObjectID::from))
         .collect()
@@ -252,9 +252,9 @@ mod static_analysis_fallback_tests {
         };
         let ids = collect_static_analysis_grpc_ids(&target);
         let expected_deepbook = ObjectID::from(MoveAddress::from_str(deepbook_v3).unwrap());
-        let expected_clock = ObjectID::from(MoveAddress::from_str("0x6").unwrap());
+        let expected_sui_framework = ObjectID::from(MoveAddress::from_str("0x2").unwrap());
         assert!(ids.contains(&expected_deepbook));
-        assert!(ids.contains(&expected_clock));
+        assert!(ids.contains(&expected_sui_framework));
 
         let _ = std::fs::remove_dir_all(&pkg_dir);
     }

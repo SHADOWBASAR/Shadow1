@@ -1023,7 +1023,7 @@ where
         .map(|addr| ObjectID::from(*addr))
         .filter(|id| *id != ObjectID::ZERO)
         .collect();
-    for sys in ["0x1", "0x2", "0x3", "0x6"] {
+    for sys in ["0x1", "0x2", "0x3"] {
         if let Ok(addr) = MoveAddress::from_str(sys) {
             queue.insert(ObjectID::from(addr));
         }
