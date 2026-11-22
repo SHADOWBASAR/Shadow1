@@ -1671,7 +1671,115 @@ TARGET_CONTROL_PROFILES: dict[str, dict] = {
         },
         "disabled_mutators": [],
     },
+    "navi_prime": {
+        "worker_role": "navi_prime_lending_liquidation_oracle",
+        "search_focus": "lending_liquidation_threshold_oracle_version_skew",
+        "package_digest": NAVI_CORE_PACKAGE_ID,
+        "target_module": "lending",
+        "target_function": "liquidation_call",
+        "function_scores": {
+            f"{NAVI_CORE_PACKAGE_ID}::lending::liquidation_call": 960,
+            f"{NAVI_CORE_PACKAGE_ID}::lending::borrow": 945,
+            f"{NAVI_CORE_PACKAGE_ID}::lending::deposit": 920,
+            f"{NAVI_CORE_PACKAGE_ID}::storage::update_state": 910,
+            "lending::liquidation_call": 960,
+            "lending::borrow": 945,
+            "lending::deposit": 920,
+        },
+        "disabled_mutators": [],
+    },
+    "suilend": {
+        "worker_role": "suilend_obligation_liquidation_reserve",
+        "search_focus": "obligation_ltv_liquidation_reserve_c_token_rounding",
+        "package_digest": SUILEND_CORE_PACKAGE_ID,
+        "target_module": "lending_market",
+        "target_function": "liquidate",
+        "function_scores": {
+            f"{SUILEND_CORE_PACKAGE_ID}::lending_market::liquidate": 955,
+            f"{SUILEND_CORE_PACKAGE_ID}::lending_market::borrow": 940,
+            f"{SUILEND_CORE_PACKAGE_ID}::reserve::compound_interest": 925,
+            "lending_market::liquidate": 955,
+            "lending_market::borrow": 940,
+            "reserve::compound_interest": 925,
+        },
+        "disabled_mutators": [],
+    },
+    "scallop_protocol": {
+        "worker_role": "scallop_market_flash_loan_version_guard",
+        "search_focus": "flash_loan_receipt_s_coin_mint_redeem_version_skew",
+        "package_digest": SCALLOP_CORE_PACKAGE_ID,
+        "target_module": "flash_loan",
+        "target_function": "borrow_flash_loan",
+        "function_scores": {
+            f"{SCALLOP_CORE_PACKAGE_ID}::flash_loan::borrow_flash_loan": 960,
+            f"{SCALLOP_CORE_PACKAGE_ID}::flash_loan::repay_flash_loan": 955,
+            f"{SCALLOP_CORE_PACKAGE_ID}::liquidate::liquidate": 940,
+            f"{SCALLOP_CORE_PACKAGE_ID}::mint::mint": 925,
+            "flash_loan::borrow_flash_loan": 960,
+            "flash_loan::repay_flash_loan": 955,
+            "liquidate::liquidate": 940,
+        },
+        "disabled_mutators": [],
+    },
+    "x_oracle": {
+        "worker_role": "x_oracle_pyth_staleness_confidence_aggregator",
+        "search_focus": "oracle_staleness_confidence_interval_price_drift",
+        "package_digest": XORACLE_RULES_PACKAGE_ID,
+        "target_module": "x_oracle",
+        "target_function": "confirm_price_update_request",
+        "function_scores": {
+            f"{XORACLE_RULES_PACKAGE_ID}::x_oracle::confirm_price_update_request": 965,
+            f"{XORACLE_RULES_PACKAGE_ID}::pyth_rule::set_price_as_primary": 950,
+            f"{PYTH_PRICE_PACKAGE_ID}::price_info::update_price_info": 935,
+            "x_oracle::confirm_price_update_request": 965,
+            "pyth_rule::set_price_as_primary": 950,
+        },
+        "disabled_mutators": [],
+    },
+    "turbos_bucket_aftermath": {
+        "worker_role": "turbos_bucket_aftermath_cross_pool_router",
+        "search_focus": "clmm_psm_amm_multi_hop_flash_accounting",
+        "package_digest": TURBOS_CLMM_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "swap",
+        "function_scores": {
+            f"{TURBOS_CLMM_PACKAGE_ID}::pool::swap": 955,
+            f"{TURBOS_CLMM_PACKAGE_ID}::pool::flash_swap": 950,
+            f"{BUCKET_CORE_PACKAGE_ID}::buck::flash_borrow": 940,
+            f"{AFTERMATH_CORE_PACKAGE_ID}::swap::swap_exact_in": 930,
+            "pool::swap": 955,
+            "pool::flash_swap": 950,
+            "buck::flash_borrow": 940,
+        },
+        "disabled_mutators": [],
+    },
 }
+
+
+def _merge_dict_list_by_key(existing_list: list, incoming_list: list, key_field: str) -> list:
+    """Merge two lists of dicts/values while preserving order and deduplicating by `key_field`."""
+    merged: list = []
+    seen_keys: set[str] = set()
+    for item in list(existing_list or []) + list(incoming_list or []):
+        if isinstance(item, dict):
+            kval = str(item.get(key_field) or "").strip()
+            sig = kval if kval else json.dumps(item, sort_keys=True)
+        else:
+            sig = str(item).strip()
+        if not sig or sig in seen_keys:
+            continue
+        seen_keys.add(sig)
+        merged.append(item)
+    return merged
+
+
+def _merge_unique_str_list(existing_list: list, incoming_list: list) -> list[str]:
+    merged: list[str] = []
+    for item in list(existing_list or []) + list(incoming_list or []):
+        s = str(item or "").strip()
+        if s and s not in merged:
+            merged.append(s)
+    return merged
 
 
 def generate_target_movy_controls(
@@ -1684,7 +1792,12 @@ def generate_target_movy_controls(
     - Clean `function_scores` keys without `/850` or `/1000` suffixes,
     - Explicit `worker_role` + `search_focus` differentiating `w10_orderbook_hydrated` vs `deepbook`
       and `w9_clmm_hydrated` vs `cetus_clmm`,
-    - Aligned checkpoint `MAINNET_LATEST_CHECKPOINT` (default 341905794) + target-matched solver magic numbers."""
+    - Aligned checkpoint `MAINNET_LATEST_CHECKPOINT` (default 341905794) + target-matched solver magic numbers,
+    - Non-destructive merge preservation of all `PKG-14`/`PKG-16` autonomous fields:
+      `invariants`, `auto_combos`, `extra_oracle_source`, `grounded_smt_files`, `non_triplet_mode`,
+      `triplet_constraint_removed`, `kuzu_hints`, `ptb_commands`, `ptb_command_objects`,
+      `kuzu_cpg_taint_flows`, `treetrace_feedback`, `asi_arch_fitness`, `nonlinear_loop_centrality`,
+      `four_maps_snapshot_sha256`, `cognee_strategy_penalty`, `sophia_skipped_missions`."""
     eff_ipc = ipc_dir or SHM_IPC
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_wit = solver_witnesses_path or SHM_WITNESSES
@@ -1724,9 +1837,24 @@ def generate_target_movy_controls(
         except Exception:
             pass
 
+    target_profiles_to_process: dict[str, dict] = dict(TARGET_CONTROL_PROFILES)
+    for existing_ctrl_file in sorted(glob.glob(os.path.join(eff_ipc, "movy_control_*.json"))):
+        fname = os.path.basename(existing_ctrl_file)
+        t_cand = fname[len("movy_control_") : -len(".json")]
+        if t_cand and t_cand not in target_profiles_to_process:
+            target_profiles_to_process[t_cand] = {
+                "worker_role": f"{t_cand}_autonomous_non_triplet_worker",
+                "search_focus": f"{t_cand}_adaptive_non_triplet_invariants",
+                "package_digest": t_cand,
+                "target_module": t_cand,
+                "target_function": "execute",
+                "function_scores": {},
+                "disabled_mutators": [],
+            }
+
     written: dict[str, str] = {}
     now_ms = int(time.time() * 1000)
-    for target, profile in TARGET_CONTROL_PROFILES.items():
+    for target, profile in target_profiles_to_process.items():
         ctrl_path = os.path.join(eff_ipc, f"movy_control_{target}.json")
         existing = {}
         if os.path.isfile(ctrl_path):
@@ -1762,37 +1890,96 @@ def generate_target_movy_controls(
         merged_priv = sorted(
             set(
                 [_sanitize_function_score_key(k) for k in (existing.get("privilege_functions") or []) if str(k).strip()]
+                + [_sanitize_function_score_key(k) for k in (existing.get("priority_functions") or []) if str(k).strip()]
                 + list(profile["function_scores"].keys())
             )
         )
-        preserved_ptb_commands = list(existing.get("ptb_commands") or [])
-        preserved_kuzu_hints = list(existing.get("kuzu_hints") or [])
+        preserved_ptb_commands = _merge_unique_str_list(existing.get("ptb_commands") or [], [])
+        preserved_kuzu_hints = _merge_unique_str_list(existing.get("kuzu_hints") or [], [])
+        preserved_invariants = _merge_dict_list_by_key(existing.get("invariants") or [], [], "invariant_id")
+        preserved_auto_combos = _merge_dict_list_by_key(existing.get("auto_combos") or [], [], "combo_id")
+        preserved_grounded_smt = _merge_unique_str_list(existing.get("grounded_smt_files") or [], [])
+        preserved_ptb_cmd_objs = list(existing.get("ptb_command_objects") or [])
+        preserved_taint_flows = list(existing.get("kuzu_cpg_taint_flows") or [])
+        preserved_treetrace = list(existing.get("treetrace_feedback") or [])
+
+        default_oracle_cand = os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move")
+        preserved_extra_oracle = existing.get("extra_oracle_source") or (
+            default_oracle_cand if os.path.isfile(default_oracle_cand) else None
+        )
+
+        pkg_digest = (
+            profile["package_digest"]
+            if profile["package_digest"] != target
+            else str(existing.get("package_digest") or target)
+        )
+        t_mod = (
+            profile["target_module"]
+            if profile["target_module"] != target
+            else str(existing.get("target_module") or target)
+        )
+        t_fn = (
+            profile["target_function"]
+            if profile["target_function"] != "execute"
+            else str(existing.get("target_function") or "execute")
+        )
 
         payload = {
             **existing,
             "schema_version": "shadow-movy-ipc-v2",
+            "non_triplet_mode": bool(existing.get("non_triplet_mode", True)),
+            "triplet_constraint_removed": bool(existing.get("triplet_constraint_removed", True)),
             "target_name": target,
             "worker_role": profile["worker_role"],
             "search_focus": profile["search_focus"],
-            "package_digest": profile["package_digest"],
-            "target_module": profile["target_module"],
-            "target_function": profile["target_function"],
+            "package_digest": pkg_digest,
+            "target_module": t_mod,
+            "target_function": t_fn,
             "checkpoint": MAINNET_LATEST_CHECKPOINT,
             "epoch": MAINNET_LATEST_EPOCH,
             "rpc_endpoint": PARALLAX_RPC,
             "function_scores": merged_scores,
             "privilege_functions": merged_priv,
+            "priority_functions": list(merged_priv),
             "disabled_mutators": list(existing.get("disabled_mutators") or profile["disabled_mutators"]),
             "magic_numbers": magic_numbers,
+            "invariants": preserved_invariants,
+            "auto_combos": preserved_auto_combos,
+            "grounded_smt_files": preserved_grounded_smt,
             "updated_at_ms": now_ms,
         }
+        if preserved_extra_oracle:
+            payload["extra_oracle_source"] = preserved_extra_oracle
         if preserved_ptb_commands:
             payload["ptb_commands"] = preserved_ptb_commands
+        if preserved_ptb_cmd_objs:
+            payload["ptb_command_objects"] = preserved_ptb_cmd_objs
         if "elite_bonus" in existing:
             payload["elite_bonus"] = existing["elite_bonus"]
         if preserved_kuzu_hints:
             payload["kuzu_hints"] = preserved_kuzu_hints
-            payload["kuzu_hints_count"] = existing.get("kuzu_hints_count", len(preserved_kuzu_hints))
+            payload["kuzu_hints_count"] = len(preserved_kuzu_hints)
+        if preserved_taint_flows:
+            payload["kuzu_cpg_taint_flows"] = preserved_taint_flows
+        if preserved_treetrace:
+            payload["treetrace_feedback"] = preserved_treetrace
+        if isinstance(existing.get("targets"), list) and existing["targets"]:
+            updated_targets = []
+            for t_entry in existing["targets"]:
+                if isinstance(t_entry, dict):
+                    t_copy = dict(t_entry)
+                    if preserved_ptb_commands:
+                        t_copy["ptb_commands"] = preserved_ptb_commands
+                    if preserved_kuzu_hints:
+                        t_copy["kuzu_hints"] = preserved_kuzu_hints
+                    if preserved_auto_combos:
+                        t_copy["auto_combos"] = preserved_auto_combos
+                    if magic_numbers:
+                        t_copy["magic_numbers"] = magic_numbers
+                    updated_targets.append(t_copy)
+            if updated_targets:
+                payload["targets"] = updated_targets
+
         tmp_path = f"{ctrl_path}.tmp.{os.getpid()}"
         with open(tmp_path, "w", encoding="utf-8") as outf:
             json.dump(payload, outf, indent=2, sort_keys=True)

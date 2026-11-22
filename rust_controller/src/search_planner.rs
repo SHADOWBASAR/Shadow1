@@ -111,13 +111,91 @@ impl SearchPlanner {
         })
     }
 
-    /// Computes the exact 3-tier count summary according to the mathematical cascade model.
+    /// Computes the exact 3-tier count summary according to the canonical `shadow_search_planner` cascade model.
     pub fn compute_cascade_reduction() -> (usize, usize, usize, usize) {
-        let tier1 = 35 + 20 + 20 + 10 + 10 + 1; // 96
-        let tier2 = 300;                         // 504 * 59.5% ≈ 300
-        let tier3 = 400;                         // ~400
-        let total = tier1 + tier2 + tier3;       // 796
+        let tier1 = shadow_search_planner::TIER1_SAME_CHANNEL as usize;   // 96
+        let tier2 = shadow_search_planner::TIER2_CAUSAL_CHAINS as usize;  // 300
+        let tier3 = shadow_search_planner::TIER3_CROSS_PROTOCOL as usize; // 400
+        let total = shadow_search_planner::FOCUSED_MISSION_SPACE as usize; // 796
         (tier1, tier2, tier3, total)
+    }
+
+    /// Maps an operational cascade tier index (`1..=3`) to `shadow_search_planner::SearchTier`.
+    pub fn resolve_search_tier(tier_idx: usize) -> shadow_search_planner::SearchTier {
+        match tier_idx {
+            1 => shadow_search_planner::SearchTier::Tier1LocalZeroToken,
+            2 => shadow_search_planner::SearchTier::Tier2InternalCloudKnowledge,
+            _ => shadow_search_planner::SearchTier::Tier3ExternalDiscovery,
+        }
+    }
+
+    /// Resolves whether an internal Move helper (`PublicPackage`/`PublicFriend`/`Private`, e.g.
+    /// `integer_mate::math_u256::checked_shlw`) is externally reachable from a `Public`/`Entry`
+    /// transaction entrypoint via `shadow_search_planner::CallGraphReachability::resolve`.
+    pub fn verify_helper_reachability(
+        target_helper: &str,
+        target_visibility: shadow_search_planner::MoveFunctionVisibility,
+        call_path_from_entry: &[String],
+    ) -> shadow_search_planner::CallGraphReachability {
+        shadow_search_planner::CallGraphReachability::resolve(
+            target_helper,
+            target_visibility,
+            call_path_from_entry,
+        )
+    }
+
+    /// Projects `dual_graph` into a zero-token `shadow_graph_projection::BitVectorProjection` and
+    /// partitions `candidates` so entries with active protocol-graph adjacency come first.
+    pub fn prioritize_from_dual_graph(
+        dual_graph: &crate::dual_graph::DualGraphState,
+        candidates: &[String],
+    ) -> (shadow_graph_projection::BitVectorProjection, Vec<String>) {
+        let projection = dual_graph.project_to_bit_vector();
+        let mut reachable = Vec::new();
+        let mut residual = Vec::new();
+        for cand in candidates {
+            let trimmed = cand.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let has_edge = projection.edge_count > 0
+                && (dual_graph.has_bit_vector_reachability(trimmed, trimmed)
+                    || dual_graph.protocol_edges.iter().any(|e| {
+                        !matches!(
+                            e.assertion_status,
+                            crate::dual_graph::AssertionStatus::Contradicted
+                                | crate::dual_graph::AssertionStatus::Stale
+                        ) && (e.source_id.contains(trimmed) || e.target_id.contains(trimmed))
+                    }));
+            if has_edge {
+                reachable.push(trimmed.to_string());
+            } else {
+                residual.push(trimmed.to_string());
+            }
+        }
+        reachable.extend(residual);
+        (projection, reachable)
+    }
+
+    /// Compiles a canonical `shadow_property_model::PropertySpecModel` into all 5 verification
+    /// backend artifacts via `shadow_property_backends::PropertySpecCompiler::compile`.
+    pub fn compile_mission_property_bundle(
+        property_id: &str,
+        intent: &str,
+        invariant_expr: &str,
+        version: &str,
+    ) -> (
+        shadow_property_model::PropertySpecModel,
+        shadow_property_backends::CompiledArtifactBundle,
+    ) {
+        let spec_model = shadow_property_backends::PropertySpecCompiler::build_spec_model(
+            property_id,
+            intent,
+            invariant_expr,
+            version,
+        );
+        let bundle = shadow_property_backends::PropertySpecCompiler::compile(&spec_model);
+        (spec_model, bundle)
     }
 
     /// Partitions loaded `ConcreteExecutionSeed4D` candidates into the 3 operational cascade tiers:
@@ -127,6 +205,8 @@ impl SearchPlanner {
     pub fn partition_into_3tiers(
         missions: &[crate::search_space_4d::ConcreteExecutionSeed4D],
     ) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
+        let tier1_cap = shadow_search_planner::TIER1_SAME_CHANNEL as usize;
+        let tier2_cap = shadow_search_planner::TIER2_CAUSAL_CHAINS as usize;
         let mut tier1 = Vec::new();
         let mut tier2 = Vec::new();
         let mut tier3 = Vec::new();
@@ -144,9 +224,11 @@ impl SearchPlanner {
                 || m_low.contains("oracle")
                 || matches!(pred_slot, 0 | 3 | 4 | 5 | 7 | 8 | 15 | 18 | 19);
 
-            if is_primary_channel_fn && tier1.len() < 96 {
+            if is_primary_channel_fn && tier1.len() < tier1_cap {
                 tier1.push(idx);
-            } else if (seed.ptb_commands.len() >= 2 || seed.defect_triple_id < 400) && tier2.len() < 300 {
+            } else if (seed.ptb_commands.len() >= 2 || seed.defect_triple_id < 400)
+                && tier2.len() < tier2_cap
+            {
                 tier2.push(idx);
             } else {
                 tier3.push(idx);
@@ -234,7 +316,7 @@ impl SearchPlanner {
             .collect();
 
         FourLayerSearchPlanSummary {
-            omega_raw_triplets: 4060,
+            omega_raw_triplets: shadow_search_planner::RAW_TRIPLET_SPACE as usize,
             layer1_same_channel: l1,
             layer2_causal_chains: l2,
             layer3_cross_protocol: l3,
@@ -901,6 +983,58 @@ mod tests {
         assert_eq!(t1.len(), 96);
         assert_eq!(t2.len(), 300);
         assert_eq!(t1.len() + t2.len() + t3.len(), missions.len());
+    }
+
+    #[test]
+    fn test_search_planner_reachability_bitvector_and_property_backend_wiring() {
+        let (t1, t2, t3, total) = SearchPlanner::compute_cascade_reduction();
+        assert_eq!((t1, t2, t3, total), (96, 300, 400, 796));
+        assert_eq!(
+            SearchPlanner::resolve_search_tier(1),
+            shadow_search_planner::SearchTier::Tier1LocalZeroToken
+        );
+
+        let reachable = SearchPlanner::verify_helper_reachability(
+            "integer_mate::math_u256::checked_shlw",
+            shadow_search_planner::MoveFunctionVisibility::PublicPackage,
+            &[
+                "cetus_clmm::pool::swap".to_string(),
+                "cetus_clmm::clmm_math::get_delta_a".to_string(),
+                "integer_mate::math_u256::checked_shlw".to_string(),
+            ],
+        );
+        assert!(reachable.is_externally_callable);
+        assert_eq!(reachable.outer_entrypoint, "cetus_clmm::pool::swap");
+        assert_eq!(reachable.hop_distance, 2);
+
+        let unreachable = SearchPlanner::verify_helper_reachability(
+            "internal::dead_helper",
+            shadow_search_planner::MoveFunctionVisibility::Private,
+            &[],
+        );
+        assert!(!unreachable.is_externally_callable);
+
+        let mut dg = crate::dual_graph::DualGraphState::new();
+        dg.add_protocol_edge("e1", "cetus::pool::swap", "cetus::pool::Pool", "MUTATES");
+        let (proj, ordered) = SearchPlanner::prioritize_from_dual_graph(
+            &dg,
+            &[
+                "unlinked::fn".to_string(),
+                "cetus::pool::swap".to_string(),
+            ],
+        );
+        assert_eq!(proj.edge_count, 1);
+        assert_eq!(ordered[0], "cetus::pool::swap");
+
+        let (spec_model, bundle) = SearchPlanner::compile_mission_property_bundle(
+            "PROP_CETUS_SHLW",
+            "Shift overflow must abort before wrapping",
+            "post_liquidity >= pre_liquidity",
+            "v15",
+        );
+        assert_eq!(spec_model.property_id, "PROP_CETUS_SHLW");
+        assert_eq!(bundle.property_id, "PROP_CETUS_SHLW");
+        assert!(bundle.sui_prover_spec.code_or_payload.contains("spec"));
     }
 }
 

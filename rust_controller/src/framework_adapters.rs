@@ -55,6 +55,53 @@ impl KnowledgeStoreClass {
             KnowledgeStoreClass::Graphwissen => "graphwissen",
         }
     }
+
+    /// Maps `KnowledgeStoreClass` to the canonical `shadow_graph_store::KnowledgeStoreKind` enum.
+    pub fn to_store_kind(&self) -> shadow_graph_store::KnowledgeStoreKind {
+        match self {
+            KnowledgeStoreClass::Dokuwissen => {
+                shadow_graph_store::KnowledgeStoreKind::DokuwissenStore
+            }
+            KnowledgeStoreClass::Codewissen => {
+                shadow_graph_store::KnowledgeStoreKind::CodewissenStore
+            }
+            KnowledgeStoreClass::Laufzeitwissen => {
+                shadow_graph_store::KnowledgeStoreKind::LaufzeitwissenStore
+            }
+            KnowledgeStoreClass::Verifikationswissen => {
+                shadow_graph_store::KnowledgeStoreKind::VerifikationswissenStore
+            }
+            KnowledgeStoreClass::Graphwissen => {
+                shadow_graph_store::KnowledgeStoreKind::GraphwissenStore
+            }
+        }
+    }
+}
+
+impl ToolArm {
+    /// Maps each canonical ToolArm to its `shadow_capability_registry::VerificationFramework`.
+    pub fn verification_framework(&self) -> shadow_capability_registry::VerificationFramework {
+        use shadow_capability_registry::VerificationFramework;
+        match self {
+            ToolArm::MovyFuzzer => VerificationFramework::MovyFuzzer,
+            ToolArm::MovyConcolic => VerificationFramework::ConcolicConcolic,
+            ToolArm::SuiMoveProver => VerificationFramework::AsymptoticSuiProver,
+            ToolArm::Z3Cvc5Smt => VerificationFramework::BoogieZ3Cvc5Smt,
+            ToolArm::CertoraCvlm => VerificationFramework::CertoraCvlm,
+            ToolArm::RevelaDecompile => VerificationFramework::RevelaSuiDecompiler,
+            ToolArm::ParallaxForkReplay => VerificationFramework::ParallaxSuiFork,
+            ToolArm::SkryTreeSitter | ToolArm::SkryDatalog | ToolArm::Knowdit => {
+                VerificationFramework::SkryTreeSitterMove
+            }
+            ToolArm::SuiEdssSensor | ToolArm::MoveScanner => VerificationFramework::SuiGrpcEdss,
+        }
+    }
+
+    /// Returns the canonical `shadow_capability_registry::CapabilityProfile` (`solver_family`,
+    /// `reliability_score`, `timeout_secs`, `oracle_hole`, `swarm_mitigation`) for this arm.
+    pub fn capability_profile(&self) -> shadow_capability_registry::CapabilityProfile {
+        UnifiedFrameworkController::capability_profile(*self)
+    }
 }
 
 /// Generic execution payload dispatched to a remote or local framework runner.
@@ -117,6 +164,104 @@ impl Default for UnifiedFrameworkController {
 }
 
 impl UnifiedFrameworkController {
+    /// Maps a tool arm to its canonical `shadow_capability_registry::CapabilityProfile`.
+    pub fn capability_profile(tool: ToolArm) -> shadow_capability_registry::CapabilityProfile {
+        use shadow_capability_registry::{CapabilityProfile, VerificationFramework};
+        match tool {
+            ToolArm::MovyFuzzer => CapabilityProfile {
+                framework: VerificationFramework::MovyFuzzer,
+                solver_family: "DYNAMIC_FUZZ_MOVY_V004".to_string(),
+                reliability_score: 0.96,
+                timeout_secs: 60,
+                oracle_hole: "Requires live shared objects & non-stale env.bin checkpoint state".to_string(),
+                swarm_mitigation: "Escalates to MovyConcolic or PARALLAX fork replay with Z3/cvc5 BCS seeds".to_string(),
+            },
+            ToolArm::MovyConcolic => CapabilityProfile {
+                framework: VerificationFramework::ConcolicConcolic,
+                solver_family: "CONCOLIC_TREETRACER_BV256".to_string(),
+                reliability_score: 0.95,
+                timeout_secs: 45,
+                oracle_hole: "Nonlinear U256 shift/division branches require QF_BV256 solver window".to_string(),
+                swarm_mitigation: "Feeds TreeTracer branch constraints to Z3/cvc5 dual-solver racer".to_string(),
+            },
+            ToolArm::SuiMoveProver => CapabilityProfile {
+                framework: VerificationFramework::AsymptoticSuiProver,
+                solver_family: "FORMAL_BOOGIE_SUI_PROVER".to_string(),
+                reliability_score: 0.94,
+                timeout_secs: 45,
+                oracle_hole: "Cross-package dynamic fields require companion spec contracts".to_string(),
+                swarm_mitigation: "Pairs target-bound #[ext(spec)] companion package with PARALLAX replay".to_string(),
+            },
+            ToolArm::Z3Cvc5Smt => CapabilityProfile {
+                framework: VerificationFramework::BoogieZ3Cvc5Smt,
+                solver_family: "SMT_QF_BV256_Z3_CVC5".to_string(),
+                reliability_score: 0.97,
+                timeout_secs: 30,
+                oracle_hole: "Ungrounded free-variable templates produce vacuous SAT witnesses".to_string(),
+                swarm_mitigation: "Enforces [BYTECODE_GROUNDED_SMT2] guard & Z3SeedFeedbackTransmuter replay".to_string(),
+            },
+            ToolArm::CertoraCvlm => CapabilityProfile {
+                framework: VerificationFramework::CertoraCvlm,
+                solver_family: "FORMAL_CERTORA_CVLM".to_string(),
+                reliability_score: 0.91,
+                timeout_secs: 60,
+                oracle_hole: "Parametric CVLM rules require ghost reserve bindings".to_string(),
+                swarm_mitigation: "Falls back to Asymptotic Sui Prover & Z3/cvc5 QF_BV256 when offline".to_string(),
+            },
+            ToolArm::RevelaDecompile => CapabilityProfile {
+                framework: VerificationFramework::RevelaSuiDecompiler,
+                solver_family: "STATIC_BYTECODE_DECOMPILER_REVELA".to_string(),
+                reliability_score: 0.93,
+                timeout_secs: 20,
+                oracle_hole: "Decompiled AST alone is an E1 structural hint without execution witness".to_string(),
+                swarm_mitigation: "Feeds Revela AST into tree-sitter-move Kuzu CPG & Movy fuzzing".to_string(),
+            },
+            ToolArm::ParallaxForkReplay => CapabilityProfile {
+                framework: VerificationFramework::ParallaxSuiFork,
+                solver_family: "FORK_REPLAY_PARALLAX_CHECKPOINT".to_string(),
+                reliability_score: 0.98,
+                timeout_secs: 45,
+                oracle_hole: "Requires concrete candidate PTB and verified mainnet checkpoint state".to_string(),
+                swarm_mitigation: "Combines harvested Movy crash/TreeTracer PTBs with 5-window accumulation".to_string(),
+            },
+            ToolArm::SkryTreeSitter | ToolArm::SkryDatalog | ToolArm::Knowdit => CapabilityProfile {
+                framework: VerificationFramework::SkryTreeSitterMove,
+                solver_family: "STATIC_CPG_SKRY_TREESITTER".to_string(),
+                reliability_score: 0.90,
+                timeout_secs: 25,
+                oracle_hole: "Static taint/CPG reachability cannot confirm dynamic exploitability alone".to_string(),
+                swarm_mitigation: "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs".to_string(),
+            },
+            ToolArm::SuiEdssSensor | ToolArm::MoveScanner => CapabilityProfile {
+                framework: VerificationFramework::SuiGrpcEdss,
+                solver_family: "STATIC_EDSS_MOVESCANNER".to_string(),
+                reliability_score: 0.89,
+                timeout_secs: 25,
+                oracle_hole: "Template pattern match requires dynamic or formal second witness".to_string(),
+                swarm_mitigation: "Escalates E1 pattern match to SuiMoveProver, Z3Cvc5Smt, or MovyFuzzer".to_string(),
+            },
+        }
+    }
+
+    /// Checks whether two ToolArms belong to strictly disjoint solver families according to `shadow_capability_registry`.
+    pub fn are_disjoint_solver_families(primary: ToolArm, secondary: ToolArm) -> bool {
+        if primary == secondary {
+            return false;
+        }
+        let p_prof = Self::capability_profile(primary);
+        let s_prof = Self::capability_profile(secondary);
+        p_prof.solver_family != s_prof.solver_family
+    }
+
+    /// Resolves the effective timeout in seconds, falling back to `shadow_capability_registry::CapabilityProfile.timeout_secs`.
+    pub fn effective_timeout_secs(req: &FrameworkExecutionRequest) -> u64 {
+        if req.timeout_seconds == 0 {
+            Self::capability_profile(req.tool).timeout_secs
+        } else {
+            req.timeout_seconds
+        }
+    }
+
     /// Maps a tool arm to its designated primary knowledge store destination.
     pub fn resolve_knowledge_store(tool: ToolArm) -> KnowledgeStoreClass {
         match tool {
@@ -204,11 +349,12 @@ impl UnifiedFrameworkController {
     /// Prepares exact CLI arguments for Movy v0.0.4 execution.
     /// Strictly avoids `-f` (--force-removal), `--object-mapping`, and `--test-ty`.
     pub fn build_movy_cli_args(req: &FrameworkExecutionRequest) -> Vec<String> {
+        let timeout_secs = Self::effective_timeout_secs(req);
         let mut args = vec![
             "sui".to_string(),
             "fuzz".to_string(),
             "--time-limit".to_string(),
-            req.timeout_seconds.to_string(),
+            timeout_secs.to_string(),
             "-o".to_string(),
             format!("/tmp/movy_run_{}", req.job_id),
             "-l".to_string(),
@@ -1455,5 +1601,40 @@ mod tests {
         assert_eq!(record.execution_status, "REJECTED_UNVERIFIED_FORK_REPLAY");
         assert!(!record.kuzu_cfg_edge_updated);
         assert!(record.cognee_feedback_delta < 0.0);
+    }
+
+    #[test]
+    fn test_capability_registry_profiles_and_graph_store_kind_mapping() {
+        let movy_prof = ToolArm::MovyFuzzer.capability_profile();
+        assert_eq!(
+            movy_prof.framework,
+            shadow_capability_registry::VerificationFramework::MovyFuzzer
+        );
+        assert_eq!(movy_prof.solver_family, "DYNAMIC_FUZZ_MOVY_V004");
+        assert!(movy_prof.reliability_score >= 0.90);
+        assert!(movy_prof.timeout_secs >= 30);
+
+        let smt_prof = ToolArm::Z3Cvc5Smt.capability_profile();
+        assert_eq!(
+            smt_prof.framework,
+            shadow_capability_registry::VerificationFramework::BoogieZ3Cvc5Smt
+        );
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::Z3Cvc5Smt
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryDatalog,
+            ToolArm::SkryTreeSitter
+        ));
+
+        assert_eq!(
+            KnowledgeStoreClass::Graphwissen.to_store_kind(),
+            shadow_graph_store::KnowledgeStoreKind::GraphwissenStore
+        );
+        assert_eq!(
+            KnowledgeStoreClass::Verifikationswissen.to_store_kind(),
+            shadow_graph_store::KnowledgeStoreKind::VerifikationswissenStore
+        );
     }
 }

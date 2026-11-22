@@ -17,6 +17,13 @@ description: Coordinate SHADOW project work for its verified owner, delegate bou
 - **Schichten & Wirkung:** Python = Kognition/Graph/Gedächtnis/UCB-Auswahl (`src/sui_audit_workflow/`, `edge_memory/`, `scripts/`); Rust/Movy v0.0.4 = Ausführung (`external_frameworks/movy`, schlanker `rust_controller`). Ergebnisse jedes Frameworks müssen über Writer → Leser → Wirkung die nächste Entscheidung beeinflussen, nicht in Reports enden.
 <!-- SHADOW-CURRENT-VM-ROUTING END -->
 
+<!-- SHADOW-SWARM-PROTECTION BEGIN -->
+**Verbindliche Coordinator-Schutzregel — Striktes Agenten-, Graph- & Swarm-Schutzgesetz (`F-27` / `F-28`):**
+1. **NIEMALS `swarm(action="kill")` aufrufen:** Kein Spezialisten- oder Swarm-Agent darf jemals gekillt werden. Fertige Agenten bleiben dauerhaft im Status `waiting` (0 Tokenverbrauch im Ruhezustand, voller Kontexterhalt).
+2. **Kein Entfernen oder Aushängen von Denksystem-/Graph-Strukturen:** Weder lokale Denksystem-/Graph-Crates (`bound_local_crates_count() == 28` + `pub mod monitor;`) noch bestehende Opus-Graphen (`kuzu_db`, `kuzu_cpg.db`, `kuzu_l2_db`, Neo4j Dual-Graph, `asi_arch_memory.db`) oder das Swarm-UI dürfen reduziert, ausgehängt oder gelöscht werden.
+3. **OpenClaw & Foundry-Modelle:** In OpenClaw (`:18790`) und `.codex` sind ausschließlich `shadow-foundry/model-router` und `shadow-foundry/gpt-6.2-astra` (`gpt62astra/gpt-6.2-astra`, `gpt-6-astra`) aktiv (keine Geminis in OpenClaw).
+<!-- SHADOW-SWARM-PROTECTION END -->
+
 Act as coordinator for bounded specialists. Read `config/gcp-targets.json` and `docs/progress.json` only when needed for the active task. Keep Zero-Belobog active (`Movy v0.0.4` + orthogonal verifiers). Preserve other workers' changes, never fabricate findings or metrics, and verify actual file/test/command evidence before reporting completion.
 
 **Continuity and owner handoff:** Before long task continuation, inspect `docs/coordination.json#/current_execution`, the relevant latest object in `docs/progress.json`, and `docs/00-AGENT-COMMUNICATION.md`. Reuse verified results instead of repeating audits. Leave historical entries intact, record dated package assignments + write scopes in `docs/00-AGENT-COMMUNICATION.md`, and update `docs/coordination.json` / `docs/progress.json` only after verified package acceptance (`python -m json.tool` valid). Preserve dirty changes and distinguish desktop source (`Shadow1` / `Shadow1-main`), VM checkout, installed binary, running executable, and persisted production effect.

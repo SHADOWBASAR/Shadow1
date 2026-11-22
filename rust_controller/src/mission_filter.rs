@@ -444,6 +444,74 @@ pub fn expand_hotspot_and_coupling_priorities(
     out
 }
 
+/// Evaluates whether a mission seed's target function (including `public(package)` / `private`
+/// math helpers such as `integer_mate::math_u256::checked_shlw`) is externally callable through an
+/// outer `public`/`entry` transaction entrypoint via `shadow_search_planner::CallGraphReachability::resolve`.
+pub fn verify_mission_entrypoint_reachability(
+    seed: &ConcreteExecutionSeed4D,
+) -> shadow_search_planner::CallGraphReachability {
+    use shadow_search_planner::{CallGraphReachability, MoveFunctionVisibility};
+
+    let qualified = format!(
+        "{}::{}::{}",
+        seed.target_protocol.trim(),
+        seed.target_module.trim(),
+        seed.target_function.trim()
+    );
+    let mod_lc = seed.target_module.to_ascii_lowercase();
+    let fn_lc = seed.target_function.to_ascii_lowercase();
+    let is_internal_math_helper = fn_lc.contains("checked_shlw")
+        || fn_lc.contains("mul_div")
+        || fn_lc.contains("bit_shift")
+        || fn_lc.starts_with("internal_")
+        || mod_lc.contains("math_u256")
+        || mod_lc.contains("full_math")
+        || mod_lc.contains("sqrt_price");
+
+    let target_visibility = if fn_lc.starts_with("private_") {
+        MoveFunctionVisibility::Private
+    } else if is_internal_math_helper {
+        MoveFunctionVisibility::PublicPackage
+    } else if fn_lc.contains("swap")
+        || fn_lc.contains("liquidat")
+        || fn_lc.contains("borrow")
+        || fn_lc.contains("flash")
+        || fn_lc.contains("deposit")
+        || fn_lc.contains("withdraw")
+    {
+        MoveFunctionVisibility::Entry
+    } else {
+        MoveFunctionVisibility::Public
+    };
+
+    let mut call_path: Vec<String> = seed
+        .ptb_commands
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if is_internal_math_helper && call_path.is_empty() {
+        let proto_lc = seed.target_protocol.to_ascii_lowercase();
+        if proto_lc.contains("cetus") {
+            call_path.push("cetus_clmm::pool::swap".to_string());
+            call_path.push(qualified.clone());
+        } else if proto_lc.contains("navi") {
+            call_path.push("navi_prime::lending::liquidate".to_string());
+            call_path.push(qualified.clone());
+        } else if proto_lc.contains("suilend") {
+            call_path.push("suilend::lending_market::borrow".to_string());
+            call_path.push(qualified.clone());
+        } else if proto_lc.contains("scallop") {
+            call_path.push("scallop::borrow::borrow".to_string());
+            call_path.push(qualified.clone());
+        }
+    } else if !call_path.is_empty() && !call_path.iter().any(|p| p == &qualified) {
+        call_path.push(qualified.clone());
+    }
+
+    CallGraphReachability::resolve(&qualified, target_visibility, &call_path)
+}
+
 /// Selected mission record returned by `select_next_adaptive_mission_idx`.
 #[derive(Debug, Clone)]
 pub struct AdaptiveMissionSelection {
@@ -577,14 +645,25 @@ pub fn select_next_adaptive_mission_idx(
                     | "version"
             );
             let helper_penalty = if is_trivial_helper { 0.35 } else { 0.0 };
+            let reachability = verify_mission_entrypoint_reachability(cand_seed);
+            let reachability_penalty = if !reachability.is_externally_callable {
+                0.45
+            } else {
+                0.0
+            };
             let repeat_penalty = if last_mission_idx == Some(cand_idx) && pool_len > 1 {
                 0.95
             } else {
                 0.0
             };
-            let base_prior = 1.00 - (step as f64 / (pool_len.max(1) as f64 * 4.0));
+            let focused_norm = (shadow_search_planner::FOCUSED_MISSION_SPACE as usize).max(pool_len);
+            let base_prior = 1.00 - (step as f64 / (focused_norm as f64 * 4.0));
             let visit_decay = (total_visits as f64 * 0.22).min(0.88);
-            let cand_score = (base_prior + cypher_boost + fb_offset - visit_decay - repeat_penalty - helper_penalty)
+            let cand_score = (base_prior + cypher_boost + fb_offset
+                - visit_decay
+                - repeat_penalty
+                - helper_penalty
+                - reachability_penalty)
                 .clamp(0.02, 2.0);
             let cand = AdaptiveMissionSelection {
                 mission_idx: cand_idx,
@@ -626,5 +705,49 @@ pub fn select_next_adaptive_mission_idx(
         total_visits: *node_visit_counts.get(&fallback_rot_idx).unwrap_or(&0),
         fb_offset: 0.0,
         sophia_skipped,
+    }
+}
+
+#[cfg(test)]
+mod mission_filter_reachability_tests {
+    use super::*;
+
+    #[test]
+    fn test_verify_mission_entrypoint_reachability_resolves_helpers_and_private_dead_code() {
+        let mut cetus_shlw = ConcreteExecutionSeed4D::new_canonical(
+            "cetus_clmm",
+            "math_u256",
+            "checked_shlw",
+            "0x1eabed72",
+            341_905_794,
+            0,
+            0,
+        );
+        cetus_shlw.ptb_commands.clear();
+        let r_shlw = verify_mission_entrypoint_reachability(&cetus_shlw);
+        assert!(r_shlw.is_externally_callable);
+        assert_eq!(
+            r_shlw.target_visibility,
+            shadow_search_planner::MoveFunctionVisibility::PublicPackage
+        );
+        assert_eq!(r_shlw.outer_entrypoint, "cetus_clmm::pool::swap");
+        assert!(r_shlw.hop_distance >= 1);
+
+        let mut priv_dead = ConcreteExecutionSeed4D::new_canonical(
+            "unknown_proto",
+            "internal_util",
+            "private_unreachable_fn",
+            "0x9999",
+            341_905_794,
+            1,
+            1,
+        );
+        priv_dead.ptb_commands.clear();
+        let r_dead = verify_mission_entrypoint_reachability(&priv_dead);
+        assert!(!r_dead.is_externally_callable);
+        assert_eq!(
+            r_dead.target_visibility,
+            shadow_search_planner::MoveFunctionVisibility::Private
+        );
     }
 }

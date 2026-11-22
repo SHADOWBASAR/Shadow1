@@ -172,6 +172,19 @@ pub enum DataPlaneMode {
     CogneeEcl,
 }
 
+impl DataPlaneMode {
+    /// Maps the controller's `DataPlaneMode` to `shadow_graph_store::DataPlaneMode`.
+    pub fn to_graph_store_mode(&self) -> shadow_graph_store::DataPlaneMode {
+        match self {
+            DataPlaneMode::BigQueryPrimary => shadow_graph_store::DataPlaneMode::BigQueryPrimary,
+            DataPlaneMode::Neo4jFailover => shadow_graph_store::DataPlaneMode::Neo4jFailover,
+            DataPlaneMode::LocalKuzuOffline
+            | DataPlaneMode::KuzuEmbedded
+            | DataPlaneMode::CogneeEcl => shadow_graph_store::DataPlaneMode::LocalKuzuHotPath,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CogneeFeedbackSummary {
     pub insight_id: String,
@@ -324,7 +337,8 @@ impl StorageRouterConfig {
         let neo4j_bolt_url = if disable_neo4j {
             "bolt://127.0.0.1:1".to_string()
         } else {
-            std::env::var("NEO4J_URI").unwrap_or_else(|_| "bolt://127.0.0.1:7687".to_string())
+            std::env::var("NEO4J_URI")
+                .unwrap_or_else(|_| shadow_graph_store::MASTER_VM_NEO4J_BOLT.to_string())
         };
         let neo4j_http_url = if disable_neo4j {
             "http://127.0.0.1:1".to_string()
@@ -346,7 +360,7 @@ impl StorageRouterConfig {
                 .unwrap_or_else(|| base.join("memory").join("latest_verified_bounties.json")),
             base_data_dir: base,
             bq_project: resolve_canonical_bq_project(),
-            bq_dataset: "shadow_asi_arch".to_string(),
+            bq_dataset: shadow_graph_store::ACTIVE_BIGQUERY_DATASET.to_string(),
             neo4j_bolt_url,
             neo4j_http_url,
             neo4j_user: std::env::var("NEO4J_USER").unwrap_or_else(|_| "neo4j".to_string()),
@@ -488,6 +502,16 @@ impl StorageRouter {
     /// Resolves the canonical physical filesystem directory for any of the 5 knowledge stores.
     pub fn resolve_store_path(&self, store: KnowledgeStoreClass) -> PathBuf {
         self.config.base_data_dir.join("knowledge_stores").join(store.directory_name())
+    }
+
+    /// Maps `KnowledgeStoreClass` to the canonical `shadow_graph_store::KnowledgeStoreKind` enum.
+    pub fn resolve_store_kind(store: KnowledgeStoreClass) -> shadow_graph_store::KnowledgeStoreKind {
+        store.to_store_kind()
+    }
+
+    /// Returns the canonical `/dev/shm` hot-path Kùzu directory from `shadow_graph_store`.
+    pub fn canonical_shm_kuzu_path() -> &'static str {
+        shadow_graph_store::MASTER_VM_KUZU_SHM_PATH
     }
 
     /// Switches data plane mode to Neo4j failover if BigQuery returns network timeout / egress block.
@@ -743,14 +767,29 @@ except Exception as e:
         })?;
 
         let mut type_edge_count = 0usize;
-        if let Some(edges) = graph_val
-            .get("graph")
-            .and_then(|g| g.get("edges"))
-            .and_then(|e| e.as_array())
+        if let Ok((_nodes, edges)) =
+            movy_adapter_graph::MovyGraphParser::parse_type_graph(&raw_graph, 341_905_794)
         {
             type_edge_count += edges.len();
-        } else if let Some(edges) = graph_val.get("edges").and_then(|e| e.as_array()) {
+        } else if let Ok((_nodes, edges)) =
+            movy_adapter_graph::MovyGraphParser::parse_call_graph(&raw_graph, 341_905_794)
+        {
             type_edge_count += edges.len();
+        } else if let Ok(repo_info) =
+            movy_adapter_graph::MovyGraphParser::parse_repo_info(&raw_graph)
+        {
+            type_edge_count += repo_info.modules.len();
+        }
+        if type_edge_count == 0 {
+            if let Some(edges) = graph_val
+                .get("graph")
+                .and_then(|g| g.get("edges"))
+                .and_then(|e| e.as_array())
+            {
+                type_edge_count += edges.len();
+            } else if let Some(edges) = graph_val.get("edges").and_then(|e| e.as_array()) {
+                type_edge_count += edges.len();
+            }
         }
         if type_edge_count == 0 {
             let prod_cnt = graph_val
@@ -1302,7 +1341,16 @@ except Exception as e:
                  producer.module = $module, \
                  producer.function = $function, \
                  producer.package_digest = $package_digest, \
-                 producer.updated_at = timestamp()",
+                 producer.updated_at = timestamp() \
+             MERGE (mod_state:StateObjectNode {object_id: $mod_state_id}) \
+             SET mod_state.protocol = $protocol, \
+                 mod_state.module = $module, \
+                 mod_state.updated_at = timestamp() \
+             MERGE (proto_state:StateObjectNode {object_id: $proto_state_id}) \
+             SET proto_state.protocol = $protocol, \
+                 proto_state.updated_at = timestamp() \
+             MERGE (producer)-[:WRITES]->(mod_state) \
+             MERGE (producer)-[:READS]->(proto_state)",
         );
 
         if create_candidate {
@@ -2143,6 +2191,13 @@ print(json.dumps({"state": found, "errors": errors}))
                       SET producer.id = $producer_node_id, producer.protocol = $protocol, \
                           producer.module = $target_module, producer.package_digest = $digest, \
                           producer.updated_at = timestamp() \
+                      MERGE (mod_state:StateObjectNode {object_id: $mod_state_id}) \
+                      SET mod_state.protocol = $protocol, mod_state.module = $target_module, \
+                          mod_state.updated_at = timestamp() \
+                      MERGE (proto_state:StateObjectNode {object_id: $proto_state_id}) \
+                      SET proto_state.protocol = $protocol, proto_state.updated_at = timestamp() \
+                      MERGE (producer)-[:WRITES]->(mod_state) \
+                      MERGE (producer)-[:READS]->(proto_state) \
                       MERGE (exec)-[:PRODUCES_CANDIDATE]->(f) \
                       MERGE (f)-[:VERIFIES_DEFECT_IN]->(producer)";
         let params = serde_json::json!({
@@ -4031,6 +4086,63 @@ mod tests {
         assert_eq!(edges_cnt, 2);
         assert_eq!(findings_cnt, 2);
 
+        let _ = std::fs::remove_dir_all(&tmp_base);
+    }
+
+    #[test]
+    fn test_graph_store_movy_adapter_graph_and_neo4j_state_object_node_wiring() {
+        let cfg = StorageRouterConfig::from_env();
+        assert_eq!(cfg.bq_project, "shadow-511912");
+        assert_eq!(cfg.bq_dataset, shadow_graph_store::ACTIVE_BIGQUERY_DATASET);
+        assert_eq!(
+            StorageRouter::canonical_shm_kuzu_path(),
+            shadow_graph_store::MASTER_VM_KUZU_SHM_PATH
+        );
+        assert_eq!(
+            StorageRouter::resolve_store_kind(KnowledgeStoreClass::Codewissen),
+            shadow_graph_store::KnowledgeStoreKind::CodewissenStore
+        );
+        assert_eq!(
+            DataPlaneMode::LocalKuzuOffline.to_graph_store_mode(),
+            shadow_graph_store::DataPlaneMode::LocalKuzuHotPath
+        );
+
+        let (cypher, _params) = StorageRouter::build_daemon_neo4j_cypher_and_params(
+            "MISSION-STATE-OBJ-1",
+            "INV-001",
+            "Cetus",
+            "pool",
+            "swap",
+            1,
+            "Movy_Fuzzer",
+            0.5,
+            0.9,
+            "CLEAN_EXECUTION",
+            "0x1eab",
+            &[],
+        );
+        assert!(cypher.contains("StateObjectNode"));
+        assert!(cypher.contains("-[:WRITES]->(mod_state)"));
+        assert!(cypher.contains("-[:READS]->(proto_state)"));
+
+        let tmp_base = std::env::temp_dir().join(format!("shadow_router_movy_graph_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp_base);
+        std::fs::create_dir_all(&tmp_base).unwrap();
+        let cg_path = tmp_base.join("movy_call_graph.json");
+        std::fs::write(
+            &cg_path,
+            r#"{
+                "functions": ["0x1eab::pool::swap", "0x1eab::oracle::get_price"],
+                "calls": [["0x1eab::pool::swap", "0x1eab::oracle::get_price"]]
+            }"#,
+        )
+        .unwrap();
+        let router = StorageRouter::new(cfg);
+        let (edges, findings) = router
+            .ingest_movy_internal_type_graph_and_static_findings(&cg_path, None)
+            .expect("MovyGraphParser call_graph JSON should parse cleanly");
+        assert_eq!(edges, 1);
+        assert_eq!(findings, 0);
         let _ = std::fs::remove_dir_all(&tmp_base);
     }
 }

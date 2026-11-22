@@ -19,6 +19,34 @@ pub enum AssertionStatus {
     Stale,
 }
 
+impl From<AssertionStatus> for shadow_graph_model::AssertionStatus {
+    fn from(status: AssertionStatus) -> Self {
+        match status {
+            AssertionStatus::Extracted => shadow_graph_model::AssertionStatus::Extracted,
+            AssertionStatus::Inferred => shadow_graph_model::AssertionStatus::Inferred,
+            AssertionStatus::Hypothesized => shadow_graph_model::AssertionStatus::Hypothesized,
+            AssertionStatus::Tested => shadow_graph_model::AssertionStatus::Tested,
+            AssertionStatus::Confirmed => shadow_graph_model::AssertionStatus::Confirmed,
+            AssertionStatus::Contradicted => shadow_graph_model::AssertionStatus::Contradicted,
+            AssertionStatus::Stale => shadow_graph_model::AssertionStatus::Stale,
+        }
+    }
+}
+
+impl From<shadow_graph_model::AssertionStatus> for AssertionStatus {
+    fn from(status: shadow_graph_model::AssertionStatus) -> Self {
+        match status {
+            shadow_graph_model::AssertionStatus::Extracted => AssertionStatus::Extracted,
+            shadow_graph_model::AssertionStatus::Inferred => AssertionStatus::Inferred,
+            shadow_graph_model::AssertionStatus::Hypothesized => AssertionStatus::Hypothesized,
+            shadow_graph_model::AssertionStatus::Tested => AssertionStatus::Tested,
+            shadow_graph_model::AssertionStatus::Confirmed => AssertionStatus::Confirmed,
+            shadow_graph_model::AssertionStatus::Contradicted => AssertionStatus::Contradicted,
+            shadow_graph_model::AssertionStatus::Stale => AssertionStatus::Stale,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DualGraphNode {
     pub id: String,
@@ -30,6 +58,29 @@ pub struct DualGraphNode {
     pub package_digest: String,
     pub evidence_refs: Vec<String>,
     pub properties: HashMap<String, String>,
+}
+
+impl DualGraphNode {
+    /// Maps this node's plane string to `shadow_graph_model::GraphPlane`.
+    pub fn to_graph_plane(&self) -> shadow_graph_model::GraphPlane {
+        if self.graph_plane.eq_ignore_ascii_case("EXECUTION_GRAPH") {
+            shadow_graph_model::GraphPlane::ExecutionGraph
+        } else {
+            shadow_graph_model::GraphPlane::ProtocolGraph
+        }
+    }
+
+    /// Exports canonical `shadow_graph_model::ProvenanceMetadata` for this node.
+    pub fn to_provenance_metadata(&self, tool_version: &str) -> shadow_graph_model::ProvenanceMetadata {
+        shadow_graph_model::ProvenanceMetadata {
+            source_ref: self.source_ref.clone(),
+            observed_at: self.observed_at.to_string(),
+            package_digest: self.package_digest.clone(),
+            tool_version: tool_version.to_string(),
+            evidence_refs: self.evidence_refs.clone(),
+            assertion_status: self.assertion_status.clone().into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -566,6 +617,237 @@ ORDER BY priority_hint DESC LIMIT 25
         }
         candidates
     }
+
+    /// Builds canonical `shadow_graph_model::ProvenanceMetadata` for a node in either
+    /// `PROTOCOL_GRAPH` or `EXECUTION_GRAPH`.
+    pub fn build_provenance_metadata(
+        &self,
+        node_id: &str,
+        tool_version: &str,
+    ) -> Option<shadow_graph_model::ProvenanceMetadata> {
+        self.protocol_nodes
+            .get(node_id)
+            .or_else(|| self.execution_nodes.get(node_id))
+            .map(|n| n.to_provenance_metadata(tool_version))
+    }
+
+    /// Projects active (non-`Contradicted`, non-`Stale`) protocol graph edges into a zero-token
+    /// `shadow_graph_projection::BitVectorProjection` adjacency matrix (`Vec<u64>`).
+    pub fn project_to_bit_vector(&self) -> shadow_graph_projection::BitVectorProjection {
+        let mut node_ids: Vec<String> = self.protocol_nodes.keys().cloned().collect();
+        for edge in &self.protocol_edges {
+            if matches!(
+                edge.assertion_status,
+                AssertionStatus::Contradicted | AssertionStatus::Stale
+            ) {
+                continue;
+            }
+            if !node_ids.iter().any(|x| x == &edge.source_id) {
+                node_ids.push(edge.source_id.clone());
+            }
+            if !node_ids.iter().any(|x| x == &edge.target_id) {
+                node_ids.push(edge.target_id.clone());
+            }
+        }
+        node_ids.sort();
+        node_ids.dedup();
+        let n = node_ids.len();
+        let mut proj = shadow_graph_projection::BitVectorProjection::new(n);
+        if n == 0 {
+            return proj;
+        }
+        let idx_map: HashMap<&str, usize> = node_ids
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.as_str(), i))
+            .collect();
+        for edge in &self.protocol_edges {
+            if matches!(
+                edge.assertion_status,
+                AssertionStatus::Contradicted | AssertionStatus::Stale
+            ) {
+                continue;
+            }
+            if let (Some(&u), Some(&v)) = (
+                idx_map.get(edge.source_id.as_str()),
+                idx_map.get(edge.target_id.as_str()),
+            ) {
+                let bit_idx = u * n + v;
+                let word = bit_idx / 64;
+                let offset = bit_idx % 64;
+                if let Some(slot) = proj.adjacency_bits.get_mut(word) {
+                    let mask = 1u64 << offset;
+                    if (*slot & mask) == 0 {
+                        *slot |= mask;
+                        proj.edge_count += 1;
+                    }
+                }
+            }
+        }
+        proj
+    }
+
+    /// Checks 1-hop or 2-hop reachability between `src_hint` and `dst_hint` in $O(1)$ bit operations
+    /// via `shadow_graph_projection::BitVectorProjection`.
+    pub fn has_bit_vector_reachability(&self, src_hint: &str, dst_hint: &str) -> bool {
+        let mut node_ids: Vec<String> = self.protocol_nodes.keys().cloned().collect();
+        for edge in &self.protocol_edges {
+            if matches!(
+                edge.assertion_status,
+                AssertionStatus::Contradicted | AssertionStatus::Stale
+            ) {
+                continue;
+            }
+            if !node_ids.iter().any(|x| x == &edge.source_id) {
+                node_ids.push(edge.source_id.clone());
+            }
+            if !node_ids.iter().any(|x| x == &edge.target_id) {
+                node_ids.push(edge.target_id.clone());
+            }
+        }
+        node_ids.sort();
+        node_ids.dedup();
+        let n = node_ids.len();
+        if n == 0 {
+            return false;
+        }
+        let src_lc = src_hint.to_ascii_lowercase();
+        let dst_lc = dst_hint.to_ascii_lowercase();
+        let Some(u) = node_ids
+            .iter()
+            .position(|id| id == src_hint || id.to_ascii_lowercase().contains(&src_lc))
+        else {
+            return false;
+        };
+        let Some(v) = node_ids
+            .iter()
+            .position(|id| id == dst_hint || id.to_ascii_lowercase().contains(&dst_lc))
+        else {
+            return false;
+        };
+        if u == v {
+            return true;
+        }
+        let proj = self.project_to_bit_vector();
+        let has_bit = |a: usize, b: usize| -> bool {
+            let bit_idx = a * n + b;
+            proj.adjacency_bits
+                .get(bit_idx / 64)
+                .is_some_and(|w| (*w & (1u64 << (bit_idx % 64))) != 0)
+        };
+        if has_bit(u, v) || has_bit(v, u) {
+            return true;
+        }
+        (0..n).any(|mid| (has_bit(u, mid) && has_bit(mid, v)) || (has_bit(v, mid) && has_bit(mid, u)))
+    }
+
+    /// Parses Movy `call-graph`, `type-graph`, or `export-repo-info` JSON payloads via
+    /// `movy_adapter_graph::MovyGraphParser` and ingests the typed `MovyGraphNode` and
+    /// `GraphTelemetryEdge` (`StructuralEdgeType`) records into `DualGraphState`.
+    pub fn ingest_movy_adapter_graph(
+        &mut self,
+        json_str: &str,
+        checkpoint: u64,
+        package_digest: &str,
+    ) -> usize {
+        use movy_adapter_graph::{MovyGraphParser, StructuralEdgeType};
+
+        let map_edge_type = |et: &StructuralEdgeType| -> &'static str {
+            match et {
+                StructuralEdgeType::Calls => "CALLS",
+                StructuralEdgeType::MutatesSharedObject => "MUTATES_SHARED_OBJECT",
+                StructuralEdgeType::ConsumesHotPotato => "CONSUMES_HOT_POTATO",
+                StructuralEdgeType::ReadsOracleFeed => "READS_ORACLE_FEED",
+                StructuralEdgeType::BitShiftOrCast => "BIT_SHIFT_OR_CAST",
+                StructuralEdgeType::DynamicFieldAccess => "DYNAMIC_FIELD_ACCESS",
+                StructuralEdgeType::CrossProtocolFlashFlow => "CROSS_PROTOCOL_FLASH_FLOW",
+                StructuralEdgeType::PaperVsCodeDivergence => "PAPER_VS_CODE_DIVERGENCE",
+            }
+        };
+
+        let mut ingested = 0usize;
+        if let Ok((nodes, edges)) = MovyGraphParser::parse_call_graph(json_str, checkpoint) {
+            for n in nodes {
+                let mut props = HashMap::new();
+                props.insert("package_id".to_string(), n.package_id);
+                props.insert("module".to_string(), n.module_name);
+                props.insert("kind".to_string(), n.kind.clone());
+                self.add_protocol_node(DualGraphNode {
+                    id: n.id,
+                    label: n.kind,
+                    graph_plane: "PROTOCOL_GRAPH".to_string(),
+                    assertion_status: AssertionStatus::Extracted,
+                    source_ref: "movy_adapter_graph::call_graph".to_string(),
+                    observed_at: checkpoint,
+                    package_digest: package_digest.to_string(),
+                    evidence_refs: Vec::new(),
+                    properties: props,
+                });
+                ingested += 1;
+            }
+            for e in edges {
+                let rel = map_edge_type(&e.edge_type);
+                self.add_protocol_edge(
+                    format!("movy_cg_{}_{}_{}", e.source_node, rel, e.target_node),
+                    e.source_node,
+                    e.target_node,
+                    rel,
+                );
+                ingested += 1;
+            }
+        }
+        if let Ok((nodes, edges)) = MovyGraphParser::parse_type_graph(json_str, checkpoint) {
+            for n in nodes {
+                let mut props = HashMap::new();
+                props.insert("package_id".to_string(), n.package_id);
+                props.insert("module".to_string(), n.module_name);
+                props.insert("kind".to_string(), n.kind.clone());
+                self.add_protocol_node(DualGraphNode {
+                    id: n.id,
+                    label: n.kind,
+                    graph_plane: "PROTOCOL_GRAPH".to_string(),
+                    assertion_status: AssertionStatus::Extracted,
+                    source_ref: "movy_adapter_graph::type_graph".to_string(),
+                    observed_at: checkpoint,
+                    package_digest: package_digest.to_string(),
+                    evidence_refs: Vec::new(),
+                    properties: props,
+                });
+                ingested += 1;
+            }
+            for e in edges {
+                let rel = map_edge_type(&e.edge_type);
+                self.add_protocol_edge(
+                    format!("movy_tg_{}_{}_{}", e.source_node, rel, e.target_node),
+                    e.source_node,
+                    e.target_node,
+                    rel,
+                );
+                ingested += 1;
+            }
+        }
+        if let Ok(repo_info) = MovyGraphParser::parse_repo_info(json_str) {
+            for m in repo_info.modules {
+                let node_id = format!("{}::{}", repo_info.package_name, m);
+                let mut props = HashMap::new();
+                props.insert("package_id".to_string(), repo_info.package_id.clone());
+                props.insert("module".to_string(), m);
+                self.add_protocol_node(DualGraphNode {
+                    id: node_id.clone(),
+                    label: "ModuleNode".to_string(),
+                    graph_plane: "PROTOCOL_GRAPH".to_string(),
+                    assertion_status: AssertionStatus::Extracted,
+                    source_ref: "movy_adapter_graph::repo_info".to_string(),
+                    observed_at: checkpoint,
+                    package_digest: package_digest.to_string(),
+                    evidence_refs: Vec::new(),
+                    properties: props,
+                });
+                ingested += 1;
+            }
+        }
+        ingested
+    }
 }
 
 /// Typed 3-tuple causal chain candidate returned by the read-only Neo4j self-sorting
@@ -604,4 +886,55 @@ pub struct D2D5C3UpgradeBypassCandidate {
     pub desynced_shared_object: String,
     pub missing_version_check: bool,
     pub priority_boost: f64,
+}
+
+#[cfg(test)]
+mod dual_graph_crates_wiring_tests {
+    use super::*;
+
+    #[test]
+    fn test_graph_model_projection_and_movy_adapter_graph_integration() {
+        let mut dg = DualGraphState::new();
+        let call_graph_json = r#"{
+            "functions": [
+                "0x1eab::pool::swap",
+                "0x1eab::flash::borrow",
+                "0x1eab::oracle::get_price"
+            ],
+            "calls": [
+                ["0x1eab::pool::swap", "0x1eab::flash::borrow"],
+                ["0x1eab::flash::borrow", "0x1eab::oracle::get_price"]
+            ]
+        }"#;
+        let ingested_cg = dg.ingest_movy_adapter_graph(call_graph_json, 341_905_794, "0x1eab");
+        assert_eq!(ingested_cg, 5);
+
+        let type_graph_json = r#"{
+            "types": ["0x1eab::pool::Pool", "0x1eab::pool::FlashReceipt"],
+            "dependencies": [["0x1eab::pool::Pool", "0x1eab::pool::FlashReceipt"]]
+        }"#;
+        let ingested_tg = dg.ingest_movy_adapter_graph(type_graph_json, 341_905_794, "0x1eab");
+        assert_eq!(ingested_tg, 3);
+        assert!(dg.protocol_edges.iter().any(|e| e.relation == "CONSUMES_HOT_POTATO"));
+        assert!(dg.protocol_edges.iter().any(|e| e.relation == "CROSS_PROTOCOL_FLASH_FLOW"));
+
+        let prov = dg
+            .build_provenance_metadata("0x1eab::pool::swap", "v0.0.4-sovereign")
+            .expect("provenance metadata must exist");
+        assert_eq!(prov.package_digest, "0x1eab");
+        assert_eq!(
+            prov.assertion_status,
+            shadow_graph_model::AssertionStatus::Extracted
+        );
+        assert_eq!(
+            dg.protocol_nodes["0x1eab::pool::swap"].to_graph_plane(),
+            shadow_graph_model::GraphPlane::ProtocolGraph
+        );
+
+        let proj = dg.project_to_bit_vector();
+        assert_eq!(proj.node_count, 5);
+        assert_eq!(proj.edge_count, 3);
+        assert!(dg.has_bit_vector_reachability("0x1eab::pool::swap", "0x1eab::oracle::get_price"));
+        assert!(!dg.has_bit_vector_reachability("0x1eab::pool::swap", "0x1eab::pool::FlashReceipt"));
+    }
 }

@@ -34,6 +34,16 @@ pub const OPENCLAW_ROLES: [&str; 7] = [
 
 pub const PROFILE_SHADOW_FOUNDRY_SOL: &str = "shadow-foundry-sol"; // gpt-6.1-sol
 pub const PROFILE_SHADOW_FOUNDRY: &str = "shadow-foundry"; // model-router
+pub const PROFILE_SHADOW_FOUNDRY_ASTRA: &str = "shadow-foundry-astra"; // gpt-6.2-astra
+pub const ACTIVE_OPENCLAW_MODELS: [&str; 7] = [
+    "model-router",
+    "shadow-foundry/model-router",
+    "gpt-6.2-astra",
+    "shadow-foundry/gpt-6.2-astra",
+    "gpt62astra/gpt-6.2-astra",
+    "gpt-6-astra",
+    "gpt-6.1-sol",
+];
 pub const DEFAULT_OPENCLAW_MCP_SCRIPT: &str = r"C:\Users\User\.codex\cloud-tools\setup\Start-OpenClawMcp.ps1";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -99,6 +109,50 @@ impl OpenClawSolBridge {
         // Approximate token heuristic: ~4 characters per token
         let estimated_tokens = prompt.len().div_ceil(4);
         estimated_tokens <= budget_cap
+    }
+
+    /// Checks whether a profile or model identifier is an active sanctioned OpenClaw / Foundry model
+    /// (`model-router` / `shadow-foundry/model-router` or `gpt-6.2-astra` / `shadow-foundry-astra` / `shadow-foundry-sol`).
+    pub fn is_valid_openclaw_profile(profile: &str) -> bool {
+        let trimmed = profile.trim();
+        matches!(
+            trimmed,
+            PROFILE_SHADOW_FOUNDRY
+                | PROFILE_SHADOW_FOUNDRY_ASTRA
+                | PROFILE_SHADOW_FOUNDRY_SOL
+        ) || ACTIVE_OPENCLAW_MODELS.contains(&trimmed)
+    }
+
+    /// Deterministically routes a reasoning task tier to the active OpenClaw / Foundry model
+    /// (`shadow-foundry/model-router` or `shadow-foundry/gpt-6.2-astra`) with PUMA context hygiene verification.
+    pub fn route_tier(tier: ModelTier, prompt: &str, max_tokens_approx: usize) -> RouteDecision {
+        let (provider, model_name) = match tier {
+            ModelTier::LocalDeterministicZeroToken => (
+                "local-zero-token".to_string(),
+                "bit-vector-kuzu-cpg".to_string(),
+            ),
+            ModelTier::FastWorkerFlashOrQwen => (
+                PROFILE_SHADOW_FOUNDRY.to_string(),
+                "shadow-foundry/model-router".to_string(),
+            ),
+            ModelTier::MathSpecialistDeepSeekR1 => (
+                PROFILE_SHADOW_FOUNDRY_ASTRA.to_string(),
+                "shadow-foundry/gpt-6.2-astra".to_string(),
+            ),
+            ModelTier::StrategicChiefScientistArgon => (
+                PROFILE_SHADOW_FOUNDRY_ASTRA.to_string(),
+                "gpt62astra/gpt-6.2-astra".to_string(),
+            ),
+        };
+        RouteDecision {
+            tier,
+            provider,
+            model_name,
+            puma_context_hygiene_verified: Self::verify_puma_context_hygiene(
+                prompt,
+                max_tokens_approx,
+            ),
+        }
     }
 }
 
@@ -168,11 +222,14 @@ impl OpenClawSolBridge {
             ));
         }
 
-        // 2. Validate profile
-        if req.profile != PROFILE_SHADOW_FOUNDRY_SOL && req.profile != PROFILE_SHADOW_FOUNDRY {
+        // 2. Validate profile (supports shadow-foundry / model-router, shadow-foundry-astra / gpt-6.2-astra, shadow-foundry-sol)
+        if !Self::is_valid_openclaw_profile(&req.profile) {
             return Err(format!(
-                "InvalidProfile: '{}'. Expected '{}' or '{}'",
-                req.profile, PROFILE_SHADOW_FOUNDRY_SOL, PROFILE_SHADOW_FOUNDRY
+                "InvalidProfile: '{}'. Expected '{}', '{}', or '{}'",
+                req.profile,
+                PROFILE_SHADOW_FOUNDRY,
+                PROFILE_SHADOW_FOUNDRY_ASTRA,
+                PROFILE_SHADOW_FOUNDRY_SOL
             ));
         }
 
@@ -299,5 +356,43 @@ impl OpenClawSolBridge {
             gateway_port_used: ports.primary_port,
             execution_duration_ms: duration_ms,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_openclaw_foundry_profiles_and_astra_model_routing() {
+        assert_eq!(PROFILE_SHADOW_FOUNDRY, "shadow-foundry");
+        assert_eq!(PROFILE_SHADOW_FOUNDRY_ASTRA, "shadow-foundry-astra");
+        assert_eq!(PROFILE_SHADOW_FOUNDRY_SOL, "shadow-foundry-sol");
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile(PROFILE_SHADOW_FOUNDRY));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile(PROFILE_SHADOW_FOUNDRY_ASTRA));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile(PROFILE_SHADOW_FOUNDRY_SOL));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile("model-router"));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile("shadow-foundry/model-router"));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile("gpt-6.2-astra"));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile("shadow-foundry/gpt-6.2-astra"));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile("gpt62astra/gpt-6.2-astra"));
+        assert!(OpenClawSolBridge::is_valid_openclaw_profile("gpt-6-astra"));
+        assert!(!OpenClawSolBridge::is_valid_openclaw_profile("gemini-3.8-flash"));
+
+        let fast_route = OpenClawSolBridge::route_tier(
+            ModelTier::FastWorkerFlashOrQwen,
+            "verify cetus::pool::swap flash invariant",
+            1500,
+        );
+        assert_eq!(fast_route.model_name, "shadow-foundry/model-router");
+        assert!(fast_route.puma_context_hygiene_verified);
+
+        let astra_route = OpenClawSolBridge::route_tier(
+            ModelTier::MathSpecialistDeepSeekR1,
+            "verify Q64.64 shift boundary",
+            1500,
+        );
+        assert_eq!(astra_route.model_name, "shadow-foundry/gpt-6.2-astra");
+        assert!(astra_route.puma_context_hygiene_verified);
     }
 }

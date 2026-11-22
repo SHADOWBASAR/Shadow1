@@ -764,13 +764,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut hotspot_priority_candidates: Vec<String> = Vec::new();
             let mut dynamic_feedback_priorities: Vec<String> = Vec::new();
             let markov_baseline = shadow_campaign_controller::markov::AbsorbingMarkovSystem::compute_statistics();
+            let live_monitor = shadow_rust_controller::monitor::LiveMonitor::new(
+                shadow_rust_controller::monitor::LiveTelemetryConfig::default(),
+            );
+            let monitor_topology_ok = live_monitor.validate_master_topology().is_ok();
+            let mut discounted_arm_states: std::collections::HashMap<
+                ToolArm,
+                shadow_scheduler::DiscountedUcbArmState,
+            > = std::collections::HashMap::new();
             println!(
-                "[MarkovBaseline shadow_campaign_controller] base_expected_steps={:.3} E[Steps]={:.2} E[Time]={:.1}m P(Bounty|E1)={:.4} P(Bounty)={:.4}",
+                "[MarkovBaseline shadow_campaign_controller] base_expected_steps={:.3} E[Steps]={:.2} E[Time]={:.1}m P(Bounty|E1)={:.4} (obs_ref={:.4}, A_total={:.4}, p_fail={:.5}) P(Bounty)={:.4} monitor_ok={} crates={}",
                 markov_baseline.base_expected_steps,
                 markov_baseline.expected_steps_with_retries,
                 markov_baseline.expected_time_minutes,
                 markov_baseline.conditional_bounty_prob_given_defect,
-                markov_baseline.unconditional_bounty_prob
+                shadow_observability::CASCADE_BOUNTY_GIVEN_DEFECT_PROB,
+                shadow_observability::SYSTEM_TOTAL_AVAILABILITY,
+                shadow_observability::TOOL_CLUSTER_FAILURE_PROB,
+                markov_baseline.unconditional_bounty_prob,
+                monitor_topology_ok,
+                shadow_rust_controller::bound_local_crates_count()
             );
             let mut p_accept_from_s3 = markov_baseline.conditional_bounty_prob_given_defect;
             let mut expected_steps_s0 = markov_baseline.expected_steps_with_retries;
@@ -967,9 +980,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                let (bv_projection, combined_priority_candidates) =
+                    shadow_rust_controller::search_planner::SearchPlanner::prioritize_from_dual_graph(
+                        &dual_graph,
+                        &combined_priority_candidates,
+                    );
                 println!(
-                    "[SearchPlanner] {} active (T1={}, T2={}, T3={}; AutoCombos={}, CypherPriority={}, EliteSteering={}, Hotspots={}, GraphFeedback={}, MarkovP_accept={:.3}, E[Steps]={:.2})",
+                    "[SearchPlanner] {} active (T1={}, T2={}, T3={}; BitVecNodes={}, BitVecEdges={}, AutoCombos={}, CypherPriority={}, EliteSteering={}, Hotspots={}, GraphFeedback={}, MarkovP_accept={:.3}, E[Steps]={:.2})",
                     tier_label, tier1_indices.len(), tier2_indices.len(), tier3_indices.len(),
+                    bv_projection.node_count, bv_projection.edge_count,
                     auto_combo_candidates.len(), cypher_priority_candidates.len(), elite_priority_candidates.len(),
                     hotspot_priority_candidates.len(), dynamic_feedback_priorities.len(),
                     p_accept_from_s3, expected_steps_s0
@@ -1002,6 +1021,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 last_mission_idx = Some(mission_idx);
                 *node_visit_counts.entry(mission_idx).or_insert(0) += 1;
                 let active_seed = &dynamic_missions[mission_idx];
+                let mission_reachability =
+                    shadow_rust_controller::mission_filter::verify_mission_entrypoint_reachability(
+                        active_seed,
+                    );
+                println!(
+                    "[CallGraphReachability] outer={} target={} vis={:?} callable={} hops={}",
+                    mission_reachability.outer_entrypoint,
+                    mission_reachability.target_helper_function,
+                    mission_reachability.target_visibility,
+                    mission_reachability.is_externally_callable,
+                    mission_reachability.hop_distance
+                );
 
                 // 4b. Target Package Resolution BEFORE SMT grounding & arm eligibility gating
                 let mut resolved_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
@@ -1171,6 +1202,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     active_spec.preconditions.push(format!("seed_invariant:{}", sid));
                 }
                 active_spec.preconditions.extend(kuzu_hints.clone());
+                let (_prop_spec_model, _compiled_backend_bundle) =
+                    shadow_rust_controller::search_planner::SearchPlanner::compile_mission_property_bundle(
+                        &compiled_artifacts.property_id,
+                        &active_spec.intent,
+                        &active_spec.observation,
+                        &active_seed.target_version,
+                    );
 
                 let mut emitted_movy_oracle_path: Option<std::path::PathBuf> = None;
                 if !dry_run {
@@ -1335,6 +1373,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &eligible_arms,
                     );
                 let active_arm_penalty = bandit.cognee_penalty_offset.get(&selected_arm).copied().unwrap_or(0.0);
+                let arm_cap_profile = selected_arm.capability_profile();
+                println!(
+                    "[CapabilityRegistry] arm={} framework={:?} solver_family={} reliability={:.2} timeout={}s",
+                    selected_arm.name(),
+                    arm_cap_profile.framework,
+                    arm_cap_profile.solver_family,
+                    arm_cap_profile.reliability_score,
+                    arm_cap_profile.timeout_secs
+                );
                 println!(
                     "[MissionSelection] step={} mission_idx={} mission_target={}::{}::{} (DT_{:04}) mission_score={:.4} (total_visits={}, fb_offset={:.4}, sophia_skipped={}) | selected_arm={} (eligible={}) arm_score={:.4} (cognee_penalty={:.4}, hydrated_fb={}, exploration={})",
                     iter_count,
@@ -1439,7 +1486,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &effective_ipc_dir,
                 );
                 println!(
-                    "[Gate-A DOF] target={} validated={} rejected={} objects_json={}",
+                    "[Gate-A DOF] target={} validated={} rejected={} objects_json={} checkpoint_root={}",
                     resolved_ctx.target_name,
                     gate_a_summary.validated_count,
                     gate_a_summary.rejected_count,
@@ -1447,7 +1494,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .objects_json_path
                         .as_ref()
                         .map(|p| p.display().to_string())
-                        .unwrap_or_else(|| "none".to_string())
+                        .unwrap_or_else(|| "none".to_string()),
+                    gate_a_summary
+                        .checkpoint_descriptor
+                        .as_ref()
+                        .map(|d| d.shm_root.as_str())
+                        .unwrap_or("none")
                 );
                 if gate_a_summary.rejected_count > 0 && gate_a_summary.validated_count == 0 {
                     eprintln!(
@@ -2766,7 +2818,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let sec_tool_lc = sec_tool.to_ascii_lowercase();
                     candidate.secondary_tool = sec_tool;
                     candidate.dual_tool_confirmation = sec_confirmed;
-                    candidate.primary_solver_family = selected_arm.name().to_string();
+                    candidate.primary_solver_family = arm_cap_profile.solver_family.clone();
                     candidate.secondary_solver_family = sec_family;
                     candidate.package_digest = active_seed.package_digest.clone();
                     candidate.tool_version = "v0.0.4-sovereign".to_string();
@@ -2831,12 +2883,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut cand_refs = real_evidence_refs.clone();
                     cand_refs.push(format!("sha256:{}", exec_event.raw_output_sha256));
                     candidate.evidence_refs = cand_refs;
+                    let ev_exec_status = candidate.to_evidence_execution_status(duration_ms as f64 / 1000.0);
+                    let ev_prop_status = candidate.to_evidence_property_status();
                     candidate.counterexample_witness = Some(serde_json::json!({
                         "trace": counterexample.clone().unwrap_or_default(),
                         "checkpoint": resolved_ctx.checkpoint,
                         "raw_output_sha256": exec_event.raw_output_sha256,
                         "net_accumulation_usd": net_accum_usd,
                         "temporal_zoom_window": format!("{:?}", replay_zoom_window),
+                        "evidence_execution_status": ev_exec_status,
+                        "evidence_property_status": ev_prop_status,
                     }));
 
                     let output_oracle_hits = raw_output
@@ -3558,6 +3614,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let drop_n = live_recent_candidates.len() - 20;
                     live_recent_candidates.drain(0..drop_n);
                 }
+                let arm_disc_state = discounted_arm_states
+                    .entry(selected_arm)
+                    .or_insert_with(|| shadow_scheduler::DiscountedUcbArmState::new(selected_arm.name()));
+                arm_disc_state.record_step(
+                    true,
+                    final_reward,
+                    shadow_scheduler::DEFAULT_DISCOUNT_GAMMA,
+                );
+                let pareto_fitness_5d = shadow_scheduler::ParetoFitness5D {
+                    edge_coverage: coverage_estimate,
+                    state_novelty: (measured_novel_states as f64 / 1000.0).clamp(0.0, 1.0),
+                    invariant_drift: measured_drift,
+                    reproducibility_score: measured_repro,
+                    execution_cost: duration_ms as f64 / 1000.0,
+                };
+                let iter_telemetry_span = live_monitor.build_telemetry_span(
+                    &exec_event.job_id,
+                    selected_arm.name(),
+                    duration_ms as f64,
+                    0,
+                    execution_status == "Completed",
+                );
                 if !dry_run {
                     let summary_dir = if storage_isolated || storage_args.telemetry_dir.is_some() {
                         effective_telemetry_dir.clone()
@@ -3570,6 +3648,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let summary_payload = serde_json::json!({
                             "updated_at_utc": telem_row.timestamp_utc,
                             "total_iterations": iter_count,
+                            "bound_local_crates_count": shadow_rust_controller::bound_local_crates_count(),
+                            "monitor_topology_ok": monitor_topology_ok,
+                            "exploration_reserve_ratio": shadow_scheduler::MANDATORY_EXPLORATION_RESERVE,
+                            "telemetry_span": iter_telemetry_span,
+                            "observability_baseline": live_monitor.system_reliability_baseline(),
+                            "pareto_fitness_5d": pareto_fitness_5d,
                             "e3_verified_bounties_count": live_e3_bounties_total,
                             "e2_technical_witnesses_count": live_e2_witnesses_total,
                             "gate_candidates_seen": live_gate_candidates_total,
@@ -4053,8 +4137,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::ClusterStatus => {
             let coordinator = shadow_rust_controller::cluster_coordinator::ClusterCoordinator::new();
             let summary = coordinator.get_cluster_status_summary();
+            let live_mon = shadow_rust_controller::monitor::LiveMonitor::new(
+                shadow_rust_controller::monitor::LiveTelemetryConfig::default(),
+            );
+            let topology_validation = live_mon.validate_master_topology();
+            let reliability = live_mon.system_reliability_baseline();
             println!("[CLUSTER-COORDINATOR] Project SHADOW 5-Node Hardware Topology:");
             println!("{}", serde_json::to_string_pretty(&summary)?);
+            println!(
+                "[LIVE-MONITOR] topology_valid={} bound_local_crates={} baseline={}",
+                topology_validation.is_ok(),
+                shadow_rust_controller::bound_local_crates_count(),
+                serde_json::to_string(&reliability)?
+            );
         }
 
         Commands::RouteWorkload { framework, mission_id } => {
@@ -5788,6 +5883,7 @@ struct GateASharedObjectSummary {
     validated_count: usize,
     rejected_count: usize,
     objects_json_path: Option<std::path::PathBuf>,
+    checkpoint_descriptor: Option<shadow_evidence_store::ZeroCopyCheckpointDescriptor>,
 }
 
 fn validate_and_stage_gate_a_objects(
@@ -5907,6 +6003,14 @@ fn validate_and_stage_gate_a_objects_with_dir(
             }
         }
     }
+    summary.checkpoint_descriptor = Some(
+        NormalizedResult::build_checkpoint_descriptor(
+            UnifiedFrameworkController::DEFAULT_MAINNET_CHECKPOINT,
+            UnifiedFrameworkController::DEFAULT_MAINNET_EPOCH,
+            summary.validated_count,
+            local_checkpoint_objs.len(),
+        ),
+    );
     summary
 }
 

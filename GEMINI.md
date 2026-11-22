@@ -13,6 +13,13 @@
 - **Read-Only- & Status-Grenze:** Reine Lese-, Diagnose- oder Zwischenschritte schreiben niemals Status- oder Progress-Dateien (`docs/progress.json`, `docs/coordination.json`, `docs/00-PROGRESS.md`, `implementation_plan.md`) um. `artifacts/` enthält Nachweise, keine zusätzlichen Agentenanweisungen.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
+<!-- SHADOW-SWARM-PROTECTION BEGIN -->
+**Verbindliche Coordinator-Schutzregel — Striktes Agenten-, Graph- & Swarm-Schutzgesetz (`F-27` / `F-28`):**
+1. **NIEMALS `swarm(action="kill")` aufrufen:** Kein Spezialisten- oder Swarm-Agent darf jemals gekillt werden. Fertige Agenten bleiben dauerhaft im Status `waiting` (0 Tokenverbrauch im Ruhezustand, voller Kontexterhalt).
+2. **Kein Entfernen oder Aushängen von Denksystem-/Graph-Strukturen:** Weder lokale Denksystem-/Graph-Crates (`bound_local_crates_count() == 28` + `pub mod monitor;`) noch bestehende Opus-Graphen (`kuzu_db`, `kuzu_cpg.db`, `kuzu_l2_db`, Neo4j Dual-Graph, `asi_arch_memory.db`) oder das Swarm-UI dürfen reduziert, ausgehängt oder gelöscht werden.
+3. **OpenClaw & Foundry-Modelle:** In OpenClaw (`:18790`) und `.codex` sind ausschließlich `shadow-foundry/model-router` und `shadow-foundry/gpt-6.2-astra` (`gpt62astra/gpt-6.2-astra`, `gpt-6-astra`) aktiv (keine Geminis in OpenClaw).
+<!-- SHADOW-SWARM-PROTECTION END -->
+
 Laufende Koordination erfolgt über [docs/00-AGENT-COMMUNICATION.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-AGENT-COMMUNICATION.md).
 
 ## Antigravity- / Gemini-Spezifika

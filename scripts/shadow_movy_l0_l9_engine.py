@@ -1992,6 +1992,8 @@ class MovyOfflineEngine:
         harvest_artifact_paths: Optional[List[str]] = None,
         max_campaign_targets: int = 8,
         knowledge_stores_dir: Optional[str] = None,
+        sophia_db_path: Optional[str] = None,
+        cognee_feedback_path: Optional[str] = None,
     ):
         self.workdir = workdir or ENGINE_WORKDIR
         self.kuzu_db_path = kuzu_db_path or (
@@ -2016,6 +2018,8 @@ class MovyOfflineEngine:
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.repo_root = repo_root
         self.knowledge_stores_dir = knowledge_stores_dir or os.path.join(repo_root, "data", "knowledge_stores")
+        self.sophia_db_path = sophia_db_path
+        self.cognee_feedback_path = cognee_feedback_path
 
         self.packages: List[MovePackageInfo] = []
         self.kuzu_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
@@ -2175,6 +2179,23 @@ class MovyOfflineEngine:
                 "formal_invariants_count": len(verif_invariants),
             }
 
+        adk_isolation_status: Dict[str, Any] = {"active": False, "stores": []}
+        try:
+            from src.sui_audit_workflow.adk_canonical_pipeline import KnowledgeIsolationManager
+            km_iso = KnowledgeIsolationManager()
+            adk_isolation_status = {
+                "active": True,
+                "stores": [
+                    km_iso.doku.store_type.value,
+                    km_iso.code.store_type.value,
+                    km_iso.laufzeit.store_type.value,
+                    km_iso.verifikation.store_type.value,
+                    km_iso.graph.store_type.value,
+                ],
+            }
+        except Exception as exc:
+            adk_isolation_status["error"] = str(exc)
+
         result = {
             "stores_loaded": stores_loaded,
             "stores_count": len(stores_loaded),
@@ -2185,6 +2206,7 @@ class MovyOfflineEngine:
             "verifikationswissen_invariants": verif_invariants,
             "laufzeitwissen_telemetry": laufzeit_rows,
             "graphwissen_manifest": graphwissen_manifest,
+            "adk_isolation_manager": adk_isolation_status,
         }
         if len(stores_loaded) == 5 and len(domain_patterns) >= 94:
             self._KNOWLEDGE_MAP_CACHE[cache_key] = dict(result)
@@ -2421,16 +2443,20 @@ class MovyOfflineEngine:
             entry_fns = list(bundle.get("entry_functions") or [f"{t_mod}::{t_fn}"])
 
             base_score = min(1000, 650 + len(kuzu_hints) * 25)
+            nonlinear_boost = float(bundle.get("nonlinear_boost_factor") or 1.0)
+            cognee_penalty = float(bundle.get("cognee_strategy_penalty") or 0.0)
+            effective_multiplier = max(0.60, min(1.50, nonlinear_boost + cognee_penalty))
+            adj_score = max(50, min(1500, int(round(base_score * effective_multiplier))))
             function_scores: Dict[str, int] = {
-                f"{pkg_digest}::{t_mod}::{t_fn}": base_score,
-                f"{t_mod}::{t_fn}": base_score,
-                t_fn: base_score,
+                f"{pkg_digest}::{t_mod}::{t_fn}": adj_score,
+                f"{t_mod}::{t_fn}": adj_score,
+                t_fn: adj_score,
             }
             privilege_functions: List[str] = [f"{t_mod}::{t_fn}", t_fn]
             for idx, ef in enumerate(entry_fns):
                 if ef not in privilege_functions:
                     privilege_functions.append(ef)
-                function_scores[ef] = max(100, base_score - idx * 15)
+                function_scores[ef] = max(100, int(round(max(100, base_score - idx * 15) * effective_multiplier)))
 
             control_payload = {
                 "schema_version": "shadow-movy-ipc-v1",
@@ -2466,6 +2492,12 @@ class MovyOfflineEngine:
                 "extra_oracle_source": oracle_path,
                 "grounded_smt_files": target_smt_paths,
                 "puma_metta_rules_loaded": puma_summary.get("loaded_metta_rules", []),
+                "nonlinear_loop_centrality": bundle.get("nonlinear_loop_centrality") or {},
+                "nonlinear_boost_factor": nonlinear_boost,
+                "cognee_strategy_penalty": cognee_penalty,
+                "asi_arch_fitness": bundle.get("asi_arch_fitness") or {},
+                "four_maps_snapshot_sha256": bundle.get("four_maps_snapshot_sha256"),
+                "sophia_skipped_missions": list(bundle.get("sophia_skipped_missions") or []),
                 "targets": [
                     {
                         "target": f"{t_mod}::{t_fn}",
@@ -2497,12 +2529,305 @@ class MovyOfflineEngine:
             "grounded_smt_generated_count": len(smt_files),
         }
 
+    def build_in_memory_four_maps(self, pkg_paths: List[str]) -> Dict[str, Any]:
+        """Bridge P-1: Build 4 Synchronized Maps strictly in-memory without writing to disk Kùzu DBs."""
+        from src.sui_audit_workflow.cartography_and_4maps import MathematicalCartographer
+        from src.sui_audit_workflow.memory_graph import (
+            CogneePropertyGraph,
+            ExtractedModuleGraph,
+            MoveFunctionNode,
+            MoveStructNode,
+            SophiaEpisodicMemory as WorkflowSophiaMemory,
+        )
+
+        mem_graph = WorkflowSophiaMemory(db_path=":memory:")
+        try:
+            cog_graph = CogneePropertyGraph(mem_graph)
+            cartographer = MathematicalCartographer(mem_graph, cog_graph)
+            extracted_modules: List[ExtractedModuleGraph] = []
+            seen_files: Set[str] = set()
+
+            for pp in pkg_paths or []:
+                if not os.path.isdir(pp):
+                    continue
+                pkg_name = os.path.basename(os.path.normpath(pp))
+                for root, _dirs, files in os.walk(pp):
+                    for fn in sorted(files):
+                        if not fn.endswith(".move"):
+                            continue
+                        fpath = os.path.abspath(os.path.join(root, fn))
+                        if fpath in seen_files:
+                            continue
+                        seen_files.add(fpath)
+                        try:
+                            with open(fpath, "r", encoding="utf-8", errors="ignore") as mf:
+                                src_text = mf.read()
+                            extracted_modules.append(
+                                cog_graph.extract_move_module(src_text, package_name=pkg_name, file_path=fpath)
+                            )
+                        except Exception:
+                            continue
+
+            if not extracted_modules and self.packages:
+                for pkg in self.packages:
+                    for mod_name, fns in pkg.modules.items():
+                        mod_id = f"{pkg.name}::{mod_name}"
+                        m_structs = [
+                            MoveStructNode(
+                                module_id=mod_id,
+                                name=st.name,
+                                abilities=tuple(st.abilities),
+                                fields=tuple((k, str(v)) for k, v in (st.fields or {}).items()),
+                                classification=(
+                                    "capability" if st.is_cap else (
+                                        "shared_or_owned_object" if st.is_shared else "value_struct"
+                                    )
+                                ),
+                                line_start=1,
+                                line_end=1,
+                                content_sha256=hashlib.sha256(f"{mod_id}::{st.name}".encode()).hexdigest(),
+                            )
+                            for st in pkg.structs.values()
+                        ]
+                        m_funcs = [
+                            MoveFunctionNode(
+                                module_id=mod_id,
+                                name=fn.name,
+                                visibility=fn.visibility,
+                                params=tuple(fn.params),
+                                return_type=str(fn.return_type or "()"),
+                                mutates_shared=bool(fn.writes_shared),
+                                uses_clock_or_oracle=bool(fn.reads_feed),
+                                checks_staleness=any(bool(r.get("max_age_guard")) for r in fn.reads_feed),
+                                checks_version=bool(fn.asserts_version),
+                                has_div_before_mul=(fn.rounding_dir == "DOWN" and fn.scale_factor > 1),
+                                uses_public_transfer_on_cap=False,
+                                issues_hot_potato=(),
+                                consumes_hot_potato=(),
+                                line_start=fn.line_no,
+                                line_end=fn.line_no,
+                                content_sha256=hashlib.sha256(fn.id.encode()).hexdigest(),
+                            )
+                            for fn in fns
+                        ]
+                        extracted_modules.append(
+                            ExtractedModuleGraph(
+                                package_name=pkg.name,
+                                module_id=mod_id,
+                                file_path=pkg.root_path,
+                                file_sha256=hashlib.sha256(mod_id.encode()).hexdigest(),
+                                imports=[],
+                                structs=m_structs,
+                                functions=m_funcs,
+                            )
+                        )
+
+            pkg_versions = [f"{p.name}:v{p.version}" for p in self.packages] or ["mainnet:v1"]
+            snapshot = cartographer.build_four_maps(extracted_modules, package_versions=pkg_versions)
+            return {
+                "in_memory_only": True,
+                "snapshot_sha256": snapshot.snapshot_sha256,
+                "module_count": int(snapshot.program_map.get("module_count", 0)),
+                "causal_edges_count": len(snapshot.causal_map.get("causal_edges", [])),
+                "oracle_consumers_count": len(snapshot.economic_map.get("oracle_consumers", [])),
+                "rounding_drift_paths_count": len(snapshot.economic_map.get("rounding_drift_paths", [])),
+                "unversioned_shared_mutations_count": len(snapshot.state_map.get("unversioned_shared_mutations", [])),
+                "economic_entities_count": len(snapshot.economic_map.get("navi_and_defi_entities", [])),
+                "supported_causal_edge_types": list(snapshot.causal_map.get("supported_causal_edge_types", [])),
+            }
+        finally:
+            mem_graph.close()
+
+    def compute_nonlinear_pool_metrics(self) -> Dict[str, Any]:
+        """Bridge P-2: Compute loop amplification centrality & insolvency cascades via NonlinearGraphEngine."""
+        from src.sui_audit_workflow.nonlinear_graph_engine import NonlinearGraphEngine
+
+        nl_engine = NonlinearGraphEngine()
+        loop_centrality = nl_engine.compute_loop_amplification_centrality()
+        cascade_report = nl_engine.simulate_insolvency_propagation(
+            shock_protocol="Cetus",
+            shock_magnitude_usd=10_000_000.0,
+        )
+
+        pool_to_proto = {
+            "cetus_clmm": "Cetus",
+            "w9_clmm_hydrated": "Cetus",
+            "navi_prime": "NAVI_Prime",
+            "scallop_protocol": "Scallop",
+            "suilend": "Suilend",
+            "deepbook": "DeepBook_v3",
+            "w10_orderbook_hydrated": "DeepBook_v3",
+        }
+        pool_boost_factors: Dict[str, float] = {}
+        for pool_name, proto_key in pool_to_proto.items():
+            metrics = loop_centrality.get(proto_key, {})
+            amp_sum = float(metrics.get("amplification_product_sum", 0.0))
+            pool_boost_factors[pool_name] = round(1.0 + min(0.5, amp_sum / 100.0), 4)
+
+        return {
+            "loop_centrality": loop_centrality,
+            "pool_boost_factors": pool_boost_factors,
+            "insolvency_cascade": {
+                "initial_shock_protocol": cascade_report.initial_shock_protocol,
+                "shock_magnitude_usd": cascade_report.shock_magnitude_usd,
+                "participating_cycles_count": cascade_report.participating_cycles_count,
+                "max_amplification_product": cascade_report.max_amplification_product,
+                "protocols_insolvent": list(cascade_report.protocols_insolvent),
+                "systemic_bad_debt_accumulated": cascade_report.systemic_bad_debt_accumulated,
+                "is_catastrophic": cascade_report.is_catastrophic,
+            },
+        }
+
+    def filter_refuted_missions_with_sophia_readonly(
+        self,
+        synthesis_result: Dict[str, Any],
+        corpus_sha256: str = "pkg16_non_triplet",
+    ) -> Dict[str, Any]:
+        """Bridge P-5a: Strictly read-only Sophia III negative-cache filter (`should_skip_mission_key`).
+
+        Uses SQLite URI `?mode=ro` + `.backup()` into `:memory:` so `data/memory/asi_arch_memory.db`
+        is never opened read-write or modified.
+        """
+        from pathlib import Path
+        from edge_memory.sophia_episodic_memory import (
+            SophiaEpisodicMemory,
+            SophiaMissionKey,
+            _default_sophia_db_path,
+        )
+
+        db_path = self.sophia_db_path or _default_sophia_db_path()
+        mem_sophia = SophiaEpisodicMemory(db_path=":memory:")
+        source_exists = bool(db_path and db_path != ":memory:" and os.path.isfile(db_path))
+        if source_exists:
+            ro_uri = f"file:{Path(db_path).resolve().as_posix()}?mode=ro"
+            ro_conn = sqlite3.connect(ro_uri, uri=True, timeout=5.0)
+            try:
+                ro_conn.backup(mem_sophia.conn)
+            finally:
+                ro_conn.close()
+
+        checked_count = 0
+        skipped_missions: List[Dict[str, Any]] = []
+        by_target = synthesis_result.get("by_target") or {}
+        try:
+            for t_name, bundle in by_target.items():
+                invs = list(bundle.get("invariants") or [])
+                kept_invs: List[Dict[str, Any]] = []
+                skipped_for_target: List[Dict[str, Any]] = []
+                pkg_digest = str(bundle.get("package_id") or t_name)
+                mod_name = str(bundle.get("target_module") or t_name)
+                for inv in invs:
+                    inv_id = str(inv.get("invariant_id") or "")
+                    mission_key = SophiaMissionKey(
+                        package_digest=pkg_digest,
+                        checkpoint_or_state_hash=str(PINNED_CHECKPOINT),
+                        property_id=inv_id,
+                        object_type_binding_hash=mod_name,
+                        seed_corpus_digest=str(corpus_sha256 or "pkg16_non_triplet"),
+                        tool_policy_version="movy_v0.0.4",
+                    )
+                    checked_count += 1
+                    skip, ep, _ms = mem_sophia.should_skip_mission_key(mission_key)
+                    if skip:
+                        rec = {
+                            "target": t_name,
+                            "invariant_id": inv_id,
+                            "mission_key_hash": mission_key.compute_hash(),
+                            "episode_id": ep.episode_id if ep else None,
+                            "verdict": ep.verdict if ep else "dead_end_refuted",
+                        }
+                        skipped_for_target.append(rec)
+                        skipped_missions.append(rec)
+                    else:
+                        kept_invs.append(inv)
+                bundle["invariants"] = kept_invs
+                bundle["sophia_skipped_missions"] = skipped_for_target
+        finally:
+            mem_sophia.close()
+
+        return {
+            "read_only": True,
+            "source_db_path": db_path,
+            "source_db_exists": source_exists,
+            "checked_count": checked_count,
+            "skipped_count": len(skipped_missions),
+            "skipped_missions": skipped_missions,
+        }
+
+    def compute_cognee_strategy_penalties(self, synthesis_result: Dict[str, Any]) -> Dict[str, float]:
+        """Bridge P-5b: Query Cognee ECL strategy penalties (non-zero penalties bounded to [-0.40, -0.15])."""
+        from edge_memory.cognee_ecl_pipeline import CogneeEclPipeline
+
+        cognee = CogneeEclPipeline(storage_path=self.cognee_feedback_path)
+        penalties: Dict[str, float] = {}
+        by_target = synthesis_result.get("by_target") or {}
+        for t_name, bundle in by_target.items():
+            arm_candidates = [t_name, f"movy_{t_name}"]
+            for inv in bundle.get("invariants") or []:
+                cat = str(inv.get("category") or "").strip()
+                if cat:
+                    arm_candidates.append(cat)
+            raw_vals = [float(cognee.get_strategy_penalty(arm)) for arm in arm_candidates]
+            min_pen = min(raw_vals) if raw_vals else 0.0
+            if min_pen < 0.0:
+                bounded = round(max(-0.40, min(-0.15, min_pen)), 4)
+            else:
+                bounded = 0.0
+            bundle["cognee_strategy_penalty"] = bounded
+            penalties[t_name] = bounded
+        return penalties
+
+    def score_synthesis_with_asi_arch(
+        self,
+        synthesis_result: Dict[str, Any],
+        puma_summary: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Bridge P-3: Evaluate synthesized pool missions with 10-Layer ASI-Arch Pareto fitness."""
+        from src.sui_audit_workflow.asi_arch_swarm import compute_asi_arch_fitness
+
+        by_target = synthesis_result.get("by_target") or {}
+        per_target: Dict[str, Dict[str, Any]] = {}
+        scores: List[float] = []
+        for t_name, bundle in by_target.items():
+            invs = bundle.get("invariants") or []
+            total_invs = max(1, len(invs))
+            approved_invs = sum(1 for inv in invs if inv.get("puma_validated", True))
+            rejected_invs = max(0, total_invs - approved_invs)
+            recall = min(1.0, (approved_invs + len(bundle.get("kuzu_hints") or []) * 0.1) / (total_invs + 0.5))
+            fpr = min(1.0, rejected_invs / total_invs)
+            cost_ms = float(max(50.0, len(invs) * 120.0 + len(bundle.get("ptb_commands") or []) * 40.0))
+            fv = compute_asi_arch_fitness(
+                compile_success=bool(invs),
+                true_positive_recall=recall,
+                false_positive_rate=fpr,
+                verification_cost_ms=cost_ms,
+            )
+            fv_dict = {
+                "compile_success": fv.compile_success,
+                "true_positive_recall": round(fv.true_positive_recall, 4),
+                "false_positive_rate": round(fv.false_positive_rate, 4),
+                "verification_cost_ms": fv.verification_cost_ms,
+                "composite_score": fv.composite_score,
+            }
+            bundle["asi_arch_fitness"] = fv_dict
+            per_target[t_name] = fv_dict
+            scores.append(fv.composite_score)
+
+        return {
+            "mean_composite_score": round(sum(scores) / len(scores), 4) if scores else 0.0,
+            "targets_scored": len(per_target),
+            "puma_total_checked": puma_summary.get("total_checked", 0),
+            "by_target": per_target,
+        }
+
     def run_autonomous_non_triplet_cycle(
         self,
         pkg_paths: List[str],
         w_queries_results: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Execute PKG-14 live cycle: 5 Knowledge Stores + 101 Domain Patterns + Kùzu CPG + TreeTracer -> Non-Triplet Synthesis -> PUMA MeTTa -> Oracles/Control/SMT2."""
+        """Execute PKG-14 + PKG-16 live cycle: 5 Knowledge Stores + 4-Maps (in-memory) + NonlinearGraph +
+        Kùzu CPG + TreeTracer -> Non-Triplet Synthesis -> Sophia Read-Only Filter + Cognee Penalty +
+        PUMA MeTTa + ASI-Arch Fitness -> Oracles/Control/SMT2."""
         from src.sui_audit_workflow.combinatorics_engine import (
             CANONICAL_ACTIVE_POOL_TARGETS,
             synthesize_adaptive_non_triplet_missions,
@@ -2513,6 +2838,8 @@ class MovyOfflineEngine:
         knowledge_map["treetrace_feedback"] = treetrace_feedback
 
         cpg_sync = self.sync_kuzu_cpg_and_extract_taint_flows(pkg_paths, treetrace_feedback)
+        four_maps_summary = self.build_in_memory_four_maps(pkg_paths)
+        nonlinear_summary = self.compute_nonlinear_pool_metrics()
         active_targets: List[Any] = list(self.packages) if self.packages else list(CANONICAL_ACTIVE_POOL_TARGETS)
 
         synthesis = synthesize_adaptive_non_triplet_missions(
@@ -2523,7 +2850,26 @@ class MovyOfflineEngine:
             knowledge_map=knowledge_map,
             include_canonical_pools=True,
         )
+
+        pool_boosts = nonlinear_summary.get("pool_boost_factors") or {}
+        loop_centrality = nonlinear_summary.get("loop_centrality") or {}
+        for t_name, bundle in (synthesis.get("by_target") or {}).items():
+            bundle["nonlinear_boost_factor"] = float(pool_boosts.get(t_name, 1.0))
+            bundle["nonlinear_loop_centrality"] = loop_centrality
+            bundle["four_maps_snapshot_sha256"] = four_maps_summary.get("snapshot_sha256")
+        for coupling in (synthesis.get("two_pool_couplings") or []) + (synthesis.get("n_pool_dynamic_couplings") or []):
+            if isinstance(coupling, dict):
+                protos = coupling.get("protocols") or []
+                boosts = [float(pool_boosts.get(p, 1.0)) for p in protos]
+                coupling["nonlinear_boost_factor"] = max(boosts) if boosts else 1.0
+
+        sophia_summary = self.filter_refuted_missions_with_sophia_readonly(
+            synthesis,
+            corpus_sha256=str(knowledge_map.get("codewissen_projection", {}).get("source_sha256") or "pkg16_non_triplet"),
+        )
+        cognee_penalties = self.compute_cognee_strategy_penalties(synthesis)
         puma_summary = self.validate_invariants_with_puma(synthesis)
+        asi_arch_summary = self.score_synthesis_with_asi_arch(synthesis, puma_summary)
         published_artifacts = self.publish_autonomous_pool_artifacts(synthesis, puma_summary)
 
         return {
@@ -2531,8 +2877,14 @@ class MovyOfflineEngine:
             "triplet_constraint_removed": True,
             "supported_k_arities": synthesis.get("supported_k_arities", [1, 2, 3, 4]),
             "knowledge_stores_loaded": knowledge_map.get("stores_loaded", []),
+            "adk_isolation_manager": knowledge_map.get("adk_isolation_manager", {}),
             "domain_patterns_count": knowledge_map.get("domain_patterns_count", 0),
             "treetrace_feedback_count": len(treetrace_feedback),
+            "four_maps": four_maps_summary,
+            "nonlinear_graph": nonlinear_summary,
+            "sophia_readonly_filter": sophia_summary,
+            "cognee_penalties": cognee_penalties,
+            "asi_arch_fitness": asi_arch_summary,
             "kuzu_cpg_sync": {
                 "method_available": cpg_sync.get("method_available", False),
                 "populated": cpg_sync.get("populated", False),
@@ -2968,7 +3320,15 @@ class MovyOfflineEngine:
         k_populate_errors: List[str] = []
         w_queries_results: Dict[str, Any] = {}
 
-        staging_graph = KuzuL2Graph(db_path=staging_path)
+        graphnosis_engine = None
+        try:
+            from edge_memory.graphnosis_engine import GraphnosisEngine
+            gai_path = os.path.join(os.path.dirname(os.path.abspath(self.kuzu_db_path)), "shadow_engram.gai")
+            graphnosis_engine = GraphnosisEngine(file_path=gai_path)
+        except Exception:
+            graphnosis_engine = None
+
+        staging_graph = KuzuL2Graph(db_path=staging_path, graphnosis_engine=graphnosis_engine)
         try:
             if staging_graph.ensure_open(read_only=False):
                 if not getattr(staging_graph, "read_only", False):

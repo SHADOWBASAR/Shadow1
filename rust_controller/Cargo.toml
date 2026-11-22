@@ -46,26 +46,34 @@ prost = "0.13"
 prost-types = "0.13"
 flate2 = "1.0"
 
-# Local Crates (9 active in crates/*; 7 zero-call linker stubs removed in PKG-09)
+# Local Crates (16 active in crates/*; all 8 Denksystem/Graph crates restored and wired in PKG-15)
 shadow-campaign-controller = { path = "../crates/campaign-controller" }
+shadow-capability-registry = { path = "../crates/capability-registry" }
 shadow-context-builder = { path = "../crates/context-builder" }
 shadow-domain = { path = "../crates/domain" }
+shadow-evidence-store = { path = "../crates/evidence-store" }
+shadow-graph-model = { path = "../crates/graph-model" }
+shadow-graph-projection = { path = "../crates/graph-projection" }
+shadow-graph-store = { path = "../crates/graph-store" }
 shadow-model-router = { path = "../crates/model-router" }
+shadow-observability = { path = "../crates/observability" }
 shadow-property-backends = { path = "../crates/property-backends" }
 shadow-property-model = { path = "../crates/property-model" }
 shadow-replay = { path = "../crates/replay" }
 shadow-scheduler = { path = "../crates/scheduler" }
+shadow-search-planner = { path = "../crates/search-planner" }
 shadow-validators = { path = "../crates/validators" }
 
-# Movy Adapted Crates (6 active in crates_movy_adapted/*; movy_adapter_graph linker stub removed in PKG-09)
+# Movy Adapted Crates (7 active in crates_movy_adapted/*; movy_adapter_graph restored and wired in PKG-15)
 movy_adapter_dof = { path = "../crates_movy_adapted/movy_adapter_dof" }
 movy_adapter_flash = { path = "../crates_movy_adapted/movy_adapter_flash" }
+movy_adapter_graph = { path = "../crates_movy_adapted/movy_adapter_graph" }
 movy_adapter_oracles = { path = "../crates_movy_adapted/movy_adapter_oracles" }
 movy_adapter_orchestrator = { path = "../crates_movy_adapted/movy_adapter_orchestrator" }
 movy_adapter_sequence = { path = "../crates_movy_adapted/movy_adapter_sequence" }
 movy_adapter_smt = { path = "../crates_movy_adapted/movy_adapter_smt" }
 
-# Tool Adapters (5 in adapters/*; shadow-adapter-rust-fuzz kept for tests/framework_evidence.rs)
+# Tool Adapters (5 in adapters/*)
 shadow-adapter-decompiler = { path = "../adapters/decompiler" }
 shadow-adapter-rust-fuzz = { path = "../adapters/rust-fuzz" }
 shadow-adapter-sui-compiler = { path = "../adapters/sui-compiler" }
