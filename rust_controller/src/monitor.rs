@@ -40,7 +40,7 @@ impl Default for LiveTelemetryConfig {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "model-router".to_string());
+            .unwrap_or_else(|| "shadow-foundry/model-router".to_string());
         Self {
             vm1_ip,
             vm1_port: 9090,
@@ -131,20 +131,7 @@ impl LiveMonitor {
         if self.config.frameworks_count != 10 {
             return Err(format!("Expected 10 frameworks, found {}", self.config.frameworks_count));
         }
-        let allowed_models = [
-            "model-router",
-            "shadow-foundry/model-router",
-            "gpt-6.2-astra",
-            "shadow-foundry/gpt-6.2-astra",
-            "gpt62astra/gpt-6.2-astra",
-            "gpt-6-astra",
-            "gpt-6.1-sol",
-            "shadow-foundry",
-            "shadow-foundry-astra",
-            "shadow-foundry-sol",
-            "gemini-2.5-flash",
-            "gemini-2.5-pro",
-        ];
+        let allowed_models = ["shadow-foundry/model-router", "shadow-foundry/gpt-6.2-astra"];
         if !allowed_models.contains(&self.config.subagent_model.as_str()) {
             return Err(format!("Invalid subagent model: {}", self.config.subagent_model));
         }
@@ -235,7 +222,7 @@ mod tests {
         let monitor = LiveMonitor::new(LiveTelemetryConfig::default());
         assert!(monitor.validate_master_topology().is_ok());
         assert_eq!(monitor.config.frameworks_count, 10);
-        assert_eq!(monitor.config.subagent_model, "model-router");
+        assert_eq!(monitor.config.subagent_model, "shadow-foundry/model-router");
         assert_eq!(monitor.config.spanner_doc_table, "ShadowDocumentationIndex");
         assert!(
             matches!(monitor.config.vm1_ip.as_str(), "10.156.0.2" | "127.0.0.1" | "shadow-control"),
@@ -246,15 +233,7 @@ mod tests {
         assert_eq!(monitor.config.gcp_project_vm1, "shadow-511912");
         assert!(monitor.config.verified_shared_objects.len() >= 10);
 
-        for active_model in [
-            "model-router",
-            "shadow-foundry/model-router",
-            "gpt-6.2-astra",
-            "shadow-foundry/gpt-6.2-astra",
-            "gpt62astra/gpt-6.2-astra",
-            "gpt-6-astra",
-            "gpt-6.1-sol",
-        ] {
+        for active_model in ["shadow-foundry/model-router", "shadow-foundry/gpt-6.2-astra"] {
             let mut cfg = LiveTelemetryConfig::default();
             cfg.subagent_model = active_model.to_string();
             assert!(
@@ -264,9 +243,14 @@ mod tests {
             );
         }
 
-        let mut bad_cfg = LiveTelemetryConfig::default();
-        bad_cfg.subagent_model = "gemini-3.8-flash".to_string();
-        assert!(LiveMonitor::new(bad_cfg).validate_master_topology().is_err());
+        for rejected_model in ["model-router", "gpt-6.2-astra", "gpt62astra/gpt-6.2-astra", "gpt-6-astra", "gpt-6.1-sol", "shadow-foundry", "shadow-foundry-astra", "shadow-foundry-sol", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.8-flash"] {
+            let mut cfg = monitor.config.clone();
+            cfg.subagent_model = rejected_model.to_string();
+            assert_eq!(
+                LiveMonitor::new(cfg).validate_master_topology(),
+                Err(format!("Invalid subagent model: {}", rejected_model))
+            );
+        }
 
         let span = monitor.build_telemetry_span("trace-001", "daemon_iter", 42.5, 0, true);
         assert_eq!(span.trace_id, "trace-001");

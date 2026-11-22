@@ -2057,6 +2057,10 @@ impl DomainKnowledgeIndex {
                     }
                     if let Some(assertions) = assertions_map {
                         for aval in assertions.values() {
+                            // Only confirmed assertions supply rules; structural edges are independent.
+                            if aval.get("status").and_then(|v| v.as_str()) != Some("CONFIRMED") {
+                                continue;
+                            }
                             let subj = aval
                                 .get("subject_node_id")
                                 .and_then(|v| v.as_str())
