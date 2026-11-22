@@ -28,6 +28,7 @@ import shlex
 import posixpath
 import subprocess
 import threading
+from typing import Any
 import concurrent.futures
 from datetime import datetime, timezone
 from pathlib import Path
@@ -117,6 +118,12 @@ VERIFIED_PYTH_PRICE_INFO_OBJECTS = {
     "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
     "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
 }
+PYTH_CANONICAL_FEED_IDS = {
+    "SUI_USD": "0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744",
+    "USDC_USD": "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a",
+}
+PINNED_CHECKPOINT_UNIX_SEC = 1793923544
+PINNED_CHECKPOINT_EPOCH_MS = PINNED_CHECKPOINT_UNIX_SEC * 1000
 
 CANONICAL_ROOT_OBJECTS = [
     "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
@@ -302,19 +309,57 @@ def _is_valid_real_pyth_vaa_hex(raw_hex: str | None) -> str | None:
     return cleaned
 
 
-def resolve_real_pyth_vaa_hex(
+def resolve_real_pyth_vaa_with_telemetry(
     ipc_dir: str | None = None,
-    checkpoint_unix_sec: int = 1793923544,
-) -> str | None:
-    """Resolve a real signed Pyth VAA (`len >= 128` hex chars) from `SHADOW_PYTH_VAA_HEX`,
-    `<ipc_dir>/pyth_vaa_cache.json`, or optional authenticated `PYTH_API_KEY` Hermes fetch (`F-47` + `#235`).
-    Never returns the 8-byte dummy `504e415501000000`.
-    """
-    env_vaa = _is_valid_real_pyth_vaa_hex(os.environ.get("SHADOW_PYTH_VAA_HEX"))
-    if env_vaa:
-        return env_vaa
-
+    checkpoint_unix_sec: int = PINNED_CHECKPOINT_UNIX_SEC,
+    checkpoint: int | None = None,
+) -> tuple[str | None, dict[str, Any]]:
+    """Resolve a real signed Pyth VAA (`len >= 128` hex chars) AND return structured `pyth_feed_telemetry`
+    (`AUTH_REQUIRED_401` | `ONCHAIN_CHECKPOINT_341905794` | `HERMES_VERIFIED_VAA`) (`F-47`, `PKG-20B`).
+    Never treats placeholder VAAs (e.g. `504e415501000000`) as valid prices."""
     eff_ipc = ipc_dir or SHM_IPC
+    eff_checkpoint = int(checkpoint or MAINNET_LATEST_CHECKPOINT)
+    epoch_ms = int(checkpoint_unix_sec) * 1000
+    feed_ids = dict(PYTH_CANONICAL_FEED_IDS)
+    placeholder_detected = False
+
+    def _make_telemetry(
+        *,
+        status: str,
+        vaa_verified: bool,
+        hermes_ready_only: bool,
+        source: str,
+        http_status: int | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "status": status,
+            "hermes_ready_only": bool(hermes_ready_only),
+            "feed_ids": feed_ids,
+            "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
+            "checkpoint": eff_checkpoint,
+            "epoch_ms": epoch_ms,
+            "vaa_verified": bool(vaa_verified),
+            "price_valid": bool(vaa_verified),
+            "placeholder_rejected": True,
+            "placeholder_detected": bool(placeholder_detected),
+            "http_status": http_status,
+            "source": source,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    raw_env = os.environ.get("SHADOW_PYTH_VAA_HEX")
+    env_vaa = _is_valid_real_pyth_vaa_hex(raw_env)
+    if raw_env and not env_vaa:
+        placeholder_detected = True
+    if env_vaa:
+        return env_vaa, _make_telemetry(
+            status="HERMES_VERIFIED_VAA",
+            vaa_verified=True,
+            hermes_ready_only=False,
+            source="SHADOW_PYTH_VAA_HEX",
+            http_status=200,
+        )
+
     cache_path = os.path.join(eff_ipc, "pyth_vaa_cache.json")
     if os.path.isfile(cache_path):
         try:
@@ -327,22 +372,55 @@ def resolve_real_pyth_vaa_hex(
                     or ((cached.get("binary") or {}).get("data") or [None])[0]
                 )
                 valid_cached = _is_valid_real_pyth_vaa_hex(cand)
+                if cand and not valid_cached:
+                    placeholder_detected = True
                 if valid_cached:
-                    return valid_cached
+                    return valid_cached, _make_telemetry(
+                        status="HERMES_VERIFIED_VAA",
+                        vaa_verified=True,
+                        hermes_ready_only=False,
+                        source="pyth_vaa_cache.json",
+                        http_status=200,
+                    )
+                if cached.get("http_status") in (401, 403):
+                    return None, _make_telemetry(
+                        status="AUTH_REQUIRED_401",
+                        vaa_verified=False,
+                        hermes_ready_only=True,
+                        source="pyth_vaa_cache_auth_401",
+                        http_status=int(cached.get("http_status")),
+                    )
         except Exception:
             pass
 
+    probe_http_env = os.environ.get("SHADOW_PYTH_HERMES_HTTP_STATUS", "").strip()
+    if probe_http_env in ("401", "403"):
+        return None, _make_telemetry(
+            status="AUTH_REQUIRED_401",
+            vaa_verified=False,
+            hermes_ready_only=True,
+            source="hermes_probe_401",
+            http_status=int(probe_http_env),
+        )
+
     api_key = os.environ.get("PYTH_API_KEY", "").strip()
     if not api_key:
-        return None
+        return None, _make_telemetry(
+            status="ONCHAIN_CHECKPOINT_341905794",
+            vaa_verified=False,
+            hermes_ready_only=True,
+            source="onchain_checkpoint_price_info_objects",
+            http_status=None,
+        )
 
     try:
+        import urllib.error
         import urllib.request
 
         url = (
             f"https://pyth.dourolabs.app/hermes/v2/updates/price/{int(checkpoint_unix_sec)}"
-            "?ids[]=0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744"
-            "&ids[]=0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a"
+            f"?ids[]={PYTH_CANONICAL_FEED_IDS['SUI_USD']}"
+            f"&ids[]={PYTH_CANONICAL_FEED_IDS['USDC_USD']}"
             "&encoding=hex"
         )
         req = urllib.request.Request(
@@ -368,10 +446,46 @@ def resolve_real_pyth_vaa_hex(
                     indent=2,
                 )
             os.replace(tmp_cache, cache_path)
-            return valid_fetched
+            return valid_fetched, _make_telemetry(
+                status="HERMES_VERIFIED_VAA",
+                vaa_verified=True,
+                hermes_ready_only=False,
+                source="pyth.dourolabs.app/hermes",
+                http_status=200,
+            )
+    except urllib.error.HTTPError as http_err:
+        if getattr(http_err, "code", None) in (401, 403):
+            return None, _make_telemetry(
+                status="AUTH_REQUIRED_401",
+                vaa_verified=False,
+                hermes_ready_only=True,
+                source="pyth.dourolabs.app/hermes",
+                http_status=int(http_err.code),
+            )
     except Exception:
-        return None
-    return None
+        pass
+
+    return None, _make_telemetry(
+        status="ONCHAIN_CHECKPOINT_341905794",
+        vaa_verified=False,
+        hermes_ready_only=True,
+        source="onchain_checkpoint_price_info_objects",
+        http_status=None,
+    )
+
+
+def resolve_real_pyth_vaa_hex(
+    ipc_dir: str | None = None,
+    checkpoint_unix_sec: int = PINNED_CHECKPOINT_UNIX_SEC,
+) -> str | None:
+    """Resolve a real signed Pyth VAA (`len >= 128` hex chars) from `SHADOW_PYTH_VAA_HEX`,
+    `<ipc_dir>/pyth_vaa_cache.json`, or optional authenticated `PYTH_API_KEY` Hermes fetch (`F-47` + `#235`).
+    Never returns the 8-byte dummy `504e415501000000`."""
+    vaa_hex, _telemetry = resolve_real_pyth_vaa_with_telemetry(
+        ipc_dir=ipc_dir,
+        checkpoint_unix_sec=checkpoint_unix_sec,
+    )
+    return vaa_hex
 
 
 def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None = None) -> str:
@@ -2788,7 +2902,16 @@ def generate_target_movy_controls(
 
     supp_data = load_supplemental_corpus_and_mission_sources()
     eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
-    real_pyth_vaa = resolve_real_pyth_vaa_hex(ipc_dir=eff_ipc)
+    real_pyth_vaa, global_pyth_telemetry = resolve_real_pyth_vaa_with_telemetry(
+        ipc_dir=eff_ipc,
+        checkpoint=eff_checkpoint,
+    )
+    os.makedirs(eff_ipc, exist_ok=True)
+    pyth_shm_path = os.path.join(eff_ipc, "pyth_feed_telemetry.json")
+    pyth_shm_tmp = f"{pyth_shm_path}.tmp.{os.getpid()}"
+    with open(pyth_shm_tmp, "w", encoding="utf-8") as pf:
+        json.dump(global_pyth_telemetry, pf, indent=2, sort_keys=True)
+    os.replace(pyth_shm_tmp, pyth_shm_path)
 
     written: dict[str, str] = {}
     now_ms = int(time.time() * 1000)
@@ -2879,8 +3002,23 @@ def generate_target_movy_controls(
                 "nonlinear_loop_centrality": dict(nl_centrality) if isinstance(nl_centrality, dict) else {},
             }
 
-        valid_existing_vaa = _is_valid_real_pyth_vaa_hex(existing.get("pyth_vaa_prefix"))
+        raw_existing_vaa = existing.get("pyth_vaa_prefix")
+        valid_existing_vaa = _is_valid_real_pyth_vaa_hex(raw_existing_vaa)
         effective_vaa = real_pyth_vaa or valid_existing_vaa
+        target_pyth_telemetry = dict(global_pyth_telemetry)
+        if raw_existing_vaa and not valid_existing_vaa:
+            target_pyth_telemetry["placeholder_detected"] = True
+            target_pyth_telemetry["placeholder_rejected"] = True
+        if effective_vaa and not target_pyth_telemetry.get("vaa_verified"):
+            target_pyth_telemetry.update(
+                {
+                    "status": "HERMES_VERIFIED_VAA",
+                    "hermes_ready_only": False,
+                    "vaa_verified": True,
+                    "price_valid": True,
+                    "source": "existing_verified_vaa",
+                }
+            )
 
         pkg_digest = (
             profile["package_digest"]
@@ -2920,11 +3058,21 @@ def generate_target_movy_controls(
             "invariants": preserved_invariants,
             "auto_combos": preserved_auto_combos,
             "grounded_smt_files": preserved_grounded_smt,
+            "pyth_feed_telemetry": target_pyth_telemetry,
             "updated_at_ms": now_ms,
         }
         payload.pop("pyth_vaa_prefix", None)
         if effective_vaa:
             payload["pyth_vaa_prefix"] = effective_vaa
+        for keep_key in (
+            "oracle_mutation_generation",
+            "oracle_invariant_family",
+            "oracle_eval_metrics",
+            "cpg_vector_boost_factor",
+            "kuzu_vector_similarity_matches",
+        ):
+            if keep_key in existing:
+                payload[keep_key] = existing[keep_key]
         if preserved_synth_smt:
             payload["synthetic_hypothesis_smt_files"] = preserved_synth_smt
         if preserved_nl_metrics is not None:

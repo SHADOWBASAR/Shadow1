@@ -2812,6 +2812,66 @@ pub struct SynthesizedVerificationPlan {
     pub custom_movy_oracle_move: Option<String>,
 }
 
+/// Canonical adaptive invariant escalation ladder rotated on `>= 2` consecutive zero-crash cycles (`PKG-20A`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AdaptiveInvariantFamily {
+    ArithmeticRounding,
+    OracleStaleness,
+    FlashLoanSolvency,
+    SharedObjectVersionSkew,
+}
+
+impl AdaptiveInvariantFamily {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::ArithmeticRounding => "Arithmetic/Rounding",
+            Self::OracleStaleness => "Oracle-Staleness",
+            Self::FlashLoanSolvency => "Flash-Loan-Solvency",
+            Self::SharedObjectVersionSkew => "Shared-Object-Version-Skew",
+        }
+    }
+
+    pub fn next_in_ladder(self) -> Self {
+        match self {
+            Self::ArithmeticRounding => Self::OracleStaleness,
+            Self::OracleStaleness => Self::FlashLoanSolvency,
+            Self::FlashLoanSolvency => Self::SharedObjectVersionSkew,
+            Self::SharedObjectVersionSkew => Self::ArithmeticRounding,
+        }
+    }
+
+    pub fn predicates(self) -> Vec<String> {
+        match self {
+            Self::ArithmeticRounding => vec![
+                "M1_ARITH_SHIFT_ROUNDING_NONZERO".to_string(),
+                "M3_SHARE_INFLATION_ROUNDING_FLOOR".to_string(),
+            ],
+            Self::OracleStaleness => vec![
+                "M2_ORACLE_STALENESS_DEPEG_BOUND".to_string(),
+                "M6_PYTH_CHECKPOINT_CONFIDENCE_RATIO".to_string(),
+            ],
+            Self::FlashLoanSolvency => vec![
+                "M5_FLASH_LOAN_HOT_POTATO_SOLVENCY".to_string(),
+                "M7_CROSS_POOL_RECEIPT_REPAY_CONSERVATION".to_string(),
+            ],
+            Self::SharedObjectVersionSkew => vec![
+                "M8_SHARED_OBJECT_VERSION_SKEW_UPGRADE".to_string(),
+                "M9_LEGACY_PACKAGE_MUTABLE_SHARED_DESYNC".to_string(),
+            ],
+        }
+    }
+}
+
+/// Per-target adaptive invariant mutation record persisted into `movy_control_<target>.json` (`PKG-20A`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AdaptiveInvariantMutationState {
+    pub target_name: String,
+    pub zero_crash_cycles: u32,
+    pub oracle_mutation_generation: u32,
+    pub active_family: AdaptiveInvariantFamily,
+    pub mutated_predicates: Vec<String>,
+}
+
 /// Restored non-repeating invariant synthesizer steered by `DirichletMarkovPolicy`,
 /// `MapElitesArchive`, typed `AutoComboCandidate`s from Neo4j/DualGraph feedback,
 /// and the real `DomainKnowledgeIndex` (`94+12+8+8` + `Graphnosis .gai`).
@@ -2819,6 +2879,7 @@ pub struct SynthesizedVerificationPlan {
 pub struct MarkovInvariantSynthesizer {
     pub emitted_keys: HashSet<String>,
     pub knowledge_index: DomainKnowledgeIndex,
+    pub zero_crash_mutation_tracker: std::collections::HashMap<String, AdaptiveInvariantMutationState>,
 }
 
 impl MarkovInvariantSynthesizer {
@@ -2826,6 +2887,7 @@ impl MarkovInvariantSynthesizer {
         Self {
             emitted_keys: HashSet::new(),
             knowledge_index: DomainKnowledgeIndex::load_default(),
+            zero_crash_mutation_tracker: std::collections::HashMap::new(),
         }
     }
 
@@ -2834,7 +2896,47 @@ impl MarkovInvariantSynthesizer {
         Self {
             emitted_keys: HashSet::new(),
             knowledge_index: DomainKnowledgeIndex::load_from_root(&resolved),
+            zero_crash_mutation_tracker: std::collections::HashMap::new(),
         }
+    }
+
+    /// Observes a target's crash count for one daemon cycle (`PKG-20A`).
+    /// When a target records `0 Crashes` for `>= 2` consecutive cycles, rotates/escalates
+    /// `active_family` along `Arithmetic/Rounding -> Oracle-Staleness -> Flash-Loan-Solvency -> Shared-Object-Version-Skew`,
+    /// increments `oracle_mutation_generation`, and emits fresh family-specific predicates.
+    pub fn observe_target_crash_cycle_and_mutate(
+        &mut self,
+        target_name: &str,
+        crashes_observed: u64,
+    ) -> AdaptiveInvariantMutationState {
+        let key = target_name.trim().to_ascii_lowercase();
+        let entry = self
+            .zero_crash_mutation_tracker
+            .entry(key)
+            .or_insert_with(|| AdaptiveInvariantMutationState {
+                target_name: target_name.trim().to_string(),
+                zero_crash_cycles: 0,
+                oracle_mutation_generation: 0,
+                active_family: AdaptiveInvariantFamily::ArithmeticRounding,
+                mutated_predicates: AdaptiveInvariantFamily::ArithmeticRounding.predicates(),
+            });
+
+        if crashes_observed > 0 {
+            entry.zero_crash_cycles = 0;
+        } else {
+            entry.zero_crash_cycles = entry.zero_crash_cycles.saturating_add(1);
+            if entry.zero_crash_cycles >= 2 && entry.zero_crash_cycles % 2 == 0 {
+                entry.oracle_mutation_generation = entry.oracle_mutation_generation.saturating_add(1);
+                entry.active_family = entry.active_family.next_in_ladder();
+                entry.mutated_predicates = entry.active_family.predicates();
+            }
+        }
+        entry.clone()
+    }
+
+    pub fn current_mutation_state(&self, target_name: &str) -> Option<&AdaptiveInvariantMutationState> {
+        let key = target_name.trim().to_ascii_lowercase();
+        self.zero_crash_mutation_tracker.get(&key)
     }
 
     /// Selects the highest-priority non-repeating archetype & matched domain catalog pattern for

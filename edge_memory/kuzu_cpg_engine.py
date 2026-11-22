@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import sqlite3
 import statistics
@@ -27,7 +29,106 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+CPG_VECTOR_DIM = 64
+
+_DEFECT_FAMILY_TOKENS: Tuple[Tuple[int, Tuple[str, ...]], ...] = (
+    # [0..7] Move AST/Opcode & Arithmetic
+    (0, ("checked_mul", "full_mul", "mul", "u128", "u256", "overflow", "shlw")),
+    (1, ("div", "checked_div", "round", "rounding", "ceil", "floor", "rem", "/")),
+    (2, ("shl", "shr", "<<", ">>", "bitshift", "checked_shlw", "mask")),
+    (3, ("assert!", "abort", "guard", "check_", "verify")),
+    (4, ("&mut", "borrow_global_mut", "mut ", "set_", "update_")),
+    (5, ("while", "loop", "iter", "fold", "branch")),
+    (6, ("transfer", "public_transfer", "coin::take", "balance::split", "withdraw", "take")),
+    (7, ("entry ", "public entry", "public fun", "is_entry")),
+    # [8..15] Taint & CPG Call/Dataflow
+    (8, ("taint", "taint_reaches", "taint_flow", "untrusted", "user_input")),
+    (9, ("calls_cpg", "cross_module", "dispatch", "invoke", "::")),
+    (10, ("data_dep", "assign", "let ", "mut ")),
+    (11, ("cfg_next", "if ", "else", "match ")),
+    (12, ("ast_child", "struct ", "expr", "call")),
+    (13, ("amount", "delta", "shares", "liquidity", "collateral", "qty", "size")),
+    (14, ("balance", "reserve", "debt", "reward", "pool", "vault", "treasury")),
+    (15, ("receipt", "flash", "hot_potato", "ptb", "repay")),
+    # [16..23] Shared-Object Writes & Access-Control / Cap
+    (16, ("writes_shared", "&mut pool", "&mut reserve", "&mut market", "&mut state", "&mut storage", "balance_manager")),
+    (17, ("reads_shared", "&pool", "&reserve", "&market", "&clock", "shared_object")),
+    (18, ("admincap", "ownercap", "upgradecap", "operatorcap", "cap", "takes_cap")),
+    (19, ("tx_context::sender", "sender", "assert_owner", "acl", "role")),
+    (20, ("upgraded_from", "version", "assert_version", "package_version", "w2")),
+    (21, ("wraps_object", "dynamic_field", "dynamic_object_field", "dof", "bag", "table")),
+    (22, ("object::delete", "id::delete", "uid", "destroy")),
+    (23, ("public(package)", "friend", "c3", "package_helper")),
+    # [24..31] DeFi Domain Defect Families
+    (24, ("flash_loan", "flashloan", "hot_potato", "f1", "f2", "repay_flash", "borrow_flash")),
+    (25, ("pyth", "oracle", "price_info", "staleness", "publish_time", "conf", "clock", "e1", "e2", "x_oracle")),
+    (26, ("rounding", "share_inflation", "precision_loss", "a1", "b1", "mul_div", "index", "ray", "wad", "sqrt_price")),
+    (27, ("upgrade_bypass", "access_control", "d2", "d5", "c3", "admin", "cap_leak", "w6")),
+    (28, ("liquidat", "solvency", "bad_debt", "d1", "b4", "ltv", "health", "collateral", "borrow")),
+    (29, ("cetus", "clmm", "swap", "tick", "deepbook", "navi", "suilend", "scallop", "turbos", "aftermath")),
+    (30, ("cross_protocol", "combo", "f3", "ptb", "aggregator", "router", "multi_pool")),
+    (31, ("dust", "min_amount", "zero_fee", "evasion", "min_deposit", "e1", "f2")),
+)
+
+
+def compute_move_cpg_feature_vector(
+    *,
+    function_name: str = "",
+    module_id: str = "",
+    target_name: str = "",
+    code_text: str = "",
+    defect_tags: str = "",
+    opcodes_count: int = 0,
+    taint_count: int = 0,
+    call_count: int = 0,
+    cfg_blocks_count: int = 0,
+    shared_writes_count: int = 0,
+    is_entry: bool = False,
+    takes_cap: bool = False,
+) -> List[float]:
+    """Compute a deterministic L2-normalized 64-dim Move AST/CFG/CPG/defect feature vector (`PKG-20B`)."""
+    vec = [0.0] * CPG_VECTOR_DIM
+    combined = " ".join(
+        str(x or "")
+        for x in (target_name, module_id, function_name, defect_tags, code_text[:2048])
+    ).lower()
+
+    for idx, kws in _DEFECT_FAMILY_TOKENS:
+        hits = sum(combined.count(kw) for kw in kws)
+        if hits > 0:
+            vec[idx] += min(4.0, math.log1p(hits) * 1.4)
+
+    # Numeric structural CPG/CFG/taint boosts on semantic slots
+    if opcodes_count > 0:
+        vec[0] += min(2.0, math.log1p(opcodes_count) * 0.4)
+    if is_entry:
+        vec[7] += 1.5
+    if taint_count > 0:
+        vec[8] += min(3.0, math.log1p(taint_count) * 1.2)
+    if call_count > 0:
+        vec[9] += min(2.5, math.log1p(call_count) * 0.9)
+    if cfg_blocks_count > 1:
+        vec[11] += min(2.5, math.log1p(cfg_blocks_count) * 0.7)
+    if shared_writes_count > 0:
+        vec[16] += min(3.0, math.log1p(shared_writes_count) * 1.3)
+    if takes_cap:
+        vec[18] += 1.5
+
+    # [32..63] Deterministic token projection over identifiers & Move keywords
+    tokens = re.findall(r"[a-z0-9_]{3,}", combined)
+    for tok in tokens[:256]:
+        digest = hashlib.blake2b(tok.encode("utf-8"), digest_size=4).digest()
+        slot = 32 + (digest[0] % 32)
+        weight = 1.0 + (digest[1] / 255.0) * 0.25
+        vec[slot] += weight
+
+    norm = math.sqrt(sum(x * x for x in vec))
+    if norm <= 1e-12:
+        vec[0] = 1.0
+        return vec
+    return [round(float(x / norm), 6) for x in vec]
 
 _LOCAL_LOCKS = set()
 _LOCAL_LOCK_REFS: Dict[str, int] = {}
@@ -1400,6 +1501,17 @@ class KuzuCpgEngine:
                 fields STRING,
                 PRIMARY KEY (id)
             )""",
+            """CREATE NODE TABLE IF NOT EXISTS CpgVectorNode (
+                vector_id STRING,
+                node_kind STRING,
+                source_id STRING,
+                target_name STRING,
+                function_name STRING,
+                embedding FLOAT[64],
+                embedding_json STRING,
+                defect_tags STRING,
+                PRIMARY KEY (vector_id)
+            )""",
         ]
 
         for stmt in node_schemas:
@@ -1544,6 +1656,17 @@ class KuzuCpgEngine:
                 defect_class STRING,
                 p_score DOUBLE,
                 PRIMARY KEY (bounty_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS CpgVectorNode (
+                vector_id STRING,
+                node_kind STRING,
+                source_id STRING,
+                target_name STRING,
+                function_name STRING,
+                embedding FLOAT[64],
+                embedding_json STRING,
+                defect_tags STRING,
+                PRIMARY KEY (vector_id)
             )""",
         ]
         for stmt in cpg_node_schemas:
@@ -2237,6 +2360,7 @@ class KuzuCpgEngine:
             except Exception:
                 pass
 
+        stats["cpg_vectors"] = self._sync_cpg_vectors_from_graph_unlocked()
         return stats
 
     def upsert_dual_graph_finding(
@@ -2823,6 +2947,289 @@ class KuzuCpgEngine:
             "neo4j": {"status": neo4j_status, "queries": neo4j_results},
         }
 
+    @staticmethod
+    def _normalize_vector_64(raw_vec: Sequence[Any]) -> List[float]:
+        """Coerce a vector to 64 L2-normalized floats for `CpgVectorNode` queries."""
+        floats = [float(x) for x in list(raw_vec)[:CPG_VECTOR_DIM]]
+        if len(floats) < CPG_VECTOR_DIM:
+            floats.extend([0.0] * (CPG_VECTOR_DIM - len(floats)))
+        norm = math.sqrt(sum(x * x for x in floats))
+        if norm <= 1e-12:
+            floats[0] = 1.0
+            return floats
+        return [round(float(x / norm), 6) for x in floats]
+
+    def _upsert_cpg_vectors_unlocked(self, records: Sequence[Dict[str, Any]]) -> int:
+        """Persist `CpgVectorNode` 64-dim embeddings into Kùzu via batched UNWIND."""
+        if self.conn is None or not records:
+            return 0
+        self._ensure_cpg_vector_table_unlocked()
+        rows: List[Dict[str, Any]] = []
+        for rec in records:
+            vid = str(rec.get("vector_id") or "").strip()
+            if not vid:
+                continue
+            emb = self._normalize_vector_64(rec.get("embedding") or [])
+            rows.append(
+                {
+                    "vid": vid,
+                    "kind": str(rec.get("node_kind") or "CpgNode"),
+                    "sid": str(rec.get("source_id") or vid),
+                    "tgt": str(rec.get("target_name") or ""),
+                    "fn": str(rec.get("function_name") or ""),
+                    "emb": emb,
+                    "emb_json": json.dumps(emb),
+                    "tags": str(rec.get("defect_tags") or "")[:256],
+                }
+            )
+        if not rows:
+            return 0
+
+        cypher = (
+            "UNWIND $rows AS row "
+            "MERGE (v:CpgVectorNode {vector_id: row.vid}) "
+            "SET v.node_kind = row.kind, v.source_id = row.sid, v.target_name = row.tgt, "
+            "v.function_name = row.fn, v.embedding = row.emb, v.embedding_json = row.emb_json, "
+            "v.defect_tags = row.tags"
+        )
+        single_cypher = cypher.replace("UNWIND $rows AS row ", "")
+        written = 0
+        for idx in range(0, len(rows), 250):
+            chunk = rows[idx : idx + 250]
+            try:
+                self.conn.execute(cypher, {"rows": chunk})
+                written += len(chunk)
+            except Exception:
+                for item in chunk:
+                    try:
+                        self.conn.execute(single_cypher, {"row": item})
+                        written += 1
+                    except Exception:
+                        continue
+        return written
+
+    def _ensure_cpg_vector_table_unlocked(self) -> None:
+        if self.conn is None or self.read_only:
+            return
+        try:
+            self.conn.execute(
+                """CREATE NODE TABLE IF NOT EXISTS CpgVectorNode (
+                    vector_id STRING,
+                    node_kind STRING,
+                    source_id STRING,
+                    target_name STRING,
+                    function_name STRING,
+                    embedding FLOAT[64],
+                    embedding_json STRING,
+                    defect_tags STRING,
+                    PRIMARY KEY (vector_id)
+                )"""
+            )
+        except Exception:
+            pass
+
+    def upsert_cpg_vectors(self, records: Sequence[Dict[str, Any]]) -> int:
+        """Public lock-safe batch upsert for `CpgVectorNode` 64-dim Move feature vectors (`PKG-20B`)."""
+        if self.conn is None or not records:
+            return 0
+        if self.read_only:
+            raise RuntimeError("Cannot upsert CpgVectorNode on read_only KuzuCpgEngine")
+        with acquire_edge_writer_lock(self.lock_path):
+            return self._upsert_cpg_vectors_unlocked(records)
+
+    def _sync_cpg_vectors_from_graph_unlocked(self) -> int:
+        """Generate and store 64-dim feature vectors for existing `CpgNode`, `FunctionNode`, and `DomainPatternNode` rows."""
+        if self.conn is None or self.read_only:
+            return 0
+        self._ensure_cpg_vector_table_unlocked()
+        records: List[Dict[str, Any]] = []
+
+        # 1. DomainPatternNode (Cetus / NAVI / Suilend / DeepBook defect patterns)
+        try:
+            rows, _ = self.query(
+                "MATCH (dp:DomainPatternNode) "
+                "RETURN dp.pattern_id, dp.entry_protocol, dp.module_name, dp.function_name, "
+                "dp.move_defect_class, dp.category, dp.title, dp.formal_invariant;"
+            )
+            for row in rows:
+                pid, proto, mod, fn, dcls, cat, title, inv = (str(x or "") for x in row[:8])
+                tags = ",".join(x for x in (dcls, cat, proto) if x)
+                records.append(
+                    {
+                        "vector_id": f"DomainPatternNode::{pid}",
+                        "node_kind": "DomainPatternNode",
+                        "source_id": pid,
+                        "target_name": proto,
+                        "function_name": fn or mod,
+                        "defect_tags": tags,
+                        "embedding": compute_move_cpg_feature_vector(
+                            function_name=fn,
+                            module_id=mod,
+                            target_name=proto,
+                            code_text=f"{title} {inv}",
+                            defect_tags=tags,
+                        ),
+                    }
+                )
+        except Exception:
+            pass
+
+        # 2. FunctionNode
+        try:
+            rows, _ = self.query(
+                "MATCH (fn:FunctionNode) "
+                "RETURN fn.id, fn.package_id, fn.module_name, fn.function_name, fn.is_entry;"
+            )
+            for row in rows:
+                fid, pkg, mod, fn_name, is_entry = row[:5]
+                records.append(
+                    {
+                        "vector_id": f"FunctionNode::{fid}",
+                        "node_kind": "FunctionNode",
+                        "source_id": str(fid),
+                        "target_name": str(pkg or ""),
+                        "function_name": str(fn_name or ""),
+                        "defect_tags": "entry" if is_entry else "internal",
+                        "embedding": compute_move_cpg_feature_vector(
+                            function_name=str(fn_name or ""),
+                            module_id=str(mod or ""),
+                            target_name=str(pkg or ""),
+                            is_entry=bool(is_entry),
+                        ),
+                    }
+                )
+        except Exception:
+            pass
+
+        # 3. CpgNode
+        try:
+            rows, _ = self.query(
+                "MATCH (c:CpgNode) "
+                "RETURN c.node_id, c.protocol_name, c.module_id, c.function_name, c.node_type, c.is_entry;"
+            )
+            for row in rows:
+                nid, proto, mod, fn_name, ntype, is_entry = row[:6]
+                records.append(
+                    {
+                        "vector_id": f"CpgNode::{nid}",
+                        "node_kind": "CpgNode",
+                        "source_id": str(nid),
+                        "target_name": str(proto or ""),
+                        "function_name": str(fn_name or ""),
+                        "defect_tags": str(ntype or ""),
+                        "embedding": compute_move_cpg_feature_vector(
+                            function_name=str(fn_name or ""),
+                            module_id=str(mod or ""),
+                            target_name=str(proto or ""),
+                            defect_tags=str(ntype or ""),
+                            is_entry=bool(is_entry),
+                        ),
+                    }
+                )
+        except Exception:
+            pass
+
+        return self._upsert_cpg_vectors_unlocked(records)
+
+    def sync_cpg_vectors_from_graph(self) -> int:
+        """Lock-safe synchronization of `CpgVectorNode` from `CpgNode`, `FunctionNode`, and `DomainPatternNode`."""
+        if self.conn is None:
+            return 0
+        if self.read_only:
+            raise RuntimeError("Cannot sync CpgVectorNode on read_only KuzuCpgEngine")
+        with acquire_edge_writer_lock(self.lock_path):
+            return self._sync_cpg_vectors_from_graph_unlocked()
+
+    def query_similar_cpg_functions(
+        self,
+        query_vec: Sequence[float],
+        top_k: int = 10,
+        node_kinds: Optional[Sequence[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Query `CpgVectorNode` via Kùzu cosine similarity (`array_cosine_similarity`) with Python fallback (`PKG-20B`)."""
+        if self.conn is None:
+            return []
+        q_norm = self._normalize_vector_64(query_vec)
+        k_lim = max(1, int(top_k))
+        allowed_kinds = [str(k) for k in node_kinds if str(k).strip()] if node_kinds else []
+
+        # Primary path: native Kùzu array_cosine_similarity on FLOAT[64]
+        try:
+            where_clause = "WHERE v.node_kind IN $kinds " if allowed_kinds else ""
+            cypher = (
+                "MATCH (v:CpgVectorNode) "
+                f"{where_clause}"
+                "RETURN v.vector_id, v.node_kind, v.source_id, v.target_name, v.function_name, "
+                "v.defect_tags, array_cosine_similarity(v.embedding, $q) AS similarity "
+                "ORDER BY similarity DESC LIMIT $k;"
+            )
+            params: Dict[str, Any] = {"q": q_norm, "k": k_lim}
+            if allowed_kinds:
+                params["kinds"] = allowed_kinds
+            rows, _ = self.query(cypher, params)
+            hits: List[Dict[str, Any]] = []
+            for row in rows:
+                if len(row) < 7:
+                    continue
+                sim_val = row[6]
+                sim = float(sim_val) if sim_val is not None and not math.isnan(float(sim_val)) else 0.0
+                hits.append(
+                    {
+                        "vector_id": str(row[0] or ""),
+                        "node_kind": str(row[1] or ""),
+                        "source_id": str(row[2] or ""),
+                        "target_name": str(row[3] or ""),
+                        "function_name": str(row[4] or ""),
+                        "defect_tags": str(row[5] or ""),
+                        "similarity": round(sim, 6),
+                    }
+                )
+            if hits:
+                return hits
+        except Exception:
+            pass
+
+        # Fallback: compute cosine similarity in Python from stored FLOAT[64] or embedding_json
+        try:
+            rows, _ = self.query(
+                "MATCH (v:CpgVectorNode) "
+                "RETURN v.vector_id, v.node_kind, v.source_id, v.target_name, v.function_name, "
+                "v.defect_tags, v.embedding, v.embedding_json;"
+            )
+        except Exception:
+            return []
+
+        scored: List[Dict[str, Any]] = []
+        for row in rows:
+            if len(row) < 7:
+                continue
+            nkind = str(row[1] or "")
+            if allowed_kinds and nkind not in allowed_kinds:
+                continue
+            raw_emb = row[6]
+            if not raw_emb and len(row) >= 8 and row[7]:
+                try:
+                    raw_emb = json.loads(str(row[7]))
+                except Exception:
+                    raw_emb = None
+            if not isinstance(raw_emb, (list, tuple)) or not raw_emb:
+                continue
+            cand = self._normalize_vector_64(raw_emb)
+            dot = sum(a * b for a, b in zip(q_norm, cand))
+            scored.append(
+                {
+                    "vector_id": str(row[0] or ""),
+                    "node_kind": nkind,
+                    "source_id": str(row[2] or ""),
+                    "target_name": str(row[3] or ""),
+                    "function_name": str(row[4] or ""),
+                    "defect_tags": str(row[5] or ""),
+                    "similarity": round(float(dot), 6),
+                }
+            )
+        scored.sort(key=lambda item: item["similarity"], reverse=True)
+        return scored[:k_lim]
+
     def populate_ast_cfg_cpg_from_sources(
         self,
         package_dirs: Any,
@@ -3077,9 +3484,73 @@ class KuzuCpgEngine:
             + taint_reaches_written
         )
 
+        # Populate deterministic 64-dim AST/CFG/CPG/defect feature vectors in CpgVectorNode (`PKG-20B`)
+        ast_code_by_cpg: Dict[str, List[str]] = {}
+        for anode in ast_nodes.values():
+            cid = str(anode.get("cpg_node_id") or "")
+            if cid:
+                ast_code_by_cpg.setdefault(cid, []).append(str(anode.get("code_text") or ""))
+        cfg_count_by_cpg: Dict[str, int] = {}
+        for blk in cfg_blocks.values():
+            cid = str(blk.get("cpg_node_id") or "")
+            if cid:
+                cfg_count_by_cpg[cid] = cfg_count_by_cpg.get(cid, 0) + 1
+        calls_count_by_cpg: Dict[str, int] = {}
+        for edge in parsed["calls_cpg_edges"]:
+            src = str(edge.get("src") or "")
+            if src:
+                calls_count_by_cpg[src] = calls_count_by_cpg.get(src, 0) + 1
+        taint_tags_by_cpg: Dict[str, List[str]] = {}
+        for edge in parsed["taint_reaches_edges"]:
+            src = str(edge.get("src") or "")
+            snk = str(edge.get("sink_node_id") or "")
+            tk = str(edge.get("taint_kind") or "")
+            if src:
+                taint_tags_by_cpg.setdefault(src, []).append(tk)
+            if snk:
+                taint_tags_by_cpg.setdefault(snk, []).append(tk)
+        shared_writes_by_cpg: Dict[str, int] = {}
+        for edge in parsed["acquires_edges"]:
+            src = str(edge.get("src") or "")
+            if src:
+                shared_writes_by_cpg[src] = shared_writes_by_cpg.get(src, 0) + 1
+
+        cpg_vector_records: List[Dict[str, Any]] = []
+        for nid, node in cpg_nodes.items():
+            code_joined = " ".join(ast_code_by_cpg.get(nid, []))[:2048]
+            taint_list = taint_tags_by_cpg.get(nid, [])
+            tags = ",".join(
+                sorted({str(node.get("node_type") or ""), *[t for t in taint_list if t]})
+            )
+            cpg_vector_records.append(
+                {
+                    "vector_id": f"CpgNode::{nid}",
+                    "node_kind": "CpgNode",
+                    "source_id": nid,
+                    "target_name": str(node.get("protocol_name") or ""),
+                    "function_name": str(node.get("function_name") or ""),
+                    "defect_tags": tags,
+                    "embedding": compute_move_cpg_feature_vector(
+                        function_name=str(node.get("function_name") or ""),
+                        module_id=str(node.get("module_id") or ""),
+                        target_name=str(node.get("protocol_name") or ""),
+                        code_text=code_joined,
+                        defect_tags=tags,
+                        opcodes_count=len(ast_code_by_cpg.get(nid, [])),
+                        taint_count=len(taint_list),
+                        call_count=calls_count_by_cpg.get(nid, 0),
+                        cfg_blocks_count=cfg_count_by_cpg.get(nid, 0),
+                        shared_writes_count=shared_writes_by_cpg.get(nid, 0),
+                        is_entry=bool(node.get("is_entry")),
+                        takes_cap=("cap" in code_joined.lower() or "admin" in code_joined.lower()),
+                    ),
+                }
+            )
+        cpg_vectors_written = self._upsert_cpg_vectors_unlocked(cpg_vector_records)
+
         # Query authoritative persisted totals in kuzu_cpg.db
         persisted_nodes = {}
-        for tbl in ("CpgNode", "AstNode", "CfgBlock", "TaintFlow"):
+        for tbl in ("CpgNode", "AstNode", "CfgBlock", "TaintFlow", "CpgVectorNode"):
             rows, _ = self.query(f"MATCH (n:{tbl}) RETURN count(n)")
             persisted_nodes[tbl] = int(rows[0][0]) if rows else 0
 
@@ -3097,6 +3568,7 @@ class KuzuCpgEngine:
             "cfg_blocks": len(cfg_blocks),
             "taint_flow_count": len(taint_flows),
             "taint_flows": list(taint_flows.values()),
+            "cpg_vectors": cpg_vectors_written,
             "ast_child_edges": ast_child_written,
             "cfg_next_edges": cfg_next_written,
             "data_dep_edges": data_dep_written,

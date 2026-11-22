@@ -1928,6 +1928,343 @@ impl MultiProtocolAggregator {
     pub fn convert_movy_crashes_to_candidates(crashes: &[MovyCrashRecord]) -> Vec<NormalizedResult> {
         Self::convert_live_movy_crashes_with_parallax(crashes, None)
     }
+
+    fn resolve_verified_mainnet_package_for_token(token: &str) -> Option<(&'static str, &'static str, &'static str)> {
+        let lc = token.trim().to_ascii_lowercase();
+        if lc.contains("mock") || lc.contains("canary") || lc.contains("defensive_audit") || lc.contains("isolated_markets") {
+            return None;
+        }
+        if lc.contains("cetus") {
+            Some(("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb", "pool", "flash_swap"))
+        } else if lc.contains("navi") {
+            Some(("0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f", "lending", "borrow"))
+        } else if lc.contains("suilend") {
+            Some(("0xf95b06141ed4a174f239417323bde3f209b972cad59314132a47a5980f891a2d", "lending_market", "borrow"))
+        } else if lc.contains("deepbook") {
+            Some(("0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809", "pool", "swap_exact_base_for_quote"))
+        } else if lc.contains("scallop") {
+            Some(("0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf", "borrow", "borrow"))
+        } else if lc.contains("aftermath") {
+            Some(("0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c", "swap", "swap_exact_in"))
+        } else if lc.contains("turbos") {
+            Some(("0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", "swap_router", "swap_a_b"))
+        } else if lc.contains("bucket") {
+            Some(("0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2", "buck", "borrow"))
+        } else if lc.contains("kriya") {
+            Some(("0xa0eba10b173538c8fecca1dff298e4854029cc5b1e584b9dd6a75247c951ae25", "spot_dex", "swap_token_x"))
+        } else {
+            None
+        }
+    }
+
+    fn parse_call_spec_or_protocol(raw: &str) -> Option<(String, String, String)> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let lc = trimmed.to_ascii_lowercase();
+        if lc.contains("mock") || lc.contains("canary") || lc.contains("defensive_audit") || lc.contains("isolated_markets") {
+            return None;
+        }
+        let parts: Vec<&str> = trimmed.split("::").map(str::trim).filter(|s| !s.is_empty()).collect();
+        if parts.len() >= 3 && parts[0].starts_with("0x") && parts[0].len() >= 10 {
+            return Some((parts[0].to_string(), parts[1].to_string(), parts[2].to_string()));
+        }
+        if let Some((pkg, def_mod, def_fn)) = Self::resolve_verified_mainnet_package_for_token(trimmed) {
+            let m = if parts.len() >= 2 { parts[parts.len() - 2] } else { def_mod };
+            let f = if parts.len() >= 3 { parts[parts.len() - 1] } else { def_fn };
+            return Some((pkg.to_string(), m.to_string(), f.to_string()));
+        }
+        None
+    }
+
+    /// Synthesizes concrete multi-protocol candidate PTB JSON seeds (with embedded unsigned BCS
+    /// `tx_bcs_hex` for `movy` & `FullForkPtbVerifier`) from `RollingCrossProtocolWindow` +
+    /// `AutoComboCandidate` into `<seeds_dir>/cross_protocol_ptb_*.json` (`PKG-20A`).
+    /// Strictly zero mock defaults: returns empty if fewer than 2 real protocols correlate.
+    pub fn synthesize_and_emit_cross_protocol_ptb_seeds(
+        window: &crate::cross_protocol_correlator::RollingCrossProtocolWindow,
+        auto_combos: &[crate::dual_graph::AutoComboCandidate],
+        seeds_dir: &std::path::Path,
+        checkpoint: u64,
+    ) -> Vec<SynthesizedCrossProtocolPtbSeed> {
+        let mut emitted = Vec::new();
+        let mut candidate_chains: Vec<(String, Vec<String>, Vec<(String, String, String)>, Vec<String>)> = Vec::new();
+
+        // 1. AutoCombo chains (producer -> propagator -> monetizer)
+        for (idx, combo) in auto_combos.iter().take(6).enumerate() {
+            let mut calls = Vec::new();
+            let mut protos = Vec::new();
+            for step in [&combo.producer_id, &combo.propagator_id, &combo.monetizer_id] {
+                if let Some(parsed) = Self::parse_call_spec_or_protocol(step) {
+                    if !protos.iter().any(|p: &String| p.eq_ignore_ascii_case(&parsed.0)) {
+                        protos.push(parsed.0.clone());
+                    }
+                    calls.push(parsed);
+                }
+            }
+            if calls.len() >= 2 && protos.len() >= 2 {
+                let shared_objs: Vec<String> = window
+                    .slices()
+                    .iter()
+                    .flat_map(|s| s.shared_objects.iter().cloned())
+                    .filter(|id| id.starts_with("0x") && id.len() >= 10)
+                    .take(8)
+                    .collect();
+                candidate_chains.push((format!("autocombo_{}", idx + 1), protos, calls, shared_objs));
+            }
+        }
+
+        // 2. RollingCrossProtocolWindow distinct protocol slices
+        if candidate_chains.is_empty() {
+            let mut slice_calls = Vec::new();
+            let mut slice_protos = Vec::new();
+            let mut slice_objs = Vec::new();
+            for sl in window.slices() {
+                if slice_protos.iter().any(|p: &String| p.eq_ignore_ascii_case(&sl.protocol)) {
+                    continue;
+                }
+                let raw_hint = format!("{}::{}", sl.protocol, sl.module_id);
+                if let Some(parsed) = Self::parse_call_spec_or_protocol(&raw_hint)
+                    .or_else(|| Self::parse_call_spec_or_protocol(&sl.protocol))
+                {
+                    slice_protos.push(sl.protocol.clone());
+                    slice_calls.push(parsed);
+                    for obj in &sl.shared_objects {
+                        if obj.starts_with("0x")
+                            && obj.len() >= 10
+                            && !slice_objs.iter().any(|x: &String| x.eq_ignore_ascii_case(obj))
+                        {
+                            slice_objs.push(obj.clone());
+                        }
+                    }
+                }
+                if slice_calls.len() >= 3 {
+                    break;
+                }
+            }
+            if slice_calls.len() >= 2 && slice_protos.len() >= 2 {
+                candidate_chains.push(("window_pair".to_string(), slice_protos, slice_calls, slice_objs));
+            }
+        }
+
+        if candidate_chains.is_empty() {
+            return emitted;
+        }
+        if std::fs::create_dir_all(seeds_dir).is_err() {
+            return emitted;
+        }
+
+        for (tag, protos, calls, mut shared_objs) in candidate_chains.into_iter().take(4) {
+            // Pull canonical verified SharedObjects for participating protocols if window lacked them
+            if shared_objs.is_empty() {
+                for p in &protos {
+                    for (_, oid) in crate::parallax_fork::ParallaxForkRunner::resolve_protocol_shared_objects(p) {
+                        if !shared_objs.iter().any(|x| x.eq_ignore_ascii_case(oid)) {
+                            shared_objs.push(oid.to_string());
+                        }
+                    }
+                }
+            }
+            let inputs_json: Vec<serde_json::Value> = shared_objs
+                .iter()
+                .take(8)
+                .map(|id| {
+                    serde_json::json!({
+                        "SharedObject": {
+                            "id": id,
+                            "initial_shared_version": 1,
+                            "mutable": true
+                        }
+                    })
+                })
+                .collect();
+            let cmds_json: Vec<serde_json::Value> = calls
+                .iter()
+                .enumerate()
+                .map(|(ci, (pkg, m, f))| {
+                    let arg_idx = if inputs_json.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![serde_json::json!({"Input": ci % inputs_json.len()})]
+                    };
+                    serde_json::json!({
+                        "Call": {
+                            "module_id": pkg,
+                            "module_name": m,
+                            "function": f,
+                            "arguments": arg_idx
+                        }
+                    })
+                })
+                .collect();
+
+            let mut seed_doc = serde_json::json!({
+                "seed_id": format!("cross_protocol_ptb_{}_cp{}", tag, checkpoint),
+                "provenance": "CROSS_PROTOCOL_WINDOW_SYNTHESIZED",
+                "checkpoint": checkpoint,
+                "protocols": protos,
+                "fail_closed_e3": true,
+                "sequence": {
+                    "inputs": inputs_json,
+                    "commands": cmds_json
+                }
+            });
+            let raw_no_bcs = serde_json::to_vec(&seed_doc).unwrap_or_default();
+            let bcs_opt = crate::parallax_fork::ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw_no_bcs);
+            let bcs_ready = if let Some(ref bcs) = bcs_opt {
+                let hex_str: String = bcs.iter().map(|b| format!("{:02x}", b)).collect();
+                if let Some(obj) = seed_doc.as_object_mut() {
+                    obj.insert("tx_bcs_hex".to_string(), serde_json::Value::String(hex_str));
+                }
+                true
+            } else {
+                false
+            };
+
+            let file_name = format!("cross_protocol_ptb_{}_cp{}.json", tag, checkpoint);
+            let dst = seeds_dir.join(&file_name);
+            let tmp = seeds_dir.join(format!("{}.tmp", file_name));
+            if let Ok(pretty) = serde_json::to_string_pretty(&seed_doc) {
+                if std::fs::write(&tmp, &pretty).is_ok() && std::fs::rename(&tmp, &dst).is_ok() {
+                    emitted.push(SynthesizedCrossProtocolPtbSeed {
+                        seed_id: format!("cross_protocol_ptb_{}_cp{}", tag, checkpoint),
+                        file_path: dst.display().to_string(),
+                        protocols: protos,
+                        checkpoint,
+                        command_count: calls.len(),
+                        shared_object_ids: shared_objs,
+                        bcs_ready,
+                    });
+                }
+            }
+        }
+        emitted
+    }
+
+    /// Executes a fail-closed `S0..S8` Continuous Falsification State Machine audit transition pass
+    /// backed by `shadow_campaign_controller::state_machine::ContinuousFalsificationStateMachine`
+    /// using ONLY real post-gate daemon evidence (0 mock defaults; `S8AcceptedBountyPayout` requires
+    /// verified `e3_bounty_confirmed == true`) (`PKG-20A`).
+    pub fn evaluate_continuous_falsification_fsm(
+        job_id: &str,
+        protocol: &str,
+        module_id: &str,
+        witness_candidate_found: bool,
+        fork_reproduced: bool,
+        e2_technical_verified: bool,
+        e3_bounty_confirmed: bool,
+    ) -> ContinuousFalsificationTransitionSummary {
+        use shadow_campaign_controller::state_machine::{
+            CampaignState, ContinuousFalsificationStateMachine,
+        };
+
+        let mut fsm = ContinuousFalsificationStateMachine::new(job_id);
+        let _ = fsm.transition_to(
+            CampaignState::S1TargetIngestedCpgMapped,
+            "Target ingested and mapped in Dual-Graph",
+            serde_json::json!({"protocol": protocol, "module": module_id}),
+        );
+        let _ = fsm.transition_to(
+            CampaignState::S2TripletSelectedPropertySynthesized,
+            "Adaptive property spec synthesized",
+            serde_json::json!({"protocol": protocol}),
+        );
+        let _ = fsm.transition_to(
+            CampaignState::S3MultiToolExecution,
+            "Multi-tool verification executed",
+            serde_json::json!({"witness_candidate": witness_candidate_found}),
+        );
+
+        let fail_closed_reason = if !witness_candidate_found {
+            let _ = fsm.transition_to(
+                CampaignState::S7StateCleanedNegativeCache,
+                "No live witness candidate observed (fail-closed)",
+                serde_json::json!({"e3": false}),
+            );
+            Some("NO_LIVE_WITNESS_CANDIDATE".to_string())
+        } else {
+            let _ = fsm.transition_to(
+                CampaignState::S4CandidateAnomalyFlagged,
+                "Live witness candidate flagged",
+                serde_json::json!({"fork_reproduced": fork_reproduced}),
+            );
+            let _ = fsm.transition_to(
+                CampaignState::S5ForkSimulationTraceMinimization,
+                "PARALLAX full-fork replay evaluated",
+                serde_json::json!({"fork_reproduced": fork_reproduced}),
+            );
+            if !fork_reproduced && !e2_technical_verified {
+                let _ = fsm.transition_to(
+                    CampaignState::S7StateCleanedNegativeCache,
+                    "Fork simulation unconfirmed (fail-closed)",
+                    serde_json::json!({"e3": false}),
+                );
+                Some("FORK_REPLAY_UNCONFIRMED".to_string())
+            } else {
+                let _ = fsm.transition_to(
+                    CampaignState::S6IndependentCheckScopeGate,
+                    "Independent Anti-FP & StrictGateVerdict evaluated",
+                    serde_json::json!({"e2": e2_technical_verified, "e3": e3_bounty_confirmed}),
+                );
+                if e3_bounty_confirmed && fork_reproduced {
+                    let _ = fsm.transition_to(
+                        CampaignState::S8AcceptedBountyPayout,
+                        "E3 verified bounty confirmed on unpatched fork > $100",
+                        serde_json::json!({"e3": true}),
+                    );
+                    None
+                } else if e2_technical_verified {
+                    // Preserve E2 sub-threshold at S6 (never falsify as S7, never promote to S8!)
+                    Some("E2_TECHNICAL_WITNESS_SUB_THRESHOLD_HELD_AT_S6".to_string())
+                } else {
+                    let _ = fsm.transition_to(
+                        CampaignState::S7StateCleanedNegativeCache,
+                        "Gate rejected candidate (fail-closed)",
+                        serde_json::json!({"e3": false}),
+                    );
+                    Some("STRICT_GATE_REJECTED".to_string())
+                }
+            }
+        };
+
+        let mut state_path = vec!["S0_Idle_Monitoring".to_string()];
+        for rec in &fsm.history {
+            state_path.push(rec.to_state.state_name().to_string());
+        }
+        let is_accepted_bounty = fsm.current_state == CampaignState::S8AcceptedBountyPayout;
+        ContinuousFalsificationTransitionSummary {
+            job_id: job_id.to_string(),
+            final_state: fsm.current_state.state_name().to_string(),
+            transitions_count: fsm.history.len(),
+            state_path,
+            is_accepted_bounty,
+            fail_closed_reason,
+        }
+    }
+}
+
+/// Concrete multi-protocol candidate PTB seed emitted to `/dev/shm/shadow_ipc/seeds/cross_protocol_ptb_*.json` (`PKG-20A`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SynthesizedCrossProtocolPtbSeed {
+    pub seed_id: String,
+    pub file_path: String,
+    pub protocols: Vec<String>,
+    pub checkpoint: u64,
+    pub command_count: usize,
+    pub shared_object_ids: Vec<String>,
+    pub bcs_ready: bool,
+}
+
+/// Real `S0..S8` Continuous Falsification FSM transition summary recorded per daemon iteration (`PKG-20A`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContinuousFalsificationTransitionSummary {
+    pub job_id: String,
+    pub final_state: String,
+    pub transitions_count: usize,
+    pub state_path: Vec<String>,
+    pub is_accepted_bounty: bool,
+    pub fail_closed_reason: Option<String>,
 }
 
 #[cfg(test)]

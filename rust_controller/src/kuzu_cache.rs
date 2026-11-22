@@ -33,6 +33,9 @@ pub enum KuzuReadOutcome {
     StructuralFallbackIncomplete,
     /// Kùzu L2 lock contention / timeout triggered the 30s backoff circuit breaker (no silent mock!).
     LockedDegraded,
+    /// Fail-closed: `kuzu_l2_w1_w10_index.json` is missing, withdrawn (`WITHDRAWN_FAIL_CLOSED`),
+    /// truncated, or `kuzu_index_complete == false` (never conflated with `kuzu_l2_summary.json`!).
+    IndexUnavailableFailClosed,
 }
 
 impl KuzuReadOutcome {
@@ -43,7 +46,13 @@ impl KuzuReadOutcome {
             Self::LiveSubprocessL2 => "LiveSubprocessL2",
             Self::StructuralFallbackIncomplete => "StructuralFallbackIncomplete",
             Self::LockedDegraded => "LockedDegraded",
+            Self::IndexUnavailableFailClosed => "IndexUnavailableFailClosed",
         }
+    }
+
+    /// Returns `true` ONLY when hints came from a verified complete `kuzu_l2_w1_w10_index.json`.
+    pub fn is_complete_index(&self) -> bool {
+        matches!(self, Self::FreshIndex | Self::CachedL2)
     }
 }
 
@@ -271,17 +280,123 @@ impl KuzuHintCache {
         })
     }
 
+    /// Inspects `self.index_path` and its sibling `movy_l0_l9_status.json` (never conflating
+    /// `kuzu_l2_summary.json` with a complete W1..W10 index!) to produce an explicit fail-closed
+    /// diagnostic reason whenever the full index is missing, withdrawn, truncated, or incomplete (`PKG-20A`).
+    pub fn detect_index_unavailable_reason(&self) -> Option<String> {
+        let sibling_status_path = self
+            .index_path
+            .parent()
+            .map(|p| p.join("movy_l0_l9_status.json"));
+        if let Some(ref sp) = sibling_status_path {
+            if let Ok(raw) = std::fs::read_to_string(sp) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    let idx_status = val
+                        .get("index_status")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let kuzu_complete = val.get("kuzu_index_complete").and_then(|v| v.as_bool());
+                    if idx_status.eq_ignore_ascii_case("WITHDRAWN_FAIL_CLOSED")
+                        || kuzu_complete == Some(false)
+                    {
+                        return Some(format!(
+                            "kuzu_index_withdrawn_fail_closed:index_status={} kuzu_index_complete={:?} status_file={}",
+                            idx_status,
+                            kuzu_complete,
+                            sp.display()
+                        ));
+                    }
+                }
+            }
+        }
+        if !self.index_path.is_file() {
+            return Some(format!(
+                "kuzu_full_index_missing:{} (summary_not_substituted)",
+                self.index_path.display()
+            ));
+        }
+        let Ok(raw) = std::fs::read(&self.index_path) else {
+            return Some(format!("kuzu_full_index_unreadable:{}", self.index_path.display()));
+        };
+        let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw) else {
+            return Some(format!("kuzu_full_index_malformed_json:{}", self.index_path.display()));
+        };
+        if val.get("stats").and_then(|s| s.get("index_complete")).and_then(|v| v.as_bool()) != Some(true) {
+            return Some(format!(
+                "kuzu_index_complete_false:{}",
+                self.index_path.display()
+            ));
+        }
+        if !val
+            .get("stats")
+            .and_then(|s| s.get("query_pages_truncated"))
+            .and_then(|v| v.as_array())
+            .is_some_and(|arr| arr.is_empty())
+        {
+            return Some(format!(
+                "kuzu_index_query_pages_truncated:{}",
+                self.index_path.display()
+            ));
+        }
+        None
+    }
+
+    /// Strict fail-closed index-only lookup (`PKG-20A`):
+    /// NEVER returns an empty "OK" (`FreshIndex`/`CachedL2`) result when `kuzu_index_complete == false`
+    /// or `kuzu_l2_w1_w10_index.json` is missing/withdrawn; explicitly emits `IndexUnavailableFailClosed`.
+    pub fn lookup_index_strict_fail_closed(
+        &mut self,
+        module: &str,
+        function: &str,
+    ) -> KuzuHintLookupResult {
+        if let Some(reason) = self.detect_index_unavailable_reason() {
+            self.parsed_index = None;
+            self.cache.clear();
+            return KuzuHintLookupResult {
+                hints: Vec::new(),
+                outcome: KuzuReadOutcome::IndexUnavailableFailClosed,
+                source_detail: reason,
+            };
+        }
+        match self.lookup_index_only(module, function) {
+            Some(res) => res,
+            None => KuzuHintLookupResult {
+                hints: Vec::new(),
+                outcome: KuzuReadOutcome::IndexUnavailableFailClosed,
+                source_detail: format!(
+                    "kuzu_index_unavailable_fail_closed:{}",
+                    self.index_path.display()
+                ),
+            },
+        }
+    }
+
     /// Full lock-free-first lookup:
     /// 1. Lock-free SHM JSON index (`/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json`) + 120s TTL cache.
-    /// 2. In-memory TTL cache for structural-only fallback results.
-    /// 3. 30s lock-backoff circuit breaker -> explicit `LockedDegraded` (no silent heuristic mask).
-    /// 4. Single batched live structural Cypher subprocess query (incomplete W results).
+    /// 2. Explicit `IndexUnavailableFailClosed` when `movy_l0_l9_status.json` marks `WITHDRAWN_FAIL_CLOSED`
+    ///    or `kuzu_index_complete == false` (never returns a silent empty OK!).
+    /// 3. In-memory TTL cache for structural-only fallback results (`StructuralFallbackIncomplete`).
+    /// 4. 30s lock-backoff circuit breaker -> explicit `LockedDegraded` (no silent heuristic mask).
+    /// 5. Single batched live structural Cypher subprocess query (incomplete W results).
     pub fn lookup_w1_w10_hints(
         &mut self,
         router: &StorageRouter,
         module: &str,
         function: &str,
     ) -> KuzuHintLookupResult {
+        if let Some(reason) = self.detect_index_unavailable_reason() {
+            if reason.starts_with("kuzu_index_withdrawn_fail_closed:")
+                || reason.starts_with("kuzu_index_complete_false:")
+            {
+                self.parsed_index = None;
+                self.cache.clear();
+                return KuzuHintLookupResult {
+                    hints: Vec::new(),
+                    outcome: KuzuReadOutcome::IndexUnavailableFailClosed,
+                    source_detail: reason,
+                };
+            }
+        }
         if let Some(res) = self.lookup_index_only(module, function) {
             return res;
         }

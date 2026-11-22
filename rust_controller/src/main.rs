@@ -1159,19 +1159,63 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let pkg_path = resolved_ctx.package_path.as_path();
 
-                // Lock-free-first Kuzu L2 W1..W10 structural hint lookup (SHM JSON -> TTL -> backoff -> single subprocess)
+                // Lock-free-first Kuzu L2 W1..W10 structural hint lookup (fail-closed when index missing/withdrawn)
                 let kuzu_lookup = kuzu_cache.lookup_w1_w10_hints(
                     &storage_router,
                     &active_seed.target_module,
                     &active_seed.target_function,
                 );
                 let kuzu_hints = kuzu_lookup.hints;
-                println!(
-                    "[KuzuCache] outcome={:?} hints={} source={}",
-                    kuzu_lookup.outcome,
-                    kuzu_hints.len(),
-                    kuzu_lookup.source_detail
-                );
+                if kuzu_lookup.outcome.is_complete_index() {
+                    println!(
+                        "[KuzuCache] outcome={:?} hints={} source={}",
+                        kuzu_lookup.outcome,
+                        kuzu_hints.len(),
+                        kuzu_lookup.source_detail
+                    );
+                } else {
+                    eprintln!(
+                        "[KuzuCache][FAIL_CLOSED] outcome={:?} hints={} source={}",
+                        kuzu_lookup.outcome,
+                        kuzu_hints.len(),
+                        kuzu_lookup.source_detail
+                    );
+                }
+
+                // PKG-20A: Verify Movy `output_latest/grpc_hydration_receipt.json` checkpoint & SHA-256 digest
+                // against active fork checkpoint (explicit drift warning, zero silent fallback).
+                if !dry_run {
+                    let receipt_dir = resolved_ctx.snapshot_dir.clone().unwrap_or_else(|| {
+                        std::path::PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+                            .join(&resolved_ctx.target_name)
+                            .join("output_latest")
+                    });
+                    if receipt_dir.is_dir() {
+                        let receipt_check = shadow_rust_controller::storage_router::verify_grpc_hydration_receipt(
+                            &receipt_dir,
+                            resolved_ctx.checkpoint,
+                        );
+                        if let Some(ref warn) = receipt_check.drift_warning {
+                            eprintln!(
+                                "[HydrationReceipt][DRIFT_WARNING] target={} expected_cp={} mode={} detail={}",
+                                resolved_ctx.target_name,
+                                resolved_ctx.checkpoint,
+                                receipt_check.source_mode,
+                                warn
+                            );
+                        } else if let Some(ref rec) = receipt_check.receipt {
+                            println!(
+                                "[HydrationReceipt] target={} cp={} mode={} hydrated={}/{} digest={}.. OK",
+                                resolved_ctx.target_name,
+                                rec.checkpoint,
+                                rec.source_mode,
+                                rec.hydrated_count,
+                                rec.requested_count,
+                                &rec.hydration_digest_sha256[..12.min(rec.hydration_digest_sha256.len())]
+                            );
+                        }
+                    }
+                }
                 dual_graph.add_protocol_edge(
                     format!("edge_{}_{}_{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function),
                     format!("{}::{}", active_seed.target_protocol, active_seed.target_module),
@@ -1397,10 +1441,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     || lower_proto.contains("cetus")
                     || lower_proto.contains("navi")
                     || lower_proto.contains("deepbook");
-                let has_oracle_feed = lower_mod.contains("oracle")
-                    || lower_fn.contains("price")
-                    || pred_label.contains("ORACLE_")
-                    || active_seed.ptb_commands.iter().any(|c| c.contains("pyth"));
+                let existing_ctrl_doc = std::fs::read_to_string(
+                    effective_ipc_dir.join(format!("movy_control_{}.json", resolved_ctx.target_name)),
+                )
+                .ok()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+                let pyth_telemetry = shadow_rust_controller::storage_router::PythFeedTelemetry::resolve_from_ipc_or_env(
+                    &effective_ipc_dir,
+                    existing_ctrl_doc.as_ref(),
+                    resolved_ctx.checkpoint,
+                );
+                let pyth_price_usable = pyth_telemetry.is_price_usable();
+                println!(
+                    "[PythTelemetry] target={} status={} usable={} feeds={} freshness_epoch_ms={} vaa_verified={}",
+                    resolved_ctx.target_name,
+                    pyth_telemetry.status,
+                    pyth_price_usable,
+                    pyth_telemetry.feed_ids.len(),
+                    pyth_telemetry.freshness_epoch_ms,
+                    pyth_telemetry.vaa_verified
+                );
+                // PKG-20A: Placeholder / AUTH_REQUIRED_401 / unverified Pyth prices MUST NEVER
+                // count as an active oracle feed in UCB1 selection or planning!
+                let has_oracle_feed = pyth_price_usable
+                    && (lower_mod.contains("oracle")
+                        || lower_fn.contains("price")
+                        || pred_label.contains("ORACLE_")
+                        || active_seed.ptb_commands.iter().any(|c| c.contains("pyth")));
                 let cpg_path_is_pool_drain = lower_fn.contains("swap")
                     || lower_fn.contains("liquidat")
                     || lower_fn.contains("borrow")
@@ -2773,6 +2840,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     agg_report.novel_exploits_discovered.len(),
                     agg_report.highest_bounty_score
                 );
+                // PKG-20A: Synthesize concrete cross-protocol candidate PTB JSON + unsigned BCS seeds
+                // into `<ipc_dir>/seeds/cross_protocol_ptb_*.json` for movy & FullForkPtbVerifier (0 mock defaults).
+                if !dry_run {
+                    let cross_seeds_dir = effective_ipc_dir.join("seeds");
+                    let emitted_cross_ptbs = MultiProtocolAggregator::synthesize_and_emit_cross_protocol_ptb_seeds(
+                        &cross_protocol_window,
+                        &auto_combo_candidates,
+                        &cross_seeds_dir,
+                        resolved_ctx.checkpoint,
+                    );
+                    if !emitted_cross_ptbs.is_empty() {
+                        let seed_ids: Vec<&str> = emitted_cross_ptbs.iter().map(|s| s.seed_id.as_str()).collect();
+                        println!(
+                            "  [CrossProtocolPtbSynthesis] emitted={} dir={} ids={:?}",
+                            emitted_cross_ptbs.len(),
+                            cross_seeds_dir.display(),
+                            seed_ids
+                        );
+                    }
+                }
 
                 // 7. Genuine Disjoint Secondary Verification & 7-Rule Gate (Zero Mock Audit in Daemon)
                 let mut verified_findings: Vec<NormalizedResult> = Vec::new();
@@ -3204,6 +3291,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(steps) = markov_policy.expected_steps_to_absorption() {
                     expected_steps_s0 = steps[0];
+                }
+
+                // PKG-20A: Real ContinuousFalsificationStateMachine (S0..S8) audit trace (strictly fail-closed, 0 mocks)
+                let cfe_fork_repro = parallax_slice_report
+                    .as_ref()
+                    .is_some_and(|p| p.reproduced_on_fork && p.has_concrete_candidate_ptb());
+                let cfe_summary = MultiProtocolAggregator::evaluate_continuous_falsification_fsm(
+                    &exec_event.job_id,
+                    &active_seed.target_protocol,
+                    &module_id,
+                    witness_present,
+                    cfe_fork_repro,
+                    !technical_verified_sub_threshold.is_empty(),
+                    !verified_findings.is_empty(),
+                );
+                println!(
+                    "[ContinuousFalsificationEngine] job={} final={} transitions={} accepted_bounty={} reason={:?} path={}",
+                    cfe_summary.job_id,
+                    cfe_summary.final_state,
+                    cfe_summary.transitions_count,
+                    cfe_summary.is_accepted_bounty,
+                    cfe_summary.fail_closed_reason,
+                    cfe_summary.state_path.join(" -> ")
+                );
+
+                // PKG-20A: Adaptive zero-crash invariant mutation (>= 2 zero-crash cycles rotates PropertySpec/Invariant family)
+                let observed_target_crashes: u64 = (verified_findings.len() + technical_verified_sub_threshold.len()) as u64
+                    + live_movy_hotspots_summary
+                        .iter()
+                        .find(|h| {
+                            h.get("worker_target")
+                                .and_then(|v| v.as_str())
+                                .is_some_and(|wt| wt.eq_ignore_ascii_case(&resolved_ctx.target_name))
+                        })
+                        .and_then(|h| h.get("crashes_count").and_then(|v| v.as_u64()))
+                        .unwrap_or(0);
+                let mutation_state = invariant_synthesizer.observe_target_crash_cycle_and_mutate(
+                    &resolved_ctx.target_name,
+                    observed_target_crashes,
+                );
+                if mutation_state.oracle_mutation_generation > 0 {
+                    println!(
+                        "[AdaptiveInvariantMutation] target={} zero_crash_cycles={} gen={} family={} predicates={:?}",
+                        mutation_state.target_name,
+                        mutation_state.zero_crash_cycles,
+                        mutation_state.oracle_mutation_generation,
+                        mutation_state.active_family.as_str(),
+                        mutation_state.mutated_predicates
+                    );
+                    if !dry_run {
+                        let _ = storage_router.record_adaptive_invariant_mutation(
+                            &resolved_ctx.target_name,
+                            &mutation_state,
+                        );
+                    }
                 }
 
                 // Post-Gate MAP-Elites 4D / 10D Archive Insertion & persistent M1..M10 AccumulationTracker (`F-54`)

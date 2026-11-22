@@ -192,7 +192,9 @@ fn hydrate_canonical_abis<T>(
 
 use crate::sui::{
     env::{FuzzTargetArgs, SuiTargetArgs},
-    prepare::{hydrate_target_objects_from_grpc, prepare_fuzz_context},
+    prepare::{
+        hydrate_target_objects_from_grpc, prepare_fuzz_context, write_grpc_hydration_receipt_atomic,
+    },
     utils::{
         MovyInitRoles, RngSeed, SuiOnchainArguments, may_save_bytes, may_save_json_value,
         read_bcs_value,
@@ -279,28 +281,51 @@ impl SuiFuzzArgs {
                     tracing::info!("Force removal requested, removing {}", output.display());
                     std::fs::remove_dir_all(output)?;
                 } else {
-                    tracing::info!("Zero-Belobog snapshot protection: Preserving existing directory {}", output.display());
+                    tracing::info!(
+                        "Zero-Belobog snapshot protection: Preserving existing directory {}",
+                        output.display()
+                    );
                 }
             }
             std::fs::create_dir_all(output)?;
         }
         may_save_json_value(&self.output, "args.json", &self)?;
-        let cached_ready = !self.force_removal && self.output.as_ref().map(|p| {
-            let env_p = p.join("env.bin");
-            let meta_p = p.join("fuzz_meta.json");
-            env_p.exists() && meta_p.exists() && env_p.metadata().map(|m| m.len() > 65_536).unwrap_or(false) && meta_p.metadata().map(|m2| m2.len() > 65_536).unwrap_or(false)
-        }).unwrap_or(false);
+        let cached_ready = !self.force_removal
+            && self
+                .output
+                .as_ref()
+                .map(|p| {
+                    let env_p = p.join("env.bin");
+                    let meta_p = p.join("fuzz_meta.json");
+                    env_p.exists()
+                        && meta_p.exists()
+                        && env_p.metadata().map(|m| m.len() > 65_536).unwrap_or(false)
+                        && meta_p
+                            .metadata()
+                            .map(|m2| m2.len() > 65_536)
+                            .unwrap_or(false)
+                })
+                .unwrap_or(false);
 
         let cached_loaded = if cached_ready {
             let out_dir = self.output.as_ref().unwrap();
             let env_p = out_dir.join("env.bin");
             let meta_p = out_dir.join("fuzz_meta.json");
-            let meta_reader = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&meta_p)?);
+            let meta_reader =
+                std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&meta_p)?);
             let loaded_meta: movy_fuzz::meta::FuzzMetadata = serde_json::from_reader(meta_reader)?;
             if cached_snapshot_matches_checkpoint(loaded_meta.checkpoint, self.onchain.checkpoint) {
-                tracing::info!("Fast-restoring cached snapshot from {} and {}", env_p.display(), meta_p.display());
-                let env_reader = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&env_p)?);
-                let loaded_dump: movy_sui::database::cache::CachedSnapshot = bcs::from_reader(env_reader)?;
+                tracing::info!(
+                    "Fast-restoring cached snapshot from {} and {}",
+                    env_p.display(),
+                    meta_p.display()
+                );
+                let env_reader = std::io::BufReader::with_capacity(
+                    8 * 1024 * 1024,
+                    std::fs::File::open(&env_p)?,
+                );
+                let loaded_dump: movy_sui::database::cache::CachedSnapshot =
+                    bcs::from_reader(env_reader)?;
                 Some((loaded_meta, loaded_dump))
             } else {
                 tracing::warn!(
@@ -330,9 +355,13 @@ impl SuiFuzzArgs {
             .await?;
             let testing_env = prepared.env;
             let meta = prepared.meta;
+            let hydration_receipt = prepared.hydration_receipt;
             may_save_json_value(&self.output, "fuzz_meta.json", &meta)?;
             may_save_json_value(&self.output, "movy_internal_graph.json", &meta)?;
             may_save_bytes(&self.output, "env.bin", &testing_env.inner().dump().await?)?;
+            if let Some(out_dir) = &self.output {
+                write_grpc_hydration_receipt_atomic(out_dir, &hydration_receipt)?;
+            }
             let inner = testing_env.into_inner();
             let inner = Arc::try_unwrap(inner).unwrap();
             let dump = inner.inner.take();
@@ -368,8 +397,8 @@ impl SuiFuzzArgs {
             .and_then(|p| std::fs::metadata(p.join("env.bin")).ok())
             .map(|m| m.len())
             .unwrap_or(0);
-        let should_merge_master = initial_env_len < 100_000_000
-            && self.time_limit.map(|t| t > 120).unwrap_or(true);
+        let should_merge_master =
+            initial_env_len < 100_000_000 && self.time_limit.map(|t| t > 120).unwrap_or(true);
         let mut merged_snapshots_count = 0usize;
         if should_merge_master {
             let self_env_canon = self
@@ -407,7 +436,9 @@ impl SuiFuzzArgs {
                 {
                     continue;
                 }
-                if let Ok(base_snap) = read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(p) {
+                if let Ok(base_snap) =
+                    read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(p)
+                {
                     tracing::info!(
                         "Pre-seeding CachedStore from hydrated snapshot {} ({} bytes)",
                         p.display(),
@@ -427,14 +458,18 @@ impl SuiFuzzArgs {
         }
         store.restore_snapshot(dump);
         if cached_used {
-            let _ = hydrate_target_objects_from_grpc(&self.rpc, &self.target, &store).await;
+            let receipt =
+                hydrate_target_objects_from_grpc(&self.rpc, &self.target, &store, meta.checkpoint)
+                    .await;
+            if let Some(out_dir) = &self.output {
+                write_grpc_hydration_receipt_atomic(out_dir, &receipt)?;
+            }
         }
         let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store);
         let is_test_only_helper =
             |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
         let before_targets = meta.target_functions.len();
-        meta.target_functions
-            .retain(|f| !is_test_only_helper(&f.1));
+        meta.target_functions.retain(|f| !is_test_only_helper(&f.1));
         meta.function_scores
             .retain(|f, _| !is_test_only_helper(&f.1));
         meta.specific_function_scores
@@ -551,8 +586,14 @@ mod fuzz_checkpoint_and_persist_tests {
 
     #[test]
     fn cached_snapshot_rejects_mismatched_checkpoint() {
-        assert!(!cached_snapshot_matches_checkpoint(342_286_025, Some(341_905_794)));
-        assert!(cached_snapshot_matches_checkpoint(341_905_794, Some(341_905_794)));
+        assert!(!cached_snapshot_matches_checkpoint(
+            342_286_025,
+            Some(341_905_794)
+        ));
+        assert!(cached_snapshot_matches_checkpoint(
+            341_905_794,
+            Some(341_905_794)
+        ));
         assert!(cached_snapshot_matches_checkpoint(342_286_025, None));
         assert!(cached_snapshot_matches_checkpoint(342_286_025, Some(0)));
     }

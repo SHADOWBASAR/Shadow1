@@ -2030,6 +2030,7 @@ class MovyOfflineEngine:
         knowledge_stores_dir: Optional[str] = None,
         sophia_db_path: Optional[str] = None,
         cognee_feedback_path: Optional[str] = None,
+        movy_runs_dir: Optional[str] = None,
     ):
         self.workdir = workdir or ENGINE_WORKDIR
         self.kuzu_db_path = kuzu_db_path or (
@@ -2057,6 +2058,14 @@ class MovyOfflineEngine:
         self.knowledge_stores_dir = knowledge_stores_dir or os.path.join(repo_root, "data", "knowledge_stores")
         self.sophia_db_path = sophia_db_path
         self.cognee_feedback_path = cognee_feedback_path
+        if movy_runs_dir:
+            self.movy_runs_dir = movy_runs_dir
+        elif os.environ.get("SHADOW_MOVY_RUNS_DIR"):
+            self.movy_runs_dir = os.environ["SHADOW_MOVY_RUNS_DIR"]
+        elif os.path.isdir("/mnt/disks/shadow-data/movy_runs"):
+            self.movy_runs_dir = "/mnt/disks/shadow-data/movy_runs"
+        else:
+            self.movy_runs_dir = os.path.join(self.workdir, "movy_runs")
 
         self.packages: List[MovePackageInfo] = []
         self.kuzu_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
@@ -2326,17 +2335,22 @@ class MovyOfflineEngine:
         self,
         pkg_paths: List[str],
         treetrace_paths: List[Dict[str, Any]],
+        domain_patterns: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        """Invoke `KuzuCpgEngine.populate_ast_cfg_cpg_from_sources` if available and extract CPG taint flows."""
+        """Invoke `KuzuCpgEngine.populate_ast_cfg_cpg_from_sources`, persist `CpgVectorNode` 64-dim
+        embeddings, and query `query_similar_cpg_functions` for live defect-pattern boosts (`PKG-20B`)."""
         cpg_info: Dict[str, Any] = {
             "method_available": False,
             "populated": False,
             "taint_flows": [],
             "treetrace_paths": list(treetrace_paths),
             "stats": {},
+            "cpg_vector_hits": [],
+            "vector_boosts_by_target": {},
+            "vector_boosts_by_function": {},
         }
         try:
-            from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+            from edge_memory.kuzu_cpg_engine import KuzuCpgEngine, compute_move_cpg_feature_vector
         except Exception as exc:
             cpg_info["error"] = f"KuzuCpgEngine import failed: {exc}"
             return cpg_info
@@ -2363,6 +2377,91 @@ class MovyOfflineEngine:
                         cpg_info["stats"] = dict(res)
                         if isinstance(res.get("taint_flows"), list):
                             cpg_info["taint_flows"].extend(res["taint_flows"])
+
+                # Seed known Cetus/NAVI/Suilend/DeepBook DomainPatternNode vectors alongside CpgNodes
+                if hasattr(cpg_engine, "upsert_cpg_vectors"):
+                    pattern_records: List[Dict[str, Any]] = []
+                    for idx, pat in enumerate((domain_patterns or [])[:120], start=1):
+                        if not isinstance(pat, dict):
+                            continue
+                        pid = str(pat.get("pattern_id") or pat.get("pattern_code") or f"PAT-{idx:03d}")
+                        proto = str(pat.get("entry_protocol") or pat.get("protocol") or "")
+                        mod = str(pat.get("module_name") or pat.get("target_module") or "")
+                        fn_n = str(pat.get("function_name") or pat.get("target_function") or "")
+                        tags = ",".join(
+                            x for x in (str(pat.get("move_defect_class") or pat.get("defect_class") or ""), str(pat.get("category") or ""), proto) if x
+                        )
+                        pattern_records.append(
+                            {
+                                "vector_id": f"DomainPatternNode::{pid}",
+                                "node_kind": "DomainPatternNode",
+                                "source_id": pid,
+                                "target_name": proto,
+                                "function_name": fn_n or mod,
+                                "defect_tags": tags,
+                                "embedding": compute_move_cpg_feature_vector(
+                                    function_name=fn_n,
+                                    module_id=mod,
+                                    target_name=proto,
+                                    code_text=f"{pat.get('title', '')} {pat.get('formal_invariant', '')}",
+                                    defect_tags=tags,
+                                ),
+                            }
+                        )
+                    if pattern_records:
+                        cpg_engine.upsert_cpg_vectors(pattern_records)
+
+                # Reader: query_similar_cpg_functions against canonical DeFi defect probes -> live boosts
+                if hasattr(cpg_engine, "query_similar_cpg_functions"):
+                    canonical_defect_probes = [
+                        ("cetus_rounding_shlw", "cetus_clmm", "checked_shlw", "A1,B1,rounding,bitshift,clmm,liquidity,swap,sqrt_price"),
+                        ("navi_suilend_oracle_solvency", "suilend", "liquidate", "E1,E2,B4,D1,oracle,pyth,staleness,collateral,debt,reserve"),
+                        ("flash_loan_hot_potato", "navi_prime", "flash_loan", "F1,F2,flash_loan,hot_potato,receipt,repay,balance"),
+                        ("deepbook_cap_version_skew", "deepbook", "balance_manager", "D2,D5,C3,W2,cap,admin,upgrade,version,shared_object"),
+                    ]
+                    seen_hit_ids: Set[str] = set()
+                    vector_hits: List[Dict[str, Any]] = []
+                    target_boosts: Dict[str, float] = {}
+                    fn_boosts: Dict[str, float] = {}
+                    for probe_id, p_target, p_fn, p_tags in canonical_defect_probes:
+                        q_vec = compute_move_cpg_feature_vector(
+                            function_name=p_fn,
+                            target_name=p_target,
+                            code_text=p_tags,
+                            defect_tags=p_tags,
+                            taint_count=2,
+                            shared_writes_count=1,
+                        )
+                        matches = cpg_engine.query_similar_cpg_functions(
+                            q_vec,
+                            top_k=10,
+                            node_kinds=("CpgNode", "FunctionNode"),
+                        )
+                        for m in matches:
+                            sim = float(m.get("similarity") or 0.0)
+                            if sim < 0.35:
+                                continue
+                            vid = str(m.get("vector_id") or "")
+                            t_key = str(m.get("target_name") or "").strip().lower()
+                            f_key = str(m.get("function_name") or "").strip()
+                            # Map similarity [0.35..1.0] -> boost multiplier [1.05..1.35]
+                            boost = round(min(1.35, 1.0 + max(0.0, sim - 0.25) * 0.45), 4)
+                            if t_key:
+                                target_boosts[t_key] = max(target_boosts.get(t_key, 1.0), boost)
+                            if f_key:
+                                fn_boosts[f_key] = max(fn_boosts.get(f_key, 1.0), boost)
+                            if vid and vid not in seen_hit_ids:
+                                seen_hit_ids.add(vid)
+                                vector_hits.append({**m, "matched_probe": probe_id, "boost_factor": boost})
+
+                    cpg_info["cpg_vector_hits"] = sorted(
+                        vector_hits,
+                        key=lambda item: float(item.get("similarity") or 0.0),
+                        reverse=True,
+                    )[:40]
+                    cpg_info["vector_boosts_by_target"] = target_boosts
+                    cpg_info["vector_boosts_by_function"] = fn_boosts
+
                 if not cpg_info["taint_flows"] and getattr(cpg_engine, "conn", None) is not None:
                     try:
                         rows, _ms = cpg_engine.query(
@@ -2529,12 +2628,136 @@ class MovyOfflineEngine:
             "",
         ])
 
+    ADAPTIVE_ORACLE_FAMILIES: Tuple[str, ...] = (
+        "arithmetic_rounding",
+        "oracle_staleness",
+        "flash_loan_solvency",
+        "shared_object_version_skew",
+    )
+
+    def _read_target_eval_metrics(self, target_name: str) -> Dict[str, Any]:
+        """Read `eval.json` (`execs`, `crashes`) for a target under `self.movy_runs_dir` (`PKG-20B`)."""
+        out_dir = os.path.join(self.movy_runs_dir, target_name, "output_latest")
+        eval_path = os.path.join(out_dir, "eval.json")
+        execs = 0
+        crashes = 0
+        eval_found = False
+        if os.path.isfile(eval_path):
+            try:
+                with open(eval_path, "r", encoding="utf-8") as ef:
+                    ed = json.load(ef)
+                if isinstance(ed, dict):
+                    eval_found = True
+                    raw_execs = ed.get("execs") if ed.get("execs") is not None else ed.get("executions_total")
+                    execs = int(raw_execs or 0)
+                    if ed.get("crashes") is not None:
+                        crashes = int(ed.get("crashes") or 0)
+                    else:
+                        crashes_dir = os.path.join(out_dir, "crashes")
+                        if os.path.isdir(crashes_dir):
+                            crashes = sum(
+                                1 for p in glob.glob(os.path.join(crashes_dir, "*.json"))
+                                if not os.path.basename(p).startswith(".")
+                            )
+            except Exception:
+                pass
+        return {
+            "eval_found": eval_found,
+            "eval_path": eval_path,
+            "execs": execs,
+            "crashes": crashes,
+        }
+
+    def _read_existing_movy_control(self, target_name: str) -> Dict[str, Any]:
+        ctrl_path = os.path.join(self.shm_dir, f"movy_control_{target_name}.json")
+        if os.path.isfile(ctrl_path):
+            try:
+                with open(ctrl_path, "r", encoding="utf-8") as cf:
+                    loaded = json.load(cf)
+                if isinstance(loaded, dict):
+                    return loaded
+            except Exception:
+                pass
+        return {}
+
+    @staticmethod
+    def _apply_adaptive_oracle_mutation(
+        oracle_src: str,
+        target_name: str,
+        family: str,
+        generation: int,
+        execs: int,
+        crashes: int,
+    ) -> str:
+        """Rotate/append family-specific Move 2024 oracle assertions when `execs >= 10000 && crashes == 0`."""
+        header = (
+            f"// [PKG-20B ADAPTIVE_ORACLE_MUTATION] target={target_name} "
+            f"generation={generation} family={family} execs={execs} crashes={crashes}\n"
+        )
+        if generation <= 0:
+            return header + oracle_src
+
+        if family == "oracle_staleness":
+            extra_fn = (
+                f"\n    public fun assert_mutated_oracle_staleness_gen_{generation}(\n"
+                f"        clock_timestamp_ms: u64,\n"
+                f"        publish_time_ms: u64,\n"
+                f"        oracle_price: u64,\n"
+                f"        oracle_conf: u64,\n"
+                f"    ) {{\n"
+                f"        assert!(clock_timestamp_ms >= publish_time_ms, E_ORACLE_STALENESS_OR_CONFIDENCE);\n"
+                f"        assert!((clock_timestamp_ms - publish_time_ms) <= 30000, E_ORACLE_STALENESS_OR_CONFIDENCE);\n"
+                f"        assert!(oracle_price > 0 && ((oracle_conf as u128) * 10000) <= ((oracle_price as u128) * 200), E_ORACLE_STALENESS_OR_CONFIDENCE);\n"
+                f"    }}\n"
+            )
+        elif family == "flash_loan_solvency":
+            extra_fn = (
+                f"\n    public fun assert_mutated_flash_solvency_gen_{generation}(\n"
+                f"        pre_liquidity: u64,\n"
+                f"        post_liquidity: u64,\n"
+                f"        fee_owed: u64,\n"
+                f"        receipt_pool_tag: u64,\n"
+                f"        settled_pool_tag: u64,\n"
+                f"    ) {{\n"
+                f"        assert!(receipt_pool_tag == settled_pool_tag, E_HOT_POTATO_POOL_ID_MISMATCH);\n"
+                f"        assert!((post_liquidity as u128) >= (pre_liquidity as u128) + (fee_owed as u128), E_LIQUIDATION_SOLVENCY_BREACH);\n"
+                f"    }}\n"
+            )
+        elif family == "shared_object_version_skew":
+            extra_fn = (
+                f"\n    public fun assert_mutated_version_skew_gen_{generation}(\n"
+                f"        expected_version: u64,\n"
+                f"        observed_version: u64,\n"
+                f"        expected_epoch: u64,\n"
+                f"        observed_epoch: u64,\n"
+                f"    ) {{\n"
+                f"        assert!(observed_version == expected_version, E_VERSION_SKEW_W2_BYPASS);\n"
+                f"        assert!(observed_epoch == expected_epoch, E_VERSION_SKEW_W2_BYPASS);\n"
+                f"    }}\n"
+            )
+        else:
+            extra_fn = (
+                f"\n    public fun assert_mutated_rounding_asymmetry_gen_{generation}(\n"
+                f"        pre_reserve_a: u128,\n"
+                f"        post_reserve_a: u128,\n"
+                f"        pre_total_shares: u128,\n"
+                f"        post_total_shares: u128,\n"
+                f"    ) {{\n"
+                f"        assert!(post_reserve_a * pre_total_shares >= pre_reserve_a * post_total_shares, E_ROUNDING_ASYMMETRY_DRIFT);\n"
+                f"    }}\n"
+            )
+
+        rbrace = oracle_src.rfind("}")
+        if rbrace != -1:
+            return header + oracle_src[:rbrace] + extra_fn + oracle_src[rbrace:]
+        return header + oracle_src + extra_fn
+
     def publish_autonomous_pool_artifacts(
         self,
         synthesis_result: Dict[str, Any],
         puma_summary: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Write `--extra-sources` Move Oracles, `movy_control_<target>.json`, and separate synthetic hypothesis `.smt2` files (`F-46`, `F-48`)."""
+        """Write `--extra-sources` Move Oracles, `movy_control_<target>.json`, and separate synthetic hypothesis `.smt2` files (`F-46`, `F-48`, `PKG-20B`)."""
         from src.sui_audit_workflow.combinatorics_engine import synthesize_move_extra_oracle_module
 
         os.makedirs(self.oracles_dir, exist_ok=True)
@@ -2564,9 +2787,30 @@ class MovyOfflineEngine:
             if _is_excluded_target_name(t_name, allow_defensive_audit=self.include_defensive_audit):
                 continue
 
-            # 1. `/dev/shm/shadow_ipc/oracles/shadow_oracle_<slug>.move` (sanitized: never `::` in filename)
+            # 1. `/dev/shm/shadow_ipc/oracles/shadow_oracle_<slug>.move` + Adaptive Oracle Mutation (`PKG-20B`)
             oracle_slug = _sanitize_oracle_target_slug(t_name)
+            prev_ctrl = self._read_existing_movy_control(t_name)
+            prev_gen = int(prev_ctrl.get("oracle_mutation_generation") or 0)
+            eval_metrics = self._read_target_eval_metrics(t_name)
+            eval_execs = int(eval_metrics.get("execs") or 0)
+            eval_crashes = int(eval_metrics.get("crashes") or 0)
+            if eval_execs >= 10000 and eval_crashes == 0:
+                oracle_mutation_gen = prev_gen + 1
+            else:
+                oracle_mutation_gen = prev_gen
+            oracle_family = self.ADAPTIVE_ORACLE_FAMILIES[
+                oracle_mutation_gen % len(self.ADAPTIVE_ORACLE_FAMILIES)
+            ]
+
             oracle_src = synthesize_move_extra_oracle_module(t_name, bundle)
+            oracle_src = self._apply_adaptive_oracle_mutation(
+                oracle_src,
+                target_name=t_name,
+                family=oracle_family,
+                generation=oracle_mutation_gen,
+                execs=eval_execs,
+                crashes=eval_crashes,
+            )
             oracle_path = os.path.join(self.oracles_dir, f"shadow_oracle_{oracle_slug}.move")
             self._atomic_write_text(oracle_path, oracle_src)
             oracle_files[t_name] = oracle_path
@@ -2624,8 +2868,11 @@ class MovyOfflineEngine:
 
             base_score = min(1000, 650 + len(kuzu_hints) * 25)
             nonlinear_boost = float(bundle.get("nonlinear_boost_factor") or 1.0)
+            cpg_vector_boost = float(bundle.get("cpg_vector_boost_factor") or 1.0)
+            cpg_fn_boosts = dict(bundle.get("cpg_vector_function_boosts") or {})
+            cpg_vector_matches = list(bundle.get("cpg_vector_similarity_matches") or [])
             cognee_penalty = float(bundle.get("cognee_strategy_penalty") or 0.0)
-            effective_multiplier = max(0.60, min(1.50, nonlinear_boost + cognee_penalty))
+            effective_multiplier = max(0.60, min(1.65, nonlinear_boost * cpg_vector_boost + cognee_penalty))
             adj_score = max(50, min(1500, int(round(base_score * effective_multiplier))))
             function_scores: Dict[str, int] = {
                 f"{pkg_digest}::{t_mod}::{t_fn}": adj_score,
@@ -2636,7 +2883,18 @@ class MovyOfflineEngine:
             for idx, ef in enumerate(entry_fns):
                 if ef not in privilege_functions:
                     privilege_functions.append(ef)
-                function_scores[ef] = max(100, int(round(max(100, base_score - idx * 15) * effective_multiplier)))
+                ef_short = ef.split("::")[-1] if "::" in ef else ef
+                ef_vec_boost = float(cpg_fn_boosts.get(ef) or cpg_fn_boosts.get(ef_short) or cpg_vector_boost)
+                ef_mult = max(0.60, min(1.65, nonlinear_boost * ef_vec_boost + cognee_penalty))
+                function_scores[ef] = max(100, min(1500, int(round(max(100, base_score - idx * 15) * ef_mult))))
+            for matched_fn, m_boost in cpg_fn_boosts.items():
+                if matched_fn and matched_fn not in function_scores:
+                    function_scores[matched_fn] = max(
+                        100,
+                        min(1500, int(round(base_score * max(0.60, min(1.65, nonlinear_boost * float(m_boost) + cognee_penalty))))),
+                    )
+                    if matched_fn not in privilege_functions:
+                        privilege_functions.append(matched_fn)
 
             nonlinear_loop_centrality = bundle.get("nonlinear_loop_centrality") or {}
             nonlinear_metrics = {
@@ -2682,6 +2940,11 @@ class MovyOfflineEngine:
                 "nonlinear_loop_centrality": nonlinear_loop_centrality,
                 "nonlinear_boost_factor": nonlinear_boost,
                 "nonlinear_metrics": nonlinear_metrics,
+                "cpg_vector_boost_factor": cpg_vector_boost,
+                "kuzu_vector_similarity_matches": cpg_vector_matches,
+                "oracle_mutation_generation": oracle_mutation_gen,
+                "oracle_invariant_family": oracle_family,
+                "oracle_eval_metrics": eval_metrics,
                 "cognee_strategy_penalty": cognee_penalty,
                 "asi_arch_fitness": bundle.get("asi_arch_fitness") or {},
                 "four_maps_snapshot_sha256": bundle.get("four_maps_snapshot_sha256"),
@@ -3041,7 +3304,11 @@ class MovyOfflineEngine:
         treetrace_feedback = self.harvest_treetrace_feedback()
         knowledge_map["treetrace_feedback"] = treetrace_feedback
 
-        cpg_sync = self.sync_kuzu_cpg_and_extract_taint_flows(pkg_paths, treetrace_feedback)
+        cpg_sync = self.sync_kuzu_cpg_and_extract_taint_flows(
+            pkg_paths,
+            treetrace_feedback,
+            domain_patterns=knowledge_map.get("domain_patterns", []),
+        )
         four_maps_summary = self.build_in_memory_four_maps(pkg_paths)
         nonlinear_summary = self.compute_nonlinear_pool_metrics()
         clean_pkgs = [
@@ -3061,10 +3328,23 @@ class MovyOfflineEngine:
 
         pool_boosts = nonlinear_summary.get("pool_boost_factors") or {}
         loop_centrality = nonlinear_summary.get("loop_centrality") or {}
+        vec_target_boosts = cpg_sync.get("vector_boosts_by_target") or {}
+        vec_fn_boosts = cpg_sync.get("vector_boosts_by_function") or {}
+        vec_hits = list(cpg_sync.get("cpg_vector_hits") or [])
         for t_name, bundle in (synthesis.get("by_target") or {}).items():
             bundle["nonlinear_boost_factor"] = float(pool_boosts.get(t_name, 1.0))
             bundle["nonlinear_loop_centrality"] = loop_centrality
             bundle["four_maps_snapshot_sha256"] = four_maps_summary.get("snapshot_sha256")
+            t_low = t_name.lower()
+            matching_hits = [
+                h for h in vec_hits
+                if t_low in str(h.get("target_name") or "").lower()
+                or t_low in str(h.get("source_id") or "").lower()
+            ]
+            t_vec_boost = float(vec_target_boosts.get(t_low) or (matching_hits[0]["boost_factor"] if matching_hits else 1.0))
+            bundle["cpg_vector_boost_factor"] = t_vec_boost
+            bundle["cpg_vector_function_boosts"] = dict(vec_fn_boosts)
+            bundle["cpg_vector_similarity_matches"] = (matching_hits or vec_hits)[:10]
         for coupling in (synthesis.get("two_pool_couplings") or []) + (synthesis.get("n_pool_dynamic_couplings") or []):
             if isinstance(coupling, dict):
                 protos = coupling.get("protocols") or []
@@ -3098,6 +3378,8 @@ class MovyOfflineEngine:
                 "method_available": cpg_sync.get("method_available", False),
                 "populated": cpg_sync.get("populated", False),
                 "taint_flows_count": len(cpg_sync.get("taint_flows", [])),
+                "cpg_vector_hits_count": len(cpg_sync.get("cpg_vector_hits", [])),
+                "vector_boosts_by_target": cpg_sync.get("vector_boosts_by_target", {}),
                 "stats": cpg_sync.get("stats", {}),
             },
             "puma_validation": puma_summary,
@@ -3840,6 +4122,11 @@ class MovyOfflineEngine:
             "uptime_ts": time.time(),
             "status": "DEGRADED",
             "kuzu_index_complete": False,
+            "index_status": "WITHDRAWN_FAIL_CLOSED",
+            "summary_file": "kuzu_l2_summary.json",
+            "full_index_file": "kuzu_l2_w1_w10_index.json",
+            "summary_present": os.path.isfile(self.kuzu_summary_json),
+            "full_index_present": os.path.isfile(self.kuzu_w1_w10_index_json),
             "kuzu_index_error": reason,
             "index_invalidation_errors": errors,
         }
@@ -4266,7 +4553,17 @@ class MovyOfflineEngine:
                 os.unlink(self.kuzu_w1_w10_index_json)
             except FileNotFoundError:
                 pass
-        summary["kuzu_index_complete"] = index_error is None
+        full_index_present = os.path.isfile(self.kuzu_w1_w10_index_json)
+        index_complete = (index_error is None) and full_index_present
+        if not index_complete:
+            summary["status"] = "DEGRADED"
+            if index_error is None:
+                index_error = "Full index kuzu_l2_w1_w10_index.json missing on disk (fail-closed)"
+        summary["kuzu_index_complete"] = index_complete
+        summary["index_status"] = "COMPLETE" if index_complete else "WITHDRAWN_FAIL_CLOSED"
+        summary["summary_file"] = "kuzu_l2_summary.json"
+        summary["full_index_file"] = "kuzu_l2_w1_w10_index.json"
+        summary["full_index_present"] = full_index_present
         summary["kuzu_index_error"] = index_error
 
         # kuzu_l2_summary.json (lock-free consumer contract for :9090 & Rust)
@@ -4290,7 +4587,9 @@ class MovyOfflineEngine:
                 ],
                 "w1_w10_counts": w_breakdown,
                 "w1_w10_query_pages_truncated": query_pages_truncated,
-                "kuzu_index_complete": index_error is None,
+                "kuzu_index_complete": index_complete,
+                "index_status": "COMPLETE" if index_complete else "WITHDRAWN_FAIL_CLOSED",
+                "full_index_file": "kuzu_l2_w1_w10_index.json",
                 "kuzu_index_error": index_error,
                 "w1_w10_breakdown": w_breakdown,
                 "query_errors": query_errors,
@@ -4310,9 +4609,18 @@ class MovyOfflineEngine:
                         pass
                 summary["status"] = "DEGRADED"
                 summary["kuzu_index_complete"] = False
+                summary["index_status"] = "WITHDRAWN_FAIL_CLOSED"
+                summary["summary_present"] = False
+                summary["full_index_present"] = False
                 summary["kuzu_index_error"] = "Kuzu summary publication failed"
                 self._atomic_write_json(self.movy_status_json, summary)
                 raise
+
+        summary["summary_present"] = os.path.isfile(self.kuzu_summary_json)
+        summary["full_index_present"] = os.path.isfile(self.kuzu_w1_w10_index_json)
+        if not summary["kuzu_index_complete"]:
+            summary["status"] = "DEGRADED"
+            summary["index_status"] = "WITHDRAWN_FAIL_CLOSED"
 
         # Status is last: an index/summary failure cannot leave ONLINE status
         # advertising a new cycle before its projection has been decided.

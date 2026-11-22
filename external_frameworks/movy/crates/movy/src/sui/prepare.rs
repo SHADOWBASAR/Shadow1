@@ -1,7 +1,12 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    fs,
+    io::Write as _,
+    path::Path,
     str::FromStr,
     sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use movy_fuzz::meta::{FuzzFunctionScore, FuzzMetadata, TargetFilters};
@@ -28,6 +33,8 @@ use movy_types::{
     input::{MoveAddress, MoveTypeTag},
     object::MoveOwner,
 };
+use openssl::sha::Sha256;
+use serde::{Deserialize, Serialize};
 use sui_types::base_types::ObjectID;
 
 use crate::sui::{
@@ -40,11 +47,23 @@ use crate::sui::{
 
 pub(crate) type PreparedStore = Arc<CachedStore<TrivialBackStore<GraphQlDatabase, EmptyStore>>>;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct GrpcHydrationReceipt {
+    pub checkpoint: u64,
+    pub rpc_url: String,
+    pub source_mode: String,
+    pub hydrated_count: usize,
+    pub requested_count: usize,
+    pub hydration_digest_sha256: String,
+    pub timestamp_utc: String,
+}
+
 pub(crate) struct PreparedFuzzContext {
     pub env: SuiTestingEnv<PreparedStore>,
     pub meta: FuzzMetadata,
     /// Local package name -> deployed address, for resolving name-qualified CLI arguments.
     pub name_mapping: BTreeMap<String, MoveAddress>,
+    pub hydration_receipt: GrpcHydrationReceipt,
 }
 
 fn resolve_modules(
@@ -226,19 +245,125 @@ pub(crate) fn collect_target_grpc_object_ids(target: &SuiTargetArgs) -> Vec<Obje
     ids.into_iter().collect()
 }
 
+pub(crate) fn compute_hydration_digest_sha256(
+    checkpoint: u64,
+    rpc_url: &str,
+    records: &[(String, u64, String)],
+) -> String {
+    let mut sorted = records.to_vec();
+    sorted.sort();
+
+    let mut hasher = Sha256::new();
+    let header = format!("checkpoint={checkpoint}\nrpc_url={rpc_url}\n");
+    hasher.update(header.as_bytes());
+    for (object_id, version, object_digest) in &sorted {
+        let line = format!("{object_id}|{version}|{object_digest}\n");
+        hasher.update(line.as_bytes());
+    }
+    let digest = hasher.finish();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn format_unix_secs_utc_iso8601(unix_secs: u64) -> String {
+    let secs_of_day = (unix_secs % 86_400) as i64;
+    let days = (unix_secs / 86_400) as i64;
+    // Howard Hinnant civil-from-days algorithm (UTC proleptic Gregorian calendar).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    let year = y + if month <= 2 { 1 } else { 0 };
+    let hour = secs_of_day / 3600;
+    let minute = (secs_of_day % 3600) / 60;
+    let second = secs_of_day % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+pub(crate) fn build_grpc_hydration_receipt(
+    checkpoint: u64,
+    rpc_url: &str,
+    requested_count: usize,
+    hydrated_count: usize,
+    records: &[(String, u64, String)],
+) -> GrpcHydrationReceipt {
+    let source_mode = if hydrated_count > 0 {
+        "LOCAL_GRPC_HYDRATED"
+    } else {
+        "FALLBACK_GRAPHQL"
+    };
+    let unix_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    GrpcHydrationReceipt {
+        checkpoint,
+        rpc_url: rpc_url.to_string(),
+        source_mode: source_mode.to_string(),
+        hydrated_count,
+        requested_count,
+        hydration_digest_sha256: compute_hydration_digest_sha256(checkpoint, rpc_url, records),
+        timestamp_utc: format_unix_secs_utc_iso8601(unix_secs),
+    }
+}
+
+pub(crate) fn write_grpc_hydration_receipt_atomic(
+    out_dir: &Path,
+    receipt: &GrpcHydrationReceipt,
+) -> Result<(), MovyError> {
+    fs::create_dir_all(out_dir)?;
+    let payload = serde_json::to_vec_pretty(receipt)?;
+    let target_path = out_dir.join("grpc_hydration_receipt.json");
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_path = out_dir.join(format!(".grpc_hydration_receipt.{pid}.{nanos}.tmp"));
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(&payload)?;
+        file.write_all(b"\n")?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err.into());
+    }
+    if let Err(err) = fs::rename(&tmp_path, &target_path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err.into());
+    }
+    Ok(())
+}
+
 pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
     rpc_client: &SuiGrpcClient,
     rpc_label: &str,
+    checkpoint: u64,
     target: &SuiTargetArgs,
     store: &CachedStore<T>,
-) -> usize {
+) -> GrpcHydrationReceipt {
     let primary_ids = collect_target_grpc_object_ids(target);
     let total = primary_ids.len();
     if total == 0 {
-        return 0;
+        return build_grpc_hydration_receipt(checkpoint, rpc_label, 0, 0, &[]);
     }
 
-    let fetched = match rpc_client.get_objects_parallel(primary_ids.clone(), 16).await {
+    let fetched = match rpc_client
+        .get_objects_parallel(primary_ids.clone(), 16)
+        .await
+    {
         Ok(objs) => objs,
         Err(batch_err) => {
             tracing::warn!(
@@ -262,6 +387,7 @@ pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
 
     let mut hydrated = 0usize;
     let mut missing_linkage = BTreeSet::new();
+    let mut records = Vec::new();
     for obj in fetched.into_iter().flatten() {
         if let Some(pkg) = obj.data.try_as_package() {
             for (orig_id, upgrade_info) in pkg.linkage_table() {
@@ -274,8 +400,14 @@ pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
                 }
             }
         }
+        let record = (
+            obj.id().to_canonical_string(true),
+            u64::from(obj.version()),
+            obj.digest().to_string(),
+        );
         if store.commit_single_object(obj).is_ok() {
             hydrated += 1;
+            records.push(record);
         }
     }
 
@@ -294,7 +426,14 @@ pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
             }
         };
         for obj in dep_fetched.into_iter().flatten() {
-            let _ = store.commit_single_object(obj);
+            let record = (
+                obj.id().to_canonical_string(true),
+                u64::from(obj.version()),
+                obj.digest().to_string(),
+            );
+            if store.commit_single_object(obj).is_ok() {
+                records.push(record);
+            }
         }
     }
 
@@ -304,20 +443,24 @@ pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
         total,
         rpc_label
     );
-    hydrated
+    build_grpc_hydration_receipt(checkpoint, rpc_label, total, hydrated, &records)
 }
 
 pub(crate) async fn hydrate_target_objects_from_grpc<T>(
     rpc: &SuiGrpcArg,
     target: &SuiTargetArgs,
     store: &CachedStore<T>,
-) -> usize {
+    checkpoint: u64,
+) -> GrpcHydrationReceipt {
     let label = grpc_endpoint_label(rpc);
     match rpc.grpc().await {
-        Ok(client) => hydrate_target_objects_from_grpc_client(&client, label, target, store).await,
+        Ok(client) => {
+            hydrate_target_objects_from_grpc_client(&client, label, checkpoint, target, store).await
+        }
         Err(err) => {
             tracing::warn!("Skipping gRPC hydration from {}: {}", label, err);
-            0
+            let requested_count = collect_target_grpc_object_ids(target).len();
+            build_grpc_hydration_receipt(checkpoint, label, requested_count, 0, &[])
         }
     }
 }
@@ -334,8 +477,6 @@ pub(crate) async fn prepare_fuzz_context(
     let mut rand = seed.rng();
     let graphql = GraphQlClient::new_mystens();
 
-    let rpc_client = rpc.grpc().await?;
-    let rpc_label = grpc_endpoint_label(rpc);
     let primitives = onchain.resolve_onchain_primitives(Some(&graphql)).await?;
     let graphql_db = GraphQlDatabase::new_client(graphql.clone(), primitives.checkpoint);
     let inner = if graphql_deployment {
@@ -345,7 +486,8 @@ pub(crate) async fn prepare_fuzz_context(
     };
     let env = CachedStore::new(inner);
     let master_env_path = std::path::Path::new("/dev/shm/shadow/master_env.bin");
-    let fallback_master = std::path::Path::new("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin");
+    let fallback_master =
+        std::path::Path::new("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin");
     let chosen_master = if master_env_path.exists() {
         Some(master_env_path)
     } else if fallback_master.exists() {
@@ -354,8 +496,13 @@ pub(crate) async fn prepare_fuzz_context(
         None
     };
     if let Some(mp) = chosen_master {
-        tracing::info!("Pre-seeding base environment from master snapshot {}", mp.display());
-        if let Ok(base_snap) = crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(mp) {
+        tracing::info!(
+            "Pre-seeding base environment from master snapshot {}",
+            mp.display()
+        );
+        if let Ok(base_snap) =
+            crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(mp)
+        {
             env.restore_snapshot(base_snap);
             tracing::info!("Successfully restored master snapshot into base CachedStore");
         }
@@ -373,14 +520,23 @@ pub(crate) async fn prepare_fuzz_context(
         "/dev/shm/shadow/checkpoint_full/env_snapshots/movy_triplet2_scallop_suilend_xoracle_live/env.bin",
     ] {
         let ep = std::path::Path::new(extra_snap_str);
-        if ep.exists() && chosen_master.is_none_or(|mp| std::fs::canonicalize(mp).ok() != std::fs::canonicalize(ep).ok()) {
-            if let Ok(extra_snap) = crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(ep) {
+        if ep.exists()
+            && chosen_master
+                .is_none_or(|mp| std::fs::canonicalize(mp).ok() != std::fs::canonicalize(ep).ok())
+        {
+            if let Ok(extra_snap) =
+                crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(ep)
+            {
                 env.restore_snapshot(extra_snap);
-                tracing::info!("Merged additional protocol snapshot {} into base CachedStore", ep.display());
+                tracing::info!(
+                    "Merged additional protocol snapshot {} into base CachedStore",
+                    ep.display()
+                );
             }
         }
     }
-    let _ = hydrate_target_objects_from_grpc_client(&rpc_client, rpc_label, target, &env).await;
+    let hydration_receipt =
+        hydrate_target_objects_from_grpc(rpc, target, &env, primitives.checkpoint).await;
     let gas_id = ObjectID::random_from_rng(&mut rand);
     env.mint_coin_id(
         MoveTypeTag::from_str("0x2::sui::SUI").unwrap(),
@@ -478,6 +634,7 @@ pub(crate) async fn prepare_fuzz_context(
         env: testing_env,
         meta,
         name_mapping: local_name_map,
+        hydration_receipt,
     })
 }
 
@@ -489,12 +646,18 @@ mod grpc_hydration_tests {
     fn collect_target_grpc_object_ids_dedups_and_includes_clock() {
         let target = SuiTargetArgs {
             onchains: Some(vec![
-                MoveAddress::from_str("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb").unwrap(),
+                MoveAddress::from_str(
+                    "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+                )
+                .unwrap(),
                 MoveAddress::from_str("0x2").unwrap(),
             ]),
             histories: None,
             objects: Some(vec![
-                MoveAddress::from_str("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab").unwrap(),
+                MoveAddress::from_str(
+                    "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+                )
+                .unwrap(),
                 MoveAddress::from_str("0x6").unwrap(),
             ]),
             locals: None,
@@ -508,14 +671,136 @@ mod grpc_hydration_tests {
         let ids = collect_target_grpc_object_ids(&target);
         let clock = ObjectID::from(MoveAddress::from_str("0x6").unwrap());
         let pyth_usdc = ObjectID::from(
-            MoveAddress::from_str("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab").unwrap(),
+            MoveAddress::from_str(
+                "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+            )
+            .unwrap(),
         );
         let cetus_pkg = ObjectID::from(
-            MoveAddress::from_str("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb").unwrap(),
+            MoveAddress::from_str(
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            )
+            .unwrap(),
         );
         assert!(ids.contains(&clock));
         assert!(ids.contains(&pyth_usdc));
         assert!(ids.contains(&cetus_pkg));
         assert_eq!(ids.len(), 4);
+    }
+
+    #[test]
+    fn hydration_digest_sha256_is_deterministic_and_order_independent() {
+        let rec_a = (
+            "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
+            42u64,
+            "DigestA".to_string(),
+        );
+        let rec_b = (
+            "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab".to_string(),
+            99u64,
+            "DigestB".to_string(),
+        );
+
+        let d1 = compute_hydration_digest_sha256(
+            123_456,
+            "http://127.0.0.1:9000",
+            &[rec_a.clone(), rec_b.clone()],
+        );
+        let d2 = compute_hydration_digest_sha256(
+            123_456,
+            "http://127.0.0.1:9000",
+            &[rec_b.clone(), rec_a.clone()],
+        );
+        assert_eq!(d1, d2);
+        assert_eq!(d1.len(), 64);
+
+        let d_diff_ckpt = compute_hydration_digest_sha256(
+            123_457,
+            "http://127.0.0.1:9000",
+            &[rec_a.clone(), rec_b.clone()],
+        );
+        assert_ne!(d1, d_diff_ckpt);
+
+        let d_diff_rpc = compute_hydration_digest_sha256(
+            123_456,
+            "https://fullnode.mainnet.sui.io:443",
+            &[rec_a.clone(), rec_b],
+        );
+        assert_ne!(d1, d_diff_rpc);
+
+        let rec_a_mut = (rec_a.0, 43u64, rec_a.2);
+        let d_diff_ver =
+            compute_hydration_digest_sha256(123_456, "http://127.0.0.1:9000", &[rec_a_mut]);
+        assert_ne!(d1, d_diff_ver);
+    }
+
+    #[test]
+    fn build_grpc_hydration_receipt_sets_expected_source_modes() {
+        let records = vec![(
+            "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
+            7u64,
+            "DigestClock".to_string(),
+        )];
+        let grpc_receipt =
+            build_grpc_hydration_receipt(555, "http://127.0.0.1:9000", 2, 1, &records);
+        assert_eq!(grpc_receipt.checkpoint, 555);
+        assert_eq!(grpc_receipt.rpc_url, "http://127.0.0.1:9000");
+        assert_eq!(grpc_receipt.source_mode, "LOCAL_GRPC_HYDRATED");
+        assert_eq!(grpc_receipt.hydrated_count, 1);
+        assert_eq!(grpc_receipt.requested_count, 2);
+        assert_eq!(grpc_receipt.hydration_digest_sha256.len(), 64);
+        assert_eq!(grpc_receipt.timestamp_utc.len(), 20);
+        assert!(grpc_receipt.timestamp_utc.ends_with('Z'));
+
+        let fallback_receipt =
+            build_grpc_hydration_receipt(555, "http://127.0.0.1:9000", 2, 0, &[]);
+        assert_eq!(fallback_receipt.source_mode, "FALLBACK_GRAPHQL");
+        assert_eq!(fallback_receipt.hydrated_count, 0);
+        assert_eq!(fallback_receipt.requested_count, 2);
+    }
+
+    #[test]
+    fn write_grpc_hydration_receipt_atomic_writes_valid_json_without_tmp_leftover() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let test_dir = std::env::temp_dir().join(format!(
+            "movy_grpc_receipt_test_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        let records = vec![(
+            "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
+            100u64,
+            "Digest100".to_string(),
+        )];
+        let receipt = build_grpc_hydration_receipt(9001, "http://127.0.0.1:9000", 1, 1, &records);
+
+        write_grpc_hydration_receipt_atomic(&test_dir, &receipt).expect("atomic receipt write");
+        let receipt_path = test_dir.join("grpc_hydration_receipt.json");
+        assert!(receipt_path.exists());
+
+        let raw = fs::read_to_string(&receipt_path).expect("read receipt json");
+        let parsed: serde_json::Value = serde_json::from_str(&raw).expect("parse receipt json");
+        assert_eq!(parsed["checkpoint"], 9001);
+        assert_eq!(parsed["rpc_url"], "http://127.0.0.1:9000");
+        assert_eq!(parsed["source_mode"], "LOCAL_GRPC_HYDRATED");
+        assert_eq!(parsed["hydrated_count"], 1);
+        assert_eq!(parsed["requested_count"], 1);
+        assert_eq!(
+            parsed["hydration_digest_sha256"],
+            receipt.hydration_digest_sha256
+        );
+        assert_eq!(parsed["timestamp_utc"], receipt.timestamp_utc);
+
+        let entries: Vec<_> = fs::read_dir(&test_dir)
+            .expect("read test dir")
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["grpc_hydration_receipt.json".to_string()]);
+
+        let _ = fs::remove_dir_all(&test_dir);
     }
 }
