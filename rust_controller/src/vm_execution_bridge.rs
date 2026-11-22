@@ -381,12 +381,12 @@ pub struct GrpcCheckpointSubscriptionEvent {
     pub transaction_count: usize,
 }
 
-/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 339738000.
+/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 339738000 (legacy fallback).
 pub const CANONICAL_GRPC_PORT_9002: &str = "http://127.0.0.1:9002";
-/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794.
+/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794 (live production default).
 pub const CANONICAL_GRPC_PORT_9005: &str = "http://127.0.0.1:9005";
-/// Canonical primary Sui gRPC endpoint for local replay & simulation.
-pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9002;
+/// Canonical primary Sui gRPC endpoint for local replay & simulation (`F-45`: `:9005` / `cp=341905794`).
+pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9005;
 
 /// All 10 canonical Movy v0.0.4 CLI subcommands (7 `SuiSubcommand` + 3 `AnalysisSubcommand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -748,12 +748,26 @@ impl VmExecutionBridge {
     ) -> ResolvedTargetContext {
         let norm = protocol_or_pkg.trim().to_lowercase();
         let explicit_audit = norm.contains("defensive_audit") || norm.contains("calibration");
-        let ep_9002 = GrpcEndpointKind::Checkpoint339738000Port9002;
         let ep_9005 = GrpcEndpointKind::Checkpoint341905794Port9005;
-        let uri_9002 = ep_9002.uri();
-        let uri_9005 = ep_9005.uri();
-        let cp_9002 = ep_9002.canonical_checkpoint().unwrap_or(339_738_000);
-        let cp_9005 = ep_9005.canonical_checkpoint().unwrap_or(341_905_794);
+        let env_rpc = std::env::var("SHADOW_PARALLAX_GRPC_URL")
+            .ok()
+            .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let env_cp = std::env::var("SHADOW_PARALLAX_CHECKPOINT")
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .filter(|&cp| cp > 0);
+        let default_rpc = env_rpc.unwrap_or_else(|| ep_9005.uri());
+        let default_cp = env_cp.unwrap_or_else(|| {
+            if default_rpc.ends_with(":9002") {
+                GrpcEndpointKind::Checkpoint339738000Port9002
+                    .canonical_checkpoint()
+                    .unwrap_or(339_738_000)
+            } else {
+                ep_9005.canonical_checkpoint().unwrap_or(341_905_794)
+            }
+        });
         // NEVER silently redirect production `navi_prime` / `suilend` to synthetic `*_defensive_audit` harnesses!
         let navi_dir = if explicit_audit {
             "navi_prime_defensive_audit"
@@ -780,57 +794,58 @@ impl VmExecutionBridge {
                 trimmed
             }
         };
+        // F-45: Route all live protocols to canonical `:9005` (`cp=341905794`, with env override).
         let (target_name, move_dir_name, snap_dir_name, rpc, cp): (&str, &str, &str, &str, u64) =
             if norm.contains("cetus") {
-                ("cetus_clmm", "cetus_clmm", "cetus_clmm", uri_9002.as_str(), cp_9002)
+                ("cetus_clmm", "cetus_clmm", "cetus_clmm", default_rpc.as_str(), default_cp)
             } else if norm.contains("deepbook") {
-                ("deepbook", "deepbook", "deepbook", uri_9002.as_str(), cp_9002)
+                ("deepbook", "deepbook", "deepbook", default_rpc.as_str(), default_cp)
             } else if norm.contains("navi") {
-                ("navi_prime", navi_dir, "navi_prime", uri_9002.as_str(), cp_9002)
+                ("navi_prime", navi_dir, "navi_prime", default_rpc.as_str(), default_cp)
             } else if norm.contains("scallop") {
-                ("scallop_protocol", "scallop_protocol", "scallop_protocol", uri_9005.as_str(), cp_9005)
+                ("scallop_protocol", "scallop_protocol", "scallop_protocol", default_rpc.as_str(), default_cp)
             } else if norm.contains("suilend") {
-                ("suilend", suilend_dir, "suilend", uri_9005.as_str(), cp_9005)
+                ("suilend", suilend_dir, "suilend", default_rpc.as_str(), default_cp)
             } else if norm.contains("wormhole") {
-                ("wormhole_bridge", "wormhole_bridge", "wormhole_bridge", uri_9005.as_str(), cp_9005)
+                ("wormhole_bridge", "wormhole_bridge", "wormhole_bridge", default_rpc.as_str(), default_cp)
             } else if norm.contains("kriya") {
-                ("kriya", "kriya", "kriya", uri_9002.as_str(), cp_9002)
+                ("kriya", "kriya", "kriya", default_rpc.as_str(), default_cp)
             } else if norm.contains("sui_x_oracle") || norm.contains("x_oracle_rules") {
-                ("sui_x_oracle_rules", "sui_x_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("sui_x_oracle_rules", "sui_x_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("pyth") {
-                ("pyth_oracle", "pyth_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("pyth_oracle", "pyth_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("supra") {
-                ("supra_oracle", "supra_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("supra_oracle", "supra_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("switchboard") {
-                ("switchboard_oracle", "switchboard_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("switchboard_oracle", "switchboard_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("x_oracle") || norm.contains("oracle") {
-                ("x_oracle", "x_oracle", "x_oracle", uri_9005.as_str(), cp_9005)
+                ("x_oracle", "x_oracle", "x_oracle", default_rpc.as_str(), default_cp)
             } else if norm.contains("turbos") {
-                ("turbos", "turbos", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+                ("turbos", "turbos", "turbos_bucket_aftermath", default_rpc.as_str(), default_cp)
             } else if norm.contains("bucket") {
-                ("bucket", "bucket", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+                ("bucket", "bucket", "turbos_bucket_aftermath", default_rpc.as_str(), default_cp)
             } else if norm.contains("aftermath") {
-                ("aftermath", "aftermath", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+                ("aftermath", "aftermath", "turbos_bucket_aftermath", default_rpc.as_str(), default_cp)
             } else if norm.contains("typus") {
-                ("typus", "typus", "typus", uri_9005.as_str(), cp_9005)
+                ("typus", "typus", "typus", default_rpc.as_str(), default_cp)
             } else if norm.contains("nemo") {
-                ("nemo", "nemo", "nemo", uri_9005.as_str(), cp_9005)
+                ("nemo", "nemo", "nemo", default_rpc.as_str(), default_cp)
             } else if norm.contains("haedal") {
-                ("haedal", "haedal", "haedal", uri_9005.as_str(), cp_9005)
+                ("haedal", "haedal", "haedal", default_rpc.as_str(), default_cp)
             } else if norm.contains("volo") {
-                ("volo", "volo", "volo", uri_9005.as_str(), cp_9005)
+                ("volo", "volo", "volo", default_rpc.as_str(), default_cp)
             } else if norm.contains("triplet1") {
-                ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", uri_9002.as_str(), cp_9002)
+                ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", default_rpc.as_str(), default_cp)
             } else if norm.contains("triplet2") {
-                ("triplet2_scallop_suilend_xoracle", "scallop_protocol", "triplet2_scallop_suilend_xoracle", uri_9005.as_str(), cp_9005)
+                ("triplet2_scallop_suilend_xoracle", "scallop_protocol", "triplet2_scallop_suilend_xoracle", default_rpc.as_str(), default_cp)
             } else {
                 // Fail-closed: preserve the unknown protocol's own slug instead of silently remapping to `cetus_clmm`.
                 (
                     unknown_slug.as_str(),
                     unknown_slug.as_str(),
                     unknown_slug.as_str(),
-                    uri_9005.as_str(),
-                    cp_9005,
+                    default_rpc.as_str(),
+                    default_cp,
                 )
             };
 
@@ -5142,7 +5157,8 @@ impl VmExecutionBridge {
                 let raw_code = out.status.code().unwrap_or(-1);
                 let stdout = String::from_utf8_lossy(&out.stdout).to_string();
                 let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                let normalized_code = Self::classify_skry_exit(raw_code, &facts_dir, &stderr);
+                let normalized_code =
+                    Self::classify_skry_exit_with_stdout(raw_code, &facts_dir, &stdout, &stderr);
                 Ok(ProcessRunResult {
                     exit_code: normalized_code,
                     stdout,
@@ -5209,19 +5225,91 @@ impl VmExecutionBridge {
         Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not isolate Skry outputs"))
     }
 
-    fn classify_skry_exit(raw_code: i32, facts_dir: &Path, stderr: &str) -> i32 {
-        // Exit 1 may be normalized only with explicit rule-violation output and
-        // a regular, non-empty fact file from this invocation's exclusive directory.
+    /// Returns `true` when Skry stdout/stderr reports concrete rule violations
+    /// (e.g. `Found 21 violation(s)`, `Found 1 violation`, `rule violation`, `rules violated`)
+    /// without Python/runtime crash markers (`F-53`).
+    pub fn skry_output_has_rule_violations(stdout: &str, stderr: &str) -> bool {
+        let lower_stderr = stderr.to_ascii_lowercase();
+        let lower_stdout = stdout.to_ascii_lowercase();
+        let has_runtime_error = ["traceback", "exception", "fatal", "runtime error", "failed to", "error:"]
+            .iter()
+            .any(|marker| lower_stderr.contains(marker) || lower_stdout.contains("traceback (most recent call last)"));
+        if has_runtime_error {
+            return false;
+        }
+        let has_found_nonzero_violation = |text: &str| -> bool {
+            let mut rest = text;
+            while let Some(idx) = rest.find("found ") {
+                let after = &rest[idx + "found ".len()..];
+                let trimmed = after.trim_start();
+                let digits_len = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
+                if digits_len > 0 {
+                    if let Ok(n) = trimmed[..digits_len].parse::<u64>() {
+                        let tail = trimmed[digits_len..].trim_start();
+                        if n > 0 && tail.starts_with("violation") {
+                            return true;
+                        }
+                    }
+                }
+                rest = after;
+            }
+            false
+        };
+        has_found_nonzero_violation(&lower_stdout)
+            || has_found_nonzero_violation(&lower_stderr)
+            || lower_stdout.contains("rule violation")
+            || lower_stdout.contains("rules violated")
+            || lower_stderr.contains("rule violation")
+            || lower_stderr.contains("rules violated")
+    }
+
+    pub fn classify_skry_exit_with_stdout(
+        raw_code: i32,
+        facts_dir: &Path,
+        stdout: &str,
+        stderr: &str,
+    ) -> i32 {
         if raw_code != 1 {
             return raw_code;
         }
         let lower_stderr = stderr.to_ascii_lowercase();
+        let lower_stdout = stdout.to_ascii_lowercase();
         let has_runtime_error = ["traceback", "exception", "fatal", "runtime error", "failed to", "error:"]
             .iter()
-            .any(|marker| lower_stderr.contains(marker));
+            .any(|marker| lower_stderr.contains(marker) || lower_stdout.contains("traceback (most recent call last)"));
+        if has_runtime_error {
+            return raw_code;
+        }
+
+        // F-53: Explicit `Found [1-9][0-9]* violation` reported by `/usr/local/bin/skry` on
+        // stdout or stderr is a clean rule-violation completion (normalize exit 1 -> 0).
+        let has_found_nonzero = |text: &str| -> bool {
+            let mut rest = text;
+            while let Some(idx) = rest.find("found ") {
+                let after = &rest[idx + "found ".len()..];
+                let trimmed = after.trim_start();
+                let digits_len = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
+                if digits_len > 0 {
+                    if let Ok(n) = trimmed[..digits_len].parse::<u64>() {
+                        let tail = trimmed[digits_len..].trim_start();
+                        if n > 0 && tail.starts_with("violation") {
+                            return true;
+                        }
+                    }
+                }
+                rest = after;
+            }
+            false
+        };
+        if has_found_nonzero(&lower_stdout) || has_found_nonzero(&lower_stderr) {
+            return 0;
+        }
+
         let explicit_rule_violation = lower_stderr.contains("rule violation")
-            || lower_stderr.contains("rules violated");
-        if has_runtime_error || !explicit_rule_violation {
+            || lower_stderr.contains("rules violated")
+            || lower_stdout.contains("rule violation")
+            || lower_stdout.contains("rules violated");
+        if !explicit_rule_violation {
             return raw_code;
         }
         let fresh_fact = std::fs::read_dir(facts_dir)
@@ -5235,6 +5323,11 @@ impl VmExecutionBridge {
                     && entry.metadata().map(|m| m.len() > 0).unwrap_or(false)
             });
         if fresh_fact { 0 } else { raw_code }
+    }
+
+    #[allow(dead_code)]
+    fn classify_skry_exit(raw_code: i32, facts_dir: &Path, stderr: &str) -> i32 {
+        Self::classify_skry_exit_with_stdout(raw_code, facts_dir, "", stderr)
     }
 
     /// Executes tree-sitter-move AST parser on discovered `*.move` files if given a directory.
@@ -5751,8 +5844,8 @@ mod tests {
     fn test_resolve_target_package_and_snapshot_never_uses_mock_or_9000() {
         let cetus = VmExecutionBridge::resolve_target_package_and_snapshot("cetus", Path::new("packages/navi_prime_mock"));
         assert_eq!(cetus.target_name, "cetus_clmm");
-        assert_eq!(cetus.parallax_rpc, "http://127.0.0.1:9002");
-        assert_eq!(cetus.checkpoint, 339738000);
+        assert_eq!(cetus.parallax_rpc, "http://127.0.0.1:9005");
+        assert_eq!(cetus.checkpoint, 341905794);
         assert!(!cetus.package_path.to_string_lossy().contains("mock"));
 
         let scallop = VmExecutionBridge::resolve_target_package_and_snapshot("scallop", Path::new("packages/shadow_canary_pkg"));

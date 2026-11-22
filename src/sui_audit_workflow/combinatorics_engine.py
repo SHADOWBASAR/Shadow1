@@ -1381,12 +1381,10 @@ def _normalize_target_descriptor(raw_target: Any) -> dict[str, Any]:
 
 
 def synthesize_bytecode_grounded_smt2(invariant_spec: dict[str, Any], target_name: str) -> str:
-    """Synthesize a bytecode-grounded SMT-LIB2 file (`;; [BYTECODE_GROUNDED_SMT2]`) with concrete transition bindings.
+    """Synthesize a non-tautological hypothesis SMT-LIB2 template (`;; [SYNTHETIC_HYPOTHESIS_TEMPLATE]`).
 
-    Complies strictly with `generated_invariants::is_ungrounded_free_var_smt`:
-    - Always includes `;; [BYTECODE_GROUNDED_SMT2]` provenance header.
-    - Binds `(= post_balance ...)`, `(= post_val ...)`, and `(= fee_charged ...)` via concrete arithmetic transitions.
-    - Contains zero ungrounded free-var markers.
+    F-46: Synthetic templates MUST NOT carry `;; [BYTECODE_GROUNDED_SMT2]` or enter `grounded_smt_queue/`,
+    so the dual-solver queue remains 100% genuine bytecode-grounded theorems.
     """
     inv_id = str(invariant_spec.get("invariant_id") or f"INV-{target_name.upper()}-001")
     cat = str(invariant_spec.get("category") or "reserve_share_conservation")
@@ -1399,7 +1397,7 @@ def synthesize_bytecode_grounded_smt2(invariant_spec: dict[str, Any], target_nam
     fee_bps = max(1, int(invariant_spec.get("fee_bps") or 25))
 
     header = [
-        ";; [BYTECODE_GROUNDED_SMT2]",
+        ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]",
         f";; TargetPool: {target_name}",
         f";; TargetFunction: {target_name}::{mod_name}::{fn_name}",
         f";; InvariantId: {inv_id}",
@@ -1992,7 +1990,9 @@ def synthesize_adaptive_non_triplet_missions(
                 {**oracle_cmd, "command_index": 2},
             ]
             inv["matched_domain_patterns"] = matched_patterns[:5]
-            inv["grounded_smt2"] = synthesize_bytecode_grounded_smt2(inv, t_name)
+            synth_smt2 = synthesize_bytecode_grounded_smt2(inv, t_name)
+            inv["synthetic_hypothesis_smt2"] = synth_smt2
+            inv["grounded_smt2"] = synth_smt2
 
             mission_k1 = {
                 "mission_id": f"MISSION-NON-TRIPLET-K1-{inv['invariant_id']}",

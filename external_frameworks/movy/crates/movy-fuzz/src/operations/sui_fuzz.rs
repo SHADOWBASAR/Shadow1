@@ -670,7 +670,18 @@ where
     let pyth_vaa_nonempty = pyth_vaa_prefix
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty())
+        .filter(|s| {
+            let ok = crate::flash::is_valid_pyth_vaa_bytes(s);
+            if !ok {
+                warn!(
+                    "Ignoring invalid --pyth-vaa-prefix ({} bytes < {} minimum); skipping 4-step Pyth PTB prefix",
+                    crate::flash::decode_pyth_vaa_bytes(s).len(),
+                    crate::flash::MIN_VALID_PYTH_VAA_BYTES
+                );
+            }
+            ok
+        });
 
     if let Some(venue) = flash_wrapper.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         match crate::flash::FlashWrapper::from_venue(venue, 1_000_000_000) {
@@ -731,7 +742,7 @@ where
                 }
             }
             None => {
-                warn!("Unknown --flash-wrapper venue '{}'; expected cetus|nemo|deepbook|scallop|navi", venue);
+                warn!("Unknown --flash-wrapper venue '{}'; expected cetus|nemo|deepbook|scallop|suilend|navi", venue);
             }
         }
     } else if let Some(vaa) = pyth_vaa_nonempty {

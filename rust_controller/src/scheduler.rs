@@ -231,6 +231,8 @@ pub struct StrategyFamilyBandit {
     pub confirmed_hits: HashMap<String, u64>,
     #[serde(default)]
     pub fp_rejections: HashMap<String, u64>,
+    #[serde(default)]
+    pub deactivated_until_step: HashMap<String, u64>,
 }
 
 fn default_strategy_exploration_c() -> f64 {
@@ -275,6 +277,14 @@ impl Default for StrategyFamilyBandit {
 }
 
 impl StrategyFamilyBandit {
+    /// Bounded cooldown window (in Level-1 steps) after an L9 `< 0.60` precision drop.
+    /// Prevents lifetime monoculture lockouts (`F-52a`): cooled families automatically
+    /// reactivate once `total_steps >= deactivated_until_step` or during the 15% reserve.
+    pub const STRATEGY_DEACTIVATION_COOLDOWN_STEPS: u64 = 16;
+    /// Discounted-pull decay floor below which a historically deactivated family (e.g.
+    /// legacy `10^-104` SQLite state) is immediately reactivated to collect fresh rewards.
+    pub const STRATEGY_DECAY_REACTIVATION_FLOOR: f64 = 1e-3;
+
     pub fn new() -> Self {
         let arms = CANONICAL_STRATEGY_FAMILIES
             .iter()
@@ -287,6 +297,7 @@ impl StrategyFamilyBandit {
             discount_gamma: shadow_scheduler::DEFAULT_DISCOUNT_GAMMA,
             confirmed_hits: HashMap::new(),
             fp_rejections: HashMap::new(),
+            deactivated_until_step: HashMap::new(),
         }
     }
 
@@ -322,21 +333,40 @@ impl StrategyFamilyBandit {
         }
     }
 
-    /// Canonical `docs/64` L9 deactivation rule: once a strategy class accumulates >= 5 gated
-    /// verdicts and its precision drops below `0.60`, deactivate it unless all classes are deactivated.
+    /// Canonical `docs/64` L9 deactivation rule with bounded cooldown & decay reactivation (`F-52a`):
+    /// once a strategy class accumulates >= 5 gated verdicts and precision drops below `0.60`,
+    /// pause it ONLY for `STRATEGY_DEACTIVATION_COOLDOWN_STEPS` steps (never permanently).
+    /// Legacy persisted families whose `discounted_pulls` decayed below `STRATEGY_DECAY_REACTIVATION_FLOOR`
+    /// reactivate immediately so 5/6 families can never stay dead at `10^-104`.
     pub fn is_strategy_deactivated(&self, strategy_id: &str) -> bool {
         let tp = self.confirmed_hits.get(strategy_id).copied().unwrap_or(0);
         let fp = self.fp_rejections.get(strategy_id).copied().unwrap_or(0);
         let total = tp + fp;
-        total >= 5 && (tp as f64 / total as f64) < 0.60
+        if total < 5 || (tp as f64 / total as f64) >= 0.60 {
+            return false;
+        }
+        if let Some(&until_step) = self.deactivated_until_step.get(strategy_id) {
+            return self.total_steps < until_step;
+        }
+        // Backward compatibility for legacy SQLite snapshots without `deactivated_until_step`:
+        // if discounted pulls have decayed away (< 1e-3), reactivate immediately; otherwise respect L9 pause.
+        if let Some(arm) = self.arms.iter().find(|a| a.arm_name == strategy_id) {
+            if arm.raw_pulls > 0 && arm.discounted_pulls < Self::STRATEGY_DECAY_REACTIVATION_FLOOR {
+                return false;
+            }
+        }
+        true
     }
 
     pub fn select_strategy(&self) -> (&'static str, f64, &'static [&'static str]) {
-        let active_indices: Vec<usize> = (0..self.arms.len())
+        let all_indices: Vec<usize> = (0..self.arms.len()).collect();
+        let active_indices: Vec<usize> = all_indices
+            .iter()
+            .copied()
             .filter(|&i| !self.is_strategy_deactivated(&self.arms[i].arm_name))
             .collect();
         let pool: Vec<usize> = if active_indices.is_empty() {
-            (0..self.arms.len()).collect()
+            all_indices.clone()
         } else {
             active_indices
         };
@@ -352,25 +382,38 @@ impl StrategyFamilyBandit {
             }
         }
 
-        let total_discounted: f64 = pool
+        let total_discounted_all: f64 = all_indices
             .iter()
             .map(|&idx| self.arms[idx].discounted_pulls)
             .sum::<f64>()
             .max(1.0);
 
         // 2. Enforce 15% mandatory exploration reserve (`MANDATORY_EXPLORATION_RESERVE = 0.15`, ~1/7 steps)
+        // across ALL 6 canonical strategy families (`F-52a`) so even temporarily cooled families
+        // receive periodic exploration probes and can accumulate fresh discounted rewards.
         let reserve_period = (1.0 / shadow_scheduler::MANDATORY_EXPLORATION_RESERVE).round().max(2.0) as u64;
         if (self.total_steps + 1) % reserve_period == 0 {
-            if let Some(&least_idx) = pool.iter().min_by_key(|&&idx| self.arms[idx].raw_pulls) {
+            if let Some(&least_idx) = all_indices.iter().min_by(|&&a, &&b| {
+                self.arms[a]
+                    .discounted_pulls
+                    .total_cmp(&self.arms[b].discounted_pulls)
+                    .then_with(|| self.arms[a].raw_pulls.cmp(&self.arms[b].raw_pulls))
+            }) {
                 let id = CANONICAL_STRATEGY_FAMILIES
                     .get(least_idx)
                     .map(|(s, _)| *s)
                     .unwrap_or("single_property_direct");
-                let raw_sc = self.arms[least_idx].score(total_discounted, self.exploration_c);
+                let raw_sc = self.arms[least_idx].score(total_discounted_all, self.exploration_c);
                 let finite_sc = if raw_sc.is_finite() { raw_sc } else { 1.0 + self.exploration_c };
                 return (id, finite_sc, Self::keywords_for_strategy(id));
             }
         }
+
+        let total_discounted: f64 = pool
+            .iter()
+            .map(|&idx| self.arms[idx].discounted_pulls)
+            .sum::<f64>()
+            .max(1.0);
 
         // 3. Discounted UCB1 selection via `shadow_scheduler::DiscountedUcbArmState::score`
         let mut best_idx = pool[0];
@@ -422,6 +465,21 @@ impl StrategyFamilyBandit {
             arm.record_step(selected, reward, gamma);
         }
         self.total_steps += 1;
+
+        // F-52a: Bounded cooldown on FP-induced L9 precision drop; immediate reactivation on positive reward/hit.
+        if confirmed_finding || (!fp_rejected && reward > 0.0) {
+            self.deactivated_until_step.remove(strategy_id);
+        } else if fp_rejected {
+            let tp = self.confirmed_hits.get(strategy_id).copied().unwrap_or(0);
+            let fp = self.fp_rejections.get(strategy_id).copied().unwrap_or(0);
+            let total = tp + fp;
+            if total >= 5 && (tp as f64 / total as f64) < 0.60 {
+                self.deactivated_until_step.insert(
+                    strategy_id.to_string(),
+                    self.total_steps.saturating_add(Self::STRATEGY_DEACTIVATION_COOLDOWN_STEPS),
+                );
+            }
+        }
     }
 
     pub fn to_json(&self) -> serde_json::Value {
@@ -429,6 +487,7 @@ impl StrategyFamilyBandit {
         for arm in &self.arms {
             let tp = self.confirmed_hits.get(&arm.arm_name).copied().unwrap_or(0);
             let fp = self.fp_rejections.get(&arm.arm_name).copied().unwrap_or(0);
+            let until = self.deactivated_until_step.get(&arm.arm_name).copied().unwrap_or(0);
             let mean = if arm.discounted_pulls > 1e-6 {
                 arm.discounted_reward / arm.discounted_pulls
             } else {
@@ -443,6 +502,7 @@ impl StrategyFamilyBandit {
                     "discounted_mean": mean,
                     "confirmed_hits": tp,
                     "fp_rejections": fp,
+                    "deactivated_until_step": until,
                     "deactivated_l9": self.is_strategy_deactivated(&arm.arm_name)
                 }),
             );
@@ -497,6 +557,15 @@ impl StrategyFamilyBandit {
                     if let Some(fp) = fobj.get("fp_rejections").and_then(|v| v.as_u64()) {
                         if fp > 0 {
                             sfb.fp_rejections.insert(arm.arm_name.clone(), fp);
+                        }
+                    }
+                    if let Some(until) = fobj.get("deactivated_until_step").and_then(|v| v.as_u64()) {
+                        if until > 0 {
+                            let max_until = sfb
+                                .total_steps
+                                .saturating_add(Self::STRATEGY_DEACTIVATION_COOLDOWN_STEPS);
+                            sfb.deactivated_until_step
+                                .insert(arm.arm_name.clone(), until.min(max_until));
                         }
                     }
                 }
@@ -1113,6 +1182,10 @@ impl Ucb1Bandit {
         } else {
             self.total_steps = self.arms.values().map(|s| s.pulls).sum();
         }
+        // F-52b: Clamp any pre-restart stale `cooldown_until_step > total_steps + 64` back to
+        // `total_steps` so healthy arms (`Movy_Concolic`, `Movy_Fuzzer`, `Sui_Move_Prover`,
+        // `Z3_cvc5_SMT`) unlock immediately after daemon restarts.
+        self.adapter_health.clamp_stale_cooldowns(self.total_steps);
         if let Some(rp) = obj.get("reserve_pulls").and_then(|v| v.as_u64()) {
             self.reserve_pulls = rp;
         }
@@ -1194,8 +1267,43 @@ impl Ucb1Bandit {
         None
     }
 
+    /// Returns `true` for legacy/test Cognee arm keys (`test_*`, `mock_*`, `dummy_*`) that
+    /// must never pollute production UCB1 penalty offsets (`F-54`).
+    pub fn is_legacy_test_arm_key(arm_key: &str) -> bool {
+        let lc = arm_key.trim().to_ascii_lowercase();
+        lc.is_empty()
+            || lc.starts_with("test_")
+            || lc.starts_with("mock_")
+            || lc.starts_with("dummy_")
+            || lc.contains("_test_")
+            || lc.ends_with("_test")
+            || lc.contains("synthetic")
+    }
+
+    /// Synchronizes real (non-`test_*`) tool-arm Cognee FP penalties from `PersistedFeedbackState`
+    /// even when the bandit was already hydrated from `strategy_bandit_state` (`F-54`).
+    pub fn sync_arm_penalties_from_persisted_feedback(
+        &mut self,
+        state: &crate::storage_router::PersistedFeedbackState,
+    ) -> usize {
+        let mut synced = 0usize;
+        for (arm_key, &pen) in &state.arm_penalty_offsets {
+            if Self::is_legacy_test_arm_key(arm_key) {
+                continue;
+            }
+            if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
+                if pen.is_finite() && pen < 0.0 {
+                    self.penalize_arm(arm, pen.abs());
+                    synced += 1;
+                }
+            }
+        }
+        synced
+    }
+
     /// Synchronizes Cognee ECL FP penalty offsets from `data/memory/cognee_feedback.json`,
-    /// enforcing strict clamping to `[-0.40, -0.15]` so no active arm suffers permanent starvation.
+    /// enforcing strict clamping to `[-0.40, -0.15]` so no active arm suffers permanent starvation
+    /// and ignoring legacy `test_*` keys (`F-54`).
     pub fn sync_penalties_from_cognee_json(&mut self, path: &std::path::Path) -> usize {
         let Ok(content) = std::fs::read_to_string(path) else {
             return 0;
@@ -1206,6 +1314,9 @@ impl Ucb1Bandit {
 
         let mut synced = 0usize;
         let mut apply_entry = |arm_str: &str, penalty_val: f64| {
+            if Self::is_legacy_test_arm_key(arm_str) {
+                return;
+            }
             if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_str) {
                 if penalty_val.is_finite() && penalty_val != 0.0 {
                     self.penalize_arm(arm, penalty_val.abs());
@@ -1299,6 +1410,9 @@ impl Ucb1Bandit {
         }
 
         for (arm_key, &pen) in &state.arm_penalty_offsets {
+            if Self::is_legacy_test_arm_key(arm_key) {
+                continue;
+            }
             if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
                 if pen.is_finite()
                     && pen < 0.0

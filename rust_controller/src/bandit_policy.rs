@@ -254,7 +254,23 @@ impl AdapterHealthRegistry {
         entry.degraded_reason = None;
     }
 
+    /// Clamps stale/future `cooldown_until_step > current_step + 64` (e.g. left over from a
+    /// pre-restart step counter) back to `current_step` so healthy arms unlock immediately (`F-52b`).
+    pub fn clamp_stale_cooldowns(&mut self, current_step: u64) -> usize {
+        let max_allowed = current_step.saturating_add(64);
+        let mut clamped = 0usize;
+        for entry in self.entries.values_mut() {
+            if !entry.permanently_unavailable && entry.cooldown_until_step > max_allowed {
+                entry.cooldown_until_step = current_step;
+                clamped += 1;
+            }
+        }
+        clamped
+    }
+
     /// Returns true if the arm is healthy and outside any active cooldown window at `step`.
+    /// Also treats impossible future cooldowns (`cooldown_until_step > step + 64`, since real
+    /// exponential backoff is capped at 8 steps) as expired to prevent post-restart lockouts (`F-52b`).
     pub fn is_eligible(&self, arm: ToolArm, step: u64) -> bool {
         match self.entries.get(&arm) {
             None => true,
@@ -263,6 +279,7 @@ impl AdapterHealthRegistry {
                     false
                 } else {
                     step >= entry.cooldown_until_step
+                        || entry.cooldown_until_step > step.saturating_add(64)
                 }
             }
         }
@@ -432,13 +449,19 @@ pub fn evaluate_bandit_outcome(
         && input.formal_verdict.eq_ignore_ascii_case("CounterexampleFound")
         && is_grounded_prover_counterexample_provenance(input.spec_provenance);
 
+    // F-53: Native `/usr/local/bin/skry` regularly exits with code 1 when reporting rule violations
+    // (`Found N violation(s)`). Classify such runs as Completed + StructuralHintOnly (never TechnicalErrorOrTimeout).
+    let skry_structural_hint_exit = input.exit_code == 1
+        && matches!(input.arm, ToolArm::SkryDatalog | ToolArm::SkryTreeSitter)
+        && input.formal_verdict.eq_ignore_ascii_case("StructuralHintOnly");
+
     let is_technical_error = !input.execution_status.eq_ignore_ascii_case("Completed")
         || input.exit_code == 124
         || input.exit_code == 127
         || input.formal_verdict.eq_ignore_ascii_case("ToolError")
         || input.execution_status.eq_ignore_ascii_case("TargetUnavailable")
         || input.spec_provenance.eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
-        || (input.exit_code != 0 && !formal_prover_ce_exit);
+        || (input.exit_code != 0 && !formal_prover_ce_exit && !skry_structural_hint_exit);
 
     // Class 1: TechnicalErrorOrTimeout -> 0.0 reward, DO NOT record pull (caller cancels pending selection!)
     if is_technical_error {

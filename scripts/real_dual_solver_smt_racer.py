@@ -62,6 +62,9 @@ Z3_BIN = _resolve_solver_bin(
 )
 SMT_DIR = os.path.join(MOVY_RUNS_DIR, "smt_queue")
 GROUNDED_SMT_MARKER = "[BYTECODE_GROUNDED_SMT2]"
+SYNTHETIC_TEMPLATE_MARKER = "[SYNTHETIC_HYPOTHESIS_TEMPLATE]"
+SOLVER_RLIMIT_AS_BYTES = int(os.environ.get("SHADOW_SOLVER_RLIMIT_AS_BYTES", str(2 * 1024 * 1024 * 1024)))
+SOLVER_MEMORY_MB = int(os.environ.get("SHADOW_SOLVER_MEMORY_MB", "2048"))
 GROUNDED_SMT_QUEUE_DIR = os.environ.get(
     "SHADOW_GROUNDED_SMT_QUEUE",
     os.path.join(SHM_DIR, "grounded_smt_queue"),
@@ -133,6 +136,8 @@ def is_grounded_smt2_text(smt_text: str) -> tuple[bool, str]:
     if not smt_text or not smt_text.strip():
         return False, "empty_smt2"
     lower = smt_text.lower()
+    if SYNTHETIC_TEMPLATE_MARKER.lower() in lower:
+        return False, "MODEL_TEMPLATE_UNGROUNDED: synthetic hypothesis template rejected from grounded queue"
     if GROUNDED_SMT_MARKER.lower() not in lower:
         return False, "MODEL_TEMPLATE_UNGROUNDED: missing ;; [BYTECODE_GROUNDED_SMT2] header"
     if "(check-sat)" not in lower:
@@ -316,6 +321,42 @@ def _extract_bv_witnesses_hex(out: str) -> list[str]:
     return witnesses[:4]
 
 
+def _extract_int_witnesses(out: str) -> list[int]:
+    """Extract strictly positive non-trivial Int witnesses (`val > 0`) from Z3/cvc5 model output."""
+    vals: list[int] = []
+    seen: set[int] = set()
+    # 1. `(define-fun amount_in () Int 12345)`
+    for val_s in re.findall(r"\(\s*define-fun\s+[A-Za-z0-9_\-\.]+\s*\(\s*\)\s*Int\s+(\d+)\s*\)", out):
+        v = int(val_s)
+        if v > 0 and v not in seen:
+            seen.add(v)
+            vals.append(v)
+    # 2. `((amount_in 12345))` / `(amount_in 12345)` (avoid matching `(_ bvN W)` or negative `(- N)`)
+    for var_name, val_s in re.findall(r"\(\s*([A-Za-z_][A-Za-z0-9_\-\.]*)\s+(\d+)\s*\)", out):
+        if var_name.startswith("_"):
+            continue
+        v = int(val_s)
+        if v > 0 and v not in seen:
+            seen.add(v)
+            vals.append(v)
+    return vals[:4]
+
+
+def _apply_solver_rlimit_as() -> None:
+    """Apply 2 GiB RLIMIT_AS memory cap to child SMT solver processes on Linux/POSIX (`F-46`)."""
+    try:
+        import resource as _res
+
+        if hasattr(_res, "RLIMIT_AS"):
+            soft, hard = _res.getrlimit(_res.RLIMIT_AS)
+            cap = SOLVER_RLIMIT_AS_BYTES
+            new_hard = cap if hard == _res.RLIM_INFINITY else min(hard, cap)
+            new_soft = min(new_hard, cap) if soft == _res.RLIM_INFINITY else min(soft, new_hard)
+            _res.setrlimit(_res.RLIMIT_AS, (new_soft, new_hard))
+    except Exception:
+        pass
+
+
 def build_p1_to_p8_smt2(seed_id: str, target_hint: str, params: list, variant: int) -> tuple:
     """Quarantined/disabled: ungrounded P1-P8 free-variable templates are forbidden in V13."""
     raise ValueError(
@@ -335,10 +376,14 @@ def run_solver(cmd: list, solver_name: str) -> dict:
             "elapsed_ms": 0.0,
             "returncode": 127,
             "witness_hex": [],
+            "witness_int": [],
             "raw_output": f"ToolUnavailable: {exe}",
         }
     try:
-        proc = subprocess.run([resolved_exe, *cmd[1:]], capture_output=True, text=True, timeout=6.0)
+        run_kwargs: dict = {"capture_output": True, "text": True, "timeout": 6.0}
+        if os.name == "posix":
+            run_kwargs["preexec_fn"] = _apply_solver_rlimit_as
+        proc = subprocess.run([resolved_exe, *cmd[1:]], **run_kwargs)
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         out = (proc.stdout or "").strip()
         status = "UNKNOWN"
@@ -351,12 +396,16 @@ def run_solver(cmd: list, solver_name: str) -> dict:
                 status = "UNSAT"
                 break
         hex_vals = _extract_bv_witnesses_hex(out)
+        int_vals = _extract_int_witnesses(out) if status == "SAT" else []
+        if not hex_vals and int_vals:
+            hex_vals = [f"#x{v:064x}" for v in int_vals]
         return {
             "solver": solver_name,
             "status": status,
             "elapsed_ms": elapsed_ms,
             "returncode": proc.returncode,
             "witness_hex": hex_vals,
+            "witness_int": int_vals,
             "raw_output": out[:400],
         }
     except subprocess.TimeoutExpired:
@@ -367,6 +416,7 @@ def run_solver(cmd: list, solver_name: str) -> dict:
             "elapsed_ms": elapsed_ms,
             "returncode": -1,
             "witness_hex": [],
+            "witness_int": [],
             "raw_output": "timeout",
         }
     except OSError as exc:
@@ -377,6 +427,7 @@ def run_solver(cmd: list, solver_name: str) -> dict:
             "elapsed_ms": elapsed_ms,
             "returncode": 127,
             "witness_hex": [],
+            "witness_int": [],
             "raw_output": f"{exc.__class__.__name__}: {exc}",
         }
 
@@ -384,7 +435,11 @@ def run_solver(cmd: list, solver_name: str) -> dict:
 def race_smt2(smt_path: str) -> tuple:
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         f_cvc5 = pool.submit(run_solver, [CVC5_BIN, "--lang=smt2", "--tlimit=5000", smt_path], "cvc5-1.4.2")
-        f_z3 = pool.submit(run_solver, [Z3_BIN, "-smt2", "-T:5", smt_path], "z3-4.11.2")
+        f_z3 = pool.submit(
+            run_solver,
+            [Z3_BIN, "-smt2", "-T:5", f"-memory:{SOLVER_MEMORY_MB}", smt_path],
+            "z3-4.11.2",
+        )
         r_cvc5 = f_cvc5.result()
         r_z3 = f_z3.result()
     return r_cvc5, r_z3
@@ -621,6 +676,7 @@ def build_balanced_shm_witnesses(
     """Builds a strictly per-target balanced witness list for `/dev/shm/shadow_ipc/solver_witnesses.json`,
     stamping explicit `target` and `checkpoint` on every entry so no single protocol dominates."""
     by_target: dict[str, list[dict]] = {}
+    seen_sigs: set[tuple] = set()
     for raw in reversed(entries or []):
         if not isinstance(raw, dict):
             continue
@@ -629,6 +685,14 @@ def build_balanced_shm_witnesses(
         if require_grounded and raw.get("grounded") is not True:
             continue
         witness_hex = [h for h in (raw.get("witness_hex") or []) if is_nonzero_bv_hex(str(h))]
+        if not witness_hex:
+            int_fallbacks = [
+                int(v)
+                for v in list(raw.get("witness_int") or []) + list(raw.get("witness_u64") or [])
+                if isinstance(v, (int, float, str)) and str(v).isdigit() and int(v) > 0
+            ]
+            if int_fallbacks:
+                witness_hex = [f"#x{v:064x}" for v in int_fallbacks[:4]]
         if not witness_hex:
             continue
         item = dict(raw)
@@ -643,6 +707,10 @@ def build_balanced_shm_witnesses(
         if not tgt or tgt in ("smt_queue", "shm_ipc", "grounded_smt_queue", "unknown"):
             tgt = _derive_target_hint(str(item.get("seed_path") or item.get("smt2_file") or ""))
         item["target"] = tgt
+        sig = (tgt, str(item.get("smt2_file") or item.get("seed_path") or ""), int(item.get("timestamp") or 0), tuple(witness_hex))
+        if sig in seen_sigs:
+            continue
+        seen_sigs.add(sig)
         cp = item.get("checkpoint")
         if not isinstance(cp, int) or cp <= 0:
             item["checkpoint"] = int(default_checkpoint)
@@ -741,6 +809,7 @@ def _empty_grounded_metrics(cvc5_ver: str, z3_ver: str) -> dict:
         "avg_cvc5_ms": 0.0,
         "avg_z3_ms": 0.0,
         "recent_races": [],
+        "recent_witness_races": [],
     }
 
 
@@ -859,8 +928,9 @@ def run_grounded_race_cycle(
 
     if not prepared:
         # Keep only strictly grounded witnesses (empty list when no grounded witnesses exist).
+        witness_pool = list(metrics.get("recent_witness_races") or []) + list(metrics.get("recent_races") or [])
         balanced_shm = build_balanced_shm_witnesses(
-            metrics.get("recent_races", []),
+            witness_pool,
             max_per_target=MAX_WITNESSES_PER_TARGET,
             max_total=MAX_SHM_WITNESSES_TOTAL,
             default_checkpoint=TARGET_CHECKPOINT,
@@ -974,6 +1044,12 @@ def run_grounded_race_cycle(
         if len(metrics["recent_races"]) > 120:
             metrics["recent_races"] = metrics["recent_races"][-120:]
 
+        if witness_hex and (r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT"):
+            wit_buf = metrics.setdefault("recent_witness_races", [])
+            wit_buf.append(entry)
+            if len(wit_buf) > 120:
+                metrics["recent_witness_races"] = wit_buf[-120:]
+
         log(
             f"Grounded Race #{metrics['total_races']} [{target_hint}@{TARGET_CHECKPOINT}:{pred}] -> "
             f"cvc5={r_cvc5['status']} ({r_cvc5['elapsed_ms']}ms) vs "
@@ -991,8 +1067,9 @@ def run_grounded_race_cycle(
             except Exception as exc:
                 log(f"Warning writing witness output: {exc}")
 
+    witness_pool = list(metrics.get("recent_witness_races") or []) + list(metrics.get("recent_races") or [])
     balanced_shm = build_balanced_shm_witnesses(
-        metrics["recent_races"],
+        witness_pool,
         max_per_target=MAX_WITNESSES_PER_TARGET,
         max_total=MAX_SHM_WITNESSES_TOTAL,
         default_checkpoint=TARGET_CHECKPOINT,
@@ -1032,6 +1109,10 @@ def main():
                     r for r in (prev_m.get("recent_races") or [])
                     if isinstance(r, dict) and r.get("grounded") is True
                 ]
+                prev_witness_races = [
+                    r for r in (prev_m.get("recent_witness_races") or grounded_recent)
+                    if isinstance(r, dict) and r.get("grounded") is True and (r.get("witness_hex") or r.get("witness_u64"))
+                ]
                 for key in (
                     "total_races",
                     "sat_count",
@@ -1046,6 +1127,7 @@ def main():
                     if key in prev_m:
                         metrics[key] = prev_m[key]
                 metrics["recent_races"] = grounded_recent[-120:]
+                metrics["recent_witness_races"] = prev_witness_races[-120:]
                 metrics["cvc5_version"] = cvc5_ver
                 metrics["z3_version"] = z3_ver
         except Exception:

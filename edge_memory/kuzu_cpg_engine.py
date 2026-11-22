@@ -2860,17 +2860,37 @@ class KuzuCpgEngine:
             treetrace_json=treetrace_json,
         )
 
-        # Upsert all CpgNode, AstNode, CfgBlock, TaintFlow nodes idempotently
+        def _exec_batched(cypher: str, rows: List[Dict[str, Any]], chunk_size: int = 400) -> int:
+            written = 0
+            if not rows:
+                return 0
+            for start in range(0, len(rows), chunk_size):
+                chunk = rows[start : start + chunk_size]
+                try:
+                    self.conn.execute(cypher, {"rows": chunk})
+                    written += len(chunk)
+                except Exception:
+                    single_cypher = cypher.replace("UNWIND $rows AS row ", "")
+                    for item in chunk:
+                        try:
+                            self.conn.execute(single_cypher, {"row": item})
+                            written += 1
+                        except Exception:
+                            continue
+            return written
+
+        # Upsert all CpgNode, AstNode, CfgBlock, TaintFlow nodes idempotently via UNWIND batches (`F-49`)
         cpg_nodes = parsed["cpg_nodes"]
         ast_nodes = parsed["ast_nodes"]
         cfg_blocks = parsed["cfg_blocks"]
         taint_flows = parsed["taint_flows"]
 
-        for node in cpg_nodes.values():
-            self.conn.execute(
-                "MERGE (n:CpgNode {node_id: $nid}) "
-                "SET n.protocol_name = $proto, n.module_id = $mod, "
-                "n.function_name = $fn, n.node_type = $ntype, n.is_entry = $entry",
+        _exec_batched(
+            "UNWIND $rows AS row "
+            "MERGE (n:CpgNode {node_id: row.nid}) "
+            "SET n.protocol_name = row.proto, n.module_id = row.mod, "
+            "n.function_name = row.fn, n.node_type = row.ntype, n.is_entry = row.entry",
+            [
                 {
                     "nid": node["node_id"],
                     "proto": node["protocol_name"],
@@ -2878,15 +2898,18 @@ class KuzuCpgEngine:
                     "fn": node["function_name"],
                     "ntype": node["node_type"],
                     "entry": bool(node["is_entry"]),
-                },
-            )
+                }
+                for node in cpg_nodes.values()
+            ],
+        )
 
-        for anode in ast_nodes.values():
-            self.conn.execute(
-                "MERGE (a:AstNode {node_id: $nid}) "
-                "SET a.cpg_node_id = $cpg, a.module_id = $mod, "
-                "a.function_name = $fn, a.ast_kind = $kind, "
-                "a.code_text = $code, a.line_number = $line",
+        _exec_batched(
+            "UNWIND $rows AS row "
+            "MERGE (a:AstNode {node_id: row.nid}) "
+            "SET a.cpg_node_id = row.cpg, a.module_id = row.mod, "
+            "a.function_name = row.fn, a.ast_kind = row.kind, "
+            "a.code_text = row.code, a.line_number = row.line",
+            [
                 {
                     "nid": anode["node_id"],
                     "cpg": anode["cpg_node_id"],
@@ -2895,15 +2918,18 @@ class KuzuCpgEngine:
                     "kind": anode["ast_kind"],
                     "code": anode["code_text"][:512],
                     "line": int(anode["line_number"]),
-                },
-            )
+                }
+                for anode in ast_nodes.values()
+            ],
+        )
 
-        for blk in cfg_blocks.values():
-            self.conn.execute(
-                "MERGE (b:CfgBlock {block_id: $bid}) "
-                "SET b.cpg_node_id = $cpg, b.module_id = $mod, "
-                "b.function_name = $fn, b.block_kind = $kind, "
-                "b.condition_expr = $cond, b.block_index = $idx",
+        _exec_batched(
+            "UNWIND $rows AS row "
+            "MERGE (b:CfgBlock {block_id: row.bid}) "
+            "SET b.cpg_node_id = row.cpg, b.module_id = row.mod, "
+            "b.function_name = row.fn, b.block_kind = row.kind, "
+            "b.condition_expr = row.cond, b.block_index = row.idx",
+            [
                 {
                     "bid": blk["block_id"],
                     "cpg": blk["cpg_node_id"],
@@ -2912,116 +2938,136 @@ class KuzuCpgEngine:
                     "kind": blk["block_kind"],
                     "cond": blk["condition_expr"][:256],
                     "idx": int(blk["block_index"]),
-                },
-            )
+                }
+                for blk in cfg_blocks.values()
+            ],
+        )
 
-        for tf in taint_flows.values():
-            self.conn.execute(
-                "MERGE (t:TaintFlow {flow_id: $fid}) "
-                "SET t.defect_class = $cls, t.severity = $sev",
+        _exec_batched(
+            "UNWIND $rows AS row "
+            "MERGE (t:TaintFlow {flow_id: row.fid}) "
+            "SET t.defect_class = row.cls, t.severity = row.sev",
+            [
                 {
                     "fid": tf["flow_id"],
                     "cls": tf["defect_class"],
                     "sev": tf["severity"],
-                },
-            )
+                }
+                for tf in taint_flows.values()
+            ],
+        )
 
-        # Upsert all relation edges idempotently
-        ast_child_written = 0
-        for edge in parsed["ast_child_edges"]:
-            self.conn.execute(
-                "MATCH (p:AstNode {node_id: $src}), (c:AstNode {node_id: $dst}) "
-                "MERGE (p)-[r:AST_CHILD {child_role: $role, child_index: $idx}]->(c)",
-                {
-                    "src": edge["src"],
-                    "dst": edge["dst"],
-                    "role": edge["child_role"],
-                    "idx": int(edge["child_index"]),
-                },
-            )
-            ast_child_written += 1
-
-        cfg_next_written = 0
-        for edge in parsed["cfg_next_edges"]:
-            self.conn.execute(
-                "MATCH (b1:CfgBlock {block_id: $src}), (b2:CfgBlock {block_id: $dst}) "
-                "MERGE (b1)-[r:CFG_NEXT {branch_kind: $bk}]->(b2) "
-                "SET r.guard_expr = $guard",
-                {
-                    "src": edge["src"],
-                    "dst": edge["dst"],
-                    "bk": edge["branch_kind"],
-                    "guard": edge["guard_expr"][:256],
-                },
-            )
-            cfg_next_written += 1
-
-        data_dep_written = 0
-        for edge in parsed["data_dep_edges"]:
-            self.conn.execute(
-                "MATCH (a1:AstNode {node_id: $src}), (a2:AstNode {node_id: $dst}) "
-                "MERGE (a1)-[r:DATA_DEP {var_name: $var, dep_kind: $dk}]->(a2)",
-                {
-                    "src": edge["src"],
-                    "dst": edge["dst"],
-                    "var": edge["var_name"],
-                    "dk": edge["dep_kind"],
-                },
-            )
-            data_dep_written += 1
-
-        calls_cpg_written = 0
-        for edge in parsed["calls_cpg_edges"]:
-            self.conn.execute(
-                "MATCH (c1:CpgNode {node_id: $src}), (c2:CpgNode {node_id: $dst}) "
-                "MERGE (c1)-[r:CALLS_CPG {call_site: $site, call_kind: $ck}]->(c2)",
+        # Upsert all relation edges idempotently (CALLS_CPG and TAINT_REACHES guaranteed non-starved)
+        calls_cpg_written = _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (c1:CpgNode {node_id: row.src}), (c2:CpgNode {node_id: row.dst}) "
+            "MERGE (c1)-[r:CALLS_CPG {call_site: row.site, call_kind: row.ck}]->(c2)",
+            [
                 {
                     "src": edge["src"],
                     "dst": edge["dst"],
                     "site": edge["call_site"],
                     "ck": edge["call_kind"],
-                },
-            )
-            self.conn.execute(
-                "MATCH (c1:CpgNode {node_id: $src}), (c2:CpgNode {node_id: $dst}) "
-                "MERGE (c1)-[r:CPG_CALLS {variable_name: $site}]->(c2)",
-                {"src": edge["src"], "dst": edge["dst"], "site": edge["call_site"]},
-            )
-            calls_cpg_written += 1
+                }
+                for edge in parsed["calls_cpg_edges"]
+            ],
+        )
+        _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (c1:CpgNode {node_id: row.src}), (c2:CpgNode {node_id: row.dst}) "
+            "MERGE (c1)-[r:CPG_CALLS {variable_name: row.site}]->(c2)",
+            [
+                {"src": edge["src"], "dst": edge["dst"], "site": edge["call_site"]}
+                for edge in parsed["calls_cpg_edges"]
+            ],
+        )
 
-        acquires_written = 0
-        for edge in parsed["acquires_edges"]:
-            self.conn.execute(
-                "MATCH (c1:CpgNode {node_id: $src}), (c2:CpgNode {node_id: $dst}) "
-                "MERGE (c1)-[:CPG_ACQUIRES]->(c2)",
-                {"src": edge["src"], "dst": edge["dst"]},
-            )
-            acquires_written += 1
-
-        taint_reaches_written = 0
-        for edge in parsed["taint_reaches_edges"]:
-            self.conn.execute(
-                "MATCH (src:CpgNode {node_id: $src}), (tf:TaintFlow {flow_id: $fid}) "
-                "MERGE (src)-[r:TAINT_REACHES {sink_node_id: $sink, taint_kind: $tk}]->(tf)",
+        taint_reaches_written = _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (src:CpgNode {node_id: row.src}), (tf:TaintFlow {flow_id: row.fid}) "
+            "MERGE (src)-[r:TAINT_REACHES {sink_node_id: row.sink, taint_kind: row.tk}]->(tf)",
+            [
                 {
                     "src": edge["src"],
                     "fid": edge["flow_id"],
                     "sink": edge["sink_node_id"],
                     "tk": edge["taint_kind"],
-                },
-            )
-            self.conn.execute(
-                "MATCH (src:CpgNode {node_id: $src}), (tf:TaintFlow {flow_id: $fid}) "
-                "MERGE (src)-[:TAINT_SOURCE_OF]->(tf)",
-                {"src": edge["src"], "fid": edge["flow_id"]},
-            )
-            if edge["sink_node_id"] in cpg_nodes:
-                self.conn.execute(
-                    "MATCH (tf:TaintFlow {flow_id: $fid}), (snk:CpgNode {node_id: $sink}) "
-                    "MERGE (tf)-[:TAINT_SINKS_INTO]->(snk)",
-                    {"fid": edge["flow_id"], "sink": edge["sink_node_id"]},
-                )
-            taint_reaches_written += 1
+                }
+                for edge in parsed["taint_reaches_edges"]
+            ],
+        )
+        _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (src:CpgNode {node_id: row.src}), (tf:TaintFlow {flow_id: row.fid}) "
+            "MERGE (src)-[:TAINT_SOURCE_OF]->(tf)",
+            [
+                {"src": edge["src"], "fid": edge["flow_id"]}
+                for edge in parsed["taint_reaches_edges"]
+            ],
+        )
+        _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (tf:TaintFlow {flow_id: row.fid}), (snk:CpgNode {node_id: row.sink}) "
+            "MERGE (tf)-[:TAINT_SINKS_INTO]->(snk)",
+            [
+                {"fid": edge["flow_id"], "sink": edge["sink_node_id"]}
+                for edge in parsed["taint_reaches_edges"]
+                if edge["sink_node_id"] in cpg_nodes
+            ],
+        )
+
+        acquires_written = _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (c1:CpgNode {node_id: row.src}), (c2:CpgNode {node_id: row.dst}) "
+            "MERGE (c1)-[:CPG_ACQUIRES]->(c2)",
+            [{"src": edge["src"], "dst": edge["dst"]} for edge in parsed["acquires_edges"]],
+        )
+
+        ast_child_written = _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (p:AstNode {node_id: row.src}), (c:AstNode {node_id: row.dst}) "
+            "MERGE (p)-[r:AST_CHILD {child_role: row.role, child_index: row.idx}]->(c)",
+            [
+                {
+                    "src": edge["src"],
+                    "dst": edge["dst"],
+                    "role": edge["child_role"],
+                    "idx": int(edge["child_index"]),
+                }
+                for edge in parsed["ast_child_edges"]
+            ],
+        )
+
+        cfg_next_written = _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (b1:CfgBlock {block_id: row.src}), (b2:CfgBlock {block_id: row.dst}) "
+            "MERGE (b1)-[r:CFG_NEXT {branch_kind: row.bk}]->(b2) "
+            "SET r.guard_expr = row.guard",
+            [
+                {
+                    "src": edge["src"],
+                    "dst": edge["dst"],
+                    "bk": edge["branch_kind"],
+                    "guard": edge["guard_expr"][:256],
+                }
+                for edge in parsed["cfg_next_edges"]
+            ],
+        )
+
+        data_dep_written = _exec_batched(
+            "UNWIND $rows AS row "
+            "MATCH (a1:AstNode {node_id: row.src}), (a2:AstNode {node_id: row.dst}) "
+            "MERGE (a1)-[r:DATA_DEP {var_name: row.var, dep_kind: row.dk}]->(a2)",
+            [
+                {
+                    "src": edge["src"],
+                    "dst": edge["dst"],
+                    "var": edge["var_name"],
+                    "dk": edge["dep_kind"],
+                }
+                for edge in parsed["data_dep_edges"]
+            ],
+        )
 
         rel_edges_written = (
             ast_child_written

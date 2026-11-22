@@ -2,6 +2,7 @@ use std::{
     collections::BTreeMap,
     str::FromStr,
     sync::{
+        Once,
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
@@ -25,8 +26,21 @@ const BASE_SOLVER_TIMEOUT_MS: u64 = 1000;
 const ADAPTIVE_COMPLEX_TIMEOUT_MS: u64 = 3500;
 const Z3_MAX_MEMORY_MB: &str = "1536";
 const Z3_HIGH_WATERMARK_MB: &str = "1024";
+const Z3_MAX_MEMORY_PARAMS_MB: u32 = 1536;
 const Z3_DETERMINISTIC_RLIMIT: u32 = 12_000_000;
 const MAX_CONCURRENT_IN_PROCESS_Z3: usize = 1;
+
+static INIT_Z3_MEMORY_GLOBALS: Once = Once::new();
+
+fn ensure_z3_global_memory_limits() {
+    // Z3 4.11+ treats `memory_max_size` / `memory_high_watermark` as global parameters
+    // (`Z3_global_param_set`), whereas passing them to `Config::set_param_value` emits
+    // `WARNING: unknown parameter` on every solver call.
+    INIT_Z3_MEMORY_GLOBALS.call_once(|| {
+        z3::set_global_param("memory_max_size", Z3_MAX_MEMORY_MB);
+        z3::set_global_param("memory_high_watermark", Z3_HIGH_WATERMARK_MB);
+    });
+}
 
 static ACTIVE_Z3_WORKERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -71,15 +85,15 @@ fn run_solver_worker(
     timeout_ms: u64,
     _guard: ActiveWorkerGuard,
 ) -> SolveOutcome {
+    ensure_z3_global_memory_limits();
     let mut cfg = Config::new();
     cfg.set_timeout_msec(timeout_ms);
-    cfg.set_param_value("memory_max_size", Z3_MAX_MEMORY_MB);
-    cfg.set_param_value("memory_high_watermark", Z3_HIGH_WATERMARK_MB);
     with_z3_config(&cfg, move || {
         let solver = Solver::new();
         let mut params = Params::new();
         params.set_u32("timeout", timeout_ms as u32);
         params.set_u32("rlimit", Z3_DETERMINISTIC_RLIMIT);
+        params.set_u32("max_memory", Z3_MAX_MEMORY_PARAMS_MB);
         solver.set_params(&params);
         solver.from_string(solver_script.as_str());
 

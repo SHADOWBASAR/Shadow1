@@ -3957,6 +3957,8 @@ print(json.dumps({
                 "asi_arch_fitness",
                 "four_maps_snapshot_sha256",
                 "nonlinear_metrics",
+                "nonlinear_boost_factor",
+                "nonlinear_loop_centrality",
             ];
             if let Some(ref prev) = existing_doc {
                 for key in PRESERVED_PKG14_PKG16_KEYS {
@@ -3965,6 +3967,35 @@ print(json.dumps({
                             payload_obj.insert((*key).to_string(), val.clone());
                         }
                     }
+                }
+                // F-54: Keep top-level `nonlinear_boost_factor` / `nonlinear_loop_centrality` and
+                // nested `nonlinear_metrics` mutually consistent across IPC merges.
+                if let Some(nm_obj) = payload_obj
+                    .get("nonlinear_metrics")
+                    .and_then(|v| v.as_object())
+                    .cloned()
+                {
+                    if !payload_obj.contains_key("nonlinear_boost_factor") {
+                        if let Some(bf) = nm_obj.get("nonlinear_boost_factor").filter(|v| !v.is_null()) {
+                            payload_obj.insert("nonlinear_boost_factor".to_string(), bf.clone());
+                        }
+                    }
+                    if !payload_obj.contains_key("nonlinear_loop_centrality") {
+                        if let Some(lc) = nm_obj.get("nonlinear_loop_centrality").filter(|v| !v.is_null()) {
+                            payload_obj.insert("nonlinear_loop_centrality".to_string(), lc.clone());
+                        }
+                    }
+                } else if payload_obj.contains_key("nonlinear_boost_factor")
+                    || payload_obj.contains_key("nonlinear_loop_centrality")
+                {
+                    let mut nm = serde_json::Map::new();
+                    if let Some(bf) = payload_obj.get("nonlinear_boost_factor").cloned() {
+                        nm.insert("nonlinear_boost_factor".to_string(), bf);
+                    }
+                    if let Some(lc) = payload_obj.get("nonlinear_loop_centrality").cloned() {
+                        nm.insert("nonlinear_loop_centrality".to_string(), lc);
+                    }
+                    payload_obj.insert("nonlinear_metrics".to_string(), serde_json::Value::Object(nm));
                 }
             }
             let field_is_empty = |obj: &serde_json::Map<String, serde_json::Value>, k: &str| -> bool {

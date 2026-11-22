@@ -93,6 +93,7 @@ VERIFIED_ONCHAINS = [
     "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
     "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
     "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+    "0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f",
     "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5",
     "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
     "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
@@ -122,6 +123,7 @@ CANONICAL_ROOT_OBJECTS = [
     "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
     "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",
     "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+    "0x84030d26f9daaa260a9f5d1346fe0aa289873d6b1d6dbca4263720760ab5f381",
     "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
     "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
     "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
@@ -129,12 +131,14 @@ CANONICAL_ROOT_OBJECTS = [
     "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8",
     "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
     "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
+    "0xfcc774493db2c45c79f688f88d28023a3e7d98e4ee9f48bbf5c7990f651577ae",
     "0x0000000000000000000000000000000000000000000000000000000000000006",
 ]
 
 DEEPBOOK_V3_PACKAGE_ID = "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
 CETUS_CLMM_PACKAGE_ID = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
 NAVI_CORE_PACKAGE_ID = "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca"
+NAVI_UPGRADE_PACKAGE_ID = "0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f"
 NAVI_ORACLE_PACKAGE_ID = "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5"
 SCALLOP_CORE_PACKAGE_ID = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"
 SCALLOP_MARKET_PACKAGE_ID = "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748"
@@ -150,7 +154,7 @@ AFTERMATH_CORE_PACKAGE_ID = "0xefe170ec0be4d762196bedecd7a065816576198a6527c9928
 # to prevent cold-start WAN GraphQL pagination stalls while keeping full `--onchains` bytecode.
 TARGET_HISTORY_PACKAGES: dict[str, list[str]] = {
     "cetus_clmm": [CETUS_CLMM_PACKAGE_ID],
-    "navi_prime": [NAVI_CORE_PACKAGE_ID, NAVI_ORACLE_PACKAGE_ID],
+    "navi_prime": [NAVI_CORE_PACKAGE_ID, NAVI_UPGRADE_PACKAGE_ID, NAVI_ORACLE_PACKAGE_ID],
     "x_oracle": [PYTH_PRICE_PACKAGE_ID, XORACLE_RULES_PACKAGE_ID],
     "deepbook": [DEEPBOOK_V3_PACKAGE_ID],
     "triplet1_cetus_navi_deepbook": [CETUS_CLMM_PACKAGE_ID, NAVI_CORE_PACKAGE_ID, DEEPBOOK_V3_PACKAGE_ID],
@@ -250,13 +254,136 @@ _WORKER_EVAL_PROGRESS: dict[str, dict] = {}
 _WORKER_COLDSTART_SEEN: dict[str, dict] = {}
 _LAST_KUZU_SYNC_HASH: dict[str, str] = {}
 
+_EXCLUDED_JUNK_TARGET_EXACT = frozenset({
+    "belobog_runs",
+    "movy_runs",
+    "shadow_ipc",
+    "navi_prime_mock",
+    "shadow_canary_pkg",
+    "movy_test_install",
+})
+
+
+def _is_excluded_target_name(name: str) -> bool:
+    """Reject junk/mock/Belobog/pseudo (`0x<pkg>::<mod>`) targets from controls & oracles (`F-48`)."""
+    raw = str(name or "").strip()
+    if not raw:
+        return True
+    low = raw.lower()
+    if "::" in raw or low.startswith("0x"):
+        return True
+    if low in _EXCLUDED_JUNK_TARGET_EXACT:
+        return True
+    if low.startswith("install_") or low.startswith("concolic_install_"):
+        return True
+    if "belobog" in low or "_defensive_audit" in low or low.endswith("_mock") or "canary" in low:
+        return True
+    return False
+
+
+def _sanitize_oracle_target_slug(name: str) -> str:
+    """Sanitize oracle filename slug so `::` never appears in `shadow_oracle_<slug>.move` (`F-48`)."""
+    slug = str(name or "pool").strip().replace("::", "__")
+    slug = re.sub(r"[^a-zA-Z0-9_.-]", "_", slug)
+    return slug or "pool"
+
+
+def _is_valid_real_pyth_vaa_hex(raw_hex: str | None) -> str | None:
+    """Validate a signed Pyth Wormhole VAA hex string (`len >= 128`, never 8-byte dummy `504e415501000000`)."""
+    cleaned = str(raw_hex or "").strip()
+    if cleaned.lower().startswith("0x"):
+        cleaned = cleaned[2:]
+    if len(cleaned) < 128 or len(cleaned) % 2 != 0:
+        return None
+    if cleaned.lower() == "504e415501000000":
+        return None
+    if not re.fullmatch(r"[0-9a-fA-F]+", cleaned):
+        return None
+    return cleaned
+
+
+def resolve_real_pyth_vaa_hex(
+    ipc_dir: str | None = None,
+    checkpoint_unix_sec: int = 1793923544,
+) -> str | None:
+    """Resolve a real signed Pyth VAA (`len >= 128` hex chars) from `SHADOW_PYTH_VAA_HEX`,
+    `<ipc_dir>/pyth_vaa_cache.json`, or optional authenticated `PYTH_API_KEY` Hermes fetch (`F-47` + `#235`).
+    Never returns the 8-byte dummy `504e415501000000`.
+    """
+    env_vaa = _is_valid_real_pyth_vaa_hex(os.environ.get("SHADOW_PYTH_VAA_HEX"))
+    if env_vaa:
+        return env_vaa
+
+    eff_ipc = ipc_dir or SHM_IPC
+    cache_path = os.path.join(eff_ipc, "pyth_vaa_cache.json")
+    if os.path.isfile(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as cf:
+                cached = json.load(cf)
+            if isinstance(cached, dict):
+                cand = (
+                    cached.get("vaa_hex")
+                    or cached.get("pyth_vaa_prefix")
+                    or ((cached.get("binary") or {}).get("data") or [None])[0]
+                )
+                valid_cached = _is_valid_real_pyth_vaa_hex(cand)
+                if valid_cached:
+                    return valid_cached
+        except Exception:
+            pass
+
+    api_key = os.environ.get("PYTH_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    try:
+        import urllib.request
+
+        url = (
+            f"https://pyth.dourolabs.app/hermes/v2/updates/price/{int(checkpoint_unix_sec)}"
+            "?ids[]=0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744"
+            "&ids[]=0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a"
+            "&encoding=hex"
+        )
+        req = urllib.request.Request(
+            url,
+            headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        hex_items = ((payload.get("binary") or {}).get("data") or []) if isinstance(payload, dict) else []
+        valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
+        if valid_fetched:
+            os.makedirs(eff_ipc, exist_ok=True)
+            tmp_cache = f"{cache_path}.tmp.{os.getpid()}"
+            with open(tmp_cache, "w", encoding="utf-8") as wf:
+                json.dump(
+                    {
+                        "checkpoint_unix_sec": int(checkpoint_unix_sec),
+                        "vaa_hex": valid_fetched,
+                        "source": "pyth.dourolabs.app/hermes",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                    wf,
+                    indent=2,
+                )
+            os.replace(tmp_cache, cache_path)
+            return valid_fetched
+    except Exception:
+        return None
+    return None
+
+
 def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None = None) -> str:
-    """Return `--extra-sources <path> ` when `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move`
+    """Return `--extra-sources <path> ` when `/dev/shm/shadow_ipc/oracles/shadow_oracle_<slug>.move`
     (or an explicit oracle path) exists before launching `movy sui fuzz` (`PKG-03 / F-02`)."""
+    slug = _sanitize_oracle_target_slug(target)
     candidates = [explicit_oracle] if explicit_oracle else []
     ipc_dir = os.environ.get("SHADOW_IPC_DIR") or "/dev/shm/shadow_ipc"
-    candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{target}.move"))
-    candidates.append(f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{target}.move")
+    candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{slug}.move"))
+    candidates.append(f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{slug}.move")
+    if slug != target:
+        candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{target}.move"))
     for cand in candidates:
         if cand and os.path.exists(cand):
             return f"--extra-sources {cand} "
@@ -265,6 +392,7 @@ def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None
 
 # Target definitions using 100% real current Mainnet on-chain bytecode, objects & Pyth
 # via PARALLAX gRPC (:9005 CP 341905794 / Epoch 1302) — NO local *_defensive_audit mock overlays and NO -f!
+# F-47: NEVER inject 8-byte dummy VAA `504e415501000000`; real VAA (>= 128 hex chars) is attached dynamically if available.
 TARGET_COMMANDS = {
     "cetus_clmm": (
         f"/usr/local/bin/movy sui fuzz "
@@ -275,14 +403,13 @@ TARGET_COMMANDS = {
     ),
     "navi_prime": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--flash-wrapper navi --pyth-vaa-prefix 504e415501000000 "
+        f"--flash-wrapper navi "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('navi_prime')} "
         f"{get_target_oracle_extra_sources_arg('navi_prime')}"
         "-o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
     ),
     "x_oracle": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('x_oracle')} "
         f"{get_target_oracle_extra_sources_arg('x_oracle')}"
         "-o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
@@ -296,42 +423,41 @@ TARGET_COMMANDS = {
     ),
     "triplet1_cetus_navi_deepbook": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
+        f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet1_cetus_navi_deepbook')} "
         f"{get_target_oracle_extra_sources_arg('triplet1_cetus_navi_deepbook')}"
         "-o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
+        f"--flash-wrapper scallop "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('scallop_protocol')} "
         f"{get_target_oracle_extra_sources_arg('scallop_protocol')}"
         "-o /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
+        f"--flash-wrapper scallop "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet2_scallop_suilend_xoracle')} "
         f"{get_target_oracle_extra_sources_arg('triplet2_scallop_suilend_xoracle')}"
         "-o /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--flash-wrapper suilend --pyth-vaa-prefix 504e415501000000 "
+        f"--flash-wrapper suilend "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('suilend')} "
         f"{get_target_oracle_extra_sources_arg('suilend')}"
         "-o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
     ),
     "sui_x_oracle_rules": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--pyth-vaa-prefix 504e415501000000 "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('sui_x_oracle_rules')} "
         f"{get_target_oracle_extra_sources_arg('sui_x_oracle_rules')}"
         "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
         f"/usr/local/bin/movy sui fuzz "
-        f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
+        f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('turbos_bucket_aftermath')} "
         f"{get_target_oracle_extra_sources_arg('turbos_bucket_aftermath')}"
         "-o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
@@ -622,14 +748,37 @@ def _enforce_fast_worker_rss_sweep() -> int:
 
 
 def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = None) -> list[str]:
-    """Build worker argv dynamically so `--extra-sources` Move oracles and `--pyth-vaa-prefix`
-    are attached at launch time whenever generated on disk (`PKG-17B`)."""
-    cmd_argv = shlex.split(cmd_str)
+    """Build worker argv dynamically so `--extra-sources` Move oracles and ONLY real signed
+    `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time (`F-47` + `#235`)."""
+    raw_argv = shlex.split(cmd_str)
+    # Strip any legacy/dummy `--pyth-vaa-prefix <val>` where val is invalid/short (e.g. `504e415501000000`)
+    cmd_argv: list[str] = []
+    skip_next = False
+    for idx, tok in enumerate(raw_argv):
+        if skip_next:
+            skip_next = False
+            continue
+        if tok == "--pyth-vaa-prefix" and idx + 1 < len(raw_argv):
+            valid_existing = _is_valid_real_pyth_vaa_hex(raw_argv[idx + 1])
+            if valid_existing:
+                cmd_argv.extend([tok, valid_existing])
+            skip_next = True
+            continue
+        if tok.startswith("--pyth-vaa-prefix="):
+            valid_existing = _is_valid_real_pyth_vaa_hex(tok.split("=", 1)[1])
+            if valid_existing:
+                cmd_argv.extend(["--pyth-vaa-prefix", valid_existing])
+            continue
+        cmd_argv.append(tok)
+
     eff_ipc = ipc_dir or SHM_IPC
+    slug = _sanitize_oracle_target_slug(target)
     oracle_candidates = [
-        os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"),
-        f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{target}.move",
+        os.path.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move"),
+        f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{slug}.move",
     ]
+    if slug != target:
+        oracle_candidates.append(os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
     oracle_path = next((p for p in oracle_candidates if p and os.path.isfile(p)), None)
     extra_flags: list[str] = []
     if oracle_path and "--extra-sources" not in cmd_argv:
@@ -640,7 +789,9 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
         for tok in ("pyth", "oracle", "navi", "scallop", "suilend", "turbos", "triplet")
     )
     if needs_pyth and "--pyth-vaa-prefix" not in cmd_argv:
-        extra_flags.extend(["--pyth-vaa-prefix", "504e415501000000"])
+        real_vaa = resolve_real_pyth_vaa_hex(ipc_dir=eff_ipc)
+        if real_vaa:
+            extra_flags.extend(["--pyth-vaa-prefix", real_vaa])
 
     if not extra_flags:
         return cmd_argv
@@ -1983,8 +2134,17 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
     ],
     "suilend": [
         {
+            "object_id": "0x84030d26f9daaa260a9f5d1346fe0aa289873d6b1d6dbca4263720760ab5f381",
+            "name": "Suilend LendingMarket Main",
+            "protocol": "Suilend",
+            "package_id": SUILEND_CORE_PACKAGE_ID,
+            "type_tag": f"{SUILEND_CORE_PACKAGE_ID}::lending_market::LendingMarket",
+            "version": 1058479810,
+            "initial_shared_version": 67419000,
+        },
+        {
             "object_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
-            "name": "Suilend LendingMarket",
+            "name": "Suilend LendingMarket Reserve",
             "protocol": "Suilend",
             "package_id": SUILEND_CORE_PACKAGE_ID,
             "type_tag": f"{SUILEND_CORE_PACKAGE_ID}::lending_market::LendingMarket",
@@ -2054,7 +2214,7 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
     ],
     "aftermath": [
         {
-            "object_id": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+            "object_id": "0xfcc774493db2c45c79f688f88d28023a3e7d98e4ee9f48bbf5c7990f651577ae",
             "name": "Aftermath Protocol Registry",
             "protocol": "Aftermath",
             "package_id": AFTERMATH_CORE_PACKAGE_ID,
@@ -2345,19 +2505,34 @@ def _map_protocol_name_to_target(proto_name: str) -> str:
     return "cetus_clmm"
 
 
+EVAL_373740_TOTAL_ROWS = 373740
+EVAL_373740_WINDOW_SIZE = 5000
+_EVAL_373740_CYCLE_COUNTER = 0
+
+
 def load_supplemental_corpus_and_mission_sources(
     workspace_dir: Path | None = None,
     max_eval_rows: int = 128,
     min_priority_weight: float = 0.25,
+    cycle: int | None = None,
 ) -> dict:
     """Load missing data/ sources (`F-39`) cleanly & memory-safely:
     - `data/verified_multi_combination_audit_20261105.json`
     - `data/findings/synthesized_cross_protocol_defect_missions.json`
     - `data/seeds/SEED-COMB-*.json` (plus `data/shm_ipc/seeds/*.json`)
-    - Streaming reader over `data/corpus/function_defect_eval_space_373740.jsonl.gz`
+    - Rotating 5,000-row streaming window over all 373,740 rows of
+      `data/corpus/function_defect_eval_space_373740.jsonl.gz` (`offset = (cycle * 5000) % 373740`, `F-49`).
     """
+    global _EVAL_373740_CYCLE_COUNTER
     ws = workspace_dir or WORKSPACE_DIR
-    cache_key = f"{ws.resolve()}:{max_eval_rows}:{min_priority_weight}"
+    if cycle is None:
+        eff_cycle = _EVAL_373740_CYCLE_COUNTER
+        _EVAL_373740_CYCLE_COUNTER += 1
+    else:
+        eff_cycle = max(0, int(cycle))
+    offset = (eff_cycle * EVAL_373740_WINDOW_SIZE) % EVAL_373740_TOTAL_ROWS
+
+    cache_key = f"{ws.resolve()}:{max_eval_rows}:{min_priority_weight}:{offset}"
     if cache_key in _SUPPLEMENTAL_CORPUS_CACHE:
         return _SUPPLEMENTAL_CORPUS_CACHE[cache_key]
 
@@ -2368,6 +2543,9 @@ def load_supplemental_corpus_and_mission_sources(
         "verified_multi_combination_count": 0,
         "synthesized_cross_protocol_count": 0,
         "seed_comb_count": 0,
+        "eval_373740_cycle": eff_cycle,
+        "eval_373740_offset": offset,
+        "eval_373740_window_size": EVAL_373740_WINDOW_SIZE,
         "eval_373740_streamed_rows": 0,
         "eval_373740_selected_rows": 0,
     }
@@ -2436,15 +2614,20 @@ def load_supplemental_corpus_and_mission_sources(
         except Exception:
             continue
 
-    # 4. Streaming reader for data/corpus/function_defect_eval_space_373740.jsonl.gz (low memory)
+    # 4. Rotating streaming reader for data/corpus/function_defect_eval_space_373740.jsonl.gz (low memory)
     eval_gz = ws / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
     top_eval_vectors: list[dict] = []
     if eval_gz.is_file():
         try:
+            row_idx = 0
             with gzip.open(eval_gz, "rt", encoding="utf-8", errors="ignore") as gf:
                 for line in gf:
                     if not line.strip():
                         continue
+                    if row_idx < offset:
+                        row_idx += 1
+                        continue
+                    row_idx += 1
                     stats["eval_373740_streamed_rows"] += 1
                     try:
                         row = json.loads(line)
@@ -2459,9 +2642,31 @@ def load_supplemental_corpus_and_mission_sources(
                             "severity": row.get("severity"),
                             "priority_weight": prio,
                         })
-                    # Bound scan per cycle in orchestrator so 60s loop remains sub-second
-                    if stats["eval_373740_streamed_rows"] >= 5000 and len(top_eval_vectors) >= max_eval_rows:
+                    # Bound scan per cycle to 5,000-row rotating window
+                    if stats["eval_373740_streamed_rows"] >= EVAL_373740_WINDOW_SIZE:
                         break
+            # Wrap around from line 0 if offset was near EOF and window < 5000
+            if 0 < offset and stats["eval_373740_streamed_rows"] < EVAL_373740_WINDOW_SIZE:
+                with gzip.open(eval_gz, "rt", encoding="utf-8", errors="ignore") as gf:
+                    for line in gf:
+                        if not line.strip():
+                            continue
+                        if stats["eval_373740_streamed_rows"] >= EVAL_373740_WINDOW_SIZE:
+                            break
+                        stats["eval_373740_streamed_rows"] += 1
+                        try:
+                            row = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        prio = float(row.get("priority_weight") or 0.0)
+                        if prio >= min_priority_weight and len(top_eval_vectors) < max_eval_rows:
+                            top_eval_vectors.append({
+                                "eval_vector_id": row.get("eval_vector_id"),
+                                "function_name": row.get("function_name"),
+                                "defect_class_id": row.get("defect_class_id"),
+                                "severity": row.get("severity"),
+                                "priority_weight": prio,
+                            })
         except Exception:
             pass
     stats["eval_373740_selected_rows"] = len(top_eval_vectors)
@@ -2562,7 +2767,15 @@ def generate_target_movy_controls(
     for existing_ctrl_file in sorted(glob.glob(os.path.join(eff_ipc, "movy_control_*.json"))):
         fname = os.path.basename(existing_ctrl_file)
         t_cand = fname[len("movy_control_") : -len(".json")]
-        if t_cand and t_cand not in target_profiles_to_process:
+        if not t_cand:
+            continue
+        if _is_excluded_target_name(t_cand):
+            try:
+                os.unlink(existing_ctrl_file)
+            except OSError:
+                pass
+            continue
+        if t_cand not in target_profiles_to_process:
             target_profiles_to_process[t_cand] = {
                 "worker_role": f"{t_cand}_autonomous_non_triplet_worker",
                 "search_focus": f"{t_cand}_adaptive_non_triplet_invariants",
@@ -2575,6 +2788,7 @@ def generate_target_movy_controls(
 
     supp_data = load_supplemental_corpus_and_mission_sources()
     eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
+    real_pyth_vaa = resolve_real_pyth_vaa_hex(ipc_dir=eff_ipc)
 
     written: dict[str, str] = {}
     now_ms = int(time.time() * 1000)
@@ -2634,15 +2848,39 @@ def generate_target_movy_controls(
         existing_combos = list(existing.get("auto_combos") or [])
         supp_combos = list(supp_data.get("combos_by_target", {}).get(target) or [])
         preserved_auto_combos = existing_combos if existing_combos else _merge_dict_list_by_key([], supp_combos, "combo_id")
-        preserved_grounded_smt = _merge_unique_str_list(existing.get("grounded_smt_files") or [], [])
+        preserved_grounded_smt = [
+            p for p in _merge_unique_str_list(existing.get("grounded_smt_files") or [], [])
+            if "synthetic_hypothesis_queue" not in p
+        ]
+        preserved_synth_smt = _merge_unique_str_list(existing.get("synthetic_hypothesis_smt_files") or [], [])
         preserved_ptb_cmd_objs = list(existing.get("ptb_command_objects") or [])
         preserved_taint_flows = list(existing.get("kuzu_cpg_taint_flows") or [])
         preserved_treetrace = list(existing.get("treetrace_feedback") or [])
 
-        default_oracle_cand = os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move")
-        preserved_extra_oracle = existing.get("extra_oracle_source") or (
-            default_oracle_cand if os.path.isfile(default_oracle_cand) else None
-        )
+        oracle_slug = _sanitize_oracle_target_slug(target)
+        default_oracle_cand = os.path.join(eff_ipc, "oracles", f"shadow_oracle_{oracle_slug}.move")
+        preserved_extra_oracle = existing.get("extra_oracle_source")
+        if preserved_extra_oracle and "::" in os.path.basename(str(preserved_extra_oracle)):
+            preserved_extra_oracle = default_oracle_cand if os.path.isfile(default_oracle_cand) else None
+        if not preserved_extra_oracle and os.path.isfile(default_oracle_cand):
+            preserved_extra_oracle = default_oracle_cand
+
+        existing_nl_metrics = existing.get("nonlinear_metrics") if isinstance(existing.get("nonlinear_metrics"), dict) else {}
+        nl_boost = existing.get("nonlinear_boost_factor")
+        if nl_boost is None:
+            nl_boost = existing_nl_metrics.get("nonlinear_boost_factor")
+        nl_centrality = existing.get("nonlinear_loop_centrality")
+        if nl_centrality is None:
+            nl_centrality = existing_nl_metrics.get("nonlinear_loop_centrality")
+        preserved_nl_metrics = None
+        if existing_nl_metrics or nl_boost is not None or nl_centrality is not None:
+            preserved_nl_metrics = {
+                "nonlinear_boost_factor": float(nl_boost if nl_boost is not None else 1.0),
+                "nonlinear_loop_centrality": dict(nl_centrality) if isinstance(nl_centrality, dict) else {},
+            }
+
+        valid_existing_vaa = _is_valid_real_pyth_vaa_hex(existing.get("pyth_vaa_prefix"))
+        effective_vaa = real_pyth_vaa or valid_existing_vaa
 
         pkg_digest = (
             profile["package_digest"]
@@ -2684,6 +2922,15 @@ def generate_target_movy_controls(
             "grounded_smt_files": preserved_grounded_smt,
             "updated_at_ms": now_ms,
         }
+        payload.pop("pyth_vaa_prefix", None)
+        if effective_vaa:
+            payload["pyth_vaa_prefix"] = effective_vaa
+        if preserved_synth_smt:
+            payload["synthetic_hypothesis_smt_files"] = preserved_synth_smt
+        if preserved_nl_metrics is not None:
+            payload["nonlinear_metrics"] = preserved_nl_metrics
+            payload["nonlinear_boost_factor"] = preserved_nl_metrics["nonlinear_boost_factor"]
+            payload["nonlinear_loop_centrality"] = preserved_nl_metrics["nonlinear_loop_centrality"]
         if preserved_extra_oracle:
             payload["extra_oracle_source"] = preserved_extra_oracle
         if preserved_ptb_commands:
@@ -2920,6 +3167,68 @@ def _match_object_for_struct(
     return fallback_tag, _canonical_move_address(CANONICAL_ROOT_OBJECTS[0])
 
 
+def _build_initial_shared_version_index(ipc_dir: str | None = None) -> dict[str, int]:
+    """Build object_id -> real Mainnet `initial_shared_version` lookup (`F-49`)."""
+    versions: dict[str, int] = {
+        _canonical_move_address(_SUI_CLOCK_SHARED_OBJ_RECORD["object_id"]): int(
+            _SUI_CLOCK_SHARED_OBJ_RECORD.get("initial_shared_version") or 1
+        )
+    }
+    for recs in CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET.values():
+        for rec in recs:
+            oid = _canonical_move_address(str(rec.get("object_id") or ""))
+            isv = rec.get("initial_shared_version")
+            if oid and isinstance(isv, int) and isv > 0:
+                versions.setdefault(oid, int(isv))
+    reg_info = load_mainnet_registry_and_normalized_modules()
+    for so in reg_info.get("registry_shared_objects") or []:
+        if not isinstance(so, dict):
+            continue
+        oid = _canonical_move_address(str(so.get("object_id") or ""))
+        isv = so.get("initial_shared_version")
+        if oid and isinstance(isv, int) and isv > 0:
+            versions.setdefault(oid, int(isv))
+    eff_ipc = ipc_dir or SHM_IPC
+    if eff_ipc and os.path.isdir(eff_ipc):
+        for obj_file in sorted(glob.glob(os.path.join(eff_ipc, "movy_objects_*.json"))):
+            try:
+                loaded = json.loads(Path(obj_file).read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    for rec in loaded:
+                        if not isinstance(rec, dict):
+                            continue
+                        oid = _canonical_move_address(str(rec.get("object_id") or ""))
+                        isv = rec.get("initial_shared_version")
+                        if oid and isinstance(isv, int) and isv > 0:
+                            versions.setdefault(oid, int(isv))
+            except Exception:
+                continue
+    return versions
+
+
+def _resolve_initial_shared_version(
+    obj_id: str,
+    version_index: dict[str, int],
+    fuzz_meta: dict | None = None,
+) -> int:
+    norm_id = _canonical_move_address(obj_id)
+    if norm_id in version_index and version_index[norm_id] > 0:
+        return int(version_index[norm_id])
+    if isinstance(fuzz_meta, dict):
+        base = fuzz_meta.get("base") if isinstance(fuzz_meta.get("base"), dict) else fuzz_meta
+        for key in ("shared_objects", "objects", "object_versions"):
+            container = base.get(key)
+            if isinstance(container, dict):
+                entry = container.get(norm_id) or container.get(obj_id)
+                if isinstance(entry, int) and entry > 0:
+                    return entry
+                if isinstance(entry, dict):
+                    v = entry.get("initial_shared_version") or entry.get("version")
+                    if isinstance(v, int) and v > 0:
+                        return v
+    return 1
+
+
 def materialize_autocombo_and_elite_ptb_seeds(
     ipc_dir: str | None = None,
     movy_runs_dir: str | None = None,
@@ -2939,6 +3248,7 @@ def materialize_autocombo_and_elite_ptb_seeds(
     if not os.path.isdir(eff_ipc):
         return summary
 
+    shared_version_index = _build_initial_shared_version_index(ipc_dir=eff_ipc)
     ctrl_files = sorted(glob.glob(os.path.join(eff_ipc, "movy_control_*.json")))
     # Prioritize w10_orderbook_hydrated first when present
     ctrl_files.sort(key=lambda p: (0 if "w10_orderbook_hydrated" in os.path.basename(p) else 1, p))
@@ -2946,7 +3256,7 @@ def materialize_autocombo_and_elite_ptb_seeds(
     for ctrl_path in ctrl_files:
         fname = os.path.basename(ctrl_path)
         target = fname[len("movy_control_") : -len(".json")]
-        if not target:
+        if not target or _is_excluded_target_name(target):
             continue
         try:
             with open(ctrl_path, "r", encoding="utf-8") as cf:
@@ -3045,6 +3355,11 @@ def materialize_autocombo_and_elite_ptb_seeds(
                             if isinstance(tp_idx, int):
                                 inferred_ty_args.setdefault(tp_idx, concrete_ty)
                     input_idx = len(seq_inputs)
+                    eff_initial_shared_ver = _resolve_initial_shared_version(
+                        obj_id,
+                        shared_version_index,
+                        fuzz_meta=fuzz_meta,
+                    )
                     seq_inputs.append(
                         {
                             "Object": [
@@ -3052,7 +3367,7 @@ def materialize_autocombo_and_elite_ptb_seeds(
                                 {
                                     "SharedObject": {
                                         "id": obj_id,
-                                        "initial_shared_version": 1,
+                                        "initial_shared_version": eff_initial_shared_ver,
                                         "mutable": bool(is_mut),
                                     }
                                 },

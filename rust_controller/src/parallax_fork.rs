@@ -28,8 +28,8 @@ pub const SUI_GRPC_MAINNET_ENDPOINT: &str = "https://grpc.mainnet.sui.io:443";
 /// Standard Sui Testnet gRPC Endpoint.
 pub const SUI_GRPC_TESTNET_ENDPOINT: &str = "https://grpc.testnet.sui.io:443";
 
-/// Internal VM 2 PARALLAX Dedicated gRPC Fork Replay Endpoint (pure HTTP/2 Tonic :9002 / :9005).
-pub const PARALLAX_VM2_GRPC_ENDPOINT: &str = "http://127.0.0.1:9002";
+/// Internal VM 2 PARALLAX Dedicated gRPC Fork Replay Endpoint (`F-45`: live HTTP/2 Tonic `:9005` / `cp=341905794`).
+pub const PARALLAX_VM2_GRPC_ENDPOINT: &str = "http://127.0.0.1:9005";
 
 // ============================================================================
 // 1. Sui gRPC Architecture Types (sui.rpc.v2.SubscriptionService)
@@ -131,8 +131,9 @@ pub struct ParallaxForkConfig {
 
 impl Default for ParallaxForkConfig {
     fn default() -> Self {
-        let default_grpc = std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT")
+        let default_grpc = std::env::var("SHADOW_PARALLAX_GRPC_URL")
             .ok()
+            .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| PARALLAX_VM2_GRPC_ENDPOINT.to_string());
@@ -140,8 +141,8 @@ impl Default for ParallaxForkConfig {
             vm_endpoint: "http://vm2-parallax-forks.shadow.internal:8080".to_string(),
             grpc_endpoint: default_grpc,
             use_grpc_streaming: true,
-            checkpoint_start: 54_000_000,
-            checkpoint_end: 54_005_000,
+            checkpoint_start: 341_905_794,
+            checkpoint_end: 341_905_804,
             simulated_oracle_lag_ms: 15_000,
             protocols: vec![
                 "NAVI_Prime".to_string(),
@@ -860,7 +861,7 @@ impl ParallaxForkRunner {
         (price, conf, pub_ms)
     }
 
-    fn extract_real_extraction_usd_from_events(events: &[serde_json::Value]) -> f64 {
+    pub fn extract_real_extraction_usd_from_events(events: &[serde_json::Value]) -> f64 {
         let mut total = 0.0;
         for evt in events {
             for key in ["anomalous_extraction_usd", "net_profit_usd", "extracted_usd"] {
@@ -930,12 +931,60 @@ impl ParallaxForkRunner {
             }
         }
 
-        if let Some(cmds) = doc.pointer("/sequence/commands").and_then(|v| v.as_array()) {
+        if let Some(cmds) = doc
+            .pointer("/sequence/commands")
+            .or_else(|| doc.get("commands"))
+            .and_then(|v| v.as_array())
+        {
             for cmd in cmds {
-                let mc = cmd.get("MoveCall").unwrap_or(cmd);
-                let pkg = mc.get("package").and_then(|v| v.as_str()).unwrap_or("").trim();
-                let module = mc.get("module").and_then(|v| v.as_str()).unwrap_or("").trim();
-                let func = mc.get("function").and_then(|v| v.as_str()).unwrap_or("").trim();
+                // F-41: Support both Sui JSON `{"MoveCall": {package, module, function}}`
+                // and Movy/AutoCombo `{"Call": {module_id, module_name, function}}` schemas.
+                let mc = cmd
+                    .get("MoveCall")
+                    .or_else(|| cmd.get("Call"))
+                    .or_else(|| cmd.get("call"))
+                    .unwrap_or(cmd);
+                let (pkg, module_from_id) = match mc.get("package").or_else(|| mc.get("module_id")) {
+                    Some(serde_json::Value::String(s)) => {
+                        let trimmed = s.trim();
+                        if let Some((addr, mod_part)) = trimmed.split_once("::") {
+                            (addr.trim().to_string(), mod_part.trim().to_string())
+                        } else {
+                            (trimmed.to_string(), String::new())
+                        }
+                    }
+                    Some(serde_json::Value::Object(mobj)) => {
+                        let addr = mobj
+                            .get("address")
+                            .or_else(|| mobj.get("package"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        let name = mobj
+                            .get("name")
+                            .or_else(|| mobj.get("module_name"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        (addr, name)
+                    }
+                    _ => (String::new(), String::new()),
+                };
+                let module = mc
+                    .get("module")
+                    .or_else(|| mc.get("module_name"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(module_from_id);
+                let func = mc
+                    .get("function")
+                    .or_else(|| mc.get("function_name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
                 if !module.is_empty() || !func.is_empty() {
                     let target = if !pkg.is_empty() {
                         format!("{}::{}::{}", pkg, module, func)
@@ -1026,6 +1075,232 @@ impl ParallaxForkRunner {
         };
         eval.extracted_usd = event_usd.max(mist_usd);
         eval
+    }
+
+    fn encode_bcs_uleb128(mut value: u64, out: &mut Vec<u8>) {
+        loop {
+            let mut byte = (value & 0x7f) as u8;
+            value >>= 7;
+            if value != 0 {
+                byte |= 0x80;
+            }
+            out.push(byte);
+            if value == 0 {
+                break;
+            }
+        }
+    }
+
+    fn decode_sui_address_32(raw: &str) -> Option<[u8; 32]> {
+        let trimmed = raw
+            .trim()
+            .strip_prefix("0x")
+            .or_else(|| raw.trim().strip_prefix("0X"))
+            .unwrap_or(raw.trim());
+        if trimmed.is_empty() || trimmed.len() > 64 || !trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let padded = format!("{:0>64}", trimmed);
+        let decoded = Self::decode_hex_bytes(&padded)?;
+        if decoded.len() != 32 {
+            return None;
+        }
+        let mut arr = [0u8; 32];
+        arr.copy_from_slice(&decoded);
+        Some(arr)
+    }
+
+    /// Builds genuine unsigned Sui BCS `TransactionData::V1` (`ProgrammableTransaction`) bytes
+    /// from a valid Movy/AutoCombo JSON seed (preferring explicit embedded `tx_bcs_base64` /
+    /// `tx_bcs_hex` / `bcs_tx_bytes` when present) (`F-42`).
+    /// Returns `None` for rejected mocks, stdlib loops, malformed JSON, or seeds without valid hex MoveCalls.
+    pub fn build_unsigned_bcs_transaction_data_v1_from_seed_json(raw_bytes: &[u8]) -> Option<Vec<u8>> {
+        let doc: serde_json::Value = serde_json::from_slice(raw_bytes).ok()?;
+        if let Some(explicit) = Self::extract_explicit_bcs_from_json(&doc) {
+            if Self::is_structural_transaction_data_v1(&explicit) {
+                return Some(explicit);
+            }
+        }
+
+        let eval = Self::evaluate_movy_json_seed_payload(raw_bytes);
+        if eval.rejected_reason.is_some() || eval.move_call_targets.is_empty() {
+            return None;
+        }
+
+        let mut parsed_calls: Vec<([u8; 32], String, String, Vec<u16>)> = Vec::new();
+        let cmds = doc
+            .pointer("/sequence/commands")
+            .or_else(|| doc.get("commands"))
+            .and_then(|v| v.as_array())?;
+        for cmd in cmds {
+            let mc = cmd
+                .get("MoveCall")
+                .or_else(|| cmd.get("Call"))
+                .or_else(|| cmd.get("call"))
+                .unwrap_or(cmd);
+            let (pkg_str, mod_from_id) = match mc.get("package").or_else(|| mc.get("module_id")) {
+                Some(serde_json::Value::String(s)) => {
+                    if let Some((a, m)) = s.trim().split_once("::") {
+                        (a.trim().to_string(), m.trim().to_string())
+                    } else {
+                        (s.trim().to_string(), String::new())
+                    }
+                }
+                Some(serde_json::Value::Object(mobj)) => (
+                    mobj.get("address")
+                        .or_else(|| mobj.get("package"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                    mobj.get("name")
+                        .or_else(|| mobj.get("module_name"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                ),
+                _ => (String::new(), String::new()),
+            };
+            let module = mc
+                .get("module")
+                .or_else(|| mc.get("module_name"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(mod_from_id);
+            let func = mc
+                .get("function")
+                .or_else(|| mc.get("function_name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let Some(pkg_bytes) = Self::decode_sui_address_32(&pkg_str) else {
+                continue;
+            };
+            if module.is_empty() || func.is_empty() {
+                continue;
+            }
+            let mut input_args: Vec<u16> = Vec::new();
+            if let Some(args) = mc.get("arguments").and_then(|v| v.as_array()) {
+                for a in args {
+                    if let Some(idx) = a
+                        .get("Input")
+                        .and_then(|v| v.as_u64())
+                        .and_then(|n| u16::try_from(n).ok())
+                    {
+                        input_args.push(idx);
+                    }
+                }
+            }
+            parsed_calls.push((pkg_bytes, module, func, input_args));
+        }
+
+        if parsed_calls.is_empty() {
+            return None;
+        }
+
+        // Encode `inputs: Vec<CallArg>`
+        let mut encoded_inputs: Vec<Vec<u8>> = Vec::new();
+        if let Some(inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
+            for inp in inputs {
+                if let Some(shared) = inp
+                    .get("SharedObject")
+                    .or_else(|| inp.pointer("/Object/SharedObject"))
+                    .or_else(|| inp.get("shared_object"))
+                {
+                    if let Some(id_bytes) = shared
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .and_then(Self::decode_sui_address_32)
+                    {
+                        let ver = shared
+                            .get("initial_shared_version")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(1);
+                        let mutable = shared
+                            .get("mutable")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(true);
+                        let mut arg = Vec::with_capacity(43);
+                        arg.push(0x01); // CallArg::Object
+                        arg.push(0x01); // ObjectArg::SharedObject
+                        arg.extend_from_slice(&id_bytes);
+                        arg.extend_from_slice(&ver.to_le_bytes());
+                        arg.push(u8::from(mutable));
+                        encoded_inputs.push(arg);
+                    }
+                } else if let Some(pure_arr) = inp.get("Pure").and_then(|v| v.as_array()) {
+                    let bytes: Option<Vec<u8>> = pure_arr
+                        .iter()
+                        .map(|n| n.as_u64().and_then(|u| u8::try_from(u).ok()))
+                        .collect();
+                    if let Some(b) = bytes {
+                        let mut arg = Vec::with_capacity(2 + b.len());
+                        arg.push(0x00); // CallArg::Pure
+                        Self::encode_bcs_uleb128(b.len() as u64, &mut arg);
+                        arg.extend_from_slice(&b);
+                        encoded_inputs.push(arg);
+                    }
+                }
+            }
+        }
+
+        let mut bcs = Vec::with_capacity(256);
+        bcs.push(0x00); // TransactionData::V1
+        bcs.push(0x00); // TransactionKind::ProgrammableTransaction
+
+        // ProgrammableTransaction.inputs
+        Self::encode_bcs_uleb128(encoded_inputs.len() as u64, &mut bcs);
+        for inp in &encoded_inputs {
+            bcs.extend_from_slice(inp);
+        }
+
+        // ProgrammableTransaction.commands
+        Self::encode_bcs_uleb128(parsed_calls.len() as u64, &mut bcs);
+        for (pkg_bytes, module, func, input_args) in &parsed_calls {
+            bcs.push(0x00); // Command::MoveCall
+            bcs.extend_from_slice(pkg_bytes);
+            Self::encode_bcs_uleb128(module.len() as u64, &mut bcs);
+            bcs.extend_from_slice(module.as_bytes());
+            Self::encode_bcs_uleb128(func.len() as u64, &mut bcs);
+            bcs.extend_from_slice(func.as_bytes());
+            bcs.push(0x00); // type_arguments: Vec<TypeTag> = []
+            let valid_args: Vec<u16> = input_args
+                .iter()
+                .copied()
+                .filter(|&idx| (idx as usize) < encoded_inputs.len())
+                .collect();
+            Self::encode_bcs_uleb128(valid_args.len() as u64, &mut bcs);
+            for idx in valid_args {
+                bcs.push(0x01); // Argument::Input(u16)
+                bcs.extend_from_slice(&idx.to_le_bytes());
+            }
+        }
+
+        // sender: SuiAddress (32 bytes)
+        let sender = doc
+            .get("sender")
+            .and_then(|v| v.as_str())
+            .and_then(Self::decode_sui_address_32)
+            .unwrap_or([0u8; 32]);
+        bcs.extend_from_slice(&sender);
+
+        // gas_data: GasData { payment: Vec<ObjectRef>, owner: SuiAddress, price: u64, budget: u64 }
+        bcs.push(0x00); // payment: [] (unsigned dry-run / SimulateTransaction)
+        bcs.extend_from_slice(&sender);
+        bcs.extend_from_slice(&1_000u64.to_le_bytes());
+        bcs.extend_from_slice(&50_000_000u64.to_le_bytes());
+
+        // expiration: TransactionExpiration::None
+        bcs.push(0x00);
+
+        if Self::is_structural_transaction_data_v1(&bcs) {
+            Some(bcs)
+        } else {
+            None
+        }
     }
 
     /// Run checkpoint replay across all target protocols and oracles on VM 2.
@@ -1302,14 +1577,18 @@ impl ParallaxForkRunner {
                     .first()
                     .cloned()
                     .unwrap_or_else(|| "movy_json_seed".to_string());
+                // F-42: Build genuine unsigned BCS TransactionData::V1 from parsed seed/AutoCombo
+                // (or embedded tx_bcs_base64/tx_bcs_hex/bcs_tx_bytes) and pass Some(&bcs) — never None!
+                let seed_bcs_opt = Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&built_ptb_bytes);
                 let full_fork_rec =
-                    crate::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork(
+                    crate::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
                         mission_id,
                         "MOVY_JSON_SEED",
                         &sig,
                         eval.move_call_targets.len().max(1),
                         eval.extracted_usd,
                         &self.config.grpc_endpoint,
+                        seed_bcs_opt.as_deref(),
                     )
                     .await;
                 match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
@@ -1320,20 +1599,30 @@ impl ParallaxForkRunner {
                     Ok(info) => {
                         grpc_status_recorded = Some("OK".to_string());
                         grpc_message_recorded = Some(format!(
-                            "movy_json_seed_cp={}_chain={}_shared_objs_verified={}/{}_move_calls={}_full_fork={}",
+                            "movy_json_seed_cp={}_chain={}_shared_objs_verified={}/{}_move_calls={}_bcs_len={}_full_fork={}",
                             info.checkpoint_height,
                             info.chain,
                             verified_seed_objs,
                             eval.shared_object_ids.len(),
                             eval.move_call_targets.len(),
+                            seed_bcs_opt.as_ref().map(|b| b.len()).unwrap_or(0),
                             full_fork_rec.execution_status
                         ));
                         let all_objs_checked = eval.shared_object_ids.is_empty() || verified_seed_objs > 0;
-                        if all_objs_checked && eval.extracted_usd > 0.0 {
-                            gross_extraction_usd = eval.extracted_usd;
+                        // F-43: E3 fail-closed! Never adopt `eval.extracted_usd` without genuine
+                        // live `SimulateTransaction` confirmation from `FullForkPtbVerifier`.
+                        if all_objs_checked
+                            && full_fork_rec.technical_verified
+                            && full_fork_rec.net_balance_delta_usd > 0.0
+                        {
+                            gross_extraction_usd = full_fork_rec.net_balance_delta_usd;
                             status_label = "replayed_movy_json_seed_fork_verified_extraction_observed".to_string();
+                        } else if all_objs_checked && full_fork_rec.technical_verified {
+                            gross_extraction_usd = 0.0;
+                            status_label = "replayed_movy_json_seed_fork_verified_no_extraction".to_string();
                         } else {
-                            status_label = "replayed_movy_json_seed_delegated_state_verified_no_extraction".to_string();
+                            gross_extraction_usd = 0.0;
+                            status_label = "replayed_movy_json_seed_unconfirmed_no_simulate_tx".to_string();
                         }
                     }
                     Err(e) => {

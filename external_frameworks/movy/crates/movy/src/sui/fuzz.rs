@@ -192,7 +192,7 @@ fn hydrate_canonical_abis<T>(
 
 use crate::sui::{
     env::{FuzzTargetArgs, SuiTargetArgs},
-    prepare::prepare_fuzz_context,
+    prepare::{hydrate_target_objects_from_grpc, prepare_fuzz_context},
     utils::{
         MovyInitRoles, RngSeed, SuiOnchainArguments, may_save_bytes, may_save_json_value,
         read_bcs_value,
@@ -259,7 +259,7 @@ pub struct SuiFuzzArgs {
     pub lcov: Option<PathBuf>,
     #[arg(
         long,
-        help = "Optional flash-loan venue wrapper (cetus, nemo, deepbook, scallop, navi)"
+        help = "Optional flash-loan venue wrapper (cetus, nemo, deepbook, scallop, suilend, navi)"
     )]
     #[serde(default)]
     pub flash_wrapper: Option<String>,
@@ -291,15 +291,31 @@ impl SuiFuzzArgs {
             env_p.exists() && meta_p.exists() && env_p.metadata().map(|m| m.len() > 65_536).unwrap_or(false) && meta_p.metadata().map(|m2| m2.len() > 65_536).unwrap_or(false)
         }).unwrap_or(false);
 
-        let (mut meta, dump) = if cached_ready {
+        let cached_loaded = if cached_ready {
             let out_dir = self.output.as_ref().unwrap();
             let env_p = out_dir.join("env.bin");
             let meta_p = out_dir.join("fuzz_meta.json");
-            tracing::info!("Fast-restoring cached snapshot from {} and {}", env_p.display(), meta_p.display());
             let meta_reader = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&meta_p)?);
-            let env_reader = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&env_p)?);
             let loaded_meta: movy_fuzz::meta::FuzzMetadata = serde_json::from_reader(meta_reader)?;
-            let loaded_dump: movy_sui::database::cache::CachedSnapshot = bcs::from_reader(env_reader)?;
+            if cached_snapshot_matches_checkpoint(loaded_meta.checkpoint, self.onchain.checkpoint) {
+                tracing::info!("Fast-restoring cached snapshot from {} and {}", env_p.display(), meta_p.display());
+                let env_reader = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&env_p)?);
+                let loaded_dump: movy_sui::database::cache::CachedSnapshot = bcs::from_reader(env_reader)?;
+                Some((loaded_meta, loaded_dump))
+            } else {
+                tracing::warn!(
+                    "Cached snapshot checkpoint {} != requested {:?}; rebuilding FuzzMetadata/CachedSnapshot via prepare_fuzz_context (preserving corpus/crashes)",
+                    loaded_meta.checkpoint,
+                    self.onchain.checkpoint
+                );
+                None
+            }
+        } else {
+            None
+        };
+
+        let cached_used = cached_loaded.is_some();
+        let (mut meta, dump) = if let Some((loaded_meta, loaded_dump)) = cached_loaded {
             (loaded_meta, loaded_dump)
         } else {
             let prepared = prepare_fuzz_context(
@@ -354,6 +370,7 @@ impl SuiFuzzArgs {
             .unwrap_or(0);
         let should_merge_master = initial_env_len < 100_000_000
             && self.time_limit.map(|t| t > 120).unwrap_or(true);
+        let mut merged_snapshots_count = 0usize;
         if should_merge_master {
             let self_env_canon = self
                 .output
@@ -397,6 +414,7 @@ impl SuiFuzzArgs {
                         len
                     );
                     store.restore_snapshot(base_snap);
+                    merged_snapshots_count += 1;
                     seen_snaps.push((canon, len));
                 }
             }
@@ -408,6 +426,9 @@ impl SuiFuzzArgs {
             );
         }
         store.restore_snapshot(dump);
+        if cached_used {
+            let _ = hydrate_target_objects_from_grpc(&self.rpc, &self.target, &store).await;
+        }
         let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store);
         let is_test_only_helper =
             |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
@@ -444,7 +465,11 @@ impl SuiFuzzArgs {
                 }
             }
         }
-        if initial_env_len > 0 && initial_env_len < 10_485_760 {
+        if should_persist_merged_snapshot(
+            self.output.is_some(),
+            merged_snapshots_count,
+            initial_env_len,
+        ) {
             if let Some(out_dir) = &self.output {
                 if let Ok(merged_bytes) = bcs::to_bytes(&store.dump_snapshot()) {
                     let tmp_p = out_dir.join("env.bin.tmp");
@@ -494,5 +519,50 @@ impl SuiFuzzArgs {
         })
         .await??;
         Ok(())
+    }
+}
+
+/// Ensures a cached `output_latest/fuzz_meta.json` + `env.bin` snapshot is only fast-restored
+/// when its checkpoint matches the explicitly requested `--checkpoint` (preventing stale `342286025`
+/// snapshots from being silently reused when `--checkpoint 341905794` is requested).
+fn cached_snapshot_matches_checkpoint(
+    loaded_checkpoint: u64,
+    requested_checkpoint: Option<u64>,
+) -> bool {
+    match requested_checkpoint {
+        Some(req_cp) if req_cp > 0 => loaded_checkpoint == req_cp,
+        _ => true,
+    }
+}
+
+/// Persists merged hydrated snapshots whenever at least one extra snapshot was merged into `store`
+/// and the initial `env.bin` was below the 100 MB merge ceiling (removing the old 10 MB write deadzone).
+fn should_persist_merged_snapshot(
+    output_present: bool,
+    merged_snapshots_count: usize,
+    initial_env_len: u64,
+) -> bool {
+    output_present && merged_snapshots_count > 0 && initial_env_len < 100_000_000
+}
+
+#[cfg(test)]
+mod fuzz_checkpoint_and_persist_tests {
+    use super::*;
+
+    #[test]
+    fn cached_snapshot_rejects_mismatched_checkpoint() {
+        assert!(!cached_snapshot_matches_checkpoint(342_286_025, Some(341_905_794)));
+        assert!(cached_snapshot_matches_checkpoint(341_905_794, Some(341_905_794)));
+        assert!(cached_snapshot_matches_checkpoint(342_286_025, None));
+        assert!(cached_snapshot_matches_checkpoint(342_286_025, Some(0)));
+    }
+
+    #[test]
+    fn merged_snapshot_persists_without_10mb_deadzone() {
+        assert!(should_persist_merged_snapshot(true, 1, 25_000_000));
+        assert!(should_persist_merged_snapshot(true, 1, 0));
+        assert!(!should_persist_merged_snapshot(true, 0, 25_000_000));
+        assert!(!should_persist_merged_snapshot(true, 1, 120_000_000));
+        assert!(!should_persist_merged_snapshot(false, 1, 25_000_000));
     }
 }

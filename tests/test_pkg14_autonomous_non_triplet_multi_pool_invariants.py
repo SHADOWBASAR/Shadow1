@@ -314,9 +314,11 @@ def test_pkg14_live_cycle_generates_extra_source_oracles_movy_control_and_ground
     # Verify all 9 pools have:
     # 1. `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move`
     # 2. `/dev/shm/shadow_ipc/movy_control_<target>.json` with `kuzu_hints`, `ptb_commands`, `auto_combos`
-    # 3. `/dev/shm/shadow_ipc/grounded_smt_queue/<target>__*.smt2` with `;; [BYTECODE_GROUNDED_SMT2]`
+    # 3. `/dev/shm/shadow_ipc/synthetic_hypothesis_queue/<target>__*.smt2` with `;; [SYNTHETIC_HYPOTHESIS_TEMPLATE]`
+    #    (while `grounded_smt_queue/` stays clean of synthetic templates per F-46)
     oracles_dir = shm_dir / "oracles"
-    smt_dir = shm_dir / "grounded_smt_queue"
+    smt_dir = shm_dir / "synthetic_hypothesis_queue"
+    assert list((shm_dir / "grounded_smt_queue").glob("*.smt2")) == []
 
     for pool in ALL_9_POOLS:
         oracle_file = oracles_dir / f"shadow_oracle_{pool}.move"
@@ -339,10 +341,11 @@ def test_pkg14_live_cycle_generates_extra_source_oracles_movy_control_and_ground
         assert Path(ctrl["extra_oracle_source"]).is_file()
 
         pool_smts = list(smt_dir.glob(f"{pool}__*.smt2"))
-        assert len(pool_smts) >= 2, f"Expected >=2 grounded .smt2 files for {pool}"
+        assert len(pool_smts) >= 2, f"Expected >=2 synthetic hypothesis .smt2 files for {pool}"
         for smt_path in pool_smts:
             smt_content = smt_path.read_text(encoding="utf-8")
-            assert ";; [BYTECODE_GROUNDED_SMT2]" in smt_content
+            assert ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]" in smt_content
+            assert ";; [BYTECODE_GROUNDED_SMT2]" not in smt_content
             assert "(= post_balance " in smt_content
             assert "(= post_val " in smt_content
             assert "(= fee_charged " in smt_content

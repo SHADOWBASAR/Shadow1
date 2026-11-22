@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, str::FromStr, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    str::FromStr,
+    sync::Arc,
+};
 
 use movy_fuzz::meta::{FuzzFunctionScore, FuzzMetadata, TargetFilters};
 use movy_replay::{
@@ -7,8 +11,15 @@ use movy_replay::{
     exec::very_big_gas,
 };
 use movy_sui::{
-    database::{cache::CachedStore, empty::EmptyStore, graphql::GraphQlDatabase},
-    rpc::{graphql::GraphQlClient, grpc::SuiGrpcArg},
+    database::{
+        cache::{CachedStore, ObjectSuiStoreCommit},
+        empty::EmptyStore,
+        graphql::GraphQlDatabase,
+    },
+    rpc::{
+        graphql::GraphQlClient,
+        grpc::{SuiGrpcArg, SuiGrpcClient},
+    },
     utils::TrivialBackStore,
 };
 use movy_types::{
@@ -195,6 +206,122 @@ mod tests {
     }
 }
 
+fn grpc_endpoint_label(rpc: &SuiGrpcArg) -> &str {
+    match rpc {
+        SuiGrpcArg::Plain(u) | SuiGrpcArg::QuickNode(u, _, _) => u.as_str(),
+    }
+}
+
+pub(crate) fn collect_target_grpc_object_ids(target: &SuiTargetArgs) -> Vec<ObjectID> {
+    let mut ids = BTreeSet::new();
+    for addr in target.onchains.iter().flatten() {
+        ids.insert(ObjectID::from(*addr));
+    }
+    for addr in target.objects.iter().flatten() {
+        ids.insert(ObjectID::from(*addr));
+    }
+    if let Ok(clock_addr) = MoveAddress::from_str("0x6") {
+        ids.insert(ObjectID::from(clock_addr));
+    }
+    ids.into_iter().collect()
+}
+
+pub(crate) async fn hydrate_target_objects_from_grpc_client<T>(
+    rpc_client: &SuiGrpcClient,
+    rpc_label: &str,
+    target: &SuiTargetArgs,
+    store: &CachedStore<T>,
+) -> usize {
+    let primary_ids = collect_target_grpc_object_ids(target);
+    let total = primary_ids.len();
+    if total == 0 {
+        return 0;
+    }
+
+    let fetched = match rpc_client.get_objects_parallel(primary_ids.clone(), 16).await {
+        Ok(objs) => objs,
+        Err(batch_err) => {
+            tracing::warn!(
+                "gRPC parallel batch hydration from {} hit error ({}); falling back to per-object gRPC reads",
+                rpc_label,
+                batch_err
+            );
+            let mut single_out = Vec::with_capacity(primary_ids.len());
+            for oid in &primary_ids {
+                match rpc_client.get_object_may_empty(*oid).await {
+                    Ok(opt) => single_out.push(opt),
+                    Err(err) => {
+                        tracing::debug!("gRPC GetObject skipped for {}: {}", oid, err);
+                        single_out.push(None);
+                    }
+                }
+            }
+            single_out
+        }
+    };
+
+    let mut hydrated = 0usize;
+    let mut missing_linkage = BTreeSet::new();
+    for obj in fetched.into_iter().flatten() {
+        if let Some(pkg) = obj.data.try_as_package() {
+            for (orig_id, upgrade_info) in pkg.linkage_table() {
+                for dep_id in [*orig_id, upgrade_info.upgraded_id] {
+                    if !primary_ids.contains(&dep_id)
+                        && store.inner.borrow().object_id_cached(&dep_id).is_none()
+                    {
+                        missing_linkage.insert(dep_id);
+                    }
+                }
+            }
+        }
+        if store.commit_single_object(obj).is_ok() {
+            hydrated += 1;
+        }
+    }
+
+    if !missing_linkage.is_empty() {
+        let dep_ids: Vec<ObjectID> = missing_linkage.into_iter().collect();
+        let dep_fetched = match rpc_client.get_objects_parallel(dep_ids.clone(), 16).await {
+            Ok(objs) => objs,
+            Err(_) => {
+                let mut out = Vec::new();
+                for oid in &dep_ids {
+                    if let Ok(opt) = rpc_client.get_object_may_empty(*oid).await {
+                        out.push(opt);
+                    }
+                }
+                out
+            }
+        };
+        for obj in dep_fetched.into_iter().flatten() {
+            let _ = store.commit_single_object(obj);
+        }
+    }
+
+    tracing::info!(
+        "Hydrated {}/{} live objects from gRPC {} into Movy CachedStore",
+        hydrated,
+        total,
+        rpc_label
+    );
+    hydrated
+}
+
+pub(crate) async fn hydrate_target_objects_from_grpc<T>(
+    rpc: &SuiGrpcArg,
+    target: &SuiTargetArgs,
+    store: &CachedStore<T>,
+) -> usize {
+    let label = grpc_endpoint_label(rpc);
+    match rpc.grpc().await {
+        Ok(client) => hydrate_target_objects_from_grpc_client(&client, label, target, store).await,
+        Err(err) => {
+            tracing::warn!("Skipping gRPC hydration from {}: {}", label, err);
+            0
+        }
+    }
+}
+
 pub(crate) async fn prepare_fuzz_context(
     roles: &MovyInitRoles,
     rpc: &SuiGrpcArg,
@@ -207,7 +334,8 @@ pub(crate) async fn prepare_fuzz_context(
     let mut rand = seed.rng();
     let graphql = GraphQlClient::new_mystens();
 
-    let _rpc = rpc.grpc().await?;
+    let rpc_client = rpc.grpc().await?;
+    let rpc_label = grpc_endpoint_label(rpc);
     let primitives = onchain.resolve_onchain_primitives(Some(&graphql)).await?;
     let graphql_db = GraphQlDatabase::new_client(graphql.clone(), primitives.checkpoint);
     let inner = if graphql_deployment {
@@ -252,6 +380,7 @@ pub(crate) async fn prepare_fuzz_context(
             }
         }
     }
+    let _ = hydrate_target_objects_from_grpc_client(&rpc_client, rpc_label, target, &env).await;
     let gas_id = ObjectID::random_from_rng(&mut rand);
     env.mint_coin_id(
         MoveTypeTag::from_str("0x2::sui::SUI").unwrap(),
@@ -350,4 +479,43 @@ pub(crate) async fn prepare_fuzz_context(
         meta,
         name_mapping: local_name_map,
     })
+}
+
+#[cfg(test)]
+mod grpc_hydration_tests {
+    use super::*;
+
+    #[test]
+    fn collect_target_grpc_object_ids_dedups_and_includes_clock() {
+        let target = SuiTargetArgs {
+            onchains: Some(vec![
+                MoveAddress::from_str("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb").unwrap(),
+                MoveAddress::from_str("0x2").unwrap(),
+            ]),
+            histories: None,
+            objects: Some(vec![
+                MoveAddress::from_str("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab").unwrap(),
+                MoveAddress::from_str("0x6").unwrap(),
+            ]),
+            locals: None,
+            onchain_fallback: false,
+            trace_movy_init: false,
+            deploy_at: None,
+            unpublished_dependencies: false,
+            disable_dependency_checks: false,
+            isolation: Default::default(),
+        };
+        let ids = collect_target_grpc_object_ids(&target);
+        let clock = ObjectID::from(MoveAddress::from_str("0x6").unwrap());
+        let pyth_usdc = ObjectID::from(
+            MoveAddress::from_str("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab").unwrap(),
+        );
+        let cetus_pkg = ObjectID::from(
+            MoveAddress::from_str("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb").unwrap(),
+        );
+        assert!(ids.contains(&clock));
+        assert!(ids.contains(&pyth_usdc));
+        assert!(ids.contains(&cetus_pkg));
+        assert_eq!(ids.len(), 4);
+    }
 }

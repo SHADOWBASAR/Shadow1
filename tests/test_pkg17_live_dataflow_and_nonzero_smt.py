@@ -124,15 +124,17 @@ def test_pkg17_f36b_nonzero_smt_guards_and_zero_witness_filtering(tmp_path: Path
     assert balanced[0]["witness_hex"] == [nonzero_256]
     assert balanced[0]["magic_numbers"] == ["6699", nonzero_256]
 
-    # Engine publish_autonomous_pool_artifacts writes bv256_* theorems with bvugt and guarded QF_NIA theorems
+    # Engine publish_autonomous_pool_artifacts writes synthetic bv256_* templates into synthetic_hypothesis_queue/
+    # (never into grounded_smt_queue/, F-46) with explicit non-zero bvugt guards
     workdir = tmp_path / "work"
     shm_dir = tmp_path / "shm"
     engine = MovyOfflineEngine(workdir=str(workdir), shm_dir=str(shm_dir), search_paths=[], run_movy_campaigns=False)
     rep = engine.run_autonomous_non_triplet_cycle([], {})
-    bv256_files = list((shm_dir / "grounded_smt_queue").glob("bv256_*.smt2"))
+    assert list((shm_dir / "grounded_smt_queue").glob("*.smt2")) == []
+    bv256_files = list((shm_dir / "synthetic_hypothesis_queue").glob("bv256_*.smt2"))
     assert len(bv256_files) >= 9
     sample_bv = bv256_files[0].read_text(encoding="utf-8")
-    assert ";; [BYTECODE_GROUNDED_SMT2]" in sample_bv
+    assert ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]" in sample_bv
     assert "(assert (bvugt amount_in #x" in sample_bv
     assert rep["published_artifacts"]["objects_generated_count"] == 21
 
@@ -212,13 +214,27 @@ def test_pkg17_f38_f39_lockfree_kuzu_fastpath_supplemental_sources_and_worker_ar
     assert "--extra-sources" in argv
     assert str(oracle_file) in argv
 
+    # Without a real >=128-hex-char VAA, dummy 504e415501000000 must NOT be attached (F-47)
+    monkeypatch.delenv("SHADOW_PYTH_VAA_HEX", raising=False)
+    monkeypatch.delenv("PYTH_API_KEY", raising=False)
     argv_navi = orchestrator.build_worker_launch_argv(
+        "navi_prime",
+        "/usr/local/bin/movy sui fuzz --flash-wrapper navi --pyth-vaa-prefix 504e415501000000 -r http://127.0.0.1:9005 -o /tmp/out --time-limit 86400",
+        ipc_dir=str(ipc_dir),
+    )
+    assert "--pyth-vaa-prefix" not in argv_navi
+    assert "504e415501000000" not in argv_navi
+
+    # With a real signed >=128-hex-char VAA, --pyth-vaa-prefix IS attached
+    real_vaa = "504e415501000000" + ("ab" * 64)
+    monkeypatch.setenv("SHADOW_PYTH_VAA_HEX", real_vaa)
+    argv_navi_real = orchestrator.build_worker_launch_argv(
         "navi_prime",
         "/usr/local/bin/movy sui fuzz --flash-wrapper navi -r http://127.0.0.1:9005 -o /tmp/out --time-limit 86400",
         ipc_dir=str(ipc_dir),
     )
-    assert "--pyth-vaa-prefix" in argv_navi
-    assert "504e415501000000" in argv_navi
+    assert "--pyth-vaa-prefix" in argv_navi_real
+    assert real_vaa in argv_navi_real
 
 
 def test_pkg17_inject_smt_witnesses_normalizes_checkpoint_and_filters_zero_dummies(

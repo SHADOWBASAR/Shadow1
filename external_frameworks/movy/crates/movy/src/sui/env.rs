@@ -208,10 +208,10 @@ impl SuiTargetArgs {
 
         let has_master_snap = std::path::Path::new("/dev/shm/shadow/master_env.bin").exists();
         for obj in self.objects.iter().flatten() {
+            if env.inner().get_object(&(*obj).into()).is_some() {
+                continue;
+            }
             if has_master_snap {
-                if env.inner().get_object(&(*obj).into()).is_some() {
-                    continue;
-                }
                 let _ = env.deploy_object_id(*obj, rpc).await;
                 continue;
             }
@@ -267,6 +267,53 @@ impl SuiTargetArgs {
         let mut pinned_seen: BTreeSet<String> = BTreeSet::new();
 
         let mut local_abis = vec![];
+        if resolved_locals.is_empty()
+            && let Some(extra_paths) = self.isolation.extra_sources.as_deref()
+            && !extra_paths.is_empty()
+        {
+            if let Some(staged) = stage_standalone_extra_sources_package(extra_paths)? {
+                let standalone_iso = self.isolation.without_extra_sources();
+                match env
+                    .load_local(
+                        staged.root_dir.as_path(),
+                        deployer,
+                        attacker,
+                        epoch,
+                        epoch_ms,
+                        gas.into(),
+                        true,
+                        false,
+                        true,
+                        self.trace_movy_init,
+                        false,
+                        &pin_map,
+                        rpc,
+                        lcov,
+                        &standalone_iso,
+                    )
+                    .await
+                {
+                    Ok((target_package, testing_abi, abi, package_names)) => {
+                        tracing::info!(
+                            "Compiled and deployed standalone --extra-sources oracle package at {} (names={:?})",
+                            target_package,
+                            package_names
+                        );
+                        for name in &package_names {
+                            local_name_map.insert(name.clone(), target_package);
+                        }
+                        local_abis.push((testing_abi, abi, package_names));
+                        target_packages.push(target_package);
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            "--extra-sources provided without --locals; standalone oracle compile skipped (pass --locals <pkg> for target-scoped injection): {}",
+                            err
+                        );
+                    }
+                }
+            }
+        }
         for local in resolved_locals.iter() {
             let is_explicit_target = explicit_locals.contains(local);
             if let Some((package_name, package_addr)) = bundled_local_package_mapping(local)? {
@@ -629,5 +676,151 @@ impl PrivilegeFunctionScoreSelector {
             function: self.function.to_ident(local_name_map)?,
             score: self.score,
         })
+    }
+}
+
+pub(crate) struct StandaloneExtraPackage {
+    pub root_dir: PathBuf,
+}
+
+impl Drop for StandaloneExtraPackage {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root_dir);
+    }
+}
+
+fn parse_named_module_addresses(move_src: &str) -> Vec<String> {
+    let mut aliases = Vec::new();
+    for line in move_src.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("module ") {
+            if let Some((addr_part, _)) = rest.split_once("::") {
+                let alias = addr_part.trim();
+                if !alias.is_empty()
+                    && !alias.starts_with("0x")
+                    && !alias.starts_with("0X")
+                    && alias.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && !aliases.iter().any(|a| a == alias)
+                {
+                    aliases.push(alias.to_string());
+                }
+            }
+        }
+    }
+    aliases
+}
+
+/// Stages `--extra-sources` `.move` files into a temporary standalone Move package so oracle modules
+/// (e.g. `shadow_oracle::shadow_oracle_*`) can compile cleanly even when `--locals` is not supplied.
+pub(crate) fn stage_standalone_extra_sources_package(
+    extra_sources: &[PathBuf],
+) -> Result<Option<StandaloneExtraPackage>, MovyError> {
+    let mut valid_files = Vec::new();
+    for path in extra_sources {
+        if path.is_file() {
+            valid_files.push(path.clone());
+        } else {
+            tracing::warn!(
+                "Skipping missing --extra-sources file '{}'",
+                path.display()
+            );
+        }
+    }
+    if valid_files.is_empty() {
+        return Ok(None);
+    }
+
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root_dir = std::env::temp_dir().join(format!(
+        "movy_extra_oracle_{}_{}",
+        std::process::id(),
+        nonce
+    ));
+    let sources_dir = root_dir.join("sources");
+    fs::create_dir_all(&sources_dir)?;
+
+    let mut addr_aliases = vec!["shadow_extra_oracle".to_string()];
+    for (idx, src_path) in valid_files.iter().enumerate() {
+        let content = fs::read_to_string(src_path)?;
+        for alias in parse_named_module_addresses(&content) {
+            if !addr_aliases.contains(&alias) {
+                addr_aliases.push(alias);
+            }
+        }
+        let raw_name = src_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("oracle.move");
+        let sanitized = raw_name.replace("::", "__");
+        let file_name = if sanitized.ends_with(".move") {
+            format!("{}_{}", idx, sanitized)
+        } else {
+            format!("{}_{}.move", idx, sanitized)
+        };
+        fs::write(sources_dir.join(file_name), content)?;
+    }
+
+    let mut addr_lines = String::new();
+    for alias in &addr_aliases {
+        addr_lines.push_str(&format!("{alias} = \"0x0\"\n"));
+    }
+    let manifest = format!(
+        "[package]\nname = \"shadow_extra_oracle\"\nedition = \"2024.beta\"\n\n[dependencies]\n\n[addresses]\n{addr_lines}\n[dev-dependencies]\n\n[dev-addresses]\n"
+    );
+    fs::write(root_dir.join("Move.toml"), manifest)?;
+
+    Ok(Some(StandaloneExtraPackage { root_dir }))
+}
+
+#[cfg(test)]
+mod extra_sources_standalone_tests {
+    use super::*;
+
+    #[test]
+    fn stage_standalone_extra_sources_compiles_shadow_oracle_without_locals() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let oracle_file = std::env::temp_dir().join(format!(
+            "shadow_oracle_test_{}_{}.move",
+            std::process::id(),
+            nonce
+        ));
+        let move_src = "module shadow_oracle::shadow_oracle_unit_test {\n\
+            public fun check_positive(v: u64) {\n\
+                assert!(v > 0, 914001);\n\
+            }\n\
+        }\n";
+        fs::write(&oracle_file, move_src).expect("write temp oracle file");
+
+        let staged = stage_standalone_extra_sources_package(&[oracle_file.clone()])
+            .expect("stage standalone package")
+            .expect("staged package present");
+        let manifest = fs::read_to_string(staged.root_dir.join("Move.toml")).unwrap();
+        assert!(manifest.contains("shadow_oracle = \"0x0\""));
+
+        let compiled = SuiCompiledPackage::build_all_unpublished_from_folder(
+            &staged.root_dir,
+            true,
+            &movy_sui::compile::BuildIsolation::default(),
+        );
+        let _ = fs::remove_file(&oracle_file);
+        assert!(
+            compiled.is_ok(),
+            "standalone shadow_oracle package must compile offline without --locals: {:?}",
+            compiled.err()
+        );
+    }
+
+    #[test]
+    fn stage_standalone_extra_sources_skips_missing_files_safely() {
+        let missing = PathBuf::from("/non/existent/shadow_oracle_missing.move");
+        let staged = stage_standalone_extra_sources_package(&[missing])
+            .expect("missing extra source must not error");
+        assert!(staged.is_none());
     }
 }

@@ -1028,13 +1028,19 @@ pub struct MovySnapshotStoreConfig {
 
 impl Default for MovySnapshotStoreConfig {
     fn default() -> Self {
+        let default_ep = std::env::var("SHADOW_PARALLAX_GRPC_URL")
+            .ok()
+            .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "http://127.0.0.1:9005".to_string());
         Self {
             cached_snapshot_path: "/mnt/disks/shadow-data/movy_runs/cetus/output_latest/env.bin".to_string(),
             fuzz_meta_path: "/mnt/disks/shadow-data/movy_runs/cetus/output_latest/fuzz_meta.json".to_string(),
             rocks_store_read_only: true,
             restore_snapshot: true,
             dex_forked_replay: true,
-            sui_grpc_client_endpoint: "http://127.0.0.1:9002".to_string(),
+            sui_grpc_client_endpoint: default_ep,
         }
     }
 }
@@ -1360,6 +1366,7 @@ impl FullForkPtbVerifier {
             || observed_delta_usd < 0.0;
 
         let mut live_fork_confirmed = false;
+        let mut fork_verified_delta_usd = 0.0f64;
         if !is_synthetic {
             // Fail closed unless concrete structurally-valid BCS TransactionData bytes are supplied.
             if let Some(raw_bytes) = candidate_ptb_bcs {
@@ -1388,18 +1395,32 @@ impl FullForkPtbVerifier {
                             !resp.events.is_empty() || !resp.return_values.is_empty() || resp.gas_computation_cost > 0;
                         if status_ok && resp.error_message.is_none() && has_concrete_effects {
                             live_fork_confirmed = true;
+                            let sim_ev_usd =
+                                crate::parallax_fork::ParallaxForkRunner::extract_real_extraction_usd_from_events(
+                                    &resp.events,
+                                );
+                            fork_verified_delta_usd = if sim_ev_usd > 0.0 {
+                                sim_ev_usd
+                            } else {
+                                observed_delta_usd
+                            };
                         }
                     }
                 }
             }
         }
 
+        let effective_delta_usd = if live_fork_confirmed {
+            fork_verified_delta_usd
+        } else {
+            0.0
+        };
         let (technical_verified, economic_bounty_eligible, status, cognee_delta) =
             Self::classify_fork_replay_outcome(
                 live_fork_confirmed,
                 is_synthetic,
                 ptb_commands_count,
-                observed_delta_usd,
+                effective_delta_usd,
             );
 
         FullForkPtbVerificationRecord {
@@ -1407,13 +1428,43 @@ impl FullForkPtbVerifier {
             fork_endpoint: endpoint.to_string(),
             defect_class_id: defect_class.to_string(),
             execution_status: status.to_string(),
-            net_balance_delta_usd: observed_delta_usd,
+            net_balance_delta_usd: effective_delta_usd,
             ptb_commands_executed: ptb_commands_count,
             kuzu_cfg_edge_updated: technical_verified,
             cognee_feedback_delta: cognee_delta,
             verified_at_checkpoint: 341905794,
             technical_verified,
             economic_bounty_eligible,
+        }
+    }
+
+    /// Enforces `FullForkPtbVerifier` confirmation on `StrictGateVerdict` (`F-43`):
+    /// E3 (`economic_bounty_eligible`) stays fail-closed unless `FullForkPtbVerifier` also
+    /// confirmed live fork replay (`economic_bounty_eligible == true`). Technically verified E2
+    /// findings are cleanly downgraded to `TECHNICAL_WITNESS_SUB_THRESHOLD` (never penalized as FP).
+    pub fn enforce_on_strict_gate_verdict(
+        strict_verdict: &mut crate::result_schema::StrictGateVerdict,
+        full_fork_verdict: &FullForkPtbVerificationRecord,
+    ) {
+        if strict_verdict.economic_bounty_eligible && !full_fork_verdict.economic_bounty_eligible {
+            strict_verdict.economic_bounty_eligible = false;
+            strict_verdict.overall_verified = false;
+            strict_verdict.gate_c_passed = false;
+            strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
+            if strict_verdict.technical_verified {
+                strict_verdict.classification = "TECHNICAL_WITNESS_SUB_THRESHOLD".to_string();
+                strict_verdict.rejection_reason = Some(format!(
+                    "TECHNICAL_WITNESS_SUB_THRESHOLD (FULL_FORK_UNCONFIRMED_E3): full_fork_status={} fork_delta_usd={:.2}",
+                    full_fork_verdict.execution_status,
+                    full_fork_verdict.net_balance_delta_usd
+                ));
+            } else {
+                strict_verdict.classification = "REJECTED_FP".to_string();
+                strict_verdict.rejection_reason = Some(format!(
+                    "REJECTED_FULL_FORK_UNCONFIRMED: {}",
+                    full_fork_verdict.execution_status
+                ));
+            }
         }
     }
 

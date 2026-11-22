@@ -276,6 +276,7 @@ pub enum FormalVerdict {
     Verified,
     CounterexampleFound,
     Inconclusive,
+    StructuralHintOnly,
     ToolError,
     NotApplicable,
 }
@@ -286,6 +287,7 @@ impl FormalVerdict {
             FormalVerdict::Verified => "Verified",
             FormalVerdict::CounterexampleFound => "CounterexampleFound",
             FormalVerdict::Inconclusive => "Inconclusive",
+            FormalVerdict::StructuralHintOnly => "StructuralHintOnly",
             FormalVerdict::ToolError => "ToolError",
             FormalVerdict::NotApplicable => "NotApplicable",
         }
@@ -711,12 +713,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             let initial_persisted_fb = storage_router.load_persisted_feedback_state();
-            let hydrated_fb = if !dry_run && !hydrated_from_bandit_state {
-                bandit.hydrate_from_persisted_feedback(&initial_persisted_fb)
+            let hydrated_fb = if !dry_run {
+                if !hydrated_from_bandit_state {
+                    bandit.hydrate_from_persisted_feedback(&initial_persisted_fb)
+                } else {
+                    // F-54: Always sync real (non-`test_*`) tool-arm Cognee FP penalties on startup
+                    // even when `strategy_bandit_state` was already hydrated from SQLite.
+                    bandit.sync_arm_penalties_from_persisted_feedback(&initial_persisted_fb)
+                }
             } else {
                 0
             };
-            let initial_cognee_synced = if !dry_run && !hydrated_from_bandit_state {
+            let initial_cognee_synced = if !dry_run {
                 if storage_router.config.isolated_mode
                     || storage_router.config.explicit_sophia_override
                     || storage_router.config.cognee_feedback_path.exists()
@@ -731,7 +739,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 0
             };
             let cognee_synced = if hydrated_from_bandit_state {
-                bandit.total_steps as usize
+                (bandit.total_steps as usize).max(hydrated_fb + initial_cognee_synced)
             } else {
                 hydrated_fb + initial_cognee_synced
             };
@@ -829,6 +837,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::collections::HashSet::new();
             let mut seen_intake_targets: std::collections::HashSet<String> = std::collections::HashSet::new();
             seen_intake_targets.insert("cetus_clmm".to_string());
+            // F-54: Persistent M1..M10 AccumulationTracker across daemon iterations for real replay deltas.
+            let mut daemon_accum_tracker = shadow_rust_controller::accumulation_engine::AccumulationTracker::new(
+                shadow_rust_controller::accumulation_engine::TemporalZoomLevel::ShortTermCheckpoints,
+                "DAEMON-LIVE-ACCUM-M1-M10",
+            );
 
             let mut iter_count = 0u64;
             loop {
@@ -906,6 +919,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let refreshed = storage_router.fetch_live_neo4j_visit_and_ucb1_map().await;
                         for (k, v) in refreshed {
                             neo4j_map.insert(k, v);
+                        }
+                        // F-54: Propagate refreshed Neo4j visit counts into `node_visit_counts`
+                        // so adaptive mission selection sees live cross-worker visit updates.
+                        for (idx, seed) in dynamic_missions.iter().enumerate() {
+                            let target_key = format!(
+                                "{}::{}::{}",
+                                seed.target_protocol, seed.target_module, seed.target_function
+                            );
+                            let triplet_id = format!("DT_{:04}", seed.defect_triple_id);
+                            if let Some((v, _)) =
+                                neo4j_map.get(&target_key).or_else(|| neo4j_map.get(&triplet_id))
+                            {
+                                if *v > 0 {
+                                    let entry = node_visit_counts.entry(idx).or_insert(0);
+                                    *entry = (*entry).max(*v);
+                                }
+                            }
                         }
                     }
                 }
@@ -1045,8 +1075,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let persisted_fb = storage_router.load_persisted_feedback_state();
 
-                // 4. Full-Pool Adaptive 5-Memory-Ring Selection (delegated to mission_filter.rs)
-                let sel = select_next_adaptive_mission_idx(
+                // 4. Full-Pool Adaptive 5-Memory-Ring Selection (delegated to mission_filter.rs, honoring neo4j_ucb1)
+                let sel = select_next_adaptive_mission_idx_with_neo4j(
                     &dynamic_missions,
                     &ordered_pools,
                     iter_count,
@@ -1055,6 +1085,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &persisted_fb,
                     &node_visit_counts,
                     &combined_priority_candidates,
+                    Some(&neo4j_map),
                 );
                 let mission_idx = sel.mission_idx;
                 let selected_mission_score = sel.mission_score;
@@ -1405,7 +1436,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     has_companion_spec,
                     has_live_fork,
                     &bandit.adapter_health,
-                    iter_count,
+                    bandit.total_steps,
                 );
                 let (selected_arm, is_exploration, selected_arm_score) =
                     bandit.select_arm_contextual_scored_with_mask(
@@ -2283,9 +2314,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let ast_res = VmExecutionBridge::run_tree_sitter_ast(pkg_path).await;
                             match (cpg_res, ast_res) {
                                 (Ok(cpg), Ok(ast)) => {
+                                    let skry_rule_hits = VmExecutionBridge::skry_output_has_rule_violations(
+                                        &cpg.stdout,
+                                        &cpg.stderr,
+                                    );
+                                    // F-53: Skry exits 1 when reporting `Found N violation(s)`.
+                                    // Treat verified rule-hit exit 1 (and normalized exit 0) as Completed + StructuralHintOnly.
+                                    let skry_completed =
+                                        cpg.exit_code == 0 || (cpg.exit_code == 1 && skry_rule_hits);
                                     exit_code = if cpg.exit_code == 124 || ast.exit_code == 124 {
                                         124
-                                    } else if cpg.exit_code == 0 {
+                                    } else if skry_completed {
                                         0
                                     } else if ast.exit_code == 127 {
                                         cpg.exit_code
@@ -2296,28 +2335,51 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     execution_status = st_label.to_string();
                                     exec_status_enum = st_enum;
                                     raw_output = format!("CPG:\n{}\n{}\nAST:\n{}", cpg.stdout, cpg.stderr, ast.stdout);
-                                    // SkryDatalog / TreeSitter static taint matches are structural hints ONLY:
+                                    // SkryDatalog / TreeSitter static taint & rule matches are structural hints ONLY:
                                     // never promote directly to CounterexampleFound without dynamic/formal corroboration.
                                     if exit_code == 0
-                                        && (raw_output.contains("TAINT_FLOW")
+                                        && (skry_rule_hits
+                                            || raw_output.contains("TAINT_FLOW")
                                             || raw_output.contains("DEFECT_PATTERN")
                                             || raw_output.contains("CRITICAL")
                                             || raw_output.contains("[HIGH]"))
                                     {
                                         static_structural_hint = true;
                                         static_hint_source = "SkryDatalog";
-                                        formal_verdict = FormalVerdict::Inconclusive;
+                                        formal_verdict = FormalVerdict::StructuralHintOnly;
                                         raw_output.push_str(
                                             "\n[SkryStructuralHint] static_cpg_taint_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
                                         );
+                                    } else if exit_code == 0 {
+                                        formal_verdict = FormalVerdict::StructuralHintOnly;
                                     }
                                 }
                                 (Ok(cpg), Err(_)) => {
-                                    exit_code = cpg.exit_code;
+                                    let skry_rule_hits = VmExecutionBridge::skry_output_has_rule_violations(
+                                        &cpg.stdout,
+                                        &cpg.stderr,
+                                    );
+                                    exit_code = if cpg.exit_code == 1 && skry_rule_hits {
+                                        0
+                                    } else {
+                                        cpg.exit_code
+                                    };
                                     let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
                                     execution_status = st_label.to_string();
                                     exec_status_enum = st_enum;
                                     raw_output = format!("{}\n{}", cpg.stdout, cpg.stderr);
+                                    if exit_code == 0 {
+                                        formal_verdict = FormalVerdict::StructuralHintOnly;
+                                        if skry_rule_hits
+                                            || raw_output.contains("TAINT_FLOW")
+                                            || raw_output.contains("DEFECT_PATTERN")
+                                            || raw_output.contains("CRITICAL")
+                                            || raw_output.contains("[HIGH]")
+                                        {
+                                            static_structural_hint = true;
+                                            static_hint_source = "SkryDatalog";
+                                        }
+                                    }
                                 }
                                 (Err(_), Ok(ast)) => {
                                     exit_code = ast.exit_code;
@@ -3033,27 +3095,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
                 )
                 .unwrap_or_default();
-                for vf in verified_findings {
+                let (collected_gate_ptb_raw, _gate_ptb_cnt) =
+                    collect_concrete_candidate_ptb_for_target(&resolved_ctx);
+                let gate_candidate_bcs: Option<Vec<u8>> = collected_gate_ptb_raw.as_deref().and_then(|raw| {
+                    if ParallaxForkRunner::is_structural_transaction_data_v1(raw) {
+                        Some(raw.to_vec())
+                    } else {
+                        ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(raw)
+                    }
+                });
+                for mut vf in verified_findings {
+                    // F-42 / F-43: Pass genuine unsigned BCS TransactionData::V1 bytes (never hardcoded None)
+                    // and enforce FullForkPtbVerifier's live verdict directly on StrictGateVerdict!
                     let full_fork_verdict =
-                        shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork(
+                        shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
                             &vf.job_id,
                             &vf.property_id,
                             &vf.target_module,
-                            active_seed.ptb_commands.len().max(1),
+                            active_seed.ptb_commands.len().max(2),
                             vf.delta_accum_usd,
                             &resolved_ctx.parallax_rpc,
+                            gate_candidate_bcs.as_deref(),
                         )
                         .await;
+                    if full_fork_verdict.technical_verified {
+                        vf.reproduced_on_fork = true;
+                        if full_fork_verdict.net_balance_delta_usd > 0.0 {
+                            vf.delta_accum_usd = full_fork_verdict.net_balance_delta_usd;
+                        }
+                    }
                     println!(
-                        "[FullForkPtbVerifier] candidate={} status={} tech={} bounty={} delta_usd={:.2}",
+                        "[FullForkPtbVerifier] candidate={} bcs_len={} status={} tech={} bounty={} delta_usd={:.2}",
                         vf.job_id,
+                        gate_candidate_bcs.as_ref().map(|b| b.len()).unwrap_or(0),
                         full_fork_verdict.execution_status,
                         full_fork_verdict.technical_verified,
                         full_fork_verdict.economic_bounty_eligible,
                         full_fork_verdict.net_balance_delta_usd
                     );
                     match evaluate_finding_with_validation_gate(&vf, gate_d_tripped, &validation_gate) {
-                        Ok(strict_verdict) => {
+                        Ok(mut strict_verdict) => {
+                            shadow_rust_controller::framework_adapters::FullForkPtbVerifier::enforce_on_strict_gate_verdict(
+                                &mut strict_verdict,
+                                &full_fork_verdict,
+                            );
                             println!(
                                 "[StrictGateVerdict] Finding {} E2_technical={} E3_bounty={} class={}: {:?}",
                                 vf.job_id,
@@ -3121,7 +3206,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     expected_steps_s0 = steps[0];
                 }
 
-                // Post-Gate MAP-Elites 4D / 10D Archive Insertion using measured runtime metrics
+                // Post-Gate MAP-Elites 4D / 10D Archive Insertion & persistent M1..M10 AccumulationTracker (`F-54`)
                 let measured_price_div = parallax_slice_report
                     .as_ref()
                     .and_then(|p| p.observations.iter().map(|o| o.price_divergence_pct.abs()).reduce(f64::max))
@@ -3130,6 +3215,53 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .as_ref()
                     .and_then(|p| p.observations.iter().map(|o| o.share_ratio_delta.abs()).reduce(f64::max))
                     .unwrap_or(0.0);
+                if let Some(ref p_rep) = parallax_slice_report {
+                    let delta_v_mist = if p_rep.total_anomalous_extraction_usd.is_finite()
+                        && p_rep.total_anomalous_extraction_usd > 0.0
+                    {
+                        ((p_rep.total_anomalous_extraction_usd / 2.0) * 1_000_000_000.0).round() as i64
+                    } else {
+                        0
+                    };
+                    let dust_usd: f64 = p_rep
+                        .observations
+                        .iter()
+                        .map(|o| o.anomalous_dust_extracted.max(0.0))
+                        .sum();
+                    let dust_mist = ((dust_usd / 2.0) * 1_000_000_000.0).round() as i64;
+                    let gas_mist = (instructions_executed.saturating_mul(10).min(50_000_000)) as i64;
+                    let _ = daemon_accum_tracker.try_record_step(delta_v_mist, gas_mist, 0, dust_mist);
+                    daemon_accum_tracker.cumulative_share_drift += measured_share_delta;
+                    if p_rep.checkpoints_replayed >= 1 && measured_share_delta > 0.0 {
+                        daemon_accum_tracker.record_state_priming(
+                            p_rep.checkpoints_replayed.min(10),
+                            measured_share_delta,
+                            if p_rep.reproduced_on_fork { 2.5 } else { 1.0 },
+                        );
+                    }
+                    let max_stale_ms = p_rep
+                        .observations
+                        .iter()
+                        .flat_map(|o| o.oracle_states.iter().map(|os| os.staleness_ms))
+                        .max()
+                        .unwrap_or(0);
+                    if measured_price_div > 0.0 {
+                        daemon_accum_tracker.record_cross_protocol_feedback(
+                            (measured_price_div * 100.0).round() as u64,
+                            max_stale_ms,
+                            p_rep.reproduced_on_fork,
+                        );
+                    }
+                    if delta_v_mist > 0 || dust_mist > 0 || !daemon_accum_tracker.detected_patterns.is_empty() {
+                        println!(
+                            "[AccumulationTracker M1..M10] net_mist={} dust_sum={} share_drift={:.6} patterns={:?}",
+                            daemon_accum_tracker.net_accumulated_extraction_exact_mist(),
+                            daemon_accum_tracker.rounding_remainder_sum,
+                            daemon_accum_tracker.cumulative_share_drift,
+                            daemon_accum_tracker.detected_patterns
+                        );
+                    }
+                }
                 let strict_top_bounty = verified_findings
                     .iter()
                     .map(|f| f.p_bounty_score)
@@ -3201,7 +3333,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     target_key: &target_coverage_key,
                     retroactive_fp_rejected: !rejected_fps.is_empty(),
                     fp_count: rejected_fps.len(),
-                    step: iter_count,
+                    step: bandit.total_steps,
                     error_reason: &execution_status,
                 };
                 let bandit_decision = shadow_rust_controller::bandit_policy::evaluate_bandit_outcome(
@@ -4895,6 +5027,32 @@ fn select_next_adaptive_mission_idx(
         node_visit_counts,
         cypher_priority_candidates,
         DAEMON_TOOL_POLICY_VERSION,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn select_next_adaptive_mission_idx_with_neo4j(
+    dynamic_missions: &[shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D],
+    ordered_pools: &[(&str, &[usize])],
+    iter_count: u64,
+    last_mission_idx: Option<usize>,
+    dry_run: bool,
+    persisted_fb: &shadow_rust_controller::storage_router::PersistedFeedbackState,
+    node_visit_counts: &std::collections::HashMap<usize, u64>,
+    cypher_priority_candidates: &[String],
+    neo4j_visit_and_ucb1_map: Option<&std::collections::HashMap<String, (u64, f64)>>,
+) -> AdaptiveMissionSelection {
+    shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_neo4j(
+        dynamic_missions,
+        ordered_pools,
+        iter_count,
+        last_mission_idx,
+        dry_run,
+        persisted_fb,
+        node_visit_counts,
+        cypher_priority_candidates,
+        DAEMON_TOOL_POLICY_VERSION,
+        neo4j_visit_and_ucb1_map,
     )
 }
 

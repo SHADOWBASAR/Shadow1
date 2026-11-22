@@ -1412,7 +1412,9 @@ impl MultiProtocolAggregator {
                     dual_tool_confirmation: dual_confirmed,
                     secondary_tool,
                     p_bounty_score: if parallax_repro && dual_confirmed {
-                        0.90
+                        crate::result_schema::compute_two_witness_posterior(
+                            0.15, 0.90, 0.10, 0.90, 0.10,
+                        )
                     } else {
                         (arm_execution.coverage_estimate * 0.70).clamp(0.10, 0.80)
                     },
@@ -1880,7 +1882,9 @@ impl MultiProtocolAggregator {
                     "None".to_string()
                 },
                 p_bounty_score: if c.smt_verified && parallax_repro {
-                    0.920
+                    crate::result_schema::compute_two_witness_posterior(
+                        0.15, 0.90, 0.10, 0.90, 0.10,
+                    )
                 } else {
                     0.420
                 },

@@ -50,8 +50,8 @@ PINNED_CHECKPOINT = int(os.environ.get("SHADOW_PINNED_CHECKPOINT", "341905794"))
 
 INT64_MAX = (1 << 63) - 1
 KUZU_QUERY_PAGE_ROWS = 50
-KUZU_INDEX_MAX_BYTES = 4 * 1024 * 1024
-KUZU_INDEX_MAX_TARGETS = 4000
+KUZU_INDEX_MAX_BYTES = 32 * 1024 * 1024
+KUZU_INDEX_MAX_TARGETS = 16000
 KUZU_INDEX_MAX_VALUE_BYTES = 4096
 Q64_ENCODED_SCALE = 1 << 62
 RAY_ENCODED_SCALE = INT64_MAX
@@ -117,6 +117,42 @@ def normalize_cap_type(raw_type: str) -> str:
             break
         cleaned = updated
     return cleaned
+
+
+_EXCLUDED_JUNK_TARGET_EXACT = frozenset({
+    "belobog_runs",
+    "movy_runs",
+    "shadow_ipc",
+    "navi_prime_mock",
+    "shadow_canary_pkg",
+    "movy_test_install",
+})
+
+
+def _is_excluded_target_name(name: str, *, allow_defensive_audit: bool = False) -> bool:
+    """Reject junk/mock/Belobog/pseudo (`0x<pkg>::<mod>`) targets from discovery, controls & oracles (`F-48`)."""
+    raw = str(name or "").strip()
+    if not raw:
+        return True
+    low = raw.lower()
+    if "::" in raw or low.startswith("0x"):
+        return True
+    if low in _EXCLUDED_JUNK_TARGET_EXACT:
+        return True
+    if low.startswith("install_") or low.startswith("concolic_install_"):
+        return True
+    if "belobog" in low or low.endswith("_mock") or "canary" in low:
+        return True
+    if not allow_defensive_audit and ("_defensive_audit" in low or low.endswith("_defensive_audit")):
+        return True
+    return False
+
+
+def _sanitize_oracle_target_slug(name: str) -> str:
+    """Sanitize oracle filename slug so `::` or path separators never appear in `shadow_oracle_<slug>.move` (`F-48`)."""
+    slug = str(name or "pool").strip().replace("::", "__")
+    slug = re.sub(r"[^a-zA-Z0-9_.-]", "_", slug)
+    return slug or "pool"
 
 
 def encode_scale_factor_i64(scale_factor: int) -> int:
@@ -2007,6 +2043,7 @@ class MovyOfflineEngine:
         self.shm_dir = ipc_dir or shm_dir or SHM_DIR
         self.oracles_dir = os.path.join(self.shm_dir, "oracles")
         self.grounded_smt_queue_dir = os.path.join(self.shm_dir, "grounded_smt_queue")
+        self.synthetic_hypothesis_queue_dir = os.path.join(self.shm_dir, "synthetic_hypothesis_queue")
         self.movy_status_json = os.path.join(self.shm_dir, "movy_l0_l9_status.json")
         self.kuzu_summary_json = os.path.join(self.shm_dir, "kuzu_l2_summary.json")
         self.kuzu_w1_w10_index_json = os.path.join(self.shm_dir, "kuzu_l2_w1_w10_index.json")
@@ -2034,6 +2071,7 @@ class MovyOfflineEngine:
         os.makedirs(self.shm_dir, exist_ok=True)
         os.makedirs(self.oracles_dir, exist_ok=True)
         os.makedirs(self.grounded_smt_queue_dir, exist_ok=True)
+        os.makedirs(self.synthetic_hypothesis_queue_dir, exist_ok=True)
 
     @staticmethod
     def _atomic_write_text(target_path: str, content: str) -> None:
@@ -2045,19 +2083,29 @@ class MovyOfflineEngine:
             f.write(content)
         os.replace(tmp_path, target_path)
 
-    def load_five_knowledge_stores_and_domain_patterns(self) -> Dict[str, Any]:
+    def load_five_knowledge_stores_and_domain_patterns(self, cycle: Optional[int] = None) -> Dict[str, Any]:
         """Load the 5 knowledge stores (`codewissen`, `dokuwissen`, `graphwissen`, `laufzeitwissen`, `verifikationswissen`)
         via `scripts/indexing/codewissen_static_map.py` (`map_codewissen`) + JSONL/JSON readers and the 101 domain patterns.
         """
         from pathlib import Path
 
+        eff_cycle = int(self.cycle if cycle is None else cycle)
+        repo_root = Path(self.repo_root)
         cache_key = os.path.abspath(self.knowledge_stores_dir)
         cached = self._KNOWLEDGE_MAP_CACHE.get(cache_key)
         if cached is not None:
-            return dict(cached)
+            out_cached = dict(cached)
+            try:
+                from scripts.movy_dual_solver_sync_orchestrator import load_supplemental_corpus_and_mission_sources
+                out_cached["supplemental_sources"] = load_supplemental_corpus_and_mission_sources(
+                    workspace_dir=repo_root,
+                    cycle=eff_cycle,
+                )
+            except Exception as exc:
+                out_cached["supplemental_sources"] = {"stats": {}, "error": str(exc)}
+            return out_cached
 
         stores_root = Path(self.knowledge_stores_dir)
-        repo_root = Path(self.repo_root)
         stores_info: Dict[str, Dict[str, Any]] = {}
         stores_loaded: List[str] = []
 
@@ -2199,7 +2247,7 @@ class MovyOfflineEngine:
         supplemental_sources: Dict[str, Any] = {"stats": {}}
         try:
             from scripts.movy_dual_solver_sync_orchestrator import load_supplemental_corpus_and_mission_sources
-            supplemental_sources = load_supplemental_corpus_and_mission_sources(workspace_dir=repo_root)
+            supplemental_sources = load_supplemental_corpus_and_mission_sources(workspace_dir=repo_root, cycle=eff_cycle)
         except Exception as exc:
             supplemental_sources["error"] = str(exc)
 
@@ -2448,11 +2496,12 @@ class MovyOfflineEngine:
         fn_name: str,
         inv: Dict[str, Any],
     ) -> str:
-        """Build a 256-bit `QF_BV` grounded theorem with explicit `(assert (bvugt ...))` non-zero guards (`F-36b`)."""
+        """Build a 256-bit `QF_BV` synthetic hypothesis template (`;; [SYNTHETIC_HYPOTHESIS_TEMPLATE]`)
+        with explicit `(assert (bvugt ...))` non-zero guards (`F-36b` + `F-46`)."""
         inv_id = str(inv.get("invariant_id") or f"INV-{target_name.upper()}-001")
         cat = str(inv.get("category") or "reserve_share_conservation")
         return "\n".join([
-            ";; [BYTECODE_GROUNDED_SMT2]",
+            ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]",
             f";; target={target_name} module={module_name} function={fn_name} archetype={inv_id}",
             f";; Category: {cat}",
             "(set-logic QF_BV)",
@@ -2485,45 +2534,85 @@ class MovyOfflineEngine:
         synthesis_result: Dict[str, Any],
         puma_summary: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Write `--extra-sources` Move Oracles, `movy_control_<target>.json`, and bytecode-grounded `.smt2` files for all pools."""
+        """Write `--extra-sources` Move Oracles, `movy_control_<target>.json`, and separate synthetic hypothesis `.smt2` files (`F-46`, `F-48`)."""
         from src.sui_audit_workflow.combinatorics_engine import synthesize_move_extra_oracle_module
 
         os.makedirs(self.oracles_dir, exist_ok=True)
         os.makedirs(self.grounded_smt_queue_dir, exist_ok=True)
+        os.makedirs(self.synthetic_hypothesis_queue_dir, exist_ok=True)
+
+        # F-46: Evict any synthetic hypothesis files accidentally sitting inside grounded_smt_queue/
+        for stale_smt in glob.glob(os.path.join(self.grounded_smt_queue_dir, "*.smt2")):
+            try:
+                base_n = os.path.basename(stale_smt)
+                is_synth_name = "__INV-" in base_n or base_n.startswith("bv256_")
+                with open(stale_smt, "r", encoding="utf-8", errors="ignore") as sf:
+                    head_txt = sf.read(4096)
+                if is_synth_name or "[SYNTHETIC_HYPOTHESIS_TEMPLATE]" in head_txt:
+                    os.unlink(stale_smt)
+            except OSError:
+                pass
 
         by_target = synthesis_result.get("by_target") or {}
         oracle_files: Dict[str, str] = {}
         control_files: Dict[str, str] = {}
         smt_files: List[str] = []
+        synth_smt_files: List[str] = []
         now_ms = int(time.time() * 1000)
 
         for t_name, bundle in by_target.items():
-            # 1. `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move`
+            if _is_excluded_target_name(t_name, allow_defensive_audit=self.include_defensive_audit):
+                continue
+
+            # 1. `/dev/shm/shadow_ipc/oracles/shadow_oracle_<slug>.move` (sanitized: never `::` in filename)
+            oracle_slug = _sanitize_oracle_target_slug(t_name)
             oracle_src = synthesize_move_extra_oracle_module(t_name, bundle)
-            oracle_path = os.path.join(self.oracles_dir, f"shadow_oracle_{t_name}.move")
+            oracle_path = os.path.join(self.oracles_dir, f"shadow_oracle_{oracle_slug}.move")
             self._atomic_write_text(oracle_path, oracle_src)
             oracle_files[t_name] = oracle_path
 
-            # 2. Bytecode-grounded `.smt2` files (`;; [BYTECODE_GROUNDED_SMT2]`) in `/dev/shm/shadow_ipc/grounded_smt_queue/`
+            # 2. Separate synthetic hypothesis templates (`;; [SYNTHETIC_HYPOTHESIS_TEMPLATE]`) from grounded_smt_queue (`F-46`)
             t_mod = str(bundle.get("target_module") or t_name)
             t_fn = str(bundle.get("target_function") or "execute")
             target_smt_paths: List[str] = []
-            bv256_smt_paths: List[str] = []
+            target_synth_paths: List[str] = []
+            bv256_synth_paths: List[str] = []
             for inv in bundle.get("invariants") or []:
                 inv_id = re.sub(r"[^a-zA-Z0-9_-]", "_", str(inv.get("invariant_id") or "INV_001"))
-                smt_text = self.ensure_nonzero_smt_guards(str(inv.get("grounded_smt2") or ""))
-                if not smt_text:
-                    continue
-                smt_path = os.path.join(self.grounded_smt_queue_dir, f"{t_name}__{inv_id}.smt2")
-                self._atomic_write_text(smt_path, smt_text)
-                target_smt_paths.append(smt_path)
-                smt_files.append(smt_path)
+                raw_smt = str(inv.get("synthetic_hypothesis_smt2") or inv.get("grounded_smt2") or "")
+                smt_text = self.ensure_nonzero_smt_guards(raw_smt)
+                if smt_text:
+                    is_truly_grounded = (
+                        "[BYTECODE_GROUNDED_SMT2]" in smt_text
+                        and "[SYNTHETIC_HYPOTHESIS_TEMPLATE]" not in smt_text
+                    )
+                    if is_truly_grounded:
+                        smt_path = os.path.join(self.grounded_smt_queue_dir, f"{oracle_slug}__{inv_id}.smt2")
+                        self._atomic_write_text(smt_path, smt_text)
+                        target_smt_paths.append(smt_path)
+                        smt_files.append(smt_path)
+                    else:
+                        if "[BYTECODE_GROUNDED_SMT2]" in smt_text:
+                            smt_text = smt_text.replace(
+                                ";; [BYTECODE_GROUNDED_SMT2]",
+                                ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]",
+                            )
+                        synth_path = os.path.join(
+                            self.synthetic_hypothesis_queue_dir,
+                            f"{oracle_slug}__{inv_id}.smt2",
+                        )
+                        self._atomic_write_text(synth_path, smt_text)
+                        target_synth_paths.append(synth_path)
+                        synth_smt_files.append(synth_path)
 
                 bv256_text = self.build_bv256_guarded_smt2(t_name, t_mod, t_fn, inv)
-                bv256_path = os.path.join(self.grounded_smt_queue_dir, f"bv256_{t_name}__{inv_id}.smt2")
+                bv256_path = os.path.join(
+                    self.synthetic_hypothesis_queue_dir,
+                    f"bv256_{oracle_slug}__{inv_id}.smt2",
+                )
                 self._atomic_write_text(bv256_path, bv256_text)
-                bv256_smt_paths.append(bv256_path)
-                smt_files.append(bv256_path)
+                bv256_synth_paths.append(bv256_path)
+                synth_smt_files.append(bv256_path)
 
             # 3. `/dev/shm/shadow_ipc/movy_control_<target>.json` with `kuzu_hints`, `ptb_commands`, `auto_combos`
             pkg_digest = str(bundle.get("package_id") or t_name)
@@ -2548,6 +2637,12 @@ class MovyOfflineEngine:
                 if ef not in privilege_functions:
                     privilege_functions.append(ef)
                 function_scores[ef] = max(100, int(round(max(100, base_score - idx * 15) * effective_multiplier)))
+
+            nonlinear_loop_centrality = bundle.get("nonlinear_loop_centrality") or {}
+            nonlinear_metrics = {
+                "nonlinear_boost_factor": nonlinear_boost,
+                "nonlinear_loop_centrality": nonlinear_loop_centrality,
+            }
 
             control_payload = {
                 "schema_version": "shadow-movy-ipc-v1",
@@ -2581,10 +2676,12 @@ class MovyOfflineEngine:
                 "priority_functions": list(privilege_functions),
                 "magic_numbers": magic_numbers,
                 "extra_oracle_source": oracle_path,
-                "grounded_smt_files": target_smt_paths + bv256_smt_paths,
+                "grounded_smt_files": target_smt_paths,
+                "synthetic_hypothesis_smt_files": target_synth_paths + bv256_synth_paths,
                 "puma_metta_rules_loaded": puma_summary.get("loaded_metta_rules", []),
-                "nonlinear_loop_centrality": bundle.get("nonlinear_loop_centrality") or {},
+                "nonlinear_loop_centrality": nonlinear_loop_centrality,
                 "nonlinear_boost_factor": nonlinear_boost,
+                "nonlinear_metrics": nonlinear_metrics,
                 "cognee_strategy_penalty": cognee_penalty,
                 "asi_arch_fitness": bundle.get("asi_arch_fitness") or {},
                 "four_maps_snapshot_sha256": bundle.get("four_maps_snapshot_sha256"),
@@ -2623,15 +2720,17 @@ class MovyOfflineEngine:
             object_files = {}
 
         return {
-            "active_targets": list(by_target.keys()),
+            "active_targets": list(control_files.keys()),
             "oracle_files": oracle_files,
             "control_files": control_files,
             "object_files": object_files,
             "grounded_smt_files": smt_files,
+            "synthetic_hypothesis_smt_files": synth_smt_files,
             "oracles_generated_count": len(oracle_files),
             "controls_generated_count": len(control_files),
             "objects_generated_count": len(object_files),
             "grounded_smt_generated_count": len(smt_files),
+            "synthetic_hypothesis_smt_generated_count": len(synth_smt_files),
         }
 
     def build_in_memory_four_maps(self, pkg_paths: List[str]) -> Dict[str, Any]:
@@ -2938,14 +3037,18 @@ class MovyOfflineEngine:
             synthesize_adaptive_non_triplet_missions,
         )
 
-        knowledge_map = self.load_five_knowledge_stores_and_domain_patterns()
+        knowledge_map = self.load_five_knowledge_stores_and_domain_patterns(cycle=self.cycle)
         treetrace_feedback = self.harvest_treetrace_feedback()
         knowledge_map["treetrace_feedback"] = treetrace_feedback
 
         cpg_sync = self.sync_kuzu_cpg_and_extract_taint_flows(pkg_paths, treetrace_feedback)
         four_maps_summary = self.build_in_memory_four_maps(pkg_paths)
         nonlinear_summary = self.compute_nonlinear_pool_metrics()
-        active_targets: List[Any] = list(self.packages) if self.packages else list(CANONICAL_ACTIVE_POOL_TARGETS)
+        clean_pkgs = [
+            p for p in self.packages
+            if not _is_excluded_target_name(getattr(p, "name", ""), allow_defensive_audit=self.include_defensive_audit)
+        ]
+        active_targets: List[Any] = clean_pkgs if clean_pkgs else list(CANONICAL_ACTIVE_POOL_TARGETS)
 
         synthesis = synthesize_adaptive_non_triplet_missions(
             targets=active_targets,
@@ -3020,6 +3123,18 @@ class MovyOfflineEngine:
         base = os.path.basename(os.path.normpath(pkg_path)).lower()
         return base.endswith("_defensive_audit") or "_defensive_audit" in base
 
+    def _is_discoverable_package(self, pkg_path: str, allow_audit: bool) -> bool:
+        norm = os.path.normpath(pkg_path)
+        parts = [p.lower() for p in norm.replace("\\", "/").split("/") if p]
+        if any(p in ("belobog_runs", "movy_runs", "shadow_ipc") or p.startswith("install_") or p.startswith("concolic_install_") for p in parts):
+            return False
+        base = os.path.basename(norm)
+        if _is_excluded_target_name(base, allow_defensive_audit=allow_audit):
+            return False
+        if not allow_audit and self._is_defensive_audit_path(norm):
+            return False
+        return True
+
     def discover_packages(self, include_defensive_audit: Optional[bool] = None) -> List[str]:
         allow_audit = self.include_defensive_audit if include_defensive_audit is None else bool(include_defensive_audit)
         found_roots = set()
@@ -3028,13 +3143,17 @@ class MovyOfflineEngine:
                 continue
             if os.path.isfile(os.path.join(base_p, "Move.toml")):
                 abs_p = os.path.abspath(base_p)
-                if allow_audit or not self._is_defensive_audit_path(abs_p):
+                if self._is_discoverable_package(abs_p, allow_audit):
                     found_roots.add(abs_p)
             else:
                 for root, dirs, files in os.walk(base_p):
+                    dirs[:] = [
+                        d for d in dirs
+                        if not _is_excluded_target_name(d, allow_defensive_audit=allow_audit)
+                    ]
                     if "Move.toml" in files:
                         abs_r = os.path.abspath(root)
-                        if allow_audit or not self._is_defensive_audit_path(abs_r):
+                        if self._is_discoverable_package(abs_r, allow_audit):
                             found_roots.add(abs_r)
                         dirs.clear()  # don't recurse into subpackages of package
         return sorted(list(found_roots))
@@ -3136,8 +3255,10 @@ class MovyOfflineEngine:
             "static_analysis_findings": 0,
         }
 
-        def _ensure_pkg(name: str, root: str) -> MovePackageInfo:
+        def _ensure_pkg(name: str, root: str) -> Optional[MovePackageInfo]:
             clean = (name or "harvested_pkg").strip()
+            if _is_excluded_target_name(clean, allow_defensive_audit=self.include_defensive_audit):
+                return None
             if clean not in packages_by_name:
                 meta = extract_package_upgrade_metadata(root) if root and os.path.isdir(root) else {}
                 packages_by_name[clean] = MovePackageInfo(
@@ -3180,6 +3301,8 @@ class MovyOfflineEngine:
                                 continue
                             pkg_name = contract_map.get(cid, "movy_sqlite")
                             pinfo = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                            if pinfo is None:
+                                continue
                             is_shared = any(kw in sname for kw in ("Pool", "Vault", "Market", "Storage"))
                             is_cap = any(kw in sname for kw in ("Cap", "Admin", "Emergency"))
                             pinfo.structs.setdefault(
@@ -3203,6 +3326,8 @@ class MovyOfflineEngine:
                             mod_name = parts[-2] if len(parts) >= 2 else "module"
                             pkg_name = parts[0] if len(parts) >= 3 else (fpath.split("/")[0] if "/" in fpath else mod_name)
                             pinfo = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                            if pinfo is None:
+                                continue
                             fid = f"{pkg_name}::{mod_name}::{fn_name}"
                             existing = {f.id for f in pinfo.modules.get(mod_name, [])}
                             if fid not in existing:
@@ -3242,22 +3367,23 @@ class MovyOfflineEngine:
                         or "movy_bytecode"
                     )
                     pinfo = _ensure_pkg(default_pkg, os.path.dirname(ap))
-                    for st in data.get("shared_objects", []) or []:
-                        sname = str(st.get("name") or st.get("struct_name") or st) if isinstance(st, dict) else str(st)
-                        if sname:
-                            pinfo.structs.setdefault(
-                                sname,
-                                StructDef(name=sname, abilities=["key"], fields={}, is_shared=True, is_cap=False),
-                            )
-                            stats["internal_graph_structs"] += 1
-                    for cap in data.get("cap_objects", []) or data.get("capabilities", []) or []:
-                        cname = str(cap.get("name") or cap.get("cap_type") or cap) if isinstance(cap, dict) else str(cap)
-                        if cname:
-                            pinfo.structs.setdefault(
-                                cname,
-                                StructDef(name=cname, abilities=["key", "store"], fields={}, is_shared=False, is_cap=True),
-                            )
-                            stats["internal_graph_structs"] += 1
+                    if pinfo is not None:
+                        for st in data.get("shared_objects", []) or []:
+                            sname = str(st.get("name") or st.get("struct_name") or st) if isinstance(st, dict) else str(st)
+                            if sname:
+                                pinfo.structs.setdefault(
+                                    sname,
+                                    StructDef(name=sname, abilities=["key"], fields={}, is_shared=True, is_cap=False),
+                                )
+                                stats["internal_graph_structs"] += 1
+                        for cap in data.get("cap_objects", []) or data.get("capabilities", []) or []:
+                            cname = str(cap.get("name") or cap.get("cap_type") or cap) if isinstance(cap, dict) else str(cap)
+                            if cname:
+                                pinfo.structs.setdefault(
+                                    cname,
+                                    StructDef(name=cname, abilities=["key", "store"], fields={}, is_shared=False, is_cap=True),
+                                )
+                                stats["internal_graph_structs"] += 1
                     for fn_item in data.get("functions", []) or []:
                         if isinstance(fn_item, dict):
                             pkg_name = str(fn_item.get("pkg") or fn_item.get("package") or default_pkg)
@@ -3279,6 +3405,8 @@ class MovyOfflineEngine:
                         if not fn_name:
                             continue
                         tp = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                        if tp is None:
+                            continue
                         fid = f"{pkg_name}::{mod_name}::{fn_name}"
                         if fid not in {f.id for f in tp.modules.get(mod_name, [])}:
                             tp.modules.setdefault(mod_name, []).append(
@@ -3530,6 +3658,7 @@ class MovyOfflineEngine:
         by_target: Dict[str, Dict[str, Any]] = {}
         by_module: Dict[str, Dict[str, Any]] = {}
         entries_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        seen_w11_targets: Set[Tuple[str, str]] = set()
         total_hits = 0
         structural_edges_indexed = 0
         measured_bytes = 0
@@ -3568,10 +3697,25 @@ class MovyOfflineEngine:
             mod_name = parts[-2] if len(parts) >= 2 else ""
             key = (mod_name, fn_name)
             rel = _W_QUERY_TO_RELATION.get(w_id, "")
-            extra = ":".join(col for col in row[1:] if col.strip())
-            hint = f"{w_id}:{extra}" if extra else w_id
-            finding = {"query_id": w_id, "target": fn_id, "module": mod_name,
-                       "function": fn_name, "relation": rel, "columns": row}
+            is_w11 = w_id == "W11_PUBLIC_PACKAGE_ENTRY"
+            if is_w11:
+                w11_key = (mod_name.lower(), fn_name.lower())
+                if w11_key in seen_w11_targets:
+                    total_hits += 1
+                    return
+                seen_w11_targets.add(w11_key)
+                hint = w_id
+                finding = {
+                    "query_id": w_id,
+                    "target": fn_id,
+                    "module": mod_name,
+                    "function": fn_name,
+                }
+            else:
+                extra = ":".join(col for col in row[1:] if col.strip())
+                hint = f"{w_id}:{extra}" if extra else w_id
+                finding = {"query_id": w_id, "target": fn_id, "module": mod_name,
+                           "function": fn_name, "relation": rel, "columns": row}
             if key not in entries_map:
                 if len(entries_map) >= KUZU_INDEX_MAX_TARGETS:
                     raise ValueError("Kuzu index overflow: target cap exceeded")
@@ -3583,8 +3727,9 @@ class MovyOfflineEngine:
             for dest in [*targets, *modules, entries_map[key]]:
                 add_unique(dest["hints"], hint)
                 add_unique(dest["relations"], rel)
-                charge(finding)
-                dest["findings"].append(finding)
+                if not is_w11 or dest is entries_map[key]:
+                    charge(finding)
+                    dest["findings"].append(finding)
             total_hits += 1
 
         # The small report page is NOT an authoritative full-target projection.

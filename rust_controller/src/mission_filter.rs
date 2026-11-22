@@ -527,7 +527,7 @@ pub struct AdaptiveMissionSelection {
 /// Honors:
 /// - Full 6-tuple `SophiaMissionKey` + legacy topology negative cache (invalidated on `package_digest` upgrade).
 /// - Soft visit cap (`MAX_VISITS_SOFT_CAP = 3`) with rotation across tiers.
-/// - Neo4j self-sorting Cypher priority boost & MAP-Elites steering.
+/// - Neo4j self-sorting Cypher priority boost, `neo4j_ucb1` graph priors (`F-54`), & MAP-Elites steering.
 /// - Consecutive repeat penalty so the daemon never gets stuck on index 0.
 #[allow(clippy::too_many_arguments)]
 pub fn select_next_adaptive_mission_idx(
@@ -540,6 +540,34 @@ pub fn select_next_adaptive_mission_idx(
     node_visit_counts: &HashMap<usize, u64>,
     cypher_priority_candidates: &[String],
     tool_policy_version: &str,
+) -> AdaptiveMissionSelection {
+    select_next_adaptive_mission_idx_with_neo4j(
+        dynamic_missions,
+        ordered_pools,
+        iter_count,
+        last_mission_idx,
+        dry_run,
+        persisted_fb,
+        node_visit_counts,
+        cypher_priority_candidates,
+        tool_policy_version,
+        None,
+    )
+}
+
+/// Extended mission selector that additionally incorporates live `neo4j_ucb1` scores (`F-54`).
+#[allow(clippy::too_many_arguments)]
+pub fn select_next_adaptive_mission_idx_with_neo4j(
+    dynamic_missions: &[ConcreteExecutionSeed4D],
+    ordered_pools: &[(&str, &[usize])],
+    iter_count: u64,
+    last_mission_idx: Option<usize>,
+    dry_run: bool,
+    persisted_fb: &PersistedFeedbackState,
+    node_visit_counts: &HashMap<usize, u64>,
+    cypher_priority_candidates: &[String],
+    tool_policy_version: &str,
+    neo4j_visit_and_ucb1_map: Option<&HashMap<String, (u64, f64)>>,
 ) -> AdaptiveMissionSelection {
     const MAX_VISITS_SOFT_CAP: u64 = 3;
     let total_len = dynamic_missions.len().max(1);
@@ -656,10 +684,25 @@ pub fn select_next_adaptive_mission_idx(
             } else {
                 0.0
             };
+            let neo4j_triplet_key = format!("DT_{:04}", cand_seed.defect_triple_id);
+            let neo4j_ucb1_bonus = neo4j_visit_and_ucb1_map
+                .and_then(|m| {
+                    m.get(&target_key)
+                        .or_else(|| m.get(&desc_key))
+                        .or_else(|| m.get(&neo4j_triplet_key))
+                })
+                .map(|&(_visits, ucb1)| {
+                    if ucb1.is_finite() && ucb1 > 0.0 {
+                        (ucb1 * 0.15).clamp(0.0, 0.35)
+                    } else {
+                        0.0
+                    }
+                })
+                .unwrap_or(0.0);
             let focused_norm = (shadow_search_planner::FOCUSED_MISSION_SPACE as usize).max(pool_len);
             let base_prior = 1.00 - (step as f64 / (focused_norm as f64 * 4.0));
             let visit_decay = (total_visits as f64 * 0.22).min(0.88);
-            let cand_score = (base_prior + cypher_boost + fb_offset
+            let cand_score = (base_prior + cypher_boost + neo4j_ucb1_bonus + fb_offset
                 - visit_decay
                 - repeat_penalty
                 - helper_penalty
