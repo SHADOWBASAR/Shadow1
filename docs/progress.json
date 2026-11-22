@@ -1,5 +1,6 @@
 {
   "schema_version": 2,
+  "defref_20261122": {"base":"44ba47f","python_fixture_passed":5,"rust_tcp_fixture_passed":4,"move_fixture":"tests/fixtures/defref_20261122/move","move_executed":false,"grpc_verified":false,"production_readback_verified":false,"workboard":"6013c181-843d-4383-ade1-6eba54670136","next_owner":"shadow-gcp-operator: identify isolated offline test target; record source, logs and exit status; do not use shared production stores"},
   "restoration_2026_11_21_1932": {
     "contract": "implementation_plan.md#restoration-evidence-contract",
     "status": "local_readback_verified_current_e2e_unbound",
