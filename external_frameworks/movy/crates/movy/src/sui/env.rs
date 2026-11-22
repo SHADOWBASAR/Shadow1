@@ -15,8 +15,9 @@ use movy_replay::{
     tracer::lcov::LineCoverageCollector,
 };
 use movy_sui::{
-    compile::{SuiCompiledPackage, resolve_local_dependency_paths},
+    compile::{SuiCompiledPackage, mock_module_address, resolve_local_dependency_paths},
     database::{cache::ObjectSuiStoreCommit, graphql::GraphQlDatabase},
+    rpc::grpc::SuiGrpcClient,
 };
 use movy_types::{
     abi::{MoveModuleId, MovePackageAbi},
@@ -24,7 +25,13 @@ use movy_types::{
     input::{FunctionIdent, MoveAddress},
 };
 use serde::{Deserialize, Serialize};
-use sui_types::storage::{BackingPackageStore, BackingStore, ObjectStore};
+use sui_types::{
+    base_types::{ObjectID, SequenceNumber},
+    digests::TransactionDigest,
+    move_package::MovePackage,
+    object::{Data, Object},
+    storage::{BackingPackageStore, BackingStore, ObjectStore},
+};
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize)]
 pub struct SuiTargetArgs {
@@ -190,6 +197,76 @@ impl SuiTargetArgs {
             + Clone
             + 'static,
     {
+        self.build_env_inner(
+            env, checkpoint, epoch, epoch_ms, deployer, attacker, gas, rpc, lcov, false, None,
+        )
+        .await
+    }
+
+    pub async fn build_env_for_static_analysis<T>(
+        &self,
+        env: &SuiTestingEnv<T>,
+        checkpoint: u64,
+        epoch: u64,
+        epoch_ms: u64,
+        deployer: MoveAddress,
+        attacker: MoveAddress,
+        gas: MoveAddress,
+        rpc: &GraphQlDatabase,
+        grpc_client: Option<&SuiGrpcClient>,
+        lcov: Option<&LineCoverageCollector>,
+    ) -> Result<DeployResult, MovyError>
+    where
+        T: ObjectStoreCachedStore
+            + ObjectStoreInfo
+            + ObjectStore
+            + ObjectSuiStoreCommit
+            + BackingStore
+            + BackingPackageStore
+            + Clone
+            + 'static,
+    {
+        self.build_env_inner(
+            env,
+            checkpoint,
+            epoch,
+            epoch_ms,
+            deployer,
+            attacker,
+            gas,
+            rpc,
+            lcov,
+            true,
+            grpc_client,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn build_env_inner<T>(
+        &self,
+        env: &SuiTestingEnv<T>,
+        checkpoint: u64,
+        epoch: u64,
+        epoch_ms: u64,
+        deployer: MoveAddress,
+        attacker: MoveAddress,
+        gas: MoveAddress,
+        rpc: &GraphQlDatabase,
+        lcov: Option<&LineCoverageCollector>,
+        allow_static_deploy_fallback: bool,
+        grpc_client: Option<&SuiGrpcClient>,
+    ) -> Result<DeployResult, MovyError>
+    where
+        T: ObjectStoreCachedStore
+            + ObjectStoreInfo
+            + ObjectStore
+            + ObjectSuiStoreCommit
+            + BackingStore
+            + BackingPackageStore
+            + Clone
+            + 'static,
+    {
         let mut target_packages = Vec::new();
         let mut local_name_map = BTreeMap::new();
         let explicit_locals = self
@@ -202,7 +279,29 @@ impl SuiTargetArgs {
             resolve_local_dependency_paths(self.locals.as_deref().unwrap_or_default(), true)?;
 
         for onchain in self.onchains.iter().flatten() {
-            env.fetch_package_at_address(*onchain, rpc).await?;
+            if allow_static_deploy_fallback
+                && env.inner().get_object(&ObjectID::from(*onchain)).is_some()
+            {
+                target_packages.push(*onchain);
+                continue;
+            }
+            if let Err(err) = env.fetch_package_at_address(*onchain, rpc).await {
+                if allow_static_deploy_fallback
+                    && let Some(client) = grpc_client
+                    && hydrate_packages_and_linkage_from_grpc(
+                        client,
+                        &[ObjectID::from(*onchain)],
+                        env.inner(),
+                    )
+                    .await
+                        > 0
+                    && env.inner().get_object(&ObjectID::from(*onchain)).is_some()
+                {
+                    target_packages.push(*onchain);
+                    continue;
+                }
+                return Err(err);
+            }
             target_packages.push(*onchain);
         }
 
@@ -216,11 +315,25 @@ impl SuiTargetArgs {
                 continue;
             }
             tracing::info!("Deploying explicit onchain object {}", obj);
-            env.deploy_object_id(*obj, rpc).await?;
+            if let Err(err) = env.deploy_object_id(*obj, rpc).await {
+                if allow_static_deploy_fallback {
+                    tracing::warn!(
+                        "Static analysis: skipping unavailable explicit object {} ({})",
+                        obj,
+                        err
+                    );
+                    continue;
+                }
+                return Err(err);
+            }
             match env.deploy_dynamic_fields(*obj, checkpoint, rpc).await {
                 Ok(count) => {
                     if count > 0 {
-                        tracing::info!("Pre-loaded {} dynamic fields (orderbooks/ticks/reserves) for root object {}", count, obj);
+                        tracing::info!(
+                            "Pre-loaded {} dynamic fields (orderbooks/ticks/reserves) for root object {}",
+                            count,
+                            obj
+                        );
                     }
                 }
                 Err(e) => {
@@ -230,16 +343,39 @@ impl SuiTargetArgs {
         }
 
         for hist in self.histories.iter().flatten() {
-            if hist.is_sui_std() || std::path::Path::new("/dev/shm/shadow/master_env.bin").exists() {
-                tracing::info!("Skipping slow GraphQL history loading for {} (already hydrated in master_env.bin)", hist);
+            if hist.is_sui_std() || std::path::Path::new("/dev/shm/shadow/master_env.bin").exists()
+            {
+                tracing::info!(
+                    "Skipping slow GraphQL history loading for {} (already hydrated in master_env.bin)",
+                    hist
+                );
                 continue;
             }
             tracing::info!("Loading history objects for {} at {}", hist, checkpoint);
-            env.load_history(*hist, checkpoint, &rpc.graphql).await?;
+            if let Err(err) = env.load_history(*hist, checkpoint, &rpc.graphql).await {
+                if allow_static_deploy_fallback {
+                    tracing::warn!(
+                        "Static analysis: skipping unavailable history for {} ({})",
+                        hist,
+                        err
+                    );
+                    continue;
+                }
+                return Err(err);
+            }
         }
 
         tracing::info!("Loading inner types...");
-        env.load_inner_types().await?;
+        if let Err(err) = env.load_inner_types().await {
+            if allow_static_deploy_fallback {
+                tracing::warn!(
+                    "Static analysis: continuing despite incomplete inner object types ({})",
+                    err
+                );
+            } else {
+                return Err(err);
+            }
+        }
 
         if !resolved_locals.is_empty() {
             tracing::info!(
@@ -356,7 +492,7 @@ impl SuiTargetArgs {
             } else {
                 self.isolation.without_extra_sources()
             };
-            let (target_package, testing_abi, abi, package_names) = env
+            let load_outcome = env
                 .load_local(
                     local.as_path(),
                     deployer,
@@ -374,7 +510,27 @@ impl SuiTargetArgs {
                     lcov,
                     &isolation,
                 )
-                .await?;
+                .await;
+            let (target_package, testing_abi, abi, package_names) = match load_outcome {
+                Ok(ok) => ok,
+                Err(deploy_err) if allow_static_deploy_fallback => {
+                    tracing::warn!(
+                        "Static analysis: deploy/load_local failed for {} ({}); falling back to gRPC/GraphQL on-chain package or compiled .mv bytecode",
+                        local.display(),
+                        deploy_err
+                    );
+                    self.fallback_load_local_for_static_analysis(
+                        local.as_path(),
+                        env,
+                        rpc,
+                        grpc_client,
+                        &pin_map,
+                        &isolation,
+                    )
+                    .await?
+                }
+                Err(deploy_err) => return Err(deploy_err),
+            };
             for name in package_names.iter() {
                 local_name_map.insert(name.clone(), target_package);
                 if pin_map.contains_key(name) {
@@ -400,7 +556,16 @@ impl SuiTargetArgs {
         }
 
         tracing::info!("Reload inner types...");
-        env.load_inner_types().await?;
+        if let Err(err) = env.load_inner_types().await {
+            if allow_static_deploy_fallback {
+                tracing::warn!(
+                    "Static analysis: continuing after reload inner types notice ({})",
+                    err
+                );
+            } else {
+                return Err(err);
+            }
+        }
 
         Ok(DeployResult {
             target_packages_deployed: target_packages,
@@ -408,6 +573,265 @@ impl SuiTargetArgs {
             name_mapping: local_name_map,
         })
     }
+
+    async fn fallback_load_local_for_static_analysis<T>(
+        &self,
+        local: &std::path::Path,
+        env: &SuiTestingEnv<T>,
+        rpc: &GraphQlDatabase,
+        grpc_client: Option<&SuiGrpcClient>,
+        pin_map: &BTreeMap<String, MoveAddress>,
+        isolation: &movy_sui::compile::BuildIsolation,
+    ) -> Result<(MoveAddress, MovePackageAbi, MovePackageAbi, Vec<String>), MovyError>
+    where
+        T: ObjectStoreCachedStore
+            + ObjectStoreInfo
+            + ObjectStore
+            + ObjectSuiStoreCommit
+            + BackingStore
+            + BackingPackageStore
+            + Clone
+            + 'static,
+    {
+        let manifest_identity = package_manifest_published_at(local)?;
+        let manifest_name = manifest_identity.as_ref().map(|(n, _)| n.clone());
+        let published_addr = manifest_identity.as_ref().and_then(|(_, addr)| *addr);
+        let pinned_addr = manifest_name
+            .as_ref()
+            .and_then(|name| pin_map.get(name).copied());
+        let candidate_addr = pinned_addr.or(published_addr);
+
+        if let Some(onchain_addr) = candidate_addr {
+            if env
+                .inner()
+                .get_object(&ObjectID::from(onchain_addr))
+                .is_none()
+            {
+                if let Some(client) = grpc_client {
+                    hydrate_packages_and_linkage_from_grpc(
+                        client,
+                        &[ObjectID::from(onchain_addr)],
+                        env.inner(),
+                    )
+                    .await;
+                }
+                if env
+                    .inner()
+                    .get_object(&ObjectID::from(onchain_addr))
+                    .is_none()
+                {
+                    if let Err(err) = env.fetch_package_at_address(onchain_addr, rpc).await {
+                        tracing::warn!(
+                            "Static analysis: GraphQL package fetch failed for {} at {}: {}",
+                            local.display(),
+                            onchain_addr,
+                            err
+                        );
+                    }
+                }
+            }
+
+            if env
+                .inner()
+                .get_object(&ObjectID::from(onchain_addr))
+                .is_some()
+                && let Ok(Some(abi)) = env.inner().get_package_info(onchain_addr)
+            {
+                let package_names = manifest_name.into_iter().collect();
+                tracing::info!(
+                    "Static analysis: using hydrated/on-chain bytecode at {} for {}",
+                    onchain_addr,
+                    local.display()
+                );
+                return Ok((onchain_addr, abi.clone(), abi, package_names));
+            }
+        }
+
+        let mut compiled = SuiCompiledPackage::build_checked_allow_empty(
+            local,
+            false,
+            self.unpublished_dependencies,
+            !self.disable_dependency_checks,
+            isolation,
+        )?;
+        if compiled.all_modules_iter().next().is_none() {
+            compiled = SuiCompiledPackage::build_checked(
+                local,
+                true,
+                self.unpublished_dependencies,
+                !self.disable_dependency_checks,
+                isolation,
+            )?;
+        }
+
+        let dep_ids: Vec<ObjectID> = compiled
+            .dependencies()
+            .iter()
+            .copied()
+            .filter(|id| *id != ObjectID::ZERO && env.inner().get_object(id).is_none())
+            .collect();
+        if !dep_ids.is_empty() {
+            if let Some(client) = grpc_client {
+                hydrate_packages_and_linkage_from_grpc(client, &dep_ids, env.inner()).await;
+            }
+            for dep_id in dep_ids {
+                if env.inner().get_object(&dep_id).is_none() {
+                    let _ = env.fetch_package_at_address(dep_id.into(), rpc).await;
+                }
+            }
+        }
+
+        let (pkg_addr, abi, package_names) = commit_compiled_package_object_for_static_analysis(
+            env.inner(),
+            compiled,
+            candidate_addr,
+        )?;
+        tracing::info!(
+            "Static analysis: committed locally compiled .mv bytecode at {} for {} (without VM publish)",
+            pkg_addr,
+            local.display()
+        );
+        Ok((pkg_addr, abi.clone(), abi, package_names))
+    }
+}
+
+pub(crate) fn package_manifest_published_at(
+    local: &std::path::Path,
+) -> Result<Option<(String, Option<MoveAddress>)>, MovyError> {
+    let Some((name, published_raw)) = package_manifest_identity(local)? else {
+        return Ok(None);
+    };
+    let parsed = published_raw
+        .as_deref()
+        .map(MoveAddress::from_str)
+        .transpose()?;
+    Ok(Some((name, parsed)))
+}
+
+pub(crate) async fn hydrate_packages_and_linkage_from_grpc<T>(
+    client: &SuiGrpcClient,
+    root_ids: &[ObjectID],
+    store: &T,
+) -> usize
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    let mut visited = BTreeSet::new();
+    let mut frontier: Vec<ObjectID> = root_ids
+        .iter()
+        .copied()
+        .filter(|id| *id != ObjectID::ZERO)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut committed = 0usize;
+
+    for _depth in 0..4 {
+        let to_fetch: Vec<ObjectID> = frontier
+            .into_iter()
+            .filter(|id| visited.insert(*id) && store.get_object(id).is_none())
+            .collect();
+        if to_fetch.is_empty() {
+            break;
+        }
+
+        let fetched = match client.get_objects_parallel(to_fetch.clone(), 16).await {
+            Ok(objs) => objs,
+            Err(batch_err) => {
+                tracing::warn!(
+                    "Static analysis gRPC batch hydration hit error ({}); falling back to per-object reads",
+                    batch_err
+                );
+                let mut out = Vec::with_capacity(to_fetch.len());
+                for oid in &to_fetch {
+                    out.push(client.get_object_may_empty(*oid).await.ok().flatten());
+                }
+                out
+            }
+        };
+
+        let mut next_frontier = BTreeSet::new();
+        for obj in fetched.into_iter().flatten() {
+            if let Some(pkg) = obj.data.try_as_package() {
+                for (orig_id, upgrade_info) in pkg.linkage_table() {
+                    for dep_id in [*orig_id, upgrade_info.upgraded_id] {
+                        if dep_id != ObjectID::ZERO
+                            && !visited.contains(&dep_id)
+                            && store.get_object(&dep_id).is_none()
+                        {
+                            next_frontier.insert(dep_id);
+                        }
+                    }
+                }
+            }
+            if store.commit_single_object(obj).is_ok() {
+                committed += 1;
+            }
+        }
+        frontier = next_frontier.into_iter().collect();
+    }
+
+    committed
+}
+
+pub(crate) fn commit_compiled_package_object_for_static_analysis<T>(
+    store: &T,
+    mut compiled: SuiCompiledPackage,
+    override_address: Option<MoveAddress>,
+) -> Result<(MoveAddress, MovePackageAbi, Vec<String>), MovyError>
+where
+    T: ObjectSuiStoreCommit,
+{
+    if compiled.all_modules_iter().next().is_none() {
+        return Err(eyre!(
+            "no compiled Move modules produced for static analysis package {}",
+            compiled.package_name
+        )
+        .into());
+    }
+
+    let first_module_addr = compiled
+        .all_modules_iter()
+        .next()
+        .map(|m| ObjectID::from(*m.self_id().address()))
+        .unwrap_or(ObjectID::ZERO);
+    let target_id = override_address
+        .map(ObjectID::from)
+        .filter(|id| *id != ObjectID::ZERO)
+        .or_else(|| (compiled.package_id != ObjectID::ZERO).then_some(compiled.package_id))
+        .or_else(|| (first_module_addr != ObjectID::ZERO).then_some(first_module_addr))
+        .unwrap_or_else(ObjectID::random);
+
+    compiled.package_id = target_id;
+    let needs_address_rewrite = compiled
+        .all_modules_iter()
+        .any(|m| ObjectID::from(*m.self_id().address()) != target_id);
+    if needs_address_rewrite {
+        for module in compiled.modules_mut().iter_mut() {
+            mock_module_address(target_id, module);
+        }
+    }
+
+    let package_names = compiled.package_names.clone();
+    let abi = compiled.abi()?;
+    let (modules, raw_deps) = compiled.into_deployment();
+    let deps: Vec<ObjectID> = raw_deps
+        .into_iter()
+        .filter(|id| *id != ObjectID::ZERO && *id != target_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let pkg_object = Object::new_package_from_data(
+        Data::Package(MovePackage::new_system(
+            SequenceNumber::new(),
+            &modules,
+            deps,
+        )),
+        TransactionDigest::genesis_marker(),
+    );
+    store.commit_single_object(pkg_object)?;
+    Ok((target_id.into(), abi, package_names))
 }
 
 fn bundled_local_package_mapping(
@@ -720,10 +1144,7 @@ pub(crate) fn stage_standalone_extra_sources_package(
         if path.is_file() {
             valid_files.push(path.clone());
         } else {
-            tracing::warn!(
-                "Skipping missing --extra-sources file '{}'",
-                path.display()
-            );
+            tracing::warn!("Skipping missing --extra-sources file '{}'", path.display());
         }
     }
     if valid_files.is_empty() {

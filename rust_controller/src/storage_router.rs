@@ -4186,13 +4186,139 @@ print(json.dumps({
         std::fs::rename(&tmp_path, &target_path)?;
         Ok(target_path)
     }
+
+    /// Stamps explicit Kùzu read outcome (`FreshIndex`, `CachedL2`, `IndexUnavailableFailClosed`,
+    /// `StructuralFallbackIncomplete`, `LockedDegraded`) and `kuzu_index_complete` into
+    /// `movy_control_<target_name>.json` so `FreshIndex(empty)` is never conflated with
+    /// `IndexUnavailableFailClosed` (`PKG-21A` Blindreview #1).
+    pub fn stamp_kuzu_read_outcome_in_control(
+        &self,
+        target_name: &str,
+        outcome: crate::kuzu_cache::KuzuReadOutcome,
+        source_detail: &str,
+    ) -> std::io::Result<PathBuf> {
+        let ipc_dir = self.effective_ipc_dir();
+        std::fs::create_dir_all(&ipc_dir)?;
+        let target_path = ipc_dir.join(format!("movy_control_{}.json", target_name));
+        let mut doc = std::fs::read_to_string(&target_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .filter(|v| v.is_object())
+            .unwrap_or_else(|| serde_json::json!({"target_name": target_name}));
+
+        if let Some(obj) = doc.as_object_mut() {
+            obj.insert(
+                "kuzu_read_outcome".to_string(),
+                serde_json::Value::String(outcome.as_str().to_string()),
+            );
+            obj.insert(
+                "kuzu_index_complete".to_string(),
+                serde_json::Value::Bool(outcome.is_complete_index()),
+            );
+            obj.insert(
+                "kuzu_source_detail".to_string(),
+                serde_json::Value::String(source_detail.to_string()),
+            );
+        }
+
+        let raw_json = serde_json::to_string_pretty(&doc)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let tmp_path = ipc_dir.join(format!("movy_control_{}.json.tmp", target_name));
+        std::fs::write(&tmp_path, &raw_json)?;
+        std::fs::rename(&tmp_path, &target_path)?;
+        Ok(target_path)
+    }
+
+    /// Reads real (non-mock) `auto_combos` published by Python L0–L9 cognition into
+    /// `<ipc_dir>/movy_control_*.json` so Cycle 1 cross-protocol PTB synthesis can emit
+    /// concrete multi-protocol seeds immediately even before Neo4j accumulates new combos (`PKG-21A`).
+    pub fn load_ipc_auto_combo_candidates(ipc_dir: &Path) -> Vec<crate::dual_graph::AutoComboCandidate> {
+        let mut out = Vec::new();
+        let Ok(entries) = std::fs::read_dir(ipc_dir) else {
+            return out;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if !fname.starts_with("movy_control_") || !fname.ends_with(".json") {
+                continue;
+            }
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            let Some(arr) = val.get("auto_combos").and_then(|v| v.as_array()) else {
+                continue;
+            };
+            for item in arr {
+                let prod = item
+                    .get("producer_id")
+                    .or_else(|| item.get("producer"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let prop = item
+                    .get("propagator_id")
+                    .or_else(|| item.get("propagator"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let mon = item
+                    .get("monetizer_id")
+                    .or_else(|| item.get("monetizer"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                if prod.is_empty() || prop.is_empty() || mon.is_empty() {
+                    continue;
+                }
+                let combined_lc = format!("{} {} {}", prod, prop, mon).to_ascii_lowercase();
+                if combined_lc.contains("mock")
+                    || combined_lc.contains("canary")
+                    || combined_lc.contains("defensive_audit")
+                {
+                    continue;
+                }
+                let prio = item
+                    .get("priority_hint")
+                    .or_else(|| item.get("score"))
+                    .and_then(|v| v.as_f64())
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(0.80)
+                    .clamp(0.10, 1.0);
+                let evidence: Vec<String> = item
+                    .get("seed_evidence")
+                    .and_then(|v| v.as_array())
+                    .map(|e| {
+                        e.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec![format!("ipc:{}", fname)]);
+                out.push(crate::dual_graph::AutoComboCandidate {
+                    producer_id: prod.to_string(),
+                    propagator_id: prop.to_string(),
+                    monetizer_id: mon.to_string(),
+                    seed_evidence: evidence,
+                    priority_hint: prio,
+                });
+                if out.len() >= 32 {
+                    return out;
+                }
+            }
+        }
+        out
+    }
 }
 
-/// Canonical Pyth price feed telemetry propagated across IPC & daemon UCB/planning (`PKG-20A`).
-/// Ensures `"AUTH_REQUIRED_401"` / placeholder / unverified VAAs NEVER count as usable live prices.
+/// Canonical Pyth price feed telemetry propagated across IPC & daemon UCB/planning (`PKG-20A`/`PKG-21A`).
+/// Ensures `"AUTH_REQUIRED_401"` / `"PYTH_TELEMETRY_MISSING"` / placeholder / unverified VAAs
+/// NEVER count as usable live prices.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PythFeedTelemetry {
-    /// One of `"AUTH_REQUIRED_401"` | `"ONCHAIN_CHECKPOINT_341905794"` | `"HERMES_VERIFIED_VAA"`
+    /// One of `"AUTH_REQUIRED_401"` | `"PYTH_TELEMETRY_MISSING"` | `"ONCHAIN_CHECKPOINT_341905794"` | `"HERMES_VERIFIED_VAA"`
     pub status: String,
     #[serde(default)]
     pub feed_ids: Vec<String>,
@@ -4208,6 +4334,7 @@ pub struct PythFeedTelemetry {
 
 impl PythFeedTelemetry {
     pub const STATUS_AUTH_REQUIRED_401: &'static str = "AUTH_REQUIRED_401";
+    pub const STATUS_TELEMETRY_MISSING: &'static str = "PYTH_TELEMETRY_MISSING";
     pub const STATUS_ONCHAIN_CP_341905794: &'static str = "ONCHAIN_CHECKPOINT_341905794";
     pub const STATUS_HERMES_VERIFIED_VAA: &'static str = "HERMES_VERIFIED_VAA";
 
@@ -4263,9 +4390,12 @@ impl PythFeedTelemetry {
             };
         }
 
-        // Check existing structured telemetry in movy_control or pyth_vaa_cache.json
+        // Check existing structured telemetry in movy_control, pyth_feed_telemetry.json, or pyth_vaa_cache.json
         for candidate in [
             existing_control.and_then(|d| d.get("pyth_feed_telemetry")).cloned(),
+            std::fs::read_to_string(ipc_dir.join("pyth_feed_telemetry.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()),
             std::fs::read_to_string(ipc_dir.join("pyth_vaa_cache.json"))
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()),
@@ -4353,26 +4483,17 @@ impl PythFeedTelemetry {
             }
         }
 
-        // Without PYTH_API_KEY, fall back honestly to on-chain checkpoint 341905794 PriceInfoObjects
-        // (when checkpoint >= 341905794), otherwise explicit AUTH_REQUIRED_401 (never fake prices!).
-        if checkpoint >= 341_905_794 {
-            Self {
-                status: Self::STATUS_ONCHAIN_CP_341905794.to_string(),
-                feed_ids: Self::CANONICAL_ONCHAIN_FEED_IDS.iter().map(|s| s.to_string()).collect(),
-                freshness_epoch_ms: 1_793_923_544_000,
-                checkpoint,
-                vaa_verified: false,
-                hermes_ready_only: false,
-            }
-        } else {
-            Self {
-                status: Self::STATUS_AUTH_REQUIRED_401.to_string(),
-                feed_ids: Vec::new(),
-                freshness_epoch_ms: 0,
-                checkpoint,
-                vaa_verified: false,
-                hermes_ready_only: true,
-            }
+        // PKG-21A Blindreview #3 (STRICT FAIL-CLOSED):
+        // When neither `pyth_feed_telemetry.json`, nor `pyth_feed_telemetry` in `movy_control_*.json`,
+        // nor `pyth_vaa_cache.json`, nor a valid signed `SHADOW_PYTH_VAA_HEX` is present,
+        // NEVER invent `ONCHAIN_CHECKPOINT_341905794` / `is_price_usable() == true`!
+        Self {
+            status: Self::STATUS_TELEMETRY_MISSING.to_string(),
+            feed_ids: Vec::new(),
+            freshness_epoch_ms: 0,
+            checkpoint,
+            vaa_verified: false,
+            hermes_ready_only: true,
         }
     }
 }

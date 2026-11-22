@@ -905,7 +905,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         neo4j_combos,
                         64,
                     );
+                    let ipc_combos = shadow_rust_controller::storage_router::StorageRouter::load_ipc_auto_combo_candidates(&effective_ipc_dir);
+                    if !ipc_combos.is_empty() {
+                        shadow_rust_controller::dual_graph::DualGraphState::merge_auto_combo_candidates(
+                            &mut auto_combo_candidates,
+                            ipc_combos,
+                            64,
+                        );
+                    }
                     cross_protocol_window.set_auto_combos(auto_combo_candidates.clone());
+                    // PKG-21A: Emit concrete multi-protocol PTB seeds already in Cycle 1 whenever
+                    // real AutoCombos exist (zero mocks; writes to `/dev/shm/shadow_ipc/seeds/cross_protocol_ptb_*.json`).
+                    if !auto_combo_candidates.is_empty() {
+                        let cross_seeds_dir = effective_ipc_dir.join("seeds");
+                        let emitted_cycle1 = MultiProtocolAggregator::synthesize_and_emit_cross_protocol_ptb_seeds(
+                            &cross_protocol_window,
+                            &auto_combo_candidates,
+                            &cross_seeds_dir,
+                            341_905_794,
+                        );
+                        if !emitted_cycle1.is_empty() {
+                            let seed_ids: Vec<&str> = emitted_cycle1.iter().map(|s| s.seed_id.as_str()).collect();
+                            println!(
+                                "[CrossProtocolPtbSynthesis][Cycle={}] emitted={} dir={} ids={:?}",
+                                iter_count,
+                                emitted_cycle1.len(),
+                                cross_seeds_dir.display(),
+                                seed_ids
+                            );
+                        }
+                    }
                     cypher_priority_candidates.clear();
                     for combo in &auto_combo_candidates {
                         for id in [&combo.producer_id, &combo.propagator_id, &combo.monetizer_id] {
@@ -1165,20 +1194,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &active_seed.target_module,
                     &active_seed.target_function,
                 );
-                let kuzu_hints = kuzu_lookup.hints;
-                if kuzu_lookup.outcome.is_complete_index() {
+                let kuzu_outcome = kuzu_lookup.outcome;
+                let kuzu_source_detail = kuzu_lookup.source_detail.clone();
+                let kuzu_hints = if kuzu_outcome
+                    == shadow_rust_controller::kuzu_cache::KuzuReadOutcome::IndexUnavailableFailClosed
+                {
+                    Vec::new()
+                } else {
+                    kuzu_lookup.hints
+                };
+                if kuzu_outcome.is_complete_index() {
                     println!(
                         "[KuzuCache] outcome={:?} hints={} source={}",
-                        kuzu_lookup.outcome,
+                        kuzu_outcome,
                         kuzu_hints.len(),
-                        kuzu_lookup.source_detail
+                        kuzu_source_detail
                     );
                 } else {
                     eprintln!(
                         "[KuzuCache][FAIL_CLOSED] outcome={:?} hints={} source={}",
-                        kuzu_lookup.outcome,
+                        kuzu_outcome,
                         kuzu_hints.len(),
-                        kuzu_lookup.source_detail
+                        kuzu_source_detail
                     );
                 }
 
@@ -1505,7 +1542,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &bandit.adapter_health,
                     bandit.total_steps,
                 );
-                let (selected_arm, is_exploration, selected_arm_score) =
+                let (mut selected_arm, mut is_exploration, mut selected_arm_score) =
                     bandit.select_arm_contextual_scored_with_mask(
                         &pred_label,
                         has_shared_objects,
@@ -1513,6 +1550,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         cpg_path_is_pool_drain,
                         &eligible_arms,
                     );
+                // PKG-21A: Real `shadow-scheduler` (`discounted_arm_states`) readback & tie-breaker
+                // so discounted arm states actively inform the next arm decision (never write-only!).
+                let (tb_arm, tb_disc_score, tb_switched) = apply_discounted_arm_tie_breaker(
+                    selected_arm,
+                    selected_arm_score,
+                    is_exploration,
+                    &eligible_arms,
+                    &discounted_arm_states,
+                    &bandit,
+                );
+                if tb_switched && tb_arm != selected_arm {
+                    let orig_arm = selected_arm;
+                    let _ = bandit.cancel_pending_selections(orig_arm);
+                    let mut single_mask = std::collections::HashSet::new();
+                    single_mask.insert(tb_arm);
+                    let (re_arm, re_exp, re_sc) = bandit.select_arm_contextual_scored_with_mask(
+                        &pred_label,
+                        has_shared_objects,
+                        has_oracle_feed,
+                        cpg_path_is_pool_drain,
+                        &single_mask,
+                    );
+                    selected_arm = re_arm;
+                    is_exploration = re_exp;
+                    selected_arm_score = re_sc;
+                    println!(
+                        "[DiscountedSchedulerReadback] tie_break_override={} -> {} (discounted_score={:.4})",
+                        orig_arm.name(),
+                        selected_arm.name(),
+                        tb_disc_score
+                    );
+                } else if tb_disc_score.is_finite() {
+                    println!(
+                        "[DiscountedSchedulerReadback] arm={} discounted_score={:.4} tracked_arms={}",
+                        selected_arm.name(),
+                        tb_disc_score,
+                        discounted_arm_states.len()
+                    );
+                }
                 let active_arm_penalty = bandit.cognee_penalty_offset.get(&selected_arm).copied().unwrap_or(0.0);
                 let arm_cap_profile = selected_arm.capability_profile();
                 println!(
@@ -1701,17 +1777,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .or_else(|| neo4j_map.get(&wt_triplet_id))
                         .copied()
                         .unwrap_or((0, 0.0));
-                    let wt_kuzu_hints = if wt == &resolved_ctx.target_name {
-                        kuzu_hints.clone()
-                    } else {
-                        kuzu_cache
-                            .lookup_w1_w10_hints(
+                    // PKG-21A Blindreview #1: Second Kùzu read path strictly preserves and propagates
+                    // `KuzuReadOutcome` (`IndexUnavailableFailClosed` / `StructuralFallbackIncomplete` /
+                    // `LockedDegraded`) identically to the primary path (`FreshIndex(empty)` != `IndexUnavailableFailClosed`).
+                    let (wt_kuzu_hints, wt_kuzu_outcome, wt_kuzu_source_detail) =
+                        if wt == &resolved_ctx.target_name {
+                            (kuzu_hints.clone(), kuzu_outcome, kuzu_source_detail.clone())
+                        } else {
+                            let wt_res = kuzu_cache.lookup_w1_w10_hints(
                                 &storage_router,
                                 &wt_seed.target_module,
                                 &wt_seed.target_function,
-                            )
-                            .hints
-                    };
+                            );
+                            if !wt_res.outcome.is_complete_index() {
+                                eprintln!(
+                                    "[KuzuCache][FAIL_CLOSED][WORKER_IPC] target={} outcome={:?} hints={} source={}",
+                                    wt,
+                                    wt_res.outcome,
+                                    wt_res.hints.len(),
+                                    wt_res.source_detail
+                                );
+                            }
+                            let safe_hints = if wt_res.outcome
+                                == shadow_rust_controller::kuzu_cache::KuzuReadOutcome::IndexUnavailableFailClosed
+                            {
+                                Vec::new()
+                            } else {
+                                wt_res.hints
+                            };
+                            (safe_hints, wt_res.outcome, wt_res.source_detail)
+                        };
                     let wt_dims = shadow_rust_controller::scheduler_mmode::MissionDimensions::new(
                         wt_seed.target_protocol.clone(),
                         [
@@ -1744,6 +1839,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         wt_neo_ucb1,
                         &wt_kuzu_hints,
                         wt_elite_bonus,
+                    );
+                    let _ = storage_router.stamp_kuzu_read_outcome_in_control(
+                        wt,
+                        wt_kuzu_outcome,
+                        &wt_kuzu_source_detail,
                     );
                 }
                 if !dry_run && seen_intake_targets.insert(resolved_ctx.target_name.clone()) {
@@ -3949,14 +4049,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let drop_n = live_recent_candidates.len() - 20;
                     live_recent_candidates.drain(0..drop_n);
                 }
-                let arm_disc_state = discounted_arm_states
-                    .entry(selected_arm)
-                    .or_insert_with(|| shadow_scheduler::DiscountedUcbArmState::new(selected_arm.name()));
-                arm_disc_state.record_step(
-                    true,
-                    final_reward,
-                    shadow_scheduler::DEFAULT_DISCOUNT_GAMMA,
-                );
+                if bandit_decision.should_record_pull {
+                    discounted_arm_states
+                        .entry(selected_arm)
+                        .or_insert_with(|| shadow_scheduler::DiscountedUcbArmState::new(selected_arm.name()));
+                    for (&arm_key, arm_disc_state) in &mut discounted_arm_states {
+                        arm_disc_state.record_step(
+                            arm_key == selected_arm,
+                            final_reward,
+                            shadow_scheduler::DEFAULT_DISCOUNT_GAMMA,
+                        );
+                    }
+                }
                 let pareto_fitness_5d = shadow_scheduler::ParetoFitness5D {
                     edge_coverage: coverage_estimate,
                     state_novelty: (measured_novel_states as f64 / 1000.0).clamp(0.0, 1.0),
@@ -5196,6 +5300,89 @@ fn select_next_adaptive_mission_idx_with_neo4j(
         DAEMON_TOOL_POLICY_VERSION,
         neo4j_visit_and_ucb1_map,
     )
+}
+
+/// Real `shadow-scheduler` (`DiscountedUcbArmState`) readback & tie-breaker (`PKG-21A`).
+/// Reads `discounted_arm_states` back into Level-2 arm selection (eliminating write-only state):
+/// when not in forced exploration and another eligible, available arm is within a tight UCB tie
+/// band (`<= 0.12`) of `selected_arm` while showing a strictly stronger recent discounted score
+/// (`cand_disc > sel_disc + 0.05`), promotes that fresher arm as the next decision.
+#[allow(dead_code)]
+fn apply_discounted_arm_tie_breaker(
+    selected_arm: ToolArm,
+    selected_score: f64,
+    is_exploration: bool,
+    eligible_arms: &std::collections::HashSet<ToolArm>,
+    discounted_arm_states: &std::collections::HashMap<ToolArm, shadow_scheduler::DiscountedUcbArmState>,
+    bandit: &shadow_rust_controller::scheduler::Ucb1Bandit,
+) -> (ToolArm, f64, bool) {
+    if discounted_arm_states.is_empty() {
+        return (selected_arm, f64::NAN, false);
+    }
+    let total_disc_pulls: f64 = discounted_arm_states
+        .values()
+        .map(|s| s.discounted_pulls)
+        .sum::<f64>()
+        .max(1.0);
+    let sel_disc = discounted_arm_states
+        .get(&selected_arm)
+        .map(|s| s.score(total_disc_pulls, bandit.exploration_c))
+        .unwrap_or(f64::NAN);
+
+    if is_exploration || !sel_disc.is_finite() {
+        return (selected_arm, sel_disc, false);
+    }
+
+    let sel_base_ucb = bandit
+        .arms
+        .get(&selected_arm)
+        .map(|st| {
+            let pen = bandit.cognee_penalty_offset.get(&selected_arm).copied().unwrap_or(0.0);
+            if st.pulls == 0 {
+                selected_score
+            } else {
+                st.empirical_mean
+                    + bandit.exploration_c * ((bandit.total_steps.max(1) as f64).ln() / st.pulls as f64).sqrt()
+                    + pen
+            }
+        })
+        .unwrap_or(selected_score);
+
+    let mut best_arm = selected_arm;
+    let mut best_disc = sel_disc;
+    for (&cand_arm, cand_state) in discounted_arm_states {
+        if cand_arm == selected_arm
+            || !eligible_arms.contains(&cand_arm)
+            || bandit.unavailable_arms.contains(&cand_arm)
+            || cand_state.raw_pulls == 0
+        {
+            continue;
+        }
+        let cand_disc = cand_state.score(total_disc_pulls, bandit.exploration_c);
+        if !cand_disc.is_finite() || cand_disc <= best_disc + 0.05 {
+            continue;
+        }
+        let cand_base_ucb = bandit
+            .arms
+            .get(&cand_arm)
+            .map(|st| {
+                let pen = bandit.cognee_penalty_offset.get(&cand_arm).copied().unwrap_or(0.0);
+                if st.pulls == 0 {
+                    sel_base_ucb
+                } else {
+                    st.empirical_mean
+                        + bandit.exploration_c * ((bandit.total_steps.max(1) as f64).ln() / st.pulls as f64).sqrt()
+                        + pen
+                }
+            })
+            .unwrap_or(sel_base_ucb);
+        // Only break genuine near-ties in base UCB1 so Cognee penalties & exploration stay authoritative.
+        if (sel_base_ucb - cand_base_ucb).abs() <= 0.12 {
+            best_arm = cand_arm;
+            best_disc = cand_disc;
+        }
+    }
+    (best_arm, best_disc, best_arm != selected_arm)
 }
 
 fn push_sat_witness_entry(
@@ -7380,5 +7567,45 @@ mod candidate_input_tests {
         assert!(!ptb_str.contains("vec_map"));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_pkg21_discounted_arm_tie_breaker_promotes_fresher_arm_on_near_tie() {
+        let mut bandit = shadow_rust_controller::scheduler::Ucb1Bandit::default();
+        // Give both MovyFuzzer and Z3Cvc5Smt equal lifetime pulls & mean (a UCB1 tie!)
+        for _ in 0..4 {
+            bandit.update_reward(ToolArm::MovyFuzzer, 0.5);
+            bandit.update_reward(ToolArm::Z3Cvc5Smt, 0.5);
+        }
+        let mut disc = std::collections::HashMap::new();
+        let mut s_movy = shadow_scheduler::DiscountedUcbArmState::new(ToolArm::MovyFuzzer.name());
+        let mut s_smt = shadow_scheduler::DiscountedUcbArmState::new(ToolArm::Z3Cvc5Smt.name());
+        // MovyFuzzer succeeded early then stalled (0.0); Z3Cvc5Smt succeeded recently (0.8)
+        for _ in 0..3 {
+            s_movy.record_step(true, 0.8, shadow_scheduler::DEFAULT_DISCOUNT_GAMMA);
+            s_smt.record_step(false, 0.0, shadow_scheduler::DEFAULT_DISCOUNT_GAMMA);
+        }
+        for _ in 0..5 {
+            s_movy.record_step(true, 0.0, shadow_scheduler::DEFAULT_DISCOUNT_GAMMA);
+            s_smt.record_step(true, 0.8, shadow_scheduler::DEFAULT_DISCOUNT_GAMMA);
+        }
+        disc.insert(ToolArm::MovyFuzzer, s_movy);
+        disc.insert(ToolArm::Z3Cvc5Smt, s_smt);
+
+        let mut eligible = std::collections::HashSet::new();
+        eligible.insert(ToolArm::MovyFuzzer);
+        eligible.insert(ToolArm::Z3Cvc5Smt);
+
+        let (chosen, disc_score, switched) = super::apply_discounted_arm_tie_breaker(
+            ToolArm::MovyFuzzer,
+            1.2,
+            false,
+            &eligible,
+            &disc,
+            &bandit,
+        );
+        assert!(switched, "PKG-21A: discounted_arm_states readback must break UCB1 near-tie");
+        assert_eq!(chosen, ToolArm::Z3Cvc5Smt);
+        assert!(disc_score.is_finite());
     }
 }

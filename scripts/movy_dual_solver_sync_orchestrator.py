@@ -1583,21 +1583,39 @@ def read_lockfree_kuzu_summary_and_dual_graph(
     workspace_dir: Path | None = None,
     max_age_secs: float = 900.0,
 ) -> dict:
-    """Lock-free reader for `<ipc_dir>/kuzu_l2_summary.json` and `data/memory/dual_graph_state.json`.
+    """Lock-free reader for `<ipc_dir>/kuzu_l2_summary.json`, `<ipc_dir>/movy_l0_l9_status.json`,
+    and `data/memory/dual_graph_state.json`.
 
-    Avoids spawning a 30s Kùzu subprocess when `shadow-movy-engine` has already published a fresh
-    schema-valid L2 summary or holds the Kùzu writer lock (`F-38`).
+    Strictly fail-closed (OpenClaw Blindreview #2, `PKG-21B`): if `kuzu_index_complete == False`
+    or `index_status == "WITHDRAWN_FAIL_CLOSED"` in either `kuzu_l2_summary.json` or
+    `movy_l0_l9_status.json`, forces `fresh = False`, `index_complete = False`, and
+    `index_status = "WITHDRAWN_FAIL_CLOSED"`.
     """
     eff_ipc = ipc_dir or SHM_IPC
     ws = workspace_dir or WORKSPACE_DIR
     summary_path = os.path.join(eff_ipc, "kuzu_l2_summary.json")
+    status_path = os.path.join(eff_ipc, "movy_l0_l9_status.json")
     dual_graph_candidates = [
         ws / "data" / "memory" / "dual_graph_state.json",
         Path(BASE_DIR) / "Shadow1" / "data" / "memory" / "dual_graph_state.json",
     ]
+    status_data: dict = {}
+    status_present = False
+    if os.path.isfile(status_path):
+        try:
+            with open(status_path, "r", encoding="utf-8") as stf:
+                loaded_st = json.load(stf)
+            if isinstance(loaded_st, dict):
+                status_data = loaded_st
+                status_present = True
+        except Exception:
+            status_data = {}
+
     summary_data: dict = {}
     summary_present = False
     fresh = False
+    index_complete = False
+    index_status = "WITHDRAWN_FAIL_CLOSED"
     if os.path.isfile(summary_path):
         try:
             with open(summary_path, "r", encoding="utf-8") as sf:
@@ -1608,10 +1626,34 @@ def read_lockfree_kuzu_summary_and_dual_graph(
                 age_secs = max(0.0, time.time() - os.path.getmtime(summary_path))
                 nodes = int(loaded.get("kuzu_nodes") or loaded.get("nodes") or 0)
                 schema_ok = bool(loaded.get("kuzu_schema_valid", loaded.get("schema_valid", False)))
-                index_ok = bool(loaded.get("kuzu_index_complete", True))
-                fresh = (age_secs <= max_age_secs) and (schema_ok or index_ok) and (nodes > 0)
+                raw_sum_complete = loaded.get("kuzu_index_complete")
+                sum_idx_status = str(loaded.get("index_status") or "").strip().upper()
+                raw_st_complete = status_data.get("kuzu_index_complete") if status_present else None
+                st_idx_status = str(status_data.get("index_status") or "").strip().upper() if status_present else ""
+                st_state = str(status_data.get("status") or "").strip().upper() if status_present else ""
+
+                explicitly_withdrawn = (
+                    (raw_sum_complete is False)
+                    or (sum_idx_status == "WITHDRAWN_FAIL_CLOSED")
+                    or (raw_st_complete is False)
+                    or (st_idx_status == "WITHDRAWN_FAIL_CLOSED")
+                    or (st_state == "DEGRADED")
+                )
+                if explicitly_withdrawn:
+                    index_complete = False
+                    index_status = "WITHDRAWN_FAIL_CLOSED"
+                    fresh = False
+                else:
+                    index_complete = bool(
+                        raw_sum_complete is True
+                        and (raw_st_complete is None or raw_st_complete is True)
+                    )
+                    index_status = "COMPLETE" if index_complete else "WITHDRAWN_FAIL_CLOSED"
+                    fresh = (age_secs <= max_age_secs) and schema_ok and index_complete and (nodes > 0)
         except Exception:
-            pass
+            index_complete = False
+            index_status = "WITHDRAWN_FAIL_CLOSED"
+            fresh = False
 
     dual_graph_data: dict = {}
     dual_graph_path_used = None
@@ -1630,12 +1672,17 @@ def read_lockfree_kuzu_summary_and_dual_graph(
     return {
         "summary_present": summary_present,
         "summary_path": summary_path,
+        "status_present": status_present,
+        "status_path": status_path,
         "fresh": fresh,
+        "index_complete": index_complete,
+        "index_status": index_status,
         "nodes": int(summary_data.get("kuzu_nodes") or summary_data.get("nodes") or 0),
         "edges": int(summary_data.get("kuzu_edges") or summary_data.get("edges") or 0),
         "w_hits": int(summary_data.get("w1_w10_total_hits") or summary_data.get("total_w_hits") or 0),
         "schema_valid": bool(summary_data.get("kuzu_schema_valid", summary_data.get("schema_valid", False))),
         "kuzu_l2_summary": summary_data,
+        "movy_l0_l9_status": status_data,
         "dual_graph_present": bool(dual_graph_data),
         "dual_graph_path": dual_graph_path_used,
         "dual_graph_nodes": len(dual_graph_data.get("nodes", []) or dual_graph_data.get("protocol_nodes", []) or []),
@@ -2619,6 +2666,155 @@ def _map_protocol_name_to_target(proto_name: str) -> str:
     return "cetus_clmm"
 
 
+def _classify_defect_tags(text: str) -> list[str]:
+    low = str(text or "").lower()
+    mapping = [
+        ("oracle_staleness", ("oracle", "pyth", "price", "apm", "confidence", "staleness", "x_oracle")),
+        ("rounding_precision_loss", ("round", "precision", "mul_div", "shlw", "bitshift", "sqrt_price", "tick", "clmm")),
+        ("flash_loan_hot_potato", ("flash", "hot_potato", "receipt", "repay")),
+        ("liquidation_solvency", ("liquidat", "solvency", "collateral", "debt", "ltv", "util_rate", "deadlock", "reserve")),
+        ("cap_access_control", ("cap", "admin", "owner", "upgrade", "acl", "permission", "sender")),
+        ("shared_object_version_skew", ("shared", "version", "epoch", "wrapped", "dynamic_field", "object")),
+        ("cross_protocol_ptb", ("cross", "combo", "router", "aggregator", "vault", "ptb", "bridge")),
+    ]
+    classes = [cls for cls, kws in mapping if any(kw in low for kw in kws)]
+    return classes or ["general_move_invariant"]
+
+
+def load_bq_and_corpus_defect_signatures(
+    workspace_dir: Path | None = None,
+    max_corpus_rows: int = 240,
+) -> dict[str, Any]:
+    """Load BigQuery mirror (`data/bigquery_mirror/verified_findings_bq_mirror.json`) and
+    Move security corpus (`data/corpus/full_sui_move_security_corpus.jsonl`) defect signatures
+    for the 64-dim Kùzu vector query bank (`PKG-21B`)."""
+    ws = workspace_dir or WORKSPACE_DIR
+    signatures: list[dict[str, Any]] = []
+    bq_count = 0
+    corpus_count = 0
+    defect_classes_seen: set[str] = set()
+
+    # 1. BigQuery mirror findings
+    bq_path = ws / "data" / "bigquery_mirror" / "verified_findings_bq_mirror.json"
+    if bq_path.is_file():
+        try:
+            raw_bq = json.loads(bq_path.read_text(encoding="utf-8"))
+            items = raw_bq if isinstance(raw_bq, list) else (raw_bq.get("findings") or [])
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    continue
+                fid = str(item.get("finding_id") or f"BQ-{idx:03d}").strip()
+                proto = str(item.get("primary_protocol") or "").strip()
+                sec_proto = str(item.get("secondary_protocol") or "").strip()
+                feed_src = str(item.get("economic_feed_source") or "").strip()
+                feed_tgt = str(item.get("economic_feed_target") or "").strip()
+                hypo = str(item.get("autonomous_ai_threat_hypothesis") or "").strip()
+                atk = str(item.get("attack_type") or "").strip()
+                sev = str(item.get("mandiant_severity") or "MEDIUM").strip()
+                # Skip empty/placeholder router-test items with zero semantic text
+                if fid.startswith("FIND-RUST-ROUTER-TEST") or (proto.lower() == "system" and len(hypo) < 20):
+                    continue
+                fn_name = feed_src.split("::")[-1] if "::" in feed_src else feed_src
+                mod_name = feed_src.split("::")[0] if "::" in feed_src else sec_proto
+                combined_txt = f"{proto} {sec_proto} {feed_src} {feed_tgt} {atk} {hypo}"
+                d_classes = _classify_defect_tags(combined_txt)
+                defect_classes_seen.update(d_classes)
+                bq_count += 1
+                signatures.append(
+                    {
+                        "signature_id": f"BQ::{fid}",
+                        "source": "bigquery_mirror",
+                        "node_kind": "BqDefectSignature",
+                        "protocol": proto or "Sui_DeFi",
+                        "target_name": _map_protocol_name_to_target(proto) if proto else "multi_target",
+                        "module_name": mod_name[:128],
+                        "function_name": (fn_name or fid)[:128],
+                        "defect_class": d_classes[0],
+                        "defect_classes": d_classes,
+                        "defect_tags": ",".join(sorted(set(d_classes + [sev, atk]))),
+                        "code_text": combined_txt[:1500],
+                        "severity": sev,
+                        "takes_mut_state": True,
+                        "hot_potato_count": 1 if "flash_loan_hot_potato" in d_classes else 0,
+                    }
+                )
+        except Exception:
+            pass
+
+    # 2. Move Security Corpus JSONL (.move entries with real AST/spec/hot-potato/security signals)
+    corpus_path = ws / "data" / "corpus" / "full_sui_move_security_corpus.jsonl"
+    if corpus_path.is_file():
+        try:
+            seen_corpus_mods: set[str] = set()
+            with open(corpus_path, "r", encoding="utf-8", errors="ignore") as cf:
+                for line in cf:
+                    if corpus_count >= max_corpus_rows:
+                        break
+                    if not line.strip():
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(rec, dict) or rec.get("file_extension") != ".move":
+                        continue
+                    rel_path = str(rec.get("relative_path") or "")
+                    # Exclude test files to focus on protocol implementation patterns
+                    if "/tests/" in rel_path.replace("\\", "/") or rel_path.endswith("_tests.move"):
+                        continue
+                    mod_id = str(rec.get("module_identifier") or "").strip()
+                    ast_raw = rec.get("ast_summary_json") or "{}"
+                    try:
+                        ast_obj = json.loads(ast_raw) if isinstance(ast_raw, str) else (ast_raw if isinstance(ast_raw, dict) else {})
+                    except Exception:
+                        ast_obj = {}
+                    funcs = ast_obj.get("functions") or []
+                    if not funcs:
+                        continue
+                    content = str(rec.get("content") or "")[:1024]
+                    hot_potato = int(rec.get("hot_potato_count") or 0)
+                    spec_clauses = int(rec.get("spec_clause_count") or 0)
+                    fn_names = [str(fn.get("name") or "") for fn in funcs if isinstance(fn, dict) and fn.get("name")]
+                    takes_mut = any(bool(fn.get("takes_mut_state")) for fn in funcs if isinstance(fn, dict))
+                    combined_txt = f"{rel_path} {mod_id} {' '.join(fn_names[:8])} {content}"
+                    d_classes = _classify_defect_tags(combined_txt)
+                    # Keep diverse modules across all defect classes
+                    dedup_key = f"{mod_id}:{d_classes[0]}"
+                    if dedup_key in seen_corpus_mods and hot_potato == 0 and spec_clauses == 0:
+                        continue
+                    seen_corpus_mods.add(dedup_key)
+                    defect_classes_seen.update(d_classes)
+                    corpus_count += 1
+                    doc_id = str(rec.get("doc_id") or f"CORPUS-{corpus_count:04d}")
+                    signatures.append(
+                        {
+                            "signature_id": f"CORPUS::{doc_id}",
+                            "source": "move_security_corpus",
+                            "node_kind": "CorpusDefectSignature",
+                            "protocol": mod_id.split("::")[0] if "::" in mod_id else "sui_move",
+                            "target_name": _map_protocol_name_to_target(rel_path or mod_id),
+                            "module_name": mod_id[:128],
+                            "function_name": (fn_names[0] if fn_names else mod_id)[:128],
+                            "defect_class": d_classes[0],
+                            "defect_classes": d_classes,
+                            "defect_tags": ",".join(sorted(set(d_classes + [str(rec.get("knowledge_store_class") or "corpus")]))),
+                            "code_text": combined_txt[:1500],
+                            "severity": "HIGH" if (takes_mut or hot_potato > 0) else "MEDIUM",
+                            "takes_mut_state": takes_mut,
+                            "hot_potato_count": hot_potato,
+                        }
+                    )
+        except Exception:
+            pass
+
+    return {
+        "signatures": signatures,
+        "bq_count": bq_count,
+        "corpus_count": corpus_count,
+        "defect_classes": sorted(defect_classes_seen),
+    }
+
+
 EVAL_373740_TOTAL_ROWS = 373740
 EVAL_373740_WINDOW_SIZE = 5000
 _EVAL_373740_CYCLE_COUNTER = 0
@@ -2784,6 +2980,11 @@ def load_supplemental_corpus_and_mission_sources(
         except Exception:
             pass
     stats["eval_373740_selected_rows"] = len(top_eval_vectors)
+
+    bq_corpus_data = load_bq_and_corpus_defect_signatures(workspace_dir=ws)
+    stats["bq_defect_signatures_count"] = bq_corpus_data["bq_count"]
+    stats["corpus_defect_signatures_count"] = bq_corpus_data["corpus_count"]
+    stats["bq_corpus_defect_classes"] = bq_corpus_data["defect_classes"]
 
     res = {
         "stats": stats,
@@ -3070,6 +3271,8 @@ def generate_target_movy_controls(
             "oracle_eval_metrics",
             "cpg_vector_boost_factor",
             "kuzu_vector_similarity_matches",
+            "bq_corpus_vector_matches_count",
+            "bq_corpus_defect_classes_matched",
         ):
             if keep_key in existing:
                 payload[keep_key] = existing[keep_key]

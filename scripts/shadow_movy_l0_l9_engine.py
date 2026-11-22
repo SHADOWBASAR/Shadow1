@@ -2378,7 +2378,22 @@ class MovyOfflineEngine:
                         if isinstance(res.get("taint_flows"), list):
                             cpg_info["taint_flows"].extend(res["taint_flows"])
 
-                # Seed known Cetus/NAVI/Suilend/DeepBook DomainPatternNode vectors alongside CpgNodes
+                # Seed DomainPatternNode + BigQuery Mirror + Move Security Corpus defect signatures (`PKG-20B`, `PKG-21B`)
+                bq_corpus_sigs: List[Dict[str, Any]] = []
+                try:
+                    from pathlib import Path as _Path
+                    from scripts.movy_dual_solver_sync_orchestrator import load_bq_and_corpus_defect_signatures
+
+                    bq_corpus_data = load_bq_and_corpus_defect_signatures(
+                        workspace_dir=_Path(self.repo_root),
+                    )
+                    bq_corpus_sigs = list(bq_corpus_data.get("signatures") or [])
+                    cpg_info["bq_defect_signatures_count"] = int(bq_corpus_data.get("bq_count") or 0)
+                    cpg_info["corpus_defect_signatures_count"] = int(bq_corpus_data.get("corpus_count") or 0)
+                    cpg_info["bq_corpus_defect_classes"] = list(bq_corpus_data.get("defect_classes") or [])
+                except Exception:
+                    bq_corpus_sigs = []
+
                 if hasattr(cpg_engine, "upsert_cpg_vectors"):
                     pattern_records: List[Dict[str, Any]] = []
                     for idx, pat in enumerate((domain_patterns or [])[:120], start=1):
@@ -2408,30 +2423,93 @@ class MovyOfflineEngine:
                                 ),
                             }
                         )
+                    for sig in bq_corpus_sigs:
+                        sig_id = str(sig.get("signature_id") or "")
+                        if not sig_id:
+                            continue
+                        sig_vec = compute_move_cpg_feature_vector(
+                            function_name=str(sig.get("function_name") or ""),
+                            module_id=str(sig.get("module_name") or ""),
+                            target_name=str(sig.get("target_name") or sig.get("protocol") or ""),
+                            code_text=str(sig.get("code_text") or ""),
+                            defect_tags=str(sig.get("defect_tags") or ""),
+                            taint_count=2 if sig.get("source") == "bigquery_mirror" else 1,
+                            shared_writes_count=1 if sig.get("takes_mut_state") else 0,
+                        )
+                        sig["_embedding"] = sig_vec
+                        pattern_records.append(
+                            {
+                                "vector_id": sig_id,
+                                "node_kind": str(sig.get("node_kind") or "BqDefectSignature"),
+                                "source_id": sig_id,
+                                "target_name": str(sig.get("target_name") or sig.get("protocol") or ""),
+                                "function_name": str(sig.get("function_name") or ""),
+                                "defect_tags": str(sig.get("defect_tags") or ""),
+                                "embedding": sig_vec,
+                            }
+                        )
                     if pattern_records:
                         cpg_engine.upsert_cpg_vectors(pattern_records)
+                        cpg_info["bq_corpus_vectors_persisted"] = len(bq_corpus_sigs)
 
-                # Reader: query_similar_cpg_functions against canonical DeFi defect probes -> live boosts
+                # Reader: query_similar_cpg_functions against canonical + ALL BigQuery/Corpus defect classes -> live boosts
                 if hasattr(cpg_engine, "query_similar_cpg_functions"):
+                    query_probes: List[Tuple[str, str, str, str, List[float]]] = []
                     canonical_defect_probes = [
                         ("cetus_rounding_shlw", "cetus_clmm", "checked_shlw", "A1,B1,rounding,bitshift,clmm,liquidity,swap,sqrt_price"),
                         ("navi_suilend_oracle_solvency", "suilend", "liquidate", "E1,E2,B4,D1,oracle,pyth,staleness,collateral,debt,reserve"),
                         ("flash_loan_hot_potato", "navi_prime", "flash_loan", "F1,F2,flash_loan,hot_potato,receipt,repay,balance"),
                         ("deepbook_cap_version_skew", "deepbook", "balance_manager", "D2,D5,C3,W2,cap,admin,upgrade,version,shared_object"),
                     ]
+                    for probe_id, p_target, p_fn, p_tags in canonical_defect_probes:
+                        query_probes.append((
+                            probe_id,
+                            "canonical_probe",
+                            probe_id,
+                            p_tags,
+                            compute_move_cpg_feature_vector(
+                                function_name=p_fn,
+                                target_name=p_target,
+                                code_text=p_tags,
+                                defect_tags=p_tags,
+                                taint_count=2,
+                                shared_writes_count=1,
+                            ),
+                        ))
+
+                    # Build deduplicated query bank covering every BigQuery & Corpus defect class
+                    seen_probe_buckets: Set[str] = set()
+                    for sig in bq_corpus_sigs:
+                        d_cls = str(sig.get("defect_class") or "general_move_invariant")
+                        src_kind = str(sig.get("source") or "bigquery_mirror")
+                        bucket_key = f"{src_kind}:{d_cls}:{sig.get('target_name') or ''}"
+                        if bucket_key in seen_probe_buckets and len(seen_probe_buckets) >= 32:
+                            continue
+                        seen_probe_buckets.add(bucket_key)
+                        emb = sig.get("_embedding") or compute_move_cpg_feature_vector(
+                            function_name=str(sig.get("function_name") or ""),
+                            module_id=str(sig.get("module_name") or ""),
+                            target_name=str(sig.get("target_name") or sig.get("protocol") or ""),
+                            code_text=str(sig.get("code_text") or ""),
+                            defect_tags=str(sig.get("defect_tags") or ""),
+                            taint_count=2 if src_kind == "bigquery_mirror" else 1,
+                            shared_writes_count=1 if sig.get("takes_mut_state") else 0,
+                        )
+                        query_probes.append((
+                            str(sig.get("signature_id") or bucket_key),
+                            src_kind,
+                            d_cls,
+                            str(sig.get("defect_tags") or ""),
+                            emb,
+                        ))
+
                     seen_hit_ids: Set[str] = set()
                     vector_hits: List[Dict[str, Any]] = []
                     target_boosts: Dict[str, float] = {}
                     fn_boosts: Dict[str, float] = {}
-                    for probe_id, p_target, p_fn, p_tags in canonical_defect_probes:
-                        q_vec = compute_move_cpg_feature_vector(
-                            function_name=p_fn,
-                            target_name=p_target,
-                            code_text=p_tags,
-                            defect_tags=p_tags,
-                            taint_count=2,
-                            shared_writes_count=1,
-                        )
+                    matched_bq_corpus_classes: Set[str] = set()
+                    bq_corpus_hits_count = 0
+                    for probe_id, probe_source, probe_dcls, _p_tags, q_vec in query_probes:
                         matches = cpg_engine.query_similar_cpg_functions(
                             q_vec,
                             top_k=10,
@@ -2450,17 +2528,28 @@ class MovyOfflineEngine:
                                 target_boosts[t_key] = max(target_boosts.get(t_key, 1.0), boost)
                             if f_key:
                                 fn_boosts[f_key] = max(fn_boosts.get(f_key, 1.0), boost)
+                            if probe_source in ("bigquery_mirror", "move_security_corpus"):
+                                matched_bq_corpus_classes.add(probe_dcls)
+                                bq_corpus_hits_count += 1
                             if vid and vid not in seen_hit_ids:
                                 seen_hit_ids.add(vid)
-                                vector_hits.append({**m, "matched_probe": probe_id, "boost_factor": boost})
+                                vector_hits.append({
+                                    **m,
+                                    "matched_probe": probe_id,
+                                    "matched_source": probe_source,
+                                    "matched_defect_class": probe_dcls,
+                                    "boost_factor": boost,
+                                })
 
                     cpg_info["cpg_vector_hits"] = sorted(
                         vector_hits,
                         key=lambda item: float(item.get("similarity") or 0.0),
                         reverse=True,
-                    )[:40]
+                    )[:60]
                     cpg_info["vector_boosts_by_target"] = target_boosts
                     cpg_info["vector_boosts_by_function"] = fn_boosts
+                    cpg_info["bq_corpus_vector_matches_count"] = bq_corpus_hits_count
+                    cpg_info["matched_bq_corpus_defect_classes"] = sorted(matched_bq_corpus_classes)
 
                 if not cpg_info["taint_flows"] and getattr(cpg_engine, "conn", None) is not None:
                     try:
@@ -2942,6 +3031,8 @@ class MovyOfflineEngine:
                 "nonlinear_metrics": nonlinear_metrics,
                 "cpg_vector_boost_factor": cpg_vector_boost,
                 "kuzu_vector_similarity_matches": cpg_vector_matches,
+                "bq_corpus_vector_matches_count": int(bundle.get("bq_corpus_vector_matches_count") or 0),
+                "bq_corpus_defect_classes_matched": list(bundle.get("bq_corpus_defect_classes_matched") or []),
                 "oracle_mutation_generation": oracle_mutation_gen,
                 "oracle_invariant_family": oracle_family,
                 "oracle_eval_metrics": eval_metrics,
@@ -3345,6 +3436,8 @@ class MovyOfflineEngine:
             bundle["cpg_vector_boost_factor"] = t_vec_boost
             bundle["cpg_vector_function_boosts"] = dict(vec_fn_boosts)
             bundle["cpg_vector_similarity_matches"] = (matching_hits or vec_hits)[:10]
+            bundle["bq_corpus_vector_matches_count"] = int(cpg_sync.get("bq_corpus_vector_matches_count") or 0)
+            bundle["bq_corpus_defect_classes_matched"] = list(cpg_sync.get("matched_bq_corpus_defect_classes") or [])
         for coupling in (synthesis.get("two_pool_couplings") or []) + (synthesis.get("n_pool_dynamic_couplings") or []):
             if isinstance(coupling, dict):
                 protos = coupling.get("protocols") or []
@@ -3379,6 +3472,10 @@ class MovyOfflineEngine:
                 "populated": cpg_sync.get("populated", False),
                 "taint_flows_count": len(cpg_sync.get("taint_flows", [])),
                 "cpg_vector_hits_count": len(cpg_sync.get("cpg_vector_hits", [])),
+                "bq_defect_signatures_count": int(cpg_sync.get("bq_defect_signatures_count") or 0),
+                "corpus_defect_signatures_count": int(cpg_sync.get("corpus_defect_signatures_count") or 0),
+                "bq_corpus_vector_matches_count": int(cpg_sync.get("bq_corpus_vector_matches_count") or 0),
+                "matched_bq_corpus_defect_classes": list(cpg_sync.get("matched_bq_corpus_defect_classes") or []),
                 "vector_boosts_by_target": cpg_sync.get("vector_boosts_by_target", {}),
                 "stats": cpg_sync.get("stats", {}),
             },
