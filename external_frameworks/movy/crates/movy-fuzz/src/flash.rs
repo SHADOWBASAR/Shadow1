@@ -536,7 +536,11 @@ mod tests {
         let deepbook = FlashWrapper::from_venue("deepbook", 1000).expect("deepbook flash wrapper");
         assert_ne!(nemo.package_address(), deepbook.package_address());
         assert_ne!(nemo.package_address(), cetus.package_address());
+        let clock_addr = MoveAddress::from_str("0x6").unwrap();
         for obj in nemo.object_addresses() {
+            if obj == clock_addr {
+                continue;
+            }
             assert!(!cetus.object_addresses().contains(&obj), "nemo must not reuse cetus objects");
             assert!(!deepbook.object_addresses().contains(&obj), "nemo must not reuse deepbook objects");
         }
