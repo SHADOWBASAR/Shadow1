@@ -28,6 +28,7 @@ def load_verified_records(store: Path, *, max_files: int = 2048) -> dict[str, An
     if manifest["file_count"] != len(rows):
         raise KnowledgeStoreUnavailable("manifest count mismatch")
     names: set[str] = set()
+    record_ids: set[str] = set()
     admitted: list[dict[str, Any]] = []
     pending: list[str] = []
     for entry in rows:
@@ -47,6 +48,10 @@ def load_verified_records(store: Path, *, max_files: int = 2048) -> dict[str, An
                 hashlib.sha256(raw).hexdigest() != entry["sha256"]):
             raise KnowledgeStoreUnavailable("manifested record differs")
         record = json.loads(raw)
+        record_id = record.get("record_id") if isinstance(record, dict) else None
+        if not isinstance(record_id, str) or not record_id.strip() or record_id in record_ids:
+            raise KnowledgeStoreUnavailable("invalid or duplicate record id")
+        record_ids.add(record_id)
         review = record.get("review") if isinstance(record, dict) else None
         if not isinstance(review, dict) or review.get("status") != "approved":
             pending.append(name)
@@ -61,7 +66,7 @@ def load_verified_records(store: Path, *, max_files: int = 2048) -> dict[str, An
                         isinstance(src.get("revision"), str) and src["revision"] for src in sources)):
             pending.append(name)
             continue
-        admitted.append({"record_id": record.get("record_id"), "filename": name,
+        admitted.append({"record_id": record_id, "filename": name,
                          "sha256": entry["sha256"], "tier": "E1_REVIEWED_PRIOR"})
     return {"store_name": manifest.get("store_name"),
             "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),

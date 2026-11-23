@@ -65,3 +65,15 @@ def test_tamper_rejected_without_record_or_graph_side_effect(tmp_path):
     with pytest.raises(KnowledgeStoreUnavailable, match="differs"):
         load_verified_records(copy)
     assert not list(tmp_path.rglob("*.db"))
+
+
+def test_same_record_id_in_two_manifested_files_is_rejected(tmp_path):
+    copy, record, manifest = _scratch(tmp_path)
+    raw = json.dumps(record).encode()
+    (copy / "two.json").write_bytes(raw)
+    manifest["files"].append({"filename": "two.json", "size_bytes": len(raw),
+                              "sha256": hashlib.sha256(raw).hexdigest()})
+    manifest["file_count"] = 2
+    (copy / "STORE_MANIFEST.json").write_text(json.dumps(manifest))
+    with pytest.raises(KnowledgeStoreUnavailable, match="duplicate record id"):
+        load_verified_records(copy)
