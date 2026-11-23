@@ -641,19 +641,13 @@ impl MultiProtocolAggregator {
             dry_run,
         ).await;
 
-        let measured_reward =
-            if arm_execution.execution_status == crate::result_schema::ExecutionStatus::Completed {
-                let r = if arm_execution.coverage_estimate > 0.0 {
-                    arm_execution.coverage_estimate.clamp(0.10, 0.25)
-                } else {
-                    0.0
-                };
-                bandit.update_reward(selected_arm, r);
-                r
-            } else {
-                bandit.cancel_pending_selections(selected_arm);
-                0.0
-            };
+        // Coverage is an observation, not an evidence-gated reward. Defer any
+        // bandit update until candidate admission and strict gates have run.
+        let measured_coverage = if arm_execution.execution_status == ExecutionStatus::Completed {
+            arm_execution.coverage_estimate.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
 
         let mut parallax_cfg = ParallaxForkConfig::default();
         parallax_cfg.test_fixture_mode = dry_run;
@@ -1405,7 +1399,7 @@ impl MultiProtocolAggregator {
                     arm_execution.execution_status, arm_execution.exit_code
                 ))
             };
-            let cb_status = circuit_breaker.record_step(selected_arm, measured_reward, err_sig);
+            let cb_status = circuit_breaker.record_step(selected_arm, measured_coverage, err_sig);
             let live_job_id = format!(
                 "JOB-LIVE-{}-{}-DT{}",
                 mission_id, concrete_seed.target_protocol, concrete_seed.defect_triple_id
@@ -1640,6 +1634,18 @@ impl MultiProtocolAggregator {
         }
         anti_fp_filter_report.passed_verified_findings = strictly_verified;
         anti_fp_filter_report.technical_witnesses_sub_threshold = technical_sub_threshold;
+        // Withheld E1 candidates do not record a pull, advance an arm mean, or
+        // become a positive finding merely because the selected tool had coverage.
+        let measured_reward = if !anti_fp_filter_report.passed_verified_findings.is_empty() {
+            bandit.update_reward(selected_arm, 1.0);
+            1.0
+        } else if !anti_fp_filter_report.technical_witnesses_sub_threshold.is_empty() {
+            bandit.update_reward(selected_arm, 0.75);
+            0.75
+        } else {
+            bandit.cancel_pending_selections(selected_arm);
+            0.0
+        };
         if anti_fp_filter_report.total_candidates_evaluated > 0 {
             anti_fp_filter_report.filter_rejection_rate_pct =
                 (anti_fp_filter_report.rejected_false_positives.len() as f64

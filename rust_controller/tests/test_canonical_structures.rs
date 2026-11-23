@@ -937,6 +937,9 @@ async fn test_live_multi_strategy_audit_zero_fabrication_and_parallax_binding() 
     assert!(report.anti_fp_filter_report.passed_verified_findings.is_empty());
     assert_eq!(report.dual_graph_confirmed_nodes, 0);
     assert_eq!(report.bigquery_sync_result.rows_inserted, 0);
+    assert_eq!(summary.measured_reward, 0.0, "an unverified audit cannot earn coverage reward");
+    assert_eq!(bandit.total_steps, 0, "unverified E1 must not record a UCB pull");
+    assert!(bandit.arms.values().all(|stats| stats.pulls == 0));
     assert_eq!(
         report.bigquery_sync_result.status,
         "skipped_zero_verified_findings"
