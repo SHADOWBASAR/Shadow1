@@ -157,6 +157,43 @@ pub struct AntiFpFilterReport {
     pub filter_rejection_rate_pct: f64,
 }
 
+/// A failed admission gate is not automatically a disproved hypothesis.
+/// Only independently contradicted evidence may enter FP reward/negative-cache paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EvidenceDisposition {
+    Unverified,
+    Falsified,
+}
+
+pub fn classify_evidence_disposition(
+    result: &NormalizedResult,
+    reason: &str,
+) -> EvidenceDisposition {
+    if result.patched_gt_false_positives > 0
+        && reason.contains("REJECTED_RULE5_PATCHED_GT_FP")
+    {
+        EvidenceDisposition::Falsified
+    } else {
+        EvidenceDisposition::Unverified
+    }
+}
+
+impl AntiFpFilterReport {
+    /// Count only proven false positives, not merely withheld E1 candidates.
+    pub fn confirmed_false_positive_count(&self, candidates: &[NormalizedResult]) -> usize {
+        self.rejected_false_positives
+            .iter()
+            .filter(|(id, reason)| {
+                candidates.iter().any(|candidate| {
+                    candidate.job_id == *id
+                        && classify_evidence_disposition(candidate, reason)
+                            == EvidenceDisposition::Falsified
+                })
+            })
+            .count()
+    }
+}
+
 impl NormalizedResult {
     /// Returns `Ok(())` if the result passes all 7 Ground-Truth Gate rules and is not loop-stalled,
     /// or `Err(reason)` explaining the exact rejection rule triggered.
