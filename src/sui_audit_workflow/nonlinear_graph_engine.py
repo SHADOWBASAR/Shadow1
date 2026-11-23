@@ -39,12 +39,24 @@ class InsolvencyCascadeReport:
 class NonlinearGraphEngine:
     """Computes feedback cycles and non-linear risk cascades across Sui DeFi protocols."""
 
-    CANONICAL_PROTOCOLS = ["Cetus", "Scallop", "Suilend", "NAVI_Prime", "DeepBook_v3"]
+    CANONICAL_PROTOCOLS = [
+        "Cetus", "Scallop", "Suilend", "NAVI_Prime", "DeepBook_v3",
+        "Haedal", "Kriya", "Nemo", "Typus", "Wormhole_Bridge",
+        "Pyth_Oracle", "Aftermath", "Bucket", "Turbos",
+    ]
+    TARGET_ALIASES = {
+        "cetus_clmm": "Cetus", "scallop_protocol": "Scallop", "navi_prime": "NAVI_Prime",
+        "deepbook": "DeepBook_v3", "haedal": "Haedal", "kriya": "Kriya",
+        "nemo": "Nemo", "typus": "Typus", "wormhole_bridge": "Wormhole_Bridge",
+        "pyth_oracle": "Pyth_Oracle", "aftermath": "Aftermath", "bucket": "Bucket",
+        "turbos": "Turbos",
+    }
 
     def __init__(self) -> None:
         self.protocols: Set[str] = set(self.CANONICAL_PROTOCOLS)
         self.edges: List[CausalEdge] = []
         self._build_canonical_defi_causal_mesh()
+        self.leontief_exposure_scale = 0.5  # explicit scenario damping; raw simulation edges unchanged
 
     def _build_canonical_defi_causal_mesh(self) -> None:
         """Construct the canonical 5-protocol cross-coupling graph."""
@@ -62,6 +74,71 @@ class NonlinearGraphEngine:
         # Additional cross-links: Cetus <-> Scallop flash-swap coupling
         self.edges.append(CausalEdge("Cetus", "Scallop", "FLASH_LOAN", 0.70, 1.50))
         self.edges.append(CausalEdge("Scallop", "Cetus", "LIQUIDATION_SINK", 0.65, 1.40))
+
+        # Explicit bounded cross-venue/oracle dependencies. These are scenario assumptions,
+        # not evidence of a vulnerability or observed mainnet contagion.
+        for source, target, kind in (
+            ("Pyth_Oracle", "Suilend", "ORACLE_COUPLING"),
+            ("Pyth_Oracle", "NAVI_Prime", "ORACLE_COUPLING"),
+            ("Pyth_Oracle", "Typus", "ORACLE_COUPLING"),
+            ("Wormhole_Bridge", "Pyth_Oracle", "ORACLE_COUPLING"),
+            ("Cetus", "Kriya", "LIQUIDATION_SINK"),
+            ("Kriya", "Turbos", "LIQUIDATION_SINK"),
+            ("Turbos", "Aftermath", "LIQUIDATION_SINK"),
+            ("Aftermath", "Bucket", "LIQUIDATION_SINK"),
+            ("Bucket", "Nemo", "COLLATERAL_DEBT"),
+            ("Nemo", "Haedal", "COLLATERAL_DEBT"),
+            ("Haedal", "Scallop", "COLLATERAL_DEBT"),
+            ("Typus", "DeepBook_v3", "LIQUIDATION_SINK"),
+        ):
+            self.edges.append(CausalEdge(source, target, kind, 0.20, 1.0))
+
+    def compute_leontief_contagion(self) -> Dict[str, Any]:
+        """Return L=(I-A)^-1 for A[target, source]=bounded propagation weight.
+
+        No inverse is reported for an unstable or singular system. An isolated node
+        has identity impact, never a manufactured cross-protocol amplification.
+        """
+        import numpy as np
+
+        protocols = sorted(self.protocols)
+        positions = {name: i for i, name in enumerate(protocols)}
+        a = np.zeros((len(protocols), len(protocols)), dtype=float)
+        for edge in self.edges:
+            # Leontief A models bounded direct loss transfer, not the separate
+            # nonlinear amplification_factor used by the insolvency simulator.
+            weight = float(edge.propagation_weight) * self.leontief_exposure_scale
+            if not math.isfinite(weight) or weight < 0:
+                raise ValueError("Non-finite or negative contagion weight")
+            a[positions[edge.target_protocol], positions[edge.source_protocol]] += weight
+        radius = float(max(abs(np.linalg.eigvals(a)), default=0.0))
+        if not math.isfinite(radius) or radius >= 1.0 - 1e-10:
+            raise ValueError(f"Unstable or singular contagion matrix (spectral radius={radius})")
+        identity_minus_a = np.eye(len(protocols)) - a
+        if np.linalg.cond(identity_minus_a) > 1e12:
+            raise ValueError("Ill-conditioned contagion matrix")
+        leontief = np.linalg.solve(identity_minus_a, np.eye(len(protocols)))
+        if not np.all(np.isfinite(leontief)):
+            raise ValueError("Non-finite contagion inverse")
+        return {"protocols": protocols, "adjacency_matrix": a.tolist(),
+                "leontief_matrix": leontief.tolist(), "spectral_radius": radius}
+
+    def export_nonlinear_metrics_for_target(self, target: str) -> Dict[str, Any]:
+        """JSON-compatible, fail-closed scenario metrics for a known target."""
+        protocol = self.TARGET_ALIASES.get(target.lower(), target)
+        if protocol not in self.protocols:
+            raise ValueError(f"Unknown nonlinear target: {target}")
+        try:
+            result = self.compute_leontief_contagion()
+        except ValueError as exc:
+            return {"target": target, "protocol": protocol, "status": "unstable",
+                    "reason": str(exc), "leontief_impact": None}
+        index = result["protocols"].index(protocol)
+        return {"target": target, "protocol": protocol, "status": "scenario_only",
+                "spectral_radius": result["spectral_radius"],
+                "leontief_impact": {name: result["leontief_matrix"][i][index]
+                                    for i, name in enumerate(result["protocols"])},
+                "cycle_centrality": self.compute_loop_amplification_centrality()[protocol]}
 
     def add_causal_edge(self, edge: CausalEdge) -> None:
         self.protocols.add(edge.source_protocol)

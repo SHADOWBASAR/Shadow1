@@ -34,6 +34,24 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 CPG_VECTOR_DIM = 64
 
+# Only typed Move parameters qualify. Never infer capabilities from arbitrary source text
+# (e.g. `capacity` or `escape`) or mutable state from an unrelated function name.
+_MOVE_TYPED_PARAM = re.compile(
+    r"(?:^|[, (])\s*[A-Za-z_][A-Za-z_0-9]*\s*:\s*(&\s*(?:mut\s+)?(?:(?:0x[0-9a-fA-F]+|[A-Za-z_][A-Za-z_0-9]*)::)*[A-Za-z_][A-Za-z_0-9]*(?:\s*<[^,()]*>)?)"
+)
+_MOVE_MUT_TYPE = re.compile(r"^&\s*mut\s+(?:(?:0x[0-9a-fA-F]+|[A-Za-z_][A-Za-z_0-9]*)::)*[A-Za-z_][A-Za-z_0-9]*")
+_MOVE_SHARED_TYPE = re.compile(r"(?:^|::)(?:Pool|Reserve|Market|State|Storage|LendingMarket|BalanceManager)(?:\s*<|$)", re.I)
+_MOVE_CAP_TYPE = re.compile(r"(?:^|::)(?:[A-Za-z_][A-Za-z_0-9]*Cap|Capability|Admin|Owner)(?:\s*<|$)", re.I)
+
+
+def _move_signature_type_flags(args: str) -> Tuple[bool, bool, bool]:
+    """Return (mutable, mutable shared state, capability) from typed Move args only."""
+    types = [m.group(1).strip() for m in _MOVE_TYPED_PARAM.finditer(args or "")]
+    mutable = any(_MOVE_MUT_TYPE.match(t) for t in types)
+    shared = any(_MOVE_MUT_TYPE.match(t) and _MOVE_SHARED_TYPE.search(re.sub(r"^&\s*mut\s+", "", t.split("<", 1)[0]).strip()) for t in types)
+    capability = any(_MOVE_CAP_TYPE.search(t.lstrip("& ").removeprefix("mut ").split("<", 1)[0]) for t in types)
+    return mutable, shared, capability
+
 _DEFECT_FAMILY_TOKENS: Tuple[Tuple[int, Tuple[str, ...]], ...] = (
     # [0..7] Move AST/Opcode & Arithmetic
     (0, ("checked_mul", "full_mul", "mul", "u128", "u256", "overflow", "shlw")),
@@ -96,8 +114,16 @@ def compute_move_cpg_feature_vector(
         for x in (target_name, module_id, function_name, defect_tags, code_text[:2048])
     ).lower()
 
+    _, typed_shared, typed_cap = _move_signature_type_flags(code_text)
     for idx, kws in _DEFECT_FAMILY_TOKENS:
-        hits = sum(combined.count(kw) for kw in kws)
+        # Generic `cap` and `&mut` substrings are not evidence of Move type/ability.
+        hits = sum(combined.count(kw) for kw in kws if kw not in {"cap", "&mut", "&mut pool", "&mut reserve", "&mut market", "&mut state", "&mut storage"})
+        if idx == 4 and _move_signature_type_flags(code_text)[0]:
+            hits += 1
+        if idx == 16 and typed_shared:
+            hits += 1
+        if idx == 18 and typed_cap:
+            hits += 1
         if hits > 0:
             vec[idx] += min(4.0, math.log1p(hits) * 1.4)
 
@@ -1902,6 +1928,15 @@ class KuzuCpgEngine:
                 updated_at STRING,
                 PRIMARY KEY (store_key)
             )""",
+            """CREATE NODE TABLE IF NOT EXISTS HypothesisNode (
+                hypothesis_id STRING, claim STRING, PRIMARY KEY (hypothesis_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS PropertySpecNode (
+                property_id STRING, specification STRING, PRIMARY KEY (property_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS VerificationNode (
+                verification_id STRING, verdict STRING, PRIMARY KEY (verification_id)
+            )""",
         ]
         self._execute_missing_ddl(cpg_node_schemas, "CPG Schema")
 
@@ -1945,6 +1980,21 @@ class KuzuCpgEngine:
             )""",
             """CREATE REL TABLE IF NOT EXISTS TAINT_SINKS_INTO (
                 FROM TaintFlow TO CpgNode
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS TARGETS (
+                FROM HypothesisNode TO CpgNode
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS TESTS_PROPERTY (
+                FROM HypothesisNode TO PropertySpecNode
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS SUPPORTS (
+                FROM VerificationNode TO HypothesisNode
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS REFUTES (
+                FROM VerificationNode TO HypothesisNode
+            )""",
+            """CREATE REL TABLE IF NOT EXISTS DOCUMENTS (
+                FROM VerificationNode TO PropertySpecNode
             )""",
         ]
         self._execute_missing_ddl(cpg_edge_schemas, "CPG Schema Rel")
@@ -2083,6 +2133,7 @@ class KuzuCpgEngine:
                     mod = f_name.split("::")[-2] if "::" in f_name else "module"
                     fn = f_name.split("::")[-1]
                     fn_node_id = f"FN-{f_name}"
+                    takes_mut, mutates_shared, takes_cap = _move_signature_type_flags(f_args)
                     self.conn.execute(
                         "MERGE (fn:FunctionNode {id: $id}) "
                         "ON CREATE SET fn.package_id = $pkg, fn.module_name = $mod, fn.function_name = $fn, fn.is_entry = $is_entry, fn.visibility = $vis",
@@ -2099,7 +2150,7 @@ class KuzuCpgEngine:
                             "fn": fn,
                             "vis": f_vis,
                             "is_entry": is_entry,
-                            "mut": "&mut" in f_args,
+                            "mut": takes_mut,
                         },
                     )
                     short_name = f.get("name") if isinstance(f, dict) else (str(f[1]).split("::")[-1] if len(f) > 1 else None)
@@ -2119,7 +2170,7 @@ class KuzuCpgEngine:
                     fn_lower = f_name.lower()
 
                     # a) &mut Shared-Objekt -> WRITES_SHARED (idempotent MERGE)
-                    if "&mut" in f_args or "storage" in args_lower or "market" in args_lower or "pool" in args_lower:
+                    if mutates_shared:
                         sh_id = f"OBJ-SHARED-{mod}"
                         try:
                             self.conn.execute(
@@ -2155,7 +2206,7 @@ class KuzuCpgEngine:
                             pass
 
                     # c) Cap-Parameter -> TAKES_CAP (idempotent MERGE)
-                    if "cap" in args_lower or "admin" in args_lower:
+                    if takes_cap:
                         cap_id = f"OBJ-CAP-{mod}-admin"
                         try:
                             self.conn.execute(
@@ -3992,7 +4043,7 @@ class KuzuCpgEngine:
                         cfg_blocks_count=cfg_count_by_cpg.get(nid, 0),
                         shared_writes_count=shared_writes_by_cpg.get(nid, 0),
                         is_entry=bool(node.get("is_entry")),
-                        takes_cap=("cap" in code_joined.lower() or "admin" in code_joined.lower()),
+                        takes_cap=_move_signature_type_flags(code_joined)[2],
                     ),
                 }
             )
@@ -4803,7 +4854,7 @@ def _extract_ast_cfg_cpg_bundle(
                 )
                 add_ast_child(fn_ast_id, p_ast_id, "parameter", p_idx)
                 param_ast_by_var[pname_clean] = p_ast_id
-                if "&mut" in ptype:
+                if _MOVE_MUT_TYPE.match(ptype.strip()):
                     mut_params.add(pname_clean)
                 for type_tok in _extract_identifiers(ptype):
                     if type_tok[0].isupper():

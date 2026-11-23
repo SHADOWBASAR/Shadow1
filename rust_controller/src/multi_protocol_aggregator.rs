@@ -146,6 +146,9 @@ pub struct MultiStrategyAuditPipelineReport {
     pub dual_graph_confirmed_nodes: usize,
     pub dual_graph_contradicted_nodes: usize,
     pub bigquery_sync_result: BigQueryStreamResult,
+    /// Advisory M1..M10 tracker snapshot; never upgrades evidence or bypasses Anti-FP.
+    #[serde(default)]
+    pub accumulation_snapshot: Option<AccumulationTracker>,
     pub timestamp: String,
 }
 
@@ -166,6 +169,40 @@ pub struct AuditExecutionSummary {
 }
 
 pub struct MultiProtocolAggregator;
+
+/// Apply only measured fork observations. One tracker per campaign is passed across rounds by
+/// the caller; unavailable or unconfirmed replay leaves the previous state untouched.
+pub fn record_live_accumulation_round(
+    tracker: &mut AccumulationTracker,
+    replay: Option<&ParallaxReplayReport>,
+) -> bool {
+    let Some(replay) = replay.filter(|p| p.reproduced_on_fork && p.checkpoints_replayed > 0) else {
+        return false;
+    };
+    let extraction = replay.total_anomalous_extraction_usd;
+    if !extraction.is_finite() || !(0.0..=(i64::MAX as f64 / 1_000_000_000.0)).contains(&extraction) {
+        return false;
+    }
+    let value_mist = (extraction * 1_000_000_000.0).round() as i64;
+    let dust = replay.observations.iter().map(|o| o.anomalous_dust_extracted)
+        .filter(|v| v.is_finite() && *v > 0.0).sum::<f64>();
+    if dust > i64::MAX as f64 / 1_000_000_000.0 { return false; }
+    let dust_mist = (dust * 1_000_000_000.0).round() as i64;
+    if tracker.try_record_step(value_mist, 0, 0, dust_mist).is_err() { return false; }
+    let drift = replay.observations.iter().map(|o| o.share_ratio_delta.abs())
+        .filter(|v| v.is_finite()).fold(0.0f64, f64::max);
+    tracker.cumulative_share_drift += drift;
+    if drift > 0.0 {
+        tracker.record_state_priming(replay.checkpoints_replayed.min(10), drift, if value_mist > 0 { 2.5 } else { 1.0 });
+    }
+    let shift = replay.observations.iter().map(|o| o.price_divergence_pct.abs())
+        .filter(|v| v.is_finite()).fold(0.0f64, f64::max);
+    let lag = replay.observations.iter().flat_map(|o| o.oracle_states.iter().map(|s| s.staleness_ms)).max().unwrap_or(0);
+    if shift > 0.0 && shift < u64::MAX as f64 / 100.0 {
+        tracker.record_cross_protocol_feedback((shift * 100.0).round() as u64, lag, value_mist > 0);
+    }
+    true
+}
 
 impl MultiProtocolAggregator {
     /// Ingest raw outputs from heavy Azure/GCP frameworks and correlate into novel multi-protocol exploits.
@@ -510,6 +547,21 @@ impl MultiProtocolAggregator {
         seed_override: Option<&crate::search_space_4d::ConcreteExecutionSeed4D>,
         movy_runs_root_override: Option<&str>,
     ) -> Result<(MultiStrategyAuditPipelineReport, AuditExecutionSummary), String> {
+        Self::execute_multi_strategy_audit_with_accumulation(
+            mission_id, gcp_project, dry_run, bandit, seed_override, movy_runs_root_override, None,
+        ).await
+    }
+
+    /// A long-running caller owns the tracker and supplies it for successive production rounds.
+    pub async fn execute_multi_strategy_audit_with_accumulation(
+        mission_id: &str,
+        gcp_project: &str,
+        dry_run: bool,
+        bandit: &mut Ucb1Bandit,
+        seed_override: Option<&crate::search_space_4d::ConcreteExecutionSeed4D>,
+        movy_runs_root_override: Option<&str>,
+        mut accumulation: Option<&mut AccumulationTracker>,
+    ) -> Result<(MultiStrategyAuditPipelineReport, AuditExecutionSummary), String> {
         // 1. SearchPlanner 3-Tier Cascade Reduction & Trigger Evaluation
         let search_space_reduction = SearchPlanner::compute_cascade_reduction();
         let mut trigger_engine = TriggerEngine::default();
@@ -611,6 +663,11 @@ impl MultiProtocolAggregator {
             .replay_checkpoints(mission_id, if dry_run { None } else { Some(&proto_refs) })
             .await
             .ok();
+        if !dry_run {
+            if let Some(tracker) = accumulation.as_deref_mut() {
+                let _ = record_live_accumulation_round(tracker, parallax.as_ref());
+            }
+        }
         let prover_target = format!("{}::{}", concrete_seed.target_protocol, concrete_seed.target_module);
         let prover_smt = if dry_run {
             "(set-logic QF_BV)\n(declare-fun post_debt () (_ BitVec 64))\n(declare-fun min_dust () (_ BitVec 64))\n(assert (and (bvugt post_debt (_ bv0 64)) (bvult post_debt min_dust)))\n(check-sat)\n".to_string()
@@ -1717,6 +1774,7 @@ impl MultiProtocolAggregator {
                 dual_graph_confirmed_nodes: confirmed_count,
                 dual_graph_contradicted_nodes: contradicted_count,
                 bigquery_sync_result,
+                accumulation_snapshot: if dry_run { None } else { accumulation.map(|tracker| tracker.clone()) },
                 timestamp: Utc::now().to_rfc3339(),
             },
             summary,

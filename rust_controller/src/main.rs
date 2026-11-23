@@ -76,6 +76,96 @@ fn evaluate_finding_with_validation_gate(
 pub const DEFAULT_DAEMON_PACKAGE: &str = "/mnt/disks/shadow-data/move_targets/cetus_clmm";
 pub const DAEMON_TOOL_POLICY_VERSION: &str = "v0.0.4-sovereign-v13";
 
+/// BigQuery TVF rows are advisory scheduling hints, never evidence or new executable missions.
+/// Only already-loaded protocol/module/function targets may enter the audit priority queue.
+pub fn prioritized_4d_audit_targets(
+    rows: &[serde_json::Value],
+    missions: &[shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D],
+) -> Vec<String> {
+    let mut priorities = Vec::new();
+    for row in rows.iter().take(64) {
+        let field = |name: &str| row.get(name).and_then(|v| v.get("v").or(Some(v))).and_then(|v| v.as_str());
+        let Some(chain) = field("cross_protocol_chain") else { continue };
+        let score = row.get("p_bounty_score")
+            .and_then(|v| v.get("v").or(Some(v)))
+            .and_then(|v| v.as_str().and_then(|s| s.parse::<f64>().ok()).or_else(|| v.as_f64()))
+            .unwrap_or(0.0);
+        if !score.is_finite() || score < 0.85 { continue; }
+        for seed in missions {
+            let target = format!("{}::{}::{}", seed.target_protocol, seed.target_module, seed.target_function);
+            if chain.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .any(|token| token.eq_ignore_ascii_case(&seed.target_protocol))
+                && !priorities.iter().any(|p: &String| p.eq_ignore_ascii_case(&target))
+            {
+                priorities.push(target);
+            }
+        }
+    }
+    priorities
+}
+
+/// Only explicit opt-in may consult the live model; offline/error paths keep the existing
+/// grounded PropertySpec and produce no fabricated template or oracle observation.
+pub fn stagnant_invariant_template_hint(
+    packet: &shadow_rust_controller::search_planner::MinimalAiContextPacket,
+    stagnant: bool,
+    new_edges: u64,
+    enabled: bool,
+    timeout: std::time::Duration,
+    bridge: &shadow_model_router::OpenClawSolBridge,
+) -> Option<serde_json::Value> {
+    if (!stagnant && new_edges != 0) || !enabled || !packet.is_within_token_budget() || timeout.is_zero() {
+        return None;
+    }
+    let prompt = serde_json::to_string(&packet.to_canonical_context_packet()).ok()?;
+    if !shadow_model_router::OpenClawSolBridge::verify_puma_context_hygiene(&prompt, 1500) {
+        return None;
+    }
+    let req = shadow_model_router::SolConsultationRequest {
+        role: "shadow-framework-engineer".into(),
+        profile: "shadow-foundry/model-router".into(),
+        prompt: format!("Defensive auditing only. Return JSON with invariant_template and oracle_parameters; no payloads or evidence claims. Context: {prompt}"),
+        max_tokens_approx: Some(1500),
+        thread_id: None,
+    };
+    if !shadow_model_router::OpenClawSolBridge::verify_puma_context_hygiene(&req.prompt, 1500) {
+        return None;
+    }
+    // The bridge performs blocking MCP I/O without its own deadline. Isolate the worker and
+    // return on timeout; never block the async daemon or treat an unfinished call as evidence.
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    // One outstanding consultation at most: the existing MCP implementation has no transport
+    // cancellation. Do not spawn an unbounded number of blocking workers after timeouts.
+    static SOL_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if SOL_BUSY.compare_exchange(false, true, std::sync::atomic::Ordering::AcqRel, std::sync::atomic::Ordering::Relaxed).is_err() {
+        return None;
+    }
+    let bridge = bridge.clone();
+    std::thread::spawn(move || {
+        let result = std::panic::catch_unwind(|| bridge.consult_via_openclaw_mcp(&req));
+        SOL_BUSY.store(false, std::sync::atomic::Ordering::Release);
+        let _ = tx.send(result);
+    });
+    let response = match rx.recv_timeout(timeout) {
+        Ok(Ok(Ok(response))) => response,
+        _ => return None,
+    };
+    if response.gateway_port_used.is_none() || response.profile != "shadow-foundry/model-router" {
+        return None;
+    }
+    let parsed: serde_json::Value = serde_json::from_str(response.reply.trim()).ok()?;
+    let obj = parsed.as_object()?;
+    if obj.len() != 2 { return None; }
+    let template = obj.get("invariant_template")?.as_str()?.trim();
+    let oracle = obj.get("oracle_parameters")?.as_object()?;
+    if template.is_empty() || template.len() > 512 || oracle.len() > 12
+        || template.to_ascii_lowercase().contains("payload")
+        || oracle.values().any(|v| !v.is_string() && !v.is_number() && !v.is_boolean()) {
+        return None;
+    }
+    Some(parsed)
+}
+
 pub use shadow_rust_controller::generated_invariants::is_ungrounded_free_var_smt;
 
 /// Evaluates whether the CLI `--package` override matches or should replace dynamic mission resolution (`V03`).
@@ -771,6 +861,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut elite_priority_candidates: Vec<String> = Vec::new();
             let mut hotspot_priority_candidates: Vec<String> = Vec::new();
             let mut dynamic_feedback_priorities: Vec<String> = Vec::new();
+            let mut bq_audit_priorities: Vec<String> = Vec::new();
             let markov_baseline = shadow_campaign_controller::markov::AbsorbingMarkovSystem::compute_statistics();
             let live_monitor = shadow_rust_controller::monitor::LiveMonitor::new(
                 shadow_rust_controller::monitor::LiveTelemetryConfig::default(),
@@ -1069,6 +1160,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 for src in [
+                    &bq_audit_priorities,
                     &elite_priority_candidates,
                     &hotspot_priority_candidates,
                     &dynamic_feedback_priorities,
@@ -1462,6 +1554,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         gap_ev.message,
                         ai_packet.estimate_tokens()
                     );
+                    if !dry_run && stag_trigger.is_some() {
+                        let enabled = std::env::var("SHADOW_STAGNATION_SOL_OPT_IN").ok().as_deref() == Some("1");
+                        let hint = stagnant_invariant_template_hint(
+                            &ai_packet, stag_trigger.is_some(), 0, enabled, std::time::Duration::from_secs(3),
+                            &shadow_model_router::OpenClawSolBridge::default(),
+                        );
+                        if let Some(hint) = hint {
+                            // Advisory only: feed a validated template to the next audit-priority cycle,
+                            // never classify model output as a verified invariant or oracle reading.
+                            if let Some(template) = hint["invariant_template"].as_str() {
+                                dynamic_feedback_priorities.push(template.to_string());
+                                dynamic_feedback_priorities.truncate(16);
+                            }
+                            println!("[StagnationSol] bounded defensive template hint accepted (unverified)");
+                        } else {
+                            println!("[StagnationSol] offline/disabled/invalid: deterministic existing PropertySpec retained");
+                        }
+                    }
                 }
                 println!(
                     "[PropertySpec] Synthesized {} (archetype={}, grounded_smt={}, sophia_skipped={}, local_ring_spec_matched={}, kuzu_w_hints={}, preconditions={})",
@@ -3636,6 +3746,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     bandit_decision.trigger_sophia_negative_cache,
                     bandit_decision.health_degraded
                 );
+                if !dry_run && bandit_decision.net_new_unique_edges_delta == 0 && stag_trigger.is_none() {
+                    let enabled = std::env::var("SHADOW_STAGNATION_SOL_OPT_IN").ok().as_deref() == Some("1");
+                    let packet = trigger_engine.build_minimal_ai_context_packet(
+                        "DEFENSIVE_INVARIANT_AUDIT",
+                        format!("{}::{}::{}", active_seed.target_protocol, active_seed.target_module, active_seed.target_function),
+                        kuzu_hints.clone(), Some(active_spec.clone()),
+                        vec![format!("new_edges_delta=0; verdict={}", formal_verdict.as_str())],
+                        "JSON: invariant_template (string), oracle_parameters (object)",
+                    );
+                    if let Some(hint) = stagnant_invariant_template_hint(
+                        &packet, false, 0, enabled, std::time::Duration::from_secs(3),
+                        &shadow_model_router::OpenClawSolBridge::default(),
+                    ) {
+                        if let Some(template) = hint["invariant_template"].as_str() {
+                            dynamic_feedback_priorities.push(template.to_string());
+                            dynamic_feedback_priorities.truncate(16);
+                        }
+                        println!("[StagnationSol] zero-edge defensive audit hint queued (unverified)");
+                    }
+                }
                 if execution_status == "ToolUnavailable" || exit_code == 127 {
                     eprintln!(
                         "[UCB1 Scheduler] Masking unavailable tool arm={} (exit={}) so it stops consuming exploration reserve pulls",
@@ -4157,7 +4287,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         if mode != "edge" && iter_count % 5 == 0 && storage_router.is_failover_active() {
                             if let Some(tok) = cloud_sync.fetch_gcp_access_token().await {
-                                if cloud_sync.fetch_prioritized_4d_missions(0.85, 1, Some(&tok)).await.is_ok() {
+                                if let Ok(rows) = cloud_sync.fetch_prioritized_4d_missions(0.85, 16, Some(&tok)).await {
+                                    let targets = prioritized_4d_audit_targets(&rows, &dynamic_missions);
+                                    if !targets.is_empty() {
+                                        bq_audit_priorities = targets;
+                                        println!("[4D TVF] {} grounded audit priorities queued for next iteration", bq_audit_priorities.len());
+                                    }
                                     storage_router.restore_bigquery_primary();
                                 }
                             }
@@ -4302,6 +4437,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut selected_seed: Option<
                 shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
             > = None;
+            let mut audit_accumulation = shadow_rust_controller::accumulation_engine::AccumulationTracker::new(
+                shadow_rust_controller::accumulation_engine::TemporalZoomLevel::ShortTermCheckpoints,
+                format!("AUDIT-{mission_id}"),
+            );
+            let accumulation_path = audit_telem_dir.join(format!(
+                "audit_accumulation_{}.json",
+                mission_id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect::<String>()
+            ));
+            if !dry_run {
+                if let Ok(raw) = std::fs::read_to_string(&accumulation_path) {
+                    if let Ok(restored) = serde_json::from_str::<shadow_rust_controller::accumulation_engine::AccumulationTracker>(&raw) {
+                        audit_accumulation = restored;
+                    }
+                }
+            }
 
             if !dry_run {
                 let persisted_fb = storage_router.load_persisted_feedback_state();
@@ -4345,15 +4495,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             let (report, summary) =
-                MultiProtocolAggregator::execute_multi_strategy_audit_with_context(
+                MultiProtocolAggregator::execute_multi_strategy_audit_with_accumulation(
                     &mission_id,
                     &project,
                     dry_run,
                     &mut bandit,
                     selected_seed.as_ref(),
                     None,
+                    if dry_run { None } else { Some(&mut audit_accumulation) },
                 )
                 .await?;
+            if !dry_run {
+                if let Some(parent) = accumulation_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if let Ok(raw) = serde_json::to_vec_pretty(&audit_accumulation) {
+                    let tmp = accumulation_path.with_extension(format!("{}.tmp", std::process::id()));
+                    if std::fs::write(&tmp, raw).is_ok() {
+                        let _ = std::fs::rename(&tmp, &accumulation_path);
+                    }
+                }
+            }
 
             // Phase-4 Closed-Loop Feedback
             let mut strictly_verified_ids = std::collections::HashSet::new();

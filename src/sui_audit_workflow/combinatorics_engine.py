@@ -623,6 +623,7 @@ class BelobogMoveCombinatoricsEngine:
         knowledge_map: Any = None,
         *,
         include_canonical_pools: bool = True,
+        include_bv256: bool = False,
     ) -> dict[str, Any]:
         """Instance wrapper delegating to adaptive non-triplet mission synthesis."""
         return synthesize_adaptive_non_triplet_missions(
@@ -632,6 +633,7 @@ class BelobogMoveCombinatoricsEngine:
             domain_patterns=domain_patterns,
             knowledge_map=knowledge_map,
             include_canonical_pools=include_canonical_pools,
+            include_bv256=include_bv256,
         )
 
 
@@ -1314,6 +1316,40 @@ CANONICAL_POOL_PROFILES: dict[str, dict[str, Any]] = {
     },
 }
 
+# Target-specific *scenario* profiles; package identities are deliberately not guessed.
+# Caller-provided published_at/package_id is retained by _normalize_target_descriptor.
+_ADDITIONAL_POOL_TARGETS: dict[str, tuple[str, str, str, str]] = {
+    "haedal": ("Haedal", "staking_pool", "stake", "unstake"),
+    "kriya": ("Kriya", "pool", "swap", "add_liquidity"),
+    "nemo": ("Nemo", "lending", "borrow", "repay"),
+    "typus": ("Typus", "vault", "deposit", "withdraw"),
+    "wormhole_bridge": ("Wormhole_Bridge", "bridge", "complete_transfer", "verify_vaa"),
+    "pyth_oracle": ("Pyth_Oracle", "price_feed", "get_price", "update_price"),
+    "aftermath": ("Aftermath", "pool", "swap", "join_pool"),
+    "bucket": ("Bucket", "buck", "borrow_buck", "liquidate_bottle"),
+    "turbos": ("Turbos", "pool", "swap_a_b", "add_liquidity"),
+}
+for _target, (_protocol, _module, _entry, _partner) in _ADDITIONAL_POOL_TARGETS.items():
+    CANONICAL_POOL_PROFILES[_target] = {
+        "protocol": _protocol, "primary_module": _module, "primary_function": _entry,
+        "modules": [_module], "entry_functions": [f"{_module}::{_entry}", f"{_module}::{_partner}"],
+        "magic_numbers": [],
+        "default_kuzu_hints": [f"fn_hint:{_module}::{_entry}"],
+        "hot_potato_struct": {"name": "ScenarioReceipt", "abilities": [],
+                              "fields": {"pool_id": "ID"}, "module_name": _module},
+        "shared_struct": {"name": "ScenarioState", "abilities": ["key"],
+                          "fields": {"id": "UID"}, "module_name": _module},
+        "invariants": [{
+            "invariant_id": f"INV-{_target.upper()}-SCENARIO-001", "category": "scenario_conservation",
+            "title": f"{_protocol} synthetic scenario conservation hypothesis",
+            "target_module": _module, "target_function": _entry, "partner_function": _partner,
+            "defect_classes": [], "kuzu_relations": [],
+            "formula": "post_balance >= pre_balance + fee_charged",
+            "smt_kind": "reserve_conservation", "scale_factor": 1000000, "fee_bps": 25,
+            "rationale": "Synthetic hypothesis only; requires target-bound bytecode and verification.",
+        }],
+    }
+
 
 def _normalize_target_descriptor(raw_target: Any) -> dict[str, Any]:
     """Normalize a target specification (string, dict, or MovePackageInfo) into a canonical descriptor."""
@@ -1380,12 +1416,33 @@ def _normalize_target_descriptor(raw_target: Any) -> dict[str, Any]:
     }
 
 
-def synthesize_bytecode_grounded_smt2(invariant_spec: dict[str, Any], target_name: str) -> str:
+def sanitize_target_filename(target_name: str) -> str:
+    """Safe single-component output stem; never interpret Move `::` as a path/drive."""
+    clean = re.sub(r"[^A-Za-z0-9_-]+", "_", target_name.replace("::", "_"))
+    return clean.strip("._-") or "target"
+
+
+def synthesize_bytecode_grounded_smt2(
+    invariant_spec: dict[str, Any], target_name: str, *, logic: str = "QF_NIA"
+) -> str:
     """Synthesize a non-tautological hypothesis SMT-LIB2 template (`;; [SYNTHETIC_HYPOTHESIS_TEMPLATE]`).
 
     F-46: Synthetic templates MUST NOT carry `;; [BYTECODE_GROUNDED_SMT2]` or enter `grounded_smt_queue/`,
     so the dual-solver queue remains 100% genuine bytecode-grounded theorems.
     """
+    if logic not in ("QF_NIA", "QF_BV256"):
+        raise ValueError(f"Unsupported SMT logic: {logic}")
+    if logic == "QF_BV256":
+        # Explicit 256-bit overflow hypothesis, not bytecode-grounded evidence.
+        return "\n".join([
+            ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]", f";; TargetPool: {target_name}",
+            f";; InvariantId: {invariant_spec.get('invariant_id', 'unknown')}",
+            ";; QF_BV256 uses SMT-LIB QF_BV with 256-bit operands (not a solver logic named QF_BV256)",
+            "(set-logic QF_BV)", "(declare-const lhs (_ BitVec 256))",
+            "(declare-const rhs (_ BitVec 256))",
+            "(assert (bvugt lhs (_ bv0 256)))", "(assert (bvugt rhs (_ bv0 256)))",
+            "(assert (bvult (bvadd lhs rhs) lhs))", "(check-sat)", "(get-model)", "",
+        ])
     inv_id = str(invariant_spec.get("invariant_id") or f"INV-{target_name.upper()}-001")
     cat = str(invariant_spec.get("category") or "reserve_share_conservation")
     mod_name = str(invariant_spec.get("target_module") or target_name)
@@ -1773,6 +1830,7 @@ def synthesize_adaptive_non_triplet_missions(
     knowledge_map: Any = None,
     *,
     include_canonical_pools: bool = True,
+    include_bv256: bool = False,
 ) -> dict[str, Any]:
     """Adaptive non-triplet invariant and multi-protocol PTB synthesis across K in {1, 2, 3, ...} pools.
 
@@ -1961,7 +2019,7 @@ def synthesize_adaptive_non_triplet_missions(
                 "command_type": "MoveCall",
                 "target_module": f"{t_name}::{m_mod}",
                 "target_function": m_fn,
-                "arguments": ["SharedPoolObj", "Clock_0x6", "1000000"],
+                "arguments": ["SharedStateObj", "Clock_0x6", "1000000"],
                 "produces_output": [hp_name],
             }
             cons_cmd = {
@@ -1969,7 +2027,7 @@ def synthesize_adaptive_non_triplet_missions(
                 "command_type": "MoveCall",
                 "target_module": f"{t_name}::{m_mod}",
                 "target_function": p_fn,
-                "arguments": ["SharedPoolObj", hp_name, "1002500"],
+                "arguments": ["SharedStateObj", hp_name, "1002500"],
                 "produces_output": ["SettledState"],
             }
             oracle_cmd = {
@@ -1993,6 +2051,10 @@ def synthesize_adaptive_non_triplet_missions(
             synth_smt2 = synthesize_bytecode_grounded_smt2(inv, t_name)
             inv["synthetic_hypothesis_smt2"] = synth_smt2
             inv["grounded_smt2"] = synth_smt2
+            if include_bv256:
+                inv["synthetic_hypothesis_bv256_smt2"] = synthesize_bytecode_grounded_smt2(
+                    inv, t_name, logic="QF_BV256"
+                )
 
             mission_k1 = {
                 "mission_id": f"MISSION-NON-TRIPLET-K1-{inv['invariant_id']}",
@@ -2031,6 +2093,11 @@ def synthesize_adaptive_non_triplet_missions(
                 {"invariant_id": inv["invariant_id"], "smt2": inv["grounded_smt2"]}
                 for inv in pool_invs
             ],
+            "synthetic_bv256_payloads": [
+                {"invariant_id": inv["invariant_id"], "smt2": inv["synthetic_hypothesis_bv256_smt2"]}
+                for inv in pool_invs if "synthetic_hypothesis_bv256_smt2" in inv
+            ],
+            "safe_filename_stem": sanitize_target_filename(t_name),
         }
 
     # (b) Synthesize Dynamic K-Protocol Couplings (K in {2, 3, 4, ...}) from graph edges

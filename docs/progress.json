@@ -1456,5 +1456,51 @@
         "Genuine post-cutover E3 >$100 mainnet bounty finding with patched negative control remains open (full_loop_accepted=false)"
       ]
     }
+  },
+  "pkg22_23_live_canary_2026_11_23": {
+    "source": "pkg22_23_vm_canary_evidence_20261122.md",
+    "canary": "#326",
+    "host": "shadow-control",
+    "readback_utc": "2026-11-22T23:26:28Z",
+    "deployed_commits": {
+      "f6ee380": "OpenClaw, 3 files",
+      "9eb1ee5": "PKG-22/23, 58 files",
+      "5f5b092": "Movy 0x6 Clock fix"
+    },
+    "linux_tests": {
+      "movy": "16/16",
+      "rust_controller": "26/26",
+      "pytest_passed": 56,
+      "pytest_env_failures": "2: fastapi absent"
+    },
+    "running_sha256": {
+      "shadow-rust-controller": "4ae2da401ec3a13ad853b93b345984380aeebbb47b64831b7c10dfcd06ea1b85",
+      "movy": "3a191319b9adddb27fc07a2c2a56721942b0cb6b0ce8a53d2461a1a5bf4db9b6"
+    },
+    "services_active": "9/9",
+    "dummy_vaa_workers": "0/12",
+    "buffer_manager_exceptions_3min": 0,
+    "grounded_smt_witnesses": 13250,
+    "ram_available_gib": 58,
+    "followup_commit": {
+      "commit": "9f6f82d",
+      "reader": "local :9005 PriceInfoObject, fail-closed",
+      "shadow_scp_ro": {
+        "packages": 42,
+        "shared_objects": 22
+      },
+      "manifest": "114 tables, E1_OFFLINE_BQ_PRIOR; not an ingestion receipt",
+      "review_per_owner": "PASS 19/19"
+    },
+    "open_items": [
+      "CpgVectorNode absent at +107s; await end of Cycle 1.",
+      "otelopscol logging CPU: 93% instant, 100% average.",
+      "Movy static-analysis remains at 6/13.",
+      "9f6f82d: VM sync in progress per owner; no live readback in #326."
+    ],
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }

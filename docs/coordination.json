@@ -963,6 +963,22 @@
       "e3": 0,
       "core_loop_accepted": true,
       "full_loop_accepted": false
+    },
+    "pkg22_23_live_canary_2026_11_23": {
+      "progress_pointer": "docs/progress.json#/pkg22_23_live_canary_2026_11_23",
+      "canary": "#326",
+      "readback_utc": "2026-11-22T23:26:28Z",
+      "verified_through": "5f5b092",
+      "open_items": [
+        "CpgVectorNode absent at +107s; await end of Cycle 1.",
+        "otelopscol logging CPU: 93% instant, 100% average.",
+        "Movy static-analysis remains at 6/13.",
+        "9f6f82d: VM sync in progress per owner; no live readback in #326."
+      ],
+      "E2": 0,
+      "E3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false
     }
   },
   "accepted_plan_claims": {
