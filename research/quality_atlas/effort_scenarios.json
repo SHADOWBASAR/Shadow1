@@ -1,0 +1,11 @@
+{
+  "components": [
+    {"id": "handbook", "direct_hours": 4.0, "revision_ref": "move-book@2026-11-23", "source": "https://github.com/MystenLabs/move-book/pull/210", "observed_at": "2026-11-23"},
+    {"id": "example", "direct_hours": 1.0, "revision_ref": "move-book@2026-11-23", "source": "https://github.com/MystenLabs/move-book/pull/153", "observed_at": "2026-11-23"},
+    {"id": "translation", "direct_hours": 0.0, "revision_ref": "move-book@2026-11-23", "source": "https://github.com/MystenLabs/move-book", "observed_at": "2026-11-23"}
+  ],
+  "coefficients": [
+    {"target": "example", "origin": "handbook", "effort_per_hours": 0.5, "unit": "h/h", "revision_ref": "move-book@2026-11-23", "source": "https://github.com/MystenLabs/move-book"},
+    {"target": "translation", "origin": "example", "effort_per_hours": 0.25, "unit": "h/h", "revision_ref": "move-book@2026-11-23", "source": "https://github.com/MystenLabs/move-book"}
+  ]
+}
