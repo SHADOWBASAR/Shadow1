@@ -1,0 +1,8 @@
+# Export receipt: Abnahme und Übergabe
+
+**Code:** `ce38ee9` auf Basis `2dee06f`. Coordinator: Prüfer-CLI; Knowledge Engineering: eigenständige CLI-Tests; Evidence Review: Baseline und Grenzen; GCP-Ops: VM-Probe. Geltungsbereich: Integrität lokaler Exportdateien, nicht BigQuery-Parität oder Produktionsdeploy.
+
+1. **Lokaler Writer → Leser:** `scripts/reports/check_bq_export_subset.py ROOT --receipt` prüft die vom vorhandenen Manifest benannten Dateien und gibt dessen Rohbyte-SHA-256 zusammen mit den Summen aus. Der Standardaufruf behält seine Ausgabeform. Das Tool schreibt nicht in das Backup.
+2. **Originalexport:** Manifest `21e9bebe065dc1979b3eceb0941615ed17da1e37055ece3c29bd1cbf69d3526f`: 94 identische Dateien, 0 fehlend, 0 verändert, 20 zusätzlich, 3 manifestierte Exportfehler. Exit 1 ist hier korrekt. Keine Inhalts- oder Cloud-Aktualitätsaussage.
+3. **Abnahme:** 13 lokale Regressionen bestanden. GCP-Run `69063e0a-fb72-4a74-9a9c-46e3bef275eb`: SHA-256 des geprüften Skripts `51898c97234d4a750ff30313bd5787fc4384d18fbca9e000774bd767115e8c45`; vier CLI-Kontrollen in privatem VM-Scratch (Erfolg, Exportfehler, ungültiges Manifest, kompatibler Standardmodus) mit erwarteten Exitcodes 0/1/2/0. Scratch entfernt.
+4. **Abhängigkeiten:** Knowledge kann die Teilmenge anhand dieses Manifestdigests zitieren; zusätzliche Dateien erfordern einen separaten Herkunftsnachweis. Der datenhaltende Owner muss für Aussagen über die Cloud eine zeitlich und inhaltlich passende, autorisierte Lesebestätigung liefern. Eine Installation im VM-Checkout ist getrennte Betreiberarbeit; kein Push/Deploy in diesem Auftrag. Die VM-Probe ist keine Abnahme für Controller, Frameworks, Replay oder Gesamtloop.
