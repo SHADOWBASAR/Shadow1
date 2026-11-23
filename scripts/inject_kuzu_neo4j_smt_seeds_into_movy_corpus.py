@@ -110,67 +110,42 @@ WORMHOLE_PKG = "0x00000000000000000000000000000000000000000000000000000000000000
 
 
 def load_solver_witnesses() -> List[Dict[str, Any]]:
-    """Loads SAT witnesses from SHM and solver metrics."""
-    witnesses = []
-    # 1. Check SHM solver_witnesses.json
-    if os.path.exists(SOLVER_WITNESSES_SHM):
-        try:
-            with open(SOLVER_WITNESSES_SHM, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    witnesses.extend(data)
-                elif isinstance(data, dict):
-                    witnesses.extend(data.get("witnesses", []))
-        except Exception:
-            pass
-
-    # 2. Check solver_racing_metrics.json
-    if os.path.exists(SOLVER_METRICS):
-        try:
-            with open(SOLVER_METRICS, "r", encoding="utf-8") as f:
-                metrics = json.load(f)
-                races = metrics.get("recent_races", []) if isinstance(metrics, dict) else []
-                for r in races:
-                    if r.get("sat"):
-                        witnesses.append({
-                            "predicate": r.get("predicate", "ORACLE_PREDICATE"),
-                            "witness_u64": r.get("witness_u64", [8392306668909066111, 65]),
-                            "witness_hex": r.get("witness_hex", ["#xa3bbb39bb3bbbbf9d1ddd9cdd9ddddfce8eeece6eceeeefe747776737677777f"]),
-                            "winner": r.get("winner", "z3-4.11.2"),
-                        })
-        except Exception:
-            pass
-
-    # Fallback high-entropy mathematical seeds if empty
-    if not witnesses:
-        witnesses = [
-            {
-                "predicate": "MOVY_OVERFLOW_ORACLE_CHECKED_SHLW",
-                "witness_u64": [8392306668909066111, 65, 18446744073709551615],
-                "witness_hex": [
-                    "#xa3bbb39bb3bbbbf9d1ddd9cdd9ddddfce8eeece6eceeeefe747776737677777f",
-                    "#x0000000000000000000000000000000000000000000000000000000000000041"
-                ],
-                "winner": "z3-4.11.2"
-            },
-            {
-                "predicate": "MOVY_PRECISION_LOSS_ORACLE_ROUNDING",
-                "witness_u64": [1000000, 1, 999999, 1000000000],
-                "witness_hex": ["#x00000000000000000000000000000000000000000000000000000000000f4240"],
-                "winner": "cvc5-1.4.2"
-            },
-            {
-                "predicate": "MOVY_TYPED_BUG_SHARED_OBJECT_RACE",
-                "witness_u64": [341905794, 1574190, 369861],
-                "witness_hex": ["#x00000000000000000000000000000000000000000000000000000000146059c2"],
-                "winner": "z3-4.11.2"
-            }
-        ]
-    return witnesses
+    """Read only grounded SAT witnesses; missing or malformed evidence produces no seeds."""
+    if not os.path.isfile(SOLVER_WITNESSES_SHM):
+        return []
+    try:
+        with open(SOLVER_WITNESSES_SHM, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get("grounded_only") is not True:
+        return []
+    rows = data.get("witnesses")
+    if not isinstance(rows, list):
+        return []
+    # The racer also reports historical counters: these are not evidence for
+    # individual rows and must never synthesize a missing witness.
+    return [
+        row for row in rows
+        if isinstance(row, dict)
+        and row.get("grounded") is True
+        and row.get("provenance") == "BYTECODE_GROUNDED_SMT2"
+        and isinstance(row.get("target"), str) and row["target"].strip()
+        and isinstance(row.get("predicate"), str) and row["predicate"].strip()
+        and isinstance(row.get("checkpoint"), int) and not isinstance(row["checkpoint"], bool)
+        and row["checkpoint"] > 0
+        and any(isinstance(row.get(solver), dict) and row[solver].get("status") == "SAT"
+                for solver in ("z3", "cvc5"))
+        and isinstance(row.get("witness_u64"), list) and row["witness_u64"]
+        and all(isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**64
+                for value in row["witness_u64"])
+    ]
 
 
 def generate_multi_hop_ptb_seeds(witnesses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Synthesizes valid Multi-Hop PTB Sequence JSONs using Knowdit Producer->Propagator->Monetizer patterns."""
+    if not witnesses:
+        return []
     generated_seeds = []
     seed_idx = 0
 

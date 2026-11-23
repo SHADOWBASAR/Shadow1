@@ -29,6 +29,7 @@ def test_grounded_sat_witness_reaches_ptb_seed_consumer(injector):
         "predicate": "CHECKED_SHLW",
         "witness_u64": [42, 65],
         "witness_hex": ["#x2a"],
+        "z3": {"status": "SAT"},
     }
     Path(injector.SOLVER_WITNESSES_SHM).write_text(
         json.dumps({"grounded_only": True, "grounded_sat_count": 1, "witnesses": [witness]}),
