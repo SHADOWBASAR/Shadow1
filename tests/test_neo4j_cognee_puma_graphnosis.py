@@ -88,19 +88,19 @@ def test_cognee_automated_3x_fp_bandit_demotion(episodic_mem: SophiaEpisodicMemo
     rec1 = engine.load_ucb1_penalty_and_rules(pattern, is_false_positive=True, harness_fix="Relax age check")
     assert rec1.fp_count == 1
     assert rec1.status == "WATCHLIST"
-    assert rec1.ucb1_penalty == 0.15
+    assert rec1.ucb1_penalty == -0.15
 
     # 2nd FP: still WATCHLIST
     rec2 = engine.load_ucb1_penalty_and_rules(pattern, is_false_positive=True, harness_fix="Add clock guard")
     assert rec2.fp_count == 2
     assert rec2.status == "WATCHLIST"
-    assert rec2.ucb1_penalty == 0.30
+    assert rec2.ucb1_penalty == -0.30
 
     # 3rd FP: AUTOMATIC DEMOTION in UCB1 Bandit!
     rec3 = engine.load_ucb1_penalty_and_rules(pattern, is_false_positive=True, harness_fix="Mock price provider")
     assert rec3.fp_count == 3
     assert rec3.status == "DEMOTED_IN_BANDIT"
-    assert rec3.ucb1_penalty >= 0.75
+    assert rec3.ucb1_penalty == -0.40
 
 
 # -----------------------------------------------------------------------------

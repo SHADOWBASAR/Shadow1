@@ -17,6 +17,31 @@ from src.sui_audit_workflow.property_spec import (
 
 
 class TestCanonicalPropertySpec(unittest.TestCase):
+    def test_regression_compiler_rejects_literal_true_observations(self):
+        for observation in ("true", "( true )", "((true))", "TRUE", ""):
+            with self.subTest(observation=observation):
+                spec = PropertySpec(
+                    property_id="PROP-NONVACUOUS",
+                    intent="Do not assert a constant",
+                    target_versions=["v1"],
+                    state_bindings={},
+                    preconditions=[],
+                    transition_scope=TransitionScope.TRANSACTION_BLOCK,
+                    observation=observation,
+                )
+                with self.assertRaisesRegex(ValueError, "non-vacuous"):
+                    spec.compile_move_regression_test()
+        valid = PropertySpec(
+            property_id="PROP-NONVACUOUS",
+            intent="Check bound state",
+            target_versions=["v1"],
+            state_bindings={},
+            preconditions=[],
+            transition_scope=TransitionScope.TRANSACTION_BLOCK,
+            observation="post_val >= pre_val",
+        )
+        self.assertIn("assert!(post_val >= pre_val, 2001)", valid.compile_move_regression_test()["test_code"])
+
     def test_property_spec_4_artifact_compilation(self):
         spec = PropertySpec(
             property_id="PROP-DOM-CETUS-002",

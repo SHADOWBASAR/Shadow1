@@ -25,6 +25,7 @@ from __future__ import annotations
 import enum
 import hashlib
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Set
@@ -251,6 +252,11 @@ module shadow_cvlm::spec_{prop_fn} {{
 
     def compile_move_regression_test(self) -> Dict[str, Any]:
         """Compile into a concrete target-bound Move regression test (#[test]) with real invariant assertion."""
+        # A syntactically present test with a literal-true assertion supplies no
+        # evidence about a target. Do not publish it as a supported regression.
+        observation = self.observation.strip()
+        if not observation or re.fullmatch(r"\(*\s*true\s*\)*", observation, re.IGNORECASE):
+            raise ValueError("Move regression requires a non-vacuous observation")
         binding = self._resolve_target_binding()
         prop_fn = binding["prop_slug"]
         obj_refs = ", ".join(o["object_id"] for o in binding["bound_objects"]) or "none"

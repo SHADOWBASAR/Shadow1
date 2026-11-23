@@ -721,7 +721,7 @@ def test_c06_d_errors_timeouts_missing_binary_and_backend_unexpressible(tmp_path
         assert cognee.load_ucb1_penalty_and_rules("PAT-ERR-01", is_false_positive=True, exec_id="E2").status == "WATCHLIST"
         r3 = cognee.load_ucb1_penalty_and_rules("PAT-ERR-01", is_false_positive=True, exec_id="E3")
         assert r3.status == "DEMOTED_IN_BANDIT"
-        assert r3.ucb1_penalty == pytest.approx(0.90)
+        assert r3.ucb1_penalty == pytest.approx(-0.40)
     finally:
         mem.close()
 

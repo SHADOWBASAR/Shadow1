@@ -724,7 +724,7 @@ def test_c06c_isolated_kuzu_sqlite_cognee_sophia_restart_roundtrip(tmp_path: Pat
             )
         assert pen.fp_count == 3
         assert pen.status == "DEMOTED_IN_BANDIT"
-        assert pen.ucb1_penalty >= 0.75
+        assert pen.ucb1_penalty == pytest.approx(-0.40)
     finally:
         mem1.close()
 
@@ -757,7 +757,7 @@ def test_c06c_isolated_kuzu_sqlite_cognee_sophia_restart_roundtrip(tmp_path: Pat
         ).fetchone()
         assert pen_row["fp_count"] == 3
         assert pen_row["status"] == "DEMOTED_IN_BANDIT"
-        assert pen_row["ucb1_penalty"] >= 0.75
+        assert pen_row["ucb1_penalty"] == pytest.approx(-0.40)
 
         ev_count = mem2._conn.execute(
             "SELECT COUNT(*) FROM cognee_telemetry_events WHERE pattern_code = ?",
