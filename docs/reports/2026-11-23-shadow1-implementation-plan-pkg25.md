@@ -168,8 +168,8 @@ Für die Entwicklung (PKG-25A–E) werden bei Claim-Freigabe zusätzlich Framewo
 - **Bestätigte fehlende Funktion:** L1 (Queue ohne Reader) — zuvor Vermutung aus #326, jetzt mit `Datei:Zeile` belegt.
 - **Parallel entwickelnde Agenten:** vier Collector-Läufe, je mit terminalem Ergebnis (Abschnitt 5).
 - **Eigener Code geändert:** in dieser Runde `docs/reports/2026-11-23-shadow1-implementation-plan-pkg25.md` (dieses Dokument). Früher in dieser Sitzung: `pyproject.toml` (`f9332f4`, Test-Extra FastAPI) — lokal getestet, VM-Healthcheck HTTP 200, **nicht** die eigentliche VM-Testabnahme.
-- **Tests tatsächlich gelaufen:** lokal `tests/test_pkg23_zero_belobog_and_adk_hygiene.py` (2 passed/1 deselected); VM isolierter FastAPI-Healthcheck (HTTP 200, Cleanup). **Neu:** keine — die Befunde dieser Runde sind lesend.
-- **Commit/VM-Nachweis:** `f9332f4` (lokal, kein Push). Für die neuen Lücken **kein** Commit (nur Diagnose/Dokument).
+- **Tests tatsächlich gelaufen:** lokal `tests/test_pkg23_zero_belobog_and_adk_hygiene.py` (2 passed/1 deselected). **Nachtrag VM-Operator:** dieselben zwei `test_audit_`-Tests auf `shadow-control` in privater FastAPI-0.141.1-venv: 2 passed, 1 deselected, 2 DeprecationWarnings, 0.79 s, SSH/pytest Exit 0; `run_z3=False`, nur `tmp_path`-Finding-JSON; private venv anschließend entfernt. Der VM-Checkout war `a1a0df41`, **nicht** `f9332f4`; die beiden geprüften Test-/App-Dateien wurden per SHA-256 byteidentisch zum Desktop belegt. Dies beweist die zwei Tests, nicht den produktiven Reward-Loop.
+- **Commit/VM-Nachweis:** `f9332f4` (Test-Extra, lokal, kein Push); VM-Quellidentität nur für zwei geprüfte Dateien belegt. Für die neuen Lücken **kein** Codecommit (nur Diagnose/Dokument).
 - **Rückfluss Graph/Knowledge/Reward:** noch **nicht** – genau das ist PKG-25A–C. Ohne diese bleibt `full_loop_accepted=false`, `E2=0`, `E3=0`.
 
 ---
