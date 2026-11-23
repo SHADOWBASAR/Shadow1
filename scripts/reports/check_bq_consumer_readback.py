@@ -36,6 +36,10 @@ def readback(root: Path, seed: Path, table: str) -> dict:
     if not isinstance(record, dict) or record.get('file') not in report['matched']:
         raise ValueError("requested table absent from verified source")
     name = record['file']
+    # A matching filename alone does not bind a dataset.table to its export.
+    # The exporter names every table as dataset__table.json.
+    if name != table.replace('.', '__', 1) + '.json':
+        raise ValueError("export filename does not match table identity")
     path = root / 'bigquery' / name
     with path.open('rb') as stream:
         raw = stream.read(64 * 1024 * 1024 + 1)

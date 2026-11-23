@@ -98,3 +98,18 @@ def test_missing_seed_and_invalid_table_have_no_receipt(tmp_path):
     for table in (TABLE, '../fixture'):
         with pytest.raises((OSError, ValueError)):
             readback(root, seed, table)
+
+
+def test_valid_bytes_under_wrong_table_filename_do_not_claim_identity(tmp_path):
+    root, seed, record, _ = fixture(tmp_path)
+    old_name = record['file']
+    other_name = 'another_dataset__another_table.json'
+    (root / 'bigquery' / old_name).rename(root / 'bigquery' / other_name)
+    manifest = json.loads((root / 'MANIFEST.json').read_text())
+    manifest['bigquery'][TABLE]['file'] = other_name
+    (root / 'MANIFEST.json').write_text(json.dumps(manifest))
+    payload = json.loads(seed.read_text())
+    payload['files'][0]['file'] = other_name
+    seed.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match='table identity'):
+        readback(root, seed, TABLE)
