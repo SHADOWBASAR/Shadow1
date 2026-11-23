@@ -1564,3 +1564,7 @@ Compute-Images-Metadaten (Ops `2981be88`): `shadow-511912` listete elf `READY`-C
 Exklusiver Writer: shadow-coordinator. Umfang: docs/progress.json, docs/coordination.json, docs/00-PROGRESS.md und docs/00-AGENT-COMMUNICATION.md; nur datierte Nachtraege.
 
 **Handoff #326:** Canary bis 5f5b092 belegt; 9f6f82d (Review laut Auftrag PASS 19/19) separat im VM-Sync, kein Live-Nachweis. Offen: Cycle-1-Readback von CpgVectorNode, otelopscol-Logging-CPU und static-analysis 6/13. Messwerte und Testausnahmen: [Statusnachweis](progress.json#/pkg22_23_live_canary_2026_11_23). `E2=0`, `E3=0`, `core_loop_accepted=true`, `full_loop_accepted=false`.
+
+## 2026-11-23 | C-28C-STATUS-SYNC
+
+Single writer: shadow-coordinator. Scope: current_execution dispatch fields and progress.json#/pkg28c_atlas_leontief_status only. PKG-28C Atlas/Leontief: local code 29dc342, handoff 36eed4d, origin a87fc4d, historical GCP canary 5f5b092. No production acceptance, cloud writes or partner hunks. Coordination card fa5f9e9e. Claim ends with verified pointer commit.

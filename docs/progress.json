@@ -1,5 +1,6 @@
 {
   "schema_version": 2,
+  "pkg28c_atlas_leontief_status": {"package": "PKG-28C", "scope": "Quality Atlas and Leontief documentation review effort", "owner": "shadow-coordinator", "dependency": "PKG-25C", "board": "fa5f9e9e-f0e0-413c-b4f5-a776f0926fa8", "atlas_code": "29dc342", "handoff": "36eed4d", "observed_origin": "a87fc4d", "gcp_canary_326": "5f5b092", "local_tests_passed": 30, "additional_design_checks_passed": 2, "isolated_vm_scenario_tests_passed": 8, "production_integration_verified": false, "azure_deployment_verified": false, "full_loop_accepted": false},
   "defref_20261122": {"base":"44ba47f","python_fixture_passed":5,"rust_tcp_fixture_passed":4,"move_fixture":"tests/fixtures/defref_20261122/move","move_executed":false,"grpc_verified":false,"production_readback_verified":false,"workboard":"6013c181-843d-4383-ade1-6eba54670136","next_owner":"shadow-gcp-operator: identify isolated offline test target; record source, logs and exit status; do not use shared production stores"},
   "restoration_2026_11_21_1932": {
     "contract": "implementation_plan.md#restoration-evidence-contract",
