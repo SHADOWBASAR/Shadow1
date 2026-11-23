@@ -25,8 +25,9 @@ use crate::generated_invariants::{
 use crate::parallax_fork::{ParallaxForkConfig, ParallaxForkRunner, ParallaxReplayReport};
 use crate::prover_smt::{ProverSmtConfig, ProverSmtRunner, ProverVerificationReport};
 use crate::result_schema::{
-    apply_phi_anti_fp_filter, AntiFpFilterReport, ExecutionStatus, GateAQuarantineReason,
-    NormalizedResult, PropertyStatus, StrictGateVerdict,
+    apply_phi_anti_fp_filter, classify_evidence_disposition, AntiFpFilterReport,
+    EvidenceDisposition, ExecutionStatus, GateAQuarantineReason, NormalizedResult,
+    PropertyStatus, StrictGateVerdict,
 };
 use crate::scheduler::{AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit};
 use crate::scheduler_mmode::{CampaignState, MarkovCampaignMachine};
@@ -1659,12 +1660,22 @@ impl MultiProtocolAggregator {
                 properties: Default::default(),
             });
         }
-        for (rejected_id, _reason) in &anti_fp_filter_report.rejected_false_positives {
+        for (rejected_id, reason) in &anti_fp_filter_report.rejected_false_positives {
+            let disposition = candidates
+                .iter()
+                .find(|candidate| candidate.job_id == *rejected_id)
+                .map(|candidate| classify_evidence_disposition(candidate, reason))
+                .unwrap_or(EvidenceDisposition::Unverified);
+            let contradicted = disposition == EvidenceDisposition::Falsified;
             dual_graph.add_execution_node(DualGraphNode {
                 id: rejected_id.clone(),
-                label: "RejectedCandidate".to_string(),
+                label: if contradicted { "RejectedCandidate" } else { "UnverifiedCandidate" }.to_string(),
                 graph_plane: "EXECUTION_GRAPH".to_string(),
-                assertion_status: AssertionStatus::Contradicted,
+                assertion_status: if contradicted {
+                    AssertionStatus::Contradicted
+                } else {
+                    AssertionStatus::Hypothesized
+                },
                 source_ref: "phi_anti_fp_filter".to_string(),
                 observed_at: Utc::now().timestamp_millis() as u64,
                 package_digest: concrete_seed.package_digest.clone(),

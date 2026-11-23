@@ -538,7 +538,9 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
     assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 10);
     assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 6);
     assert_eq!(report.dual_graph_confirmed_nodes, 10);
-    assert_eq!(report.dual_graph_contradicted_nodes, 6);
+    // Gate rejection is not a disproved hypothesis: without patched-control
+    // evidence the six blocked fixture rows must not become Contradicted.
+    assert_eq!(report.dual_graph_contradicted_nodes, 0);
     assert_eq!(report.bigquery_sync_result.rows_inserted, 10);
     assert_eq!(
         report.bigquery_sync_result.destination_table,
