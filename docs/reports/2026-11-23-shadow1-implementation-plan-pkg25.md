@@ -82,7 +82,7 @@ Wichtige Grenze: `lsof` als IAP-Login zeigt **keine** DB-Handles; `/proc/<PID>/f
 - Daemon-Pfad: Reward *nach* Anti-FP/Strict-Gate (`main.rs:3493–3502,3564–3604,3773–3827`) → Gate vorhanden.
 - Audit-Pfad: `main.rs:4646–4688,4772–4802` übergibt `summary.measured_reward` **ohne** §12.6-Reklassifizierung an Sophia/Neo4j/Telemetrie.
 - Sync: `edge_memory/sync_unified_multi_graph.py:1002–1013,1346–1349` projiziert vorhandene Cognee-Penalties weiter, ohne Evidenz erneut durchs Gate.
-- **Urteil:** Audit/Sync sind **keine gemeinsame Gate-Grenze**.
+- **Urteil:** Audit/Sync sind **keine gemeinsame Gate-Grenze**. Reviewer-Nachtrag: `main.rs` `Commands::Sync:671–746` und `Commands::Audit:4655–4669` als konkrete Bypass-Stellen. Zusätzlich ist der einzelne UCB-Arm-Score wegen geändertem UCB-Logarithmus nicht unmittelbar mit historischen Baselines vergleichbar; Baseline nur nach Formel-/Versionsabgleich vergleichen.
 
 ### L4 — `kuzu_cpg.db` CpgVectorNode/bq_vec Cycle-1 (offen)
 - Writer/Query/Consumer-Kette existiert: `edge_memory/kuzu_cpg_engine.py:3711–3750` (Query), `shadow_movy_l0_l9_engine.py:2557–2597` (Boost), `:3010–3036` (Score), `:3112–3114` (`movy_control_<target>.json`), `executor.rs:881–918/516–546` (Movy liest).
