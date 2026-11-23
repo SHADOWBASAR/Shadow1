@@ -54,10 +54,12 @@ def validate_cases(data):
         raise AtlasError("coefficients: expected an array")
     for index, coefficient in enumerate(coefficients):
         context = f"coefficients[{index}]"
+        keys = ("target", "origin", "effort_per_hours", "unit", "revision_ref", "source")
+        if isinstance(coefficient, dict) and "observed_at" in coefficient:
+            parse_date(coefficient["observed_at"], f"{context}.observed_at")
+            keys += ("observed_at",)
         require_object(
-            coefficient,
-            ("target", "origin", "effort_per_hours", "unit", "revision_ref", "source"),
-            context,
+            coefficient, keys, context,
         )
         require_text(coefficient["target"], f"{context}.target")
         require_text(coefficient["origin"], f"{context}.origin")
@@ -156,12 +158,25 @@ def solve(components, coefficients):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", metavar="INPUT.json", type=Path)
+    parser.add_argument("--as-of", help="Only use assumptions observed by YYYY-MM-DD")
     args = parser.parse_args(argv)
     try:
         with args.input.open(encoding="utf-8") as stream:
             data = json.load(stream)
         components, coefficients = validate_cases(data)
+        if args.as_of is not None:
+            cutoff = parse_date(args.as_of, "--as-of")
+            if any("observed_at" not in edge for edge in coefficients):
+                raise AtlasError("as-of scenario requires dated coefficients")
+            components = [c for c in components if parse_date(c['observed_at'], 'observed_at') <= cutoff]
+            if not components:
+                raise AtlasError("no components known by cutoff")
+            visible = {c['id'] for c in components}
+            coefficients = [e for e in coefficients if parse_date(e['observed_at'], 'observed_at') <= cutoff
+                            and e['origin'] in visible and e['target'] in visible]
         result = solve(components, coefficients)
+        if args.as_of is not None:
+            result['as_of'] = args.as_of
     except (OSError, UnicodeError, json.JSONDecodeError, AtlasError, KeyError) as exc:
         parser.exit(2, f"effort_leontief: {exc}\n")
     print(json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")))

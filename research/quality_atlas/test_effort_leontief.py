@@ -1,6 +1,11 @@
 """Synthetic, label-blind checks for the Leontief effort scenario."""
 
 import math
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from effort_leontief import AtlasError, solve, validate_cases
@@ -27,6 +32,28 @@ def reference():
 
 
 class EffortLeontiefTests(unittest.TestCase):
+    def test_dated_scenario_across_fresh_processes(self):
+        folder = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'scenario.json'
+            path.write_bytes((folder / 'effort_scenarios.json').read_bytes())
+            def run(day):
+                return subprocess.run([sys.executable, '-B', str(folder / 'effort_leontief.py'),
+                                       str(path), '--as-of', day], capture_output=True, text=True, check=False)
+            def translation(day):
+                proc = run(day)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                data = json.loads(proc.stdout)
+                self.assertEqual(data['as_of'], day)
+                return next(r for r in data['rows'] if r['id'] == 'translation')
+            early = translation('2026-11-23')
+            late = translation('2026-11-24')
+            self.assertEqual(early['total_hours'], 0)
+            self.assertEqual((late['first_order_hours'], late['second_order_hours'], late['total_hours']), (.25, .5, .75))
+            self.assertEqual(translation('2026-11-23'), early)
+            bad = json.loads(path.read_text()); del bad['coefficients'][1]['observed_at']
+            path.write_text(json.dumps(bad)); self.assertEqual(run('2026-11-23').returncode, 2)
+
     def test_reference_case_total_and_orders(self):
         components, coefficients = reference()
         result = solve(components, coefficients)
