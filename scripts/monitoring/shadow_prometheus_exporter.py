@@ -726,9 +726,16 @@ def _is_pyth_telemetry_usable(pyth_obj) -> bool:
     if not isinstance(pyth_obj, dict):
         return False
     status = str(pyth_obj.get("status") or "").strip()
+    raw_feed_ids = pyth_obj.get("feed_ids")
+    # The orchestrator writes a feed-name -> feed-id mapping; older receipts
+    # also contain a list. Only non-empty string IDs count, never map keys.
+    if isinstance(raw_feed_ids, dict):
+        raw_feed_ids = raw_feed_ids.values()
+    elif not isinstance(raw_feed_ids, list):
+        raw_feed_ids = []
     feed_ids = [
         str(x).strip()
-        for x in (pyth_obj.get("feed_ids") or [])
+        for x in raw_feed_ids
         if isinstance(x, str) and str(x).strip()
     ]
     try:
