@@ -4,7 +4,10 @@
 //!   <unique-temp-dir>/receipt-tests.exe --nocapture
 
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+#[cfg(test)]
+use std::net::TcpListener;
+#[cfg(test)]
 use std::thread;
 use std::time::Duration;
 
@@ -40,6 +43,27 @@ fn request_add(addr: SocketAddrV4, left: i64, right: i64) -> io::Result<Receipt>
     Err(io::Error::new(io::ErrorKind::InvalidData, "invalid receipt"))
 }
 
+// Local fixture entry point for the Python cross-language regression only.
+// No scheduler, external service, or production endpoint is involved.
+#[cfg(not(test))]
+fn main() {
+    let mut args = std::env::args_os().skip(1);
+    let port = match (args.next(), args.next()) {
+        (Some(port), None) => port.to_str().and_then(|s| s.parse::<u16>().ok()).filter(|p| *p != 0),
+        _ => None,
+    };
+    let result = port.map(|port| request_add(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port), 2, 3));
+    let (receipt, code) = match result {
+        Some(Ok(Receipt::Accepted(5))) => ("accepted:5", 0),
+        Some(Ok(Receipt::Rejected(_))) => ("rejected", 1),
+        Some(Err(ref error)) if error.kind() != io::ErrorKind::InvalidData => ("transport_error", 2),
+        _ => ("invalid", 3),
+    };
+    println!("{receipt}");
+    std::process::exit(code);
+}
+
+#[cfg(test)]
 fn with_dummy_server<F>(response: &'static [u8], check: F)
 where
     F: FnOnce(SocketAddrV4),
