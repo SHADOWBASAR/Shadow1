@@ -44,9 +44,11 @@ def _comparison(root: Path, check_rows=False) -> tuple[dict, str, dict]:
         name = rec.get('file') if isinstance(rec, dict) else None
         if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*\.json', name):
             raise ValueError('invalid export basename')
-        if name.casefold() in expected or type(rec.get('bytes')) is not int or rec['bytes'] < 0 or not re.fullmatch(r'[0-9a-fA-F]{64}', str(rec.get('sha256', ''))):
+        digest = rec.get('sha256')
+        if (name.casefold() in expected or type(rec.get('bytes')) is not int or rec['bytes'] < 0
+                or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', digest)):
             raise ValueError('duplicate filename or invalid export metadata')
-        expected[name.casefold()] = name, rec['bytes'], rec['sha256'].lower(), rec.get('rows_exported')
+        expected[name.casefold()] = name, rec['bytes'], digest.lower(), rec.get('rows_exported')
     files = {}
     for path in directory.iterdir():
         if path.suffix.lower() != '.json':
